@@ -9,7 +9,10 @@ import {
   setToolbar,
 } from "./command-model.ts";
 import { addForm, blankProject, replaceForm } from "./project-model.ts";
-import { desktopKeyRoute, desktopVisualTakesKey } from "./run-commands.ts";
+import {
+  desktopKeyRoute,
+  desktopVisualTakesKey,
+} from "../../system/wallpaper/internal/desktop-layer.ts";
 import { tidySeparators } from "./command-tree.ts";
 import { Menu } from "../../gui/toolkit.ts";
 import type { HistoryTimeline } from "../../gui/internal/history-timeline.ts";
@@ -579,23 +582,28 @@ class Form1 is Form {
   test("code changes enabled and label: the toolbar button and the command follow", async () => {
     const { run } = await start();
     const win = run.formWindow();
-    const mounted = win.mount(new RecordingRenderer(), "desktop");
-    const slot = windowFrameNode(win).childNodes.find((c) => c instanceof WindowToolbar) as
-      | WindowToolbar
-      | undefined;
-    const buttons = (slot?.bar()?.childNodes ?? []).filter((c) => c instanceof Button) as Button[];
-    expect(buttons).toHaveLength(2);
-    expect(buttons[1]!.isEnabled()).toBe(true);
-    await run.command("statusBar");
-    expect(run.vm.errors()).toEqual([]);
-    expect(buttons[1]!.isEnabled()).toBe(false);
-    expect(win.command("open")!.isEnabled()).toBe(false);
-    expect(win.command("statusBar")!.isChecked()).toBe(false);
-    expect(win.command("open")!.getIcon()).toBe("folder");
-    // Set from code as the Commands panel spells it: a chord, Ctrl or ⌘.
-    expect(win.command("open")!.getShortcut()).toBe("mod+p");
-    expect(win.command("create")!.getLabel()).toBe("Create (false)");
-    mounted.dispose();
+    expect(win.lifecycle).toBe("mounted");
+    try {
+      const slot = windowFrameNode(win).childNodes.find((c) => c instanceof WindowToolbar) as
+        | WindowToolbar
+        | undefined;
+      const buttons = (slot?.bar()?.childNodes ?? []).filter(
+        (c) => c instanceof Button,
+      ) as Button[];
+      expect(buttons).toHaveLength(2);
+      expect(buttons[1]!.isEnabled()).toBe(true);
+      await run.command("statusBar");
+      expect(run.vm.errors()).toEqual([]);
+      expect(buttons[1]!.isEnabled()).toBe(false);
+      expect(win.command("open")!.isEnabled()).toBe(false);
+      expect(win.command("statusBar")!.isChecked()).toBe(false);
+      expect(win.command("open")!.getIcon()).toBe("folder");
+      // Set from code as the Commands panel spells it: a chord, Ctrl or ⌘.
+      expect(win.command("open")!.getShortcut()).toBe("mod+p");
+      expect(win.command("create")!.getLabel()).toBe("Create (false)");
+    } finally {
+      run.vm.dispose();
+    }
   });
 
   test("a designed popup's row runs its command; a code-made Menu still pops up", async () => {

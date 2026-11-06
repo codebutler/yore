@@ -3,7 +3,7 @@ import { invalidate } from "./changes.ts";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { expect, test } from "bun:test";
-import { mkdtempSync } from "node:fs";
+import { mkdtempSync, rmSync } from "node:fs";
 import { readFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 import {
@@ -644,4 +644,50 @@ test("host suspension closes sessions without retiring the filesystem, and teard
     await vfs.dispose();
   }
   expect(removed).toBe(1);
+});
+
+test("persisted legacy null kinds and string icons remain readable alongside new records", async () => {
+  const rootDirectory = mkdtempSync(join(tmpdir(), "yore-legacy-file-records-"));
+  const backend = createNativeSqliteUserFs({ rootDirectory });
+  try {
+    await backend.init();
+    await backend.mkdir("/Documents");
+    // Seed the old persisted shape below the typed writer boundary.
+    await backend.write("/Documents/Legacy Mac", {
+      type: "file",
+      kind: null,
+      icon: "px-apple",
+      body: "legacy bytes",
+      macType: "APPL",
+      macCreator: "TEST",
+      creator: "executor",
+    });
+  } finally {
+    await backend.dispose();
+  }
+  const vfs = createNativeVfs({ rootDirectory, catalog: {} });
+  try {
+    await vfs.init();
+    const path = "/Home/Documents/Legacy Mac";
+    const legacy = await vfs.stat(path);
+    expect(legacy?.icon).toEqual({ base: "px-apple" });
+    expect(legacy?.macType).toBe("APPL");
+    expect(await (await vfs.readBlob(path))!.text()).toBe("legacy bytes");
+    expect((await vfs.list("/Home/Documents")).find((entry) => entry.path === path)?.icon).toEqual({
+      base: "px-apple",
+    });
+    await applicationVfs(vfs).write("/Home/Documents/New Mac", {
+      type: "file",
+      icon: { base: "px-apple" },
+      body: "new bytes",
+      macType: "APPL",
+      macCreator: "TEST",
+      creator: "executor",
+    });
+    expect((await vfs.stat("/Home/Documents/New Mac"))?.kind).toBeUndefined();
+    expect((await vfs.stat("/Home/Documents/New Mac"))?.icon).toEqual(legacy?.icon);
+  } finally {
+    await vfs.dispose();
+    rmSync(rootDirectory, { recursive: true, force: true });
+  }
 });

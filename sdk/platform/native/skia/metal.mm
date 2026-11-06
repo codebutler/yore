@@ -1450,17 +1450,18 @@ YORE_EXPORT int ys_host_print_status(uint32_t h) noexcept {
   });
 }
 
-YORE_EXPORT int ys_host_text_geometry(uint32_t h, YoreTextGeometry query) noexcept {
+template <typename Query>
+static int setTextGeometry(uint32_t h, Query query, bool active) noexcept {
   return boundary<int>(-1, [&] {
     @autoreleasepool {
       auto host = get<MetalHost>(h);
-      if (!query) { [host->textAccessibility setGeometry:nil]; [host->textAccessibility setHit:nil]; return 1; }
+      if (!active) { [host->textAccessibility setGeometry:nil]; [host->textAccessibility setHit:nil]; return 1; }
       NSWindow *window = (__bridge NSWindow *)SDL_GetPointerProperty(SDL_GetWindowProperties(host->window), SDL_PROP_WINDOW_COCOA_WINDOW_POINTER, nullptr);
       require(window, "native window unavailable");
       __weak NSView *view = window.contentView;
       // boundary's C++ lambda captures parameters by reference. Give the
       // escaping Objective-C block its own value, not that stack reference.
-      YoreTextGeometry callback = query;
+      auto callback = query;
       [host->textAccessibility setGeometry:^BOOL(uint64_t token, uint64_t revision, NSRange range, NSRect *frame) {
         NSView *current = view;
         if (!NSThread.isMainThread || !current.window) return NO;
@@ -1489,6 +1490,14 @@ YORE_EXPORT int ys_host_text_geometry(uint32_t h, YoreTextGeometry query) noexce
     }
   });
 }
+YORE_EXPORT int ys_host_text_geometry(uint32_t h, YoreTextGeometry query) noexcept {
+  return setTextGeometry(h, query, query != nullptr);
+}
+YORE_EXPORT int ys_host_text_geometry_context(uint32_t h, YoreTextGeometryContext query, void *context) noexcept {
+  return setTextGeometry(h, [query, context](double kind, double token, double revision, double first, double second, double *result) {
+    return query(kind, token, revision, first, second, result, context);
+  }, query != nullptr);
+}
 namespace {
 bool validAccessibleNode(id node, int depth) {
   if (depth > 256 || ![node isKindOfClass:NSDictionary.class]) return false;
@@ -1508,12 +1517,13 @@ bool validAccessibleNode(id node, int depth) {
 
 /** Measures an accessible element's frame on demand: `query(root, widget,
  *  out)` writes [left, top, width, height] and returns 1; null removes it. */
-YORE_EXPORT int ys_host_accessibility_frames(uint32_t h, YoreAccessibleFrame query) noexcept {
+template <typename Query>
+static int setAccessibleFrames(uint32_t h, Query query, bool active) noexcept {
   return boundary<int>(-1, [&] {
     @autoreleasepool {
       auto host = get<MetalHost>(h);
-      if (!query) { [host->accessibilityTree setFrame:nil]; return 1; }
-      YoreAccessibleFrame callback = query;
+      if (!active) { [host->accessibilityTree setFrame:nil]; return 1; }
+      auto callback = query;
       [host->accessibilityTree setFrame:^BOOL(uint64_t root, uint64_t widget, NSRect *frame) {
         double rect[4] = {};
         if (callback(root, widget, rect) != 1) return NO;
@@ -1525,6 +1535,14 @@ YORE_EXPORT int ys_host_accessibility_frames(uint32_t h, YoreAccessibleFrame que
       return 1;
     }
   });
+}
+YORE_EXPORT int ys_host_accessibility_frames(uint32_t h, YoreAccessibleFrame query) noexcept {
+  return setAccessibleFrames(h, query, query != nullptr);
+}
+YORE_EXPORT int ys_host_accessibility_frames_context(uint32_t h, YoreAccessibleFrameContext query, void *context) noexcept {
+  return setAccessibleFrames(h, [query, context](double root, double widget, double *result) {
+    return query(root, widget, result, context);
+  }, query != nullptr);
 }
 /** The desktop's accessibility tree (accessibility-tree.h): a JSON array of
  *  `{ root, nodes }`; an empty buffer clears it. */

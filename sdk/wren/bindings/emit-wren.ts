@@ -66,6 +66,10 @@ export const ANSWER = "__wren.answer";
 /** A fired block that did not run (released before its turn, or ended by
  *  the watchdog): an awaited run waiting on it fails (EventDesc.awaited). */
 export const DROPPED = "__wren.dropped";
+/** Adopt a synchronous callback on a live host object's owner. */
+export const OWN = "__wren.own";
+/** Release a synchronous callback from Wren as soon as its wiring goes away. */
+export const RELEASE = "__wren.release";
 
 /** Most params a `t.fn` block may declare (the block runner's arity arms). */
 export const MAX_FN_PARAMS = 8;
@@ -223,16 +227,41 @@ class Answers_ {
   }
 }
 class Callbacks_ {
-  static add(fn, decode) {
+  static next_() {
     if (__fns == null) {
       __fns = {}
       __decode = {}
       __next = 0
     }
     __next = __next + 1
-    __fns[__next] = fn
-    __decode[__next] = decode
     return __next
+  }
+  static add(fn, decode) {
+    var id = next_()
+    __fns[id] = fn
+    __decode[id] = decode
+    return id
+  }
+  // Registration waits for validation/adoption. A flush's earlier posts
+  // (including the owner's construction) are applied before this call.
+  // The wrapper keeps only its id: release drops the user closure itself.
+  static own_(owner, fn) {
+    if (!(fn is Fn)) Fiber.abort("Expected a callback function.")
+    var ownerId = owner.id_
+    var id = next_()
+    Host.callJSON("${OWN}", {"id": id, "owner": ownerId})
+    __fns[id] = fn
+    var invoke = Fn.new {|args|
+      var live = __fns[id]
+      if (live == null) return null
+      return run_(live, args)
+    }
+    tagContext_(invoke, id)
+    return [id, invoke]
+  }
+  static releaseOwned_(owned) {
+    release(owned[0])
+    Host.postJSON("${RELEASE}", owned[0])
   }
   static release(id) {
     if (__fns == null) return
@@ -249,6 +278,7 @@ class Callbacks_ {
     }
     return r
   }
+  foreign static tagContext_(fn, id)
   foreign static reportErrors_(fiber)
   static fireQueue_(ticket, id, json, run) {
     return runBlock_(id, json, false, ticket, run)
@@ -273,7 +303,9 @@ class Callbacks_ {
     var ts = Answers_.take_()
     Host.post("${BLOCK}", "[%(id),%(run)]")
     Answers_.enter_(ts)
-    var f = Fiber.new { run_(fn, a) }
+    var invoke = Fn.new { run_(fn, a) }
+    tagContext_(invoke, id)
+    var f = Fiber.new(invoke)
     reportErrors_(f)
     var r = f.try()
     Answers_.leave_(ts)

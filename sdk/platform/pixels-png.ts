@@ -1,3 +1,5 @@
+import { compressionHost } from "./compression.ts";
+
 /** Portable RGBA → PNG for native and browser workers. Stored DEFLATE blocks
  * keep tiny cursors synchronous; the compressed variant keeps desktop
  * keyframes off the host thread and within the transport budget. */
@@ -93,12 +95,8 @@ export async function compressedPngBytesFromRgba(
   rgba: Uint8Array | Uint8ClampedArray,
 ): Promise<Uint8Array> {
   const scanlines = scanlinesFromRgba(width, height, rgba);
-  const compressor = new CompressionStream("deflate");
-  const compressed = new Response(compressor.readable).arrayBuffer();
-  const writer = compressor.writable.getWriter();
-  await writer.write(scanlines);
-  await writer.close();
-  return pngWithDeflate(width, height, new Uint8Array(await compressed));
+  const compressed = await compressionHost().compress(scanlines, "deflate");
+  return pngWithDeflate(width, height, compressed);
 }
 
 export function pngDataUrlFromRgba(

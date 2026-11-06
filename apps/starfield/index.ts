@@ -1,7 +1,7 @@
 // Saver-only visual. Classic warp starfield on the desktop layer; the stars
 // fly in its painter worker (starfield-worker.ts).
 
-import { desktopVisual } from "../../sdk/system/wallpaper.ts";
+import { desktopVisual } from "../../sdk/system/wallpaper/worker.ts";
 
 export function create() {
   return desktopVisual({

@@ -19,7 +19,7 @@ set -euo pipefail
 
 VENDOR_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 WREN_REPO="${WREN_REPO:-https://github.com/codebutler/wren.git}"
-WREN_REF="${WREN_REF:-1bd967aedcd1c7d219ccd43f7f36dd08415abcd2}"
+WREN_REF="${WREN_REF:-c9c0560f5fb7538b2939a53525deb7a2c88f2f2c}"
 
 if [[ -n "${WREN_SRC:-}" ]]; then
   SRC="$WREN_SRC"

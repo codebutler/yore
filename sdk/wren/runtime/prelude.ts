@@ -574,13 +574,7 @@ const HOST_SOURCE = `class WrenchHost_ {
   static rowWired_(form, rid, item, method, e) {
     form.raise_(method, [e, item, WrenchRepeat_.index_(form, rid, item)])
   }
-  static enter_(fid) {
-    Host.postJSON("wrench.enter", fid)
-    return fid
-  }
-  static leave_(fid) {
-    Host.postJSON("wrench.leave", fid)
-  }
+
 }
 class WrenchForms_ {
   // A form's designed control (its id in the designer): its widget, or a
@@ -773,7 +767,10 @@ class WrenchForms_ {
     WrenchParts_.stop_(form.fid_, WrenchParts_.all_(form.made_, true))
     gone_(form)
     // The desktop layer a made visual's form had is free again.
-    if (form.onLayer_) __layerTaken = false
+    if (form.layer_ != null) {
+      form.layer_.dispose()
+      if (__layerForm == form) __layerForm = null
+    }
     // Last: from here Forms.X is a fresh copy.
     form.loaded_ = false
   }
@@ -799,32 +796,35 @@ class WrenchForms_ {
     form.bindings_()
   }
   // show(), showDialog() and load() on a form: the toolkit Form's. A show
-  // runs as the form itself (WrenchHost_.enter_): its window is kept by
-  // its own lifetime, not by the form whose code showed it, while a dialog
-  // still sheets onto that form's window. A failed one whose toolkit Form
-  // closed (its Load failed) leaves the form closed: Forms.X is a fresh one.
+  // uses its established window lifetime; its Load/Unload blocks belong
+  // to the subscribed Form. A dialog sheets onto the calling block's
+  // window. If Load fails,
+  // the toolkit closes the form: Forms.X is a fresh one.
   static show_(form) {
-    if (WrenchDesktop_.on && (form.onLayer_ || __layerTaken != true)) {
-      __layerTaken = true
+    if (WrenchDesktop_.kind != null && (form.layer_ != null || __layerForm == null || __layerForm.closed_)) {
+      __layerForm = form
       load_(form, null)
-      form.onLayer_ = true
-      form.layerHidden_ = false
-      Host.postJSON("wrench.desktop", [form.fid_, true])
+      if (form.closed_) {
+        if (__layerForm == form) __layerForm = null
+        return form
+      }
+      if (form.layer_ == null) {
+        var chrome = WrenchChrome_.of_(form.docId_)
+        form.layer_ = tried_(form, Fn.new {
+          return WrenchWallpaper_.mountDesktopLayer(form, {
+            "kind": WrenchDesktop_.kind,
+            "keys": chrome["layerKeys"],
+            "background": chrome["layerBackground"] == null ? WrenchLayerColor_.transparent : WrenchLayerColor_.parse(chrome["layerBackground"])
+          })
+        })
+      } else form.layer_.show()
       return form
     }
-    asSelf_(form, Fn.new { form.showNow_() })
+    tried_(form, Fn.new { form.showNow_() })
     return form
   }
-  static showDialog_(form, arg) { asSelf_(form, Fn.new { form.showDialogNow_(arg) }) }
+  static showDialog_(form, arg) { tried_(form, Fn.new { form.showDialogNow_(arg) }) }
   static load_(form, arg) { tried_(form, Fn.new { form.loadNow_(arg) }) }
-  static asSelf_(form, fn) {
-    var was = WrenchHost_.enter_(form.fid_)
-    var fiber = Fiber.new { tried_(form, fn) }
-    var result = fiber.try()
-    WrenchHost_.leave_(was)
-    if (fiber.error != null) Fiber.abort(fiber.error)
-    return result
-  }
   static tried_(form, fn) {
     var fiber = Fiber.new { fn.call() }
     var result = fiber.try()
@@ -840,9 +840,8 @@ class WrenchForms_ {
     return result
   }
   static hide_(form) {
-    if (form.onLayer_) {
-      form.layerHidden_ = true
-      Host.postJSON("wrench.desktop", [form.fid_, false])
+    if (form.layer_ != null) {
+      form.layer_.hide()
       return form
     }
     if (form.isDialog()) Fiber.abort("%(form) is a dialog: it ends with close(result), not hide().")
@@ -850,8 +849,11 @@ class WrenchForms_ {
     return form
   }
   static visible_(form) {
-    if (form.onLayer_) return !form.layerHidden_ && !form.closed_
+    if (form.layer_ != null) return form.layer_.isVisible()
     return form.isVisible()
+  }
+  static raiseLayers_() {
+    for (form in __live) if (form.layer_ != null) form.layer_.show()
   }
   // The form's close box (R3): closing to the tray, it hides while the
   // program has an icon there (not a dialog, not a document window);
@@ -1329,7 +1331,10 @@ class WrenchParts_ {
     for (part in parts) part.commands_()
     for (part in parts) apply_(part, part.props_)
     for (part in parts) {
-      var was = WrenchHost_.enter_(fid)
+      if (__scopes == null) __scopes = {}
+      var scope = Callbacks_.own_(part.callbackOwner_, Fn.new {|work| work.call() })
+      __scopes[part.fid_] = scope
+      scope[1].call([Fn.new {
       part.tray_()
       if (__preview != true) part.wire_()
       part.bindings_()
@@ -1337,22 +1342,24 @@ class WrenchParts_ {
       // only then.
       __ran[part.fid_] = __preview != true
       if (__preview != true) WrenchForms_.wired_(part, "Load", Refs_.value("FormLoadEvent", {"arg": null}))
-      WrenchHost_.leave_(was)
+      }])
     }
   }
   // They stop (the form unloads, the row goes): each one's Unload, then its
   // bound rows, tables and components, then it is let go.
   static stop_(fid, parts) {
     for (part in parts) {
-      var was = WrenchHost_.enter_(fid)
+      var work = Fn.new {
       if (__ran != null && __ran.remove(part.fid_) == true) {
         WrenchForms_.wired_(part, "Unload", Refs_.value("FormUnloadEvent", {}))
       }
       WrenchBind_.drop_(part)
       WrenchTable_.drop_(part)
       part.trayDrop_()
+      }
+      var scope = __scopes == null ? null : __scopes[part.fid_]
+      if (scope == null) work.call() else scope[1].call([work])
       drop_(part.fid_)
-      WrenchHost_.leave_(was)
     }
     for (part in parts) WrenchForms_.dropPart_(part.fid_)
   }
@@ -1421,10 +1428,18 @@ class WrenchParts_ {
     var fid = part.fid_
     if (!__partWires.containsKey(fid)) __partWires[fid] = {}
     if (!__partWires[fid].containsKey(event)) __partWires[fid][event] = []
-    __partWires[fid][event].add([form, method])
+    var owned = Callbacks_.own_(form.callbackOwner_, Fn.new {|e| form.raise_(method, [e]) })
+    __partWires[fid][event].add(owned)
   }
   static drop_(fid) {
-    if (__partWires != null) __partWires.remove(fid)
+    var wires = __partWires == null ? null : __partWires.remove(fid)
+    if (wires != null) {
+      for (handlers in wires.values) {
+        for (owned in handlers) Callbacks_.releaseOwned_(owned)
+      }
+    }
+    var scope = __scopes == null ? null : __scopes.remove(fid)
+    if (scope != null) Callbacks_.releaseOwned_(scope)
   }
   // An event UserControl fid raises, to the form that placed it. While the
   // form's stored values are applied (before any Load) nothing is raised:
@@ -1442,12 +1457,7 @@ class WrenchParts_ {
     for (key in fields.keys) data[key] = fields[key]
     data["source"] = {"part_": fid}
     var e = Refs_.value("%(part)%(event)Event", data)
-    for (pair in handlers[event]) {
-      var form = pair[0]
-      var outer = WrenchHost_.enter_(form.fid_)
-      form.raise_(pair[1], [e])
-      WrenchHost_.leave_(outer)
-    }
+    for (owned in handlers[event]) owned[1].call([e])
   }
   static apply_(part, m) {
     __applying = true
@@ -1473,8 +1483,8 @@ export interface PreludeOptions {
    *  app). */
   readonly placeKey?: string;
   /** A made visual (a wallpaper or a screensaver): its first form shown goes
-   *  on the desktop layer, not in a window (wrench.desktop). */
-  readonly desktop?: boolean;
+   *  on the generated wallpaper service's layer. */
+  readonly desktop?: "wallpaper" | "saver";
 }
 
 /** Each form's window as its base class makes it (WrenchForms_.boot_). */
@@ -1492,6 +1502,8 @@ function chromeClass(forms: readonly PreludeForm[], opts: PreludeOptions): strin
       height: f.frame?.height ?? 300,
       allowDrop: chrome.allowDrop,
       remember: chrome.remember,
+      layerKeys: !!f.formWires?.KeyDown || !!f.formWires?.KeyUp,
+      layerBackground: f.frame?.backColor ?? null,
     });
   };
   return [
@@ -1506,7 +1518,7 @@ function chromeClass(forms: readonly PreludeForm[], opts: PreludeOptions): strin
     "    return __of[docId]",
     "  }",
     "}",
-    `class WrenchDesktop_ { static on { ${opts.desktop === true} } }`,
+    `class WrenchDesktop_ { static kind { ${wrenLiteral(opts.desktop ?? null)} } }`,
   ].join("\n");
 }
 
@@ -1578,6 +1590,8 @@ export function preludeSource(
     // The running program (a tray Share's launch invite; the Verbs and
     // Exports registered after the project compiles, verbsSource).
     'import "system/program" for Program as WrenchProgram_',
+    'import "system/wallpaper" for Wallpaper as WrenchWallpaper_',
+    'import "std/color" for Color as WrenchLayerColor_',
     // A form's commands and popups are the toolkit's Command and Menu
     // (formCommandLines), and so is a tray Share's Share…: imported under
     // names of the prelude's own, so the project may still declare a
@@ -1650,6 +1664,8 @@ export const PRELUDE_CLASS_NAMES: readonly string[] = [
   "WrenchForms_",
   "WrenchChrome_",
   "WrenchDesktop_",
+  "WrenchWallpaper_",
+  "WrenchLayerColor_",
   "WrenchParts_",
   "WrenchTray_",
   "WrenchBind_",
@@ -1929,7 +1945,12 @@ export function formBaseSource(form: Omit<BootForm, "userConstructor">): string 
     `    WrenchForms_.chrome_(this, ${docId})`,
     `    super.onLoad {|e| WrenchForms_.loading_(this) }`,
     `    super.onLoad {|e| WrenchForms_.wired_(this, "Load", e) }`,
-    `    super.onUnload {|e| WrenchForms_.wired_(this, "Unload", e) }`,
+    // Toolkit disposal can also close this Form. Keep its default copy
+    // through Unload; unloading_ makes the next access create a fresh one.
+    `    super.onUnload {|e|`,
+    `      closed_ = true`,
+    `      WrenchForms_.wired_(this, "Unload", e)`,
+    `    }`,
     `    super.onUnload {|e| WrenchForms_.unloading_(this) }`,
     `    super.onCloseRequest {|e| WrenchForms_.closeBox_(this) }`,
     `    formWire_()`,
@@ -2248,6 +2269,7 @@ export function userControlBaseSource(
     "  repeatItems_ { _repeatItems }",
     "  repeatItems_=(value) { _repeatItems = value }",
     "  host_ { _host }",
+    "  callbackOwner_ { surface_ }",
     "  props_ { _props }",
     // Placed on a form as one of its controls (`fid`): built, its surface
     // taking the form's Visible, Enabled and Tag, its forwarded properties
@@ -2602,10 +2624,9 @@ const FORM_RUN_MEMBERS = [
   "closed_ { _closed == true }",
   "closed_=(value) { _closed = value }",
   // A made visual's form on the desktop layer instead of a window.
-  "onLayer_ { _onLayer == true }",
-  "onLayer_=(value) { _onLayer = value }",
-  "layerHidden_ { _layerHidden == true }",
-  "layerHidden_=(value) { _layerHidden = value }",
+  "callbackOwner_ { this }",
+  "layer_ { _layer }",
+  "layer_=(value) { _layer = value }",
   // Which copy this is, as the program names it (a note's path): Forms.find
   // finds it by its key, and Remember Position keeps its place per key.
   "key { _key }",

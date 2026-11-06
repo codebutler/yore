@@ -103,6 +103,7 @@ import { flagLog } from "../../../platform/perf-debug.ts";
 import { FRAME_EDGE } from "../../../platform/renderer/frame-defaults.ts";
 import type { WindowHost } from "../host-services.ts";
 import { setWindowDrawing } from "../window-drawing.ts";
+import { windowLifetime } from "../window-lifetime.ts";
 import {
   attachDocument,
   documentAttached,
@@ -323,6 +324,10 @@ export interface WindowSystem {
    *  its close box — while it is still mounted, before its host takes it
    *  away. Once. Not run for a window disposed without leaving. */
   onLeave(fn: () => void): void;
+  /** Reserves this detached window for an external presentation of its content.
+   *  Ordinary show/dialog admission is refused while claimed. The release is
+   *  for construction rollback; a successful presentation owns its disposal. */
+  claimPresentation(): () => void;
   /** Whether the window is on its desktop: mounted and not left (closed by
    *  its window system). A Form whose Unload is running is closed
    *  (`isClosed()`) and still here — a valid owner for the sheet that asks
@@ -601,6 +606,15 @@ export class Window extends WindowBody {
         isOnCurrentWorkspace: () => w.isOnCurrentWorkspace(),
         onDesktop: () => w.#onDesktop(),
         onLeave: (fn) => void w.#leaveHooks.push(fn),
+        claimPresentation: () => {
+          if (w.#presentationClaim || w.#frame.lifecycle !== "detached" || w.isClosed())
+            throw new Error("The window already has a presentation or is closed.");
+          const claim = {};
+          w.#presentationClaim = claim;
+          return () => {
+            if (w.#presentationClaim === claim) w.#presentationClaim = null;
+          };
+        },
         instanceKey: () => w.instanceKey(),
         selectInputLead: (selected, fallback) => w.selectInputLead(selected, fallback),
         notePointerActivation: (pointerId, activated) =>
@@ -1893,6 +1907,8 @@ export class Window extends WindowBody {
     return this.#opened.then(() => this);
   }
 
+  #presentationClaim: object | null = null;
+
   /** Puts the window on the desktop the first time (a subclass's dialog
    *  shows as a sheet on its owner); after that brings it back. The window
    *  host is `environment`'s, else the one `owner` is shown in. */
@@ -1904,7 +1920,10 @@ export class Window extends WindowBody {
     program?: ProgramContext,
     environment?: UiEnvironment,
   ): this {
+    if (this.#presentationClaim) throw new Error("The window already has a presentation.");
     if (drawing) setWindowDrawing(this, drawing);
+    const lifetime = windowLifetime(this) ?? signal;
+    if (lifetime?.aborted) throw new Error("the program that showed the window has ended");
     if (this.#frame.lifecycle === "mounted") {
       if (this.#host?.show) this.#host.show(this);
       else this.setVisibility(true).activate();
@@ -1913,10 +1932,7 @@ export class Window extends WindowBody {
     if (this.#frame.lifecycle === "disposed") throw new Error("the window was closed");
     // The host before the lifetime: a show that cannot happen keeps nothing.
     const host = windowHostFor(owner, environment);
-    if (signal) {
-      if (signal.aborted) throw new Error("the program that showed the window has ended");
-      keepWindow(signal, this, () => this.leave());
-    }
+    if (lifetime) keepWindow(lifetime, this, () => this.leave());
     this.#host = host;
     const shown = host.present(this, {
       owner,

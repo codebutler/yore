@@ -11,7 +11,7 @@
 import { workerCanvas } from "../../sdk/gui/drawing-worker.ts";
 import { Gradient, Paint } from "../../sdk/gui/drawing.ts";
 import { Color } from "../../sdk/std/color.ts";
-import type { DesktopObstaclesMessage } from "../../sdk/system/wallpaper.ts";
+import type { DesktopObstaclesMessage } from "../../sdk/system/wallpaper/worker.ts";
 
 const SWEEP_PERIOD_S = 4; // seconds per full rotation
 const WAKE_ARC_RAD = Math.PI / 3; // 60° of glowing wake behind the ray

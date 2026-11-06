@@ -123,7 +123,7 @@ type VmRefLike = {
   debugPaused?: ((paused: boolean) => void) | null;
 };
 
-/** `VMHosts.refuseUnfaked`'s rule, by tier, never by service name. A
+/** `VMHosts.refuseUnfaked`'s rule, by tier and desktop-owned factory. A
  *  generated binding that no `hosts.bindings` entry replaces is refused
  *  unless it is exempt:
  *
@@ -135,8 +135,10 @@ type VmRefLike = {
  *    markdown/archive (`lib/`) are refused too, harmless as the last two
  *    are. A new module is refused with no list to update.
  *  - `"desktop"` (a test run): only the services that reach the desktop or
- *    the network are refused, by module path: `system/` and `net/`. `std/`,
- *    `gui/` and `lib/` stay, because a program under test builds its UI and
+ *    the network are refused: `system/`, `net/`, and the `lib/documents`
+ *    factory (its dependencies are the desktop's). Its generated handles
+ *    remain usable when a replacing factory supplies isolated dependencies.
+ *    `std/`, `gui/` and the rest of `lib/` stay, because a program builds UI and
  *    drawing in code, and those reach the desktop only through the UI
  *    environment they act in: a run has its own (testing/sandbox.ts), which
  *    shows its windows on recording renderers and has no float host and no
@@ -158,7 +160,11 @@ function refusedUnfaked(
   if (desc.module.startsWith("std/")) return false;
   if (mode === "desktop") {
     if (DESKTOP_OWN.has(`${desc.module}:${desc.name}`)) return false;
-    return desc.module.startsWith("system/") || desc.module.startsWith("net/");
+    return (
+      desc.module.startsWith("system/") ||
+      desc.module.startsWith("net/") ||
+      (desc.module === "lib/documents" && desc.name === "Documents")
+    );
   }
   return !ALLOWED_UNFAKED.has(`${desc.module}:${desc.name}`);
 }
@@ -321,10 +327,12 @@ export async function stdlibBindings(
           refuse: (desc: object) => (refused.has(desc) ? `is not available in ${context}` : null),
         }
       : {}),
-    ...(mode === "desktop"
+    ...(mode === "desktop" || opts.hosts?.refuseMember
       ? {
           refuseMember: (wire: string) =>
-            DESKTOP_OWN_REFUSED.has(wire) ? `is not available in ${context}` : null,
+            mode === "desktop" && DESKTOP_OWN_REFUSED.has(wire)
+              ? `is not available in ${context}`
+              : (opts.hosts?.refuseMember?.(wire) ?? null),
         }
       : {}),
     ...(faked

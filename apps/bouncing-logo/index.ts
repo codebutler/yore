@@ -1,7 +1,7 @@
 // Saver-only visual. This machine's hostname bouncing off the screen's edges,
 // in its painter worker (logo-worker.ts) on the desktop layer.
 
-import { desktopVisual } from "../../sdk/system/wallpaper.ts";
+import { desktopVisual } from "../../sdk/system/wallpaper/worker.ts";
 import { getIdentity } from "../../sdk/system/neighbors/identity.ts";
 
 export function create() {

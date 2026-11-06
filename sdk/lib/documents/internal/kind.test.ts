@@ -110,6 +110,8 @@ function fake(files: Record<string, string> = {}): Fake {
         throw new Error("no sessions here");
       },
       noteParticipants: () => {},
+      showInvite: async () => {},
+      toggleInvite: () => {},
       answersExport: (format) => format === "html",
       askExport: async (format, value) => `<${format}>${String(value)}`,
       pdf: async (text) => `PDF(${text})`,

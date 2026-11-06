@@ -1,3 +1,7 @@
+import type { RgbColor } from "./color-contract.ts";
+export type { RgbColor } from "./color-contract.ts";
+import type { Rect } from "./geometry-contract.ts";
+export type { Rect } from "./geometry-contract.ts";
 import type { PainterCommand } from "../drawing/recording-surface.ts";
 import type { DrawingTarget, DrawingPicture } from "../drawing/thread.ts";
 import type { EditorChrome } from "./editor-chrome-contract.ts";
@@ -408,13 +412,6 @@ export interface LayoutState {
    *  `align`/`justify` instead. */
   readonly verticalAlignment?: "top" | "middle" | "bottom";
   readonly hidden?: boolean;
-}
-
-export interface RgbColor {
-  /** Red, green and blue, each from 0 to 255. */
-  readonly rgb: readonly [number, number, number];
-  /** How opaque, from 0 to 1. */
-  readonly opacity: number;
 }
 
 /** The colours of a paper window (a sticky note). */
@@ -1421,22 +1418,6 @@ export type RenderPatch =
     }
   | { readonly type: "release"; readonly id: WidgetId; readonly preserve: true }
   | { readonly type: "dispose"; readonly id: WidgetId };
-
-/** A rectangle in pixels: its left and top, its width and height. */
-export interface Rect {
-  /** The left edge, in pixels. */
-  readonly left: number;
-  /** The top edge, in pixels. */
-  readonly top: number;
-  /** The right edge, in pixels. */
-  readonly right: number;
-  /** The bottom edge, in pixels. */
-  readonly bottom: number;
-  /** The width, in pixels. */
-  readonly width: number;
-  /** The height, in pixels. */
-  readonly height: number;
-}
 
 /** Closed page setup for `Widget.print()` (roadmap I15).
  *

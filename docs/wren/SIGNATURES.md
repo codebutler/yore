@@ -8212,6 +8212,36 @@ The keys held during a right-click.
 - `ctrl` — `ctrl as Bool`. Whether Ctrl was held.
 - `meta` — `meta as Bool`. Whether the Meta (⌘) key was held.
 
+## Wallpaper (service, import "system/wallpaper")
+
+Content shown across the desktop: a wallpaper behind windows or a screensaver above them. A layer takes ordinary widgets, including a window's content without its frame. Wren canvases paint in their program's drawing thread.
+
+- `static getObstacleRects()` → `system/wallpaper.Wallpaper.getObstacleRects` — `getObstacleRects() as List(of DesktopObstacleRect)`. The visible windows, taskbar and desktop icons a visual can avoid, in desktop pixels.
+- `static getObstacleRects(_)` → `system/wallpaper.Wallpaper.getObstacleRects` — `getObstacleRects(kinds as List(of "window" or "taskbar" or "icon")) as List(of DesktopObstacleRect)`. The visible windows, taskbar and desktop icons a visual can avoid, in desktop pixels.
+- `static mountDesktopLayer(_,_)` → `system/wallpaper.Wallpaper.mountDesktopLayer` — `mountDesktopLayer(content as Widget, options as DesktopLayerOptions) as DesktopLayer`. Mounts `content` over the whole desktop as a `kind` layer. The content fills it (give a Canvas `fill()`).
+
+## DesktopObstacleRect (value, import "system/wallpaper")
+
+One visible obstacle, with its bounds in desktop pixels.
+
+- `id` — `id as String`. Which one it is, kept while it stays on the desktop (a window that moves keeps its id).
+- `kind` — `kind as "window" or "taskbar" or "icon"`. A window, the taskbar, or a desktop icon.
+- `frame` — `frame as Num or Null`. For a window, its frame widget's id — the one `Window.frameId()` reports — so the window system can name it; null for anything else, and for a window the renderer did not build as an application frame. A correlation token only: it resolves nothing.
+- `left` — `left as Num`. The left edge in desktop pixels.
+- `top` — `top as Num`. The top edge in desktop pixels.
+- `right` — `right as Num`. The right edge in desktop pixels.
+- `bottom` — `bottom as Num`. The bottom edge in desktop pixels.
+
+## DesktopLayer (class, import "system/wallpaper")
+
+A program's content shown full-desktop: a wallpaper behind the windows, or a screensaver over everything.
+
+- `kind` → `system/wallpaper.DesktopLayer.kind` — `kind as "wallpaper" or "saver" (read-only)`. "wallpaper" or "saver".
+- `isVisible()` → `system/wallpaper.DesktopLayer.isVisible` — `isVisible() as Bool`. Whether it is on the desktop and not hidden.
+- `show()` → `system/wallpaper.DesktopLayer.show` — `show()`. Shows it again after `hide()`.
+- `hide()` → `system/wallpaper.DesktopLayer.hide` — `hide()`. Hides it, keeping what it holds (`show()` brings it back).
+- `dispose()` → `system/wallpaper.DesktopLayer.dispose` — `dispose()`. Takes the layer off the desktop and disposes what it holds, including a supplied Window. A Form follows its ordinary forced-disposal Unload; use the Form's close() to wait for Unload before removing its content.
+
 ## YoreNet (service, import "system/yorenet")
 
 YoreNet, the desktop's peer-to-peer network: whether it is online, coming online, and what is on it.

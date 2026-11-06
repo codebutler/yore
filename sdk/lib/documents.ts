@@ -57,7 +57,6 @@ import {
 import { setDocumentWindowConfig } from "../system/documents/internal/document-window-config.ts";
 import { alertDialog } from "../system/dialog.ts";
 import { answersAsk, askProgram, type Program } from "../system/program/internal/program.ts";
-import { YoreError } from "../std/errors.ts";
 import { host as hostSession, join as joinSession } from "../net/yorelink.ts";
 import {
   makeDocumentKind,
@@ -93,21 +92,7 @@ export {
  * ```
  */
 export function kind(program: Program, spec: DocumentKindSpec, signal: AbortSignal): DocumentKind {
-  const problem = specProblem(spec);
-  if (problem) throw new YoreError(problem, "BAD_SPEC");
   return makeDocumentKind(program, spec, signal, desktopDeps(program, spec, signal));
-}
-
-function specProblem(spec: DocumentKindSpec): string | null {
-  if (!spec.type || /[/\s.]/.test(spec.type))
-    return "A document kind needs a file type: letters and digits, no dots or slashes.";
-  if (!spec.label || spec.label.includes("/"))
-    return "A document kind needs a name for its folders, with no slashes.";
-  if (spec.content && spec.content !== "text" && spec.content !== "json")
-    return `A document's content is "text" or "json", not "${spec.content}".`;
-  if (spec.share && !spec.scheme)
-    return "A shared document kind needs a URL scheme: its invites open with it.";
-  return null;
 }
 
 /** The desktop a kind runs on. */
@@ -160,6 +145,11 @@ function desktopDeps(program: Program, spec: DocumentKindSpec, signal: AbortSign
     host: (options) => hostSession(options),
     join: (invite, options) => joinSession(invite, options),
     noteParticipants: (win, people) => noteDocumentParticipants(win, people),
+    showInvite: (session, win) => session.showInvite(win),
+    toggleInvite: (session, win) => {
+      if (session.inviteShowing) void session.hideInvite();
+      else void session.showInvite(win);
+    },
     answersExport: (format) => answersAsk(program, "export", format),
     askExport: (format, value: JsonValue) => askProgram(program, "export", format, value),
     pdf: async (text) => (await import("../platform/vendors/pdf-export.ts")).pdfFromText(text),

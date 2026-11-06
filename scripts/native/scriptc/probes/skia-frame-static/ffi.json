@@ -1,0 +1,191 @@
+{
+  "ffi_format": 7,
+  "functions": [
+    {
+      "name": "ys_version",
+      "symbol": "ys_version",
+      "params": [],
+      "returns": "u32"
+    },
+    {
+      "name": "ys_live",
+      "symbol": "ys_live",
+      "params": [],
+      "returns": "u32"
+    },
+    {
+      "name": "ys_error",
+      "symbol": "ys_error",
+      "params": [],
+      "returns": "pointer"
+    },
+    {
+      "name": "cStrlen",
+      "symbol": "strlen",
+      "params": ["pointer"],
+      "returns": "u64"
+    },
+    {
+      "name": "cBcopy",
+      "symbol": "bcopy",
+      "params": ["pointer", "mutable-bytes"],
+      "returns": "void"
+    },
+    {
+      "name": "ys_release",
+      "symbol": "ys_release",
+      "params": ["u32"],
+      "returns": "i32"
+    },
+    {
+      "name": "ys_host_create",
+      "symbol": "ys_host_create",
+      "params": ["i32", "i32", "i32", "i32"],
+      "returns": "u32"
+    },
+    {
+      "name": "ys_host_poll",
+      "symbol": "ys_host_poll",
+      "params": ["u32", "mutable-bytes"],
+      "returns": "i32"
+    },
+    {
+      "name": "ys_host_close",
+      "symbol": "ys_host_close",
+      "params": ["u32"],
+      "returns": "i32"
+    },
+    {
+      "name": "ys_frame_acquire",
+      "symbol": "ys_frame_acquire",
+      "params": ["u32", "u32", "mutable-bytes"],
+      "returns": "u32"
+    },
+    {
+      "name": "ys_frame_present",
+      "symbol": "ys_frame_present",
+      "params": ["u32", "bytes", "i32"],
+      "returns": "i32"
+    },
+    {
+      "name": "ys_surface_canvas",
+      "symbol": "ys_surface_canvas",
+      "params": ["u32"],
+      "returns": "u32"
+    },
+    {
+      "name": "ys_surface_snapshot",
+      "symbol": "ys_surface_snapshot",
+      "params": ["u32"],
+      "returns": "u32"
+    },
+    {
+      "name": "ys_paint_create",
+      "symbol": "ys_paint_create",
+      "params": [],
+      "returns": "u32"
+    },
+    {
+      "name": "ys_paint_color",
+      "symbol": "ys_paint_color",
+      "params": ["u32", "f32", "f32", "f32", "f32"],
+      "returns": "i32"
+    },
+    {
+      "name": "ys_canvas_clear",
+      "symbol": "ys_canvas_clear",
+      "params": ["u32", "f32", "f32", "f32", "f32"],
+      "returns": "i32"
+    },
+    {
+      "name": "ys_canvas_rect",
+      "symbol": "ys_canvas_rect",
+      "params": ["u32", "bytes", "u32"],
+      "returns": "i32"
+    },
+    {
+      "name": "ys_canvas_circle",
+      "symbol": "ys_canvas_circle",
+      "params": ["u32", "f32", "f32", "f32", "u32"],
+      "returns": "i32"
+    },
+    {
+      "name": "ys_canvas_read",
+      "symbol": "ys_canvas_read",
+      "params": ["u32", "i32", "i32", "i32", "i32", "mutable-bytes", "i32"],
+      "returns": "i32"
+    },
+    {
+      "name": "ys_image_png",
+      "symbol": "ys_image_png",
+      "params": ["u32"],
+      "returns": "u32"
+    },
+    {
+      "name": "ys_bytes_size",
+      "symbol": "ys_bytes_size",
+      "params": ["u32"],
+      "returns": "f64"
+    },
+    {
+      "name": "ys_bytes_copy",
+      "symbol": "ys_bytes_copy",
+      "params": ["u32", "mutable-bytes"],
+      "returns": "i32"
+    }
+  ],
+  "libraries": [
+    "./libyore-skia.a",
+    "./skia/libskparagraph.a",
+    "./skia/libskshaper.a",
+    "./skia/libskunicode_icu.a",
+    "./skia/libskunicode_core.a",
+    "./skia/libsvg.a",
+    "./skia/libskresources.a",
+    "./skia/libskia.a",
+    "./skia/libharfbuzz.a",
+    "./skia/libicu.a",
+    "./skia/libfreetype2.a",
+    "./skia/libexpat.a",
+    "./skia/libpng.a",
+    "./skia/libjpeg.a",
+    "./skia/libjpeg12.a",
+    "./skia/libjpeg16.a",
+    "./skia/libwebp.a",
+    "./skia/libwebp_sse41.a",
+    "./skia/libdng_sdk.a",
+    "./skia/libpiex.a",
+    "./skia/libwuffs.a",
+    "./skia/libbrotli.a",
+    "./skia/libskcms.a",
+    "./skia/libzlib.a",
+    "./libSDL3.a"
+  ],
+  "system_libraries": ["c++", "objc"],
+  "frameworks": [
+    "AVFoundation",
+    "AppKit",
+    "AudioToolbox",
+    "Carbon",
+    "Cocoa",
+    "CoreAudio",
+    "CoreFoundation",
+    "CoreGraphics",
+    "CoreHaptics",
+    "CoreMedia",
+    "CoreServices",
+    "CoreText",
+    "CoreVideo",
+    "ForceFeedback",
+    "Foundation",
+    "GameController",
+    "IOKit",
+    "ImageIO",
+    "Metal",
+    "MetalKit",
+    "PDFKit",
+    "QuartzCore",
+    "UniformTypeIdentifiers",
+    "Vision"
+  ]
+}

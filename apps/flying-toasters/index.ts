@@ -2,7 +2,7 @@
 // across the screen, in its painter worker (toasters-worker.ts) on the
 // desktop layer.
 
-import { desktopVisual } from "../../sdk/system/wallpaper.ts";
+import { desktopVisual } from "../../sdk/system/wallpaper/worker.ts";
 
 export function create() {
   return desktopVisual({

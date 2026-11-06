@@ -97,7 +97,7 @@ So the plan is less "build a plugin system" than "lift one hard-wired
 behavior into a registry, add one storage convention, then write two
 registrants."
 
-## The plugin surface (`sdk/system/files/internal/plugins.js`)
+## The plugin surface (`sdk/system/files/internal/plugins.ts`)
 
 A tiny registry, VFS-adjacent but format-agnostic. Nothing in it mentions
 Mac, PE, forks-the-format, or icons-the-format — only generic

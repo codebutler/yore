@@ -42,6 +42,7 @@ import type { FakeSet } from "../../../system/testing/internal/host.ts";
 import { provideNetFakes, type NetFakeSet } from "../../../net/testing/internal/host.ts";
 import { fakePubkey } from "../test-delivery.ts";
 import { createStandIns } from "./stand-ins.ts";
+import { createDocumentHost } from "./document-host.ts";
 
 /** A document Printer.print sent: its pages and the options it gave. */
 export interface PrintedDocument {
@@ -125,7 +126,9 @@ export interface FakeHttp {
 export interface FakeFilesApi {
   read(path: string): string | null;
   /** Put a file there (its type is its extension); no watch hears it. */
-  write(path: string, text: string): void;
+  write(path: string, text: string, type?: string): void;
+  /** Remove a private file and its listing metadata. */
+  remove(path: string): void;
   exists(path: string): boolean;
   /** What is at `path`: "folder", a file's type (its extension, or what
    *  `Files.write` gave), or null when nothing is. */
@@ -278,6 +281,7 @@ export interface FakeHubs {
 export interface Fakes extends FakeSet {
   readonly bindings: readonly ServiceBinding[];
   readonly files: FakeFilesApi;
+  readonly documents: ReturnType<typeof createDocumentHost>;
   readonly dialogs: FakeDialogs;
   readonly http: FakeHttp;
   readonly clock: FakeClock;
@@ -566,9 +570,13 @@ export function createFakes(opts: FakeOptions = {}): Fakes {
   const filesApi: FakeFilesApi = {
     map: files,
     read: (path) => files.get(path) ?? null,
-    write(path, text) {
+    write(path, text, type) {
       files.set(path, text);
-      fileTypes.set(path, typeOfPath(path));
+      fileTypes.set(path, type ?? typeOfPath(path));
+    },
+    remove(path) {
+      files.delete(path);
+      fileTypes.delete(path);
     },
     exists: (path) => files.has(path) || fileTypes.has(path),
     type: (path) => fileTypes.get(path) ?? (files.has(path) ? typeOfPath(path) : null),
@@ -588,10 +596,24 @@ export function createFakes(opts: FakeOptions = {}): Fakes {
   const printed: PrintedDocument[] = [];
 
   const standIns = createStandIns(opts.standIns === true);
+  const documents = createDocumentHost({ files: filesApi, dialogs, timers, sessions, user: card });
 
   const bindings: ServiceBinding[] = [
+    documents.binding,
     // The Files members samples use, typed against the descriptor.
     stub(Files, {
+      stat: ({ path }) => documents.files.stat(path),
+      statById: ({ id }) => documents.files.readById(id),
+      pathFor: ({ id }) => documents.files.pathFor(id),
+      readById: ({ id }) => {
+        const entry = documents.files.readById(id);
+        if (!entry) throw new Error(`ENOENT: ${id}`);
+        return entry;
+      },
+      writeById: ({ id, record }) => documents.files.writeById(id, record),
+      move: ({ srcPath, dstPath }) => documents.files.move(srcPath, dstPath),
+      remove: ({ path }) => documents.files.remove(path),
+      moveToTrash: ({ path }) => documents.files.trash(path),
       exists: ({ path }) => filesApi.exists(path),
       readText: ({ path }) => {
         const body = files.get(path);
@@ -601,7 +623,7 @@ export function createFakes(opts: FakeOptions = {}): Fakes {
       writeText: ({ path, text }) => {
         files.set(path, text);
         fileTypes.set(path, "txt");
-        return { path, id: "v_1", type: "txt", body: text };
+        return documents.files.stat(path)!;
       },
       // A watch hears what `notify` (the test's "another program") reports
       // under its prefix; the run's own writes are not reported.
@@ -619,19 +641,22 @@ export function createFakes(opts: FakeOptions = {}): Fakes {
         const type = record.type ?? "file";
         files.set(path, typeof record.body === "string" ? record.body : "");
         fileTypes.set(path, type);
-        return { path, id: `v_${path}`, type, name: nameOf(path) };
+        return documents.files.stat(path)!;
       },
       mkdir: ({ path }) => {
         fileTypes.set(path, "folder");
         return { path, id: `v_${path}`, type: "folder", name: nameOf(path) };
       },
       list: ({ path }) =>
-        filesApi.list(path).map((p) => ({
-          path: p,
-          id: `v_${p}`,
-          type: fileTypes.get(p)!,
-          name: nameOf(p),
-        })),
+        filesApi.list(path).map(
+          (p) =>
+            documents.files.stat(p) ?? {
+              path: p,
+              id: `v_${p}`,
+              type: fileTypes.get(p)!,
+              name: nameOf(p),
+            },
+        ),
     }),
     stub(Clipboard, {
       read: () => clipboard.text,
@@ -865,6 +890,7 @@ export function createFakes(opts: FakeOptions = {}): Fakes {
     terminal,
     net,
     files: filesApi,
+    documents,
     dialogs,
     http,
     clock,
@@ -923,6 +949,7 @@ export function createFakes(opts: FakeOptions = {}): Fakes {
       },
     },
     reset() {
+      documents.reset();
       nowMs = startInstant();
       randomSeed = DEFAULT_RANDOM_SEED;
       timerSerial = 0;

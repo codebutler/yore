@@ -1,11 +1,12 @@
 // An opt-in, one-shot design picture for a placed UserControl. Each instance
 // owns a worker VM and paints into the Canvas on its own design surface.
 // Preview code receives only a Painter and literal data; generated host
-// services are absent, so it cannot mutate the desktop while designing.
+// members are refused, so it cannot mutate the desktop while designing.
 
 import { Box, Canvas, Text, dangerColor } from "../../gui/toolkit.ts";
-import { canvasPainting, type CanvasPaintEvent } from "../../gui/internal/widgets/canvas.ts";
+import { canvasPainting } from "../../gui/internal/widgets/canvas.ts";
 import type { WrenVM } from "../types.ts";
+import { wrapCanvas } from "../generated/gui/pictures/host.ts";
 import { wrenLiteral } from "../bindings/dispatch.ts";
 import { findClass, outline } from "./code-model.ts";
 import type { AnyControlInstance, PropValue } from "./controls/registry.ts";
@@ -82,10 +83,20 @@ export function paintControlPreview(
 
   let disposed = false;
   let vm: WrenVM | null = null;
-  let frameSerial = 0;
-  const frames = new Map<number, CanvasPaintEvent["painter"]>();
+  let booting = true;
+  let canvasRef = "";
+  let ready = false;
   let errorText = "";
   let lastError = "";
+  let errorPlace = "";
+  const sourcePlace = (line: number) => {
+    for (const module of project.modules) {
+      const count = module.code.split("\n").length;
+      if (line <= count) return `${module.name} line ${line}`;
+      line -= count;
+    }
+    return `line ${line}`;
+  };
   let postError = "";
   let errorLayer: Box | null = null;
   const showError = (message: string) => {
@@ -100,6 +111,12 @@ export function paintControlPreview(
       .tooltip(message)
       .child(new Text("Preview error · see Output").size(11).preWrap());
     image.child(errorLayer);
+  };
+  const errorMessage = () =>
+    `${lastError || postError || "drawing failed"}${errorPlace ? ` (${errorPlace})` : ""}`;
+  const fail = (message = errorMessage()) => {
+    showError(message);
+    terminate();
   };
   const terminate = () => {
     disposed = true;
@@ -120,18 +137,33 @@ export function paintControlPreview(
       const made = await createVM({
         thread: "worker",
         stdlib: true,
-        hostAccess: "embedder-only",
         library: "class UserControl {}\nclass DesignContext { static isDesignMode { true } }",
-        methods: {
-          "wrench.previewFrame": (arg) =>
-            JSON.stringify(frames.get(Number(JSON.parse(arg))) ?? null),
+        hosts: {
+          bindings: [],
+          // The one generated host operation belongs to trusted bootstrap.
+          // Before any user source runs, revoke it too. VM-local values and
+          // drawing remain available; no desktop member is ever granted.
+          refuseMember: (wire) =>
+            booting && wire === "gui/pictures.Canvas.onPaint"
+              ? null
+              : "is not available in a design preview",
+          onBindings: (bindings) => {
+            const ref = bindings.ref(wrapCanvas.wrap(canvas));
+            canvasRef = `{"__ref": [${ref.__ref.map(wrenLiteral).join(", ")}]}`;
+          },
+          onEventError: (_id, error) => fail(String(error)),
+          onBlockSettled: ({ failed, idle }) => {
+            if (failed !== null || (idle && postError)) fail();
+          },
         },
-        onError: (type, _module, _line, message, post) => {
+        onError: (type, module, line, message, post) => {
           errors.push(message);
-          if (type !== 2) lastError = message;
-          // A post's failure (a refused subscription or setter) is reported
-          // here while its interpret still answers 0: it fails the preview
-          // all the same.
+          if (type !== 2) {
+            lastError = message;
+            errorPlace = type === 0 && module === "main" ? sourcePlace(line) : "";
+          } else if (module === "main" && !errorPlace) errorPlace = sourcePlace(line);
+          // A refused post still lets its interpret return 0. It fails the
+          // preview just like an uncaught error in the Paint block.
           if (post && type !== 2 && !postError) postError = message;
         },
         watchdog: {
@@ -144,38 +176,42 @@ export function paintControlPreview(
         return;
       }
       vm = made;
+      // Subscribe through the generated proxy before running user code.
+      // A first Paint during setup is harmless: the drawing block is not
+      // installed until the source compiled and its literal data is ready.
+      const boot = await made.interpret(
+        `var designPaint_ = null
+var designData_ = null
+Refs_.get(${canvasRef}).onPaint {|e|
+  if (designPaint_ != null) designPaint_.call(e.painter, designData_.call())
+}`,
+        { library: true },
+      );
+      booting = false;
+      if (disposed) return;
+      if (boot !== 0 || postError) return fail();
       // Modules may hold the same drawing helper the live UserControl uses.
       // No form, window, control event, or Load method is executed here.
       const source = [...project.modules.map((m) => m.code), unit.doc.code].join("\n");
       if ((await made.interpret(source)) !== 0 || postError) {
-        showError(postError || (errors[0] ?? "Wren could not compile"));
-        terminate();
+        fail(lastError ? errorMessage() : (errors[0] ?? "Wren could not compile"));
         return;
       }
       if (disposed) return;
-      canvas.onPaint((event) => {
-        if (disposed || !vm) return;
-        const id = ++frameSerial;
-        frames.set(id, event.painter);
-        void vm
-          .interpret(
-            `import "gui/drawing" for Painter\n${unit.doc.form.name}.designPaint(Painter.fromMap_(Host.callJSON("wrench.previewFrame", ${id})), ${dataLiteral})`,
-            { library: true },
-          )
-          .then((rc) => {
-            if (rc !== 0 || postError) {
-              showError(postError || lastError || "drawing failed");
-              terminate();
-            }
-          })
-          .catch((error) => {
-            showError(String(error));
-            terminate();
-          })
-          .finally(() => {
-            frames.delete(id);
-          });
-      }, made.drawing);
+      // Each Paint gets a fresh literal map, as the old one-shot call did.
+      let installed: string;
+      do {
+        installed = dataLiteral;
+        const setup = await made.interpret(
+          `designData_ = Fn.new { ${installed} }
+designPaint_ = Fn.new {|p, data| ${unit.doc.form.name}.designPaint(p, data) }`,
+          { library: true },
+        );
+        if (disposed) return;
+        if (setup !== 0 || postError) return fail();
+        // A property can change while the worker is compiling this glue.
+      } while (installed !== dataLiteral);
+      ready = true;
       // The VM may finish after this Canvas mounted and received its first
       // resize. Give CanvasPainting that measured size to claim its surface.
       if (canvas.lifecycle === "mounted") {
@@ -197,7 +233,15 @@ export function paintControlPreview(
       const value = literal(next);
       if (value === dataLiteral) return;
       dataLiteral = value;
-      if (vm && !disposed) canvas.refresh();
+      if (vm && ready && !disposed)
+        void vm
+          .interpret(`designData_ = Fn.new { ${value} }`, { library: true })
+          .then((rc) => {
+            if (disposed) return;
+            if (rc !== 0 || postError) fail();
+            else canvas.refresh();
+          })
+          .catch((error) => fail(String(error)));
     },
   };
 }

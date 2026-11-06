@@ -2,18 +2,15 @@
   "scripts/native/scriptc/slice-session.ts": {
     "preflight": {
       "phase": "preflight",
-      "total": 20,
+      "total": 14,
       "byCode": {
-        "SC0001": 20
+        "SC0001": 14
       },
       "byMessage": {
         "Property '…' does not exist on type '…'.": 4,
         "Argument of type '…' is not assignable to parameter of type '…'.\n  Type '…' is not assignable to type '…'.": 1,
         "Cannot find name 'Transferable'.": 4,
         "Cannot find name 'OffscreenCanvas'.": 1,
-        "Cannot find name 'Worker'.": 4,
-        "Binding element '…' implicitly has an '…' type.": 1,
-        "Parameter '…' implicitly has an '…' type.": 1,
         "Cannot find name 'BlobPart'.": 2,
         "Property '…' does not exist on type '…'. Did you mean '…'?": 2
       },
@@ -22,8 +19,6 @@
         "sdk/platform/audio-assets.ts": 1,
         "sdk/platform/canvas.ts": 4,
         "sdk/platform/drawing": 1,
-        "sdk/platform/make-worker.ts": 4,
-        "sdk/platform/renderer": 2,
         "sdk/system/files": 5,
         "sdk/wren/watchdog-debug.ts": 1,
         "sdk/wren/worker-client.ts": 1

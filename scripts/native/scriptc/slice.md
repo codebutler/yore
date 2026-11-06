@@ -470,6 +470,40 @@ The combined integration above records the actual preflight reduction. This is
 a transport cut, not a scriptc app-worker implementation; canvas/drawing and the
 remaining generic worker clients still need their own migrations.
 
+## Mesh renderer selected by the host
+
+The concrete mesh-worker adapter is bound by browser and Bun startup, with an
+owned, idempotent release. Shared desktop boot no longer imports that adapter.
+An unbound realm still throws `MeshView needs a desktop renderer`; the slice
+does not supply a substitute mesh renderer. The same concrete implementation
+continues to render meshes in both complete desktop hosts.
+
+On the integrated ZIP/app-worker checkpoint, pinned `dbfc88bf8d66` preflight
+measures **20 → 14 SC0001 diagnostics**, with no category increasing. The two
+mesh adapter diagnostics and four raw-worker helper diagnostics disappear
+from the actual graph. Canvas transfer, clocks, audio assets and VFS blob/URL
+operations remain. This is still preflight, not whole-desktop lowering.
+
+All four repository gates pass: **14,741 passed, 136 skipped, zero failures**.
+Focused mesh ownership, shared boot and import-graph tests pass (11 tests,
+96 assertions). The graph gate excludes the concrete mesh adapter from the
+slice and retains it in the complete Bun desktop.
+
+A native before/after comparison uses an ANGLE-enabled library whose source
+input hashes and library hash match the tested tree. Teapot renders, resizes,
+parks when minimized, presents in its taskbar preview, restores, closes and
+reopens. Both sessions release every Skia and native WebGL resource. The
+existing test now closes through `closeWindow` and reads the native `yw_live`
+counter instead of removed methods on `Window` and the composite surface
+provider. Those same test corrections were applied to the unchanged reference.
+The inspected images show the complete model and window; its animation means
+these are visual/lifecycle comparisons, not exact pixel or speed benchmarks.
+
+Browser Skia verification opens the same real OBJ through Viewer after awaiting
+the browser startup module. Both inspected captures include the mesh, complete
+window chrome, file-size status and desktop. Neither reports browser errors.
+The rotation phases differ. Early captures of the boot curtain were discarded.
+
 ## Selected generated Wren bindings
 
 Each VM-owning realm now binds a `GeneratedBindingsSource`. Browser, Bun,

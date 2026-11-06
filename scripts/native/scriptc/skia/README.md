@@ -121,7 +121,8 @@ proof sends scalar acknowledgements; it does not establish transferable-buffer
 support, interruption inside Wasmtime, or full desktop acceptance. ANGLE remains
 unavailable in this static adapter.
 
-The final real-library surface selection passes 14 tests and 197 assertions.
+At the original factory checkpoint `fe71927fc`, the real-library surface selection
+passes 14 tests and 197 assertions.
 Browser verification against the prior shared-host extraction shows Calc's real
 `2 + 3 = 5` input and Clock's analog Painter face, digital time and calendar at
 the same layout. These are explicitly Browser captures, not native screenshots.
@@ -132,3 +133,24 @@ failures. Subsequent failed-attachment cleanup and explicit native test selectio
 were verified by the focused selection and static gates, without repeating the
 unchanged full suite. Native-library tests explicitly skip when their prerequisite
 is absent from CI.
+
+Wrap-up validation at `2f04955bd` repeats the actual native worker build with
+`f9ff02caf` and the hash-verified ABI49 pack and thread-enabled archive. Exact
+pixels, real font metrics/text, one-time publication and orderly/forced worker
+retirement pass again. The release and sanitizer thread proofs also pass; the
+real Bun surface/transport selection passes 18 tests and 206 assertions, and
+AppKit callbacks pass 2,245 assertions. Fresh Browser comparisons against
+`b99d49e6a` preserve Calc input and complete Clock rendering. Browser and Bun
+Calc crops match exactly; the Bun desktop differs only in its live taskbar clock.
+Bun PDFKit reads both welcome-document pages.
+
+Lint, formatting and typecheck pass. All four isolated test shards are accounted
+for: 14,941 pass, 143 skip, and one failure in the existing worker `Program.end`
+lifecycle case. This is not an uninterrupted passing full-suite command. The
+same failure reproduces on unchanged `b99d49e6a` and main `f433bf8f5` (#2378).
+Both revisions pass the complete 29-test file, and paired exact-case repeats pass 9/10 on the baseline and 10/10
+on the replay. Temporary tracing shows the zero-delay shutdown disposing the VM
+before its enclosing interpretation reply. That trace is retained separately;
+no lifetime behavior or deadline was changed. Clean CI is still required before
+merge. The subsequent merge of `0ff1b899a` changes only the test retry runner and
+its tests, leaving this validated production source unchanged.

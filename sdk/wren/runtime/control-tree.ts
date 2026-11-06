@@ -3,7 +3,7 @@
 // form's emitted controls (control-source.ts) both read, so neither drags
 // the other in.
 
-import { controlShape } from "./controls/registry.ts";
+import { controlShape } from "./controls/catalog.ts";
 import type { ControlSpec } from "./form-model.ts";
 
 /** Whether controls of this type can hold others. A type only the project

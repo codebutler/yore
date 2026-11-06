@@ -2,9 +2,15 @@
  * adapter; importing this file is deliberately confined to host entry points. */
 import type { HostWorker } from "./host-worker.ts";
 import type { WorkerScope } from "./worker-scope.ts";
-import { bindWorkerCanvasTarget } from "./worker-canvas-target.ts";
 
-export function webWorker<Out, In>(raw: Worker): HostWorker<Out, In> {
+/** A concrete protocol adapter may serialize its native attachment here.
+ * The shared HostWorker still accepts only its declared message and byte
+ * transfers, and serialization runs inside the same live-worker guard. */
+export function webWorker<Out, In>(
+  raw: Worker,
+  send: (message: Out, transfer: readonly ArrayBuffer[]) => void = (message, transfer) =>
+    raw.postMessage(message, [...transfer]),
+): HostWorker<Out, In> {
   const messages = new Set<(message: In) => void>();
   const errors = new Set<(error: unknown) => void>();
   const exits = new Set<() => void>();
@@ -33,7 +39,6 @@ export function webWorker<Out, In>(raw: Worker): HostWorker<Out, In> {
     raw.removeEventListener("error", error);
     raw.removeEventListener("messageerror", messageError);
     raw.removeEventListener("close", finish);
-    releaseCanvas();
     messages.clear();
     errors.clear();
     resolveExit();
@@ -50,7 +55,7 @@ export function webWorker<Out, In>(raw: Worker): HostWorker<Out, In> {
   const worker: HostWorker<Out, In> = {
     postMessage(value, transfer = []) {
       if (terminating || stopped) throw new Error("worker has exited");
-      raw.postMessage(value, [...transfer]);
+      send(value, transfer);
     },
     onMessage(listener) {
       messages.add(listener);
@@ -80,7 +85,6 @@ export function webWorker<Out, In>(raw: Worker): HostWorker<Out, In> {
       return exited;
     },
   };
-  const releaseCanvas = bindWorkerCanvasTarget(worker, raw);
   return worker;
 }
 

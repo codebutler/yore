@@ -8,14 +8,15 @@
 // whether or not a handler threw, so the canvas's pacing never waits on a
 // frame that will not come.
 
-import type { PainterWorkerRequest, PainterWorkerResponse } from "./painter-worker-protocol.ts";
+import type { PainterWorkerResponse } from "./painter-worker-protocol.ts";
+import type { PainterWorkerWireRequest } from "./painter-worker-wire.ts";
 import { createSurfaceHost } from "./surface-host.ts";
 import type { PainterWorkerHandlers, PainterWorkerPort } from "./painter-worker-service.ts";
 
 export function servePainterWorker(handlers: PainterWorkerHandlers): PainterWorkerPort {
   const scope = self as unknown as {
     postMessage(message: PainterWorkerResponse): void;
-    onmessage: ((event: MessageEvent<PainterWorkerRequest>) => void) | null;
+    onmessage: ((event: MessageEvent<PainterWorkerWireRequest>) => void) | null;
   };
   const send = (message: PainterWorkerResponse) => scope.postMessage(message);
   const report = (error: unknown) =>

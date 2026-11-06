@@ -58,3 +58,38 @@ test("worker errors retain the host error value and message-only errors remain u
     await worker.terminate();
   }
 });
+
+
+test("concrete serialization keeps post failures and the same retirement guard", async () => {
+  const raw = new Worker(new URL("./web-worker.fixture.ts", import.meta.url), { type: "module" });
+  const failure = new Error("serialization failed");
+  let posts = 0;
+  let fail = true;
+  const worker = webWorker<Message, Message>(raw, (message, transfer) => {
+    posts++;
+    if (fail) throw failure;
+    raw.postMessage(message, [...transfer]);
+  });
+  const bytes = new Uint8Array([1, 2, 3]);
+  try {
+    expect(() => worker.postMessage({ bytes }, [bytes.buffer])).toThrow(failure);
+    expect(bytes.byteLength).toBe(3);
+    fail = false;
+    const response = new Promise<Message>((resolve, reject) => {
+      worker.onMessage(resolve);
+      worker.onError(reject);
+    });
+    worker.postMessage({ bytes }, [bytes.buffer]);
+    expect(bytes.byteLength).toBe(0);
+    expect([...(await response).bytes]).toEqual([42, 2, 3]);
+    const closing = worker.terminate();
+    expect(worker.terminate()).toBe(closing);
+    expect(() => worker.postMessage({ bytes: new Uint8Array() })).toThrow("exited");
+    expect(posts).toBe(2);
+    await closing;
+    expect(() => worker.postMessage({ bytes: new Uint8Array() })).toThrow("exited");
+    expect(posts).toBe(2);
+  } finally {
+    await worker.terminate();
+  }
+});

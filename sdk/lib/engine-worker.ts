@@ -4,7 +4,7 @@
 // implementations stay private in sdk/platform; this file is what a program
 // may name. Policy (content, persistence, input mapping) stays in the app.
 
-export { postCanvasToWorker } from "../platform/canvas.ts";
+export { postCanvasToWorker, postCanvasBindingsToWorker } from "../platform/canvas-worker-bridge.ts";
 export { createPcmPlayer, createPcmStream, type PcmStream } from "../platform/audio.ts";
 
 export type {

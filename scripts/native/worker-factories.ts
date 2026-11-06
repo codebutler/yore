@@ -1,3 +1,5 @@
+import { wrenDrawingWorker } from "../../sdk/wren/drawing-worker-adapter.ts";
+import { painterDrawingWorker } from "../../sdk/platform/drawing/painter-worker-adapter.ts";
 /** Bun desktop/test host. Literal entries stay in closures so a future
  * scriptc worker_threads implementation can use the same factory catalog. */
 import { webWorker } from "../../sdk/platform/web-worker.ts";
@@ -12,11 +14,11 @@ export const nativeWorkerFactories: DesktopWorkerFactories = {
     ),
 
   wren: () =>
-    webWorker(
+    wrenDrawingWorker(
       new Worker(new URL("../../sdk/wren/vm-worker.ts", import.meta.url), { type: "module" }),
     ),
   painter: () =>
-    webWorker(
+    painterDrawingWorker(
       new Worker(new URL("../../sdk/platform/drawing/painter-worker-entry.ts", import.meta.url), {
         type: "module",
       }),

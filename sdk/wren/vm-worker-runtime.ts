@@ -4,16 +4,17 @@ import { createMainVM } from "./main.ts";
 import type { WorkerScope } from "../platform/worker-scope.ts";
 import { BLOCK, ENDED } from "./bindings/emit-wren.ts";
 import { createSurfaceHost } from "../platform/drawing/surface-host.ts";
-import type { SurfaceRequest } from "../platform/drawing/thread.ts";
+import type { SurfaceWireRequest } from "../platform/drawing/surface-wire.ts";
 import { registerSurface, unregisterSurface } from "../platform/drawing/surfaces.ts";
 import { RecordingSurface } from "../platform/drawing/recording-surface.ts";
 import { GENERATED_LOCAL_MODULES } from "./generated/local.ts";
 import { localLoader, type LocalLoader } from "./local-loader.ts";
 import { errorMessage, type WrenEngine } from "./types.ts";
 import { wallMs } from "./watchdog-debug.ts";
-import { transferableBytes, type Request, type Response } from "./worker-protocol.ts";
+import { transferableBytes, type Response } from "./worker-protocol.ts";
+import type { WrenWorkerWireRequest } from "./worker-wire.ts";
 
-export function serveWrenWorker(scope: WorkerScope<Request, Response>): void {
+export function serveWrenWorker(scope: WorkerScope<WrenWorkerWireRequest, Response>): void {
   let vm: WrenEngine | null = null;
 
   let nextCall = 0;
@@ -73,7 +74,7 @@ export function serveWrenWorker(scope: WorkerScope<Request, Response>): void {
     failed: (message) => scope.postMessage({ type: "write", text: `[drawing] ${message}\n` }),
   });
 
-  function surfaceMessage(data: SurfaceRequest): void {
+  function surfaceMessage(data: SurfaceWireRequest): void {
     // A recording surface is detached here: the surface host never had it.
     if (data.op === "detach" && recording.has(data.surface)) {
       recording.delete(data.surface);

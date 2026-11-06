@@ -1,4 +1,5 @@
 import type { SkiaTree } from "../../../../sdk/platform/renderer/skia-renderer.ts";
+import type { WidgetId } from "../../../../sdk/platform/renderer/types.ts";
 
 export interface AssetReadiness {
   readonly id: number;
@@ -41,7 +42,7 @@ export function visibleAssets(tree: SkiaTree, width: number, height: number): As
     if (!mask && !image) return;
     if (!tree.layout.has(node.id)) return;
     if (!intersects(tree.visualRect(node.id), { left: 0, top: 0, width, height })) return;
-    for (let id: number | null = node.id; id !== null; id = tree.scene.get(id).parent) {
+    for (let id: WidgetId | null = node.id; id !== null; id = tree.scene.get(id).parent) {
       const item = tree.layout.get(id);
       if (item.layout.hidden || item.paint.visibility === "hidden" || item.paint.opacity === 0)
         return;

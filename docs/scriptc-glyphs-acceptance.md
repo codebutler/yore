@@ -206,6 +206,20 @@ blank masks despite loaded metadata. A new initial capture must wait for actual
 asset backing and a subsequent successful presentation. Other PNGs confirmed
 real attribution, color sets, navigation/reveal and full status text.
 
+A fresh run with acceptance `f7a898ec4` and frozen host
+`0896a937c21e7016ae40ab652374151a98ad3b88` passed **52/52 Bun reference checks**:
+`/private/tmp/glyphs-bun-backed-20261106-1/reference-evidence.json`.
+The host source stayed unchanged at digest
+`3a4302175dbbb31f9d15e1a51b03b7c7e19bf7aa898ec52331694e5bf16d29ce`;
+both child runs exited naturally with code 0 and no signal. Initial readiness
+confirmed 156 backed visible assets, then native presentation advanced 3→4;
+the captured frame count was 5. The actual initial PNG contains the full grid.
+Baseline and initial PNGs are byte-identical, SHA-256
+`8f153d7822d43f3348372a4e920f048ed4bf628adf4ff0359c39d31f06fd84a6`.
+Initial, attribution, emoji, filtered, End and resized captures were inspected.
+The previous blank capture remains a failed run. Scriptc execution/parity and
+the full repository test suite remain pending; this result is Bun reference only.
+
 Before any later push, all four repository gates remain required:
 `bun run lint`, `bun run format:check`,
 `TYPECHECK_CONCURRENCY=1 bun run typecheck`, and `bun run test --parallel=1`.

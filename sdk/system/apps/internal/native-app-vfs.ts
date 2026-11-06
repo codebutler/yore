@@ -1,3 +1,4 @@
+import { createFetchFileContentHost } from "../../../platform/fetch-file-content.ts";
 // Native-only VFS composition. The caller supplies the exact runtime catalog
 // and owns the returned instance. No browser VFS, network backend, profile
 // guessing, or mutable backend installer is imported here.
@@ -35,6 +36,7 @@ export function createNativeVfs({
 }: NativeVfsOptions): VfsInstance {
   const userFs = createNativeSqliteUserFs({ rootDirectory });
   return createVfsInstance({
+    fileContent: createFetchFileContentHost(new URL("../../../../", import.meta.url)),
     userFs,
     mountedVolumes: appVolumes(userFs, catalog, undefined, bundledWaps, readBundledBody),
     participants,

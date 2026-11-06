@@ -82,5 +82,22 @@ These results do not establish a scriptc executable. The pinned compiler
 crash. Reviewed experimental compiler `3b2df0436a1bda41b494cee387cd53faf2551fe0`
 (base `c086eff8`, ABI 52, three tuple fixes) builds the static Skia primitive
 probe but both true toolkit-only and Glyphs hosts hit `probed fn-adapter return
-stopped coercing`. No successful whole-app native binary or build manifest has
-been produced. Compiler snapshots and the default pin are not modified here.
+stopped coercing`.
+
+The next reviewed immutable compiler, `42467d50347e2b9b1dd8eb41fe3fe98d1472f677`
+(Node 24.22.1, LLVM 22.1.8, ABI 52), removes that crash. A real toolkit build
+on source `370a85b9b` reaches 579 compile diagnostics without an internal compiler
+error: 346 SC1090, 148 SC2004, 40 SC2020 and 45 other diagnostics, including
+cascades. Its selected graph has 407 runtime modules / 612 including type-only
+imports, with no Glyphs, Wren or full app registry. Refusals include text-control
+override signatures, optional forwarded tuples, window facade shapes and
+unsupported standard-library operations. No toolkit executable or success
+manifest was produced. The measured attempt is recorded at
+`/private/tmp/scriptc-glyphs-host/toolkit-42467-370a85b9b/attempt.json`, alongside
+the source inventory, graph, exact FFI input and full diagnostic log.
+
+The root typecheck does not include the native scripts entry. A separate
+toolkit-plus-bidi check against the selected compiler ambients still reports 26
+SDK ambient discrepancies; native build preflight remains a separate check.
+Compiler snapshots and the default pin are not modified here. No successful
+whole-app scriptc binary or build manifest has been produced.

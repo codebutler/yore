@@ -4799,6 +4799,13 @@ class MountedRoot<TTarget, TTree> implements WidgetRoot, RootKeyRoute, OutsidePr
       }
     }
     if (ownerDebugEnabled()) ownerDbg("press-walk", { pressed: pressed.id, stop: null });
+    // Native peers blur a focused control when a primary press lands on
+    // ordinary content. A shared-focus renderer needs the same accepted
+    // transition; explicit keep-focus controls and input peers returned above.
+    if (this.renderer.inputConfig.pressFocusExecutor === "shared") {
+      const owner = this.#inputScope?.focus.current();
+      if (owner?.root === this) this.#requestFocus(null, false, true);
+    }
   }
 
   ownsFocus = (id: WidgetId): boolean => {

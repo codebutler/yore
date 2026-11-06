@@ -423,3 +423,44 @@ test("a renderer whose platform focuses on press (the DOM) is not asked again", 
   expect(renderer.focusRequests).toEqual([]);
   mounted.dispose();
 });
+
+test("an unclaimed content press releases editing focus while input presses retain it", () => {
+  const renderer = new RecordingRenderer();
+  const field = new Input();
+  const content = new Box().onClick(() => {});
+  const root = new Box().children([field, content]);
+  const mounted = root.mount(renderer, "content-focus");
+  mounted.selectInputLead(true);
+  const inputs = renderer.mounts[0]!.inputs;
+  try {
+    inputs.observeFocus({ id: field.id, focused: true });
+    press(inputs, field.id);
+    expect(renderer.focusRequests).toEqual([]);
+    press(inputs, content.id);
+    expect(renderer.focusRequests.map((request) => request.id)).toEqual([null]);
+    inputs.observeFocus({ id: field.id, focused: true });
+    renderer.focusRequests.length = 0;
+    press(inputs, field.id);
+    expect(renderer.focusRequests).toEqual([]);
+  } finally {
+    mounted.dispose();
+  }
+});
+
+test("native press focus delegates unclaimed content blur to its platform", () => {
+  const renderer = new RecordingRenderer({
+    ...new RecordingRenderer().inputConfig,
+    pressFocusExecutor: "native-peer",
+  });
+  const field = new Input();
+  const content = new Box().onClick(() => {});
+  const mounted = new Box().children([field, content]).mount(renderer, "native-content-focus");
+  const inputs = renderer.mounts[0]!.inputs;
+  try {
+    inputs.observeFocus({ id: field.id, focused: true });
+    press(inputs, content.id);
+    expect(renderer.focusRequests).toEqual([]);
+  } finally {
+    mounted.dispose();
+  }
+});

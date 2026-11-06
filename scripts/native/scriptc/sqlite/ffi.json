@@ -1,0 +1,118 @@
+{
+  "ffi_format": 7,
+  "functions": [
+    {
+      "name": "yprefOpen",
+      "symbol": "ypref_open",
+      "params": ["string"],
+      "returns": "pointer"
+    },
+    {
+      "name": "yprefClose",
+      "symbol": "ypref_close",
+      "params": ["pointer"],
+      "returns": "i32"
+    },
+    {
+      "name": "yprefCommit",
+      "symbol": "ypref_commit",
+      "params": ["pointer"],
+      "returns": "i32"
+    },
+    {
+      "name": "yprefRollback",
+      "symbol": "ypref_rollback",
+      "params": ["pointer"],
+      "returns": "i32"
+    },
+    {
+      "name": "yprefClear",
+      "symbol": "ypref_clear",
+      "params": ["pointer"],
+      "returns": "i32"
+    },
+    {
+      "name": "yprefErrorLength",
+      "symbol": "ypref_error_length",
+      "params": [],
+      "returns": "u32"
+    },
+    {
+      "name": "yprefErrorCopy",
+      "symbol": "ypref_error_copy",
+      "params": ["mutable-bytes"],
+      "returns": "void"
+    },
+    {
+      "name": "yprefBegin",
+      "symbol": "ypref_begin",
+      "params": ["pointer", "i32"],
+      "returns": "i32"
+    },
+    {
+      "name": "yprefPut",
+      "symbol": "ypref_put",
+      "params": ["pointer", "string", "string"],
+      "returns": "i32"
+    },
+    {
+      "name": "yprefDelete",
+      "symbol": "ypref_delete",
+      "params": ["pointer", "string"],
+      "returns": "i32"
+    },
+    {
+      "name": "yprefGet",
+      "symbol": "ypref_get",
+      "params": [
+        "pointer",
+        "string",
+        {
+          "callback": {
+            "id": "row",
+            "params": [
+              "string",
+              "string",
+              {
+                "context": "row"
+              }
+            ],
+            "returns": "void",
+            "lifetime": "call"
+          }
+        },
+        {
+          "context": "row"
+        }
+      ],
+      "returns": "i32"
+    },
+    {
+      "name": "yprefEntries",
+      "symbol": "ypref_entries",
+      "params": [
+        "pointer",
+        {
+          "callback": {
+            "id": "row",
+            "params": [
+              "string",
+              "string",
+              {
+                "context": "row"
+              }
+            ],
+            "returns": "void",
+            "lifetime": "call"
+          }
+        },
+        {
+          "context": "row"
+        }
+      ],
+      "returns": "i32"
+    }
+  ],
+  "libraries": [],
+  "system_libraries": []
+}

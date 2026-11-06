@@ -464,3 +464,37 @@ test("native press focus delegates unclaimed content blur to its platform", () =
     mounted.dispose();
   }
 });
+
+test("unclaimed content preserves an ordinary keyboard focus owner", () => {
+  const renderer = new RecordingRenderer();
+  const owner = new Box().tabIndex(0);
+  const content = new Box();
+  const mounted = new Box().children([owner, content]).mount(renderer, "container-focus");
+  mounted.selectInputLead(true);
+  try {
+    const inputs = renderer.mounts[0]!.inputs;
+    inputs.observeFocus({ id: owner.id, focused: true });
+    press(inputs, content.id);
+    expect(renderer.focusRequests).toEqual([]);
+  } finally {
+    mounted.dispose();
+  }
+});
+
+test("unclaimed content releases shared text-area and code-editor editing owners", () => {
+  for (const kind of ["text-area", "code-editor"] as const) {
+    const renderer = new RecordingRenderer();
+    const owner = new WidgetNode(kind).control({ focusStop: true });
+    const content = new Box();
+    const mounted = new Box().children([owner, content]).mount(renderer, "editing-focus");
+    mounted.selectInputLead(true);
+    try {
+      const inputs = renderer.mounts[0]!.inputs;
+      inputs.observeFocus({ id: owner.id, focused: true });
+      press(inputs, content.id);
+      expect(renderer.focusRequests.map((request) => request.id)).toEqual([null]);
+    } finally {
+      mounted.dispose();
+    }
+  }
+});

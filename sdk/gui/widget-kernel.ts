@@ -4799,12 +4799,16 @@ class MountedRoot<TTarget, TTree> implements WidgetRoot, RootKeyRoute, OutsidePr
       }
     }
     if (ownerDebugEnabled()) ownerDbg("press-walk", { pressed: pressed.id, stop: null });
-    // Native peers blur a focused control when a primary press lands on
-    // ordinary content. A shared-focus renderer needs the same accepted
-    // transition; explicit keep-focus controls and input peers returned above.
+    // Release text editing when a primary press lands on ordinary content.
+    // Other keyboard focus owners (such as a container during a pointer
+    // chord) retain their focus. Explicit keep-focus controls returned above.
     if (this.renderer.inputConfig.pressFocusExecutor === "shared") {
       const owner = this.#inputScope?.focus.current();
-      if (owner?.root === this) this.#requestFocus(null, false, true);
+      if (owner?.root === this) {
+        const node = this.#find(owner.id);
+        if (node && (this.textEditState(node) !== null || this.#richEditors.has(owner.id)))
+          this.#requestFocus(null, false, true);
+      }
     }
   }
 

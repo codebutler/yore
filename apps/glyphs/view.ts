@@ -11,29 +11,26 @@
 // (visible list → empty), releasing every tile; reopening re-renders from
 // state, so the user sees the same view they left.
 
+import { Box } from "../../sdk/gui/box.ts";
+import { Link } from "../../sdk/gui/link.ts";
+import { Sidebar, type SidebarGroup } from "../../sdk/gui/sidebar.ts";
+import { SplitView } from "../../sdk/gui/split-view.ts";
+import { SearchField } from "../../sdk/gui/search-field.ts";
+import { StatusBar } from "../../sdk/gui/status-bar.ts";
+import { EmptyState } from "../../sdk/gui/empty-state.ts";
+import { TileGrid } from "../../sdk/gui/tile-grid.ts";
+import { Text } from "../../sdk/gui/text.ts";
+import { Image } from "../../sdk/gui/image.ts";
+import type { Window } from "../../sdk/gui/window.ts";
 import {
-  Box,
-  Link,
-  Sidebar,
-  SplitView,
-  SearchField,
-  StatusBar,
-  Command,
-  ToolbarItem,
-  EmptyState,
-  TileGrid,
-  signal,
-  computed,
-  effect,
   accentColor as accent,
   transparentColor as transparent,
-  type SidebarGroup,
-  type Window,
   type Widget,
-  Style,
-  Text,
-  Image,
-} from "../../sdk/gui/toolkit.ts";
+} from "../../sdk/gui/widget.ts";
+import { Style } from "../../sdk/gui/style.ts";
+import { Command } from "../../sdk/gui/commands.ts";
+import { ToolbarItem } from "../../sdk/gui/toolbar-item.ts";
+import { signal, computed, effect } from "../../sdk/std/signal.ts";
 import { mountView, type ViewCx } from "../../sdk/gui/view.ts";
 import {
   ICONS_ROOT,

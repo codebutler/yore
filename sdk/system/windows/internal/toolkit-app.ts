@@ -1,33 +1,11 @@
-import type { Window } from "../../../gui/toolkit.ts";
+import type { Window } from "../../../gui/window.ts";
 import type { Dispose } from "../../../gui/widget-kernel.ts";
 import { widgetKernel } from "../../../gui/internal/widget-kernel-access.ts";
 import { windowSystem } from "../../../gui/internal/widgets/window.ts";
-import type { AppFactoryContext } from "../../apps/internal/app-registry-types.ts";
+import type { ToolkitAppContext } from "../toolkit-context.ts";
 
-export interface ToolkitWindowOpts {
-  app: string;
-  title: string;
-  label?: string;
-  singleton?: boolean;
-  minimized?: boolean;
-  noResize?: boolean;
-  noMaximize?: boolean;
-  noMinimize?: boolean;
-  utility?: boolean;
-  alwaysOnTop?: boolean;
-  noTaskButton?: boolean;
-  trayId?: string;
-  center?: boolean;
-  aspectBody?: string;
-  exactInitialSize?: boolean;
-  contentWidth?: number;
-  contentHeight?: number;
-  width?: number;
-  height?: number;
-  minWidth?: number | "content";
-  minHeight?: number | "content";
-  hideOnClose?: boolean;
-}
+import type { ToolkitWindowOpts } from "../toolkit-context.ts";
+export type { ToolkitWindowOpts } from "../toolkit-context.ts";
 
 export interface ToolkitAppHooks<T> {
   onShow?: (value: T) => void | Promise<void>;
@@ -52,7 +30,7 @@ const windowCloseSubscriptions = new WeakMap<Window, Dispose>();
 
 /** One-window toolkit lifecycle bound to the exact factory process context. */
 export function toolkitApp<T>(
-  context: AppFactoryContext,
+  context: ToolkitAppContext,
   opts: ToolkitWindowOpts,
   build: (appWindow: Window) => T,
   hooks: ToolkitAppHooks<T> = {},

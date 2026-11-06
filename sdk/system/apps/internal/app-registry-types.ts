@@ -1,19 +1,14 @@
-import type { Window } from "../../../gui/toolkit.ts";
+import type { Window } from "../../../gui/window.ts";
 import type { Dispose } from "../../../gui/widget-kernel.ts";
 import type { FileActionSpec } from "../../files/internal/file-handlers.ts";
 import type { ProxyManifest } from "../../vnet/internal/proxy/types.ts";
 import type { WindowManifest } from "../../windows/internal/window-mount-contract.ts";
 import type { AppVfs } from "../../files/internal/vfs-instance.ts";
+import type { ToolkitAppContext, ToolkitAppWindowContext } from "../../windows/toolkit-context.ts";
 
 /** Finite window lifecycle bound to one exact process record. */
-export interface AppWindowContext {
+export interface AppWindowContext extends ToolkitAppWindowContext {
   mount(manifest: WindowManifest): Promise<Window>;
-  windows(): readonly Window[];
-  frontmost(): Window | null;
-  show(appWindow: Window): void;
-  hide(appWindow: Window): void;
-  close(appWindow: Window): Promise<boolean>;
-  onBeforeClose(appWindow: Window, callback: () => void): Dispose;
 }
 
 export interface AppCatalogVerbArgumentMetadata {
@@ -71,7 +66,7 @@ export interface AppLifecycleContext {
  * Concrete window, catalog, content, and URL services join this finite contract
  * when the desktop composition owns their real implementations; no ambient
  * fallback is installed here. */
-export interface AppFactoryContext {
+export interface AppFactoryContext extends ToolkitAppContext {
   readonly appId: string;
   readonly windows: AppWindowContext;
   /** Existing VFS operations scoped to this exact process record. Runtime

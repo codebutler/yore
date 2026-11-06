@@ -1,7 +1,30 @@
 import { expect, test } from "bun:test";
-import { Window } from "../../../gui/toolkit.ts";
-import type { AppFactoryContext } from "../../apps/internal/app-registry-types.ts";
-import { toolkitApp } from "./toolkit-app.ts";
+import { Window } from "../../../gui/window.ts";
+import { toolkitApp, type ToolkitAppContext } from "../toolkit.ts";
+
+function contextFor(window: Window): ToolkitAppContext {
+  const windows: Window[] = [];
+  return {
+    appId: "guest-test",
+    windows: {
+      async mount(manifest) {
+        if (!windows.length) {
+          windows.push(window);
+          manifest.setup?.(window);
+        }
+        return window;
+      },
+      windows: () => windows,
+      frontmost: () => windows[0] ?? null,
+      show() {},
+      hide() {},
+      async close() {
+        return true;
+      },
+      onBeforeClose: () => () => {},
+    },
+  };
+}
 
 test("toolkit app retirement waits for asynchronous guest cleanup", async () => {
   const window = new Window();
@@ -9,16 +32,7 @@ test("toolkit app retirement waits for asynchronous guest cleanup", async () => 
   const guestStopped = new Promise<void>((resolve) => {
     finish = resolve;
   });
-  const context = {
-    appId: "guest-test",
-    windows: {
-      async mount(manifest: { setup(window: Window): void }) {
-        manifest.setup(window);
-        return window;
-      },
-      show() {},
-    },
-  } as unknown as AppFactoryContext;
+  const context = contextFor(window);
   const app = toolkitApp(context, { app: "guest-test", title: "Guest" }, () => ({}), {
     onQuit: () => guestStopped,
   });
@@ -40,16 +54,7 @@ test("hot replacement waits for guest cleanup before releasing its window", asyn
   const guestStopped = new Promise<void>((resolve) => {
     finish = resolve;
   });
-  const context = {
-    appId: "guest-test",
-    windows: {
-      async mount(manifest: { setup(window: Window): void }) {
-        manifest.setup(window);
-        return window;
-      },
-      show() {},
-    },
-  } as unknown as AppFactoryContext;
+  const context = contextFor(window);
   const app = toolkitApp(context, { app: "guest-test", title: "Guest" }, () => ({}), {
     onQuit: () => guestStopped,
   });
@@ -59,4 +64,40 @@ test("hot replacement waits for guest cleanup before releasing its window", asyn
   finish();
   await retirement;
   expect(app.development.owns(window)).toBe(false);
+});
+
+test("portable lifecycle preserves process identity and singleton show/hide hooks", async () => {
+  const window = new Window();
+  const context = contextFor(window);
+  expect(() => toolkitApp(context, { app: "other", title: "Other" }, () => ({}))).toThrow(
+    "cannot use guest-test",
+  );
+  const events: string[] = [];
+  const app = toolkitApp(
+    context,
+    { app: "guest-test", title: "Guest", singleton: true },
+    () => {
+      events.push("build");
+      return { value: 42 };
+    },
+    {
+      onShow: async () => {
+        await Promise.resolve();
+        events.push("show");
+      },
+      onHide: () => {
+        events.push("hide");
+      },
+      onQuit: () => {
+        events.push("quit");
+      },
+    },
+  );
+  const first = await app.show();
+  expect(first).toEqual({ value: 42 });
+  app.hide();
+  expect(await app.show()).toBe(first);
+  expect(app.active()).toBe(first);
+  await app.onQuit();
+  expect(events).toEqual(["build", "show", "hide", "show", "quit"]);
 });

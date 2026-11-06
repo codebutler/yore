@@ -4,6 +4,13 @@ import { webWorker } from "../../sdk/platform/web-worker.ts";
 import type { DesktopWorkerFactories } from "../../shell/desktop-worker-factories.ts";
 
 export const nativeWorkerFactories: DesktopWorkerFactories = {
+  app: () =>
+    webWorker(
+      new Worker(new URL("../../sdk/system/apps/internal/worker/app-worker.ts", import.meta.url), {
+        type: "module",
+      }),
+    ),
+
   wren: () =>
     webWorker(
       new Worker(new URL("../../sdk/wren/vm-worker.ts", import.meta.url), { type: "module" }),

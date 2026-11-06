@@ -1,3 +1,5 @@
+import { appWorkers } from "../sdk/system/apps/internal/worker/app-worker-factory.ts";
+import type { MainMessage, WorkerMessage } from "../sdk/gui/internal/app-worker-protocol.ts";
 import { transferZipWorkers } from "../sdk/system/files/internal/transfer-zip-worker-factory.ts";
 import type {
   TransferZipRequest,
@@ -27,6 +29,7 @@ import {
 import type { PainterWorkerResponse } from "../sdk/platform/drawing/painter-worker-protocol.ts";
 
 export interface DesktopWorkerProtocols extends EditorWorkerProtocols {
+  readonly app: { readonly input: MainMessage; readonly output: WorkerMessage };
   readonly transferZip: { readonly input: TransferZipRequest; readonly output: TransferZipReply };
   readonly synthesis: { readonly input: SynthesisRequest; readonly output: SynthesisReply };
   readonly magic: { readonly input: MagicRequest; readonly output: MagicReply };
@@ -83,6 +86,20 @@ export function bindDesktopWorkerFactories(factories: DesktopWorkerFactories): (
     ]);
     throw error;
   }
+  let releaseApp: () => Promise<void>;
+  try {
+    releaseApp = appWorkers.bind(factories.app);
+  } catch (error) {
+    void Promise.allSettled([
+      releaseWren(),
+      releasePainter(),
+      releaseEditors(),
+      releaseMagic(),
+      releaseSynthesis(),
+      releaseTransferZip(),
+    ]);
+    throw error;
+  }
   return async () => {
     const results = await Promise.allSettled([
       releaseWren(),
@@ -91,6 +108,7 @@ export function bindDesktopWorkerFactories(factories: DesktopWorkerFactories): (
       releaseMagic(),
       releaseSynthesis(),
       releaseTransferZip(),
+      releaseApp(),
     ]);
     const failures = results.filter((result) => result.status === "rejected");
     if (failures.length)
@@ -104,6 +122,7 @@ export function bindDesktopWorkerFactories(factories: DesktopWorkerFactories): (
 /** A preloaded test host owns its bindings for the whole realm. */
 export function hasDesktopWorkerFactories(): boolean {
   return (
+    appWorkers.bound() &&
     wrenWorkers.bound() &&
     painterWorkers.bound() &&
     hasEditorWorkerFactories() &&

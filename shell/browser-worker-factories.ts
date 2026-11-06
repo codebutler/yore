@@ -3,6 +3,13 @@ import { webWorker } from "../sdk/platform/web-worker.ts";
 import type { DesktopWorkerFactories } from "./desktop-worker-factories.ts";
 
 export const browserWorkerFactories: DesktopWorkerFactories = {
+  app: () =>
+    webWorker(
+      createBrowserModuleWorker(
+        new URL("../sdk/system/apps/internal/worker/app-worker.ts", import.meta.url),
+      ),
+    ),
+
   wren: () =>
     webWorker(createBrowserModuleWorker(new URL("../sdk/wren/vm-worker.ts", import.meta.url))),
   painter: () =>

@@ -18,7 +18,8 @@
 // threads as `[apps-worker]`; `globalThis.yoreAppWorkers.dump()` tables each
 // app's messages, bytes, hop latency and stalls (§ 8.4).
 
-import { createModuleWorker, terminateWorker } from "../../../../platform/make-worker.ts";
+import type { HostWorker, OwnedHostWorker } from "../../../../platform/host-worker.ts";
+import { appWorkers } from "./app-worker-factory.ts";
 import {
   canDrainHeldWindowPatch,
   ownFrameEndPatchDrain,
@@ -210,7 +211,10 @@ function sizeOf(message: unknown): number {
   }
 }
 
-export function spawnAppWorker(options: AppWorkerOptions): AppWorkerHandle {
+export function spawnAppWorker(
+  options: AppWorkerOptions,
+  spawn: () => OwnedHostWorker<MainMessage, WorkerMessage> = () => appWorkers.create(),
+): AppWorkerHandle {
   const { app, context } = options;
   const budget = options.budgetMs ?? APP_WORKER_BUDGET_MS;
   const debug = readLocalStorage(APP_WORKER_DEBUG) === "1";
@@ -242,11 +246,44 @@ export function spawnAppWorker(options: AppWorkerOptions): AppWorkerHandle {
     frameMailboxWins: 0,
     frameMailboxEnabled: false,
   };
-  let worker: Worker | null = createModuleWorker(new URL("./app-worker.ts", import.meta.url));
+  const owned = spawn();
+  let initializing = true;
+  let worker: HostWorker<MainMessage, WorkerMessage> | null = owned.worker;
+  const subscriptions: Array<() => void> = [];
+  let retirement: Promise<void> | null = null;
+  // Cache before cleanup: host disposal may synchronously abort its lifetime.
+  // Observe rejection here as death can start retirement without an awaiting
+  // caller; terminate() still returns the same rejecting barrier.
+  const retire = (primary?: { error: unknown }): Promise<void> => {
+    if (retirement) return retirement;
+    retirement = Promise.resolve().then(async () => {
+      const failures: unknown[] = [];
+      for (const remove of subscriptions.splice(0)) {
+        try {
+          remove();
+        } catch (error) {
+          failures.push(error);
+        }
+      }
+      try {
+        await owned.dispose();
+      } catch (error) {
+        failures.push(error);
+      }
+      if (failures.length && primary) failures.unshift(primary.error);
+      if (failures.length === 1) throw failures[0];
+      if (failures.length) throw new AggregateError(failures, `${app}'s worker retirement failed`);
+    });
+    void retirement.catch(() => undefined);
+    return retirement;
+  };
   let frameMailbox: ReturnType<typeof createFramePatchMailbox> | null = null;
   let seq = 0;
-  let death: Error | null = null;
-  const pending = new Map<number, { resolve(value: unknown): void; reject(error: Error): void }>();
+  let death: unknown = null;
+  const pending = new Map<
+    number,
+    { resolve(value: unknown): void; reject(error: unknown): void }
+  >();
   const sentEvents = new Map<number, { sent: number; window: WindowRef }>();
   const shadows = new Map<WindowRef, ShadowTree>();
   const shadowsByWindow = new Map<Window, ShadowTree>();
@@ -291,20 +328,31 @@ export function spawnAppWorker(options: AppWorkerOptions): AppWorkerHandle {
   let nextRef = 0;
   let retired = false;
 
-  const post = (message: Unsequenced<MainMessage>): number => {
+  const post = (
+    message: Unsequenced<MainMessage>,
+    beforeSend?: (sequence: number) => void,
+  ): number => {
     if (message.kind !== "events") lastRelayed?.flushPendingEvents();
     const next = ++seq;
+    beforeSend?.(next);
     if (!worker) return next;
     const full = { ...message, seq: next } as MainMessage;
-    worker.postMessage(full);
+    if (full.kind === "events" || full.kind === "window-key")
+      sentEvents.set(next, { sent: wallMs(), window: full.window });
+    try {
+      worker.postMessage(full);
+    } catch (error) {
+      // die rejects registered RPCs and reports the original host failure.
+      // A service reply or event has no awaiting caller to catch a rethrow.
+      die(error);
+      return next;
+    }
     stats.messagesOut++;
     stats.kindsOut[full.kind] = (stats.kindsOut[full.kind] ?? 0) + 1;
     if (debug) {
       stats.bytesOut += sizeOf(full);
       dbg("main →", full.kind, next);
     }
-    if (full.kind === "events" || full.kind === "window-key")
-      sentEvents.set(next, { sent: wallMs(), window: full.window });
     return next;
   };
   enableFrameMailbox = () => {
@@ -324,9 +372,13 @@ export function spawnAppWorker(options: AppWorkerOptions): AppWorkerHandle {
 
   const rpc = <T>(method: string, args: readonly unknown[] = []): Promise<T> =>
     new Promise<T>((resolve, reject) => {
-      if (death) return reject(death);
-      const id = post({ kind: "rpc", method, args });
-      pending.set(id, { resolve: resolve as (value: unknown) => void, reject });
+      if (!worker) return reject(death);
+      post({ kind: "rpc", method, args }, (id) => {
+        // Prior input flushes run before sequence allocation. They can kill
+        // the owner; otherwise register before a host can reply or abort.
+        if (!worker) reject(death);
+        else pending.set(id, { resolve: resolve as (value: unknown) => void, reject });
+      });
     });
 
   // ── Liveness ──────────────────────────────────────────────────────
@@ -406,8 +458,10 @@ export function spawnAppWorker(options: AppWorkerOptions): AppWorkerHandle {
   };
   const ping = (): void => {
     if (!worker || awaitingPong) return;
-    awaitingPong = { seq: post({ kind: "ping" }), since: wallMs() };
-    armStall();
+    post({ kind: "ping" }, (sequence) => {
+      if (worker) awaitingPong = { seq: sequence, since: wallMs() };
+    });
+    if (worker && awaitingPong) armStall();
   };
   const startProbe = (): void => {
     if (pingTimer) return;
@@ -601,7 +655,7 @@ export function spawnAppWorker(options: AppWorkerOptions): AppWorkerHandle {
   // ── Messages from the worker ──────────────────────────────────────
 
   let created: ((methods: readonly string[]) => void) | null = null;
-  let failed: ((error: Error) => void) | null = null;
+  let failed: ((error: unknown) => void) | null = null;
   const createdPromise = new Promise<readonly string[]>((resolve, reject) => {
     created = resolve;
     failed = reject;
@@ -786,59 +840,29 @@ export function spawnAppWorker(options: AppWorkerOptions): AppWorkerHandle {
     return true;
   };
 
-  const die = (error: Error): void => {
+  const die = (error: unknown): void => {
     if (!worker) return;
     death = error;
     stats.alive = false;
-    const dying = worker;
     worker = null;
     closeFrameDrains();
     orderedMessages.clear();
     stopProbe();
     for (const waiting of pending.values()) waiting.reject(error);
     pending.clear();
+    sentEvents.clear();
     failed?.(error);
-    void terminateWorker(dying);
+    void retire({ error });
     if (registry.handles.get(app) === handleObject) registry.handles.delete(app);
     staged.clear();
     stagedByWindow.clear();
     stagedBeforeClose.clear();
-    options.onDeath(error);
+    const reported = error instanceof Error ? error : new Error(String(error), { cause: error });
+    // The registry's callback closes over the handle returned by this function.
+    // Setup-time host failure must not call it before that handle is assigned.
+    if (initializing) queueMicrotask(() => options.onDeath(reported));
+    else options.onDeath(reported);
   };
-
-  worker.onmessage = ({ data }: MessageEvent<WorkerMessage>) => deliver(data);
-  worker.onerror = (event) => {
-    die(new Error(`${app}'s worker errored: ${event.message}`));
-  };
-
-  // ── Init and the proxy instance ───────────────────────────────────
-
-  const vfsMethods = Object.keys(context.vfs as unknown as Record<string, unknown>);
-  post({
-    kind: "init",
-    app,
-    entry: options.entry,
-    environment: {
-      mobile: isMobile(),
-      touch: isTouch(),
-      shortcutPlatform: shortcutPlatform(),
-      browserTab: shortcutsInBrowserTab(),
-      siteRoot: SITE_ROOT,
-      storage: (() => {
-        try {
-          return storageHost().local.entries();
-        } catch {
-          return [];
-        }
-      })(),
-      vfsMethods,
-    },
-  });
-
-  // The probe runs for the worker's whole life: the registry ends the worker
-  // with the record, so an app with no window costs one ping per half budget
-  // only until its sweep.
-  startProbe();
 
   const instance: AppInstance = {
     show: (...args) => createdPromise.then(() => rpc("show", args)),
@@ -930,26 +954,70 @@ export function spawnAppWorker(options: AppWorkerOptions): AppWorkerHandle {
       registry.handles.set(app, handleObject);
       postRoster();
     },
-    terminate: async () => {
-      if (!worker) return;
-      const dying = worker;
+    terminate: () => {
+      if (!worker) return retire();
       worker = null;
       closeFrameDrains();
       orderedMessages.clear();
       stats.alive = false;
       stopProbe();
-      death ??= new Error(`${app}'s worker was terminated`);
+      death = new Error(`${app}'s worker was terminated`);
       for (const waiting of pending.values()) waiting.reject(death);
       pending.clear();
+      failed?.(death);
       sentEvents.clear();
       if (registry.handles.get(app) === handleObject) registry.handles.delete(app);
       for (const shadow of shadows.values()) shadow.dispose();
       staged.clear();
       stagedByWindow.clear();
       stagedBeforeClose.clear();
-      await terminateWorker(dying);
+      return retire();
     },
   };
   if (!options.handoffWindow) registry.handles.set(app, handleObject);
+  try {
+    if (owned.signal.aborted) throw owned.signal.reason;
+    subscriptions.push(owned.worker.onMessage(deliver));
+    if (worker) subscriptions.push(owned.worker.onError(die));
+    if (worker) {
+      const aborted = () => die(owned.signal.reason);
+      owned.signal.addEventListener("abort", aborted, { once: true });
+      subscriptions.push(() => owned.signal.removeEventListener("abort", aborted));
+      if (owned.signal.aborted) throw owned.signal.reason;
+    }
+    if (worker) {
+      // ── Init and the proxy instance ───────────────────────────────────
+
+      const vfsMethods = Object.keys(context.vfs as unknown as Record<string, unknown>);
+      post({
+        kind: "init",
+        app,
+        entry: options.entry,
+        environment: {
+          mobile: isMobile(),
+          touch: isTouch(),
+          shortcutPlatform: shortcutPlatform(),
+          browserTab: shortcutsInBrowserTab(),
+          siteRoot: SITE_ROOT,
+          storage: (() => {
+            try {
+              return storageHost().local.entries();
+            } catch {
+              return [];
+            }
+          })(),
+          vfsMethods,
+        },
+      });
+
+      // The probe runs for the worker's whole life: the registry ends the worker
+      // with the record, so an app with no window costs one ping per half budget
+      // only until its sweep.
+      if (worker) startProbe();
+    }
+  } catch (error) {
+    die(error);
+  }
+  initializing = false;
   return handleObject;
 }

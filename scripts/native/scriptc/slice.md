@@ -421,6 +421,33 @@ and payload. The same archive hash passes in Bun, caller buffers remain attached
 and Archiver displays the same entries. No scriptc preflight or native execution
 claim is made for this separate change before its integration measurement.
 
+## Typed app-worker client host
+
+The app client now uses the existing `MainMessage`/`WorkerMessage` protocol
+through an owned worker service. Browser and Bun/test composition supply literal
+app-worker entry factories. App entries remain init-message values; nested app
+launches still call the desktop registry through RPC, so app realms do not acquire
+an additional app-spawning host. Shared buffers retain their existing clone/shared
+identity and never enter a transfer list. Ordering, held-frame mailbox delivery,
+watchdog policy and staged HMR remain in the shared client.
+
+RPCs register after prior input flushes and sequence allocation but before host
+handoff, so a synchronous reply or abort cannot lose a request. A dead worker
+rejects pending create/RPCs with the original failure. Retirement is cached and
+awaitable even after a crash; explicit termination waits for the exact same exit
+barrier. Cleanup failures remain observable, combined with the triggering failure
+when both exist. Fire-and-forget service replies report transport failure through
+the same death path without creating an unhandled promise rejection.
+
+The real browser before/after Tips app accepts Next Tip and startup-checkbox
+input, closes, and reopens with the changed preference. Both inspected Skia
+screenshots contain the same tip content, controls and layout. Existing real Bun
+coverage exercises app services, held mailboxes and replacement workers; focused
+ownership tests cover the new host lifecycle and synchronous handoff edges.
+This is a transport cut, not a scriptc app-worker implementation or a measured
+preflight reduction; canvas/drawing and the remaining generic worker clients
+still need their own migrations.
+
 ## Selected generated Wren bindings
 
 Each VM-owning realm now binds a `GeneratedBindingsSource`. Browser, Bun,

@@ -140,3 +140,22 @@ test("transfer ZIP client and encoder keep transport and encoding graphs separat
     }
   }
 }, 30000);
+
+test("app worker client uses a value protocol and leaves thread creation at host roots", async () => {
+  const path = "sdk/system/apps/internal/worker/app-worker-client.ts";
+  const scanner = new Bun.Transpiler({ loader: "ts" });
+  const imports = scanner.scanImports(await Bun.file(resolve(root, path)).text());
+  expect(imports.some((edge) => edge.path.endsWith("/make-worker.ts"))).toBe(false);
+  expect(imports.some((edge) => edge.path === "./app-worker-factory.ts")).toBe(true);
+  const result = await Bun.build({
+    entrypoints: [resolve(root, "sdk/system/apps/internal/worker/app-worker-factory.ts")],
+    target: "bun",
+    write: false,
+    metafile: true,
+  });
+  expect(result.success).toBe(true);
+  expect(Object.keys(result.metafile.inputs).sort()).toEqual([
+    "sdk/platform/host-worker.ts",
+    "sdk/system/apps/internal/worker/app-worker-factory.ts",
+  ]);
+});

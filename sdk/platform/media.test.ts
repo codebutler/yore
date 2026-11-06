@@ -2,6 +2,10 @@ import { expect, test } from "bun:test";
 import { beginAudioMediaSession, bindAudioMedia, createAudioMedia } from "./media.ts";
 import type { AudioMediaFactory } from "./media-contract.ts";
 
+test("audio media requires an explicit host in its realm", () => {
+  expect(() => createAudioMedia()).toThrow("unavailable");
+});
+
 function deferred() {
   let resolve!: () => void;
   const promise = new Promise<void>((done) => {

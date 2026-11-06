@@ -50,6 +50,9 @@ import { engineWasmHost } from "../../sdk/platform/engine-wasm.ts";
 
 // A CLI realm is a Bun host: compile wasm with Bun's own WebAssembly.
 bindWasmHost(engineWasmHost);
+import { bindGeneratedBindingsSource } from "../../sdk/wren/generated-bindings-source.ts";
+import { fullGeneratedBindings } from "../../sdk/wren/full-generated-bindings.ts";
+bindGeneratedBindingsSource(fullGeneratedBindings);
 
 const root = process.cwd();
 const TOOLKIT = "sdk/gui/toolkit.ts";

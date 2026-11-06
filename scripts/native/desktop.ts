@@ -1,4 +1,14 @@
 #!/usr/bin/env bun
+import {
+  bindDesktopWorkerFactories,
+  hasDesktopWorkerFactories,
+} from "../../shell/desktop-worker-factories.ts";
+import { nativeWorkerFactories } from "./worker-factories.ts";
+import {
+  bindGeneratedBindingsSource,
+  hasGeneratedBindingsSource,
+} from "../../sdk/wren/generated-bindings-source.ts";
+import { fullGeneratedBindings } from "../../sdk/wren/full-generated-bindings.ts";
 import { networkInterfaces } from "node:os";
 import {
   validateServiceStores,
@@ -60,6 +70,13 @@ import { createAppearancePreferences } from "../../sdk/system/appearance/interna
 import { bindPreferences } from "../../sdk/platform/preferences.ts";
 import { nativeShortcutModifiers } from "../../sdk/platform/native/native-sdl-shortcut-key.ts";
 import { nativeWorkerHost } from "../../sdk/platform/native/worker-host.ts";
+import { bindPdfExportHost, hasPdfExportHost } from "../../sdk/platform/pdf-export.ts";
+import { jsPdfExportHost } from "../../sdk/platform/vendors/jspdf-export-host.ts";
+import {
+  bindProgramDiscInstaller,
+  hasProgramDiscInstaller,
+} from "../../sdk/system/program/internal/disc-installer.ts";
+import { packageDiscInstaller } from "../../sdk/system/packages/internal/program-disc-installer.ts";
 import { bindCompressionHost, hasCompressionHost } from "../../sdk/platform/compression.ts";
 import { streamCompressionHost } from "../../sdk/platform/stream-compression.ts";
 import { bindWorkerHost } from "../../sdk/platform/worker-host.ts";
@@ -886,10 +903,16 @@ export async function startNativeDesktop(options: {
     const storage = createNativeStorage(options.profile);
     cleanups.push(() => storage.dispose());
     cleanups.push(bindWorkerHost(nativeWorkerHost));
+    if (!hasDesktopWorkerFactories())
+      cleanups.push(bindDesktopWorkerFactories(nativeWorkerFactories));
     // Bun's own WebAssembly; a scriptc build binds Wasmtime (sdk/platform/wasm.ts).
     // A test realm bound it already (its preload), and keeps that binding.
     if (!hasWasmHost()) cleanups.push(bindWasmHost(engineWasmHost));
     if (!hasCompressionHost()) cleanups.push(bindCompressionHost(streamCompressionHost));
+    if (!hasPdfExportHost()) cleanups.push(bindPdfExportHost(jsPdfExportHost));
+    if (!hasGeneratedBindingsSource())
+      cleanups.push(bindGeneratedBindingsSource(fullGeneratedBindings));
+    if (!hasProgramDiscInstaller()) cleanups.push(bindProgramDiscInstaller(packageDiscInstaller));
     const [{ bindPdfEngine }, { createPdfKitEngine }] = await Promise.all([
       import("../../sdk/platform/pdf.ts"),
       import("../../sdk/platform/native/pdfkit/engine.ts"),
@@ -1135,6 +1158,11 @@ export async function startNativeDesktop(options: {
       nativeCursorArtwork(cursorArtwork, "default", cursorScheme()) ?? "default";
     cursor.apply(defaultCursor());
     cleanups.push(bindAudioHost(audio));
+    const [{ bindMidiSynthFactory }, { fluidSynthFactory }] = await Promise.all([
+      import("../../sdk/platform/midi-synth.ts"),
+      import("../../sdk/platform/vendors/fluid-synth.ts"),
+    ]);
+    cleanups.push(bindMidiSynthFactory(fluidSynthFactory));
     const [{ bindSpeechAudio }, { createNativeSpeechAudio }] = await Promise.all([
       import("../../sdk/platform/speech.ts"),
       import("../../sdk/platform/native/audio/speech.ts"),
@@ -1310,6 +1338,7 @@ export async function startNativeDesktop(options: {
       { PLAIN_DESKTOP_PRESENTATION },
       { desktopHostServices },
       { DESKTOP_BACKGROUND_SERVICES },
+      { DESKTOP_BOOT_SERVICES },
       { endSession },
       { faultFromError, errorFromRejection },
     ] = await Promise.all([
@@ -1317,10 +1346,12 @@ export async function startNativeDesktop(options: {
       import("../../shell/desktop-runtime-composition.ts"),
       import("../../shell/desktop-host-services.ts"),
       import("../../shell/background-services.ts"),
+      import("../../shell/boot-services-full.ts"),
       import("../../sdk/platform/session.ts"),
       import("../../sdk/platform/lifecycle.ts"),
     ]);
     const desktopSession = await createDesktopSession({
+      bootServices: DESKTOP_BOOT_SERVICES,
       backgroundServices: DESKTOP_BACKGROUND_SERVICES,
       services: desktopHostServices(),
       bundledWaps: SHIPPED_WRAP_PROJECTS,

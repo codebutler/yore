@@ -1,5 +1,6 @@
 import { expect, spyOn, test } from "bun:test";
-import { bindWebAudioGraph, playSystemTone } from "./audio.ts";
+import { playSystemTone, bindAudioGraphHost } from "./audio.ts";
+import { bindWebAudioGraph, webAudioHost } from "./web-audio.ts";
 import { createAudioSynthBus } from "./audio-synth.ts";
 import { renderTone } from "./tone-renderer.ts";
 
@@ -8,7 +9,7 @@ test("browser effects schedule one complete buffer at the requested time, with n
   const scheduled: { at: number; data: Float32Array; end(): void }[] = [];
   let disconnected = 0,
     resumed = 0;
-  const master = {} as GainNode;
+  const master = { gain: { value: 1 } } as GainNode;
   const context = {
     sampleRate: 48000,
     get currentTime() {
@@ -47,6 +48,7 @@ test("browser effects schedule one complete buffer at the requested time, with n
     },
   };
   const release = bindWebAudioGraph(context as unknown as AudioContext, master);
+  const releaseHost = bindAudioGraphHost(webAudioHost);
   const timer = spyOn(globalThis, "setTimeout");
   try {
     const options = {
@@ -90,6 +92,7 @@ test("browser effects schedule one complete buffer at the requested time, with n
     expect(disconnected).toBe(5);
   } finally {
     timer.mockRestore();
+    releaseHost();
     release();
   }
 });

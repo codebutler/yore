@@ -1,9 +1,11 @@
 // Deterministic graph task used by the host-lifetime regression suite.
-import { getAudioCtx, getMasterGain } from "../../audio.ts";
+import { getAudioCtx, getMasterGain } from "../../web-audio.ts";
+import { setMasterGainValue } from "../../audio.ts";
 import { readAudioAsset } from "../../audio-assets.ts";
 import type { AudioTaskDefinition } from "../../audio-task.ts";
 export async function create(options: {
   fail?: boolean;
+  initialMasterGain?: number;
   delay?: number;
   failDispose?: boolean;
   asset?: string;
@@ -30,6 +32,7 @@ export async function create(options: {
     }
   }
   if (options.fail) throw new Error("fixture initialization failed");
+  if (options.initialMasterGain !== undefined) setMasterGainValue(options.initialMasterGain);
   const context = getAudioCtx()!,
     master = getMasterGain()!;
   const oscillator = context.createOscillator();

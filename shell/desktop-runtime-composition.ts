@@ -6,6 +6,7 @@ import { bindWindowMounts } from "../sdk/system/windows/mount.ts";
 import { attachHostServices } from "../sdk/gui/internal/host-services.ts";
 import type { UiHostServices } from "../sdk/gui/internal/host-services.ts";
 import type { DesktopBackgroundServices } from "./desktop/index.ts";
+import type { DesktopBootServices } from "./boot-services.ts";
 import type { BundledWap } from "../sdk/system/apps/internal/app-volumes.ts";
 import { bindAppRuntime } from "../sdk/system/apps.ts";
 // The desktop entry point chooses its renderer before launching any UI.
@@ -81,6 +82,7 @@ export const PLAIN_DESKTOP_PRESENTATION: DesktopPresentation = Object.freeze({
 });
 
 export interface DesktopRuntimeOptions {
+  readonly bootServices: DesktopBootServices;
   readonly backgroundServices: DesktopBackgroundServices;
   readonly services: UiHostServices;
   readonly bundledWaps: readonly BundledWap[];
@@ -261,6 +263,7 @@ export async function createDesktopRuntime(options: DesktopRuntimeOptions) {
       disposeHost: () => {},
     });
     return {
+      bootServices: options.bootServices,
       backgroundServices: options.backgroundServices,
       environment: options.environment,
       platform: options.platform,

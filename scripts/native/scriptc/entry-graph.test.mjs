@@ -20,8 +20,23 @@ test("the slice reaches the real shell and Wren without full app/engine tables o
     "shell/app-table.ts",
     "shell/bundled-wap-catalog.ts",
     "shell/engines.ts",
+    "shell/boot-services-full.ts",
     "scripts/native/desktop.ts",
     "sdk/system/kernel/futex.ts",
+    "sdk/platform/media/browser.ts",
+    "sdk/platform/web-audio.ts",
+    "sdk/platform/vendors/fluid-synth.ts",
+    "sdk/platform/vendors/browser-runtime-bundle.ts",
+    "sdk/platform/vendors/pdf-export.ts",
+    "sdk/platform/stream-compression.ts",
+    "sdk/system/files/internal/user-fs.ts",
+    "sdk/platform/web-worker.ts",
+    "scripts/native/worker-factories.ts",
+    "shell/browser-worker-factories.ts",
+    "sdk/wren/full-generated-bindings.ts",
+    "sdk/wren/generated/host.ts",
+    "sdk/system/nostr.ts",
+    "sdk/system/packages.ts",
   ])
     expect(inputs).not.toContain(forbidden);
   // Scan source imports too: Bun replaces node:v8 with a builtin and emits
@@ -51,9 +66,27 @@ test("Bun still composes the full app, engine and background service tables", as
     "shell/bundled-wap-catalog.ts",
     "shell/engines.ts",
     "shell/background-services.ts",
+    "shell/boot-services-full.ts",
     "scripts/native/desktop-composition.ts",
+    "sdk/wren/full-generated-bindings.ts",
+    "sdk/wren/generated/host.ts",
   ])
     expect(inputs).toContain(included);
+}, 30000);
+
+test("the Program API does not import the package installer just to offer disc()", async () => {
+  const result = await Bun.build({
+    entrypoints: [resolve(root, "sdk/system/program.ts")],
+    target: "bun",
+    write: false,
+    metafile: true,
+  });
+  expect(result.success).toBe(true);
+  const inputs = Object.keys(result.metafile.inputs);
+  expect(inputs).toContain("sdk/system/program/internal/disc-installer.ts");
+  expect(inputs).toContain("sdk/system/packages/cancel.ts");
+  expect(inputs).not.toContain("sdk/system/packages/internal/install.ts");
+  expect(inputs).not.toContain("sdk/system/packages.ts");
 }, 30000);
 
 test("scriptc preferences reach the real policy without Bun storage or desktop composition", async () => {

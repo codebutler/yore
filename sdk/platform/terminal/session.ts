@@ -63,7 +63,9 @@ export class TerminalSession {
       })
       .catch(() => {});
     this.worker.onMessage((data) => this.#receive(data));
-    this.worker.onError((error) => this.#fail(error instanceof Error ? error.message : String(error)));
+    this.worker.onError((error) =>
+      this.#fail(error instanceof Error ? error.message : String(error)),
+    );
     this.send({
       type: "init",
       options,

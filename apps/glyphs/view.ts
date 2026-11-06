@@ -22,6 +22,7 @@ import { TileGrid } from "../../sdk/gui/tile-grid.ts";
 import { Text } from "../../sdk/gui/text.ts";
 import { Image } from "../../sdk/gui/image.ts";
 import type { Window } from "../../sdk/gui/window.ts";
+import { environmentOf } from "../../sdk/gui/environment.ts";
 import {
   accentColor as accent,
   transparentColor as transparent,
@@ -89,7 +90,8 @@ function glyphsView(cx: ViewCx): { root: Window } & Omit<GlyphsView, "dispose"> 
 
   // Load manifest + dotto emoji map + noun-project attribution (store);
   // everything renders reactively once `data` lands.
-  const ready = loadGlyphData()
+  const assets = environmentOf(cx.window).services.assets;
+  const ready = loadGlyphData((path) => assets.read(path))
     .then((d) => data.set(d))
     .catch((error: unknown) => {
       // A missing or malformed corpus leaves an empty browser, but a cold

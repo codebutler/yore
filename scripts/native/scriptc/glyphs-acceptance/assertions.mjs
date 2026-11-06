@@ -1,4 +1,9 @@
-import { assertInitialGlyphs, assertPaintedStatus, nativeState } from "./native-state.mjs";
+import {
+  assertInitialGlyphs,
+  assertPaintedStatus,
+  assertRevealedTile,
+  nativeState,
+} from "./native-state.mjs";
 
 // Report every independent observation: a successful input cannot hide clipped
 // status text, and a successful process exit cannot hide a failed key command.
@@ -124,10 +129,7 @@ export function verifyNativeScenario(app, snapshots, assets) {
     ]) {
       check(
         `decoder ${name} selects and reveals model item`,
-        () =>
-          require(states[name]?.tiles.some(
-            (tile) => tile.selected && tile.path === model[index]?.path,
-          ), `${name} did not select/reveal ${model[index]?.path}`),
+        () => assertRevealedTile(states[name], model[index]?.path),
         [name],
       );
     }
@@ -158,6 +160,23 @@ export function verifyNativeScenario(app, snapshots, assets) {
           states.shown.lifecycleCommands.includes("show"), "Show lost selected state");
       },
       ["hidden", "shown", "resized"],
+    );
+    check(
+      "resize back restores the decoder close target",
+      () => {
+        const initial = states.initial;
+        const restored = states["restored-size"];
+        require(restored.geometry.geometry.width === initial.geometry.geometry.width &&
+          restored.geometry.geometry.height ===
+            initial.geometry.geometry
+              .height, "Window was not restored to baseline dimensions before close");
+        require(restored.close &&
+          initial.close &&
+          ["left", "top", "width", "height"].every(
+            (key) => restored.close[key] === initial.close[key],
+          ), "Restored close geometry differs from the decoder click target");
+      },
+      ["initial", "restored-size"],
     );
     check(
       "decoder close and explicit dispose",

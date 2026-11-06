@@ -119,6 +119,13 @@ export function glyphsFilterScenario(snapshot, out) {
       { type: "show" },
       wait(),
       checkpoint(out, "shown"),
+      {
+        type: "resize",
+        width: state.geometry.geometry.width,
+        height: state.geometry.geometry.height,
+      },
+      wait(),
+      checkpoint(out, "restored-size"),
       ...click(state.close),
       wait(40),
       checkpoint(out, "closed"),

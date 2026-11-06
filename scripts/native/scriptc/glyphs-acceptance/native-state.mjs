@@ -76,8 +76,44 @@ export function nativeState(snapshot) {
     statusParts,
     sidebar,
     tiles,
-    grid: grid ? { ...grid.rect, scrollTop: grid.scrollOffset?.top ?? null } : null,
+    grid: grid
+      ? {
+          ...grid.rect,
+          scrollTop: grid.scrollOffset?.top ?? null,
+          viewport: grid.scrollViewport
+            ? {
+                left: grid.scrollViewport.left,
+                top: grid.scrollViewport.top,
+                right: grid.scrollViewport.left + grid.scrollViewport.width,
+                bottom: grid.scrollViewport.top + grid.scrollViewport.height,
+              }
+            : null,
+        }
+      : null,
   };
+}
+
+export function assertRevealedTile(state, path) {
+  const tile = state?.tiles.find((tile) => tile.selected && tile.path === path);
+  const viewport = state?.grid?.viewport;
+  const frame = state?.frame;
+  if (!state?.visible || !tile || !viewport || !frame)
+    throw new Error(`Selected tile/visible clipping viewport missing: ${path}`);
+  const left = Math.max(viewport.left, frame.left);
+  const top = Math.max(viewport.top, frame.top);
+  const right = Math.min(viewport.right, frame.right);
+  const bottom = Math.min(viewport.bottom, frame.bottom);
+  const r = tile.rect;
+  if (
+    ![left, top, right, bottom, r.left, r.top, r.right, r.bottom].every(Number.isFinite) ||
+    r.width <= 0 ||
+    r.height <= 0 ||
+    r.left < left ||
+    r.top < top ||
+    r.right > right ||
+    r.bottom > bottom
+  )
+    throw new Error(`Selected tile is clipped/offscreen: ${path}`);
 }
 
 export function assertPaintedStatus(state) {

@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { assertPaintedStatus } from "./native-state.mjs";
+import { assertPaintedStatus, assertRevealedTile } from "./native-state.mjs";
 
 const rect = (left, top, width, height) => ({
   left,
@@ -41,4 +41,18 @@ test("wrapped or missing status fragments cannot count as a painted single line"
   ]);
   expect(() => assertPaintedStatus(wrapped)).toThrow("multiple lines");
   expect(() => assertPaintedStatus(state([]))).toThrow("absent");
+});
+
+test("a selected overscan tile is not revealed until fully inside the clipping viewport", () => {
+  const selected = (bounds) => ({
+    visible: true,
+    frame: rect(0, 0, 200, 200),
+    grid: { ...rect(0, 20, 200, 180), viewport: { left: 0, top: 20, right: 184, bottom: 200 } },
+    tiles: [{ path: "icon.svg", selected: true, rect: bounds }],
+  });
+  expect(() => assertRevealedTile(selected(rect(10, 30, 32, 32)), "icon.svg")).not.toThrow();
+  // All three are retained and selected: overscan above, partial bottom,
+  // and under the reserved scrollbar gutter respectively.
+  for (const bounds of [rect(10, -20, 32, 32), rect(10, 190, 32, 32), rect(175, 30, 20, 32)])
+    expect(() => assertRevealedTile(selected(bounds), "icon.svg")).toThrow("clipped/offscreen");
 });

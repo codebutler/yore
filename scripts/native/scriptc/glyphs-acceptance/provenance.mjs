@@ -25,7 +25,10 @@ export function sourceRecord(root = repository) {
     "-z",
     "apps/glyphs",
     "sdk",
-    "scripts/native/scriptc",
+    "scripts/native",
+    "tsconfig.json",
+    "package.json",
+    "bun.lock",
     "vendor/skia/manifest.json",
   )
     .split("\0")
@@ -104,6 +107,52 @@ export function verifyBuildManifest(manifest, { sourceRoot, assetRoot, binary, a
   if (!inputs?.entry || !sources.some((file) => file.path === resolve(source, inputs.entry)))
     throw new Error("Build entry missing from source inventory");
   const configuration = verifyFiles(inputs.configuration, source, "configuration");
+  // scriptc selects tsconfig.json by entry-directory ancestry, without a
+  // project/config CLI flag. Record that actual route instead of inventing one.
+  const entry = resolve(source, inputs.entry);
+  const implicitConfiguration = configuration.filter(
+    (_, index) => inputs.configuration[index].implicit === true,
+  );
+  let nearestConfiguration = null;
+  if (implicitConfiguration.length) {
+    for (let directory = dirname(entry); ; directory = dirname(directory)) {
+      const candidate = join(directory, "tsconfig.json");
+      if (existsSync(candidate)) {
+        nearestConfiguration = candidate;
+        break;
+      }
+      if (dirname(directory) === directory) break;
+    }
+    if (
+      !nearestConfiguration ||
+      !implicitConfiguration.some((file) => file.path === nearestConfiguration)
+    )
+      throw new Error("Implicit entry-selected tsconfig is missing from configuration inventory");
+    const consumed = new Set();
+    function configurationChain(path) {
+      if (consumed.has(path)) return;
+      consumed.add(path);
+      if (!configuration.some((file) => file.path === path))
+        throw new Error(`Consumed tsconfig missing from inventory: ${path}`);
+      const config = JSON.parse(readFileSync(path, "utf8"));
+      const bases =
+        config.extends === undefined
+          ? []
+          : Array.isArray(config.extends)
+            ? config.extends
+            : [config.extends];
+      for (const base of bases) {
+        if (typeof base !== "string" || (!base.startsWith(".") && !isAbsolute(base)))
+          throw new Error("Only the actual relative/absolute config extends route is supported");
+        const inherited = resolve(dirname(path), base);
+        configurationChain(inherited.endsWith(".json") ? inherited : inherited + ".json");
+      }
+    }
+    configurationChain(nearestConfiguration);
+    for (const file of implicitConfiguration)
+      if (!consumed.has(file.path))
+        throw new Error(`Implicit config was not consumed: ${file.path}`);
+  }
   const ffi = verifyFiles(inputs.ffi, source, "FFI");
   const nativeArchives = verifyFiles(inputs.nativeArchives, source, "native archive");
   const archivedPaths = new Set(nativeArchives.map((file) => realpathSync(file.path)));
@@ -132,7 +181,11 @@ export function verifyBuildManifest(manifest, { sourceRoot, assetRoot, binary, a
     .map((file) => resolve(compiler.sourceRoot, file.path));
   if (!launchers.some((path) => commandPaths.includes(path)))
     throw new Error("Build command does not name a recorded compiler artifact");
-  for (const file of [fileRecord(resolve(source, inputs.entry)), ...configuration, ...ffi])
+  for (const file of [
+    fileRecord(entry),
+    ...configuration.filter((file) => !implicitConfiguration.includes(file)),
+    ...ffi,
+  ])
     if (!commandPaths.includes(file.path))
       throw new Error(`Build command omits input: ${file.path}`);
   return {
@@ -141,7 +194,13 @@ export function verifyBuildManifest(manifest, { sourceRoot, assetRoot, binary, a
     assets: { root: assetDirectory, sha256: assets.sha256 },
     compiler,
     binary: executable,
-    inputs: { entry: inputs.entry, configuration, ffi, nativeArchives },
+    inputs: {
+      entry: inputs.entry,
+      configuration,
+      implicitConfiguration: nearestConfiguration,
+      ffi,
+      nativeArchives,
+    },
     command,
   };
 }

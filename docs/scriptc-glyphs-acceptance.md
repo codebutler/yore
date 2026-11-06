@@ -120,6 +120,32 @@ generated build inputs can use absolute paths. Compiler artifact records identif
 empty, and the full independently inventoried asset list must match. Matching
 this record establishes input identity, not completion of app acceptance.
 
+scriptc selects `tsconfig.json` from the entry's directory ancestry and has no
+project/config flag. Such configuration records use `implicit: true`: the
+collector verifies the nearest selected config and the actual relative/absolute
+`extends` chain. Every consumed config still needs a hash. Other ancestors are
+not assumed to participate, and entry/FFI/compiler-route checks remain explicit.
+
+## Bun native decoder reference
+
+The host's same shared app runner also runs under Bun with native Skia:
+
+```sh
+bun scripts/native/scriptc/glyphs-acceptance/reference.mjs \
+  --source-root=/absolute/host-worktree \
+  --library=/absolute/libyore-skia.dylib \
+  --app=glyphs --out=/private/tmp/glyphs-bun-reference
+```
+
+Use `--app=toolkit` for text editing and Apply. The external driver first waits
+for observable retained text with a bounded deadline, records a coordinate
+baseline, then supplies 16-value SDL envelopes to the real host input decoder.
+It records actual host source hashes before/after, including worker entries and
+transitive SDK/shared native files, and requires natural child exit plus cleanup.
+Direct hide/show/dispose are separately labelled lifecycle operations. No app
+widgets or state are supplied by the acceptance driver. Source changes, absent
+checkpoints, clipped text or failed navigation prevent a passing result.
+
 ## Completion checklist
 
 - [ ] Interactive scriptc toolkit window: actual text input changes the field;
@@ -139,9 +165,8 @@ this record establishes input identity, not completion of app acceptance.
 - [ ] Record compiler/source/binary/assets hashes, commands, runtime labels,
       exit/cleanup and exact validation results. Browser/Bun remain references.
 
-As of the initial acceptance harness work, the browser reference is available;
-the actual host is blocked at a pinned compiler lowering failure. No native
-Glyphs acceptance, Bun native parity or native screenshot is claimed here.
+Native scriptc acceptance and Bun/scriptc parity remain pending. Reviewed
+compiler experiments and Bun screenshots do not establish those milestones.
 
 Measured browser reference on 2026-11-06: all 19 checkpoints passed on
 `cf79e333d5fd59d18199333c4457f0eb52f42054` plus the inventoried acceptance
@@ -154,6 +179,17 @@ The 740×600 resized and restored screenshots were byte-identical
 (`dfcb6b4ff91d5003da60b15b40250c10eef0d76a527b99ad9107862b0a777f12`).
 Initial, attribution, emoji, filtered, resized, restored and reopened PNGs were
 visually inspected. These are browser results, with the wheel limitation above.
+
+The first independent Bun native decoder run is recorded at
+`/private/tmp/glyphs-bun-acceptance-20261106-2`. Both toolkit and Glyphs exited
+naturally with empty stderr and clean shutdown, against unchanged host source
+digest `10b687e55b740b72cd84383e6d370b1d3aca8a59d2aa247d097747a00c48ffa4`.
+Toolkit editing and Apply passed. Glyphs filter/clear, wheel offset 544, resize
+740×600, explicit park/unpark, decoder close and disposal were observed.
+Right/End failed after filtering because the text field retained its editing
+target. Status fragments were retained but stacked/clipped below the bar.
+Those discrepancies remain failures until corrected captures pass the assertions;
+additional prepared color-set/navigation checks were not executed in that run.
 
 Before any later push, all four repository gates remain required:
 `bun run lint`, `bun run format:check`,

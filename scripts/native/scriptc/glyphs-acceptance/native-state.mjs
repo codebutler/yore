@@ -1,0 +1,114 @@
+// Independent observations over the host's generic retained-tree snapshots.
+// This module neither creates widgets nor changes application/renderer state.
+export function nativeState(snapshot) {
+  if (snapshot.schema !== 1 || !["bun-native-reference", "scriptc"].includes(snapshot.runtime))
+    throw new Error("Unsupported native snapshot/runtime");
+  const roots = snapshot.roots;
+  const nodes = roots.flatMap((root) => root.nodes);
+  const byId = new Map(nodes.map((node) => [node.id, node]));
+  function subtree(node) {
+    return node ? [node, ...node.children.flatMap((id) => subtree(byId.get(id)))] : [];
+  }
+  const text = (node) =>
+    subtree(node)
+      .map((child) => child.state.content.text ?? "")
+      .join("");
+  const frame = nodes.find((node) => node.kind === "application-window");
+  const navigation = nodes.find((node) => node.state.semantics.role === "navigation");
+  const status = nodes.find((node) => node.state.paint.recipe === "status-bar");
+  const statusParts = subtree(status)
+    .filter((node) => typeof node.state.content.text === "string")
+    .map((node) => ({ text: node.state.content.text, rect: node.rect }));
+  const sidebar = subtree(navigation)
+    .filter((node) => node.state.semantics.role === "button")
+    .map((node) => {
+      const parts = node.children.map((id) => text(byId.get(id)));
+      return {
+        label: parts[0],
+        count: Number(parts[1]),
+        selected: node.state.semantics.selected === true,
+        rect: node.rect,
+      };
+    });
+  const tiles = nodes
+    .filter(
+      (node) =>
+        node.state.semantics.selected !== undefined && node.state.semantics.role !== "button",
+    )
+    .map((node) => {
+      const asset = subtree(node).find(
+        (child) => child.state.paint.maskImage || child.state.content.imageSource,
+      );
+      return {
+        label: node.state.semantics.label,
+        selected: node.state.semantics.selected === true,
+        path: asset?.state.paint.maskImage ?? asset?.state.content.imageSource ?? "",
+        rect: node.rect,
+      };
+    });
+  const grid = nodes.find(
+    (node) => node.state.interactions.scroll && node.state.interactions.resize,
+  );
+  const field = nodes.find((node) => node.kind === "text-field");
+  return {
+    runtime: snapshot.runtime,
+    app: snapshot.app,
+    inputSource: snapshot.inputSource,
+    lifecycleCommands: snapshot.lifecycleCommands ?? [],
+    geometry: snapshot.geometry,
+    mounted: !!frame,
+    visible: roots.some((root) => root.visible),
+    frame: frame?.rect,
+    field: field
+      ? {
+          rect: field.rect,
+          value: field.state.control.value,
+          placeholder: field.state.control.placeholder,
+        }
+      : null,
+    button: nodes.find((node) => node.kind === "button" && text(node) === "Apply")?.rect,
+    close: nodes.find((node) => node.kind === "window-close")?.rect,
+    texts: nodes
+      .filter((node) => typeof node.state.content.text === "string")
+      .map((node) => node.state.content.text),
+    status: text(status),
+    statusRect: status?.rect,
+    statusParts,
+    sidebar,
+    tiles,
+    grid: grid ? { ...grid.rect, scrollTop: grid.scrollOffset?.top ?? null } : null,
+  };
+}
+
+export function assertPaintedStatus(state) {
+  const rect = state?.statusRect;
+  if (!rect || state.statusParts.length === 0) throw new Error("Glyphs status is absent");
+  for (const part of state.statusParts) {
+    const r = part.rect;
+    if (![r.left, r.top, r.width, r.height, r.right, r.bottom].every(Number.isFinite))
+      throw new Error("Status text has invalid geometry");
+    if (
+      r.width <= 0 ||
+      r.height <= 0 ||
+      r.left < rect.left - 1 ||
+      r.top < rect.top - 1 ||
+      r.right > rect.right + 1 ||
+      r.bottom > rect.bottom + 1
+    )
+      throw new Error(`Status text is clipped: ${JSON.stringify(part)}`);
+    if (Math.abs(r.top - state.statusParts[0].rect.top) > 1)
+      throw new Error("Status text incorrectly stacks on multiple lines");
+  }
+}
+
+export function assertInitialGlyphs(state, assets) {
+  if (!state.visible || !state.mounted || !state.tiles.length)
+    throw new Error("Glyphs grid is empty/hidden");
+  if (!state.status.includes(`${assets.total} icons`))
+    throw new Error("Glyphs corpus count is missing");
+  if (state.sidebar.length !== assets.sets.length + 1)
+    throw new Error("Glyphs categories are missing");
+  if (!state.tiles.every((tile) => assets.pairs.some((pair) => pair.path === tile.path)))
+    throw new Error("Glyphs grid references an unexpected/missing corpus asset");
+  assertPaintedStatus(state);
+}

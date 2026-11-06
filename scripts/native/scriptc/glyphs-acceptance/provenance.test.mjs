@@ -133,3 +133,25 @@ test("empty/incomplete inventories and the wrong worktree are rejected", () => {
     verifyBuildManifest(manifest, { ...options, sourceRoot: join(root, "assets") }),
   ).toThrow("Source root mismatch");
 });
+
+test("implicit entry-selected tsconfig is verified without inventing a compiler flag", () => {
+  const { root, manifest, options } = fixture();
+  const config = join(root, "tsconfig.json");
+  const base = join(root, "base.json");
+  writeFileSync(base, JSON.stringify({ compilerOptions: { strict: true } }));
+  writeFileSync(config, JSON.stringify({ extends: "./base.json" }));
+  manifest.inputs.configuration = [
+    { ...fileRecord(config), implicit: true },
+    { ...fileRecord(base), implicit: true },
+  ];
+  manifest.command.argv = manifest.command.argv.filter(
+    (arg) => arg !== "--project" && arg !== join(root, "project.json"),
+  );
+  expect(verifyBuildManifest(manifest, options).inputs.implicitConfiguration).toBe(config);
+  manifest.inputs.configuration = [{ ...fileRecord(config), implicit: true }];
+  expect(() => verifyBuildManifest(manifest, options)).toThrow("Consumed tsconfig missing");
+  manifest.inputs.configuration = [{ ...fileRecord(join(root, "project.json")), implicit: true }];
+  expect(() => verifyBuildManifest(manifest, options)).toThrow(
+    "entry-selected tsconfig is missing",
+  );
+});

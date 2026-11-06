@@ -1,4 +1,4 @@
-# Desktop/Calc slice: S.1
+# Desktop/Calc slice: S.1 and S.2 boundaries
 
 The slice now has a separate entry, `slice-session.ts`, for the real desktop
 shell and Calc's installed Wrench app. It is **not yet a compiled or runnable
@@ -56,10 +56,38 @@ defaults. Shared toolkit and Wren bindings still reach several services the
 Calc scenario does not exercise; filtering the installed app set does not
 remove every browser-facing type dependency.
 
+## Integrated S.2 baseline (2026-11-05)
+
+The combined host boundaries on main `fa04a1c14` measure **50 SC0001 preflight
+diagnostics** with pinned scriptc `dbfc88bf8d66`. The checked-in slice baseline
+records this result. The ambient-types edit loop reports **99 diagnostics**;
+it remains a different measure. Lowering has not started. The Bun runtime
+import graph contains **1,605 modules**, including two app metadata modules
+and 16 vendor modules.
+
+This combines the typed worker, media/runtime bundle, audio, text PDF, Program
+installer, optional boot-service and generated-binding source boundaries. It
+retains main's async Wren dispatch; the pending synchronous dispatch/compiler
+work is not included. Browser and Bun roots still bind the real full services.
+The slice supplies no optional boot services and selects real core/toolkit/
+Program Wren adapters. Missing capabilities fail explicitly.
+
+The remaining compiler areas are filesystem 12, GUI internals 10, YoreNet 6,
+canvas 4, legacy worker factory 4, speech 4, renderer 2, app workers 2, and one
+each in audio assets, drawing, network host, Wren watchdog, Wren worker client
+and Run dialog. Worker/browser transport types, canvas/image values, networking
+and animation scheduling still need portable boundaries. S.2 remains open;
+S.3/S.4 native worker, Wasmtime, storage, rendering/input and asset realization
+are not established by this measurement.
+
+The sections below retain the individual branch measurements and verification
+history. They are not cumulative or current integrated diagnostic counts.
+
 ## S.2 follow-up
 
-S.1 initially reported **190 SC0001 preflight diagnostics** with pinned
-scriptc `dbfc88bf8d66`. Lowering has not started.
+The initial S.1 baseline from pinned scriptc `dbfc88bf8d66` was **190 SC0001
+preflight diagnostics**. Lowering had not started. The current baseline is
+described below.
 The ambient-types fast check reports 246 diagnostics in 7.1 seconds, including
 knock-on errors scriptc filters; it is a useful edit loop, not the ratchet.
 
@@ -73,7 +101,7 @@ instead of fixing it. S.3 then supplies the reachable worker hosts.
 
 ## S.2: compression and filesystem type boundaries
 
-The current ratchet is **152 preflight diagnostics**, down from 190. The fast
+This step reduced the ratchet to **152 preflight diagnostics**, down from 190. The fast
 ambient-types check is 208, down from 246. These remain different measures.
 
 Shared tile compression, PNG encoding and version chunks now use a byte-level
@@ -94,6 +122,155 @@ Validation: lint, format and typecheck pass; all four test shards pass
 subarrays, empty output, malformed input, output limits, version chunks and
 worker-generated PNGs. In Chromium, version bytes and desktop tiles round-trip
 exactly, oversized inflation is refused and a generated PNG decodes as 16×16.
+
+## S.2: explicit media and runtime-bundle hosts
+
+This step reduced the pinned ratchet to **147 preflight diagnostics**, down from 152.
+Shared audio media no longer imports a browser transport by default, and the
+vendor bundle seam no longer falls back to creating a script element.
+Unbound capabilities report named unavailable errors. Browser startup binds
+the existing media transport and classic-script loader; native desktop and
+native audio graph workers retain their own real loaders. Browser bundle
+loads still cache both successful and rejected promises by URL.
+
+The entry-graph check excludes both browser implementations from the slice.
+Targeted checks cover media replacement/retirement, Skia playback, unbound
+capabilities and binding lifetimes. Browser verification loaded the real MIDI
+vendor bundle, reused successful and rejected load promises, and decoded and
+played a 0.1-second WAV through the bound media transport.
+All four repository gates pass (14,558 tests); one unrelated watchdog timeout
+passed the suite's automatic serial retry.
+
+## S.2: explicit audio graph and MIDI synth hosts
+
+On the audio boundary branch, the pinned ratchet was **122 preflight diagnostics**, down from 147,
+with scriptc `dbfc88bf8d66`. Lowering has not started. The slice graph now
+excludes both the Web Audio implementation and FluidSynth; no browser types
+or import-ledger exceptions were added to make the check pass.
+
+Shared audio operations use a value-only graph contract. Browser startup and
+the native graph worker explicitly bind the existing Web Audio implementation.
+The native PCM host still takes precedence, and master volume is remembered
+before graph creation. Native graph tasks retain unity graph gain after task
+creation so the output host applies master volume exactly once. Browser, Bun
+native desktop and native graph workers bind the real MIDI synth factory.
+Unused graph and synth capabilities remain explicitly unbound in the scriptc
+slice rather than acquiring a browser fallback.
+
+Constructing a graph player, stream, Mix or DAC bus remains lazy. Closing an
+unused player never acquires a graph, and a closed player cannot restart.
+Browser streams retain their distinct close-and-reopen behavior. Mix and DAC
+queries, silent tones and reuse after destruction preserve their existing
+contracts. This also keeps frame-only classic Mac rendering independent of an
+audio binding.
+
+All four repository gates pass, including 14,567 tests with zero failures.
+Focused lifecycle, host selection, synth and native graph checks pass (25 tests).
+The graph worker test verifies unity graph output with master volume applied
+by the native output host. Real Chromium verification exercised gain/mute,
+tone analysis, WAV playback, player close, stream reopen and a FluidSynth
+SoundFont note. Calc still displays `5` after actual `2 + 3 =` input.
+
+## S.2: text PDF export
+
+On the PDF boundary branch, the ratchet was **128 preflight diagnostics**, down from 152 after
+moving the shared document service's text-PDF export behind `PdfExportHost`.
+The fast check is 184, down from 208. Browser and Bun bind the existing jsPDF
+exporter lazily; the scriptc slice refuses this unused capability explicitly.
+Its graph no longer imports the DOM rasterization helpers or their vendor
+bundle merely to describe a document export operation.
+
+The host adapter produces the same selectable, paginated PDF. A Chromium
+check generated 100 numbered lines through the host, reopened the PDF with
+the actual browser PDF engine, and read the first and last lines across three
+pages. Graph tests also keep the browser PDF and compression adapters out of
+the slice.
+
+## Typed worker boundary (partial S.2/S.3)
+
+Wren VM and TypeScript painter clients now use `HostWorker<Out, In>` and
+service-owned factories. `shell/desktop-worker-factories.ts` assembles their
+closed protocol map; browser and Bun roots bind literal worker-entry closures.
+The generic platform transport imports no Wren protocol. Wren's implementation
+receives a typed `WorkerScope`; its browser/Bun entry binds that scope and wasm.
+
+Ownership cancels clients immediately, waits for real Bun thread exit, and
+prevents rebinding while teardown is pending. A failure in one termination does
+not skip waiting for the other threads. Preloaded test hosts retain ownership
+across a native desktop session. Byte transfers stay typed; renderer canvas and
+frame-port transfers remain private to the web-worker adapter.
+
+The pinned compiler builds and runs
+`probes/typed-worker-service/main.ts`, which imports the **actual** ownership
+implementation and selects both literal factories through a runtime id. The
+output matches `expected.txt`. This proves that factory/ownership shape; it does
+not compile the Wren wasm runtime or painter program loader.
+
+Against the S.1 head, the ambient-types edit loop falls from **246 to 243**
+diagnostics (one missing Worker and two implicit handler parameters removed).
+The worker-only branch retained the initial 190-site full compiler baseline.
+The slice has no scriptc worker binding and refuses an attempted Wren/painter
+spawn explicitly. Layout, raster, and other workers still use the legacy URL
+factory paths; those migrations and scriptc worker_threads realization remain
+open. Painter program URLs still load dynamically in the browser/Bun entry.
+
+Verification includes transferred byte buffers, listener unsubscribe, natural
+exit, reentrant disposal, delayed/failing termination, Wren crash/infinite-loop
+termination, and painter module-load failures. Agent-browser exercised a real
+OffscreenCanvas attachment: the caller's canvas detached, the worker painted red,
+and its readback returned RGBA `[255, 0, 0, 255]`. Browser and native Calc input
+`2 + 3 =` still produces `5`; the native preload regression also starts Calc and
+preserves the test realm's host binding after session shutdown.
+
+## Selected generated Wren bindings
+
+Each VM-owning realm now binds a `GeneratedBindingsSource`. Browser, Bun,
+test preload and standalone Wren tool roots supply the complete generated
+host table lazily. The slice root supplies real toolkit, clock/timer and
+Program adapters from `slice-wren-adapters.ts`. An embedding realm retains
+ownership of a source it already bound. The VM worker receives its caller's
+bound host methods; it does not load the stdlib or a second source itself.
+The separate real VM-local loader still supplies drawing and pure value
+modules. A reduced source must supply caller-side host constructors for every
+class/value reachable from its bindings. A catalog assertion enforces this:
+returning a handle makes its instance methods available but does not supply
+its constructor. VM-local descriptors are checked by their own loader/tests.
+
+The complete descriptor/module catalog stays importable. Missing host
+capabilities register explicit refusals, including constructors, properties,
+value operations and handle methods/events; they have no pretend service
+implementation. Normal per-VM overrides can supply a missing capability.
+For `refuseUnfaked`, a reduced source refuses to verify a generated override
+when it lacks that descriptor's real implementation baseline. This prevents
+a partial fake from quietly carrying real methods past sandbox policy. The
+complete-source sandbox rules, including Documents factory isolation, remain
+unchanged.
+
+Sources own no timers or workers. Releasing a source prevents new acquisition;
+already-created VMs keep their own methods and disposal. Root cleanup never
+releases a source owned by the test preload. Complete sources do not perform
+the reduced source's descriptor-availability scan.
+
+On the verified Wren sync-dispatch branch plus main `3a99919ff` and the Program
+disc-installer boundary, this cut reduces the Bun import graph from **1,852
+to 1,652 modules**. The graph gate excludes the complete generated host table,
+Nostr and the package installer while retaining them in the full Bun graph.
+The fast ambient check falls from **247 to 171 diagnostics**. Actual pinned
+compiler coverage falls from **190 to 120 SC0001 preflight diagnostics**;
+This was measured on the registry branch; the integrated baseline below
+supersedes it. These are measurements, not sums of independent reductions.
+
+On that branch, a standalone compile of the source seam was blocked by 22 existing
+browser-type diagnostics reached through `ServiceBinding`'s type graph, before
+lowering. No native compilation of this seam or of the desktop is claimed.
+
+A fresh-realm test runs real stdlib calls and explicit replacements on both
+main-thread and worker VMs, checks named unavailability and missing-baseline
+refusal, and checks source release/rebind without revoking existing VMs.
+Native Bun Calc with the selected source accepts actual `2 + 3 =` pointer
+input and displays `5`; the PDF worker reads both pages. Browser Calc with
+the complete source also displays `5`. Both full-desktop screenshots were
+inspected against the preceding verified images; their clocks differ.
 
 ## Reference verification
 

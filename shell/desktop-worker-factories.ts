@@ -1,0 +1,46 @@
+/** Closed desktop worker catalog. Service modules own protocols; only this
+ * composition layer combines them. Host factories keep worker URLs literal. */
+import type { WorkerFactory } from "../sdk/platform/host-worker.ts";
+import { wrenWorkers } from "../sdk/wren/worker-factory.ts";
+import type { Request, Response } from "../sdk/wren/worker-protocol.ts";
+import {
+  painterWorkers,
+  type PainterWorkerInput,
+} from "../sdk/platform/drawing/painter-worker-factory.ts";
+import type { PainterWorkerResponse } from "../sdk/platform/drawing/painter-worker-protocol.ts";
+
+export interface DesktopWorkerProtocols {
+  readonly wren: { readonly input: Request; readonly output: Response };
+  readonly painter: { readonly input: PainterWorkerInput; readonly output: PainterWorkerResponse };
+}
+export type DesktopWorkerFactories = {
+  readonly [Id in keyof DesktopWorkerProtocols]: WorkerFactory<
+    DesktopWorkerProtocols[Id]["input"],
+    DesktopWorkerProtocols[Id]["output"]
+  >;
+};
+
+export function bindDesktopWorkerFactories(factories: DesktopWorkerFactories): () => Promise<void> {
+  const releaseWren = wrenWorkers.bind(factories.wren);
+  let releasePainter: () => Promise<void>;
+  try {
+    releasePainter = painterWorkers.bind(factories.painter);
+  } catch (error) {
+    void releaseWren();
+    throw error;
+  }
+  return async () => {
+    const results = await Promise.allSettled([releaseWren(), releasePainter()]);
+    const failures = results.filter((result) => result.status === "rejected");
+    if (failures.length)
+      throw new AggregateError(
+        failures.map((result) => result.reason),
+        "Worker host teardown failed",
+      );
+  };
+}
+
+/** A preloaded test host owns its bindings for the whole realm. */
+export function hasDesktopWorkerFactories(): boolean {
+  return wrenWorkers.bound() && painterWorkers.bound();
+}

@@ -1,10 +1,13 @@
+import { bindMidiSynthFactory } from "../../midi-synth.ts";
+import { fluidSynthFactory } from "../../vendors/fluid-synth.ts";
 // One worker owns one Web Audio graph and every worklet/port created by it.
 // No Node APIs, native addons or device callbacks run here.
 import {
   BaseAudioContext,
   AudioWorkletNode,
 } from "../../../../vendor/web-audio-core/web-audio-core.mjs";
-import { bindWebAudioGraph } from "../../audio.ts";
+import { bindWebAudioGraph, webAudioHost } from "../../web-audio.ts";
+import { bindAudioGraphHost } from "../../audio.ts";
 import { bindAudioAssets } from "../../audio-assets.ts";
 import { bindRuntimeBundles } from "../../vendors/runtime-bundle.ts";
 import { openAudioDecoder } from "./decoder.ts";
@@ -105,6 +108,8 @@ async function open(module: string, options: unknown, repository: string) {
   const master = graph.createGain();
   master.connect(graph.destination);
   releases.push(bindWebAudioGraph(graph as unknown as AudioContext, master));
+  releases.push(bindAudioGraphHost(webAudioHost));
+  releases.push(bindMidiSynthFactory(fluidSynthFactory));
   releases.push(bindAudioAssets(read));
   releases.push(
     bindRuntimeBundles((url) => {

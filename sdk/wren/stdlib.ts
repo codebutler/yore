@@ -14,21 +14,29 @@
 //     its file's path) and "apps" (one class per app that declares verbs,
 //     synthesized from the registry at boot).
 //
-// The host side of every generated class is its generated adapter
-// (generated/host.ts), bound once per VM; an embedder passes `hosts` to add
-// its own classes or answer a descriptor itself (stdlibBindings).
+// Each realm supplies the generated adapters it offers; descriptors and
+// module sources remain available when an adapter is unavailable. Each VM
+// owns its bound methods; an embedder passes `hosts` to add its own classes
+// or answer a descriptor itself (stdlibBindings).
 
 import { hostSource } from "./host-source.ts";
+import { generatedBindingsSource } from "./generated-bindings-source.ts";
 import * as registry from "../system/apps.ts";
 import { synthesizeAppClasses } from "../system/scripting/dictionary.ts";
 import { STDLIB_FILES, STDLIB_MODULE_FILES } from "./stdlib-files.ts";
 import { readLocalStorage } from "../platform/storage.ts";
 import { bindHost, type HostBindings } from "./bindings/dispatch.ts";
 import { makeProgram } from "../system/program/internal/program.ts";
-import type { ServiceBinding } from "./bindings/define.ts";
+import type { AnyDesc, ServiceBinding } from "./bindings/define.ts";
 import type { RefuseUnfaked, VMHosts, VMProgram } from "./types.ts";
 import type { DrawingThread } from "../platform/drawing/thread.ts";
-import { bindingRuntimeSource, debugDump, emitWrenModule, PLUMBING } from "./bindings/emit-wren.ts";
+import {
+  bindingRuntimeSource,
+  debugDump,
+  emitWrenModule,
+  PLUMBING,
+  reachable,
+} from "./bindings/emit-wren.ts";
 import { GENERATED_MODULES } from "./generated/index.ts";
 import { DESIGNER_CONTROLS } from "./generated/designer/index.ts";
 
@@ -304,9 +312,36 @@ export async function stdlibBindings(
   } = {},
 ): Promise<HostBindings> {
   const vmRef = opts.vmRef;
-  const { GENERATED_BINDINGS } = await import("./generated/host.ts");
+  const source = generatedBindingsSource();
+  const GENERATED_BINDINGS = await source.load();
   const given = opts.hosts?.bindings ?? [];
   const mode = opts.hosts?.refuseUnfaked ?? null;
+  const unavailable: Array<{ desc: ServiceBinding["desc"]; reason: string }> = [];
+  if (!source.complete) {
+    const descriptors: AnyDesc[] = [];
+    for (const module of GENERATED_MODULES) descriptors.push(...module.descriptors);
+    if (mode) {
+      for (const binding of given) {
+        if (
+          descriptors.includes(binding.desc) &&
+          !GENERATED_BINDINGS.some((real) => real.desc === binding.desc)
+        )
+          throw new Error(
+            `${binding.desc.name}: missing real implementation baseline for sandbox verification in ${source.name}`,
+          );
+      }
+    }
+    const available = new Set(
+      reachable([
+        ...GENERATED_BINDINGS.map((binding) => binding.desc),
+        ...given.map((binding) => binding.desc),
+        ...(opts.hosts?.classes ?? []),
+      ]),
+    );
+    for (const desc of descriptors)
+      if (desc.kind !== "topic" && !available.has(desc))
+        unavailable.push({ desc, reason: `is unavailable in ${source.name}` });
+  }
   const own = mode ? given.map((b) => refuseSharedMembers(b, GENERATED_BINDINGS, mode)) : given;
   const replaced = new Set(own.map((b) => b.desc));
   const defaults: readonly ServiceBinding[] = GENERATED_BINDINGS.filter(
@@ -322,6 +357,7 @@ export async function stdlibBindings(
     ? new Set<object>(own.filter((b) => !b.desc.module.startsWith("std/")).map((b) => b.desc))
     : null;
   const bindings = bindHost([...defaults, ...own], {
+    unavailable,
     ...(refused
       ? {
           refuse: (desc: object) => (refused.has(desc) ? `is not available in ${context}` : null),

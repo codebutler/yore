@@ -39,6 +39,7 @@
  * @wren-service
  */
 
+import { pdfFromText } from "../platform/pdf-export.ts";
 import type { JsonValue } from "../std/json-value.ts";
 import { after, type Timer } from "../std/timers.ts";
 import { windowSystem, type Window } from "../gui/internal/widgets/window.ts";
@@ -152,7 +153,7 @@ function desktopDeps(program: Program, spec: DocumentKindSpec, signal: AbortSign
     },
     answersExport: (format) => answersAsk(program, "export", format),
     askExport: (format, value: JsonValue) => askProgram(program, "export", format, value),
-    pdf: async (text) => (await import("../platform/vendors/pdf-export.ts")).pdfFromText(text),
+    pdf: (text) => pdfFromText(text),
     // Told to the user while the program runs: the alert goes with it.
     report: (message, win) =>
       void alertDialog(message, {

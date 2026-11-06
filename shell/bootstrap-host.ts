@@ -1,3 +1,7 @@
+import { bindMidiSynthFactory } from "../sdk/platform/midi-synth.ts";
+import { fluidSynthFactory } from "../sdk/platform/vendors/fluid-synth.ts";
+import { bindGeneratedBindingsSource } from "../sdk/wren/generated-bindings-source.ts";
+import { fullGeneratedBindings } from "../sdk/wren/full-generated-bindings.ts";
 import { bindLifecycleHost } from "../sdk/platform/lifecycle.ts";
 import { browserLifecycle, browserFontsReady } from "../sdk/platform/browser-lifecycle.ts";
 import { bindFontsReady } from "../sdk/platform/fonts.ts";
@@ -21,8 +25,13 @@ import { bindCanvasImageHost } from "../sdk/platform/canvas.ts";
 import { browserCanvasImageHost } from "../sdk/platform/browser-canvas-image-host.ts";
 import { bindIdleSchedulerHost } from "../sdk/platform/scheduling.ts";
 import { browserIdleScheduler } from "../sdk/platform/browser-scheduling.ts";
-import { bindAudioEnvironmentHost } from "../sdk/platform/audio.ts";
+import { bindAudioEnvironmentHost, webAudioHost } from "../sdk/platform/web-audio.ts";
+import { bindAudioGraphHost } from "../sdk/platform/audio.ts";
 import { browserAudioEnvironment } from "../sdk/platform/browser-audio-environment.ts";
+import { bindAudioMedia } from "../sdk/platform/media.ts";
+import { browserAudioMedia } from "../sdk/platform/media/browser.ts";
+import { bindRuntimeBundles } from "../sdk/platform/vendors/runtime-bundle.ts";
+import { loadBrowserRuntimeBundle } from "../sdk/platform/vendors/browser-runtime-bundle.ts";
 import { bindGamepadHost } from "../sdk/platform/gamepads.ts";
 import { browserGamepadHost } from "../sdk/platform/browser-gamepads.ts";
 import { bindSpeechAudio } from "../sdk/platform/speech.ts";
@@ -46,6 +55,15 @@ import { bindBrowserBootPresentation } from "../sdk/platform/browser-desktop-boo
 import { bindCompressionHost } from "../sdk/platform/compression.ts";
 import { streamCompressionHost } from "../sdk/platform/stream-compression.ts";
 
+import { bindPdfExportHost } from "../sdk/platform/pdf-export.ts";
+import { jsPdfExportHost } from "../sdk/platform/vendors/jspdf-export-host.ts";
+
+import { bindProgramDiscInstaller } from "../sdk/system/program/internal/disc-installer.ts";
+import { packageDiscInstaller } from "../sdk/system/packages/internal/program-disc-installer.ts";
+
+const unbindGeneratedBindings = bindGeneratedBindingsSource(fullGeneratedBindings);
+const unbindProgramDiscInstaller = bindProgramDiscInstaller(packageDiscInstaller);
+const unbindPdfExport = bindPdfExportHost(jsPdfExportHost);
 const unbindCompression = bindCompressionHost(streamCompressionHost);
 const unbindLifecycle = bindLifecycleHost(browserLifecycle);
 const unbindFonts = bindFontsReady(browserFontsReady);
@@ -59,7 +77,11 @@ const unbindHostDirectory = bindHostDirectoryHost(browserHostDirectory);
 const unbindPage = bindPageHost(browserPageHost);
 const unbindCanvasImage = bindCanvasImageHost(browserCanvasImageHost);
 const unbindIdleScheduler = bindIdleSchedulerHost(browserIdleScheduler);
+const unbindMidiSynth = bindMidiSynthFactory(fluidSynthFactory);
+const unbindAudioGraph = bindAudioGraphHost(webAudioHost);
 const unbindAudioEnvironment = bindAudioEnvironmentHost(browserAudioEnvironment);
+const unbindAudioMedia = bindAudioMedia(browserAudioMedia);
+const unbindRuntimeBundles = bindRuntimeBundles(loadBrowserRuntimeBundle);
 const unbindGamepads = bindGamepadHost(browserGamepadHost);
 const unbindSpeechAudio = bindSpeechAudio(createBrowserSpeechAudio);
 const unbindSystemInfo = bindSystemInfoHost(browserSystemInfo);
@@ -70,6 +92,9 @@ const unbindDevHooks = bindDevHookHost(browserDevHooks);
 const unbindBootPresentation = bindBrowserBootPresentation();
 const stopClipboard = observeBrowserClipboard();
 export function releaseBrowserHost(): void {
+  unbindGeneratedBindings();
+  unbindProgramDiscInstaller();
+  unbindPdfExport();
   unbindCompression();
   unbindLifecycle();
   unbindFonts();
@@ -85,6 +110,10 @@ export function releaseBrowserHost(): void {
   unbindCanvasImage();
   unbindIdleScheduler();
   unbindAudioEnvironment();
+  unbindAudioGraph();
+  unbindMidiSynth();
+  unbindAudioMedia();
+  unbindRuntimeBundles();
   unbindGamepads();
   unbindSpeechAudio();
   unbindSystemInfo();

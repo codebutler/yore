@@ -1,6 +1,7 @@
 // Platform realization of a queued PCM AudioWorklet sink.
 
-import { ensureAudio, getAudioCtx, getMasterGain, loadWorkletModule } from "./audio.ts";
+import { ensureAudio } from "./audio.ts";
+import { getAudioCtx, getMasterGain, loadWorkletModule } from "./web-audio.ts";
 
 export interface PcmWorkletSink {
   push(bytes: Uint8Array, channels: number): void;

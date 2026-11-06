@@ -2,43 +2,19 @@
   "scripts/native/scriptc/slice-session.ts": {
     "preflight": {
       "phase": "preflight",
-      "total": 50,
+      "total": 5,
       "byCode": {
-        "SC0001": 50
+        "SC0001": 5
       },
       "byMessage": {
-        "Property '…' does not exist on type '…'.": 4,
-        "Cannot find name 'Worker'.": 11,
-        "Parameter '…' implicitly has an '…' type.": 12,
-        "Argument of type '…' is not assignable to parameter of type '…'.\n  Type '…' is not assignable to type '…'.": 1,
-        "Cannot find name 'Transferable'.": 4,
-        "Cannot find name 'OffscreenCanvas'.": 3,
-        "Cannot find name 'RTCPeerConnection'.": 1,
-        "Binding element '…' implicitly has an '…' type.": 1,
-        "Cannot find name 'BlobPart'.": 2,
-        "Cannot find name 'ImageData'.": 1,
-        "Property '…' does not exist on type '…'. Did you mean '…'?": 2,
-        "Cannot find name 'Worker'. Did you mean '…'?": 1,
-        "Cannot find name 'WebSocket'.": 3,
-        "Cannot find name 'location'.": 2,
-        "Cannot find name 'WebSocket'. Did you mean '…'?": 1,
-        "Cannot find name 'requestAnimationFrame'.": 1
+        "Property '…' does not exist on type '…'.": 3,
+        "Cannot find name 'BlobPart'.": 2
       },
       "byArea": {
-        "sdk/gui/internal": 10,
-        "sdk/platform/audio-assets.ts": 1,
-        "sdk/platform/canvas.ts": 4,
-        "sdk/platform/drawing": 1,
-        "sdk/platform/make-worker.ts": 4,
-        "sdk/platform/network-host.ts": 1,
-        "sdk/platform/renderer": 2,
-        "sdk/system/apps": 2,
-        "sdk/system/files": 12,
-        "sdk/system/speech": 4,
-        "sdk/system/yorenet": 6,
+        "sdk/gui/internal": 1,
+        "sdk/system/files": 2,
         "sdk/wren/watchdog-debug.ts": 1,
-        "sdk/wren/worker-client.ts": 1,
-        "shell/run-dialog.ts": 1
+        "sdk/wren/worker-client.ts": 1
       }
     }
   }

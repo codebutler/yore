@@ -10,7 +10,7 @@ import {
   beginFileExports,
   prepareFileDragSnapshot,
 } from "./file-transfer.ts";
-import { encodeTransferZip } from "./transfer-zip.ts";
+import { encodeTransferZip } from "./transfer-zip-encode.ts";
 
 async function decode(bytes: Uint8Array) {
   const child = Bun.spawn(

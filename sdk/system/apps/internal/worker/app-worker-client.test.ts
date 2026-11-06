@@ -4,6 +4,13 @@
 // fakes. Then the liveness probe against a fixture that spins.
 
 import { expect, test } from "bun:test";
+import { PNG } from "pngjs";
+import {
+  createSyncRectRead,
+  waitForSyncRectRead,
+} from "../../../../gui/internal/app-worker-sync-read.ts";
+import type { OwnedHostWorker } from "../../../../platform/host-worker.ts";
+import type { MainMessage, WorkerMessage } from "../../../../gui/internal/app-worker-protocol.ts";
 import type { WidgetEvent, WidgetId } from "../../../../platform/renderer/types.ts";
 import { RecordingRenderer, type WidgetNode } from "../../../../gui/widget-kernel.ts";
 import { Window, windowSystem } from "../../../../gui/internal/widgets/window.ts";
@@ -12,6 +19,7 @@ import {
   ownFrameEndPatchDrain,
   drainHeldWindowPatch,
   holdWindowPresentation,
+  windowPresentationHeld,
   setFramePatchDrainCapable,
 } from "../../../../platform/window-work.ts";
 import type { AppFactoryContext, AppWindowContext } from "../app-registry-types.ts";
@@ -474,3 +482,610 @@ test("mailbox drain ownership ends on close, worker death, and HMR retirement", 
     else Reflect.deleteProperty(globalThis, "crossOriginIsolated");
   }
 }, 60_000);
+
+for (const failQuit of [false, true])
+  test(`an app worker retires all five nested editor transports (quit failure: ${failQuit})`, async () => {
+    const desktop = fakeDesktop("fixture-editors");
+    const handle = spawnAppWorker({
+      app: "fixture-editors",
+      entry: new URL("./editor-app.fixture.ts", import.meta.url).href,
+      context: desktop.context,
+      current: () => true,
+      apps: {
+        quitApp: async () => {},
+        killApp: () => {},
+        openApp: async () => {},
+        isAppWindowVisible: () => false,
+      },
+      onDeath: () => {},
+    });
+    try {
+      await handle.ready;
+      const instance = handle.module.create!(desktop.context);
+      expect(await instance.editorHostsBound!()).toBe(true);
+      expect(await instance.edit!()).toMatchObject({
+        movement: [{ anchor: 1, focus: 1 }],
+        edits: 1,
+        matches: 2,
+        ranges: 2,
+        text: "hello\n",
+      });
+      if (failQuit) await instance.throwOnQuit!();
+      await instance.onQuit!();
+      expect(await instance.editorHostsBound!()).toBe(false);
+    } finally {
+      await handle.terminate();
+    }
+  }, 60_000);
+
+test("app quit drains accepted file sniffing before retiring its real nested worker", async () => {
+  const desktop = fakeDesktop("fixture-magic");
+  const handle = spawnAppWorker({
+    app: "fixture-magic",
+    entry: new URL("./magic-app.fixture.ts", import.meta.url).href,
+    context: desktop.context,
+    current: () => true,
+    apps: {
+      quitApp: async () => {},
+      killApp: () => {},
+      openApp: async () => {},
+      isAppWindowVisible: () => false,
+    },
+    onDeath: () => {},
+  });
+  try {
+    await handle.ready;
+    const instance = handle.module.create!(desktop.context);
+    expect(await instance.magicBound!()).toBe(true);
+    await instance.queueSniffs!();
+    await instance.onQuit!();
+    expect(await instance.results!()).toEqual(
+      Array.from({ length: 70 }, () => ({
+        kind: "doc",
+        mime: "text/plain",
+        description: "ASCII text",
+      })),
+    );
+    expect(await instance.magicBound!()).toBe(false);
+    expect(await instance.originalBytes!()).toBe("A file sniffed inside an app worker.\n");
+  } finally {
+    await handle.terminate();
+  }
+}, 60_000);
+
+test("app quit awaits both real nested synthesis workers without binding an audio fallback", async () => {
+  const desktop = fakeDesktop("fixture-synthesis");
+  const handle = spawnAppWorker({
+    app: "fixture-synthesis",
+    entry: new URL("./synthesis-app.fixture.ts", import.meta.url).href,
+    context: desktop.context,
+    current: () => true,
+    apps: {
+      quitApp: async () => {},
+      killApp: () => {},
+      openApp: async () => {},
+      isAppWindowVisible: () => false,
+    },
+    onDeath: () => {},
+  });
+  try {
+    await handle.ready;
+    const instance = handle.module.create!(desktop.context);
+    expect(await instance.synthesisBound!()).toBe(true);
+    expect(await instance.audioRefusal!()).toBe("Speech audio host is not bound");
+    expect(await instance.render!()).toEqual({
+      rates: [22050, 22050],
+      nonSilent: true,
+      energies: [1, 1],
+      distinct: true,
+    });
+    await instance.onQuit!();
+    expect(await instance.synthesisBound!()).toBe(false);
+    expect(await instance.retired!()).toBe(true);
+  } finally {
+    await handle.terminate();
+  }
+}, 60_000);
+
+for (const failQuit of [false, true])
+  test(`app icon compression is real and released after quit (failure: ${failQuit})`, async () => {
+    const desktop = fakeDesktop("fixture-icons");
+    const handle = spawnAppWorker({
+      app: "fixture-icons",
+      entry: new URL("./icon-app.fixture.ts", import.meta.url).href,
+      context: desktop.context,
+      current: () => true,
+      apps: {
+        quitApp: async () => {},
+        killApp: () => {},
+        openApp: async () => {},
+        isAppWindowVisible: () => false,
+      },
+      onDeath: () => {},
+    });
+    try {
+      await handle.ready;
+      const instance = handle.module.create!(desktop.context);
+      expect(await instance.compressionBound!()).toBe(true);
+      const url = await instance.icon!();
+      if (typeof url !== "string") throw new Error("Expected encoded app icon");
+      const decoded = PNG.sync.read(Buffer.from(url.split(",")[1]!, "base64"));
+      expect([decoded.width, decoded.height]).toEqual([2, 1]);
+      expect(decoded.data).toEqual(Buffer.from([219, 67, 33, 127, 0, 255, 0, 255]));
+      if (failQuit) await instance.throwOnQuit!();
+      await instance.onQuit!();
+      expect(await instance.compressionBound!()).toBe(false);
+    } finally {
+      await handle.terminate();
+    }
+  }, 60000);
+
+test("app workers create real nested ZIP exports and release the owned service on quit", async () => {
+  const desktop = fakeDesktop("fixture-zip");
+  const handle = spawnAppWorker({
+    app: "fixture-zip",
+    entry: new URL("./zip-app.fixture.ts", import.meta.url).href,
+    context: desktop.context,
+    current: () => true,
+    apps: {
+      quitApp: async () => {},
+      killApp: () => {},
+      openApp: async () => {},
+      isAppWindowVisible: () => false,
+    },
+    onDeath: () => {},
+  });
+  try {
+    await handle.ready;
+    const instance = handle.module.create!(desktop.context);
+    expect(await instance.zipBound!()).toBe(true);
+    const encoded = await instance.zip!();
+    if (typeof encoded !== "string") throw new Error("Expected a ZIP archive");
+    const { encodeTransferZip } = await import("../../../files/internal/transfer-zip-encode.ts");
+    const expected = await encodeTransferZip([
+      { name: "é.bin", mime: "application/octet-stream", bytes: new Uint8Array([0, 255, 128, 3]) },
+      { name: "空", children: [] },
+    ]);
+    expect(Buffer.from(encoded, "base64")).toEqual(Buffer.from(expected.bytes));
+    expect(await instance.original!()).toEqual([0, 255, 128, 3]);
+    await instance.onQuit!();
+    expect(await instance.zipBound!()).toBe(false);
+  } finally {
+    await handle.terminate();
+  }
+}, 60000);
+
+function controlledAppWorker(
+  settings: {
+    aborted?: unknown;
+    subscriptionFailure?: unknown;
+    synchronousFailure?: unknown;
+    postFailure?: unknown;
+    removalFailure?: unknown;
+    budgetMs?: number;
+    onDeath?: () => void;
+  } = {},
+) {
+  const controller = new AbortController();
+  if ("aborted" in settings) controller.abort(settings.aborted);
+  const posts: MainMessage[] = [];
+  let postEffect: (value: MainMessage) => void = () => {};
+  const transfers: Array<readonly ArrayBuffer[] | undefined> = [];
+  let message: (value: WorkerMessage) => void = () => {};
+  let error: (value: unknown) => void = () => {};
+  let closed!: () => void;
+  let closeFailed!: (failure: unknown) => void;
+  const close = new Promise<void>((resolve, reject) => {
+    closed = resolve;
+    closeFailed = reject;
+  });
+  let disposals = 0;
+  let removed = 0;
+  const owned: OwnedHostWorker<MainMessage, WorkerMessage> = {
+    signal: controller.signal,
+    worker: {
+      postMessage(value, transfer) {
+        if ("postFailure" in settings) throw settings.postFailure;
+        posts.push(value);
+        transfers.push(transfer);
+        postEffect(value);
+      },
+      onMessage(listener) {
+        message = listener;
+        return () => {
+          removed++;
+          if ("removalFailure" in settings) throw settings.removalFailure;
+        };
+      },
+      onError(listener) {
+        if ("subscriptionFailure" in settings) throw settings.subscriptionFailure;
+        error = listener;
+        if ("synchronousFailure" in settings) listener(settings.synchronousFailure);
+        return () => {
+          removed++;
+        };
+      },
+      onExit: () => () => {},
+      terminate: () => close,
+    },
+    dispose() {
+      disposals++;
+      controller.abort(new Error("disposed"));
+      return close;
+    },
+  };
+  const desktop = fakeDesktop("owned-app");
+  const deaths: Error[] = [];
+  const handle = spawnAppWorker(
+    {
+      app: "owned-app",
+      entry: FIXTURE_ENTRY,
+      context: desktop.context,
+      current: () => true,
+      apps: {
+        quitApp: async () => {},
+        killApp() {},
+        openApp: async () => {},
+        isAppWindowVisible: () => false,
+      },
+      budgetMs: settings.budgetMs,
+      onNotResponding: () => {},
+      onDeath: (failure) => {
+        deaths.push(failure);
+        settings.onDeath?.();
+      },
+    },
+    () => owned,
+  );
+  return {
+    setPostEffect: (effect: (value: MainMessage) => void) => {
+      postEffect = effect;
+    },
+    handle,
+    desktop,
+    deaths,
+    posts,
+    transfers,
+    get disposals() {
+      return disposals;
+    },
+    get removed() {
+      return removed;
+    },
+    message: (value: WorkerMessage) => message(value),
+    error: (value: unknown) => error(value),
+    abort: (reason: unknown) => controller.abort(reason),
+    closed,
+    closeFailed,
+  };
+}
+
+test("app termination rejects pending create and shares the exact thread-exit barrier", async () => {
+  const host = controlledAppWorker();
+  const closing = host.handle.terminate();
+  expect(host.handle.terminate()).toBe(closing);
+  await expect(host.handle.ready).rejects.toThrow("was terminated");
+  let ended = false;
+  void closing.then(() => {
+    ended = true;
+  });
+  await Promise.resolve();
+  expect(host.disposals).toBe(1);
+  expect(host.removed).toBe(2);
+  expect(ended).toBe(false);
+  host.message({ kind: "created", seq: 1, to: 1, methods: [] });
+  host.error(new Error("late error"));
+  expect(host.handle.stats.messagesIn).toBe(0);
+  expect(host.deaths).toEqual([]);
+  host.closed();
+  await closing;
+  expect(ended).toBe(true);
+});
+
+for (const failureMode of ["error", "abort"] as const) {
+  test(`app ${failureMode} rejects RPC with original reason and awaits retirement after death`, async () => {
+    const host = controlledAppWorker();
+    host.message({ kind: "created", seq: 1, to: 1, methods: [] });
+    await host.handle.ready;
+    const instance = host.handle.module.create!(host.desktop.context);
+    const shown = instance.show!();
+    await Promise.resolve();
+    const reason = { kind: "host failure" };
+    host[failureMode](reason);
+    await expect(shown).rejects.toBe(reason);
+    expect(host.deaths[0]?.cause).toBe(reason);
+    const closing = host.handle.terminate();
+    expect(host.handle.terminate()).toBe(closing);
+    let ended = false;
+    void closing.then(() => {
+      ended = true;
+    });
+    await Promise.resolve();
+    expect(host.disposals).toBe(1);
+    expect(ended).toBe(false);
+    host.message({ kind: "reply", seq: 2, to: 2, result: "late" });
+    expect(host.handle.stats.messagesIn).toBe(1);
+    host.closed();
+    await closing;
+  });
+}
+
+for (const failureMode of [
+  "aborted",
+  "subscriptionFailure",
+  "synchronousFailure",
+  "postFailure",
+] as const) {
+  test(`app ${failureMode} during setup rejects ready and retires without initialization races`, async () => {
+    const reason = new Error(failureMode);
+    const host = controlledAppWorker({ [failureMode]: reason });
+    // Registry consumers assign the returned handle before onDeath can run.
+    expect(host.deaths).toEqual([]);
+    await expect(host.handle.ready).rejects.toBe(reason);
+    expect(host.posts).toEqual([]);
+    expect(host.deaths).toEqual([reason]);
+    const closing = host.handle.terminate();
+    await Promise.resolve();
+    expect(host.disposals).toBe(1);
+    expect(host.removed).toBe(
+      failureMode === "aborted" ? 0 : failureMode === "subscriptionFailure" ? 1 : 2,
+    );
+    host.closed();
+    await closing;
+  });
+}
+
+test("app retirement preserves operation and cleanup failures without an unhandled rejection", async () => {
+  const unsubscribe = new Error("listener cleanup failed");
+  const host = controlledAppWorker({ removalFailure: unsubscribe });
+  const operation = new Error("worker crash");
+  const disposal = new Error("thread close failed");
+  host.error(operation);
+  await expect(host.handle.ready).rejects.toBe(operation);
+  const closing = host.handle.terminate();
+  host.closeFailed(disposal);
+  const result = await closing.catch((failure: unknown) => failure);
+  expect(result).toBeInstanceOf(AggregateError);
+  if (!(result instanceof AggregateError)) throw new Error("missing retirement aggregate");
+  expect(result.errors).toEqual([operation, unsubscribe, disposal]);
+  expect(host.removed).toBe(2);
+  expect(host.disposals).toBe(1);
+  expect(host.handle.terminate()).toBe(closing);
+});
+
+test("app onQuit finishes its ordered RPC before explicit worker retirement", async () => {
+  const host = controlledAppWorker();
+  host.message({ kind: "created", seq: 1, to: 1, methods: [] });
+  await host.handle.ready;
+  const instance = host.handle.module.create!(host.desktop.context);
+  const quit = instance.onQuit!();
+  await Promise.resolve();
+  const request = host.posts.find((message) => message.kind === "rpc");
+  expect(request?.kind).toBe("rpc");
+  if (!request || request.kind !== "rpc") throw new Error("missing quit RPC");
+  expect(request.method).toBe("onQuit");
+  expect(host.disposals).toBe(0);
+  expect(host.transfers).toEqual(host.posts.map(() => undefined));
+  host.message({ kind: "reply", seq: 2, to: request.seq, result: null });
+  await quit;
+  expect(host.disposals).toBe(0);
+  const closing = host.handle.terminate();
+  host.closed();
+  await closing;
+});
+
+test("app sync rect replies retain the same shared buffer without transferring it", async () => {
+  const host = controlledAppWorker();
+  const buffer = createSyncRectRead();
+  host.message({
+    kind: "command",
+    seq: 1,
+    window: 999,
+    command: { type: "measure", id: "missing" },
+    sync: buffer,
+  });
+  expect(waitForSyncRectRead(buffer)).toEqual({ type: "none" });
+  expect(buffer.byteLength).toBe(56);
+  expect(host.posts.map((message) => message.kind)).toEqual(["init"]);
+  expect(host.transfers).toEqual([undefined]);
+  const closing = host.handle.terminate();
+  host.closed();
+  await closing;
+});
+
+test("app explicit retirement retains a disposal failure as the original value", async () => {
+  const host = controlledAppWorker();
+  const closing = host.handle.terminate();
+  const failure = { kind: "close failed" };
+  host.closeFailed(failure);
+  await expect(closing).rejects.toBe(failure);
+  expect(host.handle.terminate()).toBe(closing);
+});
+
+for (const mode of ["reply", "abort", "throw"] as const) {
+  test(`app RPC registers before a synchronous host ${mode} during post`, async () => {
+    const host = controlledAppWorker();
+    host.message({ kind: "created", seq: 1, to: 1, methods: [] });
+    await host.handle.ready;
+    const reason = new Error(mode);
+    host.setPostEffect((message) => {
+      if (message.kind !== "rpc") return;
+      if (mode === "reply") host.message({ kind: "reply", seq: 2, to: message.seq, result: 42 });
+      else if (mode === "abort") host.abort(reason);
+      else throw reason;
+    });
+    const result = host.handle.module.create!(host.desktop.context).show!();
+    if (mode === "reply") expect(await result).toBe(42);
+    else await expect(result).rejects.toBe(reason);
+    expect(host.deaths.length).toBe(mode === "reply" ? 0 : 1);
+    const closing = host.handle.terminate();
+    host.closed();
+    await closing;
+  });
+}
+
+test("app asynchronous service reply post failure retires without an unhandled rejection", async () => {
+  const host = controlledAppWorker();
+  host.message({ kind: "created", seq: 1, to: 1, methods: [] });
+  await host.handle.ready;
+  const failure = new Error("service reply transport failed");
+  host.setPostEffect((message) => {
+    if (message.kind === "reply") throw failure;
+  });
+  host.message({
+    kind: "call",
+    seq: 2,
+    service: "apps",
+    method: "isAppWindowVisible",
+    args: ["owned-app"],
+  });
+  await Promise.resolve();
+  expect(host.deaths).toEqual([failure]);
+  const closing = host.handle.terminate();
+  host.closed();
+  await closing;
+});
+
+test("setup failure reports death after the caller owns its returned handle, exactly once", async () => {
+  const reason = new Error("already closed");
+  let callbacks = 0;
+  const host = controlledAppWorker({
+    aborted: reason,
+    onDeath: () => {
+      expect(host.handle.alive).toBe(false);
+      callbacks++;
+    },
+  });
+  expect(host.handle.alive).toBe(false);
+  expect(callbacks).toBe(0);
+  // Explicit termination cannot cancel an already selected death notification.
+  const closing = host.handle.terminate();
+  await expect(host.handle.ready).rejects.toBe(reason);
+  await expect(host.handle.module.create!(host.desktop.context).show!()).rejects.toBe(reason);
+  expect(callbacks).toBe(1);
+  expect(host.disposals).toBe(1);
+  host.closed();
+  await closing;
+  expect(callbacks).toBe(1);
+});
+
+for (const mode of ["pong", "abort"] as const) {
+  test(`app watchdog handles synchronous ${mode} before post returns`, async () => {
+    const host = controlledAppWorker({ budgetMs: 20 });
+    host.message({ kind: "created", seq: 1, to: 1, methods: [] });
+    await host.handle.ready;
+    let incoming = 1;
+    const reason = new Error("ping host abort");
+    host.setPostEffect((message) => {
+      if (message.kind !== "ping") return;
+      if (mode === "pong") host.message({ kind: "pong", seq: ++incoming, to: message.seq });
+      else host.abort(reason);
+    });
+    try {
+      if (mode === "pong")
+        await until(() => host.posts.filter((message) => message.kind === "ping").length >= 3);
+      else {
+        await until(() => !host.handle.alive);
+        // The canceled stall timer must not flag an already dead owner.
+        await new Promise((resolve) => setTimeout(resolve, 60));
+        expect(host.deaths).toEqual([reason]);
+      }
+      expect(host.handle.stats.stalls).toBe(0);
+      expect(host.handle.stats.notResponding).toBe(false);
+    } finally {
+      const closing = host.handle.terminate();
+      host.closed();
+      await closing;
+    }
+  });
+}
+
+test("synchronous input ack releases presentation and consumes its sent record once", async () => {
+  const host = controlledAppWorker();
+  host.message({ kind: "created", seq: 1, to: 1, methods: [] });
+  await host.handle.ready;
+  host.message({
+    kind: "call",
+    seq: 2,
+    service: "windows",
+    method: "mount",
+    args: [{ app: "owned-app", title: "Owned window", singleton: true }, { hadOnClose: false }],
+  });
+  await until(() => host.posts.some((message) => message.kind === "reply" && message.to === 2));
+  const win = host.desktop.windows[0]!;
+  const frame = windowFrameNode(win);
+  let handled = 0;
+  host.setPostEffect((message) => {
+    if (message.kind !== "window-key") return;
+    handled = message.seq;
+    expect(windowPresentationHeld(frame.id)).toBe(true);
+    host.message({ kind: "ack", seq: 3, handled, ran: [0, 0] });
+    expect(windowPresentationHeld(frame.id)).toBe(false);
+  });
+  try {
+    frame._windowKeyHandler()?.({
+      key: "x",
+      code: "KeyX",
+      ctrl: false,
+      meta: false,
+      alt: false,
+      shift: false,
+      inText: false,
+    });
+    expect(handled).toBeGreaterThan(0);
+    expect(windowPresentationHeld(frame.id)).toBe(false);
+    expect(host.handle.stats.eventHops).toHaveLength(1);
+    // A second ack with a fresh incoming sequence cannot find a retained send.
+    host.message({ kind: "ack", seq: 4, handled, ran: [0, 0] });
+    expect(host.handle.stats.eventHops).toHaveLength(1);
+  } finally {
+    const closing = host.handle.terminate();
+    host.closed();
+    await closing;
+    win.dispose();
+  }
+});
+
+for (const failQuit of [false, true])
+  test(`app owns its real audio asset reader through quit (failure: ${failQuit})`, async () => {
+    const server = Bun.serve({
+      port: 0,
+      async fetch(request) {
+        return Response.json({
+          method: request.method,
+          header: request.headers.get("x-audio"),
+          body: await request.text(),
+        });
+      },
+    });
+    const desktop = fakeDesktop("fixture-audio-assets");
+    const handle = spawnAppWorker({
+      app: "fixture-audio-assets",
+      entry: new URL("./audio-assets-app.fixture.ts", import.meta.url).href,
+      context: desktop.context,
+      current: () => true,
+      apps: {
+        quitApp: async () => {},
+        killApp() {},
+        openApp: async () => {},
+        isAppWindowVisible: () => false,
+      },
+      onDeath: () => {},
+    });
+    try {
+      await handle.ready;
+      const instance = handle.module.create!(desktop.context);
+      expect(await instance.bytes!()).toEqual([0, 128, 255]);
+      expect(await instance.request!(server.url.href)).toEqual({
+        method: "POST",
+        header: "worker",
+        body: "worker audio body",
+      });
+      if (failQuit) await instance.throwOnQuit!();
+      await instance.onQuit!();
+      expect(await instance.refusal!()).toBe("unavailable: audio asset reader");
+    } finally {
+      await handle.terminate();
+      server.stop(true);
+    }
+  });

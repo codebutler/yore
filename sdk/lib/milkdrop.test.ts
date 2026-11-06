@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, expect, test } from "bun:test";
 import { RecordingRenderer } from "../gui/widget-kernel.ts";
 import { Canvas } from "../gui/toolkit.ts";
-import { registerCanvasWorkerBinding } from "../platform/canvas.ts";
+import { registerCanvasWorkerBinding } from "../platform/canvas-worker-bridge.ts";
 import { MilkdropUnavailableError, startMilkdrop } from "./milkdrop.ts";
 import { freshSampleCount } from "./milkdrop/protocol.ts";
 

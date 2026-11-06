@@ -4,7 +4,7 @@ import { expect, test } from "bun:test";
 // and mocking the transport must not replace another test's real Trystero.
 test("leaving every YoreNet room releases polling and a later join can be closed too", async () => {
   const fabric = new URL("./yorenet/internal/fabric.ts", import.meta.url).href;
-  const host = new URL("../platform/network-host.ts", import.meta.url).href;
+  const host = new URL("../platform/webrtc-host.ts", import.meta.url).href;
   const vendor = new URL("../../vendor/trystero/trystero.mjs", import.meta.url).href;
   const script = `
     import { mock } from "bun:test";
@@ -14,8 +14,8 @@ test("leaving every YoreNet room releases polling and a later join can be closed
       selfId: "local", getRelaySockets: () => ({}), disconnectRelays: async () => {},
       joinRoom: () => ({getPeers: () => ({}), leave: async () => {}}),
     }));
-    const { bindNetworkHost } = await import(${JSON.stringify(host)});
-    const release = bindNetworkHost({ peerConnection: () => null });
+    const { bindPeerConnectionProvider } = await import(${JSON.stringify(host)});
+    const release = bindPeerConnectionProvider(() => null);
     const { ensureOnline, getTrystero, peerStats, disconnect } = await import(${JSON.stringify(fabric)});
     await ensureOnline();
     const a = getTrystero().joinRoom({appId: "lifetime"}, "first");
@@ -54,7 +54,7 @@ test("leaving every YoreNet room releases polling and a later join can be closed
 // then tears that room down underneath it.
 test("leaving a room releases Trystero's cached room before an immediate rejoin", async () => {
   const fabric = new URL("./yorenet/internal/fabric.ts", import.meta.url).href;
-  const host = new URL("../platform/network-host.ts", import.meta.url).href;
+  const host = new URL("../platform/webrtc-host.ts", import.meta.url).href;
   const vendor = new URL("../../vendor/trystero/trystero.mjs", import.meta.url).href;
   const script = `
     import { mock } from "bun:test";
@@ -73,8 +73,8 @@ test("leaving a room releases Trystero's cached room before an immediate rejoin"
         return cached.get(id);
       },
     }));
-    const { bindNetworkHost } = await import(${JSON.stringify(host)});
-    const release = bindNetworkHost({ peerConnection: () => null });
+    const { bindPeerConnectionProvider } = await import(${JSON.stringify(host)});
+    const release = bindPeerConnectionProvider(() => null);
     const { ensureOnline, getTrystero, disconnect } = await import(${JSON.stringify(fabric)});
     await ensureOnline();
     const first = getTrystero().joinRoom({appId: "rejoin"}, "lobby");

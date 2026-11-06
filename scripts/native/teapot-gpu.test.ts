@@ -24,6 +24,7 @@ if (import.meta.main && process.argv[2] === "child") {
   await desktop.ready;
   const surfaces = desktop.renderer.workerSurfaces;
   assert.ok(surfaces, "library has no native WebGL (build it with --angle-cache)");
+  const registry = dlopen(library!, { yw_live: { args: [], returns: FFIType.u32 } });
   const sdl = dlopen(
     JSON.parse(await readFile(join(dirname(library!), "manifest.json"), "utf8")).sdl.path,
     { SDL_PushEvent: { args: [FFIType.ptr], returns: FFIType.bool } },
@@ -72,7 +73,8 @@ if (import.meta.main && process.argv[2] === "child") {
           );
       },
     );
-  const { minimizeWindow, restoreWindow } = await import("../../sdk/system/windows.ts");
+  const { minimizeWindow, restoreWindow, closeWindow } =
+    await import("../../sdk/system/windows.ts");
   const trees = () =>
     desktop.renderer.host.inputRoots
       .snapshot()
@@ -172,9 +174,9 @@ if (import.meta.main && process.argv[2] === "child") {
     assert.ok((await frames(300)) >= 5);
 
     // Quit: the worker, its context and the surface are all released.
-    await win.close();
-    for (let i = 0; i < 200 && surfaces.live() !== 0; i++) await Bun.sleep(10);
-    assert.equal(surfaces.live(), 0);
+    await closeWindow(win);
+    for (let i = 0; i < 200 && registry.symbols.yw_live() !== 0; i++) await Bun.sleep(10);
+    assert.equal(registry.symbols.yw_live(), 0);
     console.log(JSON.stringify({ running, parked, previewed, size, initial }));
 
     // Ending the session with Teapot still drawing (logout) releases it too.
@@ -187,7 +189,6 @@ if (import.meta.main && process.argv[2] === "child") {
     assert.equal(desktop.renderer.native.resources, 0);
     sdl.close();
   }
-  const registry = dlopen(library!, { yw_live: { args: [], returns: FFIType.u32 } });
   for (let i = 0; i < 200 && registry.symbols.yw_live() !== 0; i++) await Bun.sleep(10);
   assert.equal(registry.symbols.yw_live(), 0, "native WebGL objects outlived the session");
   registry.close();

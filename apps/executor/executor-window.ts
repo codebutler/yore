@@ -59,7 +59,7 @@ import { workingArea } from "../../sdk/system/windows/internal/index.ts";
 import { onPointer } from "../../sdk/system/screen.ts";
 import type { Dispose } from "../../sdk/platform/lifecycle.ts";
 import { Box, Canvas, hexColor as hex } from "../../sdk/gui/toolkit.ts";
-import { postCanvasToWorker } from "../../sdk/platform/canvas.ts";
+import { postCanvasToWorker } from "../../sdk/lib/engine-worker.ts";
 import { readLocalStorage } from "../../sdk/platform/storage.ts";
 import { workerPersistentStore } from "../../sdk/lib/worker-persistent-store.ts";
 import { commitCanvasWorkerFrame, transferCanvasToWorker } from "../../sdk/gui/canvas-surface.ts";

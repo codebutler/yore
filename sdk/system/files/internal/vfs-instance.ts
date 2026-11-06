@@ -1,3 +1,4 @@
+import type { FileContentHost, FileContentUrl } from "../../../platform/file-content.ts";
 import { FileSession, createFileSession } from "./file-session.ts";
 import type { Window } from "../../../gui/toolkit.ts";
 import type { WriteCtx, SessionInfo, SessionParticipant } from "./file-records.ts";
@@ -77,6 +78,7 @@ export interface VfsStorageEstimate {
 
 export interface VfsInstanceOptions {
   readonly userFs: UserFsBackend;
+  readonly fileContent?: FileContentHost;
   readonly participants?: () => SessionParticipant[];
   readonly onSuspend?: (callback: () => void) => () => void;
   readonly mountedVolumes?: readonly VfsMount[];
@@ -101,9 +103,6 @@ type Xattrs = Record<string, unknown>;
 // single place they're widened to FileEntry.
 export type { BackendFs } from "./mount-table.ts";
 import type { BackendFs } from "./mount-table.ts";
-
-/** The site root, for resolving static file records' site paths. */
-const SITE_BASE = new URL("../../../../", import.meta.url).href;
 
 export type VfsMount = {
   path: string;
@@ -153,6 +152,10 @@ export const appFolderIcon = (inside: string) => ({ base: "px-folder", inside })
 //     the same fields — never overrides an existing xattr.
 export function createVfsInstance(options: VfsInstanceOptions) {
   const { userFs } = options;
+  function fileContent(): FileContentHost {
+    if (!options.fileContent) throw new Error("unavailable: filesystem file content host");
+    return options.fileContent;
+  }
   const liveWriters = options.liveWriters ?? new Map();
   const MOUNTS: Mount[] = [
     // ── /Home — the single user home. Everything under /Home is userFS
@@ -285,7 +288,7 @@ export function createVfsInstance(options: VfsInstanceOptions) {
       const cached = liveUrls.get(extra.id);
       if (cached) {
         if (cached.timer) clearTimeout(cached.timer);
-        URL.revokeObjectURL(cached.url);
+        cached.lease.release();
         liveUrls.delete(extra.id);
       }
     }
@@ -946,11 +949,7 @@ export function createVfsInstance(options: VfsInstanceOptions) {
     }
     if (rec.blob instanceof Blob) return rec.blob;
     if (rec.file) {
-      // A static file is a site path: resolve it against the site root, not
-      // the document (the native desktop has no document URL to resolve by).
-      const res = await fetch(new URL(rec.file, SITE_BASE));
-      if (!res.ok) throw new Error("fetch " + rec.file + " → HTTP " + res.status);
-      return res.blob();
+      return fileContent().readSiteFile(rec.file);
     }
     return bodyToBlob(rec);
   }
@@ -981,15 +980,19 @@ export function createVfsInstance(options: VfsInstanceOptions) {
   // long enough for a song to play through and short enough that no
   // reasonable workflow holds an URL longer.
   const URL_TTL_MS = 5 * 60 * 1000;
-  const liveUrls = new Map<string, { url: string; timer: ReturnType<typeof setTimeout> | null }>(); // id → { url, timer }
+  const liveUrls = new Map<
+    string,
+    { lease: FileContentUrl; timer: ReturnType<typeof setTimeout> | null }
+  >();
 
   function scheduleRevoke(id: string) {
     const entry = liveUrls.get(id);
     if (!entry) return;
     if (entry.timer) clearTimeout(entry.timer);
     entry.timer = setTimeout(() => {
-      URL.revokeObjectURL(entry.url);
+      if (liveUrls.get(id) !== entry) return;
       liveUrls.delete(id);
+      entry.lease.release();
     }, URL_TTL_MS);
   }
 
@@ -1011,12 +1014,17 @@ export function createVfsInstance(options: VfsInstanceOptions) {
       const cachedDev = liveUrls.get(id);
       if (cachedDev) {
         scheduleRevoke(id);
-        return cachedDev.url;
+        return cachedDev.lease.url;
       }
-      const url = URL.createObjectURL(await readBlob(path));
-      liveUrls.set(id, { url, timer: null });
-      scheduleRevoke(id);
-      return url;
+      const blob = await readBlob(path);
+      // Another admitted read can finish while this backend is materializing
+      // bytes. Reuse its owner instead of overwriting and leaking its URL.
+      const completed = liveUrls.get(id);
+      if (completed) {
+        scheduleRevoke(id);
+        return completed.lease.url;
+      }
+      return cacheReadUrl(id, blob);
     }
     // Inline data URLs (Paint) are themselves a valid src — return as-is.
     if (typeof rec.body === "string" && rec.body.startsWith("data:")) return rec.body;
@@ -1024,7 +1032,7 @@ export function createVfsInstance(options: VfsInstanceOptions) {
     const cached = liveUrls.get(id);
     if (cached) {
       scheduleRevoke(id);
-      return cached.url;
+      return cached.lease.url;
     }
     const parts = recordParts(rec);
     const blob = parts.length
@@ -1032,10 +1040,14 @@ export function createVfsInstance(options: VfsInstanceOptions) {
       : rec.blob instanceof Blob
         ? rec.blob
         : bodyToBlob(rec);
-    const url = URL.createObjectURL(blob);
-    liveUrls.set(id, { url, timer: null });
+    return cacheReadUrl(id, blob);
+  }
+
+  function cacheReadUrl(id: string, blob: Blob): string {
+    const lease = fileContent().createReadUrl(blob);
+    liveUrls.set(id, { lease, timer: null });
     scheduleRevoke(id);
-    return url;
+    return lease.url;
   }
 
   async function remove(path: string) {
@@ -1771,10 +1783,10 @@ export function createVfsInstance(options: VfsInstanceOptions) {
         );
         for (const result of writers)
           if (result.status === "rejected") failures.push(result.reason);
-        for (const { url, timer } of liveUrls.values()) {
+        for (const { lease, timer } of liveUrls.values()) {
           if (timer) clearTimeout(timer);
           try {
-            URL.revokeObjectURL(url);
+            lease.release();
           } catch (error) {
             failures.push(error);
           }

@@ -32,7 +32,7 @@ import type { JsonValue } from "../../../std/json-value.ts";
 import type { Program } from "../../program/internal/program.ts";
 import * as trystero from "../../../../vendor/trystero/trystero.mjs";
 import { probeWebRtcConnectivity } from "../../../platform/network-probe.ts";
-import { networkHost } from "../../../platform/network-host.ts";
+import { peerConnectionClass } from "../../../platform/webrtc-host.ts";
 import { readLocalStorage } from "../../../platform/storage.ts";
 import { getTurnServer } from "../../yorenet-turn.ts";
 import { withRelayConfig, YORENET_RELAYS } from "./relays.ts";
@@ -314,7 +314,7 @@ function withHostConfig(args: JoinRoomArgs): JoinRoomArgs {
     rtcConfig?: Record<string, unknown>;
     rtcPolyfill?: unknown;
   };
-  const rtcPolyfill = given.rtcPolyfill ?? networkHost().peerConnection() ?? undefined;
+  const rtcPolyfill = given.rtcPolyfill ?? peerConnectionClass() ?? undefined;
   return [
     {
       ...withRelayConfig(config, TEST_RELAY),

@@ -36,7 +36,6 @@ test("disconnect waits for an in-flight WebRTC probe before the host is released
   const release = bindNetworkHost({
     read: () => ({ online: true, effectiveType: null, downlink: null, rtt: null }),
     subscribe: () => () => {},
-    peerConnection: () => null,
     probe: () => probe,
   });
   try {

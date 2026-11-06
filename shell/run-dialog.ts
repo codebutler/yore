@@ -544,10 +544,14 @@ export async function openRunDialog(initialValue = "") {
     return true;
   });
 
-  requestAnimationFrame(() => {
-    input.focus();
-    if (initialValue) input.selectAll();
-  });
+  win.own(
+    widgetKernel(input)
+      .requireEnvironment()
+      .services.scheduler.frame(() => {
+        input.focus();
+        if (initialValue) input.selectAll();
+      }),
+  );
 }
 
 export function initRunDialog() {

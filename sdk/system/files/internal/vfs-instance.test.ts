@@ -1,3 +1,4 @@
+import { createFetchFileContentHost } from "../../../platform/fetch-file-content.ts";
 import { bindFileSystem } from "./files-binding.ts";
 import { invalidate } from "./changes.ts";
 import { join } from "node:path";
@@ -450,7 +451,11 @@ test("dispose drains an admitted readURL before revoking its late object URL", a
       return baseUserFs.stat(path);
     },
   };
-  const instance = createVfsInstance({ userFs, mountedVolumes: appVolumes(userFs, catalog) });
+  const instance = createVfsInstance({
+    userFs,
+    mountedVolumes: appVolumes(userFs, catalog),
+    fileContent: createFetchFileContentHost(new URL("../../../../", import.meta.url)),
+  });
   let url: string | null = null;
   try {
     await instance.init();

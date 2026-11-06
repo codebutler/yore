@@ -15,14 +15,15 @@
 // Mac with every local agent, and under that load tests time out that take a
 // fraction of their budget on an idle machine (#1180, #1182: the formatter
 // 40 s, Step Into, Minesweeper 12 s, the generator fixtures 5–7 s). Their
-// files are run again once, serially (no --parallel), and the run passes only
+// files are run again once with one isolated worker, and the run passes only
 // if they pass then. Every retry is printed and annotated, so the flakiness
 // stays visible. Any other failure — an assertion, an error outside a test, a
 // failure this script cannot attribute — fails the run at once, unretried.
 //
 // A Bun worker can also spin after a synchronous child exits, never reaching
 // its per-test timeout. Stop the process group after three minutes with no
-// output, then retry the same shard once in a fresh serial process.
+// output, then retry the same shard once with one isolated worker. Explicit
+// --serial runs retain their original shared-process semantics.
 //
 // Every `bun test` in the workflows goes through here, so these checks apply
 // everywhere: `bun run test` (the unit tests, --parallel=2) and
@@ -46,7 +47,7 @@ import {
 // other and with emulator jobs on the same host, causing timeout retries.
 const PARALLEL = "--parallel=2";
 // Bun does not read a default timeout from bunfig.toml. Apply the same budget
-// on the first pass and any serial rerun; per-test timeout arguments still win.
+// on the first pass and any retry; per-test timeout arguments still win.
 const DEFAULT_TIMEOUT = "--timeout=15000";
 // A Bun worker can spin in userspace after a synchronous child exits. Per-test
 // timeouts cannot interrupt it, so stop a shard that produces no output.
@@ -104,7 +105,12 @@ const serial = process.argv.includes("--serial");
 const args = process.argv.slice(2).filter((a) => a !== "--serial");
 // The flags stay (write them as --flag=value), except --shard: a retry must
 // run its exact failed files rather than apply a second partition to them.
-const flags = args.filter((a) => a.startsWith("-") && !a.startsWith("--shard="));
+const retryArgs = args.filter((arg) => arg !== "--parallel" && !arg.startsWith("--parallel="));
+const flags = retryArgs.filter((a) => a.startsWith("-") && !a.startsWith("--shard="));
+// One worker preserves each file's module/mocking realm. Dropping --parallel
+// would combine those realms and can introduce unrelated failures on retry.
+const retryMode = serial ? [] : ["--parallel=1"];
+const retryLabel = serial ? "Serial" : "Isolated single-worker";
 
 const first = await bunTest(
   serial ? [DEFAULT_TIMEOUT, ...args] : [PARALLEL, DEFAULT_TIMEOUT, ...args],
@@ -112,13 +118,13 @@ const first = await bunTest(
 if (first.idle) {
   report("bun test shard stopped after no output", [
     `No output for ${IDLE_TIMEOUT_MS / 1000} seconds; stopped this shard and its child processes.`,
-    "Retrying this shard once in a fresh serial process.",
+    `Retrying this shard once: ${retryLabel.toLowerCase()}.`,
   ]);
-  const retry = await bunTest([DEFAULT_TIMEOUT, ...args]);
-  report("bun test shard serial retry", [
+  const retry = await bunTest([...retryMode, DEFAULT_TIMEOUT, ...retryArgs]);
+  report("bun test shard retry", [
     retry.idle
-      ? `No output for another ${IDLE_TIMEOUT_MS / 1000} seconds; stopped the serial retry.`
-      : `Serial retry ${retry.code === 0 ? "passed" : "failed"}.`,
+      ? `No output for another ${IDLE_TIMEOUT_MS / 1000} seconds; stopped the retry.`
+      : `${retryLabel} retry ${retry.code === 0 ? "passed" : "failed"}.`,
   ]);
   process.exit(retry.idle ? 1 : retry.code);
 }
@@ -163,8 +169,10 @@ if (crashed) {
 const slow = timedOut.filter((f) => !crashFiles.includes(f.file));
 if (slow.length > 0) {
   const files = filesOf(slow);
-  console.error(`\nRunning the ${files.length} file(s) with timed-out tests again, serially.`);
-  const retry = await rerun([DEFAULT_TIMEOUT, ...flags], files);
+  console.error(
+    `\nRunning the ${files.length} file(s) with timed-out tests again: ${retryLabel.toLowerCase()}.`,
+  );
+  const retry = await rerun([...retryMode, DEFAULT_TIMEOUT, ...flags], files);
   ok &&= retry.code === 0;
   report("bun test retried after timeout under load", [
     `Retried after timeout under load: ${slow.length} test(s) in ${files.length} file(s).`,
@@ -173,7 +181,7 @@ if (slow.length > 0) {
         `  ${f.file}: ${f.title}` +
         (f.ms !== null && f.timeoutMs !== null ? ` (${f.ms} ms, limit ${f.timeoutMs} ms)` : ""),
     ),
-    `Serial rerun: ${retry.code === 0 ? "passed" : "FAILED"}.`,
+    `${retryLabel} rerun: ${retry.code === 0 ? "passed" : "FAILED"}.`,
   ]);
 }
 console.error(`Result: ${ok ? "PASS (the retries are reported above)" : "FAIL"}.`);

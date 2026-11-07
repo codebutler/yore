@@ -1,5 +1,6 @@
 import { awaitRichEditingGeometry, EditingGeometryPending } from "./skia-editing-proxy.ts";
 import { textMeasureTrace } from "./skia-text-measure-debug.ts";
+import { textCaretCharacter } from "./text-caret.ts";
 import { skiaRichParagraphPlan, type RichParagraphPlacement } from "./skia-rich-plan.ts";
 import type { RichStyleFlow } from "./rich-style-flow.ts";
 import type { RichTextTreeNode } from "./rich-text-contract.ts";
@@ -727,6 +728,19 @@ export class SkiaRichDocument {
 
   treeCaret(point: RichTextTreePoint, affinity: -1 | 1 = 1, text = false): Rect {
     return this.caret(this.#treeSource().position(point, affinity), affinity, text);
+  }
+
+  /** The next character's painted cell, retaining the insertion caret's text height. */
+  treeCaretCell(point: RichTextTreePoint, affinity: -1 | 1 = 1): Rect {
+    const position = this.#treeSource().position(point, affinity);
+    const block = this.#block(position);
+    const caret = this.caret(position, affinity, true);
+    const character = textCaretCharacter(block.paragraph.offsets.source, position.offset);
+    const end = Math.min(block.end, position.offset + character.length);
+    const range = block.paragraph.ranges(position.offset, end)[0];
+    const width = range?.width || caret.height / 2;
+    const left = range ? block.left + range.left : caret.left;
+    return { ...caret, left, right: left + width, width };
   }
 
   treeHit(x: number, y: number, affinity: -1 | 1 = 1): RichTextTreePoint {

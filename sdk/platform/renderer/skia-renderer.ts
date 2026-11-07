@@ -1,4 +1,5 @@
 import { ownerDbg, ownerDebugEnabled } from "../tab-routing-debug.ts";
+import type { TextCaretStyle } from "./text-caret.ts";
 import {
   installSkiaPerformance,
   skiaFrameProfiler,
@@ -647,6 +648,7 @@ export interface SkiaTarget {
   };
   /** Host-owned live preference sample. Getters must not throw. */
   readonly reducedMotion?: boolean;
+  readonly textCaretStyle?: TextCaretStyle;
   readonly environment: Omit<
     SceneLayoutEnvironment,
     | "interaction"
@@ -4241,6 +4243,7 @@ export class SkiaTree {
     };
     this.painter.terminal = (id) => (this.isTerminal(id) ? this.terminal(id) : null);
     this.painter.editor = (id) => (this.isEditor(id) ? this.editor(id) : null);
+    this.painter.textCaretStyle = () => this.target.textCaretStyle ?? "block";
     this.painter.richText = (id) => (this.isRichText(id) ? this.richText(id) : null);
     this.painter.richTextFocused = (id) =>
       this.focus === id && (this.inputs.editingFocused?.(id) ?? this.active);
@@ -4894,7 +4897,8 @@ export class SkiaTree {
     const focusMarks = this.#focusMarks();
     // Focus shows its ring when it came by keyboard, or when it takes text:
     // a caret is always worth showing (the DOM's InteractionTracker rule).
-    const visible = this.focusVisible || (this.focus !== null && this.isEditor(this.focus));
+    const visible =
+      this.active && (this.focusVisible || (this.focus !== null && this.isEditor(this.focus)));
     // Every node `interaction` may answer other than at rest for: the hover
     // path and its children (parentHovered), what is pressed, the focus and
     // its ancestors. With the scene's change log, a flush visits only what
@@ -5007,8 +5011,8 @@ export class SkiaTree {
             this.keyPressed === id ||
             this.checkPressed.has(id) ||
             this.sliderActive.has(id),
-          focused = this.focus === id,
-          within = focusWithin.has(id),
+          focused = this.active && this.focus === id,
+          within = this.active && focusWithin.has(id),
           marked = focusMarks.has(id) && visible;
         // Nearly every node is at rest: one shared value, which a layout's
         // remembered style compares by identity (#1991).

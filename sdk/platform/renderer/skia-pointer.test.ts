@@ -77,6 +77,25 @@ function fixture(relativeWidth = false) {
   };
 }
 
+test("inactive windows retain logical focus without painting its frame", () => {
+  const app = fixture();
+  try {
+    app.child.tabIndex(0).focusStyle(new Style().focusRing()).flush();
+    app.renderer.requestFocus(app.tree, { token: 1, id: app.child.id, focusVisible: true });
+    app.tree.flush();
+    expect(app.tree.layout.get(app.child.id).paint.outline).toMatchObject({ pattern: "dashed" });
+    app.tree.active = false;
+    app.tree.flush();
+    expect(app.tree.focus).toBe(app.child.id);
+    expect(app.tree.layout.get(app.child.id).paint.outline).toBeUndefined();
+    app.tree.active = true;
+    app.tree.flush();
+    expect(app.tree.layout.get(app.child.id).paint.outline).toMatchObject({ pattern: "dashed" });
+  } finally {
+    app.dispose();
+  }
+});
+
 test("outside presses identify non-interactive content and semantic ancestors", () => {
   const app = fixture();
   const outside: Extract<WidgetEvent, { type: "outside-press" }>[] = [];

@@ -422,7 +422,7 @@ function networkView(cx: ViewCx, hooks: Hooks): { root: Window } & Omit<NetworkV
     .padX(7)
     .resize("vertical")
     .minH(52)
-    .focusStyle(new Style().border(accent(0.65)).background(accent(0.1)).focusRing());
+    .focusStyle(new Style().background(accent(0.1)).focusRing());
 
   const PORTS_EMPTY: VnetPort = { id: "\0empty", mac: "" };
   const portsList = each(

@@ -683,10 +683,7 @@ export const INPUT_DEFAULTS = {
     typography: { family: "ui", size: 16, letterSpacing: 0.03 },
     outline: "none",
   },
-  focused: {
-    border: { width: 1, pattern: "solid", color: { token: "accent", opacity: 0.8 } },
-    focusRing: "inside",
-  },
+  focused: { focusRing: "inside" },
   disabled: FIELD_DISABLED,
 } as const satisfies WidgetRecipeDefaults;
 
@@ -704,7 +701,7 @@ export const TEXT_AREA_DEFAULTS = {
     foreground: { token: "foreground", opacity: 0.9 },
     typography: { family: "ui", size: 14, letterSpacing: 0.03 },
   },
-  focused: { border: FIELD_BORDER, focusRing: "inside" },
+  focused: { focusRing: "inside" },
   disabled: FIELD_DISABLED,
 } as const satisfies WidgetRecipeDefaults;
 

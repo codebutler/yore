@@ -272,13 +272,11 @@ export async function openRunDialog(initialValue = "") {
 
   bodyBox.child(new Box().opacity(0.7).size(13).mB(6).text("Type an app name, VFS path, or URL."));
 
-  // Always show a border — only its color signals focus — so focusing or
-  // blurring the field never changes the box size (a border that appears
-  // from nothing shifts everything below it).
+  // Keep the frame steady; the inset ring signals focus.
   const input = new Input({ bare: true })
     .w("100%")
     .border(accent(0.35))
-    .focusStyle(new Style().border(accent(0.95)).focusRing());
+    .focusStyle(new Style().focusRing());
   input.spellcheck(false);
   input.autocomplete("off");
   if (initialValue) input.value(initialValue);

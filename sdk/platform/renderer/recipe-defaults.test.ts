@@ -38,9 +38,16 @@ test("a multi-line field's input recipe is the text area's", () => {
 
 test("fields ring on keyboard-visible focus; a select rings while it is inside", () => {
   // Both renderers report a text field's focus as visible: a caret is always worth showing.
-  expect(resolveWidgetStyle({}, { recipe: "input" }, { focused: true }).paint.border).toEqual(
-    INPUT_DEFAULTS.focused.border,
-  );
+  for (const multiline of [false, true]) {
+    for (const paint of [
+      { recipe: "input" as const },
+      { recipe: "input" as const, border: { width: 2, color: { token: "foreground" as const } } },
+    ]) {
+      expect(resolveWidgetStyle({}, paint, { multiline, focused: true }).paint.border).toEqual(
+        resolveWidgetStyle({}, paint, { multiline }).paint.border,
+      );
+    }
+  }
   expect(resolveWidgetStyle({}, { recipe: "input" }).paint.border?.color).toEqual({
     token: "accent",
     opacity: 0.4,

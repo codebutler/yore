@@ -17,6 +17,7 @@ import { EditorDragScroll } from "./editor-drag-scroll.ts";
 import { CaretBlink } from "./caret-blink.ts";
 import { textCaretRect, textCaretCharacter, type TextCaretStyle } from "./text-caret.ts";
 import { drawTextCaret } from "./skia-text-caret.ts";
+import { caretDebug } from "./caret-debug.ts";
 import { EditorClicks } from "./click-sequence.ts";
 import { fulfilEditingClipboard, type EditingClipboardPort } from "./editing-clipboard.ts";
 import type { EditingInput, EditingPresentation, EditingRequest } from "./editing-contract.ts";
@@ -1322,7 +1323,15 @@ export class SkiaEditorSurface {
     this.#left = Math.max(
       0,
       Math.min(
-        Math.max(0, this.#width - this.box.width + this.#gutter + 2 * this.inset.x + 2),
+        Math.max(
+          0,
+          this.#width -
+            this.box.width +
+            this.#gutter +
+            2 * this.inset.x +
+            this.#caretWidth(this.#source.length) +
+            1,
+        ),
         this.#left,
       ),
     );
@@ -1395,18 +1404,42 @@ export class SkiaEditorSurface {
     }
   }
 
+  /** Preserve the advance of the blank cell used at spaces, tabs and EOL. */
+  #caretWidth(offset: number): number {
+    return this.caretStyle === "bar"
+      ? 1
+      : Math.max(
+          1,
+          this.text.measure(textCaretCharacter(this.#source, offset), {
+            ...this.style,
+            pre: true,
+          }).width,
+        );
+  }
+
+  #caretShape(caret: Pick<Rect, "left" | "top" | "height">, offset: number): Rect {
+    const width = this.#caretWidth(offset);
+    const shape = textCaretRect(
+      caret,
+      this.caretStyle,
+      width,
+      typeof this.style.size === "number" ? this.style.size : undefined,
+    );
+    caretDebug("skia", {
+      offset,
+      character: textCaretCharacter(this.#source, offset),
+      width,
+      caret,
+      shape,
+      font: this.style,
+    });
+    return shape;
+  }
+
   /** A small, unwrapped ASCII edit can reuse the old paragraph's advances.
    * This is paint/IME geometry only; navigation and hit tests still replay
    * against the current worker layout. Bidi, wrapping and projections keep
    * stale text until their exact layout arrives. */
-  #caretShape(caret: Pick<Rect, "left" | "top" | "height">, offset: number): Rect {
-    const width =
-      this.caretStyle === "bar"
-        ? 1
-        : this.text.measure(textCaretCharacter(this.#source, offset), this.style).width;
-    return textCaretRect(caret, this.caretStyle, width);
-  }
-
   #drawProvisional(
     canvas: SkiaCanvas,
     box: Rect,
@@ -1474,7 +1507,10 @@ export class SkiaEditorSurface {
         this.#left = Math.max(
           0,
           Math.max(
-            caret.left + 2 - (box.width - 2 * this.inset.x - this.#gutter),
+            caret.left +
+              this.#caretWidth(selection.focus) +
+              1 -
+              (box.width - 2 * this.inset.x - this.#gutter),
             Math.min(this.#left, caret.left),
           ),
         );
@@ -1593,7 +1629,10 @@ export class SkiaEditorSurface {
         this.#left = Math.max(
           0,
           Math.max(
-            caret.left + 2 - (box.width - 2 * this.inset.x - this.#gutter),
+            caret.left +
+              this.#caretWidth(geometry.view.revealOffset ?? geometry.view.state.selection.focus) +
+              1 -
+              (box.width - 2 * this.inset.x - this.#gutter),
             Math.min(this.#left, caret.left),
           ),
         );
@@ -1613,7 +1652,13 @@ export class SkiaEditorSurface {
     this.#width = geometry.width;
     this.#height = geometry.height;
     const extent = {
-      width: this.wrap ? 0 : geometry.width + this.#gutter + 2 * this.inset.x,
+      width: this.wrap
+        ? 0
+        : geometry.width +
+          this.#gutter +
+          2 * this.inset.x +
+          this.#caretWidth(this.#source.length) -
+          1,
       height: geometry.height + 2 * this.inset.y,
     };
     if (extent.width !== this.scrollExtent?.width || extent.height !== this.scrollExtent.height) {

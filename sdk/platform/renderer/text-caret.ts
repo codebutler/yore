@@ -12,10 +12,14 @@ export function textCaretRect(
   caret: Pick<Rect, "left" | "top" | "height">,
   style: TextCaretStyle,
   cellWidth: number,
+  fontSize: number = caret.height,
 ): Rect {
   const width = style === "bar" ? 1 : Math.max(1, cellWidth);
-  const height = style === "underline" ? Math.min(2, caret.height) : caret.height;
-  const top = caret.top + caret.height - height;
+  // Line leading belongs to layout, not to the painted character cell. In a
+  // compact input the full strut can reach past the inset focus frame.
+  const cellHeight = Math.min(caret.height, fontSize);
+  const height = style === "underline" ? Math.min(2, cellHeight) : cellHeight;
+  const top = caret.top + (caret.height - cellHeight) / 2 + cellHeight - height;
   return {
     left: caret.left,
     top,

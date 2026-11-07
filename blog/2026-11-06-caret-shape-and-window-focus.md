@@ -81,3 +81,21 @@ through its opening transition.
 The useful boundary is small: editing owns the insertion point, appearance owns
 its shape, and the window owns whether focus is visible. Keeping those separate
 makes a desktop feel more consistent without changing how typing works.
+
+## A blank cell still has an advance
+
+The first version missed a basic case: the block became a thin bar on whitespace
+and at the end of a line. The character helper returned a space correctly, but
+Skia's normal paragraph measurement collapsed that space to zero width. A
+grapheme test could confirm the string while missing what was actually painted.
+Geometry logging behind `yore.editor.caretDebug` showed both the zero-width
+measurement and a second problem: a 16-pixel input font painted a block using the
+entire 22.4-pixel line strut. That block reached into the inset focus frame.
+
+Caret measurement now preserves whitespace. Painting caps the cell at the font
+size and centers it within the line; the insertion anchor keeps its original
+geometry. A long input exposed one more thin-caret assumption: horizontal reveal
+reserved only two pixels at the right edge. Reveal and scroll extent now leave
+room for the whole cell. A pixel regression test covers empty text, a space, a
+tab, a newline and a horizontally scrolled line ending, so returning the right
+character string alone can no longer pass the check.

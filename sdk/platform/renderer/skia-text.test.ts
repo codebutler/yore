@@ -143,6 +143,10 @@ test("plain preformatted text preserves spaces and hard lines without soft wrapp
     expect(text.measure(" 12\r\n3 ", style, 1)).toEqual(text.measure(" 12\n3 ", style, 1));
     // "1", then a tab to the 64px stop, then "2".
     expect(text.measure("1\t2", style).width).toBe(72);
+    // Carets at spaces, tabs and EOL paint a blank cell. Normal paragraph
+    // measurement collapses that cell; preformatted measurement retains it.
+    expect(text.measure(" ", { ...style, pre: false }).width).toBe(0);
+    expect(text.measure(" ", style).width).toBe(8);
   } finally {
     text.dispose();
   }

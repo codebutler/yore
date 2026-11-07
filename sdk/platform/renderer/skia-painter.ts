@@ -1,4 +1,5 @@
 import type { TextMeasureScope } from "./skia-deferred-measure.ts";
+import type { TextCaretStyle } from "./text-caret.ts";
 import { animationSample, pulseBackground } from "./animation-frames.ts";
 import { frameControlMark } from "./frame-chrome-style.ts";
 import { edgeStrokeRects } from "./edge-strokes.ts";
@@ -213,6 +214,7 @@ export class SkiaPainter {
   richText: (id: WidgetId) => SkiaRichText | null = () => null;
   richTextFocused: (id: WidgetId) => boolean = () => false;
   editorFocused: (id: WidgetId) => boolean = () => false;
+  textCaretStyle: () => TextCaretStyle = () => "block";
   scrollMetrics: (id: WidgetId) => SkiaScrollbarMetrics | null = () => null;
   scrollbarHover: (id: WidgetId) => SkiaScrollbarHover | null = () => null;
   /** Paint a source-shared mask after the widget's own box/background. */
@@ -1784,6 +1786,11 @@ export class SkiaPainter {
               node.state.content.codeEditor?.readOnly ?? node.state.control.readOnly ?? false;
             // An absent motion preference keeps the caret steady.
             editor.reducedMotion = this.reducedMotion() !== false;
+            editor.caretStyle = this.textCaretStyle();
+            editor.caretBackground = this.#color(
+              style.background ?? { token: transparent ? "window" : "input" },
+              foreground,
+            );
             editor.colorFor = (value) => this.#color(value, foreground);
             editor.isCodeEditor = node.kind === "code-editor";
             editor.drawFoldIcon = editor.isCodeEditor
@@ -1813,6 +1820,7 @@ export class SkiaPainter {
           this.terminal(id)?.draw(canvas, content);
           const richText = this.richText(id);
           if (richText) {
+            richText.caretStyle = this.textCaretStyle();
             richText.sync(content);
             this.#paintTextShadow(id, () =>
               richText.draw(
@@ -2109,15 +2117,22 @@ export class SkiaPainter {
             }
             const out = style.outline,
               offset = out.offset + out.width;
+            // Inset outlines frame the client area, beside the scrollbars.
+            const gutter = out.offset < 0 ? item.scrollbarGutter : undefined;
+            const left =
+              rect.left +
+              (out.offset < 0 && node.kind === "code-editor" ? (editor?.gutterWidth ?? 0) : 0);
+            const right = rect.right - (gutter?.right ?? 0);
+            const bottom = rect.bottom - (gutter?.bottom ?? 0);
             this.#border(
               canvas,
               {
-                left: rect.left - offset,
-                right: rect.right + offset,
+                left: left - offset,
+                right: right + offset,
                 top: rect.top - offset,
-                bottom: rect.bottom + offset,
-                width: rect.width + offset * 2,
-                height: rect.height + offset * 2,
+                bottom: bottom + offset,
+                width: right - left + offset * 2,
+                height: bottom - rect.top + offset * 2,
               },
               { ...out, pattern: out.pattern ?? "solid" },
               foreground,

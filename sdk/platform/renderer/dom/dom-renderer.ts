@@ -1389,6 +1389,7 @@ function restyle(attachment: Attachment): void {
     const child = tree.attachments.get(id);
     return child?.kind === "icon" && child.iconClass !== null;
   });
+  const windowActive = enclosingFrame(attachment)?.chromeEnvironment().active !== false;
   const context = widgetPaintContext(
     attachment.kind,
     {
@@ -1404,8 +1405,16 @@ function restyle(attachment: Attachment): void {
     },
     {
       ...interactions.observe(attachment),
+      ...(!windowActive
+        ? {
+            focused: false,
+            focusVisible: false,
+            focusWithin: false,
+            focusWithinVisible: false,
+          }
+        : {}),
       parentHovered: parent ? interactions.observe(parent).hovered : false,
-      focusMarkVisible: focusMarkVisible(attachment),
+      focusMarkVisible: focusMarkVisible(attachment) && windowActive,
     },
   );
   let resolved = resolveWidgetStyle(
@@ -1456,6 +1465,7 @@ function restyle(attachment: Attachment): void {
   let elementPaint = insetFill(attachment, nextPaint);
   // A code editor's layers cover its host, so it draws its outline itself.
   if (attachment.codeEditor) {
+    attachment.codeEditor.windowActive(windowActive);
     attachment.codeEditor.outline(elementPaint.outline);
     const { outline: _outline, ...rest } = elementPaint;
     elementPaint = rest;
@@ -1685,7 +1695,14 @@ function enclosingFrame(attachment: Attachment): DomWindowFrameAttachment | null
 function restyleChrome(window: Attachment): void {
   restyle(window);
   const visit = (attachment: Attachment) => {
-    if (isFrameChromeKind(attachment.kind)) restyle(attachment);
+    const observed = interactions.observe(attachment);
+    if (
+      isFrameChromeKind(attachment.kind) ||
+      observed.focused ||
+      observed.focusWithin ||
+      attachment.paintState.focusMark
+    )
+      restyle(attachment);
     for (const id of attachment.children) {
       const child = attachment.home.attachments.get(id);
       if (child && !child.windowFrame) visit(child);

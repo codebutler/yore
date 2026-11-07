@@ -724,6 +724,9 @@ export async function createSkiaDesktopEnvironment(
       return colorScheme;
     },
     clock: services.scheduler,
+    get textCaretStyle() {
+      return services.preferences.read().textCaretStyle ?? "block";
+    },
     get reducedMotion() {
       if (disposed) throw new Error("Skia desktop environment is disposed");
       const reducedMotion = services.preferences.read().reducedMotion;

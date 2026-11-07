@@ -101,6 +101,16 @@ export const Appearance = defineService("Appearance", {
       t.enum(["blue", "purple", "pink", "red", "orange", "yellow", "green", "gray"]),
       "Changes the accent colour everywhere at once (remembered); an unknown id is blue.",
     ),
+    textCaretStyle: method(
+      {},
+      t.enum(["block", "bar", "underline"]),
+      "The insertion caret in text fields and editors. Defaults to a block.",
+    ),
+    setTextCaretStyle: method(
+      { style: t.enum(["block", "bar", "underline"]) },
+      t.void,
+      "Change the insertion caret everywhere and remember the choice.",
+    ),
     colorSchemeChoice: method(
       {},
       t.enum(["automatic", "light", "dark"]),

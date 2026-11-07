@@ -371,27 +371,29 @@ test("native paint preference reads avoid I/O and update exactly on OS or accent
       palette: themePalette("light", "blue"),
       colorScheme: "light",
       reducedMotion: false,
+      textCaretStyle: "block",
     });
     expect(
       Array.from({ length: 1000 }, () => preferences.read()).every((value) => value === initial),
     ).toBe(true);
-    expect(reads).toBe(2);
+    expect(reads).toBe(3);
     const changes: unknown[] = [];
     const stop = preferences.subscribe(() => changes.push(preferences.read()));
     preferences.updateOs({ dark: false, reducedMotion: false });
     storage.local.set("unrelated", "ignored");
-    expect(reads).toBe(2);
+    expect(reads).toBe(3);
     expect(changes).toHaveLength(0);
     preferences.updateOs({ dark: true, reducedMotion: true });
-    expect(reads).toBe(2);
+    expect(reads).toBe(3);
     expect(preferences.read()).toEqual({
       accent: "blue",
       palette: themePalette("dark", "blue"),
       colorScheme: "dark",
       reducedMotion: true,
+      textCaretStyle: "block",
     });
     storage.local.set("yore.accent", "purple");
-    expect(reads).toBe(3);
+    expect(reads).toBe(4);
     expect(preferences.read().palette).toEqual(themePalette("dark", "purple"));
     storage.local.set("yore.accent", "purple");
     expect(changes).toHaveLength(2);

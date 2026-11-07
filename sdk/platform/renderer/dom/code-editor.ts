@@ -1,4 +1,5 @@
-import { prefersReducedMotion } from "../../preferences.ts";
+import { prefersReducedMotion, textCaretStyle, onTextCaretStyleChange } from "../../preferences.ts";
+import { textCaretRect, textCaretCharacter } from "../text-caret.ts";
 import { prepareCopiedText, preparePastedText } from "../../clipboard.ts";
 import type { EditorChrome } from "../editor-chrome-contract.ts";
 import { editorClipboardChord, editorKey } from "../editor-key.ts";
@@ -132,6 +133,7 @@ export class CodeEditorSurface {
     return probe;
   });
   readonly #marks = document.createElement("div");
+  readonly #carets = document.createElement("div");
   readonly #gutter = document.createElement("div");
   readonly #gutterMarks = document.createElement("div");
   readonly #gutterControls = document.createElement("div");
@@ -175,6 +177,7 @@ export class CodeEditorSurface {
   );
   readonly #clicks = new EditorClicks();
   #focused = false;
+  #windowActive = true;
   readonly #caretMarks: HTMLElement[] = [];
   readonly #blink = new CaretBlink(() => {
     for (const caret of this.#caretMarks)
@@ -185,6 +188,12 @@ export class CodeEditorSurface {
   #executionRevealRevision = 0;
 
   /** Draw the widget's resolved outline (its focus ring) above the editor. */
+  windowActive(active: boolean): void {
+    if (this.#windowActive === active) return;
+    this.#windowActive = active;
+    this.#render();
+  }
+
   outline(value: OutlineState | "none" | undefined): void {
     const style = this.#ring.style;
     if (!value || value === "none") {
@@ -300,11 +309,18 @@ export class CodeEditorSurface {
     this.#input.spellcheck = false;
     this.#input.autocomplete = "off";
     this.#input.wrap = "off";
-    this.#viewport.append(this.#marks, this.#text, this.#input, ...this.#planeProbes);
+    Object.assign(this.#carets.style, {
+      position: "absolute",
+      inset: "0",
+      pointerEvents: "none",
+    });
+    this.#carets.setAttribute("aria-hidden", "true");
+    this.#viewport.append(this.#marks, this.#text, this.#carets, this.#input, ...this.#planeProbes);
     this.#gutter.append(this.#gutterMarks, this.#gutterControls);
     Object.assign(this.#ring.style, {
       position: "absolute",
-      inset: "0",
+      top: "0",
+      left: "0",
       pointerEvents: "none",
       zIndex: "3",
     });
@@ -532,6 +548,8 @@ export class CodeEditorSurface {
       this.#render();
     });
     this.#abort.signal.addEventListener("abort", stopType, { once: true });
+    const stopCaret = onTextCaretStyleChange(() => this.#render());
+    this.#abort.signal.addEventListener("abort", stopCaret, { once: true });
     this.#observer = new ResizeObserver(() => this.#render());
     this.#observer.observe(host);
     this.#observer.observe(this.#viewport);
@@ -1373,7 +1391,9 @@ export class CodeEditorSurface {
     try {
       const view = this.#apply({ type: "read" });
       if (debug) readAt = performance.now();
-      this.#blink.enable(this.#focused && !view.state.composing && !prefersReducedMotion());
+      this.#blink.enable(
+        this.#focused && this.#windowActive && !view.state.composing && !prefersReducedMotion(),
+      );
       const lineCount = this.#viewportLines.lineCount(view.state.text);
       const gutter = codeEditorGutterWidth({
         lineCount,
@@ -1589,12 +1609,18 @@ export class CodeEditorSurface {
       }
       if (debug) mountedAt = performance.now();
       this.#marks.replaceChildren();
+      this.#carets.replaceChildren();
       this.#gutterMarks.replaceChildren();
       this.#caretMarks.length = 0;
       this.#gutterControls.replaceChildren();
       // Hidden/unmounted surfaces have no presentation plane yet. ResizeObserver
       // will project their retained state when they become visible.
       if (!this.#viewport.offsetWidth || !this.#viewport.offsetHeight) return;
+      // Keep the inset outline inside the text area: the gutter's solid
+      // divider and both scrollbar gutters remain outside the focus frame.
+      this.#ring.style.left = `${this.#viewport.clientLeft + gutter}px`;
+      this.#ring.style.width = `${Math.max(0, this.#viewport.clientWidth - gutter)}px`;
+      this.#ring.style.height = `${this.#viewport.clientHeight}px`;
       const toLocal = this.#projection();
       if (!toLocal) return;
       const local = (rect: DOMRect) => {
@@ -1653,7 +1679,8 @@ export class CodeEditorSurface {
           element.style.visibility = this.#blink.visible ? "visible" : "hidden";
           this.#caretMarks.push(element);
         }
-        this.#marks.append(element);
+        (blink ? this.#carets : this.#marks).append(element);
+        return element;
       };
       for (const line of this.#state.transparentBackground ? [] : view.activeLines) {
         const first = caretAt(line.from),
@@ -1725,6 +1752,8 @@ export class CodeEditorSurface {
             position: "absolute",
             left: view.diagnostics.length ? "16px" : "0",
             width: `${codeEditorLineNumberWidth(lineCount)}px`,
+            boxSizing: "border-box",
+            paddingRight: `${EDITOR.lineNumberInsetRight}px`,
             textAlign: "right",
             opacity: String(EDITOR.lineNumberOpacity),
             top: `${row.top - box.top}px`,
@@ -1976,13 +2005,39 @@ export class CodeEditorSurface {
               new DOMRect(rect.left, rect.top, rect.width, rect.height),
               cssColor(CODE_EDITOR_MARK_LOOK.selection),
             );
-        if (this.#focused)
-          mark(
+        if (this.#focused && this.#windowActive) {
+          const style = textCaretStyle();
+          const context = document.createElement("canvas").getContext("2d")!;
+          const character = textCaretCharacter(view.state.text, selection.focus);
+          const range = this.#runs.length ? this.#range(selection.focus, selection.focus) : null;
+          const type = getComputedStyle(range?.startContainer.parentElement ?? this.#text);
+          context.font = `${type.fontStyle} ${type.fontWeight} ${type.fontSize} ${type.fontFamily}`;
+          const cellWidth = context.measureText(character).width;
+          const rect = textCaretRect(
             caretAt(selection.focus, selection.bidi?.association),
+            style,
+            cellWidth,
+          );
+          const element = mark(
+            new DOMRect(rect.left, rect.top, rect.width, rect.height),
             "rgb(var(--c-fg))",
-            true,
+            false,
             true,
           );
+          if (style === "block") {
+            element.textContent = character;
+            Object.assign(element.style, {
+              color: this.#state.transparentBackground ? "var(--bg-window)" : "var(--bg-input)",
+              fontFamily: type.fontFamily,
+              fontSize: type.fontSize,
+              fontStyle: type.fontStyle,
+              fontWeight: type.fontWeight,
+              lineHeight: `${rect.height}px`,
+              whiteSpace: "pre",
+              overflow: "hidden",
+            });
+          }
+        }
       }
       const caret = caretAt(view.state.selection.focus, view.state.selection.bidi?.association);
       Object.assign(this.#input.style, {

@@ -128,11 +128,7 @@ export class Input extends TextControl {
       .paintState("hover", new Style().background(accentColor(0.06)).border(accentColor(0.25)))
       .paintState(
         "focus",
-        new Style()
-          .background(windowColor())
-          .border(accentColor(0.55))
-          .foreground(foregroundColor())
-          .focusRing(),
+        new Style().background(windowColor()).foreground(foregroundColor()).focusRing(),
       );
   }
 }

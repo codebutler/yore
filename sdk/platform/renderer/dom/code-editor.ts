@@ -1,5 +1,6 @@
 import { prefersReducedMotion, textCaretStyle, onTextCaretStyleChange } from "../../preferences.ts";
 import { textCaretRect, textCaretCharacter } from "../text-caret.ts";
+import { caretDebug } from "../caret-debug.ts";
 import { prepareCopiedText, preparePastedText } from "../../clipboard.ts";
 import type { EditorChrome } from "../editor-chrome-contract.ts";
 import { editorClipboardChord, editorKey } from "../editor-key.ts";
@@ -2017,6 +2018,7 @@ export class CodeEditorSurface {
             caretAt(selection.focus, selection.bidi?.association),
             style,
             cellWidth,
+            parseFloat(type.fontSize),
           );
           const element = mark(
             new DOMRect(rect.left, rect.top, rect.width, rect.height),
@@ -2024,6 +2026,13 @@ export class CodeEditorSurface {
             false,
             true,
           );
+          caretDebug("dom", {
+            offset: selection.focus,
+            character,
+            cellWidth,
+            rect,
+            font: context.font,
+          });
           if (style === "block") {
             element.textContent = character;
             Object.assign(element.style, {

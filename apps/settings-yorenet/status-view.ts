@@ -141,7 +141,7 @@ export function buildStatusView(): StatusViewHandle {
     .maxLen(64)
     .spellcheck(false)
     .autocomplete("off")
-    .focusStyle(new Style().border(accent(0.7)).background(accent(0.12)).focusRing())
+    .focusStyle(new Style().background(accent(0.12)).focusRing())
     .onEnter(() => void saveHostname());
 
   const turnUrl = new Input()

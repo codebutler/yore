@@ -15,6 +15,8 @@ import { editorAdjacentLine } from "./editor-adjacent-line.ts";
 import { editorSelectionRects } from "./editor-selection-rects.ts";
 import { EditorDragScroll } from "./editor-drag-scroll.ts";
 import { CaretBlink } from "./caret-blink.ts";
+import { textCaretRect, textCaretCharacter, type TextCaretStyle } from "./text-caret.ts";
+import { drawTextCaret } from "./skia-text-caret.ts";
 import { EditorClicks } from "./click-sequence.ts";
 import { fulfilEditingClipboard, type EditingClipboardPort } from "./editing-clipboard.ts";
 import type { EditingInput, EditingPresentation, EditingRequest } from "./editing-contract.ts";
@@ -286,6 +288,8 @@ export class SkiaEditorSurface {
 
   box: Rect = { left: 0, top: 0, right: 0, bottom: 0, width: 0, height: 0 };
   caret: Rect | null = this.box;
+  caretStyle: TextCaretStyle = "block";
+  caretBackground: InputColor | null = null;
   style: ParagraphTypography = { family: "mono", size: 14, lineHeight: 1.4 };
   wrap = false;
   /** Where the text starts inside the box: a code editor's own margin. A
@@ -311,6 +315,10 @@ export class SkiaEditorSurface {
       testMarks: this.testMarks !== null,
       codeActions: this.codeActions,
     });
+  }
+  /** Fixed editor chrome outside the text area's inset focus frame. */
+  get gutterWidth(): number {
+    return this.#gutter;
   }
   colorFor: ((color: ThemeColor) => InputColor) | null = null;
   transparentBackground = false;
@@ -1391,6 +1399,14 @@ export class SkiaEditorSurface {
    * This is paint/IME geometry only; navigation and hit tests still replay
    * against the current worker layout. Bidi, wrapping and projections keep
    * stale text until their exact layout arrives. */
+  #caretShape(caret: Pick<Rect, "left" | "top" | "height">, offset: number): Rect {
+    const width =
+      this.caretStyle === "bar"
+        ? 1
+        : this.text.measure(textCaretCharacter(this.#source, offset), this.style).width;
+    return textCaretRect(caret, this.caretStyle, width);
+  }
+
   #drawProvisional(
     canvas: SkiaCanvas,
     box: Rect,
@@ -1478,23 +1494,32 @@ export class SkiaEditorSurface {
             paint,
           );
         }
-        canvas.save();
-        canvas.clipRect(
-          this.kit.LTRBRect(box.left, box.top, x + start.left, box.bottom),
-          this.kit.ClipOp.Intersect,
-          true,
-        );
-        old.draw(canvas, x, y, this.#top, this.#top + box.height, true);
-        canvas.restore();
-        canvas.save();
-        canvas.clipRect(
-          this.kit.LTRBRect(x + start.left + advance, box.top, box.right, box.bottom),
-          this.kit.ClipOp.Intersect,
-          true,
-        );
-        old.draw(canvas, x + delta, y, this.#top, this.#top + box.height, true);
-        canvas.restore();
-        edit.shape.draw(canvas, x + start.left, y + start.top);
+        const drawText = () => {
+          canvas.save();
+          try {
+            canvas.clipRect(
+              this.kit.LTRBRect(box.left, box.top, x + start.left, box.bottom),
+              this.kit.ClipOp.Intersect,
+              true,
+            );
+            old.draw(canvas, x, y, this.#top, this.#top + box.height, true);
+          } finally {
+            canvas.restore();
+          }
+          canvas.save();
+          try {
+            canvas.clipRect(
+              this.kit.LTRBRect(x + start.left + advance, box.top, box.right, box.bottom),
+              this.kit.ClipOp.Intersect,
+              true,
+            );
+            old.draw(canvas, x + delta, y, this.#top, this.#top + box.height, true);
+          } finally {
+            canvas.restore();
+          }
+          edit.shape.draw(canvas, x + start.left, y + start.top);
+        };
+        drawText();
         this.caret = {
           left: x + caret.left,
           top: y + caret.top,
@@ -1503,11 +1528,17 @@ export class SkiaEditorSurface {
           width: 1,
           height: caret.height,
         };
-        if (focused) {
-          paint.setColor(color);
-          canvas.drawRect(
-            this.kit.XYWHRect(this.caret.left, this.caret.top, 1, this.caret.height),
+        if (focused && this.#blink.visible) {
+          const shape = this.#caretShape(this.caret, selection.focus);
+          drawTextCaret(
+            this.kit,
+            canvas,
             paint,
+            shape,
+            this.caretStyle,
+            color,
+            this.caretBackground ?? this.kit.WHITE,
+            drawText,
           );
         }
       } finally {
@@ -1717,7 +1748,7 @@ export class SkiaEditorSurface {
             { ...this.style, align: "right" },
             box.left + (geometry.view.diagnostics.length ? EDITOR.markerGutterWidth : 0),
             position.top + y,
-            codeEditorLineNumberWidth(this.#lineCount),
+            codeEditorLineNumberWidth(this.#lineCount) - EDITOR.lineNumberInsetRight,
             paint,
           );
         }
@@ -1923,12 +1954,32 @@ export class SkiaEditorSurface {
       }
       this.#layout(undefined, canvas, color);
       paint.setColor(color);
-      if (focused && this.#blink.visible)
-        for (const c of geometry.carets)
-          canvas.drawRect(
-            this.kit.LTRBRect(x + c.left, y + c.top, x + c.left + 1, y + c.top + c.height),
+      if (focused && this.#blink.visible) {
+        const selections = geometry.view.state.composing
+          ? [geometry.view.state.selection]
+          : geometry.view.selections;
+        for (const [index, c] of geometry.carets.entries()) {
+          const shape = this.#caretShape(c, selections[index]!.focus);
+          drawTextCaret(
+            this.kit,
+            canvas,
             paint,
+            {
+              ...shape,
+              left: x + shape.left,
+              right: x + shape.right,
+              top: y + shape.top,
+              bottom: y + shape.bottom,
+            },
+            this.caretStyle,
+            color,
+            this.caretBackground ?? this.kit.WHITE,
+            () => {
+              this.#shaped!.draw(canvas, x, y, c.top, c.top + c.height);
+            },
           );
+        }
+      }
       for (const peer of geometry.remote) {
         const c = peer.caret;
         paint.setColor(this.colorFor?.(peer.color) ?? color);

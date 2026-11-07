@@ -251,7 +251,7 @@ function cardsView(cx: ViewCx): {
       .background(inputColor())
       .foreground(fg(0.9))
       .rounded(3)
-      .focusStyle(new Style().border(accent(0.8)).focusRing())
+      .focusStyle(new Style().focusRing())
       .bindForeground(computed(() => (hasCard.get() ? fg(0.9) : fg(0.4))))
       .spellcheck(false)
       .autocomplete("off")

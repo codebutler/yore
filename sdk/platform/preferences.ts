@@ -1,5 +1,6 @@
 import type { UiEnvironmentServices } from "./ui-environment.ts";
 import type { AccentId } from "./theme-palette.ts";
+import { DEFAULT_TEXT_CARET_STYLE } from "./renderer/text-caret.ts";
 
 export type AppearancePreferences = {
   read(): ReturnType<UiEnvironmentServices["preferences"]["read"]> & { readonly accent: AccentId };
@@ -25,6 +26,12 @@ export function prefersDarkMode(): boolean {
 }
 export function prefersReducedMotion(): boolean {
   return preferences().read().reducedMotion;
+}
+export function textCaretStyle() {
+  return preferences().read().textCaretStyle ?? DEFAULT_TEXT_CARET_STYLE;
+}
+export function onTextCaretStyleChange(handler: () => void): () => void {
+  return preferences().subscribe(handler);
 }
 export function onColorSchemeChange(handler: () => void): () => void {
   return preferences().subscribe(handler);

@@ -58,6 +58,7 @@ import {
 import type { SkiaText } from "./skia-text.ts";
 import { buildOffsetMap, type OffsetNode } from "../text-offsets.ts";
 import { CaretBlink } from "./caret-blink.ts";
+import type { TextCaretStyle } from "./text-caret.ts";
 import { isRichEmbed, richEmbedKind } from "./rich-text-embeds.ts";
 import { richEmbedPlacement } from "./rich-embed-art.ts";
 import { richTabTarget } from "./rich-tab-target.ts";
@@ -178,6 +179,7 @@ type RichFindTree = {
 };
 
 export class SkiaRichText {
+  caretStyle: TextCaretStyle = "block";
   readonly #preparedFind = new WeakMap<object, { find: object; tree: RichFindTree }>();
   readonly #paragraphCache = new SkiaRichParagraphCache();
   #cacheContext = "";
@@ -630,6 +632,7 @@ export class SkiaRichText {
       }
       return;
     }
+    this.#surface.caretStyle = this.caretStyle;
     this.#surface.draw(
       canvas,
       foreground,

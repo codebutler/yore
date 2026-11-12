@@ -158,7 +158,7 @@ forms:
         _sessions as Map(of String, TelnetSession)
         _active as String or Null
 
-        formLoad(e as FormLoadEvent(of TelnetWindow)) as Null {
+        formLoad(e as FormLoadEvent(of TelnetWindow)) {
           _tabs = []
           _sessions = {}
           _active = null
@@ -182,28 +182,28 @@ forms:
           }
         }
 
-        formUnload(e as FormUnloadEvent(of TelnetWindow)) as Null {
+        formUnload(e as FormUnloadEvent(of TelnetWindow)) {
           for (key in _sessions.keys) _sessions[key].dispose()
           _sessions.clear()
         }
 
-        connectRun(e as CommandRunEvent) as Null {
+        connectRun(e as CommandRunEvent) {
           var target as TelnetTarget or Null = Forms.ConnectHost.showDialog(selectedFavorite_())
           if (target != null) open_(target)
         }
-        reconnectRun(e as CommandRunEvent) as Null {
+        reconnectRun(e as CommandRunEvent) {
           var session = activeSession_()
           if (session != null) session.connect()
         }
-        disconnectRun(e as CommandRunEvent) as Null {
+        disconnectRun(e as CommandRunEvent) {
           var session = activeSession_()
           if (session != null) session.disconnect()
         }
-        favoriteOpened(e as ListViewItemDoubleClickEvent(of ListView)) as Null {
+        favoriteOpened(e as ListViewItemDoubleClickEvent(of ListView)) {
           var favorite = TelnetFavorites.find(e.id)
           if (favorite != null) open_({"host": favorite["host"], "port": favorite["port"]})
         }
-        sessionActivated(e as DocumentLayoutActivateEvent(of DocumentLayout)) as Null {
+        sessionActivated(e as DocumentLayoutActivateEvent(of DocumentLayout)) {
           _active = e.id
           var session = activeSession_()
           if (session != null) session.terminal.focusTerminal()
@@ -217,7 +217,7 @@ forms:
           return {"host": favorite["host"], "port": favorite["port"]}
         }
 
-        open_(target as TelnetTarget) as Null {
+        open_(target as TelnetTarget) {
           var key = TelnetSession.keyOf(target["host"], target["port"])
           var existing = _sessions[key]
           if (existing != null) {
@@ -243,7 +243,7 @@ forms:
           session.connect()
         }
 
-        close_(key as String) as Null {
+        close_(key as String) {
           var session = _sessions[key]
           if (session == null) return
           _sessions.remove(key)
@@ -256,7 +256,7 @@ forms:
 
         activeSession_() as TelnetSession or Null { _active == null ? null : _sessions[_active] }
 
-        refresh_() as Null {
+        refresh_() {
           var session = activeSession_()
           reconnect.enabled = session != null && !session.connected && !session.connecting
           disconnect.enabled = session != null && (session.connected || session.connecting)
@@ -348,7 +348,7 @@ forms:
       import "gui/toolkit" for Button, PressSample
 
       class ConnectHost is Form {
-        formLoad(e as FormLoadEvent(of ConnectHost)) as Null {
+        formLoad(e as FormLoadEvent(of ConnectHost)) {
           var target as TelnetTarget or Null = e.arg
           if (target != null) {
             host.value = target["host"]
@@ -359,7 +359,7 @@ forms:
 
         cancelClick(e as PressSample(of Button)) as Null { close(null) }
 
-        connectClick(e as PressSample(of Button)) as Null {
+        connectClick(e as PressSample(of Button)) {
           var address = host.value.trim()
           var number = Num.fromString(port.value.trim())
           if (address == "" || address.contains(" ") || address.contains("://")) {
@@ -632,9 +632,11 @@ modules:
         connecting as Bool { _connecting }
         status as String { _status }
 
-        onStatus(fn as Fn(String)) as Null { _onStatus = fn }
+        onStatus(fn as Fn(String)) {
+          _onStatus = fn
+        }
 
-        connect() as Null {
+        connect() {
           var pending = _pendingInput
           disconnect_()
           _pendingInput = pending
@@ -685,7 +687,7 @@ modules:
           _terminal.focusTerminal()
         }
 
-        disconnect() as Null {
+        disconnect() {
           var was = _connection != null || _connecting
           disconnect_()
           if (was) {
@@ -694,19 +696,19 @@ modules:
           }
         }
 
-        dispose() as Null {
+        dispose() {
           _onStatus = null
           disconnect_()
         }
 
-        resized(e as TerminalSurfaceSize or TerminalSurfaceReady) as Null {
+        resized(e as TerminalSurfaceSize or TerminalSurfaceReady) {
           _cols = e.cols
           _rows = e.rows
           var reply = _protocol.resize(_cols, _rows)
           if (_connection != null && reply != "") _connection.send(reply)
         }
 
-        typed(e as TerminalSurfaceDataEvent) as Null {
+        typed(e as TerminalSurfaceDataEvent) {
           if (_connection == null) {
             _pendingInput = _pendingInput + e.bytes
             return
@@ -714,11 +716,11 @@ modules:
           sendTyped_(e.bytes)
         }
 
-        failed(e as TerminalSurfaceErrorEvent) as Null {
+        failed(e as TerminalSurfaceErrorEvent) {
           _terminal.write("\r\n[Terminal failed: %(e.message)]\r\n")
         }
 
-        disconnect_() as Null {
+        disconnect_() {
           _attempt = _attempt + 1
           _connecting = false
           _pendingInput = ""
@@ -727,7 +729,7 @@ modules:
           if (old != null) old.close()
         }
 
-        sendTyped_(bytes as String) as Null {
+        sendTyped_(bytes as String) {
           var connection = _connection
           if (connection == null) return
           if (_protocol.remoteEcho) {
@@ -739,7 +741,7 @@ modules:
           if (edited["echo"] != "") _terminal.write(edited["echo"])
         }
 
-        setStatus_(text as String) as Null {
+        setStatus_(text as String) {
           _status = text
           if (_onStatus != null) _onStatus.call(text)
         }

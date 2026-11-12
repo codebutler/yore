@@ -78,6 +78,34 @@ function cropPixels(
   return out;
 }
 
+/** The minified names of an emulated gradient's shader protocol: the method
+ *  that makes its shader (it calls a `Shader.Make…`), the one that frees it
+ *  (it deletes without making) and the one that copies it (it constructs). */
+export function gradientProtocol(gradient: object): {
+  readonly shader: string;
+  readonly free: string;
+  readonly copy: string;
+} {
+  const methods = Object.entries(gradient).filter(
+    ([name, value]) => typeof value === "function" && name !== "addColorStop",
+  ) as [string, (...args: never[]) => unknown][];
+  const named = (test: (source: string) => boolean, role: string) => {
+    const found = methods.filter(([, value]) => test(String(value)));
+    if (found.length !== 1)
+      throw new Error(`CanvasKit's gradient protocol has no single ${role} method`);
+    return found[0]![0];
+  };
+  return {
+    shader: named((source) => /Shader\.Make/.test(source), "shader"),
+    free: named(
+      (source) =>
+        !/Shader\.Make/.test(source) && /\.delete\(\)/.test(source) && !/\bnew\b/.test(source),
+      "free",
+    ),
+    copy: named((source) => /\bnew\b/.test(source) && !/Shader\.Make/.test(source), "copy"),
+  };
+}
+
 export async function loadKitCanvasRuntime(root: string): Promise<KitCanvasRuntime> {
   const kit = await loadDrawingKit({ root, software: true });
   const fontBytes = await (
@@ -108,9 +136,12 @@ export async function loadKitCanvasRuntime(root: string): Promise<KitCanvasRunti
       : source;
 
   // CanvasKit's Canvas2D emulation has no conic gradient. Its styles take any
-  // gradient that answers its (vendor-internal) shader protocol: `pe(matrix)`
-  // makes the shader under the current transform, `ie()` frees it and `oe()`
-  // copies the gradient for save().
+  // gradient that answers its (vendor-internal) shader protocol: one method
+  // makes the shader under the current transform, one frees it and one
+  // copies the gradient for save(). Their names are Closure's minified ones
+  // and change with every CanvasKit build, so they are read off one of the
+  // emulation's own gradients by what each does.
+  const protocol = gradientProtocol(scratch.createLinearGradient(0, 0, 1, 1));
   class KitConicGradient {
     #stops: { offset: number; color: Float32Array }[] = [];
     #shader: { delete(): void } | null = null;
@@ -129,8 +160,8 @@ export async function loadKitCanvasRuntime(root: string): Promise<KitCanvasRunti
         },
       ].sort((a, b) => a.offset - b.offset);
     }
-    pe(matrix: number[]) {
-      this.ie();
+    shader(matrix: number[]) {
+      this.free();
       const local = kit.Matrix.multiply(matrix, kit.Matrix.rotated(this.start, this.x, this.y));
       const stops = this.#stops.length ? this.#stops : [{ offset: 0, color: kit.TRANSPARENT }];
       this.#shader = kit.Shader.MakeSweepGradient(
@@ -143,16 +174,21 @@ export async function loadKitCanvasRuntime(root: string): Promise<KitCanvasRunti
       );
       return this.#shader;
     }
-    ie(): void {
+    free(): void {
       this.#shader?.delete();
       this.#shader = null;
     }
-    oe(): KitConicGradient {
+    copy(): KitConicGradient {
       const copy = new KitConicGradient(this.start, this.x, this.y);
       copy.#stops = [...this.#stops];
       return copy;
     }
   }
+
+  const methods = KitConicGradient.prototype as unknown as Record<string, unknown>;
+  methods[protocol.shader] = KitConicGradient.prototype.shader;
+  methods[protocol.free] = KitConicGradient.prototype.free;
+  methods[protocol.copy] = KitConicGradient.prototype.copy;
 
   class KitImageBitmap implements KitSource {
     constructor(

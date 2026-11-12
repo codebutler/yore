@@ -1,5 +1,5 @@
 import { notify } from "../../sdk/system/notify.ts";
-import { commitFileTileRename, makeFileTile } from "../../sdk/gui/desktop.ts";
+import { commitFileTileRename, fileTileWidth, makeFileTile } from "../../sdk/gui/desktop.ts";
 import { IconGridLabel, commitIconGridLabelRename } from "../../sdk/gui/desktop.ts";
 // Shared folder-view component. Both Filer and the file picker mount
 // this to render a directory's contents — icon grid, list table, or
@@ -42,11 +42,8 @@ import {
   isSharedPath,
   isUserReadOnly,
 } from "../../sdk/system/files.ts";
-import {
-  glyphForEntry,
-  upgradeGlyphSpecWhenDetected,
-  type GlyphSpec,
-} from "../../sdk/system/icons.ts";
+import { glyphForEntry, type GlyphSpec } from "../../sdk/system/icons.ts";
+import { upgradeGlyph } from "../../sdk/system/icons/internal/thumbnails.ts";
 import { flagLog } from "../../sdk/platform/perf-debug.ts";
 // IconGrid owns tile selection, marquee, context projection, and spatial
 // keyboard navigation. Folder View routes finite key values into the current
@@ -86,6 +83,8 @@ export interface FolderViewHandle {
   currentPath: () => string;
   navigate: (path: string) => void;
   setViewMode: (mode: string) => void;
+  /** The icon view's picture size, in pixels (glyphs and thumbnails). */
+  setIconSize: (px: number) => void;
   getSelection: () => Set<string>;
   setSelection: (paths: Set<string> | Iterable<string>) => void;
   /** The rendered entry for `path` (any column / the current listing). */
@@ -133,6 +132,8 @@ interface ColumnListing {
 }
 
 const COLUMN_WIDTH = 200;
+/** The icon view's picture size unless a caller chooses one. */
+export const DEFAULT_ICON_SIZE = 24;
 
 function parentOf(path: string): string {
   const i = path.lastIndexOf("/");
@@ -281,6 +282,9 @@ export function createFolderView(opts: {
   /** Focus the list view's table once it is built: the view it replaces
    *  held the keys (Filer opening a folder from the keyboard). */
   focusList?: boolean;
+  /** The icon view's picture size in pixels (24 by default). Thumbnails
+   *  are drawn for it. */
+  iconSize?: number;
   /** The window this folder is shown in. Forwarded to the icon menu so its
    *  dialogs (delete confirm, version history) open as sheets on that window
    *  instead of desktop-wide modals. The desktop passes nothing. */
@@ -299,6 +303,7 @@ export function createFolderView(opts: {
   // Defaults to true for backward compatibility.
   const acceptFolders = opts.acceptFolders !== false;
   const readOnly = !!opts.readOnly;
+  let iconSize = opts.iconSize ?? DEFAULT_ICON_SIZE;
   const onOpen = opts.onOpen || (() => {});
   const onSelectionChange = opts.onSelectionChange || (() => {});
   // Called after each listing fetch+sort with the entries — lets a
@@ -460,8 +465,12 @@ export function createFolderView(opts: {
   }
 
   function buildIconBody(entries: FolderEntry[], listErr: Error | null) {
-    const grid = new IconGrid();
+    const grid = new IconGrid().tileWidth(fileTileWidth(iconSize));
     iconGrid = grid;
+    // Thumbnails asked for by this grid's tiles stop mattering with it.
+    const thumbnails = new AbortController();
+    grid.own(() => thumbnails.abort());
+    const tileIconSize = iconSize;
 
     // Drop-into-folder targets the *current* folder — for search results
     // (entriesOverride) the visible entries don't share a parent, so the
@@ -507,7 +516,7 @@ export function createFolderView(opts: {
         const tile = makeFileTile(item.title, item.glyph, {
           ...item,
           syncing: tileSync(getSyncStatus(id)),
-        });
+        }).iconSize(tileIconSize);
         tiles.set(id, tile);
         tile.own(() => {
           if (tiles.get(id) === tile) tiles.delete(id);
@@ -534,10 +543,14 @@ export function createFolderView(opts: {
         });
         if (!item.glyphRequested) {
           item.glyphRequested = true;
-          upgradeGlyphSpecWhenDetected(entry, (spec) => {
-            item.glyph = spec;
-            tiles.get(id)?.spec(spec);
-          });
+          upgradeGlyph(
+            entry,
+            (spec) => {
+              item.glyph = spec;
+              tiles.get(id)?.spec(spec);
+            },
+            { thumbnail: tileIconSize + 4, signal: thumbnails.signal },
+          );
         }
         return tile;
       },
@@ -874,7 +887,12 @@ export function createFolderView(opts: {
         if (path === entry.path) glyph.syncing(state !== "idle");
       }),
     );
-    upgradeGlyphSpecWhenDetected(entry, (spec) => glyph.spec(spec));
+    const thumbnails = new AbortController();
+    glyph.own(() => thumbnails.abort());
+    upgradeGlyph(entry, (spec) => glyph.spec(spec), {
+      thumbnail: 18,
+      signal: thumbnails.signal,
+    });
     return glyph;
   }
 
@@ -1237,6 +1255,13 @@ export function createFolderView(opts: {
     render();
   }
 
+  function setIconSize(px: number) {
+    const next = Math.max(16, Math.round(px));
+    if (next === iconSize) return;
+    iconSize = next;
+    if (mode === "icons") render();
+  }
+
   function navigate(path: string) {
     currentPath = path;
     selectionSet.clear();
@@ -1284,6 +1309,7 @@ export function createFolderView(opts: {
     currentPath: () => currentPath,
     navigate,
     setViewMode,
+    setIconSize,
     getSelection,
     setSelection,
     getEntry,

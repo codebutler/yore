@@ -24,6 +24,7 @@ import {
   type TreeNode,
   Text,
   Segmented,
+  Slider,
   ListView,
   Icon,
   run,
@@ -31,7 +32,13 @@ import {
 import { computed, signal, type ReadSignal, type Signal } from "../../sdk/std/signal.ts";
 import { mountView } from "../../sdk/gui/view.ts";
 import type { Window } from "../../sdk/gui/toolkit.ts";
-import type { TreeNodeData } from "./store.ts";
+import {
+  ICON_SIZES,
+  iconSizeStep,
+  loadIconSize,
+  saveIconSize,
+  type TreeNodeData,
+} from "./store.ts";
 import type { FolderViewMode } from "../../shell/file-manager/folder-view.ts";
 import type { GlyphSpec } from "../../sdk/system/icons.ts";
 
@@ -58,6 +65,8 @@ export interface FilerViewHandle {
   dock: DockLayout;
   documents: DocumentLayout<FilerDocumentTab>;
   viewMode: Signal<FilerViewMode>;
+  /** The icon view's picture size, in pixels. */
+  iconSize: Signal<number>;
   /** Whether the Find panel is open (docked, floating or auto-hidden). */
   findVisible: ReadSignal<boolean>;
   findQuery: Signal<string>;
@@ -118,6 +127,7 @@ function toTreeNode(n: TreeNodeData): TreeNode {
 
 function filerView(window: Window, opts: FilerViewOptions): FilerViewHandle {
   const viewMode = signal<FilerViewMode>("icons");
+  const iconSize = signal(loadIconSize());
   const findQuery = signal("");
   const findItems = signal<readonly FilerFindItem[]>([]);
   const findSelected = signal<string | null>(null);
@@ -389,10 +399,23 @@ function filerView(window: Window, opts: FilerViewOptions): FilerViewHandle {
     .minW(0)
     .minH(0);
   const statusLabel = new Text().selectable().bindText(statusText);
+  // Icon size: small glyphs to large thumbnails. Only icon view has one.
+  const iconSizeSlider = new Slider({ min: 0, max: ICON_SIZES.length - 1, step: 1 })
+    .bindValue(computed(() => iconSizeStep(iconSize.get())))
+    .onInput((step) => {
+      const px = ICON_SIZES[Math.round(step)] ?? ICON_SIZES[0];
+      iconSize.set(px);
+      saveIconSize(px);
+    })
+    .w(96)
+    .tooltip("Icon size")
+    .ariaLabel("Icon size")
+    .bindVisible(computed(() => viewMode.get() === "icons"));
   const statusBar = new StatusBar()
     .gap(6)
     .child(statusLabel)
     .child(new Spacer())
+    .child(iconSizeSlider)
     .child(dock.panelsButton());
   const status = new Box().child(statusBar);
 
@@ -412,6 +435,7 @@ function filerView(window: Window, opts: FilerViewOptions): FilerViewHandle {
     dock,
     documents,
     viewMode,
+    iconSize,
     findVisible,
     findQuery,
     findItems,

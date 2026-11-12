@@ -83,6 +83,26 @@ export interface ServiceDeps {
   };
 }
 
+/**
+ * Whether an engine log line is shown with debugging off (with it on,
+ * every line is in the `[appletalk]` trace anyway). Warnings and errors
+ * are (levels 3 and 4: 0 trace … 4 error), except two kinds a Finder
+ * causes all the time, which are the protocol working:
+ * - a failed volume call ("OpenFork failed: AFPVolumeError(resultCode:
+ *   -5018 …)"). That is the engine repeating the host's own reply; the
+ *   volume host shows the real faults among them itself (VolumeHost's
+ *   `warn`), and a "no .Timbuktu Host" or a drop-box refusal is not one;
+ * - an AFP command the server does not offer ("Unsupported AFP command:
+ *   0x30"), which a Mac asks for and copes without.
+ * Worker death and start/stop failures are reported by the service itself.
+ */
+export function engineLogShown(level: number, text: string): boolean {
+  if (level < 3) return false;
+  if (/\bAFPVolumeError\(resultCode: -?\d+/.test(text)) return false;
+  if (/\bUnsupported AFP command\b/.test(text)) return false;
+  return true;
+}
+
 /** A stop waits for the server to say goodbye while it is still closing
  *  forks; it gives up after this long with no volume call, or STOP_MAX_MS. */
 const STOP_IDLE_MS = 2000;
@@ -223,7 +243,7 @@ export class AppleTalkService {
         },
         log: (level, text) => {
           dbg(`engine${level}`, text);
-          if (level >= 4) console.warn("[appletalk] engine:", text);
+          if (engineLogShown(level, text)) console.warn("[appletalk] engine:", text);
         },
         turn: (stats) => dbg("turn", stats),
         died: (error) => this.#died(running, error),

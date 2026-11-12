@@ -28,7 +28,14 @@ function setup(
     blob: new Blob(["ghost"]),
   });
   const volumes = volumeSpecs(["/Shared"], (p) => vfs.isWritablePath(p));
-  const host = new VolumeHost({ vfs, volumes, limits, isShared: () => share.live });
+  const warnings: string[] = [];
+  const host = new VolumeHost({
+    vfs,
+    volumes,
+    limits,
+    isShared: () => share.live,
+    warn: (line) => warnings.push(line),
+  });
   let id = 1;
   async function call(op: number, fill: (w: RecordWriter) => RecordWriter = (w) => w) {
     const reply = decodeRecord(
@@ -62,7 +69,7 @@ function setup(
       return { node, dir: dirFlag === 1, info, data, name: r.str() };
     });
   }
-  return { vfs, host, call, create, open, list };
+  return { vfs, host, call, create, open, list, warnings };
 }
 
 describe("names", () => {
@@ -94,6 +101,23 @@ describe("names", () => {
     expect(pathComponents("\0a\0b").length).toBe(2);
     expect(pathComponents("a\0\0b")[1]).not.toBe("");
     expect(afpTime(Date.UTC(2000, 0, 1))).toBe(0);
+  });
+});
+
+describe("what is a fault", () => {
+  test("a Finder's ordinary refusals are not warnings; a VFS error is", async () => {
+    const { vfs, call, create, open, warnings } = setup();
+    // What a System 7.5 Finder asks of every volume, and the drop box.
+    expect((await open(".Timbuktu Host", 0x33)).status).toBe(AFP.objectNotFound);
+    expect((await open("Read Me.txt", 0x33)).status).toBe(AFP.accessDenied);
+    expect((await create("Read Me.txt")).status).toBe(AFP.objectExists);
+    expect((await call(OP.volumeCreateDirectory, (w) => w.u16(1).u32(2).str("New"))).status).toBe(
+      AFP.accessDenied,
+    );
+    expect(warnings).toEqual([]);
+    vfs.stat = () => Promise.reject(new Error("EIO: the store went away"));
+    expect((await open("Read Me.txt", 0x01)).status).toBe(AFP.miscErr);
+    expect(warnings).toEqual(["forkOpen failed: EIO: the store went away"]);
   });
 });
 

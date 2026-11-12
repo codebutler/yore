@@ -7,6 +7,7 @@ import { memoryVfs } from "./memory-vfs.fixture.ts";
 import { decodeRecord, encodeRecord, OP, RecordReader, RecordWriter } from "./records.ts";
 import {
   AppleTalkService,
+  engineLogShown,
   STATION_MAC,
   type AppleTalkStatus,
   type LanState,
@@ -176,6 +177,16 @@ test("a stop answers the engine's last volume calls before the station closes", 
     `reply ${OP.volumeInfo} -5014`,
     `reply ${OP.forkClose} -5019`,
   ]);
+});
+
+test("engine log lines: real faults are shown, a Finder's ordinary refusals are not", () => {
+  const refusal =
+    '[com.codebutler.aftertalk.session] OpenFork failed: AFPVolumeError(resultCode: -5018, message: "no \\".Timbuktu Host\\" in /Home/Shared")';
+  expect(engineLogShown(4, refusal)).toBe(false);
+  expect(engineLogShown(3, "[session] Unsupported AFP command: 0x30")).toBe(false);
+  expect(engineLogShown(4, "[aspserver] tickle timeout for session 2")).toBe(true);
+  expect(engineLogShown(3, "[aspserver] dropped a malformed packet")).toBe(true);
+  expect(engineLogShown(2, "[afpserver] AFPServer stopped")).toBe(false);
 });
 
 test("the network going off stops it", async () => {

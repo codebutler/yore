@@ -512,6 +512,11 @@ export class VolumeHost {
       const message = error instanceof Error ? error.message : String(error);
       what ||= message;
       payload = new TextEncoder().encode(message);
+      // A refusal the host decided (not found, the drop box's access
+      // denied, exists, …) is the protocol working; anything that is not
+      // one — a VFS error, a write the VFS did not keep — is a fault.
+      if (!(error instanceof AfpError) || status === AFP.miscErr)
+        this.#warn(`${opName(call.op)} failed: ${message}`);
     }
     this.#log(
       `${opName(call.op)} ${what} → ${status}${payload.length ? ` ${payload.length} B` : ""} (${this.#now() - started} ms)`,

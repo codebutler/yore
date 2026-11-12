@@ -1,0 +1,574 @@
+// Atlas pan/zoom benchmark (Foundations task 2: measure before fixing).
+//
+//   bun scripts/atlas/bench-atlas.mjs --url http://localhost:8801 [--session atlas-bench]
+//        [--out bench.json] [--only pan-sweep-base,zoom-sweep-base] [--detailed-fixture]
+//
+// Drives a real browser through agent-browser (it supplies the session and the
+// CDP endpoint; the steps themselves are raw CDP input, because
+// `agent-browser mouse wheel` never reaches the page and synthetic drags often
+// do not fire). Every scenario starts from a fresh navigation with
+// `yore.atlas.perfDebug=1` and `yore.canvas.clockDebug=1`, then runs a FIXED
+// input sequence (fixed drag paths, fixed wheel counts), so two revisions are
+// comparable.
+//
+// What is measured, per scenario window:
+//   - the draw recorder (apps/atlas/perf.ts, polled from `yoreAtlasPerf.dump()`
+//     every 30 ms and de-duplicated by start time): draws, p50/p95/max of the
+//     main-thread draw time, longestMain, and the worker's paint time p95
+//     (parsed from the `[atlas-perf] paint` console lines; it times Painter
+//     command RECORDING in the worker, not the GPU flush);
+//   - page long tasks (PerformanceObserver "longtask", > 50 ms) — works on any
+//     revision, so it is the one number comparable with a revision that has no
+//     recorder;
+//   - the page's rAF clock (`yoreFrameClock`): frames in the window, gap p95/max
+//     and stalls >= 250 ms. There is no "frames shown" counter, so "shown÷drawn"
+//     is reported as rAF frames and stalls alongside the drawn count.
+//
+// A scenario that recorded ZERO draws fails the run (exit 1): a harness that
+// saw nothing must not report a pass (.claude/rules/freeze-diagnosis.md). On a
+// revision with no recorder (`yoreAtlasPerf` missing) draw columns are blank
+// and the run is labelled `recorder: false`; only long tasks and rAF count.
+//
+// Headless numbers are software-GL numbers: the environment (renderer, cores,
+// dpr, GL vendor) is printed with every table.
+import { spawnSync } from "node:child_process";
+import { writeFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
+import { dirname, resolve } from "node:path";
+
+const REPO = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
+
+function arg(name, fallback) {
+  const i = process.argv.indexOf(`--${name}`);
+  return i >= 0 && process.argv[i + 1] && !process.argv[i + 1].startsWith("--")
+    ? process.argv[i + 1]
+    : fallback;
+}
+const BASE = (arg("url", "") || "").replace(/\/$/, "");
+if (!BASE) {
+  console.error("usage: bench-atlas.mjs --url <base> [--session <id>] [--out <json>]");
+  process.exit(2);
+}
+const SESSION = arg("session", "atlas-bench");
+const OUT = arg("out", "");
+const ONLY = arg("only", "").split(",").filter(Boolean);
+const DETAILED_FIXTURE = process.argv.includes("--detailed-fixture");
+
+// agent-browser must run from the repo (an unpinned global one starts a second daemon).
+function ab(...args) {
+  const r = spawnSync("bunx", ["agent-browser", "--session", SESSION, ...args], {
+    cwd: REPO,
+    encoding: "utf8",
+  });
+  if (r.status !== 0) throw new Error(`agent-browser ${args.join(" ")}: ${r.stderr || r.stdout}`);
+  return r.stdout.trim();
+}
+
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+// ---------------------------------------------------------------- CDP client
+class Cdp {
+  constructor(url) {
+    this.ws = new WebSocket(url);
+    this.id = 0;
+    this.pending = new Map();
+    this.listeners = [];
+    this.ready = new Promise((res, rej) => {
+      this.ws.onopen = res;
+      this.ws.onerror = () => rej(new Error("cdp websocket error"));
+    });
+    this.ws.onmessage = (ev) => {
+      const m = JSON.parse(ev.data);
+      if (m.id && this.pending.has(m.id)) {
+        const { res, rej } = this.pending.get(m.id);
+        this.pending.delete(m.id);
+        if (m.error) rej(new Error(m.error.message));
+        else res(m.result);
+      } else if (m.method) for (const l of this.listeners) l(m);
+    };
+  }
+  send(method, params = {}) {
+    const id = ++this.id;
+    this.ws.send(JSON.stringify({ id, method, params }));
+    return new Promise((res, rej) => this.pending.set(id, { res, rej }));
+  }
+  on(fn) {
+    this.listeners.push(fn);
+  }
+  async eval(expression) {
+    const r = await this.send("Runtime.evaluate", {
+      expression,
+      awaitPromise: true,
+      returnByValue: true,
+    });
+    if (r.exceptionDetails) {
+      throw new Error(
+        `eval failed: ${r.exceptionDetails.exception?.description ?? r.exceptionDetails.text}`,
+      );
+    }
+    return r.result.value;
+  }
+  close() {
+    this.ws.close();
+  }
+}
+
+async function connect() {
+  const browserWs = ab("get", "cdp-url");
+  const http = browserWs.replace(/^ws/, "http").replace(/\/devtools\/.*$/, "");
+  const pages = await (await fetch(`${http}/json`)).json();
+  const page = pages.find((p) => p.type === "page" && p.url.startsWith(BASE));
+  if (!page) throw new Error(`no page at ${BASE} in session ${SESSION}`);
+  const cdp = new Cdp(page.webSocketDebuggerUrl);
+  await cdp.ready;
+  await cdp.send("Page.enable");
+  await cdp.send("Runtime.enable");
+  return cdp;
+}
+
+// ------------------------------------------------- in-page instrumentation
+// Runs before every document. Storage first (Atlas reads its flags when its
+// view is built), then: a long-task log, and a poller that copies every draw
+// record the recorder holds (the last 50, polled faster than 50 draws land)
+// into a Map keyed by start time.
+function bootScript(scenario) {
+  return `(() => {
+    try {
+      const set = (k, v) => localStorage.setItem(k, v);
+      set("yore.atlas.perfDebug", "1");
+      set("yore.canvas.clockDebug", "1");
+      set("yore.boot.mobileWarningDismissed", "1");
+      set("yore.atlas.edition", ${JSON.stringify(scenario.edition ?? "base")});
+      for (const id of ["atlas-terrain", "atlas-hydro"])
+        set("yore.atlas.overlay." + id, ${JSON.stringify(scenario.overlays ?? [])}.includes(id) ? "1" : "0");
+      set("yore.colorScheme", "automatic");
+    } catch {}
+    const w = window;
+    const fetch0 = w.fetch.bind(w);
+    // The channel resolver tries R2 first; offline it falls back to the installed disc.
+    w.fetch = (u, x) => String(u).includes("workers.dev") ? Promise.reject(new Error("offline")) : fetch0(u, x);
+    w.__bench = { long: [], recs: new Map(), t0: performance.now() };
+    try {
+      new PerformanceObserver((l) => {
+        for (const e of l.getEntries()) w.__bench.long.push({ at: e.startTime, ms: e.duration });
+      }).observe({ type: "longtask", buffered: true });
+    } catch {}
+    setInterval(() => {
+      const p = w.yoreAtlasPerf;
+      if (!p) return;
+      const d = p.dump();
+      const recs = d.records || d.last || [];
+      for (const r of recs) w.__bench.recs.set(r.at, r);
+    }, 30);
+  })()`;
+}
+
+const SHAPE = `(() => {
+  const d = window.yoreAtlasPerf ? window.yoreAtlasPerf.dump() : null;
+  const s = d ? (d.summary || d) : null;
+  return d ? { draws: s.draws, paintP95: s.paintP95 } : null;
+})()`;
+
+// ----------------------------------------------------------------- fixtures
+const FIXTURES = {
+  "atlas-1992": "/test-fixtures/atlas-1992-ct.iso",
+  "atlas-terrain": "/test-fixtures/atlas-terrain-sample.iso",
+  "atlas-hydro": "/test-fixtures/atlas-hydro-sample.iso",
+  "atlas-data": "/test-fixtures/atlas-data.iso",
+};
+
+/** Install a fixture disc under the package's real identity (offline, no R2). */
+async function ensureFixture(cdp, pkgId) {
+  return cdp.eval(`(async () => {
+    const vfs = await import("/sdk/system/files.ts");
+    if (await vfs.stat("/Home/Library/Discs/${pkgId}.iso")) return "present";
+    const { installCore } = await import("/sdk/system/packages/internal/install.ts");
+    const { verifyBytes, sha256Hex } = await import("/sdk/system/packages/internal/verify.ts");
+    const { mountIso, ejectIso } = await import("/sdk/system/files/internal/iso-mount.ts");
+    const { getPackage } = await import("/sdk/system/packages/internal/registry.ts");
+    const reg = getPackage(${JSON.stringify(pkgId)});
+    const url = location.origin + ${JSON.stringify(FIXTURES[pkgId])};
+    const buf = new Uint8Array(await (await fetch(url)).arrayBuffer());
+    const entry = { pkgId: ${JSON.stringify(pkgId)}, title: reg.title, isoName: reg.isoName, url,
+      bytes: buf.length, sha256: await sha256Hex(buf), version: reg.version, volumeName: reg.volumeName };
+    const mkdirp = async (d) => { let c = ""; for (const x of d.split("/").filter(Boolean)) { c += "/" + x; if (!(await vfs.stat(c))) await vfs.mkdir(c); } };
+    const ui = {
+      async chooseComponents(o) { return o.components.map((c) => c.pkgId); },
+      begin: () => ({ signal: new AbortController().signal }),
+      progress() {}, async fail() { return "cancel"; }, async confirmUpdate() { return "update"; }, async finish() {},
+    };
+    ejectIso(await installCore(entry, { stat: vfs.stat, mkdirp, write: vfs.write, mountIso, verify: verifyBytes, ui }));
+    return "installed";
+  })()`);
+}
+
+// --------------------------------------------------------------- input steps
+async function atlasRect(cdp) {
+  const r = await cdp.eval(`(() => {
+    const w = document.querySelector('.yore-window[app="atlas"]');
+    if (!w) return null;
+    const b = w.getBoundingClientRect();
+    return { x: b.x, y: b.y, w: b.width, h: b.height };
+  })()`);
+  if (!r) throw new Error("atlas window not found");
+  return r;
+}
+
+async function mouse(cdp, type, x, y, extra = {}) {
+  await cdp.send("Input.dispatchMouseEvent", {
+    type,
+    x,
+    y,
+    button: type === "mouseMoved" && !extra.buttons ? "none" : "left",
+    buttons: extra.buttons ?? 0,
+    clickCount: 1,
+    ...extra,
+  });
+}
+
+/** A square drag loop: 3 laps x 4 legs x 40 moves of 10 px, 16 ms apart. */
+async function panSweep(cdp) {
+  const r = await atlasRect(cdp);
+  const cx = Math.round(r.x + r.w / 2);
+  const cy = Math.round(r.y + r.h / 2);
+  let x = cx;
+  let y = cy;
+  await mouse(cdp, "mouseMoved", x, y);
+  await mouse(cdp, "mousePressed", x, y, { buttons: 1 });
+  const legs = [
+    [10, 0],
+    [0, 10],
+    [-10, 0],
+    [0, -10],
+  ];
+  for (let lap = 0; lap < 3; lap++)
+    for (const [dx, dy] of legs)
+      for (let i = 0; i < 40; i++) {
+        x += dx;
+        y += dy;
+        await mouse(cdp, "mouseMoved", x, y, { buttons: 1 });
+        await sleep(16);
+      }
+  await mouse(cdp, "mouseReleased", x, y);
+}
+
+async function wheel(cdp, deltaY, count, gap = 120) {
+  const r = await atlasRect(cdp);
+  const x = Math.round(r.x + r.w / 2);
+  const y = Math.round(r.y + r.h / 2);
+  for (let i = 0; i < count; i++) {
+    await cdp.send("Input.dispatchMouseEvent", { type: "mouseWheel", x, y, deltaX: 0, deltaY });
+    await sleep(gap);
+  }
+}
+
+async function zoomSweep(cdp) {
+  await wheel(cdp, -120, 12);
+  await wheel(cdp, 120, 12);
+}
+
+// Flips the host's colour scheme six times. The map repaints from theme tokens
+// in the painter worker WITHOUT a main-thread draw(), so zero recorded draws is
+// expected here; instead the scenario proves the flip took effect by comparing
+// screenshots of the dark and light states (a harness that saw no change must
+// not pass). The screenshots are taken outside the measured window.
+const shotHash = async (cdp) => {
+  const r = await cdp.send("Page.captureScreenshot", { format: "png" });
+  const { createHash } = await import("node:crypto");
+  return createHash("sha256").update(r.data).digest("hex");
+};
+const scheme = (cdp, value) =>
+  cdp.send("Emulation.setEmulatedMedia", {
+    features: [{ name: "prefers-color-scheme", value }],
+  });
+async function themeSwitch(cdp) {
+  for (let i = 0; i < 6; i++) {
+    await scheme(cdp, i % 2 ? "light" : "dark");
+    await sleep(700);
+  }
+}
+async function themeCheck(cdp) {
+  await scheme(cdp, "dark");
+  await sleep(1200);
+  const dark = await shotHash(cdp);
+  await scheme(cdp, "light");
+  await sleep(1200);
+  const light = await shotHash(cdp);
+  await cdp.send("Emulation.setEmulatedMedia", { features: [] });
+  if (dark === light) throw new Error("theme flip changed no pixels");
+}
+
+// ------------------------------------------------------------------ measure
+const pct = (a, q) => {
+  if (!a.length) return null;
+  const s = [...a].sort((x, y) => x - y);
+  return s[Math.max(0, Math.ceil(q * s.length) - 1)];
+};
+const round = (v) => (v == null ? null : Math.round(v * 100) / 100);
+
+/** Collect one window's numbers from the page (since `t0` on the page clock). */
+async function collect(cdp, t0, paints, recorder) {
+  const raw = await cdp.eval(`(() => {
+    const b = window.__bench, t0 = ${t0};
+    const recs = [...b.recs.values()].filter((r) => r.at >= t0);
+    const long = b.long.filter((l) => l.at >= t0).map((l) => l.ms);
+    const fc = window.yoreFrameClock;
+    const frames = fc ? fc.frames.filter((f) => f >= t0) : [];
+    const stalls = fc ? fc.stalls.filter((s) => s.at >= t0) : [];
+    return { recs, long, frames, stalls, now: performance.now() };
+  })()`);
+  const gaps = raw.frames.slice(1).map((f, i) => f - raw.frames[i]);
+  const main = raw.recs.map((r) => r.mainMs);
+  const byTrigger = {};
+  for (const r of raw.recs) byTrigger[r.trigger] = (byTrigger[r.trigger] ?? 0) + 1;
+  return {
+    recorder,
+    draws: recorder ? raw.recs.length : null,
+    p50: recorder ? round(pct(main, 0.5)) : null,
+    p95: recorder ? round(pct(main, 0.95)) : null,
+    max: recorder ? round(main.length ? Math.max(...main) : null) : null,
+    longestMain: recorder ? round(main.length ? Math.max(...main) : null) : null,
+    paintP95: recorder ? round(pct(paints, 0.95)) : null,
+    paints: recorder ? paints.length : null,
+    byTrigger: recorder ? byTrigger : null,
+    longTasks: raw.long.length,
+    longestTask: round(raw.long.length ? Math.max(...raw.long) : 0),
+    rafFrames: raw.frames.length,
+    rafGapP95: round(pct(gaps, 0.95)),
+    rafGapMax: round(gaps.length ? Math.max(...gaps) : null),
+    stalls250: raw.stalls.length,
+    windowMs: round(raw.now - t0),
+  };
+}
+
+// ---------------------------------------------------------------- scenarios
+const SCENARIOS = [
+  {
+    name: "cold-open",
+    // The whole open is the window: the recorder is born with the Atlas view.
+    run: async () => {},
+    wholeOpen: true,
+  },
+  { name: "pan-sweep-base", run: panSweep },
+  { name: "zoom-sweep-base", run: zoomSweep },
+  {
+    name: "pan-sweep-detailed",
+    edition: "atlas-data",
+    needs: ["atlas-data"],
+    optional: "atlas-data",
+    run: panSweep,
+  },
+  {
+    name: "pan-sweep-tiger-ct",
+    edition: "atlas-1992",
+    needs: ["atlas-1992"],
+    // The CT fixture is small; zoom in so the sweep crosses its roads.
+    warm: (cdp) => wheel(cdp, -120, 5),
+    run: panSweep,
+  },
+  {
+    name: "overlays-on",
+    overlays: ["atlas-terrain", "atlas-hydro"],
+    needs: ["atlas-terrain", "atlas-hydro"],
+    warm: (cdp) => wheel(cdp, -120, 3),
+    run: async (cdp) => {
+      await panSweep(cdp);
+      await wheel(cdp, -120, 4);
+    },
+  },
+  {
+    name: "route-open",
+    skip: "not yet available (added after the Directions panel exists)",
+  },
+  { name: "theme-switch", run: themeSwitch, check: themeCheck, noDraws: true },
+];
+
+async function waitSettled(cdp, recorder, label) {
+  if (!recorder) {
+    await sleep(2500);
+    return;
+  }
+  let last = -1;
+  let since = Date.now();
+  const deadline = Date.now() + 40000;
+  while (Date.now() < deadline) {
+    const s = await cdp.eval(SHAPE);
+    if (s && s.draws === last && s.draws > 0 && Date.now() - since > 1200) return;
+    if (!s || s.draws !== last) since = Date.now();
+    last = s ? s.draws : -1;
+    await sleep(250);
+  }
+  throw new Error(`${label}: draws never settled`);
+}
+
+async function runScenario(cdp, sc, paints, ctx) {
+  const missing = [];
+  for (const id of sc.needs ?? []) {
+    if (sc.optional === id && !DETAILED_FIXTURE) {
+      const present = await cdp.eval(
+        `import("/sdk/system/files.ts").then((v) => v.stat("/Home/Library/Discs/${id}.iso"))`,
+      );
+      if (!present) missing.push(id);
+    } else {
+      await ensureFixture(cdp, id);
+    }
+  }
+  if (missing.length) {
+    return {
+      name: sc.name,
+      skipped: `${missing.join(", ")} disc not installed (pass --detailed-fixture to use the test fixture)`,
+    };
+  }
+
+  if (ctx.bootId)
+    await cdp.send("Page.removeScriptToEvaluateOnNewDocument", { identifier: ctx.bootId });
+  ctx.bootId = (
+    await cdp.send("Page.addScriptToEvaluateOnNewDocument", { source: bootScript(sc) })
+  ).identifier;
+  await cdp.send("Page.navigate", { url: `${BASE}/?user=Bench&saver=0&welcome=0` });
+  await sleep(800);
+  await cdp.eval(`new Promise((res, rej) => {
+    const t = Date.now();
+    (function poll() {
+      if (document.querySelector("#yore-taskbar")) return res(true);
+      if (Date.now() - t > 90000) return rej(new Error("desktop never booted"));
+      setTimeout(poll, 250);
+    })();
+  })`);
+  paints.length = 0;
+  const t0 = await cdp.eval("performance.now()");
+  await cdp.eval(
+    `(async () => (await import('/scripts/e2e/agent-open.ts')).agentOpen({app:'atlas'}))()`,
+  );
+  await cdp.eval(`new Promise((res, rej) => {
+    const t = Date.now();
+    (function poll() {
+      if (document.querySelector('.yore-window[app="atlas"]')) return res(true);
+      if (Date.now() - t > 30000) return rej(new Error("atlas window never opened"));
+      setTimeout(poll, 100);
+    })();
+  })`);
+  await sleep(1500);
+  const recorder = !!(await cdp.eval("!!window.yoreAtlasPerf"));
+  await waitSettled(cdp, recorder, sc.name);
+
+  let result;
+  if (sc.wholeOpen) {
+    result = await collect(cdp, t0, paints, recorder);
+  } else {
+    if (sc.warm) {
+      await sc.warm(cdp);
+      await waitSettled(cdp, recorder, `${sc.name} warm-up`);
+    }
+    paints.length = 0;
+    const w0 = await cdp.eval("performance.now()");
+    await sc.run(cdp);
+    await sleep(800);
+    result = await collect(cdp, w0, paints, recorder);
+    if (sc.check) await sc.check(cdp);
+  }
+  return { name: sc.name, noDraws: !!sc.noDraws, ...result };
+}
+
+async function environment(cdp) {
+  return cdp.eval(`(() => {
+    const c = document.createElement("canvas");
+    const gl = c.getContext("webgl");
+    const ext = gl && gl.getExtension("WEBGL_debug_renderer_info");
+    return {
+      userAgent: navigator.userAgent,
+      cores: navigator.hardwareConcurrency,
+      dpr: devicePixelRatio,
+      viewport: innerWidth + "x" + innerHeight,
+      glVendor: ext ? gl.getParameter(ext.UNMASKED_VENDOR_WEBGL) : "unavailable",
+      glRenderer: ext ? gl.getParameter(ext.UNMASKED_RENDERER_WEBGL) : "unavailable",
+    };
+  })()`);
+}
+
+// --------------------------------------------------------------------- main
+ab("open", `${BASE}/?user=Bench&saver=0&welcome=0`);
+const cdp = await connect();
+const paints = [];
+cdp.on((m) => {
+  if (m.method !== "Runtime.consoleAPICalled") return;
+  const text = (m.params.args ?? []).map((a) => a.value ?? "").join(" ");
+  const hit = /\[atlas-perf\] paint ([\d.]+) ms/.exec(text);
+  if (hit) paints.push(Number(hit[1]));
+});
+await sleep(1500);
+const env = { revisionUrl: BASE, ...(await environment(cdp)) };
+const results = [];
+const ctx = {};
+for (const sc of SCENARIOS) {
+  if (ONLY.length && !ONLY.includes(sc.name)) continue;
+  if (sc.skip) {
+    results.push({ name: sc.name, skipped: sc.skip });
+    continue;
+  }
+  try {
+    results.push(await runScenario(cdp, sc, paints, ctx));
+  } catch (err) {
+    results.push({ name: sc.name, error: String(err.message ?? err) });
+  }
+}
+cdp.close();
+try {
+  ab("close");
+} catch {}
+
+// ------------------------------------------------------------------ report
+const cols = [
+  ["draws", "draws"],
+  ["p50", "p50"],
+  ["p95", "p95"],
+  ["max", "max"],
+  ["longestMain", "longestMain"],
+  ["paintP95", "paintP95"],
+  ["longTasks", "longTasks"],
+  ["longestTask", "longestTask"],
+  ["rafFrames", "rafFrames"],
+  ["rafGapP95", "rafGapP95"],
+  ["rafGapMax", "rafGapMax"],
+  ["stalls250", "stalls≥250"],
+];
+const fmt = (v) => (v == null ? "-" : String(v));
+const lines = [
+  `| scenario | ${cols.map((c) => c[1]).join(" | ")} |`,
+  `|---|${cols.map(() => "---").join("|")}|`,
+];
+for (const r of results) {
+  if (r.skipped)
+    lines.push(
+      `| ${r.name} | skipped: ${r.skipped} |${cols
+        .slice(1)
+        .map(() => "")
+        .join("|")}`,
+    );
+  else if (r.error)
+    lines.push(
+      `| ${r.name} | ERROR: ${r.error} |${cols
+        .slice(1)
+        .map(() => "")
+        .join("|")}`,
+    );
+  else lines.push(`| ${r.name} | ${cols.map((c) => fmt(r[c[0]])).join(" | ")} |`);
+}
+console.log(`environment: ${JSON.stringify(env)}`);
+console.log(lines.join("\n"));
+console.log(
+  "ms for p50/p95/max/longestMain (main-thread draw), paintP95 (worker Painter recording), long tasks and rAF gaps.",
+);
+
+const report = { env, results, table: lines.join("\n") };
+if (OUT) writeFileSync(OUT, JSON.stringify(report, null, 2));
+
+// No vacuous pass: a measured scenario must have drawn (when a recorder exists);
+// any scenario that errored fails too.
+const bad = results.filter(
+  (r) => r.error || (!r.skipped && r.recorder && !r.noDraws && !(r.draws > 0)),
+);
+if (bad.length) {
+  console.error(`FAIL: ${bad.map((r) => `${r.name} (${r.error ?? "zero draws"})`).join(", ")}`);
+  process.exit(1);
+}

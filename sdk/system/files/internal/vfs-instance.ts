@@ -317,7 +317,8 @@ export function createVfsInstance(options: VfsInstanceOptions) {
   // fork that way.)
   function isNoOpPatch(existing: Record<string, unknown>, partial: Record<string, unknown>) {
     if (!existing || !partial) return false;
-    for (const k of Object.keys(partial)) if (!samePatchValue(existing[k], partial[k])) return false;
+    for (const k of Object.keys(partial))
+      if (!samePatchValue(existing[k], partial[k])) return false;
     return true;
   }
 

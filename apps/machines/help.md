@@ -172,10 +172,16 @@ Two 68k Macintosh engines sit next to the x86/RISC-V machines:
     In the Mac, open **Apple menu ▸ Chooser**, click **AppleShare**, pick
     this computer's name, connect as **Guest** and choose a volume: each
     folder shared in Settings ▸ YoreNet ▸ File Sharing mounts on the Mac's
-    desktop. A Mac can copy files out and drop new files in.
-    **For now AppleTalk must be switched on by hand:** in the Chooser, set
-    AppleTalk to **Active** (the stock System 7.5 disk turns it off at
-    startup).
+    desktop. A Mac can copy files out and drop new files in (what it may
+    do, and what happens when sharing changes, is under Settings ▸ YoreNet ▸
+    File Sharing in Help).
+    A new System 7.5 machine starts with AppleTalk **Active**. A machine
+    made before that keeps its own setting on its saved disk: if the
+    Chooser shows AppleTalk **Inactive**, click **Active**, then choose
+    **Special ▸ Shut Down** so the Mac saves it, and start the machine again.
+    The volume is not mounted again by itself after the Mac restarts; to
+    have it come back, tick its box in the Chooser's volume list ("Checked
+    items will be opened at system startup time").
   - **CD-ROM** — use the status-bar CD indicator to Insert / Eject an `.iso`
     (up to 32 MB).
   - **Audio** — Mac system beeps and sound play through the desktop mixer.

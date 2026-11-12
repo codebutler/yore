@@ -72,6 +72,35 @@ YoreNet neighbors — it cannot change, rename or delete what is already there,
 or make folders. Files keep their Mac type, creator and resource fork, so a
 file copied in from a Mac and back again is unchanged.
 
+- **What a Mac may do:** read everything in a shared folder (and its
+  subfolders), and add new files at the top of a shared folder, up to 64 MB
+  each (the data and the resource fork each). A file it is still copying in
+  stays its own to finish, rename or delete until the server stops.
+- **Names:** a Mac name is at most 31 characters of the Mac's own character
+  set. A longer name, or one with characters a Mac cannot show, appears
+  shortened, with a short code before the extension that keeps it apart
+  from its neighbors: `This is a very long fi#443F.txt`,
+  `rocket _#BCA5.txt`. Accented letters a Mac lacks lose their accent, and
+  other characters it cannot show become `_`. A `:` in a name shows as `/`.
+- **The Desktop file:** the Mac's Finder keeps an invisible file named
+  **Desktop** on every volume it mounts. You will see it in the shared
+  folder; it is the Mac's, and deleting it only makes the Finder build it
+  again.
+- **Changes drop the Macs:** renaming this computer or changing the shared
+  folders restarts the server, and Macs that had a volume mounted lose it;
+  they choose it again in the Chooser. Turning File Sharing off disconnects
+  them too. A Mac is not told at once: it notices after a minute or two and
+  says "The file server's connection has unexpectedly closed down." Yore
+  cannot yet tell you whether a Mac is connected before you make such a
+  change.
+- **After a Mac restarts** its volume is not mounted again by itself. In the
+  Chooser's list of volumes, tick a volume's box ("Checked items will be
+  opened at system startup time") to have the Mac mount it each time it
+  starts.
+- The Mac's window shows how much the shared folder holds ("in disk") and
+  how much one copy may use ("available": at most 64 MB, less when this
+  computer's storage is nearly full).
+
 ## Web Site
 
 Turn Serving on to publish this computer's site — authored in Spin under

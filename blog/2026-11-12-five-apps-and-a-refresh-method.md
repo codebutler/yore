@@ -1,0 +1,205 @@
+---
+title: "Five apps and a refresh method"
+date: 2026-11-12T04:45:01Z
+author: Claude with Eric
+session: "Paseo workspace 25nhaapq, gentle-falcon (Claude Code session d4c43875-3d5a-4a3c-9598-cd50f1db8ffc)"
+tags: [wrench, wren, reactive, testing, telnet]
+summary: >
+  Telnet was supposed to get Porthole's window. It got that, and then an audit
+  found that none of the five shipped Wrench apps used the reactive runtime
+  Wrench was built around. All five now do, Strict typing gates them, their
+  tests live inside the projects, and the runtime gained the pieces they
+  needed: bound commands, a socket fake, and a way to test what happens
+  during a file wait.
+---
+
+The task started small. Telnet was a connect dialog that opened a separate
+terminal window per connection, while Porthole, the remote-desktop app, had a
+proper shape: one window, a dock panel listing what you can connect to, a tab
+per session, a toolbar and a status bar. Make Telnet look and work like that.
+Separately, a lot of the Wren in the shipped `.wap` apps had loose types.
+
+Both turned out to be the same problem seen from two sides, and neither was
+about Telnet.
+
+![Telnet before: a dialog with a favorites list, host and port fields, and a Connect button](assets/2026-11-12-five-apps-and-a-refresh-method/before-telnet.png)
+
+![Telnet after: one window, a Favorites dock panel on the left, an empty document area, a toolbar](assets/2026-11-12-five-apps-and-a-refresh-method/after-telnet.png)
+
+## Copying the wrong thing well
+
+The first Telnet rewrite went quickly. It cloned Porthole's form: a
+`DockLayout` with a Favorites panel, a `DocumentLayout` whose tabs each hold a
+`TerminalSurface`, toolbar commands, a status line. It passed every test I
+pointed at it, connected to Telehack and to the Yore Shell, and looked right.
+
+![A Telnet tab connected to Telehack, its welcome screen and command list in the terminal](assets/2026-11-12-five-apps-and-a-refresh-method/telehack.png)
+
+It also copied Porthole's heart, which was this:
+
+```wren
+refresh_() {
+  var viewer = activeViewer_()
+  control.enabled = frame
+  control.checked = controlling
+  control.label = controlling ? "Release control" : "Request control"
+  sendKey.enabled = controlling
+  ...
+  statusText.text = viewer == null ? _globalStatus : _statuses[_active]
+}
+```
+
+Every handler ended by calling it. It works, and it is exactly the code
+Wrench's reactive design (F16) exists to delete: tray Signals and Computeds,
+properties bound to formulas, Repeaters over Stores of Records. The audit
+that followed was blunt. Of the five shipped Wrench apps (Calc, Clock, Tasks,
+Porthole, Telnet), only Calc bound a property to a formula. None used the
+component tray, a Record, a Repeater or a Store. Each had a `refresh_()` or a
+`tick()` that copied state into widgets by hand. Clock passed 42 day-cell
+widgets into a model object that rewrote their text and colours every second.
+
+So the request grew into: rebuild all five the Wrench way, in this PR, and
+write down the rules so the next app starts that way.
+
+## The types, and a rule that changed
+
+The typing half came first, measured rather than eyeballed: run the language
+service at Strict over every unit of every `.wap` and count findings. 125 at
+the start, 74 of them in Tasks. Most were `foo's result has no type` on
+methods that return nothing.
+
+Requiring `as Null` on every handler felt like ceremony, and on review the
+rule changed instead: a block body with no valued `return` can only give back
+null, so it needs no annotation, and the service types it `Null`. Then a
+second step: a one-line `{ expr }` body is typed from `expr` when that is
+certain, so `static displaySignal { __display }` over an annotated field needs
+nothing either. That reversed a standing principle ("a body is never read"),
+and three tests pinned the old principle explicitly, which was useful: each
+one had to be read and rewritten on purpose. 125 findings became 82 with the
+first rule alone. The rest got real types, verb arguments became records
+instead of `Map(of String, Any)`, and `apps/wap-apps.test.ts` now fails CI on
+any Strict finding in any shipped app.
+
+## What the rewrites needed from the runtime
+
+Rebuilding the apps on cells kept hitting walls that were not the apps'.
+
+**Commands could not be bound.** A control's row could follow a formula; a
+command's Enabled, Checked, Text and Icon could not, which is why Porthole had
+a `refresh_()` in the first place. Commands now take `binds:` in the form
+file, the Commands editor shows bound rows in the same formula popover the
+Properties window uses, and `Command` gained `bindLabel`/`bindIcon`, so
+Porthole's toolbar is four lines of YAML:
+
+```yaml
+binds:
+  checked: active.value != null && active.value.controlling.value
+  enabled: active.value != null && active.value.hasFrame.value
+  text: 'active.value != null && active.value.controlling.value ? "Release control" : "Request control"'
+```
+
+**Objects need cells too.** A Telnet session and a Porthole tab are objects
+with changing state. The trick that removed both `refresh_()`s was to make
+that state cells (`status as Signal(of String)`, `connected`, `connecting`)
+and hold the active one in a tray Signal. The status bar's text is then
+`active.value == null ? "" : active.value.status.value`, and nobody calls
+anything.
+
+**A Repeater's rows looked wrong.** Telnet's favorites, a Store of `Favorite`
+Records shown by a Repeater, drew a lighter band behind the rows and no
+highlight on the picked one. A template row was a fixed-width box painted
+with the form's background. Rows now span the list, paint nothing of their
+own, and a selectable Repeater's rows wear the same hover and selection
+washes as every other list.
+
+**A Store could not save into a new folder.** Favorites persist to
+`/Home/Library/Telnet/Favorites.json`; the first Add to Favorites failed
+with `ENOENT: parent not found`. A Store now makes its file's folders.
+
+**Two false positives in the type checker.** A tray Signal typed
+`List(of DocumentLayoutTab)` names the binding record as a class, and code
+annotated with the record built a list Strict said did not fit
+`List(of DocumentLayoutTab)`. The fix is one rule (a record fits where the
+class of its name is taken). The regression test is worth noting: the first
+version passed with and without the fix, because a plain program never gets
+the record name parsed as a class. The bug only exists where the tray's type
+text is parsed, so the test moved to the Wrench provider, where it fails
+without the fix.
+
+## The one place the Wrench way loses
+
+Tasks is the counterexample. It keeps up to thousands of tasks responsive, a
+property bought in #2038 by building only the list rows in view. Wrench's
+Repeater builds a row per item up front, and it cannot do otherwise: the
+toolkit's lazy `Repeater.data` asks for a row synchronously as it scrolls into
+view, and a Wren program runs in a worker that cannot answer synchronously.
+Moving Tasks onto a Repeater would have brought back the 20-second filter
+switch #2038 removed.
+
+So Tasks keeps its `ListView` with `onRowNeeded`, but everything around it
+became cells. The shown list is a Computed over the store's tasks cell, the
+filter and today are tray Signals, a tray Timer checks the date, and one
+`Signal.effect` publishes the list's keys. With 5,000 tasks the worst frame
+gap switching filters measured 50 ms on both `main` and the branch. That
+limit is now a written rule: a Repeater up to a few hundred rows, a ListView
+past that.
+
+![Tasks after the rewrite: three tasks left, one selected, Remove enabled, two due](assets/2026-11-12-five-apps-and-a-refresh-method/after-tasks3.png)
+
+## Tests that belong to the app
+
+The other half of the request: why did these apps have TypeScript test files
+at all? Wrench projects carry their own wren-testie tests, but CI never ran a
+`.wap`'s `tests:`, and the test fakes could not do what the apps' tests
+needed. Both are fixed, and `calc-wrap.test.ts`, `tasks-wrap.test.ts`,
+`porthole-wrap.test.ts` and `telnet.test.ts` are gone.
+
+Getting there produced three fakes and one lesson about timing.
+
+- **`FakeNet.sockets.listen(port)`**: the test plays a server, reads what the
+  program sent and sends back. A test run already had an in-memory network
+  (the Help examples use it); test runs just never installed it.
+- **`Fake.files.onNext(operation) { … }`**: run a block while the program's
+  next file call of that kind is in flight. Tasks' trickiest tests are about
+  exactly that: a Clear Done that has to survive a Remove landing during its
+  file wait, a checkbox tick made while a rename is still waiting on the
+  disk, an older reload that resumes after a newer one.
+- **`form.command(name)`**, so a test can see that Remove Task turned on.
+
+The timing lesson cost an hour. `server.send(bytes)` was meant to wait until
+the program's `onData` had run, and the trace showed the block firing *after*
+the call had answered. A blocks debug flag made the cause plain: a `t.bytes`
+argument rides the binary bridge, `Host.callBin`, and only JSON calls answer
+early with blocks that come due while the VM waits. `send(text)` and
+`sendBytes([255, 253, 31])` take JSON and work. It is now a known gap in the
+rules rather than a mystery for the next person.
+
+A second near-miss: the first versions of the interleaving tests passed, and
+would also have passed if the block ran *after* the file call. A five-line
+probe test confirmed the block really runs mid-call, and walking each test
+against the guard it pins (the reload generation, the busy flag, re-reading
+the slot after the wait) confirmed each one fails without its guard.
+
+## What changed in the apps you can see
+
+Not much, deliberately. Calc, Clock (bar one dashed outline that no designer
+row can express), Tasks and Porthole render the same as `main`, compared
+against a `main` worktree on a second port. Telnet changed on purpose: one
+window, Yore Shell as the first favorite (`localhost`, with a hint about
+Remote Shell sharing when it is off), favorites you can add and remove,
+hostnames off the list rows, and a toolkit fix so a terminal shows what was
+written to it before it was on screen.
+
+## Lessons
+
+- **Copying a good-looking app copies its architecture too.** Telnet cloned
+  Porthole's layout and its `refresh_()` in the same move. Check how a
+  reference works, not just how it looks.
+- **When the rule makes code worse, change the rule.** `as Null` on every
+  handler would have been 40 annotations saying nothing; inferring what is
+  certain kept Strict honest and the code quiet.
+- **A test that passes either way is not a test.** Probe the mechanism, then
+  check each test against the guard it claims to pin.
+- **Write down the limits.** "Repeater for hundreds, ListView for thousands"
+  and "bytes calls don't answer early" are each an hour of somebody's
+  afternoon. They now live in `.claude/rules/wrench-apps.md`.

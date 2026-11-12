@@ -457,14 +457,38 @@ function same(a: unknown, b: unknown): boolean {
   return JSON.stringify(a) === JSON.stringify(b);
 }
 
+/** A chain read end → start: its left is the old right, each range runs the other way. */
+function reversed(c: TigerChain): TigerChain {
+  const flip = (r: SideRange): SideRange => ({
+    ...r,
+    side: r.side === "L" ? "R" : "L",
+    from: r.to,
+    to: r.from,
+  });
+  return {
+    ...c,
+    pts: [...c.pts].reverse(),
+    stateL: c.stateR,
+    stateR: c.stateL,
+    ranges: [
+      ...c.ranges.filter((r) => r.side === "R").map(flip),
+      ...c.ranges.filter((r) => r.side === "L").map(flip),
+    ],
+  };
+}
+
 /**
  * The same TLID filed by two counties (a chain on their boundary): the union
  * of what each fills. Alternate names are each county's own (RT4/RT5 are per
  * county), so they are the union, a's first, and the class is derived again
- * from the merged names. Throws, naming the TLID and field, where both fill
- * any other field differently.
+ * from the merged names. A copy filed in the other direction is reversed
+ * first. Throws, naming the TLID and field, where both fill any other field
+ * differently.
  */
-export function mergeDuplicate(a: TigerChain, b: TigerChain): TigerChain {
+export function mergeDuplicate(a: TigerChain, bIn: TigerChain): TigerChain {
+  // Two counties may file one chain in opposite directions (WY 2006 TLID
+  // 159766953): read the second copy in the first's direction.
+  const b = !same(a.pts, bIn.pts) && same(a.pts, [...bIn.pts].reverse()) ? reversed(bIn) : bIn;
   const fail = (field: string, x: unknown, y: unknown): never => {
     throw new Error(
       `TLID ${a.tlid}: duplicate copies differ in ${field}: ${JSON.stringify(x)} vs ${JSON.stringify(y)}`,

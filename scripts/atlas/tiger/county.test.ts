@@ -289,6 +289,17 @@ describe("assembleCounty over Middlesex County, CT", () => {
     const merged = mergeDuplicate(a, { ...structuredClone(a), alts: [extra] });
     expect(merged.alts).toEqual([...a.alts, extra]);
     expect(merged.cls).toBe(a.cls);
+    // A copy filed end → start merges in the first copy's direction.
+    const back = structuredClone(a);
+    back.pts.reverse();
+    [back.stateL, back.stateR] = [a.stateR, a.stateL];
+    back.ranges = a.ranges.map((r) => ({
+      ...r,
+      side: r.side === "L" ? "R" : "L",
+      from: r.to,
+      to: r.from,
+    }));
+    expect(mergeDuplicate(a, back)).toEqual(a);
     const a0x = county(1992).chains.find((x) => x.cfcc.startsWith("A0") && x.cls === "A4")!;
     const route = { dirp: "", name: "State Hwy 154", type: "", dirs: "" };
     expect(mergeDuplicate(a0x, { ...structuredClone(a0x), alts: [route] }).cls).toBe("A3");

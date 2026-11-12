@@ -1,6 +1,6 @@
 # Atlas: dockable panels, Find, Directions and the strip map
 
-Status: design, approved in conversation 2026-11-11. Mockups referenced below
+Status: design, under review (conversation 2026-11-11). Mockups referenced below
 were HTML renders over a live Atlas map (not committed; regenerate from this
 document if needed).
 
@@ -25,14 +25,23 @@ moment; it is a keeper (decided by Eric).
 - Real **Directions**: typed stops, a route, a turn-by-turn itinerary.
 - **Layers** as a panel replacing the Map Layers menu.
 - The toolbar back to standard height.
+- **Directions on every edition**: the built-in map, Detailed, and the
+  1992 / 2000 / 2006 TIGER editions, routed on that edition's own roads.
+- **Street-address search** on the TIGER editions ("123 Main St, Middletown,
+  CT"), from TIGER's address ranges.
+- **Compare years**: run the same trip on two TIGER editions and see what the
+  road network changed between them.
 - Fix the city labels, which today render as solid white boxes.
+- Find out why Atlas is sometimes very slow to render, fix it, and keep it fast
+  (see Performance).
 
 ## Non-goals
 
-- Street addresses, geocoding below city level, live traffic, anything
-  online. All data is local (`us.json`, installed discs).
-- Directions on the TIGER vintage editions (their discs drop road names; see
-  Data). Running a trip across years is a possible later feature, not this.
+- Live traffic, anything online at runtime. All data is local (`us.json`,
+  installed discs); sources are downloaded only at build time.
+- Addresses on the built-in map or Detailed (Natural Earth has none).
+- One-way streets, turn restrictions and speed limits: no source we use has
+  them (see "What the data cannot do").
 - Printing directions (may follow as a title-list command; not in scope).
 - Trip files / YoreLink sharing.
 
@@ -49,6 +58,35 @@ moment; it is a keeper (decided by Eric).
   gallery, legend boxes).
 - App-specific hacks in shared layers (CLAUDE.md). Anything Atlas needs from
   the toolkit is added generically.
+
+## Correctness bar
+
+Eric's standard for this project: everything is done absolutely correctly.
+Concretely:
+
+- Every claim about a data source is checked against the source files, not
+  recalled. Field lists below were read from real files (2026-11-11).
+- Every derived fact (route kind, connectivity, an address's position, an
+  instruction's verb) has a stated rule and known-answer tests.
+- The router is tested against an exhaustive search (the oracle, below).
+- What the data cannot know is disclosed in the UI, never papered over.
+
+## What the data cannot do (accepted by Eric)
+
+TIGER/Line has **no one-way, turn-restriction, speed or lane attributes**
+(FHWA-HRT-10-073 ch. 3: "Nor is there attribute data in TIGER/Line® that
+identifies one-way verses two-way road segments or restrictions on turning
+movements"; the 2006 Record Type 1 dictionary has no such field; the
+commercial navigation datasets added these on top of TIGER). Natural Earth has
+none either. So directions follow the data, not the road:
+
+- Directions on any edition show a standing one-line note in the Directions
+  panel naming the limit for that edition, e.g. "1992 map: no one-way or turn
+  data; times are estimates."
+- Drive times are estimates from road class (table below), labelled as such
+  in the summary.
+- An address the edition's ranges cannot place is "Not found in the 1992
+  map" — never a guess or a snap to the street's midpoint.
 
 ## Why the toolbar is too tall (the bug that started this)
 
@@ -109,10 +147,16 @@ its field — a command `atlas.find` with no toolbar button.
 - A dim count line ("9 matches · Enter goes to the first").
 - Results as a `ListView`, grouped with section rows: **Cities** (name,
   detail "CO · 587k"), **Highways** (road names, detail state + length; going
-  to one fits its extent), **Pushpins** (the user's pins). Ranking by
+  to one fits its extent), **Addresses** (TIGER editions only; see Address
+  search), **Pushpins** (the user's pins). Ranking by
   `fuzzyFilter` (`sdk/std/fuzzy.ts`), matches marked; replaces
   `matchCities`'s substring match.
 - Typing `lat, lon` offers a **Coordinates** row that goes to that point.
+- Find searches the edition shown in Layers. On an edition without addresses,
+  an address-shaped query shows one dim row: "Street addresses need a TIGER
+  edition — choose one in Layers."
+- Cities come from the edition: `us.json`'s 97 cities on the built-in map,
+  Detailed's cities, TIGER's places (RTC names) on a TIGER edition.
 - One action: **Go To** (button at the bottom, Enter, double-click). Going to
   a place centers it and shows a callout on the map (name, population, nearest
   highway, coordinates). There are no route buttons here — routing lives in
@@ -129,14 +173,21 @@ Top to bottom:
    by drag (`reorderable`). Below: **Add Stop**, **Reverse**, **Optimize**
    (reorders middle stops: nearest-neighbour + 2-opt; fine to ~10 stops).
    An empty field can be filled by the map's right-click (below).
-2. **Route** — `Segmented` Quickest / Shortest; checkboxes **Avoid
-   beltways** (the only avoid option the data supports — road classes are
-   Major Highway and Beltway; do not offer tolls/ferries), **Round trip**.
+2. **Route** — `Segmented` Quickest / Shortest; checkboxes **Avoid tolls**
+   (Natural Earth editions: its `toll` flag; hidden on TIGER, which has no toll
+   attribute), **Avoid ferries** (where the edition marks ferries: Natural
+   Earth `featurecla: Ferry`, TIGER CFCC A65), **Round trip**; **Compare with**
+   (a `Select`: None, or another installed TIGER edition — see Comparing
+   years; shown only when the edition is a TIGER year and another is
+   installed).
+   Below: the data-limits note for this edition (see above).
 3. **Get Directions** — primary button. Also re-runs automatically when
    stops/options change once a route exists (builder may decide whether the
    button stays or becomes implicit; it must not duplicate anything).
-4. **Summary box** — the one place route totals appear: miles · drive time;
-   arrival time and driving days; gallons · fuel cost · states crossed.
+4. **Summary box** — the one place route totals appear: miles · drive time
+   (labelled "est."); arrival time and driving days; gallons · fuel cost ·
+   states crossed. While comparing, it has two rows, one per edition, with
+   the difference.
 
 **Trip settings** (departure time, mpg, fuel price, driving hours per day)
 are not in the panel body (no room under the split); they are a "Trip
@@ -148,7 +199,9 @@ Directions panel ⋯ menu: Trip Settings…, Clear Route.
 ## Itinerary panel
 
 A `SplitView`: strip ribbon (left, ≈190px) | table (right). Header shows
-"A → B → C · N steps".
+"A → B → C · N steps". While comparing years, a `Segmented` in the header
+switches the table between **Steps** and **Changes** (see Comparing years);
+the ribbon shows the shown edition's route with changed stretches marked.
 
 **Highway shields are real shapes** (decided by Eric): the Interstate shield,
 the US-route badge, a state-route oval, each with the route number set inside,
@@ -194,8 +247,9 @@ this lists them.)
 - **Edition** — radio list of `ROAD_SOURCES` (`data-source.ts`): Built-in
   highways, Detailed, 2006/2000/1992 Edition; each with its source and install
   state or size, and an inline **Install** that runs the existing
-  `ensureDisc`/`ensureApp` flow. A note: "Directions always use the built-in
-  highways."
+  `ensureDisc`/`ensureApp` flow. An installed disc built before directions
+  existed (no routing graph; see Disc format) is marked "Update for
+  directions" with the same Update affordance.
 - **Overlays** — checkboxes over `OVERLAY_SOURCES` (Detailed terrain, US
   hydrography), same install affordance.
 - **Show** — checkboxes that double as the legend, each with a line sample:
@@ -228,46 +282,214 @@ Cursor lat/lon · nearest road and town under the cursor · scale ("1 in ≈ 85
 mi") · edition · Panels▾. **No route totals** (they live in Directions).
 Transient messages ("Loading roads…") keep a place here.
 
-## Data (what directions need)
+## Editions and routing rules
 
-Today `RoadFeature` is `{ pts, cls }` — the road `name` in `us.json` (present
-on ~2,093 of 2,165 roads, e.g. `"80"`, `"GSP"`) and `type` are dropped, and
-graph edges are `{ to, w }`. Required:
+- **The route uses the edition shown in Layers** (one place to choose).
+  Switching edition re-routes the current stops on the new edition's roads.
+- A stop is stored as what the user gave (a place name, an address, a map
+  point) plus the point it resolved to. On an edition switch each stop is
+  re-resolved on the new edition: a place or address that does not exist there
+  turns its row amber with "Not in the 1992 map" and the route stops at the
+  previous stop until it is fixed; a map point re-snaps to the nearest routable
+  road.
+- Snapping a point to the network uses the nearest routable segment (not the
+  nearest node), and the route starts at the projected point on it.
 
-- Carry `name` and class onto every graph edge.
-- **Route kind (Interstate / US / State):** `us.json` cannot tell them apart
-  today ("101", "1", "30" are US routes, not interstates).
-  `scripts/build-mapdata.mjs` drops Natural Earth's `level` field from
-  `ne_10m_roads`; regenerate `us.json` keeping it (as a compact `lvl`), so
-  shields, instruction text ("US-30", "I-80", "CA-1") and the Layers
-  Interstates / Highways toggles are correct. Never guess the kind from the
-  number. (My call: rebuild the data rather than degrade the UI.)
-- **Legs:** collapse consecutive edges with the same name. At each change,
-  the bearing difference picks the verb (continue / bear left|right / turn
-  left|right / take the exit onto); leg bearing gives the heading; the nearest
-  of the 97 cities ahead along the leg gives "toward …"; the nearest city to
-  a leg gives "near …".
-- **State crossings:** test leg points against the state rings already in
-  `us.json`.
-- **Times:** speed by class (Major Highway 65 mph, Beltway 55 mph). Quickest
-  weights edges by time, Shortest by miles. Penalise a name change ≈2 min so
-  routes don't zig-zag between parallel roads.
-- **Junction snapping** merges vertices on a 0.01° grid, so overpasses can
-  become junctions; acceptable at this scale with the name-change penalty, or
-  merge only at feature endpoints — builder's call.
-- **Search performance:** Dijkstra with a linear-scan queue and an O(n)
-  nearest-node scan are fine for the base map (~8k vertices). Add a binary
-  heap. Multi-stop routing and Optimize run in a worker if any measured run
-  exceeds ~50 ms (workers rule).
-- **Every disc edition** (Detailed and the TIGER years) drops road names
-  (`build-atlas-data-iso.mjs`, `build-tiger-edition.mjs`), and TIGER loads by
-  viewport tile. Directions always route on the built-in network; the route
-  still draws over whichever edition is shown, and the Layers note says so for
-  every disc edition. (My call.)
+## Data: sources, what we keep, and how
 
-All of the above is pure, headless, and `bun test`-ed in `store.ts` (or a new
-`directions.ts` beside it): graph with names, routing, legs/instructions,
-state crossings, times/overnights, optimize.
+Field names and value sets below were read from the real files on
+2026-11-11 (Natural Earth `ne_10m_roads.geojson`; TIGER Middlesex County CT,
+FIPS 09007, for 1992, 2000 and 2006).
+
+### Built-in map (`us.json`, Natural Earth)
+
+`scripts/build-mapdata.mjs` keeps only `name` and `type`, and only Major
+Highway and Beltway. Natural Earth's US roads carry (7,417 features):
+`type` (Secondary Highway 5,110 · Major Highway 2,015 · Beltway 160 · Road 78 ·
+Ferry Route 49 · Bypass 5), `level` (Federal 4,287 · State 1,625 · Interstate
+1,352 · Ferry 47 · Other 39 · U/C 5 · none 62), `toll` (206), `expressway`
+(1,680), `prefix` (US 3,353 · I 96), `namealt`.
+
+Rebuild `us.json` keeping, per road: `name`, `type`, `level`, `toll`,
+`expressway`, `namealt`; include Secondary Highways and ferries. Route kind
+comes from `level` (and `prefix`), never from the number. Size budget: state
+the before/after size; if it grows past ~1.5 MB, split roads into their own
+lazily loaded file rather than drop fields. A fresh download may differ from
+the June 2026 one: diff the old and new `us.json` and account for every change.
+
+### Detailed (Natural Earth, disc)
+
+`build-atlas-data-iso.mjs` keeps only road points. Rebuild keeping the same
+fields as `us.json`, so Detailed routes like the built-in map at higher
+density.
+
+### TIGER editions (1992 / 2000 / 2006)
+
+**Reader:** our own Bun reader for the legacy fixed-width TIGER/Line record
+files (decided by Eric), replacing the GDAL ≤3.10 OGR TIGER driver
+dependency. It reads each record type we use, per vintage layout, and is
+unit-tested against each year's documented layout using the CT files as
+fixtures. File naming differs (1992 `.F51`… vs 2000/2006 `.RT1`…). The
+reader fails the build on a malformed record; it never skips silently.
+
+**Record Type 1** (complete chain; 228 columns, same positions in all three
+CT files — verify against each year's dictionary): TLID 6–15, FEDIRP 18–19,
+FENAME 20–49, FETYPE 50–53, FEDIRS 54–55, CFCC 56–58, FRADDL 59–69, TOADDL
+70–80, FRADDR 81–91, TOADDR 92–102, imputed-address flags 103–106, ZIPL
+107–111, ZIPR 112–116, … PLACEL/PLACER, FRLONG/FRLAT 191–209, TOLONG/TOLAT
+210–228. Also needed: RT2 (shape points), RT4/RT5 (alternate feature names),
+RTC (place names by FIPS), RT6 (additional address ranges) — confirm each
+year's layout from its documentation before relying on it.
+
+**Measured in the CT county:**
+
+| | 1992 | 2000 | 2006 |
+|---|---|---|---|
+| road chains (CFCC A*) | 12,209 | 14,783 | 14,633 |
+| named | 10,121 (83%) | 12,086 (82%) | 11,958 (82%) |
+| with an address range | 6,582 (54%) | 9,457 (64%) | 9,418 (64%) |
+| codes outside the 2006 CFCC list | A01 6,008 · A00 230 · A05 3 | — | — |
+| provisional (P-prefix) | — | — | P41 32 |
+| A74 driveways | — | 1,532 | 1,521 |
+
+TLIDs are stable across vintages (the same chain has the same TLID in
+1992, 2000 and 2006), which is what makes Comparing years exact.
+
+**Names and route kind.** Normalise the vintages' spellings ("I- 95" in 1992,
+"I-95" later; "State Highway 9", "US Hwy 1") into a route kind + number with a
+table-driven parser and tests per spelling seen. A chain's display name is its
+primary name; a route number may come from an alternate name (Route 9 is filed
+as "Chester Bowles Hwy" with "State Highway 9" as an alternate), so
+instructions use the route number when one exists: "Take [CT 9] (Chester
+Bowles Hwy) north".
+
+**Connectivity — the planar-topology trap.** TIGER is planar: chains meet at
+every crossing, so a freeway shares nodes with streets and even railroads that
+pass under or over it. Measured: in 2000, 116 of 327 nodes on limited-access
+chains (CFCC A1x) are shared with a non-ramp, non-freeway chain; in 1992, I-95
+shares a node with Amtrak (filed as a road, A40). Rule: **a limited-access
+chain connects to a non-limited-access chain only through a ramp chain (A63),
+or at a node where the limited-access road ends** (no other A1 chain with the
+same route continues from that node). Railroads and non-road CFCCs are never
+in the graph. Test against hand-checked interchanges in the CT fixture (a
+real exit, an overpass with no exit, a freeway terminus).
+
+**Road classes (CFCC).** Meanings from the Census CFCC list (A1x primary
+limited access — interstates and some toll roads; A2x primary without
+limited access, mainly US highways; A3x secondary and connecting, mostly
+state highways; A4x local; A5x 4WD trail; A6x special: A61 cul-de-sac, A62
+traffic circle, A63 access ramp, A64 service drive, A65 ferry crossing; A7x
+other thoroughfare: A71 walkway, A72 stairway, A73 alley, A74 driveway).
+Routable: A1–A4, A61–A65 (A65 only unless Avoid ferries), and P-prefix
+provisional roads classed by their numeric part (the CFCC list: "The numeric
+portion of the CFCC still classifies the street as if an 'A' were
+preceding it"). Not routable: A5x, A7x, and every non-A class. The existing
+TIGER build keeps only `A*`, so it already drops the P roads; the rebuild
+keeps them.
+
+**1992's codes.** 1992 uses A00, A01 and A05, which are not in the 2006 list
+(6,241 chains in the CT county, mostly named local roads). Their meaning must
+be read from the 1992 TIGER/Line documentation before the build relies on
+them; until confirmed the build fails on an unknown code rather than guess.
+(Expected, unconfirmed: the older scheme's local-road codes → routable as
+A4.)
+
+**Speeds (estimates, labelled as such):** A1 60 mph, A2 50, A3 40, A4 25,
+A61/A62/A64 15, A63 ramp 30, A65 ferry: crossing time from length at 10 mph. Natural Earth:
+Interstate/expressway 65, other Major Highway 55, Secondary 45, Beltway 55.
+One table in code, cited in Help.
+
+### Disc format (all discs)
+
+- `meta.json` gains `format: 2`. A disc without it has no routing data; the
+  app keeps drawing it and shows "Update for directions" (Layers) and a
+  matching line in Directions — never a broken or silent route.
+- A TIGER disc carries, beside the drawing tiles:
+  - a **routing graph**: limited-access, primary, secondary, ramp and ferry
+    chains nationwide (A1, A2, A3, A63, A65), with names, route kind and
+    lengths, as compact binary;
+  - **local routing tiles**: every routable chain bucketed by tile, loaded
+    around each stop for the first and last miles;
+  - an **address index**: per ZIP and per place, normalised street name →
+    chains with their ranges, parity and side;
+  - place names.
+- Measure each part's size on one state before fixing the layout; report the
+  national estimate. Publishing rebuilt discs to R2 changes every user's
+  install and needs Eric's explicit go-ahead at that time.
+
+## Routing
+
+- A* / bidirectional Dijkstra with a binary heap over edges carrying length,
+  class, route kind, name and toll/ferry flags. Quickest weights by estimated
+  time, Shortest by length; a name/route change costs ≈2 min so routes don't
+  zig-zag between parallel roads.
+- On TIGER: the long middle on the routing graph, local tiles around each
+  stop until the search reaches the graph.
+- **Oracle:** on the CT fixture (all chains loaded), the hierarchical router
+  is compared with exhaustive Dijkstra over the full network for a fixed set
+  of ≥200 stop pairs. Routes within one local-tile radius must be identical;
+  longer routes must be within 1% of the exact cost, and any miss is listed
+  in the test output.
+- Routing runs in a worker (workers rule): graph load, search, legs and
+  Optimize. Main thread receives the finished itinerary.
+
+## Itinerary model
+
+- **Legs:** collapse consecutive edges with the same route (or name). At each
+  change the turn angle picks the verb from a fixed table (continue ≤ 20°,
+  bear 20–60°, turn 60–135°, sharp turn > 135°; onto a ramp "take the exit",
+  from a ramp "merge onto"); leg bearing gives the heading (8 points).
+- "toward X": the next city or place ahead along the route. "near X": the
+  nearest place to the leg.
+- State crossings: from the chains' STATEL/STATER on TIGER; ring tests
+  against state outlines on Natural Earth.
+- Overnights: insert "Day N ends near X" at the leg where cumulative drive
+  time passes the hours-per-day setting.
+- All pure, headless, `bun test`-ed with known-answer itineraries for CT
+  routes and a cross-country base-map route.
+
+## Address search (TIGER editions)
+
+- Parse "number [prefix dir] name [type] [suffix dir][, place|ZIP]" with a
+  normaliser shared with the index (street types and directionals per the
+  TIGER vocabulary).
+- Candidate chains: same normalised name and type, in the ZIP or place (ZIPL/
+  ZIPR, PLACEL/PLACER with RTC names); then the side whose range contains the
+  number with matching parity.
+- Position: linear interpolation of the number along the chain's shape (RT2
+  points included) between FR and TO address on that side, offset to that
+  side. Imputed-range flags are respected (an imputed range is a match, shown
+  with "approx.").
+- No match → "Not found in the <year> map". Several → listed in Find for the
+  user to pick.
+- Known-answer tests from the CT files (hand-checked chains, both sides,
+  odd/even, range ends).
+
+## Comparing years
+
+Shown when the edition is a TIGER year and another TIGER year is installed:
+Directions › Route › **Compare with**. The stops are resolved and routed on
+both editions (each with its own data).
+
+- **Summary:** two rows (each edition's miles · est. time) and the
+  difference.
+- **Map:** the compared edition's route drawn faint and dashed under the
+  shown one.
+- **Itinerary › Changes:** one row per difference, in route order, from
+  comparing the two routes' chains by TLID:
+  - *Not built yet / Removed*: a stretch whose TLIDs exist in only one
+    edition's data at all;
+  - *Renamed*: same TLIDs, different name ("Main St → Martin Luther King Jr
+    Blvd");
+  - *Renumbered*: same TLIDs, different route number;
+  - *Reclassified*: same TLIDs, different CFCC class (a road upgraded to a
+    limited-access highway);
+  - *Different way*: where the two routes diverge onto different roads with
+    no data change on the route itself, with the miles and time each way.
+  Selecting a Changes row highlights the stretch on map and ribbon.
+- All of the above is a pure comparison over two itineraries + both
+  editions' chain records, `bun test`-ed with constructed fixtures and the
+  real CT 1992/2006 pair.
 
 ## Code shape
 
@@ -282,6 +504,41 @@ state crossings, times/overnights, optimize.
 - `help.md`: rewritten for the new UI.
 - Remove: mode commands and `AtlasMode`, the suggestion popup, `layersMenu`.
 
+## Performance (measure first, then fix)
+
+Atlas is sometimes very slow to render (reported by Eric; cause unknown). This
+project measures it before changing anything (CLAUDE.md: instrument before
+theorizing; `.claude/rules/freeze-diagnosis.md`), and every new layer
+(route, ribbon, labels, toggles, TIGER routing graph) lands inside a budget.
+
+**Instrument (ships, flag-gated):** `localStorage["yore.atlas.perfDebug"]="1"`
+→ `[atlas-perf]` lines and a `yoreAtlasPerf.dump()` global recording, per
+draw: trigger (pan, zoom, tile arrived, overlay, route, resize), main-thread
+time split into tile refresh / projection / step build / `post` (and the posted
+frame's vertex count and size), worker paint time, and time to presentation;
+per tile: fetch, decode, features; per route query: graph load, search, legs.
+Read alongside the frame-clock watch (`yore.canvas.clockDebug`), which says
+whether the page's frame clock stalled and whether our thread was busy.
+
+**Benchmark scenarios** (a repeatable agent-browser script, same steps on a
+known-good rev and the branch, environment recorded with each number):
+cold open; pan sweep and zoom sweep on the built-in map, Detailed, and a
+TIGER edition (CT fixture locally, a full disc on a preview deploy) at city
+zoom with local streets; overlays on; a cross-country route with the itinerary
+open; dark/light switch. Each reports draw p50/p95/max, longest main-thread
+task, worker paint p95, and frames shown vs drawn.
+
+**Budgets:** no main-thread task over 50 ms during pan/zoom; draw p95 under
+16 ms main-thread on the built-in map and under 33 ms on TIGER at city zoom;
+routing never on the main thread past 50 ms (workers rule). Budgets are
+checked on real hardware, not inferred from SwiftShader runs.
+
+**Then fix what the numbers name.** Suspects worth checking, not conclusions:
+`draw()` re-projects every vertex of every visible dataset on the main thread
+each frame; tile decode (`decodeTile`) runs on the main thread; the whole
+frame is structured-cloned to the worker each draw; city label placement.
+Each fix ships with its before/after numbers.
+
 ## Left to the builder
 
 Ribbon compression rule; the glyph-with-label run's exact API name and fluent shape; exact speeds/penalties; whether Get Directions is a
@@ -292,9 +549,15 @@ set above.
 ## Calls made in conversation (for Eric to confirm while reading)
 
 - Fit Route stays in the toolbar (map view action), not in Directions.
+- Avoid tolls shown only where the edition has toll data; Avoid ferries
+  where it marks ferries.
+- Limited-access connectivity rule (ramps only, or at a freeway's end).
+- Speeds table above; routable/non-routable CFCC classes; 1992's A00/A01/A05
+  must be confirmed from the 1992 documentation (build fails until then).
+- Oracle tolerance: identical within one local tile, ≤1% beyond.
 - Route totals appear only in the Directions summary box (not status bar, not
   Itinerary header).
 - Find's only action is Go To.
 - Trip settings live in a dialog from the Directions ⋯ menu.
-- `us.json` is regenerated to carry route kind (Interstate/US/State).
-- Directions always route on the built-in highways, whatever edition shows.
+- `us.json` is regenerated keeping route kind, toll, expressway, alternate
+  names, secondary highways and ferries.

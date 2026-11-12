@@ -111,9 +111,13 @@ export function parseAddress(text: string): AddressParse {
   };
   if (locality.length > 0) {
     takeZip(lastWords);
-    // "…, CT", "…, Clinton CT", "…, Connecticut".
-    const whole = lastWords.length > 0 ? stateOf(lastWords.join(" ")) : null;
-    if (whole) {
+    // "…, CT", "…, Clinton CT", "…, Clinton, Connecticut". A spelled-out
+    // state alone is a town ("12 Main St, Washington" is Washington, CT):
+    // it is a state only after another locality segment or before a ZIP.
+    const text = lastWords.join(" ");
+    const whole = lastWords.length > 0 ? stateOf(text) : null;
+    const spelled = whole !== null && !POSTAL.has(foldWord(text));
+    if (whole && (!spelled || locality.length > 1 || zip !== undefined)) {
       state = whole;
       lastWords.length = 0;
     } else if (lastWords.length > 1 && POSTAL.has(foldWord(lastWords.at(-1)!))) {
@@ -124,13 +128,12 @@ export function parseAddress(text: string): AddressParse {
     // No comma: only a trailing ZIP is read off the street.
     takeZip(streetWords);
   }
-  if (num.kind === "compound") return { kind: "unsupported-number" };
-
   const placeText = locality.filter(Boolean);
   const place = placeText.length > 0 ? foldWord(placeText.join(" ")) : undefined;
 
   const name = streetWords.slice(1).join(" ");
   if (!hasLetter(name)) return { kind: "not-address" };
+  if (num.kind === "compound") return { kind: "unsupported-number" };
   const parts = streetParts({ dirp: "", name, type: "", dirs: "" });
   if (!parts.core) return { kind: "not-address" };
   if (place === undefined && zip === undefined) return { kind: "no-locality" };

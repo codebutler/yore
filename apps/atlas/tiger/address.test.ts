@@ -119,6 +119,11 @@ describe("address", () => {
     expect(query("40 First Ave S, Clinton")).toMatchObject({ core: "1ST", type: "AVE", dirs: "S" });
     // A Court in the street is a street type, not Connecticut.
     expect(query("12 Elm Ct, Clinton")).toMatchObject({ core: "ELM", type: "CT" });
+    // A town named like a state is a town when it stands alone.
+    expect(query("12 Main St, Washington")).toMatchObject({ place: "WASHINGTON" });
+    expect(query("12 Main St, Washington").state).toBeUndefined();
+    expect(query("12 Main St, Washington, CT")).toMatchObject({ place: "WASHINGTON", state: "CT" });
+    expect(parseAddress("12 Main St, CT")).toEqual({ kind: "no-locality" });
     expect(parseAddress("181, Clinton")).toEqual({ kind: "not-address" });
     expect(parseAddress("1st Ave, Clinton")).toEqual({ kind: "not-address" });
   });
@@ -222,6 +227,9 @@ describe("address", () => {
   test("hyphenated", () => {
     expect(parseAddress("10-01 Reynolds St, Queens, NY")).toEqual({ kind: "unsupported-number" });
     expect(parseAddress("12A Main St, Clinton")).toEqual({ kind: "unsupported-number" });
+    expect(parseAddress("10-01 Reynolds St")).toEqual({ kind: "unsupported-number" });
+    // A route-like token alone is not an address.
+    expect(parseAddress("9A")).toEqual({ kind: "not-address" });
   });
 
   test("locality by cousub", () => {

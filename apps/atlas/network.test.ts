@@ -1,0 +1,258 @@
+import { describe, expect, test } from "bun:test";
+import {
+  buildNetwork,
+  edgeGeometry,
+  limitedAccess,
+  type NetRoad,
+  type Network,
+} from "./network.ts";
+
+// Metres per degree of latitude on the mean-radius sphere (R = 6,371,008.8 m).
+const M_PER_DEG = (6_371_008.8 * Math.PI) / 180;
+/** Degrees of latitude for a distance in metres. */
+const dLat = (m: number) => m / M_PER_DEG;
+
+function road(pts: [number, number][], over: Partial<NetRoad> = {}): NetRoad {
+  return {
+    pts,
+    name: "R",
+    type: "Secondary Highway",
+    lvl: "S",
+    toll: false,
+    expressway: false,
+    ...over,
+  };
+}
+
+/** Node ids an edge of `road` touches. */
+function nodesOf(net: Network, roadIdx: number): Set<number> {
+  const s = new Set<number>();
+  for (const e of net.edges) if (e.road === roadIdx) s.add(e.from).add(e.to);
+  return s;
+}
+function shared(net: Network, a: number, b: number): number[] {
+  const nb = nodesOf(net, b);
+  return [...nodesOf(net, a)].filter((n) => nb.has(n));
+}
+function edgesOf(net: Network, roadIdx: number) {
+  return net.edges.filter((e) => e.road === roadIdx);
+}
+
+const LAT = 40;
+const OPTS = { joinMeters: 50 };
+
+describe("buildNetwork", () => {
+  test("endpoints within 50 m join", () => {
+    const net = buildNetwork(
+      [
+        road([
+          [-100, LAT],
+          [-99.9, LAT],
+        ]),
+        road([
+          [-99.9, LAT + dLat(40)],
+          [-99.8, LAT + dLat(40)],
+        ]),
+      ],
+      OPTS,
+    );
+    expect(shared(net, 0, 1).length).toBe(1);
+    expect(net.nodes.length / 2).toBe(3);
+  });
+
+  test("endpoints 60 m apart do not", () => {
+    const net = buildNetwork(
+      [
+        road([
+          [-100, LAT],
+          [-99.9, LAT],
+        ]),
+        road([
+          [-99.9, LAT + dLat(60)],
+          [-99.8, LAT + dLat(60)],
+        ]),
+      ],
+      OPTS,
+    );
+    expect(shared(net, 0, 1).length).toBe(0);
+    expect(net.nodes.length / 2).toBe(4);
+  });
+
+  test("T-junction splits the other road", () => {
+    // Road 1 ends 30 m north of road 0's middle.
+    const net = buildNetwork(
+      [
+        road([
+          [-100, LAT],
+          [-99.8, LAT],
+        ]),
+        road([
+          [-99.9, LAT + 0.1],
+          [-99.9, LAT + dLat(30)],
+        ]),
+      ],
+      OPTS,
+    );
+    expect(shared(net, 0, 1).length).toBe(1);
+    expect(edgesOf(net, 0).length).toBe(4); // two pieces, both directions
+    const half = edgesOf(net, 0).map((e) => e.meters);
+    const whole = (0.2 * M_PER_DEG * Math.cos((LAT * Math.PI) / 180)) / 2;
+    for (const m of half) expect(Math.abs(m - whole)).toBeLessThan(5);
+    // The split piece's geometry ends exactly at the shared node.
+    const piece = edgesOf(net, 0)[0]!;
+    const geom = edgeGeometry(net, piece);
+    const to = piece.to;
+    expect(geom[geom.length - 1]).toEqual([net.nodes[to * 2]!, net.nodes[to * 2 + 1]!]);
+    // The split point is a vertex of the network's copy of the road; segs are indices.
+    expect(net.roads[0]!.pts.length).toBe(3);
+    for (const e of net.edges) for (const i of e.seg) expect(Number.isInteger(i)).toBe(true);
+  });
+
+  test("no T-junction onto an Interstate", () => {
+    const net = buildNetwork(
+      [
+        road(
+          [
+            [-100, LAT],
+            [-99.8, LAT],
+          ],
+          { lvl: "I", type: "Major Highway" },
+        ),
+        road([
+          [-99.9, LAT + 0.1],
+          [-99.9, LAT + dLat(30)],
+        ]),
+      ],
+      OPTS,
+    );
+    expect(shared(net, 0, 1).length).toBe(0);
+    expect(edgesOf(net, 0).length).toBe(2);
+  });
+
+  test("no T-junction onto expressway", () => {
+    const net = buildNetwork(
+      [
+        road(
+          [
+            [-100, LAT],
+            [-99.8, LAT],
+          ],
+          { expressway: true, lvl: "US" },
+        ),
+        road([
+          [-99.9, LAT + 0.1],
+          [-99.9, LAT + dLat(30)],
+        ]),
+      ],
+      OPTS,
+    );
+    expect(shared(net, 0, 1).length).toBe(0);
+  });
+
+  test("a limited-access road's end may T-join an ordinary road", () => {
+    const net = buildNetwork(
+      [
+        road([
+          [-100, LAT],
+          [-99.8, LAT],
+        ]),
+        road(
+          [
+            [-99.9, LAT + 0.1],
+            [-99.9, LAT + dLat(30)],
+          ],
+          { lvl: "I" },
+        ),
+      ],
+      OPTS,
+    );
+    expect(shared(net, 0, 1).length).toBe(1);
+  });
+
+  test("an endpoint near several roads joins the nearest only", () => {
+    const net = buildNetwork(
+      [
+        road([
+          [-100, LAT],
+          [-99.8, LAT],
+        ]),
+        road([
+          [-100, LAT + dLat(70)],
+          [-99.8, LAT + dLat(70)],
+        ]),
+        // Ends 30 m north of road 0 and 40 m south of road 1.
+        road([
+          [-99.9, LAT - 0.1],
+          [-99.9, LAT + dLat(30)],
+        ]),
+      ],
+      OPTS,
+    );
+    expect(shared(net, 0, 2).length).toBe(1);
+    expect(shared(net, 1, 2).length).toBe(0);
+  });
+
+  test("mid-line crossing is not a junction", () => {
+    const net = buildNetwork(
+      [
+        road([
+          [-100, LAT],
+          [-99.8, LAT],
+        ]),
+        road([
+          [-99.9, LAT - 0.1],
+          [-99.9, LAT + 0.1],
+        ]),
+      ],
+      OPTS,
+    );
+    expect(shared(net, 0, 1).length).toBe(0);
+    expect(net.nodes.length / 2).toBe(4);
+  });
+
+  test("edge meters are haversine sums", () => {
+    const net = buildNetwork(
+      [
+        road([
+          [-100, 40],
+          [-100, 40.5],
+          [-100, 41],
+        ]),
+      ],
+      OPTS,
+    );
+    expect(net.edges.length).toBe(2);
+    for (const e of net.edges) expect(Math.abs(e.meters - 111_195)).toBeLessThan(1);
+  });
+
+  test("edges come in both directions and CSR offsets index them by from-node", () => {
+    const net = buildNetwork(
+      [
+        road([
+          [-100, LAT],
+          [-99.9, LAT],
+        ]),
+        road([
+          [-99.9, LAT],
+          [-99.8, LAT],
+        ]),
+      ],
+      OPTS,
+    );
+    const n = net.nodes.length / 2;
+    expect(net.out.length).toBe(n + 1);
+    expect(net.out[n]).toBe(net.edges.length);
+    for (let v = 0; v < n; v++)
+      for (let i = net.out[v]!; i < net.out[v + 1]!; i++) expect(net.edges[i]!.from).toBe(v);
+    for (const e of net.edges)
+      expect(net.edges.some((f) => f.from === e.to && f.to === e.from && f.road === e.road)).toBe(
+        true,
+      );
+  });
+
+  test("limitedAccess is Interstate or expressway", () => {
+    expect(limitedAccess(road([], { lvl: "I" }))).toBe(true);
+    expect(limitedAccess(road([], { expressway: true }))).toBe(true);
+    expect(limitedAccess(road([], { lvl: "US" }))).toBe(false);
+  });
+});

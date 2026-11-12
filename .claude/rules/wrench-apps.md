@@ -1,0 +1,125 @@
+# Wrench apps (`.wap`) and projects (`.wrench`) — build them the Wrench way
+
+A `.wap` is a Wrench project shipped as an app (`apps/<id>/<id>.wap`, listed
+in `shell/bundled-wap-catalog.ts`); a `.wrench` is the same YAML as a sample or
+fixture. Both are written as a Wrench user would write them in Wrench: forms
+designed in rows, state in the component tray, properties bound to formulas,
+lists repeated from templates, tests inside the project. Hand-written Wren
+that pushes values into widgets is the exception, not the shape.
+
+The five shipped apps were audited in Nov 2026: only Calc used bindings, and
+none used the tray, Records, Repeater or a Store. Each had a `refresh_()` or
+`tick()` that copied state into widgets by hand. Do not add another.
+
+Read `.claude/rules/wren.md` (the language, typing, bindings) and
+`.claude/rules/gui-apps.md` (the toolkit the controls are) alongside this.
+
+## Reach for these first
+
+Before writing code, ask which of these the behaviour is. The F16 design is
+`docs/superpowers/plans/2026-10-01-f16-reactive-binding-design.md`; the
+reference projects are `test-fixtures/wrench/todo-form.wrench` (tray Signal,
+Computed, Repeater, two-way binding), `test-fixtures/wrench/rolodex.wrench`
+(Store, selection, Record rules) and `apps/calc/calc.wap` (bound rows, looks
+as rows, verbs).
+
+| You need | Use | Not |
+|---|---|---|
+| A value that changes and that widgets show | a tray **Signal** (`kind: Signal`, `type`, `value`) | a `_field` plus a `refresh_()` that copies it into widgets |
+| A value derived from others (a count, a filtered list, a label) | a tray **Computed** (`formula:`), or a bound property's formula | recomputing it in every handler |
+| A widget property that follows state | a **binding**: `binds: { text: "left.value == 1 ? …" }` on the control (`twoWay: true` to write back); in code `label.text = live { … }` | `label.text = …` after each change |
+| A list of rows | a **Repeater** whose children are the row template, `binds: { items: … }`, `item`/`index` in the row's formulas, handlers taking `(e, item, index)` | building rows in `onRowNeeded`, or creating widgets in a loop |
+| A structured value with fields | a project **Record** (`records:`): its fields are cells, so a two-way Checkbox edits `item.done` in place; `rules:` validate it | a Map, or a type-only `record` when the value is edited or shown |
+| A collection kept in a file, with undo | a tray **Store** (`of:` a Record, `persist:` a path, `initial:` default data); `selection`, `where`, `sortBy` are live | hand-written JSON load/save/watch |
+| Something on a schedule | a tray **Timer** (`interval`, `enabled`, a `Tick` handler); bind `enabled` to pause it | `Timers.every` plus pause/resume plumbing |
+| Shared editing | a tray **Share**, and a Store's `share:` row | anything hand-rolled over YoreLink |
+| A reusable piece of form | a **UserControl** (`userControls:`), exposing properties and raising events | a helper class that builds widgets |
+| How a control looks (size, colour, font, padding, mobile sizes) | designer **rows**: `props:`, `states:` (hover/selected looks), `mobile:` overrides | styling calls in the Load handler, `if (Screen.mobile())` branches |
+| A user action | a **command** (`commands:`, a `handler`, `toolbar:`, `titleCommands:`) | buttons with click handlers for toolbar actions |
+| Script access from other programs | `project.app.verbs` and a `Verbs` class whose args and results are records | untyped `Map(of String, Any)` args |
+
+Handlers are what is left: the code that changes state (`todos.set(…)`,
+`store.add(…)`, `session.connect()`). A form whose code is only handlers is
+the goal; Load mostly wires what rows cannot say.
+
+## Known gaps — work around them, then fix them generically
+
+- **Commands have no `binds:`.** In code, `enabled` and `checked` accept a
+  formula (`connect.enabled = live { session.value != null }`); `label` and
+  `icon` take plain values only. Bind what you can in Load with `live`; fix
+  the gap in the Wrench model before reaching for a `refresh_()`.
+- **A Store persists one JSON array file.** An app whose data is one file
+  per item (Tasks: each task is a desktop file) keeps its own file layer and
+  publishes its items through a Signal of Records; it does not refresh
+  widgets itself.
+- **Repeater windows its rows, but measure big lists.** A list that must
+  stay fast at thousands of rows (Tasks' 5,000) is timed before and after
+  a move onto Repeater.
+
+A gap is fixed in the shared Wrench/toolkit layer, never worked around in
+one app with code that knows the app (CLAUDE.md's no-app-specific rule).
+
+## Types
+
+Every shipped `.wap` passes the language service at **Strict** with zero
+findings; `apps/wap-apps.test.ts` is the gate. So:
+
+- Annotate fields (`_tabs as List(of DocumentLayoutTab)`), parameters and
+  public results. A block body that never returns a value needs no `as
+  Null`; a one-line `{ expr }` body is typed from `expr` when that is
+  certain (a getter `{ _status }` over an annotated field needs nothing).
+- Handlers take their event's class: `(e as ListViewChangeEvent(of
+  ListView))`. The `handler-mismatch` fix writes it for you.
+- No `Any`. Verb arguments and results are records (`record PressArgs {
+  key as String }`); a dialog's answer is a record (`var target as
+  TelnetTarget or Null = Forms.ConnectHost.showDialog()`).
+- Private (`_`-suffixed) members are not checked by Strict; type them anyway
+  when callers would otherwise lose the type.
+
+## Tests live in the project
+
+A Wrench app's tests are its `tests:` files (wren-testie + `system/testing`:
+`TestRun.open("Form")`, `form.click(…)`, `form["name"].text`, `Fake.files`,
+`Fake.dialogs`, `Fake.clock`, `FakeNet.rooms`…), exactly as a Wrench user tests in
+Test Explorer. `apps/wap-apps.test.ts` runs every shipped `.wap`'s tests in
+CI. Do not add an `apps/<id>/*.test.ts` for a `.wap`'s behaviour.
+
+- The project's modules and records compile into the test VM: pure logic
+  (`TaskDates.key`, `Telnet.feed`) is called directly; form behaviour goes
+  through `TestRun.open` and the form driver.
+- When a test needs something the fakes cannot do (a socket, a file call
+  held in flight), add the fake to `system/testing` / `net/testing`
+  generically (TS in `sdk/wren/runtime/testing/fakes.ts`, the public class in
+  `sdk/system/testing.ts`, regenerate the bindings), then write the test in
+  the project.
+- TypeScript tests stay only for what is not one app's behaviour: the
+  cross-app gates in `wap-apps.test.ts`, and runtime regressions, which go in
+  `sdk/wren/runtime/` with a small program of their own.
+- Never assert on the file's text (`code` does not contain `.hover(`): test
+  what the program does.
+
+## Editing a `.wap` by hand
+
+- Prefer Wrench itself for layout. When editing YAML directly, keep ids
+  unique and stable, controls' `parent`/`slot` correct, and a form's name
+  different from every module, record and class (`Two things in this
+  project are named …`).
+- `serializeProject(parseProject(text))` is canonical only for some files
+  (Calc); appending a `tests:` section by hand is fine, re-serializing a
+  whole non-canonical file churns it.
+- After editing: `bun test apps/wap-apps.test.ts` (Strict + the app's own
+  tests + verbs), then open the app in agent-browser and look at it, per
+  CLAUDE.md.
+
+## Checklist before calling a Wrench app done
+
+1. Every value a widget shows comes from a binding, a Repeater, or a
+   command's `live` formula; no `refresh_()`/`update_()` copies state into
+   widgets.
+2. State is in the tray (Signals, Computeds, Stores, Timers); structured
+   data is a project Record.
+3. Looks are designer rows (`props`, `states`, `mobile`), not Load code.
+4. Strict is clean (`wap-apps.test.ts`).
+5. The behaviour is covered by the project's own `tests:`.
+6. Any runtime gap you hit is fixed generically or listed above with an
+   issue, not papered over in the app.

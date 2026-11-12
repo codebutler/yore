@@ -20,6 +20,8 @@ import {
   toTreeViewNodes,
   displayLeafLabel,
   ancestorPathIds,
+  regCrumbs,
+  regKeySuggestions,
   tryParseJson,
   registryValuePreview,
   registryValueLanguage,
@@ -262,4 +264,27 @@ test("JSON folds every multi-line object and array, ignoring braces in strings",
     { from: 6, to: 8 },
   ]);
   expect(jsonFoldRanges('{"a": 1}')).toEqual([]);
+});
+
+describe("the registry's address field", () => {
+  test("a key's crumbs are its branches, each selectable, then the key", () => {
+    expect(regCrumbs({ kind: "leaf", key: "yore.files.versionsDebug" })).toEqual([
+      { label: "yore", address: "yore" },
+      { label: "files", address: "yore|files" },
+      { label: "versionsDebug" },
+    ]);
+  });
+  test("a branch's crumbs end on the branch itself", () => {
+    expect(regCrumbs({ kind: "branch", path: "yore|files" })).toEqual([
+      { label: "yore", address: "yore" },
+      { label: "files" },
+    ]);
+    expect(regCrumbs({ kind: "leaf", key: "flat" })).toEqual([{ label: "flat" }]);
+  });
+  test("suggestions put keys that start with the text first", () => {
+    const keys = ["a.files", "yore.files.x", "yore.saver"];
+    expect(regKeySuggestions(keys, "yore")).toEqual(["yore.files.x", "yore.saver"]);
+    expect(regKeySuggestions(keys, "files")).toEqual(["a.files", "yore.files.x"]);
+    expect(regKeySuggestions(keys, "")).toEqual([]);
+  });
 });

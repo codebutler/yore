@@ -602,7 +602,6 @@ function interactionFor(type: WidgetEvent["type"]): keyof InteractionState {
   if (type === "context-press") return "contextPress";
   if (type === "key") return "keyboard";
   if (type === "text-input") return "textInput";
-  if (type === "window-title-label-edit") return "windowTitleLabelEdit";
   if (type === "rich-text-input") return "richTextInput";
   if (type === "rich-text-error") return "richTextError";
   if (type === "rich-text-paste") return "richTextPaste";
@@ -1282,13 +1281,6 @@ export class WidgetNode {
     phase: WidgetEventPhase = "bubble",
   ): this {
     return this.#on("focus", handler, phase);
-  }
-
-  protected onWindowTitleLabelEditEvent(
-    handler: WidgetEventHandler<Extract<WidgetEvent, { type: "window-title-label-edit" }>>,
-    phase: WidgetEventPhase = "bubble",
-  ): this {
-    return this.#on("window-title-label-edit", handler, phase);
   }
 
   protected onWindowFrameEvent(
@@ -2340,8 +2332,7 @@ export class WidgetNode {
   }
 
   protected invokeRenderer(command: RenderCommand): RenderResult {
-    // Void / `this`-returning leftovers (WebView.postMessage, title-label
-    // edits, …) no-op. Typed readers must use `invokeRendererResult`.
+    // Void / `this`-returning leftovers (WebView.postMessage, …) no-op. Typed readers must use `invokeRendererResult`.
     if (!live(this)) return { type: "none" };
     if (!this._root) throw new Error("widget is not mounted");
     return this._root.command(command);

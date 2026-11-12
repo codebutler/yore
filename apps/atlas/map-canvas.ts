@@ -179,6 +179,8 @@ export function mountAtlasEngine(host: Box, state: AtlasState, win: Window): Atl
         ? (m as { readonly [key: string]: unknown })["paintMs"]
         : null;
     if (typeof ms !== "number") return;
+    const seq = (m as { readonly [key: string]: unknown })["seq"];
+    if (typeof seq === "number") painted(seq);
     perf.paint(ms);
     if (perfDebug) {
       const ops = (m as { readonly [key: string]: unknown })["ops"];
@@ -247,7 +249,53 @@ export function mountAtlasEngine(host: Box, state: AtlasState, win: Window): Atl
     for (const o of ds.overlays || []) o.src.onLoad = () => scheduleDraw("overlay");
   }
 
+  // At most two frames in flight: one painting and the next one waiting in
+  // the worker. The worker answers each paint with the frame it drew
+  // (`seq`); a draw asked for while two are outstanding waits for an answer
+  // and then builds the latest view once, instead of posting a frame per
+  // pointer move that the worker would deserialize and never show (the
+  // Detailed edition's frames are ~2.7 MB). A lost answer (a paint that never
+  // ran) is forgiven after a second, so the map can never stop drawing.
+  const IN_FLIGHT = 2;
+  let posted = 0;
+  let drawn = 0;
+  let waiting: DrawTrigger | null = null;
+  let waitingSince = 0;
+  let stuck: ReturnType<typeof setTimeout> | null = null;
+  // When each posted frame was first asked for (perfDebug only): a view asked
+  // for while frames were outstanding counts from the ask, so `[atlas-perf]
+  // latency` is ask → painted, waiting included.
+  const askedAt = new Map<number, number>();
   function draw(trigger: DrawTrigger): void {
+    if (posted - drawn >= IN_FLIGHT) {
+      if (!waiting) waitingSince = performance.now();
+      waiting ??= trigger;
+      return;
+    }
+    drawNow(trigger, performance.now());
+  }
+  function painted(seq: number): void {
+    drawn = Math.max(drawn, seq);
+    if (perfDebug) {
+      const now = performance.now();
+      for (const [s, at] of askedAt) {
+        if (s > drawn) continue;
+        askedAt.delete(s);
+        console.debug("[atlas-perf] latency", (now - at).toFixed(1), "ms");
+      }
+    }
+    if (posted === drawn && stuck) {
+      clearTimeout(stuck);
+      stuck = null;
+    }
+    if (waiting && posted - drawn < IN_FLIGHT) {
+      const trigger = waiting;
+      waiting = null;
+      drawNow(trigger, waitingSince);
+    }
+  }
+
+  function drawNow(trigger: DrawTrigger, asked: number): void {
     if (!data) return;
     const d = data;
     const { width: W, height: H } = size;
@@ -371,8 +419,11 @@ export function mountAtlasEngine(host: Box, state: AtlasState, win: Window): Atl
     });
     steps.push({ op: "endpoints", points: routePts.map((p) => project(p.lon, p.lat)) });
     span.mark("steps");
-    painter.post({ steps });
+    painter.post({ seq: ++posted, steps });
+    if (perfDebug) askedAt.set(posted, asked);
     canvasEl.refresh();
+    if (stuck) clearTimeout(stuck);
+    stuck = setTimeout(() => painted(posted), 1000);
     span.mark("post");
     const extra = frameSize(steps);
     span.end(extra);
@@ -751,6 +802,7 @@ export function mountAtlasEngine(host: Box, state: AtlasState, win: Window): Atl
     .catch(() => state.message.set("Failed to load map data."));
 
   function onQuit(): void {
+    if (stuck) clearTimeout(stuck);
     canvasEl.dispose();
   }
 

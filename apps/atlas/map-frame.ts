@@ -39,7 +39,9 @@ export type MapStep =
   /** The route's start (A) and end (B), x y each. */
   | { readonly op: "endpoints"; readonly points: [number, number][] };
 
-export type MapFrame = { readonly steps: MapStep[] };
+/** One draw; `seq` counts the page's draws, and the worker answers each paint
+ *  with the `seq` it drew. */
+export type MapFrame = { readonly seq: number; readonly steps: MapStep[] };
 
 /** Whether a message is a `MapFrame`. */
 export function isMapFrame(data: JsonValue): data is MapFrame {

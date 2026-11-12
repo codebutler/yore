@@ -8,7 +8,7 @@ test("label boxes overlap only when they share area", () => {
 });
 
 test("a map frame is a list of steps", () => {
-  expect(isMapFrame({ steps: [{ op: "fill", ink: "water" }] })).toBe(true);
+  expect(isMapFrame({ seq: 1, steps: [{ op: "fill", ink: "water" }] })).toBe(true);
   expect(isMapFrame({ steps: 1 })).toBe(false);
   expect(isMapFrame([{ steps: [] }])).toBe(false);
 });

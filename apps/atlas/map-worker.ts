@@ -70,6 +70,7 @@ canvas
     const started = performance.now();
     p.clear();
     if (!frame) return;
+    const seq = frame.seq;
     // Where the recording goes, per step kind (ms), for `[atlas-perf] paint`.
     const ops: Record<string, number> = {};
     for (const step of frame.steps) {
@@ -126,5 +127,5 @@ canvas
       ops[step.op] = (ops[step.op] ?? 0) + performance.now() - opStarted;
     }
     // Recording the commands is what runs here; the flush follows the callback.
-    canvas.post({ paintMs: performance.now() - started, ops });
+    canvas.post({ paintMs: performance.now() - started, ops, seq });
   });

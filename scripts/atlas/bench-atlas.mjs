@@ -62,6 +62,14 @@ const ATLAS_SIZE = arg("atlas-size", "");
 const DARK = process.argv.includes("--dark");
 // --dpr N emulates the device scale through CDP (agent-browser's own viewport
 // override wins over Chromium's --force-device-scale-factor); with --viewport.
+// --set key=value[,key=value] adds localStorage entries before boot (A/B toggles).
+const EXTRA_STORAGE = arg("set", "")
+  .split(",")
+  .filter(Boolean)
+  .map((kv) => kv.split("="));
+// --shot <prefix> saves the Atlas window after warm-up as <prefix>-<scenario>.png
+// (the same state on every revision, for before/after comparisons).
+const SHOT = arg("shot", "");
 const DPR = Number(arg("dpr", "0")) || 0;
 // --raw keeps every draw record and canvas frame in the JSON (for time series).
 const RAW = process.argv.includes("--raw");
@@ -156,6 +164,7 @@ function bootScript(scenario) {
       for (const id of ["atlas-terrain", "atlas-hydro"])
         set("yore.atlas.overlay." + id, ${JSON.stringify(scenario.overlays ?? [])}.includes(id) ? "1" : "0");
       set("yore.colorScheme", "automatic");
+      for (const [k, v] of ${JSON.stringify(EXTRA_STORAGE)}) set(k, v);
     } catch {}
     const w = window;
     const fetch0 = w.fetch.bind(w);
@@ -348,6 +357,8 @@ async function collect(cdp, t0, paints, recorder) {
     max: recorder ? round(main.length ? Math.max(...main) : null) : null,
     longestMain: recorder ? round(main.length ? Math.max(...main) : null) : null,
     paintP95: recorder ? round(pct(paints, 0.95)) : null,
+    askP50: round(pct(paints.latency, 0.5)),
+    askP95: round(pct(paints.latency, 0.95)),
     vertices: recorder
       ? pct(
           raw.recs.map((r) => r.vertices),
@@ -493,6 +504,7 @@ async function runScenario(cdp, sc, paints, ctx) {
   })`);
   paints.length = 0;
   paints.ops.length = 0;
+  paints.latency.length = 0;
   const t0 = await cdp.eval("performance.now()");
   await cdp.eval(
     `(async () => (await import('/scripts/e2e/agent-open.ts')).agentOpen({app:'atlas'}))()`,
@@ -525,8 +537,17 @@ async function runScenario(cdp, sc, paints, ctx) {
       await sc.warm(cdp);
       await waitSettled(cdp, recorder, `${sc.name} warm-up`);
     }
+    if (SHOT) {
+      const r = await atlasRect(cdp);
+      const shot = await cdp.send("Page.captureScreenshot", {
+        format: "png",
+        clip: { x: r.x, y: r.y, width: r.w, height: r.h, scale: 1 },
+      });
+      writeFileSync(`${SHOT}-${sc.name}.png`, Buffer.from(shot.data, "base64"));
+    }
     paints.length = 0;
     paints.ops.length = 0;
+    paints.latency.length = 0;
     const w0 = await cdp.eval("performance.now()");
     await sc.run(cdp);
     await sleep(800);
@@ -569,9 +590,13 @@ if (DPR) {
 const paints = [];
 // Per-paint worker recording time by step kind (map-worker.ts).
 paints.ops = [];
+// Ask → painted per posted frame (map-canvas.ts), waiting included.
+paints.latency = [];
 cdp.on((m) => {
   if (m.method !== "Runtime.consoleAPICalled") return;
   const text = (m.params.args ?? []).map((a) => a.value ?? "").join(" ");
+  const lat = /\[atlas-perf\] latency ([\d.]+) ms/.exec(text);
+  if (lat) paints.latency.push(Number(lat[1]));
   const hit = /\[atlas-perf\] paint ([\d.]+) ms ?(\{.*\})?/.exec(text);
   if (hit) {
     paints.push(Number(hit[1]));
@@ -631,6 +656,8 @@ const cols = [
   ["longestTask", "longestTask"],
   ["fFrames", "wFrames"],
   ["fps", "flushed/s"],
+  ["askP50", "askP50"],
+  ["askP95", "askP95"],
   ["folded", "folded"],
   ["latP50", "latP50"],
   ["latP95", "latP95"],

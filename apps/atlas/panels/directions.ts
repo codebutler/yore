@@ -83,16 +83,20 @@ export function buildDirectionsPanel(ctx: AtlasContext): Widget {
       stops.move(item, next.indexOf(item));
     });
 
+  // Compact throughout: with three stops the summary must show at the
+  // default window size without scrolling the panel.
   const actions = new Box()
     .flexRow()
-    .gap(6)
+    .gap(4)
     .children([
       // A new stop goes before the destination, which keeps its red letter.
-      new Button("Add Stop").onClick(() => focusRequest.set(stops.add())),
+      new Button("Add Stop").look("tool").onClick(() => focusRequest.set(stops.add())),
       new Button("Reverse")
+        .look("tool")
         .bindEnabled(computed(() => stops.stops.get().length >= 2))
         .onClick(() => stops.reverse()),
       new Button("Optimize")
+        .look("tool")
         .tooltip("Reorder the stops between the start and the end for the quickest trip")
         .bindEnabled(d.canOptimize)
         .onClick(() => void d.optimize()),
@@ -100,19 +104,32 @@ export function buildDirectionsPanel(ctx: AtlasContext): Widget {
 
   const route = new Box()
     .flexCol()
-    .gap(6)
+    .gap(4)
     .children([
-      new Text("Route").style("section"),
-      new Segmented<Objective>([
-        { value: "quickest", label: "Quickest" },
-        { value: "shortest", label: "Shortest" },
-      ])
-        .bindValue(d.objective)
-        .onChange((v) => d.objective.set(v)),
-      check("Avoid tolls", d.avoidTolls),
-      check("Avoid ferries", d.avoidFerries),
-      check("Round trip", stops.roundTrip),
-      new Text(DATA_LIMITS_NE).size(13).foreground(foregroundColor(0.65)),
+      new Box()
+        .flexRow()
+        .items("center")
+        .gap(8)
+        .children([
+          new Text("Route").style("section"),
+          new Segmented<Objective>([
+            { value: "quickest", label: "Quickest" },
+            { value: "shortest", label: "Shortest" },
+          ])
+            .grow()
+            .bindValue(d.objective)
+            .onChange((v) => d.objective.set(v)),
+        ]),
+      new Box()
+        .flexRow()
+        .wrap()
+        .gap(2)
+        .children([
+          check("Avoid tolls", d.avoidTolls).w(130),
+          check("Avoid ferries", d.avoidFerries).w(130),
+          check("Round trip", stops.roundTrip).w(130),
+        ]),
+      new Text(DATA_LIMITS_NE).style("caption"),
     ]);
 
   const getDirections = new Button("Get Directions")
@@ -134,8 +151,8 @@ export function buildDirectionsPanel(ctx: AtlasContext): Widget {
 
   return new Box()
     .flexCol()
-    .gap(10)
-    .p(8)
+    .gap(6)
+    .p(6)
     .grow()
     .minH(0)
     .scrollY()
@@ -347,8 +364,8 @@ function stopRow(
     ]);
   const row = new Box()
     .flexCol()
-    .gap(2)
-    .padY(2)
+    .gap(1)
+    .padY(1)
     .padX(2)
     .rounded(2)
     .relative()
@@ -422,8 +439,9 @@ function summaryBox(ctx: AtlasContext): Widget {
     );
   const box = new Box()
     .flexCol()
-    .gap(3)
-    .p(8)
+    .gap(2)
+    .padX(8)
+    .padY(5)
     .border(foregroundColor(0.25))
     .background(foregroundColor(0.04))
     .bindVisible(computed(() => lines.get() !== null))

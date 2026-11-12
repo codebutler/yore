@@ -1,0 +1,32 @@
+// The map's inks: the theme colours the map worker (map-worker.ts) draws
+// with, shared with the Layers panel's legend so a sample can never drift
+// from the line it stands for. Theme tokens, so dark mode and the accent
+// repaint both. Pure (loads in a worker and headless).
+
+import { Color } from "../../sdk/std/color.ts";
+import type { MapInk } from "./map-frame.ts";
+
+export const INKS: Readonly<Record<MapInk, Color>> = {
+  land: Color.window,
+  water: Color.accent.withOpacity(0.2),
+  road: Color.accent.withOpacity(0.85),
+  ink: Color.foreground,
+  route: Color.rgb(43, 108, 212),
+  // The selected itinerary step, overdrawn down the route's line.
+  highlight: Color.white,
+  // Ferry routes cross water, so the water ink itself (the sea's colour)
+  // would vanish: a stronger tint of it, dashed.
+  ferry: Color.accent.withOpacity(0.6),
+};
+
+/** State and country borders (a ring's outline). */
+export const BORDER = Color.foreground.withOpacity(0.35);
+/** A pushpin's flag. */
+export const PIN_FLAG = Color.rgb(210, 59, 59);
+
+/** Line widths the legend samples at (the map's widths vary with zoom; the
+ *  samples keep their proportions: Interstates 1.5× highways). */
+export const SAMPLE_WIDTH = { highway: 2, interstate: 3, ferry: 2, border: 1, river: 2, route: 3 };
+
+/** The ferry dash, on/off pixels. */
+export const FERRY_DASH = [5, 4];

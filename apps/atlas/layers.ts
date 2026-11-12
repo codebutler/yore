@@ -142,14 +142,12 @@ export function townRankLimit(scale: number): number {
   return 8;
 }
 
-/** Whether a disc's meta.json says it carries routing data (format 2). */
+/** Whether a disc's meta.json says it carries routing data: `routing`, an
+ *  integer version from 1 (`format` stays the drawing format, "pmtiles"). */
 export function hasDirectionsData(meta: JsonValue | null | undefined): boolean {
-  return (
-    !!meta &&
-    typeof meta === "object" &&
-    !Array.isArray(meta) &&
-    (meta as { readonly [key: string]: JsonValue })["format"] === 2
-  );
+  if (!meta || typeof meta !== "object" || Array.isArray(meta)) return false;
+  const v = (meta as { readonly [key: string]: JsonValue })["routing"];
+  return typeof v === "number" && Number.isInteger(v) && v >= 1;
 }
 
 /** A download size: "41 MB", "2.5 GB"; "…" when not known. */

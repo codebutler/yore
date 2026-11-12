@@ -37,6 +37,7 @@ import { storage } from "../../sdk/system/prefs/app-state.ts";
 import type { PlanResult } from "./route-plan.ts";
 import { hitStep, stepBoxes, type StepBox } from "./route-hit.ts";
 import { DEFAULT_LAYERS, townRankLimit, type LayerValues } from "./layers.ts";
+import { FERRY_DASH } from "./map-inks.ts";
 
 const PINS_PATH = "/Home/Documents/Atlas Pushpins.json";
 /** How far past the edges (a fraction of the size, each way) a build reaches,
@@ -222,6 +223,7 @@ export function mountAtlasEngine(host: Box, state: AtlasState): AtlasEngine {
   let hoverStep: ((step: number) => void) | null = null;
   // Which layer groups draw (the Layers panel's switches).
   let layers: LayerValues = { ...DEFAULT_LAYERS };
+  let towns: (CityFeature & { rank?: number })[] = [];
 
   // ---- projection <-> screen ------------------------------------------------
   function project(lon: number, lat: number): [number, number] {
@@ -277,6 +279,22 @@ export function mountAtlasEngine(host: Box, state: AtlasState): AtlasEngine {
   // Adopt a freshly-loaded dataset and wire tile streaming → redraw.
   function adoptData(ds: AtlasData): void {
     data = ds;
+    // The towns "All" adds, once per dataset: those not already a city,
+    // biggest rank first.
+    const seen = new Set(ds.cities.map((c) => `${c.name}|${c.state ?? ""}`));
+    towns = (ds.towns ?? [])
+      .filter((t) => !seen.has(`${t.name}|${t.state ?? ""}`))
+      .sort((a, b) => (a.rank ?? 8) - (b.rank ?? 8));
+    // TIGER tiles mark primary roads (Interstates) and carry no ferries; a
+    // JSON edition marks Interstates only if its roads say so.
+    state.layerSupport.set(
+      ds.tiled
+        ? { interstates: true, ferries: false }
+        : {
+            interstates: ds.roads.some((r) => r.lvl === "I" || !!r.xw),
+            ferries: ds.roads.some((r) => r.type === "Ferry Route"),
+          },
+    );
     if (ds.tiled) ds.tiled.onLoad = () => scheduleDraw("tile");
     for (const o of ds.overlays || []) o.src.onLoad = () => scheduleDraw("overlay");
   }
@@ -504,7 +522,7 @@ export function mountAtlasEngine(host: Box, state: AtlasState): AtlasEngine {
           lines: ferries.flatMap((r) => roadPieces(r.pts, W, H)),
           ink: "ferry",
           width: Math.max(1, baseW * 0.8),
-          dash: [5, 4],
+          dash: FERRY_DASH,
         });
       if (layers.highways && highways.length) strokeRoads(highways, 1);
       if (layers.interstates && interstates.length) strokeRoads(interstates, 1.5);
@@ -598,13 +616,12 @@ export function mountAtlasEngine(host: Box, state: AtlasState): AtlasEngine {
     };
     const major = data!.tiled ? data!.tiled!.cities : data!.cities;
     for (const c of major) add(c);
-    if (layers.cityLabels === "all" && data!.towns) {
-      const seen = new Set(major.map((c) => `${c.name}|${c.state ?? ""}`));
+    if (layers.cityLabels === "all") {
       const limit = townRankLimit(view.scale);
-      const towns = data!.towns
-        .filter((t) => (t.rank ?? 8) <= limit && !seen.has(`${t.name}|${t.state ?? ""}`))
-        .sort((a, b) => (a.rank ?? 8) - (b.rank ?? 8));
-      for (const t of towns) add(t);
+      for (const t of towns) {
+        if ((t.rank ?? 8) > limit) break;
+        add(t);
+      }
     }
     steps.push({ op: "cities", cities, budget: Math.min(90, Math.round(8 + view.scale / 18)) });
   }

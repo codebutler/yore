@@ -239,6 +239,7 @@ function atlasView(cx: ViewCx, deps: AtlasViewDeps): AtlasViewHandle {
     edition: state.edition,
     layers,
     pins: state.pins,
+    layerSupport: state.layerSupport,
     dock,
     findRequested: signal(0),
   };

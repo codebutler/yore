@@ -68,6 +68,14 @@ export interface AtlasState {
   edition: Signal<string>;
   /** The pushpins on the map (read-only here; the engine owns them). */
   pins: Signal<readonly { lon: number; lat: number; label: string }[]>;
+  /** Which road switches mean something on the edition on the map: its
+   *  roads mark Interstates, and it carries ferry routes. */
+  layerSupport: Signal<LayerSupport>;
+}
+
+export interface LayerSupport {
+  interstates: boolean;
+  ferries: boolean;
 }
 
 export function createAtlasState(): AtlasState {
@@ -77,5 +85,6 @@ export function createAtlasState(): AtlasState {
     scale: signal(0),
     edition: signal("base"),
     pins: signal<readonly { lon: number; lat: number; label: string }[]>([]),
+    layerSupport: signal<LayerSupport>({ interstates: true, ferries: true }),
   };
 }

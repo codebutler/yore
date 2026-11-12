@@ -10,7 +10,8 @@ import { workerCanvas } from "../../sdk/gui/drawing-worker.ts";
 import { Dash, Paint, Path, type Painter } from "../../sdk/gui/drawing.ts";
 import { Color } from "../../sdk/std/color.ts";
 import { Font } from "../../sdk/std/font.ts";
-import { boxesOverlap, isMapFrame, isMapShift, type MapFrame, type MapInk } from "./map-frame.ts";
+import { boxesOverlap, isMapFrame, isMapShift, type MapFrame } from "./map-frame.ts";
+import { BORDER, INKS, PIN_FLAG } from "./map-inks.ts";
 
 // This worker is one map's instance state: it starts with the canvas and
 // ends with it, so its module scope is the instance (not app-wide state).
@@ -29,22 +30,9 @@ const CELL = 128;
 let seq = 0;
 let offset: [number, number] = [0, 0];
 
-const INKS: Record<MapInk, Color> = {
-  land: Color.window,
-  water: Color.accent.withOpacity(0.2),
-  road: Color.accent.withOpacity(0.85),
-  ink: Color.foreground,
-  route: Color.rgb(43, 108, 212),
-  // The selected itinerary step, overdrawn down the route's line.
-  highlight: Color.white,
-  // Ferry routes cross water, so the water ink itself (the sea's colour)
-  // would vanish: a stronger tint of it, dashed.
-  ferry: Color.accent.withOpacity(0.6),
-};
 /** A colour faded by `alpha` (withOpacity replaces, so multiply first). */
 const faded = (c: Color, alpha: number | undefined) =>
   alpha === undefined || alpha >= 1 ? c : c.withOpacity(c.opacity * alpha);
-const BORDER = Color.foreground.withOpacity(0.35);
 const LABEL = new Font("", 13);
 const LETTER = new Font("", 12);
 // Text set on its middle, as the map always has: the UI face's baseline sits
@@ -168,7 +156,7 @@ canvas
               .lineTo(x + 11, y - 13)
               .lineTo(x, y - 10)
               .close();
-            p.drawPath(flag, fill(Color.rgb(210, 59, 59)));
+            p.drawPath(flag, fill(PIN_FLAG));
             if (label) {
               const tw = p.measureText(label, LABEL);
               p.drawRect(x + 3, y - 2, tw + 2, 14, fill(Color.rgb(255, 255, 255).withOpacity(0.8)));

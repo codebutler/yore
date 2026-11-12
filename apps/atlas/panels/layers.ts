@@ -14,13 +14,18 @@ import {
   Select,
   Slider,
   Text,
-  accentColor,
   foregroundColor,
-  rgbColor,
   type Color,
   type Widget,
 } from "../../../sdk/gui/toolkit.ts";
-import { computed, signal, untrack, type Signal } from "../../../sdk/std/signal.ts";
+import {
+  computed,
+  signal,
+  untrack,
+  type ReadSignal,
+  type Signal,
+} from "../../../sdk/std/signal.ts";
+import { BORDER, INKS, PIN_FLAG, SAMPLE_WIDTH } from "../map-inks.ts";
 import { install, packages } from "../../../sdk/system/packages.ts";
 import type { AtlasContext } from "../context.ts";
 import {
@@ -180,22 +185,30 @@ export function buildLayersPanel(ctx: AtlasContext): Widget {
 
   // ── Show ─────────────────────────────────────────────────────────
   const L = ctx.layers;
-  const road = accentColor(0.85);
+  // Samples in the map's own inks (map-inks.ts). A switch the edition on
+  // the map has nothing for is dimmed, with why on its tooltip.
+  const W = SAMPLE_WIDTH;
   const show = [
-    switchRow("Interstates", L.interstates, swatch(road, 3)),
-    switchRow("Highways", L.highways, swatch(road, 2)),
-    switchRow("Ferries", L.ferries, swatch(accentColor(0.6), 2, "dashed")),
-    switchRow("State lines", L.stateLines, swatch(foregroundColor(0.35), 1)),
-    switchRow("Lakes & rivers", L.water, swatch(accentColor(0.45), 2)),
+    switchRow("Interstates", L.interstates, swatch(INKS.road, W.interstate), {
+      on: computed(() => ctx.layerSupport.get().interstates),
+      why: "This edition's roads don't mark Interstates; they all draw as Highways.",
+    }),
+    switchRow("Highways", L.highways, swatch(INKS.road, W.highway)),
+    switchRow("Ferries", L.ferries, swatch(INKS.ferry, W.ferry, "dashed"), {
+      on: computed(() => ctx.layerSupport.get().ferries),
+      why: "This edition carries no ferry routes.",
+    }),
+    switchRow("State lines", L.stateLines, swatch(BORDER, W.border)),
+    switchRow("Lakes & rivers", L.water, swatch(INKS.water, W.river)),
     cityLabelsRow(L.cityLabels),
     switchRow(
       computed(() => `Pushpins (${ctx.pins.get().length})`),
       L.pins,
-      swatch(rgbColor(210, 59, 59), 3),
+      swatch(PIN_FLAG, W.route),
     ),
     // Task 18 turns the route amber on the map; the sample follows it then.
-    switchRow("Route", L.route, swatch(rgbColor(43, 108, 212), 3)),
-    switchRow("Scale bar", L.scaleBar, swatch(foregroundColor(0.8), 1)),
+    switchRow("Route", L.route, swatch(INKS.route, W.route)),
+    switchRow("Scale bar", L.scaleBar, swatch(INKS.ink, W.border)),
   ];
 
   // ── Opacity ──────────────────────────────────────────────────────
@@ -271,6 +284,7 @@ function switchRow(
   label: string | ReturnType<typeof computed<string>>,
   value: Signal<boolean>,
   sample: Widget,
+  applies?: { on: ReadSignal<boolean>; why: string },
 ): Box {
   const check = new Checkbox(typeof label === "string" ? label : "")
     .grow()
@@ -278,7 +292,13 @@ function switchRow(
     .bindChecked(value)
     .onChange((on) => value.set(on));
   if (typeof label !== "string") check.bindText(label);
-  return new Box().flexRow().items("center").gap(8).children([check, sample]);
+  const row = new Box().flexRow().items("center").gap(8).children([check, sample]);
+  if (applies) {
+    check.bindEnabled(applies.on);
+    row.bindOpacity(computed(() => (applies.on.get() ? 1 : 0.5)));
+    row.bindTooltip(computed(() => (applies.on.get() ? "" : applies.why)));
+  }
+  return row;
 }
 
 function cityLabelsRow(value: Signal<CityLabels>): Box {

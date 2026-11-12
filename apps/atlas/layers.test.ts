@@ -84,9 +84,13 @@ describe("towns by zoom", () => {
 });
 
 describe("edition lines", () => {
-  test("directions need format 2", () => {
-    expect(hasDirectionsData({ format: 2 })).toBe(true);
-    expect(hasDirectionsData({ format: "pmtiles" })).toBe(false);
+  test("directions need a routing version from 1", () => {
+    expect(hasDirectionsData({ routing: 1 })).toBe(true);
+    expect(hasDirectionsData({ format: "pmtiles", routing: 3 })).toBe(true);
+    expect(hasDirectionsData({ routing: 0 })).toBe(false);
+    expect(hasDirectionsData({ routing: 1.5 })).toBe(false);
+    expect(hasDirectionsData({ routing: "1" })).toBe(false);
+    expect(hasDirectionsData({ format: 2 })).toBe(false);
     expect(hasDirectionsData({})).toBe(false);
     expect(hasDirectionsData(null)).toBe(false);
   });

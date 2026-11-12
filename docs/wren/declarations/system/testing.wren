@@ -52,6 +52,10 @@ class TestForm {
   // as its live widget; aborts when absent.
   [name as String] as Widget
 
+  // The form's command `name`: whether it is enabled or checked, and its
+  // label and icon, as the form has them now.
+  command(name as String) as Command
+
   // Clicks the named control.
   click(name as String)
 

@@ -20,6 +20,8 @@
 import type { FormDriver, FrameData } from "../../../system/testing/internal/host.ts";
 import type { DriverModifiers } from "../../../system/testing.ts";
 import { ListView } from "../../../gui/lists.ts";
+import type { Command } from "../../../gui/commands.ts";
+import type { Window } from "../../../gui/toolkit.ts";
 import type { RasterImage, Rasterizer } from "../../../platform/drawing/raster.ts";
 import type { PaintedFrame, ProgramHost, ProgramFormTarget } from "./program-host.ts";
 import { ProgramFailure } from "./program-failure.ts";
@@ -32,6 +34,13 @@ const windowDriversOf = new WeakMap<ProgramHost, Map<number, FormDriver>>();
 
 /** What a window code built answers for a control by name (spec deviation
  *  11a): its widgets are the program's own objects, not a form's. */
+/** A window's command by name, as a test reads it. */
+function commandOf(window: Window, form: string, name: string): Command {
+  const found = window.command(name);
+  if (!found) throw new Error(`${form} has no command "${name}".`);
+  return found;
+}
+
 const NO_NAMED_CONTROLS = "A window built in code has no named controls; use its widgets' own API.";
 /** What a window code built answers for a snapshot of itself: it has no
  *  designed controls to compose; its Canvas has a frame of its own. */
@@ -178,6 +187,7 @@ function makeDriver(host: ProgramHost, target: ProgramFormTarget, raster: Raster
   const driver: FormDriver = {
     name: formName,
     lookup: (name) => host.widget(idOf(name)),
+    command: (name) => commandOf(target.window, formName, name),
     isShown: () => current() && target.window.isVisible(),
     async click(name) {
       const id = reachable(name);
@@ -322,6 +332,7 @@ function makeWindowDriver(host: ProgramHost, index: number, raster: Rasterizer):
     lookup() {
       throw new Error(NO_NAMED_CONTROLS);
     },
+    command: (name) => commandOf(window, window.getTitle(), name),
     isShown: () => host.windowOpen(index),
     click: refuse,
     doubleClick: refuse,

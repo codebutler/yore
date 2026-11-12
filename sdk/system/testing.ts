@@ -37,6 +37,7 @@
  */
 
 import type { Widget } from "../gui/toolkit.ts";
+import type { Command } from "../gui/commands.ts";
 import type { JsonValue } from "../std/json-value.ts";
 import { YoreError } from "../std/errors.ts";
 import {
@@ -256,6 +257,22 @@ export class TestForm {
    */
   lookup(name: string): Widget {
     return this.driver.lookup(name);
+  }
+
+  /**
+   * The form's command `name`: whether it is enabled or checked, and its label and icon, as the form has them now.
+   *
+   * @example
+   * ```wren
+   * import "system/testing" for TestRun
+   * if (false) {
+   *   var form = TestRun.start()
+   *   System.print(form.command("save").isEnabled())
+   * }
+   * ```
+   */
+  command(name: string): Command {
+    return this.driver.command(name);
   }
 
   /**

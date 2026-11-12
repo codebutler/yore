@@ -3,6 +3,7 @@
 
 import { classRef, defineClass, method, prop } from "../../../bindings/define.ts";
 import { t } from "../../../bindings/types.ts";
+import { Command } from "../../gui/commands/Command.ts";
 import { TestFrame } from "./TestFrame.ts";
 import { Widget } from "../../gui/toolkit/Widget.ts";
 
@@ -37,6 +38,14 @@ export const TestForm = defineClass("TestForm", {
       "Reads a named control, or a qualified id for one inside a user control, as its live widget; aborts when absent.",
       {
         docs: '```wren\nimport "system/testing" for TestRun\nif (false) {\n  var form = TestRun.start()\n  System.print(form["entry"].visible)\n}\n```',
+      },
+    ),
+    command: method(
+      { name: t.string },
+      t.handle(Command),
+      "The form's command `name`: whether it is enabled or checked, and its label and icon, as the form has them now.",
+      {
+        docs: '```wren\nimport "system/testing" for TestRun\nif (false) {\n  var form = TestRun.start()\n  System.print(form.command("save").isEnabled())\n}\n```',
       },
     ),
     click: method({ name: t.string }, t.void, "Clicks the named control.", {

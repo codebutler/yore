@@ -11,6 +11,7 @@
 
 import { YoreError } from "../../../std/errors.ts";
 import type { Widget } from "../../../gui/toolkit.ts";
+import type { Command } from "../../../gui/commands.ts";
 import type { DriverModifiers, IncomingLetter } from "../../testing.ts";
 import type { MailFolder, MailItem } from "../../mail.ts";
 import type { PackageInfo } from "../../packages.ts";
@@ -36,6 +37,9 @@ export interface FormDriver {
   readonly name: string;
   /** The named control's live widget; throws `Form1 has no control "x"`. */
   lookup(name: string): Widget;
+  /** The window's command `name` (its Enabled, Checked, label and icon as
+   *  the form left them); throws when the window has none. */
+  command(name: string): Command;
   /** Whether the form is on screen. */
   isShown(): boolean;
   click(name: string): Promise<void>;

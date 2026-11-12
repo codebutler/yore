@@ -1243,7 +1243,6 @@ export interface InteractionState {
   /** Focused canvas accepts committed text and IME preedit values. */
   readonly textInput?: boolean;
   readonly focus?: boolean;
-  readonly windowTitleLabelEdit?: boolean;
   readonly scroll?: boolean;
   readonly resize?: boolean;
   readonly visibility?: { readonly root: WidgetId; readonly marginPx: number };
@@ -1434,13 +1433,6 @@ export type RenderCommand =
       readonly type: "window-frame";
       readonly id: WidgetId;
       readonly command: WindowFrameCommand;
-    }
-  | {
-      readonly type: "window-title-label";
-      readonly id: WidgetId;
-      readonly action:
-        | { readonly type: "begin-edit"; readonly initial: string }
-        | { readonly type: "cancel-edit" };
     }
   | {
       readonly type: "rich-text";
@@ -1657,13 +1649,6 @@ export type WidgetEvent =
       readonly modifiers: EventModifiers;
     }
   | { readonly type: "focus"; readonly id: WidgetId; readonly focused: boolean }
-  | {
-      readonly type: "window-title-label-edit";
-      readonly id: WidgetId;
-      readonly outcome:
-        | { readonly type: "commit"; readonly value: string }
-        | { readonly type: "cancel" };
-    }
   | { readonly type: "link"; readonly id: WidgetId; readonly href: string }
   | { readonly type: "image-load"; readonly id: WidgetId }
   | { readonly type: "image-error"; readonly id: WidgetId }

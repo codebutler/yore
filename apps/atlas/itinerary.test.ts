@@ -7,6 +7,9 @@ import {
   type City,
   type Itinerary,
   type ItineraryContext,
+  NE_SCALE,
+  roadRef,
+  TIGER_SCALE,
   type StateRing,
   type Step,
   VERB_DEGREES,
@@ -585,5 +588,134 @@ describe("SF→Denver→Chicago", () => {
       expect(it.steps[k]!.totalMeters).toBeGreaterThanOrEqual(it.steps[k - 1]!.totalMeters - 1e-6);
       expect(it.steps[k]!.clock).toBeGreaterThanOrEqual(it.steps[k - 1]!.clock);
     }
+  });
+});
+
+describe("itinerary on TIGER data", () => {
+  const TIGER: Partial<ItineraryContext> = { scale: TIGER_SCALE, stateSource: "roads" };
+  const freeway = (pts: [number, number][], name: string) =>
+    road(pts, name, { lvl: "I", cls: "A1", type: "Major Highway" });
+  const street = (pts: [number, number][], name: string) =>
+    road(pts, name, { lvl: "S", cls: "A3" });
+  const ramp = (pts: [number, number][]) => road(pts, "", { lvl: "S", cls: "ramp", ramp: true });
+  const p10 = dest(O, 90, 10_000);
+  const q = dest(p10, 90, 500);
+
+  test("exit via ramp", () => {
+    const { it } = plan(
+      [freeway([O, p10], "95"), ramp([p10, q]), street([q, dest(q, 0, 10_000)], "Boston Post Rd")],
+      [dest(O, 90, 500), dest(q, 0, 9_500)],
+      TIGER,
+    );
+    const ins = instructions(it);
+    expect(ins.map((s) => s.kind)).toEqual(["depart", "exit"]);
+    expect(ins[1]!.road!.name).toBe("Boston Post Rd");
+    expect(it.steps.some((s) => s.road && s.road.name === "")).toBe(false);
+  });
+
+  test("merge via ramp", () => {
+    const { it } = plan(
+      [street([O, p10], "Main St"), ramp([p10, q]), freeway([q, dest(q, 90, 10_000)], "95")],
+      [dest(O, 90, 500), dest(q, 90, 9_500)],
+      TIGER,
+    );
+    const ins = instructions(it);
+    expect(ins.map((s) => s.kind)).toEqual(["depart", "merge"]);
+    expect(ins[1]!.road).toEqual({ kind: "I", number: "95", name: "95" });
+  });
+
+  test("freeway to freeway", () => {
+    const { it } = plan(
+      [freeway([O, p10], "91"), ramp([p10, q]), freeway([q, dest(q, 45, 10_000)], "95")],
+      [dest(O, 90, 500), dest(q, 45, 9_500)],
+      TIGER,
+    );
+    expect(instructions(it).map((s) => s.kind)).toEqual(["depart", "exit"]);
+  });
+
+  test("short jog kept", () => {
+    const j = dest(p10, 0, 300);
+    const roads = [
+      street([O, p10], "Main St"),
+      street([p10, j], "Elm St"),
+      street([j, dest(j, 90, 10_000)], "Main St"),
+    ];
+    const stops: [number, number][] = [dest(O, 90, 500), dest(j, 90, 9_500)];
+    expect(instructions(plan(roads, stops, TIGER).it).map((s) => s.road!.name)).toEqual([
+      "Main St",
+      "Elm St",
+      "Main St",
+    ]);
+    expect(
+      instructions(plan(roads, stops, { scale: NE_SCALE }).it).map((s) => s.road!.name),
+    ).toEqual(["Main St"]);
+  });
+
+  test("state from roads", () => {
+    const a = dest(O, 90, 10_000);
+    const b = dest(a, 90, 10_000);
+    const c = dest(b, 90, 10_000);
+    const st = (pts: [number, number][], state?: string) => ({
+      ...street(pts, "Main St"),
+      ...(state ? { state } : {}),
+    });
+    const { it } = plan(
+      [st([O, a], "Connecticut"), st([a, b]), st([b, c], "Rhode Island")],
+      [dest(O, 90, 500), dest(b, 90, 9_500)],
+      TIGER,
+    );
+    const rows = it.steps.filter((s) => s.kind === "state");
+    expect(rows).toHaveLength(1);
+    expect(rows[0]!.state).toBe("Rhode Island");
+    expect(it.states).toEqual(["Connecticut", "Rhode Island"]);
+  });
+
+  test("one stretch across names", () => {
+    const a = dest(O, 90, 10_000);
+    const { it } = plan(
+      [
+        { ...street([O, a], "9"), identity: "CT 9" },
+        { ...street([a, dest(a, 90, 10_000)], "Chester Bowles Hwy"), alt: "9", identity: "CT 9" },
+      ],
+      [dest(O, 90, 500), dest(a, 90, 9_500)],
+      TIGER,
+    );
+    expect(instructions(it).map((s) => s.kind)).toEqual(["depart"]);
+  });
+
+  test("9A shield", () => {
+    const net = buildNetwork([road([O, p10], "9A", { lvl: "S" })], { joinMeters: 50 });
+    expect(roadRef(net, 0)).toEqual({ kind: "S", number: "9A", name: "9A" });
+  });
+
+  test("given snaps", () => {
+    const roads = [
+      road([O, p10], "First", { lvl: "S", cls: "A3" }),
+      road([O, p10], "Second", { lvl: "I", cls: "A1" }),
+    ];
+    const net = buildNetwork(roads, { joinMeters: 50 });
+    const stops: ResolvedStop[] = [
+      { lon: dest(O, 90, 1_000)[0], lat: dest(O, 90, 1_000)[1], label: "A" },
+      { lon: dest(O, 90, 9_000)[0], lat: dest(O, 90, 9_000)[1], label: "B" },
+    ];
+    const onSecond = (lon: number, lat: number): ReturnType<typeof snap> => {
+      const s0 = snap(net, lon, lat)!;
+      const here = net.edges[s0.edge]!;
+      const e = net.edges.findIndex(
+        (x, i) => x.road === 1 && x.from === here.from && x.to === here.to && i >= 0,
+      );
+      return { ...s0, edge: e };
+    };
+    const a = onSecond(stops[0]!.lon, stops[0]!.lat)!;
+    const b = onSecond(stops[1]!.lon, stops[1]!.lat)!;
+    const r = route(net, a, b, QUICK)!;
+    const it = buildItinerary(
+      net,
+      [r],
+      stops,
+      { states: [], cities: [], trip: DEFAULT_TRIP, departDate: DEPART_DATE },
+      [[a, b]],
+    );
+    expect(it.steps[0]!.road!.name).toBe("Second");
   });
 });

@@ -31,7 +31,7 @@
 // - **Heading** is the 8-point compass of a stretch's bearing from its start
 //   to its end (a point row: of the route where it stands).
 // - **toward** is the first city (from `ctx.cities`) whose centre is ahead:
-//   each pass of the route within `TOWARD_METERS` of a city is placed where
+//   each pass of the route within `toward` of a city is placed where
 //   the route comes closest to its centre, and the first such place after the
 //   row on the same leg wins, so a row inside a city's radius with the centre
 //   still ahead names it. A city whose centre is within `HERE_METERS` (2 km)
@@ -66,13 +66,22 @@
 //   `PASS_METERS` (10 km) of, once per pass, at the metres of its closest
 //   approach, in route order. The ribbon decides which to show.
 //
+// Scale and TIGER: the constants above are `NE_SCALE`; a TIGER edition passes
+// `TIGER_SCALE` (hop 100 m, bearing window 150 m, here 200 m, pass 3 km, state
+// hold 100 m). A road with `identity` is grouped by it (one stretch across
+// filings of one route); a `ramp` is folded into the turn like a connector,
+// and the change across one is "exit" from a limited-access road, else "merge"
+// onto one. `stateSource: "roads"` reads states from `NetRoad.state` (a road on
+// a state line has none and keeps the previous state). Given `snaps` replace the
+// re-snap of each leg's stops.
+//
 // Distances: `legMeters` is a stretch's length (0 on point rows);
 // `totalMeters` is the distance driven when the row is reached. Totals:
 // `meters`/`seconds` are the legs' (the router's), `gallons` = miles / mpg,
 // `fuelCost` = gallons × price.
 
 import { haversineMeters, limitedAccess, type Network, type RouteKind } from "./network.ts";
-import { pathPieces, snap, type PathPiece, type PathResult } from "./router.ts";
+import { pathPieces, snap, type PathPiece, type PathResult, type Snap } from "./router.ts";
 import type { ResolvedStop, TripSettings } from "./trip.ts";
 
 export type StepKind =
@@ -153,17 +162,45 @@ export interface ItineraryContext {
   trip: TripSettings;
   /** Epoch ms of local midnight of the departure day. */
   departDate: number;
+  /** Distance constants (default `NE_SCALE`). */
+  scale?: ItineraryScale;
+  /** Where state rows come from: the outlines (default) or each road's `state`. */
+  stateSource?: "rings" | "roads";
 }
+
+/** The distance constants an itinerary is built with (the data's resolution). */
+export interface ItineraryScale {
+  hopMeters: number;
+  hereMeters: number;
+  bearingWindowMeters: number;
+  towardMeters: number;
+  passMeters: number;
+  stateHoldMeters: number;
+}
+
+/** Natural Earth's 1:10m lines: positions good to a few hundred metres. */
+export const NE_SCALE: ItineraryScale = {
+  hopMeters: 2_000,
+  hereMeters: 2_000,
+  bearingWindowMeters: 2_000,
+  towardMeters: 20_000,
+  passMeters: 10_000,
+  stateHoldMeters: 1_000,
+};
+
+/** TIGER chains: street-level geometry (ruling 7). */
+export const TIGER_SCALE: ItineraryScale = {
+  hopMeters: 100,
+  hereMeters: 200,
+  bearingWindowMeters: 150,
+  towardMeters: 20_000,
+  passMeters: 3_000,
+  stateHoldMeters: 100,
+};
 
 /** Turn-angle limits, degrees: ≤ continue, ≤ bear, ≤ turn; more is sharp. */
 export const VERB_DEGREES = { continue: 20, bear: 60, turn: 135 } as const;
 
-const HOP_METERS = 2_000;
-const HERE_METERS = 2_000;
-const BEARING_WINDOW_M = 2_000;
-const TOWARD_METERS = 20_000;
-const PASS_METERS = 10_000;
-const STATE_HOLD_METERS = 1_000;
 const MI = 1609.344;
 const RAD = Math.PI / 180;
 const COMPASS: Compass8[] = ["N", "NE", "E", "SE", "S", "SW", "W", "NW"];
@@ -216,16 +253,16 @@ function reversed(line: [number, number][]): [number, number][] {
 }
 
 /** Bearing of a line's first `window` metres (start to the point there). */
-function bearingOut(line: [number, number][]): number {
+function bearingOut(line: [number, number][], window: number): number {
   const len = lineMeters(line);
-  return bearingDeg(line[0]!, pointAlong(line, Math.min(len, BEARING_WINDOW_M)));
+  return bearingDeg(line[0]!, pointAlong(line, Math.min(len, window)));
 }
 
 /** Bearing of a line's last `window` metres (the point there to the end). */
-function bearingIn(line: [number, number][]): number {
+function bearingIn(line: [number, number][], window: number): number {
   const back = reversed(line);
   const len = lineMeters(back);
-  return bearingDeg(pointAlong(back, Math.min(len, BEARING_WINDOW_M)), back[0]!);
+  return bearingDeg(pointAlong(back, Math.min(len, window)), back[0]!);
 }
 
 function append(out: [number, number][], pts: [number, number][]): void {
@@ -287,7 +324,12 @@ interface Run {
 }
 
 /** The route's state runs (see the header), each a crossing but the first. */
-function stateRuns(boxes: StateBox[], line: [number, number][], cum: number[]): Run[] {
+function stateRuns(
+  boxes: StateBox[],
+  line: [number, number][],
+  cum: number[],
+  hold: number,
+): Run[] {
   const raw: Run[] = [];
   const push = (state: number, at: number, pt: [number, number]) => {
     if (raw.length === 0 || raw[raw.length - 1]!.state !== state) raw.push({ state, at, pt });
@@ -323,19 +365,24 @@ function stateRuns(boxes: StateBox[], line: [number, number][], cum: number[]): 
     if (prev !== end) push(end, cum[k]!, b);
     prev = end;
   }
-  // Unknown is not a state: drop it, then merge equal neighbours.
-  const merge = (runs: Run[]): Run[] => {
-    const out: Run[] = [];
-    for (const r of runs)
-      if (out.length === 0 || out[out.length - 1]!.state !== r.state) out.push(r);
-    return out;
-  };
+  return settleRuns(raw, hold);
+}
+
+/** Unknown (< 0) is not a state: drop it, then merge equal neighbours. */
+function mergeRuns(runs: Run[]): Run[] {
+  const out: Run[] = [];
+  for (const r of runs) if (out.length === 0 || out[out.length - 1]!.state !== r.state) out.push(r);
+  return out;
+}
+
+function settleRuns(raw: Run[], hold: number): Run[] {
+  const merge = mergeRuns;
   let runs = merge(raw.filter((r) => r.state >= 0));
   // Short runs the route leaves again do not count. Shortest first, so an
   // oscillation collapses from its smallest wiggle outwards.
   for (;;) {
     let drop = -1;
-    let dropLen = STATE_HOLD_METERS;
+    let dropLen = hold;
     for (let i = 1; i < runs.length - 1; i++) {
       const len = runs[i + 1]!.at - runs[i]!.at;
       if (len < dropLen) {
@@ -363,20 +410,25 @@ interface CityEvent {
 }
 
 /**
- * Each pass of the route within TOWARD_METERS of a city, placed where the
+ * Each pass of the route within `toward` metres of a city, placed where the
  * route comes closest to the city's centre (the centre projected onto the
  * route), so a row inside a city's radius with its centre still ahead is
  * "toward" it.
  */
-function cityEvents(cities: City[], line: [number, number][], cum: number[]): CityEvent[] {
+function cityEvents(
+  cities: City[],
+  line: [number, number][],
+  cum: number[],
+  toward: number,
+): CityEvent[] {
   const events: CityEvent[] = [];
-  const pad = TOWARD_METERS / 111_000 + 0.01;
+  const pad = toward / 111_000 + 0.01;
   for (const c of cities) {
     const kx = Math.cos(c.lat * RAD);
     let best = Infinity;
     let bestAt = 0;
     const close = () => {
-      if (best <= TOWARD_METERS)
+      if (best <= toward)
         events.push({
           at: bestAt,
           name: clean(c.name),
@@ -407,7 +459,7 @@ function cityEvents(cities: City[], line: [number, number][], cum: number[]): Ci
       const u = l2 === 0 ? 0 : Math.max(0, Math.min(1, -(ax * vx + ay * vy) / l2));
       const p: [number, number] = [a[0] + (b[0] - a[0]) * u, a[1] + (b[1] - a[1]) * u];
       const d = haversineMeters(p[0], p[1], c.lon, c.lat);
-      if (d > TOWARD_METERS) {
+      if (d > toward) {
         close();
         continue;
       }
@@ -437,50 +489,66 @@ function nearestCity(cities: City[], p: [number, number]): string | undefined {
 // ---------------------------------------------------------------- stretches
 
 interface Stretch {
-  /** Road identity: kind + name, or the road index when unnamed. */
+  /** Road identity: the chosen route key, else kind + name, or the road index when unnamed. */
   key: string;
   /** Index of the stretch's first named road in `net.roads`. */
   road: number;
   pieces: PathPiece[];
   /** Index (into `pieces`) of the first named piece: connectors before it lead in. */
   firstNamed: number;
+  /** A ramp lies between this stretch and the one before it. */
+  viaRamp: boolean;
 }
 
 function roadKey(net: Network, road: number): string {
   const r = net.roads[road]!;
+  if (r.identity) return `id:${r.identity}`;
   return r.name ? `${r.lvl}:${r.name}` : `#${road}`;
 }
 
-function stretchesOf(net: Network, pieces: PathPiece[]): Stretch[] {
+function stretchesOf(net: Network, pieces: PathPiece[], hop: number): Stretch[] {
   const out: Stretch[] = [];
   let lead: PathPiece[] = [];
+  let leadRamp = false;
   for (const p of pieces) {
     // A stop exactly on a node starts (or ends) with none of an edge: nothing to drive.
     if (p.meters === 0) continue;
     const e = net.edges[p.edge]!;
-    if (e.connector) {
+    if (e.connector || net.roads[e.road]!.ramp) {
       lead.push(p);
+      if (net.roads[e.road]!.ramp) leadRamp = true;
       continue;
     }
     const key = roadKey(net, e.road);
     const cur = out[out.length - 1];
-    if (cur && cur.key === key) cur.pieces.push(...lead, p);
-    else out.push({ key, road: e.road, pieces: [...lead, p], firstNamed: lead.length });
+    if (cur && cur.key === key) {
+      cur.pieces.push(...lead, p);
+      cur.viaRamp ||= leadRamp;
+    } else
+      out.push({
+        key,
+        road: e.road,
+        pieces: [...lead, p],
+        firstNamed: lead.length,
+        viaRamp: leadRamp,
+      });
     lead = [];
+    leadRamp = false;
   }
   if (lead.length > 0) {
     const cur = out[out.length - 1];
     if (!cur) throw new Error("atlas itinerary: a leg of connectors only");
     cur.pieces.push(...lead);
   }
-  // Fold sub-kilometre hops between two stretches of one road.
+  // Fold short hops between two stretches of one road.
   const meters = (s: Stretch) => s.pieces.reduce((m, p) => m + p.meters, 0);
   for (let changed = true; changed; ) {
     changed = false;
     for (let i = 1; i + 1 < out.length; i++) {
       const [a, h, b] = [out[i - 1]!, out[i]!, out[i + 1]!];
-      if (a.key === b.key && meters(h) < HOP_METERS) {
+      if (a.key === b.key && meters(h) < hop) {
         a.pieces.push(...h.pieces, ...b.pieces);
+        a.viaRamp ||= h.viaRamp || b.viaRamp;
         out.splice(i, 2);
         changed = true;
         break;
@@ -490,9 +558,9 @@ function stretchesOf(net: Network, pieces: PathPiece[]): Stretch[] {
   return out;
 }
 
-function roadRef(net: Network, road: number): RoadRef {
+export function roadRef(net: Network, road: number): RoadRef {
   const r = net.roads[road]!;
-  const numeric = (s: string | undefined) => (s && /^\d+$/.test(s) ? s : undefined);
+  const numeric = (s: string | undefined) => (s && /^\d+[A-Z]?$/.test(s) ? s : undefined);
   const number = numeric(r.name) ?? numeric(r.alt);
   return number ? { kind: r.lvl, number, name: r.name } : { kind: r.lvl, name: r.name };
 }
@@ -511,7 +579,9 @@ export function buildItinerary(
   legs: PathResult[],
   stops: ResolvedStop[],
   ctx: ItineraryContext,
+  snaps?: [Snap, Snap][],
 ): Itinerary {
+  const scale = ctx.scale ?? NE_SCALE;
   if (stops.length !== legs.length + 1)
     throw new Error("atlas itinerary: need one more stop than legs");
 
@@ -529,8 +599,8 @@ export function buildItinerary(
   let s = 0;
   for (let i = 0; i < legs.length; i++) {
     legStart.push({ m, s });
-    const a = snap(net, stops[i]!.lon, stops[i]!.lat);
-    const b = snap(net, stops[i + 1]!.lon, stops[i + 1]!.lat);
+    const a = snaps?.[i]?.[0] ?? snap(net, stops[i]!.lon, stops[i]!.lat);
+    const b = snaps?.[i]?.[1] ?? snap(net, stops[i + 1]!.lon, stops[i + 1]!.lat);
     if (!a || !b) throw new Error("atlas itinerary: a stop does not snap");
     const pieces = pathPieces(net, a, b, legs[i]!);
     legPieces.push(pieces);
@@ -548,7 +618,7 @@ export function buildItinerary(
   placed.forEach((pl) => {
     const geo = pl.piece.line;
     const len = lineMeters(geo);
-    const scale = len === 0 ? 0 : pl.piece.meters / len;
+    const k0 = len === 0 ? 0 : pl.piece.meters / len;
     let along = 0;
     for (let k = 0; k < geo.length; k++) {
       if (k > 0) along += haversineMeters(geo[k - 1]![0], geo[k - 1]![1], geo[k]![0], geo[k]![1]);
@@ -556,7 +626,7 @@ export function buildItinerary(
       const l = line[line.length - 1];
       if (l && l[0] === q[0] && l[1] === q[1]) continue;
       line.push(q);
-      cum.push(pl.m0 + along * scale);
+      cum.push(pl.m0 + along * k0);
     }
   });
 
@@ -584,7 +654,7 @@ export function buildItinerary(
     return bearingDeg(a, b);
   };
 
-  const events = cityEvents(ctx.cities, line, cum);
+  const events = cityEvents(ctx.cities, line, cum, scale.towardMeters);
   /** The first city whose centre is ahead of `at` on this leg; a city whose
    *  centre is within HERE_METERS of `here` (or of `stop`) is where the row
    *  is, not ahead. */
@@ -599,8 +669,8 @@ export function buildItinerary(
       (ev) =>
         ev.at > at &&
         ev.at <= end &&
-        haversineMeters(here[0], here[1], ev.lon, ev.lat) > HERE_METERS &&
-        (!stop || haversineMeters(stop.lon, stop.lat, ev.lon, ev.lat) > HERE_METERS),
+        haversineMeters(here[0], here[1], ev.lon, ev.lat) > scale.hereMeters &&
+        (!stop || haversineMeters(stop.lon, stop.lat, ev.lon, ev.lat) > scale.hereMeters),
     );
     return e ? e.name : clean(stops[leg + 1]!.label);
   };
@@ -608,7 +678,7 @@ export function buildItinerary(
   const rows: Row[] = [];
   // Instruction rows, leg by leg, with stop rows between.
   for (let i = 0; i < legs.length; i++) {
-    const stretches = stretchesOf(net, legPieces[i]!);
+    const stretches = stretchesOf(net, legPieces[i]!, scale.hopMeters);
     let at = legStart[i]!.m;
     let prevLine: [number, number][] | null = null;
     let prevLimited = false;
@@ -631,10 +701,14 @@ export function buildItinerary(
       };
       if (k === 0) step.near = clean(stops[i]!.label);
       else {
-        let angle = bearingOut(named) - bearingIn(prevLine!);
+        let angle =
+          bearingOut(named, scale.bearingWindowMeters) -
+          bearingIn(prevLine!, scale.bearingWindowMeters);
         angle = ((angle + 540) % 360) - 180;
         const abs = Math.abs(angle);
-        if (prevLimited && !limited) step.kind = "exit";
+        if (st.viaRamp && prevLimited) step.kind = "exit";
+        else if (st.viaRamp && limited) step.kind = "merge";
+        else if (prevLimited && !limited) step.kind = "exit";
         else if (!prevLimited && limited) step.kind = "merge";
         else if (abs <= VERB_DEGREES.continue) step.kind = "continue";
         else if (abs <= VERB_DEGREES.bear) step.kind = "bear";
@@ -677,10 +751,28 @@ export function buildItinerary(
     });
 
   // State rows, placed among the others by distance (after a row at the same point).
-  const runs = line.length > 0 ? stateRuns(stateBoxes(ctx.states), line, cum) : [];
+  let stateNames: string[] = ctx.states.map((st) => st.name);
+  let runs: Run[] = [];
+  if (ctx.stateSource === "roads") {
+    // Each piece's state is its road's; a road on a state line has none and
+    // keeps the previous state.
+    const names: string[] = [];
+    const raw: Run[] = [];
+    for (const pl of placed) {
+      const nm = net.roads[net.edges[pl.piece.edge]!.road]!.state;
+      if (nm === undefined) continue;
+      let idx = names.indexOf(nm);
+      if (idx < 0) idx = names.push(nm) - 1;
+      if (raw.length === 0 || raw[raw.length - 1]!.state !== idx)
+        raw.push({ state: idx, at: pl.m0, pt: pl.piece.line[0]! });
+    }
+    stateNames = names;
+    runs = settleRuns(raw, scale.stateHoldMeters);
+  } else if (line.length > 0)
+    runs = stateRuns(stateBoxes(ctx.states), line, cum, scale.stateHoldMeters);
   const states: string[] = [];
   for (const r of runs) {
-    const name = ctx.states[r.state]!.name;
+    const name = stateNames[r.state]!;
     if (!states.includes(name)) states.push(name);
   }
   for (const r of runs.slice(1)) {
@@ -698,7 +790,7 @@ export function buildItinerary(
     rows.splice(idx, 0, {
       step: {
         kind: "state",
-        state: ctx.states[r.state]!.name,
+        state: stateNames[r.state]!,
         ...(road ? { road } : {}),
         toward: towardAt(r.at, legIdx, r.pt),
         heading: compass8(bearingAt(r.at)),
@@ -834,7 +926,7 @@ export function buildItinerary(
   const seconds = legs.reduce((sum, l) => sum + l.seconds, 0);
   const gallons = meters / MI / ctx.trip.mpg;
   const passes = events
-    .filter((e) => e.dist <= PASS_METERS)
+    .filter((e) => e.dist <= scale.passMeters)
     .map((e) => ({ name: e.name, state: e.state, meters: e.at }));
   return {
     steps,

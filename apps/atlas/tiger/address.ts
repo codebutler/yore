@@ -175,7 +175,10 @@ export function parseAddress(text: string): AddressParse {
     const core = `${parts.core} ${ordinalKey(typeWord) ?? typeWord}`;
     queries.push({ number: num.n, ...parts, core, type: "", ...locality });
   }
+  // Only an untyped parse: a typed one's type word ("Route 14 Alt"'s ALT)
+  // is part of the untyped parse's core, which the aliases keep.
   for (const q of queries.slice()) {
+    if (q.type) continue;
     for (const alias of routeAliases(q.core)) {
       if (queries.some((x) => x.core === alias)) continue;
       queries.push({ ...q, core: alias, type: "" });
@@ -190,20 +193,20 @@ const ROUTE_NUMBER = String.raw`(\d+[A-Z]?)`;
 /** A folded street core that names a numbered route, and its kind when the words say. */
 const ROUTE_QUERY: readonly (readonly [RegExp, RouteKindGuess])[] = [
   [new RegExp(String.raw`^I(?:-| |- )?${ROUTE_NUMBER}$`), "I"],
-  [new RegExp(String.raw`^INTERSTATE(?: HWY| HIGHWAY)? ${ROUTE_NUMBER}$`), "I"],
+  [new RegExp(String.raw`^INTERSTATE(?: HWY| HIGHWAY)? ?${ROUTE_NUMBER}$`), "I"],
   [
     new RegExp(
-      String.raw`^(?:US|U S|UNITED STATES)(?:-| )(?:(?:HWY|HIGHWAY|RTE|RT|ROUTE) )?${ROUTE_NUMBER}$`,
+      String.raw`^(?:US|U S|UNITED STATES)(?:-| )?(?:(?:HWY|HIGHWAY|RTE|RT|ROUTE) ?)?${ROUTE_NUMBER}$`,
     ),
     "US",
   ],
   [
     new RegExp(
-      String.raw`^(?:STATE|ST)(?: (?:HWY|HIGHWAY|RTE|RT|ROUTE|RD|ROAD))? ${ROUTE_NUMBER}$`,
+      String.raw`^(?:STATE|ST)(?: (?:HWY|HIGHWAY|RTE|RT|ROUTE|RD|ROAD))? ?${ROUTE_NUMBER}$`,
     ),
     "S",
   ],
-  [new RegExp(String.raw`^(?:ROUTE|RTE|RT|HWY|HIGHWAY)(?:-| )${ROUTE_NUMBER}$`), "any"],
+  [new RegExp(String.raw`^(?:ROUTE|RTE|RT|HWY|HIGHWAY)(?:-| )?${ROUTE_NUMBER}$`), "any"],
 ];
 /** "CT 9", "CT-9": a state's postal code and a number is that state's route. */
 const POSTAL_ROUTE = new RegExp(String.raw`^([A-Z]{2})(?:-| )${ROUTE_NUMBER}$`);
@@ -236,13 +239,35 @@ function routeSpellings(kind: "I" | "US" | "S", n: string): string[] {
 }
 
 /**
- * The cores a numbered route may be filed under, when `core` (folded, as
- * `streetParts` gives it) names one: "US 1" is every spelling of US 1
- * ("US HWY 1", "UNITED STATES HIGHWAY 1", …); "ROUTE 9" or "HWY 9", whose
- * kind the words do not say, is every state and US spelling. Empty for any
- * other street. `core` itself may be among them.
+ * The cores a numbered route may be filed under, when `typed` (a folded
+ * core, as `streetParts` gives it) names one: "US 1" is every spelling of
+ * US 1 ("US HWY 1", "UNITED STATES HIGHWAY 1", "US HWY1", …); "ROUTE 9" or
+ * "HWY 9", whose kind the words do not say, is every state and US spelling.
+ * A trailing "ALT" or "(ALT)" asks for the alternate route's filed names
+ * ("STATE HIGHWAY 14 (ALT)"). Empty for any other street. `typed` itself
+ * may be among them.
  */
-export function routeAliases(core: string): string[] {
+export function routeAliases(typed: string): string[] {
+  // "14 ALT", "14 (ALT)": an alternate route, filed as "STATE HIGHWAY 14 (ALT)".
+  const altMatch = / ?(?:\(ALT\)|ALT)$/.exec(typed);
+  const core = altMatch ? typed.slice(0, altMatch.index) : typed;
+  const out = baseAliases(core);
+  if (!altMatch || out.length === 0) return out;
+  return out.flatMap((c) => [`${c} (ALT)`, `${c} ALT`]);
+}
+
+/**
+ * Every spelling of a route, also written without the space before its
+ * number ("ST HWY106", as some counties file it).
+ */
+function withNoSpace(spellings: string[]): string[] {
+  return spellings.flatMap((c) => {
+    const tight = c.replace(/ (\d+[A-Z]?)$/, "$1");
+    return tight === c || /-$|^I /.test(c) ? [c] : [c, tight];
+  });
+}
+
+function baseAliases(core: string): string[] {
   let kind: RouteKindGuess | null = null;
   let n = "";
   for (const [re, k] of ROUTE_QUERY) {
@@ -261,8 +286,14 @@ export function routeAliases(core: string): string[] {
     }
   }
   if (!kind) return [];
-  if (kind !== "any") return routeSpellings(kind, n);
-  return [...routeSpellings("S", n), ...routeSpellings("US", n), `HWY ${n}`, `HIGHWAY ${n}`];
+  if (kind === "I") return routeSpellings("I", n);
+  if (kind !== "any") return withNoSpace(routeSpellings(kind, n));
+  return withNoSpace([
+    ...routeSpellings("S", n),
+    ...routeSpellings("US", n),
+    `HWY ${n}`,
+    `HIGHWAY ${n}`,
+  ]);
 }
 
 /**

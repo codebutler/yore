@@ -46,7 +46,10 @@ export function buildFindPanel(ctx: AtlasContext): Widget {
   });
   // The worker's answer for the query and edition it was asked about; a
   // stale one (the query or the edition moved on) is not shown.
-  const answer = signal<{ query: string; edition: string; answer: AddressAnswer } | null>(null);
+  // `answer` null: the lookup failed (the worker died or threw).
+  const answer = signal<{ query: string; edition: string; answer: AddressAnswer | null } | null>(
+    null,
+  );
   effect(() => {
     const q = query.get().trim();
     const edition = ctx.edition.get();
@@ -57,14 +60,20 @@ export function buildFindPanel(ctx: AtlasContext): Widget {
         .then((a) => {
           if (!isSuperseded(a)) answer.set({ query: q, edition, answer: a });
         })
-        .catch((err: unknown) => console.warn("atlas: address lookup failed", err));
+        .catch((err: unknown) => {
+          console.warn("atlas: address lookup failed", err);
+          answer.set({ query: q, edition, answer: null });
+        });
     });
   });
-  const address = computed((): AddressAnswer | null => {
+  /** The answer for the query and edition on screen, if it has come. */
+  const current = computed(() => {
     const a = answer.get();
     const q = query.get().trim();
-    return a && a.query === q && a.edition === ctx.edition.get() ? a.answer : null;
+    return a && a.query === q && a.edition === ctx.edition.get() ? a : null;
   });
+  const address = computed((): AddressAnswer | null => current.get()?.answer ?? null);
+  const addressFailed = computed(() => current.get() !== null && current.get()!.answer === null);
   const rows = computed(() => {
     const found = result.get().found;
     return found ? findRows(found, address.get()) : [];
@@ -95,8 +104,12 @@ export function buildFindPanel(ctx: AtlasContext): Widget {
     const r = result.get();
     if (!query.get().trim()) return HINT;
     if (r.loading) return "Loading places…";
-    if (looksLikeAddress(query.get().trim()) && !address.get()) return "Looking up the address…";
     const total = r.found ? findTotal(r.found, address.get()) : 0;
+    if (looksLikeAddress(query.get().trim())) {
+      if (addressFailed.get())
+        return total ? countLine(total) : "The address could not be looked up.";
+      if (!address.get()) return "Looking up the address…";
+    }
     // The dim row may be cut short in a narrow panel; this line wraps.
     const note = address.get();
     if (total === 0 && note) return addressNote(note) ?? countLine(0);

@@ -302,6 +302,62 @@ describe("addresses and edition switches", () => {
     expect(m.stops.get()[0]!.candidates).toHaveLength(ROW_CHOICES);
   });
 
+  test("a row waiting for an index that cannot be built settles as not found", () => {
+    let asked = 0;
+    const m = createStops({ lookup: () => null, onIndexNeeded: () => asked++ });
+    const [id] = ids(m);
+    m.setSource(id!, { kind: "place", query: "Haddam" });
+    expect(m.stops.get()[0]!.pending).toBe(true);
+    expect(asked).toBe(1);
+    expect(m.waitingForIndex()).toBe(true);
+    m.indexUnavailable();
+    const s = m.stops.get()[0]!;
+    expect(s.pending).toBeUndefined();
+    expect(s.resolved).toBeNull();
+    expect(s.candidates).toEqual([]);
+    expect(s.source).toEqual({ kind: "place", query: "Haddam" });
+    expect(m.waitingForIndex()).toBe(false);
+  });
+
+  test("the index landing re-runs only the rows waiting for it", async () => {
+    const a = answers();
+    let ready = false;
+    const m = createStops({
+      lookup: () => (ready ? [cand("Haddam, CT")] : null),
+      lookupAddress: a.lookupAddress,
+    });
+    const [first, second] = ids(m);
+    m.setSource(first!, { kind: "place", query: "Haddam" });
+    m.setSource(second!, { kind: "place", query: ADDR });
+    expect(a.calls).toHaveLength(1);
+    ready = true;
+    m.indexLanded("atlas-1992");
+    expect(m.stops.get()[0]!.resolved?.label).toBe("Haddam, CT");
+    // The address row is not looked up a second time.
+    expect(a.calls).toHaveLength(1);
+    expect(m.stops.get()[1]!.pending).toBe(true);
+  });
+
+  test("an approximate address keeps approx. in its label, and is found again", async () => {
+    const a = answers();
+    const m = createStops({ lookup: () => [], lookupAddress: a.lookupAddress });
+    const [id] = ids(m);
+    const approx = { ...cow, detail: "Clinton, CT 06413 · approx." };
+    m.setSource(id!, { kind: "place", query: ADDR });
+    a.calls[0]!.answer({ kind: "hits", hits: [approx, { ...approx, id: "addr:2:R:199" }] });
+    await settled();
+    const c = m.stops.get()[0]!.candidates[0]!;
+    expect(c.label).toBe("199 Cow Hill Rd, Clinton, CT (approx.)");
+    m.choose(id!, c);
+    expect(m.stops.get()[0]!.resolved?.label).toBe("199 Cow Hill Rd, Clinton, CT (approx.)");
+    m.reresolve("atlas-2006");
+    // The worker is asked without the suffix; the row finds its place again.
+    expect(a.calls[1]!.query).toBe("199 Cow Hill Rd, Clinton, CT");
+    a.calls[1]!.answer({ kind: "hits", hits: [approx, { ...approx, id: "addr:2:R:199" }] });
+    await settled();
+    expect(m.stops.get()[0]!.resolved?.label).toBe("199 Cow Hill Rd, Clinton, CT (approx.)");
+  });
+
   test("a place waits while the edition's index is on its way", () => {
     let ready = false;
     const m = createStops({ lookup: () => (ready ? [cand("Haddam, CT")] : null) });
@@ -309,7 +365,7 @@ describe("addresses and edition switches", () => {
     m.setSource(id!, { kind: "place", query: "Haddam" });
     expect(m.stops.get()[0]!.pending).toBe(true);
     ready = true;
-    m.reresolve("atlas-1992");
+    m.indexLanded("atlas-1992");
     expect(m.stops.get()[0]!.resolved?.label).toBe("Haddam, CT");
   });
 });

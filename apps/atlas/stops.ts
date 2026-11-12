@@ -119,6 +119,14 @@ export interface StopsModel {
    * them. Map points are untouched.
    */
   reresolve(edition: string): void;
+  /** Re-runs only the rows waiting for the shown edition's index (it has
+   *  landed); address rows were looked up already. */
+  indexLanded(edition: string): void;
+  /** Whether a place row is waiting for the shown edition's index. */
+  waitingForIndex(): boolean;
+  /** The index could not be built (its retry failed too): rows waiting for
+   *  it settle as not found, so they never block the route forever. */
+  indexUnavailable(): void;
 }
 
 const asResolved = (c: Candidate): ResolvedStop => ({ lon: c.lon, lat: c.lat, label: c.label });
@@ -133,7 +141,11 @@ export function editionMapName(edition: string): string {
   return edition === "atlas-data" ? "Detailed" : "built-in";
 }
 
-/** An address hit as a stop candidate: "181 Cow Hill Rd, Clinton, CT". */
+/** What an approximate address's label ends with (an imputed range). */
+const APPROX_SUFFIX = " (approx.)";
+
+/** An address hit as a stop candidate: "181 Cow Hill Rd, Clinton, CT", plus
+ *  " (approx.)" when its range is imputed. */
 function addressCandidate(h: {
   id: string;
   label: string;
@@ -141,10 +153,12 @@ function addressCandidate(h: {
   lon: number;
   lat: number;
 }): Candidate {
-  const where = (h.detail.split(" · ")[0] ?? "").replace(/ \d{5}$/, "");
+  const [first, ...rest] = h.detail.split(" · ");
+  const where = (first ?? "").replace(/ \d{5}$/, "");
+  const approx = rest.includes("approx.") ? APPROX_SUFFIX : "";
   return {
     id: h.id,
-    label: where ? `${h.label}, ${where}` : h.label,
+    label: `${where ? `${h.label}, ${where}` : h.label}${approx}`,
     detail: h.detail,
     lon: h.lon,
     lat: h.lat,
@@ -161,6 +175,9 @@ export interface StopsOptions {
    *  is the row's id, so rows do not supersede each other. Null when the
    *  answer was superseded by a newer query in the lane. */
   lookupAddress?(query: string, lane: string): Promise<AddressAnswer | null>;
+  /** A lookup found the shown edition's index missing (`lookup` gave
+   *  null): the caller asks for it again if its request failed. */
+  onIndexNeeded?(): void;
 }
 
 /** The stop list: two empty stops to begin with, ids never reused. */
@@ -245,9 +262,13 @@ export function createStops(opts: StopsOptions): StopsModel {
     return named && named.filter((c) => c.label.toLowerCase() === query.toLowerCase());
   };
 
+  /** Place rows waiting for the shown edition's index. */
+  const waiting = new Set<string>();
+
   /** Looks a row's place or address up; `before` as in `settle`. */
   const run = (id: string, query: string, before: ResolvedStop | null): void => {
     const ticket = nextTicket(id);
+    waiting.delete(id);
     if (!query) return;
     if (opts.lookupAddress && looksLikeAddress(query)) {
       // A pin or place the index has under exactly this name ("42 Elm St")
@@ -262,7 +283,9 @@ export function createStops(opts: StopsOptions): StopsModel {
         return;
       }
       patch(id, (s) => ({ ...bare(s), pending: true }));
-      opts.lookupAddress(query, id).then(
+      // A label picked from an approximate hit carries " (approx.)".
+      const asked = query.endsWith(APPROX_SUFFIX) ? query.slice(0, -APPROX_SUFFIX.length) : query;
+      opts.lookupAddress(asked, id).then(
         (a) => {
           if (!a || tickets.get(id) !== ticket) return;
           const found = a.kind === "hits" ? a.hits.map(addressCandidate) : [];
@@ -277,9 +300,15 @@ export function createStops(opts: StopsOptions): StopsModel {
       return;
     }
     const found = placeLookup(query);
-    // The edition's index is on its way: `reresolve` runs the row then.
-    if (found === null) patch(id, (s) => ({ ...bare(s), pending: true }));
-    else patch(id, (s) => settle(s, query, found, before, null));
+    if (found === null) {
+      // The edition's index is on its way: `indexLanded` runs the row then.
+      waiting.add(id);
+      patch(id, (s) => ({ ...bare(s), pending: true }));
+      opts.onIndexNeeded?.();
+    } else {
+      waiting.delete(id);
+      patch(id, (s) => settle(s, query, found, before, null));
+    }
   };
 
   return {
@@ -297,6 +326,7 @@ export function createStops(opts: StopsOptions): StopsModel {
     remove(id) {
       const list = stops.get();
       nextTicket(id);
+      waiting.delete(id);
       had.delete(id);
       if (list.length <= 2) {
         patch(id, (s) => bare(s, { kind: "place", query: "" }));
@@ -319,6 +349,7 @@ export function createStops(opts: StopsOptions): StopsModel {
       had.delete(id);
       if (source.kind === "point") {
         nextTicket(id);
+        waiting.delete(id);
         patch(id, (s) => ({
           ...bare(s, source),
           resolved: { lon: source.lon, lat: source.lat, label: source.label },
@@ -330,6 +361,7 @@ export function createStops(opts: StopsOptions): StopsModel {
     },
     choose(id, c) {
       nextTicket(id);
+      waiting.delete(id);
       const resolved = asResolved(c);
       had.set(id, resolved);
       patch(id, (s) => ({ ...bare(s, { kind: "place", query: c.label }), resolved }));
@@ -346,6 +378,25 @@ export function createStops(opts: StopsOptions): StopsModel {
       for (const s of stops.get()) {
         if (s.source.kind !== "place") continue;
         run(s.id, s.source.query.trim(), s.resolved ?? had.get(s.id) ?? null);
+      }
+    },
+    indexLanded(edition) {
+      shown = edition;
+      for (const s of stops.get()) {
+        if (!waiting.has(s.id) || s.source.kind !== "place") continue;
+        run(s.id, s.source.query.trim(), had.get(s.id) ?? null);
+      }
+    },
+    waitingForIndex() {
+      return stops.get().some((s) => waiting.has(s.id));
+    },
+    indexUnavailable() {
+      for (const s of stops.get()) {
+        if (!waiting.has(s.id)) continue;
+        waiting.delete(s.id);
+        nextTicket(s.id);
+        // Not found, with the row's usual copy: the user can type again.
+        patch(s.id, (x) => bare(x));
       }
     },
   };

@@ -203,12 +203,17 @@ function atlasView(cx: ViewCx, deps: AtlasViewDeps): AtlasViewHandle {
         if (quitting || ticket !== indexTicket) return;
         indexEdition = edition;
         workerIndex.set(idx);
-        // The stop rows' places are looked up again on this edition's index.
-        stops.reresolve(edition);
+        // The stop rows waiting for this edition's index are looked up on it
+        // (address rows were looked up at the switch).
+        stops.indexLanded(edition);
       })
       .catch((err: unknown) => {
+        if (quitting || ticket !== indexTicket) return;
         indexFailed = true;
-        if (!quitting) console.warn("atlas: the Find index could not be built", err);
+        console.warn("atlas: the Find index could not be built", err);
+        // Rows waiting for it ask once more; after that they settle.
+        if (indexRetried) stops.indexUnavailable();
+        else if (stops.waitingForIndex()) ensureIndex();
       });
   };
   effect(() => {
@@ -218,6 +223,9 @@ function atlasView(cx: ViewCx, deps: AtlasViewDeps): AtlasViewHandle {
       // switch runs must not use roads read off a disc since replaced.
       if (edition !== "base") routeClient.forgetEdition(edition);
       recheckEditionRouting();
+      // A new edition's index gets its own retry.
+      indexFailed = false;
+      indexRetried = false;
       requestIndex();
       // On a switch, addresses are looked up again at once; places wait for
       // the index. (The first run, at build, has no stops yet.)
@@ -225,9 +233,12 @@ function atlasView(cx: ViewCx, deps: AtlasViewDeps): AtlasViewHandle {
       editionShown = true;
     });
   });
-  // Find asks again, once, when the first request died with the worker.
+  // Find and the stop rows ask again, once, when the shown edition's index
+  // request died (with the worker, or reading the disc).
   const ensureIndex = (): void => {
-    if (!indexFailed || indexRetried || untrack(() => workerIndex.get())) return;
+    const have =
+      untrack(() => workerIndex.get()) && indexEdition === untrack(() => state.edition.get());
+    if (!indexFailed || indexRetried || have) return;
     indexRetried = true;
     indexFailed = false;
     requestIndex();
@@ -262,6 +273,12 @@ function atlasView(cx: ViewCx, deps: AtlasViewDeps): AtlasViewHandle {
           lane,
         )
         .then((a) => (isSuperseded(a) ? null : a)),
+    // A row found the index missing: ask again, or settle when that failed too.
+    onIndexNeeded: () => {
+      if (!indexFailed) return;
+      if (indexRetried) queueMicrotask(() => stops.indexUnavailable());
+      else ensureIndex();
+    },
   });
   const plan = signal<PlanResult | null>(null);
   const directions = createDirections({

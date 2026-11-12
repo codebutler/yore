@@ -348,6 +348,18 @@ describe("address", () => {
     // "Route 9" names no kind: US spellings too. "CT 9" is the state's.
     expect(cores("5 Route 9, Middletown")).toContain("US HWY 9");
     expect(cores("5 CT 9, Middletown")).not.toContain("US HWY 9");
+    // An alternate route: only its "(ALT)" filings, never the route itself.
+    expect(cores("5 CT 14 Alt, Clinton")).toEqual(
+      expect.arrayContaining(["STATE HIGHWAY 14 (ALT)", "STATE HWY 14 (ALT)"]),
+    );
+    expect(cores("5 Route 14 Alt, Clinton")).toContain("STATE HIGHWAY 14 (ALT)");
+    expect(cores("5 State Highway 14 (Alt), Clinton")).toContain("STATE HWY 14 (ALT)");
+    expect(cores("5 Route 14 Alt, Clinton")).not.toContain("STATE HIGHWAY 14");
+    // Filed (or typed) without the space before the number.
+    expect(cores("5 St Hwy106, Clinton")).toEqual(
+      expect.arrayContaining(["STATE HWY 106", "ST HWY106"]),
+    );
+    expect(cores("5 Route 106, Clinton")).toContain("ST HWY106");
     // Other streets are left alone.
     expect(routeAliases("MAIN")).toEqual([]);
     expect(routeAliases("OLD ROUTE 2")).toEqual([]);

@@ -165,6 +165,7 @@ export async function searchAddress(
   const hits: Hit[] = [];
   const seen = new Set<string>();
   for (const state of states) {
+    if (hits.length >= ADDRESS_HITS) break;
     let shard: AddressShard;
     try {
       shard = await shards(state);
@@ -181,6 +182,7 @@ export async function searchAddress(
         ` ${matched.length} in range`,
     );
     for (const e of matched) {
+      if (hits.length >= ADDRESS_HITS) break;
       // One side of one chain is one place, whichever of its names matched.
       const k = `${e.tlid}:${e.side}`;
       if (seen.has(k)) continue;
@@ -213,8 +215,8 @@ export async function searchAddress(
     }
   }
   if (hits.length === 0) return { kind: "notFound", year };
-  // Several: by town (a stable sort, so within a town the typed parse's
-  // matches stay first).
+  // The cap kept the first matches (the typed parse's first); listed by town,
+  // a stable sort, so within a town they stay first.
   hits.sort((a, b) => a.detail.localeCompare(b.detail));
-  return { kind: "hits", hits: hits.slice(0, ADDRESS_HITS) };
+  return { kind: "hits", hits };
 }

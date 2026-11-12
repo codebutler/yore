@@ -17,6 +17,14 @@ import { boxesOverlap, isMapFrame, isMapShift, type MapFrame, type MapInk } from
 let frame: MapFrame | null = null;
 // The frame's paths, built on its first paint and kept while pans move them.
 let paths: (Path | null)[] = [];
+// A line step's paths, built with the frame: one path per CELL-pixel screen
+// cell its pieces start in. One path per piece paid a native build and a
+// draw for each of thousands of road and river pieces (overlays@2x record
+// p95 128 ms); one path per step was fast while strokes stayed hairline-thin
+// but, zoomed in, stroked a screen-sized outline whole (zoom@2x record p95
+// +13%). Cells keep each path small on screen and their count low.
+let linePaths: (Path[] | null)[] = [];
+const CELL = 128;
 // The latest draw the page sent (a frame or a pan of it), and the pan.
 let seq = 0;
 let offset: [number, number] = [0, 0];
@@ -81,6 +89,7 @@ canvas
     if (isMapFrame(data)) {
       frame = data;
       paths = [];
+      linePaths = [];
       seq = data.seq;
       offset = [0, 0];
     } else if (isMapShift(data)) {
@@ -113,17 +122,25 @@ canvas
           break;
         }
         case "line": {
-          // One path for the step's lines: one draw instead of one per line
-          // (thousands of river and road pieces each paid a native path
-          // build and a draw). A crossing of two pieces is now inked once,
-          // not twice: a translucent river network no longer piles up into
-          // a solid blot where its streams meet.
-          let path = paths[i];
-          if (!path) {
-            path = paths[i] = new Path();
-            for (const line of step.lines) polyline(path, line, false);
+          // Pieces inside one path are inked once where they cross: a
+          // translucent river network no longer piles up into a solid blot
+          // where its streams meet.
+          let chunks = linePaths[i];
+          if (!chunks) {
+            const cells = new Map<number, Path>();
+            for (const line of step.lines) {
+              if (line.length < 2) continue;
+              const cx = Math.floor(line[0]! / CELL);
+              const cy = Math.floor(line[1]! / CELL);
+              const key = cx * 4096 + cy;
+              let path = cells.get(key);
+              if (!path) cells.set(key, (path = new Path()));
+              polyline(path, line, false);
+            }
+            chunks = linePaths[i] = [...cells.values()];
           }
-          p.drawPath(path, stroke(INKS[step.ink], step.width));
+          const paint = stroke(INKS[step.ink], step.width);
+          for (const path of chunks) p.drawPath(path, paint);
           break;
         }
         case "cities":

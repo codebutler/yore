@@ -80,3 +80,63 @@ export function isSameLocalOrigin(expectedHost: string, headerValue: string | un
   }
   return host === stripHostPort(expectedHost).toLowerCase();
 }
+
+/** One row of a folder index. */
+export interface FolderIndexEntry {
+  readonly name: string;
+  readonly folder: boolean;
+}
+
+function escapeIndexHtml(text: string): string {
+  return text
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;");
+}
+
+function encodePath(path: string): string {
+  return path
+    .split("/")
+    .map((part) => encodeURIComponent(part))
+    .join("/");
+}
+
+/**
+ * The page a folder with no home page of its own serves: an index of what
+ * it holds, folders first, each a link — what a browser shows for a
+ * `file:///` folder. Without it the folder was served as bytes, which Surf
+ * offered to save.
+ */
+export function renderFolderIndex(path: string, entries: readonly FolderIndexEntry[]): string {
+  const folder = path === "/" ? "/" : path.replace(/\/+$/, "");
+  const base = folder === "/" ? "" : folder;
+  const sorted = [...entries].sort(
+    (a, b) => Number(b.folder) - Number(a.folder) || a.name.localeCompare(b.name),
+  );
+  const rows: string[] = [];
+  if (folder !== "/") {
+    const parent = folder.slice(0, folder.lastIndexOf("/")) || "/";
+    rows.push(`<li><a href="${escapeIndexHtml(encodePath(parent))}/">../</a></li>`);
+  }
+  for (const entry of sorted) {
+    const href = encodePath(`${base}/${entry.name}`) + (entry.folder ? "/" : "");
+    const label = entry.name + (entry.folder ? "/" : "");
+    rows.push(`<li><a href="${escapeIndexHtml(href)}">${escapeIndexHtml(label)}</a></li>`);
+  }
+  const title = `Index of ${folder}`;
+  return `<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>${escapeIndexHtml(title)}</title>
+</head>
+<body>
+<h1>${escapeIndexHtml(title)}</h1>
+<ul>
+${rows.join("\n")}
+</ul>
+</body>
+</html>
+`;
+}

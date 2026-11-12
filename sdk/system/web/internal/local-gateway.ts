@@ -8,7 +8,11 @@ import { resolveAlias, stat as vfsStat, list as vfsList, readBlob } from "../../
 import { mimeForName } from "../../files/internal/mime.ts";
 import { renderWebDocument, WEB_ASSET_ROOT } from "../document.ts";
 import { hasScript, renderPage } from "../render.ts";
-import { isSameLocalOrigin, vfsPathFromRequestPath } from "./local-gateway-host.ts";
+import {
+  isSameLocalOrigin,
+  renderFolderIndex,
+  vfsPathFromRequestPath,
+} from "./local-gateway-host.ts";
 import { verifyPost, type PostSignature } from "../post-signature.ts";
 import { webDocumentHost } from "../../../platform/web-document-host.ts";
 
@@ -80,6 +84,28 @@ export async function serveLocalFileRequest(opts: {
 
   if (!entry) {
     return { status: 404, body: "Not Found" };
+  }
+
+  // A folder with no home page: an index of what it holds.
+  if (entry.type === "folder") {
+    if (method === "POST") return { status: 405, body: "Method Not Allowed" };
+    let children: FileEntry[] = [];
+    try {
+      children = (await vfsList(entry.path || vfsPath)) as FileEntry[];
+    } catch {
+      return { status: 404, body: "Not Found" };
+    }
+    const html = renderFolderIndex(
+      entry.path || vfsPath,
+      children
+        .filter((child) => child.name)
+        .map((child) => ({ name: child.name!, folder: child.type === "folder" })),
+    );
+    return {
+      status: 200,
+      headers: { "content-type": "text/html; charset=utf-8" },
+      body: method === "HEAD" ? "" : html,
+    };
   }
 
   if (entry.type === "webpage" || entry.type === "note") {

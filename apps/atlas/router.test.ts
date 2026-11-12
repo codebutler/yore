@@ -13,6 +13,7 @@ import {
 import {
   CHANGE_PENALTY_S,
   pathCoords,
+  pathPieces,
   route,
   routingRoads,
   snap,
@@ -172,6 +173,83 @@ describe("route", () => {
     expect(roadsOf(net, route(net, a, b, SHORT)!.edges)).toEqual([4, 0, 1, 5]);
     const avoid = route(net, a, b, { ...SHORT, avoidFerries: true })!;
     expect(roadsOf(net, avoid.edges)).toEqual([4, 2, 3, 5]);
+  });
+
+  describe("ramps are transparent to the change penalty", () => {
+    const I95 = { name: "95", lvl: "I", identity: "I95", cls: "A1", type: "" } as const;
+    const RAMP = { name: "", lvl: "O", cls: "ramp", ramp: true, type: "" } as const;
+    const US1 = { name: "1", lvl: "US", identity: "US1", cls: "A2", type: "" } as const;
+    const build = (after: Partial<NetRoad>) =>
+      buildNetwork(
+        [
+          road(
+            [
+              [-100, LAT],
+              [-99.9, LAT],
+            ],
+            I95,
+          ),
+          road(
+            [
+              [-99.9, LAT],
+              [-99.89, LAT],
+            ],
+            RAMP,
+          ),
+          road(
+            [
+              [-99.89, LAT],
+              [-99.79, LAT],
+            ],
+            after,
+          ),
+        ],
+        OPTS,
+      );
+    const travel = (net: Network, r: { edges: number[]; meters: number; seconds: number }) => {
+      const a = mustSnap(net, -99.95, LAT);
+      const b = mustSnap(net, -99.84, LAT);
+      return pathPieces(net, a, b, r).reduce((t, p) => t + p.seconds, 0);
+    };
+    test("I-95 → ramp → US 1 pays exactly one penalty", () => {
+      const net = build(US1);
+      const a = mustSnap(net, -99.95, LAT);
+      const b = mustSnap(net, -99.84, LAT);
+      const r = route(net, a, b, QUICK)!;
+      expect(r.seconds).toBeCloseTo(travel(net, r) + CHANGE_PENALTY_S, 6);
+      const pieces = pathPieces(net, a, b, r);
+      expect(pieces.map((p) => p.penalty)).toEqual([0, 0, CHANGE_PENALTY_S]);
+    });
+    test("I-95 → ramp → I-95 pays none", () => {
+      const net = build(I95);
+      const r = route(net, mustSnap(net, -99.95, LAT), mustSnap(net, -99.84, LAT), QUICK)!;
+      expect(r.seconds).toBeCloseTo(travel(net, r), 6);
+    });
+    test("a stop on a ramp routes, and pays nothing to leave it", () => {
+      const net = build(US1);
+      const a = mustSnap(net, -99.895, LAT);
+      expect(net.roads[net.edges[a.edge]!.road]!.cls).toBe("ramp");
+      for (const [lon, road] of [
+        [-99.84, 2],
+        [-99.95, 0],
+      ] as const) {
+        const b = mustSnap(net, lon, LAT);
+        const r = route(net, a, b, QUICK)!;
+        expect(r).not.toBeNull();
+        const pieces = pathPieces(net, a, b, r);
+        expect(net.edges[pieces[pieces.length - 1]!.edge]!.road).toBe(road);
+        expect(r.seconds).toBeCloseTo(
+          pieces.reduce((t, p) => t + p.seconds, 0),
+          6,
+        );
+        // And arriving on one from a named road pays nothing either.
+        const back = route(net, b, a, QUICK)!;
+        expect(back.seconds).toBeCloseTo(
+          pathPieces(net, b, a, back).reduce((t, p) => t + p.seconds, 0),
+          6,
+        );
+      }
+    });
   });
 
   test("avoid ferries: a TIGER ferry by class", () => {

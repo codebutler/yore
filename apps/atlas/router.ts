@@ -11,7 +11,7 @@
 //   an identity, and they differ by kind + name from every named one, so the
 //   two keys never disagree). Speeds are TIGER's by class when a road has one.
 //   Connectors (`Edge.connector`) run at `CONNECTOR_MPH`, carry no name and
-//   never trigger the penalty themselves: the penalty is charged when the road
+//   never trigger the penalty themselves; TIGER ramps carry no name either: the penalty is charged when the road
 //   after them differs from the road before them.
 // - An edge's length is the length of its drawn line (`edgeGeometry`, node
 //   positions included), so every edge is at least as long as the
@@ -133,7 +133,7 @@ interface Prep {
   len: Float64Array;
   /** Estimated seconds to drive the whole edge. */
   time: Float64Array;
-  /** Interned route (identity, else kind + name) per edge; -1 for a connector. */
+  /** Interned route (identity, else kind + name) per edge; -1 for a connector or ramp. */
   name: Int32Array;
   names: number;
   /** The fastest speed on the network's table (the Quickest heuristic). */
@@ -189,14 +189,20 @@ function prep(net: Network): Prep {
       continue;
     }
     time[i] = l / (speedMph(r) * MPS_PER_MPH);
+    toll[i] = r.toll ? 1 : 0;
+    ferry[i] = isFerry(r) ? 1 : 0;
+    // A ramp is transparent like a connector: I-95 → ramp → US 1 is one
+    // change, I-95 → ramp → I-95 none (ruling, TIGER Task 5).
+    if (r.ramp || r.cls === "ramp") {
+      name[i] = -1;
+      continue;
+    }
     // One road under two names (a route's number, its local name) is one
     // road: TIGER roads compare their identity, others kind + name.
     const key = r.identity !== undefined ? `id:${r.identity}` : `${r.lvl}:${r.name}`;
     let id = ids.get(key);
     if (id === undefined) ids.set(key, (id = ids.size));
     name[i] = id;
-    toll[i] = r.toll ? 1 : 0;
-    ferry[i] = isFerry(r) ? 1 : 0;
   }
   const nodes = net.nodes.length / 2;
   const comp = Int32Array.from({ length: nodes }, (_, v) => v);
@@ -494,9 +500,11 @@ export function route(net: Network, a: Snap, b: Snap, o: RouteOptions): PathResu
   const quick = o.objective === "quickest";
   const cost = quick ? p.time : p.len;
   const penalty = quick ? CHANGE_PENALTY_S : 0;
-  // Shortest has no penalty, so one state per node.
-  const K = quick ? p.names : 1;
-  const nameOf = (i: number): number => (quick ? p.name[i]! : 0);
+  // Shortest has no penalty, so one state per node. Quickest's last-road
+  // value `NONE` is "no named road yet" (a stop on a ramp): it never charges.
+  const NONE = p.names;
+  const K = quick ? p.names + 1 : 1;
+  const nameOf = (i: number): number => (quick ? (p.name[i]! < 0 ? NONE : p.name[i]!) : 0);
   const hScale = quick ? 1 / (p.maxMph * MPS_PER_MPH) : 1;
   const h = (v: number): number =>
     haversineMeters(net.nodes[2 * v]!, net.nodes[2 * v + 1]!, b.lon, b.lat) * hScale;
@@ -545,7 +553,7 @@ export function route(net: Network, a: Snap, b: Snap, o: RouteOptions): PathResu
     const d = g.get(s)!;
     if (f > d + h(v) + 1e-9 * (1 + f)) continue; // stale entry
     if (d >= goalG) continue;
-    const pen = nm !== bName ? penalty : 0;
+    const pen = nm !== bName && nm !== NONE && bName !== NONE ? penalty : 0;
     if (v === eb.from || v === eb.to) {
       const part = v === eb.from ? b.t * bCost : (1 - b.t) * bCost;
       const total = d + part + pen;
@@ -562,7 +570,7 @@ export function route(net: Network, a: Snap, b: Snap, o: RouteOptions): PathResu
       let next = nm;
       let c = cost[i]!;
       if (quick && en >= 0) {
-        if (en !== nm) c += penalty;
+        if (en !== nm && nm !== NONE) c += penalty;
         next = en;
       }
       relax(e.to * K + next, e.to, d + c, s, i);
@@ -604,11 +612,12 @@ export function route(net: Network, a: Snap, b: Snap, o: RouteOptions): PathResu
     seconds += p.time[i]!;
     const n = p.name[i]!;
     if (n >= 0) {
-      if (n !== last) seconds += CHANGE_PENALTY_S;
+      if (last >= 0 && n !== last) seconds += CHANGE_PENALTY_S;
       last = n;
     }
   }
-  if (p.name[b.edge]! !== last) seconds += CHANGE_PENALTY_S;
+  const bn = p.name[b.edge]!;
+  if (bn >= 0 && last >= 0 && bn !== last) seconds += CHANGE_PENALTY_S;
   return { edges, meters, seconds };
 }
 

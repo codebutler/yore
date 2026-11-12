@@ -143,6 +143,15 @@ export function streetParts(f: Feature): {
 }
 
 /**
+ * The route a NetRoad is shown as (`netRoadNaming`'s choice): the primary's,
+ * else the best alternate's — `chainRoute`. A ferry keeps it too (a ferry
+ * filed as State Hwy 148 is CT 148 across the river).
+ */
+export function shownRoute(primary: Feature | null, alts: Feature[]): Route | null {
+  return chainRoute(primary, alts);
+}
+
+/**
  * What a NetRoad shows: a route primary is its number; a named road whose
  * alternate is a route keeps its name and carries the number as `alt`; any
  * other road is its name at level "O". A ferry is level "F" whatever it is
@@ -154,7 +163,7 @@ export function netRoadNaming(
   cls: TigerClass,
 ): { name: string; alt?: string; lvl: RouteKind } {
   const own = primary ? parseRoute(primary) : null;
-  const route = own ?? chainRoute(null, alts);
+  const route = shownRoute(primary, alts);
   const named = primary ? displayName(primary) : "";
   let out: { name: string; alt?: string; lvl: RouteKind };
   if (route && (own || !named)) out = { name: routeLabel(route), lvl: route.kind };

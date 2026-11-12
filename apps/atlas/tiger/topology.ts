@@ -25,13 +25,22 @@
 import type { Edge, NetRoad, Network, RouteKind } from "../network.ts";
 import { haversineMeters } from "../network.ts";
 import type { TigerClass } from "./classes.ts";
-import { netRoadNaming, routeIdentities, type Feature } from "./names.ts";
+import {
+  netRoadNaming,
+  routeIdentities,
+  routeKey,
+  shownRoute,
+  type Feature,
+  type Route,
+} from "./names.ts";
 
 /**
  * A routable chain as topology and the router see it. `pts` are µdeg (NAD83),
  * start node → end node. `identities` is `routeIdentities` of the chain's
  * names (a set: every route it is filed under, or ["N:<name>"], or [] for an
  * unnamed chain). `ends` are the layers of its start and end nodes.
+ * `road.identity` is the one identity the change penalty compares
+ * (`roadIdentity`); absent for an unnamed chain.
  */
 export interface TopoChain {
   tlid: number;
@@ -39,7 +48,7 @@ export interface TopoChain {
   identities: string[];
   pts: [number, number][];
   ends: [0 | 1, 0 | 1];
-  road: { name: string; alt?: string; lvl: RouteKind; state?: string };
+  road: { name: string; alt?: string; lvl: RouteKind; state?: string; identity?: string };
 }
 
 /** One chain end at a node. */
@@ -97,10 +106,13 @@ export function topoInput(
 ): Omit<TopoChain, "ends"> {
   const road: TopoChain["road"] = netRoadNaming(c.primary, c.alts, c.cls);
   if (state !== undefined) road.state = state;
+  const identities = routeIdentities(c.primary, c.alts);
+  const identity = roadIdentity(shownRoute(c.primary, c.alts), identities);
+  if (identity !== undefined) road.identity = identity;
   return {
     tlid: c.tlid,
     cls: c.cls,
-    identities: routeIdentities(c.primary, c.alts),
+    identities,
     pts: c.pts,
     road,
   };
@@ -111,7 +123,9 @@ function key(p: [number, number]): string {
 }
 
 /**
- * Give every chain end its layer. All chains at a node must be in `chains`
+ * Give every chain end its layer. A loop chain (start = end, a cul-de-sac
+ * circle) is at its node twice; a named A1 loop's two ends share its
+ * identities with each other, so a loop alone never makes an end. All chains at a node must be in `chains`
  * (a chain missing from the input can make a freeway look like it ends).
  */
 export function layerChains(chains: Omit<TopoChain, "ends">[]): TopoChain[] {
@@ -144,22 +158,20 @@ export interface NodeKeys {
 
 /**
  * The one identity a road's change penalty compares: the key of the route it
- * is shown as (`netRoadNaming`'s choice, so the penalty agrees with what the
- * itinerary names), else its first identity ("N:<name>"), else none.
+ * is shown as (`shownRoute`, `netRoadNaming`'s choice, so the penalty agrees
+ * with what the itinerary names), else its first identity ("N:<name>"), else
+ * none. A ferry filed under a route keeps that route's key (a State Hwy 148
+ * ferry is S148: driving CT 148 onto its ferry is no change of road).
  */
-export function roadIdentity(c: Pick<TopoChain, "identities" | "road">): string | undefined {
-  const { lvl, name, alt } = c.road;
-  if (lvl === "I" || lvl === "US" || lvl === "S") {
-    const label = alt ?? name;
-    return `${lvl}${label.replace(/ Alt$/, "ALT")}`;
-  }
-  return c.identities[0];
+export function roadIdentity(route: Route | null, identities: string[]): string | undefined {
+  return route ? routeKey(route) : identities[0];
 }
 
 /**
  * The routable network over layered chains: one NetRoad per chain (points in
  * degrees) and one edge each way; nodes are the exact (lon, lat, layer)
- * triples of the chains' ends. `chainOfRoad[r]` is road r's index in `chains`.
+ * triples of the chains' ends (a loop chain's two edges both start and end
+ * at its one node). `chainOfRoad[r]` is road r's index in `chains`.
  */
 export function buildTigerNetwork(chains: TopoChain[]): {
   net: Network;
@@ -189,7 +201,7 @@ export function buildTigerNetwork(chains: TopoChain[]): {
     const pts = c.pts.map((p): [number, number] => [p[0] / 1e6, p[1] / 1e6]);
     const r = roads.length;
     chainOfRoad[r] = i;
-    const identity = roadIdentity(c);
+    const identity = c.road.identity;
     roads.push({
       pts,
       name: c.road.name,

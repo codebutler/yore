@@ -7,6 +7,7 @@ import {
   layerChains,
   nodeLayers,
   roadIdentity,
+  topoInput,
   type TopoChain,
 } from "./topology.ts";
 
@@ -60,7 +61,14 @@ function chain(
   pts: [number, number][],
   name = "",
 ): Omit<TopoChain, "ends"> {
-  return { tlid, cls, identities, pts, road: { name, lvl: "O" } };
+  const identity = identities[0];
+  return {
+    tlid,
+    cls,
+    identities,
+    pts,
+    road: { name, lvl: "O", ...(identity ? { identity } : {}) },
+  };
 }
 
 describe("buildTigerNetwork", () => {
@@ -135,21 +143,87 @@ describe("buildTigerNetwork", () => {
   });
 });
 
-describe("roadIdentity", () => {
-  test("the route the road is shown as", () => {
-    expect(roadIdentity({ identities: ["S9"], road: { name: "9", lvl: "S" } })).toBe("S9");
+const feat = (name: string, type = "") => ({ dirp: "", name, type, dirs: "" });
+const at = (
+  cls: TigerClass,
+  primary: ReturnType<typeof feat> | null,
+  alts = [] as ReturnType<typeof feat>[],
+) =>
+  topoInput({
+    tlid: 1,
+    cls,
+    primary,
+    alts,
+    pts: [
+      [0, 0],
+      [1, 1],
+    ],
+  }).road.identity;
+
+describe("road identity (topoInput)", () => {
+  test("the key of the route the road is shown as", () => {
+    expect(at("A3", feat("State Hwy 9"))).toBe("S9");
+    expect(at("A1", feat("Chester Bowles", "Hwy"), [feat("State Highway 9")])).toBe("S9");
+    expect(at("A3", feat("State Highway 17 (Alt)"))).toBe("S17ALT");
+    // netRoadNaming shows the best route (I > US > S), and so does the identity.
+    expect(at("A2", feat("Main", "St"), [feat("State Hwy 9"), feat("US Hwy 1")])).toBe("US1");
+    expect(at("A4", feat("Main", "St"))).toBe("N:MAIN ST");
+    expect(at("A4", null)).toBeUndefined();
+    expect(roadIdentity(null, [])).toBeUndefined();
+  });
+  test("a ferry filed under a route keeps the route's identity", () => {
+    // The Chester–Hadlyme ferry is CT 148: driving CT 148 onto it is no change.
+    expect(at("ferry", feat("State Hwy 148"))).toBe("S148");
     expect(
-      roadIdentity({
-        identities: ["S9"],
-        road: { name: "Chester Bowles Hwy", alt: "9", lvl: "S" },
-      }),
-    ).toBe("S9");
-    expect(roadIdentity({ identities: ["S17ALT"], road: { name: "17 Alt", lvl: "S" } })).toBe(
-      "S17ALT",
-    );
-    expect(roadIdentity({ identities: ["N:MAIN ST"], road: { name: "Main St", lvl: "O" } })).toBe(
-      "N:MAIN ST",
-    );
-    expect(roadIdentity({ identities: [], road: { name: "", lvl: "O" } })).toBeUndefined();
+      topoInput({ tlid: 1, cls: "ferry", primary: feat("State Hwy 148"), alts: [], pts: [] }).road
+        .lvl,
+    ).toBe("F");
+    expect(at("ferry", feat("Chester-Hadlyme", "Ferry"))).toBe("N:CHESTER-HADLYME FY");
+  });
+});
+
+describe("a loop chain", () => {
+  // A named freeway loop alone at its node, and a cul-de-sac circle off a street.
+  test("a lone A1 loop does not end at its own node", () => {
+    expect(isLimitedAccessEnd([ep("A1", "I95"), ep("A1", "I95"), ep("A4", "N:X")])).toBe(false);
+  });
+  test("routes onto and around it", () => {
+    const chains = layerChains([
+      chain(
+        1,
+        "A4",
+        ["N:X"],
+        [
+          [0, 0],
+          [0, 10000],
+        ],
+        "X",
+      ),
+      chain(
+        2,
+        "A4",
+        ["N:CIRCLE"],
+        [
+          [0, 10000],
+          [5000, 15000],
+          [-5000, 15000],
+          [0, 10000],
+        ],
+        "Circle",
+      ),
+    ]);
+    expect(chains[1]!.ends).toEqual([0, 0]);
+    const { net } = buildTigerNetwork(chains);
+    const loop = net.edges.filter((e) => e.road === 1);
+    expect(loop.length).toBe(2);
+    for (const e of loop) expect(e.from).toBe(e.to);
+    const o = { objective: "quickest", avoidTolls: false, avoidFerries: false } as const;
+    const a = snap(net, 0, 0.005)!;
+    const b = snap(net, 0, 0.015)!;
+    expect(net.edges[b.edge]!.road).toBe(1);
+    const r = route(net, a, b, o)!;
+    expect(r).not.toBeNull();
+    // Up the street (~556 m), then round the circle to its top (~1.3 km).
+    expect(r.meters).toBeGreaterThan(1500);
   });
 });

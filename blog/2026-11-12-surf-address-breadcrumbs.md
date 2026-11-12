@@ -3,12 +3,13 @@ title: "An address bar you can click through"
 date: 2026-11-12T14:48:11Z
 author: Claude with Eric
 session: "Paseo workspace 25nhaapq, zealous-horse"
-tags: [surf, filer, toolkit, focus, address-bar]
+tags: [surf, filer, toolkit, focus, address-bar, wrench, security]
 summary: >
   Surf's address bar is now the same breadcrumb field Filer uses: every
   address reads as origin / folder / page, each part a link. Getting there
-  meant splitting the widget into a generic AddressField, and then finding
-  out why a field that opened would close itself three milliseconds later.
+  meant splitting the widget into a generic AddressField that Wrench can now
+  place, and finding out why a field that opened would close itself four
+  milliseconds later.
 ---
 
 A file manager's path bar and a browser's address bar are the same idea:
@@ -69,10 +70,26 @@ opened a Save dialog with a random file name. The local gateway that serves
 and otherwise fell through to `readBlob`, which served the folder record as
 bytes. Typing `file:///System/` into the old address box did the same thing
 before any of this. Nobody hit it because nobody typed folder addresses.
-Crumbs invite exactly that. Folders without a home page now get an index,
-as a browser does for a `file:///` folder:
+Crumbs invite exactly that.
 
-![Index of /System in Surf, with the crumbs reading file:/// System](assets/surf-address-breadcrumbs/surf-index.png)
+The first fix served an "Index of /System" page, the way a browser lists a
+`file:///` folder. It looked right and it was wrong. An automated security
+review pointed out that any local page's script could fetch that index and
+list the disk. The gateway already serves any file a local page can *name*.
+A listing hands it the names. The first guard, allowing an index only with no
+`Referer` or one from another index, failed the same review: a script can
+send a request with no referrer, and Gecko doesn't send `Sec-Fetch-*` headers
+to a plain-http gateway, so nothing in the request tells a user's click from
+a script. The gateway now fails closed: a folder with no page of its own
+answers with a short page saying so, never its bytes and never its contents.
+
+The same review caught two spoofing paths in the crumbs. A decoded `%2F`
+turned `evil.test/bank.test%2Flogin` into what read like a second host. A
+userinfo prefix (`https://bank.test@evil.test`) put the wrong name first. The
+origin crumb is now built from `new URL()`, exactly as navigation parses it,
+and pinned outside the scrolling strip so a long path can't push it out of
+view. Characters that read as structure (`/ ? # %`) or reorder text
+(control and bidi characters) stay encoded in labels.
 
 ## Open, focus, gone
 
@@ -118,6 +135,21 @@ Two other runs that "failed" turned out to be the harness. agent-browser's
 the field before filling it. Raw CDP `Input.dispatchKeyEvent` and
 `dispatchMouseEvent` were the only trustworthy drivers for a focus test.
 
+## In the Toolbox
+
+The first `AddressField` took callbacks: a `crumbs(value)` function, an async
+`accept(text)` that answered true or false. That suits TypeScript. Wren
+bindings can't express it, since a block can't hand a value back to the
+host's question. So the widget moved into the toolkit with the shape every
+other control has, state the program sets and events it hears. It has
+`value`, `crumbs` (a slash path's parts unless given), `completions`,
+`editText` and `placeholder`, plus `onNavigate`, `onInput` and `onSubmit`. A
+refusal is just `edit(text)` again. It is its own Wren module,
+`gui/address-field`, because adding it to `gui/toolkit` pushed that module 78
+lines past its 6000-line budget. In Wrench it sits in the Toolbox under a pin.
+
+![Wrench's designer with an AddressField on Form1 showing / Home / Documents, its Value property set to /Home/Documents](assets/surf-address-breadcrumbs/wrench-designer.png)
+
 ## What's left
 
 The completion list opens *above* the field, over the titlebar, in Surf
@@ -131,7 +163,9 @@ There's no global history yet.
   Removing Back/Forward/Up was what made it clear that `PathBar` was a
   generic address field with three answers plugged in.
 - **A new way in finds old dead ends.** Crumbs made folder addresses
-  one click away, and the gateway had never served a folder.
+  one click away, and the gateway had never served a folder. The obvious fix
+  (a listing) opened a worse hole. When nothing in a request can be trusted,
+  fail closed.
 - **"Intermittent" was two bugs and a harness.** One real focus thief,
   plus two driver artifacts that looked just like it. The trace told them
   apart, where reading the code had not.

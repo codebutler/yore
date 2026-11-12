@@ -63,7 +63,16 @@ The plan is `docs/superpowers/plans/2026-11-12-aftertalk-appletalk-neighbors.md`
   map, a listing cache, or anything the guest can write.
 - **Only a validated forkClose writes**, and by record id
   (`writeById`/`patchById`/`renameById`/`removeById`), never by a path that
-  may now name another record. A server stop drops unclosed writes.
+  may now name another record, and it says "commit" only when what the VFS
+  answered has the size written (else the close fails, miscErr).
+- **A stop is ordered** (`VolumeHost.stopping()` then `close()`, both
+  before the station closes): take nothing new but fork calls; send
+  serverStop and wait while volume calls are still running — the engine
+  ends each session by closing its forks one at a time, awaiting each
+  commit, so a fixed deadline cuts writes off; drain what was handed in;
+  release the rest (a dropped dirty write is a console warning). The
+  engine closes each still-open fork twice at a stop; the second close of
+  a released handle is answered as done.
 - **A guest is untrusted input.** Every Mac name becomes a path only through
   `childPath()` (valid Mac name, one plain segment, no leading '.');
   existence before a create or rename is asked of the VFS (`stat` + a fresh
@@ -92,6 +101,13 @@ pipeline (state, worker, requests, every volume call with op/path/status/
 bytes/ms, the engine's log at debug level, per-turn poll timing) and
 `yoreAppleTalk.dump()`. Frames on the wire: `yore.vnet.frameDebug`.
 
+With it off, the console shows only faults: engine lines at warning or
+error level except echoes of a volume reply (`AFPVolumeError(resultCode:`)
+and "Unsupported AFP command" (`engineLogShown`), and the volume host's own
+`warn` — a VFS error or miscErr, a timeout, a dropped write. A Finder's
+ordinary refusals (not found, the drop box's access denied, exists) are
+the protocol working and stay in the trace.
+
 ## Tests
 
 `bun test sdk/system/appletalk` — loader pin and records, the volume host
@@ -99,4 +115,7 @@ over an in-memory VFS (names, drop box, hardening), the service over doubles,
 and `server.test.ts`: the real wasm twice on a simulated segment (server with
 the volume host; the module's client ops as the Mac) — discover, guest login,
 volumes, enumerate, ranged read, write with a resource fork, rename, delete,
-and a read-only volume.
+and a read-only volume. `stop.test.ts` runs the same pair over the REAL VFS
+(native SQLite store), so the VFS's own write path is under test: a fork
+left open at a server stop, written over an earlier one, and slow commits
+in a row. The in-memory fixture cannot catch a VFS that drops a write.

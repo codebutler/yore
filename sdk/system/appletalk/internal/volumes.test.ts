@@ -7,7 +7,15 @@ import { describe, expect, test } from "bun:test";
 import { memoryVfs } from "./memory-vfs.fixture.ts";
 import { fromMacName, macNamesFor, sameMacName, toMacName } from "./names.ts";
 import { AFP, OP, RecordReader, RecordWriter, decodeRecord } from "./records.ts";
-import { childPath, pathComponents, VolumeHost, volumeSpecs, afpTime } from "./volumes.ts";
+import {
+  AFP2_MAX_BYTES,
+  afpTime,
+  childPath,
+  MAX_FORK_BYTES,
+  pathComponents,
+  VolumeHost,
+  volumeSpecs,
+} from "./volumes.ts";
 
 function setup(
   limits?: { fork?: number; buffered?: number; forks?: number },
@@ -28,7 +36,14 @@ function setup(
     blob: new Blob(["ghost"]),
   });
   const volumes = volumeSpecs(["/Shared"], (p) => vfs.isWritablePath(p));
-  const host = new VolumeHost({ vfs, volumes, limits, isShared: () => share.live });
+  const warnings: string[] = [];
+  const host = new VolumeHost({
+    vfs,
+    volumes,
+    limits,
+    isShared: () => share.live,
+    warn: (line) => warnings.push(line),
+  });
   let id = 1;
   async function call(op: number, fill: (w: RecordWriter) => RecordWriter = (w) => w) {
     const reply = decodeRecord(
@@ -62,7 +77,7 @@ function setup(
       return { node, dir: dirFlag === 1, info, data, name: r.str() };
     });
   }
-  return { vfs, host, call, create, open, list };
+  return { vfs, host, call, create, open, list, warnings };
 }
 
 describe("names", () => {
@@ -73,8 +88,18 @@ describe("names", () => {
     const long = toMacName("x".repeat(40) + ".txt");
     expect([...long].length).toBe(31);
     expect(long).toMatch(/^x+#[0-9A-F]{4}\.txt$/);
-    expect(toMacName("日本.txt")).toMatch(/^__#[0-9A-F]{4}\.txt$/);
+    expect(toMacName("日本.txt")).toMatch(/^_#[0-9A-F]{4}\.txt$/);
     expect(toMacName("日本.txt")).toBe(toMacName("日本.txt"));
+    // The examples in names.ts: a run of unmapped characters is one '_',
+    // the hash keeps them apart.
+    expect(toMacName("日本語 notes.txt")).toBe("_ notes#E8A6.txt");
+    expect(toMacName("rocket 🚀.txt")).toBe("rocket _#BCA5.txt");
+    expect(toMacName("日本語 notes.txt")).not.toBe(toMacName("中文 notes.txt"));
+    // Accents MacRoman lacks are dropped; real underscores stay as they are.
+    expect(toMacName("Gödöllő.txt")).toMatch(/^Gödöllo#[0-9A-F]{4}\.txt$/);
+    expect(toMacName("a__b ł.txt")).toMatch(/^a__b _#[0-9A-F]{4}\.txt$/);
+    // A name that fits is never touched.
+    expect(toMacName("Résumé (final).txt")).toBe("Résumé (final).txt");
     expect(macNamesFor(["a.txt", "A.txt"])).toEqual(["a.txt", "A 2.txt"]);
     expect(sameMacName("READ me.TXT", "Read Me.txt")).toBe(true);
   });
@@ -94,6 +119,76 @@ describe("names", () => {
     expect(pathComponents("\0a\0b").length).toBe(2);
     expect(pathComponents("a\0\0b")[1]).not.toBe("");
     expect(afpTime(Date.UTC(2000, 0, 1))).toBe(0);
+  });
+});
+
+describe("volume sizes", () => {
+  async function sizes(t: ReturnType<typeof setup>) {
+    const { status, r } = await t.call(OP.volumeInfo, (w) => w.u16(1));
+    expect(status).toBe(0);
+    r.u16();
+    r.u32();
+    r.u32();
+    const free = r.u64();
+    const total = r.u64();
+    // What the Finder shows: "<total − free> in disk, <free> available".
+    return { free, total, inDisk: total - free };
+  }
+
+  test("in disk is what is in the folder; available is what one copy may use", async () => {
+    const t = setup();
+    t.vfs.freeBytes = async () => 5 * 1024 ** 3; // a big store
+    // A note keeps its text inline, with no size of its own.
+    t.vfs.records.set("/Home/Shared/Note", {
+      id: "note",
+      name: "Note",
+      type: "note",
+      body: "Grüße",
+      modifiedAt: 0,
+    });
+    // Read Me (5) + Café (3) + Folder/Inside (6) + Note (7 bytes of UTF-8);
+    // the hidden Ghost is not counted.
+    expect(await sizes(t)).toEqual({
+      free: MAX_FORK_BYTES,
+      total: 21 + MAX_FORK_BYTES,
+      inDisk: 21,
+    });
+    // Little room left in the store: that is what is offered.
+    t.vfs.freeBytes = async () => 1000;
+    expect((await sizes(t)).free).toBe(1000);
+    // A Mac's new file is counted at once, not after the cache runs out.
+    expect((await t.create("New.txt")).status).toBe(0);
+    const { handle } = await t.open("New.txt", 0x03);
+    await t.call(OP.forkWrite, (w) => w.u32(handle).u64(0).bytes(new Uint8Array(100)));
+    expect((await t.call(OP.forkClose, (w) => w.u32(handle))).status).toBe(0);
+    expect((await sizes(t)).inDisk).toBe(121);
+  });
+
+  test("a folder over AFP 2.x's 2 GB shows full to the limit, never a wrapped number", async () => {
+    const t = setup();
+    t.vfs.records.get("/Home/Shared/Read Me.txt")!.size = 3 * 1024 ** 3;
+    t.vfs.freeBytes = async () => null;
+    const { free, total, inDisk } = await sizes(t);
+    expect(total).toBe(AFP2_MAX_BYTES);
+    expect(free).toBe(MAX_FORK_BYTES);
+    expect(inDisk).toBe(AFP2_MAX_BYTES - MAX_FORK_BYTES);
+  });
+});
+
+describe("what is a fault", () => {
+  test("a Finder's ordinary refusals are not warnings; a VFS error is", async () => {
+    const { vfs, call, create, open, warnings } = setup();
+    // What a System 7.5 Finder asks of every volume, and the drop box.
+    expect((await open(".Timbuktu Host", 0x33)).status).toBe(AFP.objectNotFound);
+    expect((await open("Read Me.txt", 0x33)).status).toBe(AFP.accessDenied);
+    expect((await create("Read Me.txt")).status).toBe(AFP.objectExists);
+    expect((await call(OP.volumeCreateDirectory, (w) => w.u16(1).u32(2).str("New"))).status).toBe(
+      AFP.accessDenied,
+    );
+    expect(warnings).toEqual([]);
+    vfs.stat = () => Promise.reject(new Error("EIO: the store went away"));
+    expect((await open("Read Me.txt", 0x01)).status).toBe(AFP.miscErr);
+    expect(warnings).toEqual(["forkOpen failed: EIO: the store went away"]);
   });
 });
 
@@ -481,6 +576,10 @@ describe("a close commits only after the use-time check", () => {
     expect((await t.close()).status).toBe(AFP.accessDenied);
     expect(t.vfs.writes.length).toBe(t.writesBefore);
     expect(t.host.openForks).toBe(0);
+    // A refusal, but the Mac's bytes are lost: that is never silent.
+    expect(t.warnings).toEqual([
+      "dropped a write: /Home/Shared/Drop.bin (Shared is no longer shared)",
+    ]);
   });
 
   test("replaced by another record at the same path: the other record is untouched", async () => {

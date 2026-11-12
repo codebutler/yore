@@ -729,3 +729,36 @@ test("persisted legacy null kinds and string icons remain readable alongside new
     rmSync(rootDirectory, { recursive: true, force: true });
   }
 });
+
+test("a patch replacing a Blob, a fork or the payload, is never taken for a no-op", async () => {
+  // A Blob stringifies to "{}", so a JSON comparison once called a second
+  // resource fork "unchanged" and dropped it (an AppleShare Mac's Desktop
+  // file kept its first 286 bytes after the Finder wrote 26,904).
+  const rootDirectory = mkdtempSync(join(tmpdir(), "yore-vfs-patch-blob-"));
+  const vfs = createNativeVfs({ rootDirectory, catalog: {} });
+  try {
+    await vfs.init();
+    const path = "/Home/Desktop file";
+    const entry = await vfs.write(path, { type: "file", size: 0 });
+    const id = entry.id as string;
+    const fork = (n: number) => ({ forks: { rsrc: new Blob([new Uint8Array(n).fill(7)]) } });
+    await vfs.patchById(id, fork(286));
+    expect((await vfs.readFork(path, "rsrc"))?.size).toBe(286);
+    await vfs.patchById(id, fork(26_904));
+    expect((await vfs.readFork(path, "rsrc"))?.size).toBe(26_904);
+    await vfs.patch(path, fork(12));
+    expect((await vfs.readFork(path, "rsrc"))?.size).toBe(12);
+    // Plain values still compare by content: equal ones are skipped.
+    await vfs.patchById(id, { macType: "TEXT", meta: { x: 1, tags: ["a"] } });
+    let notified = 0;
+    const watch = vfs.watch(path, () => notified++);
+    await vfs.patchById(id, { macType: "TEXT", meta: { x: 1, tags: ["a"] } });
+    expect(notified).toBe(0);
+    await vfs.patchById(id, { meta: { x: 1, tags: ["b"] } });
+    expect((await vfs.stat(path))?.meta).toEqual({ x: 1, tags: ["b"] });
+    watch.cancel();
+  } finally {
+    await vfs.dispose();
+    rmSync(rootDirectory, { recursive: true, force: true });
+  }
+});

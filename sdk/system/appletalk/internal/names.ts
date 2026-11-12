@@ -11,11 +11,17 @@
 //   on the Mac, and a Mac file "A/B" lands in Yore as "A:B". The swap is its
 //   own inverse.
 // - A name that still does not fit — a character MacRoman lacks, or longer
-//   than the limit — is MANGLED: the characters MacRoman lacks become '_',
-//   the stem is cut, and `#XXXX` (4 hex digits of a hash of the whole
-//   original name) goes before the extension: "日本語 notes.txt" becomes
-//   "___ notes#XXXX.txt", and a 40-character name "A very long name …#XXXX.txt"
-//   cut to 31. Deterministic, so the same file has the same
+//   than the limit — is MANGLED: a character MacRoman lacks becomes its
+//   letter without accents when MacRoman has that ("ő" → "o", "Ł" stays
+//   unmapped), else '_', one '_' for a run of them; the stem is cut, and
+//   `#XXXX` (4 hex digits of a hash of the whole original name) goes before
+//   the extension: "日本語 notes.txt" becomes "_ notes#E8A6.txt",
+//   "rocket 🚀.txt" "rocket _#BCA5.txt", and a 40-character name
+//   "A very long name …#XXXX.txt" cut to 31. (Before November 2026 each
+//   unmapped character was its own '_' and accented letters were not
+//   simplified, so a Mac's alias to such a file names the old form; the
+//   hash, and every name that fits as it is, did not change.)
+//   Deterministic, so the same file has the same
 //   Mac name in every listing; reversible through the listing, because the
 //   host finds a Mac name by mapping each entry of the folder and comparing
 //   (case-insensitively, as HFS does), never by inverting the mangle.
@@ -50,6 +56,9 @@ export function inMacRoman(codePoint: number): boolean {
   return HIGH_SET.has(codePoint);
 }
 
+/** A placeholder for a character MacRoman cannot hold, while mangling. */
+const UNMAPPED = "\u0000";
+
 /** FNV-1a over UTF-16 code units: 4 upper-case hex digits. */
 function hash4(text: string): string {
   let h = 0x811c9dc5;
@@ -71,8 +80,19 @@ export function toMacName(name: string, max = MAC_NAME_MAX): string {
   const chars = [...swapped];
   const fits = chars.every((c) => inMacRoman(c.codePointAt(0)!));
   if (fits && chars.length <= max && chars.length > 0) return swapped;
-  // Mangle: unencodable → '_', keep a short extension, cut the stem.
-  const clean = chars.map((c) => (inMacRoman(c.codePointAt(0)!) ? c : "_"));
+  // Mangle: unencodable → its letter without accents when MacRoman has
+  // that, else '_' (a run of them one '_'); keep a short extension, cut
+  // the stem.
+  const clean: string[] = [];
+  for (const c of chars) {
+    if (inMacRoman(c.codePointAt(0)!)) clean.push(c);
+    else {
+      const plain = [...c.normalize("NFD").replace(/\p{M}+/gu, "")];
+      if (plain.length && plain.every((p) => inMacRoman(p.codePointAt(0)!))) clean.push(...plain);
+      else if (clean.at(-1) !== UNMAPPED) clean.push(UNMAPPED);
+    }
+  }
+  for (let i = 0; i < clean.length; i++) if (clean[i] === UNMAPPED) clean[i] = "_";
   const dot = clean.lastIndexOf(".");
   const ext = dot > 0 && clean.length - dot <= 6 ? clean.slice(dot) : [];
   const stem = ext.length ? clean.slice(0, dot) : clean;

@@ -15,6 +15,9 @@ import { installDump } from "./debug.ts";
 import { AppleTalkService, type AppleTalkStatus, type ServiceDeps } from "./service.ts";
 import type { VolumeVfs } from "./volumes.ts";
 
+/** files' QUOTA_HEADROOM (vfs-instance.ts): what large writes leave free. */
+const QUOTA_HEADROOM = 256 * 1024 * 1024;
+
 const vfs: VolumeVfs = {
   list: files.list,
   stat: files.stat,
@@ -34,10 +37,14 @@ const vfs: VolumeVfs = {
   beginSession: (path) => files.beginSession(path, { app: "appletalk" }),
   quotaShortfall: (bytes) => files.storageQuotaShortfall(bytes),
   pathFor: (id) => files.pathFor(id),
-  async capacity() {
-    const estimate = await globalThis.navigator?.storage?.estimate?.();
-    if (!estimate?.quota) return { free: 1 << 30, total: 2 ** 31 - 1 };
-    return { free: estimate.quota - (estimate.usage ?? 0), total: estimate.quota };
+  async freeBytes() {
+    // The browser's storage estimate, less the headroom
+    // files.storageQuotaShortfall keeps, so the space a Mac is told of is
+    // space a commit is allowed to use. No estimate: unknown (the volume
+    // then offers the per-file cap).
+    const estimate = await globalThis.navigator?.storage?.estimate?.().catch(() => undefined);
+    if (!estimate?.quota) return null;
+    return Math.max(0, estimate.quota - (estimate.usage ?? 0) - QUOTA_HEADROOM);
   },
 };
 

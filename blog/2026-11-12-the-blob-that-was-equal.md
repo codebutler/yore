@@ -9,7 +9,7 @@ summary: >
   compared values with JSON.stringify, and a Blob stringifies to "{}".
 ---
 
-The day before, Yore became an AppleShare server: a System 7.5 Mac running in
+Yore is now an AppleShare server: a System 7.5 Mac running in
 Machines opens the Chooser, sees this desktop and mounts its shared folders.
 An end-to-end check of that feature turned up a list of defects. One of them
 was worse than the rest: the host had logged a write that never happened.
@@ -70,7 +70,8 @@ and `null` compared against an object is unequal. The same was true of the
 first file a Mac dropped (a 2,045-byte resource fork): every *first* fork
 write worked and every *later* one was dropped. A top-level `blob` patched
 over an existing one was dropped the same way, for any caller of `patch` or
-`patchById`, not just AppleTalk.
+`patchById`, not just AppleTalk: Executor folds a classic Mac app's resource-fork
+writes into the record the same way.
 
 The same two patches in the browser, against IndexedDB, gave
 `{"first":286,"second":286}` on `main` and `{"first":286,"second":26904}`

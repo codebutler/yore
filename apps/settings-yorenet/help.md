@@ -74,7 +74,7 @@ file copied in from a Mac and back again is unchanged.
 
 - **What a Mac may do:** read everything in a shared folder (and its
   subfolders), and add new files at the top of a shared folder, up to 64 MB
-  each (the data and the resource fork each). A file it is still copying in
+  per file. A file it is still copying in
   stays its own to finish, rename or delete until the server stops.
 - **Names:** a Mac name is at most 31 characters of the Mac's own character
   set. A longer name, or one with characters a Mac cannot show, appears

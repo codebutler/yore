@@ -271,6 +271,31 @@ describe("the neighbors composite", () => {
     answer([{ id: "s", name: "Slowpoke" }]);
     await new Promise((r) => setTimeout(r, 0));
     expect(invalidated).toEqual(["/Neighbors"]);
+    expect(await names(fs)).toEqual(["Bob", "Slowpoke"]);
+  });
+
+  test("a source that never answers costs one timeout, and recovers on a change", async () => {
+    const { registry, fs, warnings } = setup(200);
+    registry.register(
+      memorySource("yorenet", { prefix: "netfs:", hosts: [{ id: "bob", name: "Bob" }] }).source,
+    );
+    const stuck = memorySource("stuck", { async: true, hosts: [{ id: "s", name: "Stuck" }] });
+    stuck.state.hang = true;
+    registry.register(stuck.source);
+    let started = Date.now();
+    expect(await names(fs)).toEqual(["Bob"]);
+    expect(Date.now() - started).toBeGreaterThanOrEqual(150);
+    // The call is still pending: later listings and lookups do not wait again.
+    started = Date.now();
+    expect(await names(fs)).toEqual(["Bob"]);
+    expect(await fs.stat("/Nowhere")).toBeNull();
+    expect(Date.now() - started).toBeLessThan(150);
+    expect(warnings).toHaveLength(1);
+    // The source announces a change: the stuck call is dropped and it is asked again.
+    stuck.state.hang = false;
+    stuck.state.listener!();
+    await new Promise((r) => setTimeout(r, 0));
+    expect(await names(fs)).toEqual(["Bob", "Stuck"]);
   });
 
   test("registering, unregistering and changes invalidate /Neighbors and the host", async () => {

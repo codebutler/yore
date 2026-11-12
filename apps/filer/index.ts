@@ -13,7 +13,6 @@ import { openEntry as openFileEntry } from "../../sdk/system/files/internal/file
 import { stat } from "../../sdk/system/files.ts";
 import { alertDialog } from "../../sdk/system/dialog.ts";
 import { filePathOfUrl } from "./file-url.ts";
-import { yfpPath } from "../../sdk/system/neighbors.ts";
 
 // Generic file-open dispatch (folder-view.js calls the real file-opener
 // directly for non-folder rows; this re-export matches the classic
@@ -62,6 +61,8 @@ export async function openUrl(url: URL | string): Promise<void> {
   let rest = decodeURIComponent(u.pathname || "/");
   if (!rest.startsWith("/")) rest = "/" + rest;
   if (rest === "/") rest = "";
+  // Loaded here, not at the top: Filer itself never needs the YoreNet stack.
+  const { yfpPath } = await import("../../sdk/system/neighbors.ts");
   void openFiler(yfpPath(host, rest));
 }
 

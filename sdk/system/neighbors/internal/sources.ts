@@ -205,8 +205,11 @@ interface SourceState {
   async: boolean;
   cache: readonly NeighborHost[];
   inflight: Promise<readonly NeighborHost[]> | null;
-  /** A root listing gave up waiting; its answer must relist when it lands. */
+  /** A wait for `inflight` timed out: later waits give up at once (its answer
+   *  still relists the root when it lands). */
   overdue: boolean;
+  /** Bumped when a call is abandoned, so its late answer is ignored. */
+  generation: number;
   warned: boolean;
   unsubscribe: (() => void) | null;
 }
@@ -286,6 +289,7 @@ export function createNeighborsFs(options: NeighborsFsOptions): NeighborsFs {
       cache: [],
       inflight: null,
       overdue: false,
+      generation: 0,
       warned: false,
       unsubscribe: null,
     };
@@ -293,7 +297,14 @@ export function createNeighborsFs(options: NeighborsFsOptions): NeighborsFs {
       state.unsubscribe = source.onChange((host) => {
         if (!states.includes(state)) return;
         const segment = host === undefined ? null : segmentOf(state, host);
-        if (state.async) void refresh(state);
+        if (state.async) {
+          // The source says its hosts changed: a call still pending (maybe
+          // stuck) is stale. Abandon it and ask afresh.
+          state.generation++;
+          state.inflight = null;
+          state.overdue = false;
+          void refresh(state);
+        }
         invalidateRoot();
         if (segment) invalidate("/Neighbors/" + segment);
       });
@@ -350,8 +361,10 @@ export function createNeighborsFs(options: NeighborsFsOptions): NeighborsFs {
       state.warned = false;
       return Promise.resolve(got);
     }
+    const generation = state.generation;
     const run = got.then(
       (hosts) => {
+        if (generation !== state.generation) return state.cache;
         const changed = !sameHosts(state.cache, hosts);
         state.cache = hosts;
         state.warned = false;
@@ -362,6 +375,7 @@ export function createNeighborsFs(options: NeighborsFsOptions): NeighborsFs {
         return hosts;
       },
       (e) => {
+        if (generation !== state.generation) return state.cache;
         warnOnce(state, e);
         state.overdue = false;
         return [] as readonly NeighborHost[];
@@ -375,8 +389,11 @@ export function createNeighborsFs(options: NeighborsFsOptions): NeighborsFs {
   }
 
   // A refresh that gives up after hostsTimeoutMs, answering "timeout"; its
-  // answer still lands later, and relists the root then.
+  // answer still lands later, and relists the root then. While a call that
+  // already timed out is still pending, every wait gives up at once, so a
+  // hung source costs one timeout, not one per listing.
   function bounded(state: SourceState): Promise<readonly NeighborHost[] | "timeout"> {
+    if (state.overdue && state.inflight) return Promise.resolve("timeout");
     let timer: ReturnType<typeof setTimeout> | undefined;
     const timeout = new Promise<"timeout">((r) => {
       timer = setTimeout(() => r("timeout"), hostsTimeoutMs);
@@ -508,7 +525,8 @@ export function createNeighborsFs(options: NeighborsFsOptions): NeighborsFs {
       lists.set(state, null);
       waits.push(
         bounded(state).then((answer) => {
-          if (answer !== "timeout") lists.set(state, answer);
+          // Out of time: the hosts it last answered with, none if it never has.
+          lists.set(state, answer === "timeout" ? state.cache : answer);
         }),
       );
     }

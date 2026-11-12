@@ -36,6 +36,9 @@ import {
   loadDiskOverlay,
   saveDiskOverlay,
   deleteDiskOverlay,
+  loadNvram,
+  saveNvram,
+  deleteNvram,
   markBooted,
   updateVmSettings,
   mergeVmConfig,
@@ -217,6 +220,15 @@ export function createMachines(context: AppFactoryContext) {
         }
       } catch (err) {
         console.error("[machines] disk flush failed", err);
+      }
+    }
+    if (handle.saveNvram) {
+      try {
+        const nvram = await handle.saveNvram();
+        teardownDbg(id, "saveNvram", nvram.size, "bytes", ms());
+        await saveNvram(id, nvram);
+      } catch (err) {
+        console.error("[machines] nvram flush failed", err);
       }
     }
     if (opts.mode === "final") {
@@ -571,6 +583,8 @@ export function createMachines(context: AppFactoryContext) {
       if (!ok) return;
       await deleteDiskOverlay(vmId);
       await deleteSnapshot(vmId);
+      // The pristine disk starts with the machine's factory settings too.
+      await deleteNvram(vmId);
       closeWindow(win);
       settingsOpenFor = null;
       refresh();
@@ -794,6 +808,7 @@ export function createMachines(context: AppFactoryContext) {
     }
     const savedState = await loadSnapshot(id);
     const diskOverlay = await loadDiskOverlay(id);
+    const nvram = await loadNvram(id);
 
     let handle: VmHandle | null = null;
     let paused = false;
@@ -1021,6 +1036,7 @@ export function createMachines(context: AppFactoryContext) {
         savedState,
         onProgress,
         diskOverlay,
+        nvram,
       )) as VmHandle;
     } catch (err) {
       console.error("[machines] boot failed", err);

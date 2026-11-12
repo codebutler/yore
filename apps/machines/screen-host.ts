@@ -25,6 +25,7 @@ interface VmBackend {
     savedState: unknown,
     onProgress?: (p: BootProgress) => void,
     diskOverlay?: unknown,
+    nvram?: unknown,
   ): Promise<VmHandle>;
 }
 
@@ -118,6 +119,7 @@ export async function bootGuestScreen(
   savedState: unknown,
   onProgress?: (p: BootProgress) => void,
   diskOverlay?: unknown,
+  nvram?: unknown,
 ): Promise<VmHandle> {
   const handle = await (backend as VmBackend).boot(
     host,
@@ -125,6 +127,7 @@ export async function bootGuestScreen(
     savedState,
     onProgress,
     diskOverlay,
+    nvram,
   );
   if (handle.display) fitWindowToGuest(winEl, host, handle.display);
   return handle;

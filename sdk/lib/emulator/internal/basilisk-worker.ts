@@ -14,6 +14,8 @@ import { createEtherRingReader } from "./basilisk-ether-ring.ts";
 import { readClipboardText } from "./basilisk-clipboard.ts";
 import { CD_CTRL, CD_OP, CD_MAX_BYTES } from "./basilisk-cd-mailbox.ts";
 import { prepareEmscriptenWorker } from "./emscripten-worker-env.ts";
+import { createAudioPacer } from "./basilisk-audio-pacer.ts";
+import { XPRAM_PATH, isXpramImage, sameBytes } from "./basilisk-xpram.ts";
 
 const CDROM_NAME = "/cdrom0";
 
@@ -39,7 +41,6 @@ let dirtyBits: Uint8Array;
 let disks: DiskSlot[] = [];
 let lastDiskAct = 0;
 let audioPort: MessagePort | null = null;
-let audioQueued = 0;
 let etherRead: ((dest: Uint8Array) => number) | null = null;
 /** Max frames drained per EtherInterrupt burst — prevents a vnet flood from
  *  trapping the emul thread in ether_js.cpp's while(etherRead) loop. */
@@ -48,13 +49,18 @@ let clipboardSAB: SharedArrayBuffer | null = null;
 let cdCtrl: Int32Array | null = null;
 let cdImage: Uint8Array | null = null;
 let moduleFS: EmuFS | null = null;
+/** Last XPRAM image posted to the host, and when the file was last checked. */
+let xpramPosted: Uint8Array | null = null;
+let xpramCheckedAt = 0;
+const XPRAM_CHECK_MS = 1000;
 
 const ETHER_READ_BURST = 32;
-/** Pretend the JS audio buffer is full until the host marks the AudioContext
- *  running — otherwise AudioRefresh spams INTFLAG_AUDIO through Welcome-to-
- *  Macintosh and the boot progress bar freezes (Infinite Mac gates the same
- *  way via audioContextRunningFlagAddr). */
-const AUDIO_BUFFER_FULL = 1 << 20;
+/** Paces the guest's audio interrupts in real time. It replaced a gate that
+ *  reported the buffer full until a user gesture unlocked the AudioContext
+ *  (so AudioRefresh would not spam INTFLAG_AUDIO through Welcome to
+ *  Macintosh), and a queued estimate that never drained: both left a playing
+ *  sound waiting forever, which hung the improper-shutdown alert. */
+const audioPacer = createAudioPacer();
 
 interface EmuFS {
   mkdir: (path: string) => void;
@@ -131,6 +137,26 @@ function drainCdMailbox(): void {
   }
 }
 
+/** Post the engine's XPRAM file to the host when it changed (basilisk-xpram.ts).
+ *  The emulator thread never returns to onmessage, so the worker pushes. */
+function checkXpram(): void {
+  const fs = moduleFS;
+  const now = Date.now();
+  if (!fs || now - xpramCheckedAt < XPRAM_CHECK_MS) return;
+  xpramCheckedAt = now;
+  let bytes: Uint8Array;
+  try {
+    if (!fs.analyzePath(XPRAM_PATH).exists) return;
+    bytes = fs.readFile(XPRAM_PATH);
+  } catch {
+    return;
+  }
+  if (!isXpramImage(bytes) || sameBytes(bytes, xpramPosted)) return;
+  xpramPosted = bytes.slice();
+  const copy = bytes.slice();
+  postToHost({ type: "xpram", bytes: copy }, [copy.buffer as ArrayBuffer]);
+}
+
 function flushExtfs(): void {
   const fs = moduleFS;
   if (!fs) {
@@ -198,6 +224,8 @@ async function boot({
   screenH,
   extraDisks,
   extfsSeed,
+  xpram,
+  engineLog,
 }: {
   engineUrl: string;
   romBytes: ArrayBuffer;
@@ -217,6 +245,10 @@ async function boot({
   extraDisks?: Array<{ name: string; bytes: ArrayBuffer }>;
   /** Files to seed under /Shared at preRun. */
   extfsSeed?: Array<{ relPath: string; bytes: ArrayBuffer }>;
+  /** The VM's saved parameter RAM, written where the engine loads it. */
+  xpram?: ArrayBuffer;
+  /** Forward the engine's stdout/stderr to the page (`yore.machines.basiliskLog`). */
+  engineLog?: boolean;
 }) {
   control = new Int32Array(controlSAB);
   frame = new Uint8Array(framebufferSAB);
@@ -282,11 +314,32 @@ async function boot({
             console.warn("[basilisk] extfs seed failed:", f.relPath, e);
           }
         }
+        const savedXpram = xpram ? new Uint8Array(xpram) : null;
+        if (isXpramImage(savedXpram)) {
+          const slash = XPRAM_PATH.lastIndexOf("/");
+          ensureDir(module.FS, XPRAM_PATH.slice(0, slash));
+          module.FS.createDataFile(
+            XPRAM_PATH.slice(0, slash),
+            XPRAM_PATH.slice(slash + 1),
+            savedXpram,
+            true,
+            true,
+            true,
+          );
+          // Already the host's copy: only post when the engine changes it.
+          xpramPosted = savedXpram.slice();
+        }
         module.FS.createDataFile("/", "rom", rom, true, false);
         module.FS.createDataFile("/", "prefs", new TextEncoder().encode(prefs), true, false);
       },
     ],
     onExit: () => postToHost({ type: "exit" }),
+    ...(engineLog
+      ? {
+          print: (line: string) => postToHost({ type: "engine-log", line }),
+          printErr: (line: string) => postToHost({ type: "engine-log", line, err: true }),
+        }
+      : {}),
   } as EmuModule;
 
   (self as unknown as { workerApi: unknown }).workerApi = {
@@ -331,7 +384,10 @@ async function boot({
     idleWait: () => {
       try {
         drainCdMailbox();
+        checkXpram();
         if (Atomics.load(control, INPUT.stopFlag) === 1) {
+          xpramCheckedAt = 0;
+          checkXpram();
           flushExtfs();
           Atomics.store(control, INPUT.running, 0);
         }
@@ -418,25 +474,23 @@ async function boot({
     },
 
     didOpenAudio: (freq: number, format: number, channels: number) => {
+      audioPacer.open(freq, format, channels);
       audioPort?.postMessage({ type: "open", freq, format, channels });
       // Host sets audioContextRunningFlag after ensureAudio / user gesture.
     },
     enqueueAudio: (ptr: number, len: number) => {
-      // Match Infinite Mac: don't fill a buffer we can't play yet. Flooding
+      if (len <= 0) return 0;
+      // The guest's sound takes its real duration whether or not it can be
+      // heard yet (basilisk-audio-pacer.ts): an alert's beep must finish.
+      audioPacer.enqueue(len, performance.now());
+      // Match Infinite Mac: don't post a buffer we can't play yet. Flooding
       // postMessage here during Welcome-to-Macintosh starves extension load.
-      if (!Atomics.load(control, INPUT.audioContextRunningFlag)) return 0;
-      if (!audioPort || len <= 0) return 0;
+      if (!Atomics.load(control, INPUT.audioContextRunningFlag) || !audioPort) return len;
       const bytes = module.HEAPU8.slice(ptr, ptr + len);
       audioPort.postMessage({ type: "pcm", bytes }, [bytes.buffer as ArrayBuffer]);
-      audioQueued += len;
-      // Decay the queued estimate so audioBufferSize stays finite.
-      if (audioQueued > len * 8) audioQueued = len * 4;
       return len;
     },
-    audioBufferSize: () => {
-      if (!Atomics.load(control, INPUT.audioContextRunningFlag)) return AUDIO_BUFFER_FULL;
-      return audioQueued;
-    },
+    audioBufferSize: () => audioPacer.buffered(performance.now()),
 
     etherSeed: () => {
       const buf = new Uint32Array(1);
@@ -468,4 +522,10 @@ async function boot({
   // Do NOT await — emulator(module) starts the blocking main loop.
   module.wasmBinary = await prepareEmscriptenWorker(engineUrl, "BasiliskII.wasm");
   emulator(module);
+  // While the guest runs, its loop blocks this worker and idleWait does the
+  // XPRAM check. A guest Shut Down returns from main() (QuitEmulator, whose
+  // XPRAMExit writes the file a last time) without calling onExit (the glue
+  // keeps the runtime alive), and idleWait never runs again; this timer only
+  // gets a turn once that has happened.
+  setInterval(checkXpram, XPRAM_CHECK_MS);
 }

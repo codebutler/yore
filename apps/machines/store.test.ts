@@ -9,6 +9,7 @@ import {
   vmJsonPath,
   vmSnapshotPath,
   vmDiskPath,
+  vmNvramPath,
   VMS_DIR,
 } from "./store.ts";
 
@@ -96,6 +97,7 @@ test("vm paths nest under /Home/Library/Machines/vms", () => {
   expect(vmJsonPath("abc")).toBe("/Home/Library/Machines/vms/abc/vm.json");
   expect(vmSnapshotPath("abc")).toBe("/Home/Library/Machines/vms/abc/snapshot");
   expect(vmDiskPath("abc")).toBe("/Home/Library/Machines/vms/abc/disks/hda");
+  expect(vmNvramPath("abc")).toBe("/Home/Library/Machines/vms/abc/nvram");
 });
 
 test("isVmRecord accepts a full record and rejects junk", () => {

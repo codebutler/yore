@@ -3391,9 +3391,7 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
         });
       return button;
     };
-    const hint = new Text(
-      "Components — a Signal, a Computed, a Timer the form owns — go here: Toolbox ▸ Components.",
-    )
+    const hint = new Text("No components")
       .foreground(fg(0.5))
       .size(12)
       .padX(8)

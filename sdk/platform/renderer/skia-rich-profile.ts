@@ -257,24 +257,44 @@ function sides(box: Rect, width: number, start: InputColor, end: InputColor): Ri
   ];
 }
 
-/** Authored margins, in pixels (px, pt, em of the box's own size, or 0). */
+/** The root element's font size `rem` margins resolve against: CSS's
+ *  initial 16px, which the DOM editor's document root keeps. */
+const ROOT_FONT_PX = 16;
+
+/** An authored margin side: pixels, or `auto` (what is left over). */
+type MarginSide = number | "auto";
+
+/** Authored margins: px, pt, em of the box's own size, rem, a percentage of
+ *  the containing block's width (CSS's rule for every side), 0 or `auto` —
+ *  everything a paste keeps (`rich-paste-normalize.ts`). */
 function authoredMargins(
   attributes: Readonly<Record<string, string>>,
   size: number,
+  containing: number,
   base: Edges,
-): Edges {
+): { readonly [K in keyof Edges]: MarginSide } {
   const declarations = parseRichStyle(attributes.style ?? "");
-  const length = (value: string): number => {
-    const match = /^(-?(?:\d+\.?\d*|\.\d+))(px|pt|em)?$/i.exec(value.trim());
+  const length = (value: string): MarginSide => {
+    if (value.trim().toLowerCase() === "auto") return "auto";
+    const match = /^(-?(?:\d+\.?\d*|\.\d+))(px|pt|em|rem|%)?$/i.exec(value.trim());
     if (!match || (!match[2] && Number(match[1]) !== 0))
       throw new Error(`Native rich margin is not implemented: ${value}`);
     const n = Number(match[1]);
     const unit = match[2]?.toLowerCase();
-    const px = unit === "pt" ? (n * 4) / 3 : unit === "em" ? n * size : n;
+    const px =
+      unit === "pt"
+        ? (n * 4) / 3
+        : unit === "em"
+          ? n * size
+          : unit === "rem"
+            ? n * ROOT_FONT_PX
+            : unit === "%"
+              ? (n / 100) * Math.max(0, containing)
+              : n;
     if (px < 0) throw new Error(`Native rich negative margin is not implemented: ${value}`);
     return px;
   };
-  const result = { ...base };
+  const result: { -readonly [K in keyof Edges]: MarginSide } = { ...base };
   const shorthand = richSpecifiedValue(declarations, "margin");
   const sidesOrder = ["top", "right", "bottom", "left"] as const;
   for (const side of sidesOrder) {
@@ -296,6 +316,18 @@ function authoredMargins(
     } else throw new Error("Native rich margin is not resolved");
   }
   return result;
+}
+
+/** Margins with every `auto` as 0: a block box fills its container, so CSS
+ *  gives its auto margins nothing; vertical auto margins are 0 too. */
+function fixedMargins(margins: { readonly [K in keyof Edges]: MarginSide }): Edges {
+  const px = (side: MarginSide) => (side === "auto" ? 0 : side);
+  return {
+    top: px(margins.top),
+    right: px(margins.right),
+    bottom: px(margins.bottom),
+    left: px(margins.left),
+  };
 }
 
 /** Compile native paragraph typography and the measured Page content padding.
@@ -545,7 +577,11 @@ export async function prepareSkiaRichProfile(
     const tag = node.nodeType === 1 ? (node.tagName ?? "") : "";
     const size = item.computed.size;
     const own = parent ? recipe(tag, size, paint) : null;
-    const margin = parent ? authoredMargins(node.attributes, size, own!.margin) : none;
+    const margin = parent
+      ? fixedMargins(
+          authoredMargins(node.attributes, size, width - parent.left - parent.right, own!.margin),
+        )
+      : none;
     const boxPadding = parent ? own!.padding : padding;
     const border = own?.border ?? none;
     const left = (parent?.left ?? 0) + margin.left;
@@ -672,8 +708,9 @@ export async function prepareSkiaRichProfile(
     item: Extract<RichStyleFlow, { kind: "block" }>,
     parent: { readonly left: number; readonly right: number },
   ): Table => {
-    const margin = authoredMargins(item.node.attributes, item.computed.size, none);
-    const left = parent.left + margin.left;
+    const containing = width - parent.left - parent.right;
+    const authored = authoredMargins(item.node.attributes, item.computed.size, containing, none);
+    const margin = fixedMargins(authored);
     const right = parent.right + margin.right;
     const rows = tableRows(item);
     const grid = richTableGrid(
@@ -683,6 +720,20 @@ export async function prepareSkiaRichProfile(
     );
     const count = grid.columns;
     const widths = columns?.get(item.node);
+    // A table is as wide as its columns (shrink-to-fit), so its auto
+    // horizontal margins share what is left: both centre it (`margin: 0
+    // auto`), one alone pushes it to the other side.
+    let left = parent.left + margin.left;
+    if (widths) {
+      const free = Math.max(
+        0,
+        containing -
+          margin.left -
+          margin.right -
+          (widths.reduce((a, b) => a + b, 0) + spacing * (count + 1)),
+      );
+      if (authored.left === "auto") left += authored.right === "auto" ? free / 2 : free;
+    }
     // Measuring, every cell is as wide as the table could be.
     const available = Math.max(0, width - left - right - spacing * (count + 1));
     // Column edges, so placing a cell is constant time whatever it spans.

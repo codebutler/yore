@@ -121,14 +121,27 @@ function atlasView(cx: ViewCx, deps: AtlasViewDeps): AtlasViewHandle {
   );
   let quitting = false;
   const workerIndex = signal<SearchIndex | null>(null);
-  routeClient
-    .index()
-    .then((idx) => {
-      if (!quitting) workerIndex.set(idx);
-    })
-    .catch((err: unknown) => {
-      if (!quitting) console.warn("atlas: the Find index could not be built", err);
-    });
+  let indexFailed = false;
+  let indexRetried = false;
+  const requestIndex = (): void => {
+    routeClient
+      .index()
+      .then((idx) => {
+        if (!quitting) workerIndex.set(idx);
+      })
+      .catch((err: unknown) => {
+        indexFailed = true;
+        if (!quitting) console.warn("atlas: the Find index could not be built", err);
+      });
+  };
+  requestIndex();
+  // Find asks again, once, when the first request died with the worker.
+  const ensureIndex = (): void => {
+    if (!indexFailed || indexRetried || untrack(() => workerIndex.get())) return;
+    indexRetried = true;
+    indexFailed = false;
+    requestIndex();
+  };
   // The worker has no pushpins; the page's are added to its index.
   const index = signal<SearchIndex | null>(null);
   effect(() => {
@@ -172,6 +185,7 @@ function atlasView(cx: ViewCx, deps: AtlasViewDeps): AtlasViewHandle {
     plan,
     selectedStep: signal<number | null>(null),
     index,
+    ensureIndex,
     edition: state.edition,
     layers: createLayerVisibility(),
     dock,

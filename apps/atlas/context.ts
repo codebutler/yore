@@ -51,6 +51,8 @@ export interface AtlasContext {
   selectedStep: Signal<number | null>;
   /** Find's index, sent once by the routing worker; null until it lands. */
   index: Signal<SearchIndex | null>;
+  /** Asks for the index again when its first request failed (once). */
+  ensureIndex(): void;
   /** The road edition on the map (a `ROAD_SOURCES` id). */
   edition: Signal<string>;
   layers: LayerVisibility;

@@ -132,6 +132,9 @@ export interface AtlasEngine {
   zoomAt(dir: "in" | "out"): void;
   /** Centres the map on a point, zooming in to at least `minScale` px/degree. */
   centerOn(lon: number, lat: number, minScale?: number): void;
+  /** Goes to a place: a point is centred at a zoom where about 100 km fits,
+   *  a box (a highway) is fitted with a margin. */
+  goTo(target: { lon: number; lat: number; extent?: [number, number, number, number] }): void;
   /** Paints this plan's route (null clears it). */
   setPlan(plan: PlanResult | null): void;
   /** Fits the view to the plan's route; nothing without one. */
@@ -718,6 +721,24 @@ export function mountAtlasEngine(host: Box, state: AtlasState): AtlasEngine {
     draw("other");
   }
 
+  function goTo(target: {
+    lon: number;
+    lat: number;
+    extent?: [number, number, number, number];
+  }): void {
+    if (target.extent) {
+      const [w, s, e, n] = target.extent;
+      fitBox(w, s, e, n);
+    } else {
+      // ~100 km across the smaller side: 0.9 degrees of latitude.
+      const side = Math.min(size.width || 800, size.height || 500);
+      view.scale = Math.max(2, Math.min(60000, side / 0.9));
+      view.cx = worldX(target.lon);
+      view.cy = worldY(target.lat);
+    }
+    draw("zoom");
+  }
+
   function clearAll(): void {
     pins = [];
     state.pins.set([]);
@@ -757,6 +778,7 @@ export function mountAtlasEngine(host: Box, state: AtlasState): AtlasEngine {
       zoomAt(size.width / 2, size.height / 2, dir === "in" ? 1.4 : 1 / 1.4);
     },
     centerOn,
+    goTo,
     setPlan,
     fitRoute,
     clearAll,

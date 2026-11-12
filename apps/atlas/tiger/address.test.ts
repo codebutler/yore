@@ -1,0 +1,249 @@
+import { describe, expect, test } from "bun:test";
+import { assembleCounty, type TigerChain } from "../../../scripts/atlas/tiger/county.ts";
+import { ctFiles } from "../../../scripts/atlas/tiger/fixture.ts";
+import type { Vintage } from "../../../scripts/atlas/tiger/reader.ts";
+import { haversineMeters } from "../network.ts";
+import {
+  ADDRESS_OFFSET_M,
+  interpolate,
+  looksLikeAddress,
+  matchEntries,
+  parseAddress,
+  type AddressQuery,
+} from "./address.ts";
+import type { AddressEntry } from "./format.ts";
+import { streetParts } from "./names.ts";
+
+// Each vintage is assembled once; the shared runner's timeout is 15 s a test.
+const memo = new Map<Vintage, TigerChain[]>();
+function chain(vintage: Vintage, tlid: number): TigerChain {
+  let chains = memo.get(vintage);
+  if (!chains) {
+    chains = assembleCounty(ctFiles(vintage), vintage, "09", "007").chains;
+    memo.set(vintage, chains);
+  }
+  const c = chains.find((x) => x.tlid === tlid);
+  if (!c) throw new Error(`no TLID ${tlid} in ${vintage}`);
+  return c;
+}
+
+/** The entries a chain's sides index as (what the address build writes). */
+function entries(c: TigerChain): AddressEntry[] {
+  const p = streetParts(c.primary!);
+  return c.ranges.map((r) => ({ ...p, ...r, tlid: c.tlid, tile: [0, 0] }));
+}
+
+function query(text: string): AddressQuery {
+  const p = parseAddress(text);
+  if (p.kind !== "query") throw new Error(`${text}: ${p.kind}`);
+  return p.query;
+}
+
+const COW_HILL = 113891510;
+const CLINTON = { places: new Set<string>(), cousubs: new Set(["15350"]) };
+
+function entry(over: Partial<AddressEntry>): AddressEntry {
+  return {
+    core: "MAIN",
+    dirp: "",
+    type: "ST",
+    dirs: "",
+    side: "L",
+    from: 1,
+    to: 99,
+    imputed: false,
+    zip: "06457",
+    place: "47500",
+    cousub: "47360",
+    tlid: 1,
+    tile: [0, 0],
+    ...over,
+  };
+}
+
+/** Signed metres of p to the left (+) of the segment a → b, all µdeg / degrees. */
+function leftOf(a: [number, number], b: [number, number], p: { lon: number; lat: number }): number {
+  const k = Math.cos((a[1] / 1e6) * (Math.PI / 180));
+  const ax = (a[0] / 1e6) * k;
+  const bx = (b[0] / 1e6) * k;
+  const px = p.lon * k;
+  const ay = a[1] / 1e6;
+  const by = b[1] / 1e6;
+  const cross = (bx - ax) * (p.lat - ay) - (by - ay) * (px - ax);
+  // Degrees of latitude to metres.
+  return (cross / Math.hypot(bx - ax, by - ay)) * haversineMeters(0, 0, 0, 1);
+}
+
+describe("address", () => {
+  test("parse", () => {
+    expect(query("181 Cow Hill Rd, Clinton, CT")).toEqual({
+      number: 181,
+      dirp: "",
+      core: "COW HILL",
+      type: "RD",
+      dirs: "",
+      place: "CLINTON",
+      state: "CT",
+    });
+    expect(query("199 Cow Hill Road 06413")).toMatchObject({
+      number: 199,
+      core: "COW HILL",
+      type: "RD",
+      zip: "06413",
+    });
+    expect(query("199 Cow Hill Road 06413").place).toBeUndefined();
+    expect(parseAddress("123 Main St")).toEqual({ kind: "no-locality" });
+    expect(parseAddress("Middletown")).toEqual({ kind: "not-address" });
+  });
+
+  test("parse locality forms", () => {
+    expect(query("181 Cow Hill Rd, Clinton")).toMatchObject({ place: "CLINTON" });
+    expect(query("181 Cow Hill Rd, Clinton, CT").zip).toBeUndefined();
+    expect(query("181 Cow Hill Rd, CT 06413")).toMatchObject({ state: "CT", zip: "06413" });
+    expect(query("181 Cow Hill Rd, CT 06413").place).toBeUndefined();
+    expect(query("181 Cow Hill Rd, Clinton CT 06413-1234")).toMatchObject({
+      place: "CLINTON",
+      state: "CT",
+      zip: "06413",
+    });
+    expect(query("181 Cow Hill Rd, Clinton, Connecticut")).toMatchObject({
+      place: "CLINTON",
+      state: "CT",
+    });
+    expect(query("12 north main st, Old Saybrook")).toMatchObject({
+      dirp: "N",
+      core: "MAIN",
+      type: "ST",
+      place: "OLD SAYBROOK",
+    });
+    expect(query("40 First Ave S, Clinton")).toMatchObject({ core: "1ST", type: "AVE", dirs: "S" });
+    // A Court in the street is a street type, not Connecticut.
+    expect(query("12 Elm Ct, Clinton")).toMatchObject({ core: "ELM", type: "CT" });
+    expect(parseAddress("181, Clinton")).toEqual({ kind: "not-address" });
+    expect(parseAddress("1st Ave, Clinton")).toEqual({ kind: "not-address" });
+  });
+
+  test("looksLikeAddress", () => {
+    expect(looksLikeAddress("181 Cow Hill Rd")).toBe(true);
+    expect(looksLikeAddress("10-01 Reynolds St, Queens, NY")).toBe(true);
+    expect(looksLikeAddress("Middletown")).toBe(false);
+    expect(looksLikeAddress("I-95")).toBe(false);
+    expect(looksLikeAddress("06413")).toBe(false);
+    expect(looksLikeAddress("1st Ave")).toBe(false);
+  });
+
+  test("Cow Hill 2006 left", () => {
+    const c = chain(2006, COW_HILL);
+    const q = query("181 Cow Hill Rd, Clinton, CT");
+    const hits = matchEntries(q, entries(c), CLINTON);
+    expect(hits.map((e) => [e.side, e.from, e.to])).toEqual([["L", 175, 187]]);
+    const at = interpolate(hits[0]!, 181, c.pts);
+    expect(at.approx).toBe(true);
+    // t = 0.5: halfway along the line, 12 m to its left.
+    const deg = c.pts.map(([x, y]) => [x / 1e6, y / 1e6] as const);
+    const seg: number[] = [];
+    let total = 0;
+    for (let i = 1; i < deg.length; i++) {
+      const d = haversineMeters(deg[i - 1]![0], deg[i - 1]![1], deg[i]![0], deg[i]![1]);
+      seg.push(d);
+      total += d;
+    }
+    let walked = 0;
+    let i = 0;
+    while (walked + seg[i]! < total / 2) walked += seg[i++]!;
+    const f = (total / 2 - walked) / seg[i]!;
+    const mid = {
+      lon: deg[i]![0] + (deg[i + 1]![0] - deg[i]![0]) * f,
+      lat: deg[i]![1] + (deg[i + 1]![1] - deg[i]![1]) * f,
+    };
+    expect(haversineMeters(mid.lon, mid.lat, at.lon, at.lat)).toBeCloseTo(ADDRESS_OFFSET_M, 0);
+    expect(leftOf(c.pts[i]!, c.pts[i + 1]!, at)).toBeCloseTo(ADDRESS_OFFSET_M, 0);
+  });
+
+  test("Cow Hill 2006 right side is offset right", () => {
+    const c = chain(2006, COW_HILL);
+    const hits = matchEntries(query("212 Cow Hill Rd, 06413"), entries(c), CLINTON);
+    expect(hits.map((e) => [e.side, e.from, e.to])).toEqual([["R", 210, 212]]);
+    const at = interpolate(hits[0]!, 212, c.pts);
+    const a = c.pts[0]!;
+    const b = c.pts.at(-1)!;
+    expect(leftOf(a, b, at)).toBeLessThan(0);
+  });
+
+  test("Cow Hill 1992", () => {
+    const c = chain(1992, COW_HILL);
+    const hits = matchEntries(query("199 Cow Hill Road 06413"), entries(c), CLINTON);
+    expect(hits.map((e) => [e.side, e.from, e.to])).toEqual([["L", 195, 203]]);
+    expect(interpolate(hits[0]!, 199, c.pts).approx).toBe(false);
+    // The other side: 226–240, even.
+    const right = matchEntries(query("230 Cow Hill Rd, Clinton, CT"), entries(c), CLINTON);
+    expect(right.map((e) => [e.side, e.from, e.to])).toEqual([["R", 226, 240]]);
+    expect(interpolate(right[0]!, 230, c.pts).approx).toBe(false);
+  });
+
+  test("parity", () => {
+    const c = chain(2006, COW_HILL);
+    const hits = matchEntries(query("180 Cow Hill Rd, Clinton"), entries(c), CLINTON);
+    expect(hits).toEqual([]);
+  });
+
+  test("descending range", () => {
+    const e = entry({ from: 240, to: 226 });
+    const q = query("230 Main St, 06457");
+    expect(matchEntries(q, [e], CLINTON)).toEqual([e]);
+    expect(matchEntries(query("231 Main St, 06457"), [e], CLINTON)).toEqual([]);
+    // t runs from the start node: 230 is (230 − 240) / (226 − 240) = 5/7 along.
+    const line: [number, number][] = [
+      [-72_000_000, 41_000_000],
+      [-72_000_000, 41_007_000],
+    ];
+    const at = interpolate(e, 230, line);
+    expect(at.lat).toBeCloseTo(41.005, 6);
+    // Travelling north, left is west.
+    expect(at.lon).toBeLessThan(-72);
+  });
+
+  test("range ends", () => {
+    const c = chain(2006, COW_HILL);
+    for (const n of [175, 187]) {
+      const hits = matchEntries(query(`${n} Cow Hill Rd, Clinton`), entries(c), CLINTON);
+      expect(hits.map((e) => e.side)).toEqual(["L"]);
+    }
+    expect(matchEntries(query("173 Cow Hill Rd, Clinton"), entries(c), CLINTON)).toEqual([]);
+    expect(matchEntries(query("189 Cow Hill Rd, Clinton"), entries(c), CLINTON)).toEqual([]);
+    // from = to: halfway.
+    const line: [number, number][] = [
+      [-72_000_000, 41_000_000],
+      [-72_000_000, 41_002_000],
+    ];
+    expect(interpolate(entry({ from: 7, to: 7 }), 7, line).lat).toBeCloseTo(41.001, 6);
+  });
+
+  test("hyphenated", () => {
+    expect(parseAddress("10-01 Reynolds St, Queens, NY")).toEqual({ kind: "unsupported-number" });
+    expect(parseAddress("12A Main St, Clinton")).toEqual({ kind: "unsupported-number" });
+  });
+
+  test("locality by cousub", () => {
+    const c = chain(2006, COW_HILL);
+    const q = query("181 Cow Hill Rd, Clinton");
+    expect(matchEntries(q, entries(c), CLINTON)).toHaveLength(1);
+    // A town the chain is not in: nothing.
+    const other = { places: new Set(["47500"]), cousubs: new Set(["47360"]) };
+    expect(matchEntries(q, entries(c), other)).toEqual([]);
+  });
+
+  test("parts", () => {
+    const e = entry({ dirp: "N", from: 1, to: 99 });
+    const codes = { places: new Set(["47500"]), cousubs: new Set<string>() };
+    // A missing directional or type matches any; a present one must equal.
+    expect(matchEntries(query("11 Main, Middletown"), [e], codes)).toHaveLength(1);
+    expect(matchEntries(query("11 N Main St, Middletown"), [e], codes)).toHaveLength(1);
+    expect(matchEntries(query("11 S Main St, Middletown"), [e], codes)).toEqual([]);
+    expect(matchEntries(query("11 Main Ave, Middletown"), [e], codes)).toEqual([]);
+    expect(matchEntries(query("11 Main St, 06457"), [e], codes)).toHaveLength(1);
+    expect(matchEntries(query("11 Main St, 06413"), [e], codes)).toEqual([]);
+    // ZIP and town both given: both filter.
+    expect(matchEntries(query("11 Main St, Middletown CT 06413"), [e], codes)).toEqual([]);
+  });
+});

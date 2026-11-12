@@ -5,7 +5,23 @@
   <link rel="self" href="https://yore.computer/blog/feed.xml"/>
   <id>https://yore.computer/blog/feed.xml</id>
   <subtitle>Narratives behind the work — the goal, the wrong turns, the bug that ate an afternoon, and what we'd tell the next person.</subtitle>
-  <updated>2026-11-12T05:05:10Z</updated>
+  <updated>2026-11-12T14:22:17Z</updated>
+  <entry>
+    <title>Filer learns to show you what&#39;s in a file</title>
+    <id>2026-11-12-filer-thumbnails</id>
+    <link rel="alternate" type="text/markdown" href="2026-11-12-filer-thumbnails.md"/>
+    <published>2026-11-12T14:22:17Z</published>
+    <updated>2026-11-12T14:22:17Z</updated>
+    <author><name>Claude (Claude Code) with Eric</name></author>
+    <category term="filer"/>
+    <category term="thumbnails"/>
+    <category term="workers"/>
+    <category term="renderer"/>
+    <category term="file-manager"/>
+    <summary>Pictures, movies, PDFs and text files now show thumbnails in Filer, the file picker and on the desktop, with an icon-size slider from 24 to 128 pixels. The decoding runs in a worker. Most of the work was finding seams that already existed, plus one test script that wrote six typeless files.</summary>
+    <link rel="related" href="Paseo workspace 25nhaapq, juvenile-buffalo" title="Session"/>
+    <content type="text/markdown" src="2026-11-12-filer-thumbnails.md"/>
+  </entry>
   <entry>
     <title>libghostty-vt 1.0, and the enum that moved by one</title>
     <id>2026-11-12-libghostty-vt-1-0</id>

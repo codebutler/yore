@@ -1011,7 +1011,8 @@ export class WidgetNode {
     if ("hidden" in changes) this.#queueTooltipSemantics();
     // What this box is to its children (a row, a column, positioned) and
     // to itself (positioned or in flow) decides what their sizing means.
-    if ("position" in changes) this.#resolveSizing();
+    if ("position" in changes || "overflowX" in changes || "overflowY" in changes)
+      this.#resolveSizing();
     if ("mode" in changes || "align" in changes)
       for (const child of this.childNodes) child.#resolveSizing();
     return this;
@@ -1147,12 +1148,16 @@ export class WidgetNode {
   }
 
   #sizingContext(): SizingContext {
-    const own = this.state.layout.position;
-    if (own === "absolute" || own === "fixed") return { container: "absolute" };
+    const { position: own, overflowX, overflowY } = this.state.layout;
+    const scrollsX = overflowX === "auto" || overflowX === "scroll";
+    const scrollsY = overflowY === "auto" || overflowY === "scroll";
+    const scrolls = scrollsX || scrollsY ? { scrolls: { width: scrollsX, height: scrollsY } } : {};
+    if (own === "absolute" || own === "fixed") return { container: "absolute", ...scrolls };
     const parent = this.parent;
-    if (!parent) return { container: "block" };
+    if (!parent) return { container: "block", ...scrolls };
     const { mode, align } = parent.state.layout;
     return {
+      ...scrolls,
       container: mode === "row" || mode === "column" || mode === "grid" ? mode : "block",
       ...(align !== undefined ? { align } : {}),
       ...(parent.#sizing ? { containerSizing: parent.#sizing } : {}),

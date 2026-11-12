@@ -1,6 +1,12 @@
 import { describe, expect, test } from "bun:test";
 import { chainRoute } from "../../../apps/atlas/tiger/names.ts";
-import { assembleCounty, mergeDuplicate, stripLsad, type TigerChain } from "./county.ts";
+import {
+  assembleCounty,
+  mergeDuplicate,
+  sameClassCode,
+  stripLsad,
+  type TigerChain,
+} from "./county.ts";
 import { nad27ToNad83 } from "./datum.ts";
 import { ctRecords } from "./fixture.ts";
 import { readRecords, type RecordType, type RT1, type Vintage } from "./reader.ts";
@@ -285,6 +291,18 @@ describe("assembleCounty over Middlesex County, CT", () => {
     const a = chain(2006, 113891510);
     expect(mergeDuplicate(a, structuredClone(a))).toEqual(a);
     expect(() => mergeDuplicate(a, { ...structuredClone(a), cfcc: "A31" })).toThrow(
+      /113891510.*cfcc/,
+    );
+    // A provisional and a confirmed copy of one class merge, keeping the
+    // confirmed code whichever came first (NY 2006 TLID 120785321 is P41 in
+    // Cattaraugus and A41 in Chautauqua); a different numeric part still throws.
+    const p = { ...structuredClone(a), cfcc: `P${a.cfcc.slice(1)}` };
+    expect(mergeDuplicate(a, p)).toEqual(a);
+    expect(mergeDuplicate(p, structuredClone(a))).toEqual(a);
+    expect(sameClassCode("P41", "A41")).toBe(true);
+    expect(sameClassCode("P41", "A31")).toBe(false);
+    expect(sameClassCode("P41", "B41")).toBe(false);
+    expect(() => mergeDuplicate(a, { ...structuredClone(a), cfcc: "P31" })).toThrow(
       /113891510.*cfcc/,
     );
     // Each county files its own alternate names: the copies' alts are unioned

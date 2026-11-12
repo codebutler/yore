@@ -512,8 +512,21 @@ export function reversed(c: TigerChain): TigerChain {
 }
 
 /**
+ * Two copies' CFCCs name one class: equal, or one provisional (P) and one
+ * confirmed (A) code with the same numeric part — the CFCC list classes a P
+ * code "as if an 'A' were preceding it". (NY 2006 TLID 120785321, County
+ * Line Rd, is P41 in Cattaraugus and A41 in Chautauqua.)
+ */
+export function sameClassCode(a: string, b: string): boolean {
+  if (a === b) return true;
+  const kinds = new Set([a[0], b[0]]);
+  return kinds.has("A") && kinds.has("P") && a.slice(1) === b.slice(1);
+}
+
+/**
  * The same TLID filed by two counties (a chain on their boundary): the union
- * of what each fills. Alternate names are each county's own (RT4/RT5 are per
+ * of what each fills. Copies whose CFCCs differ only in the provisional
+ * prefix (`sameClassCode`) keep the confirmed (A) code, whichever came first. Alternate names are each county's own (RT4/RT5 are per
  * county), so they are the union, a's first, and the class is derived again
  * from the merged names. A copy filed in the other direction is reversed
  * first. Throws, naming the TLID and field, where both fill any other field
@@ -529,7 +542,9 @@ export function mergeDuplicate(a: TigerChain, bIn: TigerChain): TigerChain {
     );
   };
   if (a.tlid !== b.tlid) fail("tlid", a.tlid, b.tlid);
-  for (const k of ["cfcc", "pts"] as const) if (!same(a[k], b[k])) fail(k, a[k], b[k]);
+  if (!sameClassCode(a.cfcc, b.cfcc)) fail("cfcc", a.cfcc, b.cfcc);
+  if (!same(a.pts, b.pts)) fail("pts", a.pts, b.pts);
+  const cfcc = a.cfcc.startsWith("P") ? b.cfcc : a.cfcc;
   const fill = <T>(field: string, x: T, y: T, empty: (v: T) => boolean): T => {
     if (empty(x)) return y;
     if (empty(y) || same(x, y)) return x;
@@ -551,8 +566,8 @@ export function mergeDuplicate(a: TigerChain, bIn: TigerChain): TigerChain {
   for (const f of b.alts) if (!alts.some((x) => same(x, f))) alts.push(f);
   return {
     tlid: a.tlid,
-    cfcc: a.cfcc,
-    cls: effectiveClass(a.cfcc, chainRoute(primary, alts)),
+    cfcc,
+    cls: effectiveClass(cfcc, chainRoute(primary, alts)),
     primary,
     alts,
     pts: a.pts,

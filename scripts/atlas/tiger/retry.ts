@@ -47,12 +47,45 @@ export function parseCounties(listing: string, st: string, what: string): string
   return [...codes].sort();
 }
 
-/** Fetch a county listing, retrying while it parses to no counties. */
+/**
+ * `url` on the first try; each later try adds a query the archive ignores.
+ * The Census archive's firewall answers a throttled request with a "Request
+ * Rejected" page (HTTP 200) that its edge then caches for hours under the
+ * plain URL, so asking for the same URL again gets the same page.
+ */
+export function retryUrl(url: string, attempt: number): string {
+  return attempt <= 1 ? url : `${url}${url.includes("?") ? "&" : "?"}retry=${attempt}`;
+}
+
+/**
+ * Fetch (`fetch(attempt)`) and check what came back, retrying both. A copy
+ * that fails the check — however it fails — is dropped before the next try,
+ * so a cached file never shadows a fresh fetch.
+ */
+export async function fetchChecked<T>(
+  fetch: (attempt: number) => Promise<T>,
+  check: (got: T) => Promise<void>,
+  drop: (got: T) => void,
+  opts: RetryOptions = {},
+): Promise<T> {
+  return withRetries(async (attempt) => {
+    const got = await fetch(attempt);
+    try {
+      await check(got);
+    } catch (e) {
+      drop(got);
+      throw e;
+    }
+    return got;
+  }, opts);
+}
+
+/** Fetch a county listing (`fetchListing(attempt)`), retrying while it parses to no counties. */
 export async function listCounties(
-  fetchListing: () => Promise<string>,
+  fetchListing: (attempt: number) => Promise<string>,
   st: string,
   what: string,
   opts: RetryOptions = {},
 ): Promise<string[]> {
-  return withRetries(async () => parseCounties(await fetchListing(), st, what), opts);
+  return withRetries(async (attempt) => parseCounties(await fetchListing(attempt), st, what), opts);
 }

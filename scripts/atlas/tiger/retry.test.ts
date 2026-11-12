@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { listCounties, withRetries } from "./retry.ts";
+import { fetchChecked, listCounties, retryUrl, withRetries } from "./retry.ts";
 
 const noSleep = (waits: number[]) => async (ms: number) => void waits.push(ms);
 
@@ -50,5 +50,50 @@ describe("listCounties", () => {
     await expect(
       listCounties(async () => "garbage", "09", "1992 09", { tries: 2, sleep: noSleep([]) }),
     ).rejects.toThrow(/no counties \(7 bytes: "garbage"\)/);
+  });
+});
+
+describe("retryUrl", () => {
+  test("the first try asks for the plain URL; later tries bypass an edge-cached answer", () => {
+    const u = "https://www2.census.gov/geo/tiger/tiger2006se/NY/TGR36029.ZIP";
+    expect(retryUrl(u, 1)).toBe(u);
+    expect(retryUrl(u, 2)).toBe(`${u}?retry=2`);
+    expect(retryUrl(`${u}?a=1`, 3)).toBe(`${u}?a=1&retry=3`);
+  });
+});
+
+describe("fetchChecked", () => {
+  test("drops a copy that fails the check, whatever the failure, and fetches again", async () => {
+    const fetched: number[] = [];
+    const dropped: string[] = [];
+    const got = await fetchChecked(
+      async (attempt) => {
+        fetched.push(attempt);
+        return attempt === 1 ? "html" : attempt === 2 ? "empty" : "zip";
+      },
+      async (body) => {
+        if (body === "html") throw new Error("unzip: End-of-central-directory signature not found");
+        if (body === "empty") throw new Error("no RT1");
+      },
+      (body) => dropped.push(body),
+      { tries: 4, sleep: noSleep([]) },
+    );
+    expect(got).toBe("zip");
+    expect(fetched).toEqual([1, 2, 3]);
+    expect(dropped).toEqual(["html", "empty"]);
+  });
+  test("throws the last failure once the tries run out, with every copy dropped", async () => {
+    const dropped: number[] = [];
+    await expect(
+      fetchChecked(
+        async (attempt) => attempt,
+        async (n) => {
+          throw new Error(`bad ${n}`);
+        },
+        (n) => dropped.push(n),
+        { tries: 2, sleep: noSleep([]) },
+      ),
+    ).rejects.toThrow("bad 2");
+    expect(dropped).toEqual([1, 2]);
   });
 });

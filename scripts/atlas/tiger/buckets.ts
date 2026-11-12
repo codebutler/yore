@@ -217,8 +217,23 @@ export function mergeRecords(records: BucketRecord[]): TigerChain[] {
   return mergeCopies(records).map((r) => r.chain);
 }
 
-/** `mergeRecords`, each merged chain with the first county that filed it. */
-function mergeCopies(records: BucketRecord[]): BucketRecord[] {
+/**
+ * What merging a bucket found: copies of one chain that disagree (each kept
+ * as its first county's copy so the pass can go on, and the build fails
+ * once, listing them all), and merges of a provisional (P) with a confirmed
+ * (A) code (`sameClassCode`).
+ */
+export interface MergeIssues {
+  conflicts: Set<string>;
+  /** TLIDs (a chain spanning buckets is met in each). */
+  provisional: Set<number>;
+}
+
+/**
+ * `mergeRecords`, each merged chain with the first county that filed it.
+ * Without `issues` a disagreement throws; with it, it is recorded there.
+ */
+function mergeCopies(records: BucketRecord[], issues?: MergeIssues): BucketRecord[] {
   const byTlid = new Map<number, BucketRecord[]>();
   for (const r of records) {
     const list = byTlid.get(r.chain.tlid);
@@ -228,13 +243,21 @@ function mergeCopies(records: BucketRecord[]): BucketRecord[] {
   const out: BucketRecord[] = [];
   for (const tlid of [...byTlid.keys()].sort((a, b) => a - b)) {
     const copies = byTlid.get(tlid)!.sort((a, b) => (a.county < b.county ? -1 : 1));
-    for (let i = 1; i < copies.length; i++)
-      if (copies[i]!.county === copies[i - 1]!.county)
-        throw new Error(`TLID ${tlid}: filed twice by county ${copies[i]!.county}`);
-    out.push({
-      county: copies[0]!.county,
-      chain: copies.slice(1).reduce((m, r) => mergeDuplicate(m, r.chain), copies[0]!.chain),
-    });
+    let chain: TigerChain;
+    try {
+      for (let i = 1; i < copies.length; i++)
+        if (copies[i]!.county === copies[i - 1]!.county)
+          throw new Error(`TLID ${tlid}: filed twice by county ${copies[i]!.county}`);
+      chain = copies.slice(1).reduce((m, r) => mergeDuplicate(m, r.chain), copies[0]!.chain);
+    } catch (e) {
+      if (!issues) throw e;
+      issues.conflicts.add(
+        `${(e as Error).message} (counties ${copies.map((r) => r.county).join(", ")})`,
+      );
+      chain = copies[0]!.chain;
+    }
+    if (issues && new Set(copies.map((r) => r.chain.cfcc)).size > 1) issues.provisional.add(tlid);
+    out.push({ county: copies[0]!.county, chain });
   }
   return out;
 }
@@ -269,6 +292,8 @@ export interface BucketStats {
   duplicates: number;
   /** Chains whose bbox spans buckets. */
   spanning: number;
+  /** Chains merged from a provisional (P) and a confirmed (A) copy. */
+  provisionalMerged: number;
 }
 
 /** Bucket text (`CountyPass.buckets` lines), parsed. */
@@ -309,9 +334,15 @@ export function runBuckets(src: BucketSource, o: BucketOptions, sink: BucketSink
   });
   let duplicates = 0;
   let chains = 0;
+  const issues: MergeIssues = { conflicts: new Set(), provisional: new Set() };
   const layer = (k: string, count: boolean): { merged: BucketRecord[]; layered: TopoChain[] } => {
     const records = src.read(k);
-    const merged = mergeCopies(records);
+    // Pass 1 sees the same copies as pass 2: record its issues only once.
+    // (Pass 1 still finishes, keeping a disagreeing chain's first copy.)
+    const merged = mergeCopies(
+      records,
+      count ? issues : { conflicts: new Set(), provisional: new Set() },
+    );
     if (count) {
       duplicates += records.length - merged.length;
       for (const r of merged) if (pointBucket(r.chain.pts[0]!, o.bucketDeg) === k) chains++;
@@ -365,5 +396,15 @@ export function runBuckets(src: BucketSource, o: BucketOptions, sink: BucketSink
         for (const { state, entry } of addressEntries(r.chain, r.county.slice(0, 2), o.tileDeg))
           sink.address(state, entry);
   }
-  return { buckets: keys.length, chains, duplicates, spanning: seams.size };
+  if (issues.conflicts.size > 0)
+    throw new Error(
+      `${issues.conflicts.size} chains' copies disagree:\n  ${[...issues.conflicts].sort().join("\n  ")}`,
+    );
+  return {
+    buckets: keys.length,
+    chains,
+    duplicates,
+    spanning: seams.size,
+    provisionalMerged: issues.provisional.size,
+  };
 }

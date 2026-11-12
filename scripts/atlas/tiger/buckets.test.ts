@@ -128,6 +128,43 @@ describe("bucketed routing build", () => {
     expect(a.length).toBe(new Set(recs.map((r) => r.chain.tlid)).size);
   }, 60_000);
 
+  test("disagreeing copies fail the pass once, listing every chain; P/A copies merge and count", () => {
+    const p = pass2006();
+    const recs = memoryBuckets([p]).all();
+    const pick = recs.filter((r) => bucketKeys(r.chain.pts, OPTS.bucketDeg).length > 1);
+    const [x, y, z] = [pick[0]!, pick[1]!, pick[2]!];
+    const copy = (r: (typeof recs)[number], cfcc: string) => ({
+      county: "09001",
+      chain: { ...structuredClone(r.chain), cfcc },
+    });
+    // x spans buckets: its provisional twin is counted once, not per bucket.
+    const twins = [copy(x, `P${x.chain.cfcc.slice(1)}`)];
+    const src = (extra: typeof twins) => {
+      const base = memoryBuckets([p]);
+      return {
+        keys: base.keys,
+        read: (k: string) => [
+          ...base.read(k),
+          ...extra.filter((r) => bucketKeys(r.chain.pts, OPTS.bucketDeg).includes(k)),
+        ],
+      };
+    };
+    const none = { tile() {}, graphChain() {}, address() {} };
+    const stats = runBuckets(src(twins), OPTS, none);
+    expect(stats.provisionalMerged).toBe(1);
+    // Two chains whose copies differ in class: one error naming both.
+    let message = "";
+    try {
+      runBuckets(src([...twins, copy(y, "A99"), copy(z, "A99")]), OPTS, none);
+    } catch (e) {
+      message = (e as Error).message;
+    }
+    expect(message).toStartWith("2 chains' copies disagree");
+    expect(message).toContain(`TLID ${y.chain.tlid}: duplicate copies differ in cfcc`);
+    expect(message).toContain(`TLID ${z.chain.tlid}: duplicate copies differ in cfcc`);
+    expect(message).toContain("counties 09001, 09007");
+  }, 60_000);
+
   test("address entries go to each side's state, once per merged chain", () => {
     const p = pass2006();
     const collect = (src: ReturnType<typeof memoryBuckets>): Map<string, AddressEntry[]> => {

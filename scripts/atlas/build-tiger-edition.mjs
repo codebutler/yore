@@ -71,7 +71,7 @@ import {
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { listCounties, withRetries } from "./tiger/retry.ts";
+import { fetchChecked, listCounties, retryUrl } from "./tiger/retry.ts";
 import { promisify } from "node:util";
 
 const execFileP = promisify(execFile);
@@ -158,7 +158,12 @@ const CURL = [
 async function countiesOf(year, st) {
   const url = ARCHIVES[year].dir(st);
   return listCounties(
-    async () => (await net(() => execFileP("curl", [...CURL, url], { maxBuffer: 1 << 24 }))).stdout,
+    async (attempt) =>
+      (
+        await net(() =>
+          execFileP("curl", [...CURL, retryUrl(url, attempt)], { maxBuffer: 1 << 24 }),
+        )
+      ).stdout,
     st,
     `${year} ${st} at ${url}`,
     { onRetry: retryLog(`${year} ${st} listing`) },
@@ -317,13 +322,21 @@ async function main() {
   const nam = {};
   await pool(states, POOL, async (st) => {
     if (year === 1992) {
-      const z = await fetchTo(
-        `https://www2.census.gov/geo/tiger/TIGER1992/${st}/OtherFiles.zip`,
-        join(zipDir(st), "OtherFiles.zip"),
-      );
-      nam[st] = await member(z, `TGR92S${st}.NAM`);
-      if (nam[st] === undefined)
-        throw new Error(`1992 ${st}: OtherFiles.zip has no TGR92S${st}.NAM`);
+      await fetchChecked(
+        (attempt) =>
+          fetchTo(
+            retryUrl(`https://www2.census.gov/geo/tiger/TIGER1992/${st}/OtherFiles.zip`, attempt),
+            join(zipDir(st), "OtherFiles.zip"),
+          ),
+        async (z) => {
+          nam[st] = await member(z, `TGR92S${st}.NAM`);
+          if (nam[st] === undefined) throw new Error(`OtherFiles.zip has no TGR92S${st}.NAM`);
+        },
+        (z) => rmSync(z, { force: true }),
+        { tries: 6, onRetry: retryLog(`1992 ${st} OtherFiles.zip`) },
+      ).catch((e) => {
+        throw new Error(`1992 ${st}: ${e.message}`);
+      });
     }
     const counties = await countiesOf(year, st);
     for (const c of counties) tasks.push({ st, c });
@@ -340,23 +353,20 @@ async function main() {
   });
   let done = 0;
   await pool(tasks, POOL, async ({ st, c }) => {
-    // A truncated body (HTTP 200, short zip) has no RT1: drop it and fetch again.
-    // Once the retries run out the zip goes to the reader, which requires RT1
-    // and fails the build naming the county.
-    const fetchCounty = () => fetchTo(ARCHIVES[year].county(st, c), join(zipDir(st), `${c}.zip`));
-    const zip = await withRetries(
-      async () => {
-        const z = await fetchCounty();
-        if ((await member(z, recordFileName("1", year, st, c.slice(2)))) === undefined) {
-          rmSync(z, { force: true });
-          throw new Error(`${year} ${st}${c.slice(2)}: zip has no RT1 (truncated download?)`);
-        }
-        return z;
+    // A rejection page or a truncated body (HTTP 200) is no zip with an RT1:
+    // drop it and fetch again past the edge cache. A county still without
+    // one after the tries fails the build here, naming it.
+    const rt1 = recordFileName("1", year, st, c.slice(2));
+    const zip = await fetchChecked(
+      (attempt) =>
+        fetchTo(retryUrl(ARCHIVES[year].county(st, c), attempt), join(zipDir(st), `${c}.zip`)),
+      async (z) => {
+        if ((await member(z, rt1)) === undefined) throw new Error(`zip has no ${rt1}`);
       },
-      { tries: 4, onRetry: retryLog(`${year} ${c} zip`) },
+      (z) => rmSync(z, { force: true }),
+      { tries: 6, onRetry: retryLog(`${year} ${c} zip`) },
     ).catch((e) => {
-      logp(`[${year}] ${e.message}, after 4 tries; the reader requires RT1, so the build stops`);
-      return fetchCounty();
+      throw new Error(`${year} ${c}: no readable ${rt1} after 6 tries: ${e.message}`);
     });
     const files = {};
     for (const t of TYPES[year]) {
@@ -427,6 +437,7 @@ async function main() {
       ...build.totals,
       routableChains: routing.buckets.chains,
       duplicatesMerged: routing.buckets.duplicates,
+      provisionalMerged: routing.buckets.provisionalMerged,
       graphNodes: routing.graph.nodes,
       graphEdges: routing.graph.edges,
       tiles: routing.tiles,

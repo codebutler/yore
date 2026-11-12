@@ -11,6 +11,7 @@ import { beforeAll, describe, expect, test } from "bun:test";
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { parseProject } from "../sdk/wren/runtime/project-model.ts";
+import type { WrenLanguageService } from "../sdk/wren/language/service.ts";
 import { runTests } from "../sdk/wren/runtime/testing/runner.ts";
 import type { TestResult } from "../sdk/wren/runtime/testing/protocol.ts";
 import { projectResource } from "../sdk/wren/runtime/project-model.ts";
@@ -90,9 +91,6 @@ describe("shipped .wap apps", () => {
 });
 
 describe("shipped .wap apps are typed", () => {
-  type Service = ReturnType<
-    typeof import("../sdk/wren/language/service.ts").createWrenLanguageService
-  >;
   let check: (path: string) => { unit: string; findings: string[] }[];
   beforeAll(async () => {
     const { loadWrenLibrary } = await import("../sdk/wren/language/library.ts");
@@ -106,7 +104,7 @@ describe("shipped .wap apps are typed", () => {
     check = (path) => {
       const project = load(path);
       const provider = wrenchLanguageProvider(() => project);
-      const service: Service = createWrenLanguageService({
+      const service: WrenLanguageService = createWrenLanguageService({
         library: () => library,
         provider,
         typing: () => "strict",

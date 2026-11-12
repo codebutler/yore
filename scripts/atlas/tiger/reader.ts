@@ -320,6 +320,9 @@ export function readRecords(
     if (line.length !== layout.length) {
       reader.fail(`record is ${line.length} characters, expected ${layout.length}`);
     }
+    // The contract is latin-1 text: a replacement character means the bytes
+    // were decoded as UTF-8 and a name has already been mangled.
+    if (line.includes("\uFFFD")) reader.fail("record contains U+FFFD (decode files as latin-1)");
     if (layout.tag !== null && line[0] !== layout.tag) {
       reader.fail(`record type is "${line[0]}", expected "${layout.tag}"`);
     }

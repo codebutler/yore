@@ -160,6 +160,18 @@ describe("TIGER/Line reader over Middlesex County, CT", () => {
     const badTlid = `${line.slice(0, 5)}  A4X12345${line.slice(15)}`;
     expect(badTlid.length).toBe(228);
     expect(() => readRecords(badTlid, "1", 2006, "X.RT1")).toThrow(/TLID/);
+
+    // An RT2 line handed to the RT1 reader, length aside: the tag is checked.
+    const wrongTag = `2${line.slice(1)}`;
+    expect(() => readRecords(wrongTag, "1", 2006, "X.RT1")).toThrow(/record type is "2"/);
+    const rt5 = ctRecords(2006, "5").split("\r\n")[0] as string;
+    expect(() => readRecords(`4${rt5.slice(1)}`, "5", 2006, "X.RT5")).toThrow(/expected "5"/);
+
+    // Files are decoded as latin-1, which never yields U+FFFD; a UTF-8 decode
+    // of a latin-1 byte does, and must not slip a mangled name through.
+    const mangled = `${line.slice(0, 20)}\uFFFD${line.slice(21)}`;
+    expect(mangled.length).toBe(228);
+    expect(() => readRecords(mangled, "1", 2006, "X.RT1")).toThrow(/U\+FFFD/);
   });
 
   test("record file names", () => {

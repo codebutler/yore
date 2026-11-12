@@ -403,8 +403,8 @@ function initializePathBar(
     scrollWidget = scroll;
 
     if (editMode) {
-      crumbsBox.background(input());
-      scroll.focusWithin(new Style().focusRing());
+      // The whole field, text and its toggle, wears the ring while typing.
+      crumbsBox.background(input()).focusWithin(new Style().focusRing());
       const field = new Input({ bare: true })
         .growAuto()
         .wFull()
@@ -417,7 +417,7 @@ function initializePathBar(
         .padY(0)
         .background(transparent())
         .foreground(fg(0.95))
-        // The crumb strip around it wears the ring.
+        // The field box around it wears the ring.
         .focusStyle(new Style().focusRing("none"))
         .spellcheck(false)
         .autocapitalize("none")
@@ -443,7 +443,8 @@ function initializePathBar(
       return;
     }
 
-    crumbsBox.background(accent(0.06));
+    // A focused crumb wears its own ring.
+    crumbsBox.background(accent(0.06)).focusWithin(new Style().focusRing("none"));
     const segments = splitPath(currentPath);
     const rootButton = new Button()
       .look("ghost")

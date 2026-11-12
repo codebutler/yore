@@ -292,7 +292,13 @@ export interface CommandSpec {
   readonly handler: string | null;
   /** Free text for code (a recent file's path, say). */
   readonly tag: string;
+  /** Its bound rows (F16 § 5): `enabled`, `checked`, `text` and `icon`
+   *  follow a formula, one way, as a control's rows do. */
+  readonly binds?: Readonly<Record<string, BindSpec>>;
 }
+
+/** The rows of a command a formula may drive. */
+export const COMMAND_BIND_KEYS: readonly string[] = ["enabled", "checked", "text", "icon"];
 
 /** What a toolbar entry may be besides a command's name. */
 export const TOOLBAR_FILLERS: readonly string[] = ["separator", "space", "flexible-space"];
@@ -1623,6 +1629,15 @@ export function commandRecord(c: CommandSpec): YamlRecord {
     ...(c.enabled ? {} : { enabled: false }),
     ...(c.handler ? { handler: c.handler } : {}),
     ...(c.tag ? { tag: c.tag } : {}),
+    ...(c.binds && Object.keys(c.binds).length
+      ? {
+          binds: Object.fromEntries(
+            Object.entries(c.binds)
+              .sort()
+              .map(([k, b]) => [k, b.formula]),
+          ),
+        }
+      : {}),
   };
 }
 

@@ -325,6 +325,37 @@ export function formBindings(controls: readonly PreludeControl[]): BootBinding[]
   );
 }
 
+/** A form's commands' bound rows: `enabled`, `checked`, `text` (the
+ *  command's `label`) and `icon`, one way. While the formula gives null the
+ *  row shows the command's own designed value. */
+export function commandBindings(commands: readonly CommandSpec[]): BootBinding[] {
+  const out: BootBinding[] = [];
+  for (const c of commands) {
+    for (const [key, bind] of Object.entries(c.binds ?? {})) {
+      const setter = key === "text" ? "label" : key;
+      const fallback: PropValue =
+        key === "enabled"
+          ? c.enabled
+          : key === "checked"
+            ? c.checked
+            : key === "text"
+              ? c.text
+              : c.icon;
+      out.push({
+        id: c.id,
+        key,
+        control: c.name,
+        setter,
+        label: `${c.name}.${key[0]!.toUpperCase()}${key.slice(1)}`,
+        formula: bind.formula,
+        twoWay: false,
+        default: fallback,
+      });
+    }
+  }
+  return out;
+}
+
 /** What a bound row shows while its formula gives null (F16 § 5.3): the
  *  row's declared default, else the empty value of its kind. */
 function rowFallback(row: DesignRow): PropValue {
@@ -1738,7 +1769,7 @@ export function bootFormParts(doc: {
   | "titleCommands"
   | "formWires"
 > {
-  const bindings = formBindings(doc.controls);
+  const bindings = [...formBindings(doc.controls), ...commandBindings(doc.commands ?? [])];
   const repeaters = formRepeaters(doc.controls);
   const tables = formDataTables(doc.controls);
   return {

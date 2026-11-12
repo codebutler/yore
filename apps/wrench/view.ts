@@ -1277,8 +1277,21 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
   // event, the formula's type or its first problem as a status line, OK
   // (Enter) and Cancel (Escape); Unbind when the row is bound. ───────────
   let formulaPopover: Popover | null = null;
+  /** What the formula popover edits: one bound row of a control or a command. */
+  interface FormulaTarget {
+    readonly request: PropertyFormulaRequest;
+    /** The formula's language-service unit. */
+    readonly unit: string;
+    /** `status.Text`, shown in bold at the top. */
+    readonly title: string;
+    readonly was: { readonly formula: string; readonly twoWay?: boolean } | null;
+    /** The row can link a cell two ways. */
+    readonly linkable: boolean;
+    /** Store the formula; the message to show when it is refused. */
+    commit(formula: string, twoWay: boolean): string | null;
+    unbind(): string | null;
+  }
   function openFormulaPopover(request: PropertyFormulaRequest): void {
-    formulaPopover?.close();
     const [control, ...more] = store.selected.get();
     const formId = project.activeForm.get();
     if (!control || more.length || !formId) return;
@@ -1307,6 +1320,36 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
         name = cls.superclass;
       }
     }
+    openFormulaEditor({
+      request,
+      unit,
+      title: `${control.name}.${spec.label}`,
+      was,
+      linkable,
+      commit: (formula, twoWay) => store.bindFormula(key, formula, twoWay),
+      unbind: () => store.unbind(key),
+    });
+  }
+  /** A command's Enabled, Checked, Text or Icon (one way: a command has no
+   *  cell to write back to). */
+  function openCommandFormula(id: string, request: PropertyFormulaRequest): void {
+    const formId = project.activeForm.get();
+    const command = store.commands.get().find((c) => c.id === id);
+    if (!formId || !command) return;
+    const { key } = request;
+    openFormulaEditor({
+      request,
+      unit: formulaUnitId({ formId, objectId: id, key }),
+      title: `${command.name}.${key[0]!.toUpperCase()}${key.slice(1)}`,
+      was: command.binds?.[key] ?? null,
+      linkable: false,
+      commit: (formula) => store.setCommandBind(id, key, formula),
+      unbind: () => store.setCommandBind(id, key, null),
+    });
+  }
+  function openFormulaEditor(target: FormulaTarget): void {
+    formulaPopover?.close();
+    const { request, unit, was, linkable } = target;
     const draft = signal(request.typed === "=" ? "" : (request.typed ?? was?.formula ?? ""));
     const twoWay = signal(was?.twoWay === true);
     const setDraft = (text: string) => {
@@ -1360,14 +1403,14 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
     };
     const commit = () => {
       if (!bindingEditor.ready.get()) return;
-      const refusal = store.bindFormula(key, draft.get(), twoWay.get() && canLink.get());
+      const refusal = target.commit(draft.get(), twoWay.get() && canLink.get());
       if (refusal) {
         opts.onRejected(refusal);
         return;
       }
       close();
     };
-    const target = new Text(`${control.name}.${spec.label}`).weight("bold").ellipsis().minW(0);
+    const heading = new Text(target.title).weight("bold").ellipsis().minW(0);
     const link = new Button()
       .look("tool")
       .icon("arrows-horizontal")
@@ -1398,7 +1441,7 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
         ...(was
           ? [
               new Button("Unbind").onClick(() => {
-                const refusal = store.unbind(key);
+                const refusal = target.unbind();
                 if (refusal) opts.onRejected(refusal);
                 close();
               }),
@@ -1419,7 +1462,7 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
       .shadow(accent(0.2), 2, 2, 0)
       .background(bgWindow())
       .children([
-        new Box().flexRow().items("center").gap(6).children([target, new Spacer(), link]),
+        new Box().flexRow().items("center").gap(6).children([heading, new Spacer(), link]),
         bindingEditor.root,
         status,
         buttons,
@@ -4974,6 +5017,7 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
     onRejected: (message) => opts.onRejected(message),
     environment,
     locked,
+    editFormula: (id, request) => openCommandFormula(id, request),
   });
 
   const bindingsPanel = buildBindingsPanel({

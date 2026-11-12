@@ -82,9 +82,9 @@ One command an app declares once and shows on any surface.
 - `static new(_,_)` (Wren) — `new(id as String, label as String)`. Makes a command named `id` that shows `label`.
 - `id` → `gui/commands.Command.id` — `id as String (read-only)`. The command's stable name ("file.save").
 - `label` (Wren) — `label as String`. Sets the text the command shows ("Save").
-- `label=(_)` (Wren) — `label=(value as String)`. Sets the text the command shows ("Save").
+- `label=(_)` (Wren) — `label=(value as String or Signal(of String) or Computed(of String) or (Fn() as String))`. Sets the text the command shows ("Save").
 - `icon` (Wren) — `icon as String or Null`. Sets the glyph the command shows (an icon name, "save"); null for none.
-- `icon=(_)` (Wren) — `icon=(value as String or Null)`. Sets the glyph the command shows (an icon name, "save"); null for none.
+- `icon=(_)` (Wren) — `icon=(value as String or Null or Signal(of String or Null) or Computed(of String or Null) or (Fn() as String or Null))`. Sets the glyph the command shows (an icon name, "save"); null for none.
 - `group` (Wren) — `group as String`. Sets where a palette files the command ("View ▸ Panels"); empty for the top.
 - `group=(_)` (Wren) — `group=(value as String)`. Sets where a palette files the command ("View ▸ Panels"); empty for the top.
 - `tooltip` (Wren) — `tooltip as String or Null`. Sets the text a tooltip shows; null shows the label.
@@ -101,9 +101,11 @@ One command an app declares once and shows on any surface.
 - `tag=(_)` (Wren) — `tag=(value as Any)`. Keeps a value of your own with the command (the toolkit never reads it), so one handler shared by several commands can tell which ran.
 - `label(_)` → `gui/commands.Command.label` — `label(value as String)`. Sets the text the command shows ("Save").
 - `getLabel()` → `gui/commands.Command.getLabel` — `getLabel() as String`. The text the command shows.
+- `bindLabel(_)` (Wren) — `bindLabel(signal as Signal(of String) or Computed(of String) or (Fn() as String))`. `label()` that follows a signal ("Release control" while controlling); binding again replaces the earlier signal.
 - `icon()` → `gui/commands.Command.icon` — `icon()`. Sets the glyph the command shows (an icon name, "save"); null for none.
 - `icon(_)` → `gui/commands.Command.icon` — `icon(name as String)`. Sets the glyph the command shows (an icon name, "save"); null for none.
 - `getIcon()` → `gui/commands.Command.getIcon` — `getIcon() as String or Null`. The glyph the command shows, or null.
+- `bindIcon(_)` (Wren) — `bindIcon(signal as Signal(of String) or Computed(of String) or (Fn() as String))`. `icon()` that follows a signal; binding again replaces the earlier signal.
 - `group(_)` → `gui/commands.Command.group` — `group(path as String)`. Sets where a palette files the command ("View ▸ Panels"); empty for the top.
 - `getGroup()` → `gui/commands.Command.getGroup` — `getGroup() as String`. Where a palette files the command.
 - `tooltip()` → `gui/commands.Command.tooltip` — `tooltip()`. Sets the text a tooltip shows; null shows the label.

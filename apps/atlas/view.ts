@@ -35,10 +35,17 @@ import type { PlanResult } from "./route-plan.ts";
 import { candidates, type SearchIndex } from "./search-index.ts";
 import { createStops, type TripStore } from "./stops.ts";
 import { describePlace } from "./nearest.ts";
-import { ROAD_SOURCES } from "./data-source.ts";
+import { ROAD_SOURCES, discMeta, editionRoutingRoads } from "./data-source.ts";
 import { wireMapMenu } from "./map-menu.ts";
 import type { AtlasContext } from "./context.ts";
-import { createLayerVisibility, layerValues, persistLayers, type LayerStore } from "./layers.ts";
+import {
+  createLayerVisibility,
+  hasDirectionsData,
+  layerValues,
+  persistLayers,
+  type LayerStore,
+} from "./layers.ts";
+import type { JsonValue } from "../../sdk/std/json-value.ts";
 import { buildFindPanel } from "./panels/find.ts";
 import { createVoice } from "../../sdk/system/speech.ts";
 import { createReader } from "./speak.ts";
@@ -137,10 +144,44 @@ function atlasView(cx: ViewCx, deps: AtlasViewDeps): AtlasViewHandle {
 
   // The routing worker plans routes and builds Find's index; the index comes
   // back once as plain data and every query is answered here, synchronously.
+  // Detailed routes on its disc's own roads (read here, parsed in the worker).
   const routeClient = createRouteClient(
     deps.spawnRouteWorker ?? spawnRouteWorker,
     storage.getBool("yore.atlas.routeDebug"),
+    editionRoutingRoads,
   );
+  // Whether the Detailed disc on the map has routing roads (null: not read,
+  // or another edition). Read again after Layers installs or updates a disc.
+  const editionRouting = signal<boolean | null>(null);
+  let routingTicket = 0;
+  const recheckEditionRouting = (): void => {
+    const ticket = ++routingTicket;
+    const edition = untrack(() => state.edition.get());
+    if (edition !== "atlas-data") {
+      editionRouting.set(null);
+      return;
+    }
+    discMeta(edition)
+      .then((meta) => {
+        if (ticket !== routingTicket) return;
+        const has = hasDirectionsData(meta as JsonValue);
+        // A disc updated in the session: the worker reads its roads again.
+        if (untrack(() => editionRouting.get()) !== has) routeClient.forgetEdition(edition);
+        editionRouting.set(has);
+      })
+      .catch((err: unknown) =>
+        console.warn("atlas: the Detailed disc's meta could not be read", err),
+      );
+  };
+  effect(() => {
+    const edition = state.edition.get();
+    untrack(() => {
+      // Read the disc's roads afresh on every switch to it: the plan the
+      // switch runs must not use roads read off a disc since replaced.
+      if (edition !== "base") routeClient.forgetEdition(edition);
+      recheckEditionRouting();
+    });
+  });
   let quitting = false;
   const workerIndex = signal<SearchIndex | null>(null);
   let indexFailed = false;
@@ -267,6 +308,8 @@ function atlasView(cx: ViewCx, deps: AtlasViewDeps): AtlasViewHandle {
     index,
     ensureIndex,
     edition: state.edition,
+    editionRouting,
+    recheckEditionRouting,
     layers,
     pins: state.pins,
     layerSupport: state.layerSupport,

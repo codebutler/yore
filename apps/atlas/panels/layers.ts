@@ -86,6 +86,7 @@ export function buildLayersPanel(ctx: AtlasContext): Widget {
   void refresh();
   const settled = (): void => {
     void refresh();
+    ctx.recheckEditionRouting();
     void ctx.engine.refreshInstalled().catch(() => {});
   };
 

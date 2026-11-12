@@ -34,7 +34,9 @@ import {
 } from "../../../sdk/std/signal.ts";
 import type { AtlasContext } from "../context.ts";
 import {
-  DATA_LIMITS_NE,
+  dataLimitsLine,
+  hasTollData,
+  routingEdition,
   rowState,
   stopColor,
   stopLetter,
@@ -130,11 +132,21 @@ export function buildDirectionsPanel(ctx: AtlasContext): Widget {
         .wrap()
         .gap(2)
         .children([
-          check("Avoid tolls", d.avoidTolls).w(130),
+          // Only where the routing roads mark toll roads (both Natural
+          // Earth editions do; TIGER has no toll attribute).
+          check("Avoid tolls", d.avoidTolls)
+            .w(130)
+            .bindVisible(
+              computed(() =>
+                hasTollData(routingEdition(ctx.edition.get(), ctx.editionRouting.get())),
+              ),
+            ),
           check("Avoid ferries", d.avoidFerries).w(130),
           check("Round trip", stops.roundTrip).w(130),
         ]),
-      new Text(DATA_LIMITS_NE).style("caption"),
+      new Text()
+        .style("caption")
+        .bindText(computed(() => dataLimitsLine(ctx.edition.get(), ctx.editionRouting.get()))),
     ]);
 
   const getDirections = new Button("Get Directions")

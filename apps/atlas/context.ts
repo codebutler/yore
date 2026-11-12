@@ -35,6 +35,11 @@ export interface AtlasContext {
   ensureIndex(): void;
   /** The road edition on the map (a `ROAD_SOURCES` id). */
   edition: Signal<string>;
+  /** Whether the Detailed disc on the map carries routing roads (meta.routing);
+   *  null before it is read, and on every other edition. */
+  editionRouting: ReadSignal<boolean | null>;
+  /** Reads the shown disc's routing marker again (after an install or update). */
+  recheckEditionRouting(): void;
   /** Which map layers show (layers.ts), saved under prefs "atlas"/"layers". */
   layers: LayerVisibility;
   /** The pushpins on the map (the engine owns them). */

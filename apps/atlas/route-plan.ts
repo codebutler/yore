@@ -14,7 +14,8 @@ import { route, snap, type PathResult, type RouteOptions } from "./router.ts";
 import type { ResolvedStop, TripSettings } from "./trip.ts";
 
 export interface PlanRequest {
-  /** "base" today; any other edition falls back to base (`editionUsed`). */
+  /** The edition shown in Layers. Detailed routes on its own roads once the
+   *  worker has them; every other edition falls back to base (`editionUsed`). */
   edition: string;
   stops: { lon: number; lat: number; label?: string }[];
   options: RouteOptions;
@@ -52,13 +53,27 @@ export const EMPTY_ITINERARY: Itinerary = {
   fuelCost: 0,
 };
 
-/** The edition the worker actually routes on: only the base network exists yet. */
-export function editionFor(_requested: string): string {
-  return "base";
+/** The editions with routing roads of their own (the Natural Earth ones). */
+export const ROUTING_EDITIONS: readonly string[] = ["base", "atlas-data"];
+
+/**
+ * The edition the worker actually routes on: Detailed when its disc's
+ * routing roads are loaded (`loaded`), else the built-in highways. The TIGER
+ * editions have no routing data yet, so they route on base too.
+ */
+export function editionFor(requested: string, loaded: (edition: string) => boolean): string {
+  return requested !== "base" && ROUTING_EDITIONS.includes(requested) && loaded(requested)
+    ? requested
+    : "base";
 }
 
-export function planRoute(net: Network, data: PlanData, req: PlanRequest): PlanResult {
-  const editionUsed = editionFor(req.edition);
+/** `editionUsed` names the network `net` was built from (`editionFor`). */
+export function planRoute(
+  net: Network,
+  data: PlanData,
+  req: PlanRequest,
+  editionUsed = "base",
+): PlanResult {
   const stops: ResolvedStop[] = req.stops.map((s, i) => ({
     lon: s.lon,
     lat: s.lat,

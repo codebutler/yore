@@ -85,7 +85,7 @@ const ringTouchesBox = (ring) => ring.some(([lon, lat]) => inBox(lon, lat));
 // alternate name. Ferry Routes stay (routing uses them) but never draw as roads.
 const LEVELS = { Interstate: "I", Federal: "US", State: "S", Ferry: "F" };
 /** Attributes routing and drawing share: name, kind, level, toll, expressway, alt. */
-function roadAttributes(p) {
+export function roadAttributes(p) {
   const road = { name: p.name || p.label || "", type: p.type, lvl: LEVELS[p.level] ?? "O" };
   if (p.toll) road.toll = 1;
   if (p.expressway) road.xw = 1;
@@ -116,14 +116,14 @@ export function convertRoads(features) {
 // A denser place list than `cities` (which drawing uses): every US feature of
 // ne_10m_populated_places in the box, for Find and for itinerary wording
 // ("near Rawlins", not "near Casper"). Property names are upper-case in the
-// 10m set.
-export function convertTowns(features) {
+// 10m set. `box` as routingRoads' (the Detailed disc passes a wider one).
+export function convertTowns(features, box = BBOX) {
   const towns = [];
   for (const f of features) {
     const p = f.properties;
     if (p.ADM0_A3 !== "USA") continue;
     const [lon, lat] = f.geometry.coordinates;
-    if (!inBox(lon, lat)) continue;
+    if (!(lon >= box[0] && lon <= box[2] && lat >= box[1] && lat <= box[3])) continue;
     towns.push({
       name: p.NAME,
       state: p.ADM1NAME || "",
@@ -143,14 +143,18 @@ export function convertTowns(features) {
 // T-join them), coordinates at 5 decimals (~1 m), and each MultiLineString
 // part as its own road (flattening invents segments between the parts).
 const round5 = (n) => Math.round(n * 1e5) / 1e5;
-export function routingRoads(features) {
+/** `box` ([minLon, minLat, maxLon, maxLat]) keeps a feature with any vertex
+ *  inside it: the built-in map's lower 48 by default; the Detailed disc
+ *  passes its wider box (Alaska, Hawaii). */
+export function routingRoads(features, box = BBOX) {
+  const within = (lon, lat) => lon >= box[0] && lon <= box[2] && lat >= box[1] && lat <= box[3];
   const roads = [];
   for (const f of features) {
     const p = f.properties;
     if (p.sov_a3 !== "USA") continue;
     const parts =
       f.geometry.type === "MultiLineString" ? f.geometry.coordinates : [f.geometry.coordinates];
-    if (!parts.some((part) => part.some(([lon, lat]) => inBox(lon, lat)))) continue;
+    if (!parts.some((part) => part.some(([lon, lat]) => within(lon, lat)))) continue;
     for (const part of parts) {
       const pts = [];
       for (const [lon, lat] of part) {
@@ -195,7 +199,9 @@ function checkRoadFixes(features, fixes) {
   }
 }
 
-function readRoads(read) {
+/** Natural Earth's roads from `read("ne_10m_roads.json")`, corrected by the
+ *  reviewed table (the Detailed disc builder reads them the same way). */
+export function readRoads(read) {
   const features = read("ne_10m_roads.json").features;
   const fixesPath = new URL("./atlas/ne-road-fixes.json", import.meta.url);
   const { fixes } = JSON.parse(readFileSync(fixesPath, "utf8"));

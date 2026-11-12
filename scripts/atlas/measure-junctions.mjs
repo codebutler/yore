@@ -4,7 +4,10 @@
 // how connected the network is at each bridging distance, and which pieces
 // stay off the main network, so the bridging distance is a measured choice.
 //
-//   bun scripts/atlas/measure-junctions.mjs [--join 50] [--bridges 0,1000,2000,5000] [--link 10000] [--pick <m>]
+//   bun scripts/atlas/measure-junctions.mjs [--join 50] [--bridges 0,1000,2000,5000] [--link 10000] [--pick <m>] [--file <routing.json>]
+//
+// --file measures another routing file of the same shape — the Detailed
+// disc's /roads/routing.json (gunzipped) — instead of us-routing.json.
 //
 // Each bridging distance is measured without and with island links
 // (`linkMeters`: pieces off the largest linked to it within --link m).
@@ -27,7 +30,7 @@ const bridges = arg("--bridges", "0,1000,2000,5000").split(",").map(Number);
 const linkM = Number(arg("--link", "10000"));
 const pick = args.includes("--pick") ? Number(arg("--pick")) : null;
 
-const file = new URL("../../apps/atlas/us-routing.json", import.meta.url);
+const file = arg("--file", null) ?? new URL("../../apps/atlas/us-routing.json", import.meta.url);
 const data = JSON.parse(readFileSync(file, "utf8"));
 const roads = data.roads.map((r) => ({
   pts: r.pts,
@@ -98,7 +101,7 @@ for (const bridgeMeters of bridges)
 
 const verts = roads.reduce((n, r) => n + r.pts.length, 0);
 console.log(
-  `us-routing.json: ${roads.length} roads, ${verts} vertices; join ${join} m; cold first build ${coldMs.toFixed(0)} ms`,
+  `${String(file).split("/").pop()}: ${roads.length} roads, ${verts} vertices; join ${join} m; cold first build ${coldMs.toFixed(0)} ms`,
 );
 console.log(
   "| bridge m | link m | nodes | edges (undirected) | crossings | endpoint joins | widest node m | T-junctions | connectors | island links | dangling ends | components | largest (nodes) | largest (km) | build ms (median of 5) |",

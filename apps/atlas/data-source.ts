@@ -24,6 +24,8 @@ import { readMaybeGzText } from "../../sdk/system/packages/internal/gz.ts";
 import { readBlob, stat as vfsStat } from "../../sdk/system/files.ts";
 import { openTiledSource, TiledSource } from "./tiled-source.ts";
 import { readSetting, writeSetting } from "../../sdk/platform/storage.ts";
+import type { JsonValue } from "../../sdk/std/json-value.ts";
+import { hasDirectionsData } from "./layers.ts";
 
 export { CancelError };
 
@@ -98,6 +100,22 @@ export async function editionInstalled(id: string) {
 export async function discMeta(id: string): Promise<unknown> {
   const base = await ensureDisc(id);
   return readShard(base, "/meta.json");
+}
+
+/** Where a disc keeps its routing roads (scripts/build-atlas-data-iso.mjs). */
+const ROUTING_SHARD = "/roads/routing.json";
+
+/**
+ * An installed edition's routing roads, the gzipped shard as a Blob (the
+ * route worker inflates and parses it), or null when its disc has none (a
+ * disc built before directions: meta.json has no `routing`). Same rule as
+ * discMeta: only for a disc that is installed and current.
+ */
+export async function editionRoutingRoads(id: string): Promise<Blob | null> {
+  const base = await ensureDisc(id);
+  const meta = (await readShard(base, "/meta.json")) as JsonValue;
+  if (!hasDirectionsData(meta)) return null;
+  return readBlob(`${base}${ROUTING_SHARD}`);
 }
 
 /** The set of installed edition ids (the engine keeps it for the Layers panel). */

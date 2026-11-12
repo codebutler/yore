@@ -27,6 +27,34 @@ import type { TripSettings } from "./trip.ts";
 /** The line every Directions panel on the Natural Earth map shows. */
 export const DATA_LIMITS_NE = "Natural Earth map: no one-way or turn data; times are estimates.";
 
+/** The editions whose roads carry Natural Earth's `toll` flag. */
+const TOLL_EDITIONS: readonly string[] = ["base", "atlas-data"];
+
+/**
+ * The edition a route on `shown` is planned on (route-plan.ts editionFor):
+ * Detailed's own roads unless its disc has none (`discRouting` false; null
+ * is "not read yet"), the built-in highways for everything else — the TIGER
+ * editions have no routing data yet.
+ */
+export function routingEdition(shown: string, discRouting: boolean | null): string {
+  return shown === "atlas-data" && discRouting !== false ? "atlas-data" : "base";
+}
+
+/** Whether an edition's roads say which are toll roads (Avoid tolls shows only then). */
+export function hasTollData(edition: string): boolean {
+  return TOLL_EDITIONS.includes(edition);
+}
+
+/** The Directions panel's data-limits line: what the roads directions use
+ *  cannot know, naming the edition they come from. */
+export function dataLimitsLine(shown: string, discRouting: boolean | null): string {
+  const year = /^atlas-(\d{4})$/.exec(shown)?.[1];
+  if (year) return `${year} map shown; directions use the built-in highways.`;
+  if (shown === "atlas-data" && discRouting === false)
+    return "Detailed disc has no directions data: Update for directions in Layers. Directions use the built-in highways.";
+  return DATA_LIMITS_NE;
+}
+
 /** Re-plans wait this long after the last change (ms). */
 export const REPLAN_DEBOUNCE_MS = 250;
 

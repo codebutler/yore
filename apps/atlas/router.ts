@@ -32,6 +32,7 @@ import {
   type NetRoad,
   type Network,
 } from "./network.ts";
+import type { City, StateRing } from "./itinerary.ts";
 
 /** us-routing.json as scripts/build-mapdata.mjs --routing writes it. */
 export interface RoutingFile {
@@ -44,6 +45,10 @@ export interface RoutingFile {
     xw?: number;
     alt?: string;
   }[];
+  /** The states and towns the itinerary names, when the file brings its own
+   *  (the Detailed disc's reach Alaska and Hawaii; the built-in map's don't). */
+  states?: StateRing[];
+  towns?: City[];
 }
 
 /** The routing file's roads as network input. */

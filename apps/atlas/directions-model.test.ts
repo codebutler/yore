@@ -5,8 +5,12 @@ import type { PlanRequest, PlanResult, Superseded } from "./route-plan.ts";
 import {
   REPLAN_DEBOUNCE_MS,
   buildPlanRequest,
+  DATA_LIMITS_NE,
   createDirections,
+  dataLimitsLine,
   departureDate,
+  hasTollData,
+  routingEdition,
   failedLegText,
   optimizedIds,
   parseClock,
@@ -484,5 +488,42 @@ describe("createDirections edge cases", () => {
     await d.optimize();
     expect(d.error.get()).toBe("atlas route worker died");
     d.dispose();
+  });
+});
+
+describe("the edition's data-limits line", () => {
+  test("the Natural Earth editions name Natural Earth", () => {
+    expect(dataLimitsLine("base", null)).toBe(DATA_LIMITS_NE);
+    expect(dataLimitsLine("atlas-data", true)).toBe(DATA_LIMITS_NE);
+    // Not read yet: the disc is assumed to have its roads.
+    expect(dataLimitsLine("atlas-data", null)).toBe(DATA_LIMITS_NE);
+  });
+  test("a Detailed disc built before directions says to update it", () => {
+    expect(dataLimitsLine("atlas-data", false)).toBe(
+      "Detailed disc has no directions data: Update for directions in Layers. Directions use the built-in highways.",
+    );
+  });
+  test("a TIGER edition says its routes use the built-in highways", () => {
+    expect(dataLimitsLine("atlas-1992", null)).toBe(
+      "1992 map shown; directions use the built-in highways.",
+    );
+    expect(dataLimitsLine("atlas-2006", null)).toBe(
+      "2006 map shown; directions use the built-in highways.",
+    );
+  });
+});
+
+describe("the routing edition and its toll data", () => {
+  test("Detailed routes on its own roads unless its disc has none", () => {
+    expect(routingEdition("atlas-data", true)).toBe("atlas-data");
+    expect(routingEdition("atlas-data", null)).toBe("atlas-data");
+    expect(routingEdition("atlas-data", false)).toBe("base");
+    expect(routingEdition("atlas-2000", null)).toBe("base");
+    expect(routingEdition("base", null)).toBe("base");
+  });
+  test("the Natural Earth editions have toll data; others do not", () => {
+    expect(hasTollData("base")).toBe(true);
+    expect(hasTollData("atlas-data")).toBe(true);
+    expect(hasTollData("atlas-1992")).toBe(false);
   });
 });

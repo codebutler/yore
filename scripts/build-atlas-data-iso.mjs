@@ -36,9 +36,13 @@ import { readFileSync, writeFileSync, mkdirSync } from "node:fs";
 import { gzipSync } from "node:zlib";
 import { fileURLToPath } from "node:url";
 import { join } from "node:path";
+import { convertTowns, readRoads, roadAttributes, routingRoads } from "./build-mapdata.mjs";
 
 export const VOLUME_LABEL = "Atlas Data";
 export const DISC_VERSION = 1;
+/** meta.routing: the version of the routing roads this builder writes
+ *  (apps/atlas/layers.ts hasDirectionsData reads it). */
+export const ROUTING_VERSION = 1;
 
 // ── Geometry helpers (shared with the production ingest) ────────────────────
 const round = (n, p = 1000) => Math.round(n * p) / p;
@@ -95,7 +99,12 @@ function simplify(points, tol) {
 //   bbox:[minLon,minLat,maxLon,maxLat],
 //   states:[{ name?, rings:[[[lon,lat],…],…] }],
 //   lakes:[{ rings }],
-//   roads:[{ pts:[[lon,lat],…], cls? }],          // primary highways
+//   roads:[{ pts:[[lon,lat],…], cls?, name?, type?, lvl?, toll?, xw?, alt? }],
+//                                                   // primary highways (drawn)
+//   routing?:{ roads:[{ pts, name, type, lvl, toll?, xw?, alt? }],
+//              states:[{ name, abbr, rings }], towns:[{ name, state, lon, lat, pop, rank }] },
+//                                   // directions: Natural Earth's full road geometry,
+//                                   // and the states and towns its wording names
 //   cities:[{ lon,lat,name,state?,pop?,cap? }],
 //   counties?:[{ name?, state?, rings }],
 //   secondaryRoads?:[{ pts, cls? }],
@@ -119,6 +128,12 @@ export function buildAtlasDiscFiles(dataset) {
   if (dataset.secondaryRoads)
     put("/roads/secondary.json", "secondaryRoads", dataset.secondaryRoads);
   put("/places/cities.json", "cities", dataset.cities || []);
+  // The routing roads, in us-routing.json's shape (the route worker reads
+  // both the same way). Only a disc that has them says `routing`.
+  if (dataset.routing) {
+    files["/roads/routing.json"] = gz({ bbox: dataset.bbox, ...dataset.routing });
+    layers.routing = dataset.routing.roads.length;
+  }
 
   // meta.json is written LAST so its layer counts reflect everything above. It
   // is the manifest the app reads first (bbox + which layers to fetch).
@@ -128,6 +143,7 @@ export function buildAtlasDiscFiles(dataset) {
     tier: "first",
     bbox: dataset.bbox,
     builtFrom: dataset.builtFrom || "unknown",
+    ...(dataset.routing ? { routing: ROUTING_VERSION } : {}),
     layers,
   });
   return files;
@@ -137,12 +153,18 @@ export function buildAtlasDiscFiles(dataset) {
 function datasetFromBase() {
   const basePath = fileURLToPath(new URL("../apps/atlas/us.json", import.meta.url));
   const base = JSON.parse(readFileSync(basePath, "utf8"));
+  const routingPath = fileURLToPath(new URL("../apps/atlas/us-routing.json", import.meta.url));
   return {
     bbox: base.bbox,
     states: base.states.map((s) => ({ rings: s.rings })),
     lakes: base.lakes.map((l) => ({ rings: l.rings })),
-    roads: base.roads.map((r) => ({ pts: r.pts })),
+    roads: base.roads,
     cities: base.cities,
+    routing: {
+      roads: JSON.parse(readFileSync(routingPath, "utf8")).roads,
+      states: base.states,
+      towns: base.towns,
+    },
     builtFrom: "us.json (base bootstrap)",
   };
 }
@@ -158,7 +180,7 @@ function datasetFromBase() {
 //   tiger_prisecroads.json     (optional)   primary + secondary roads
 //   tiger_places.json          (optional)   incorporated places / CDPs
 // Unlike the base map (lower-48 clip), this keeps every US state + territory.
-function datasetFromSource(dir) {
+export function datasetFromSource(dir) {
   const read = (f) => JSON.parse(readFileSync(join(dir, f), "utf8"));
   const tryRead = (f) => {
     try {
@@ -169,6 +191,8 @@ function datasetFromSource(dir) {
   };
   // Finer tolerance than the base map (~0.003 there) so detail survives.
   const TOL = 0.0008;
+  // State lines for the itinerary's "into Wyoming" rows: ~1 km is plenty.
+  const ITINERARY_STATE_TOL = 0.01;
   // Initial framing stays on the lower-48 (the familiar road-atlas view); the
   // data, though, includes every US state + territory, revealed by panning.
   const FRAME_BBOX = [-125, 24, -66.5, 49.5];
@@ -206,11 +230,14 @@ function datasetFromSource(dir) {
     if (rings.length) lakes.push({ rings });
   }
 
-  // Roads — same: no reliable country tag, clip each line to the US box.
-  const roadsRaw = read("ne_10m_roads.json");
+  // Roads — clipped to the US box, each with the attributes the built-in
+  // map's roads carry (name, kind, level, toll, expressway, alternate name),
+  // after the reviewed corrections (scripts/atlas/ne-road-fixes.json).
+  const roadFeatures = readRoads(read);
   const roads = [];
-  for (const f of roadsRaw.features) {
-    for (const pts of linesOf(f.geometry)) if (pts.length > 1 && ptsTouch(pts)) roads.push({ pts });
+  for (const f of roadFeatures) {
+    for (const pts of linesOf(f.geometry))
+      if (pts.length > 1 && ptsTouch(pts)) roads.push({ ...roadAttributes(f.properties), pts });
   }
 
   // Cities — Natural Earth populated_places uses UPPERCASE property names.
@@ -230,7 +257,27 @@ function datasetFromSource(dir) {
     });
   }
 
-  const dataset = { bbox: FRAME_BBOX, states, lakes, roads, cities, builtFrom: dir };
+  // Routing roads: Natural Earth's own geometry, as us-routing.json (every
+  // vertex at 5 decimals, MultiLineString parts apart), US roads only
+  // (`sov_a3`), over the disc's wider box — Alaska and Hawaii included —
+  // with the states and towns the itinerary names (the built-in map's stop
+  // at the lower 48: an Alaska route would end its day "near Bellingham").
+  const routing = {
+    roads: routingRoads(roadFeatures, CLIP),
+    states: statesRaw.features
+      .filter((f) => f.properties.iso_a2 === "US" || f.properties.adm0_a3 === "USA")
+      .map((f) => ({
+        name: f.properties.name,
+        abbr: f.properties.postal,
+        rings: (f.geometry.type === "MultiPolygon"
+          ? f.geometry.coordinates
+          : [f.geometry.coordinates]
+        ).flatMap((poly) => poly.map((ring) => simplify(ring, ITINERARY_STATE_TOL))),
+      })),
+    towns: convertTowns(citiesRaw.features, CLIP),
+  };
+
+  const dataset = { bbox: FRAME_BBOX, states, lakes, roads, cities, routing, builtFrom: dir };
 
   // Optional TIGER layers (only if present in the source dir).
   const counties = tryRead("tiger_counties.json");

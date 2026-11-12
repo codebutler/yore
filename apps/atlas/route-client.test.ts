@@ -9,7 +9,7 @@ import {
   NE_LINK_METERS,
   type Network,
 } from "./network.ts";
-import { planRoute, timeMatrix, type PlanRequest } from "./route-plan.ts";
+import { editionFor, planRoute, timeMatrix, type PlanRequest } from "./route-plan.ts";
 import { stopLetters } from "./ribbon.ts";
 import { route, routingRoads, snap, snapLinear, type RoutingFile } from "./router.ts";
 import { DEFAULT_TRIP } from "./trip.ts";
@@ -148,6 +148,16 @@ describe("route plan on the real network", () => {
     expect(r.editionUsed).toBe("base");
   });
 
+  test("the plan names the edition it was routed on", () => {
+    const r = planRoute(
+      net,
+      data,
+      { ...REQ, edition: "atlas-data", stops: [city("Chicago"), city("Denver")] },
+      "atlas-data",
+    );
+    expect(r.editionUsed).toBe("atlas-data");
+  });
+
   test("a leg with no route reports failedLeg with the legs before it", () => {
     // Two roads that never meet: the second leg has no route.
     const road = (lon: number, lat: number, name: string) => ({
@@ -190,6 +200,127 @@ describe("route plan on the real network", () => {
     const direct = route(net, a, b, REQ.options)!;
     expect(m[1]).toBeCloseTo(direct.seconds, 3);
     expect(m[0]).toBe(0);
+  });
+});
+
+describe("editionFor", () => {
+  test("Detailed routes on its own roads only once they are loaded", () => {
+    expect(editionFor("atlas-data", () => true)).toBe("atlas-data");
+    expect(editionFor("atlas-data", () => false)).toBe("base");
+  });
+  test("the TIGER editions route on the built-in highways", () => {
+    for (const e of ["atlas-1992", "atlas-2000", "atlas-2006", "base"])
+      expect(editionFor(e, () => true)).toBe("base");
+  });
+});
+
+describe("route client: an edition's roads", () => {
+  const flush = () => new Promise((r) => setTimeout(r, 0));
+  const blob = new Blob(["{}"]);
+  const DETAILED = { ...REQ, edition: "atlas-data" };
+
+  test("the roads go to the worker once, before the first plan that needs them", async () => {
+    const w = new FakeWorker();
+    const asked: string[] = [];
+    const c = createRouteClient(
+      () => w,
+      false,
+      async (e) => {
+        asked.push(e);
+        return blob;
+      },
+    );
+    const p = c.plan(DETAILED);
+    await flush();
+    expect(w.sent.map((m) => m.type)).toEqual(["roads", "plan"]);
+    expect((w.sent[0] as unknown as { edition: string; roads: Blob }).roads).toBe(blob);
+    w.reply(w.sent[1]!.id, { itinerary: {}, editionUsed: "atlas-data" });
+    expect(isSuperseded(await p)).toBe(false);
+    void c.plan(DETAILED);
+    await flush();
+    expect(w.sent.map((m) => m.type)).toEqual(["roads", "plan", "plan"]);
+    expect(asked).toEqual(["atlas-data"]);
+  });
+
+  test("the built-in map needs no roads and plans at once", () => {
+    const w = new FakeWorker();
+    const c = createRouteClient(
+      () => w,
+      false,
+      async () => blob,
+    );
+    void c.plan(REQ);
+    expect(w.sent.map((m) => m.type)).toEqual(["plan"]);
+  });
+
+  test("a disc without routing roads sends null (the worker routes on base)", async () => {
+    const w = new FakeWorker();
+    const c = createRouteClient(
+      () => w,
+      false,
+      async () => null,
+    );
+    void c.plan(DETAILED);
+    await flush();
+    expect(w.sent[0]).toMatchObject({ type: "roads", edition: "atlas-data", roads: null });
+  });
+
+  test("a plan replaced while its roads load is never sent", async () => {
+    const w = new FakeWorker();
+    let release: (b: Blob) => void = () => {};
+    const c = createRouteClient(
+      () => w,
+      false,
+      () => new Promise<Blob>((r) => (release = r)),
+    );
+    const first = c.plan(DETAILED);
+    const second = c.plan(DETAILED);
+    expect(isSuperseded(await first)).toBe(true);
+    release(blob);
+    await flush();
+    expect(w.sent.map((m) => m.type)).toEqual(["roads", "plan"]);
+    w.reply(w.sent[1]!.id, { itinerary: {}, editionUsed: "atlas-data" });
+    expect(isSuperseded(await second)).toBe(false);
+  });
+
+  test("forgetEdition reads the roads again (a disc updated in the session)", async () => {
+    const w = new FakeWorker();
+    let n = 0;
+    const c = createRouteClient(
+      () => w,
+      false,
+      async () => {
+        n++;
+        return blob;
+      },
+    );
+    void c.plan(DETAILED);
+    await flush();
+    c.forgetEdition("atlas-data");
+    void c.plan(DETAILED);
+    await flush();
+    expect(n).toBe(2);
+    expect(w.sent.map((m) => m.type)).toEqual(["roads", "plan", "roads", "plan"]);
+  });
+
+  test("a respawned worker is sent the roads again", async () => {
+    const workers: FakeWorker[] = [];
+    const c = createRouteClient(
+      () => {
+        const w = new FakeWorker();
+        workers.push(w);
+        return w;
+      },
+      false,
+      async () => blob,
+    );
+    const p = c.plan(DETAILED);
+    await flush();
+    workers[0]!.onerror?.({ message: "boom" });
+    await expect(p).rejects.toThrow("boom");
+    void c.plan(DETAILED);
+    await flush();
+    expect(workers[1]!.sent.map((m) => m.type)).toEqual(["roads", "plan"]);
   });
 });
 

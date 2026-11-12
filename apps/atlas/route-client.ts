@@ -3,6 +3,10 @@
 // the worker, so tests drive a fake one.
 //
 // Protocol: request { id, type: "plan" | "optimize" | "index", … } → response { id, result } | { id, error }.
+// Before the first plan on an edition with roads of its own (Detailed), the
+// client sends { type: "roads", edition, roads } — the disc's routing shard as
+// a Blob (the worker gunzips and parses it), or null when the disc has none —
+// and the worker routes that edition on them from then on.
 // A plan is superseded the moment a newer plan is sent: its promise resolves
 // SUPERSEDED at once (the worker also skips plans queued behind a running one).
 // A worker error rejects everything in flight, terminates it and respawns on
@@ -34,9 +38,15 @@ export interface RouteClient {
   /** Find's search index over the built-in map (towns and highways; no pins),
    *  built in the worker and sent once as plain data. */
   index(): Promise<SearchIndex>;
+  /** Reads an edition's roads again before its next plan (its disc changed). */
+  forgetEdition(edition: string): void;
   /** Ends the worker; a later call spawns a new one. */
   dispose(): void;
 }
+
+/** An edition's routing roads for the worker (a gzipped JSON Blob), or null
+ *  when it has none; never asked for "base", whose roads the worker fetches. */
+export type EditionRoads = (edition: string) => Promise<Blob | null>;
 
 interface Pending {
   resolve(v: never): void;
@@ -49,13 +59,19 @@ interface Pending {
  * `localStorage["yore.atlas.routeDebug"]`): sends, replies with the worker's
  * own timing, supersessions, deaths.
  */
-export function createRouteClient(spawn: () => WorkerLike, debug = false): RouteClient {
+export function createRouteClient(
+  spawn: () => WorkerLike,
+  debug = false,
+  editionRoads?: EditionRoads,
+): RouteClient {
   const dbg = (...a: unknown[]): void => {
     if (debug) console.debug("[atlas-route]", ...a);
   };
   let worker: WorkerLike | null = null;
   let nextId = 1;
   const pending = new Map<number, Pending>();
+  /** Editions whose roads this worker has been sent (or is being sent). */
+  let posted = new Map<string, Promise<void>>();
 
   function fail(err: Error): void {
     const all = [...pending.values()];
@@ -68,6 +84,7 @@ export function createRouteClient(spawn: () => WorkerLike, debug = false): Route
   function ensure(): WorkerLike {
     if (worker) return worker;
     const w = spawn();
+    posted = new Map();
     w.onmessage = (e) => {
       const m = e.data as {
         id: number;
@@ -98,13 +115,46 @@ export function createRouteClient(spawn: () => WorkerLike, debug = false): Route
     return w;
   }
 
-  function send<T>(message: object, plan: boolean): Promise<T> {
+  /** Posts an edition's roads once per worker; null when none are needed. */
+  function roadsFor(edition: string): Promise<void> | null {
+    if (!editionRoads || edition === "base") return null;
+    const w = ensure();
+    let p = posted.get(edition);
+    if (!p) {
+      const t0 = performance.now();
+      p = editionRoads(edition)
+        .catch((err: unknown) => {
+          dbg("roads unreadable", edition, err);
+          return null;
+        })
+        .then((roads) => {
+          dbg(
+            "roads",
+            edition,
+            roads ? `${roads.size} B` : "none",
+            `${(performance.now() - t0).toFixed(0)} ms`,
+          );
+          if (worker === w) w.postMessage({ type: "roads", edition, roads });
+        });
+      posted.set(edition, p);
+    }
+    return p;
+  }
+
+  function send<T>(message: object, plan: boolean, after?: Promise<void> | null): Promise<T> {
     const w = ensure();
     const id = nextId++;
     return new Promise<T>((resolve, reject) => {
       pending.set(id, { resolve: resolve as (v: never) => void, reject, plan });
       dbg("send", id, (message as { type: string }).type, pending.size, "in flight");
-      w.postMessage({ id, ...message });
+      if (!after) {
+        w.postMessage({ id, ...message });
+        return;
+      }
+      // Sent once the roads are posted, unless replaced (or the worker died) meanwhile.
+      void after.then(() => {
+        if (pending.has(id) && worker === w) w.postMessage({ id, ...message });
+      });
     });
   }
 
@@ -117,13 +167,16 @@ export function createRouteClient(spawn: () => WorkerLike, debug = false): Route
           dbg("superseded", id);
           p.resolve(SUPERSEDED as never);
         }
-      return send<PlanResult | Superseded>({ type: "plan", req }, true);
+      return send<PlanResult | Superseded>({ type: "plan", req }, true, roadsFor(req.edition));
     },
     optimize(stops) {
       return send<number[]>({ type: "optimize", stops }, false);
     },
     index() {
       return send<SearchIndex>({ type: "index" }, false);
+    },
+    forgetEdition(edition) {
+      posted.delete(edition);
     },
     dispose() {
       fail(new Error("atlas route client disposed"));

@@ -1022,3 +1022,39 @@ test("symbol search is a palette search", async () => {
   paletteSearchPicked(search, items[book]!.id);
   expect(went).toEqual([svc.workspaceSymbols()[book]!.definition]);
 });
+
+test("a tray Signal of binding records takes a list of the same records from code", () => {
+  // The tray's type text names DocumentLayoutTab; code annotated with the
+  // record builds the list it sets. One name is one type either way.
+  const project = parseProject(`version: 13
+project:
+  name: Tabs
+forms:
+  - id: f_1
+    form:
+      name: Form1
+      text: Form1
+      width: 300
+      height: 200
+    controls: []
+    tray:
+      - id: t_tabs
+        kind: Signal
+        name: tabs
+        type: List(of DocumentLayoutTab)
+        value: "[]"
+    commands: []
+    code: |
+      import "gui/form" for Form
+
+      class Form1 is Form {
+        retitle(t as DocumentLayoutTab) as DocumentLayoutTab { {"id": t["id"], "title": "x"} }
+        rename() { tabs.set(tabs.value.map {|t as DocumentLayoutTab| retitle(t) }.toList) }
+      }
+`);
+  const found = serviceFor(project)
+    .diagnostics("f_1")
+    .filter((d) => d.code === "type-mismatch")
+    .map((d) => d.message);
+  expect(found).toEqual([]);
+});

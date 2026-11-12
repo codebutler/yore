@@ -274,6 +274,14 @@ export const Files = defineService("Files", {
         docs: 'For pictures, music and other binary files use `readBlob`.\n\n```wren\nimport "system/files" for Files\nvar todo = Files.readText("/Home/Documents/todo.txt")\nfor (line in todo.split("\\n")) System.print("- " + line)\n//> - water the plants\n//> - feed the cat\n```',
       },
     ),
+    readTexts: method(
+      { paths: t.list(t.string) },
+      t.list(t.optional(t.string)),
+      "Reads several files as text at once, in the order given: null where there is no file (or it cannot be read).",
+      {
+        docs: 'Use it to read a folder\'s worth of small files: the files are read\ntogether (in one storage transaction where they live in Home), where a\nreadText per file pays for each lookup on its own.\n\n```wren\nimport "system/files" for Files\nvar paths as List(of String) = []\nfor (e in Files.list("/Home/Documents")) if (e.path != null) paths.add(e.path)\nSystem.print(Files.readTexts(paths).count == paths.count) //> true\n```',
+      },
+    ),
     writeText: method(
       {
         path: t.string,

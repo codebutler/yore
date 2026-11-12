@@ -92,6 +92,8 @@ export class Command {
   // The effects that follow a bound signal; binding again replaces them.
   #enabledBinding: Dispose | null = null;
   #checkedBinding: Dispose | null = null;
+  #labelBinding: Dispose | null = null;
+  #iconBinding: Dispose | null = null;
 
   /** Makes a command named `id` that shows `label`. */
   constructor(id: string, label: string = "") {
@@ -108,6 +110,14 @@ export class Command {
   /** The text the command shows. */
   getLabel(): string {
     return this.#label.get();
+  }
+
+  /** `label()` that follows a signal ("Release control" while controlling);
+   *  binding again replaces the earlier signal. */
+  bindLabel(value: ReadSignal<string>): this {
+    this.#labelBinding?.();
+    this.#labelBinding = effect(() => this.label(value.get()));
+    return this;
   }
 
   /**
@@ -129,6 +139,13 @@ export class Command {
   /** The glyph the command shows, or null. */
   getIcon(): string | null {
     return this.#icon.get();
+  }
+
+  /** `icon()` that follows a signal; binding again replaces the earlier signal. */
+  bindIcon(value: ReadSignal<string | null>): this {
+    this.#iconBinding?.();
+    this.#iconBinding = effect(() => this.icon(value.get()));
+    return this;
   }
 
   /** Sets where a palette files the command ("View ▸ Panels"); empty for the top. */

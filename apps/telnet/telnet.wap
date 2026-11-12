@@ -4,290 +4,412 @@ project:
   description: A terminal, TCP sockets, and ten doors into the text internet.
   defaultTarget: telnet
   icon: modem
+  keywords:
+    - terminal
+    - mud
+    - bbs
+    - tcp
   app:
+    launch: new-window
     entries:
       - id: telnet
         label: Telnet
         kind: app
         category: internet
-        startup: f_connect
+        startup: f_client
 forms:
   - id: f_client
     form:
-      name: Client
+      name: TelnetWindow
       text: Telnet
-      width: 800
-      height: 500
+      width: 900
+      height: 520
       handlers:
         Load: formLoad
         Unload: formUnload
     controls:
-      - id: f_clientc_terminal
-        type: TerminalSurface
-        name: terminal
+      - id: c_root
+        type: Box
+        name: root
         x: 0
         y: 0
-        width: 800
-        height: 500
-        tabIndex: 0
-        handlers:
-          Data: typed
-          Error: failed
-          Ready: ready
-          TerminalResize: resized
+        width: 900
+        height: 520
         props:
-          heightSizing: fill
+          flow: column
           widthSizing: fill
-    commands: []
+          heightSizing: fill
+      - id: c_dock
+        type: DockLayout
+        name: dock
+        parent: c_root
+        width: 900
+        height: 492
+        props:
+          panelNames: Favorites
+          startupLayout: '{"version":1,"root":{"kind":"split","axis":"x","children":[{"kind":"tabs","panels":["Favorites"],"active":"Favorites"},{"kind":"center"}],"sizes":[220,1]},"hidden":[],"lastPosition":{},"autoHide":{"left":[],"right":[],"top":[],"bottom":[]},"autoHideSize":{},"floating":[]}'
+          widthSizing: fill
+          heightSizing: fill
+      - id: c_favorites
+        type: Repeater
+        name: favoriteList
+        parent: c_dock
+        slot: Favorites
+        width: 220
+        height: 492
+        handlers:
+          ItemActivate: favoriteOpened
+        binds:
+          items: favorites
+          selected:
+            formula: favorites.selection
+            twoWay: true
+        props:
+          empty: No favorites. Connect to a host, then Add to Favorites.
+          rowsSelectable: true
+          widthSizing: fill
+          heightSizing: fill
+      - id: c_favoriteName
+        type: Text
+        name: favoriteName
+        parent: c_favorites
+        x: 0
+        y: 0
+        width: 220
+        height: 22
+        binds:
+          text: item.name
+          tooltip: "item.description.value == \"\" ? \"%(item.host.value):%(item.port.value)\" : item.description.value"
+        props:
+          verticalAlignment: middle
+          padX: 8
+          widthSizing: fill
+      - id: c_sessions
+        type: DocumentLayout
+        name: sessions
+        parent: c_dock
+        slot: center
+        width: 680
+        height: 492
+        handlers:
+          Activate: sessionActivated
+          Close: sessionClosed
+        props:
+          widthSizing: fill
+          heightSizing: fill
+      - id: c_empty
+        type: EmptyState
+        name: emptyMessage
+        parent: c_sessions
+        slot: empty
+        width: 620
+        height: 460
+        props:
+          text: Double-click a favorite, or connect to a host and port.
+      - id: c_statusBar
+        type: StatusBar
+        name: statusBar
+        parent: c_root
+        width: 900
+        height: 26
+        props:
+          widthSizing: fill
+      - id: c_statusText
+        type: Text
+        name: statusText
+        parent: c_statusBar
+        width: 400
+        height: 20
+        binds:
+          text: "active.value == null ? \"\" : active.value.status.value"
+        props: {}
+      - id: c_statusSpacer
+        type: Spacer
+        name: statusSpacer
+        parent: c_statusBar
+        width: 8
+        height: 20
+        props:
+          widthSizing: fill
+      - id: c_panelsButton
+        type: Button
+        name: panelsButton
+        parent: c_statusBar
+        width: 28
+        height: 22
+        props:
+          look: tool
+          iconName: sidebar
+          text: ''
+          tooltip: Panels
+    tray:
+      - id: t_favorites
+        kind: Store
+        name: favorites
+        of: Favorite
+        props:
+          persist: /Home/Library/Telnet/Favorites.json
+          initial: "[{\"name\": \"Yore Shell\", \"host\": \"localhost\", \"port\": 23, \"description\": \"This computer's own shell, when Remote Shell is shared in Settings.\"}, {\"name\": \"Telehack\", \"host\": \"telehack.com\", \"port\": 23, \"description\": \"Explore a simulated early internet; try help, games, or starwars.\"}, {\"name\": \"Star Wars\", \"host\": \"towel.blinkenlights.nl\", \"port\": 23, \"description\": \"Sit back and watch Star Wars animated in ASCII.\"}, {\"name\": \"NetHack\", \"host\": \"nethack.alt.org\", \"port\": 23, \"description\": \"Explore a dungeon, or watch other adventurers play.\"}, {\"name\": \"Aardwolf\", \"host\": \"aardwolf.org\", \"port\": 4000, \"description\": \"A colorful fantasy MUD with quests and a large world.\"}, {\"name\": \"Discworld\", \"host\": \"discworld.starturtle.net\", \"port\": 4242, \"description\": \"Wander Ankh-Morpork and the Discworld.\"}, {\"name\": \"FICS Chess\", \"host\": \"freechess.org\", \"port\": 5000, \"description\": \"Play or observe chess; enter guest to look around.\"}, {\"name\": \"BatMUD\", \"host\": \"bat.org\", \"port\": 23, \"description\": \"A sprawling multiplayer fantasy world, online since 1990.\"}, {\"name\": \"Alter Aeon\", \"host\": \"alteraeon.com\", \"port\": 3000, \"description\": \"A text RPG with six classes and a guided introduction.\"}, {\"name\": \"MTrek\", \"host\": \"mtrek.com\", \"port\": 1701, \"description\": \"Command a starship in a real-time Star Trek battle game.\"}, {\"name\": \"Dock Sud BBS\", \"host\": \"bbs.docksud.com.ar\", \"port\": 23, \"description\": \"An Argentine bulletin board with messages and door games.\"}]"
+      - id: t_tabs
+        kind: Signal
+        name: tabs
+        type: List(of DocumentLayoutTab)
+        value: "[]"
+      - id: t_active
+        kind: Signal
+        name: active
+        type: TelnetSession or Null
+        value: "null"
+    commands:
+      - id: m_connect
+        name: connect
+        text: Connect to host
+        icon: plus
+        handler: connectRun
+      - id: m_reconnect
+        name: reconnect
+        text: Reconnect
+        icon: reload
+        handler: reconnectRun
+        binds:
+          enabled: "active.value != null && !active.value.connected.value && !active.value.connecting.value"
+      - id: m_disconnect
+        name: disconnect
+        text: Disconnect
+        icon: logout
+        handler: disconnectRun
+        binds:
+          enabled: "active.value != null && (active.value.connected.value || active.value.connecting.value)"
+      - id: m_addFavorite
+        name: addFavorite
+        text: Add to Favorites
+        icon: bookmark
+        handler: addFavoriteRun
+        binds:
+          enabled: active.value != null
+      - id: m_removeFavorite
+        name: removeFavorite
+        text: Remove Favorite
+        icon: delete
+        handler: removeFavoriteRun
+        binds:
+          enabled: favorites.selection.value != null
+    titleCommands:
+      - addFavorite
+      - removeFavorite
+    toolbar:
+      entries:
+        - connect
+        - separator
+        - reconnect
+        - flexible-space
+        - disconnect
     code: |
+      import "gui/commands" for CommandRunEvent
       import "gui/form" for Form, FormLoadEvent, FormUnloadEvent
-      import "gui/engines" for TerminalSurfaceSize, TerminalSurfaceReady, TerminalSurfaceDataEvent, TerminalSurfaceErrorEvent
-      import "net/socket" for Socket, Connection, SocketData, SocketClose
+      import "gui/lists" for Repeater, RepeaterItemActivateEvent
+      import "gui/tools" for DocumentLayout, DocumentLayoutActivateEvent, DocumentLayoutCloseEvent, DocumentLayoutPaneNeededEvent
+      import "system/program" for Program, UrlEvent
 
-      class Client is Form {
-        _target as TelnetTarget
-        _connection as Connection or Null
-        _attempt as Num
-        _protocol as Telnet
-        _input as InputLine
-        _pendingInput as String
-        _cols as Num
-        _rows as Num
+      // The window: favorites is a Store of Favorite records (seeded with the
+      // default list, kept in the user's Library), shown by the Repeater in the
+      // Favorites panel; tabs and active are cells the document area and the
+      // status bar and toolbar follow. Each tab is a TelnetSession, whose status,
+      // connected and connecting are cells too, so the commands' Enabled rows and
+      // the status text are formulas, not code. Only the handlers are code.
+      class TelnetWindow is Form {
+        _sessions as Map(of String, TelnetSession)
 
-        construct new() { _target = {"host": "localhost", "port": 23} }
-        construct new(target as TelnetTarget) { _target = target }
-
-        formLoad(e as FormLoadEvent(of Client)) as Null {
-          _connection = null
-          _attempt = 0
-          _protocol = Telnet.new()
-          _input = InputLine.new()
-          _pendingInput = ""
-          _cols = 80
-          _rows = 24
+        formLoad(e as FormLoadEvent(of TelnetWindow)) {
+          _sessions = {}
+          sessions.bindTabs(tabs)
+          sessions.onPaneNeeded {|request as DocumentLayoutPaneNeededEvent|
+            var session = _sessions[request.id]
+            if (session != null) sessions.paneContent(request.id, session.terminal)
+          }
+          dock.configurePanel({"id": "Favorites", "title": "Favorites", "icon": "modem", "minWidth": 170})
+          dock.floating()
+          panelsButton.menu(dock.viewMenu())
+          Program.onUrl {|event as UrlEvent|
+            var target = TelnetSession.parseAddress(event.url)
+            if (target != null) open_(target)
+          }
         }
 
-        ready(e as TerminalSurfaceReady) as Null {
-          resized(e)
+        formUnload(e as FormUnloadEvent(of TelnetWindow)) {
+          for (key in _sessions.keys) _sessions[key].dispose()
+          _sessions.clear()
         }
 
-        connect() as Null {
-          var target = _target
-          _attempt = _attempt + 1
-          var attempt = _attempt
-          _protocol = Telnet.new()
-          var size = terminal.fit()
-          _protocol.resize(size.cols, size.rows)
-          _input = InputLine.new()
-          _pendingInput = ""
-          var address = "%(target["host"]):%(target["port"])"
-          var opened as Connection or Null = null
-          var task = Fiber.new { opened = Socket.connect(target["host"], target["port"]) }
-          task.try()
-          if (attempt != _attempt) {
-            if (opened != null) opened.close()
+        connectRun(e as CommandRunEvent) {
+          var picked = favorites.selection.value
+          var start as TelnetTarget or Null = picked == null ? null : {"host": picked.host.value, "port": picked.port.value}
+          var target as TelnetTarget or Null = Forms.ConnectHost.showDialog(start)
+          if (target != null) open_(target)
+        }
+        reconnectRun(e as CommandRunEvent) {
+          var session = active.value
+          if (session != null) session.connect()
+        }
+        disconnectRun(e as CommandRunEvent) {
+          var session = active.value
+          if (session != null) session.disconnect()
+        }
+        addFavoriteRun(e as CommandRunEvent) {
+          var session = active.value
+          if (session == null || favoriteFor_(session.target) != null) return
+          var favorite = Favorite.new(session.address, session.target["host"])
+          favorite.port.set(session.target["port"])
+          favorites.add(favorite)
+          favorites.selection.set(favorite)
+        }
+        removeFavoriteRun(e as CommandRunEvent) {
+          var favorite = favorites.selection.value
+          if (favorite != null) favorites.remove(favorite)
+        }
+        favoriteOpened(e as RepeaterItemActivateEvent(of Repeater)) {
+          var favorite = favorites.items.value[e.index]
+          open_({"host": favorite.host.value, "port": favorite.port.value})
+        }
+        sessionActivated(e as DocumentLayoutActivateEvent(of DocumentLayout)) {
+          var session = _sessions[e.id]
+          active.set(session)
+          if (session != null) session.terminal.focusTerminal()
+        }
+        sessionClosed(e as DocumentLayoutCloseEvent(of DocumentLayout)) { close_(e.id) }
+
+        // The favorite that names a host and port, or null.
+        favoriteFor_(target as TelnetTarget) as Favorite or Null {
+          return favorites.find {|f as Favorite| f.host.value == target["host"] && f.port.value == target["port"] }
+        }
+
+        open_(target as TelnetTarget) {
+          var key = TelnetSession.keyOf(target["host"], target["port"])
+          var existing = _sessions[key]
+          if (existing != null) {
+            sessions.activeTab(key)
+            active.set(existing)
+            if (!existing.connected.value && !existing.connecting.value) existing.connect()
             return
           }
-          if (opened == null) {
-            terminal.write("\r\n[Connection failed: %(task.error)]\r\n")
-            return
-          }
-          var connection = opened
-          _connection = connection
-          connection.onData {|event as SocketData|
-            if (_connection == connection) {
-              var received = _protocol.feed(event.bytes)
-              if (received["reply"] != "") connection.send(received["reply"])
-              if (received["data"] != "") terminal.write(received["data"])
-            }
-          }
-          connection.onClose {|event as SocketClose|
-            if (_connection == connection) {
-              _connection = null
-              terminal.write(event.error ? "\r\n[Connection lost]\r\n" : "\r\n[Connection closed]\r\n")
-            }
-          }
-          if (_pendingInput != "") {
-            var pending = _pendingInput
-            _pendingInput = ""
-            sendTyped_(pending)
-          }
-          terminal.focusTerminal()
+          var session = TelnetSession.new(target)
+          _sessions[key] = session
+          var favorite = favoriteFor_(target)
+          var title = favorite == null ? session.address : favorite.name.value
+          tabs.set(tabs.value + [{"id": key, "title": title, "icon": "modem", "closable": true, "tooltip": session.address}])
+          sessions.activeTab(key)
+          active.set(session)
+          session.connect()
         }
 
-        disconnect() as Null {
-          _attempt = _attempt + 1
-          _pendingInput = ""
-          var old = _connection
-          _connection = null
-          if (old != null) old.close()
-        }
-
-        formUnload(e as FormUnloadEvent(of Client)) as Null { disconnect() }
-
-        resized(e as TerminalSurfaceSize or TerminalSurfaceReady) as Null {
-          _cols = e.cols
-          _rows = e.rows
-          var reply = _protocol.resize(_cols, _rows)
-          if (_connection != null) _connection.send(reply)
-        }
-
-        typed(e as TerminalSurfaceDataEvent) as Null {
-          if (_connection == null) {
-            _pendingInput = _pendingInput + e.bytes
-            return
-          }
-          sendTyped_(e.bytes)
-        }
-
-        sendTyped_(bytes as String) as Null {
-          if (_protocol.remoteEcho) {
-            _connection.send(_protocol.encode(bytes))
-            return
-          }
-          var edited = _input.feed(bytes)
-          if (edited["send"] != "") _connection.send(_protocol.encode(edited["send"]))
-          if (edited["echo"] != "") terminal.write(edited["echo"])
-        }
-
-        failed(e as TerminalSurfaceErrorEvent) as Null {
-          terminal.write("\r\n[Terminal failed: %(e.message)]\r\n")
+        close_(key as String) {
+          var session = _sessions[key]
+          if (session == null) return
+          _sessions.remove(key)
+          session.dispose()
+          tabs.set(tabs.value.where {|tab as DocumentLayoutTab| tab["id"] != key }.toList)
+          var shown = sessions.getActiveTab()
+          active.set(shown == null ? null : _sessions[shown])
         }
       }
   - id: f_connect
     form:
-      name: Connect
-      text: Telnet
-      width: 550
-      height: 400
+      name: ConnectHost
+      text: Connect to host
+      width: 420
+      height: 190
       resizable: false
       maximizable: false
       handlers:
         Load: formLoad
     controls:
-      - id: f_connectc_heading
-        type: Text
-        name: heading
-        x: 16
-        y: 12
-        width: 518
-        height: 24
-        tabIndex: 0
-        props:
-          text: Favorites
-      - id: f_connectc_favorites
-        type: ListView
-        name: favorites
-        x: 16
-        y: 38
-        width: 518
-        height: 222
-        tabIndex: 1
-        handlers:
-          Change: selected
-          ItemDoubleClick: connect
-        props: {}
-      - id: f_connectc_hostLabel
+      - id: d_hostLabel
         type: Text
         name: hostLabel
         x: 16
-        y: 274
-        width: 72
+        y: 18
+        width: 60
         height: 24
-        tabIndex: 2
         props:
           text: Host
-      - id: f_connectc_host
+      - id: d_host
         type: Input
         name: host
-        x: 92
-        y: 270
-        width: 442
+        x: 80
+        y: 14
+        width: 324
         height: 28
-        tabIndex: 3
-        props: {}
-      - id: f_connectc_portLabel
+        props:
+          placeholder: telehack.com
+      - id: d_portLabel
         type: Text
         name: portLabel
         x: 16
-        y: 312
-        width: 72
+        y: 56
+        width: 60
         height: 24
-        tabIndex: 4
         props:
           text: Port
-      - id: f_connectc_port
+      - id: d_port
         type: Input
         name: port
-        x: 92
-        y: 308
+        x: 80
+        y: 52
         width: 100
         height: 28
-        tabIndex: 5
         props:
           value: "23"
-      - id: f_connectc_error
+      - id: d_error
         type: Text
         name: error
         x: 16
-        y: 343
-        width: 518
+        y: 90
+        width: 388
         height: 24
-        tabIndex: 6
         props:
           text: ""
-      - id: f_connectc_connectButton
+      - id: d_cancel
+        type: Button
+        name: cancelButton
+        x: 222
+        y: 138
+        width: 88
+        height: 30
+        handlers:
+          Click: cancelClick
+        props:
+          text: Cancel
+          cancelButton: true
+      - id: d_connect
         type: Button
         name: connectButton
-        x: 426
-        y: 362
-        width: 108
+        x: 316
+        y: 138
+        width: 88
         height: 30
-        tabIndex: 7
         handlers:
-          Click: connect
+          Click: connectClick
         props:
-          text: "&Connect"
+          text: Connect
           defaultButton: true
-          heightSizing: hug
     commands: []
     code: |
       import "gui/form" for Form, FormLoadEvent
-      import "gui/lists" for ListView, ListViewChangeEvent, ListViewItemDoubleClickEvent
       import "gui/toolkit" for Button, PressSample
 
-      class Connect is Form {
-        _favorites as List
-
-        formLoad(e as FormLoadEvent(of Connect)) as Null {
-          _favorites = TelnetFavorites.all
-          favorites.options = _favorites.map {|f| f["name"] }.toList
-          var index = _favorites.count > 0 ? 0 : null
-          if (e.arg != null) {
-            index = null
-            for (i in 0..._favorites.count) {
-              var f = _favorites[i]
-              if (f["host"] == e.arg["host"] && f["port"] == e.arg["port"]) index = i
-            }
+      class ConnectHost is Form {
+        formLoad(e as FormLoadEvent(of ConnectHost)) {
+          var target as TelnetTarget or Null = e.arg
+          if (target != null) {
+            host.value = target["host"]
+            port.value = target["port"].toString
           }
-          favorites.selectedIndex = index
-          selected(null)
-          if (e.arg != null) {
-            host.value = e.arg["host"]
-            port.value = e.arg["port"].toString
-          }
+          host.focus()
         }
 
-        selected(e as ListViewChangeEvent(of ListView) or Null) as Null {
-          var i = favorites.selectedIndex
-          if (i == null) return
-          var target = _favorites[i]
-          host.value = target["host"]
-          port.value = target["port"].toString
-          error.text = ""
-        }
+        cancelClick(e as PressSample(of Button)) { close(null) }
 
-        connect(e as PressSample(of Button) or ListViewItemDoubleClickEvent(of ListView)) as Null {
+        connectClick(e as PressSample(of Button)) {
           var address = host.value.trim()
           var number = Num.fromString(port.value.trim())
           if (address == "" || address.contains(" ") || address.contains("://")) {
@@ -300,33 +422,18 @@ forms:
             port.focus()
             return
           }
-          error.text = ""
-          var client = Client.new({"host": address, "port": number})
-          client.show()
-          client.connect()
+          close({"host": address, "port": number})
         }
-
       }
 modules:
   - id: m_telnet
-    name: Telnet
+    name: TelnetProtocol
     code: |
-      class TelnetFavorites {
-        static all { [
-          {"name": "Telehack", "host": "telehack.com", "port": 23, "description": "Explore a simulated early internet; try help, games, or starwars."},
-          {"name": "Star Wars", "host": "towel.blinkenlights.nl", "port": 23, "description": "Sit back and watch Star Wars animated in ASCII."},
-          {"name": "NetHack", "host": "nethack.alt.org", "port": 23, "description": "Explore a dungeon, or watch other adventurers play."},
-          {"name": "Aardwolf", "host": "aardwolf.org", "port": 4000, "description": "A colorful fantasy MUD with quests and a large world."},
-          {"name": "Discworld", "host": "discworld.starturtle.net", "port": 4242, "description": "Wander Ankh-Morpork and the Discworld."},
-          {"name": "FICS Chess", "host": "freechess.org", "port": 5000, "description": "Play or observe chess; enter guest to look around."},
-          {"name": "BatMUD", "host": "bat.org", "port": 23, "description": "A sprawling multiplayer fantasy world, online since 1990."},
-          {"name": "Alter Aeon", "host": "alteraeon.com", "port": 3000, "description": "A text RPG with six classes and a guided introduction."},
-          {"name": "MTrek", "host": "mtrek.com", "port": 1701, "description": "Command a starship in a real-time Star Trek battle game."},
-          {"name": "Dock Sud BBS", "host": "bbs.docksud.com.ar", "port": 23, "description": "An Argentine bulletin board with messages and door games."}
-        ] }
-      }
+      import "gui/engines" for TerminalSurface, TerminalSurfaceSize, TerminalSurfaceReady, TerminalSurfaceDataEvent, TerminalSurfaceErrorEvent
+      import "net/socket" for Socket, Connection, SocketData, SocketClose
+      import "std/signal" for Signal
 
-      // Map shapes shared by the dialog, protocol, and local input editor.
+      // Map shapes shared by the window, the dialog, the protocol, and the local input editor.
       record TelnetTarget { host as String, port as Int }
       record TelnetOutput { data as Bytes, reply as Bytes }
       record InputOutput { send as Bytes, echo as String }
@@ -486,13 +593,354 @@ modules:
           return {"send": sent.join(), "echo": echo.join()}
         }
       }
+
+      // One connection in one terminal: a tab of the Telnet window. Bytes from
+      // the socket go through the Telnet protocol into the terminal; what the
+      // user types goes back, edited locally until the server echoes for us.
+      // Its state is cells (status, connected, connecting) that the window's
+      // status bar and commands bind to.
+      class TelnetSession {
+        _target as TelnetTarget
+        _terminal as TerminalSurface
+        _connection as Connection or Null
+        _connected as Signal(of Bool)
+        _connecting as Signal(of Bool)
+        _attempt as Num
+        _protocol as Telnet
+        _input as InputLine
+        _pendingInput as String
+        _cols as Num
+        _rows as Num
+        _status as Signal(of String)
+
+        construct new(target as TelnetTarget) {
+          _target = target
+          _connection = null
+          _connected = Signal.new(false)
+          _connecting = Signal.new(false)
+          _attempt = 0
+          _protocol = Telnet.new()
+          _input = InputLine.new()
+          _pendingInput = ""
+          _cols = 80
+          _rows = 24
+          _status = Signal.new("")
+          _terminal = TerminalSurface.new()
+          _terminal.onData {|e as TerminalSurfaceDataEvent| typed(e) }
+          _terminal.onReady {|e as TerminalSurfaceReady| resized(e) }
+          _terminal.onTerminalResize {|e as TerminalSurfaceSize| resized(e) }
+          _terminal.onError {|e as TerminalSurfaceErrorEvent| failed(e) }
+        }
+
+        // A session's key: one tab per host and port.
+        static keyOf(host as String, port as Num) { "%(host):%(port)" }
+
+        // A target from "host", "host:port", or a telnet:// URL; null when it is none.
+        static parseAddress(text as String) as TelnetTarget or Null {
+          var value = text.trim()
+          for (prefix in ["telnet://", "telnet:"]) {
+            if (value.startsWith(prefix)) value = value[prefix.count..-1]
+          }
+          while (value.endsWith("/")) value = value[0..-2]
+          var port = 23
+          var colon = value.indexOf(":")
+          if (colon >= 0) {
+            var number = Num.fromString(value[colon + 1..-1])
+            if (number == null || !number.isInteger || number < 1 || number > 65535) return null
+            port = number
+            value = colon == 0 ? "" : value[0...colon]
+          }
+          if (value == "" || value.contains(" ") || value.contains("/")) return null
+          return {"host": value, "port": port}
+        }
+
+        terminal { _terminal }
+        target { _target }
+        address as String { _target["port"] == 23 ? _target["host"] : TelnetSession.keyOf(_target["host"], _target["port"]) }
+        // Whether a connection is open, being opened, and how it stands: cells.
+        connected { _connected }
+        connecting { _connecting }
+        status { _status }
+
+        connect() {
+          var pending = _pendingInput
+          disconnect_()
+          _pendingInput = pending
+          var target = _target
+          _attempt = _attempt + 1
+          var attempt = _attempt
+          _protocol = Telnet.new()
+          _protocol.resize(_cols, _rows)
+          _input = InputLine.new()
+          _connecting.set(true)
+          setStatus_("Connecting to %(address)…")
+          var opened as Connection or Null = null
+          var task = Fiber.new { opened = Socket.connect(target["host"], target["port"]) }
+          task.try()
+          if (attempt != _attempt) {
+            if (opened != null) opened.close()
+            return
+          }
+          _connecting.set(false)
+          if (opened == null) {
+            _pendingInput = ""
+            var refused = "%(task.error)".contains("ECONNREFUSED")
+            var local = ["localhost", "127.0.0.1", "::1"].contains(target["host"])
+            if (refused && local) {
+              _terminal.write("\r\n[Nothing on this computer answers on port %(target["port"]). The Yore Shell answers on port 23 when Remote Shell is turned on in Settings > YoreNet > Sharing.]\r\n")
+            } else {
+              _terminal.write("\r\n[Connection failed: %(refused ? "refused" : task.error)]\r\n")
+            }
+            setStatus_(refused ? "%(address) refused the connection" : "Could not connect to %(address)")
+            return
+          }
+          var connection = opened
+          setConnection_(connection)
+          connection.onData {|event as SocketData|
+            if (_connection == connection) {
+              var received = _protocol.feed(event.bytes)
+              if (received["reply"] != "") connection.send(received["reply"])
+              if (received["data"] != "") _terminal.write(received["data"])
+            }
+          }
+          connection.onClose {|event as SocketClose|
+            if (_connection == connection) {
+              setConnection_(null)
+              _terminal.write(event.error ? "\r\n[Connection lost]\r\n" : "\r\n[Connection closed]\r\n")
+              setStatus_(event.error ? "Connection to %(address) lost" : "Connection to %(address) closed")
+            }
+          }
+          setStatus_("Connected to %(address)")
+          if (_pendingInput != "") {
+            var buffered = _pendingInput
+            _pendingInput = ""
+            sendTyped_(buffered)
+          }
+          _terminal.focusTerminal()
+        }
+
+        disconnect() {
+          var was = _connection != null || _connecting.value
+          disconnect_()
+          if (was) {
+            _terminal.write("\r\n[Disconnected]\r\n")
+            setStatus_("Disconnected from %(address)")
+          }
+        }
+
+        dispose() {
+          disconnect_()
+        }
+
+        resized(e as TerminalSurfaceSize or TerminalSurfaceReady) { resize(e.cols, e.rows) }
+
+        typed(e as TerminalSurfaceDataEvent) { type(e.bytes) }
+
+        // The terminal's size in cells: told to the server once it asks (NAWS).
+        resize(cols as Num, rows as Num) {
+          _cols = cols
+          _rows = rows
+          var reply = _protocol.resize(_cols, _rows)
+          if (_connection != null && reply != "") _connection.send(reply)
+        }
+
+        // What the user typed: sent to the server, or kept until the
+        // connection opens.
+        type(bytes as String) {
+          if (_connection == null) {
+            _pendingInput = _pendingInput + bytes
+            return
+          }
+          sendTyped_(bytes)
+        }
+
+        failed(e as TerminalSurfaceErrorEvent) {
+          _terminal.write("\r\n[Terminal failed: %(e.message)]\r\n")
+        }
+
+        disconnect_() {
+          _attempt = _attempt + 1
+          _connecting.set(false)
+          _pendingInput = ""
+          var old = _connection
+          setConnection_(null)
+          if (old != null) old.close()
+        }
+
+        sendTyped_(bytes as String) {
+          var connection = _connection
+          if (connection == null) return
+          if (_protocol.remoteEcho) {
+            connection.send(_protocol.encode(bytes))
+            return
+          }
+          var edited = _input.feed(bytes)
+          if (edited["send"] != "") connection.send(_protocol.encode(edited["send"]))
+          if (edited["echo"] != "") _terminal.write(edited["echo"])
+        }
+
+        setStatus_(text as String) {
+          _status.set(text)
+        }
+
+        setConnection_(connection as Connection or Null) {
+          _connection = connection
+          _connected.set(connection != null)
+        }
+      }
+records:
+  - id: r_favorite
+    name: Favorite
+    fields:
+      - name: name
+        type: String
+      - name: host
+        type: String
+      - name: port
+        type: Num
+        default: "23"
+      - name: description
+        type: String
+        default: "\"\""
+    rules:
+      - when: "host.value.trim() != \"\" && !host.value.contains(\" \")"
+        message: A favorite needs a host name.
+      - when: "port.value >= 1 && port.value <= 65535 && port.value.isInteger"
+        message: A port is a whole number from 1 to 65535.
 resources:
   - name: Help.md
     text: |
       # Telnet
 
-      Telnet connects to text services over TCP. Pick a favorite or enter a host and port, then choose **Connect**. Each connection opens its own terminal window while the connection window stays open. Close a terminal window to disconnect its session. You can open several terminal windows at once.
+      Telnet connects to text services over TCP. Each connection is a tab in the Telnet window, with its own terminal; open as many as you like, and drag a tab to a pane's edge to see two side by side.
 
-      Favorites are starting points for public text services. Change the host and port before connecting to visit a different service.
+      Double-click a service in the **Favorites** panel to connect to it, or choose **Connect to host** on the toolbar and enter a host and port. Opening a host that already has a tab brings that tab forward. **Yore Shell** is this computer's own shell: it answers when Remote Shell is turned on in Settings ▸ YoreNet ▸ Sharing.
+
+      **Add to Favorites** (in the title's menu) keeps the active tab's host in the list; **Remove Favorite** takes the selected one out. Your favorites are kept in /Home/Library/Telnet/Favorites.json.
+
+      **Disconnect** ends the active tab's connection and keeps what it printed; **Reconnect** opens it again. Closing a tab disconnects it. The status bar shows how the active connection stands, and the Panels button at its end shows or hides Favorites.
 
       Telnet sends unencrypted text. Use it only with services where that is appropriate.
+tests:
+  - id: t_1
+    name: TelnetTests
+    code: |
+      import "wren-testie/testie" for Testie, Expect
+      import "system/testing" for TestRun
+      import "net/testing" for FakeNet
+
+      Testie.test("Telnet protocol") {|it|
+        it.should("send a typed line ending as CR LF") {
+          Expect.value(Telnet.new().encode("hello\r").bytes.toList).toEqual([104, 101, 108, 108, 111, 13, 10])
+        }
+        it.should("double a 255 byte both ways") {
+          var t = Telnet.new()
+          Expect.value(t.encode(Telnet.bytes([255])).bytes.toList).toEqual([255, 255])
+          Expect.value(t.feed(Telnet.bytes([65, 255, 255, 66]))["data"].bytes.toList).toEqual([65, 255, 66])
+        }
+        it.should("agree to report the window size, then report the size it was given") {
+          var t = Telnet.new()
+          t.resize(101, 41)
+          var reply = t.feed(Telnet.bytes([255, 253, 31]))["reply"]
+          Expect.value(reply.bytes.toList).toEqual([255, 251, 31, 255, 250, 31, 0, 101, 0, 41, 255, 240])
+          Expect.value(t.resize(80, 24).bytes.toList).toEqual([255, 250, 31, 0, 80, 0, 24, 255, 240])
+        }
+        it.should("refuse an option it does not support, and keep it out of the text") {
+          var out = Telnet.new().feed(Telnet.bytes([72, 255, 253, 86, 73]))
+          Expect.value(out["data"]).toEqual("HI")
+          Expect.value(out["reply"].bytes.toList).toEqual([255, 252, 86])
+        }
+        it.should("let the server echo once it says it will") {
+          var t = Telnet.new()
+          Expect.value(t.remoteEcho).toEqual(false)
+          t.feed(Telnet.bytes([255, 251, 1]))
+          Expect.value(t.remoteEcho).toEqual(true)
+        }
+        it.should("name its terminal when asked") {
+          var t = Telnet.new()
+          t.feed(Telnet.bytes([255, 253, 24]))
+          var reply = t.feed(Telnet.bytes([255, 250, 24, 1, 255, 240]))["reply"]
+          Expect.value(reply).toEqual(Telnet.bytes([255, 250, 24, 0]) + "xterm-256color" + Telnet.bytes([255, 240]))
+        }
+      }
+
+      Testie.test("Typing without remote echo") {|it|
+        it.should("echo locally and send whole lines") {
+          var line = InputLine.new()
+          var out = line.feed("hi")
+          Expect.value([out["send"], out["echo"]]).toEqual(["", "hi"])
+          out = line.feed("\x7f!\r")
+          Expect.value([out["send"], out["echo"]]).toEqual(["h!\r", "\b \b!\r\n"])
+        }
+      }
+
+      Testie.test("Addresses") {|it|
+        it.should("read host, host:port and telnet: URLs, and refuse the rest") {
+          var read = Fn.new {|text|
+            var t = TelnetSession.parseAddress(text)
+            return t == null ? null : "%(t["host"]) %(t["port"])"
+          }
+          Expect.value(read.call("telehack.com")).toEqual("telehack.com 23")
+          Expect.value(read.call("aardwolf.org:4000")).toEqual("aardwolf.org 4000")
+          Expect.value(read.call("telnet://bat.org/")).toEqual("bat.org 23")
+          Expect.value(read.call("telnet:mtrek.com:1701")).toEqual("mtrek.com 1701")
+          for (bad in ["", "a b", "host:0", "http://x"]) Expect.value(read.call(bad)).toEqual(null)
+        }
+      }
+
+      Testie.test("The window") {|it|
+        it.should("list the default favorites, Yore Shell first") {
+          var form = TestRun.open("TelnetWindow")
+          var names = form["favoriteList"].rowCount
+          Expect.value(names).toEqual(11)
+          Expect.value(form["statusText"].text).toEqual("")
+        }
+      }
+
+      Testie.test("A session") {|it|
+        it.should("send what was typed before the connection opened, once it does") {
+          var server = FakeNet.sockets.listen(2301)
+          var session = TelnetSession.new({"host": "example.org", "port": 2301})
+          session.type("hello\r")
+          session.connect()
+          Expect.value(server.received()).toEqual("hello\r\n")
+          Expect.value(session.connected.value).toEqual(true)
+          Expect.value(session.status.value).toEqual("Connected to example.org:2301")
+        }
+        it.should("tell the server the window size it was given before connecting") {
+          var server = FakeNet.sockets.listen(2302)
+          var session = TelnetSession.new({"host": "example.org", "port": 2302})
+          session.resize(101, 41)
+          session.connect()
+          server.sendBytes([255, 253, 31])
+          Expect.value(server.received().bytes.toList).toEqual([255, 251, 31, 255, 250, 31, 0, 101, 0, 41, 255, 240])
+        }
+        it.should("show what the server sends, less its negotiation") {
+          var server = FakeNet.sockets.listen(2304)
+          var session = TelnetSession.new({"host": "example.org", "port": 2304})
+          session.connect()
+          server.sendBytes([255, 251, 1, 72, 105])
+          Expect.value(server.received().bytes.toList).toEqual([255, 253, 1])
+          session.type("x")
+          Expect.value(server.received().bytes.toList).toEqual([255, 253, 1, 120])
+        }
+        it.should("say a refused connection in words") {
+          var session = TelnetSession.new({"host": "example.org", "port": 2399})
+          session.connect()
+          Expect.value(session.connected.value).toEqual(false)
+          Expect.value(session.status.value).toEqual("example.org:2399 refused the connection")
+        }
+        it.should("hear the server close, then connect again") {
+          var server = FakeNet.sockets.listen(2303)
+          var session = TelnetSession.new({"host": "example.org", "port": 2303})
+          session.connect()
+          server.close()
+          Expect.value(session.connected.value).toEqual(false)
+          Expect.value(session.status.value).toEqual("Connection to example.org:2303 closed")
+          FakeNet.sockets.listen(2303)
+          session.connect()
+          Expect.value(session.connected.value).toEqual(true)
+          session.disconnect()
+          Expect.value(session.status.value).toEqual("Disconnected from example.org:2303")
+        }
+      }

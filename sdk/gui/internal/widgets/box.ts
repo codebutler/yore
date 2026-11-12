@@ -28,7 +28,7 @@ export type BoxFlow = "free" | "row" | "column" | "grid";
  * const keypad = new Box().flow("grid").gridColumns(4).gap(4);
  * ```
  *
- * @wren-control icon=square size=120x80 min=10x10 rows=flow:Flow,gridColumns:Columns,gridRowSizes:Row_Sizes,gap:Spacing,padding,rounded:Corner_Radius,justify,items:Align,bordered omit=font,tooltip,DoubleClick,KeyDown,KeyUp,Focus,Blur event=Click
+ * @wren-control icon=square size=120x80 min=10x10 rows=flow:Flow,gridColumns:Columns,gridRowSizes:Row_Sizes,gap:Spacing,padding,padX:Horizontal_Padding,padY:Vertical_Padding,rounded:Corner_Radius,justify,items:Align,bordered,opacity:Opacity omit=font,tooltip,DoubleClick,KeyDown,KeyUp,Focus,Blur event=Click
  * @wren-category Layout
  * @wren-container
  */

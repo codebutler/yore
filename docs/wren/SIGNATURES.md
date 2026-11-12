@@ -82,9 +82,9 @@ One command an app declares once and shows on any surface.
 - `static new(_,_)` (Wren) — `new(id as String, label as String)`. Makes a command named `id` that shows `label`.
 - `id` → `gui/commands.Command.id` — `id as String (read-only)`. The command's stable name ("file.save").
 - `label` (Wren) — `label as String`. Sets the text the command shows ("Save").
-- `label=(_)` (Wren) — `label=(value as String)`. Sets the text the command shows ("Save").
+- `label=(_)` (Wren) — `label=(value as String or Signal(of String) or Computed(of String) or (Fn() as String))`. Sets the text the command shows ("Save").
 - `icon` (Wren) — `icon as String or Null`. Sets the glyph the command shows (an icon name, "save"); null for none.
-- `icon=(_)` (Wren) — `icon=(value as String or Null)`. Sets the glyph the command shows (an icon name, "save"); null for none.
+- `icon=(_)` (Wren) — `icon=(value as String or Null or Signal(of String or Null) or Computed(of String or Null) or (Fn() as String or Null))`. Sets the glyph the command shows (an icon name, "save"); null for none.
 - `group` (Wren) — `group as String`. Sets where a palette files the command ("View ▸ Panels"); empty for the top.
 - `group=(_)` (Wren) — `group=(value as String)`. Sets where a palette files the command ("View ▸ Panels"); empty for the top.
 - `tooltip` (Wren) — `tooltip as String or Null`. Sets the text a tooltip shows; null shows the label.
@@ -101,9 +101,11 @@ One command an app declares once and shows on any surface.
 - `tag=(_)` (Wren) — `tag=(value as Any)`. Keeps a value of your own with the command (the toolkit never reads it), so one handler shared by several commands can tell which ran.
 - `label(_)` → `gui/commands.Command.label` — `label(value as String)`. Sets the text the command shows ("Save").
 - `getLabel()` → `gui/commands.Command.getLabel` — `getLabel() as String`. The text the command shows.
+- `bindLabel(_)` (Wren) — `bindLabel(signal as Signal(of String) or Computed(of String) or (Fn() as String))`. `label()` that follows a signal ("Release control" while controlling); binding again replaces the earlier signal.
 - `icon()` → `gui/commands.Command.icon` — `icon()`. Sets the glyph the command shows (an icon name, "save"); null for none.
 - `icon(_)` → `gui/commands.Command.icon` — `icon(name as String)`. Sets the glyph the command shows (an icon name, "save"); null for none.
 - `getIcon()` → `gui/commands.Command.getIcon` — `getIcon() as String or Null`. The glyph the command shows, or null.
+- `bindIcon(_)` (Wren) — `bindIcon(signal as Signal(of String) or Computed(of String) or (Fn() as String))`. `icon()` that follows a signal; binding again replaces the earlier signal.
 - `group(_)` → `gui/commands.Command.group` — `group(path as String)`. Sets where a palette files the command ("View ▸ Panels"); empty for the top.
 - `getGroup()` → `gui/commands.Command.getGroup` — `getGroup() as String`. Where a palette files the command.
 - `tooltip()` → `gui/commands.Command.tooltip` — `tooltip()`. Sets the text a tooltip shows; null shows the label.
@@ -1935,14 +1937,22 @@ A tree of rows: branches open and close, one row (or, with `multiSelect`, severa
 A list of rows the program builds itself: one child per item, laid out top to bottom (or left to right), with an empty note while there are none. `each` keeps one row per item of a Signal; `rowsSelectable` adds the desktop's list selection — a click picks a row, the list is one Tab stop, Up/Down/Home/End/PageUp/PageDown move the pick and Enter (or a double-click) activates it. The pick is reported by index; the list never changes an item.
 
 - `static new()` (Wren) — `new()`. Makes an empty list.
+- `rowCount` (Wren) — `rowCount as Num`. Builds its rows as they come into view: the list has `count` rows, and for each one it shows it hands the program an empty row to fill (`onRowNeeded`), which it gives back when the row leaves the view (`onRowReleased`). A long list costs only the rows on screen. A new count keeps the rows already shown below it; the program refills a row whose item changed. Picking, the keys and the empty note work as for any rows.
+- `rowCount=(_)` (Wren) — `rowCount=(value as Num)`. Builds its rows as they come into view: the list has `count` rows, and for each one it shows it hands the program an empty row to fill (`onRowNeeded`), which it gives back when the row leaves the view (`onRowReleased`). A long list costs only the rows on screen. A new count keeps the rows already shown below it; the program refills a row whose item changed. Picking, the keys and the empty note work as for any rows.
+- `estimatedRowSize` (Wren) — `estimatedRowSize as Num`. The size of a row not yet shown, in pixels (a column's row height, a row's row width): rows shown are measured. 24 by default.
+- `estimatedRowSize=(_)` (Wren) — `estimatedRowSize=(value as Num)`. The size of a row not yet shown, in pixels (a column's row height, a row's row width): rows shown are measured. 24 by default.
 - `direction` (Wren) — `direction as "column" or "row"`. Which way the rows stack: top to bottom ("column") or left to right ("row").
 - `direction=(_)` (Wren) — `direction=(value as "column" or "row" or Signal(of "column" or "row") or Computed(of "column" or "row") or (Fn() as "column" or "row"))`. Which way the rows stack: top to bottom ("column") or left to right ("row").
 - `empty` (Wren) — `empty as String`. Sets the note shown while there are no rows.
 - `empty=(_)` (Wren) — `empty=(value as String or Signal(of String) or Computed(of String) or (Fn() as String))`. Sets the note shown while there are no rows.
 - `rowsSelectable` (Wren) — `rowsSelectable as Bool`. Whether the user may pick a row: a click picks it, the list becomes one Tab stop, the arrow keys move the pick and Enter activates it.
 - `rowsSelectable=(_)` (Wren) — `rowsSelectable=(value as Bool or Signal(of Bool) or Computed(of Bool) or (Fn() as Bool))`. Whether the user may pick a row: a click picks it, the list becomes one Tab stop, the arrow keys move the pick and Enter activates it.
-- `selectedIndex` (Wren) — `selectedIndex as Num or Null`. Picks the row at that index (null: none). The pick stays on the row when the rows reorder, and clears when the row leaves.
-- `selectedIndex=(_)` (Wren) — `selectedIndex=(value as Num or Null or Signal(of Num or Null) or Computed(of Num or Null) or (Fn() as Num or Null))`. Picks the row at that index (null: none). The pick stays on the row when the rows reorder, and clears when the row leaves.
+- `selectedIndex` (Wren) — `selectedIndex as Num or Null`. Picks the row at that index (null: none). The pick stays on the row when the rows reorder, and clears when the row leaves. With rows on request (`rowCount`) the pick is a place: it clears only past a new count, and a program whose items move sets it again.
+- `selectedIndex=(_)` (Wren) — `selectedIndex=(value as Num or Null or Signal(of Num or Null) or Computed(of Num or Null) or (Fn() as Num or Null))`. Picks the row at that index (null: none). The pick stays on the row when the rows reorder, and clears when the row leaves. With rows on request (`rowCount`) the pick is a place: it clears only past a new count, and a program whose items move sets it again.
+- `rowCount(_)` → `gui/lists.Repeater.rowCount` — `rowCount(count as Num)`. Builds its rows as they come into view: the list has `count` rows, and for each one it shows it hands the program an empty row to fill (`onRowNeeded`), which it gives back when the row leaves the view (`onRowReleased`). A long list costs only the rows on screen. A new count keeps the rows already shown below it; the program refills a row whose item changed. Picking, the keys and the empty note work as for any rows.
+- `getRowCount()` → `gui/lists.Repeater.getRowCount` — `getRowCount() as Num`. How many rows it has (built or not).
+- `estimatedRowSize(_)` → `gui/lists.Repeater.estimatedRowSize` — `estimatedRowSize(size as Num)`. The size of a row not yet shown, in pixels (a column's row height, a row's row width): rows shown are measured. 24 by default.
+- `getEstimatedRowSize()` → `gui/lists.Repeater.getEstimatedRowSize` — `getEstimatedRowSize() as Num`. The size of a row not yet shown.
 - `direction(_)` → `gui/lists.Repeater.direction` — `direction(value as "column" or "row")`. Which way the rows stack: top to bottom ("column") or left to right ("row").
 - `getDirection()` → `gui/lists.Repeater.getDirection` — `getDirection() as "column" or "row"`. Which way the rows stack.
 - `bindDirection(_)` (Wren) — `bindDirection(signal as Signal(of "column" or "row") or Computed(of "column" or "row") or (Fn() as "column" or "row"))`. Follows a signal with the direction.
@@ -1953,14 +1963,21 @@ A list of rows the program builds itself: one child per item, laid out top to bo
 - `rowsSelectable(_)` → `gui/lists.Repeater.rowsSelectable` — `rowsSelectable(value as Bool)`. Whether the user may pick a row: a click picks it, the list becomes one Tab stop, the arrow keys move the pick and Enter activates it.
 - `isRowsSelectable()` → `gui/lists.Repeater.isRowsSelectable` — `isRowsSelectable() as Bool`. Whether the user may pick a row.
 - `bindRowsSelectable(_)` (Wren) — `bindRowsSelectable(signal as Signal(of Bool) or Computed(of Bool) or (Fn() as Bool))`. Follows a signal with whether the user may pick a row.
-- `selectedIndex()` → `gui/lists.Repeater.selectedIndex` — `selectedIndex()`. Picks the row at that index (null: none). The pick stays on the row when the rows reorder, and clears when the row leaves.
-- `selectedIndex(_)` → `gui/lists.Repeater.selectedIndex` — `selectedIndex(index as Num)`. Picks the row at that index (null: none). The pick stays on the row when the rows reorder, and clears when the row leaves.
-- `getRows()` → `gui/lists.Repeater.getRows` — `getRows() as List(of WidgetNode)`. Its rows, in order: every one it holds, whether or not it is drawn now (a long list draws only the rows near the view).
+- `selectedIndex()` → `gui/lists.Repeater.selectedIndex` — `selectedIndex()`. Picks the row at that index (null: none). The pick stays on the row when the rows reorder, and clears when the row leaves. With rows on request (`rowCount`) the pick is a place: it clears only past a new count, and a program whose items move sets it again.
+- `selectedIndex(_)` → `gui/lists.Repeater.selectedIndex` — `selectedIndex(index as Num)`. Picks the row at that index (null: none). The pick stays on the row when the rows reorder, and clears when the row leaves. With rows on request (`rowCount`) the pick is a place: it clears only past a new count, and a program whose items move sets it again.
+- `getRows()` → `gui/lists.Repeater.getRows` — `getRows() as List(of WidgetNode)`. Its rows, in order: every one it holds, whether or not it is drawn now (a long list draws only the rows near the view). Rows on request (`rowCount`) are only the ones built now, near the view.
 - `getSelectedIndex()` → `gui/lists.Repeater.getSelectedIndex` — `getSelectedIndex() as Num or Null`. The index of the picked row, or null.
 - `bindSelectedIndex(_)` (Wren) — `bindSelectedIndex(signal as Signal(of Num) or Computed(of Num) or (Fn() as Num))`. Follows a signal with the picked row's index.
 - `linkSelectedIndex(_)` (Wren) — `linkSelectedIndex(cell as Signal(of Num))`. Links selectedIndex both ways to a cell (a Signal): the cell drives it, and its SelectionChange writes the cell.
+- `onRowNeeded(_)` → `gui/lists.Repeater.onRowNeeded` — `onRowNeeded(fn as Fn(RepeaterRowRequest))`. A row is coming into view (`rowCount`): put its content in `e.row`.
+- `onRowReleased(_)` → `gui/lists.Repeater.onRowReleased` — `onRowReleased(fn as Fn(RepeaterRowRequest))`. A row left the view (or the list): `e.row` is the program's again, to dispose with whatever it built for it.
 - `onSelectionChange(_)` → `gui/lists.Repeater.onSelectionChange` — `onSelectionChange(fn as Fn(RepeaterSelectionChangeEvent))`. The user picked a row (a click, or a navigation key), or the picked row left: its index, or null.
 - `onItemActivate(_)` → `gui/lists.Repeater.onItemActivate` — `onItemActivate(fn as Fn(RepeaterItemActivateEvent))`. The user activated a row: Enter on the picked row, or a double-click.
+
+## RepeaterRow (class is Widget, import "gui/lists")
+
+One row of a Repeater whose rows are built as they come into view (`rowCount` with `onRowNeeded`): an empty box the program fills. While the list's rows may be picked it wears the desktop's hover and selected washes, as a ListView's rows do.
+
 
 ## TileGrid (class is Widget, import "gui/lists")
 
@@ -2151,6 +2168,14 @@ Where a sibling reorder drop lands: under `parent` (null = the top level) at `in
 - `ids` — `ids as List(of String)`. Every row that moves, in tree order.
 - `parent` — `parent as String or Null`. The new parent's id; null for the top level.
 - `index` — `index as Num`. The place among that parent's children, once the moving rows are out.
+- `source` — `source as T or Null`. The object the event happened to: the one whose handler or block it is.
+
+## RepeaterRowRequest (value, import "gui/lists")
+
+A row a Repeater asks its program to fill (`onRowNeeded`), or gives back (`onRowReleased`).
+
+- `index` — `index as Num`. Where the row is in the list.
+- `row` — `row as RepeaterRow`. The row: an empty box the program puts the row's content in (`child`).
 - `source` — `source as T or Null`. The object the event happened to: the one whose handler or block it is.
 
 ## SidebarItemContext (value, import "gui/lists")
@@ -3063,7 +3088,7 @@ The base of every widget: its text, children, layout, colours and input events.
 - `editOperations` (Wren) — `editOperations as List(of "undo" or "redo" or "cut" or "copy" or "paste" or "select-all")`. Sets the standard editing commands (Undo, Redo, Cut, Copy, Paste, Select All) this widget performs now. Every app window has those commands: each goes to the focused widget, or the nearest widget around it, that declares it, and runs its `onEditCommand` handlers; with none it is greyed out. Text fields and editors declare their own. Declaring them only routes the commands; it does not make the widget focusable. A leaf surface with no native focus (a drawing) also calls `takeFocusOnPress`.
 - `editOperations=(_)` (Wren) — `editOperations=(value as List(of "undo" or "redo" or "cut" or "copy" or "paste" or "select-all") or Signal(of List(of "undo" or "redo" or "cut" or "copy" or "paste" or "select-all")) or Computed(of List(of "undo" or "redo" or "cut" or "copy" or "paste" or "select-all")) or (Fn() as List(of "undo" or "redo" or "cut" or "copy" or "paste" or "select-all")))`. Sets the standard editing commands (Undo, Redo, Cut, Copy, Paste, Select All) this widget performs now. Every app window has those commands: each goes to the focused widget, or the nearest widget around it, that declares it, and runs its `onEditCommand` handlers; with none it is greyed out. Text fields and editors declare their own. Declaring them only routes the commands; it does not make the widget focusable. A leaf surface with no native focus (a drawing) also calls `takeFocusOnPress`.
 - `ariaLabel` (Wren) — `ariaLabel as String`. Sets the name a screen reader says for the widget, whatever its own text or title (empty: back to the name the widget works out for itself).
-- `ariaLabel=(_)` (Wren) — `ariaLabel=(value as String)`. Sets the name a screen reader says for the widget, whatever its own text or title (empty: back to the name the widget works out for itself).
+- `ariaLabel=(_)` (Wren) — `ariaLabel=(value as String or Signal(of String) or Computed(of String) or (Fn() as String))`. Sets the name a screen reader says for the widget, whatever its own text or title (empty: back to the name the widget works out for itself).
 - `items` (Wren) — `items as "start" or "center" or "end" or "stretch" or "baseline"`. Sets how the children line up across the row or column: "start", "center", "end", "stretch" or "baseline".
 - `items=(_)` (Wren) — `items=(value as "start" or "center" or "end" or "stretch" or "baseline")`. Sets how the children line up across the row or column: "start", "center", "end", "stretch" or "baseline".
 - `justify` (Wren) — `justify as "start" or "center" or "end" or "between" or "around"`. Sets how the children share the space along the row or column: "start", "center", "end", "between" or "around".
@@ -3088,10 +3113,14 @@ The base of every widget: its text, children, layout, colours and input events.
 - `verticalAlignment=(_)` (Wren) — `verticalAlignment=(value as "top" or "middle" or "bottom")`. Where this box's content — its text and inline pieces — sits between its top and bottom edges; `textAlign` is the horizontal half. A row/column box places its children with `items`/`justify` instead.
 - `rounded` (Wren) — `rounded as Num`. Rounds the widget's corners, by a radius in pixels.
 - `rounded=(_)` (Wren) — `rounded=(value as Num)`. Rounds the widget's corners, by a radius in pixels.
+- `opacity` (Wren) — `opacity as Num`. Sets how opaque the widget is, from 0 (invisible) to 1.
+- `opacity=(_)` (Wren) — `opacity=(value as Num or Signal(of Num) or Computed(of Num) or (Fn() as Num))`. Sets how opaque the widget is, from 0 (invisible) to 1.
 - `font` (Wren) — `font as String or Font`. Sets the font: a `Font` value (face, size, bold, italic, underline), or a CSS-style family name for the chrome faces.
 - `font=(_)` (Wren) — `font=(value as String or Font)`. Sets the font: a `Font` value (face, size, bold, italic, underline), or a CSS-style family name for the chrome faces.
 - `textAlign` (Wren) — `textAlign as "left" or "center" or "right" or "justify"`. Sets how the text lines up: "left", "center", "right" or "justify".
 - `textAlign=(_)` (Wren) — `textAlign=(value as "left" or "center" or "right" or "justify")`. Sets how the text lines up: "left", "center", "right" or "justify".
+- `ellipsis` (Wren) — `ellipsis as Bool`. Ends text that does not fit with an ellipsis (…) instead of wrapping it (false: wraps again).
+- `ellipsis=(_)` (Wren) — `ellipsis=(value as Bool)`. Ends text that does not fit with an ellipsis (…) instead of wrapping it (false: wraps again).
 - `selected` (Wren) — `selected as Bool`. Marks the widget selected (a list's picked row, a tab): it takes its selectedStyle.
 - `selected=(_)` (Wren) — `selected=(value as Bool or Signal(of Bool) or Computed(of Bool) or (Fn() as Bool))`. Marks the widget selected (a list's picked row, a tab): it takes its selectedStyle.
 - `pressed` (Wren) — `pressed as Bool`. Marks the widget pressed in (a toggle that is on): it takes its selectedStyle.
@@ -3144,6 +3173,7 @@ The base of every widget: its text, children, layout, colours and input events.
 - `bindTooltip(_)` (Wren) — `bindTooltip(signal as Signal(of String) or Computed(of String) or (Fn() as String))`. Follows a signal with the widget's tooltip.
 - `ariaLabel(_)` → `gui/toolkit.Widget.ariaLabel` — `ariaLabel(value as String)`. Sets the name a screen reader says for the widget, whatever its own text or title (empty: back to the name the widget works out for itself).
 - `getAriaLabel()` → `gui/toolkit.Widget.getAriaLabel` — `getAriaLabel() as String`. The name a screen reader says for the widget: the one given, else its own, or "" when it has none.
+- `bindAriaLabel(_)` (Wren) — `bindAriaLabel(signal as Signal(of String) or Computed(of String) or (Fn() as String))`. Follows a signal with the name a screen reader says for the widget.
 - `role(_)` → `gui/toolkit.Widget.role` — `role(role as "tooltip" or "button" or "checkbox" or "dialog" or "heading" or "group" or "grid" or "gridcell" or "table" or "rowgroup" or "cell" or "columnheader" or "list" or "listbox" or "listitem" or "link" or "menu" or "menuitem" or "navigation" or "option" or "progressbar" or "radio" or "radiogroup" or "row" or "search" or "separator" or "slider" or "status" or "tab" or "tablist" or "tabpanel" or "toolbar" or "textbox" or "tree" or "treeitem")`. What the widget is to a screen reader ("list", "link", "grid", "checkbox"…) when its kind does not already say: a Box laid out as a list.
 - `ariaHidden()` → `gui/toolkit.Widget.ariaHidden` — `ariaHidden()`. Hides the widget from screen readers (it still shows).
 - `ariaHidden(_)` → `gui/toolkit.Widget.ariaHidden` — `ariaHidden(value as Bool)`. Hides the widget from screen readers (it still shows).
@@ -3331,6 +3361,7 @@ The base of every widget: its text, children, layout, colours and input events.
 - `repeatingLinearGradient(_,_)` → `gui/toolkit.Widget.repeatingLinearGradient` — `repeatingLinearGradient(angleDegrees as Num, stops as List(of RepeatingGradientStop))`. Fills the background with a gradient that repeats every last stop's length (stripes).
 - `radialGradient(_,_,_,_)` → `gui/toolkit.Widget.radialGradient` — `radialGradient(shape as "circle" or "ellipse", centerX as Num, centerY as Num, stops as List(of GradientStop))`. Fills the background with a gradient out from a centre (percent across and down).
 - `opacity(_)` → `gui/toolkit.Widget.opacity` — `opacity(value as Num)`. Sets how opaque the widget is, from 0 (invisible) to 1.
+- `getOpacity()` → `gui/toolkit.Widget.getOpacity` — `getOpacity() as Num`. How opaque the widget is, from 0 (invisible) to 1.
 - `colorScheme()` → `gui/toolkit.Widget.colorScheme` — `colorScheme()`. Paint this subtree as the desktop would in light or dark mode — theme colours and light/dark pairs resolve for that mode, in the user's current accent — whatever mode the desktop is in; null follows the desktop. For previews (Wrench's designer), not for app chrome.
 - `colorScheme(_)` → `gui/toolkit.Widget.colorScheme` — `colorScheme(mode as "light" or "dark")`. Paint this subtree as the desktop would in light or dark mode — theme colours and light/dark pairs resolve for that mode, in the user's current accent — whatever mode the desktop is in; null follows the desktop. For previews (Wrench's designer), not for app chrome.
 - `bindColorScheme(_)` (Wren) — `bindColorScheme(signal as Signal(of "light" or "dark") or Computed(of "light" or "dark") or (Fn() as "light" or "dark"))`. Follows a signal with the colour scheme the widget paints in (see `colorScheme`).
@@ -3369,7 +3400,9 @@ The base of every widget: its text, children, layout, colours and input events.
 - `align(_)` → `gui/toolkit.Widget.align` — `align(value as "left" or "center" or "right" or "justify")`. Sets how the text lines up (the same as textAlign).
 - `uppercase()` → `gui/toolkit.Widget.uppercase` — `uppercase()`. Shows the text in capitals.
 - `letterSpacing(_)` → `gui/toolkit.Widget.letterSpacing` — `letterSpacing(value as "inherit" or Num)`. Extra space between letters, in multiples of the text size ("inherit": the parent's).
-- `ellipsis()` → `gui/toolkit.Widget.ellipsis` — `ellipsis()`. Ends text that does not fit with an ellipsis (…) instead of wrapping it.
+- `ellipsis()` → `gui/toolkit.Widget.ellipsis` — `ellipsis()`. Ends text that does not fit with an ellipsis (…) instead of wrapping it (false: wraps again).
+- `ellipsis(_)` → `gui/toolkit.Widget.ellipsis` — `ellipsis(on as Bool)`. Ends text that does not fit with an ellipsis (…) instead of wrapping it (false: wraps again).
+- `isEllipsis()` → `gui/toolkit.Widget.isEllipsis` — `isEllipsis() as Bool`. Whether text that does not fit ends with an ellipsis.
 - `hover(_)` → `gui/toolkit.Widget.hover` — `hover(style as Style)`. Sets how the widget looks while the pointer is over it (what `style` sets; the rest stays).
 - `parentHover(_)` → `gui/toolkit.Widget.parentHover` — `parentHover(style as Style)`. Sets how the widget looks while the pointer is over its parent (a row's buttons showing on the row's hover).
 - `active(_)` → `gui/toolkit.Widget.active` — `active(style as Style)`. Sets how the widget looks while it is pressed (the button held down on it).
@@ -6356,6 +6389,24 @@ The fake YoreNet the program under test is on: arrange who else is there, and ac
 - `static rooms` → `net/testing.FakeNet.rooms` — `rooms as FakeRooms (read-only)`. The test's rooms: other desktops in the program's `Rooms` rooms, and what the program sent.
 - `static chat` → `net/testing.FakeNet.chat` — `chat as FakeChat (read-only)`. The test's chat: other people in the program's `Chat` rooms, and what was said there.
 - `static sessions` → `net/testing.FakeNet.sessions` — `sessions as FakeSessions (read-only)`. The test's YoreLink: other members of the program's sessions.
+- `static sockets` → `net/testing.FakeNet.sockets` — `sockets as FakeSockets (read-only)`. The test's virtual network: servers the test plays, for the program's `Socket.connect`.
+
+## FakeSockets (class, import "net/testing")
+
+The virtual network of a test: listen on a port as a server, for the program to connect to.
+
+- `listen(_)` → `net/testing.FakeSockets.listen` — `listen(port as Num) as FakeSocketServer`. Listens on `port` as a server the test plays: the program's connections to it are its.
+
+## FakeSocketServer (class, import "net/testing")
+
+A server the test plays: what the program sent it, and bytes to send back.
+
+- `port` → `net/testing.FakeSocketServer.port` — `port as Num (read-only)`. The port it listens on.
+- `connections` → `net/testing.FakeSocketServer.connections` — `connections as Num (read-only)`. How many connections the program has opened to it.
+- `received()` → `net/testing.FakeSocketServer.received` — `received() as Bytes`. Every byte the program has sent it, over all its connections, in order.
+- `send(_)` → `net/testing.FakeSocketServer.send` — `send(text as String)`. Sends text (as UTF-8) to the program's latest connection, and waits until its `onData` blocks have run.
+- `sendBytes(_)` → `net/testing.FakeSocketServer.sendBytes` — `sendBytes(values as List(of Num))`. Sends these byte values (0 to 255) to the program's latest connection, and waits until its `onData` blocks have run: what a protocol's bytes are (`[255, 253, 31]`).
+- `close()` → `net/testing.FakeSocketServer.close` — `close()`. Closes its connections (the program's `onClose` blocks hear it) and stops listening.
 
 ## FakeRooms (class, import "net/testing")
 
@@ -6903,6 +6954,7 @@ Reads and writes files on the desktop's filesystem, the same one Filer shows.
 - `static move(_,_)` → `system/files.Files.move` — `move(srcPath as String, dstPath as String) as FileEntry`. Moves the item at srcPath to dstPath within one volume; returns it.
 - `static readBlob(_)` → `system/files.Files.readBlob` — `readBlob(path as String) as Bytes`. The raw bytes of the file at path, as a String of bytes, however the file stores them.
 - `static readText(_)` → `system/files.Files.readText` — `readText(path as String) as String`. The text of the file at path (a note, a `.txt`, a `.wren` script), decoded as UTF-8.
+- `static readTexts(_)` → `system/files.Files.readTexts` — `readTexts(paths as List(of String)) as List(of String or Null)`. Reads several files as text at once, in the order given: null where there is no file (or it cannot be read).
 - `static writeText(_,_)` → `system/files.Files.writeText` — `writeText(path as String, text as String) as FileEntry`. Writes text to path as a text file and returns the file's entry.
 - `static writeText(_,_,_)` → `system/files.Files.writeText` — `writeText(path as String, text as String, opts as WriteOptions) as FileEntry`. Writes text to path as a text file and returns the file's entry.
 - `static writeBlob(_,_)` → `system/files.Files.writeBlob` — `writeBlob(path as String, bytes as Bytes) as FileEntry`. Writes raw bytes to path as a file and returns its entry; the kind is guessed from the extension.
@@ -7932,6 +7984,7 @@ One form of the running program, as a test reads and drives it.
 - `shown` → `system/testing.TestForm.shown` — `shown as Bool (read-only)`. Whether the form is on screen.
 - `documentValue` → `system/testing.TestForm.documentValue` — `documentValue as Any (read-only)`. The document app's current content, or null when it has no document.
 - `[_]` → `system/testing.TestForm.[]` — `[name as String] as Widget`. Reads a named control, or a qualified id for one inside a user control, as its live widget; aborts when absent.
+- `command(_)` → `system/testing.TestForm.command` — `command(name as String) as Command`. The form's command `name`: whether it is enabled or checked, and its label and icon, as the form has them now.
 - `click(_)` → `system/testing.TestForm.click` — `click(name as String)`. Clicks the named control.
 - `doubleClick(_)` → `system/testing.TestForm.doubleClick` — `doubleClick(name as String)`. Double-clicks the named control.
 - `type(_,_)` → `system/testing.TestForm.type` — `type(name as String, text as String)`. Sets the named control's text to text and raises its input event once, as pasting it would.
@@ -8005,6 +8058,9 @@ The files of a test: put files there before the program runs, read what it wrote
 - `read(_)` → `system/testing.FakeFiles.read` — `read(path as String) as String`. The text of the file at path; aborts with NOT_FOUND when there is none.
 - `exists(_)` → `system/testing.FakeFiles.exists` — `exists(path as String) as Bool`. Whether there is a file or folder at path.
 - `list(_)` → `system/testing.FakeFiles.list` — `list(folder as String) as List(of String)`. The paths directly inside folder, sorted.
+- `remove(_)` → `system/testing.FakeFiles.remove` — `remove(path as String)`. Takes the file at path away, as another program deleting it would (no watch hears it).
+- `onNext(_,_)` → `system/testing.FakeFiles.onNext` — `onNext(operation as "read" or "write" or "remove" or "uniqueName" or "list", fn as Fn())`. Runs `fn` while the program's next file call of this kind is in flight: what another program does meanwhile.
+- `failNext(_,_)` → `system/testing.FakeFiles.failNext` — `failNext(operation as "read" or "write" or "remove" or "uniqueName" or "list", message as String)`. Makes the program's next file call of this kind fail with `message`, as a full disk or a vanished file would.
 
 ## FakeHttp (class, import "system/testing")
 

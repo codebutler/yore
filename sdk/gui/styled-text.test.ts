@@ -137,6 +137,17 @@ describe("Run", () => {
     expect(lowerStyledText(raiseStyledText(styled!)).styled).toEqual(styled);
   });
 
+  test("a badge's and an icon's range format survive the round trip", () => {
+    const { styled } = lowerStyledText([
+      run(badge("shield-us", "30")).color(Color.hex("#336699")).bold().opacity(0.5),
+      " and ",
+      run(icon("warning-diamond")).color(Color.hex("#aa0000")),
+    ]);
+    expect(styled!.ranges[0]!.format).not.toEqual({});
+    expect(styled!.ranges.at(-1)!.format).not.toEqual({});
+    expect(lowerStyledText(raiseStyledText(styled!)).styled).toEqual(styled);
+  });
+
   test("links index into a shared table; hover styles ride the link", () => {
     const { styled } = lowerStyledText([
       "see ",

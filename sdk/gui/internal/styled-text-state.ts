@@ -104,8 +104,8 @@ function colorOf(paint: ThemeColor): { color: Color; opacity: number } | null {
   return null;
 }
 
-function formatRun(text: string, format: TextRangeFormat): Run {
-  let value = run(text);
+function formatRun(content: string | Run, format: TextRangeFormat): Run {
+  let value = run(content);
   if (format.chip) value = value.code();
   if (format.weight === "bold") value = value.bold();
   if (format.weight === "normal") value = value.normal();
@@ -158,14 +158,19 @@ export function raiseStyledText(state: StyledTextState): Run {
     }
     if (range.link !== openLink) closeLink();
     const labelColor = range.badge?.labelColor ? colorOf(range.badge.labelColor) : null;
+    // An icon or badge keeps its range's format (a coloured, bold or
+    // dimmed shield) by sitting inside a run that carries it.
     const piece =
       range.icon && range.badge
-        ? badge(range.icon, range.badge.label, {
-            ...(range.badge.spoken !== range.badge.label ? { spoken: range.badge.spoken } : {}),
-            ...(labelColor ? { labelColor: labelColor.color } : {}),
-          })
+        ? formatRun(
+            badge(range.icon, range.badge.label, {
+              ...(range.badge.spoken !== range.badge.label ? { spoken: range.badge.spoken } : {}),
+              ...(labelColor ? { labelColor: labelColor.color } : {}),
+            }),
+            range.format,
+          )
         : range.icon
-          ? icon(range.icon)
+          ? formatRun(icon(range.icon), range.format)
           : formatRun(state.text.slice(range.start, range.end), range.format);
     if (range.link !== undefined) {
       openLink = range.link;

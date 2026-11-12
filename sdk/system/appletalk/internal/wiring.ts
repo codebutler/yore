@@ -1,0 +1,83 @@
+// The AppleTalk service over the real desktop: the virtual network, the
+// sharing settings, the VFS and the station worker. Loaded lazily by
+// startAppleTalk() (sdk/system/appletalk.ts) — never at boot.
+
+import { on as busOn } from "../../bus.ts";
+import * as files from "../../files.ts";
+import {
+  getIdentity,
+  hostnameProp,
+  sharedPathsProp,
+  sharingEnabledProp,
+} from "../../neighbors/identity.ts";
+import { createStationClient } from "./client.ts";
+import { installDump } from "./debug.ts";
+import { AppleTalkService, type AppleTalkStatus, type ServiceDeps } from "./service.ts";
+import type { VolumeVfs } from "./volumes.ts";
+
+const vfs: VolumeVfs = {
+  list: files.list,
+  stat: files.stat,
+  readBlob: files.readBlob,
+  readFork: async (path, name) => {
+    const fork: unknown = await files.readFork(path, name);
+    return fork instanceof Blob ? fork : null;
+  },
+  write: (path, record, opts) => files.write(path, record, opts),
+  patch: (path, fields, opts) => files.patch(path, fields, opts),
+  rename: files.rename,
+  remove: files.remove,
+  isWritablePath: (path) => files.isWritablePath(path) === true,
+  beginSession: (path) => files.beginSession(path, { app: "appletalk" }),
+  quotaShortfall: (bytes) => files.storageQuotaShortfall(bytes),
+  async capacity() {
+    const estimate = await globalThis.navigator?.storage?.estimate?.();
+    if (!estimate?.quota) return { free: 1 << 30, total: 2 ** 31 - 1 };
+    return { free: estimate.quota - (estimate.usage ?? 0), total: estimate.quota };
+  },
+};
+
+/** Builds the service over the real desktop and starts it. */
+export async function wireAppleTalk(setStatus: (status: AppleTalkStatus) => void): Promise<void> {
+  let lan: ServiceDeps["lan"] = null;
+  try {
+    const vnet = await import("../../vnet.ts");
+    lan = {
+      state() {
+        const status = vnet.getStatus();
+        return { enabled: status.enabled, guests: status.ports.filter((p) => p.attached).length };
+      },
+      onChange: (fn) => busOn(vnet.TOPIC_VNET_STATE, fn),
+      attach: (stream, mac) => vnet.addHostPort(stream, { mac }),
+    };
+  } catch (error) {
+    console.warn("[appletalk] the virtual network is not available here:", error);
+  }
+  // The sharing record must be loaded before the props mean anything.
+  await getIdentity().catch((error: unknown) =>
+    console.warn("[appletalk] the sharing settings did not load:", error),
+  );
+  const service = new AppleTalkService({
+    lan,
+    sharing: {
+      state: () => ({
+        on: sharingEnabledProp.get(),
+        folders: sharedPathsProp.get(),
+        name: hostnameProp.get(),
+      }),
+      onChange(fn) {
+        const offs = [
+          sharingEnabledProp.on(() => fn()),
+          sharedPathsProp.on(() => fn()),
+          hostnameProp.on(() => fn()),
+        ];
+        return () => offs.forEach((off) => off());
+      },
+    },
+    vfs,
+    spawn: (handlers) => createStationClient(handlers),
+    setStatus,
+  });
+  installDump(() => service.status);
+  service.start();
+}

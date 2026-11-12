@@ -1,0 +1,282 @@
+// End to end, headless: the real aftertalk.wasm twice, on one simulated
+// Ethernet segment. One instance is Yore's server, its volumes answered by
+// ./volumes.ts over an in-memory VFS; the other uses the module's own
+// (provisional) AFP client ops, as a Mac's Chooser and Finder would: discover,
+// log in as guest, list volumes, enumerate, read, write, rename, delete, and
+// a read-only volume refusing writes.
+
+import { afterAll, beforeAll, expect, test } from "bun:test";
+import { wasmHost } from "../../../platform/wasm.ts";
+import { memoryVfs, type MemoryVfs } from "./memory-vfs.fixture.ts";
+import { AFP, OP, RecordReader, RecordWriter, type AtRecord } from "./records.ts";
+import { createInbox, StationPump } from "./station.ts";
+import { VolumeHost, volumeSpecs } from "./volumes.ts";
+import { loadAfterTalk } from "./wasm.ts";
+
+interface Station {
+  mac: Uint8Array;
+  pump: StationPump;
+}
+
+const stations: Station[] = [];
+const sameMac = (a: Uint8Array, b: Uint8Array) => a.every((x, i) => x === b[i]);
+
+function route(from: Station, frame: Uint8Array): void {
+  const dst = frame.subarray(0, 6);
+  const multicast = (dst[0]! & 1) === 1;
+  for (const to of stations)
+    if (to !== from && (multicast || sameMac(dst, to.mac))) to.pump.receiveFrame(frame.slice());
+}
+
+async function station(mac: number[], onVolumeCall?: (call: AtRecord, s: Station) => void) {
+  const inbox = createInbox();
+  const wasm = await loadAfterTalk(wasmHost(), {
+    sendFrame: (f) => inbox.frames.push(f),
+    event: (r) => inbox.events.push(r),
+    volumeCall: (r) => inbox.volumeCalls.push(r),
+    log: (level, text) => {
+      if (level >= 4 && !text.includes("AFPVolumeError"))
+        console.warn(`[station ${mac.at(-1)}] ${text}`);
+    },
+  });
+  const self: Station = { mac: Uint8Array.from(mac), pump: null! };
+  self.pump = new StationPump(wasm, inbox, {
+    frame: (f) => route(self, f),
+    volumeCall: (call) => onVolumeCall?.(call, self),
+  });
+  self.pump.open(self.mac, 3);
+  stations.push(self);
+  return self;
+}
+
+const ok = (r: AtRecord, what: string): RecordReader => {
+  if (r.status !== 0)
+    throw new Error(`${what}: status ${r.status} ${new TextDecoder().decode(r.payload)}`);
+  return new RecordReader(r.payload);
+};
+const str = (s: string) => new RecordWriter().str(s).done();
+async function until(check: () => boolean, ms = 5000): Promise<void> {
+  const end = Date.now() + ms;
+  while (!check()) {
+    if (Date.now() > end) throw new Error("timed out waiting");
+    await new Promise((r) => setTimeout(r, 10));
+  }
+}
+
+const README = "Hello from Yore.\r";
+const BIG = Uint8Array.from({ length: 30_000 }, (_, i) => (i * 7 + 3) & 0xff);
+let vfs: MemoryVfs;
+let host: VolumeHost;
+let server: Station;
+let client: Station;
+const volumeLog: string[] = [];
+
+beforeAll(async () => {
+  vfs = memoryVfs(
+    {
+      "/Home/Shared/Read Me.txt": README,
+      "/Home/Shared/Big.bin": BIG,
+      "/Home/Shared/Folder/Inside.txt": "nested",
+      "/Home/Shared/Q3: report.txt": "colon",
+      "/Home/Shared/日本語のメモ.txt": "unicode",
+      "/Home/Shared/A name that is far too long for a Mac.txt": "long",
+      "/Home/Shared/Café.txt": "nfd",
+      "/Home/Locked/Notes.txt": "read-only",
+    },
+    { readOnly: ["/Home/Locked"] },
+  );
+  vfs.records.set("/Home/Shared/.secret", {
+    id: "hidden",
+    name: ".secret",
+    type: "file",
+    size: 1,
+    modifiedAt: 0,
+    hidden: true,
+    blob: new Blob(["x"]),
+  });
+  const volumes = volumeSpecs(["/Shared", "/Locked"], (p) => vfs.isWritablePath(p));
+  host = new VolumeHost({ vfs, volumes, log: (line) => volumeLog.push(line) });
+  server = await station([0x02, 0x79, 0x6f, 0x72, 0x65, 0x01], (call, s) => {
+    void host.handle(call).then((reply) => s.pump.volumeReply(reply));
+  });
+  client = await station([0x02, 0x00, 0x00, 0x00, 0x00, 0x02]);
+  const start = await server.pump.request(
+    OP.serverStart,
+    VolumeHost.encodeVolumes(new RecordWriter().str("Yore Test"), volumes).done(),
+  );
+  ok(start, "serverStart");
+}, 30_000);
+
+afterAll(async () => {
+  if (process.env.AT_VOLUME_LOG) console.log(volumeLog.join("\n"));
+  await host.close();
+  for (const s of stations) s.pump.close();
+});
+
+test("discover → connect → guest login → volumes", async () => {
+  const found = ok(
+    await client.pump.request(OP.discover, new RecordWriter().u32(2000).str("AFPServer").done()),
+    "discover",
+  );
+  expect(found.u16()).toBe(1);
+  const object = found.str();
+  found.str();
+  found.str();
+  const net = found.u16();
+  const node = found.u8();
+  const socket = found.u8();
+  expect(object).toBe("Yore Test");
+
+  const info = ok(
+    await client.pump.request(
+      OP.clientConnect,
+      new RecordWriter().u16(net).u8(node).u8(socket).done(),
+    ),
+    "connect",
+  );
+  expect(info.str()).toBe("Yore Test");
+  ok(await client.pump.request(OP.clientLoginGuest), "login");
+  const vols = ok(await client.pump.request(OP.clientVolumes), "volumes");
+  const names = Array.from({ length: vols.u16() }, () => (vols.u8(), vols.str()));
+  expect(names).toEqual(["Shared", "Locked"]);
+}, 30_000);
+
+async function list(path: string) {
+  const r = ok(await client.pump.request(OP.clientList, str(path)), `list ${path}`);
+  return Array.from({ length: r.u16() }, () => ({
+    dir: r.u8() === 1,
+    data: r.u64(),
+    rsrc: r.u64(),
+    name: r.str(),
+  }));
+}
+
+test("enumerate: names mapped for a Mac, hidden files left out", async () => {
+  ok(await client.pump.request(OP.clientOpenVolume, str("Shared")), "open Shared");
+  const items = await list("");
+  const names = items.map((i) => i.name).toSorted();
+  expect(names).toContain("Read Me.txt");
+  expect(names).toContain("Folder");
+  expect(names).toContain("Q3/ report.txt"); // ':' shows as '/'
+  expect(names).toContain("Café.txt"); // NFD → NFC → MacRoman
+  expect(names).not.toContain(".secret");
+  const mangled = names.filter((n) => n.includes("#"));
+  expect(mangled).toHaveLength(2);
+  for (const name of mangled) expect([...name].length).toBeLessThanOrEqual(31);
+  expect(mangled.some((n) => n.startsWith("______") && n.endsWith(".txt"))).toBe(true);
+  expect(mangled.some((n) => n.startsWith("A name that is far too#"))).toBe(true);
+  expect(items.find((i) => i.name === "Big.bin")!.data).toBe(BIG.length);
+  expect(items.find((i) => i.name === "Folder")!.dir).toBe(true);
+}, 30_000);
+
+test("read: small, ranged across many packets, nested and through mangled names", async () => {
+  const read = async (path: string) =>
+    ok(await client.pump.request(OP.clientRead, str(path)), `read ${path}`)
+      .rest()
+      .slice();
+  expect(new TextDecoder().decode(await read("Read Me.txt"))).toBe(README);
+  expect(await read("Big.bin")).toEqual(BIG);
+  expect(new TextDecoder().decode(await read("Folder/Inside.txt"))).toBe("nested");
+  expect(new TextDecoder().decode(await read("Q3/ report.txt"))).toBe("colon");
+  const mangled = (await list("")).find((i) => i.name.startsWith("______"))!.name;
+  expect(new TextDecoder().decode(await read(mangled))).toBe("unicode");
+  expect((await client.pump.request(OP.clientRead, str("Nope.txt"))).status).toBe(
+    AFP.objectNotFound,
+  );
+}, 30_000);
+
+test("write: a new file in the folder lands in one VFS write inside a session", async () => {
+  const body = Uint8Array.from({ length: 9000 }, (_, i) => (i * 13) & 0xff);
+  const before = vfs.writes.length;
+  ok(
+    await client.pump.request(
+      OP.clientWrite,
+      new RecordWriter().str("Dropped.bin").bytes(body).done(),
+    ),
+    "write",
+  );
+  // The client answers once its last write is acknowledged; the commit
+  // follows at the fork's close.
+  await until(() => vfs.records.get("/Home/Shared/Dropped.bin")?.size === body.length);
+  expect(await vfs.bytes("/Home/Shared/Dropped.bin")).toEqual(body);
+  const record = vfs.records.get("/Home/Shared/Dropped.bin")!;
+  expect(record.macType).toBe("BINA");
+  // The create, then one commit for the data: never one per packet.
+  const writes = vfs.writes.slice(before);
+  expect(writes).toHaveLength(2);
+  expect(writes[1]![1]).toBeDefined();
+
+  // Its resource fork, written through a fork opened for writing.
+  const fork = ok(
+    await client.pump.request(
+      OP.clientOpenFork,
+      new RecordWriter().str("Dropped.bin").u8(1).u16(0x0003).done(),
+    ),
+    "open rsrc",
+  ).u16();
+  const rsrc = new TextEncoder().encode("resource fork bytes");
+  ok(
+    await client.pump.request(
+      OP.clientWriteFork,
+      new RecordWriter().u16(fork).u32(0).bytes(rsrc).done(),
+    ),
+    "write rsrc",
+  );
+  ok(
+    await client.pump.request(OP.clientCloseFork, new RecordWriter().u16(fork).done()),
+    "close rsrc",
+  );
+  await until(() => !!vfs.records.get("/Home/Shared/Dropped.bin")?.forks);
+  const forks = vfs.records.get("/Home/Shared/Dropped.bin")!.forks as { rsrc: Blob };
+  expect(new Uint8Array(await forks.rsrc.arrayBuffer())).toEqual(rsrc);
+  expect((await list("")).find((i) => i.name === "Dropped.bin")!.rsrc).toBe(rsrc.length);
+  // The data survived the resource fork's commit.
+  expect(await vfs.bytes("/Home/Shared/Dropped.bin")).toEqual(body);
+}, 30_000);
+
+test("the Mac may finish its own file: rename, then delete", async () => {
+  ok(
+    await client.pump.request(
+      OP.clientRename,
+      new RecordWriter().str("Dropped.bin").str("Kept.bin").done(),
+    ),
+    "rename",
+  );
+  expect(vfs.records.has("/Home/Shared/Kept.bin")).toBe(true);
+  expect(vfs.records.has("/Home/Shared/Dropped.bin")).toBe(false);
+  ok(await client.pump.request(OP.clientDelete, str("Kept.bin")), "delete");
+  expect(vfs.records.has("/Home/Shared/Kept.bin")).toBe(false);
+}, 30_000);
+
+test("a drop box: what was there may not be changed, folders may not be written", async () => {
+  const del = await client.pump.request(OP.clientDelete, str("Read Me.txt"));
+  expect(del.status).toBe(AFP.accessDenied);
+  const ren = await client.pump.request(
+    OP.clientRename,
+    new RecordWriter().str("Read Me.txt").str("Mine.txt").done(),
+  );
+  expect(ren.status).toBe(AFP.accessDenied);
+  const overwrite = await client.pump.request(
+    OP.clientOpenFork,
+    new RecordWriter().str("Read Me.txt").u8(0).u16(0x0003).done(),
+  );
+  expect(overwrite.status).toBe(AFP.accessDenied);
+  expect(new TextDecoder().decode(await vfs.bytes("/Home/Shared/Read Me.txt"))).toBe(README);
+}, 30_000);
+
+test("a read-only volume refuses writes before the host is asked", async () => {
+  ok(await client.pump.request(OP.clientOpenVolume, str("Locked")), "open Locked");
+  const before = volumeLog.length;
+  const write = await client.pump.request(
+    OP.clientWrite,
+    new RecordWriter().str("Nope.txt").bytes(Uint8Array.of(1)).done(),
+  );
+  expect(write.status).toBe(AFP.volLocked);
+  const del = await client.pump.request(OP.clientDelete, str("Notes.txt"));
+  expect(del.status).toBe(AFP.volLocked);
+  const mutating = volumeLog
+    .slice(before)
+    .filter((l) => !/^(volumeInfo|volumeEnumerate|volumeGetInfo) /.test(l));
+  expect(mutating).toEqual([]);
+  ok(await client.pump.request(OP.clientDisconnect), "disconnect");
+}, 30_000);

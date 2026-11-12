@@ -15,7 +15,7 @@ import { readClipboardText } from "./basilisk-clipboard.ts";
 import { CD_CTRL, CD_OP, CD_MAX_BYTES } from "./basilisk-cd-mailbox.ts";
 import { prepareEmscriptenWorker } from "./emscripten-worker-env.ts";
 import { createAudioPacer } from "./basilisk-audio-pacer.ts";
-import { XPRAM_PATH, isXpramImage, sameBytes } from "./basilisk-xpram.ts";
+import { XPRAM_PATH, applyPramReport, isXpramImage, sameBytes } from "./basilisk-xpram.ts";
 
 const CDROM_NAME = "/cdrom0";
 
@@ -52,6 +52,12 @@ let moduleFS: EmuFS | null = null;
 /** Last XPRAM image posted to the host, and when the file was last checked. */
 let xpramPosted: Uint8Array | null = null;
 let xpramCheckedAt = 0;
+/** The engine's XPRAM as best known: the file as last read, plus the bytes
+ *  its once-a-second report has said changed since (applyPramReport). */
+let xpramLive: Uint8Array | null = null;
+/** The file's bytes when last read, so an unchanged file never overrides the
+ *  report's newer bytes. */
+let xpramFile: Uint8Array | null = null;
 const XPRAM_CHECK_MS = 1000;
 
 const ETHER_READ_BURST = 32;
@@ -144,13 +150,18 @@ function checkXpram(): void {
   const now = Date.now();
   if (!fs || now - xpramCheckedAt < XPRAM_CHECK_MS) return;
   xpramCheckedAt = now;
-  let bytes: Uint8Array;
   try {
-    if (!fs.analyzePath(XPRAM_PATH).exists) return;
-    bytes = fs.readFile(XPRAM_PATH);
+    if (fs.analyzePath(XPRAM_PATH).exists) {
+      const file = fs.readFile(XPRAM_PATH);
+      if (isXpramImage(file) && !sameBytes(file, xpramFile)) {
+        xpramFile = file.slice();
+        xpramLive = file.slice();
+      }
+    }
   } catch {
-    return;
+    /* keep what the report said */
   }
+  const bytes = xpramLive;
   if (!isXpramImage(bytes) || sameBytes(bytes, xpramPosted)) return;
   xpramPosted = bytes.slice();
   const copy = bytes.slice();
@@ -287,6 +298,8 @@ async function boot({
     arguments: string[];
     preRun: (() => void)[];
     onExit: () => void;
+    print: (line: string) => void;
+    printErr?: (line: string) => void;
     FS: EmuFS;
     HEAPU8: Uint8Array;
   }
@@ -328,17 +341,20 @@ async function boot({
           );
           // Already the host's copy: only post when the engine changes it.
           xpramPosted = savedXpram.slice();
+          xpramFile = savedXpram.slice();
+          xpramLive = savedXpram.slice();
         }
         module.FS.createDataFile("/", "rom", rom, true, false);
         module.FS.createDataFile("/", "prefs", new TextEncoder().encode(prefs), true, false);
       },
     ],
-    onExit: () => postToHost({ type: "exit" }),
+    onExit: () => engineStopped("onExit"),
+    print: (line: string) => {
+      if (xpramLive) applyPramReport(xpramLive, line);
+      if (engineLog) postToHost({ type: "engine-log", line });
+    },
     ...(engineLog
-      ? {
-          print: (line: string) => postToHost({ type: "engine-log", line }),
-          printErr: (line: string) => postToHost({ type: "engine-log", line, err: true }),
-        }
+      ? { printErr: (line: string) => postToHost({ type: "engine-log", line, err: true }) }
       : {}),
   } as EmuModule;
 
@@ -519,13 +535,31 @@ async function boot({
   };
 
   const { default: emulator } = await import(engineUrl);
-  // Do NOT await — emulator(module) starts the blocking main loop.
   module.wasmBinary = await prepareEmscriptenWorker(engineUrl, "BasiliskII.wasm");
-  emulator(module);
-  // While the guest runs, its loop blocks this worker and idleWait does the
-  // XPRAM check. A guest Shut Down returns from main() (QuitEmulator, whose
-  // XPRAMExit writes the file a last time) without calling onExit (the glue
-  // keeps the runtime alive), and idleWait never runs again; this timer only
-  // gets a turn once that has happened.
-  setInterval(checkXpram, XPRAM_CHECK_MS);
+  // The factory runs main() inside its own promise: `run()` calls main and the
+  // promise settles only after main returns. While the guest runs, its loop
+  // blocks this worker and idleWait does the XPRAM check. main() returns when
+  // the engine stops: the guest's Shut Down (the ROM's PowerOff trap is
+  // patched to QuitEmulator) or an engine fatal error. QuitEmulator's
+  // XPRAMExit writes the file a last time, and the glue never calls onExit
+  // (it keeps the runtime alive), so this is the one place that sees it.
+  void Promise.resolve(emulator(module)).then(
+    () => engineStopped("main returned"),
+    (err: unknown) => engineStopped(`the engine failed: ${String(err)}`, true),
+  );
+}
+
+let engineHasStopped = false;
+/** The engine's main() is over and idleWait will never run again: send the
+ *  host the last PRAM and ExtFS state it would otherwise have pulled at
+ *  destroy(), then say the machine is off. */
+function engineStopped(reason: string, failed = false): void {
+  if (engineHasStopped) return;
+  engineHasStopped = true;
+  if (Atomics.load(control, INPUT.stopFlag) === 1) return; // host already stopping it
+  xpramCheckedAt = 0;
+  checkXpram();
+  flushExtfs();
+  Atomics.store(control, INPUT.running, 0);
+  postToHost({ type: "exit", reason, failed });
 }

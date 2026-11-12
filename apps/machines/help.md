@@ -162,6 +162,11 @@ Two 68k Macintosh engines sit next to the x86/RISC-V machines:
   Guest disk writes persist as a sparse overlay (same autosave / Power Off
   path as other machines). No RAM snapshot yet — Power Off keeps the hard
   disk; the next start cold-boots into your saved desktop.
+  - **Shutting down** — choose **Special ▸ Shut Down** in the Mac. The
+    machine turns off by itself and Machines saves it, just as Power Off
+    would. Power Off is pulling the plug: this Mac has no power key it
+    answers, so it can't tidy up first, and the next start shows System
+    7.5's "not shut down properly" alert (press Return).
   - **Ethernet** bridges onto the desktop vnet LAN (DHCP on `10.0.2.0/24`).
   - **CD-ROM** — use the status-bar CD indicator to Insert / Eject an `.iso`
     (up to 32 MB).
@@ -169,7 +174,7 @@ Two 68k Macintosh engines sit next to the x86/RISC-V machines:
   - **Clipboard** — guest copy mirrors to the desktop; click the guest screen
     to pull the browser clipboard into Mac scrap.
   - **The Outside World** (ExtFS) seeds from `/Home/Documents` at boot and
-    flushes guest writes back there on Power Off.
+    flushes guest writes back there on Power Off or Shut Down.
 
 Only one classic-Mac Wasm engine runs at a time (quit Mini vMac before
 starting Basilisk II, or the reverse).

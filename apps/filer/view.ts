@@ -277,6 +277,7 @@ function filerView(window: Window, opts: FilerViewOptions): FilerViewHandle {
     .tabularNums()
     .nowrap()
     .ellipsis()
+    .borderBottom(accentColor(0.15))
     .bindText(findStatusText)
     .bindVisible(computed(() => findStatusText.get() !== ""));
   const findList = new ListView<string>()

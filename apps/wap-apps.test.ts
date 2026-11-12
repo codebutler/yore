@@ -1,9 +1,11 @@
 // The shipped .wap apps keep the contracts the form conversion could break:
 // every scripting verb an app declares is answered by a `static` in its
 // `Verbs` class (the dispatcher calls `Verbs.<name>`), and Tasks and Porthole
-// keep the toolbar arrangement their commands were designed with.
+// keep the toolbar arrangement their commands were designed with. Every
+// shipped app's Wren also passes Strict type checking: a parameter, field or
+// result the language service cannot type is a finding.
 
-import { describe, expect, test } from "bun:test";
+import { beforeAll, describe, expect, test } from "bun:test";
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { parseProject } from "../sdk/wren/runtime/project-model.ts";
@@ -79,4 +81,44 @@ describe("shipped .wap apps", () => {
     ]);
     expect(doc.controls.some((c) => c.type === "Toolbar")).toBe(false);
   });
+});
+
+describe("shipped .wap apps are typed", () => {
+  type Service = ReturnType<typeof import("../sdk/wren/language/service.ts").createWrenLanguageService>;
+  let check: (path: string) => { unit: string; findings: string[] }[];
+  beforeAll(async () => {
+    const { loadWrenLibrary } = await import("../sdk/wren/language/library.ts");
+    const { createWrenLanguageService } = await import("../sdk/wren/language/service.ts");
+    const { wrenchLanguageProvider } = await import("./wrench/language-provider.ts");
+    const { APP_TABLE } = await import("../shell/app-table.ts");
+    const library = await loadWrenLibrary(
+      (path) => Bun.file(new URL(`../${path}`, import.meta.url)).text(),
+      APP_TABLE,
+    );
+    check = (path) => {
+      const project = load(path);
+      const provider = wrenchLanguageProvider(() => project);
+      const service: Service = createWrenLanguageService({
+        library: () => library,
+        provider,
+        typing: () => "strict",
+      });
+      return provider
+        .units()
+        .filter((unit) => !unit.imported && !unit.scratch)
+        .map((unit) => ({
+          unit: unit.id,
+          findings: service
+            .diagnostics(unit.id)
+            .map((d) => `${d.line}:${d.col} ${d.code}: ${d.message}`),
+        }))
+        .filter((r) => r.findings.length);
+    };
+  }, 60_000);
+
+  for (const path of WAPS) {
+    test(`${path.split("/").slice(-2).join("/")}: no Strict findings`, () => {
+      expect(check(path)).toEqual([]);
+    });
+  }
 });

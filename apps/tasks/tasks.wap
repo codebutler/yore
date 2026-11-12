@@ -161,13 +161,18 @@ forms:
       import "gui/commands" for CommandRunEvent
       import "gui/toolkit" for Checkbox, Text
       import "gui/bars" for SegmentedChangeEvent
-      import "gui/lists" for ListViewChangeEvent, ListViewItemDoubleClickEvent
+      import "gui/lists" for ListViewChangeEvent, ListViewItemDoubleClickEvent, ListViewRowRequest
       import "std/color" for Color
-      import "std/timers" for Timers
+      import "std/timers" for Timers, Timer
       import "system/tray" for Tray
       import "system/awareness-publish" for Awareness
 
       class TasksForm is Form {
+        _store as TaskStore
+        _filter as String
+        _lastToday as String
+        _tick as Timer or Null
+
         formLoad(e as FormLoadEvent) {
           _store = TaskStore.shared
           _filter = "all"
@@ -181,7 +186,7 @@ forms:
           _store.onChange { refresh_() }
           // ListViewRow with a checkbox measures 26 px; match its virtual frame.
           taskList.virtual({"estimateSize": 26, "overscan": 8})
-          taskList.onRowNeeded {|request| buildRow_(request) }
+          taskList.onRowNeeded {|request as ListViewRowRequest| buildRow_(request) }
           Tray.add({"id": "tasks", "icon": "px-list-box", "label": "Tasks"})
           Tray.onClick("tasks") {|click| this.show() }
           _tick = Timers.every(60000) {
@@ -201,14 +206,15 @@ forms:
         }
 
         addTaskRun(e as CommandRunEvent) {
-          var answer = Forms.AddTask.showDialog()
+          var answer as TaskInput or Null = Forms.AddTask.showDialog()
           if (answer != null) _store.create(answer["title"], answer["due"])
         }
         removeTaskRun(e as CommandRunEvent) {
-          if (taskList.value != null) _store.delete(taskList.value)
+          var key = taskList.value
+          if (key != null) _store.delete(key.toString)
         }
         selectionChanged(e as ListViewChangeEvent) { updateActions_() }
-        taskDoubleClick(e as ListViewItemDoubleClickEvent) { edit_(e.id) }
+        taskDoubleClick(e as ListViewItemDoubleClickEvent) { edit_(e.id.toString) }
         filterChanged(e as SegmentedChangeEvent) {
           _filter = e.value == "All" ? "all" : e.value == "Today" ? "today" :
             e.value == "Upcoming" ? "upcoming" : "done"
@@ -264,8 +270,8 @@ forms:
           Awareness.setTasksDueToday(due)
         }
 
-        buildRow_(request) {
-          var task = _store.get(request.key)
+        buildRow_(request as ListViewRowRequest) {
+          var task = _store.get(request.key.toString)
           if (task == null) return
           var id = task["id"]
           var completed = task["done"] == true
@@ -281,17 +287,18 @@ forms:
         }
 
         updateActions_() {
-          var task = _store.get(taskList.value)
+          var key = taskList.value
+          var task = key == null ? null : _store.get(key.toString)
           var selected = task != null && taskList.indexOfKey(taskList.value) >= 0
           removeTask.enabled = selected
         }
 
-        edit_(id) {
+        edit_(id as String) {
           var task = _store.get(id)
           if (task == null) return
-          var answer = Forms.AddTask.showDialog(task)
+          var answer as TaskInput or Null = Forms.AddTask.showDialog(task)
           if (answer == null) return
-          var patch = {}
+          var patch as TaskPatch = {}
           if (answer["title"] != task["text"]) patch["text"] = answer["title"]
           if (answer["due"] != task["due"]) patch["due"] = answer["due"]
           if (patch.keys.count > 0) _store.update(id, patch)
@@ -371,6 +378,8 @@ forms:
       import "system/dialog" for Dialog
 
       class AddTask is Form {
+        _due as String or Null
+
         formLoad(e as FormLoadEvent) {
           _due = e.arg == null ? null : e.arg["due"]
           titleInput.placeholder("Task title")
@@ -407,17 +416,30 @@ modules:
   - id: m_tasks
     name: TasksModel
     code: |
-      import "system/files" for Files
+      import "system/files" for Files, FileWatch
       import "system/scripting/bus" for Bus
       import "system/program" for Program
       import "std/json" for JSON
       import "std/time" for Date
 
+      // A task as its file stores it, and the store's record of one.
+      record Task { id as String, text as String, done as Bool, due as String or Null, createdAt as Num, completedAt as Num or Null }
+      record TaskSlot { inode as String, task as Task }
+      // What update() may change: any of a task's editable fields.
+      record TaskPatch { text as String or Null, done as Bool or Null, due as String or Null, completedAt as Num or Null }
+      // The verbs' arguments and answers, as the manifest declares them.
+      // A task as the Add Task dialog and the add verb give it.
+      record TaskInput { title as String, due as String or Null }
+      record CompleteArgs { id as String }
+      record NoArgs {}
+      record TaskSummary { id as String, title as String, due as String or Null }
+
       class TaskDates {
-        static pad(n) { n < 10 ? "0%(n)" : n.toString }
-        static fromDate(d) { "%(d.year)-%(pad(d.month))-%(pad(d.day))" }
-        static key(due) {
-          if (!(due is String) || due.count != 10 || due[4] != "-" || due[7] != "-") return 0
+        static pad(n as Num) as String { n < 10 ? "0%(n)" : n.toString }
+        static fromDate(d as Date) as String { "%(d.year)-%(pad(d.month))-%(pad(d.day))" }
+        static key(due as String or Null) as Num {
+          // A file may hold anything: a due date is a String or nothing.
+          if (due == null || !(due is String) || due.count != 10 || due[4] != "-" || due[7] != "-") return 0
           for (i in 0..9) {
             if (i != 4 && i != 7 && Num.fromString(due[i]) == null) return 0
           }
@@ -432,18 +454,18 @@ modules:
           if (day < 1 || day > maxDay) return 0
           return year * 10000 + month * 100 + day
         }
-        static dueToday(due, todayKey) {
+        static dueToday(due as String or Null, todayKey as Num) as Bool {
           var whenKey = key(due)
           return whenKey > 0 && whenKey <= todayKey
         }
-        static upcoming(due, todayKey) { key(due) > todayKey }
-        static sortKey(due) {
+        static upcoming(due as String or Null, todayKey as Num) as Bool { key(due) > todayKey }
+        static sortKey(due as String or Null) as Num {
           var whenKey = key(due)
           return whenKey == 0 ? 99991231 : whenKey
         }
         // Wren's List.sort does quadratic work for a sorted list. Merge the
         // precomputed keys so a large collection costs O(n log n).
-        static sortedTasks(tasks) {
+        static sortedTasks(tasks as List(of Task)) as List(of Task) {
           var source = []
           for (task in tasks) source.add({"task": task, "due": sortKey(task["due"]), "created": task["createdAt"]})
           var width = 1
@@ -484,14 +506,14 @@ modules:
           return result
         }
         static today { fromDate(Date.now()) }
-        static tomorrow {
+        static tomorrow as String {
           var d = Date.now()
           // Start from local noon: crossing a daylight-saving change cannot move
           // this one-day offset onto the wrong calendar date.
           var noon = d.epoch + (12 - d.hour) * 3600000 - d.minute * 60000 - d.second * 1000 - d.millisecond
           return fromDate(Date.fromEpoch(noon + 86400000))
         }
-        static label(due) {
+        static label(due as String or Null) as String {
           if (due == null || due == "") return "Due…"
           if (due == today) return "Today"
           if (due == tomorrow) return "Tomorrow"
@@ -502,10 +524,19 @@ modules:
       class TaskStore {
         __shared as TaskStore or Null
 
-        static shared {
+        static shared as TaskStore {
           if (__shared == null) __shared = TaskStore.new()
           return __shared
         }
+
+        _root as String
+        _slots as Map(of String, TaskSlot)
+        _ready as Bool
+        _watch as FileWatch or Null
+        _onChange as Fn() or Null
+        _sequence as Num
+        _busy as Bool
+        _reloadGeneration as Num
 
         construct new() {
           _root = "/Home/Library/Tasks"
@@ -518,7 +549,9 @@ modules:
           _reloadGeneration = 0
         }
 
-        onChange(fn) { _onChange = fn }
+        onChange(fn as Fn()) {
+          _onChange = fn
+        }
 
         start() {
           if (_ready) return
@@ -556,21 +589,21 @@ modules:
           changed_("reload", null, null)
         }
 
-        all() {
+        all() as List(of Task) {
           var result = []
           for (id in _slots.keys) result.add(_slots[id]["task"])
           return result
         }
 
-        get(id) { _slots.containsKey(id) ? _slots[id]["task"] : null }
+        get(id as String) as Task or Null { _slots.containsKey(id) ? _slots[id]["task"] : null }
 
-        pending() {
+        pending() as List(of Task) {
           var result = []
           for (task in all()) if (task["done"] != true) result.add(task)
           return result
         }
 
-        fileName_(text) {
+        fileName_(text as String) as String {
           var cleaned = text.trim()
           for (bad in ["/", "\\", ":", "*", "?", "\"", "<", ">", "|", "\n", "\r", "\t"]) {
             cleaned = cleaned.split(bad).join(" ")
@@ -580,7 +613,7 @@ modules:
           return cleaned == "" ? "Task" : cleaned
         }
 
-        create(text, due) {
+        create(text as String, due as String or Null) as String or Null {
           start()
           var title = text.trim()
           if (title == "") return null
@@ -597,7 +630,7 @@ modules:
           return id
         }
 
-        update(id, patch) {
+        update(id as String, patch as TaskPatch) as Task or Null {
           start()
           if (!_slots.containsKey(id)) return null
           if (patch.containsKey("due") && patch["due"] != null && TaskDates.key(patch["due"]) == 0) return null
@@ -619,11 +652,11 @@ modules:
           return task
         }
 
-        setDone(id, done) {
+        setDone(id as String, done as Bool) as Task or Null {
           return update(id, {"done": done, "completedAt": done ? Date.now().epoch : null})
         }
 
-        delete(id) {
+        delete(id as String) {
           start()
           if (_busy || !_slots.containsKey(id)) return
           Files.removeById(_slots[id]["inode"])
@@ -631,7 +664,7 @@ modules:
           changed_("delete", id, null)
         }
 
-        clearCompleted() {
+        clearCompleted() as Num {
           start()
           if (_busy) return 0
           _busy = true
@@ -653,7 +686,7 @@ modules:
           return removed
         }
 
-        changed_(kind, id, task) {
+        changed_(kind as String, id as String or Null, task as Task or Null) {
           if (Program.app() == "tasks") {
             Bus.emit("tasks.changed", {"kind": kind, "id": id, "task": task})
           }
@@ -662,21 +695,21 @@ modules:
       }
 
       class Verbs {
-        static add(args) {
+        static add(args as TaskInput) as String or Map(of String, Map(of String, String)) or Null {
           var due = args.containsKey("due") ? args["due"] : null
           if (due != null && TaskDates.key(due) == 0) {
             return {"$error": {"code": "BAD_ARGS", "message": "Due date must be YYYY-MM-DD"}}
           }
           return TaskStore.shared.create(args["title"], due)
         }
-        static complete(args) {
+        static complete(args as CompleteArgs) as Map(of String, Map(of String, String)) or Null {
           TaskStore.shared.start()
           if (TaskStore.shared.get(args["id"]) == null) {
             return {"$error": {"code": "BAD_ARGS", "message": "Unknown task id \"%(args["id"])\""}}
           }
           TaskStore.shared.setDone(args["id"], true)
         }
-        static pending(args) {
+        static pending(args as NoArgs) as List(of TaskSummary) {
           TaskStore.shared.start()
           return TaskStore.shared.pending().map {|t| {"id": t["id"], "title": t["text"], "due": t["due"]} }.toList
         }

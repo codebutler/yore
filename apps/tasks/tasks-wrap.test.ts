@@ -197,7 +197,7 @@ test("Tasks file work ignores a different block's errors during reads and remova
   });
   try {
     const compiled = await vm.interpret(
-      `${files}\n${model.code.replace('import "system/files" for Files', "")}`,
+      `${files}\n${model.code.replace(/import "system\/files" for Files.*/, "")}`,
     );
     expect({ compiled, errors: vm.errors() }).toEqual({ compiled: 0, errors: [] });
     expect(await vm.interpret("TaskStore.shared.start()")).toBe(0);

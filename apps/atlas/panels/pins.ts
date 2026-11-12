@@ -104,7 +104,7 @@ export function buildPinsPanel(ctx: AtlasContext): Widget {
     if (v) ctx.engine.restoreView(v);
   };
 
-  /** F2 renames and Delete removes the chosen row of a list. */
+  /** F2 renames and Delete (not Backspace) removes the chosen row of a list. */
   const keys =
     (pick: () => string | null, rename: (id: string) => void, remove: (id: string) => void) =>
     (k: { kind: string; key: string }) => {
@@ -115,7 +115,7 @@ export function buildPinsPanel(ctx: AtlasContext): Widget {
         rename(id);
         return { type: "consume" as const };
       }
-      if (k.key === "Delete" || k.key === "Backspace") {
+      if (k.key === "Delete") {
         remove(id);
         return { type: "consume" as const };
       }

@@ -1359,6 +1359,8 @@ export function mountAtlasEngine(host: Box, state: AtlasState, window?: Window):
     cy: number;
     framed: boolean;
     seq: number;
+    /** The size the static map was last posted at (it is only re-posted when this changes). */
+    posted: string;
   }
   const overviews = new Set<OverviewMount>();
   let baseMap: AtlasData | null = null;
@@ -1381,6 +1383,11 @@ export function mountAtlasEngine(host: Box, state: AtlasState, window?: Window):
     o.scale = Math.min(o.width / w, o.height / h) * 0.94;
     o.cx = (worldX(minLon) + worldX(maxLon)) / 2;
     o.cy = (worldY(minLat) + worldY(maxLat)) / 2;
+    const key = `${o.width}x${o.height}`;
+    if (o.posted === key) {
+      overviewRect(o);
+      return;
+    }
     const flat = (ring: [number, number][]) =>
       ring.flatMap(([lon, lat]) => overviewProject(o, lon, lat));
     const overviewSteps: MapStep[] = [{ op: "fill", ink: "water" }];
@@ -1397,6 +1404,7 @@ export function mountAtlasEngine(host: Box, state: AtlasState, window?: Window):
       width: 0.5,
     });
     o.thread.post({ seq: ++o.seq, steps: overviewSteps });
+    o.posted = key;
     o.framed = true;
     overviewRect(o);
   }
@@ -1434,6 +1442,7 @@ export function mountAtlasEngine(host: Box, state: AtlasState, window?: Window):
       cy: 0,
       framed: false,
       seq: 0,
+      posted: "",
     };
     overviews.add(o);
     canvas.cursor("crosshair");

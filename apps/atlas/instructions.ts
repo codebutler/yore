@@ -66,6 +66,17 @@ function roadPart(road: RoadRef, spoken: boolean): Part {
   return shieldRun(road);
 }
 
+/** Whether a stop label starts with the road's own designation ("US-160",
+ *  "I-80", "Elm St"). */
+function labelNamesRoad(label: string, road: RoadRef): boolean {
+  const text = label.toLowerCase();
+  if (road.number) {
+    const n = road.number.toLowerCase().replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    if (new RegExp(`^[a-z]{0,3}[- ]?${n}(?![0-9a-z])`).test(text)) return true;
+  }
+  return road.name !== "" && !road.number && text.startsWith(road.name.toLowerCase());
+}
+
 function hoursText(hours: number): string {
   return `${Number((Math.round(hours * 10) / 10).toFixed(1))}`;
 }
@@ -88,6 +99,11 @@ function parts(
       let lead = "Depart";
       if (step.near) lead += ` ${step.near}`;
       lead += ` ${HEADING_WORDS[step.heading]}`;
+      // A stop label that already names its road ("US-160 near Trinidad, CO")
+      // is not followed by "on <road>".
+      if (step.road && step.near && labelNamesRoad(step.near, step.road)) {
+        return [lead, ...(step.toward ? [` toward ${step.toward}`] : [])];
+      }
       return onto(lead, "on");
     }
     case "continue":

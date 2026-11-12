@@ -8,6 +8,7 @@ import type { Directions } from "./directions-model.ts";
 import type { LayerVisibility } from "./layers.ts";
 import type { AtlasEngine } from "./map-canvas.ts";
 import type { RouteClient } from "./route-client.ts";
+import type { Reader } from "./speak.ts";
 import type { PlanResult } from "./route-plan.ts";
 import type { SearchIndex } from "./search-index.ts";
 import type { LayerSupport } from "./store.ts";
@@ -42,6 +43,8 @@ export interface AtlasContext {
   layerSupport: ReadSignal<LayerSupport>;
   /** The saved views (views.ts), saved under prefs "atlas"/"views". */
   views: ViewsModel;
+  /** Read Directions Aloud (speak.ts): the Directions ⋯ menu toggles it. */
+  reader: Reader;
   dock: DockLayout;
   /** Bumped by the Find command (⌘F) after it brings the Find panel to the
    *  front: the panel puts the caret in its field when it changes. */

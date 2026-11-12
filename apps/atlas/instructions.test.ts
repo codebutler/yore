@@ -182,3 +182,16 @@ describe("itineraryRows", () => {
     expect(itineraryRows(trip(true)).at(-1)!.mark).toEqual({ letter: "A" });
   });
 });
+
+describe("depart with a label that names its road", () => {
+  test("no second 'on <road>'", () => {
+    const s = step("depart", {
+      near: "US-160 near Trinidad, CO",
+      heading: "E",
+      road: { kind: "US", number: "160", name: "160" },
+      toward: "Pueblo",
+    });
+    expect(instructionText(s)).toBe("Depart US-160 near Trinidad, CO east toward Pueblo");
+    expect(text(s)).toBe("Depart US-160 near Trinidad, CO east toward Pueblo");
+  });
+});

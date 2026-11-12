@@ -40,6 +40,9 @@ import { wireMapMenu } from "./map-menu.ts";
 import type { AtlasContext } from "./context.ts";
 import { createLayerVisibility, layerValues, persistLayers, type LayerStore } from "./layers.ts";
 import { buildFindPanel } from "./panels/find.ts";
+import { createVoice } from "../../sdk/system/speech.ts";
+import { createReader } from "./speak.ts";
+import { itineraryRows } from "./instructions.ts";
 import { buildDirectionsPanel, directionsMenu } from "./panels/directions.ts";
 import { createDirections } from "./directions-model.ts";
 import { now } from "../../sdk/std/time.ts";
@@ -208,6 +211,31 @@ function atlasView(cx: ViewCx, deps: AtlasViewDeps): AtlasViewHandle {
   // Hovering a stretch of the route on the map selects its row.
   engine.onHoverStep((step) => selectedStep.set(step));
 
+  // Read Directions Aloud: one Voice per window (the user's preferred voice and
+  // rate), made on the first reading and let go on quit. Each step's row is
+  // selected as it starts; a new plan or Clear Route stops it.
+  const readerDebug = storage.getBool("yore.atlas.routeDebug");
+  let voice: ReturnType<typeof createVoice> | null = null;
+  const reader = createReader({
+    steps: () => plan.get()?.itinerary.steps ?? [],
+    facts: (i) => {
+      const it = plan.get()?.itinerary;
+      return it ? itineraryRows(it)[i]?.facts : undefined;
+    },
+    voice: () => (voice ??= createVoice()),
+    select: (i) => selectedStep.set(i),
+    onStart: () => {
+      voice?.unlock();
+      dock.show("itinerary");
+    },
+    debug: readerDebug ? (line) => console.debug("[atlas-route] read", line) : undefined,
+  });
+  onCleanup(() => reader.dispose());
+  effect(() => {
+    plan.get();
+    untrack(() => reader.stop());
+  });
+
   // The Layers panel's switches, saved under prefs "atlas"/"layers"; the
   // engine redraws when one changes (reads tracked, the call untracked).
   const layerStore: LayerStore = {
@@ -248,6 +276,7 @@ function atlasView(cx: ViewCx, deps: AtlasViewDeps): AtlasViewHandle {
     }),
     dock,
     findRequested: signal(0),
+    reader,
   };
   for (const p of PANELS)
     dock.panel({
@@ -368,6 +397,9 @@ function atlasView(cx: ViewCx, deps: AtlasViewDeps): AtlasViewHandle {
     context,
     onQuit: () => {
       quitting = true;
+      reader.dispose();
+      voice?.dispose();
+      voice = null;
       routeClient.dispose();
       engine.onQuit();
     },

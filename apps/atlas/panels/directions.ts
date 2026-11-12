@@ -56,6 +56,11 @@ const DROPDOWN_TOP_PX = 30;
 export function directionsMenu(ctx: AtlasContext): Menu {
   return new Menu().replaceItems([
     new Menu("Trip Settings…").onClick(() => void openTripSettings(ctx)),
+    new Menu("Read Directions Aloud")
+      .indicator("check")
+      .bindChecked(ctx.reader.reading)
+      .bindEnabled(computed(() => (ctx.plan.get()?.itinerary.steps.length ?? 0) > 0))
+      .onClick(() => ctx.reader.toggle()),
     new Menu("Clear Route").onClick(() => ctx.directions.clearRoute()),
   ]);
 }

@@ -1361,11 +1361,16 @@ elsewhere, "⌃⇧F8" and "⇧⌘Z" on a Mac, where Redo is ⇧⌘Z (Ctrl+Y else
   `FileTile` (one icon-view file tile, made only by `IconGrid.fileTile`: a
   file's `Glyph` over its editable name, with the alias/shared/syncing
   badges, `.spec()` for the content-type upgrade, `.syncing("up" | "down" |
-  null)` and `.beginRename()`. The caller resolves the glyph and badges
+  null)`, `.iconSize(px)` (24 by default: the picture's size, its box,
+  marks and name width grow with it; `fileTileWidth(px)` in
+  `sdk/gui/desktop.ts` is the matching `IconGrid.tileWidth`) and
+  `.beginRename()`. A thumbnail is just a better spec: the shell's
+  `upgradeGlyph` (`sdk/system/icons/internal/thumbnails.ts`) hands the tile
+  `{ pixels }` made for its box. The caller resolves the glyph and badges
   (glyphForEntry, the VFS, folder-sync); `beginRename()` resolves with the
   new name, or null. The editable name, `IconGridLabel`, is the desktop's
   (`sdk/gui/desktop.ts`: desktop icons, Filer's list and column rows). Filer's icon mode draws it — use it for any file grid instead of re-spelling the
-  28/24 glyph + 76px label recipe),
+  glyph-over-label recipe),
   `SearchField` (the toolbar/rail search input — atlas/filer; it keeps its
   own text: `value`/`bindValue` + `onInput`), `ListView` (the one list of rows — a `ListViewItem` row by default (label,
   glyph, dim detail, key hint, marked characters), a plain string through the

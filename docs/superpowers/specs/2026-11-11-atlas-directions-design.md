@@ -449,6 +449,62 @@ One table in code, cited in Help.
   national estimate. Publishing rebuilt discs to R2 changes every user's
   install and needs Eric's explicit go-ahead at that time.
 
+#### Measured (project 2)
+
+`bun scripts/atlas/tiger/measure.mjs` on 2026-11-12. Environment: Apple M1
+Pro (10 cores), macOS arm64, Bun 1.4.2, on a shared, loaded host. Window
+radius 2 (5×5 tiles, grown to 8), Shortest tile budget 600, both counted in
+tiles. Every county of each state is merged by TLID. Address, places and
+highways are stand-ins (the real builders are Tasks 10 and 11): one entry per
+kept range side under its primary name, the counties' localities and ZIPs,
+and one row per graph route. "Nat." scales the state's bytes by 29.5 M
+national road chains (the 1992 build note) ÷ the state's road chains:
+CT 1992 ×156, CT 2006 ×149, WY ×82.
+
+| Edition | Tile | Tiles | graph.bin | geom | local.bin | Address | Places | Highways | 3×3 mean | Window mean | Window grew | Unreached |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| CT 1992 | 0.025° | 2,371 | 1.46 MB | 0.51 MB | 7.93 MB | 5.67 MB | 7.7 kB | 9.5 kB | 46 kB | 116 kB | 0.4% | 7 / 2000 |
+| CT 1992 | 0.05° | 621 | 1.46 MB | 0.51 MB | 7.05 MB | 5.63 MB | 7.7 kB | 9.5 kB | 141 kB | 346 kB | 0.4% | 7 / 2000 |
+| CT 1992 | 0.1° | 177 | 1.46 MB | 0.51 MB | 6.77 MB | 5.58 MB | 7.7 kB | 9.5 kB | 443 kB | 1.07 MB | 0.4% | 7 / 2000 |
+| CT 2006 | 0.025° | 2,370 | 0.74 MB | 0.28 MB | 8.11 MB | 6.67 MB | 7.8 kB | 12 kB | 49 kB | 120 kB | 0.4% | 7 / 2000 |
+| CT 2006 | 0.05° | 621 | 0.74 MB | 0.28 MB | 7.27 MB | 6.61 MB | 7.8 kB | 12 kB | 148 kB | 356 kB | 0.4% | 7 / 2000 |
+| CT 2006 | 0.1° | 177 | 0.74 MB | 0.28 MB | 7.03 MB | 6.56 MB | 7.8 kB | 12 kB | 464 kB | 1.12 MB | 0.4% | 7 / 2000 |
+| WY 1992 | 0.025° | 39,543 | 1.44 MB | 0.93 MB | 41.2 MB | 1.29 MB | 5.8 kB | 7.4 kB | 15 kB | 44 kB | 15.3% | 10 / 2000 |
+| WY 1992 | 0.05° | 10,437 | 1.44 MB | 0.93 MB | 28.2 MB | 1.28 MB | 5.8 kB | 7.4 kB | 36 kB | 88 kB | 3.1% | 8 / 2000 |
+| WY 1992 | 0.1° | 2,767 | 1.44 MB | 0.93 MB | 23.4 MB | 1.28 MB | 5.8 kB | 7.4 kB | 99 kB | 248 kB | 0.4% | 8 / 2000 |
+| WY 2006 | 0.025° | 36,830 | 0.39 MB | 0.29 MB | 36.9 MB | 2.46 MB | 8.3 kB | 8.6 kB | 16 kB | 101 kB | 52.9% | 268 / 2000 |
+| WY 2006 | 0.05° | 10,219 | 0.39 MB | 0.29 MB | 25.3 MB | 2.44 MB | 8.3 kB | 8.6 kB | 36 kB | 140 kB | 31.3% | 72 / 2000 |
+| WY 2006 | 0.1° | 2,755 | 0.39 MB | 0.29 MB | 20.9 MB | 2.43 MB | 8.3 kB | 8.6 kB | 95 kB | 289 kB | 8.8% | 68 / 2000 |
+
+"Window grew" is the share of random stops whose window grew past radius 2;
+the largest radius is 8 everywhere. "Unreached" stops end at radius 8
+without reaching the graph.
+
+National estimates. graph.bin: 228 MB (from CT 1992), 111 MB (CT 2006),
+119 MB (WY 1992), 32 MB (WY 2006), all under the 400 MB ceiling.
+graph-geom.bin: 23–79 MB. Decoding graph.bin (`decodeGraph`, Bun, median of
+7) scaled the same way: at most 0.6 s, under the 10 s ceiling. local.bin at
+0.05°: 1.09–1.10 GB (CT-scaled) to 2.1–2.3 GB (WY-scaled). Address stand-in:
+0.88–0.99 GB (CT-scaled).
+
+Statewide oracle on CT (150 near pairs within one tile, 150 far pairs more
+than 30 km apart; the same far pairs at each tile size):
+
+| Edition | Tile | Quickest far misses (max) | Shortest approximate | Ellipse tiles max / mean | Near |
+|---|---|---|---|---|---|
+| CT 1992 | 0.025° | 6 (5.21%) | 73 / 150 | 592 / 122.7 | identical |
+| CT 1992 | 0.05° | 1 (1.23%) | 0 / 150 | 577 / 99.1 | identical |
+| CT 1992 | 0.1° | 0 | 0 / 150 | 161 / 31.0 | identical |
+| CT 2006 | 0.025° | 10 (8.58%) | 71 / 150 | 594 / 118.6 | identical |
+| CT 2006 | 0.05° | 6 (4.10%) | 3 / 150 | 562 / 87.5 | identical |
+| CT 2006 | 0.1° | 3 (2.14%) | 0 / 150 | 222 / 29.7 | identical (1 tie) |
+
+Shortest legs that fit the budget are identical to exact at every size. The
+Quickest far bar (≤ 1%) fails at every size in 2006. The misses run through
+streets the graph does not hold: an unnamed A4 connector between US 6 and an
+I-84 ramp in Farmington (TLID 3513346) is in two of 2006's three 0.1° misses.
+`TILE_DEG` stays 0.05° until that is ruled on.
+
 ### Connectivity on the Natural Earth editions (decided 2026-11-11, revised 2026-11-12)
 
 Natural Earth lines are only partly noded (in the full file 17,634 of 55,511

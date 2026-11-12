@@ -23,8 +23,11 @@
 //   point and is left out.
 //
 // Strict: a missing required file (RT1; RTC in 2000/2006; the state's NAM in
-// 1992), a link to a TLID or FEAT that is not filed, a code no name record
-// names, or an unknown CFCC throws. Classes that are not roads are left out of
+// 1992), a link to a TLID or FEAT that is not filed, or an unknown CFCC
+// throws. A place or county subdivision code on one of this county's sides
+// that no name record names is counted in `unnamedCodes` and gives no
+// locality: 1992 files Milford, CT's consolidated city (place 47500) on
+// 7,232 chain sides while its NAM names only the remainder (47590). Classes that are not roads are left out of
 // `chains` and counted in the stats.
 
 import { effectiveClass, type TigerClass } from "../../../apps/atlas/tiger/classes.ts";
@@ -83,6 +86,8 @@ export interface CountyStats {
   unparsedRouteLike: Record<string, number>;
   skippedRanges: number;
   excludedSides: number;
+  /** "place 09:47500" → chain sides in this county filed with a code no name record names. */
+  unnamedCodes: Record<string, number>;
 }
 
 const LSAD = [
@@ -212,6 +217,7 @@ export function assembleCounty(
     unparsedRouteLike: {},
     skippedRanges: 0,
     excludedSides: 0,
+    unnamedCodes: {},
   };
   const noteRouteLike = (f: Feature): void => {
     const s = `${f.dirp} ${f.name} ${f.type} ${f.dirs}`.replace(/\s+/g, " ").trim();
@@ -302,7 +308,7 @@ export function assembleCounty(
   });
 
   const { places, cousubs, counties } = entityNames(names, vintage, state, county);
-  const localities = placeLocalities(chains, byTlid, places, cousubs, state, county);
+  const localities = placeLocalities(chains, byTlid, places, cousubs, state, county, stats);
   return { chains, landmarks, localities, counties, stats };
 }
 
@@ -363,6 +369,7 @@ function placeLocalities(
   cousubs: Map<string, string>,
   state: string,
   county: string,
+  stats: CountyStats,
 ): Locality[] {
   const inside = new Map<string, TigerChain[]>();
   for (const c of chains) {
@@ -379,10 +386,11 @@ function placeLocalities(
     ] as const) {
       [left, right].forEach((code, i) => {
         if (ours[i] && isCode(code) && !named.has(code)) {
-          throw new Error(`TLID ${c.tlid}: ${kind} ${state}:${code} has no name record`);
+          const k = `${kind} ${state}:${code}`;
+          stats.unnamedCodes[k] = (stats.unnamedCodes[k] ?? 0) + 1;
         }
       });
-      if (c.cls === null || left !== right || !isCode(left)) continue;
+      if (c.cls === null || left !== right || !isCode(left) || !named.has(left)) continue;
       if (r.stateL !== state || r.stateR !== state) continue;
       if (r.countyL !== county || r.countyR !== county) continue;
       const key = `${kind}:${left}`;
@@ -451,8 +459,10 @@ function same(a: unknown, b: unknown): boolean {
 
 /**
  * The same TLID filed by two counties (a chain on their boundary): the union
- * of what each fills. Throws, naming the TLID and field, where both fill a
- * field differently.
+ * of what each fills. Alternate names are each county's own (RT4/RT5 are per
+ * county), so they are the union, a's first, and the class is derived again
+ * from the merged names. Throws, naming the TLID and field, where both fill
+ * any other field differently.
  */
 export function mergeDuplicate(a: TigerChain, b: TigerChain): TigerChain {
   const fail = (field: string, x: unknown, y: unknown): never => {
@@ -461,7 +471,7 @@ export function mergeDuplicate(a: TigerChain, b: TigerChain): TigerChain {
     );
   };
   if (a.tlid !== b.tlid) fail("tlid", a.tlid, b.tlid);
-  for (const k of ["cfcc", "cls", "pts"] as const) if (!same(a[k], b[k])) fail(k, a[k], b[k]);
+  for (const k of ["cfcc", "pts"] as const) if (!same(a[k], b[k])) fail(k, a[k], b[k]);
   const fill = <T>(field: string, x: T, y: T, empty: (v: T) => boolean): T => {
     if (empty(x)) return y;
     if (empty(y) || same(x, y)) return x;
@@ -478,12 +488,15 @@ export function mergeDuplicate(a: TigerChain, b: TigerChain): TigerChain {
       ),
     );
   }
+  const primary = fill("primary", a.primary, b.primary, (v) => v === null);
+  const alts = [...a.alts];
+  for (const f of b.alts) if (!alts.some((x) => same(x, f))) alts.push(f);
   return {
     tlid: a.tlid,
     cfcc: a.cfcc,
-    cls: a.cls,
-    primary: fill("primary", a.primary, b.primary, (v) => v === null),
-    alts: fill("alts", a.alts, b.alts, (v) => v.length === 0),
+    cls: effectiveClass(a.cfcc, chainRoute(primary, alts)),
+    primary,
+    alts,
     pts: a.pts,
     stateL: fill("stateL", a.stateL, b.stateL, (v) => v === ""),
     stateR: fill("stateR", a.stateR, b.stateR, (v) => v === ""),

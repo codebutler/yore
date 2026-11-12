@@ -229,7 +229,7 @@ describe("assembleCounty over Middlesex County, CT", () => {
     expect(out.chains[0]!.ranges.find((x) => x.side === "L")?.imputed).toBe(true);
   });
 
-  test("a side in another county may carry codes this county does not name", () => {
+  test("unnamed codes are counted, and only on this county's sides", () => {
     const base = ctRecords(2006, "1")
       .split("\r\n")
       .find((l) => {
@@ -244,9 +244,11 @@ describe("assembleCounty over Middlesex County, CT", () => {
     f["4"] = "";
     f["6"] = "";
     f["1"] = edit("001");
-    expect(() => assembleCounty(f, 2006, "09", "007")).not.toThrow();
+    expect(assembleCounty(f, 2006, "09", "007").stats.unnamedCodes).toEqual({});
     f["1"] = edit("007");
-    expect(() => assembleCounty(f, 2006, "09", "007")).toThrow(/99999 has no name record/);
+    const own = assembleCounty(f, 2006, "09", "007");
+    expect(own.stats.unnamedCodes).toEqual({ "place 09:99999": 1, "cousub 09:99999": 1 });
+    expect(own.localities).toEqual([]);
   });
 
   test("localities", () => {
@@ -272,6 +274,7 @@ describe("assembleCounty over Middlesex County, CT", () => {
     expect(county(1992).localities.find((l) => l.code === "47290")?.name).toBe("Middletown");
     expect(county(1992).localities.find((l) => l.code === "15350")?.name).toBe("Clinton");
     expect(county(2006).counties["007"]).toBe("Middlesex");
+    for (const v of [1992, 2000, 2006] as const) expect(county(v).stats.unnamedCodes).toEqual({});
   });
 
   test("duplicate TLID", () => {
@@ -280,6 +283,15 @@ describe("assembleCounty over Middlesex County, CT", () => {
     expect(() => mergeDuplicate(a, { ...structuredClone(a), cfcc: "A31" })).toThrow(
       /113891510.*cfcc/,
     );
+    // Each county files its own alternate names: the copies' alts are unioned
+    // and the class follows the merged names (a route name can raise an A0x).
+    const extra = { dirp: "", name: "Other", type: "Rd", dirs: "" };
+    const merged = mergeDuplicate(a, { ...structuredClone(a), alts: [extra] });
+    expect(merged.alts).toEqual([...a.alts, extra]);
+    expect(merged.cls).toBe(a.cls);
+    const a0x = county(1992).chains.find((x) => x.cfcc.startsWith("A0") && x.cls === "A4")!;
+    const route = { dirp: "", name: "State Hwy 154", type: "", dirs: "" };
+    expect(mergeDuplicate(a0x, { ...structuredClone(a0x), alts: [route] }).cls).toBe("A3");
   });
 
   test("one-sided boundary chain", () => {

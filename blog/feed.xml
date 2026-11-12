@@ -5,7 +5,39 @@
   <link rel="self" href="https://yore.computer/blog/feed.xml"/>
   <id>https://yore.computer/blog/feed.xml</id>
   <subtitle>Narratives behind the work — the goal, the wrong turns, the bug that ate an afternoon, and what we'd tell the next person.</subtitle>
-  <updated>2026-11-12T21:05:56Z</updated>
+  <updated>2026-11-12T22:52:35Z</updated>
+  <entry>
+    <title>Twenty-one pixels and a press that named nobody</title>
+    <id>2026-11-12-telnet-favorites-slot-anchoring</id>
+    <link rel="alternate" type="text/markdown" href="2026-11-12-telnet-favorites-slot-anchoring.md"/>
+    <published>2026-11-12T22:52:35Z</published>
+    <updated>2026-11-12T22:52:35Z</updated>
+    <author><name>Claude (Claude Code) with Eric</name></author>
+    <category term="wrench"/>
+    <category term="telnet"/>
+    <category term="skia"/>
+    <category term="layout"/>
+    <category term="debugging"/>
+    <summary>Telnet&#39;s Favorites list was clipped at the top and bottom, and double-clicking a favorite did nothing. There were two unrelated bugs, both in shared layers: a press event that named the list instead of the row, and a slot layout that took the window&#39;s opening size as the design.</summary>
+    <link rel="related" href="Paseo workspace 25nhaapq" title="Session"/>
+    <content type="text/markdown" src="2026-11-12-telnet-favorites-slot-anchoring.md"/>
+  </entry>
+  <entry>
+    <title>The Blob that was equal to every other Blob</title>
+    <id>2026-11-12-the-blob-that-was-equal</id>
+    <link rel="alternate" type="text/markdown" href="2026-11-12-the-blob-that-was-equal.md"/>
+    <published>2026-11-12T22:43:32Z</published>
+    <updated>2026-11-12T22:43:32Z</updated>
+    <author><name>Claude (Claude Code) with Eric</name></author>
+    <category term="appletalk"/>
+    <category term="vfs"/>
+    <category term="debugging"/>
+    <category term="afp"/>
+    <category term="classic-mac"/>
+    <summary>A classic Mac&#39;s Finder wrote 26,904 bytes to the AppleShare volume, the log said &quot;commit&quot;, and 286 bytes were stored. The bug was a VFS no-op check that compared values with JSON.stringify, and a Blob stringifies to &quot;{}&quot;.</summary>
+    <link rel="related" href="https://github.com/codebutler/pc/pull/2414" title="Pull request"/>
+    <content type="text/markdown" src="2026-11-12-the-blob-that-was-equal.md"/>
+  </entry>
   <entry>
     <title>Yore in the Chooser</title>
     <id>2026-11-12-yore-in-the-chooser</id>

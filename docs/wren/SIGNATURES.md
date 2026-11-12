@@ -1080,6 +1080,15 @@ Geometry is in the frame of the item's parent (the surface when it has none). A 
 - `handle` — `handle as "nw" or "n" or "ne" or "e" or "se" or "s" or "sw" or "w" or Null`. The handle dragged: which axes the user sized (e/w width, n/s height, a corner both).
 - `source` — `source as T or Null`. The object the event happened to: the one whose handler or block it is.
 
+## DesignRect (value, import "gui/design-surface-geom")
+
+A rectangle, in pixels, in its parent's frame.
+
+- `x` — `x as Num`. The left edge.
+- `y` — `y as Num`. The top edge.
+- `width` — `width as Num`. The width, in pixels.
+- `height` — `height as Num`. The height, in pixels.
+
 ## DesignFlow (value, import "gui/design-surface-geom")
 
 A flow container's layout — the toolkit's row/column box, closed.
@@ -4869,6 +4878,8 @@ A palette of tools: groups of bevelled icon buttons, laid out N-up, with an opti
 - `empty=(_)` (Wren) — `empty=(value as String or Signal(of String) or Computed(of String) or (Fn() as String))`. The note shown while it has no tools ("" shows none).
 - `value` (Wren) — `value as String or Null`. Shows the palette's own tool `tool` pressed (null: none).
 - `value=(_)` (Wren) — `value=(value as String or Null or Signal(of String or Null) or Computed(of String or Null) or (Fn() as String or Null))`. Shows the palette's own tool `tool` pressed (null: none).
+- `dragTools` (Wren) — `dragTools as Bool`. Lets the user drag a tool out of the palette onto a widget that allows drops (a designer's surface). The drag is the toolkit's own, so its outline follows the pointer, and it carries `{"tool": id}` as its data.
+- `dragTools=(_)` (Wren) — `dragTools=(value as Bool)`. Lets the user drag a tool out of the palette onto a widget that allows drops (a designer's surface). The drag is the toolkit's own, so its outline follows the pointer, and it carries `{"tool": id}` as its data.
 - `locked` (Wren) — `locked as String or Null`. The tool the app keeps armed for repeated use (a designer's "sticky" tool): its button gets a solid accent border. Null for none.
 - `locked=(_)` (Wren) — `locked=(value as String or Null or Signal(of String or Null) or Computed(of String or Null) or (Fn() as String or Null))`. The tool the app keeps armed for repeated use (a designer's "sticky" tool): its button gets a solid accent border. Null for none.
 - `optionsVisible` (Wren) — `optionsVisible as Bool`. Shows or hides the options area, its rule included.
@@ -4881,6 +4892,9 @@ A palette of tools: groups of bevelled icon buttons, laid out N-up, with an opti
 - `value(_)` → `gui/tools.ToolPalette.value` — `value(tool as String)`. Shows the palette's own tool `tool` pressed (null: none).
 - `getValue()` → `gui/tools.ToolPalette.getValue` — `getValue() as String or Null`. The palette's active tool, or null.
 - `bindValue(_)` (Wren) — `bindValue(signal as Signal(of String) or Computed(of String) or (Fn() as String))`. Follows a signal of the active tool (see `value`).
+- `dragTools()` → `gui/tools.ToolPalette.dragTools` — `dragTools()`. Lets the user drag a tool out of the palette onto a widget that allows drops (a designer's surface). The drag is the toolkit's own, so its outline follows the pointer, and it carries `{"tool": id}` as its data.
+- `dragTools(_)` → `gui/tools.ToolPalette.dragTools` — `dragTools(on as Bool)`. Lets the user drag a tool out of the palette onto a widget that allows drops (a designer's surface). The drag is the toolkit's own, so its outline follows the pointer, and it carries `{"tool": id}` as its data.
+- `isDragTools()` → `gui/tools.ToolPalette.isDragTools` — `isDragTools() as Bool`. Whether the tools drag out (`dragTools`).
 - `locked()` → `gui/tools.ToolPalette.locked` — `locked()`. The tool the app keeps armed for repeated use (a designer's "sticky" tool): its button gets a solid accent border. Null for none.
 - `locked(_)` → `gui/tools.ToolPalette.locked` — `locked(tool as String)`. The tool the app keeps armed for repeated use (a designer's "sticky" tool): its button gets a solid accent border. Null for none.
 - `getLocked()` → `gui/tools.ToolPalette.getLocked` — `getLocked() as String or Null`. The tool shown as locked, or null.
@@ -4898,7 +4912,6 @@ A palette of tools: groups of bevelled icon buttons, laid out N-up, with an opti
 - `isOptionsVisible()` → `gui/tools.ToolPalette.isOptionsVisible` — `isOptionsVisible() as Bool`. Whether the options area is shown (when it has content).
 - `bindOptionsVisible(_)` (Wren) — `bindOptionsVisible(signal as Signal(of Bool) or Computed(of Bool) or (Fn() as Bool))`. Follows a signal of the options area's visibility (see `optionsVisible`).
 - `onPick(_)` → `gui/tools.ToolPalette.onPick` — `onPick(fn as Fn(ToolPalettePickEvent))`. A tool was picked — by click or Enter/Space. Re-picking the active tool reports it again; the app decides whether that means anything.
-- `onToolDrop(_)` → `gui/tools.ToolPalette.onToolDrop` — `onToolDrop(fn as Fn(ToolPaletteToolDropEvent))`. A tool was dragged out of the palette and released at a screen point.
 - `onLock(_)` → `gui/tools.ToolPalette.onLock` — `onLock(fn as Fn(ToolPaletteLockEvent))`. A tool of the palette's own set was double-clicked: the app may keep it armed (`locked`). Reported after the second click's `onPick`.
 - `onGroupPick(_)` → `gui/tools.ToolPalette.onGroupPick` — `onGroupPick(fn as Fn(ToolPaletteGroupPick))`. A tool of an `own` group was picked.
 - `onAction(_)` → `gui/tools.ToolPalette.onAction` — `onAction(fn as Fn(ToolPaletteActionEvent))`. An `action` item was pressed.
@@ -5053,6 +5066,8 @@ An artboard of real widgets, one per item, that the user selects, moves, resizes
 - `selection=(_)` (Wren) — `selection=(value as List(of String) or Signal(of List(of String)) or Computed(of List(of String)) or (Fn() as List(of String)))`. Selects the items with these ids (without reporting it).
 - `tool` (Wren) — `tool as DesignTool`. What a press does: select and move (`pointer`), draw a new item (`create`), or hand the pointer to one item's widget (`interact`).
 - `tool=(_)` (Wren) — `tool=(value as DesignTool or Signal(of DesignTool) or Computed(of DesignTool) or (Fn() as DesignTool))`. What a press does: select and move (`pointer`), draw a new item (`create`), or hand the pointer to one item's widget (`interact`).
+- `dropPreview` (Wren) — `dropPreview as DesignRect`. Shows where a tool held over the surface would land (a drag from a tool palette): a box of the given size at the place `createAt(token, x, y)` would put it — snapped, inside the container under the point and kept within it, or as an insertion line in a row or column. x and y are the point in the surface's own pixels (a DragOver sample's), width and height the size the new item will have; null clears it.
+- `dropPreview=(_)` (Wren) — `dropPreview=(value as DesignRect)`. Shows where a tool held over the surface would land (a drag from a tool palette): a box of the given size at the place `createAt(token, x, y)` would put it — snapped, inside the container under the point and kept within it, or as an insertion line in a row or column. x and y are the point in the surface's own pixels (a DragOver sample's), width and height the size the new item will have; null clears it.
 - `surfaceSize(_)` → `gui/tools.DesignSurface.surfaceSize` — `surfaceSize(size as DesignSize)`. The artboard's size, in pixels.
 - `getSurfaceSize()` → `gui/tools.DesignSurface.getSurfaceSize` — `getSurfaceSize() as DesignSize`. The artboard's size.
 - `bindSurfaceSize(_)` (Wren) — `bindSurfaceSize(signal as Signal(of DesignSize) or Computed(of DesignSize) or (Fn() as DesignSize))`. Follows a signal of the artboard's size (see `surfaceSize`).
@@ -5075,7 +5090,9 @@ An artboard of real widgets, one per item, that the user selects, moves, resizes
 - `tool(_)` → `gui/tools.DesignSurface.tool` — `tool(next as DesignTool)`. What a press does: select and move (`pointer`), draw a new item (`create`), or hand the pointer to one item's widget (`interact`).
 - `getTool()` → `gui/tools.DesignSurface.getTool` — `getTool() as DesignTool`. The current tool.
 - `bindTool(_)` (Wren) — `bindTool(signal as Signal(of DesignTool) or Computed(of DesignTool) or (Fn() as DesignTool))`. Follows a signal of the tool (see `tool`).
-- `createAt(_,_,_)` → `gui/tools.DesignSurface.createAt` — `createAt(token as String, clientX as Num, clientY as Num) as Bool`. Place a Toolbox tool released over this surface at its default size.
+- `createAt(_,_,_)` → `gui/tools.DesignSurface.createAt` — `createAt(token as String, x as Num, y as Num) as Bool`. Place a tool dropped on this surface at its default size: x and y are in the surface's own pixels (a Drop sample's). It lands where `dropPreview` showed it.
+- `dropPreview(_)` → `gui/tools.DesignSurface.dropPreview` — `dropPreview(preview as DesignRect)`. Shows where a tool held over the surface would land (a drag from a tool palette): a box of the given size at the place `createAt(token, x, y)` would put it — snapped, inside the container under the point and kept within it, or as an insertion line in a row or column. x and y are the point in the surface's own pixels (a DragOver sample's), width and height the size the new item will have; null clears it.
+- `getDropPreview()` → `gui/tools.DesignSurface.getDropPreview` — `getDropPreview() as DesignRect or Null`. The drop being previewed (see `dropPreview`), or null.
 - `previewed()` → `gui/tools.DesignSurface.previewed` — `previewed() as List(of DesignItem)`. `placed()`, with a drag's preview applied: the items it moves or resizes carry the rectangle they show at this moment.
 - `highlight(_)` → `gui/tools.DesignSurface.highlight` — `highlight(ids as List(of String))`. Rings the items that could take what a connect drag carries (its valid targets); `active` is the one under the pointer, drawn brighter. An empty list clears them.
 - `highlight(_,_)` → `gui/tools.DesignSurface.highlight` — `highlight(ids as List(of String), active as String)`. Rings the items that could take what a connect drag carries (its valid targets); `active` is the one under the pointer, drawn brighter. An empty list clears them.
@@ -5397,15 +5414,6 @@ What a PropertyGrid's Select event carries.
 What a ToolPalette's Pick event carries.
 
 - `tool` — `tool as String`. A tool was picked — by click or Enter/Space. Re-picking the active tool reports it again; the app decides whether that means anything.
-- `source` — `source as T or Null`. The object the event happened to: the one whose handler or block it is.
-
-## ToolPaletteToolDropEvent (value, import "gui/tools")
-
-What a ToolPalette's ToolDrop event carries.
-
-- `tool` — `tool as String`. A tool was dragged out of the palette and released at a screen point.
-- `clientX` — `clientX as Num`. A tool was dragged out of the palette and released at a screen point.
-- `clientY` — `clientY as Num`. A tool was dragged out of the palette and released at a screen point.
 - `source` — `source as T or Null`. The object the event happened to: the one whose handler or block it is.
 
 ## ToolPaletteLockEvent (value, import "gui/tools")

@@ -9,7 +9,6 @@ import { ToolPaletteGroupPick } from "./ToolPaletteGroupPick.ts";
 import { ToolPaletteLockEvent } from "./ToolPaletteLockEvent.ts";
 import { ToolPalettePickEvent } from "./ToolPalettePickEvent.ts";
 import { ToolPaletteToggleEvent } from "./ToolPaletteToggleEvent.ts";
-import { ToolPaletteToolDropEvent } from "./ToolPaletteToolDropEvent.ts";
 import { Widget } from "../toolkit/Widget.ts";
 
 export const ToolPalette = defineClass("ToolPalette", {
@@ -51,6 +50,11 @@ export const ToolPalette = defineClass("ToolPalette", {
       wren: { get: "return this.getValue()", set: "this.value(value)" },
       bind: "bindValue",
     }),
+    dragTools: prop(
+      t.bool,
+      "Lets the user drag a tool out of the palette onto a widget that allows drops (a designer's surface). The drag is the toolkit's own, so its outline follows the pointer, and it carries `{\"tool\": id}` as its data.",
+      { wren: { get: "return this.isDragTools()", set: "this.dragTools(value)" } },
+    ),
     locked: prop(
       t.optional(t.string),
       'The tool the app keeps armed for repeated use (a designer\'s "sticky" tool): its button gets a solid accent border. Null for none.',
@@ -75,6 +79,7 @@ export const ToolPalette = defineClass("ToolPalette", {
                     label: t.string,
                     shortcut: t.optional(t.string),
                     kind: t.optional(t.enum(["tool", "action", "toggle"])),
+                    drags: t.optional(t.bool),
                   },
                   "ToolPaletteItem",
                 ),
@@ -123,6 +128,13 @@ export const ToolPalette = defineClass("ToolPalette", {
         fluent: true,
       },
     ),
+    dragTools: method(
+      { on: t.optional(t.bool) },
+      t.void,
+      "Lets the user drag a tool out of the palette onto a widget that allows drops (a designer's surface). The drag is the toolkit's own, so its outline follows the pointer, and it carries `{\"tool\": id}` as its data.",
+      { fluent: true, nowait: true },
+    ),
+    isDragTools: method({}, t.bool, "Whether the tools drag out (`dragTools`)."),
     locked: method(
       { tool: t.optional(t.string) },
       t.void,
@@ -200,10 +212,6 @@ export const ToolPalette = defineClass("ToolPalette", {
     Pick: event(
       { e: t.value(ToolPalettePickEvent) },
       "A tool was picked — by click or Enter/Space. Re-picking the active tool reports it again; the app decides whether that means anything.",
-    ),
-    ToolDrop: event(
-      { e: t.value(ToolPaletteToolDropEvent) },
-      "A tool was dragged out of the palette and released at a screen point.",
     ),
     Lock: event(
       { e: t.value(ToolPaletteLockEvent) },

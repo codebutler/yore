@@ -1,0 +1,180 @@
+// scripts/atlas/tiger/datum.ts
+// NAD27 -> NAD83 for 1992 TIGER/Line, using NOAA's NADCON grids as published
+// for PROJ (us_noaa_conus.tif, us_noaa_alaska.tif; see data/SOURCE.md). The
+// grids are cloud-optimised GeoTIFFs: two float32 planes (latitude offset, then
+// longitude offset, arc-seconds, east positive), Deflate, floating-point
+// predictor 3, one strip per plane. This is a minimal reader for exactly that.
+// Points are integer microdegrees in and out; bilinear interpolation, rounded.
+
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import { inflateSync } from "node:zlib";
+import type { Vintage } from "./layouts.ts";
+
+export function datumFor(vintage: Vintage): "NAD27" | "NAD83" {
+  return vintage === 1992 ? "NAD27" : "NAD83";
+}
+
+interface Grid {
+  w: number;
+  h: number;
+  /** Top-left sample position and spacing, degrees. */
+  lon0: number;
+  lat0: number;
+  dx: number;
+  dy: number;
+  lat: Float32Array;
+  lon: Float32Array;
+}
+
+const TAG = {
+  width: 256,
+  height: 257,
+  bits: 258,
+  compression: 259,
+  stripOffsets: 273,
+  samplesPerPixel: 277,
+  rowsPerStrip: 278,
+  stripByteCounts: 279,
+  planar: 284,
+  predictor: 317,
+  sampleFormat: 339,
+  pixelScale: 33550,
+  tiepoint: 33922,
+};
+
+function parseGrid(file: string): Grid {
+  const buf = readFileSync(join(import.meta.dir, "data", file));
+  if (buf.toString("latin1", 0, 2) !== "II" || buf.readUInt16LE(2) !== 42) {
+    throw new Error(`${file}: not a little-endian classic TIFF`);
+  }
+  const tags = new Map<number, number[]>();
+  const ifd = buf.readUInt32LE(4);
+  const n = buf.readUInt16LE(ifd);
+  const SIZE: Record<number, number> = { 1: 1, 2: 1, 3: 2, 4: 4, 12: 8 };
+  for (let i = 0; i < n; i++) {
+    const e = ifd + 2 + i * 12;
+    const tag = buf.readUInt16LE(e);
+    const type = buf.readUInt16LE(e + 2);
+    const count = buf.readUInt32LE(e + 4);
+    const size = SIZE[type];
+    if (!size) continue;
+    let p = count * size <= 4 ? e + 8 : buf.readUInt32LE(e + 8);
+    const vals: number[] = [];
+    for (let k = 0; k < count; k++, p += size) {
+      vals.push(
+        type === 3
+          ? buf.readUInt16LE(p)
+          : type === 4
+            ? buf.readUInt32LE(p)
+            : type === 12
+              ? buf.readDoubleLE(p)
+              : buf[p]!,
+      );
+    }
+    tags.set(tag, vals);
+  }
+  const one = (t: number): number => {
+    const v = tags.get(t)?.[0];
+    if (v === undefined) throw new Error(`${file}: missing TIFF tag ${t}`);
+    return v;
+  };
+  const w = one(TAG.width);
+  const h = one(TAG.height);
+  const spp = one(TAG.samplesPerPixel);
+  if (
+    spp !== 2 ||
+    one(TAG.planar) !== 2 ||
+    one(TAG.compression) !== 8 ||
+    one(TAG.predictor) !== 3 ||
+    one(TAG.sampleFormat) !== 3 ||
+    one(TAG.bits) !== 32
+  ) {
+    throw new Error(`${file}: not a 2-plane float32 deflate/predictor-3 grid`);
+  }
+  const rps = one(TAG.rowsPerStrip);
+  const stripsPerPlane = Math.ceil(h / rps);
+  const offsets = tags.get(TAG.stripOffsets)!;
+  const counts = tags.get(TAG.stripByteCounts)!;
+  const planes: Float32Array[] = [];
+  for (let band = 0; band < spp; band++) {
+    const plane = new Float32Array(w * h);
+    for (let s = 0; s < stripsPerPlane; s++) {
+      const idx = band * stripsPerPlane + s;
+      const raw = inflateSync(buf.subarray(offsets[idx]!, offsets[idx]! + counts[idx]!));
+      const rows = Math.min(rps, h - s * rps);
+      const rowBytes = w * 4;
+      for (let r = 0; r < rows; r++) {
+        const row = raw.subarray(r * rowBytes, (r + 1) * rowBytes);
+        // Predictor 3: bytes are delta-coded across the row, and laid out
+        // most-significant byte plane first.
+        for (let k = 1; k < rowBytes; k++) row[k] = (row[k]! + row[k - 1]!) & 0xff;
+        for (let x = 0; x < w; x++) {
+          const bits =
+            ((row[x]! << 24) | (row[w + x]! << 16) | (row[2 * w + x]! << 8) | row[3 * w + x]!) >>>
+            0;
+          const b = new DataView(new ArrayBuffer(4));
+          b.setUint32(0, bits);
+          plane[(s * rps + r) * w + x] = b.getFloat32(0);
+        }
+      }
+    }
+    planes.push(plane);
+  }
+  const scale = tags.get(TAG.pixelScale)!;
+  const tie = tags.get(TAG.tiepoint)!;
+  return {
+    w,
+    h,
+    lon0: tie[3]!,
+    lat0: tie[4]!,
+    dx: scale[0]!,
+    dy: scale[1]!,
+    lat: planes[0]!,
+    lon: planes[1]!,
+  };
+}
+
+let grids: Grid[] | undefined;
+function loaded(): Grid[] {
+  return (grids ??= [parseGrid("us_noaa_conus.tif"), parseGrid("us_noaa_alaska.tif")]);
+}
+
+const NO_DATA = (v: number) => !Number.isFinite(v) || Math.abs(v) > 1000;
+
+function shiftIn(g: Grid, lon: number, lat: number): [number, number] | null {
+  const fx = (lon - g.lon0) / g.dx;
+  const fy = (g.lat0 - lat) / g.dy;
+  if (fx < 0 || fy < 0 || fx > g.w - 1 || fy > g.h - 1) return null;
+  const x0 = Math.min(Math.floor(fx), g.w - 2);
+  const y0 = Math.min(Math.floor(fy), g.h - 2);
+  const tx = fx - x0;
+  const ty = fy - y0;
+  const at = (p: Float32Array, x: number, y: number) => p[y * g.w + x]!;
+  const mix = (p: Float32Array): number => {
+    const v = [at(p, x0, y0), at(p, x0 + 1, y0), at(p, x0, y0 + 1), at(p, x0 + 1, y0 + 1)];
+    if (v.some(NO_DATA)) {
+      throw new Error(`NADCON: no data at (${lon / 1e6}, ${lat / 1e6})`);
+    }
+    return (
+      v[0]! * (1 - tx) * (1 - ty) + v[1]! * tx * (1 - ty) + v[2]! * (1 - tx) * ty + v[3]! * tx * ty
+    );
+  };
+  // Arc-seconds -> microdegrees: 1e6 / 3600.
+  return [(mix(g.lon) * 1e6) / 3600, (mix(g.lat) * 1e6) / 3600];
+}
+
+/**
+ * Shift a NAD27 point to NAD83. Input and output are integer microdegrees.
+ * Identity outside both grids; throws on a point inside a grid whose cell has
+ * no data.
+ */
+export function nad27ToNad83(lon: number, lat: number): [number, number] {
+  for (const g of loaded()) {
+    // Alaska's grid starts west of -180; its Aleutian points may arrive as +lon.
+    const s =
+      shiftIn(g, lon / 1e6, lat / 1e6) ?? (lon > 0 ? shiftIn(g, lon / 1e6 - 360, lat / 1e6) : null);
+    if (s) return [Math.round(lon + s[0]), Math.round(lat + s[1])];
+  }
+  return [lon, lat];
+}

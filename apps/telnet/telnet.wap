@@ -757,3 +757,71 @@ resources:
       **Disconnect** ends the active tab's connection and keeps what it printed; **Reconnect** opens it again. Closing a tab disconnects it. The status bar shows how the active connection stands, and the Panels button at its end shows or hides Favorites.
 
       Telnet sends unencrypted text. Use it only with services where that is appropriate.
+tests:
+  - id: t_1
+    name: TelnetTests
+    code: |
+      import "wren-testie/testie" for Testie, Expect
+
+      Testie.test("Telnet protocol") {|it|
+        it.should("send a typed line ending as CR LF") {
+          Expect.value(Telnet.new().encode("hello\r").bytes.toList).toEqual([104, 101, 108, 108, 111, 13, 10])
+        }
+        it.should("double a 255 byte both ways") {
+          var t = Telnet.new()
+          Expect.value(t.encode(Telnet.bytes([255])).bytes.toList).toEqual([255, 255])
+          Expect.value(t.feed(Telnet.bytes([65, 255, 255, 66]))["data"].bytes.toList).toEqual([65, 255, 66])
+        }
+        it.should("agree to report the window size, then report the size it was given") {
+          var t = Telnet.new()
+          t.resize(101, 41)
+          var reply = t.feed(Telnet.bytes([255, 253, 31]))["reply"]
+          Expect.value(reply.bytes.toList).toEqual([255, 251, 31, 255, 250, 31, 0, 101, 0, 41, 255, 240])
+          Expect.value(t.resize(80, 24).bytes.toList).toEqual([255, 250, 31, 0, 80, 0, 24, 255, 240])
+        }
+        it.should("refuse an option it does not support, and keep it out of the text") {
+          var out = Telnet.new().feed(Telnet.bytes([72, 255, 253, 86, 73]))
+          Expect.value(out["data"]).toEqual("HI")
+          Expect.value(out["reply"].bytes.toList).toEqual([255, 252, 86])
+        }
+        it.should("let the server echo once it says it will") {
+          var t = Telnet.new()
+          Expect.value(t.remoteEcho).toEqual(false)
+          t.feed(Telnet.bytes([255, 251, 1]))
+          Expect.value(t.remoteEcho).toEqual(true)
+        }
+        it.should("name its terminal when asked") {
+          var t = Telnet.new()
+          t.feed(Telnet.bytes([255, 253, 24]))
+          var reply = t.feed(Telnet.bytes([255, 250, 24, 1, 255, 240]))["reply"]
+          Expect.value(reply).toEqual(Telnet.bytes([255, 250, 24, 0]) + "xterm-256color" + Telnet.bytes([255, 240]))
+        }
+      }
+
+      Testie.test("Typing without remote echo") {|it|
+        it.should("echo locally and send whole lines") {
+          var line = InputLine.new()
+          var out = line.feed("hi")
+          Expect.value([out["send"], out["echo"]]).toEqual(["", "hi"])
+          out = line.feed("\x7f!\r")
+          Expect.value([out["send"], out["echo"]]).toEqual(["h!\r", "\b \b!\r\n"])
+        }
+      }
+
+      Testie.test("Addresses") {|it|
+        it.should("read host, host:port and telnet: URLs, and refuse the rest") {
+          var read = Fn.new {|text|
+            var t = TelnetSession.parseAddress(text)
+            return t == null ? null : "%(t["host"]) %(t["port"])"
+          }
+          Expect.value(read.call("telehack.com")).toEqual("telehack.com 23")
+          Expect.value(read.call("aardwolf.org:4000")).toEqual("aardwolf.org 4000")
+          Expect.value(read.call("telnet://bat.org/")).toEqual("bat.org 23")
+          Expect.value(read.call("telnet:mtrek.com:1701")).toEqual("mtrek.com 1701")
+          for (bad in ["", "a b", "host:0", "http://x"]) Expect.value(read.call(bad)).toEqual(null)
+        }
+        it.should("find a favorite by its host and port") {
+          Expect.value(TelnetFavorites.find("aardwolf.org:4000")["name"]).toEqual("Aardwolf")
+          Expect.value(TelnetFavorites.find("example.org:23")).toEqual(null)
+        }
+      }

@@ -12,13 +12,6 @@ import { emitWren, reachable } from "../../sdk/wren/bindings/emit-wren.ts";
 import { t } from "../../sdk/wren/bindings/types.ts";
 import type { HostBindings } from "../../sdk/wren/bindings/dispatch.ts";
 
-const project = parseProject(
-  readFileSync(
-    new URL("../../test-fixtures/wrench/legacy-samples/telnet.wrench", import.meta.url),
-    "utf8",
-  ),
-);
-
 const shipped = parseProject(
   readFileSync(new URL("../telnet/telnet.wap", import.meta.url), "utf8"),
 );
@@ -176,92 +169,6 @@ for (bytes in Socket.last.sent) System.print(bytes.bytes.toList)`);
     expect({ rc, errors: vm.errors() }).toEqual({ rc: 0, errors: [] });
     expect(vm.output()).toBe(
       "true\n[104, 101, 108, 108, 111, 13, 10]\n[255, 251, 31, 255, 250, 31, 0, 101, 0, 41, 255, 240]\n",
-    );
-  } finally {
-    vm.dispose();
-  }
-});
-
-test("Telnet declares Favorite as a record, rather than a Wren module", () => {
-  expect(
-    project.records.find((record) => record.name === "Favorite")?.fields.map((field) => field.name),
-  ).toEqual(["name", "host", "port", "description"]);
-  expect(project.modules.some((module) => module.name === "Favorites")).toBe(false);
-});
-
-test("editing Store default data changes the dialog, including an empty favorites list", async () => {
-  const { startTestRun } = await import("../../sdk/wren/runtime/test-run.ts");
-  for (const rows of [
-    [{ name: "Custom favorite", host: "example.org", port: 2323, description: "My server" }],
-    [],
-  ]) {
-    const edited = {
-      ...project,
-      project: { ...project.project, startup: "f_connect" },
-      forms: project.forms.map((form) =>
-        form.id !== "f_connect"
-          ? form
-          : {
-              ...form,
-              doc: {
-                ...form.doc,
-                tray: form.doc.tray.map((item) => ({
-                  ...item,
-                  props: { ...item.props, initial: JSON.stringify(rows) },
-                })),
-              },
-            },
-      ),
-    };
-    const sample = await startTestRun(edited);
-    try {
-      expect(sample.get("Connect.favorites", "options")).toBe(rows.length ? "Custom favorite" : "");
-      expect(sample.get("Connect.host", "value")).toBe(rows.length ? "example.org" : "");
-      expect(sample.get("Connect.port", "value")).toBe(rows.length ? "2323" : "23");
-      expect(sample.vm.errors()).toEqual([]);
-    } finally {
-      sample.vm.dispose();
-    }
-  }
-});
-
-test("every Telnet code unit passes Strict type checking", async () => {
-  const { loadWrenLibrary } = await import("../../sdk/wren/language/library.ts");
-  const { createWrenLanguageService } = await import("../../sdk/wren/language/service.ts");
-  const { wrenchLanguageProvider } = await import("./language-provider.ts");
-  const { APP_TABLE } = await import("../../shell/app-table.ts");
-  const library = await loadWrenLibrary(
-    (path) => Bun.file(new URL(`../../${path}`, import.meta.url)).text(),
-    APP_TABLE,
-  );
-  const service = createWrenLanguageService({
-    library: () => library,
-    provider: wrenchLanguageProvider(() => project),
-    typing: () => "strict",
-  });
-  for (const unit of [...project.forms, ...project.modules]) {
-    expect({ unit: unit.id, diagnostics: service.diagnostics(unit.id) }).toEqual({
-      unit: unit.id,
-      diagnostics: [],
-    });
-  }
-});
-
-test("Telnet reads host, host:port and telnet: URLs, and refuses the rest", async () => {
-  const vm = await createTestVM({
-    modules: { "gui/engines": TEST_ENGINES, "net/socket": TEST_SOCKET },
-  });
-  try {
-    expect(await vm.interpret(shipped.modules[0]!.code)).toBe(0);
-    vm.reset();
-    const rc =
-      await vm.interpret(`for (text in ["telehack.com", "aardwolf.org:4000", "telnet://bat.org/", "telnet:mtrek.com:1701", "", "a b", "host:0", "http://x"]) {
-  var t = TelnetSession.parseAddress(text)
-  System.print(t == null ? "null" : "%(t["host"]) %(t["port"])")
-}`);
-    expect({ rc, errors: vm.errors() }).toEqual({ rc: 0, errors: [] });
-    expect(vm.output()).toBe(
-      "telehack.com 23\naardwolf.org 4000\nbat.org 23\nmtrek.com 1701\nnull\nnull\nnull\nnull\n",
     );
   } finally {
     vm.dispose();

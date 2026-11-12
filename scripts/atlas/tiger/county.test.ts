@@ -207,7 +207,7 @@ describe("assembleCounty over Middlesex County, CT", () => {
     expect(out92.chains[0]!.ranges.some((x) => x.side === "L" && !x.imputed)).toBe(true);
   });
 
-  test("2000 defines no flag 2: an undocumented flag throws", () => {
+  test("2000 defines no flag 2: such a side is kept and counted", () => {
     const base = ctRecords(2000, "1")
       .split("\r\n")
       .find((l) => {
@@ -220,9 +220,10 @@ describe("assembleCounty over Middlesex County, CT", () => {
     f["6"] = "";
     // FRIADDL is column 103 in 2000 too.
     f["1"] = `${base.slice(0, 102)}2${base.slice(103)}\r\n`;
-    expect(() => assembleCounty(f, 2000, "09", "007")).toThrow(
-      /impute flag "2" is not a 2000 code/,
-    );
+    const two = assembleCounty(f, 2000, "09", "007");
+    expect(two.stats.excludedSides).toBe(0);
+    expect(two.stats.undocumentedFlags).toEqual({ [`2${base[103]}`]: 1 });
+    expect(two.chains[0]!.ranges.some((x) => x.side === "L")).toBe(true);
     f["1"] = `${base.slice(0, 102)}1${base.slice(103)}\r\n`;
     const out = assembleCounty(f, 2000, "09", "007");
     expect(out.stats.excludedSides).toBe(0);
@@ -274,7 +275,10 @@ describe("assembleCounty over Middlesex County, CT", () => {
     expect(county(1992).localities.find((l) => l.code === "47290")?.name).toBe("Middletown");
     expect(county(1992).localities.find((l) => l.code === "15350")?.name).toBe("Clinton");
     expect(county(2006).counties["007"]).toBe("Middlesex");
-    for (const v of [1992, 2000, 2006] as const) expect(county(v).stats.unnamedCodes).toEqual({});
+    for (const v of [1992, 2000, 2006] as const) {
+      expect(county(v).stats.unnamedCodes).toEqual({});
+      expect(county(v).stats.undocumentedFlags).toEqual({});
+    }
   });
 
   test("duplicate TLID", () => {

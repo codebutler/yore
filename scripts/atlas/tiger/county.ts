@@ -11,9 +11,10 @@
 //   ("10-01", one end blank) counts in `skippedRanges`. A blank side is no
 //   range. In 2000 and 2006 a `1` impute flag at either end marks the range
 //   approximate. In 2006 a `2` ("exclude from geocoding", 2006 doc §3) drops
-//   the side, counted in `excludedSides`; the 2000 doc defines no `2`, so
-//   there a flag other than blank, 0 or 1 throws. 1992's flags are source
-//   codes and mean neither (ruling 2 of the TIGER plan).
+//   the side, counted in `excludedSides`. The 2000 doc defines no `2` (its
+//   files carry some anyway): there a side flagged 2 is kept and counted in
+//   `undocumentedFlags`. 1992's flags are source codes and mean neither
+//   (ruling 2 of the TIGER plan).
 // - Alternate names are RT4 (by RTSQ, FEAT1..5) → RT5; FEAT ids are scoped
 //   to the county's own RT5.
 // - A locality is a place or a county subdivision (ruling 5). Its point is
@@ -26,9 +27,10 @@
 // 1992), a link to a TLID or FEAT that is not filed, or an unknown CFCC
 // throws. A place or county subdivision code on one of this county's sides
 // that no name record names is counted in `unnamedCodes` and gives no
-// locality: 1992 files Milford, CT's consolidated city (place 47500) on
-// 7,232 chain sides while its NAM names only the remainder (47590). Classes that are not roads are left out of
-// `chains` and counted in the stats.
+// locality: 1992's New Haven County, CT files place 47500 on 6,371 road
+// chain sides, and TGR92S09.NAM has no 47500 (it names 47590, "Milford city
+// (remainder)"). Classes that are not roads are left out of `chains` and
+// counted in the stats.
 
 import { effectiveClass, type TigerClass } from "../../../apps/atlas/tiger/classes.ts";
 import type { Locality } from "../../../apps/atlas/tiger/format.ts";
@@ -86,6 +88,12 @@ export interface CountyStats {
   unparsedRouteLike: Record<string, number>;
   skippedRanges: number;
   excludedSides: number;
+  /**
+   * Range sides whose impute flags (start then end, "12") include a code the
+   * edition's doc does not define: 2000 files 2s its doc lacks. Such a side
+   * is kept as filed (exact unless a flag is 1).
+   */
+  undocumentedFlags: Record<string, number>;
   /** "place 09:47500" → chain sides in this county filed with a code no name record names. */
   unnamedCodes: Record<string, number>;
 }
@@ -117,8 +125,8 @@ const DIGITS = /^\d+$/;
 /**
  * Impute flag codes by vintage: the 2000 doc (Census 2000 TIGER/Line, p. 3-22)
  * lists blank, 0 (not imputed) and 1 (imputed); the 2006 doc §3 adds 2,
- * "exclude from geocoding". 1992's flags are source codes (ruling 2) and are
- * not read.
+ * "exclude from geocoding". Any other flag is counted, not read. 1992's flags
+ * are source codes (ruling 2) and are not read.
  */
 const IMPUTE_FLAGS: Record<2000 | 2006, string[]> = {
   2000: ["", "0", "1"],
@@ -218,6 +226,7 @@ export function assembleCounty(
     skippedRanges: 0,
     excludedSides: 0,
     unnamedCodes: {},
+    undocumentedFlags: {},
   };
   const noteRouteLike = (f: Feature): void => {
     const s = `${f.dirp} ${f.name} ${f.type} ${f.dirs}`.replace(/\s+/g, " ").trim();
@@ -254,9 +263,12 @@ export function assembleCounty(
     let skipped = 0;
     const side = (raw: RangeRaw, s: "L" | "R", zip: string): void => {
       if (raw.from === "" && raw.to === "") return;
-      for (const f of [raw.impFrom, raw.impTo])
-        if (vintage !== 1992 && !IMPUTE_FLAGS[vintage].includes(f))
-          throw new Error(`TLID ${r.tlid}: impute flag "${f}" is not a ${vintage} code`);
+      if (
+        vintage !== 1992 &&
+        [raw.impFrom, raw.impTo].some((f) => !IMPUTE_FLAGS[vintage].includes(f))
+      )
+        stats.undocumentedFlags[`${raw.impFrom}${raw.impTo}`] =
+          (stats.undocumentedFlags[`${raw.impFrom}${raw.impTo}`] ?? 0) + 1;
       if (vintage === 2006 && (raw.impFrom === "2" || raw.impTo === "2")) {
         stats.excludedSides++;
         return;

@@ -18,7 +18,11 @@ import { DISK_BLOCK_SIZE } from "../../../sdk/lib/emulator/internal/basilisk-pro
 import { collectExtfsSeed } from "../../../sdk/lib/emulator/internal/basilisk-extfs-seed.ts";
 import { acquireSlot, releaseSlot } from "../../../sdk/lib/emscripten.ts";
 import { createActivityEmitter } from "./device-activity.ts";
-import { applyDiskOverlay, packDiskOverlay } from "../../../sdk/lib/emulator/disk-overlay.ts";
+import {
+  applyDiskOverlay,
+  packDiskOverlay,
+  unpackDiskOverlay,
+} from "../../../sdk/lib/emulator/disk-overlay.ts";
 import { createNetBridge } from "./v86-net-bridge.ts";
 import { createV86NetworkStream } from "../../../vendor/tcpip/tcpip.mjs";
 import * as vnet from "../../../sdk/system/vnet.ts";
@@ -141,11 +145,18 @@ export const basiliskiiBackend: Backend = {
 
       const romBytes = await readCatalogAsset(config.rom);
       let diskBytes: Uint8Array;
+      let restoredBlocks: { indices: number[]; blockSize: number } | undefined;
       if (diskOverlay && diskOverlay.size > 0) {
         const base = await readCatalogAsset(config.disk);
         const overlayBytes = new Uint8Array(await diskOverlay.arrayBuffer());
         try {
           diskBytes = applyDiskOverlay(base, overlayBytes);
+          // The next save must still carry these blocks: it replaces this overlay.
+          const restored = unpackDiskOverlay(overlayBytes);
+          restoredBlocks = {
+            indices: restored.blocks.map((b) => b.index),
+            blockSize: restored.blockSize,
+          };
         } catch (e) {
           console.warn("[machines] basiliskii disk overlay ignored:", e);
           diskBytes = base;
@@ -189,6 +200,7 @@ export const basiliskiiBackend: Backend = {
         canvas,
         romBytes,
         diskBytes,
+        restoredBlocks,
         extraDisks,
         extfsSeed,
         ramsize: config.ramsize,

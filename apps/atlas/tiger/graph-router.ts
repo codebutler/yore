@@ -410,15 +410,17 @@ export interface StopWindow {
 /**
  * The window around a stop at (lon, lat), degrees: radius `WINDOW_RADIUS`,
  * grown one ring at a time while the stop's piece reaches no graph node, up
- * to `MAX_WINDOW_RADIUS`. `load` gives a tile's chains (empty when absent).
+ * to `MAX_WINDOW_RADIUS`. `load` gives a tile's chains (empty when absent);
+ * `deg` is the size of the tiles it reads.
  */
 export async function stopWindow(
   g: TigerGraph,
   lon: number,
   lat: number,
   load: (tx: number, ty: number) => Promise<TileChain[]> | TileChain[],
+  deg: number = TILE_DEG,
 ): Promise<StopWindow> {
-  const [tx, ty] = tileOf(lon, lat);
+  const [tx, ty] = tileOf(lon, lat, deg);
   let w: StopWindow | null = null;
   for (let r = WINDOW_RADIUS; r <= MAX_WINDOW_RADIUS; r++) {
     const lists = await Promise.all(windowTiles(tx, ty, r).map(([x, y]) => load(x, y)));
@@ -501,14 +503,15 @@ export function ellipseTiles(
   b: { lon: number; lat: number },
   meters: number,
   budget: number,
+  deg: number = TILE_DEG,
 ): [number, number][] | null {
   const u = meters + ELLIPSE_SLACK_M;
   const dLat = (u / R_M / RAD) * 1.001;
   const top = Math.min(89, Math.max(Math.abs(a.lat), Math.abs(b.lat)) + dLat + 1);
   const dLon = dLat / Math.cos(top * RAD);
-  const [x0, y0] = tileOf(Math.min(a.lon, b.lon) - dLon, Math.min(a.lat, b.lat) - dLat);
-  const [x1, y1] = tileOf(Math.max(a.lon, b.lon) + dLon, Math.max(a.lat, b.lat) + dLat);
-  const step = Math.round(TILE_DEG * 1e6) / 1e6;
+  const [x0, y0] = tileOf(Math.min(a.lon, b.lon) - dLon, Math.min(a.lat, b.lat) - dLat, deg);
+  const [x1, y1] = tileOf(Math.max(a.lon, b.lon) + dLon, Math.max(a.lat, b.lat) + dLat, deg);
+  const step = Math.round(deg * 1e6) / 1e6;
   const out: [number, number][] = [];
   for (let tx = x0; tx <= x1; tx++)
     for (let ty = y0; ty <= y1; ty++) {
@@ -549,6 +552,7 @@ export async function routeLeg(
   o: RouteOptions,
   load: (tx: number, ty: number) => Promise<TileChain[]> | TileChain[],
   budget: number = SHORTEST_TILE_BUDGET,
+  deg: number = TILE_DEG,
 ): Promise<LegRoute | null> {
   if (!wa.snap || !wb.snap) return null;
   const local = pairNet(wa, wb);
@@ -557,7 +561,7 @@ export async function routeLeg(
   const path = routeComposite(g, local, a, b, o);
   if (!path) return null;
   if (o.objective !== "shortest") return { path, local, a, b, approximate: false, tiles: 0 };
-  const tiles = ellipseTiles(a, b, path.meters, budget);
+  const tiles = ellipseTiles(a, b, path.meters, budget, deg);
   if (!tiles) return { path, local, a, b, approximate: true, tiles: 0 };
   const lists = await Promise.all(tiles.map(([x, y]) => load(x, y)));
   const big = localNet(uniqueChains([wa.chains, wb.chains, ...lists]));

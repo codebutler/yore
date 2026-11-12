@@ -183,7 +183,8 @@ export function editionLine(
     if (status.state === "missing") return formatBytes(status.bytes);
     if (status.state === "stale") return "update available";
     if (status.state === "unavailable") return "unavailable here";
-    return status.directions === false ? "installed · Update for directions" : "installed";
+    // Installed but without routing data: the update is what matters.
+    return status.directions === false ? "Update for directions" : "installed";
   })();
   return src ? `${src} · ${tail}` : tail;
 }

@@ -111,7 +111,7 @@ describe("edition lines", () => {
     ).toBe("TIGER/Line · installed");
     expect(
       editionLine({ sub: "TIGER/Line" }, { state: "current", bytes: 1, directions: false }),
-    ).toBe("TIGER/Line · installed · Update for directions");
+    ).toBe("TIGER/Line · Update for directions");
     expect(editionLine({ sub: "TIGER/Line" }, { state: "stale", bytes: 1 })).toBe(
       "TIGER/Line · update available",
     );

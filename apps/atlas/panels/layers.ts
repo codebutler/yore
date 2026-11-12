@@ -23,7 +23,13 @@ import {
 import { computed, signal, untrack, type Signal } from "../../../sdk/std/signal.ts";
 import { install, packages } from "../../../sdk/system/packages.ts";
 import type { AtlasContext } from "../context.ts";
-import { OVERLAY_SOURCES, ROAD_SOURCES, discMeta, overlayEnabled } from "../data-source.ts";
+import {
+  OVERLAY_SOURCES,
+  ROAD_SOURCES,
+  disableOverlay,
+  discMeta,
+  overlayEnabled,
+} from "../data-source.ts";
 import { editionLine, hasDirectionsData, type CityLabels, type DiscStatus } from "../layers.ts";
 import type { JsonValue } from "../../../sdk/std/json-value.ts";
 
@@ -34,11 +40,10 @@ interface SourceRow {
   builtin?: boolean;
 }
 
-let panels = 0;
+/** The edition radios' set (Atlas has one window and one Layers panel). */
+const EDITION_GROUP = "atlas-edition";
 
 export function buildLayersPanel(ctx: AtlasContext): Widget {
-  // One radio set per panel (a floated copy is the same panel moved).
-  const group = `atlas-edition-${++panels}`;
   const statuses = signal<ReadonlyMap<string, DiscStatus> | null>(null);
   let refreshing = 0;
 
@@ -93,7 +98,7 @@ export function buildLayersPanel(ctx: AtlasContext): Widget {
     const status = statusOf(s.id);
     const radio = new Radio()
       .text(s.label)
-      .group(group)
+      .group(EDITION_GROUP)
       .grow()
       .minW(0)
       .bindChecked(computed(() => ctx.edition.get() === s.id))
@@ -158,7 +163,9 @@ export function buildLayersPanel(ctx: AtlasContext): Widget {
       .look("ghost")
       .bindVisible(missing)
       .onClick(() => {
-        // Installs (Setup wizard) and turns the overlay on.
+        // Installs (Setup wizard) and turns the overlay on. A flag left on
+        // from a disc since removed would make the toggle turn it off.
+        if (overlayEnabled(s.id)) disableOverlay(s.id);
         void ctx.engine.toggleOverlay(s.id).finally(() => {
           on.set(overlayEnabled(s.id));
           settled();
@@ -198,14 +205,14 @@ export function buildLayersPanel(ctx: AtlasContext): Widget {
     .items("center")
     .gap(8)
     .children([
-      new Text("Overlays").nowrap(),
+      new Text("Terrain").nowrap(),
       new Slider(
         untrack(() => percent.get()),
         0,
         100,
         5,
       )
-        .ariaLabel("Overlay opacity")
+        .ariaLabel("Terrain opacity")
         .grow()
         .minW(0)
         .bindValue(percent)

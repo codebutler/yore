@@ -405,10 +405,14 @@ export function mountAtlasEngine(host: Box, state: AtlasState): AtlasEngine {
     // global backdrop: land fill + faint country borders under the US detail.
     // Land comes from the finest overlay providing it, else the simple
     // whole-planet world.json layer.
-    // An overlay is drawn at the Layers panel's opacity: the plain land shows
-    // through it while it is translucent.
-    const alpha = layers.terrainOpacity;
+    // A terrain overlay (one that provides land) is drawn at the Layers
+    // panel's opacity: the plain land shows through it while it is
+    // translucent. Other overlays (hydrography) are drawn as they are.
+    const terrain = layers.terrainOpacity;
+    const alphaOf = (src: OverlaySrc | null) =>
+      src && overlays.some((o) => o.src === src && o.provides.includes("land")) ? terrain : 1;
     const landSrc = provider("land");
+    const alpha = alphaOf(landSrc);
     if (d.world && (!landSrc || alpha < 1))
       for (const f of d.world.land) drawRings(f.rings, "land", 0.5);
     if (landSrc && alpha > 0) for (const f of landSrc.land) drawRings(f.rings, "land", 0.5, alpha);
@@ -432,15 +436,18 @@ export function mountAtlasEngine(host: Box, state: AtlasState): AtlasEngine {
     if (layers.water) {
       if (d.world) for (const lk of d.world.lakes) drawRings(lk.rings, "water", 0.6);
       for (const lk of d.lakes) drawRings(lk.rings, "water", 0.6);
-      if (alpha > 0)
-        for (const o of overlays)
-          if (o.provides.includes("water"))
-            for (const w of o.src.water) drawRings(w.rings, "water", 0.6, alpha);
+      for (const o of overlays) {
+        const a = alphaOf(o.src);
+        if (o.provides.includes("water") && a > 0)
+          for (const w of o.src.water) drawRings(w.rings, "water", 0.6, a);
+      }
 
       // rivers — line water does NOT compose (two sources double-stroke the
       // same river), so the finest loaded provider wins, else the coarse
       // world set.
-      const riverSrc = alpha > 0 ? provider("rivers") : null;
+      const finest = provider("rivers");
+      const riverSrc = finest && alphaOf(finest) > 0 ? finest : null;
+      const riverAlpha = alphaOf(riverSrc);
       const riverList = riverSrc ? riverSrc.rivers : d.world ? d.world.rivers : null;
       if (riverList && riverList.length) {
         steps.push({
@@ -448,7 +455,7 @@ export function mountAtlasEngine(host: Box, state: AtlasState): AtlasEngine {
           lines: riverList.map((r) => linePoints(r.pts)),
           ink: "water",
           width: Math.max(0.6, Math.min(2, view.scale / 200)),
-          ...(riverSrc && alpha < 1 ? { alpha } : {}),
+          ...(riverAlpha < 1 ? { alpha: riverAlpha } : {}),
         });
       }
     }

@@ -5,7 +5,23 @@
   <link rel="self" href="https://yore.computer/blog/feed.xml"/>
   <id>https://yore.computer/blog/feed.xml</id>
   <subtitle>Narratives behind the work — the goal, the wrong turns, the bug that ate an afternoon, and what we'd tell the next person.</subtitle>
-  <updated>2026-11-12T14:48:11Z</updated>
+  <updated>2026-11-12T14:56:32Z</updated>
+  <entry>
+    <title>Everything Skia refused: one Quick Look crash and the nine gaps behind it</title>
+    <id>2026-11-12-skia-unimplemented-throws</id>
+    <link rel="alternate" type="text/markdown" href="2026-11-12-skia-unimplemented-throws.md"/>
+    <published>2026-11-12T14:56:32Z</published>
+    <updated>2026-11-12T14:56:32Z</updated>
+    <author><name>Claude with Eric</name></author>
+    <category term="skia"/>
+    <category term="canvaskit"/>
+    <category term="renderer"/>
+    <category term="rich-text"/>
+    <category term="page"/>
+    <summary>Pressing Space on a .webp in Filer crashed the Skia desktop. The fix was one painter feature. The question after it — what else throws? — turned up a dead command, three unhandled ones, five Page layout refusals and a CanvasKit build with no SVG module, and asking the type checker turned out to be the only honest way to answer it.</summary>
+    <link rel="related" href="Paseo workspace 25nhaapq, nervous-snail" title="Session"/>
+    <content type="text/markdown" src="2026-11-12-skia-unimplemented-throws.md"/>
+  </entry>
   <entry>
     <title>An address bar you can click through</title>
     <id>2026-11-12-surf-address-breadcrumbs</id>
@@ -23,6 +39,23 @@
     <summary>Surf&#39;s address bar is now the same breadcrumb field Filer uses: every address reads as origin / folder / page, each part a link. Getting there meant splitting the widget into a generic AddressField that Wrench can now place, and finding out why a field that opened would close itself four milliseconds later.</summary>
     <link rel="related" href="Paseo workspace 25nhaapq, zealous-horse" title="Session"/>
     <content type="text/markdown" src="2026-11-12-surf-address-breadcrumbs.md"/>
+  </entry>
+  <entry>
+    <title>The screensaver that was drawing, just not where you could see it</title>
+    <id>2026-11-12-the-saver-that-drew-off-screen</id>
+    <link rel="alternate" type="text/markdown" href="2026-11-12-the-saver-that-drew-off-screen.md"/>
+    <published>2026-11-12T14:45:07Z</published>
+    <updated>2026-11-12T14:45:07Z</updated>
+    <author><name>Claude with Eric</name></author>
+    <category term="screensaver"/>
+    <category term="layout"/>
+    <category term="canvas"/>
+    <category term="hidpi"/>
+    <category term="bisect"/>
+    <summary>Every screensaver and painter wallpaper went black on Retina screens. The savers were running fine. Their canvas had grown to 8146×4072 because a layout floor asked a canvas for its &quot;content&quot; size, and a canvas&#39;s content size is its own backing store.</summary>
+    <link rel="related" href="https://github.com/codebutler/pc/pull/2405" title="Pull request"/>
+    <link rel="related" href="Paseo workspace 25nhaapq, solid-koala" title="Session"/>
+    <content type="text/markdown" src="2026-11-12-the-saver-that-drew-off-screen.md"/>
   </entry>
   <entry>
     <title>Filer learns to show you what&#39;s in a file</title>

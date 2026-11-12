@@ -103,6 +103,8 @@ forms:
         handlers:
           Change: selectionChanged
           ItemDoubleClick: taskDoubleClick
+        binds:
+          empty: "TaskView.emptyText(filter.value)"
         props:
           bordered: false
           heightSizing: fill
@@ -123,8 +125,9 @@ forms:
         width: 220
         height: 20
         tabIndex: 4
+        binds:
+          text: "TaskView.status(TaskStore.shared.items.value)"
         props:
-          text: No tasks
           widthSizing: fill
       - id: c_summary
         type: Text
@@ -133,8 +136,39 @@ forms:
         width: 72
         height: 20
         tabIndex: 5
+        binds:
+          text: "TaskView.dueLabel(TaskStore.shared.items.value, today.value)"
+          visible: "TaskView.dueCount(TaskStore.shared.items.value, today.value) > 0"
+        props: {}
+    tray:
+      - id: t_filter
+        kind: Signal
+        name: filter
+        type: String
+        value: '"all"'
+      - id: t_today
+        kind: Signal
+        name: today
+        type: String
+        value: TaskDates.today
+      - id: t_picked
+        kind: Signal
+        name: picked
+        type: String or Null
+        value: "null"
+      - id: t_shown
+        kind: Computed
+        name: shown
+        type: List(of Task)
+        formula: "TaskView.rows(TaskStore.shared.items.value, filter.value, today.value)"
+      - id: t_tick
+        kind: Timer
+        name: dayCheck
         props:
-          text: ''
+          interval: 60000
+          enabled: true
+        handlers:
+          Tick: dayCheckTick
     commands:
       - id: m_add
         name: addTask
@@ -145,12 +179,15 @@ forms:
         name: removeTask
         text: Remove Task
         icon: minus
-        enabled: false
         handler: removeTaskRun
+        binds:
+          enabled: picked.value != null
       - id: m_clear
         name: clearDone
         text: Clear Done
         handler: clearDoneRun
+        binds:
+          enabled: "TaskView.doneCount(TaskStore.shared.items.value) > 0"
     toolbar:
       entries:
         - addTask
@@ -163,44 +200,69 @@ forms:
       import "gui/bars" for SegmentedChangeEvent
       import "gui/lists" for ListViewChangeEvent, ListViewItemDoubleClickEvent, ListViewRowRequest
       import "std/color" for Color
-      import "std/timers" for Timers, Timer
+      import "std/signal" for Signal
+      import "std/timers" for TimerTickEvent
       import "system/tray" for Tray
       import "system/awareness-publish" for Awareness
 
+      // The list follows the shown Computed (the store's tasks, filtered by the
+      // filter cell and sorted, as of the today cell); the status, the due
+      // summary, the empty note and the commands' Enabled rows are formulas
+      // over the same cells. The rows are built only as they come into view
+      // (onRowNeeded): a list of thousands stays quick, which a Repeater,
+      // building a row per item, would not. Only the handlers are code.
       class TasksForm is Form {
         _store as TaskStore
-        _filter as String
-        _lastToday as String
-        _tick as Timer or Null
+        _stopList as Fn or Null
+        _stopTray as Fn or Null
 
         formLoad(e as FormLoadEvent) {
           _store = TaskStore.shared
-          _filter = "all"
-          _lastToday = TaskDates.today
           this.background = Color.window
           // Inset like the status bar's text: the tabs no longer sit in a
           // toolbar row, whose padding used to hold them off the edge.
           filterTabs.variant("pill-xs").value("All")
           filterTabs.marginX(10).marginY(6)
           _store.start()
-          _store.onChange { refresh_() }
           // ListViewRow with a checkbox measures 26 px; match its virtual frame.
           taskList.virtual({"estimateSize": 26, "overscan": 8})
           taskList.onRowNeeded {|request as ListViewRowRequest| buildRow_(request) }
-          Tray.add({"id": "tasks", "icon": "px-list-box", "label": "Tasks"})
-          Tray.onClick("tasks") {|click| this.show() }
-          _tick = Timers.every(60000) {
-            var today = TaskDates.today
-            if (today != _lastToday) {
-              _lastToday = today
-              refresh_()
+          // The list's keys follow what is shown; a row is asked for again
+          // when its task, or today, changes it.
+          _stopList = Signal.effect {
+            var todayKey = TaskDates.key(today.value)
+            var keys = []
+            var versions = []
+            for (task in shown.value) {
+              keys.add("%(task["id"])")
+              versions.add("%(task["text"])|%(task["due"])|%(task["done"])|%(todayKey)")
+            }
+            Signal.untrack {
+              var selected = picked.value
+              taskList.keys(keys, versions)
+              var still = selected != null && taskList.indexOfKey(selected) >= 0
+              taskList.value = still ? selected : null
+              if (!still) picked.set(null)
             }
           }
-          refresh_()
+          Tray.add({"id": "tasks", "icon": "px-list-box", "label": "Tasks"})
+          Tray.onClick("tasks") {|click| this.show() }
+          // The tray icon and the desktop's awareness follow what is due.
+          _stopTray = Signal.effect {
+            var tasks = TaskStore.shared.items.value
+            var due = TaskView.dueCount(tasks, today.value)
+            var active = TaskView.activeCount(tasks)
+            Signal.untrack {
+              Tray.update("tasks", {"attention": due > 0,
+                "label": due > 0 ? "Tasks — %(due) due" : active > 0 ? "Tasks — %(active) to do" : "Tasks"})
+              Awareness.setTasksDueToday(due)
+            }
+          }
         }
 
         formUnload(e as FormUnloadEvent) {
-          if (_tick != null) _tick.cancel()
+          if (_stopList != null) _stopList.call()
+          if (_stopTray != null) _stopTray.call()
           Tray.remove("tasks")
           _store.stop()
         }
@@ -210,65 +272,20 @@ forms:
           if (answer != null) _store.create(answer["title"], answer["due"])
         }
         removeTaskRun(e as CommandRunEvent) {
-          var key = taskList.value
-          if (key != null) _store.delete(key.toString)
+          var id = picked.value
+          if (id != null) _store.delete(id)
         }
-        selectionChanged(e as ListViewChangeEvent) { updateActions_() }
+        selectionChanged(e as ListViewChangeEvent) {
+          var key = taskList.value
+          picked.set(key == null ? null : key.toString)
+        }
         taskDoubleClick(e as ListViewItemDoubleClickEvent) { edit_(e.id.toString) }
         filterChanged(e as SegmentedChangeEvent) {
-          _filter = e.value == "All" ? "all" : e.value == "Today" ? "today" :
-            e.value == "Upcoming" ? "upcoming" : "done"
-          refresh_()
+          filter.set(e.value == "All" ? "all" : e.value == "Today" ? "today" :
+            e.value == "Upcoming" ? "upcoming" : "done")
         }
         clearDoneRun(e as CommandRunEvent) { _store.clearCompleted() }
-
-        refresh_() {
-          var all = _store.all()
-          var active = 0
-          var done = 0
-          var due = 0
-          var today = TaskDates.today
-          var todayKey = TaskDates.key(today)
-          var rows = []
-          for (task in all) {
-            var completed = task["done"] == true
-            var when = task["due"]
-            if (completed) {
-              done = done + 1
-            } else {
-              active = active + 1
-              if (TaskDates.dueToday(when, todayKey)) due = due + 1
-            }
-            var include = _filter == "done" ? completed :
-              _filter == "all" ? !completed :
-              _filter == "today" ? !completed && TaskDates.dueToday(when, todayKey) :
-              !completed && TaskDates.upcoming(when, todayKey)
-            if (include) rows.add(task)
-          }
-          rows = TaskDates.sortedTasks(rows)
-          var keys = []
-          var versions = []
-          for (task in rows) {
-            var id = "%(task["id"])"
-            var version = "%(task["text"])|%(task["due"])|%(task["done"])|%(todayKey)"
-            keys.add(id)
-            versions.add(version)
-          }
-          var selected = taskList.value
-          taskList.keys(keys, versions)
-          taskList.value = selected != null && taskList.indexOfKey(selected) >= 0 ? selected : null
-          taskList.empty = _filter == "today" ? "Nothing due today. Enjoy the breathing room." :
-            _filter == "upcoming" ? "Nothing upcoming. Add a due date to plan ahead." :
-            _filter == "done" ? "No completed tasks yet." : "No tasks yet. Use Add to create one."
-          updateActions_()
-          summary.text = due == 0 ? "" : "%(due) due"
-          summary.visible = due > 0
-          status.text = active == 0 ? "No tasks" : active == 1 ? "1 task left" : "%(active) tasks left"
-          clearDone.enabled = done > 0
-          Tray.update("tasks", {"attention": due > 0,
-            "label": due > 0 ? "Tasks — %(due) due" : active > 0 ? "Tasks — %(active) to do" : "Tasks"})
-          Awareness.setTasksDueToday(due)
-        }
+        dayCheckTick(e as TimerTickEvent) { today.set(TaskDates.today) }
 
         buildRow_(request as ListViewRowRequest) {
           var task = _store.get(request.key.toString)
@@ -284,13 +301,6 @@ forms:
             request.row.trailing(Text.new(TaskDates.label(task["due"])).style("inline").size(12).opacity(0.5))
           }
           if (completed) request.row.opacity(0.45)
-        }
-
-        updateActions_() {
-          var key = taskList.value
-          var task = key == null ? null : _store.get(key.toString)
-          var selected = task != null && taskList.indexOfKey(taskList.value) >= 0
-          removeTask.enabled = selected
         }
 
         edit_(id as String) {
@@ -421,6 +431,7 @@ modules:
       import "system/program" for Program
       import "std/json" for JSON
       import "std/time" for Date
+      import "std/signal" for Signal
 
       // A task as its file stores it, and the store's record of one.
       record Task { id as String, text as String, done as Bool, due as String or Null, createdAt as Num, completedAt as Num or Null }
@@ -521,6 +532,44 @@ modules:
         }
       }
 
+      // What the window shows, as functions of the store's tasks: its
+      // formulas call these.
+      class TaskView {
+        static rows(tasks as List(of Task), filter as String, today as String) as List(of Task) {
+          var todayKey = TaskDates.key(today)
+          var rows = []
+          for (task in tasks) {
+            var completed = task["done"] == true
+            var when = task["due"]
+            var include = filter == "done" ? completed :
+              filter == "all" ? !completed :
+              filter == "today" ? !completed && TaskDates.dueToday(when, todayKey) :
+              !completed && TaskDates.upcoming(when, todayKey)
+            if (include) rows.add(task)
+          }
+          return TaskDates.sortedTasks(rows)
+        }
+        static activeCount(tasks as List(of Task)) as Num { tasks.count {|t as Task| t["done"] != true } }
+        static doneCount(tasks as List(of Task)) as Num { tasks.count {|t as Task| t["done"] == true } }
+        static dueCount(tasks as List(of Task), today as String) as Num {
+          var todayKey = TaskDates.key(today)
+          return tasks.count {|t as Task| t["done"] != true && TaskDates.dueToday(t["due"], todayKey) }
+        }
+        static status(tasks as List(of Task)) as String {
+          var active = activeCount(tasks)
+          return active == 0 ? "No tasks" : active == 1 ? "1 task left" : "%(active) tasks left"
+        }
+        static dueLabel(tasks as List(of Task), today as String) as String {
+          var due = dueCount(tasks, today)
+          return due == 0 ? "" : "%(due) due"
+        }
+        static emptyText(filter as String) as String {
+          return filter == "today" ? "Nothing due today. Enjoy the breathing room." :
+            filter == "upcoming" ? "Nothing upcoming. Add a due date to plan ahead." :
+            filter == "done" ? "No completed tasks yet." : "No tasks yet. Use Add to create one."
+        }
+      }
+
       class TaskStore {
         __shared as TaskStore or Null
 
@@ -537,6 +586,7 @@ modules:
         _sequence as Num
         _busy as Bool
         _reloadGeneration as Num
+        _items as Signal(of List(of Task))
 
         construct new() {
           _root = "/Home/Library/Tasks"
@@ -547,7 +597,11 @@ modules:
           _sequence = 0
           _busy = false
           _reloadGeneration = 0
+          _items = Signal.new([])
         }
+
+        // Every task, as a cell: what the window's formulas follow.
+        items { _items }
 
         onChange(fn as Fn()) {
           _onChange = fn
@@ -687,6 +741,7 @@ modules:
         }
 
         changed_(kind as String, id as String or Null, task as Task or Null) {
+          _items.set(all())
           if (Program.app() == "tasks") {
             Bus.emit("tasks.changed", {"kind": kind, "id": id, "task": task})
           }
@@ -729,7 +784,7 @@ tests:
     name: TasksTests
     code: |
       import "wren-testie/testie" for Testie, Expect
-      import "system/testing" for Fake
+      import "system/testing" for Fake, TestRun
 
       Testie.test("Task dates") {|it|
         it.should("accept only real calendar dates") {
@@ -799,5 +854,75 @@ tests:
           Verbs.complete({"id": id})
           Expect.value(Verbs.pending({}).count).toEqual(before)
           Expect.value(Verbs.complete({"id": "nope"})["$error"]["code"]).toEqual("BAD_ARGS")
+        }
+      }
+
+      // A file call is a wait: while one is in flight the user (or another
+      // program) may change the same tasks. Fake.files.onNext runs that change
+      // in the middle of the call.
+      Testie.test("Task store, when files are slow") {|it|
+        it.should("finish Clear Done when a Remove comes during its file wait") {
+          var store = TaskStore.new()
+          var first = store.create("First", null)
+          var second = store.create("Second", null)
+          store.setDone(first, true)
+          store.setDone(second, true)
+          Fake.files.onNext("remove") { store.delete(second) }
+          Expect.value(store.clearCompleted()).toEqual(2)
+          Expect.value(store.all().count).toEqual(0)
+        }
+        it.should("let Clear Done be tried again after a removal fails") {
+          var store = TaskStore.new()
+          var id = store.create("First", null)
+          store.setDone(id, true)
+          Fake.files.failNext("remove", "removed elsewhere")
+          Expect.value(Fiber.new { store.clearCompleted() }.try()).toEqual("removed elsewhere")
+          Expect.value(store.clearCompleted()).toEqual(1)
+          Expect.value(store.all().count).toEqual(0)
+        }
+        it.should("keep a tick made while a rename is in flight") {
+          var store = TaskStore.new()
+          var id = store.create("First", null)
+          Fake.files.onNext("uniqueName") { store.setDone(id, true) }
+          store.update(id, {"text": "Renamed"})
+          Expect.value(store.get(id)["text"]).toEqual("Renamed")
+          Expect.value(store.get(id)["done"]).toEqual(true)
+        }
+        it.should("let a newer reload win over an older one that finishes after it") {
+          var store = TaskStore.new()
+          store.start()
+          Fake.files.write("/Home/Library/Tasks/old", "{\"id\":\"old\",\"done\":false,\"createdAt\":1}")
+          Fake.files.onNext("read") {
+            Fake.files.remove("/Home/Library/Tasks/old")
+            Fake.files.write("/Home/Library/Tasks/new", "{\"id\":\"new\",\"done\":false,\"createdAt\":1}")
+            store.reload()
+          }
+          store.reload()
+          Expect.value(store.get("old")).toEqual(null)
+          Expect.value(store.get("new") != null).toEqual(true)
+        }
+      }
+
+      Testie.test("The window") {|it|
+        it.should("count what is left and offer Clear Done only when something is done") {
+          var form = TestRun.open("TasksForm")
+          Expect.value(form["status"].text).toEqual("No tasks")
+          Expect.value(form.command("clearDone").isEnabled()).toEqual(false)
+          Expect.value(form.command("removeTask").isEnabled()).toEqual(false)
+        }
+        it.should("show the tasks it finds in the Tasks folder") {
+          Fake.files.write("/Home/Library/Tasks/Milk", "{\"id\":\"a\",\"text\":\"Milk\",\"done\":false,\"createdAt\":1}")
+          Fake.files.write("/Home/Library/Tasks/Eggs", "{\"id\":\"b\",\"text\":\"Eggs\",\"done\":false,\"createdAt\":1}")
+          Fake.files.write("/Home/Library/Tasks/Bread", "{\"id\":\"c\",\"text\":\"Bread\",\"done\":true,\"createdAt\":2}")
+          var form = TestRun.open("TasksForm")
+          Expect.value(form["status"].text).toEqual("2 tasks left")
+          Expect.value(form.command("clearDone").isEnabled()).toEqual(true)
+        }
+        it.should("say what each filter shows when it is empty") {
+          var form = TestRun.open("TasksForm")
+          form.select("filterTabs", "Done")
+          Expect.value(form["taskList"].getEmpty()).toEqual("No completed tasks yet.")
+          form.select("filterTabs", "Today")
+          Expect.value(form["taskList"].getEmpty()).toEqual("Nothing due today. Enjoy the breathing room.")
         }
       }

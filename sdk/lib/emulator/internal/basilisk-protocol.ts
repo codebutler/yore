@@ -57,6 +57,30 @@ export function dirtyBitmapByteLength(diskBytes: number): number {
   return Math.ceil(nBlocks / 8);
 }
 
+/**
+ * Mark the dirty-bitmap bits covering blocks restored from a saved overlay.
+ *
+ * The disk the engine boots is base + overlay, and `saveDisk` packs only the
+ * blocks whose bit is set. Without this, a session's save holds just that
+ * session's writes and replaces the previous overlay, so every earlier
+ * session's changes revert to the base image.
+ */
+export function markRestoredBlocks(
+  bits: Uint8Array,
+  indices: Iterable<number>,
+  blockSize: number = DISK_BLOCK_SIZE,
+): void {
+  for (const index of indices) {
+    const first = Math.floor((index * blockSize) / DISK_BLOCK_SIZE);
+    const last = Math.floor(((index + 1) * blockSize - 1) / DISK_BLOCK_SIZE);
+    for (let b = first; b <= last; b++) {
+      const byte = b >> 3;
+      if (byte >= bits.length) break;
+      bits[byte] = (bits[byte] ?? 0) | (1 << (b & 7));
+    }
+  }
+}
+
 /** Reset per-tick input fields after the emulator has consumed them. */
 export function resetInputBuffer(i32: Int32Array): void {
   i32[INPUT.mousePositionFlag] = 0;

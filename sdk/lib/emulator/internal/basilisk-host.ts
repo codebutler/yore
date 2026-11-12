@@ -7,6 +7,7 @@ import {
   DISK_BLOCK_SIZE,
   framebufferByteLength,
   dirtyBitmapByteLength,
+  markRestoredBlocks,
   tryAcquireUiLock,
   releaseUiLock,
 } from "./basilisk-protocol.ts";
@@ -57,6 +58,7 @@ export async function startBasiliskEngine({
   canvas: canvasHandle,
   romBytes,
   diskBytes,
+  restoredBlocks,
   extraDisks,
   extfsSeed,
   ramsize,
@@ -73,6 +75,8 @@ export async function startBasiliskEngine({
   canvas: Canvas;
   romBytes: Uint8Array;
   diskBytes: Uint8Array;
+  /** Blocks of `diskBytes` that already differ from the base image (a restored overlay). */
+  restoredBlocks?: { indices: Iterable<number>; blockSize: number };
   /** Read-only side volumes (e.g. Infinite HD stub). */
   extraDisks?: Array<{ name: string; bytes: Uint8Array }>;
   /** Seed files for ExtFS /Shared (relative paths). */
@@ -96,6 +100,8 @@ export async function startBasiliskEngine({
   new Uint8Array(diskSAB).set(diskBytes);
   const dirtyBitmapSAB = new SharedArrayBuffer(dirtyBitmapByteLength(diskBytes.length));
   const dirtyBits = new Uint8Array(dirtyBitmapSAB);
+  if (restoredBlocks)
+    markRestoredBlocks(dirtyBits, restoredBlocks.indices, restoredBlocks.blockSize);
 
   const etherSAB = new SharedArrayBuffer(ETHER_RING_BYTES);
   const etherWriter = createEtherRingWriter(etherSAB);

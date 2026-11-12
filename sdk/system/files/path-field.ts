@@ -1,4 +1,4 @@
-// The path field: the address field (`sdk/gui/address-field.ts`) over a
+// The path field: the toolkit's AddressField over a
 // folder tree — a breadcrumb that turns into a type-a-path field with folder
 // completion. Filer, the file picker and Archiver share it. The host owns
 // history and the folder tree, and its Back/Forward/Up are commands on its
@@ -10,11 +10,8 @@
 // service, like the address field it is built on.
 
 import { stat as vfsStat, list as vfsList } from "../files.ts";
-import {
-  AddressField,
-  type AddressCompletion,
-  type AddressCrumb,
-} from "../../gui/address-field.ts";
+import { AddressField, type AddressCompletion } from "../../gui/address-field.ts";
+import { slashCrumbs } from "../../gui/toolkit.ts";
 
 const MAX_COMPLETIONS = 8;
 
@@ -51,24 +48,6 @@ const fileSystemFolders: PathFieldFolders = {
   },
 };
 
-function splitPath(path: string): string[] {
-  if (!path || path === "/") return [];
-  return path.replace(/^\/+/, "").split("/").filter(Boolean);
-}
-
-/** A path's crumbs: the root, then each folder down to the last. */
-export function pathCrumbs(path: string, rootLabel = "/"): AddressCrumb[] {
-  const segments = splitPath(path);
-  const crumbs: AddressCrumb[] = [{ label: rootLabel, address: "/" }];
-  let accumulated = "";
-  segments.forEach((segment, index) => {
-    accumulated = `${accumulated}/${segment}`;
-    // "/" is itself the separator after the root; a named root is not.
-    crumbs.push({ label: segment, address: accumulated, joined: index === 0 && rootLabel === "/" });
-  });
-  return crumbs;
-}
-
 export interface PathFieldOptions {
   path?: string;
   /** The tree to browse: the desktop's file system unless given. */
@@ -78,38 +57,42 @@ export interface PathFieldOptions {
   onNavigate: (path: string) => void;
 }
 
+/** The address field over a folder tree: folder crumbs, folder completions,
+ *  and a typed path that is not a folder is refused. */
 export class PathField extends AddressField {
+  readonly #rootLabel: string;
+
   constructor({
     path = "/",
     folders = fileSystemFolders,
     rootLabel = "/",
     onNavigate,
   }: PathFieldOptions) {
-    let current = path || "/";
-    super({
-      value: current,
-      label: "Path",
-      typeLabel: "Type a path",
-      browseLabel: "Browse path",
-      crumbs: (value) => pathCrumbs(value, rootLabel),
-      onNavigate,
-      async accept(text) {
-        const target = text === "/" ? "/" : text.replace(/\/+$/, "") || "/";
-        if (target !== "/" && !(await folders.isFolder(target).catch(() => false))) return false;
-        if (target !== current) onNavigate(target);
-        return true;
-      },
-      complete: (text) => folderCompletions(folders, text),
+    super({ label: "Path", typeLabel: "Type a path", browseLabel: "Browse path" });
+    this.#rootLabel = rootLabel;
+    this.setPath(path);
+    let token = 0;
+    this.onNavigate(onNavigate);
+    this.onInput((text) => {
+      const mine = ++token;
+      void folderCompletions(folders, text).then((list) => {
+        if (mine === token && this.isEditing()) this.completions(list);
+      });
     });
-    this.#track = (next) => (current = next);
+    this.onSubmit((text) => {
+      const target = text === "/" ? "/" : text.replace(/\/+$/, "") || "/";
+      void (async () => {
+        const ok = target === "/" || (await folders.isFolder(target).catch(() => false));
+        if (!ok) this.edit(text);
+        else if (target !== this.getValue()) onNavigate(target);
+      })();
+    });
   }
-
-  #track: (path: string) => void;
 
   /** Show another folder. */
   setPath(next: string): void {
-    this.#track(next || "/");
-    this.setValue(next || "/");
+    const path = next || "/";
+    this.value(path).crumbs(slashCrumbs(path, this.#rootLabel));
   }
 }
 

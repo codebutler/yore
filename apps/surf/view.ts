@@ -227,33 +227,36 @@ function surfView(cx: ViewCx, opts: SurfViewOpts): Omit<SurfView, "dispose"> & {
       .get()
       .flatMap((tab) => tab.view.history.get().entries.map((entry) => displayUrl(entry)));
 
-  const addressField = new AddressField({
-    placeholder: "Enter a web address or server name",
-    typeLabel: "Type an address",
-    browseLabel: "Show the address",
-    crumbs: addressCrumbs,
-    onNavigate: (address) => void navigate(address),
-    editText: () => untrack(() => focused.get())?.view.editAddress() ?? "",
-    accept: (text) => {
-      void navigate(text);
-      return true;
-    },
-    complete: (text) =>
-      addressSuggestions(
-        text,
-        untrack(() => bookmarks.entries.get()),
-        untrack(visited),
+  const addressField = new AddressField()
+    .placeholder("Enter a web address or server name")
+    .onNavigate((address) => void navigate(address))
+    .onSubmit((text) => void navigate(text))
+    .onInput((text) =>
+      addressField.completions(
+        addressSuggestions(
+          text,
+          untrack(() => bookmarks.entries.get()),
+          untrack(visited),
+        ),
       ),
-  }).grow();
+    )
+    .grow();
 
+  // The focused tab's address as crumbs; typing starts from the real one.
   effect(() => {
-    const value = focused.get()?.view.address.get() ?? "";
-    untrack(() => addressField.setValue(value));
+    const view = focused.get()?.view;
+    const value = view?.address.get() ?? "";
+    untrack(() =>
+      addressField
+        .value(value)
+        .crumbs(addressCrumbs(value))
+        .editText(view?.editAddress() ?? ""),
+    );
   });
 
   /** Go: enter what is typed; with nothing typed, open the address again. */
   function submit(): void {
-    if (addressField.commit()) return;
+    if (addressField.submit()) return;
     const url = untrack(() => focused.get())?.view.currentUrl();
     if (url) void navigate(url);
     else addressField.edit();

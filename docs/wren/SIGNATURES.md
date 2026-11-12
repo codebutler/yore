@@ -6,6 +6,66 @@ when it is stale. Change the TypeScript, then regenerate — never this file. Ea
 line is the canonical Wren signature, the host method it reaches (`(Wren)`:
 answered in the VM), and its types. See `.claude/rules/wren.md` § Bindings.
 
+## AddressField (class is Widget, import "gui/address-field")
+
+An address bar: an address as clickable breadcrumbs that turn into a text field to type another, with completions under it.
+
+- `static new()` (Wren) — `new()`. An empty address field; the options name its parts for assistive technology and tooltips.
+- `static new(_)` (Wren) — `new(opts as AddressFieldOptions)`. An empty address field; the options name its parts for assistive technology and tooltips.
+- `value` (Wren) — `value as String`. Shows another address (what is being typed stays).
+- `value=(_)` (Wren) — `value=(value as String or Signal(of String) or Computed(of String) or (Fn() as String))`. Shows another address (what is being typed stays).
+- `crumbs` (Wren) — `crumbs as List(of AddressCrumb)`. Sets the crumbs the address reads as, first to last. An empty list goes back to the default, the parts of a slash path.
+- `crumbs=(_)` (Wren) — `crumbs=(value as List(of AddressCrumb))`. Sets the crumbs the address reads as, first to last. An empty list goes back to the default, the parts of a slash path.
+- `placeholder` (Wren) — `placeholder as String`. Sets the hint shown while there is no address.
+- `placeholder=(_)` (Wren) — `placeholder=(value as String)`. Sets the hint shown while there is no address.
+- `value(_)` → `gui/address-field.AddressField.value` — `value(address as String)`. Shows another address (what is being typed stays).
+- `getValue()` → `gui/address-field.AddressField.getValue` — `getValue() as String`. The address shown.
+- `bindValue(_)` (Wren) — `bindValue(signal as Signal(of String) or Computed(of String) or (Fn() as String))`. Follows a signal of the address (see `value`).
+- `crumbs(_)` → `gui/address-field.AddressField.crumbs` — `crumbs(list as List(of AddressCrumb))`. Sets the crumbs the address reads as, first to last. An empty list goes back to the default, the parts of a slash path.
+- `getCrumbs()` → `gui/address-field.AddressField.getCrumbs` — `getCrumbs() as List(of AddressCrumb)`. The crumbs shown, first to last.
+- `editText(_)` → `gui/address-field.AddressField.editText` — `editText(text as String)`. Sets the text typing starts from, when it is not the address itself (a peer's key behind a friendly name). Empty goes back to the address.
+- `placeholder(_)` → `gui/address-field.AddressField.placeholder` — `placeholder(text as String)`. Sets the hint shown while there is no address.
+- `getPlaceholder()` → `gui/address-field.AddressField.getPlaceholder` — `getPlaceholder() as String`. The hint shown while there is no address.
+- `completions(_)` → `gui/address-field.AddressField.completions` — `completions(list as List(of AddressCompletion))`. Sets the completions for what is typed, best first (an answer to `onInput`). An empty list closes the list.
+- `isEditing()` → `gui/address-field.AddressField.isEditing` — `isEditing() as Bool`. Whether the address is being typed.
+- `edit()` → `gui/address-field.AddressField.edit` — `edit()`. Starts typing, with `text` (the address, or its edit text, when not given) selected. While typing, selects it all again.
+- `edit(_)` → `gui/address-field.AddressField.edit` — `edit(text as String)`. Starts typing, with `text` (the address, or its edit text, when not given) selected. While typing, selects it all again.
+- `browse()` → `gui/address-field.AddressField.browse` — `browse()`. Stops typing and shows the crumbs again, dropping what was typed.
+- `submit()` → `gui/address-field.AddressField.submit` — `submit() as Bool`. Submits what is typed, as Enter does. False when nothing is typed.
+- `onNavigate(_)` → `gui/address-field.AddressField.onNavigate` — `onNavigate(fn as Fn(AddressFieldNavigateEvent))`. A crumb was pressed: the address it goes to.
+- `onSubmit(_)` → `gui/address-field.AddressField.onSubmit` — `onSubmit(fn as Fn(AddressFieldSubmitEvent))`. An address was typed and entered, or a completion picked: the text. Typing has ended; to refuse it, `edit(text)` again.
+- `onInput(_)` → `gui/address-field.AddressField.onInput` — `onInput(fn as Fn(AddressFieldInputEvent))`. What is typed changed: the text so far. Answer with `completions`.
+
+## AddressCrumb (value, import "gui/address-field")
+
+One breadcrumb of an address.
+
+- `label` — `label as String`. What the crumb shows.
+- `address` — `address as String or Null`. The address a press goes to; none for one that is not a link. The last crumb is where you are, never a link.
+- `joined` — `joined as Bool or Null`. Drawn right after the crumb before it, with no separator (the first folder after a "/" root).
+- `pinned` — `pinned as Bool or Null`. Kept in view however long the rest is (a web address's origin, so a long path cannot hide whose page it is). Only leading crumbs may be pinned.
+
+## AddressFieldNavigateEvent (value, import "gui/address-field")
+
+What a AddressField's Navigate event carries.
+
+- `address` — `address as String`. A crumb was pressed: the address it goes to.
+- `source` — `source as T or Null`. The object the event happened to: the one whose handler or block it is.
+
+## AddressFieldSubmitEvent (value, import "gui/address-field")
+
+What a AddressField's Submit event carries.
+
+- `text` — `text as String`. An address was typed and entered, or a completion picked: the text. Typing has ended; to refuse it, `edit(text)` again.
+- `source` — `source as T or Null`. The object the event happened to: the one whose handler or block it is.
+
+## AddressFieldInputEvent (value, import "gui/address-field")
+
+What a AddressField's Input event carries.
+
+- `text` — `text as String`. What is typed changed: the text so far. Answer with `completions`.
+- `source` — `source as T or Null`. The object the event happened to: the one whose handler or block it is.
+
 ## StatusToggle (class is Button, import "gui/bars")
 
 A small icon toggle for a status bar — show or hide a sidebar, mute. A click flips it and reports the new state through `onToggle`; `pressed` (or `bindPressed`) sets it from the app's own state.
@@ -3007,6 +3067,8 @@ The toolkit's widgets: build a window's content from the same fluent classes a T
 - `static prefersReducedMotion()` → `gui/toolkit.Toolkit.prefersReducedMotion` — `prefersReducedMotion() as Bool`. Whether the user asked for less motion: animate nothing that only decorates. (It reads the selected host's preference; GUI code never selects a browser adapter.)
 - `static recentColors()` → `gui/toolkit.Toolkit.recentColors` — `recentColors() as List(of Color)`. The most recently committed custom colours, newest first, as the colour pickers of this UI environment keep them. Theme colours are never recents — the Theme row already offers every one.
 - `static resolveColorHex(_)` → `gui/toolkit.Toolkit.resolveColorHex` — `resolveColorHex(color as Color) as String`. The hex a colour paints right now, in the environment's current accent and mode. For formats that cannot carry a token or a pair — an exported image, an HTML file for another program. Never store the result in place of the `Color`: it is frozen, and stops following the theme. A hex has no alpha, so the colour's opacity is dropped.
+- `static slashCrumbs(_)` → `gui/toolkit.Toolkit.slashCrumbs` — `slashCrumbs(path as String) as List(of AddressCrumb)`. A slash path's crumbs: the root, then each part down to the last.
+- `static slashCrumbs(_,_)` → `gui/toolkit.Toolkit.slashCrumbs` — `slashCrumbs(path as String, rootLabel as String) as List(of AddressCrumb)`. A slash path's crumbs: the root, then each part down to the last.
 - `static openListbox(_)` → `gui/toolkit.Toolkit.openListbox` — `openListbox(options as ListboxOptions) as Listbox`. Opens a listbox on the desktop's floating layer, above its anchor by default, at most 60% of the screen tall.
 - `static openQuickOpen(_)` → `gui/toolkit.Toolkit.openQuickOpen` — `openQuickOpen(options as QuickOpenOptions) as QuickOpen`. Opens a quick-open palette on the desktop's floating layer.
 - `static calculatedLength(_,_,_)` → `gui/toolkit.Toolkit.calculatedLength` — `calculatedLength(left as Length, operator as "add" or "subtract", right as Length) as Length`. Combine two semantic lengths with addition or subtraction. Both renderers resolve the expression against the same containing geometry.

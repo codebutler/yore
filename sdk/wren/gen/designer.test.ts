@@ -28,6 +28,7 @@ function live(kind: string, value: DesignValue): unknown {
 describe("designer metadata", () => {
   test("covers every control Wrench's Toolbox offers", () => {
     expect(DESIGNER_CONTROLS.map((c) => c.widget)).toEqual([
+      "AddressField",
       "Artboard",
       "AssistantCharacter",
       "AudioPlayer",

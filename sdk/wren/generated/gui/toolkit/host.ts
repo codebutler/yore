@@ -3425,6 +3425,10 @@ export const bindings: readonly ServiceBinding[] = [
       return r.map((x) => x);
     },
     resolveColorHex: (a, c) => M.resolveColorHex(revive(T_Color, a.color), c.environment),
+    slashCrumbs: (a, _c) => {
+      const r = M.slashCrumbs(a.path, opt(a.rootLabel));
+      return r.map((x) => x);
+    },
     openListbox: (a, c) => {
       const r = M.openListbox(
         ((r) => ({ ...compact(r), anchor: wrapWidget.unwrap(r.anchor) }))(a.options),

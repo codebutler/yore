@@ -8,8 +8,9 @@
 // Runs nest — `run("very ", run("important").underline(), " note").bold()` —
 // and an inner run's own setting wins over its parent's, the way a nested
 // span does. A plain string is an unstyled run. `icon(name)` puts a pixel
-// icon in the text; `link(href)` makes a run open that address through the
-// desktop's URL handler when clicked.
+// icon in the text; `badge(name, label)` puts one with a short label set
+// inside it (a road shield with its number); `link(href)` makes a run open
+// that address through the desktop's URL handler when clicked.
 //
 // Paragraph settings (alignment, line spacing, wrapping) belong to the widget
 // that shows the text, never to a run. Markdown is explicit: `markdown(src)`
@@ -50,6 +51,7 @@ import { setRunResolver, setRunFormatter } from "./internal/run-access.ts";
 // renderer draws (a VectorCanvas text shape carries one, from `vectorText`).
 export type {
   StyledTextState,
+  TextBadgeState,
   TextLinkState,
   TextRangeFormat,
   TextRangeState,
@@ -99,15 +101,37 @@ export interface RunLink {
   readonly hover?: RunFormat;
 }
 
+/** How a badge's label is set inside its glyph and what a screen reader
+ *  says for it. */
+export interface BadgeOptions {
+  /** What the badge reads as aloud ("Interstate 80"); the label when absent. */
+  readonly spoken?: string;
+  /** The label's colour; the run's own colour when absent (a filled glyph
+   *  wants a contrasting one). */
+  readonly labelColor?: Color;
+}
+
+/** The label a badge sets inside its icon. */
+export interface RunBadge {
+  /** The short text set inside the icon. */
+  readonly label: string;
+  /** What it reads as aloud; the label when absent. */
+  readonly spoken?: string;
+  /** The label's colour; the run's own when absent. */
+  readonly labelColor?: Color;
+}
+
 /** One resolved piece of a run: offsets into its text, the style it
  *  carries on top of the run's own, its link, and an icon name for an
- *  inline icon (which covers exactly one U+FFFC). */
+ *  inline icon (which covers exactly one U+FFFC) — with a label set inside
+ *  it for a badge. */
 export interface RunSegment {
   readonly start: number;
   readonly end: number;
   readonly format: RunFormat;
   readonly link?: RunLink;
   readonly icon?: string;
+  readonly badge?: RunBadge;
 }
 
 /** A run's text and every styled piece of it, resolved: the flat value the
@@ -120,7 +144,7 @@ export interface ResolvedRun {
 /** Anything a styled text is built from: text, a run, or a list of them. */
 export type StyledContent = string | Run | readonly (string | Run)[];
 
-/** The character an inline icon occupies in a run's text. */
+/** The character an inline icon (or badge) occupies in a run's text. */
 export const ICON_CHARACTER = "\uFFFC";
 
 let make: (
@@ -130,6 +154,7 @@ let make: (
   link: RunLink | null,
 ) => Run;
 let resolveOf: (value: Run) => ResolvedRun;
+let plainOf: (value: Run) => string;
 
 /** Children's text and styled pieces, each child resolved in turn. */
 function compose(parts: readonly (string | Run)[]): {
@@ -213,6 +238,7 @@ export class Run {
       return value;
     };
     resolveOf = (value) => value.#resolve();
+    plainOf = (value) => value.#plain();
     setRunResolver(resolveOf);
     setRunFormatter((value, format) => value.#with(format));
   }
@@ -343,6 +369,7 @@ export class Run {
         format: merge(this.#format, segment.format),
         ...(link ? { link } : {}),
         ...(segment.icon ? { icon: segment.icon } : {}),
+        ...(segment.badge ? { badge: segment.badge } : {}),
       });
       at = segment.end;
     }
@@ -353,17 +380,28 @@ export class Run {
     };
   }
 
-  /** The run's text; icons read as their names in brackets. */
+  /** The run's text; icons read as their names in brackets, badges as
+   *  their labels. */
   toString(): string {
+    return this.#flatten((segment) => (segment.badge ? segment.badge.label : `[${segment.icon}]`));
+  }
+
+  /** The run's text with each icon replaced by `glyph(segment)`. */
+  #flatten(glyph: (segment: RunSegment) => string): string {
     const { text, segments } = this.#resolve();
     let result = "",
       at = 0;
     for (const segment of segments) {
       if (!segment.icon) continue;
-      result += text.slice(at, segment.start) + `[${segment.icon}]`;
+      result += text.slice(at, segment.start) + glyph(segment);
       at = segment.end;
     }
     return result + text.slice(at);
+  }
+
+  /** The run's plain text: badges as their labels, icons left out. */
+  #plain(): string {
+    return this.#flatten((segment) => segment.badge?.label ?? "").replaceAll(ICON_CHARACTER, "");
   }
 }
 
@@ -397,7 +435,32 @@ export function icon(name: string): Run {
 }
 
 /**
- * The plain text of some content, icons left out.
+ * An icon with a short label set inside it — a road shield with its number,
+ * a numbered marker — inline in the text. The icon is as tall as the line
+ * and tinted with the run's colour; the label is set in the run's font at
+ * the size that fits inside the icon (never below 8 pixels). A screen
+ * reader says `spoken`, or the label; the plain text is the label.
+ *
+ * @example
+ * ```wren
+ * import "gui/styled-text" for StyledText
+ * System.print(StyledText.badge("shield-us", "30")) //> 30
+ * System.print(StyledText.badge("shield-us", "30", {"spoken": "US Route 30"})) //> 30
+ * ```
+ */
+export function badge(icon: string, label: string, options: BadgeOptions = {}): Run {
+  if (!/^[a-z0-9][a-z0-9-]*$/.test(icon)) throw new Error(`badge: "${icon}" is not an icon name.`);
+  if (!label) throw new Error("badge: the label is empty.");
+  const value: RunBadge = {
+    label,
+    ...(options.spoken !== undefined ? { spoken: options.spoken } : {}),
+    ...(options.labelColor !== undefined ? { labelColor: options.labelColor } : {}),
+  };
+  return make(ICON_CHARACTER, [{ start: 0, end: 1, format: {}, icon, badge: value }], {}, null);
+}
+
+/**
+ * The plain text of some content, icons left out and badges as their labels.
  *
  * @example
  * ```wren
@@ -407,8 +470,8 @@ export function icon(name: string): Run {
  */
 export function plainText(content: StyledContent): string {
   if (typeof content === "string") return content;
-  if (content instanceof Run) return content.text.replaceAll(ICON_CHARACTER, "");
-  return new Run(...content).text.replaceAll(ICON_CHARACTER, "");
+  if (content instanceof Run) return plainOf(content);
+  return plainOf(new Run(...content));
 }
 
 /**

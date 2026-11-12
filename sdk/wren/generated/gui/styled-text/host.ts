@@ -7,7 +7,7 @@ import {
   type ClassImpl,
   type ServiceBinding,
 } from "../../../bindings/define.ts";
-import { handleClass, opt, revive } from "../../../bindings/marshal.ts";
+import { compact, handleClass, opt, revive } from "../../../bindings/marshal.ts";
 import * as M from "../../../../gui/styled-text.ts";
 import * as D from "./index.ts";
 import { Color as T_Color } from "../../../../std/color.ts";
@@ -95,6 +95,20 @@ export const bindings: readonly ServiceBinding[] = [
     },
     icon: (a, _c) => {
       const r = M.icon(a.name);
+      return wrapRun.wrap(r);
+    },
+    badge: (a, _c) => {
+      const r = M.badge(
+        a.icon,
+        a.label,
+        ((r) =>
+          r == null
+            ? undefined
+            : {
+                ...compact(r),
+                labelColor: r.labelColor == null ? undefined : revive(T_Color, r.labelColor),
+              })(a.options),
+      );
       return wrapRun.wrap(r);
     },
     plainText: (a, _c) =>

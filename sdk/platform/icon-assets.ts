@@ -245,6 +245,10 @@ export const ICON_ASSETS = {
   "key-delete-left": "img/icons/yore/key-delete-left.svg",
   "key-delete-right": "img/icons/yore/key-delete-right.svg",
   "key-escape": "img/icons/yore/key-escape.svg",
+  // Road shields, set with a route number inside by a styled-text badge.
+  "shield-interstate": "img/icons/yore/shield-interstate.svg",
+  "shield-us": "img/icons/yore/shield-us.svg",
+  "shield-state": "img/icons/yore/shield-state.svg",
   "keyboard-music": "img/icons/pixelarticons/keyboard-music.svg",
   square: "img/icons/pixelarticons/square.svg",
   "square-cursor": "img/icons/pixelarticons/square-cursor.svg",

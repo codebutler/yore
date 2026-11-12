@@ -2901,11 +2901,13 @@ An image beside the text on the right: its width, and at most this tall.
 
 Styled text: runs of text with their own weight, style, colour and size, inline icons and links — composed like widgets and shown by any text widget (`label.text = [...]`).
 
-- `static ICON_CHARACTER` (Wren) — `ICON_CHARACTER = "￼"`. The character an inline icon occupies in a run's text.
+- `static ICON_CHARACTER` (Wren) — `ICON_CHARACTER = "￼"`. The character an inline icon (or badge) occupies in a run's text.
 - `static run()` → `gui/styled-text.StyledText.run` — `run() as Run`. A run of text and nested runs: `run("very ", run("big").bold(), " deal")`, the same as `Run.new(...)`.
 - `static run(_)` → `gui/styled-text.StyledText.run` — `run(parts as String or Run or List(of String or Run)) as Run`. A run of text and nested runs: `run("very ", run("big").bold(), " deal")`, the same as `Run.new(...)`.
 - `static icon(_)` → `gui/styled-text.StyledText.icon` — `icon(name as String) as Run`. A pixel icon inline in the text, sized to it and wrapping with it. Names are the desktop's icon names, never emoji.
-- `static plainText(_)` → `gui/styled-text.StyledText.plainText` — `plainText(content as String or Run or List(of String or Run)) as String`. The plain text of some content, icons left out.
+- `static badge(_,_)` → `gui/styled-text.StyledText.badge` — `badge(icon as String, label as String) as Run`. An icon with a short label set inside it — a road shield with its number, a numbered marker — inline in the text. The icon is as tall as the line and tinted with the run's colour; the label is set in the run's font at the size that fits inside the icon (never below 8 pixels). A screen reader says `spoken`, or the label; the plain text is the label.
+- `static badge(_,_,_)` → `gui/styled-text.StyledText.badge` — `badge(icon as String, label as String, options as BadgeOptions) as Run`. An icon with a short label set inside it — a road shield with its number, a numbered marker — inline in the text. The icon is as tall as the line and tinted with the run's colour; the label is set in the run's font at the size that fits inside the icon (never below 8 pixels). A screen reader says `spoken`, or the label; the plain text is the label.
+- `static plainText(_)` → `gui/styled-text.StyledText.plainText` — `plainText(content as String or Run or List(of String or Run)) as String`. The plain text of some content, icons left out and badges as their labels.
 - `static markdown(_)` → `gui/styled-text.StyledText.markdown` — `markdown(source as String) as Run`. Markdown's inline formatting as runs: `**bold**`, `*italic*`, `~~strike~~`, `` `code` ``, `[links](url)`. Paragraphs join with a line break; block structure (headings, lists, tables) is a document's, not a run's.
 
 ## Run (class, import "gui/styled-text")
@@ -2914,7 +2916,7 @@ A piece of styled text: immutable, composed like a widget.
 
 - `static new()` (Wren) — `new()`. A run of text and nested runs, in order: `Run.new("very ", Run.new("big").bold())`.
 - `static new(_)` (Wren) — `new(parts as String or Run or List(of String or Run))`. A run of text and nested runs, in order: `Run.new("very ", Run.new("big").bold())`.
-- `toString` → `gui/styled-text.Run.toString` — `toString as String (read-only)`. The run's text; icons read as their names in brackets.
+- `toString` → `gui/styled-text.Run.toString` — `toString as String (read-only)`. The run's text; icons read as their names in brackets, badges as their labels.
 - `text` → `gui/styled-text.Run.text` — `text as String (read-only)`. The run's text, with U+FFFC where an icon sits.
 - `bold()` → `gui/styled-text.Run.bold` — `bold() as Run`. Bold type.
 - `normal()` → `gui/styled-text.Run.normal` — `normal() as Run`. Regular weight, undoing a bold run around it.
@@ -2952,6 +2954,7 @@ One range of styled text. `start`/`end` are UTF-16 offsets into `StyledTextState
 - `format` — `format as TextRangeFormat`. How the range differs from the widget's own typography.
 - `link` — `link as Num or Null`. The link the range belongs to: an index into `links`.
 - `icon` — `icon as String or Null`. The pixel icon the range draws in place of its one U+FFFC.
+- `badge` — `badge as TextBadgeState or Null`. A label set inside the icon (a badge run): the icon sized to the line, the label fitted inside it.
 
 ## TextLinkState (value, import "gui/styled-text")
 
@@ -2977,6 +2980,14 @@ How one range of a widget's styled text differs from the widget's own typography
 - `family` — `family as "ui" or "mono" or "code" or "classic-mono" or "serif" or "display" or "workbench" or "technical" or "chat" or "handwriting" or "prose" or Null`. The range's typeface role.
 - `opacity` — `opacity as Num or Null`. How opaque the range is, 0 to 1.
 - `baseline` — `baseline as "super" or "sub" or Null`. The range is raised ("super") or lowered ("sub").
+
+## TextBadgeState (value, import "gui/styled-text")
+
+A badge's label: what it shows inside its icon, what it reads as aloud, and its colour (the range's foreground when absent).
+
+- `label` — `label as String`. The short text set inside the icon.
+- `spoken` — `spoken as String`. What the badge reads as aloud.
+- `labelColor` — `labelColor as ThemeColor or Null`. The label's colour; the range's foreground when absent.
 
 ## ToolbarItem (class, import "gui/toolbar-item")
 

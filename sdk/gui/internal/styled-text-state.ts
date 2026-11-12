@@ -13,6 +13,7 @@ import type {
 import { Color } from "../../std/color.ts";
 import {
   Run,
+  badge,
   icon,
   run,
   type RunLink,
@@ -71,6 +72,17 @@ export function lowerStyledText(content: StyledContent): {
       format: rangeFormat(segment.format),
       ...(link !== undefined ? { link } : {}),
       ...(segment.icon ? { icon: segment.icon } : {}),
+      ...(segment.badge
+        ? {
+            badge: {
+              label: segment.badge.label,
+              spoken: segment.badge.spoken ?? segment.badge.label,
+              ...(segment.badge.labelColor
+                ? { labelColor: colorThemeValue(segment.badge.labelColor) }
+                : {}),
+            },
+          }
+        : {}),
     };
   });
   return { text: resolved.text, styled: { text: resolved.text, ranges, links } };
@@ -145,9 +157,16 @@ export function raiseStyledText(state: StyledTextState): Run {
       parts.push(state.text.slice(at, range.start));
     }
     if (range.link !== openLink) closeLink();
-    const piece = range.icon
-      ? icon(range.icon)
-      : formatRun(state.text.slice(range.start, range.end), range.format);
+    const labelColor = range.badge?.labelColor ? colorOf(range.badge.labelColor) : null;
+    const piece =
+      range.icon && range.badge
+        ? badge(range.icon, range.badge.label, {
+            ...(range.badge.spoken !== range.badge.label ? { spoken: range.badge.spoken } : {}),
+            ...(labelColor ? { labelColor: labelColor.color } : {}),
+          })
+        : range.icon
+          ? icon(range.icon)
+          : formatRun(state.text.slice(range.start, range.end), range.format);
     if (range.link !== undefined) {
       openLink = range.link;
       linkParts.push(piece);

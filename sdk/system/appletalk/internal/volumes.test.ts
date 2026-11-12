@@ -7,7 +7,15 @@ import { describe, expect, test } from "bun:test";
 import { memoryVfs } from "./memory-vfs.fixture.ts";
 import { fromMacName, macNamesFor, sameMacName, toMacName } from "./names.ts";
 import { AFP, OP, RecordReader, RecordWriter, decodeRecord } from "./records.ts";
-import { childPath, pathComponents, VolumeHost, volumeSpecs, afpTime } from "./volumes.ts";
+import {
+  AFP2_MAX_BYTES,
+  afpTime,
+  childPath,
+  MAX_FORK_BYTES,
+  pathComponents,
+  VolumeHost,
+  volumeSpecs,
+} from "./volumes.ts";
 
 function setup(
   limits?: { fork?: number; buffered?: number; forks?: number },
@@ -101,6 +109,50 @@ describe("names", () => {
     expect(pathComponents("\0a\0b").length).toBe(2);
     expect(pathComponents("a\0\0b")[1]).not.toBe("");
     expect(afpTime(Date.UTC(2000, 0, 1))).toBe(0);
+  });
+});
+
+describe("volume sizes", () => {
+  async function sizes(t: ReturnType<typeof setup>) {
+    const { status, r } = await t.call(OP.volumeInfo, (w) => w.u16(1));
+    expect(status).toBe(0);
+    r.u16();
+    r.u32();
+    r.u32();
+    const free = r.u64();
+    const total = r.u64();
+    // What the Finder shows: "<total − free> in disk, <free> available".
+    return { free, total, inDisk: total - free };
+  }
+
+  test("in disk is what is in the folder; available is what one copy may use", async () => {
+    const t = setup();
+    t.vfs.freeBytes = async () => 5 * 1024 ** 3; // a big store
+    // Read Me (5) + Café (3) + Folder/Inside (6); the hidden Ghost is not counted.
+    expect(await sizes(t)).toEqual({
+      free: MAX_FORK_BYTES,
+      total: 14 + MAX_FORK_BYTES,
+      inDisk: 14,
+    });
+    // Little room left in the store: that is what is offered.
+    t.vfs.freeBytes = async () => 1000;
+    expect((await sizes(t)).free).toBe(1000);
+    // A Mac's new file is counted at once, not after the cache runs out.
+    expect((await t.create("New.txt")).status).toBe(0);
+    const { handle } = await t.open("New.txt", 0x03);
+    await t.call(OP.forkWrite, (w) => w.u32(handle).u64(0).bytes(new Uint8Array(100)));
+    expect((await t.call(OP.forkClose, (w) => w.u32(handle))).status).toBe(0);
+    expect((await sizes(t)).inDisk).toBe(114);
+  });
+
+  test("a folder over AFP 2.x's 2 GB shows full to the limit, never a wrapped number", async () => {
+    const t = setup();
+    t.vfs.records.get("/Home/Shared/Read Me.txt")!.size = 3 * 1024 ** 3;
+    t.vfs.freeBytes = async () => null;
+    const { free, total, inDisk } = await sizes(t);
+    expect(total).toBe(AFP2_MAX_BYTES);
+    expect(free).toBe(MAX_FORK_BYTES);
+    expect(inDisk).toBe(AFP2_MAX_BYTES - MAX_FORK_BYTES);
   });
 });
 

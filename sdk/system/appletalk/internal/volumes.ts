@@ -104,8 +104,9 @@ export interface VolumeVfs {
   statById(id: string): Promise<FileEntry | null>;
   writeById(id: string, record: FileRecord, opts?: { session?: string }): Promise<FileEntry>;
   patchById(id: string, fields: FileRecord, opts?: { session?: string }): Promise<FileEntry>;
-  /** Free and total bytes for new files, when the host knows. */
-  capacity?(): Promise<{ free: number; total: number }>;
+  /** Bytes still free for new files in the store, or null when the host
+   *  cannot say. */
+  freeBytes?(): Promise<number | null>;
   /** Why `bytes` more would not fit, or null (files.storageQuotaShortfall). */
   quotaShortfall?(bytes: number): Promise<string | null>;
 }
@@ -288,6 +289,14 @@ interface CallToken {
 
 const FOLDER_TYPES = new Set(["folder"]);
 const LISTING_TTL_MS = 2000;
+/** AFP 2.x carries a volume's free and total bytes as 32-bit fields, and a
+ *  System 7 Finder reads them as signed: nothing above 2 GB − 1. */
+export const AFP2_MAX_BYTES = 0x7fff_ffff;
+/** How long a count of a folder's bytes is reused (the Finder asks for the
+ *  volume's sizes every few seconds); a commit, create or delete recounts. */
+const USED_TTL_MS = 30_000;
+/** The most entries one count walks; past it, the bytes counted so far. */
+const USED_MAX_ENTRIES = 20_000;
 const FIRST_CNID = 16;
 /** Finder flags: placed by the Finder (we keep no location); invisible. */
 const HAS_BEEN_INITED = 0x0100;
@@ -302,6 +311,8 @@ class Volume {
   readonly #listings = new Map<number, { at: number; children: Child[] }>();
   /** Files the Mac created during this run: still its own to finish. */
   readonly dropped = new Set<number>();
+  /** The bytes in the folder, as last counted (volumeInfo's "in disk"). */
+  used: { at: number; bytes: number } | null = null;
   readonly root: Node;
 
   constructor(spec: VolumeSpec) {
@@ -616,22 +627,14 @@ export class VolumeHost {
     switch (op) {
       case OP.volumeInfo: {
         await this.#validate(volume, volume.root);
-        const cap = (await this.#vfs.capacity?.()) ?? { free: 1 << 30, total: 2 ** 31 - 1 };
         const root = await this.#vfs.stat(volume.spec.path);
-        const clamp = (n: number) => Math.max(0, Math.min(n, 0x7fffffff));
-        // Free space is what one copy may use, so the Finder refuses an
-        // oversized copy before it starts rather than failing midway.
-        const free = Math.min(
-          cap.free,
-          this.#limits.fork,
-          this.#limits.buffered - this.bufferedBytes,
-        );
+        const { free, total } = await this.#space(volume);
         out
           .u16(0)
           .u32(afpTime(createdOf(root)))
           .u32(afpTime(root?.modifiedAt))
-          .u64(volume.spec.readOnly ? 0 : clamp(free))
-          .u64(clamp(cap.total))
+          .u64(free)
+          .u64(total)
           .u32(4096);
         return volume.spec.name;
       }
@@ -666,6 +669,7 @@ export class VolumeHost {
           node.vfsId ?? fail(AFP.miscErr, `${node.path} has no record id`),
         );
         volume.dropped.delete(node.cnid);
+        volume.used = null;
         volume.invalidate(node.parent);
         return node.path;
       }
@@ -870,6 +874,7 @@ export class VolumeHost {
     } as FileRecord);
     const node = volume.nodeFor({ ...entry, name: path.slice(dir.path.length + 1) }, dir);
     volume.dropped.add(node.cnid);
+    volume.used = null;
     volume.invalidate(dir.cnid);
     return path;
   }
@@ -968,6 +973,7 @@ export class VolumeHost {
     }
     fork.dirty = false;
     fork.volume.invalidate(fork.node.parent);
+    fork.volume.used = null;
     this.#log(`commit ${path}${fork.rsrc ? " [rsrc]" : ""} ${bytes.length} B`);
   }
 
@@ -1067,6 +1073,58 @@ export class VolumeHost {
       children.find((c) => c.macName === name) ??
       children.find((c) => sameMacName(c.macName, name));
     return hit?.node ?? null;
+  }
+
+  /**
+   * A volume's sizes for the Finder. AFP sends only free and total; the
+   * Finder's window header shows "<total − free> in disk, <free>
+   * available". So:
+   * - free: what one copy may use — the store's real free space, the
+   *   per-fork cap and the room left in the write buffers, whichever is
+   *   least (0 on a read-only volume) — so the Finder refuses an oversized
+   *   copy before it starts rather than failing midway;
+   * - total: the bytes actually in the folder (what a Mac can see: data
+   *   and resource forks of every visible file) plus that free space, so
+   *   "in disk" is the folder's real size.
+   * Both stay within AFP 2.x's 2 GB − 1, free never above total; a folder
+   * bigger than that shows as full to the limit, never as a wrapped number.
+   */
+  async #space(volume: Volume): Promise<{ free: number; total: number }> {
+    const used = await this.#usedBytes(volume);
+    let free = 0;
+    if (!volume.spec.readOnly) {
+      const real = (await this.#vfs.freeBytes?.()) ?? null;
+      free = Math.min(
+        real ?? Number.POSITIVE_INFINITY,
+        this.#limits.fork,
+        this.#limits.buffered - this.bufferedBytes,
+      );
+      free = Math.max(0, Math.min(Math.floor(free), AFP2_MAX_BYTES));
+    }
+    const inDisk = Math.max(0, Math.min(used, AFP2_MAX_BYTES - free));
+    return { free, total: inDisk + free };
+  }
+
+  /** The bytes a Mac sees in the volume: every visible file's data and
+   *  resource forks, hidden records and what is under them left out
+   *  (bounded by USED_MAX_ENTRIES, reused for USED_TTL_MS). */
+  async #usedBytes(volume: Volume): Promise<number> {
+    const now = this.#now();
+    if (volume.used && now - volume.used.at < USED_TTL_MS) return volume.used.bytes;
+    let bytes = 0;
+    let seen = 0;
+    const folders = [volume.spec.path];
+    walk: while (folders.length) {
+      const folder = folders.pop()!;
+      for (const entry of await this.#vfs.list(folder)) {
+        if (entry.hidden || typeof entry.name !== "string" || !entry.name) continue;
+        if (++seen > USED_MAX_ENTRIES) break walk;
+        if (FOLDER_TYPES.has(String(entry.type))) folders.push(`${folder}/${entry.name}`);
+        else bytes += (typeof entry.size === "number" ? entry.size : 0) + rsrcSize(entry);
+      }
+    }
+    volume.used = { at: now, bytes };
+    return bytes;
   }
 
   /** A folder's entries a Mac may see, with node ids and Mac names: never a

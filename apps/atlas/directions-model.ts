@@ -21,6 +21,7 @@ import { STOP_INKS } from "./map-inks.ts";
 import type { RouteClient } from "./route-client.ts";
 import type { PlanRequest, PlanResult } from "./route-plan.ts";
 import type { Objective, RouteOptions } from "./router.ts";
+import { looksLikeAddress } from "./tiger/address.ts";
 import { loadTrip, saveTrip, type Stop, type StopsModel, type TripStore } from "./stops.ts";
 import type { TripSettings } from "./trip.ts";
 
@@ -101,13 +102,34 @@ export function stopColor(index: number, count: number): Color {
 }
 
 /** What a row is: nothing typed, settled on a place, one of several places
- *  ("Choose a place"), or a name the map does not have. */
-export type RowState = "empty" | "resolved" | "choose" | "notFound";
+ *  ("Choose a place"), a name the map does not have, an address being
+ *  looked up, or a place it had that the edition now shown does not. */
+export type RowState = "empty" | "resolved" | "choose" | "notFound" | "pending" | "missing";
 
 export function rowState(stop: Stop): RowState {
+  if (stop.pending) return "pending";
+  if (stop.missingOn !== undefined) return "missing";
   if (stop.resolved) return "resolved";
   if (stop.source.kind === "place" && !stop.source.query.trim()) return "empty";
   return stop.candidates.length ? "choose" : "notFound";
+}
+
+/** The line under a row that needs the user (or is waiting), or null. */
+export function rowNote(stop: Stop): string | null {
+  switch (rowState(stop)) {
+    case "choose":
+      return "Choose a place";
+    case "notFound":
+      return stop.note ?? "Not found on the map";
+    case "pending":
+      return stop.source.kind === "place" && looksLikeAddress(stop.source.query.trim())
+        ? "Looking up the address…"
+        : "Loading places…";
+    case "missing":
+      return stop.note ?? `Not in the ${stop.missingOn} map`;
+    default:
+      return null;
+  }
 }
 
 export interface RequestInput {
@@ -123,8 +145,12 @@ export interface RequestInput {
  * The request the rows make. `ready` carries the letters of the request's
  * stops in leg order (the start's again at the end of a round trip, which
  * the worker closes itself); `blocked` names the rows that must be fixed
- * first (ambiguous or not found); `waiting` is fewer than two places. Empty
- * rows are skipped: a stop just added and not yet filled stops nothing.
+ * first (ambiguous, not found, or an address still being looked up);
+ * `waiting` is fewer than two places. Empty rows are skipped: a stop just
+ * added and not yet filled stops nothing. A row missing on the edition shown
+ * ends the route at the stop before it (spec, "Editions and routing rules"):
+ * the rows after it are not asked about, a round trip is not closed, and it
+ * blocks only when fewer than two places come before it.
  */
 export type RequestPlan =
   | { kind: "ready"; req: PlanRequest; letters: string[] }
@@ -135,9 +161,11 @@ export function buildPlanRequest(input: RequestInput): RequestPlan {
   const blocked: string[] = [];
   const stops: PlanRequest["stops"] = [];
   const letters: string[] = [];
-  input.rows.forEach((row, i) => {
+  const cut = input.rows.findIndex((row) => rowState(row) === "missing");
+  const rows = cut < 0 ? input.rows : input.rows.slice(0, cut);
+  rows.forEach((row, i) => {
     const state = rowState(row);
-    if (state === "choose" || state === "notFound") blocked.push(row.id);
+    if (state === "choose" || state === "notFound" || state === "pending") blocked.push(row.id);
     else if (state === "resolved") {
       const r = row.resolved!;
       stops.push({ lon: r.lon, lat: r.lat, label: r.label });
@@ -145,8 +173,10 @@ export function buildPlanRequest(input: RequestInput): RequestPlan {
     }
   });
   if (blocked.length) return { kind: "blocked", rows: blocked };
-  if (stops.length < 2) return { kind: "waiting" };
-  if (input.roundTrip) letters.push(letters[0]!);
+  if (stops.length < 2)
+    return cut < 0 ? { kind: "waiting" } : { kind: "blocked", rows: [input.rows[cut]!.id] };
+  const roundTrip = input.roundTrip && cut < 0;
+  if (roundTrip) letters.push(letters[0]!);
   return {
     kind: "ready",
     letters,
@@ -155,7 +185,7 @@ export function buildPlanRequest(input: RequestInput): RequestPlan {
       stops,
       options: { ...input.options },
       trip: { ...input.trip },
-      roundTrip: input.roundTrip,
+      roundTrip,
       departDate: input.departDate,
     },
   };

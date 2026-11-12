@@ -39,6 +39,7 @@ import {
   hasTollData,
   approximateText,
   routingEdition,
+  rowNote,
   rowState,
   stopColor,
   stopLetter,
@@ -46,6 +47,7 @@ import {
 } from "../directions-model.ts";
 import type { Objective } from "../router.ts";
 import { candidates } from "../search-index.ts";
+import { looksLikeAddress } from "../tiger/address.ts";
 import type { Candidate, Stop } from "../stops.ts";
 import { openTripSettings } from "./trip-settings.ts";
 
@@ -238,7 +240,8 @@ function stopRow(
     if (!editing.get()) return [];
     const q = text.get().trim();
     const idx = ctx.index.get();
-    return q && idx ? candidates(idx, q, SUGGESTIONS) : [];
+    // A street address is looked up when the row settles, not suggested.
+    return q && idx && !looksLikeAddress(q) ? candidates(idx, q, SUGGESTIONS) : [];
   });
   const choices = computed((): Candidate[] => {
     const s = stop.get();
@@ -295,7 +298,7 @@ function stopRow(
   };
 
   const field = new Input()
-    .placeholder("City, pin or lat, lon")
+    .placeholder("City, address, pin or lat, lon")
     .grow()
     .minW(0)
     .bindValue(text)
@@ -350,15 +353,21 @@ function stopRow(
     .noDrag()
     .onClick(() => stops.remove(id));
 
+  const noteText = computed(() => {
+    const s = stop.get();
+    return s ? rowNote(s) : null;
+  });
   const note = new Text("")
     .size(13)
-    .foreground(warningColor())
-    .bindText(
-      computed(() => (state.get() === "choose" ? "Choose a place" : "Not found on the map")),
-    )
-    .bindVisible(
-      computed(() => !editing.get() && (state.get() === "choose" || state.get() === "notFound")),
-    );
+    .bindText(computed(() => noteText.get() ?? ""))
+    .bindVisible(computed(() => !editing.get() && noteText.get() !== null));
+  // Waiting is dim; a row that needs the user is amber.
+  note.own(
+    effect(() => {
+      const waiting = state.get() === "pending";
+      untrack(() => note.foreground(waiting ? foregroundColor(0.6) : warningColor()));
+    }),
+  );
 
   const typingList = placeList(typing, selected, pick);
   const choiceList = placeList(choices, selected, pick).bindVisible(choicesOpen);
@@ -372,7 +381,9 @@ function stopRow(
     .child(typingList)
     .bindVisible(typingOpen);
 
-  const amber = computed(() => state.get() === "choose" || state.get() === "notFound");
+  const amber = computed(
+    () => state.get() === "choose" || state.get() === "notFound" || state.get() === "missing",
+  );
   const line = new Box()
     .flexRow()
     .items("center")

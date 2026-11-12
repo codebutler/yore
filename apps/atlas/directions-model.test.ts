@@ -5,6 +5,7 @@ import type { PlanRequest, PlanResult, Superseded } from "./route-plan.ts";
 import {
   REPLAN_DEBOUNCE_MS,
   buildPlanRequest,
+  rowNote,
   DATA_LIMITS_NE,
   createDirections,
   dataLimitsLine,
@@ -110,6 +111,79 @@ describe("plan request", () => {
       rows: [place("a", "X"), ambiguous("b"), place("c", "Y")],
     });
     expect(r).toEqual({ kind: "blocked", rows: ["b"] });
+  });
+
+  const missing = (id: string, label: string): Stop => ({
+    id,
+    source: { kind: "place", query: label },
+    resolved: null,
+    candidates: [],
+    missingOn: "1992",
+  });
+  const pending = (id: string): Stop => ({
+    id,
+    source: { kind: "place", query: "199 Cow Hill Rd, Clinton, CT" },
+    resolved: null,
+    candidates: [],
+    pending: true,
+  });
+
+  test("missing blocks the request", () => {
+    // Nothing before the missing row to route between.
+    expect(
+      buildPlanRequest({
+        ...base,
+        rows: [missing("a", "Haddam"), place("b", "B"), place("c", "C")],
+      }),
+    ).toEqual({ kind: "blocked", rows: ["a"] });
+    expect(
+      buildPlanRequest({
+        ...base,
+        rows: [place("a", "A"), missing("b", "Haddam"), place("c", "C")],
+      }),
+    ).toEqual({ kind: "blocked", rows: ["b"] });
+    // An address still being looked up blocks too.
+    expect(buildPlanRequest({ ...base, rows: [place("a", "A"), pending("b")] })).toEqual({
+      kind: "blocked",
+      rows: ["b"],
+    });
+    const m = missing("b", "Haddam");
+    expect(rowState(m)).toBe("missing");
+    expect(rowNote(m)).toBe("Not in the 1992 map");
+    expect(
+      rowNote({ ...m, note: "Street addresses need a TIGER edition — choose one in Layers." }),
+    ).toBe("Street addresses need a TIGER edition — choose one in Layers.");
+    expect(rowState(pending("p"))).toBe("pending");
+    expect(rowNote(pending("p"))).toBe("Looking up the address…");
+    expect(
+      rowNote({ ...empty("e"), source: { kind: "place", query: "Haddam" }, pending: true }),
+    ).toBe("Loading places…");
+    expect(
+      rowNote({
+        ...empty("e"),
+        source: { kind: "place", query: "9 Elm St, Clinton" },
+        note: "Not found in the 1992 map",
+      }),
+    ).toBe("Not found in the 1992 map");
+  });
+
+  test("route stops at previous stop", () => {
+    const r = buildPlanRequest({
+      ...base,
+      roundTrip: true,
+      rows: [
+        place("a", "A", 1),
+        place("b", "B", 2),
+        missing("c", "Haddam"),
+        place("d", "D", 4),
+        ambiguous("e"),
+      ],
+    });
+    if (r.kind !== "ready") throw new Error(`not ready: ${JSON.stringify(r)}`);
+    expect(r.req.stops.map((s) => s.label)).toEqual(["A", "B"]);
+    expect(r.letters).toEqual(["A", "B"]);
+    // Stopping short of the trip's end, it does not close the round trip.
+    expect(r.req.roundTrip).toBe(false);
   });
 
   test("a round trip sends each stop once and says so; letters close back to A", () => {

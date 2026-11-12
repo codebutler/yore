@@ -1,4 +1,5 @@
 import { describe, expect, test } from "bun:test";
+import type { AddressAnswer } from "./address-answer.ts";
 import { type Candidate, createStops, loadTrip, optimizeOrder, saveTrip } from "./stops.ts";
 import { DEFAULT_TRIP } from "./trip.ts";
 
@@ -126,6 +127,156 @@ describe("stop list", () => {
     expect(m.points.get().length).toBe(2);
     m.roundTrip.set(true);
     expect(m.points.get().map((p) => p.label)).toEqual(["A", "B", "A"]);
+  });
+});
+
+describe("addresses and edition switches", () => {
+  const ADDR = "199 Cow Hill Rd, Clinton, CT";
+  const cow = {
+    id: "addr:1:L:199",
+    label: "199 Cow Hill Rd",
+    detail: "Clinton, CT 06413",
+    marks: [],
+    lon: -72.55,
+    lat: 41.32,
+  };
+  /** A lookupAddress whose answers the test hands out. */
+  const answers = () => {
+    const calls: { query: string; lane: string; answer(a: AddressAnswer | null): void }[] = [];
+    return {
+      calls,
+      lookupAddress: (query: string, lane: string) =>
+        new Promise<AddressAnswer | null>((resolve) =>
+          calls.push({ query, lane, answer: resolve }),
+        ),
+    };
+  };
+  const settled = () => new Promise((r) => setTimeout(r, 0));
+
+  test("address resolves asynchronously", async () => {
+    const a = answers();
+    const m = createStops({ lookup: () => [], lookupAddress: a.lookupAddress });
+    const [id] = ids(m);
+    m.setSource(id!, { kind: "place", query: ADDR });
+    expect(m.stops.get()[0]!.pending).toBe(true);
+    expect(m.stops.get()[0]!.resolved).toBeNull();
+    expect(a.calls.map((c) => [c.query, c.lane])).toEqual([[ADDR, id]]);
+    a.calls[0]!.answer({ kind: "hits", hits: [cow] });
+    await settled();
+    const s = m.stops.get()[0]!;
+    expect(s.pending).toBeUndefined();
+    expect(s.resolved).toEqual({ lon: -72.55, lat: 41.32, label: "199 Cow Hill Rd, Clinton, CT" });
+    // Not found: the answer's sentence, no guess.
+    m.setSource(id!, { kind: "place", query: "99999 Cow Hill Rd, Clinton, CT" });
+    a.calls[1]!.answer({ kind: "notFound", year: 1992 });
+    await settled();
+    expect(m.stops.get()[0]!.resolved).toBeNull();
+    expect(m.stops.get()[0]!.note).toBe("Not found in the 1992 map");
+    expect(m.stops.get()[0]!.missingOn).toBeUndefined();
+  });
+
+  test("late answer for an old query is dropped", async () => {
+    const a = answers();
+    const m = createStops({
+      lookup: () => [cand("Middletown, CT")],
+      lookupAddress: a.lookupAddress,
+    });
+    const [id] = ids(m);
+    m.setSource(id!, { kind: "place", query: ADDR });
+    m.setSource(id!, { kind: "place", query: "Middletown" });
+    expect(m.stops.get()[0]!.resolved?.label).toBe("Middletown, CT");
+    a.calls[0]!.answer({ kind: "hits", hits: [cow] });
+    await settled();
+    expect(m.stops.get()[0]!.resolved?.label).toBe("Middletown, CT");
+    // A superseded answer (null) changes nothing either.
+    m.setSource(id!, { kind: "place", query: ADDR });
+    a.calls[1]!.answer(null);
+    await settled();
+    expect(m.stops.get()[0]!.pending).toBe(true);
+  });
+
+  test("reresolve marks a missing place", async () => {
+    let towns = [cand("Haddam, CT"), cand("Middletown, CT", 1)];
+    const a = answers();
+    const m = createStops({
+      lookup: (q) => towns.filter((t) => t.label.startsWith(q)),
+      lookupAddress: a.lookupAddress,
+    });
+    const [first, second] = ids(m);
+    const third = m.add(2);
+    m.setSource(first!, { kind: "place", query: "Haddam" });
+    m.setSource(second!, { kind: "point", lon: -72.6, lat: 41.5, label: "41.5, -72.6" });
+    m.setSource(third, { kind: "place", query: ADDR });
+    a.calls[0]!.answer({ kind: "hits", hits: [cow] });
+    await settled();
+    expect(m.points.get()).toHaveLength(3);
+
+    // The built-in map has no Haddam and no addresses.
+    towns = [cand("Middletown, CT", 1)];
+    m.reresolve("base");
+    let [h, p, addr] = m.stops.get();
+    expect(h!.missingOn).toBe("built-in");
+    expect(h!.resolved).toBeNull();
+    expect(p!.resolved).toEqual({ lon: -72.6, lat: 41.5, label: "41.5, -72.6" });
+    expect(addr!.pending).toBe(true);
+    a.calls[1]!.answer({ kind: "needTiger" });
+    await settled();
+    addr = m.stops.get()[2];
+    expect(addr!.missingOn).toBe("built-in");
+    expect(addr!.note).toBe("Street addresses need a TIGER edition — choose one in Layers.");
+
+    // On 1992 the address is not in that year's ranges: "Not in the 1992 map".
+    m.reresolve("atlas-1992");
+    a.calls[2]!.answer({ kind: "notFound", year: 1992 });
+    await settled();
+    expect(m.stops.get()[2]!.missingOn).toBe("1992");
+    expect(m.stops.get()[2]!.note).toBeUndefined();
+
+    // Back: both find their places again.
+    towns = [cand("Haddam, CT"), cand("Middletown, CT", 1)];
+    m.reresolve("atlas-2006");
+    a.calls[3]!.answer({ kind: "hits", hits: [cow] });
+    await settled();
+    [h, p, addr] = m.stops.get();
+    expect(h!.resolved?.label).toBe("Haddam, CT");
+    expect(h!.missingOn).toBeUndefined();
+    expect(addr!.resolved?.label).toBe("199 Cow Hill Rd, Clinton, CT");
+    expect(m.points.get()).toHaveLength(3);
+  });
+
+  test("an ambiguous re-resolve keeps the place the row had", () => {
+    let towns = [cand("Clinton, CT")];
+    const m = createStops({ lookup: () => towns });
+    const [id] = ids(m);
+    m.setSource(id!, { kind: "place", query: "Clinton" });
+    expect(m.stops.get()[0]!.resolved?.label).toBe("Clinton, CT");
+    towns = [cand("Clinton, IA", 1), cand("Clinton, CT")];
+    m.reresolve("atlas-2006");
+    expect(m.stops.get()[0]!.resolved?.label).toBe("Clinton, CT");
+  });
+
+  test("a picked place is found again by its label", () => {
+    const towns = [cand("Middletown, CT"), cand("Middletown, NY", 1)];
+    // Like the index: the name search does not take "Name, ST".
+    const m = createStops({
+      lookup: (q) => towns.filter((t) => t.label.startsWith(q) && !q.includes(",")),
+    });
+    const [id] = ids(m);
+    m.choose(id!, towns[0]!);
+    m.reresolve("atlas-1992");
+    expect(m.stops.get()[0]!.resolved?.label).toBe("Middletown, CT");
+    expect(m.stops.get()[0]!.missingOn).toBeUndefined();
+  });
+
+  test("a place waits while the edition's index is on its way", () => {
+    let ready = false;
+    const m = createStops({ lookup: () => (ready ? [cand("Haddam, CT")] : null) });
+    const [id] = ids(m);
+    m.setSource(id!, { kind: "place", query: "Haddam" });
+    expect(m.stops.get()[0]!.pending).toBe(true);
+    ready = true;
+    m.reresolve("atlas-1992");
+    expect(m.stops.get()[0]!.resolved?.label).toBe("Haddam, CT");
   });
 });
 

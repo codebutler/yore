@@ -30,7 +30,7 @@ import { getAppValue, setAppValue } from "../../sdk/system/prefs.ts";
 import { storage } from "../../sdk/system/prefs/app-state.ts";
 import { createAtlasState, formatCoords, formatScale } from "./store.ts";
 import { mountAtlasEngine } from "./map-canvas.ts";
-import { createRouteClient, type WorkerLike } from "./route-client.ts";
+import { createRouteClient, isSuperseded, type WorkerLike } from "./route-client.ts";
 import type { PlanResult } from "./route-plan.ts";
 import { candidates, type SearchIndex } from "./search-index.ts";
 import { createStops, type TripStore } from "./stops.ts";
@@ -191,12 +191,20 @@ function atlasView(cx: ViewCx, deps: AtlasViewDeps): AtlasViewHandle {
   // Find and the stop fields search the shown edition's places: Detailed's
   // own (Anchorage, Honolulu, San Juan) once its roads are in the worker.
   // The last index stays until the new edition's lands.
+  let editionShown = false;
+  /** The edition `workerIndex` is for. */
+  let indexEdition: string | null = null;
   const requestIndex = (): void => {
     const ticket = ++indexTicket;
+    const edition = untrack(() => state.edition.get());
     routeClient
-      .index(untrack(() => state.edition.get()))
+      .index(edition)
       .then((idx) => {
-        if (!quitting && ticket === indexTicket) workerIndex.set(idx);
+        if (quitting || ticket !== indexTicket) return;
+        indexEdition = edition;
+        workerIndex.set(idx);
+        // The stop rows' places are looked up again on this edition's index.
+        stops.reresolve(edition);
       })
       .catch((err: unknown) => {
         indexFailed = true;
@@ -211,6 +219,10 @@ function atlasView(cx: ViewCx, deps: AtlasViewDeps): AtlasViewHandle {
       if (edition !== "base") routeClient.forgetEdition(edition);
       recheckEditionRouting();
       requestIndex();
+      // On a switch, addresses are looked up again at once; places wait for
+      // the index. (The first run, at build, has no stops yet.)
+      if (editionShown) stops.reresolve(edition);
+      editionShown = true;
     });
   });
   // Find asks again, once, when the first request died with the worker.
@@ -235,8 +247,18 @@ function atlasView(cx: ViewCx, deps: AtlasViewDeps): AtlasViewHandle {
   const stops = createStops({
     lookup: (q) => {
       const idx = untrack(() => index.get());
+      // The shown edition's index is on its way: the row waits for it.
+      if (indexEdition !== untrack(() => state.edition.get())) return null;
       return idx ? candidates(idx, q) : [];
     },
+    lookupAddress: (q, lane) =>
+      routeClient
+        .address(
+          untrack(() => state.edition.get()),
+          q,
+          lane,
+        )
+        .then((a) => (isSuperseded(a) ? null : a)),
   });
   const plan = signal<PlanResult | null>(null);
   const directions = createDirections({

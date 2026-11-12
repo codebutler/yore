@@ -521,14 +521,24 @@ export function buildClassSource(unit: BuildUnit): string {
   for (const repeater of unit.controls.filter((c) => c.type === REPEATER_TYPE)) {
     const row = rowControls(unit.controls, repeater);
     const { width, height } = row.size;
+    const across = repeater.props.direction === "row";
+    // A list whose rows may be picked shows the pick and the pointer the
+    // way every list does (ListViewRow's washes): the Repeater marks the
+    // picked row selected, and this row box draws it.
+    const picking =
+      repeater.props.rowsSelectable === true || repeater.binds?.rowsSelectable !== undefined
+        ? `.hover(${STYLE_CLASS}.new().background(${COLOR_CLASS}.parse("accent@0.1"))).selectedStyle(${STYLE_CLASS}.new().background(${COLOR_CLASS}.parse("accent@0.2")))`
+        : "";
     lines.push(
       `  static ${rowBuilderName(repeater.id)}(${self}, item, index) {`,
       "    var key = WrenchRepeat_.next_()",
       "    var made = WrenchPlace_.made_()",
-      // The row is one box its size, painting the form's background, that
-      // its controls sit on as on a form (a host call per setting, so the
-      // fewer the better: a long list makes a row per item).
-      `    var root = ${BOX_CLASS}.new().relative().flexNone().width(${width}).height(${height}).minW(0).minH(0).clip().z(0).background(${backgroundOf(unit.backColor)}).foreground(${COLOR_CLASS}.foreground)`,
+      // The row is one box its controls sit on as on a form (a host call per
+      // setting, so the fewer the better: a long list makes a row per item).
+      // It spans the list across (a column's rows are as wide as the list,
+      // so the pick's wash is too) and paints nothing of its own: the list
+      // shows through, whatever it sits on.
+      `    var root = ${BOX_CLASS}.new().relative().flexNone()${across ? `.width(${width})` : `.widthSizing("fill")`}.height(${height}).minW(0).minH(0).clip().z(0).foreground(${COLOR_CLASS}.foreground)${picking}`,
       ...scopeSource({
         controls: row.controls,
         frame: row.size,

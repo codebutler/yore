@@ -61,6 +61,16 @@ describe("instructionRuns", () => {
     expect(text(step("merge", { road: I80, toward: "Reno" }))).toBe("Merge onto 80 toward Reno");
   });
 
+  test("ferry: by its own name, else the ferry", () => {
+    const ferry = { kind: "S" as const, name: "Glastonbury-Rocky Hill Ferry" };
+    expect(text(step("ferry", { road: ferry, toward: "Glastonbury" }))).toBe(
+      "Take the Glastonbury-Rocky Hill Ferry toward Glastonbury",
+    );
+    expect(instructionText(step("ferry", { toward: "Port Townsend" }))).toBe(
+      "Take the ferry toward Port Townsend",
+    );
+  });
+
   test("a road with no name is the road", () => {
     expect(text(step("turn", { side: "left", road: { kind: "O", name: "" } }))).toBe(
       "Turn left onto the road",

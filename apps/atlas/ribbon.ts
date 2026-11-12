@@ -133,6 +133,18 @@ function candidates(it: Itinerary): Candidate[] {
   it.steps.forEach((s: Step, i) => {
     if (s.kind === "state" && s.state)
       out.push({ kind: "state", label: s.state, miles: s.totalMeters / MI, step: i });
+    if (s.kind === "ferry") {
+      // A crossing is its own item, beside the band like a junction.
+      const toward = s.toward ? ` ${city(s.toward)}` : "";
+      out.push({
+        kind: "junction",
+        label: `→ Ferry ${s.heading}${toward}`,
+        miles: s.totalMeters / MI,
+        step: i,
+      });
+      prev = undefined;
+      return;
+    }
     if (!s.road) return;
     if (prev && roadKey(prev) === roadKey(s.road)) return;
     const miles = s.totalMeters / MI;

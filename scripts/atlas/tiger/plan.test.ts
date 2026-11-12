@@ -9,7 +9,7 @@ import { join } from "node:path";
 import { gunzipSync } from "node:zlib";
 import { parseIso, type IsoNode } from "../../../sdk/system/files/internal/iso9660.ts";
 import type { TigerFiles } from "../../../apps/atlas/data-source.ts";
-import type { Step } from "../../../apps/atlas/itinerary.ts";
+import { bearingDeg, TOWARD_DEGREES, type Step } from "../../../apps/atlas/itinerary.ts";
 import type { PlanRequest } from "../../../apps/atlas/route-plan.ts";
 import { DEFAULT_TRIP } from "../../../apps/atlas/trip.ts";
 import { matchEntries, parseAddress } from "../../../apps/atlas/tiger/address.ts";
@@ -113,6 +113,30 @@ describe("planTiger on the CT 1992 disc", () => {
       number: "9",
       name: "Chester Bowles Hwy",
     });
+  }, 60_000);
+
+  test("toward is in front: CT 9 south from Middletown is not toward Portland", async () => {
+    // The browser's Middletown (its town point). On 1992 CT 9 is A21/A25
+    // (primary, not limited-access) and meets Washington St (CT 66) at grade,
+    // the old Middletown signal: "Turn right onto CT 9" is the data's own
+    // answer, not "Merge".
+    const mid = { lon: -72.660329, lat: 41.5503345, label: "Middletown, CT" };
+    const r = await planTiger(src, { states: [], cities: [] }, req([mid, OLD_SAYBROOK]));
+    const ct9 = r.itinerary.steps.find((s) => s.road?.kind === "S" && s.road.number === "9")!;
+    expect(ct9.kind).toBe("turn");
+    expect(ct9.heading).toBe("SE");
+    expect(ct9.toward).not.toBe("Portland");
+    const towns = new Map(tigerTowns(src.places).map((t) => [t.name, t]));
+    for (const s of r.itinerary.steps) {
+      if (!s.toward || s.legMeters <= 0 || s.toward === "Old Saybrook") continue;
+      const t = towns.get(s.toward)!;
+      const from = s.path[0]!;
+      const to = s.path.at(-1)!;
+      const diff = Math.abs(
+        ((bearingDeg(from, [t.lon, t.lat]) - bearingDeg(from, to) + 540) % 360) - 180,
+      );
+      expect(diff).toBeLessThanOrEqual(TOWARD_DEGREES);
+    }
   }, 60_000);
 
   test("no route across water", async () => {

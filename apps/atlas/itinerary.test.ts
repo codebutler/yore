@@ -310,6 +310,22 @@ describe("itinerary", () => {
     expect(it.steps.at(-1)!).toMatchObject({ kind: "arrive", near: "B" });
   });
 
+  test("toward is in front of the row, never beside it", () => {
+    const end = dest(O, 90, 200_000);
+    const roads = [road([O, end], "10")];
+    const pts: [number, number][] = [dest(O, 90, 500), dest(O, 90, 199_500)];
+    const at = (name: string, along: number, off: number): City => {
+      const [lon, lat] = dest(dest(O, 90, along), 0, off);
+      return { name, state: "Kansas", lon, lat };
+    };
+    // Its closest approach is ahead (5 km on) but its centre is 15 km to the
+    // north of the road: 71° off the road's bearing from the start.
+    const beside = at("Beside", 5_000, 15_000);
+    const ahead = at("Ahead", 60_000, 10_000);
+    expect(plan(roads, pts, { cities: [beside, ahead] }).it.steps[0]!.toward).toBe("Ahead");
+    expect(plan(roads, pts, { cities: [beside] }).it.steps[0]!.toward).toBe("B");
+  });
+
   test("passes: towns within 10 km, at the closest approach, in route order", () => {
     const end = dest(O, 90, 200_000);
     const roads = [road([O, end], "10")];
@@ -499,6 +515,22 @@ describe("itinerary", () => {
     ]);
   });
 
+  test("a short ferry on Natural Earth is a step, not a hop", () => {
+    const f0 = dest(O, 90, 20_000);
+    const f1 = dest(f0, 90, 1_000);
+    const { it } = plan(
+      [
+        road([O, f0], "10"),
+        road([f0, f1], "", { type: "Ferry Route", lvl: "F" }),
+        road([f1, dest(f1, 90, 20_000)], "10"),
+      ],
+      [dest(O, 90, 1_000), dest(f1, 90, 19_000)],
+    );
+    const driving = it.steps.filter((s) => s.legMeters > 0);
+    expect(driving.map((s) => s.kind)).toEqual(["depart", "ferry", "continue"]);
+    expect(driving[1]!.road).toBeUndefined();
+  });
+
   test("fuel = miles / mpg × price", () => {
     const { roads, pts } = zigzag();
     const trip = { ...DEFAULT_TRIP, mpg: 30, fuelPrice: 3.5 };
@@ -681,6 +713,31 @@ describe("itinerary on TIGER data", () => {
       TIGER,
     );
     expect(instructions(it).map((s) => s.kind)).toEqual(["depart"]);
+  });
+
+  test("a ferry is its own step, never the route it carries", () => {
+    // The Glastonbury–Rocky Hill ferry: TIGER files it A65 with the route it
+    // carries (CT 160), between two stretches of CT 160.
+    const f0 = dest(O, 90, 5_000);
+    const f1 = dest(f0, 90, 800);
+    const ct160 = (pts: [number, number][]) => ({ ...street(pts, "160"), identity: "S160" });
+    const { it } = plan(
+      [
+        ct160([O, f0]),
+        {
+          ...road([f0, f1], "Glastonbury-Rocky Hill Ferry", { lvl: "S", cls: "ferry" }),
+          alt: "160",
+          identity: "S160",
+        },
+        ct160([f1, dest(f1, 90, 5_000)]),
+      ],
+      [dest(O, 90, 500), dest(f1, 90, 4_500)],
+      TIGER,
+    );
+    const driving = it.steps.filter((s) => s.legMeters > 0);
+    expect(driving.map((s) => s.kind)).toEqual(["depart", "ferry", "continue"]);
+    expect(driving[1]!.road).toEqual({ kind: "S", name: "Glastonbury-Rocky Hill Ferry" });
+    expect(driving[1]!.legMeters).toBeCloseTo(800, -1);
   });
 
   test("9A shield", () => {

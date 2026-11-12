@@ -134,7 +134,9 @@ the Census feature class of each street:
 interstate or US route, A3 for a state route and A4 otherwise. Trails,
 walkways, gated barriers and railroads are never routed.
 
-**Avoid ferries** skips the crossings the Census filed as ferries (A65). Some
+A ferry crossing is a step of its own ("Take the Glastonbury-Rocky Hill
+Ferry toward Marlborough"). **Avoid ferries** skips the crossings the Census
+filed as ferries (A65). Some
 ferries are filed as part of their road instead (the Chester–Hadlyme ferry
 is simply CT 148 in the 2006 files), and a route crosses those either way.
 

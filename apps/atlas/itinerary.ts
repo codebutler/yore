@@ -28,6 +28,10 @@
 //   from the previous road's bearing over its last `BEARING_WINDOW_M` to the
 //   next road's bearing over its first `BEARING_WINDOW_M` of named road
 //   (connectors before it skipped). `side` is set when |angle| > 20°.
+// - **Ferries.** A ferry crossing (`isFerry`: Natural Earth's ferry routes,
+//   TIGER's A65) is a stretch of its own, never merged with the road it
+//   carries (a TIGER ferry may file the route it carries, CT 160) and never
+//   folded as a hop: its row is "ferry", whatever the turn angle onto it.
 // - **Heading** is the 8-point compass of a stretch's bearing from its start
 //   to its end (a point row: of the route where it stands).
 // - **toward** is the first city (from `ctx.cities`) whose centre is ahead:
@@ -36,7 +40,12 @@
 //   row on the same leg wins, so a row inside a city's radius with the centre
 //   still ahead names it. A city whose centre is within `HERE_METERS` (2 km)
 //   of the row's point (or, on a leg's first row, of its stop) is where the
-//   row is, not ahead. With none, the leg's destination stop. **near** on
+//   row is, not ahead. A city counts only in front of the row: the bearing
+//   from the row's point to its centre within `TOWARD_DEGREES` of the row's
+//   own bearing (a stretch's start to its end), so a town the route passes
+//   beside or behind is never "toward" (TIGER's dense towns made CT 9 south
+//   "toward Portland", across the river to the north). With none, the leg's
+//   destination stop. **near** on
 //   stop/arrive and a leg's first depart row is the stop's label; on overnight
 //   rows (and the next day's continuing row) the nearest city.
 // - **States.** Each path vertex is tested against the state rings (even-odd
@@ -80,7 +89,13 @@
 // `meters`/`seconds` are the legs' (the router's), `gallons` = miles / mpg,
 // `fuelCost` = gallons × price.
 
-import { haversineMeters, limitedAccess, type Network, type RouteKind } from "./network.ts";
+import {
+  haversineMeters,
+  isFerry,
+  limitedAccess,
+  type Network,
+  type RouteKind,
+} from "./network.ts";
 import { pathPieces, snap, type PathPiece, type PathResult, type Snap } from "./router.ts";
 import type { ResolvedStop, TripSettings } from "./trip.ts";
 
@@ -92,6 +107,7 @@ export type StepKind =
   | "sharp"
   | "exit"
   | "merge"
+  | "ferry"
   | "state"
   | "stop"
   | "overnight"
@@ -197,6 +213,9 @@ export const TIGER_SCALE: ItineraryScale = {
   passMeters: 3_000,
   stateHoldMeters: 100,
 };
+
+/** A "toward" city's centre lies within this many degrees of the row's bearing. */
+export const TOWARD_DEGREES = 45;
 
 /** Turn-angle limits, degrees: ≤ continue, ≤ bear, ≤ turn; more is sharp. */
 export const VERB_DEGREES = { continue: 20, bear: 60, turn: 135 } as const;
@@ -498,12 +517,14 @@ interface Stretch {
   firstNamed: number;
   /** A ramp lies between this stretch and the one before it. */
   viaRamp: boolean;
+  /** A ferry crossing. */
+  ferry: boolean;
 }
 
 function roadKey(net: Network, road: number): string {
   const r = net.roads[road]!;
-  if (r.identity) return `id:${r.identity}`;
-  return r.name ? `${r.lvl}:${r.name}` : `#${road}`;
+  const key = r.identity ? `id:${r.identity}` : r.name ? `${r.lvl}:${r.name}` : `#${road}`;
+  return isFerry(r) ? `ferry:${key}` : key;
 }
 
 function stretchesOf(net: Network, pieces: PathPiece[], hop: number): Stretch[] {
@@ -531,6 +552,7 @@ function stretchesOf(net: Network, pieces: PathPiece[], hop: number): Stretch[] 
         pieces: [...lead, p],
         firstNamed: lead.length,
         viaRamp: leadRamp,
+        ferry: isFerry(net.roads[e.road]!),
       });
     lead = [];
     leadRamp = false;
@@ -546,7 +568,7 @@ function stretchesOf(net: Network, pieces: PathPiece[], hop: number): Stretch[] 
     changed = false;
     for (let i = 1; i + 1 < out.length; i++) {
       const [a, h, b] = [out[i - 1]!, out[i]!, out[i + 1]!];
-      if (a.key === b.key && meters(h) < hop) {
+      if (a.key === b.key && !h.ferry && meters(h) < hop) {
         a.pieces.push(...h.pieces, ...b.pieces);
         a.viaRamp ||= h.viaRamp || b.viaRamp;
         out.splice(i, 2);
@@ -686,13 +708,19 @@ export function buildItinerary(
     at: number,
     leg: number,
     here: [number, number],
+    bearing: number,
     stop?: ResolvedStop,
   ): string => {
     const end = legStart[leg + 1]!.m;
+    const inFront = (ev: CityEvent) => {
+      const d = Math.abs(((bearingDeg(here, [ev.lon, ev.lat]) - bearing + 540) % 360) - 180);
+      return d <= TOWARD_DEGREES;
+    };
     const e = events.find(
       (ev) =>
         ev.at > at &&
         ev.at <= end &&
+        inFront(ev) &&
         haversineMeters(here[0], here[1], ev.lon, ev.lat) > scale.hereMeters &&
         (!stop || haversineMeters(stop.lon, stop.lat, ev.lon, ev.lat) > scale.hereMeters),
     );
@@ -717,13 +745,27 @@ export function buildItinerary(
       const step: Omit<Step, "clock"> = {
         kind: "depart",
         road: stretchRef(net, st),
-        toward: towardAt(at, i, path[0]!, k === 0 ? stops[i] : undefined),
+        toward: towardAt(
+          at,
+          i,
+          path[0]!,
+          bearingDeg(path[0]!, path[path.length - 1]!),
+          k === 0 ? stops[i] : undefined,
+        ),
         heading: compass8(bearingDeg(path[0]!, path[path.length - 1]!)),
         legMeters,
         totalMeters: at,
         path,
       };
+      if (st.ferry) {
+        // The crossing's own name when it has one ("Glastonbury-Rocky Hill
+        // Ferry"), never the route it carries.
+        const name = clean(net.roads[st.road]!.name);
+        if (/ferry/i.test(name)) step.road = { kind: net.roads[st.road]!.lvl, name };
+        else delete step.road;
+      }
       if (k === 0) step.near = clean(stops[i]!.label);
+      else if (st.ferry) step.kind = "ferry";
       else {
         let angle =
           bearingOut(named, scale.bearingWindowMeters) -
@@ -816,7 +858,7 @@ export function buildItinerary(
         kind: "state",
         state: stateNames[r.state]!,
         ...(road ? { road } : {}),
-        toward: towardAt(r.at, legIdx, r.pt),
+        toward: towardAt(r.at, legIdx, r.pt, bearingAt(r.at)),
         heading: compass8(bearingAt(r.at)),
         legMeters: 0,
         totalMeters: r.at,
@@ -913,7 +955,7 @@ export function buildItinerary(
               kind: "depart",
               ...(covering.step.road ? { road: covering.step.road } : {}),
               ...(near ? { near } : {}),
-              toward: towardAt(night.at, leg, pt),
+              toward: towardAt(night.at, leg, pt, bearingDeg(after[0]!, after[after.length - 1]!)),
               heading: compass8(bearingDeg(after[0]!, after[after.length - 1]!)),
               legMeters: end - night.at,
               totalMeters: night.at,

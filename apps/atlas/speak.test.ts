@@ -13,6 +13,16 @@ describe("spokenStep", () => {
     const s = step("continue", { road: I80, toward: "Cheyenne", legMeters: 378 * MI });
     expect(spokenStep(s)).toBe("Continue on Interstate 80 toward Cheyenne for 378 miles");
   });
+  test("a ferry is read with its crossing", () => {
+    const s = step("ferry", {
+      road: { kind: "S", name: "Glastonbury-Rocky Hill Ferry" },
+      toward: "Glastonbury",
+      legMeters: 0.5 * MI,
+    });
+    expect(spokenStep(s)).toBe(
+      "Take the Glastonbury-Rocky Hill Ferry toward Glastonbury for 0.5 miles",
+    );
+  });
   test("distances", () => {
     expect(spokenMiles(0.3 * MI)).toBe("less than a mile");
     expect(spokenMiles(4.26 * MI)).toBe("4.3 miles");

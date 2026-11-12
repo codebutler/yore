@@ -6,9 +6,9 @@ The engine is built from **ghostty-org/ghostty**, not an npm WASM artifact.
 
 | Source | Exact revision |
 |---|---|
-| ghostty-org/ghostty upstream | `35a81a980bb9fce09a1ea762a68b55f8eb3477ed` (1.3.2-dev) |
-| codebutler/ghostty | `637f8efe3a25239a18d2c83f6db3fcfe2f999be5` |
-| codebutler/ghostty-web browser bridge | `1b6e43d0817b2767d21eb22f740cad6e56b33e1e` |
+| ghostty-org/ghostty upstream | `108cacb17ed8990840cd14abfce43d8ed8503ca1` (libghostty-vt 1.0.1, tag `vt-1.0.1`) |
+| codebutler/ghostty | `ae4156359f68d2f3d39fbc55de4bd6e0bc915b70` |
+| codebutler/ghostty-web browser bridge | `eff0d930eeb42b2ae1c6cab56d29b045d7717986` |
 
 The engine fork enables direct Kitty transfers on freestanding targets and
 bundles Ghostty's Wuffs PNG decoder. The browser bridge is based on the native
@@ -18,7 +18,7 @@ Maintained changes live in the codebutler forks; no pc-local patch stack.
 The bridge exposes a generic public API. Application export selection and
 bundle options live here in `entry.mjs` and `build.sh`.
 
-Rebuild with Bun and Zig **0.16.0**:
+Rebuild with Bun and Zig **0.17.0**:
 
 ```sh
 ZIG=/path/to/zig bash vendor/ghostty/build.sh

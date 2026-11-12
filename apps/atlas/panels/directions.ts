@@ -21,8 +21,10 @@ import {
   warningColor,
   dangerColor,
   windowColor,
+  openPopover,
   type Widget,
 } from "../../../sdk/gui/toolkit.ts";
+import { mountedEnvironmentOf } from "../../../sdk/gui/environment.ts";
 import {
   computed,
   effect,
@@ -367,17 +369,7 @@ function stopRow(
     }),
   );
 
-  const typingList = placeList(typing, selected, pick);
   const choiceList = placeList(choices, selected, pick).bindVisible(choicesOpen);
-  const dropdown = new Box()
-    .absolute()
-    .top(DROPDOWN_TOP_PX)
-    .left(INDENT_PX)
-    .right(2)
-    .z(20)
-    .background(windowColor())
-    .child(typingList)
-    .bindVisible(typingOpen);
 
   const amber = computed(
     () => state.get() === "choose" || state.get() === "notFound" || state.get() === "missing",
@@ -404,17 +396,62 @@ function stopRow(
     .rounded(2)
     .relative()
     .reorderItem(id)
-    .children([
-      line,
-      new Box().flexCol().gap(2).padL(INDENT_PX).children([note, choiceList]),
-      dropdown,
-    ]);
+    .children([line, new Box().flexCol().gap(2).padL(INDENT_PX).children([note, choiceList])]);
   row.own(
     effect(() => {
       const on = amber.get();
       untrack(() => row.background(on ? warningColor(0.14) : null));
     }),
   );
+
+  // The typing list floats on the desktop's menu layer, hung under the
+  // field: drawn in the row it would sit under the rows and buttons that
+  // follow it in some renderers, and be clipped by the panel. One popover
+  // per opening; its rows follow the typed text.
+  let popup: ReturnType<typeof openPopover> | null = null;
+  const closePopup = (): void => {
+    const open = popup;
+    popup = null;
+    open?.close();
+  };
+  row.own(
+    effect(() => {
+      const open = typingOpen.get();
+      untrack(() => {
+        if (!open) return closePopup();
+        if (popup) return;
+        const environment = mountedEnvironmentOf(field);
+        if (!environment) return;
+        const at = row.measure();
+        const left = at.left + INDENT_PX;
+        const right = at.right - 2;
+        const handle = openPopover(
+          {
+            anchor: { left, right, top: at.top, bottom: at.top + DROPDOWN_TOP_PX },
+            // As wide as the field's column: a long name is cut short, not
+            // spread over the map.
+            content: new Box()
+              .w(right - left)
+              .background(windowColor())
+              .child(placeList(typing, selected, pick)),
+            placement: "bottom-start",
+            band: "menu",
+            // A press in the field keeps typing; Escape is the field's.
+            trigger: field,
+            dismissOnEscape: false,
+          },
+          environment,
+        );
+        popup = handle;
+        handle.onDismiss((reason) => {
+          if (popup !== handle) return;
+          popup = null;
+          if (reason !== "close") dismissed.set(true);
+        });
+      });
+    }),
+  );
+  row.own(closePopup);
   return row;
 }
 

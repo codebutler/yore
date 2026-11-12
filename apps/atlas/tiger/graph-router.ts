@@ -501,15 +501,26 @@ export function tileBudget(n: number): RouteBudget {
 export const ROUTE_TILE_BUDGET = 600;
 
 /**
- * The app's budget: compressed local.bin bytes a leg's ellipse may load
- * (ruling: the budget is bytes, since most tiles of a big ellipse are empty
- * or small). Measured in the browser's routing worker (Chromium, Apple
- * silicon) on the CT 1992 disc: an exact search over all of Connecticut
- * (7.05 MB, 188k chains) takes at most 1.3 s for the whole plan, and Bun
- * measures about 27 MB of heap per compressed MB held (190 MB for the whole
- * state), so 8 MB keeps a leg under 2 s and about 220 MB (Task 12 report).
+ * The app's budget: what a leg's ellipse may cost in compressed local.bin
+ * bytes (plus `TILE_VISIT_BYTES` a tile). The ruling counts bytes, not
+ * tiles, since most tiles of a big ellipse are empty or small.
+ *
+ * Measured (Task 12 fix round): the real route worker in Chromium 156 on
+ * the CT 1992 disc, with the worker's V8 heap sampled over CDP
+ * (`Runtime.getHeapUsage`, every ~10 ms during the search). Peak committed
+ * heap was 165 MB at a 2.4 MB ellipse, 235 MB at 3.7 MB, 236 MB at 5.4 MB,
+ * 259 MB at 5.6 MB and 281 MB at 7.4 MB (peak used heap 116–239 MB); the
+ * search took at most 1 s. Five MB keeps every measured leg's peak, resident
+ * data included, at or under 236 MB.
+ *
+ * Resident data counts against the same 256 MB: on the CT disc the decoded
+ * graph, the 64-tile cache, places and highways come to 8–15 MB after GC.
+ * The national graph is far larger and stays resident while a TIGER
+ * edition is shown; Task 18 measures it on the national discs and lowers
+ * this budget by what it adds (about 25 MB of resident heap per MB of
+ * budget), so a leg's peak stays at or under 256 MB there too.
  */
-export const ROUTE_BYTE_BUDGET = 8_000_000;
+export const ROUTE_BYTE_BUDGET = 5_000_000;
 
 /**
  * What visiting a tile costs on top of its bytes: an empty tile (the sea, a
@@ -609,6 +620,8 @@ export interface LegRoute {
   approximate: boolean;
   /** Tiles the ellipse loaded (0 when over budget). */
   tiles: number;
+  /** What the ellipse's tiles cost against the budget (0 when over budget). */
+  cost: number;
 }
 
 /**
@@ -653,13 +666,15 @@ export async function routeLeg(
   if ("noRoute" in found) return found;
   const u = o.objective === "shortest" ? found.path.meters : reachMeters(found.path.seconds);
   const tiles = ellipseTiles(found.a, found.b, u, b$, deg);
-  if (!tiles) return { ...found, approximate: true, tiles: 0 };
+  if (!tiles) return { ...found, approximate: true, tiles: 0, cost: 0 };
+  let cost = 0;
+  for (const [x, y] of tiles) cost += b$.cost(x, y);
   const lists = await Promise.all(tiles.map(([x, y]) => load(x, y)));
   const big = localNet(uniqueChains([wa.chains, wb.chains, ...lists]));
   const ea = moveSnap(wa.local.net, wa.snap, big.net)!;
   const eb = moveSnap(wb.local.net, wb.snap, big.net)!;
   const exact = routeComposite(g, big, ea, eb, o, stats)!;
-  return { path: exact, local: big, a: ea, b: eb, approximate: false, tiles: tiles.length };
+  return { path: exact, local: big, a: ea, b: eb, approximate: false, tiles: tiles.length, cost };
 }
 
 /**

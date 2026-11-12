@@ -447,6 +447,10 @@ export function createDirections(deps: DirectionsDeps): Directions {
         order = await deps.routeClient.optimize(
           points,
           untrack(() => deps.edition.get()),
+          {
+            avoidTolls: untrack(() => avoidTolls.get()),
+            avoidFerries: untrack(() => avoidFerries.get()),
+          },
         );
       } catch (err) {
         error.set(err instanceof Error ? err.message : String(err));

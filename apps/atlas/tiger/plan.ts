@@ -21,6 +21,8 @@ import type { TigerFiles } from "../data-source.ts";
 import { buildItinerary, TIGER_SCALE, type City, type ItineraryContext } from "../itinerary.ts";
 import {
   EMPTY_ITINERARY,
+  NO_AVOID,
+  type AvoidOptions,
   type PlanData,
   type PlanRequest,
   type PlanResult,
@@ -104,7 +106,10 @@ function cachedTiles(reader: TileReader, size: number, counters: SourceCounters)
       counters.tilesRead++;
       counters.bytesRead += reader.bytes(tx, ty);
       const p = reader.tile(tx, ty);
-      p.catch(() => cache.delete(k));
+      // A failed read is forgotten, unless a newer read of the tile replaced it.
+      p.catch(() => {
+        if (cache.get(k) === p) cache.delete(k);
+      });
       cache.set(k, p);
       while (cache.size > size) cache.delete(cache.keys().next().value!);
       return p;
@@ -157,6 +162,8 @@ export interface TigerTrace {
   settled: number;
   legs: number;
   approximate: number;
+  /** The largest exact leg's ellipse cost against the budget (compressed bytes). */
+  ellipseBytes: number;
 }
 
 /** A trace as one `[atlas-route]` line. */
@@ -166,7 +173,7 @@ export function traceLine(src: TigerSource, t: TigerTrace): string {
     ` (decode ${src.decodeMs.toFixed(1)} ms, ${src.graph.edgeA.length} edges), ${t.legs} legs` +
     ` (${t.approximate} by main roads), windows ${t.windows}, tiles read ${t.tilesRead}` +
     ` (${(t.bytesRead / 1e6).toFixed(2)} MB), search ${t.searchMs.toFixed(0)} ms,` +
-    ` nodes settled ${t.settled}`
+    ` nodes settled ${t.settled}, largest ellipse ${(t.ellipseBytes / 1e6).toFixed(2)} MB`
   );
 }
 
@@ -174,6 +181,13 @@ export interface TigerPlanOptions {
   /** Default: `byteBudget` over the disc's tiles (`ROUTE_BYTE_BUDGET`). */
   budget?: RouteBudget;
   trace?: TigerTrace;
+  /**
+   * Describe each leg on the windows' chains plus the chains it drives
+   * (`trimLeg`, the default) rather than its whole search network. The
+   * itinerary reads only the path's own edges, so both give the same rows;
+   * false is for the test that says so.
+   */
+  trim?: boolean;
 }
 
 const citiesOf = new WeakMap<TigerSource, City[]>();
@@ -250,7 +264,8 @@ export async function planTiger(
       break;
     }
     if (leg.approximate) approximateLegs.push(i);
-    legs.push(trimLeg(leg, [wa.chains, wb.chains]));
+    if (opts.trace) opts.trace.ellipseBytes = Math.max(opts.trace.ellipseBytes, leg.cost);
+    legs.push(opts.trim === false ? leg : trimLeg(leg, [wa.chains, wb.chains]));
   }
   const searchMs = performance.now() - t0;
 
@@ -309,13 +324,14 @@ export async function planTiger(
 export async function tigerTimeMatrix(
   src: TigerSource,
   stops: { lon: number; lat: number }[],
+  avoid: AvoidOptions = NO_AVOID,
 ): Promise<Float64Array> {
   const n = stops.length;
   const m = new Float64Array(n * n);
   const windowOf = windowCache(src);
   const load = (tx: number, ty: number) => src.tiles.tile(tx, ty);
   const none: RouteBudget = { limit: 0, cost: () => 1 };
-  const o: RouteOptions = { objective: "quickest", avoidTolls: false, avoidFerries: false };
+  const o: RouteOptions = { objective: "quickest", ...avoid };
   for (let i = 0; i < n; i++)
     for (let j = 0; j < n; j++) {
       if (i === j) continue;

@@ -22,8 +22,10 @@ import type { Network } from "./network.ts";
 import { routingRoads, type RoutingFile } from "./router.ts";
 import {
   editionFor,
+  NO_AVOID,
   planRoute,
   timeMatrix,
+  type AvoidOptions,
   type PlanData,
   type PlanRequest,
 } from "./route-plan.ts";
@@ -42,7 +44,13 @@ import {
 
 type Request =
   | { id: number; type: "plan"; req: PlanRequest }
-  | { id: number; type: "optimize"; stops: { lon: number; lat: number }[]; edition?: string }
+  | {
+      id: number;
+      type: "optimize";
+      stops: { lon: number; lat: number }[];
+      edition?: string;
+      avoid?: AvoidOptions;
+    }
   | { id: number; type: "index"; edition?: string }
   | { type: "roads"; edition: string; data: EditionData };
 
@@ -158,6 +166,13 @@ function tigerSource(edition: string): Promise<TigerSource> {
   if (!p) {
     const d = editionData.get(edition);
     if (d?.kind !== "tiger") return Promise.reject(new Error(`${edition}: no TIGER files`));
+    // Keep one TIGER disc open: a graph, a tile cache and its places are
+    // resident for as long as the source is, so switching editions lets the
+    // previous one go.
+    for (const other of tigerSources.keys()) {
+      tigerSources.delete(other);
+      indexes.delete(other);
+    }
     p = openTigerSource(d.files).catch((err) => {
       tigerSources.delete(edition);
       throw err;
@@ -264,6 +279,7 @@ async function answer(m: Request): Promise<void> {
             settled: 0,
             legs: 0,
             approximate: 0,
+            ellipseBytes: 0,
           };
           const result = await planTiger(src, { states: us.states, cities: [] }, m.req, {
             trace,
@@ -276,7 +292,10 @@ async function answer(m: Request): Promise<void> {
             trace: traceLine(src, trace),
           });
         } else {
-          const order = optimizeOrder(await tigerTimeMatrix(src, m.stops), m.stops.length);
+          const order = optimizeOrder(
+            await tigerTimeMatrix(src, m.stops, m.avoid ?? NO_AVOID),
+            m.stops.length,
+          );
           scope.postMessage({ id: m.id, result: order, ms: performance.now() - t1, buildMs });
         }
         return;
@@ -290,7 +309,7 @@ async function answer(m: Request): Promise<void> {
       const result = planRoute(net, data, m.req, used);
       scope.postMessage({ id: m.id, result, ms: performance.now() - t0, buildMs: ms });
     } else {
-      const order = optimizeOrder(timeMatrix(net, m.stops), m.stops.length);
+      const order = optimizeOrder(timeMatrix(net, m.stops, m.avoid ?? NO_AVOID), m.stops.length);
       scope.postMessage({ id: m.id, result: order, ms: performance.now() - t0, buildMs: ms });
     }
   } catch (err) {

@@ -197,6 +197,55 @@ describe("route plan on the real network", () => {
     expect(first.itinerary.steps).toEqual([]);
   });
 
+  test("time matrix avoids what the plan avoids", () => {
+    // Two roads joined only by a ferry.
+    const r = (pts: [number, number][], type: string, lvl: "O" | "F") => ({
+      name: lvl === "F" ? "Ferry" : "Road",
+      lvl,
+      type,
+      toll: false,
+      expressway: false,
+      pts,
+    });
+    const ferryNet = buildNetwork(
+      [
+        r(
+          [
+            [-100, 40],
+            [-99.5, 40],
+          ],
+          "Secondary Highway",
+          "O",
+        ),
+        r(
+          [
+            [-99.5, 40],
+            [-99, 40],
+          ],
+          "Ferry Route",
+          "F",
+        ),
+        r(
+          [
+            [-99, 40],
+            [-98.5, 40],
+          ],
+          "Secondary Highway",
+          "O",
+        ),
+      ],
+      { joinMeters: NE_JOIN_METERS, bridgeMeters: 0, linkMeters: 0 },
+    );
+    const stops = [
+      { lon: -99.8, lat: 40 },
+      { lon: -98.7, lat: 40 },
+    ];
+    expect(Number.isFinite(timeMatrix(ferryNet, stops)[1]!)).toBe(true);
+    expect(timeMatrix(ferryNet, stops, { avoidTolls: false, avoidFerries: true })[1]).toBe(
+      Infinity,
+    );
+  });
+
   test("time matrix is quickest seconds", () => {
     const stops = [city("Chicago"), city("Denver")];
     const m = timeMatrix(net, stops);

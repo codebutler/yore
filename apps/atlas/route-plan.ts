@@ -130,12 +130,25 @@ export function planRoute(
     : { itinerary, failedLeg, editionUsed };
 }
 
-/** Quickest driving seconds between every ordered pair of stops (`m[i * n + j]`); unreachable is Infinity. */
-export function timeMatrix(net: Network, stops: { lon: number; lat: number }[]): Float64Array {
+/** What Optimize avoids (the route options it times with; the objective is always Quickest). */
+export interface AvoidOptions {
+  avoidTolls: boolean;
+  avoidFerries: boolean;
+}
+
+export const NO_AVOID: AvoidOptions = { avoidTolls: false, avoidFerries: false };
+
+/** Quickest driving seconds between every ordered pair of stops (`m[i * n + j]`),
+ *  avoiding what the plan avoids; unreachable is Infinity. */
+export function timeMatrix(
+  net: Network,
+  stops: { lon: number; lat: number }[],
+  avoid: AvoidOptions = NO_AVOID,
+): Float64Array {
   const n = stops.length;
   const snaps = stops.map((s) => snap(net, s.lon, s.lat));
   const m = new Float64Array(n * n);
-  const o: RouteOptions = { objective: "quickest", avoidTolls: false, avoidFerries: false };
+  const o: RouteOptions = { objective: "quickest", ...avoid };
   for (let i = 0; i < n; i++)
     for (let j = 0; j < n; j++) {
       if (i === j) continue;

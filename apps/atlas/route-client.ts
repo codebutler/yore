@@ -14,7 +14,13 @@
 // A worker error rejects everything in flight, terminates it and respawns on
 // the next call (.claude/rules/workers.md).
 import type { TigerFiles } from "./data-source.ts";
-import type { PlanRequest, PlanResult, Superseded } from "./route-plan.ts";
+import {
+  NO_AVOID,
+  type AvoidOptions,
+  type PlanRequest,
+  type PlanResult,
+  type Superseded,
+} from "./route-plan.ts";
 import type { SearchIndex } from "./search-index.ts";
 
 export type { PlanRequest, PlanResult, Superseded } from "./route-plan.ts";
@@ -38,7 +44,11 @@ export interface RouteClient {
   plan(req: PlanRequest): Promise<PlanResult | Superseded>;
   /** A visiting order for the stops (first and last stay), as indexes into
    *  `stops`, timed on the roads plans on `edition` use. */
-  optimize(stops: { lon: number; lat: number }[], edition?: string): Promise<number[]>;
+  optimize(
+    stops: { lon: number; lat: number }[],
+    edition?: string,
+    avoid?: AvoidOptions,
+  ): Promise<number[]>;
   /** Find's search index over an edition's places and highways (Detailed's
    *  own once its roads are sent; the built-in map's otherwise; no pins),
    *  built in the worker and sent as plain data. */
@@ -184,8 +194,8 @@ export function createRouteClient(
         }
       return send<PlanResult | Superseded>({ type: "plan", req }, true, roadsFor(req.edition));
     },
-    optimize(stops, edition = "base") {
-      return send<number[]>({ type: "optimize", stops, edition }, false, roadsFor(edition));
+    optimize(stops, edition = "base", avoid = NO_AVOID) {
+      return send<number[]>({ type: "optimize", stops, edition, avoid }, false, roadsFor(edition));
     },
     index(edition = "base") {
       return send<SearchIndex>({ type: "index", edition }, false, roadsFor(edition));

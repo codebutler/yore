@@ -257,12 +257,14 @@ describe("createDirections", () => {
     const timers: { fn: () => void; ms: number; live: boolean }[] = [];
     const optimizeOrder: number[][] = [];
     const optimizeEditions: (string | undefined)[] = [];
+    const optimizeAvoid: unknown[] = [];
     const edition = signal("base");
     const client = {
       plan: (req: PlanRequest) =>
         new Promise<PlanResult | Superseded>((resolve) => sent.push({ req, resolve })),
-      optimize: async (pts: { lon: number; lat: number }[], e?: string) => {
+      optimize: async (pts: { lon: number; lat: number }[], e?: string, avoid?: unknown) => {
         optimizeEditions.push(e);
+        optimizeAvoid.push(avoid);
         return optimizeOrder.shift() ?? pts.map((_, i) => i);
       },
     };
@@ -298,6 +300,7 @@ describe("createDirections", () => {
       point,
       optimizeOrder,
       optimizeEditions,
+      optimizeAvoid,
       edition,
       saved: () => saved,
     };
@@ -443,6 +446,12 @@ describe("createDirections", () => {
     expect(h.stops.stops.get().map((s) => s.resolved!.label)).toEqual(["P0", "P10", "P20", "P30"]);
     // Timed on the roads plans use: the edition on the map.
     expect(h.optimizeEditions).toEqual(["atlas-data"]);
+    // And avoiding what the plan avoids.
+    expect(h.optimizeAvoid).toEqual([{ avoidTolls: false, avoidFerries: false }]);
+    h.d.avoidFerries.set(true);
+    h.optimizeOrder.push([0, 1, 2, 3]);
+    await h.d.optimize();
+    expect(h.optimizeAvoid[1]).toEqual({ avoidTolls: false, avoidFerries: true });
   });
 
   test("setTrip saves and re-plans", () => {

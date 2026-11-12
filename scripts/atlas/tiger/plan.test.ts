@@ -13,7 +13,8 @@ import type { Step } from "../../../apps/atlas/itinerary.ts";
 import type { PlanRequest } from "../../../apps/atlas/route-plan.ts";
 import { DEFAULT_TRIP } from "../../../apps/atlas/trip.ts";
 import { matchEntries, parseAddress } from "../../../apps/atlas/tiger/address.ts";
-import { addressShardReader } from "../../../apps/atlas/tiger/format.ts";
+import { addressShardReader, type TigerGraph } from "../../../apps/atlas/tiger/format.ts";
+import { byteBudget } from "../../../apps/atlas/tiger/graph-router.ts";
 import {
   addressCandidates,
   openTigerSource,
@@ -230,6 +231,64 @@ describe("planTiger on the CT 1992 disc", () => {
     });
     expect(hits.length).toBeGreaterThan(0);
   }, 60_000);
+
+  test("a leg the rings cannot join within the budget fails with the miles searched", async () => {
+    // A graph with no nodes: no window reaches it, so the two far-apart
+    // windows never join, and a one-tile budget stops the rings at once.
+    const empty: TigerGraph = {
+      nodeLon: new Int32Array(0),
+      nodeLat: new Int32Array(0),
+      nodeLayer: new Uint8Array(0),
+      first: new Uint32Array(1),
+      adjEdge: new Uint32Array(0),
+      edgeA: new Uint32Array(0),
+      edgeB: new Uint32Array(0),
+      edgeCm: new Uint32Array(0),
+      edgeRoad: new Uint32Array(0),
+      geomOffset: new Float64Array(1),
+      tlidFirst: new Uint32Array(1),
+      tlids: new Float64Array(0),
+      roads: [],
+    };
+    const GREENWICH = { lon: -73.6285, lat: 41.0262 };
+    const THOMPSON = { lon: -71.8626, lat: 41.9584 };
+    const r = await planTiger(
+      { ...src, graph: empty },
+      { states: [], cities: [] },
+      req([GREENWICH, THOMPSON]),
+      { budget: byteBudget((tx, ty) => src.tiles.bytes(tx, ty), 1) },
+    );
+    expect(r.failedLeg).toBe(0);
+    // The windows grew to MAX_WINDOW_RADIUS (8 tiles): 8.5 × 0.05° ≈ 29 mi.
+    expect(r.failure).toEqual({ reason: "budget", miles: 29 });
+    expect(r.itinerary.steps).toEqual([]);
+  }, 60_000);
+
+  test("the trimmed leg network describes the route as the full one does", async () => {
+    for (const o of ["quickest", "shortest"] as const) {
+      const trimmed = await planTiger(
+        src,
+        { states: [], cities: [] },
+        req([MIDDLETOWN, OLD_SAYBROOK], o),
+      );
+      const full = await planTiger(
+        src,
+        { states: [], cities: [] },
+        req([MIDDLETOWN, OLD_SAYBROOK], o),
+        { trim: false },
+      );
+      const rows = (r: typeof full) =>
+        r.itinerary.steps.map((s) => ({
+          kind: s.kind,
+          side: s.side,
+          road: s.road,
+          heading: s.heading,
+          leg: Math.round(s.legMeters),
+        }));
+      expect(rows(trimmed)).toEqual(rows(full));
+      expect(trimmed.itinerary.seconds).toBeCloseTo(full.itinerary.seconds, 6);
+    }
+  }, 120_000);
 
   test("towns: one per name and county, county names", () => {
     const towns = tigerTowns(src.places);

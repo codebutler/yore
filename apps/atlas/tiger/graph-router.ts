@@ -42,7 +42,9 @@ import { TIGER_MAX_MPH, TIGER_MPH } from "./classes.ts";
 import {
   findNode,
   TILE_DEG,
+  tileKey,
   tileOf,
+  tileOfMicro,
   uniqueChains,
   type TigerGraph,
   type TileChain,
@@ -457,14 +459,22 @@ export function moveSnap(from: Network, s: Snap, to: Network): Snap | null {
 // ---------------------------------------------------------------- legs
 
 /**
- * Shortest is made exact by ellipse pruning: the composite route's length U
- * bounds the best route, and every point p of a route no longer than U has
- * d(a, p) + d(p, b) ≤ U, so the local tiles meeting that ellipse hold every
- * chain such a route can use. When the ellipse needs more tiles than this,
- * the composite route stands and the leg is `approximate` (shown as
- * "Shortest by main roads (long trip)"). Quickest is always the composite.
+ * A leg is made exact by ellipse pruning, for both objectives. The composite
+ * route bounds the best route's length: Shortest by its metres U; Quickest by
+ * its time T, since a route no slower than T is no longer than T at
+ * `TIGER_MAX_MPH` (every class is that fast or slower, and penalties only add
+ * time). Every point p of such a route has d(a, p) + d(p, b) ≤ U, so the
+ * local tiles meeting that ellipse hold every chain it can use. When the
+ * ellipse needs more tiles than this, the composite route stands and the leg
+ * is `approximate` (shown as "by main roads (long trip)"). The same budget
+ * bounds the search for a route the windows could not find (`routeLeg`).
  */
-export const SHORTEST_TILE_BUDGET = 600;
+export const ROUTE_TILE_BUDGET = 600;
+
+/** Metres a route of `seconds` can cover at most (at `TIGER_MAX_MPH`). */
+export function reachMeters(seconds: number): number {
+  return seconds / driveSeconds(1, TIGER_MAX_MPH);
+}
 
 const R_M = 6_371_008.8;
 const RAD = Math.PI / 180;
@@ -533,42 +543,147 @@ export interface LegRoute {
   local: LocalNet;
   a: Snap;
   b: Snap;
-  /** Shortest only: the ellipse passed the tile budget, so the route is by main roads. */
+  /** The ellipse passed the tile budget, so the route is the composite's (by main roads). */
   approximate: boolean;
-  /** Shortest only: tiles the ellipse loaded (0 when over budget or Quickest). */
+  /** Tiles the ellipse loaded (0 when over budget). */
   tiles: number;
 }
 
 /**
- * The route between two stops' windows (both snapped): Quickest is the
- * composite route; Shortest is exact over the ellipse's tiles when they fit
- * `budget`, else the composite route marked `approximate`. Null when no
- * route exists.
+ * No route: `unroutable` when a stop's piece of the map is complete in the
+ * tiles loaded and reaches neither the graph nor the other stop (no route
+ * exists); `budget` when none was found within `ROUTE_TILE_BUDGET` tiles.
+ */
+export interface NoRoute {
+  noRoute: "unroutable" | "budget";
+}
+
+export function isRoute(r: LegRoute | NoRoute): r is LegRoute {
+  return !("noRoute" in r);
+}
+
+type Load = (tx: number, ty: number) => Promise<TileChain[]> | TileChain[];
+
+/**
+ * The route between two stops' windows. The composite route over the
+ * windows and the graph first; when there is none, `ringSearch`. Then the
+ * exact route over the ellipse's tiles when they fit `budget`, else the route
+ * found, marked `approximate`.
  */
 export async function routeLeg(
   g: TigerGraph,
   wa: StopWindow,
   wb: StopWindow,
   o: RouteOptions,
-  load: (tx: number, ty: number) => Promise<TileChain[]> | TileChain[],
-  budget: number = SHORTEST_TILE_BUDGET,
+  load: Load,
+  budget: number = ROUTE_TILE_BUDGET,
   deg: number = TILE_DEG,
-): Promise<LegRoute | null> {
-  if (!wa.snap || !wb.snap) return null;
+): Promise<LegRoute | NoRoute> {
+  if (!wa.snap || !wb.snap) return { noRoute: "unroutable" };
   const local = pairNet(wa, wb);
   const a = moveSnap(wa.local.net, wa.snap, local.net)!;
   const b = moveSnap(wb.local.net, wb.snap, local.net)!;
   const path = routeComposite(g, local, a, b, o);
-  if (!path) return null;
-  if (o.objective !== "shortest") return { path, local, a, b, approximate: false, tiles: 0 };
-  const tiles = ellipseTiles(a, b, path.meters, budget, deg);
-  if (!tiles) return { path, local, a, b, approximate: true, tiles: 0 };
+  const found = path
+    ? { path, local, a, b }
+    : await ringSearch(g, wa, wb, o, load, budget, deg, local, a, b);
+  if ("noRoute" in found) return found;
+  const u = o.objective === "shortest" ? found.path.meters : reachMeters(found.path.seconds);
+  const tiles = ellipseTiles(found.a, found.b, u, budget, deg);
+  if (!tiles) return { ...found, approximate: true, tiles: 0 };
   const lists = await Promise.all(tiles.map(([x, y]) => load(x, y)));
   const big = localNet(uniqueChains([wa.chains, wb.chains, ...lists]));
   const ea = moveSnap(wa.local.net, wa.snap, big.net)!;
   const eb = moveSnap(wb.local.net, wb.snap, big.net)!;
   const exact = routeComposite(g, big, ea, eb, o)!;
   return { path: exact, local: big, a: ea, b: eb, approximate: false, tiles: tiles.length };
+}
+
+/**
+ * The windows found no route: grow square rings of tiles around the stops,
+ * one ring at a time, routing over each union, until a route is found, a
+ * stop is shown to be cut off, or the union passes `budget`. Only stops
+ * whose piece does not yet reach the graph grow (a far stop's ring would
+ * spend the budget on tiles a route through the graph never needs); when
+ * both reach it, both grow.
+ */
+async function ringSearch(
+  g: TigerGraph,
+  wa: StopWindow,
+  wb: StopWindow,
+  o: RouteOptions,
+  load: Load,
+  budget: number,
+  deg: number,
+  local: LocalNet,
+  a: Snap,
+  b: Snap,
+): Promise<{ path: CompositePath; local: LocalNet; a: Snap; b: Snap } | NoRoute> {
+  const [ax, ay] = tileOf(a.lon, a.lat, deg);
+  const [bx, by] = tileOf(b.lon, b.lat, deg);
+  let ra = wa.radius;
+  let rb = wb.radius;
+  let chains = uniqueChains([wa.chains, wb.chains]);
+  for (;;) {
+    const loaded = new Set<string>();
+    for (const [x, y] of windowTiles(ax, ay, ra)) loaded.add(tileKey(x, y));
+    for (const [x, y] of windowTiles(bx, by, rb)) loaded.add(tileKey(x, y));
+    if (cutOff(g, local, a, b, chains, loaded, deg) || cutOff(g, local, b, a, chains, loaded, deg))
+      return { noRoute: "unroutable" };
+    const ga = reachesGraph(g, local, a);
+    const gb = reachesGraph(g, local, b);
+    if (!ga || ga === gb) ra++;
+    if (!gb || ga === gb) rb++;
+    const tiles = new Map<string, [number, number]>();
+    for (const t of windowTiles(ax, ay, ra)) tiles.set(tileKey(...t), t);
+    for (const t of windowTiles(bx, by, rb)) tiles.set(tileKey(...t), t);
+    if (tiles.size > budget) return { noRoute: "budget" };
+    chains = uniqueChains(await Promise.all([...tiles.values()].map(([x, y]) => load(x, y))));
+    local = localNet(chains);
+    a = moveSnap(wa.local.net, wa.snap!, local.net)!;
+    b = moveSnap(wb.local.net, wb.snap!, local.net)!;
+    const path = routeComposite(g, local, a, b, o);
+    if (path) return { path, local, a, b };
+  }
+}
+
+/**
+ * Whether snap `s`'s piece of `local` is all there is of it: no graph node,
+ * not the other stop's piece, and every chain in it lies in loaded tiles (so
+ * every chain meeting it at a node is loaded too).
+ */
+function cutOff(
+  g: TigerGraph,
+  local: LocalNet,
+  s: Snap,
+  other: Snap,
+  chains: TileChain[],
+  loaded: Set<string>,
+  deg: number,
+): boolean {
+  const { net, keys } = local;
+  const byTlid = new Map(chains.map((c) => [c.tlid, c]));
+  const seen = new Uint8Array(net.nodes.length / 2);
+  const e = net.edges[s.edge]!;
+  const o = net.edges[other.edge]!;
+  const stack = [e.from, e.to];
+  seen[e.from] = 1;
+  seen[e.to] = 1;
+  while (stack.length > 0) {
+    const v = stack.pop()!;
+    if (v === o.from || v === o.to) return false;
+    if (findNode(g, keys.lon[v]!, keys.lat[v]!, keys.layer[v] as 0 | 1) >= 0) return false;
+    for (let i = net.out[v]!; i < net.out[v + 1]!; i++) {
+      const f = net.edges[i]!;
+      const c = byTlid.get(net.roads[f.road]!.tlid!)!;
+      for (const [x, y] of c.pts) if (!loaded.has(tileKey(...tileOfMicro(x, y, deg)))) return false;
+      if (!seen[f.to]) {
+        seen[f.to] = 1;
+        stack.push(f.to);
+      }
+    }
+  }
+  return true;
 }
 
 // ---------------------------------------------------------------- materialize

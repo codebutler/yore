@@ -5,18 +5,24 @@
 
 import { describe, expect, test } from "bun:test";
 import { haversineMeters } from "../network.ts";
-import { pathPieces, route, type RouteOptions, type Snap } from "../router.ts";
+import { pathPieces, route, snap, type RouteOptions, type Snap } from "../router.ts";
 import { routingFixture } from "../../../scripts/atlas/tiger/routing-fixture.ts";
-import type { TileChain } from "./format.ts";
+import { findNode, tileOf, type TileChain } from "./format.ts";
 import {
   compositeTlids,
   materialize,
   moveSnap,
   pairNet,
   routeComposite,
+  isRoute,
+  localNet,
+  reachesGraph,
   routeLeg,
   stopWindow,
   type CompositePath,
+  type LegRoute,
+  type NoRoute,
+  type StopWindow,
   type LocalNet,
 } from "./graph-router.ts";
 
@@ -25,6 +31,12 @@ const SHORT: RouteOptions = { ...QUICK, objective: "shortest" };
 
 const fx = await routingFixture(2006);
 const byTlid = new Map(fx.all.map((c) => [c.tlid, c]));
+
+/** A leg that must have routed. */
+function legOf(r: LegRoute | NoRoute): LegRoute {
+  if (!isRoute(r)) throw new Error(`no route: ${r.noRoute}`);
+  return r;
+}
 
 /** A chain's middle vertex, degrees. */
 function mid(c: TileChain): [number, number] {
@@ -108,7 +120,7 @@ describe("composite router, 2006 Middlesex", () => {
           const x = route(fx.exact.net, xa, xb, o)!;
           const xp = pathPieces(fx.exact.net, xa, xb, x);
           expect(Math.abs(xp.reduce((m, q) => m + q.meters, 0) - x.meters)).toBeLessThan(1e-6);
-          const leg = (await routeLeg(fx.graph, wa, wb, o, fx.load))!;
+          const leg = legOf(await routeLeg(fx.graph, wa, wb, o, fx.load));
           const c = leg.path;
           expect(Math.abs(c.meters - x.meters)).toBeLessThanOrEqual(1e-6 * x.meters);
           expect(Math.abs(c.seconds - x.seconds)).toBeLessThanOrEqual(1e-6 * x.seconds);
@@ -118,7 +130,7 @@ describe("composite router, 2006 Middlesex", () => {
             // from the wrong end of a loop breaks this).
             const back = route(fx.exact.net, xb, xa, o)!;
             expect(Math.abs(back.meters - x.meters)).toBeLessThanOrEqual(1e-6 * x.meters);
-            const cBack = (await routeLeg(fx.graph, wb, wa, o, fx.load))!.path;
+            const cBack = legOf(await routeLeg(fx.graph, wb, wa, o, fx.load)).path;
             expect(Math.abs(cBack.meters - c.meters)).toBeLessThanOrEqual(1e-6 * c.meters);
           }
           checked++;
@@ -127,25 +139,94 @@ describe("composite router, 2006 Middlesex", () => {
     expect(checked).toBe(8);
   });
 
-  test("Shortest over the tile budget is approximate", async () => {
+  test("over the tile budget a leg is approximate, else exact (both objectives)", async () => {
     const streets = fx.all.filter((c) => c.cls === "A4" && c.road.name !== "");
     const from = streets[0]!;
     const to = streets.find((c) => haversineMeters(...mid(from), ...mid(c)) > 10_000)!;
     const wa = await stopWindow(fx.graph, ...mid(from), fx.load);
     const wb = await stopWindow(fx.graph, ...mid(to), fx.load);
-    const over = (await routeLeg(fx.graph, wa, wb, SHORT, fx.load, 1))!;
-    expect(over.approximate).toBe(true);
-    expect(over.tiles).toBe(0);
-    const fits = (await routeLeg(fx.graph, wa, wb, SHORT, fx.load))!;
-    expect(fits.approximate).toBe(false);
-    expect(fits.tiles).toBeGreaterThan(1);
     const xa = moveSnap(wa.local.net, wa.snap!, fx.exact.net)!;
     const xb = moveSnap(wb.local.net, wb.snap!, fx.exact.net)!;
-    const x = route(fx.exact.net, xa, xb, SHORT)!;
-    expect(Math.abs(fits.path.meters - x.meters)).toBeLessThanOrEqual(1e-6 * x.meters);
-    expect(fits.path.meters).toBeLessThanOrEqual(over.path.meters + 1e-6);
-    // Quickest never prunes: never approximate, whatever the budget.
-    expect((await routeLeg(fx.graph, wa, wb, QUICK, fx.load, 1))!.approximate).toBe(false);
+    for (const o of [SHORT, QUICK]) {
+      const cost = (p: { meters: number; seconds: number }) => (o === SHORT ? p.meters : p.seconds);
+      const over = legOf(await routeLeg(fx.graph, wa, wb, o, fx.load, 1));
+      expect(over.approximate).toBe(true);
+      expect(over.tiles).toBe(0);
+      const fits = legOf(await routeLeg(fx.graph, wa, wb, o, fx.load));
+      expect(fits.approximate).toBe(false);
+      expect(fits.tiles).toBeGreaterThan(1);
+      const x = route(fx.exact.net, xa, xb, o)!;
+      expect(Math.abs(cost(fits.path) - cost(x))).toBeLessThanOrEqual(1e-6 * cost(x));
+      expect(cost(fits.path)).toBeLessThanOrEqual(cost(over.path) + 1e-6);
+    }
+  });
+
+  test("the rings find a route the windows miss; islands are unroutable", async () => {
+    // Radius-0 windows (the stop's tile alone) that the composite cannot
+    // join: the rings grow from radius 0 until a route appears, and it is exact.
+    const lone = (c: TileChain): StopWindow => {
+      const [tx, ty] = tileOf(...mid(c));
+      const chains = fx.load(tx, ty);
+      const local = localNet(chains);
+      return { radius: 0, chains, local, snap: snap(local.net, ...mid(c))! };
+    };
+    const streets = fx.all.filter((c) => c.cls === "A4" && c.road.name !== "");
+    let wa: StopWindow | null = null;
+    let wb: StopWindow | null = null;
+    for (let k = 0; k < streets.length && !wa; k += 37) {
+      const from = streets[k]!;
+      const to = streets.find((c) => haversineMeters(...mid(from), ...mid(c)) > 8_000)!;
+      const [a, b] = [lone(from), lone(to)];
+      const local = pairNet(a, b);
+      const sa = moveSnap(a.local.net, a.snap!, local.net)!;
+      const sb = moveSnap(b.local.net, b.snap!, local.net)!;
+      const xa = moveSnap(a.local.net, a.snap!, fx.exact.net)!;
+      const xb = moveSnap(b.local.net, b.snap!, fx.exact.net)!;
+      if (!routeComposite(fx.graph, local, sa, sb, QUICK) && route(fx.exact.net, xa, xb, QUICK))
+        [wa, wb] = [a, b];
+    }
+    expect(wa).not.toBeNull();
+    const xa = moveSnap(wa!.local.net, wa!.snap!, fx.exact.net)!;
+    const xb = moveSnap(wb!.local.net, wb!.snap!, fx.exact.net)!;
+    for (const o of [SHORT, QUICK]) {
+      const x = route(fx.exact.net, xa, xb, o)!;
+      const leg = legOf(await routeLeg(fx.graph, wa!, wb!, o, fx.load));
+      expect(leg.approximate).toBe(false);
+      expect(Math.abs(leg.path.meters - x.meters)).toBeLessThanOrEqual(1e-6 * x.meters);
+      expect(Math.abs(leg.path.seconds - x.seconds)).toBeLessThanOrEqual(1e-6 * x.seconds);
+    }
+    expect(await routeLeg(fx.graph, wa!, wb!, QUICK, fx.load, 1)).toEqual({ noRoute: "budget" });
+    // A stop whose piece of the county never reaches the graph (an island)
+    // has no route to a street that does: "unroutable", not "budget".
+    const { net, keys } = fx.exact;
+    const seen = new Uint8Array(net.nodes.length / 2);
+    let island: StopWindow | null = null;
+    for (let e = 0; e < net.edges.length && !island; e++) {
+      const start = net.edges[e]!.from;
+      if (seen[start]) continue;
+      // One piece of the county: does any node of it lie on the graph?
+      const stack = [start];
+      seen[start] = 1;
+      let onGraph = false;
+      while (stack.length > 0) {
+        const v = stack.pop()!;
+        if (findNode(fx.graph, keys.lon[v]!, keys.lat[v]!, keys.layer[v] as 0 | 1) >= 0)
+          onGraph = true;
+        for (let i = net.out[v]!; i < net.out[v + 1]!; i++)
+          if (!seen[net.edges[i]!.to]) {
+            seen[net.edges[i]!.to] = 1;
+            stack.push(net.edges[i]!.to);
+          }
+      }
+      if (onGraph) continue;
+      const c = byTlid.get(net.roads[net.edges[e]!.road]!.tlid!)!;
+      island = await stopWindow(fx.graph, ...mid(c), fx.load);
+    }
+    expect(island).not.toBeNull();
+    expect(reachesGraph(fx.graph, island!.local, island!.snap!)).toBe(false);
+    expect(await routeLeg(fx.graph, island!, wa!, QUICK, fx.load)).toEqual({
+      noRoute: "unroutable",
+    });
   });
 
   test("composite equals local on a local-only pair", async () => {

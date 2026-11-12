@@ -43,17 +43,22 @@ import {
   MAX_WINDOW_RADIUS,
   moveSnap,
   reachesGraph,
-  SHORTEST_TILE_BUDGET,
+  isRoute,
+  ROUTE_TILE_BUDGET,
+  routeLeg,
   stopWindow,
   WINDOW_RADIUS,
   windowTiles,
 } from "../../../apps/atlas/tiger/graph-router.ts";
+import { route } from "../../../apps/atlas/router.ts";
 import { layerChains, topoInput } from "../../../apps/atlas/tiger/topology.ts";
 import { assembleCounty, mergeDuplicate } from "./county.ts";
 import { midpoint, reportLines, rng, runOracle } from "./oracle.ts";
 import { recordFileName } from "./reader.ts";
 import { routingData } from "./routing-fixture.ts";
 
+const QUICK = { objective: "quickest", avoidTolls: false, avoidFerries: false };
+const SHORT = { ...QUICK, objective: "shortest" };
 const NATIONAL_ROAD_CHAINS = 29.5e6; // 1992 build note; Task 18 measures each year
 const GRAPH_CEILING = 400e6;
 const DECODE_CEILING_MS = 10_000;
@@ -312,6 +317,8 @@ async function reach(fx, stops, seed) {
   const cut = [];
   const bytes3 = [];
   const bytesW = [];
+  const unreachedStops = [];
+  let partner = null;
   for (let k = 0; k < stops; k++) {
     const [lon, lat] = midpoint(all[Math.floor(rand() * all.length)]);
     const [tx, ty] = tileOf(lon, lat, fx.deg);
@@ -326,13 +333,48 @@ async function reach(fx, stops, seed) {
       const c = w.snap ? component(fx, moveSnap(w.local.net, w.snap, fx.exact.net)) : null;
       if (c && c.graph) cut.push(c.nodes);
       else islands.push(c ? c.nodes : 0);
-    } else max = Math.max(max, w.radius);
+      unreachedStops.push({ w, cut: !!(c && c.graph) });
+    } else {
+      max = Math.max(max, w.radius);
+      partner ??= w;
+    }
     let bw = 0;
     for (const [x, y] of windowTiles(tx, ty, w.radius)) bw += fx.blockBytes.get(tileKey(x, y)) ?? 0;
     bytesW.push(bw);
   }
+  // Every unreached stop routed to the first stop that reached the graph,
+  // both objectives, against the exhaustive route.
+  const legs = { exact: 0, approximate: 0, unroutable: 0, budget: 0, misses: [] };
+  for (const { w, cut: isCut } of unreachedStops) {
+    if (!w.snap || !partner) continue;
+    const xa = moveSnap(w.local.net, w.snap, fx.exact.net);
+    const xb = moveSnap(partner.local.net, partner.snap, fx.exact.net);
+    for (const o of [QUICK, SHORT]) {
+      const exact = route(fx.exact.net, xa, xb, o);
+      const leg = await routeLeg(fx.graph, w, partner, o, fx.load, ROUTE_TILE_BUDGET, fx.deg);
+      const tag = `${isCut ? "cut" : "island"} stop ${fx.exact.net.roads[fx.exact.net.edges[xa.edge].road].tlid} ${o.objective}`;
+      if (!isRoute(leg)) {
+        legs[leg.noRoute]++;
+        if (exact && leg.noRoute === "unroutable")
+          legs.misses.push(`${tag}: exact routes, router says unroutable`);
+        if (exact && leg.noRoute === "budget")
+          legs.misses.push(`${tag}: exact routes, none within budget`);
+        continue;
+      }
+      if (!exact) {
+        legs.misses.push(`${tag}: exact null, router routes`);
+        continue;
+      }
+      const x = o.objective === "shortest" ? exact.meters : exact.seconds;
+      const y = o.objective === "shortest" ? leg.path.meters : leg.path.seconds;
+      if (leg.approximate) legs.approximate++;
+      else if (Math.abs(y - x) <= 1e-6 * x) legs.exact++;
+      else legs.misses.push(`${tag}: exact ${x}, router ${y}`);
+    }
+  }
   const grew = stops - (radii.get(WINDOW_RADIUS) ?? 0);
   return {
+    unreachedLegs: legs,
     stops,
     radii: Object.fromEntries([...radii].sort((a, b) => a[0] - b[0])),
     grewShare: grew / stops,
@@ -355,7 +397,7 @@ async function main() {
     platform: `${process.platform} ${process.arch}`,
     windowRadius: WINDOW_RADIUS,
     maxWindowRadius: MAX_WINDOW_RADIUS,
-    tileBudget: SHORTEST_TILE_BUDGET,
+    tileBudget: ROUTE_TILE_BUDGET,
   };
   console.log(`environment ${JSON.stringify(env)}`);
   const results = [];
@@ -426,12 +468,22 @@ async function main() {
             near: t.near,
             far: t.far,
             misses: t.misses.length,
-            approximate: t.approximate.length,
+            approximate: {
+              quickest: t.approximate.quickest.length,
+              shortest: t.approximate.shortest.length,
+            },
+            noRouteBudget: t.noRouteBudget.length,
             ties: t.ties.length,
             mixed: t.mixed.length,
             maxExcess: t.maxExcess,
-            ellipseMax: t.ellipse.length ? Math.max(...t.ellipse) : 0,
-            ellipseMean: mean(t.ellipse),
+            ellipse: {
+              quickest: [Math.max(0, ...t.ellipse.quickest), mean(t.ellipse.quickest)],
+              shortest: [Math.max(0, ...t.ellipse.shortest), mean(t.ellipse.shortest)],
+            },
+            overEllipse: {
+              quickest: [Math.max(0, ...t.overEllipse.quickest), mean(t.overEllipse.quickest)],
+              shortest: [Math.max(0, ...t.overEllipse.shortest), mean(t.overEllipse.shortest)],
+            },
             meanWindowBytes: Math.round(mean(t.windowBytes)),
             unreached: t.unreached,
             radii: Object.fromEntries(t.radii),

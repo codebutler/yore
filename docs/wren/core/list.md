@@ -174,8 +174,8 @@ System.print(list)  //> [0, 1, 2, 3, 4, 5, 6]
 ### sort()
 
 Sorts the list in place, smallest first, using each element's `<`
-operator, and returns the list. It uses quicksort, so equal elements may
-change order.
+operator, and returns the list. It is a merge sort: O(n log n) whatever the
+order of the list, and stable, so equal elements keep their order.
 
 ```wren
 System.print([4, 1, 3, 2].sort())  //> [1, 2, 3, 4]

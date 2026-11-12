@@ -106,7 +106,7 @@ System.print(made)
   ).toBe("[1@0, x@1, a@2, b@3, a@4, 2@5]\n[b@3, 2@5, a@2, x@1, a@4, 1@0, 3@6]\n7\n");
 });
 
-test("mapArray stays linear as a list of objects grows and shrinks", async () => {
+test("mapArray stays linear as a list of objects grows, shrinks, is replaced and reversed", async () => {
   // It once looked every new item up in the whole old list: a list growing
   // from 2,000 to 4,000 rows took seconds.
   const ms = await run(`
@@ -122,6 +122,12 @@ var t = System.clock
 list.value = items
 rows.call()
 list.value = items.skip(1).toList
+rows.call()
+// Every object replaced, then the same objects reversed: Object.hash keys
+// them, so neither scans the old list.
+list.value = (1..4000).map {|n| Item.new(n) }.toList
+rows.call()
+list.value = list.value[-1..0]
 rows.call()
 System.print(((System.clock - t) * 1000).round)
 `);

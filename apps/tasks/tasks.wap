@@ -509,8 +509,28 @@ modules:
           var whenKey = key(due)
           return whenKey == 0 ? 99991231 : whenKey
         }
-        // Wren's List.sort does quadratic work for a sorted list. Merge the
-        // precomputed keys so a large collection costs O(n log n).
+        // A merge over precomputed keys, compared inline: List.sort with a
+        // comparer calls a block per comparison, which costs half as much
+        // again on 5,000 tasks.
+        // Where task goes in a list in sortedTasks's order: after every task
+        // that sorts before or with it.
+        static placeFor(sorted as List(of Task), task as Task) as Num {
+          var due = sortKey(task["due"])
+          var created = task["createdAt"]
+          var low = 0
+          var high = sorted.count
+          while (low < high) {
+            var middle = ((low + high) / 2).floor
+            var other = sorted[middle]
+            var otherDue = sortKey(other["due"])
+            if (otherDue < due || (otherDue == due && other["createdAt"] <= created)) {
+              low = middle + 1
+            } else {
+              high = middle
+            }
+          }
+          return low
+        }
         static sortedTasks(tasks as List(of Task)) as List(of Task) {
           // [due key, created, task]: lists, not maps, so a comparison is
           // two index reads (a 5,000-task sort was half of a tick's work).
@@ -584,7 +604,8 @@ modules:
               !completed && TaskDates.upcoming(when, todayKey)
             if (include) rows.add(task)
           }
-          return TaskDates.sortedTasks(rows)
+          // The store's tasks are already in order: filtering keeps it.
+          return rows
         }
         static activeCount(tasks as List(of Task)) as Num { tasks.count {|t as Task| t["done"] != true } }
         static doneCount(tasks as List(of Task)) as Num { tasks.count {|t as Task| t["done"] == true } }
@@ -625,6 +646,7 @@ modules:
         _busy as Bool
         _reloadGeneration as Num
         _items as Signal(of List(of Task))
+        _order as List(of Task)
 
         construct new() {
           _root = "/Home/Library/Tasks"
@@ -636,6 +658,7 @@ modules:
           _busy = false
           _reloadGeneration = 0
           _items = Signal.new([])
+          _order = []
         }
 
         // Every task, as a cell: what the window's formulas follow.
@@ -849,8 +872,23 @@ modules:
           return removed
         }
 
+        indexInOrder_(id as String) as Num {
+          for (i in 0..._order.count) if (_order[i]["id"] == id) return i
+          return -1
+        }
+
+        // The tasks in the order the list shows them, kept as they change: a
+        // change moves its one task (a binary search), so a tick does not
+        // sort five thousand tasks again; a reload sorts them all.
         changed_(kind as String, id as String or Null, task as Task or Null) {
-          _items.set(all())
+          if (id == null) {
+            _order = TaskDates.sortedTasks(all())
+          } else {
+            var at = indexInOrder_(id)
+            if (at >= 0) _order.removeAt(at)
+            if (task != null) _order.insert(TaskDates.placeFor(_order, task), task)
+          }
+          _items.set(_order.toList)
           if (Program.app() == "tasks") {
             Bus.emit("tasks.changed", {"kind": kind, "id": id, "task": task})
           }
@@ -933,6 +971,18 @@ tests:
       }
 
       Testie.test("Task store") {|it|
+        it.should("keep its tasks in the list's order as one changes") {
+          var store = TaskStore.new()
+          var a = store.create("A", "2026-03-01")
+          var b = store.create("B", "2026-01-01")
+          store.create("C", null)
+          var texts = Fn.new { store.items.value.map {|t| t["text"] }.toList }
+          Expect.value(texts.call()).toEqual(["B", "A", "C"])
+          store.update(a, {"due": "2025-12-31"})
+          Expect.value(texts.call()).toEqual(["A", "B", "C"])
+          store.delete(b)
+          Expect.value(texts.call()).toEqual(["A", "C"])
+        }
         it.should("keep each task in a file of its own") {
           var store = TaskStore.shared
           var id = store.create("Buy milk", "2004-01-01")

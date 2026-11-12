@@ -4,7 +4,7 @@
 
 **Goal:** Atlas windows become `.trip` documents — saved with the shared document chrome, printed as a strip-map booklet, shared live over YoreLink, sent to Calendar and Mail, opened from `atlas:` links, annotated on the map, and scriptable from Wren with `import "atlas" for Atlas`.
 
-**Architecture:** One Atlas window per trip, made by a `lib/documents` kind (`content: "json"`). A pure codec (`trip-file.ts`) turns the trip value into the models project 1 built (stops, options, Trip Settings, pins, saved views, measurements) plus new annotations, and back. A binding (`trip-doc.ts`) writes the value only on user edits, each as one named Undo step, and applies values from Undo, Revert and peers without writing back. Print, links, Calendar and Mail are thin views over the plan and the codec. Wren comes last, through a generic generator extension for app services.
+**Architecture:** One Atlas window per trip, made by a `lib/documents` kind (`content: "json"`). A pure codec (`trip-file.ts`) turns the trip value into the models project 1 built (stops, options, Trip Settings, pins, saved views, measurements) plus new annotations, and back. A binding (`trip-doc.ts`) writes the value only on user edits, each a named `set` (same-label edits within `DOCUMENT_STEP_MS` may merge into one Undo step), and applies values from Undo, Revert and peers without writing back. Print, links, Calendar and Mail are thin views over the plan and the codec. Wren comes last, through a generic generator extension for app services.
 
 **Tech Stack:** TypeScript on the `sdk/gui` toolkit, `sdk/lib/documents.ts` value documents, `sdk/net/yorelink.ts` sessions (through the kind), painter workers (`map-worker.ts`, `ribbon-worker.ts`), the Wren bindings generator (`scripts/build-wren-bindings.mjs`), and `bun test`.
 
@@ -61,7 +61,6 @@ New in `apps/atlas/`:
 - `share-out.ts` (+ `.test.ts`): `calendarDays`, `directionsMailBody` and `parseDirectionsMail`. Pure.
 - `mail-card.ts`: the Mail preview renderer.
 - `wren.ts`: the Atlas Wren service (TypeScript source of the bindings).
-- `generated/`: generator output for `wren.ts` (Task 10's location rule).
 
 Modified: `index.ts` (kind lifecycle), `view.ts` (document, binding, commands, editable gating), `context.ts`, `stops.ts`, `map-canvas.ts`, `map-worker.ts`, `map-frame.ts`, `map-menu.ts`, `views.ts`, `panels/{directions,pins,layers,trip-settings}.ts`, `ribbon.ts`, `manifest.ts`, `help.md`. Generic: `sdk/system/apps/internal/app-registry-types.ts` and its composition, `sdk/system/windows/toolkit-context.ts`, `sdk/lib/documents/internal/kind.ts`, `apps/mail/index.ts`, `sdk/wren/stdlib.ts`, `scripts/build-wren-bindings.mjs` and `sdk/wren/gen/*`, plus possibly `sdk/gui/internal/widgets/print-host.ts` (Task 6, conditional).
 
@@ -78,7 +77,9 @@ Modified: `index.ts` (kind lifecycle), `view.ts` (document, binding, commands, e
 - Produces: `ToolkitWindowManifest.document?: WindowDocument | null`, passed through to the `Window` options' `document`.
 - Produces: `DocumentKind.create(): Promise<boolean>`. It makes a new draft (`deps.createDraft(cfg)`) and opens it through `onOpen`, returning false when the kind's signal has aborted. It is public and documented, so the Wren bindings regenerate.
 
-- [ ] **Step 1: Write the failing tests.** `app-runtime.test.ts › "a factory context carries one Program per process record"`: two `create` calls on one record see the same `context.program`, `app(program) === appId` (`sdk/system/program.ts`), and a relaunched record gets a new one. `kind.test.ts › "create opens a new draft through onOpen"`: with fake deps, `await kind.create()` resolves true, `createDraft` was called once, and `onOpen` heard a document whose `isDraft` is true. `kind.test.ts › "create after the signal aborts opens nothing"`: it resolves false and makes no draft.
+- The kind refuses a second window for a document itself (`#checkAttachable`), so the manifest needs no `instanceKey`.
+
+- [ ] **Step 1: Write the failing tests.** `kind.test.ts › "a window mounted with a document gets the chrome once"`: mounting through the real `ToolkitAppWindowContext.mount` with `document` installs the `doc.*` commands exactly once, and a second mount for the same document rejects with code `DOCUMENT_SHOWN` (put this test beside the mount path if `kind.test.ts`'s fakes cannot mount). `app-runtime.test.ts › "a factory context carries one Program per process record"`: two `create` calls on one record see the same `context.program`, `app(program) === appId` (`sdk/system/program.ts`), and a relaunched record gets a new one. `kind.test.ts › "create opens a new draft through onOpen"`: with fake deps, `await kind.create()` resolves true, `createDraft` was called once, and `onOpen` heard a document whose `isDraft` is true. `kind.test.ts › "create after the signal aborts opens nothing"`: it resolves false and makes no draft.
 - [ ] **Step 2: Run them and see them fail.** `bun test sdk/system/apps/internal/app-runtime.test.ts sdk/lib/documents/internal/kind.test.ts`. Expected: FAIL (no `program`, no `create`).
 - [ ] **Step 3: Implement the three seams.** The manifest's `document` reaches `new Window({ …, document })`. Nothing else changes for apps that do not pass one.
 - [ ] **Step 4: Regenerate the bindings and rerun.** Run `bun run build:wren-bindings`, then the Step 2 tests, then `bun run typecheck`. Expected: PASS, and the `Documents` signatures show `create()`.
@@ -153,6 +154,8 @@ On disk, `encodeTrip` writes `format`, `version`, `edition`, `stops`, `roundTrip
   - `setPins(pins: TripPin[])` and `onPinsEdit(fn: (pins: TripPin[], label: string) => void)`, with labels "Drop Pushpin", "Rename Pushpin", "Remove Pushpin" and "Clear Pushpins". Pins become id-based: `renamePin(id, label)` and `removePin(id)`.
   - `setMeasures(m: Measure[])` and `onMeasuresEdit(fn: (m: Measure[], label: string) => void)`. Finishing a path is labelled `Measure <formatMiles(total)>`, drawing a radius `Radius <formatMiles(miles)>`, and Clear Measurements "Clear Measurements". An open (unfinished) path is not reported.
   - `setEditable(on: boolean)`: when false, flag and route drags do nothing.
+  - `showEdition(id: string): Promise<boolean>` switches the map to an edition only when its disc is installed (or `id` is `"base"`), never installing. It returns false otherwise. `selectEdition` (which installs) stays for the user's own Layers pick.
+- Test for `showEdition`: `"showEdition never installs"` in a new `apps/atlas/map-editions.test.ts`, with the install and ensureDisc seams faked: an uninstalled id returns false and ensureDisc is called 0 times. If the engine cannot be built headless, extract the decision into a pure `canShowEdition(id, installed)` and test that.
 - The engine no longer reads or writes `PINS_PATH`. Task 4 owns the legacy import.
 
 - [ ] **Step 1: Write the failing tests:**
@@ -181,7 +184,7 @@ On disk, `encodeTrip` writes `format`, `version`, `edition`, `stops`, `roundTrip
 export interface TripDoc { readonly value: JsonValue; set(value: JsonValue, label: string): void;
   onChange(fn: () => void): void; readonly editable: boolean; onShareChange(fn: () => void): void }
 export interface TripModels { stops: StopsModel; views: ViewsModel; engine: Pick<AtlasEngine,
-  "setPins"|"onPinsEdit"|"setMeasures"|"onMeasuresEdit"|"currentView"|"restoreView"|"setAnnotations"|"onAnnotationsEdit"|"setEditable">;
+  "setPins"|"onPinsEdit"|"setMeasures"|"onMeasuresEdit"|"currentView"|"restoreView"|"setAnnotations"|"onAnnotationsEdit"|"setEditable"|"showEdition">;
   options: Signal<RouteOptions>; settings: Signal<TripSettings>; edition: Signal<string> }
 export interface TripBinding { editable: ReadSignal<boolean>; editionNote: ReadSignal<string | null>;
   edited(label: string): void; dispose(): void }
@@ -194,12 +197,12 @@ export function bindTrip(doc: TripDoc, models: TripModels, env: { installed(edit
 - `kind(context.program, { type: "trip", label: "Trips", icon: "earth", content: "json" }, signal)` lives in `index.ts`. `share` is added in Task 7. `onOpen` decodes first, so an unreadable trip throws before any window exists. It then mounts through `context.windows.mount({ app: "atlas", title: "Atlas", document: e.document, width: 1040, height: 660, minWidth: 720, minHeight: 540 })` and builds the view with `buildAtlasView(window, { document: e.document })`. `show()` runs `kind.start()` once and afterwards activates the frontmost trip window. `openFile(entry)` calls `kind.open(path)`. `openUrl(url)` with `rest` starting `join?` calls `kind.join(url)`, and anything else is Task 8's.
 - Edit labels: Task 3's labels, plus "Route Options" (any option checkbox or segment), "Trip Settings" and `Edition → <editionMapName>`. Every set encodes the whole trip with `view` taken from `engine.currentView()`. Plans and selection never set.
 - Apply rule (open, Undo, Revert, remote): decode, then run `load` on each model with the binding's `applying` guard set, so no `onEdit` reaches `set`. `view` is restored only on the first apply after open. `edition` is applied when installed, and otherwise the env fallback with `editionNote` set. Stops whose `resolvedOn` differs from the shown edition are re-resolved (`stops.reresolve(shown)`), which writes nothing.
-- The legacy import (ruling 5) runs once, in `index.ts`, for the first window opened: if pref `"atlas"/"legacyImported"` is not true, it reads `/Home/Documents/Atlas Pushpins.json` and prefs `"atlas"/"views"`. When either is non-empty and the trip has no pins or views, they are added as one edit labelled "Import Pushpins". The pref is then set to true.
+- The legacy import (ruling 5) runs once, in `index.ts`, for the first window opened whose document is a draft with a file (never a peer's copy or an existing trip): if pref `"atlas"/"legacyImported"` is not true, it reads `/Home/Documents/Atlas Pushpins.json` and prefs `"atlas"/"views"`. When either is non-empty and the trip has no pins or views, they are added as one edit labelled "Import Pushpins". The pref is then set to true.
 - Directions note: `editionNote` is shown on the existing data-limits line, under it. It is not a new widget area.
 
 - [ ] **Step 1: Write the failing tests** in `trip-doc.test.ts`, using a fake `TripDoc` (value plus a list of `set` calls) and fake models:
   - `"opening applies the trip and writes nothing"`: `set` is called 0 times after bind plus re-resolve.
-  - `"opening on a missing edition falls back and notes it"`: the trip's edition is `"atlas-1992"`, `installed` returns false for it, and `activeEdition` is `"base"`. Then `edition` is `"base"`, `editionNote` is `"Planned on the 1992 map — shown on the built-in map."`, `set` is called 0 times, and no install was asked for (the fake `selectEdition` was not called).
+  - `"opening on a missing edition falls back and notes it"`: the trip's edition is `"atlas-1992"`, `installed` returns false for it, and `activeEdition` is `"base"`. Then `edition` is `"base"`, `editionNote` is `"Planned on the 1992 map — shown on the built-in map."`, `set` is called 0 times, and the map was switched with `showEdition("base")`, never `selectEdition` (the fake `selectEdition` was called 0 times).
   - `"one user edit is one labelled set"`: adding a stop gives exactly one `set` with label `"Add Stop"`, and the value's `stops` has 3 entries.
   - `"remote or undo values apply without writing back"`: `doc.value` changes and `onChange` fires, the models hold the new stops and pins, and `set` is called 0 times.
   - `"remote view is ignored after open"`.
@@ -294,7 +297,7 @@ export function layoutRibbonRange(it: Itinerary, fromStep: number, toStep: numbe
   - The engine gets `setEditable`.
 - The status bar shows the document's share status through `ShareStatus` (`.show(info)`/`.clear()`, click → `doc.showShareInfo()`), placed before Panels▾.
 
-- [ ] **Step 1: Write the failing tests** in `trip-share.test.ts`. They use two value documents over the in-memory session from `sdk/wren/runtime/test-session.ts` (host + peer), each bound with `bindTrip` to fake models:
+- [ ] **Step 1: Write the failing tests.** The real-session merge test is generic and lives beside the value document (apps may not import `sdk/wren/runtime/` or `internal/` modules): `sdk/lib/documents/internal/value-document.test.ts › "host and peer adding different keys at once both keep both"`, over `sdk/wren/runtime/test-session.ts`'s in-memory session. The Atlas tests in `apps/atlas/trip-share.test.ts` bind `bindTrip` to two fake `TripDoc`s joined by a per-key relay that mirrors that semantics (last writer per top-level key), with fake models:
   - `"a peer cannot edit before the host is verified"`: the peer's `editable` is false and its `setEditable(false)` was called.
   - `"pins added at once on both sides both survive"` (Review Focus 3): the host adds `pin:a` and the peer `pin:b` in one tick, and after the flush both sides' pins are `[a, b]`.
   - `"a peer's re-resolve sends nothing"`: the session map's write count is unchanged after the peer's `reresolve`.
@@ -389,13 +392,13 @@ Open in Atlas: <routeLink>
 ### Task 10: Generated app Wren services (generic; needs ruling 9 confirmed)
 
 **Files:**
-- Modify: `scripts/build-wren-bindings.mjs`, `sdk/wren/gen/module-path.ts` (+ `gen.test.ts`), `sdk/wren/gen/program.ts`, `sdk/wren/stdlib.ts`, the host-dispatch lookup that reads `GENERATED_BINDINGS`, `sdk/system/apps/internal/app-registry-types.ts` (`wrenHost`), `sdk/wren/language/library.ts`, and `.claude/rules/wren.md`
+- Modify: `scripts/build-wren-bindings.mjs`, `sdk/wren/gen/module-path.ts` (+ `gen.test.ts`), `sdk/wren/gen/program.ts`, `sdk/wren/stdlib.ts`, the host-dispatch lookup that reads `GENERATED_BINDINGS`, `sdk/wren/language/library.ts`, and `.claude/rules/wren.md`
 - Test: `sdk/wren/gen/gen.test.ts` and `sdk/wren/modules.test.ts`
 
 **Interfaces:**
-- Location rule: `apps/<id>/wren.ts` with a file-level `@wren-service <Class>` is generated into `apps/<id>/generated/` (`<Class>.ts` descriptors, `host.ts` adapters importing `../wren.ts`, and `module.ts` exporting `SOURCE: string`). Its Wren module name is `<id>` (`wrenModulePath("apps/atlas/wren.ts") === "atlas"`). Every other rule (types, records, bus properties, tags, docs, examples) is the same as for `sdk/` services.
-- Manifest fields: `wrenModule: () => import("./generated/module.ts").then((m) => m.SOURCE)` and the new `wrenHost?: () => Promise<GeneratedBindings>` (`() => import("./generated/host.ts").then((m) => m.BINDINGS)`).
-- VMs: `loadStdlibModules` adds the module of every manifest that has `wrenHost` to every VM's module map, and registers its host bindings on first dispatch. Apps with only `wrenModule` (Buzz) stay in their own VMs.
+- Location rule: the generator reads `apps/<id>/wren.ts` with a file-level `@wren-service <Class>` and writes into `sdk/wren/generated/apps/<id>/`, never into the app. Apps may not import `sdk/wren/bindings/` or `sdk/wren/generated/` (`check-public-imports`), and `sdk/` may not import `apps/`. The generated host adapter therefore reaches the app at run time only: `(await loadAppModule("<id>")).wrenService.<member>(…)`. The generator is the type check. It fails when the app's `create()` instance type has no `wrenService` whose members match `wren.ts`'s exports (it reads both). The Wren module name is `<id>` (`wrenModulePath("apps/atlas/wren.ts") === "atlas"`). Every other rule (types, records, bus properties, tags, docs, examples) is the same as for `sdk/` services. A bus property's topic is shared through `sdk/system/bus.ts` as usual.
+- No manifest field is needed. The generated root index (`GENERATED_MODULES` / `GENERATED_BINDINGS`) gains the app services like any module, and the language library and Help read them from there. This deviates from the spec's "`wrenModule` in its manifest", because a manifest cannot import the generated tree.
+- VMs: every VM's module map includes the app services (lazily compiled on first `import`, like other generated modules). The host adapter throws `UNKNOWN_APP` when the app is not installed. Apps with a hand-written `wrenModule` (Buzz) stay in their own VMs.
 - Each call from a program first asks the existing Apps-control permission for that app id (the one `Apps.tell` asks; reuse its function).
 - `--check` covers `apps/*/generated/` as well. `docs/wren/SIGNATURES.md` lists the app services.
 
@@ -408,8 +411,8 @@ Open in Atlas: <routeLink>
 ### Task 11: The Atlas Wren service
 
 **Files:**
-- Create: `apps/atlas/wren.ts`, `apps/atlas/generated/**` (generated)
-- Modify: `apps/atlas/manifest.ts`, `apps/atlas/index.ts` (published methods), `apps/help/wren-examples.test.ts` (stubs)
+- Create: `apps/atlas/wren.ts`, `sdk/wren/generated/apps/atlas/**` (generated)
+- Modify: `apps/atlas/index.ts` (the instance's `wrenService` and `scriptTarget`), `apps/help/wren-examples.test.ts` (stubs)
 
 **Interfaces:**
 - Produces (`wren.ts`, `@wren-service Atlas`, every export documented with a Wren `@example`):
@@ -429,7 +432,7 @@ export function edition(): Promise<string>;
 export const shownRoute: BusProperty<AtlasRoute | null>; // property("yore.atlas.route", null) → Atlas.shownRoute, Atlas.onShownRouteChange
 ```
 
-- Every function acts on the frontmost trip window through `loadAppModule("atlas")`'s published `scriptTarget(): Promise<AtlasScriptTarget>`. When no window is open, it shows Atlas (as Calc's `targetEngine` does).
+- The instance publishes `wrenService` (the `wren.ts` functions). Each function acts on the frontmost trip window through the instance's `scriptTarget(): Promise<AtlasScriptTarget>`. When no window is open, it shows Atlas (as Calc's `targetEngine` does).
 - `route` plans in that window's route client on its edition and does not change its trip. A stop string resolves like a stop row, and one that does not resolve aborts with `NOT_FOUND: <stop>`.
 - `addPin` and `removePin` are trip edits ("Drop Pushpin", "Remove Pushpin"), refused with `READ_ONLY: this trip is shared read-only` on a peer.
 - The view publishes `shownRoute` whenever its plan changes, but only from the active trip window.

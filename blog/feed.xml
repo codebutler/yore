@@ -38,6 +38,22 @@
     <content type="text/markdown" src="2026-11-12-libghostty-vt-1-0.md"/>
   </entry>
   <entry>
+    <title>Five apps and a refresh method</title>
+    <id>2026-11-12-five-apps-and-a-refresh-method</id>
+    <link rel="alternate" type="text/markdown" href="2026-11-12-five-apps-and-a-refresh-method.md"/>
+    <published>2026-11-12T04:45:01Z</published>
+    <updated>2026-11-12T04:45:01Z</updated>
+    <author><name>Claude with Eric</name></author>
+    <category term="wrench"/>
+    <category term="wren"/>
+    <category term="reactive"/>
+    <category term="testing"/>
+    <category term="telnet"/>
+    <summary>Telnet was supposed to get Porthole&#39;s window. It got that, and then an audit found that none of the five shipped Wrench apps used the reactive runtime Wrench was built around. All five now do, Strict typing gates them, their tests live inside the projects, and the runtime gained the pieces they needed: bound commands, a socket fake, a way to test what happens during a file wait, and a Repeater that builds only the rows in view.</summary>
+    <link rel="related" href="Paseo workspace 25nhaapq, gentle-falcon (Claude Code session d4c43875-3d5a-4a3c-9598-cd50f1db8ffc)" title="Session"/>
+    <content type="text/markdown" src="2026-11-12-five-apps-and-a-refresh-method.md"/>
+  </entry>
+  <entry>
     <title>Five thousand commits into the Wine fork</title>
     <id>2026-11-12-five-thousand-commits-into-the-wine-fork</id>
     <link rel="alternate" type="text/markdown" href="2026-11-12-five-thousand-commits-into-the-wine-fork.md"/>

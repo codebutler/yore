@@ -371,6 +371,11 @@ function fakeDesktop() {
       const e = get(path);
       return e.body ?? new TextDecoder().decode(bytesOf(e));
     },
+    readTexts: ({ paths }) =>
+      paths.map((path) => {
+        const e = entries.get(path);
+        return e ? (e.body ?? new TextDecoder().decode(bytesOf(e))) : null;
+      }),
     writeText: ({ path, text: body, opts }) => text(path, body, opts?.session),
     writeBlob: ({ path, bytes }) => {
       erofs(path);

@@ -662,11 +662,15 @@ function callBody(call: Call): string[] {
   if (stringLists.length && !call.nowait) {
     const payload = `Host.encodeLists(${wrenString(call.wire)}, JSON_.stringify(${map}), [${stringLists.join(", ")}], [${stringLists.map(wrenString).join(", ")}], ${bytesParam ?? '""'})`;
     const raw = `Host.callBin(${wrenString(call.wire)}, ${payload})`;
-    lines.push(`return ${ret.type === "bytes" ? raw : decode(`Host.parse(${raw})`, ret)}`);
+    lines.push(
+      `return ${ret.type === "bytes" ? raw : decode(`Callbacks_.resume_(Host.parse(${raw}))`, ret)}`,
+    );
   } else if (bytesParam !== undefined || ret.type === "bytes") {
     const payload = `JSON_.stringify(${map}) + "\\n"${bytesParam ? ` + ${bytesParam}` : ""}`;
     const raw = `Host.callBin(${wrenString(call.wire)}, ${payload})`;
-    lines.push(`return ${ret.type === "bytes" ? raw : decode(`Host.parse(${raw})`, ret)}`);
+    lines.push(
+      `return ${ret.type === "bytes" ? raw : decode(`Callbacks_.resume_(Host.parse(${raw}))`, ret)}`,
+    );
   } else if (call.nowait) {
     lines.push(
       postArgs(call.wire, call.lead, call.params) ??

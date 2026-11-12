@@ -54,6 +54,11 @@ the goal; Load mostly wires what rows cannot say.
 - **A Store persists one JSON array file.** An app whose data is one file
   per item (Tasks: each task is a desktop file) keeps its own file layer and
   publishes its items through a Signal; it does not refresh widgets itself.
+  Read the folder with `Files.readTexts` (one transaction, not a lookup per
+  file), apply each `Files.watch` change to the one file it names, and
+  recognise your own save coming back (Tasks keeps each file's text): a
+  watch that re-reads the folder on every change made Tasks take 4 s per
+  tick at 5,000 tasks.
 - **A Repeater row is built again when its place holds another item.** Rows
   are kept by place, not by item: an item inserted above the view rebuilds
   the rows below it that are shown (a screenful, a few milliseconds). A
@@ -70,10 +75,10 @@ the goal; Load mostly wires what rows cannot say.
   Load sets them with a comment that says so (Clock); do not add new ones.
 - **Repeater can only stack** (a column or a row): a grid of bound cells
   (Clock's month) binds each cell to a Computed list (`days.value[i]`).
-- **A `t.bytes` argument rides `Host.callBin`**, which does not answer early
-  with due blocks, so a host call that must wait for the caller's own
-  handlers takes text or a list of numbers instead (`FakeSocketServer.send`
-  / `sendBytes`).
+- **A call that returns raw bytes does not answer early** with blocks that
+  come due while it waits (there is no room in raw bytes for the early
+  answer); every other call does, `t.bytes` and string-list arguments
+  included.
 - **A Timer the test VM itself makes** is fired through the program host a
   test last opened, not the test: test a Store's save on a program
   (`sdk/wren/runtime/store-persist.test.ts`), not on a Store the test made.

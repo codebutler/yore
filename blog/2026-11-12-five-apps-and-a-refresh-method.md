@@ -179,6 +179,52 @@ test that fails without its fix.
 
 ![Tasks after the rewrite: three tasks left, one selected, Remove enabled, two due](assets/2026-11-12-five-apps-and-a-refresh-method/after-tasks3.png)
 
+## Where the rest of the 12 seconds went
+
+Two numbers still bothered review. A tick in Tasks took about four seconds
+to show in its count with 5,000 tasks, on the old ListView version too. And
+if building only the visible rows took 5,000 items from 12.4 s to 36 ms,
+what was the rest of those twelve seconds?
+
+The tick was the store hearing itself. Tasks keeps each task in a file and
+watches its folder; every change on disk, its own save included, re-read
+the whole folder. Timed from inside the store: the write took 3,805 ms, of
+which 3,692 ms was a full reload that ran during the write's own wait. Two
+fixes, one in the app and one under it:
+
+- **The app** applies each watch change to the one file it names, keeps
+  each file's text so it recognises its own save coming back, and keeps a
+  task's object when its file is unchanged. A tick now spends 3 ms writing
+  and about 110 ms recomputing the list's formulas.
+- **The VFS** was slow at reading many small files. `readText` resolves a
+  path segment by segment and then walks back up to rebuild it, about eight
+  IndexedDB requests per file: 5,000 files took 2.9 s even from TypeScript,
+  while listing the same folder (records included) took 31 ms. A new
+  `Files.readTexts(paths)` reads them in one transaction, resolving each
+  folder once and listing a folder many of the paths are in: 43 ms. Opening
+  Tasks with 5,000 tasks went from about 4 s to under one.
+
+Moving the reload onto `readTexts` broke a test that runs another program's
+change in the middle of the store's file wait. The block arrived after the
+call instead of during it: a string-list argument rides the binary bridge,
+and the binary bridge never answered early with due blocks. That was the
+same known gap the socket fake had worked around with text. Binary calls
+whose answer is not raw bytes now park like JSON calls, which closed the
+gap for everyone.
+
+The rest of the twelve seconds was the reactive core again. With the
+tracker fixed, an eager list of 4,000 rows built from scratch in 588 ms,
+but growing a 2,000-row list to 4,000 took 2.1 s. `mapArray`, behind every
+`each`, found each new item by scanning the whole old list. It now matches
+by position first, looks values up in a map, scans objects from just after
+the last match, and stops scanning once every old item is taken: 284 ms.
+Without identity hashing for objects in the Wren C API, a list whose
+objects are all replaced at once is still old × new; that needs the VM.
+
+One cost was left alone and written down: sorting 5,000 tasks is 40 ms of
+each tick, because `List.sort` in the Wren core goes quadratic on sorted
+input, so Tasks keeps its own merge sort. The fix belongs in the fork.
+
 ## Tests that belong to the app
 
 The other half of the request: why did these apps have TypeScript test files

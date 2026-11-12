@@ -676,6 +676,11 @@ export function createFakes(opts: FakeOptions = {}): Fakes {
         if (body === undefined) throw new Error(`ENOENT: ${path}`);
         return body;
       },
+      // One read for them all, as the desktop's is one transaction.
+      readTexts: async ({ paths }) => {
+        await fileGate("read");
+        return paths.map((path) => files.get(path) ?? null);
+      },
       writeText: async ({ path, text }) => {
         await fileGate("write");
         files.set(path, text);

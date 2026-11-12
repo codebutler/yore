@@ -461,7 +461,7 @@ modules:
   - id: m_tasks
     name: TasksModel
     code: |
-      import "system/files" for Files, FileWatch
+      import "system/files" for Files, FileChange, FileWatch
       import "system/scripting/bus" for Bus
       import "system/program" for Program
       import "std/json" for JSON
@@ -470,7 +470,7 @@ modules:
 
       // A task as its file stores it, and the store's record of one.
       record Task { id as String, text as String, done as Bool, due as String or Null, createdAt as Num, completedAt as Num or Null }
-      record TaskSlot { inode as String, task as Task }
+      record TaskSlot { inode as String or Null, task as Task, body as String, path as String or Null }
       // What update() may change: any of a task's editable fields.
       record TaskPatch { text as String or Null, done as Bool or Null, due as String or Null, completedAt as Num or Null }
       // The verbs' arguments and answers, as the manifest declares them.
@@ -512,8 +512,10 @@ modules:
         // Wren's List.sort does quadratic work for a sorted list. Merge the
         // precomputed keys so a large collection costs O(n log n).
         static sortedTasks(tasks as List(of Task)) as List(of Task) {
+          // [due key, created, task]: lists, not maps, so a comparison is
+          // two index reads (a 5,000-task sort was half of a tick's work).
           var source = []
-          for (task in tasks) source.add({"task": task, "due": sortKey(task["due"]), "created": task["createdAt"]})
+          for (task in tasks) source.add([sortKey(task["due"]), task["createdAt"], task])
           var width = 1
           while (width < source.count) {
             var merged = []
@@ -526,7 +528,7 @@ modules:
               while (left < middle && right < end) {
                 var a = source[left]
                 var b = source[right]
-                if (a["due"] < b["due"] || (a["due"] == b["due"] && a["created"] <= b["created"])) {
+                if (a[0] < b[0] || (a[0] == b[0] && a[1] <= b[1])) {
                   merged.add(a)
                   left = left + 1
                 } else {
@@ -548,7 +550,7 @@ modules:
             width = width * 2
           }
           var result = []
-          for (entry in source) result.add(entry["task"])
+          for (entry in source) result.add(entry[2])
           return result
         }
         static today { fromDate(Date.now()) }
@@ -647,9 +649,7 @@ modules:
           if (_ready) return
           Files.mkdir(_root, {"icon": {"base": "px-folder", "inside": "px-list-box"}})
           reload()
-          _watch = Files.watch(_root) {|change|
-            if (change.path.startsWith(_root)) reload()
-          }
+          _watch = Files.watch(_root) {|change| changedOnDisk_(change) }
           _ready = true
         }
 
@@ -665,18 +665,85 @@ modules:
           _reloadGeneration = _reloadGeneration + 1
           var generation = _reloadGeneration
           var fresh = {}
+          var entries = []
+          var paths as List(of String) = []
           for (entry in Files.list(_root)) {
             if (entry.type == "folder" || entry.id == null) continue
+            entries.add(entry)
+            paths.add(entry.path)
+          }
+          // Read together: one lookup apiece, where a readText per file
+          // walked the whole path for each.
+          var texts = Files.readTexts(paths)
+          for (i in 0...entries.count) {
+            var entry = entries[i]
+            var text = texts[i]
+            if (text == null) continue
             var task = null
-            var read = Fiber.new { task = JSON.parse(Files.readText(entry.path)) }
+            var read = Fiber.new { task = JSON.parse(text) }
             read.try()
             if (read.error != null || !(task is Map) || !task.containsKey("id")) continue
             task["id"] = "%(task["id"])"
-            fresh[task["id"]] = {"inode": entry.id, "task": task}
+            // A task whose file says what it said keeps its object (and its row).
+            var old = _slots[task["id"]]
+            if (old != null && old["body"] == text) task = old["task"]
+            fresh[task["id"]] = {"inode": entry.id, "task": task, "body": text, "path": entry.path}
           }
           if (generation != _reloadGeneration) return
           _slots = fresh
           changed_("reload", null, null)
+        }
+
+        // A change on disk: a write reads that one file (and changes nothing
+        // when it holds what the store already has: its own save coming
+        // back), a removal forgets its task, a move reads where the file
+        // went. Anything else reads the folder again.
+        changedOnDisk_(change as FileChange) {
+          var into = change.kind == "move" ? change.to : change.path
+          if (change.kind == null) {
+            if (change.path.startsWith(_root + "/")) refreshFile_(change.path, change.id)
+          } else if (change.kind == "remove") {
+            if (change.path.startsWith(_root + "/")) forget_(change.id, change.path)
+          } else if (change.kind == "move" && into != null) {
+            var fromHere = change.from != null && change.from.startsWith(_root + "/")
+            if (into.startsWith(_root + "/")) {
+              refreshFile_(into, change.toId)
+            } else if (fromHere) {
+              forget_(change.fromId, change.from)
+            }
+          } else if (change.path.startsWith(_root)) {
+            reload()
+          }
+        }
+
+        refreshFile_(path as String, inode as String or Null) {
+          var generation = _reloadGeneration
+          var text = null
+          var read = Fiber.new { text = Files.readText(path) }
+          read.try()
+          if (read.error != null || generation != _reloadGeneration) return
+          var task = null
+          var parse = Fiber.new { task = JSON.parse(text) }
+          parse.try()
+          if (parse.error != null || !(task is Map) || !task.containsKey("id")) return
+          task["id"] = "%(task["id"])"
+          var id = task["id"]
+          var slot = _slots[id]
+          if (slot != null && slot["body"] == text) return
+          var known = inode != null ? inode : (slot == null ? null : slot["inode"])
+          _slots[id] = {"inode": known, "task": task, "body": text, "path": path}
+          changed_("update", id, task)
+        }
+
+        forget_(inode as String or Null, path as String or Null) {
+          for (id in _slots.keys.toList) {
+            var slot = _slots[id]
+            if ((inode != null && slot["inode"] == inode) || (path != null && slot["path"] == path)) {
+              _slots.remove(id)
+              changed_("delete", id, null)
+              return
+            }
+          }
         }
 
         all() as List(of Task) {
@@ -713,9 +780,11 @@ modules:
           var task = {"id": id, "text": title, "done": false, "due": due,
                       "createdAt": Date.now().epoch, "completedAt": null}
           var name = Files.uniqueName(_root, fileName_(title))
+          var body = JSON.stringify(task)
+          _slots[id] = {"inode": null, "task": task, "body": body, "path": "%(_root)/%(name)"}
           var entry = Files.write("%(_root)/%(name)", {"type": "task", "creator": "tasks",
-                                                      "name": name, "body": JSON.stringify(task)})
-          _slots[id] = {"inode": entry.id, "task": task}
+                                                      "name": name, "body": body})
+          if (_slots.containsKey(id)) _slots[id]["inode"] = entry.id
           changed_("create", id, task)
           return id
         }
@@ -735,8 +804,12 @@ modules:
           for (key in slot["task"].keys) task[key] = slot["task"][key]
           for (key in patch.keys) task[key] = patch[key]
           slot["task"] = task
-          var record = {"type": "task", "creator": "tasks", "body": JSON.stringify(task)}
-          if (name != null) record["name"] = name
+          slot["body"] = JSON.stringify(task)
+          var record = {"type": "task", "creator": "tasks", "body": slot["body"]}
+          if (name != null) {
+            record["name"] = name
+            slot["path"] = "%(_root)/%(name)"
+          }
           Files.writeById(slot["inode"], record)
           changed_("update", id, task)
           return task

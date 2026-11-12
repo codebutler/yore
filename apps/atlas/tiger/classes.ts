@@ -38,6 +38,14 @@ export class UnknownCfccError extends Error {
   }
 }
 
+/**
+ * The other feature class letters the 2000 and 2006 docs list (Chapter 3,
+ * "Census Feature Class Codes"; 1992 Appendix E has all but G): railroad,
+ * miscellaneous ground transportation, landmark, physical feature,
+ * nonvisible, Census Bureau usage, hydrography, not yet classified.
+ */
+const NOT_ROADS = new Set(["B", "C", "D", "E", "F", "G", "H", "X"]);
+
 const KNOWN = new Set<number>([
   ...range(0, 8),
   ...range(10, 19),
@@ -57,11 +65,11 @@ function range(from: number, to: number): number[] {
  * The class a chain routes as, or null when it is not routable. `route` is
  * the chain's route (`chainRoute`); it classes 1992's A0x "category unknown"
  * roads: I or US → A2, S → A3, else A4 (ruling 1). Throws `UnknownCfccError`
- * on an A/P code no edition documents; any other letter is not a road (null).
+ * on an A/P code no edition documents and on a letter no edition lists (a
+ * lower-case or blank code included); B C D E F G H X are not roads (null).
  */
 export function effectiveClass(cfcc: string, route: Route | null): TigerClass | null {
-  const letter = cfcc[0];
-  if (letter !== undefined && letter !== "A" && letter !== "P") return null;
+  if (NOT_ROADS.has(cfcc[0] ?? "")) return null;
   if (!/^[AP]\d\d$/.test(cfcc)) throw new UnknownCfccError(cfcc);
   const n = Number(cfcc.slice(1));
   if (!KNOWN.has(n)) throw new UnknownCfccError(cfcc);

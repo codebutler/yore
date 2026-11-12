@@ -5,7 +5,7 @@ import {
   type Feature,
   netRoadNaming,
   parseRoute,
-  routeIdentity,
+  routeIdentities,
   streetParts,
 } from "./names.ts";
 import { directionalKey, ordinalKey, streetTypeKey, TYPES_1992, TYPES_2006 } from "./vocab.ts";
@@ -37,6 +37,28 @@ describe("parseRoute", () => {
     expect(parseRoute(feat("state  route 9a"))).toEqual({ kind: "S", number: "9A" });
     // The type field takes part: name "State" + type "Hwy" is not a route without a number.
     expect(parseRoute(feat("State Highway 17", "Hwy"))).toBeNull();
+  });
+
+  test("real CT spellings", () => {
+    expect(parseRoute(feat("St Rte 151"))).toEqual({ kind: "S", number: "151" });
+    expect(parseRoute(feat("St Hwy 9"))).toEqual({ kind: "S", number: "9" });
+    expect(parseRoute(feat("State Highway 17 (Alt)"))).toEqual({
+      kind: "S",
+      number: "17",
+      alt: true,
+    });
+    expect(parseRoute(feat("Route 80"))).toBeNull();
+    expect(parseRoute(feat("St Rd 5"))).toBeNull();
+    expect(displayName(feat("State Highway 17 (Alt)"))).toBe("State Hwy 17 Alt");
+    expect(netRoadNaming(feat("State Highway 17 (Alt)"), [], "A3")).toEqual({
+      name: "17 Alt",
+      lvl: "S",
+    });
+    expect(netRoadNaming(feat("Main", "St"), [feat("State Highway 17 (Alt)")], "A3")).toEqual({
+      name: "Main St",
+      alt: "17 Alt",
+      lvl: "S",
+    });
   });
 
   test("not routes", () => {
@@ -209,17 +231,32 @@ describe("netRoadNaming", () => {
   });
 });
 
-describe("routeIdentity", () => {
-  test("a route", () => {
-    expect(routeIdentity(feat("Chester Bowles", "Hwy"), [feat("State Highway 9")])).toBe("S9");
-    expect(routeIdentity(feat("I- 95"), [])).toBe("I95");
-    expect(routeIdentity(feat("I-95"), [])).toBe("I95");
-    expect(routeIdentity(null, [feat("US Hwy 1")])).toBe("US1");
+describe("routeIdentities", () => {
+  test("concurrency: every route the chain carries", () => {
+    expect(
+      routeIdentities(feat("Chester Bowles", "Hwy"), [
+        feat("State Highway 9"),
+        feat("State Highway 17"),
+      ]),
+    ).toEqual(["S9", "S17"]);
+    expect(routeIdentities(feat("I-95"), [feat("US Hwy 1"), feat("I- 95")])).toEqual([
+      "I95",
+      "US1",
+    ]);
+    expect(routeIdentities(null, [feat("US Hwy 1")])).toEqual(["US1"]);
   });
-  test("a name", () => {
-    expect(routeIdentity(feat("Cow Hill", "Rd"), [])).toBe("N:COW HILL RD");
-    expect(routeIdentity(feat("Cow Hill", "Road"), [])).toBe("N:COW HILL RD");
-    expect(routeIdentity(feat("Main", "St", "N"), [])).toBe("N:N MAIN ST");
-    expect(routeIdentity(null, [])).toBe("N:");
+  test("a named road that is no route", () => {
+    expect(routeIdentities(feat("Cow Hill", "Rd"), [])).toEqual(["N:COW HILL RD"]);
+    expect(routeIdentities(feat("Cow Hill", "Road"), [feat("Old Route 9")])).toEqual([
+      "N:COW HILL RD",
+    ]);
+    expect(routeIdentities(feat("Main", "St", "N"), [])).toEqual(["N:N MAIN ST"]);
+  });
+  test("unnamed", () => {
+    expect(routeIdentities(null, [])).toEqual([]);
+    expect(routeIdentities(feat(""), [])).toEqual([]);
+  });
+  test("an alternate route is its own identity", () => {
+    expect(routeIdentities(feat("State Highway 17 (Alt)"), [])).toEqual(["S17ALT"]);
   });
 });

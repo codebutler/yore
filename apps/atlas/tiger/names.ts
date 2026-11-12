@@ -8,7 +8,10 @@
 // never routes:
 //   I:  "I-95", "I- 95", "I 95", "Interstate [Hwy|Highway] 95"
 //   US: "(US|U S|United States) (Hwy|Highway|Rte|Route) 1"
-//   S:  "State (Hwy|Highway|Rte|Route|Rd|Road) 9A"
+//   S:  "State (Hwy|Highway|Rte|Route|Rd|Road) 9A", "St (Rte|Hwy) 151"
+// A trailing "(Alt)" (2000/2006 "State Highway 17 (Alt)") or "Alt" keeps the
+// route as an alternate route of its own: identity S17ALT, shown "17 Alt".
+// A bare "Route 80" (1992) names no kind and stays unmatched.
 // Pure and headless.
 
 import type { RouteKind } from "../network.ts";
@@ -25,14 +28,17 @@ export interface Feature {
 export interface Route {
   kind: "I" | "US" | "S";
   number: string;
+  /** An alternate route ("17 (Alt)"): a road of its own, not route 17. */
+  alt?: true;
 }
 
-const NUM = String.raw`(\d+[A-Z]?)`;
+const NUM = String.raw`(\d+[A-Z]?)(?: ?\((Alt)\)| (Alt))?`;
 const ROUTE_PATTERNS: readonly (readonly [RegExp, Route["kind"]])[] = [
   [new RegExp(String.raw`^I-? ?${NUM}$`, "i"), "I"],
   [new RegExp(String.raw`^Interstate (?:Hwy |Highway )?${NUM}$`, "i"), "I"],
   [new RegExp(String.raw`^(?:US|U S|United States) (?:Hwy|Highway|Rte|Route) ${NUM}$`, "i"), "US"],
   [new RegExp(String.raw`^State (?:Hwy|Highway|Rte|Route|Rd|Road) ${NUM}$`, "i"), "S"],
+  [new RegExp(String.raw`^St (?:Rte|Hwy) ${NUM}$`, "i"), "S"],
 ];
 
 const KIND_RANK: Readonly<Record<Route["kind"], number>> = { I: 0, US: 1, S: 2 };
@@ -46,7 +52,11 @@ export function parseRoute(f: Feature): Route | null {
   const s = collapse(`${f.name} ${f.type}`);
   for (const [re, kind] of ROUTE_PATTERNS) {
     const m = re.exec(s);
-    if (m) return { kind, number: m[1]!.toUpperCase() };
+    if (m) {
+      const r: Route = { kind, number: m[1]!.toUpperCase() };
+      if (m[2] || m[3]) r.alt = true;
+      return r;
+    }
   }
   return null;
 }
@@ -63,14 +73,19 @@ export function chainRoute(primary: Feature | null, alts: Feature[]): Route | nu
   return best;
 }
 
+/** A route's number as shown: "17", "17 Alt". */
+export function routeLabel(r: Route): string {
+  return r.alt ? `${r.number} Alt` : r.number;
+}
+
 function canonicalRoute(r: Route): string {
   switch (r.kind) {
     case "I":
-      return `I-${r.number}`;
+      return `I-${routeLabel(r)}`;
     case "US":
-      return `US Hwy ${r.number}`;
+      return `US Hwy ${routeLabel(r)}`;
     case "S":
-      return `State Hwy ${r.number}`;
+      return `State Hwy ${routeLabel(r)}`;
   }
 }
 
@@ -142,22 +157,39 @@ export function netRoadNaming(
   const route = own ?? chainRoute(null, alts);
   const named = primary ? displayName(primary) : "";
   let out: { name: string; alt?: string; lvl: RouteKind };
-  if (route && (own || !named)) out = { name: route.number, lvl: route.kind };
-  else if (route) out = { name: named, alt: route.number, lvl: route.kind };
+  if (route && (own || !named)) out = { name: routeLabel(route), lvl: route.kind };
+  else if (route) out = { name: named, alt: routeLabel(route), lvl: route.kind };
   else out = { name: named, lvl: "O" };
   if (cls === "ferry") out.lvl = "F";
   return out;
 }
 
+/** One route's identity: "S9", "I95", "US1", "S17ALT". */
+export function routeKey(r: Route): string {
+  return `${r.kind}${r.number}${r.alt ? "ALT" : ""}`;
+}
+
 /**
- * The identity two chains share when they are the same road: the route
- * ("S9", "I95", "US1") when the chain has one, else "N:" + the primary's
- * folded name ("N:COW HILL RD"; "N:" for an unnamed chain).
+ * Every identity a chain carries, for Task 5's limited-access rule: each
+ * route it is filed under, primary then alternates in RT4 order, deduplicated
+ * (a concurrency like CT 9 + CT 17 gives ["S9", "S17"]); else, for a named
+ * chain that is no route, ["N:<folded name>"] ("N:COW HILL RD"); else, for an
+ * unnamed chain, [].
+ *
+ * The rule (topology.ts): an A1 chain ENDS at a node when no other A1 chain at
+ * that node shares any identity with it. An unnamed A1 chain ([]) is a
+ * wildcard: it shares with every A1 chain, so it neither ends a freeway nor
+ * is ended by one.
  */
-export function routeIdentity(primary: Feature | null, alts: Feature[]): string {
-  const r = chainRoute(primary, alts);
-  if (r) return `${r.kind}${r.number}`;
-  if (!primary) return "N:";
+export function routeIdentities(primary: Feature | null, alts: Feature[]): string[] {
+  const out: string[] = [];
+  for (const f of primary ? [primary, ...alts] : alts) {
+    const r = parseRoute(f);
+    if (r && !out.includes(routeKey(r))) out.push(routeKey(r));
+  }
+  if (out.length > 0) return out;
+  if (!primary) return [];
   const p = streetParts(primary);
-  return `N:${[p.dirp, p.core, p.type, p.dirs].filter(Boolean).join(" ")}`;
+  const name = [p.dirp, p.core, p.type, p.dirs].filter(Boolean).join(" ");
+  return name ? [`N:${name}`] : [];
 }

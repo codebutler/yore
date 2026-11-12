@@ -79,7 +79,25 @@ describe("effectiveClass", () => {
   });
 
   test("unknown throws", () => {
-    for (const c of ["A09", "A68", "A54", "A76", "A80", "P09", "P68", "A", "A1", "A1X", ""]) {
+    for (const c of [
+      "A09",
+      "A68",
+      "A54",
+      "A76",
+      "A80",
+      "P09",
+      "P68",
+      "A",
+      "A1",
+      "A1X",
+      "",
+      "a41",
+      "p41",
+      "b11",
+      "Z99",
+      "I10",
+      " 41",
+    ]) {
       expect(() => effectiveClass(c, null)).toThrow(UnknownCfccError);
     }
     try {

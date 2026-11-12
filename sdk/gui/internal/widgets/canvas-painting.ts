@@ -106,7 +106,8 @@ export class CanvasPainting {
   #owned: (() => void) | null = null;
   /** A designer preview may paint this surface in a different mode from the desktop. */
   #previewColorScheme: "light" | "dark" | null = null;
-  /** Frame stats (platform/drawing/frame-stats.ts), kept only with its flag:
+  /** Frame stats (platform/drawing/frame-stats.ts), kept only with its flag
+   *  (nothing below is touched while it is off):
    *  when the running frame was first wanted and sent, when the next one
    *  was first wanted, and how many refreshes folded into the running one. */
   #askedAt = 0;
@@ -334,15 +335,19 @@ export class CanvasPainting {
     }
     if (this.#phase !== "idle") {
       if (want === "update" || this.#pending === "none") this.#pending = want;
-      this.#nextAskedAt ??= performance.now();
-      this.#skipped++;
+      if (frameStatsEnabled()) {
+        this.#nextAskedAt ??= performance.now();
+        this.#skipped++;
+      }
       dbg(`skip ${want} (frame ${this.#frame} running)`);
       return;
     }
     this.#committed = false;
     ++this.#frame;
-    this.#askedAt = this.#nextAskedAt ?? performance.now();
-    this.#nextAskedAt = null;
+    if (frameStatsEnabled()) {
+      this.#askedAt = this.#nextAskedAt ?? performance.now();
+      this.#nextAskedAt = null;
+    }
     if (want === "update" && (this.#updates.length || this.#remote)) {
       const now = this.#now();
       const elapsed = this.#lastUpdate === null ? 0 : (now - this.#lastUpdate) / 1000;
@@ -361,7 +366,7 @@ export class CanvasPainting {
 
   #paint(): void {
     this.#phase = "paint";
-    this.#sentAt = performance.now();
+    if (frameStatsEnabled()) this.#sentAt = performance.now();
     const size = this.#size!;
     if (this.#remote) {
       this.#thread!.frame!(this.#surface!, { kind: "paint", frame: this.#frame, size });

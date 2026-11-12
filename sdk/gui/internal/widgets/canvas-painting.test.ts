@@ -109,6 +109,27 @@ test("a frame asked for while one runs is remembered once, not queued", () => {
   s.canvas.dispose();
 });
 
+test("with frame stats off, asking for and painting frames reads no clock", () => {
+  const s = setup(false);
+  const real = performance.now;
+  let reads = 0;
+  performance.now = () => {
+    reads++;
+    return real.call(performance);
+  };
+  try {
+    s.canvas.refresh();
+    s.canvas.refresh();
+    s.t.idle();
+    s.t.idle();
+  } finally {
+    performance.now = real;
+  }
+  expect(s.paints).toHaveLength(2);
+  expect(reads).toBe(0);
+  s.canvas.dispose();
+});
+
 test("animating: Update runs first, Paint once the thread is done with it", () => {
   const s = setup(false);
   s.t.idle(); // the first Paint

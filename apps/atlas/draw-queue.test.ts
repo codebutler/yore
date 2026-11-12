@@ -1,0 +1,81 @@
+import { describe, expect, test } from "bun:test";
+import { canReuse, createDrawQueue, mergeTriggers, type BuiltView } from "./draw-queue.ts";
+
+const built: BuiltView = { scale: 10, cx: 0, cy: 0, W: 800, H: 600, signature: "s", margin: 0.5 };
+
+describe("canReuse", () => {
+  test("a pan at the same scale, size and signature is an offset", () => {
+    expect(canReuse("pan", built, { scale: 10, cx: -5, cy: 2 }, 800, 600, "s")).toEqual([50, -20]);
+  });
+  test("anything but a pan rebuilds", () => {
+    for (const t of ["zoom", "route", "other", "tile", "overlay", "resize"] as const)
+      expect(canReuse(t, built, { scale: 10, cx: 0, cy: 0 }, 800, 600, "s")).toBeNull();
+  });
+  test("a changed scale, size or signature rebuilds", () => {
+    expect(canReuse("pan", built, { scale: 11, cx: 0, cy: 0 }, 800, 600, "s")).toBeNull();
+    expect(canReuse("pan", built, { scale: 10, cx: 0, cy: 0 }, 801, 600, "s")).toBeNull();
+    expect(canReuse("pan", built, { scale: 10, cx: 0, cy: 0 }, 800, 600, "s pins:1")).toBeNull();
+    expect(canReuse("pan", null, { scale: 10, cx: 0, cy: 0 }, 800, 600, "s")).toBeNull();
+  });
+  test("a pan past the margin rebuilds", () => {
+    expect(canReuse("pan", built, { scale: 10, cx: -40, cy: 0 }, 800, 600, "s")).toBeNull();
+    expect(
+      canReuse("pan", { ...built, margin: 0 }, { scale: 10, cx: -1, cy: 0 }, 800, 600, "s"),
+    ).toBeNull();
+  });
+});
+
+describe("mergeTriggers", () => {
+  test("a non-pan wins over a pan, either order", () => {
+    expect(mergeTriggers("pan", "route")).toBe("route");
+    expect(mergeTriggers("other", "pan")).toBe("other");
+    expect(mergeTriggers(null, "pan")).toBe("pan");
+    expect(mergeTriggers("pan", "pan")).toBe("pan");
+  });
+});
+
+describe("createDrawQueue", () => {
+  test("lets `limit` frames through, then holds one folded draw", () => {
+    const q = createDrawQueue(2);
+    expect(q.ask("pan", 1)).toEqual({ trigger: "pan", askedAt: 1 });
+    q.posted();
+    expect(q.ask("pan", 2)).toEqual({ trigger: "pan", askedAt: 2 });
+    q.posted();
+    expect(q.ask("pan", 3)).toBeNull();
+    expect(q.ask("pan", 4)).toBeNull();
+    expect(q.painted(1)).toEqual({ trigger: "pan", askedAt: 3 });
+  });
+
+  // The coalescing bug: a route, a dropped pin or Clear asked behind a pan
+  // must not drain as a pan (which would only move the old paths).
+  for (const later of ["route", "other"] as const) {
+    test(`a pan then ${later} while full drains as ${later}, and it cannot reuse`, () => {
+      const q = createDrawQueue(2);
+      q.posted();
+      q.posted();
+      expect(q.ask("pan", 10)).toBeNull();
+      expect(q.ask(later, 11)).toBeNull();
+      expect(q.ask("pan", 12)).toBeNull();
+      const next = q.painted(2)!;
+      expect(next).toEqual({ trigger: later, askedAt: 10 });
+      expect(canReuse(next.trigger, built, { scale: 10, cx: 0, cy: 0 }, 800, 600, "s")).toBeNull();
+    });
+  }
+
+  test("an answer for a later frame covers the earlier ones", () => {
+    const q = createDrawQueue(2);
+    q.posted();
+    q.posted();
+    q.ask("zoom", 5);
+    expect(q.painted(2)).toEqual({ trigger: "zoom", askedAt: 5 });
+    expect(q.outstanding()).toBe(0);
+  });
+
+  test("a forgiven answer (stuck timer) never goes negative", () => {
+    const q = createDrawQueue(1);
+    q.posted();
+    expect(q.painted(5)).toBeNull();
+    expect(q.outstanding()).toBe(0);
+    expect(q.ask("pan", 1)).toEqual({ trigger: "pan", askedAt: 1 });
+  });
+});

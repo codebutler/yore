@@ -48,6 +48,7 @@ import {
 import { canvasPainterWorker } from "../../sdk/gui/canvas-surface.ts";
 import type { MapInk, MapStep } from "./map-frame.ts";
 import { createPerfRecorder, type DrawTrigger } from "./perf.ts";
+import { canReuse, createDrawQueue, type BuiltView } from "./draw-queue.ts";
 import { storage } from "../../sdk/system/prefs/app-state.ts";
 
 const PINS_PATH = "/Home/Documents/Atlas Pushpins.json";
@@ -261,78 +262,66 @@ export function mountAtlasEngine(host: Box, state: AtlasState, win: Window): Atl
   // pointer move that the worker would deserialize and never show (the
   // Detailed edition's frames are ~2.7 MB). A lost answer (a paint that never
   // ran) is forgiven after a second, so the map can never stop drawing.
-  const IN_FLIGHT = 2;
-  let posted = 0;
-  let drawn = 0;
-  let waiting: DrawTrigger | null = null;
-  let waitingSince = 0;
+  const queue = createDrawQueue(2);
   let stuck: ReturnType<typeof setTimeout> | null = null;
   // When each posted frame was first asked for (perfDebug only): a view asked
   // for while frames were outstanding counts from the ask, so `[atlas-perf]
   // latency` is ask → painted, waiting included.
   const askedAt = new Map<number, number>();
   function draw(trigger: DrawTrigger): void {
-    if (posted - drawn >= IN_FLIGHT) {
-      if (!waiting) waitingSince = performance.now();
-      waiting ??= trigger;
-      return;
-    }
-    drawNow(trigger, performance.now());
+    const next = queue.ask(trigger, performance.now());
+    if (next) drawNow(next.trigger, next.askedAt);
   }
   function painted(seq: number): void {
-    drawn = Math.max(drawn, seq);
+    const next = queue.painted(seq);
     if (perfDebug) {
       const now = performance.now();
+      const drawn = queue.last() - queue.outstanding();
       for (const [s, at] of askedAt) {
         if (s > drawn) continue;
         askedAt.delete(s);
         console.debug("[atlas-perf] latency", (now - at).toFixed(1), "ms");
       }
     }
-    if (posted === drawn && stuck) {
+    if (!queue.outstanding() && stuck) {
       clearTimeout(stuck);
       stuck = null;
     }
-    if (waiting && posted - drawn < IN_FLIGHT) {
-      const trigger = waiting;
-      waiting = null;
-      drawNow(trigger, waitingSince);
-    }
+    if (next) drawNow(next.trigger, next.askedAt);
   }
 
   // The view the worker's paths were built for. A pan that keeps the scale,
   // the size and the loaded tiles, and stays within the margin the last
   // build covered, posts only an offset: the worker moves the paths it
   // already built instead of receiving and rebuilding every vertex.
-  let built: {
-    scale: number;
-    cx: number;
-    cy: number;
-    W: number;
-    H: number;
-    signature: string;
-    margin: number;
-  } | null = null;
+  let built: BuiltView | null = null;
   // How far past the edges the current build reaches (a fraction of the
   // size): a build for a pan covers MARGIN so the next pans reuse it; any
   // other build (zoom, resize, data) only the screen, since a zoom rebuilds
   // anyway and the first pan after it builds the margin.
   let margin = 0;
-  function tileSignature(d: AtlasData): string {
-    return [
+  // Everything a build drew besides the view: the edition, the loaded
+  // tiles of each source, the pins and the route. A change to any of them
+  // means the built paths are stale, whatever the trigger says.
+  function contentSignature(d: AtlasData): string {
+    return JSON.stringify([
+      d.edition ?? "base",
       d.tiled?.signature ?? "",
-      ...(d.overlays ?? []).map((o) => `${o.id}:${o.src.signature}`),
-    ].join("|");
+      (d.overlays ?? []).map((o) => `${o.id}:${o.src.signature}`),
+      pins,
+      routePts,
+      routePath?.coords.length ?? 0,
+    ]);
   }
   function post(
     message: { seq: number; steps: MapStep[] } | { seq: number; offset: [number, number] },
     asked: number,
   ): void {
     painter.post(message);
-    if (perfDebug) askedAt.set(posted, asked);
+    if (perfDebug) askedAt.set(message.seq, asked);
     canvasEl.refresh();
     if (stuck) clearTimeout(stuck);
-    stuck = setTimeout(() => painted(posted), 1000);
+    stuck = setTimeout(() => painted(queue.last()), 1000);
   }
 
   function drawNow(trigger: DrawTrigger, asked: number): void {
@@ -370,23 +359,13 @@ export function mountAtlasEngine(host: Box, state: AtlasState, win: Window): Atl
 
     span.mark("tiles");
 
-    const signature = tileSignature(d);
-    if (
-      trigger === "pan" &&
-      built &&
-      built.scale === view.scale &&
-      built.W === W &&
-      built.H === H &&
-      built.signature === signature
-    ) {
-      const dx = (built.cx - view.cx) * view.scale;
-      const dy = (built.cy - view.cy) * view.scale;
-      if (Math.abs(dx) < W * built.margin && Math.abs(dy) < H * built.margin) {
-        post({ seq: ++posted, offset: [dx, dy] }, asked);
-        span.mark("post");
-        span.end({ vertices: 0, bytes: 16 });
-        return;
-      }
+    const signature = contentSignature(d);
+    const offset = canReuse(trigger, built, view, W, H, signature);
+    if (offset) {
+      post({ seq: queue.posted(), offset }, asked);
+      span.mark("post");
+      span.end({ vertices: 0, bytes: 16 });
+      return;
     }
     margin = trigger === "pan" ? MARGIN : 0;
     built = { scale: view.scale, cx: view.cx, cy: view.cy, W, H, signature, margin };
@@ -480,7 +459,7 @@ export function mountAtlasEngine(host: Box, state: AtlasState, win: Window): Atl
     });
     steps.push({ op: "endpoints", points: routePts.map((p) => project(p.lon, p.lat)) });
     span.mark("steps");
-    post({ seq: ++posted, steps }, asked);
+    post({ seq: queue.posted(), steps }, asked);
     span.mark("post");
     const extra = frameSize(steps);
     span.end(extra);

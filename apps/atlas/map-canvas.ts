@@ -23,9 +23,7 @@ import {
   loadEdition,
   ROAD_SOURCES,
   OVERLAY_SOURCES,
-  installedEditionIds,
   overlayEnabled,
-  overlayInstalled,
   installOverlay,
   disableOverlay,
   CancelError,
@@ -225,18 +223,12 @@ export interface AtlasEngine {
    *  rectangle for the view; a press or drag there moves the map. The
    *  returned function stops it. */
   mountOverview(canvas: Canvas): () => void;
-  /** Removes every pushpin and the route drawing. */
-  clearAll(): void;
   /** Switches the road edition (installs its disc on first pick). */
   selectEdition(id: string): Promise<void>;
   /** Turns a streamed overlay on or off (installs its disc on first pick). */
   toggleOverlay(id: string): Promise<void>;
   /** Shows and hides layer groups (the Layers panel's switches). */
   setLayers(values: LayerValues): void;
-  /** Re-reads which edition and overlay discs are installed. */
-  refreshInstalled(): Promise<void>;
-  installedEditions(): ReadonlySet<string>;
-  installedOverlays(): ReadonlySet<string>;
   onQuit(): void;
 }
 
@@ -261,11 +253,11 @@ export function mountAtlasEngine(host: Box, state: AtlasState, window?: Window):
   // adds the `[atlas-perf]` log lines and the `yoreAtlasPerf.dump()` global.
   const perf = createPerfRecorder(() => performance.now());
   const perfDebug = storage.getBool("yore.atlas.perfDebug");
-  if (perfDebug) {
-    (globalThis as typeof globalThis & { yoreAtlasPerf?: unknown }).yoreAtlasPerf = {
-      dump: () => ({ ...perf.summary(), last: perf.records().slice(-50) }),
-    };
-  }
+  const perfGlobal = globalThis as typeof globalThis & { yoreAtlasPerf?: unknown };
+  const perfDump = perfDebug
+    ? { dump: () => ({ ...perf.summary(), last: perf.records().slice(-50) }) }
+    : null;
+  if (perfDump) perfGlobal.yoreAtlasPerf = perfDump;
   // The worker reports how long each paint took.
   painter.onMessage((m) => {
     const ms =
@@ -1242,18 +1234,7 @@ export function mountAtlasEngine(host: Box, state: AtlasState, window?: Window):
   // The Layers panel lists `ROAD_SOURCES` (mutually exclusive network
   // sources — the shared land/water base always stays underneath) and
   // `OVERLAY_SOURCES`, and switches them through `selectEdition` /
-  // `toggleOverlay`. Which discs are installed is an async question, kept
-  // here and refreshed on request (and once at mount).
-  let installedEditions = new Set<string>();
-  const installedOverlays = new Set<string>();
-  async function refreshInstalled(): Promise<void> {
-    installedEditions = (await installedEditionIds()) as Set<string>;
-    for (const s of OVERLAY_SOURCES as SourceRow[]) {
-      if (await overlayInstalled(s.id)) installedOverlays.add(s.id);
-      else installedOverlays.delete(s.id);
-    }
-  }
-  void refreshInstalled().catch(() => {});
+  // `toggleOverlay`.
 
   // Toggle a streamed overlay on/off by catalog id.
   async function toggleOverlay(id: string): Promise<void> {
@@ -1479,16 +1460,6 @@ export function mountAtlasEngine(host: Box, state: AtlasState, window?: Window):
     };
   }
 
-  function clearAll(): void {
-    pins = [];
-    state.pins.set([]);
-    markers = [];
-    routePath = null;
-    savePins();
-    state.message.set("Cleared.");
-    draw("other");
-  }
-
   // ---- boot -------------------------------------------------------------
   wirePointer();
   canvasEl.onResize(({ id, width, height }) => {
@@ -1515,6 +1486,8 @@ export function mountAtlasEngine(host: Box, state: AtlasState, window?: Window):
     calloutKeys = null;
     measureKeys?.();
     measureKeys = null;
+    // The dump global goes with the window (a later Atlas sets its own).
+    if (perfDump && perfGlobal.yoreAtlasPerf === perfDump) delete perfGlobal.yoreAtlasPerf;
     canvasEl.dispose();
   }
 
@@ -1555,16 +1528,12 @@ export function mountAtlasEngine(host: Box, state: AtlasState, window?: Window):
     removePin,
     clearPins,
     mountOverview,
-    clearAll,
     selectEdition,
     toggleOverlay,
     setLayers: (values: LayerValues) => {
       layers = values;
       draw("other");
     },
-    refreshInstalled,
-    installedEditions: () => installedEditions,
-    installedOverlays: () => installedOverlays,
     onQuit,
   };
 }

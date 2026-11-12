@@ -71,8 +71,6 @@ export const LAYER_SOURCES = [
 ];
 export const ROAD_SOURCES = LAYER_SOURCES.filter((s) => s.group === "roads");
 export const OVERLAY_SOURCES = LAYER_SOURCES.filter((s) => s.overlay);
-// Disc-backed road editions (everything in the roads group except the builtin).
-export const EDITIONS = ROAD_SOURCES.filter((s) => !s.builtin);
 
 // Which edition is active, remembered across launches (restored only if the disc
 // is still installed). "base" = the vendored map.
@@ -116,13 +114,6 @@ export async function editionRoutingRoads(id: string): Promise<Blob | null> {
   const meta = (await readShard(base, "/meta.json")) as JsonValue;
   if (!hasDirectionsData(meta)) return null;
   return readBlob(`${base}${ROUTING_SHARD}`);
-}
-
-/** The set of installed edition ids (the engine keeps it for the Layers panel). */
-export async function installedEditionIds() {
-  const out = new Set();
-  for (const e of EDITIONS) if (await editionInstalled(e.id)) out.add(e.id);
-  return out;
 }
 
 // meta.layers key → shard path on the disc.
@@ -311,7 +302,7 @@ export function overlayEnabled(id: string) {
 function setOverlayEnabled(id: string, on: boolean) {
   writeSetting(overlayKey(id), on ? "1" : "0");
 }
-export const overlayInstalled = (id: string) => editionInstalled(id);
+const overlayInstalled = (id: string) => editionInstalled(id);
 
 // Open an overlay's disc as a streaming TiledSource (instant when already
 // installed; ensureDisc runs the Setup wizard otherwise).

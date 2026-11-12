@@ -4,6 +4,7 @@ import { Window } from "../../sdk/gui/toolkit.ts";
 import { windowSystem } from "../../sdk/gui/internal/window-system.ts";
 import { providePainterWorkers } from "../../sdk/gui/internal/painter-workers.ts";
 import { buildAtlasView } from "./view.ts";
+import { bindTestStorage } from "../../sdk/platform/storage-test-fixture.ts";
 import type { WorkerLike } from "./route-client.ts";
 
 // The map draws in a painter worker the desktop starts; a headless view gets a
@@ -178,4 +179,17 @@ test("+ (or =) and - zoom the map; typed into a field they stay text", () => {
       seen.set(chord, command.id);
     }
   view.onQuit();
+});
+
+test("the perf dump global is set with its flag and goes on quit", () => {
+  const g = globalThis as typeof globalThis & { yoreAtlasPerf?: unknown };
+  const release = bindTestStorage(new Map([["yore.atlas.perfDebug", "1"]]));
+  try {
+    const view = build();
+    expect(g.yoreAtlasPerf).toBeDefined();
+    view.onQuit();
+    expect(g.yoreAtlasPerf).toBeUndefined();
+  } finally {
+    release();
+  }
 });

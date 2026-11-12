@@ -7,7 +7,7 @@ const BASE = process.argv[2] || "http://localhost:8127";
 const FIX = process.argv[3] || "/test-fixtures/atlas-1992-ct.iso";
 const OUT = process.argv[4] || "/tmp/atlas-shots/atlas-1992.png";
 const EDITION = process.argv[5] || "atlas-1992";
-// Mirrors EDITIONS in apps/atlas/data-source.js + registry isoName/volumeName.
+// Mirrors the disc ROAD_SOURCES in apps/atlas/data-source.ts + registry isoName/volumeName.
 const LABELS = {
   "atlas-1992": "1992 Edition",
   "atlas-2000": "2000 Edition",

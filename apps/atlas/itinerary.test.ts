@@ -105,14 +105,31 @@ function plan(
 const instructions = (it: Itinerary): Step[] =>
   it.steps.filter((s) => s.road && !["state", "stop", "overnight", "arrive"].includes(s.kind));
 
-/** Road A runs due east 20 km into O; road B leaves O on bearing 90 + `turn`. */
-function turnFixture(turn: number, a: Partial<NetRoad> = {}, b: Partial<NetRoad> = {}): Built {
-  const aStart = dest(O, 270, 20_000);
-  const bEnd = dest(O, 90 + turn, 20_000);
+/** Road A runs into O on bearing `inBearing` (20 km); road B leaves O on `inBearing + turn`. */
+function turnFixture(
+  turn: number,
+  a: Partial<NetRoad> = {},
+  b: Partial<NetRoad> = {},
+  inBearing = 90,
+): Built {
+  const aStart = dest(O, inBearing + 180, 20_000);
+  const bEnd = dest(O, inBearing + turn, 20_000);
   return plan(
     [road([aStart, O], "10", a), road([O, bEnd], "20", b)],
-    [dest(O, 270, 19_000), dest(O, 90 + turn, 19_000)],
+    [dest(O, inBearing + 180, 19_000), dest(O, inBearing + turn, 19_000)],
   );
+}
+
+/** Each day's driving, from the rows' clocks (a day ends at its overnight). */
+function dayHours(it: Itinerary, trip: TripSettings): number[] {
+  const out: number[] = [];
+  let day = 0;
+  for (const st of it.steps)
+    if (st.kind === "overnight" || st.kind === "arrive") {
+      out.push((st.clock - dayClock(day, trip)) / 3_600_000);
+      day++;
+    }
+  return out;
 }
 
 describe("itinerary", () => {
@@ -136,7 +153,7 @@ describe("itinerary", () => {
     expect(it.steps[0]!.legMeters).toBeCloseTo(29_000, -2);
   });
 
-  test("a sub-kilometre hop onto a crossing road and back stays one step", () => {
+  test("a hop under 2 km onto another road and back stays one step", () => {
     const p = dest(O, 90, 20_000);
     const hop = (m: number) => {
       const q = dest(p, 90, m);
@@ -146,7 +163,11 @@ describe("itinerary", () => {
       ).it;
     };
     expect(instructions(hop(800)).map((s) => s.road!.name)).toEqual(["10"]);
-    expect(instructions(hop(1_500)).map((s) => s.road!.name)).toEqual(["10", "20", "10"]);
+    expect(instructions(hop(1_900)).map((s) => s.road!.name)).toEqual(["10"]);
+    expect(instructions(hop(2_500)).map((s) => s.road!.name)).toEqual(["10", "20", "10"]);
+    // Folding moves no distance.
+    const folded = hop(1_900);
+    expect(instructions(folded)[0]!.legMeters).toBeCloseTo(folded.meters, 3);
   });
 
   test("connectors are never named", () => {
@@ -192,6 +213,24 @@ describe("itinerary", () => {
       expect([-deg, left.kind]).toEqual([-deg, kind]);
       expect(left.side).toBe(kind === "continue" ? undefined : "left");
     }
+  });
+
+  test("verb across the ±180° wrap", () => {
+    // In on 350°, out either side of north. (Exactly ±20° is not a stable
+    // fixture: a straight lon/lat line's bearing differs from the great
+    // circle's by ~0.05° over the 2 km window, so 1° either side is used, as
+    // in "verb by angle".)
+    const verb = (out: number) => {
+      const st = instructions(turnFixture(out - 350, {}, {}, 350).it)[1]!;
+      return [out, st.kind, st.side];
+    };
+    expect(verb(9)).toEqual([9, "continue", undefined]);
+    expect(verb(331)).toEqual([331, "continue", undefined]);
+    expect(verb(11)).toEqual([11, "bear", "right"]);
+    expect(verb(329)).toEqual([329, "bear", "left"]);
+    // Near U-turns: sharp, on the side turned.
+    expect(verb(350 + 179)).toEqual([529, "sharp", "right"]);
+    expect(verb(350 - 179)).toEqual([171, "sharp", "left"]);
   });
 
   test("exit and merge on limited-access changes", () => {
@@ -253,6 +292,15 @@ describe("itinerary", () => {
     ];
     const { it } = plan(roads, pts, { cities });
     expect(it.steps[0]!.toward).toBe("Next");
+    // Leaving from inside a city's radius with its centre ahead still names it.
+    const inside = city("Inside", 10_000, 3_000);
+    expect(
+      plan(roads, [dest(O, 90, 2_000), pts[1]!], { cities: [inside] }).it.steps[0]!.toward,
+    ).toBe("Inside");
+    // Its centre behind the start: not ahead.
+    expect(
+      plan(roads, [dest(O, 90, 15_000), pts[1]!], { cities: [inside] }).it.steps[0]!.toward,
+    ).toBe("B");
     // No city ahead: the leg's destination stop.
     expect(plan(roads, pts, { cities: [cities[0]!] }).it.steps[0]!.toward).toBe("B");
     // The arrive row is near the nearest city to the end.
@@ -366,25 +414,44 @@ describe("itinerary", () => {
       trip,
       cities: [{ name: "Midtown", state: "Kansas", lon: -99.2, lat: 40.6 }],
     });
-    // 1 h passes during the "20" step (0.83 h → 1.7 h): overnight at its end.
-    expect(it.steps.map((s) => s.kind)).toEqual(["depart", "turn", "overnight", "turn", "arrive"]);
-    expect(it.days).toBe(2);
-    const night = it.steps[2]!;
-    expect(night.near).toBe("Midtown");
-    expect(night.totalMeters).toBeCloseTo(it.steps[3]!.totalMeters, 6);
-    // Day 2 starts at the departure clock time.
-    expect(it.steps[3]!.clock).toBe(dayClock(1, trip));
-    expect(night.clock).toBeGreaterThan(dayClock(0, trip) + 3_600_000);
+    // 0.83 h a step: day 1 ends 1 h in, inside "20"; day 2 ends 2 h in, inside "30".
+    expect(it.steps.map((s) => s.kind)).toEqual([
+      "depart",
+      "turn",
+      "overnight",
+      "depart",
+      "turn",
+      "overnight",
+      "depart",
+      "arrive",
+    ]);
+    expect(it.days).toBe(3);
+    const hours = dayHours(it, trip);
+    expect(hours[0]).toBeCloseTo(1, 6);
+    expect(hours[1]).toBeCloseTo(1, 6);
+    expect(hours[2]).toBeLessThan(1);
+    // The split step continues next day from the overnight point, at the departure time.
+    const [, turn20, night, cont20] = it.steps;
+    expect(night!.near).toBe("Midtown");
+    expect(cont20).toMatchObject({ kind: "depart", near: "Midtown", road: turn20!.road });
+    expect(cont20!.clock).toBe(dayClock(1, trip));
+    expect(cont20!.totalMeters).toBeCloseTo(night!.totalMeters, 6);
+    expect(turn20!.legMeters + cont20!.legMeters).toBeCloseTo(60_000, -2);
+    expect(turn20!.path.at(-1)).toEqual(cont20!.path[0]!);
+    expect(night!.path[0]).toEqual(cont20!.path[0]!);
     // Overnights do not count as driving.
     expect(it.seconds).toBeCloseTo(legSeconds[0]!, 6);
   });
 
-  test("overnight after a stop, never at the final arrival", () => {
+  test("overnight at a stop, never at the final arrival", () => {
     const b = dest(O, 90, 150_000);
-    const c = dest(b, 90, 150_000);
+    const c = dest(b, 90, 100_000);
     const roads = [road([O, b], "10"), road([b, c], "20")];
-    const trip = { ...DEFAULT_TRIP, hoursPerDay: 1 };
-    const { it } = plan(roads, [dest(O, 90, 1), b, dest(c, 270, 1)], { trip });
+    const pts: [number, number][] = [dest(O, 90, 1), b, dest(c, 270, 1)];
+    const first = plan(roads, pts);
+    // A day exactly as long as the first leg ends at the stop.
+    const atStop = { ...DEFAULT_TRIP, hoursPerDay: first.legSeconds[0]! / 3600 };
+    const { it } = plan(roads, pts, { trip: atStop });
     expect(it.steps.map((s) => s.kind)).toEqual([
       "depart",
       "stop",
@@ -394,7 +461,15 @@ describe("itinerary", () => {
     ]);
     expect(it.days).toBe(2);
     expect(it.steps[1]!.near).toBe("B");
-    expect(it.steps[3]!.clock).toBe(dayClock(1, trip));
+    expect(it.steps[3]!.clock).toBe(dayClock(1, atStop));
+    // A day exactly as long as the whole trip: no overnight at the arrival.
+    const whole = { ...DEFAULT_TRIP, hoursPerDay: (first.it.seconds + 1e-6) / 3600 };
+    expect(plan(roads, pts, { trip: whole }).it.steps.map((s) => s.kind)).toEqual([
+      "depart",
+      "stop",
+      "depart",
+      "arrive",
+    ]);
   });
 
   test("fuel = miles / mpg × price", () => {
@@ -470,10 +545,17 @@ describe("SF→Denver→Chicago", () => {
     const driven = instructions(it).reduce((m, s) => m + s.legMeters, 0);
     expect(driven).toBeCloseTo(it.meters, 3);
     expect(it.steps.filter((s) => s.kind === "stop").map((s) => s.near)).toEqual(["Denver"]);
+    // Natural Earth's "I-70" between York and Seward, NE is corrected to I-80 (ne-road-fixes.json).
+    expect(instructions(it).some((s) => s.road!.kind === "I" && s.road!.number === "70")).toBe(
+      false,
+    );
     expect(it.steps[0]).toMatchObject({ kind: "depart", near: "San Francisco" });
     expect(it.steps.at(-1)).toMatchObject({ kind: "arrive", near: "Chicago" });
     expect(it.days).toBe(it.steps.filter((s) => s.kind === "overnight").length + 1);
-    expect(it.days).toBeGreaterThanOrEqual(5);
+    expect(it.days).toBe(5);
+    const hours = dayHours(it, DEFAULT_TRIP);
+    expect(hours.length).toBe(5);
+    for (const h of hours) expect(h).toBeLessThanOrEqual(8 + 1e-9);
     for (let k = 1; k < it.steps.length; k++) {
       expect(it.steps[k]!.totalMeters).toBeGreaterThanOrEqual(it.steps[k - 1]!.totalMeters - 1e-6);
       expect(it.steps[k]!.clock).toBeGreaterThanOrEqual(it.steps[k - 1]!.clock);

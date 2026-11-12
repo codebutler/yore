@@ -14,12 +14,12 @@
 //   itself). A connector (`Edge.connector`) is never named: between two
 //   stretches of the same road it is invisible; between different roads it
 //   belongs to the turn onto the next road.
-// - **Hops.** A stretch shorter than `HOP_METERS` (1 km) between two
+// - **Hops.** A stretch shorter than `HOP_METERS` (2 km) between two
 //   stretches of the same road is folded into them. Natural Earth's lines
 //   are 1:10m (positions good to a few hundred metres), and every crossing is
 //   a junction, so a route can step onto a crossing road at one node and off
-//   it at the next; a sub-kilometre hop is below the data's resolution and is
-//   not an instruction it can support. Time and distance are unchanged.
+//   it at the next; such a hop is below what the data can support as an
+//   instruction. Time and distance are unchanged.
 // - **Verbs.** The first stretch of each leg is "depart". At each later
 //   stretch: leaving a limited-access road (Interstate or expressway) for one
 //   that is not is "exit", the reverse is "merge" (Natural Earth has no
@@ -30,10 +30,15 @@
 //   (connectors before it skipped). `side` is set when |angle| > 20°.
 // - **Heading** is the 8-point compass of a stretch's bearing from its start
 //   to its end (a point row: of the route where it stands).
-// - **toward** is the first city (from `ctx.cities`) the route comes within
-//   `TOWARD_METERS` of after the row, up to the leg's end; with none, the
-//   leg's destination stop. **near** on stop/depart/arrive rows is the stop's
-//   label, on overnight rows the nearest city.
+// - **toward** is the first city (from `ctx.cities`) whose centre is ahead:
+//   each pass of the route within `TOWARD_METERS` of a city is placed where
+//   the route comes closest to its centre, and the first such place after the
+//   row on the same leg wins, so a row inside a city's radius with the centre
+//   still ahead names it. A city whose centre is within `HERE_METERS` (2 km)
+//   of the row's point (or, on a leg's first row, of its stop) is where the
+//   row is, not ahead. With none, the leg's destination stop. **near** on
+//   stop/arrive and a leg's first depart row is the stop's label; on overnight
+//   rows (and the next day's continuing row) the nearest city.
 // - **States.** Each path vertex is tested against the state rings (even-odd
 //   rule, so a point exactly on a border gets one deterministic answer) and a
 //   change between vertices is located on the segment by bisection. "No
@@ -44,11 +49,14 @@
 //   new state begins. A run the route ends in counts at any length. The
 //   itinerary's `states` are the states visited, in first-visit order.
 // - **Stops.** Between legs a "stop" row; the last row is "arrive".
-// - **Overnights.** Every row ends the step before it. When the driving time
-//   since the day began passes `hoursPerDay` during a step, a "Day N ends"
-//   row ("overnight") goes at that step's end; after a stop row when the step
-//   ends at a stop; never at the final arrival (that day is simply long). A
-//   single step longer than a day gets one overnight, at its end.
+// - **Overnights.** Each day ends exactly where its driving time reaches
+//   `hoursPerDay` (interpolated along the route by time; a moment inside a
+//   change penalty is placed before the penalty), so no day drives longer
+//   and the last day may be shorter. An "overnight" row ("Day N ends near X")
+//   stands at that point; when it falls inside a step, the step stops there
+//   and continues next day as a "depart" row on the same road from the same
+//   point. At a stop the overnight follows the stop row. None at the final
+//   arrival. A day's hours are overnight.clock − that day's start.
 // - **Clock.** Day 0 starts at `departDate` (local midnight) + the departure
 //   time; each later day at the same local clock time the next day. A row's
 //   clock is its day's start + the driving time since the day began (the
@@ -135,7 +143,8 @@ export interface ItineraryContext {
 /** Turn-angle limits, degrees: ≤ continue, ≤ bear, ≤ turn; more is sharp. */
 export const VERB_DEGREES = { continue: 20, bear: 60, turn: 135 } as const;
 
-const HOP_METERS = 1_000;
+const HOP_METERS = 2_000;
+const HERE_METERS = 2_000;
 const BEARING_WINDOW_M = 2_000;
 const TOWARD_METERS = 20_000;
 const STATE_HOLD_METERS = 1_000;
@@ -327,17 +336,31 @@ function stateRuns(boxes: StateBox[], line: [number, number][], cum: number[]): 
 // ---------------------------------------------------------------- cities
 
 interface CityEvent {
+  /** Metres along the route of the closest approach to the city's centre. */
   at: number;
   name: string;
+  lon: number;
+  lat: number;
 }
 
-/** Each time the route comes within TOWARD_METERS of a city: where along it. */
+/**
+ * Each pass of the route within TOWARD_METERS of a city, placed where the
+ * route comes closest to the city's centre (the centre projected onto the
+ * route), so a row inside a city's radius with its centre still ahead is
+ * "toward" it.
+ */
 function cityEvents(cities: City[], line: [number, number][], cum: number[]): CityEvent[] {
   const events: CityEvent[] = [];
   const pad = TOWARD_METERS / 111_000 + 0.01;
   for (const c of cities) {
     const kx = Math.cos(c.lat * RAD);
-    let inside = false;
+    let best = Infinity;
+    let bestAt = 0;
+    const close = () => {
+      if (best <= TOWARD_METERS)
+        events.push({ at: bestAt, name: clean(c.name), lon: c.lon, lat: c.lat });
+      best = Infinity;
+    };
     for (let k = 1; k < line.length; k++) {
       const a = line[k - 1]!;
       const b = line[k]!;
@@ -347,7 +370,7 @@ function cityEvents(cities: City[], line: [number, number][], cum: number[]): Ci
         Math.min(a[0], b[0]) > c.lon + pad / kx ||
         Math.max(a[0], b[0]) < c.lon - pad / kx
       ) {
-        inside = false;
+        close();
         continue;
       }
       const ax = (a[0] - c.lon) * kx;
@@ -357,11 +380,17 @@ function cityEvents(cities: City[], line: [number, number][], cum: number[]): Ci
       const l2 = vx * vx + vy * vy;
       const u = l2 === 0 ? 0 : Math.max(0, Math.min(1, -(ax * vx + ay * vy) / l2));
       const p: [number, number] = [a[0] + (b[0] - a[0]) * u, a[1] + (b[1] - a[1]) * u];
-      const near = haversineMeters(p[0], p[1], c.lon, c.lat) <= TOWARD_METERS;
-      if (near && !inside)
-        events.push({ at: cum[k - 1]! + (cum[k]! - cum[k - 1]!) * u, name: clean(c.name) });
-      inside = near;
+      const d = haversineMeters(p[0], p[1], c.lon, c.lat);
+      if (d > TOWARD_METERS) {
+        close();
+        continue;
+      }
+      if (d < best) {
+        best = d;
+        bestAt = cum[k - 1]! + (cum[k]! - cum[k - 1]!) * u;
+      }
     }
+    close();
   }
   return events.sort((x, y) => x.at - y.at);
 }
@@ -530,10 +559,24 @@ export function buildItinerary(
   };
 
   const events = cityEvents(ctx.cities, line, cum);
-  const towardAt = (at: number, leg: number): string => {
+  /** The first city whose centre is ahead of `at` on this leg; a city whose
+   *  centre is within HERE_METERS of `here` (or of `stop`) is where the row
+   *  is, not ahead. */
+  const towardAt = (
+    at: number,
+    leg: number,
+    here: [number, number],
+    stop?: ResolvedStop,
+  ): string => {
     const end = legStart[leg + 1]!.m;
-    const e = events.find((ev) => ev.at > at && ev.at <= end);
-    return e ? e.name : stops[leg + 1]!.label;
+    const e = events.find(
+      (ev) =>
+        ev.at > at &&
+        ev.at <= end &&
+        haversineMeters(here[0], here[1], ev.lon, ev.lat) > HERE_METERS &&
+        (!stop || haversineMeters(stop.lon, stop.lat, ev.lon, ev.lat) > HERE_METERS),
+    );
+    return e ? e.name : clean(stops[leg + 1]!.label);
   };
 
   const rows: Row[] = [];
@@ -554,7 +597,7 @@ export function buildItinerary(
       const step: Omit<Step, "clock"> = {
         kind: "depart",
         road: roadRef(net, st.road),
-        toward: towardAt(at, i),
+        toward: towardAt(at, i, path[0]!, k === 0 ? stops[i] : undefined),
         heading: compass8(bearingDeg(path[0]!, path[path.length - 1]!)),
         legMeters,
         totalMeters: at,
@@ -631,7 +674,7 @@ export function buildItinerary(
         kind: "state",
         state: ctx.states[r.state]!.name,
         ...(road ? { road } : {}),
-        toward: towardAt(r.at, legIdx),
+        toward: towardAt(r.at, legIdx, r.pt),
         heading: compass8(bearingAt(r.at)),
         legMeters: 0,
         totalMeters: r.at,
@@ -641,8 +684,109 @@ export function buildItinerary(
     });
   }
 
-  // Overnights and clocks.
+  // Overnights: split the route where each day's driving reaches hoursPerDay.
   const limit = ctx.trip.hoursPerDay * 3600;
+  const total = legStart[legs.length]!.s;
+  /** Where driving time `t` is reached: metres along and the seconds there (a
+   *  time inside a change penalty is placed before the penalty). */
+  const reach = (t: number): { at: number; secs: number } => {
+    let lo = 0;
+    let hi = placed.length - 1;
+    while (lo < hi) {
+      const mid = (lo + hi + 1) >> 1;
+      if (placed[mid]!.s0 <= t) lo = mid;
+      else hi = mid - 1;
+    }
+    const pl = placed[lo]!;
+    if (t <= pl.s0 + pl.piece.penalty) return { at: pl.m0, secs: pl.s0 };
+    const f =
+      pl.piece.seconds === 0 ? 1 : Math.min(1, (t - pl.s0 - pl.piece.penalty) / pl.piece.seconds);
+    return { at: pl.m0 + f * pl.piece.meters, secs: t };
+  };
+  const pointAt = (at: number): [number, number] => {
+    const k = cum.findIndex((c) => c >= at);
+    if (k <= 0) return k === 0 ? line[0]! : line[line.length - 1]!;
+    const span = cum[k]! - cum[k - 1]!;
+    const u = span === 0 ? 0 : (at - cum[k - 1]!) / span;
+    const a = line[k - 1]!;
+    const b = line[k]!;
+    return [a[0] + (b[0] - a[0]) * u, a[1] + (b[1] - a[1]) * u];
+  };
+  const lineBetween = (from: number, to: number): [number, number][] => {
+    const out: [number, number][] = [pointAt(from)];
+    for (let k = 0; k < line.length; k++)
+      if (cum[k]! > from && cum[k]! < to) append(out, [line[k]!]);
+    append(out, [pointAt(to)]);
+    return out.length > 1 ? out : [out[0]!, out[0]!];
+  };
+  const instruction = (row: Row) =>
+    !["state", "stop", "arrive", "overnight"].includes(row.step.kind);
+  const EPS = 1e-6;
+  if (legs.length > 0 && limit > 0) {
+    for (let from = 0; from + limit < total; ) {
+      const night = reach(from + limit);
+      if (night.secs <= from) break;
+      from = night.secs;
+      const pt = pointAt(night.at);
+      const near = nearestCity(ctx.cities, pt);
+      let leg = 0;
+      while (leg + 1 < legs.length && legStart[leg + 1]!.m <= night.at) leg++;
+      // Rows at this point that end the day's last step come first (a stop),
+      // then the overnight, then everything after it.
+      let idx = rows.findIndex(
+        (r) =>
+          r.step.totalMeters > night.at + EPS ||
+          (Math.abs(r.step.totalMeters - night.at) <= EPS && r.step.kind !== "stop"),
+      );
+      if (idx < 0) idx = rows.length;
+      let j = idx - 1;
+      while (j >= 0 && !instruction(rows[j]!)) j--;
+      const covering = j >= 0 ? rows[j]! : undefined;
+      const inserted: Row[] = [];
+      const heading = covering?.step.heading ?? rows[Math.max(0, idx - 1)]!.step.heading;
+      inserted.push({
+        step: {
+          kind: "overnight",
+          ...(near ? { near } : {}),
+          heading,
+          legMeters: 0,
+          totalMeters: night.at,
+          path: [pt],
+        },
+        secs: night.secs,
+      });
+      // Inside a step: it stops here and continues next day from this point.
+      if (covering) {
+        const start = covering.step.totalMeters;
+        const end = start + covering.step.legMeters;
+        if (night.at > start + EPS && night.at < end - EPS) {
+          const before = lineBetween(start, night.at);
+          const after = lineBetween(night.at, end);
+          covering.step.legMeters = night.at - start;
+          covering.step.path = before;
+          covering.step.heading = compass8(bearingDeg(before[0]!, before[before.length - 1]!));
+          inserted[0]!.step.heading = covering.step.heading;
+          inserted.push({
+            step: {
+              kind: "depart",
+              ...(covering.step.road ? { road: covering.step.road } : {}),
+              ...(near ? { near } : {}),
+              toward: towardAt(night.at, leg, pt),
+              heading: compass8(bearingDeg(after[0]!, after[after.length - 1]!)),
+              legMeters: end - night.at,
+              totalMeters: night.at,
+              path: after,
+            },
+            secs: night.secs,
+          });
+        }
+      }
+      rows.splice(idx, 0, ...inserted);
+    }
+  }
+
+  // Clocks: each day starts at the departure time; a row is its day's start
+  // plus the driving time since the day began.
   const dayStart = (day: number): number => {
     const d = new Date(ctx.departDate);
     d.setDate(d.getDate() + day);
@@ -652,34 +796,12 @@ export function buildItinerary(
   const steps: Step[] = [];
   let day = 0;
   let dayFrom = 0;
-  const overnight = (at: Row, heading: Compass8) => {
-    const pt = at.step.path[0]!;
-    const near = nearestCity(ctx.cities, pt);
-    steps.push({
-      kind: "overnight",
-      ...(near ? { near } : {}),
-      heading,
-      legMeters: 0,
-      totalMeters: at.step.totalMeters,
-      clock: dayStart(day) + (at.secs - dayFrom) * 1000,
-      path: [pt],
-    });
-    day++;
-    dayFrom = at.secs;
-  };
-  for (let k = 0; k < rows.length; k++) {
-    const row = rows[k]!;
+  for (const row of rows) {
     steps.push({ ...row.step, clock: dayStart(day) + (row.secs - dayFrom) * 1000 });
-    if (row.step.kind === "arrive") continue;
-    // A step ending at a stop: the overnight goes after the stop row.
-    if (row.step.kind === "stop") {
-      if (row.secs - dayFrom > limit) overnight(row, row.step.heading);
-      continue;
+    if (row.step.kind === "overnight") {
+      day++;
+      dayFrom = row.secs;
     }
-    // Otherwise the step ends where the next row begins.
-    const next = rows[k + 1];
-    if (!next || next.step.kind === "arrive" || next.step.kind === "stop") continue;
-    if (next.secs - dayFrom > limit) overnight(next, row.step.heading);
   }
 
   const meters = legs.reduce((sum, l) => sum + l.meters, 0);

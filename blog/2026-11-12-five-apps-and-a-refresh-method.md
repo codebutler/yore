@@ -182,9 +182,14 @@ the slot after the wait) confirmed each one fails without its guard.
 
 ## What changed in the apps you can see
 
-Not much, deliberately. Calc, Clock (bar one dashed outline that no designer
-row can express), Tasks and Porthole render the same as `main`, compared
-against a `main` worktree on a second port. Telnet changed on purpose: one
+Not much, deliberately. Calc, Clock, Tasks and Porthole render the same as
+`main`, compared against a `main` worktree on a second port. Clock nearly
+didn't: today's dashed outline had no designer row, so the first rewrite
+dropped it. The designer grew one instead. A state look now has Outline and
+Outline Style, a Text can be marked Selected like a Button, and today is a day
+cell whose Selected row is bound to `days.value[i]["today"]`. Moving the look
+off the background binding also exposed a stray stored background on one
+cell, left over from whatever day the file was last saved. Telnet changed on purpose: one
 window, Yore Shell as the first favorite (`localhost`, with a hint about
 Remote Shell sharing when it is off), favorites you can add and remove,
 hostnames off the list rows, and a toolkit fix so a terminal shows what was

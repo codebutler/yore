@@ -60,7 +60,7 @@ the goal; Load mostly wires what rows cannot say.
   a Wren worker cannot give). Thousands of items go in a ListView (above);
   time a large list before and after any change to how it is built.
 - **Some looks have no designer row yet**: letter spacing, margins, a
-  one-sided border, a dashed outline, a button's glyph child. Until they do,
+  one-sided border, a button's glyph child. Until they do,
   Load sets them with a comment that says so (Clock); do not add new ones.
 - **Repeater can only stack** (a column or a row): a grid of bound cells
   (Clock's month) binds each cell to a Computed list (`days.value[i]`).

@@ -218,6 +218,16 @@ export const TextDesign: DesignerControl = {
       default: false,
     },
     {
+      key: "selected",
+      label: "Selected",
+      description:
+        "Marks the widget selected (a list's picked row, a tab): it takes its selectedStyle.",
+      kind: "boolean",
+      setter: "selected",
+      reader: "isSelected",
+      default: false,
+    },
+    {
       key: "style",
       label: "Style",
       description:

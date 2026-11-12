@@ -106,7 +106,11 @@ export interface ControlScope {
 
 /** The value of one state look's field as a Style call, or null when it
  *  does not lower (lowerStateLook skips it). */
-function styleCall(key: string, value: PropValue): string | null {
+function styleCall(
+  key: string,
+  value: PropValue,
+  fields: Readonly<Record<string, PropValue>>,
+): string | null {
   const field = stateField(key);
   if (!field || value === null) return null;
   if (Object.keys(lowerStateLook({ [key]: value })).length === 0) return null;
@@ -117,6 +121,11 @@ function styleCall(key: string, value: PropValue): string | null {
       return `${key}(${color()})`;
     case "border":
       return `border(${color()}, 1, "solid")`;
+    case "outline": {
+      // Its pattern is Outline Style's (lowerStateLook's rule).
+      const pattern = lowerStateLook(fields).outline?.pattern ?? "solid";
+      return `outline(${color()}, 1, 0, ${wrenString(pattern)})`;
+    }
     case "shadow":
       return `shadow(${color()}, 0, 2, 8, 0)`;
     case "opacity":
@@ -145,7 +154,7 @@ function stateCalls(spec: ControlSpec): string[] {
     const fields = looks[state];
     if (!fields) continue;
     const calls = Object.entries(fields).flatMap(([k, v]) => {
-      const call = styleCall(k, v);
+      const call = styleCall(k, v, fields);
       return call ? [call] : [];
     });
     if (calls.length) out.push(`.${member[state]}(${STYLE_CLASS}.new().${calls.join(".")})`);

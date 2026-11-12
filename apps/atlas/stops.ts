@@ -123,6 +123,9 @@ export interface StopsModel {
 
 const asResolved = (c: Candidate): ResolvedStop => ({ lon: c.lon, lat: c.lat, label: c.label });
 
+/** Places a row offers to choose from, at most. */
+export const ROW_CHOICES = 8;
+
 /** An edition as "the … map" names it: its year, "built-in", "Detailed". */
 export function editionMapName(edition: string): string {
   const year = /^atlas-(\d{4})$/.exec(edition)?.[1];
@@ -149,8 +152,10 @@ function addressCandidate(h: {
 }
 
 export interface StopsOptions {
-  /** Places for a query on the shown edition's index; null while that
-   *  index is not here yet (the row waits, and `reresolve` runs it). */
+  /** Places for a query on the shown edition's index, every one (the row
+   *  lists `ROW_CHOICES`, but finds the place it had among all of them);
+   *  null while that index is not here yet (the row waits, and `reresolve`
+   *  runs it). */
   lookup(query: string): Candidate[] | null;
   /** A street address on the shown edition (the routing worker); `lane`
    *  is the row's id, so rows do not supersede each other. Null when the
@@ -218,7 +223,7 @@ export function createStops(opts: StopsOptions): StopsModel {
       had.set(s.id, resolved);
       return { ...bare(s), resolved };
     }
-    if (found.length) return { ...bare(s), candidates: found };
+    if (found.length) return { ...bare(s), candidates: found.slice(0, ROW_CHOICES) };
     if (before) {
       const out: Stop = { ...bare(s), missingOn: editionMapName(shown) };
       // An edition with no addresses at all says so, rather than "not in".
@@ -245,6 +250,17 @@ export function createStops(opts: StopsOptions): StopsModel {
     const ticket = nextTicket(id);
     if (!query) return;
     if (opts.lookupAddress && looksLikeAddress(query)) {
+      // A pin or place the index has under exactly this name ("42 Elm St")
+      // is that place, not a street address.
+      const named = placeLookup(query)?.find(
+        (c) =>
+          c.label.toLowerCase() === query.toLowerCase() ||
+          (before !== null && c.label === before.label),
+      );
+      if (named) {
+        patch(id, (s) => settle(s, query, [named], before, null));
+        return;
+      }
       patch(id, (s) => ({ ...bare(s), pending: true }));
       opts.lookupAddress(query, id).then(
         (a) => {

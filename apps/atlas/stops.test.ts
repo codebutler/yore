@@ -1,6 +1,13 @@
 import { describe, expect, test } from "bun:test";
 import type { AddressAnswer } from "./address-answer.ts";
-import { type Candidate, createStops, loadTrip, optimizeOrder, saveTrip } from "./stops.ts";
+import {
+  type Candidate,
+  createStops,
+  loadTrip,
+  optimizeOrder,
+  ROW_CHOICES,
+  saveTrip,
+} from "./stops.ts";
 import { DEFAULT_TRIP } from "./trip.ts";
 
 /** Distance matrix of points on a line. */
@@ -266,6 +273,33 @@ describe("addresses and edition switches", () => {
     m.reresolve("atlas-1992");
     expect(m.stops.get()[0]!.resolved?.label).toBe("Middletown, CT");
     expect(m.stops.get()[0]!.missingOn).toBeUndefined();
+  });
+
+  test("a pin named like an address is the pin", async () => {
+    const a = answers();
+    const pin = cand("42 Elm St");
+    const m = createStops({ lookup: () => [pin], lookupAddress: a.lookupAddress });
+    const [id] = ids(m);
+    m.setSource(id!, { kind: "place", query: "42 Elm St" });
+    expect(m.stops.get()[0]!.resolved?.label).toBe("42 Elm St");
+    expect(a.calls).toHaveLength(0);
+    m.reresolve("base");
+    expect(m.stops.get()[0]!.resolved?.label).toBe("42 Elm St");
+    expect(a.calls).toHaveLength(0);
+  });
+
+  test("the place a row had is found among many of the same name", () => {
+    const many = Array.from({ length: 12 }, (_, i) => cand(`Springfield, S${i}`, i));
+    const m = createStops({ lookup: () => many });
+    const [id] = ids(m);
+    m.choose(id!, many[10]!);
+    m.reresolve("atlas-2006");
+    const s = m.stops.get()[0]!;
+    expect(s.resolved?.label).toBe("Springfield, S10");
+    expect(s.missingOn).toBeUndefined();
+    // Typed afresh, the row lists at most ROW_CHOICES of them.
+    m.setSource(id!, { kind: "place", query: "Springfield" });
+    expect(m.stops.get()[0]!.candidates).toHaveLength(ROW_CHOICES);
   });
 
   test("a place waits while the edition's index is on its way", () => {

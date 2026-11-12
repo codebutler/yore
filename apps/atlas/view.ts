@@ -244,12 +244,15 @@ function atlasView(cx: ViewCx, deps: AtlasViewDeps): AtlasViewHandle {
     get: () => getAppValue("atlas", "trip"),
     set: (v) => setAppValue("atlas", "trip", v),
   };
+  /** Matches a stop row's lookup sees (the index's own search is capped at 1000). */
+  const STOP_LOOKUP_LIMIT = 1000;
   const stops = createStops({
     lookup: (q) => {
       const idx = untrack(() => index.get());
       // The shown edition's index is on its way: the row waits for it.
       if (indexEdition !== untrack(() => state.edition.get())) return null;
-      return idx ? candidates(idx, q) : [];
+      // Every match: a row finds the place it had among all of them.
+      return idx ? candidates(idx, q, STOP_LOOKUP_LIMIT) : [];
     },
     lookupAddress: (q, lane) =>
       routeClient

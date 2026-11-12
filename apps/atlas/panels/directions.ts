@@ -47,7 +47,6 @@ import {
 } from "../directions-model.ts";
 import type { Objective } from "../router.ts";
 import { candidates } from "../search-index.ts";
-import { looksLikeAddress } from "../tiger/address.ts";
 import type { Candidate, Stop } from "../stops.ts";
 import { openTripSettings } from "./trip-settings.ts";
 
@@ -240,8 +239,7 @@ function stopRow(
     if (!editing.get()) return [];
     const q = text.get().trim();
     const idx = ctx.index.get();
-    // A street address is looked up when the row settles, not suggested.
-    return q && idx && !looksLikeAddress(q) ? candidates(idx, q, SUGGESTIONS) : [];
+    return q && idx ? candidates(idx, q, SUGGESTIONS) : [];
   });
   const choices = computed((): Candidate[] => {
     const s = stop.get();

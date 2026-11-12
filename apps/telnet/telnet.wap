@@ -118,7 +118,7 @@ forms:
         height: 22
         props:
           look: tool
-          iconName: sidebar-left
+          iconName: sidebar
           text: ''
           tooltip: Panels
     commands:

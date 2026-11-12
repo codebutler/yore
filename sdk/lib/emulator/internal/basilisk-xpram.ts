@@ -3,9 +3,11 @@
 // The engine loads XPRAM at start from `$HOME/.basilisk_ii_xpram` (the
 // non-Linux branch of xpram_unix.cpp; HOME is Emscripten's /home/web_user)
 // and writes it back from its one-second timer about once a minute when it
-// changed (xpram_watchdog). It never runs XPRAMExit: the host ends the worker.
-// So persisting PRAM is: seed that file before main(), watch it, keep the
-// last copy. A file without the "NuMc" signature at 0x0c makes the engine
+// changed (xpram_watchdog), and a last time from XPRAMExit when the guest
+// shuts down. A host Power Off ends the worker without XPRAMExit, so the
+// worker also follows the engine's once-a-second change report
+// (applyPramReport). So persisting PRAM is: seed that file before main(),
+// watch it and the report, keep the last copy. A file without the "NuMc" signature at 0x0c makes the engine
 // load its defaults instead (main.cpp), so only signed images are kept. A
 // machine with no saved PRAM starts from factoryXpram().
 // Pure leaf; bun-tested.
@@ -62,5 +64,24 @@ export function sameBytes(a: Uint8Array | null, b: Uint8Array | null): boolean {
   if (a === b) return true;
   if (!a || !b || a.length !== b.length) return false;
   for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) return false;
+  return true;
+}
+
+const PRAM_CHANGE = /^PRAM\[([0-9a-f]{1,2})\] changed from ([0-9a-f]{2}) to ([0-9a-f]{2})$/i;
+
+/**
+ * Apply one line of the engine's own PRAM report to `image` in place, and say
+ * whether it was one. Once a second the engine compares XPRAM with its last
+ * copy and prints every byte that moved (pram_helpers.h CheckPRAM:
+ * `PRAM[13] changed from 21 to 22`), but it writes the file only from its
+ * one-minute watchdog. Following the report keeps a hard stop from losing a
+ * setting made in the last minute. The file, when it is written, wins.
+ */
+export function applyPramReport(image: Uint8Array, line: string): boolean {
+  const m = PRAM_CHANGE.exec(line.trim());
+  if (!m) return false;
+  const at = parseInt(m[1]!, 16);
+  if (at >= image.length) return false;
+  image[at] = parseInt(m[3]!, 16);
   return true;
 }

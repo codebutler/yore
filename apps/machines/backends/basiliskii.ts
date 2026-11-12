@@ -19,11 +19,7 @@ import { DISK_BLOCK_SIZE } from "../../../sdk/lib/emulator/internal/basilisk-pro
 import { collectExtfsSeed } from "../../../sdk/lib/emulator/internal/basilisk-extfs-seed.ts";
 import { acquireSlot, releaseSlot } from "../../../sdk/lib/emscripten.ts";
 import { createActivityEmitter } from "./device-activity.ts";
-import {
-  applyDiskOverlay,
-  packDiskOverlay,
-  unpackDiskOverlay,
-} from "../../../sdk/lib/emulator/disk-overlay.ts";
+import { bootDiskImage, packDiskOverlay } from "../../../sdk/lib/emulator/disk-overlay.ts";
 import { createNetBridge } from "./v86-net-bridge.ts";
 import { createV86NetworkStream } from "../../../vendor/tcpip/tcpip.mjs";
 import * as vnet from "../../../sdk/system/vnet.ts";
@@ -55,6 +51,9 @@ function nextPortMac(): string {
 interface BasiliskConfig {
   rom: string;
   disk: string;
+  /** CBHD of blocks a new machine (no saved overlay) boots on top of `disk`
+   *  (disk-overlay.ts bootDiskImage); the first save keeps them. */
+  diskLayer?: string;
   infiniteHd?: string;
   ramsize: number;
   screen: [number, number];
@@ -157,26 +156,22 @@ export const basiliskiiBackend: Backend = {
       const romBytes = await readCatalogAsset(config.rom);
       let diskBytes: Uint8Array;
       let restoredBlocks: { indices: number[]; blockSize: number } | undefined;
-      if (diskOverlay && diskOverlay.size > 0) {
-        const base = await readCatalogAsset(config.disk);
-        const overlayBytes = new Uint8Array(await diskOverlay.arrayBuffer());
-        try {
-          diskBytes = applyDiskOverlay(base, overlayBytes);
-          // The next save must still carry these blocks: it replaces this overlay.
-          const restored = unpackDiskOverlay(overlayBytes);
-          restoredBlocks = {
-            indices: restored.blocks.map((b) => b.index),
-            blockSize: restored.blockSize,
-          };
-        } catch (e) {
-          console.warn("[machines] basiliskii disk overlay ignored:", e);
-          diskBytes = base;
-        }
-      } else if (savedState && savedState.size > 0) {
+      const base = await readCatalogAsset(config.disk);
+      if (savedState && savedState.size > 0 && !(diskOverlay && diskOverlay.size > 0)) {
         // Legacy: treat a non-empty snapshot as a full disk image.
         diskBytes = new Uint8Array(await savedState.arrayBuffer());
       } else {
-        diskBytes = await readCatalogAsset(config.disk);
+        // Base + the machine's own overlay, or the profile's first-boot layer
+        // when it has none (disk-overlay.ts bootDiskImage). Either way the
+        // next save must still carry those blocks: it replaces the overlay.
+        const overlay =
+          diskOverlay && diskOverlay.size > 0
+            ? new Uint8Array(await diskOverlay.arrayBuffer())
+            : null;
+        const layer = config.diskLayer ? await readCatalogAsset(config.diskLayer) : null;
+        const boot = bootDiskImage(base, overlay, layer);
+        diskBytes = boot.disk;
+        if (boot.carry.length) restoredBlocks = { indices: boot.carry, blockSize: boot.blockSize };
       }
 
       const extraDisks: Array<{ name: string; bytes: Uint8Array }> = [];
@@ -288,6 +283,9 @@ export const basiliskiiBackend: Backend = {
         // vnet attachment for the manager's per-VM Network section (plan L9).
         net: netPort && netMac ? { portId: netPort.id, mac: netMac } : null,
         onActivity: (cb) => activity.onActivity(cb),
+        onPowerOff(cb) {
+          engine?.onStopped(({ reason, failed }) => cb({ reason, error: failed }));
+        },
         pause() {
           engine?.pause();
         },

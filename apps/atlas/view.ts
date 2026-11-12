@@ -393,13 +393,16 @@ function atlasView(cx: ViewCx, deps: AtlasViewDeps): AtlasViewHandle {
     if (p) dock.panelContent(id, p.build(context));
   });
   // The Itinerary opens with the first plan that has steps; after that it
-  // stays as the user leaves it.
+  // stays as the user leaves it. It opens in a task of its own: building the
+  // panel (table, ribbon canvas) in the task that applies the plan made one
+  // main-thread task of 57–90 ms on the first route (profiled in TIGER Task 16:
+  // the plan's own application is about 15 ms, the panel's first build about 30).
   let itineraryShown = false;
   effect(() => {
     const steps = plan.get()?.itinerary.steps.length ?? 0;
     if (itineraryShown || !steps) return;
     itineraryShown = true;
-    untrack(() => dock.show("itinerary"));
+    setTimeout(() => dock.show("itinerary"), 0);
   });
 
   // ── Commands ─────────────────────────────────────────────────────

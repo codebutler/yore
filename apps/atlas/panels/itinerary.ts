@@ -18,7 +18,7 @@ import {
   type Widget,
 } from "../../../sdk/gui/toolkit.ts";
 import { icon } from "../../../sdk/gui/styled-text.ts";
-import { effect, untrack } from "../../../sdk/std/signal.ts";
+import { effect, root, untrack } from "../../../sdk/std/signal.ts";
 import type { AtlasContext } from "../context.ts";
 import { instructionRuns, itineraryRows, type ItineraryRow } from "../instructions.ts";
 import { stopLetters } from "../ribbon.ts";
@@ -47,7 +47,37 @@ function markCell(row: ItineraryRow): DataTableCell {
   return String(mark.number);
 }
 
+/** The panel: the ribbon beside the table. Its first showing builds in three
+ *  tasks (the frame, then the table, then the ribbon's canvas and painter
+ *  worker): built in one, it was a 56–90 ms main-thread task when the first
+ *  route arrived (profiled in TIGER Task 16; budget 50 ms). */
 export function buildItineraryPanel(ctx: AtlasContext): Widget {
+  const pane = () => new Box().flexCol().grow().minW(0).minH(0);
+  const ribbonPane = pane();
+  const tablePane = pane();
+  // Each later part gets a reactive root of its own, disposed with its pane.
+  const later = (host: Box, build: () => Widget) =>
+    root((dispose) => {
+      host.own(dispose);
+      host.child(build());
+    });
+  let timer = setTimeout(() => {
+    later(tablePane, () => buildTable(ctx));
+    timer = setTimeout(() => later(ribbonPane, () => buildRibbon(ctx)), 0);
+  }, 0);
+  tablePane.own(() => clearTimeout(timer));
+  return new SplitView(ribbonPane, tablePane, {
+    persistKey: "atlas.itinerary",
+    // The spec's ≈190 px clips junction labels: "I-29 NE Council Bluffs" ends
+    // at x = 191 and "I-25 S Colorado Springs" at 202 (13 px UI face).
+    slotPx: 220,
+    min: 150,
+    max: 320,
+  });
+}
+
+/** The header and the step table, linked to the plan and the selected step. */
+function buildTable(ctx: AtlasContext): Widget {
   const header = new Text("").padX(10).padY(4).ellipsis().flexNone();
   const table = new DataTable().columns(COLUMNS).rowSelection().empty("No route yet");
   // The current plan's rows and their widgets, made once per plan so a new
@@ -111,13 +141,5 @@ export function buildItineraryPanel(ctx: AtlasContext): Widget {
     if (target) ctx.engine.goTo(target);
   });
 
-  const right = new Box().flexCol().grow().minW(0).minH(0).child(header).child(table);
-  return new SplitView(buildRibbon(ctx), right, {
-    persistKey: "atlas.itinerary",
-    // The spec's ≈190 px clips junction labels: "I-29 NE Council Bluffs" ends
-    // at x = 191 and "I-25 S Colorado Springs" at 202 (13 px UI face).
-    slotPx: 220,
-    min: 150,
-    max: 320,
-  });
+  return new Box().flexCol().grow().minW(0).minH(0).child(header).child(table);
 }

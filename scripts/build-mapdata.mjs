@@ -138,6 +138,42 @@ export function routingRoads(features) {
   return roads;
 }
 
+// ---- Corrections (scripts/atlas/ne-road-fixes.json) -------------------------
+// Natural Earth has a few mislabelled roads; a reviewed table corrects them.
+// Each fix must match exactly one feature by `uident` plus its `match`
+// properties, or the build fails (so a new Natural Earth release cannot
+// silently skip or misapply one).
+export function applyRoadFixes(features, fixes) {
+  return features.map((f) => {
+    const hit = fixes.filter(
+      (fx) =>
+        f.properties.uident === fx.uident &&
+        Object.entries(fx.match).every(([k, v]) => f.properties[k] === v),
+    );
+    if (hit.length === 0) return f;
+    return { ...f, properties: { ...f.properties, ...hit[0].set } };
+  });
+}
+
+function checkRoadFixes(features, fixes) {
+  for (const fx of fixes) {
+    const n = features.filter(
+      (f) =>
+        f.properties.uident === fx.uident &&
+        Object.entries(fx.match).every(([k, v]) => f.properties[k] === v),
+    ).length;
+    if (n !== 1) throw new Error(`ne-road-fixes: uident ${fx.uident} matches ${n} features, not 1`);
+  }
+}
+
+function readRoads(read) {
+  const features = read("ne_10m_roads.json").features;
+  const fixesPath = new URL("./atlas/ne-road-fixes.json", import.meta.url);
+  const { fixes } = JSON.parse(readFileSync(fixesPath, "utf8"));
+  checkRoadFixes(features, fixes);
+  return applyRoadFixes(features, fixes);
+}
+
 function main() {
   const args = process.argv.slice(2);
   const roadsOnly = args.includes("--roads-only");
@@ -145,7 +181,7 @@ function main() {
   const read = (f) => JSON.parse(readFileSync(join(dir, f), "utf8"));
   if (args.includes("--routing")) {
     const routingPath = join("apps", "atlas", "us-routing.json");
-    const roads = routingRoads(read("ne_10m_roads.json").features);
+    const roads = routingRoads(readRoads(read));
     writeFileSync(routingPath, JSON.stringify({ bbox: BBOX, roads }));
     const verts = roads.reduce((n, r) => n + r.pts.length, 0);
     console.log(
@@ -222,7 +258,7 @@ function main() {
     }
     cities.sort((a, b) => b.pop - a.pop);
   }
-  const roads = convertRoads(read("ne_10m_roads.json").features);
+  const roads = convertRoads(readRoads(read));
   const out = { bbox: BBOX, states, lakes, cities, roads };
   writeFileSync(path, JSON.stringify(out));
   const kb = (s) => (s / 1024).toFixed(0) + "KB";

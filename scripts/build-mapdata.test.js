@@ -136,3 +136,30 @@ test("routing roads keep every vertex at 5 decimals and MultiLineString parts ap
   expect(out[1]).toMatchObject({ name: "A1A", type: "Road", lvl: "S", toll: 1 });
   expect(out[1].xw).toBeUndefined();
 });
+
+test("road fixes match one feature by uident and properties", async () => {
+  const { applyRoadFixes } = await import("./build-mapdata.mjs");
+  const { readFileSync } = await import("node:fs");
+  const { fixes } = JSON.parse(
+    readFileSync(new URL("./atlas/ne-road-fixes.json", import.meta.url), "utf8"),
+  );
+  const york = fixes.find((f) => f.uident === 110805);
+  expect(york.set).toEqual({ name: "80" });
+  const coords = [
+    [-97.594896, 40.820865],
+    [-97.044396, 40.822602],
+  ];
+  const base = { name: "70", level: "Interstate", type: "Major Highway" };
+  const [fixed, other, renamed] = applyRoadFixes(
+    [
+      feat({ ...base, uident: 110805 }, coords),
+      feat({ ...base, uident: 110806 }, coords),
+      // Same uident but a different label: a new release; not touched.
+      feat({ ...base, name: "76", uident: 110805 }, coords),
+    ],
+    fixes,
+  );
+  expect(routingRoads([fixed])[0].name).toBe("80");
+  expect(other.properties.name).toBe("70");
+  expect(renamed.properties.name).toBe("76");
+});

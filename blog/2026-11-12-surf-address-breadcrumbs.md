@@ -150,11 +150,42 @@ lines past its 6000-line budget. In Wrench it sits in the Toolbox under a pin.
 
 ![Wrench's designer with an AddressField on Form1 showing / Home / Documents, its Value property set to /Home/Documents](assets/surf-address-breadcrumbs/wrench-designer.png)
 
+## Everyone else's path bar
+
+Once the field existed, a search turned up the apps that had built their own.
+Wire's peer-file browser had a row of text links with a `⌂` *character* for
+the root. That breaks the project's no-text-glyphs rule, and you couldn't
+type in it. Help showed `Toolkit › Widgets › Button` as plain text in a box
+styled to look like Filer's path bar. Internals' registry editor printed a
+read-only key path above each branch. All three are `AddressField`s now.
+Wire's is a `PathField` over the peer's folders. Help's crumbs open a
+section's Overview and typing a page title goes there. Internals has a
+regedit-style address bar whose crumbs select a branch. Chirp's back-trail
+stayed as it was: it is history, not a place you could type.
+
+![Help's Location field: API Reference / Toolkit / toolkit / Classes / Slider](assets/surf-address-breadcrumbs/help-location.png)
+
+![Internals' registry with yore / vnet / enabled as crumbs above the key tree](assets/surf-address-breadcrumbs/internals-registry.png)
+
+Help's first version had a crumb for a section with no Overview page jump to
+the first page anywhere under it. Clicking `Toolkit` landed on
+`anchoring / Overview`. The Contents tree treats those sections as folders,
+not pages, so now their crumbs aren't links either.
+
+## The list that opened upward
+
+The suggestion list in the first screenshots hung *above* the field, over
+the titlebar, in Surf and in Filer, and on `main` too. A trace of the
+listbox's placement inputs showed `placed.top = anchor.top − height` with
+484 pixels free below, which no flip rule allows. The cause was a default,
+not a flip: `openListbox` opens above its anchor unless told otherwise,
+because its other callers (Buzz's @-mentions, the Run box) sit at the
+bottom of a window. The old path bar never said where. Now it asks for
+`bottom-start`.
+
 ## What's left
 
-The completion list opens *above* the field, over the titlebar, in Surf
-and in Filer. `main` does the same, so it isn't new, but it's next on the
-list. Completions come from bookmarks and from the open tabs' histories.
+Completions come from bookmarks and from the open tabs' histories.
 There's no global history yet.
 
 ## Lessons

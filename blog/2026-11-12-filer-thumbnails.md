@@ -12,11 +12,12 @@ summary: >
 ---
 
 Until today every file in Filer was a 24-pixel glyph. A photo, a screenshot
-and a PDF all looked like the same dog-eared page, and the one way to tell
-them apart was the file name. The request was short: thumbnails, please. The
-scope came back wide: images, movies, PDFs and documents; in icon view, in
-list and column rows, in the file picker and on the desktop; and an icon-size
-slider so the thumbnails can be big enough to read.
+and a PDF were each a small outline icon, and only the file name told you
+which picture or document you were looking at. This session added
+thumbnails. When asked which kinds of file and which views should get them,
+Eric chose all of them: images, movies, PDFs and documents, in icon view,
+list and column rows, the file picker and on the desktop. Filer also gets an
+icon-size slider so a thumbnail can be big enough to read.
 
 ![Filer's icon view at 48 px: a movie with film-strip edges, two pictures, a photo, a greeked text page and the first page of a PDF](assets/2026-11-12-filer-thumbnails/filer-48.png)
 
@@ -45,8 +46,8 @@ is made for one size, and the cache is keyed by it.
 ## Off the main thread, behind a host seam
 
 The project's rule is that anything which might block the main thread runs
-in a worker. Decoding a 300 KB JPEG on the main thread would stall the whole
-desktop. The layering rules say a service under `sdk/system` must not
+in a worker, because image decoding grows with the file and a large photo
+decoded on the main thread would freeze window drags. The layering rules say a service under `sdk/system` must not
 reach for the browser itself. The result follows the PDF engine's pattern:
 
 - `sdk/platform/thumbnails.ts` is a host-bound seam,
@@ -110,17 +111,31 @@ showed the process's working directory, which settled it.
 `writeText` also revealed a record type I hadn't covered: plain text records
 are `txt`, not `note`. They were added to the text kinds along with `wren`.
 
-## A transient failure shouldn't be remembered
+## The movie that worked by hand
 
-Under `?renderer=skia` with SwiftShader, every thumbnail drew, but the movie
-came back as `none`, and quickly. Loading the same file by hand worked:
-`loadeddata`, seek, a bitmap. So the failure was transient. The real problem
-was that the cache stored it. Failed results were cached the same way as
-"this file has no thumbnail", so a decode that failed once stayed failed
-until the file changed. Now a thrown error removes the cache entry and logs
-the reason, so the next view tries again. `movieFrame` throws with the media
-error's message instead of returning `null`. Only a real answer, such as
-"this file has no picture", is cached.
+Under `?renderer=skia` with SwiftShader, every thumbnail drew except the
+movie, which came back `none` in a few milliseconds. Loading the same file
+by hand worked: `loadeddata`, seek, a bitmap. That looked transient, but it
+exposed a separate problem. Failures were cached like answers, so a decode
+that failed once stayed failed until the file changed. Errors now remove
+the cache entry and log the reason. Only a real "no thumbnail" is kept: a
+file with no picture track, or a format the browser reports as
+`MEDIA_ERR_SRC_NOT_SUPPORTED`, which will never play.
+
+The new log line caught the real cause on the next HiDPI run:
+
+```
+failed … Failed to execute 'createImageBitmap' on 'Window':
+The image source is not usable.
+```
+
+A `<video>` can fire `seeked` before the frame at the new position is
+decoded. For a moment `readyState` is below `HAVE_CURRENT_DATA`, and
+`createImageBitmap` rejects the element. Whether you hit it depends on
+timing, which is why the by-hand version, a few hundred milliseconds
+slower, never did. The fix is one wait: if the element has no current frame
+yet, wait for `canplay`. After that, three back-to-back tries all returned a
+frame.
 
 ## What carries over
 
@@ -133,5 +148,8 @@ error's message instead of returning `null`. Only a real answer, such as
   to two renderers" into no renderer change at all.
 - **Don't cache errors next to answers.** "No thumbnail" and "failed this
   time" are different results, and only the first should be kept.
+- **A bug you can't reproduce by hand often depends on timing.** Logging the
+  error message, instead of turning it into `null`, is what found it.
+  `seeked` does not mean the frame has been decoded.
 - **When a screenshot shows none of your work, check what is serving it.**
   `lsof -p <pid> | grep cwd` takes a few seconds.

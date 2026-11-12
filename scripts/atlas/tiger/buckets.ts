@@ -5,8 +5,8 @@
 //
 // - The county pass (`countyPass`) turns one assembled county into its
 //   drawing NDJSON (tippecanoe's input: every road chain with its draw class,
-//   RT7 point landmarks as places), its routable chains by bucket — a chain
-//   in every bucket its bbox touches — and its address entries by state.
+//   RT7 point landmarks as places) and its routable chains by bucket — a
+//   chain in every bucket its bbox touches.
 // - A bucket (`runBuckets`) holds every copy of every chain whose bbox
 //   touches it, from any county or state: copies of one chain have one line,
 //   so they land in the same buckets, and `mergeRecords` merges them by TLID
@@ -20,8 +20,10 @@
 //   seams), and the second uses them.
 // - A tile lies inside one bucket (the bucket size is a multiple of the tile
 //   size), and every chain touching the tile is in that bucket, so the
-//   bucket emits its own tiles complete. A graph chain is emitted once, by
-//   the bucket holding its start.
+//   bucket emits its own tiles complete. A graph chain, and a chain's address
+//   entries, are emitted once, by the bucket holding its start: the entries
+//   come from the merged chain, so a copy another county filed in the other
+//   direction (sides and range ends reversed) gives no mirrored entry.
 // Chains are handled in TLID order throughout, so tiles and the graph come
 // out exactly as from the whole set sorted by TLID (buckets.test.ts).
 
@@ -102,8 +104,6 @@ export interface CountyPass {
   places: string;
   /** Bucket key → `BucketRecord` lines. */
   buckets: Map<string, string>;
-  /** State FIPS → `AddressEntry` lines. */
-  address: Map<string, string>;
   /** Degrees, over the drawn roads; null for a county with none. */
   bbox: [number, number, number, number] | null;
 }
@@ -121,7 +121,6 @@ export function countyPass(
   const roads: string[] = [];
   const bbox: [number, number, number, number] = [Infinity, Infinity, -Infinity, -Infinity];
   const buckets = new Map<string, string[]>();
-  const address = new Map<string, string[]>();
   const push = (m: Map<string, string[]>, k: string, line: string): void => {
     const list = m.get(k);
     if (list) list.push(line);
@@ -144,8 +143,6 @@ export function countyPass(
     if (c.cls === null) continue;
     const line = JSON.stringify({ county: fips, chain: c } satisfies BucketRecord);
     for (const k of bucketKeys(c.pts, o.bucketDeg)) push(buckets, k, line);
-    for (const { state: st, entry } of addressEntries(c, state, o.tileDeg))
-      push(address, st, JSON.stringify(entry));
   }
   const places: string[] = [];
   for (const l of a.landmarks) {
@@ -163,7 +160,6 @@ export function countyPass(
     roads: text(roads),
     places: text(places),
     buckets: new Map([...buckets].map(([k, v]) => [k, text(v)])),
-    address: new Map([...address].map(([k, v]) => [k, text(v)])),
     bbox: a.chains.length ? bbox : null,
   };
 }
@@ -206,19 +202,27 @@ export function addressEntries(
 
 /** Every copy merged by TLID (copies in county order), sorted by TLID. */
 export function mergeRecords(records: BucketRecord[]): TigerChain[] {
+  return mergeCopies(records).map((r) => r.chain);
+}
+
+/** `mergeRecords`, each merged chain with the first county that filed it. */
+function mergeCopies(records: BucketRecord[]): BucketRecord[] {
   const byTlid = new Map<number, BucketRecord[]>();
   for (const r of records) {
     const list = byTlid.get(r.chain.tlid);
     if (list) list.push(r);
     else byTlid.set(r.chain.tlid, [r]);
   }
-  const out: TigerChain[] = [];
+  const out: BucketRecord[] = [];
   for (const tlid of [...byTlid.keys()].sort((a, b) => a - b)) {
     const copies = byTlid.get(tlid)!.sort((a, b) => (a.county < b.county ? -1 : 1));
     for (let i = 1; i < copies.length; i++)
       if (copies[i]!.county === copies[i - 1]!.county)
         throw new Error(`TLID ${tlid}: filed twice by county ${copies[i]!.county}`);
-    out.push(copies.slice(1).reduce((m, r) => mergeDuplicate(m, r.chain), copies[0]!.chain));
+    out.push({
+      county: copies[0]!.county,
+      chain: copies.slice(1).reduce((m, r) => mergeDuplicate(m, r.chain), copies[0]!.chain),
+    });
   }
   return out;
 }
@@ -241,6 +245,8 @@ export interface BucketSink {
   tile(tx: number, ty: number, chains: TopoChain[]): void;
   /** A graph chain (`inGraphChain`), once, in TLID order within a bucket. */
   graphChain(c: TopoChain): void;
+  /** One address entry of a merged chain (`addressEntries`), for state `state`'s shard. */
+  address(state: string, entry: AddressEntry): void;
 }
 
 export interface BucketStats {
@@ -291,14 +297,14 @@ export function runBuckets(src: BucketSource, o: BucketOptions, sink: BucketSink
   });
   let duplicates = 0;
   let chains = 0;
-  const layer = (k: string, count: boolean): TopoChain[] => {
+  const layer = (k: string, count: boolean): { merged: BucketRecord[]; layered: TopoChain[] } => {
     const records = src.read(k);
-    const merged = mergeRecords(records);
+    const merged = mergeCopies(records);
     if (count) {
       duplicates += records.length - merged.length;
-      for (const c of merged) if (pointBucket(c.pts[0]!, o.bucketDeg) === k) chains++;
+      for (const r of merged) if (pointBucket(r.chain.pts[0]!, o.bucketDeg) === k) chains++;
     }
-    return layerChains(merged.map(topoOf));
+    return { merged, layered: layerChains(merged.map((r) => topoOf(r.chain))) };
   };
   const spans = (c: TopoChain): boolean => bucketKeys(c.pts, o.bucketDeg).length > 1;
   const endPoint = (c: TopoChain, e: 0 | 1): [number, number] =>
@@ -307,7 +313,7 @@ export function runBuckets(src: BucketSource, o: BucketOptions, sink: BucketSink
   // Pass 1: each spanning chain's end layers, from the buckets holding its ends.
   const seams = new Map<number, [number, number]>();
   for (const k of keys)
-    for (const c of layer(k, false)) {
+    for (const c of layer(k, false).layered) {
       if (!spans(c)) continue;
       let s = seams.get(c.tlid);
       if (!s) seams.set(c.tlid, (s = [-1, -1]));
@@ -317,7 +323,8 @@ export function runBuckets(src: BucketSource, o: BucketOptions, sink: BucketSink
 
   // Pass 2: tiles and graph chains, with the seams' layers.
   for (const k of keys) {
-    const layered = layer(k, true).map((c) => {
+    const { merged, layered: raw } = layer(k, true);
+    const layered = raw.map((c) => {
       const s = seams.get(c.tlid);
       if (!s) return c;
       if (s[0] < 0 || s[1] < 0) throw new Error(`TLID ${c.tlid}: an end's bucket did not layer it`);
@@ -341,6 +348,10 @@ export function runBuckets(src: BucketSource, o: BucketOptions, sink: BucketSink
     for (const [tx, ty] of order) sink.tile(tx, ty, tiles.get(tileKey(tx, ty))!);
     for (const c of layered)
       if (pointBucket(c.pts[0]!, o.bucketDeg) === k && inGraphChain(c)) sink.graphChain(c);
+    for (const r of merged)
+      if (pointBucket(r.chain.pts[0]!, o.bucketDeg) === k)
+        for (const { state, entry } of addressEntries(r.chain, r.county.slice(0, 2), o.tileDeg))
+          sink.address(state, entry);
   }
   return { buckets: keys.length, chains, duplicates, spanning: seams.size };
 }

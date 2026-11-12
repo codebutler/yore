@@ -491,7 +491,8 @@ function same(a: unknown, b: unknown): boolean {
 }
 
 /** A chain read end → start: its left is the old right, each range runs the other way. */
-function reversed(c: TigerChain): TigerChain {
+/** A chain read in the other direction: points, sides and range ends reversed. */
+export function reversed(c: TigerChain): TigerChain {
   const flip = (r: SideRange): SideRange => ({
     ...r,
     side: r.side === "L" ? "R" : "L",

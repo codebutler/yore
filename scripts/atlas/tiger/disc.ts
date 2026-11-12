@@ -6,12 +6,12 @@
 //
 // 1. `addCounty` (per county, any order): assemble (unknown CFCCs collected,
 //    not thrown), then append the county pass (buckets.ts): drawing NDJSON
-//    to a file of its own, routable chains to the bucket files, address
-//    entries to the state files. `endCounties` fails the build with every
-//    unknown CFCC.
+//    to a file of its own, routable chains to the bucket files.
+//    `endCounties` fails the build with every unknown CFCC.
 // 2. `buildRouting`: each bucket merged, layered and cut into tiles
 //    (`runBuckets`); tile blocks spooled to disk, graph chains' lines too
-//    with only their topology in memory; then local.bin, graph.bin and
+//    with only their topology in memory, the merged chains' address entries
+//    to one file per state; then local.bin, graph.bin and
 //    graph-geom.bin (`buildGraphFrom`, chains in TLID order); each state's
 //    address shard; places.json.gz and find/highways.json.gz.
 // 3. `drawingInputs`: the counties' NDJSON joined in county order, for
@@ -341,8 +341,6 @@ export class TigerDiscBuild {
     writeFileSync(join(this.#work, "draw", `${fips}.places.ndjson`), p.places);
     for (const [k, text] of p.buckets)
       appendFileSync(join(this.#work, "buckets", `${k}.ndjson`), text);
-    for (const [st, text] of p.address)
-      appendFileSync(join(this.#work, "address", `${st}.ndjson`), text);
     if (p.bbox) {
       const b = this.#bbox;
       b[0] = Math.min(b[0], p.bbox[0]);
@@ -353,7 +351,15 @@ export class TigerDiscBuild {
     this.#localities.push(...a.localities);
     for (const [c, name] of Object.entries(a.counties))
       this.#counties[state + c] = countyDisplayName(name);
-    for (const c of a.chains) for (const r of c.ranges) if (r.zip) this.#zips[r.zip] ??= state;
+    // A ZIP's state is its side's; a ZIP filed in two states keeps the lower
+    // code, so the result does not depend on the order counties arrive in.
+    for (const c of a.chains)
+      for (const r of c.ranges) {
+        if (!r.zip) continue;
+        const st = (r.side === "L" ? c.stateL : c.stateR) || state;
+        const have = this.#zips[r.zip];
+        if (have === undefined || st < have) this.#zips[r.zip] = st;
+      }
     const t = this.totals;
     const s = a.stats;
     t.chains += s.chains;
@@ -393,10 +399,28 @@ export class TigerDiscBuild {
     for (const d of ["routing", "find", "address"]) mkdirSync(join(disc, d), { recursive: true });
     const tiles = new TileSpool(join(this.#work, "tile-blocks.bin"));
     const spool = new GraphSpool(join(this.#work, "graph-lines.bin"));
+    const addrDir = join(this.#work, "address");
+    rmSync(addrDir, { recursive: true, force: true });
+    mkdirSync(addrDir, { recursive: true });
+    const pending = new Map<string, string[]>();
+    let held = 0;
+    const flush = (): void => {
+      for (const [st, lines] of pending)
+        appendFileSync(join(addrDir, `${st}.ndjson`), lines.join("\n") + "\n");
+      pending.clear();
+      held = 0;
+    };
     const buckets = runBuckets(fileBuckets(join(this.#work, "buckets")), this.#o, {
       tile: (tx, ty, chains) => tiles.add(tx, ty, chains),
       graphChain: (c) => spool.add(c),
+      address: (st, entry) => {
+        const list = pending.get(st);
+        if (list) list.push(JSON.stringify(entry));
+        else pending.set(st, [JSON.stringify(entry)]);
+        if (++held >= 50_000) flush();
+      },
     });
+    flush();
     log(
       `buckets: ${buckets.buckets} (${buckets.chains} chains, ${buckets.duplicates} duplicates merged, ${buckets.spanning} spanning); rss ${Math.round(sampleRss() / 1048576)} MB`,
     );
@@ -415,8 +439,7 @@ export class TigerDiscBuild {
       `graph: ${built.stats.nodes} nodes, ${built.stats.edges} edges from ${built.stats.chains} chains; rss ${Math.round(sampleRss() / 1048576)} MB`,
     );
 
-    // Address shards, one state at a time; boundary copies give identical lines.
-    const addrDir = join(this.#work, "address");
+    // Address shards, one state at a time (each merged chain's entries once).
     const filed = readdirSync(addrDir)
       .filter((f) => f.endsWith(".ndjson"))
       .map((f) => f.slice(0, -".ndjson".length))

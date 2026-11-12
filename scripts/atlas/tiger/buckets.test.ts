@@ -3,16 +3,19 @@ import { gzipSync } from "node:zlib";
 import { inGraphChain } from "../../../apps/atlas/tiger/classes.ts";
 import { encodeGraph, encodeTiles, tileChains, tileKey } from "../../../apps/atlas/tiger/format.ts";
 import { layerChains, type TopoChain } from "../../../apps/atlas/tiger/topology.ts";
+import type { AddressEntry } from "../../../apps/atlas/tiger/format.ts";
 import {
   bucketKeys,
   countyPass,
   memoryBuckets,
   mergeRecords,
+  parseRecords,
   pointBucket,
   runBuckets,
   topoOf,
+  type CountyPass,
 } from "./buckets.ts";
-import { assembleCounty } from "./county.ts";
+import { assembleCounty, reversed } from "./county.ts";
 import { ctFiles } from "./fixture.ts";
 import { buildGraph } from "./graph-build.ts";
 
@@ -72,6 +75,7 @@ describe("bucketed routing build", () => {
         tiles.set(tileKey(tx, ty), chains);
       },
       graphChain: (c) => graph.push(c),
+      address: () => {},
     });
     expect(stats.spanning).toBeGreaterThan(100);
 
@@ -105,13 +109,7 @@ describe("bucketed routing build", () => {
   test("county pass is deterministic", () => {
     const run = (): string => {
       const p = countyPass(assembleCounty(ctFiles(1992), 1992, "09", "007"), "09", "007", OPTS);
-      return JSON.stringify([
-        p.roads,
-        p.places,
-        [...p.buckets].sort(),
-        [...p.address].sort(),
-        p.bbox,
-      ]);
+      return JSON.stringify([p.roads, p.places, [...p.buckets].sort(), p.bbox]);
     };
     const a = run();
     expect(a.length).toBeGreaterThan(1_000_000);
@@ -129,12 +127,45 @@ describe("bucketed routing build", () => {
     expect(a.length).toBe(new Set(recs.map((r) => r.chain.tlid)).size);
   });
 
-  test("address entries go to each side's state, once per side", () => {
+  test("address entries go to each side's state, once per merged chain", () => {
     const p = pass2006();
-    const lines = [...p.address.values()].flatMap((t) => t.split("\n").filter(Boolean));
-    expect([...p.address.keys()]).toEqual(["09"]);
-    expect(lines.length).toBeGreaterThan(10_000);
-    const e = lines.map((l) => JSON.parse(l)).find((x) => x.tlid === 113891510 && x.side === "L");
-    expect(e).toMatchObject({ core: "COW HILL", type: "RD", from: 175, to: 187, zip: "06413" });
-  });
+    const collect = (src: ReturnType<typeof memoryBuckets>): Map<string, AddressEntry[]> => {
+      const out = new Map<string, AddressEntry[]>();
+      runBuckets(src, OPTS, {
+        tile: () => {},
+        graphChain: () => {},
+        address: (st, e) => out.set(st, [...(out.get(st) ?? []), e]),
+      });
+      return out;
+    };
+    const one = collect(memoryBuckets([p]));
+    expect([...one.keys()]).toEqual(["09"]);
+    const entries = one.get("09")!;
+    expect(entries.length).toBeGreaterThan(10_000);
+    const cow = entries.filter((x) => x.tlid === 113891510);
+    expect(cow.find((x) => x.side === "L")).toMatchObject({
+      core: "COW HILL",
+      type: "RD",
+      from: 175,
+      to: 187,
+      zip: "06413",
+    });
+
+    // A second county filing every chain in the other direction (sides and
+    // range ends reversed, as WY 2006 TLID 159766953 is): the merged chains
+    // give exactly the same entries, never a mirrored copy.
+    const twin: CountyPass = {
+      ...p,
+      buckets: new Map(
+        [...p.buckets].map(([k, text]) => [
+          k,
+          parseRecords(text)
+            .map((r) => JSON.stringify({ county: "09999", chain: reversed(r.chain) }))
+            .join("\n") + "\n",
+        ]),
+      ),
+    };
+    const both = collect(memoryBuckets([twin, p]));
+    expect(both.get("09")).toEqual(entries);
+  }, 60_000);
 });

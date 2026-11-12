@@ -32,7 +32,12 @@ export function servePainterWorker(handlers: PainterWorkerHandlers): PainterWork
     failed: (message) => send({ type: "error", message }),
   });
 
-  scope.onmessage = ({ data }) => {
+  // Time spent on the program's messages since the last frame (reading the
+  // message is where the browser deserializes it, so that is included).
+  let messageMs = 0;
+  scope.onmessage = (event) => {
+    const started = performance.now();
+    const data = event.data;
     if (data.type === "surface") {
       surfaces.handle(data);
       return;
@@ -43,18 +48,27 @@ export function servePainterWorker(handlers: PainterWorkerHandlers): PainterWork
       } catch (error) {
         report(error);
       }
+      messageMs += performance.now() - started;
       return;
     }
     const { surface, frame } = data;
     void surfaces.ready().then(async () => {
+      const ran = performance.now();
       try {
         if (frame.kind === "update") handlers.update(surface, frame.elapsed, frame.now);
         else handlers.paint(surface, frame.frame, frame.size);
       } catch (error) {
         report(error);
       }
+      const flushing = performance.now();
       for (const id of await surfaces.flush()) send({ type: "committed", surface: id });
-      send({ type: "idle", surface });
+      const timing = {
+        messageMs,
+        runMs: flushing - ran,
+        flushMs: performance.now() - flushing,
+      };
+      messageMs = 0;
+      send({ type: "idle", surface, timing });
     });
   };
 

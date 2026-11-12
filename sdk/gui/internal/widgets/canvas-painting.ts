@@ -26,9 +26,11 @@ import { effect } from "../../../std/signal.ts";
 import { flagLog } from "../../../platform/perf-debug.ts";
 import type {
   DrawingAppearance,
+  DrawingFrameTiming,
   DrawingSurfaceSize,
   DrawingThread,
 } from "../../../platform/drawing/thread.ts";
+import { frameStatsEnabled, recordCanvasFrame } from "../../../platform/drawing/frame-stats.ts";
 import type { PictureCommand, PixelsSpec } from "../../../platform/drawing/surfaces.ts";
 import { canvasModes, type Canvas } from "./canvas.ts";
 import { mountedEnvironmentOf } from "../../environment.ts";
@@ -104,6 +106,13 @@ export class CanvasPainting {
   #owned: (() => void) | null = null;
   /** A designer preview may paint this surface in a different mode from the desktop. */
   #previewColorScheme: "light" | "dark" | null = null;
+  /** Frame stats (platform/drawing/frame-stats.ts), kept only with its flag:
+   *  when the running frame was first wanted and sent, when the next one
+   *  was first wanted, and how many refreshes folded into the running one. */
+  #askedAt = 0;
+  #sentAt = 0;
+  #nextAskedAt: number | null = null;
+  #skipped = 0;
 
   constructor(canvas: Canvas) {
     this.#canvas = canvas;
@@ -266,7 +275,7 @@ export class CanvasPainting {
           // The browser presents a self-paced surface itself: nothing to report.
           if (this.#displayPaced) canvasModes(this.#canvas).workerFrameCommitted();
         },
-        idle: () => this.#idle(),
+        idle: (timing) => this.#idle(timing),
       },
       { software },
     );
@@ -325,11 +334,15 @@ export class CanvasPainting {
     }
     if (this.#phase !== "idle") {
       if (want === "update" || this.#pending === "none") this.#pending = want;
+      this.#nextAskedAt ??= performance.now();
+      this.#skipped++;
       dbg(`skip ${want} (frame ${this.#frame} running)`);
       return;
     }
     this.#committed = false;
     ++this.#frame;
+    this.#askedAt = this.#nextAskedAt ?? performance.now();
+    this.#nextAskedAt = null;
     if (want === "update" && (this.#updates.length || this.#remote)) {
       const now = this.#now();
       const elapsed = this.#lastUpdate === null ? 0 : (now - this.#lastUpdate) / 1000;
@@ -348,6 +361,7 @@ export class CanvasPainting {
 
   #paint(): void {
     this.#phase = "paint";
+    this.#sentAt = performance.now();
     const size = this.#size!;
     if (this.#remote) {
       this.#thread!.frame!(this.#surface!, { kind: "paint", frame: this.#frame, size });
@@ -367,13 +381,30 @@ export class CanvasPainting {
 
   /** The thread finished a piece of work: Update's (paint next) or Paint's
    *  (the frame is done, drawn or not). */
-  #idle(): void {
+  #idle(timing?: DrawingFrameTiming): void {
     if (this.#phase === "idle") return;
     if (this.#phase === "update") {
       if (this.#surface !== null) this.#paint();
       return;
     }
     this.#phase = "idle";
+    if (frameStatsEnabled()) {
+      // Folded refreshes count against the frame that was running.
+      const skipped = this.#skipped - (this.#pending !== "none" ? 1 : 0);
+      recordCanvasFrame({
+        canvas: this.#canvas.id,
+        askedAt: this.#askedAt,
+        sentAt: this.#sentAt,
+        doneAt: performance.now(),
+        messageMs: timing?.messageMs ?? null,
+        runMs: timing?.runMs ?? null,
+        flushMs: timing?.flushMs ?? null,
+        flushed: this.#committed,
+        skipped: Math.max(0, skipped),
+        displayPaced: this.#displayPaced,
+      });
+    }
+    this.#skipped = 0;
     dbg(`done frame=${this.#frame} committed=${this.#committed}`);
     if (this.#pending !== "none") {
       const want = this.#pending;

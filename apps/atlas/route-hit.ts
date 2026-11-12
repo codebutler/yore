@@ -19,6 +19,16 @@ export interface StepBox {
   maxLat: number;
 }
 
+/**
+ * The route's line for the map: the driving rows' paths in order. A point
+ * row adds nothing: it lies on a driving row's line but is listed after the
+ * whole row (a state line the row crossed), so joining it in would stroke
+ * back to it and on again (two straight lines across the Great Salt Lake).
+ */
+export function routeLine(steps: readonly Step[]): [number, number][] {
+  return steps.flatMap((s) => (s.path.length > 1 ? s.path : []));
+}
+
 /** The driving steps' boxes, once per plan. */
 export function stepBoxes(steps: readonly Step[]): StepBox[] {
   const out: StepBox[] = [];

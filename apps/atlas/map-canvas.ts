@@ -41,7 +41,7 @@ import { createPerfRecorder, type DrawTrigger } from "./perf.ts";
 import { canReuse, createDrawQueue, type BuiltView } from "./draw-queue.ts";
 import { storage } from "../../sdk/system/prefs/app-state.ts";
 import type { PlanResult } from "./route-plan.ts";
-import { hitStep, stepBoxes, type StepBox } from "./route-hit.ts";
+import { hitStep, routeLine, stepBoxes, type StepBox } from "./route-hit.ts";
 import { DEFAULT_LAYERS, townRankLimit, type LayerValues } from "./layers.ts";
 import { FERRY_DASH } from "./map-inks.ts";
 import { scaleBar, type ViewPlace } from "./views.ts";
@@ -770,7 +770,7 @@ export function mountAtlasEngine(host: Box, state: AtlasState, window?: Window):
       routePath = null;
       markers = [];
     } else {
-      routePath = { coords: steps.flatMap((st) => st.path) };
+      routePath = { coords: routeLine(steps) };
       markers = stopMarkers(plan!.itinerary);
     }
     draw("route");

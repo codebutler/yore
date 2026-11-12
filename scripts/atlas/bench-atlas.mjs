@@ -60,6 +60,9 @@ const BROWSER_ARGS = arg("browser-args", "");
 const VIEWPORT = arg("viewport", "");
 const ATLAS_SIZE = arg("atlas-size", "");
 const DARK = process.argv.includes("--dark");
+// --renderer skia opens the desktop on the browser Skia renderer.
+const RENDERER = arg("renderer", "");
+const QUERY = `?user=Bench&saver=0&welcome=0${RENDERER ? `&renderer=${RENDERER}` : ""}`;
 // --dpr N emulates the device scale through CDP (agent-browser's own viewport
 // override wins over Chromium's --force-device-scale-factor); with --viewport.
 // --set key=value[,key=value] adds localStorage entries before boot (A/B toggles).
@@ -227,11 +230,17 @@ async function ensureFixture(cdp, pkgId) {
 
 // --------------------------------------------------------------- input steps
 async function atlasRect(cdp) {
-  const r = await cdp.eval(`(() => {
+  // DOM renderer: the window element; Skia (no DOM): the window's frame.
+  const r = await cdp.eval(`(async () => {
     const w = document.querySelector('.yore-window[app="atlas"]');
-    if (!w) return null;
-    const b = w.getBoundingClientRect();
-    return { x: b.x, y: b.y, w: b.width, h: b.height };
+    if (w) {
+      const b = w.getBoundingClientRect();
+      return { x: b.x, y: b.y, w: b.width, h: b.height };
+    }
+    const win = (await import("/sdk/system/apps.ts")).appWindows("atlas")[0];
+    if (!win) return null;
+    const f = win.rect();
+    return { x: f.left, y: f.top, w: f.width, h: f.height };
   })()`);
   if (!r) throw new Error("atlas window not found");
   return r;
@@ -518,12 +527,12 @@ async function runScenario(cdp, sc, paints, ctx) {
   ctx.bootId = (
     await cdp.send("Page.addScriptToEvaluateOnNewDocument", { source: bootScript(sc) })
   ).identifier;
-  await cdp.send("Page.navigate", { url: `${BASE}/?user=Bench&saver=0&welcome=0` });
+  await cdp.send("Page.navigate", { url: `${BASE}/${QUERY}` });
   await sleep(800);
   await cdp.eval(`new Promise((res, rej) => {
     const t = Date.now();
     (function poll() {
-      if (document.querySelector("#yore-taskbar")) return res(true);
+      if (document.querySelector("#yore-taskbar, #yore-skia-desktop")) return res(true);
       if (Date.now() - t > 90000) return rej(new Error("desktop never booted"));
       setTimeout(poll, 250);
     })();
@@ -532,13 +541,23 @@ async function runScenario(cdp, sc, paints, ctx) {
   paints.ops.length = 0;
   paints.latency.length = 0;
   const t0 = await cdp.eval("performance.now()");
-  await cdp.eval(
-    `(async () => (await import('/scripts/e2e/agent-open.ts')).agentOpen({app:'atlas'}))()`,
-  );
+  // The app registry fills a moment after the desktop shows (Skia's canvas
+  // appears before it): retry until Atlas is installed.
+  await cdp.eval(`(async () => {
+    const t = Date.now();
+    for (;;) {
+      try {
+        return await (await import('/scripts/e2e/agent-open.ts')).agentOpen({app:'atlas'});
+      } catch (e) {
+        if (!/not installed/.test(String(e)) || Date.now() - t > 30000) throw e;
+        await new Promise((r) => setTimeout(r, 250));
+      }
+    }
+  })()`);
   await cdp.eval(`new Promise((res, rej) => {
     const t = Date.now();
     (function poll() {
-      if (document.querySelector('.yore-window[app="atlas"]')) return res(true);
+      if (document.querySelector('.yore-window[app="atlas"]') || window.yoreAtlasPerf) return res(true);
       if (Date.now() - t > 30000) return rej(new Error("atlas window never opened"));
       setTimeout(poll, 100);
     })();
@@ -620,8 +639,8 @@ async function environment(cdp) {
 }
 
 // --------------------------------------------------------------------- main
-if (BROWSER_ARGS) ab("--args", BROWSER_ARGS, "open", `${BASE}/?user=Bench&saver=0&welcome=0`);
-else ab("open", `${BASE}/?user=Bench&saver=0&welcome=0`);
+if (BROWSER_ARGS) ab("--args", BROWSER_ARGS, "open", `${BASE}/${QUERY}`);
+else ab("open", `${BASE}/${QUERY}`);
 if (VIEWPORT) ab("set", "viewport", ...VIEWPORT.split("x"));
 const cdp = await connect();
 if (DPR) {
@@ -657,7 +676,7 @@ await sleep(1500);
 // The first scenario may install fixtures through the VFS: wait for the desktop.
 await cdp.eval(`new Promise((res) => {
   (function poll() {
-    if (document.querySelector("#yore-taskbar")) return res(true);
+    if (document.querySelector("#yore-taskbar, #yore-skia-desktop")) return res(true);
     setTimeout(poll, 250);
   })();
 })`);

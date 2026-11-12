@@ -27,6 +27,8 @@ interface Station {
   pump: StationPump;
   /** The client session handle, once connected. */
   session: number;
+  /** `sessionLost` events: [handle, reason]. */
+  lost: [number, number][];
 }
 
 /** A client op on `s`'s session: its payload starts with the u32 handle
@@ -57,10 +59,11 @@ async function segment() {
       volumeCall: (r) => inbox.volumeCalls.push(r),
       log: () => {},
     });
-    const self: Station = { mac: Uint8Array.from(mac), pump: null!, session: 0 };
+    const self: Station = { mac: Uint8Array.from(mac), pump: null!, session: 0, lost: [] };
     self.pump = new StationPump(wasm, inbox, {
       frame: (f) => route(self, f),
       volumeCall: (call) => onVolumeCall?.(call, self),
+      sessionLost: (handle, reason) => self.lost.push([handle, reason]),
     });
     self.pump.open(self.mac, 3);
     stations.push(self);
@@ -75,6 +78,13 @@ const ok = (r: AtRecord, what: string): RecordReader => {
     throw new Error(`${what}: status ${r.status} ${new TextDecoder().decode(r.payload)}`);
   return new RecordReader(r.payload);
 };
+async function until(check: () => boolean, ms = 5000): Promise<void> {
+  const end = Date.now() + ms;
+  while (!check()) {
+    if (Date.now() > end) throw new Error("timed out waiting");
+    await new Promise((r) => setTimeout(r, 10));
+  }
+}
 const str = (s: string) => new RecordWriter().str(s).done();
 const bytes = (n: number, seed: number) =>
   Uint8Array.from({ length: n }, (_, i) => (i * seed) & 0xff);
@@ -220,6 +230,10 @@ test("a resource fork still open at a server stop is committed before the stop c
   expect(closes.every((l) => / → 0\b/.test(l))).toBe(true);
   expect(log.some((l) => l === "commit /Home/Shared/Desktop [rsrc] 26904 B")).toBe(true);
   expect(warnings).toEqual([]);
+  // The stopping server told the Mac: CloseSess, seen as the session lost
+  // because its server closed it (reason 1), not a 2-minute timeout.
+  await until(() => mac.lost.length > 0);
+  expect(mac.lost).toEqual([[mac.session, 1]]);
 }, 30_000);
 
 test("a stop waits while the engine is still closing forks, however slow the commits", async () => {

@@ -207,6 +207,48 @@ describe("assembleCounty over Middlesex County, CT", () => {
     expect(out92.chains[0]!.ranges.some((x) => x.side === "L" && !x.imputed)).toBe(true);
   });
 
+  test("2000 defines no flag 2: an undocumented flag throws", () => {
+    const base = ctRecords(2000, "1")
+      .split("\r\n")
+      .find((l) => {
+        const r = readRecords(l, "1", 2000, "X")[0];
+        return r !== undefined && r.cfcc.startsWith("A4") && /^\d+$/.test(r.left.from);
+      })!;
+    const f = files(2000);
+    f["2"] = "";
+    f["4"] = "";
+    f["6"] = "";
+    // FRIADDL is column 103 in 2000 too.
+    f["1"] = `${base.slice(0, 102)}2${base.slice(103)}\r\n`;
+    expect(() => assembleCounty(f, 2000, "09", "007")).toThrow(
+      /impute flag "2" is not a 2000 code/,
+    );
+    f["1"] = `${base.slice(0, 102)}1${base.slice(103)}\r\n`;
+    const out = assembleCounty(f, 2000, "09", "007");
+    expect(out.stats.excludedSides).toBe(0);
+    expect(out.chains[0]!.ranges.find((x) => x.side === "L")?.imputed).toBe(true);
+  });
+
+  test("a side in another county may carry codes this county does not name", () => {
+    const base = ctRecords(2006, "1")
+      .split("\r\n")
+      .find((l) => {
+        const r = readRecords(l, "1", 2006, "X")[0];
+        return r !== undefined && r.cfcc.startsWith("A4") && r.countyL === "007";
+      })!;
+    // COUNTYL is columns 135–137, COUSUBL 141–145, PLACEL 161–165.
+    const edit = (countyL: string): string =>
+      `${base.slice(0, 134)}${countyL}${base.slice(137, 140)}99999${base.slice(145, 160)}99999${base.slice(165)}\r\n`;
+    const f = files(2006);
+    f["2"] = "";
+    f["4"] = "";
+    f["6"] = "";
+    f["1"] = edit("001");
+    expect(() => assembleCounty(f, 2006, "09", "007")).not.toThrow();
+    f["1"] = edit("007");
+    expect(() => assembleCounty(f, 2006, "09", "007")).toThrow(/99999 has no name record/);
+  });
+
   test("localities", () => {
     const c = county(2006);
     const clinton = c.localities.find((l) => l.kind === "cousub" && l.name === "Clinton");

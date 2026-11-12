@@ -10,9 +10,10 @@
 //   is kept only when both ends are all digits; any other filled side
 //   ("10-01", one end blank) counts in `skippedRanges`. A blank side is no
 //   range. In 2000 and 2006 a `1` impute flag at either end marks the range
-//   approximate and a `2` ("exclude from geocoding", 2006 doc §3) drops the
-//   side, counted in `excludedSides`; 1992's flags are source codes and mean
-//   neither (ruling 2 of the TIGER plan).
+//   approximate. In 2006 a `2` ("exclude from geocoding", 2006 doc §3) drops
+//   the side, counted in `excludedSides`; the 2000 doc defines no `2`, so
+//   there a flag other than blank, 0 or 1 throws. 1992's flags are source
+//   codes and mean neither (ruling 2 of the TIGER plan).
 // - Alternate names are RT4 (by RTSQ, FEAT1..5) → RT5; FEAT ids are scoped
 //   to the county's own RT5.
 // - A locality is a place or a county subdivision (ruling 5). Its point is
@@ -108,6 +109,16 @@ export function stripLsad(name: string): string {
 }
 
 const DIGITS = /^\d+$/;
+/**
+ * Impute flag codes by vintage: the 2000 doc (Census 2000 TIGER/Line, p. 3-22)
+ * lists blank, 0 (not imputed) and 1 (imputed); the 2006 doc §3 adds 2,
+ * "exclude from geocoding". 1992's flags are source codes (ruling 2) and are
+ * not read.
+ */
+const IMPUTE_FLAGS: Record<2000 | 2006, string[]> = {
+  2000: ["", "0", "1"],
+  2006: ["", "0", "1", "2"],
+};
 const ROUTE_WORD = /\b(?:Hwy|Highway|Rte|Route)\b/i;
 
 function feature(f: { dirp: string; name: string; type: string; dirs: string }): Feature {
@@ -237,7 +248,10 @@ export function assembleCounty(
     let skipped = 0;
     const side = (raw: RangeRaw, s: "L" | "R", zip: string): void => {
       if (raw.from === "" && raw.to === "") return;
-      if (vintage !== 1992 && (raw.impFrom === "2" || raw.impTo === "2")) {
+      for (const f of [raw.impFrom, raw.impTo])
+        if (vintage !== 1992 && !IMPUTE_FLAGS[vintage].includes(f))
+          throw new Error(`TLID ${r.tlid}: impute flag "${f}" is not a ${vintage} code`);
+      if (vintage === 2006 && (raw.impFrom === "2" || raw.impTo === "2")) {
         stats.excludedSides++;
         return;
       }
@@ -353,15 +367,21 @@ function placeLocalities(
   const inside = new Map<string, TigerChain[]>();
   for (const c of chains) {
     const r = byTlid.get(c.tlid)!;
+    // A side outside this county (a boundary chain) carries its neighbour's
+    // codes, which this county's name records need not hold.
+    const ours = [
+      r.stateL === state && r.countyL === county,
+      r.stateR === state && r.countyR === county,
+    ];
     for (const [kind, left, right, named] of [
       ["place", r.placeL, r.placeR, places],
       ["cousub", r.cousubL, r.cousubR, cousubs],
     ] as const) {
-      for (const code of [left, right]) {
-        if (isCode(code) && !named.has(code)) {
+      [left, right].forEach((code, i) => {
+        if (ours[i] && isCode(code) && !named.has(code)) {
           throw new Error(`TLID ${c.tlid}: ${kind} ${state}:${code} has no name record`);
         }
-      }
+      });
       if (c.cls === null || left !== right || !isCode(left)) continue;
       if (r.stateL !== state || r.stateR !== state) continue;
       if (r.countyL !== county || r.countyR !== county) continue;

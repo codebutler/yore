@@ -23,12 +23,9 @@ const shipped = parseProject(
   readFileSync(new URL("../telnet/telnet.wap", import.meta.url), "utf8"),
 );
 
-const TEST_FORM = `
-class Form {
-  terminal { FakeTerminal.shared }
-}
-class FormLoadEvent {}
-class FormUnloadEvent {}
+// The terminal a TelnetSession makes: one shared fake, so a test can read
+// what was written to it.
+const TEST_ENGINES = `
 class FakeSize {
   construct new(cols, rows) {
     _cols = cols
@@ -37,17 +34,26 @@ class FakeSize {
   cols { _cols }
   rows { _rows }
 }
-class FakeTerminal {
-  __shared as FakeTerminal or Null
-  construct new() {}
-  static shared {
-    if (__shared == null) __shared = FakeTerminal.new()
-    return __shared
+class TerminalSurface {
+  __shared as TerminalSurface or Null
+  construct new() {
+    _writes = []
+    __shared = this
   }
+  static shared { __shared }
   fit() { FakeSize.new(80, 24) }
-  write(text) { null }
+  write(text) { _writes.add(text) }
+  writes { _writes }
   focusTerminal() { null }
+  onData(fn) { null }
+  onReady(fn) { null }
+  onTerminalResize(fn) { null }
+  onError(fn) { null }
 }
+class TerminalSurfaceSize {}
+class TerminalSurfaceReady {}
+class TerminalSurfaceDataEvent {}
+class TerminalSurfaceErrorEvent {}
 `;
 
 const TEST_SOCKET = `
@@ -93,20 +99,13 @@ test("Telnet keeps connecting while a typed block fails and later sends buffered
   const connected = deferred<void>();
   let block: WrenCallback<Record<string, never>> | null = null;
   let bindings: HostBindings | null = null;
-  const form = TEST_FORM.replace("construct new() {}", "construct new() { _writes = [] }").replace(
-    "write(text) { null }",
-    "write(text) { _writes.add(text) }\n  writes { _writes }",
-  );
   const socket = TEST_SOCKET.replace(
     "static connect(host, port) {",
     "static connect(host, port) {\n    TelnetProbe.wait()",
   );
   const vm = await createTestVM({
     stdlib: true,
-    modules: {
-      "gui/form": form,
-      "gui/engines": `class TerminalSurfaceSize {}\nclass TerminalSurfaceReady {}\nclass TerminalSurfaceDataEvent {}\nclass TerminalSurfaceErrorEvent {}`,
-    },
+    modules: { "gui/engines": TEST_ENGINES },
     library: emitWren(reachable([Probe])),
     hosts: {
       bindings: [
@@ -124,16 +123,9 @@ test("Telnet keeps connecting while a typed block fails and later sends buffered
         `${socket}\n${shipped.modules[0]!.code.replace('import "net/socket" for Socket, Connection, SocketData, SocketClose', "")}`,
       ),
     ).toBe(0);
-    const formCompiled = await vm.interpret(
-      shipped.forms[0]!.doc.code.replace(
-        'import "net/socket" for Socket, Connection, SocketData, SocketClose',
-        "",
-      ),
-    );
-    expect({ formCompiled, errors: vm.errors() }).toEqual({ formCompiled: 0, errors: [] });
+    expect(vm.errors()).toEqual([]);
     expect(
-      await vm.interpret(`var client = Client.new()
-client.formLoad(null)
+      await vm.interpret(`var client = TelnetSession.new({"host": "localhost", "port": 23})
 TelnetProbe.keep {
   client.typed(Data.new("hello\\r"))
   Fiber.abort("typed failed")
@@ -152,7 +144,7 @@ System.print(Socket.last.sent.contains("hello\\r\\n"))`);
     expect(vm.output()).toBe("true\n");
     expect(
       await vm.interpret(
-        'import "gui/form" for FakeTerminal\nSystem.print(FakeTerminal.shared.writes)',
+        'import "gui/engines" for TerminalSurface\nSystem.print(TerminalSurface.shared.writes)',
       ),
     ).toBe(0);
     expect(vm.output()).not.toContain("[Connection failed:");
@@ -164,22 +156,15 @@ System.print(Socket.last.sent.contains("hello\\r\\n"))`);
 
 test("Telnet buffers typing and remembers a resize during connection", async () => {
   const vm = await createTestVM({
-    modules: {
-      "gui/form": TEST_FORM,
-      "gui/engines": `class TerminalSurfaceSize {}\nclass TerminalSurfaceReady {}\nclass TerminalSurfaceDataEvent {}\nclass TerminalSurfaceErrorEvent {}`,
-      "net/socket": TEST_SOCKET,
-    },
+    modules: { "gui/engines": TEST_ENGINES, "net/socket": TEST_SOCKET },
   });
   try {
-    for (const code of [shipped.modules[0]!.code, shipped.forms[0]!.doc.code]) {
-      const rc = await vm.interpret(code);
-      expect({ rc, errors: vm.errors() }).toEqual({ rc: 0, errors: [] });
-    }
+    const rc0 = await vm.interpret(shipped.modules[0]!.code);
+    expect({ rc: rc0, errors: vm.errors() }).toEqual({ rc: 0, errors: [] });
     vm.reset();
     const rc = await vm.interpret(`import "net/socket" for Socket, Data
-import "gui/form" for FakeSize
-var client = Client.new()
-client.formLoad(null)
+import "gui/engines" for FakeSize
+var client = TelnetSession.new({"host": "localhost", "port": 23})
 Socket.onConnect {
   client.typed(Data.new("hello\\r"))
   client.resized(FakeSize.new(101, 41))
@@ -259,5 +244,25 @@ test("every Telnet code unit passes Strict type checking", async () => {
       unit: unit.id,
       diagnostics: [],
     });
+  }
+});
+
+test("Telnet reads host, host:port and telnet: URLs, and refuses the rest", async () => {
+  const vm = await createTestVM({
+    modules: { "gui/engines": TEST_ENGINES, "net/socket": TEST_SOCKET },
+  });
+  try {
+    expect(await vm.interpret(shipped.modules[0]!.code)).toBe(0);
+    vm.reset();
+    const rc = await vm.interpret(`for (text in ["telehack.com", "aardwolf.org:4000", "telnet://bat.org/", "telnet:mtrek.com:1701", "", "a b", "host:0", "http://x"]) {
+  var t = TelnetSession.parseAddress(text)
+  System.print(t == null ? "null" : "%(t["host"]) %(t["port"])")
+}`);
+    expect({ rc, errors: vm.errors() }).toEqual({ rc: 0, errors: [] });
+    expect(vm.output()).toBe(
+      "telehack.com 23\naardwolf.org 4000\nbat.org 23\nmtrek.com 1701\nnull\nnull\nnull\nnull\n",
+    );
+  } finally {
+    vm.dispose();
   }
 });

@@ -388,7 +388,10 @@ export class AddressField extends Widget {
     if (!this.#listbox) {
       if (field.lifecycle !== "mounted") return;
       const handle: Listbox = openListbox(
-        { anchor: field, matchWidth: true },
+        // Under the field, as a browser's suggestions hang (it flips above
+        // only when there is no room below). openListbox's default is above,
+        // for prompts at the bottom of a window.
+        { anchor: field, matchWidth: true, placement: "bottom-start" },
         this.requireEnvironment(),
       )
         .onActivate(({ index }) => {

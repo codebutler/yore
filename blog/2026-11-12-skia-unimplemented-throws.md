@@ -166,6 +166,17 @@ inline picture now lay out the same in both renderers:
 
 ![SVG clipart floated and inline plus an inline picture: DOM above, Skia below](assets/skia-unimplemented-throws/svg-clipart.png)
 
+CI then caught something no local test of mine touched:
+`conic gradients sweep from their start angle` failed, with a red pixel
+coming back black. `kit-offscreen-canvas.ts` adds the conic gradient that
+CanvasKit's Canvas2D emulation lacks. It does that by answering the
+emulation's internal gradient protocol, under Closure's minified method names
+`pe`, `ie` and `oe`. A rebuild renames them; this one made them `se`, `ke`
+and `re`. Nothing threw. The emulation just stopped finding a shader. The fix
+reads the names off one of the emulation's own gradients by role: the one
+that calls `Shader.Make…`, the one that only deletes, and the one that
+constructs. It now works on both builds.
+
 One behaviour worth knowing: an SVG with no `viewBox` is not scaled to its
 box. That is Skia's rule and the native host's too, and my first CanvasKit
 test assumed otherwise.
@@ -184,6 +195,10 @@ test assumed otherwise.
   first failed on `border="1"`, which isn't Page vocabulary. The float check
   failed on clipart, and that was the find of the day. Each detour came from
   writing the document the way a user would.
+- **A minified name is a pin you didn't write down.** Code that reaches
+  into a vendored bundle's internals by its Closure names breaks silently on
+  the next rebuild. Find the member by what it does, and make the rebuild's
+  own test suite part of the check.
 - **Correct your own inventory out loud.** Two lines of my first list were
   wrong: a refusal filed as a crash, and a closed issue cited as open. Saying
   so before fixing anything kept the work pointed at the real gaps.

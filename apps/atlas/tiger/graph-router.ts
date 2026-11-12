@@ -36,7 +36,14 @@ import {
   type Snap,
 } from "../router.ts";
 import { TIGER_MAX_MPH, TIGER_MPH } from "./classes.ts";
-import { findNode, tileOf, uniqueChains, type TigerGraph, type TileChain } from "./format.ts";
+import {
+  findNode,
+  TILE_DEG,
+  tileOf,
+  uniqueChains,
+  type TigerGraph,
+  type TileChain,
+} from "./format.ts";
 import { buildTigerNetwork, type NodeKeys, type TopoChain } from "./topology.ts";
 
 /** Tiles around a stop: (2r + 1)². */
@@ -511,6 +518,121 @@ export function moveSnap(from: Network, s: Snap, to: Network): Snap | null {
       return { ...s, edge: i };
   }
   return null;
+}
+
+// ---------------------------------------------------------------- legs
+
+/**
+ * Shortest is made exact by ellipse pruning: the composite route's length U
+ * bounds the best route, and every point p of a route no longer than U has
+ * d(a, p) + d(p, b) ≤ U, so the local tiles meeting that ellipse hold every
+ * chain such a route can use. When the ellipse needs more tiles than this,
+ * the composite route stands and the leg is `approximate` (shown as
+ * "Shortest by main roads (long trip)"). Quickest is always the composite.
+ */
+export const SHORTEST_TILE_BUDGET = 600;
+
+const R_M = 6_371_008.8;
+const RAD = Math.PI / 180;
+/** Lengths are rounded centimetres per chain: U is widened by this much. */
+const ELLIPSE_SLACK_M = 1;
+
+/**
+ * A lower bound on the great-circle distance, metres, from (lon, lat) to any
+ * point of the box [w, e] × [s, n] (degrees): the gap in latitude and the gap
+ * in longitude scaled by the cosine of the highest latitude a short great
+ * circle between them can reach (one degree past both), shrunk by 0.1%.
+ */
+function boxDistanceLow(
+  lon: number,
+  lat: number,
+  w: number,
+  s: number,
+  e: number,
+  n: number,
+): number {
+  const dLat = lat < s ? s - lat : lat > n ? lat - n : 0;
+  const dLon = lon < w ? w - lon : lon > e ? lon - e : 0;
+  const top = Math.min(90, Math.max(Math.abs(lat), Math.abs(s), Math.abs(n)) + 1);
+  const x = dLon * Math.cos(top * RAD);
+  return Math.hypot(dLat, x) * RAD * R_M * 0.999;
+}
+
+/**
+ * Every tile that may meet the ellipse {p : d(a, p) + d(p, b) ≤ meters}
+ * (a and b in degrees): a tile is left out only when even the lower bound
+ * of d(a, tile) + d(tile, b) exceeds it. Returns null as soon as the count
+ * passes `budget`.
+ */
+export function ellipseTiles(
+  a: { lon: number; lat: number },
+  b: { lon: number; lat: number },
+  meters: number,
+  budget: number,
+): [number, number][] | null {
+  const u = meters + ELLIPSE_SLACK_M;
+  const dLat = (u / R_M / RAD) * 1.001;
+  const top = Math.min(89, Math.max(Math.abs(a.lat), Math.abs(b.lat)) + dLat + 1);
+  const dLon = dLat / Math.cos(top * RAD);
+  const [x0, y0] = tileOf(Math.min(a.lon, b.lon) - dLon, Math.min(a.lat, b.lat) - dLat);
+  const [x1, y1] = tileOf(Math.max(a.lon, b.lon) + dLon, Math.max(a.lat, b.lat) + dLat);
+  const step = Math.round(TILE_DEG * 1e6) / 1e6;
+  const out: [number, number][] = [];
+  for (let tx = x0; tx <= x1; tx++)
+    for (let ty = y0; ty <= y1; ty++) {
+      const w = tx * step;
+      const s = ty * step;
+      const low =
+        boxDistanceLow(a.lon, a.lat, w, s, w + step, s + step) +
+        boxDistanceLow(b.lon, b.lat, w, s, w + step, s + step);
+      if (low > u) continue;
+      out.push([tx, ty]);
+      if (out.length > budget) return null;
+    }
+  return out;
+}
+
+/** One routed leg: its path on `local`, with the snaps on `local`. */
+export interface LegRoute {
+  path: CompositePath;
+  local: LocalNet;
+  a: Snap;
+  b: Snap;
+  /** Shortest only: the ellipse passed the tile budget, so the route is by main roads. */
+  approximate: boolean;
+  /** Shortest only: tiles the ellipse loaded (0 when over budget or Quickest). */
+  tiles: number;
+}
+
+/**
+ * The route between two stops' windows (both snapped): Quickest is the
+ * composite route; Shortest is exact over the ellipse's tiles when they fit
+ * `budget`, else the composite route marked `approximate`. Null when no
+ * route exists.
+ */
+export async function routeLeg(
+  g: TigerGraph,
+  wa: StopWindow,
+  wb: StopWindow,
+  o: RouteOptions,
+  load: (tx: number, ty: number) => Promise<TileChain[]> | TileChain[],
+  budget: number = SHORTEST_TILE_BUDGET,
+): Promise<LegRoute | null> {
+  if (!wa.snap || !wb.snap) return null;
+  const local = pairNet(wa, wb);
+  const a = moveSnap(wa.local.net, wa.snap, local.net)!;
+  const b = moveSnap(wb.local.net, wb.snap, local.net)!;
+  const path = routeComposite(g, local, a, b, o);
+  if (!path) return null;
+  if (o.objective !== "shortest") return { path, local, a, b, approximate: false, tiles: 0 };
+  const tiles = ellipseTiles(a, b, path.meters, budget);
+  if (!tiles) return { path, local, a, b, approximate: true, tiles: 0 };
+  const lists = await Promise.all(tiles.map(([x, y]) => load(x, y)));
+  const big = localNet(uniqueChains([wa.chains, wb.chains, ...lists]));
+  const ea = moveSnap(wa.local.net, wa.snap, big.net)!;
+  const eb = moveSnap(wb.local.net, wb.snap, big.net)!;
+  const exact = routeComposite(g, big, ea, eb, o)!;
+  return { path: exact, local: big, a: ea, b: eb, approximate: false, tiles: tiles.length };
 }
 
 // ---------------------------------------------------------------- materialize

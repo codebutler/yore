@@ -14,6 +14,7 @@ import {
   moveSnap,
   pairNet,
   routeComposite,
+  routeLeg,
   stopWindow,
   type CompositePath,
   type LocalNet,
@@ -58,6 +59,27 @@ function exactTlids(edges: number[]): number[] {
 }
 
 describe("composite router, 2006 Middlesex", () => {
+  test("Shortest over the tile budget is approximate", async () => {
+    const streets = fx.all.filter((c) => c.cls === "A4" && c.road.name !== "");
+    const from = streets[0]!;
+    const to = streets.find((c) => haversineMeters(...mid(from), ...mid(c)) > 10_000)!;
+    const wa = await stopWindow(fx.graph, ...mid(from), fx.load);
+    const wb = await stopWindow(fx.graph, ...mid(to), fx.load);
+    const over = (await routeLeg(fx.graph, wa, wb, SHORT, fx.load, 1))!;
+    expect(over.approximate).toBe(true);
+    expect(over.tiles).toBe(0);
+    const fits = (await routeLeg(fx.graph, wa, wb, SHORT, fx.load))!;
+    expect(fits.approximate).toBe(false);
+    expect(fits.tiles).toBeGreaterThan(1);
+    const xa = moveSnap(wa.local.net, wa.snap!, fx.exact.net)!;
+    const xb = moveSnap(wb.local.net, wb.snap!, fx.exact.net)!;
+    const x = route(fx.exact.net, xa, xb, SHORT)!;
+    expect(Math.abs(fits.path.meters - x.meters)).toBeLessThanOrEqual(1e-6 * x.meters);
+    expect(fits.path.meters).toBeLessThanOrEqual(over.path.meters + 1e-6);
+    // Quickest never prunes: never approximate, whatever the budget.
+    expect((await routeLeg(fx.graph, wa, wb, QUICK, fx.load, 1))!.approximate).toBe(false);
+  });
+
   test("composite equals local on a local-only pair", async () => {
     // Two streets about 1 km apart whose best route on the window alone
     // uses streets only.

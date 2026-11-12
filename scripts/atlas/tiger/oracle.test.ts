@@ -4,7 +4,10 @@
 // decoded disc data (routing-fixture.ts). The bar (Global Constraints of the
 // TIGER plan) is never loosened: stops within one tile of each other route
 // identically (same TLIDs, same cost; an equal-cost different route is a tie,
-// counted); longer pairs cost at most 1% more than exact.
+// counted); longer pairs cost at most 1% more than exact on Quickest. Shortest
+// is exact by ellipse pruning (graph-router.ts `routeLeg`), so every Shortest
+// pair is held to the near bar whenever its ellipse fits the tile budget —
+// on this fixture, every pair.
 
 import { describe, expect, test } from "bun:test";
 import { route, type RouteOptions } from "../../../apps/atlas/router.ts";
@@ -12,8 +15,8 @@ import { tileOf, type TileChain } from "../../../apps/atlas/tiger/format.ts";
 import {
   compositeTlids,
   moveSnap,
-  pairNet,
-  routeComposite,
+  routeLeg,
+  SHORTEST_TILE_BUDGET,
   stopWindow,
 } from "../../../apps/atlas/tiger/graph-router.ts";
 import { haversineMeters } from "../../../apps/atlas/network.ts";
@@ -23,7 +26,6 @@ import { routingFixture } from "./routing-fixture.ts";
 const QUICK: RouteOptions = { objective: "quickest", avoidTolls: false, avoidFerries: false };
 const SHORT: RouteOptions = { ...QUICK, objective: "shortest" };
 const PAIRS = 150;
-const DEBUG = process.env.ORACLE_DEBUG === "1";
 
 /** Deterministic PRNG (mulberry32). */
 function rng(seed: number): () => number {
@@ -64,7 +66,9 @@ interface Tally {
   farUnroutable: number;
   ties: string[];
   misses: string[];
-  maxExcess: number;
+  maxExcess: { quickest: number; shortest: number };
+  /** Tiles each Shortest leg's ellipse loaded. */
+  ellipse: number[];
   radii: Map<number, number>;
 }
 
@@ -83,7 +87,8 @@ async function oracle(v: Vintage): Promise<Tally> {
     farUnroutable: 0,
     ties: [],
     misses: [],
-    maxExcess: 0,
+    maxExcess: { quickest: 0, shortest: 0 },
+    ellipse: [],
     radii: new Map(),
   };
   let pair = 0;
@@ -100,49 +105,43 @@ async function oracle(v: Vintage): Promise<Tally> {
       const wb = await stopWindow(fx.graph, mids[j]![0], mids[j]![1], fx.load);
       for (const w of [wa, wb]) t.radii.set(w.radius, (t.radii.get(w.radius) ?? 0) + 1);
       if (!wa.snap || !wb.snap) throw new Error(`pair ${id}: a stop did not snap`);
-      const local = pairNet(wa, wb);
-      const ca = moveSnap(wa.local.net, wa.snap, local.net)!;
-      const cb = moveSnap(wb.local.net, wb.snap, local.net)!;
       const xa = moveSnap(wa.local.net, wa.snap, fx.exact.net)!;
       const xb = moveSnap(wb.local.net, wb.snap, fx.exact.net)!;
       let routable = false;
       let unroutable = false;
       for (const o of [QUICK, SHORT]) {
+        const shortest = o.objective === "shortest";
         const exact = route(fx.exact.net, xa, xb, o);
-        const comp = routeComposite(fx.graph, local, ca, cb, o);
+        const leg = await routeLeg(fx.graph, wa, wb, o, fx.load);
         const tag = `pair ${id} (${near ? "near" : "far"}, ${o.objective})`;
-        if (!exact || !comp) {
-          if (exact || comp)
+        if (!exact || !leg) {
+          if (exact || leg)
             t.misses.push(
-              `${tag}: exact ${exact ? "route" : "null"}, hier ${comp ? "route" : "null"}`,
+              `${tag}: exact ${exact ? "route" : "null"}, hier ${leg ? "route" : "null"}`,
             );
           else unroutable = true;
           continue;
         }
         routable = true;
-        const x = o.objective === "quickest" ? exact.seconds : exact.meters;
-        const y = o.objective === "quickest" ? comp.seconds : comp.meters;
+        if (shortest) {
+          if (leg.approximate) t.misses.push(`${tag}: over the tile budget on the fixture`);
+          t.ellipse.push(leg.tiles);
+        }
+        const comp = leg.path;
+        const x = shortest ? exact.meters : exact.seconds;
+        const y = shortest ? comp.meters : comp.seconds;
         const excess = x === 0 ? 0 : (y - x) / x;
-        t.maxExcess = Math.max(t.maxExcess, excess);
+        t.maxExcess[o.objective] = Math.max(t.maxExcess[o.objective], excess);
         const line = `${tag}: exact ${x}, hier ${y} (+${(100 * excess).toFixed(4)}%)`;
-        if (near) {
+        if (near || shortest) {
+          // Identical: same chains and cost; a different sequence only on an exact tie.
           const xs = exact.edges.map((e) => fx.exact.net.roads[fx.exact.net.edges[e]!.road]!.tlid);
-          const ys = compositeTlids(fx.graph, local, comp);
+          const ys = compositeTlids(fx.graph, leg.local, comp);
           const same = xs.length === ys.length && xs.every((tl, k) => tl === ys[k]);
           if (same && Math.abs(y - x) <= 1e-6 * x) continue;
           if (!same && Math.abs(y - x) <= 1e-9 * x) t.ties.push(line);
           else t.misses.push(line);
         } else if (!(y >= x - 1e-6 && y <= 1.01 * x)) t.misses.push(line);
-        if (DEBUG && t.misses[t.misses.length - 1] === line) {
-          const inLocal = new Set(local.net.roads.map((r) => r.tlid));
-          const inGraph = new Set(fx.graph.tlids);
-          const xs = exact.edges.map((e) => fx.exact.net.roads[fx.exact.net.edges[e]!.road]!);
-          const outside = xs.filter((r) => !inLocal.has(r.tlid) && !inGraph.has(r.tlid!));
-          console.log(
-            `  ${tag}: exact ${xs.length} chains, ${outside.length} outside window+graph: ` +
-              outside.map((r) => `${r.tlid}:${r.cls}:${r.name}:${r.identity}`).join(" "),
-          );
-        }
       }
       if (routable && !unroutable) {
         if (near) t.near++;
@@ -159,7 +158,10 @@ async function oracle(v: Vintage): Promise<Tally> {
 function report(v: Vintage, t: Tally): void {
   console.log(
     `oracle ${v}: near ${t.near} (${t.nearUnroutable} unroutable), far ${t.far} (${t.farUnroutable} unroutable), ` +
-      `ties ${t.ties.length}, misses ${t.misses.length}, max excess ${(100 * t.maxExcess).toFixed(4)}%, ` +
+      `ties ${t.ties.length}, misses ${t.misses.length}, max excess quickest ` +
+      `${(100 * t.maxExcess.quickest).toFixed(4)}% shortest ${(100 * t.maxExcess.shortest).toFixed(4)}%, ` +
+      `ellipse tiles max ${Math.max(...t.ellipse)} mean ${(t.ellipse.reduce((a, b) => a + b, 0) / t.ellipse.length).toFixed(1)} ` +
+      `(budget ${SHORTEST_TILE_BUDGET}), ` +
       `window radii ${JSON.stringify([...t.radii].sort((a, b) => a[0] - b[0]))}`,
   );
   for (const l of t.ties) console.log(`  tie ${l}`);

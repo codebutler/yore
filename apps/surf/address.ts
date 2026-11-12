@@ -103,3 +103,97 @@ export function canonicalUrl(cur: Current | null): string {
   if (cur.pubkey) return "yore://" + cur.pubkey + (cur.path || "/");
   return cur.url;
 }
+
+/** One breadcrumb of an address bar (the address field's `AddressCrumb`). */
+export interface Crumb {
+  readonly label: string;
+  /** Where pressing it goes; null for the page itself. */
+  readonly address: string | null;
+  /** Drawn right after the one before, with no separator. */
+  readonly joined?: boolean;
+}
+
+/** A path segment as people read it (`Welcome%20to` → `Welcome to`). */
+function readable(segment: string): string {
+  try {
+    return decodeURIComponent(segment);
+  } catch {
+    return segment;
+  }
+}
+
+/** The crumbs an address is shown as: its origin, then each part of its
+ *  path, the last carrying the query and fragment. `file:` addresses read
+ *  `file:///` and then the folders, like a path. */
+export function addressCrumbs(address: string): Crumb[] {
+  if (!address) return [];
+  if (isViewSource(address)) return [{ label: address, address: null }];
+  const file = /^file:\/\//i.test(address) ? fileUrlToVfs(address) : null;
+  let origin: string;
+  let originAddress: string;
+  let path: string;
+  let tail = "";
+  if (file !== null) {
+    const at = file.search(/[?#]/);
+    path = at < 0 ? file : file.slice(0, at);
+    tail = at < 0 ? "" : file.slice(at);
+    origin = "file:///";
+    originAddress = "file:///";
+  } else {
+    const match = /^([a-z][a-z0-9+.-]*:\/\/[^/?#]*)([^?#]*)(.*)$/i.exec(address);
+    if (!match) return [{ label: address, address: null }];
+    origin = match[1]!;
+    originAddress = origin + "/";
+    path = match[2]!;
+    tail = match[3]!;
+  }
+  const segments = path.split("/").filter(Boolean);
+  const crumbs: Crumb[] = [{ label: origin, address: originAddress }];
+  let walked = file !== null ? "file://" : origin;
+  segments.forEach((segment, index) => {
+    walked += "/" + segment;
+    const last = index === segments.length - 1;
+    crumbs.push({
+      label: last ? readable(segment) + tail : readable(segment),
+      address: walked + (last ? (path.endsWith("/") ? "/" : "") + tail : "/"),
+      joined: file !== null && index === 0,
+    });
+  });
+  if (segments.length === 0 && tail) crumbs.push({ label: tail, address: originAddress + tail });
+  return crumbs;
+}
+
+/** A completion row (the address field's `AddressCompletion`). */
+export interface Suggestion {
+  readonly address: string;
+  readonly label: string;
+  readonly detail?: string;
+  readonly icon?: string;
+}
+
+const MAX_SUGGESTIONS = 8;
+
+/** What typing `text` completes to: bookmarks, then pages visited, whose
+ *  address or title holds the text. */
+export function addressSuggestions(
+  text: string,
+  bookmarks: readonly { url: string; title: string }[],
+  visited: readonly string[],
+): Suggestion[] {
+  const query = text.trim().toLowerCase();
+  if (!query) return [];
+  const seen = new Set<string>();
+  const out: Suggestion[] = [];
+  const add = (suggestion: Suggestion) => {
+    if (out.length >= MAX_SUGGESTIONS || seen.has(suggestion.address)) return;
+    seen.add(suggestion.address);
+    out.push(suggestion);
+  };
+  for (const bookmark of bookmarks)
+    if (bookmark.url.toLowerCase().includes(query) || bookmark.title.toLowerCase().includes(query))
+      add({ address: bookmark.url, label: bookmark.title, detail: bookmark.url, icon: "bookmark" });
+  for (const url of visited)
+    if (url && !isViewSource(url) && url.toLowerCase().includes(query))
+      add({ address: url, label: url, icon: "clock" });
+  return out;
+}

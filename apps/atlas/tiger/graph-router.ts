@@ -30,6 +30,9 @@ import { haversineMeters, type NetRoad, type Network } from "../network.ts";
 import {
   CHANGE_PENALTY_S,
   driveSeconds,
+  Heap,
+  reverseOf,
+  sameEdgeT,
   snap,
   type PathResult,
   type RouteOptions,
@@ -140,85 +143,6 @@ function graphTables(g: TigerGraph): Costs {
   return c;
 }
 
-/** The reverse of a local directed edge. */
-function reverseOf(net: Network, i: number): number {
-  const e = net.edges[i]!;
-  for (let j = net.out[e.to]!; j < net.out[e.to + 1]!; j++) {
-    const f = net.edges[j]!;
-    if (f.to === e.from && f.road === e.road && f.seg[0] === e.seg[1] && f.seg[1] === e.seg[0])
-      return j;
-  }
-  throw new Error(`atlas graph router: edge ${i} has no reverse`);
-}
-
-/** Same undirected local edge? `b.t` in `a.edge`'s direction, else null. */
-function sameEdgeT(net: Network, a: Snap, b: Snap): number | null {
-  if (a.edge === b.edge) return b.t;
-  const ea = net.edges[a.edge]!;
-  const eb = net.edges[b.edge]!;
-  if (
-    ea.from === eb.to &&
-    ea.to === eb.from &&
-    ea.road === eb.road &&
-    ea.seg[0] === eb.seg[1] &&
-    ea.seg[1] === eb.seg[0]
-  )
-    return 1 - b.t;
-  return null;
-}
-
-/** A min-heap of (key, state) pairs. */
-class Heap {
-  private keys: number[] = [];
-  private vals: number[] = [];
-  get size(): number {
-    return this.keys.length;
-  }
-  push(key: number, val: number): void {
-    const ks = this.keys;
-    const vs = this.vals;
-    let i = ks.length;
-    ks.push(key);
-    vs.push(val);
-    while (i > 0) {
-      const p = (i - 1) >> 1;
-      if (ks[p]! <= key) break;
-      ks[i] = ks[p]!;
-      vs[i] = vs[p]!;
-      i = p;
-    }
-    ks[i] = key;
-    vs[i] = val;
-  }
-  pop(): number {
-    const ks = this.keys;
-    const vs = this.vals;
-    const top = vs[0]!;
-    const key = ks.pop()!;
-    const val = vs.pop()!;
-    const n = ks.length;
-    if (n > 0) {
-      let i = 0;
-      for (;;) {
-        const l = 2 * i + 1;
-        if (l >= n) break;
-        const r = l + 1;
-        const c = r < n && ks[r]! < ks[l]! ? r : l;
-        if (ks[c]! >= key) break;
-        ks[i] = ks[c]!;
-        vs[i] = vs[c]!;
-        i = c;
-      }
-      ks[i] = key;
-      vs[i] = val;
-    }
-    return top;
-  }
-  topKey(): number {
-    return this.keys[0]!;
-  }
-}
-
 const GOAL = -1;
 
 // ---------------------------------------------------------------- routing
@@ -287,6 +211,7 @@ export function routeComposite(
   const prevStep = new Map<number, number>();
   let goalG = Infinity;
   let goalPrev = -2;
+  let goalEdge = -1; // the local directed edge the route ends on
   const heap = new Heap();
 
   const tb = sameEdgeT(net, a, b);
@@ -302,8 +227,11 @@ export function routeComposite(
     heap.push(d + h(c), state);
   };
   const aCost = lCost[a.edge]!;
+  // The start state's step says which way the route leaves the snap (a loop
+  // chain's ends are one node: the cheaper way wins the state).
   relax(canon[ea.to]! * K + aName, canon[ea.to]!, (1 - a.t) * aCost, -1, 2 * a.edge);
-  relax(canon[ea.from]! * K + aName, canon[ea.from]!, a.t * aCost, -1, 2 * a.edge);
+  relax(canon[ea.from]! * K + aName, canon[ea.from]!, a.t * aCost, -1, 2 * reverseOf(net, a.edge));
+  const bRev = reverseOf(net, b.edge);
 
   const enter = (nm: number, en: number, c: number): [number, number] => {
     if (quick && en >= 0) return [en, en !== nm && nm !== NONE ? c + penalty : c];
@@ -323,12 +251,18 @@ export function routeComposite(
     if (f > d + h(c) + 1e-9 * (1 + f)) continue; // stale entry
     if (d >= goalG) continue;
     const pen = nm !== bName && nm !== NONE && bName !== NONE ? penalty : 0;
-    if (c === bFrom || c === bTo) {
-      const part = c === bFrom ? b.t * bCost : (1 - b.t) * bCost;
+    // Arrive along b's edge at its `from` end, or against it at its `to`
+    // end (a loop chain's one node is both: each is tried).
+    for (const [end, part, edge] of [
+      [bFrom, b.t * bCost, b.edge],
+      [bTo, (1 - b.t) * bCost, bRev],
+    ] as const) {
+      if (c !== end) continue;
       const total = d + part + pen;
       if (total < goalG) {
         goalG = total;
         goalPrev = s;
+        goalEdge = edge;
         heap.push(total, GOAL);
       }
     }
@@ -378,11 +312,9 @@ export function routeComposite(
     s = from;
   }
   mid.reverse();
-  const startNode = Math.floor(s / K);
-  const startEdge = startNode === canon[ea.to]! ? a.edge : reverseOf(net, a.edge);
+  const startEdge = prevStep.get(s)! / 2;
   const startFrac = startEdge === a.edge ? 1 - a.t : a.t;
-  const endNode = Math.floor(goalPrev / K);
-  const endEdge = endNode === bFrom ? b.edge : reverseOf(net, b.edge);
+  const endEdge = goalEdge;
   const endFrac = endEdge === b.edge ? b.t : 1 - b.t;
 
   const steps: CompositeStep[] = [lstep(startEdge)];

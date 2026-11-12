@@ -11,7 +11,7 @@
 
 import { describe, expect, test } from "bun:test";
 import { route, type RouteOptions } from "../../../apps/atlas/router.ts";
-import { tileOf, type TileChain } from "../../../apps/atlas/tiger/format.ts";
+import { chainCm, NO_IDENTITY, tileOf, type TileChain } from "../../../apps/atlas/tiger/format.ts";
 import {
   compositeTlids,
   moveSnap,
@@ -64,6 +64,8 @@ interface Tally {
   far: number;
   nearUnroutable: number;
   farUnroutable: number;
+  /** Pairs one objective routes and the other does not (there should be none). */
+  mixed: string[];
   ties: string[];
   misses: string[];
   maxExcess: { quickest: number; shortest: number };
@@ -85,6 +87,7 @@ async function oracle(v: Vintage): Promise<Tally> {
     far: 0,
     nearUnroutable: 0,
     farUnroutable: 0,
+    mixed: [],
     ties: [],
     misses: [],
     maxExcess: { quickest: 0, shortest: 0 },
@@ -149,7 +152,7 @@ async function oracle(v: Vintage): Promise<Tally> {
       } else if (!routable) {
         if (near) t.nearUnroutable++;
         else t.farUnroutable++;
-      }
+      } else t.mixed.push(`pair ${id}: routes on one objective only`);
     }
   }
   return t;
@@ -157,7 +160,7 @@ async function oracle(v: Vintage): Promise<Tally> {
 
 function report(v: Vintage, t: Tally): void {
   console.log(
-    `oracle ${v}: near ${t.near} (${t.nearUnroutable} unroutable), far ${t.far} (${t.farUnroutable} unroutable), ` +
+    `oracle ${v}: near ${t.near} (${t.nearUnroutable} unroutable), far ${t.far} (${t.farUnroutable} unroutable), mixed ${t.mixed.length}, ` +
       `ties ${t.ties.length}, misses ${t.misses.length}, max excess quickest ` +
       `${(100 * t.maxExcess.quickest).toFixed(4)}% shortest ${(100 * t.maxExcess.shortest).toFixed(4)}%, ` +
       `ellipse tiles max ${Math.max(...t.ellipse)} mean ${(t.ellipse.reduce((a, b) => a + b, 0) / t.ellipse.length).toFixed(1)} ` +
@@ -175,6 +178,25 @@ describe("composite router oracle, Middlesex", () => {
       report(v, t);
       expect(t.near).toBeGreaterThanOrEqual(PAIRS);
       expect(t.far).toBeGreaterThanOrEqual(PAIRS);
+      expect(t.mixed).toEqual([]);
       expect(t.misses).toEqual([]);
-    }, 600_000);
+    }, 240_000);
+
+  for (const v of [1992, 2006] as const)
+    test(`tiles are lossless, ${v}`, async () => {
+      // Every routable chain of the county comes back from local.bin once,
+      // as written plus its cm (unnamed identity normalised to "").
+      const fx = await routingFixture(v);
+      expect(fx.all.length).toBe(fx.chains.length);
+      const back = new Map(fx.all.map((c) => [c.tlid, c]));
+      for (const c of fx.chains) {
+        const d = back.get(c.tlid)!;
+        expect(d).toBeDefined();
+        expect(d).toEqual({
+          ...c,
+          cm: chainCm(c.pts),
+          road: { ...c.road, identity: c.road.identity ?? NO_IDENTITY },
+        });
+      }
+    }, 60_000);
 });

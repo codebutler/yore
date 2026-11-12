@@ -244,7 +244,7 @@ function prep(net: Network): Prep {
 }
 
 /** The reverse of a directed edge (same road piece, other direction). */
-function reverseOf(net: Network, i: number): number {
+export function reverseOf(net: Network, i: number): number {
   const e = net.edges[i]!;
   for (let j = net.out[e.to]!; j < net.out[e.to + 1]!; j++) {
     const f = net.edges[j]!;
@@ -436,8 +436,8 @@ function snapResult(
   };
 }
 
-/** A min-heap of (key, state) pairs. */
-class Heap {
+/** A min-heap of (key, state) pairs (shared with tiger/graph-router.ts). */
+export class Heap {
   private keys: number[] = [];
   private vals: number[] = [];
   get size(): number {
@@ -490,7 +490,7 @@ class Heap {
 }
 
 /** Same undirected edge? Returns `b.t` in `a.edge`'s direction, else null. */
-function sameEdgeT(net: Network, a: Snap, b: Snap): number | null {
+export function sameEdgeT(net: Network, a: Snap, b: Snap): number | null {
   if (a.edge === b.edge) return b.t;
   const ea = net.edges[a.edge]!;
   const eb = net.edges[b.edge]!;
@@ -538,6 +538,7 @@ export function route(net: Network, a: Snap, b: Snap, o: RouteOptions): PathResu
   const prevEdge = new Map<number, number>();
   let goalG = Infinity;
   let goalPrev = -2; // -2: straight along the shared edge
+  let goalEdge = -1; // the directed edge the route ends on
   const heap = new Heap();
 
   const tb = sameEdgeT(net, a, b);
@@ -555,8 +556,11 @@ export function route(net: Network, a: Snap, b: Snap, o: RouteOptions): PathResu
     heap.push(d + h(v), state);
   };
   const aCost = cost[a.edge]!;
+  // The start state's edge says which way the route leaves the snap (on a
+  // loop chain both ends are one node: the cheaper way wins the state).
   relax(ea.to * K + aName, ea.to, (1 - a.t) * aCost, -1, a.edge);
-  relax(ea.from * K + aName, ea.from, a.t * aCost, -1, a.edge);
+  relax(ea.from * K + aName, ea.from, a.t * aCost, -1, reverseOf(net, a.edge));
+  const bRev = reverseOf(net, b.edge);
 
   while (heap.size > 0) {
     const f = heap.topKey();
@@ -571,12 +575,18 @@ export function route(net: Network, a: Snap, b: Snap, o: RouteOptions): PathResu
     if (f > d + h(v) + 1e-9 * (1 + f)) continue; // stale entry
     if (d >= goalG) continue;
     const pen = nm !== bName && nm !== NONE && bName !== NONE ? penalty : 0;
-    if (v === eb.from || v === eb.to) {
-      const part = v === eb.from ? b.t * bCost : (1 - b.t) * bCost;
+    // Arrive along b's edge at its `from` end, or against it at its `to`
+    // end (a loop chain's one node is both: each is tried).
+    for (const [end, part, edge] of [
+      [eb.from, b.t * bCost, b.edge],
+      [eb.to, (1 - b.t) * bCost, bRev],
+    ] as const) {
+      if (v !== end) continue;
       const total = d + part + pen;
       if (total < goalG) {
         goalG = total;
         goalPrev = s;
+        goalEdge = edge;
         heap.push(total, GOAL);
       }
     }
@@ -613,12 +623,10 @@ export function route(net: Network, a: Snap, b: Snap, o: RouteOptions): PathResu
   mid.reverse();
   // The start left toward ea.to (along a.edge) or ea.from (against it); the
   // end arrived at eb.from (along b.edge) or eb.to (against it).
-  const startNode = Math.floor(s / K);
-  const startEdge = startNode === ea.to ? a.edge : reverseOf(net, a.edge);
-  const startFrac = startNode === ea.to ? 1 - a.t : a.t;
-  const endNode = Math.floor(goalPrev / K);
-  const endEdge = endNode === eb.from ? b.edge : reverseOf(net, b.edge);
-  const endFrac = endNode === eb.from ? b.t : 1 - b.t;
+  const startEdge = prevEdge.get(s)!;
+  const startFrac = startEdge === a.edge ? 1 - a.t : a.t;
+  const endEdge = goalEdge;
+  const endFrac = endEdge === b.edge ? b.t : 1 - b.t;
 
   const edges = [startEdge, ...mid, endEdge];
   let meters = startFrac * p.len[a.edge]! + endFrac * p.len[b.edge]!;

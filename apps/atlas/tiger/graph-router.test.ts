@@ -58,7 +58,75 @@ function exactTlids(edges: number[]): number[] {
   return edges.map((e) => fx.exact.net.roads[fx.exact.net.edges[e]!.road]!.tlid!);
 }
 
+/** The point a fraction `f` of the way along a chain's vertices' path, degrees. */
+function along(c: TileChain, f: number): [number, number] {
+  const pts = c.pts.map((p): [number, number] => [p[0] / 1e6, p[1] / 1e6]);
+  const seg: number[] = [];
+  for (let k = 1; k < pts.length; k++) seg.push(haversineMeters(...pts[k - 1]!, ...pts[k]!));
+  let want = f * seg.reduce((x, y) => x + y, 0);
+  for (let k = 1; k < pts.length; k++) {
+    const m = seg[k - 1]!;
+    if (want <= m || k === pts.length - 1) {
+      const u = m === 0 ? 0 : want / m;
+      const [a, b] = [pts[k - 1]!, pts[k]!];
+      return [a[0] + (b[0] - a[0]) * u, a[1] + (b[1] - a[1]) * u];
+    }
+    want -= m;
+  }
+  return pts[0]!;
+}
+
 describe("composite router, 2006 Middlesex", () => {
+  test("stops on loop chains", async () => {
+    // A loop chain (a cul-de-sac circle) starts and ends at one node, so the
+    // node cannot say which way the route left the start or reached the
+    // end: the figures must come from the way actually taken.
+    const loops = fx.all.filter(
+      (c) =>
+        c.cls === "A4" &&
+        c.cm > 30_000 &&
+        c.pts[0]![0] === c.pts[c.pts.length - 1]![0] &&
+        c.pts[0]![1] === c.pts[c.pts.length - 1]![1],
+    );
+    const l1 = loops[0]!;
+    const l2 = loops.find((c) => {
+      const d = haversineMeters(...mid(l1), ...mid(c));
+      return d > 1000 && d < 5000;
+    })!;
+    expect(l2).toBeDefined();
+    let checked = 0;
+    for (const fa of [0.1, 0.9])
+      for (const fb of [0.1, 0.9]) {
+        const wa = await stopWindow(fx.graph, ...along(l1, fa), fx.load);
+        const wb = await stopWindow(fx.graph, ...along(l2, fb), fx.load);
+        const roadOf = (w: typeof wa) => w.local.net.roads[w.local.net.edges[w.snap!.edge]!.road]!;
+        expect(roadOf(wa).tlid).toBe(l1.tlid);
+        expect(roadOf(wb).tlid).toBe(l2.tlid);
+        const xa = moveSnap(wa.local.net, wa.snap!, fx.exact.net)!;
+        const xb = moveSnap(wb.local.net, wb.snap!, fx.exact.net)!;
+        for (const o of [QUICK, SHORT]) {
+          const x = route(fx.exact.net, xa, xb, o)!;
+          const xp = pathPieces(fx.exact.net, xa, xb, x);
+          expect(Math.abs(xp.reduce((m, q) => m + q.meters, 0) - x.meters)).toBeLessThan(1e-6);
+          const leg = (await routeLeg(fx.graph, wa, wb, o, fx.load))!;
+          const c = leg.path;
+          expect(Math.abs(c.meters - x.meters)).toBeLessThanOrEqual(1e-6 * x.meters);
+          expect(Math.abs(c.seconds - x.seconds)).toBeLessThanOrEqual(1e-6 * x.seconds);
+          checkMaterialized({ local: leg.local, a: leg.a, b: leg.b, xa, xb }, c);
+          if (o === SHORT) {
+            // Shortest is symmetric: the way back is as long (a figure taken
+            // from the wrong end of a loop breaks this).
+            const back = route(fx.exact.net, xb, xa, o)!;
+            expect(Math.abs(back.meters - x.meters)).toBeLessThanOrEqual(1e-6 * x.meters);
+            const cBack = (await routeLeg(fx.graph, wb, wa, o, fx.load))!.path;
+            expect(Math.abs(cBack.meters - c.meters)).toBeLessThanOrEqual(1e-6 * c.meters);
+          }
+          checked++;
+        }
+      }
+    expect(checked).toBe(8);
+  });
+
   test("Shortest over the tile budget is approximate", async () => {
     const streets = fx.all.filter((c) => c.cls === "A4" && c.road.name !== "");
     const from = streets[0]!;

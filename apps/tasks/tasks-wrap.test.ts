@@ -275,4 +275,3 @@ System.print(store.get("new") != null)`,
     vm.dispose();
   }
 });
-

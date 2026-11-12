@@ -136,32 +136,28 @@ describe("shipped .wap apps pass their own tests", () => {
     const name = path.split("/").slice(-2).join("/");
     const project = load(path);
     if (!project.tests.length) continue;
-    test(
-      `${name}: its tests pass`,
-      async () => {
-        const results: TestResult[] = [];
-        const problems: string[] = [];
-        const summary = await runTests({
-          project,
-          files: project.tests,
-          onResult: (r) => results.push(r),
-          onProblem: (p) => problems.push(JSON.stringify(p)),
-          snapshots: {
-            read: async (snapshot) => projectResource(project, snapshotResourceName(snapshot)),
-            write: async (snapshot) => {
-              throw new Error(`${name} is missing the snapshot "${snapshot}"`);
-            },
+    test(`${name}: its tests pass`, async () => {
+      const results: TestResult[] = [];
+      const problems: string[] = [];
+      const summary = await runTests({
+        project,
+        files: project.tests,
+        onResult: (r) => results.push(r),
+        onProblem: (p) => problems.push(JSON.stringify(p)),
+        snapshots: {
+          read: async (snapshot) => projectResource(project, snapshotResourceName(snapshot)),
+          write: async (snapshot) => {
+            throw new Error(`${name} is missing the snapshot "${snapshot}"`);
           },
-        }).done;
-        expect(problems).toEqual([]);
-        expect(
-          results
-            .filter((r) => r.status !== "pass")
-            .map((r) => `${r.path.join(" › ")}: ${r.status} ${r.failure?.message ?? ""}`),
-        ).toEqual([]);
-        expect(summary.passed).toBeGreaterThan(0);
-      },
-      60_000,
-    );
+        },
+      }).done;
+      expect(problems).toEqual([]);
+      expect(
+        results
+          .filter((r) => r.status !== "pass")
+          .map((r) => `${r.path.join(" › ")}: ${r.status} ${r.failure?.message ?? ""}`),
+      ).toEqual([]);
+      expect(summary.passed).toBeGreaterThan(0);
+    }, 60_000);
   }
 });

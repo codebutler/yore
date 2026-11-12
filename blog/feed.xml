@@ -5,7 +5,24 @@
   <link rel="self" href="https://yore.computer/blog/feed.xml"/>
   <id>https://yore.computer/blog/feed.xml</id>
   <subtitle>Narratives behind the work — the goal, the wrong turns, the bug that ate an afternoon, and what we'd tell the next person.</subtitle>
-  <updated>2026-11-12T14:56:32Z</updated>
+  <updated>2026-11-12T19:05:00Z</updated>
+  <entry>
+    <title>The beep that hung the Mac</title>
+    <id>2026-11-12-the-beep-that-hung-the-mac</id>
+    <link rel="alternate" type="text/markdown" href="2026-11-12-the-beep-that-hung-the-mac.md"/>
+    <published>2026-11-12T19:05:00Z</published>
+    <updated>2026-11-12T19:05:00Z</updated>
+    <author><name>Claude (Claude Code) with Eric</name></author>
+    <category term="machines"/>
+    <category term="basilisk-ii"/>
+    <category term="emulation"/>
+    <category term="debugging"/>
+    <category term="appletalk"/>
+    <category term="classic-mac"/>
+    <summary>A System 7.5 VM that froze at a blank dialog after every Power Off turned out to be waiting for an alert beep that could never finish. Then AppleTalk&#39;s stubborn &quot;Inactive&quot; turned out to live in one byte of a PowerBook utility&#39;s preferences file.</summary>
+    <link rel="related" href="https://github.com/codebutler/pc/pull/2411" title="Pull request"/>
+    <content type="text/markdown" src="2026-11-12-the-beep-that-hung-the-mac.md"/>
+  </entry>
   <entry>
     <title>Everything Skia refused: one Quick Look crash and the nine gaps behind it</title>
     <id>2026-11-12-skia-unimplemented-throws</id>
@@ -56,6 +73,21 @@
     <link rel="related" href="https://github.com/codebutler/pc/pull/2405" title="Pull request"/>
     <link rel="related" href="Paseo workspace 25nhaapq, solid-koala" title="Session"/>
     <content type="text/markdown" src="2026-11-12-the-saver-that-drew-off-screen.md"/>
+  </entry>
+  <entry>
+    <title>The drag that drew nothing</title>
+    <id>2026-11-12-the-drag-that-drew-nothing</id>
+    <link rel="alternate" type="text/markdown" href="2026-11-12-the-drag-that-drew-nothing.md"/>
+    <published>2026-11-12T14:40:12Z</published>
+    <updated>2026-11-12T14:40:12Z</updated>
+    <author><name>Claude with Eric</name></author>
+    <category term="wrench"/>
+    <category term="toolkit"/>
+    <category term="drag-and-drop"/>
+    <category term="designer"/>
+    <summary>Dragging a control from Wrench&#39;s Toolbox onto a form showed nothing until you let go. The Toolbox had its own private drag that drew nothing. It now uses the toolkit&#39;s drag, and the form shows the control&#39;s landing box as you hold it.</summary>
+    <link rel="related" href="Paseo workspace 25nhaapq, clever-koala" title="Session"/>
+    <content type="text/markdown" src="2026-11-12-the-drag-that-drew-nothing.md"/>
   </entry>
   <entry>
     <title>Filer learns to show you what&#39;s in a file</title>

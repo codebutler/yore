@@ -29,6 +29,10 @@
 // revision with no recorder (`yoreAtlasPerf` missing) draw columns are blank
 // and the run is labelled `recorder: false`; only long tasks and rAF count.
 //
+// `tiger-route` plans Middletown → Old Saybrook on the 1992 TIGER fixture with
+// the Itinerary open, prints the plan's page round trip and the worker's own
+// search time (routeMs/workerMs columns), then pans at the route's zoom.
+//
 // Headless numbers are software-GL numbers: the environment (renderer, cores,
 // dpr, GL vendor) is printed with every table.
 import { spawnSync } from "node:child_process";
@@ -167,6 +171,7 @@ function bootScript(scenario) {
       for (const id of ["atlas-terrain", "atlas-hydro"])
         set("yore.atlas.overlay." + id, ${JSON.stringify(scenario.overlays ?? [])}.includes(id) ? "1" : "0");
       set("yore.colorScheme", "automatic");
+      for (const [k, v] of ${JSON.stringify(Object.entries(scenario.storage ?? {}))}) set(k, v);
       for (const [k, v] of ${JSON.stringify(EXTRA_STORAGE)}) set(k, v);
     } catch {}
     const w = window;
@@ -320,6 +325,86 @@ async function routeOpen(cdp) {
   await panSweep(cdp);
 }
 
+/** Plans the Task 12 CT route, Middletown → Old Saybrook (Quickest), on the
+ *  1992 TIGER edition through the Directions controller, waits for the route
+ *  and the Itinerary panel it opens, fits the route (city zoom), then runs
+ *  the pan sweep with route and itinerary on screen. Returns the page round
+ *  trip and the worker's own search time, parsed from its `[atlas-route]`
+ *  line (`yore.atlas.routeDebug`, set by the scenario). */
+async function tigerRoute(cdp) {
+  routeLines.length = 0;
+  const res = await cdp.eval(`(async () => {
+    const apps = await import("/sdk/system/apps.ts");
+    const c = (await apps.loadAppModule("atlas")).active().context;
+    const { candidates } = await import("/apps/atlas/search-index.ts");
+    const wait = async (fn, what) => {
+      const t = Date.now();
+      while (!fn()) {
+        if (Date.now() - t > 60000) throw new Error("tiger-route: no " + what);
+        await new Promise((r) => setTimeout(r, 50));
+      }
+    };
+    await wait(() => c.index.get(), "search index");
+    const idx = c.index.get();
+    const rows = c.stops.stops.get();
+    const pick = (q) => {
+      const hit = candidates(idx, q).find((h) => h.label === q + ", CT");
+      if (!hit) throw new Error("tiger-route: " + q + " is not in the 1992 index");
+      return hit;
+    };
+    c.stops.choose(rows[0].id, pick("Middletown"));
+    c.stops.choose(rows[1].id, pick("Old Saybrook"));
+    const t0 = performance.now();
+    c.directions.getDirections();
+    await wait(() => c.plan.get(), "plan");
+    const ms = performance.now() - t0;
+    c.engine.fitRoute();
+    const it = c.plan.get().itinerary;
+    return { ms, miles: it.meters / 1609.344, steps: it.steps.length };
+  })()`);
+  await sleep(1500);
+  const line = routeLines.find((l) => /TIGER \d{4}:/.test(l)) ?? "";
+  const search = /search (\d+) ms/.exec(line);
+  const workerMs = search ? Number(search[1]) : null;
+  console.log(
+    `tiger-route: plan ${res.ms.toFixed(0)} ms page round trip, worker search ${workerMs ?? "?"} ms, ` +
+      `${res.miles.toFixed(1)} mi, ${res.steps} steps (Middletown → Old Saybrook, 1992)` +
+      (line ? `\n  ${line}` : "\n  (no [atlas-route] TIGER line seen)"),
+  );
+  if (!(res.steps > 0)) throw new Error("tiger-route: the itinerary has no steps");
+  const panAt = await cdp.eval("performance.now()");
+  await panSweep(cdp);
+  return { routeMs: round(res.ms), workerMs, ...(await sincePan(cdp, panAt)) };
+}
+
+/** The pan sweep's own numbers (the window also holds the plan's arrival):
+ *  long tasks, the longest, and the slowest main-thread draw since `panAt`. */
+async function sincePan(cdp, panAt) {
+  await sleep(800);
+  return cdp.eval(`(() => {
+    const b = window.__bench, t = ${panAt};
+    const long = b.long.filter((l) => l.at >= t).map((l) => l.ms);
+    const draws = [...b.recs.values()].filter((r) => r.at >= t).map((r) => r.mainMs);
+    return {
+      panLongTasks: long.length,
+      panLongest: long.length ? Math.round(Math.max(...long)) : 0,
+      panMaxDraw: draws.length ? Math.round(Math.max(...draws) * 100) / 100 : null,
+    };
+  })()`);
+}
+
+/** tiger-route's control: the same view (the route's box) on the 1992
+ *  edition with no route and no itinerary, then the same pan sweep. */
+async function tigerCity(cdp) {
+  await cdp.eval(`(async () => {
+    const apps = await import("/sdk/system/apps.ts");
+    const c = (await apps.loadAppModule("atlas")).active().context;
+    c.engine.goTo({ lon: -72.52, lat: 41.43, extent: [-72.66, 41.27, -72.37, 41.58] });
+  })()`);
+  await sleep(1500);
+  await panSweep(cdp);
+}
+
 /** One drag of (+300, +140) in 20 moves: ends away from where it started,
  *  so an --shot of its end shows a panned view (pairs with a full redraw). */
 async function panOffset(cdp) {
@@ -396,7 +481,8 @@ async function collect(cdp, t0, paints, recorder) {
   const raw = await cdp.eval(`(() => {
     const b = window.__bench, t0 = ${t0};
     const recs = [...b.recs.values()].filter((r) => r.at >= t0);
-    const long = b.long.filter((l) => l.at >= t0).map((l) => l.ms);
+    const longAt = b.long.filter((l) => l.at >= t0);
+    const long = longAt.map((l) => l.ms);
     const fc = window.yoreFrameClock;
     const frames = fc ? fc.frames.filter((f) => f >= t0) : [];
     const stalls = fc ? fc.stalls.filter((s) => s.at >= t0) : [];
@@ -405,7 +491,7 @@ async function collect(cdp, t0, paints, recorder) {
     const canvases = cf ? cf.summary(t0) : [];
     const canvas = canvases.sort((a, b) => b.frames - a.frames)[0] ?? null;
     const frameRecs = ${RAW} && cf && canvas ? cf.records(t0).filter((f) => f.canvas === canvas.canvas) : null;
-    return { recs, long, frames, stalls, canvas, frameRecs, now: performance.now() };
+    return { recs, long, longAt, frames, stalls, canvas, frameRecs, now: performance.now() };
   })()`);
   const gaps = raw.frames.slice(1).map((f, i) => f - raw.frames[i]);
   const main = raw.recs.map((r) => r.mainMs);
@@ -466,7 +552,14 @@ async function collect(cdp, t0, paints, recorder) {
     rafGapMax: round(gaps.length ? Math.max(...gaps) : null),
     stalls250: raw.stalls.length,
     windowMs: round(raw.now - t0),
-    ...(RAW ? { rawDraws: raw.recs, rawFrames: raw.frameRecs, rawPaintOps: [...paints.ops] } : {}),
+    ...(RAW
+      ? {
+          rawLong: raw.longAt,
+          rawDraws: raw.recs,
+          rawFrames: raw.frameRecs,
+          rawPaintOps: [...paints.ops],
+        }
+      : {}),
   };
 }
 
@@ -515,6 +608,14 @@ const SCENARIOS = [
     endShot: true,
   },
   { name: "route-open", run: routeOpen },
+  { name: "pan-sweep-tiger-city", edition: "atlas-1992", needs: ["atlas-1992"], run: tigerCity },
+  {
+    name: "tiger-route",
+    edition: "atlas-1992",
+    needs: ["atlas-1992"],
+    storage: { "yore.atlas.routeDebug": "1" },
+    run: tigerRoute,
+  },
   { name: "theme-switch", run: themeSwitch, check: themeCheck, noDraws: true },
 ];
 
@@ -638,9 +739,9 @@ async function runScenario(cdp, sc, paints, ctx) {
     paints.ops.length = 0;
     paints.latency.length = 0;
     const w0 = await cdp.eval("performance.now()");
-    await sc.run(cdp);
+    const extra = await sc.run(cdp);
     await sleep(800);
-    result = await collect(cdp, w0, paints, recorder);
+    result = { ...(await collect(cdp, w0, paints, recorder)), ...extra };
     if (SHOT && sc.endShot) {
       await sleep(1500);
       const r = await atlasRect(cdp);
@@ -686,6 +787,8 @@ if (DPR) {
   });
 }
 const paints = [];
+// `[atlas-route]` console lines (tiger-route reads the worker's search time).
+const routeLines = [];
 // Per-paint worker recording time by step kind (map-worker.ts).
 paints.ops = [];
 // Ask → painted per posted frame (map-canvas.ts), waiting included.
@@ -693,6 +796,7 @@ paints.latency = [];
 cdp.on((m) => {
   if (m.method !== "Runtime.consoleAPICalled") return;
   const text = (m.params.args ?? []).map((a) => a.value ?? "").join(" ");
+  if (text.startsWith("[atlas-route]")) routeLines.push(text);
   const lat = /\[atlas-perf\] latency ([\d.]+) ms/.exec(text);
   if (lat) paints.latency.push(Number(lat[1]));
   const hit = /\[atlas-perf\] paint ([\d.]+) ms ?(\{.*\})?/.exec(text);
@@ -766,6 +870,11 @@ const cols = [
   ["rafGapP95", "rafGapP95"],
   ["rafGapMax", "rafGapMax"],
   ["stalls250", "stalls≥250"],
+  ["panLongTasks", "panLong"],
+  ["panLongest", "panLongest"],
+  ["panMaxDraw", "panMaxDraw"],
+  ["routeMs", "routeMs"],
+  ["workerMs", "workerMs"],
 ];
 const fmt = (v) => (v == null ? "-" : String(v));
 const lines = [
@@ -792,7 +901,9 @@ for (const r of results) {
 console.log(`environment: ${JSON.stringify(env)}`);
 console.log(lines.join("\n"));
 console.log(
-  "ms for p50/p95/max/longestMain (main-thread draw), paintP95 (worker Painter recording), long tasks and rAF gaps.",
+  "ms for p50/p95/max/longestMain (main-thread draw), paintP95 (worker Painter recording), long tasks and rAF gaps;" +
+    " routeMs/workerMs: tiger-route's plan, page round trip and the worker's search;" +
+    " panLong/panLongest/panMaxDraw: tiger-route's pan sweep alone.",
 );
 
 const report = { env, results, table: lines.join("\n") };

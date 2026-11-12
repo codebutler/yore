@@ -37,7 +37,8 @@ The status bar shows the point under the pointer, the nearest road and town
 ## Find
 
 Press **⌘F** (Ctrl+F) or open the **Find** tab and type. Results are grouped:
-**Cities**, **Highways** (going to one fits it in the map) and your **Pins**.
+**Addresses** (on a TIGER edition, below), **Cities**, **Highways** (going to
+one fits it in the map) and your **Pins**.
 Type a latitude and longitude ("41.3, -105.6") to go to a point. **Enter**,
 a double-click or **Go To** goes to the chosen result; the map centres it and
 shows a callout with its name, population, nearest highway and coordinates.
@@ -45,21 +46,52 @@ shows a callout with its name, population, nearest highway and coordinates.
 
 Find (and each stop field in Directions) searches the places and highways
 of the edition on the map: on **Detailed** that includes Alaska, Hawaii and
-Puerto Rico (Anchorage, Honolulu, San Juan); the 1992, 2000 and 2006
-editions search the built-in map's. Street addresses are not in any edition
-yet.
+Puerto Rico (Anchorage, Honolulu, San Juan). On the **1992, 2000 and 2006
+editions** Cities are that year's Census towns, each with its county
+(Clinton, CT reads "CT · Middlesex County"), and Highways are its numbered routes
+("CT 9", "I-95"), including routes filed only under another street name.
+
+### Street addresses
+
+On a 1992, 2000 or 2006 edition, type a house number, a street and a town or
+ZIP code:
+
+- "181 Cow Hill Rd, Clinton" or "181 Cow Hill Rd, Clinton, CT"
+- "181 Cow Hill Rd 06413"
+- "181 Cow Hill, Clinton": the street type (Rd, St, Ave…) may be left out.
+- A numbered route matches however it is spelled: "100 Route 81, Clinton",
+  "100 CT 81, Clinton" and "100 State Highway 81, Clinton" find the same
+  house; so do "US 1", "US Hwy 1" and "United States Highway 1".
+
+A town is a city, village or (in New England and some other states) a
+township, so "Clinton" finds addresses in the town of Clinton, CT. A state
+alone is not enough: "123 Main St" or "1 Main St, CT" asks you to "Add a town
+or ZIP code to find a street address." An address the year's ranges cannot
+place reads "Not found in the 2006 map"; on the built-in or Detailed map,
+street addresses need a TIGER edition.
+
+The point is placed along the block from the Census address range, so it is
+near, not on, the house. **approx.** after a 2000 or 2006 match means the
+Census filled that range in itself (an imputed range), so the number may be
+further off. The 1992 files do not record which ranges were filled in, so a
+1992 match never says approx. Ranges the 2006 files mark "exclude from
+geocoding" are left out.
 
 ## Directions
 
 1. **Stops.** Type a place in each lettered row (A is the start, the last
    letter the destination) and pick from the list under the field, or fill a
-   row from the map (below). **Add Stop** adds one before the destination,
+   row from the map (below). On a TIGER edition a row also takes a street
+   address, written as in Find. **Add Stop** adds one before the destination,
    **Reverse** turns the trip around, and **Optimize** reorders the stops
    between the start and the destination for the quickest trip. Drag a row
    by its grip to reorder; **×** removes it.
 2. **Route.** **Quickest** or **Shortest**; **Avoid tolls**, **Avoid
    ferries**, and **Round trip** (back to A at the end).
-3. **Get Directions.** After the first route, any change re-plans by itself.
+3. **Get Directions.** After the first route, any change re-plans by itself,
+   including choosing another edition in Layers: each stop is looked up
+   again in that edition, and a stop it does not have reads "Not in the 1992
+   map" (the route then ends at the stop before it until you fix the row).
 4. **Summary.** Miles and estimated drive time, arrival time and driving
    days, gallons, fuel cost and states crossed. This is the one place route
    totals appear.
@@ -70,9 +102,11 @@ price, driving hours per day), **Read Directions Aloud** and **Clear Route**.
 ### What directions cannot know
 
 The line under the route options says what the roads behind the route
-cannot tell. No edition's data has one-way streets, turn restrictions,
-speed limits or ramps, so a route follows the roads as drawn, not the road
-signs. Drive times are estimates from each road's class:
+cannot tell. No edition's data has one-way streets, turn restrictions or
+speed limits, so a route follows the roads as drawn, not the road signs.
+
+On the **built-in** and **Detailed** maps (Natural Earth highways, which have
+no ramps either) drive times are estimates from each road's class:
 
 | Road | Speed (est.) |
 |---|---|
@@ -82,8 +116,48 @@ signs. Drive times are estimates from each road's class:
 | Other road | 35 mph |
 | Ferry | 10 mph |
 
+On the **1992, 2000 and 2006 editions** (TIGER/Line streets; the line reads
+"2006 map: no one-way or turn data; times are estimates.") they come from
+the Census feature class of each street:
+
+| TIGER class | Speed (est.) |
+|---|---|
+| A1 limited-access highway (interstates, expressways) | 60 mph |
+| A2 primary highway (US routes, major state routes) | 50 mph |
+| A3 secondary road (state and county routes) | 40 mph |
+| A4 local street | 25 mph |
+| A63 ramp | 30 mph |
+| A60–A62, A64 and 2006's A67 (unspecified, cul-de-sac, traffic circle, service drive, toll booth) | 15 mph |
+| A65 ferry | 10 mph |
+
+1992's "major and minor unknown" roads (A0x) count as A2 when they carry an
+interstate or US route, A3 for a state route and A4 otherwise. Trails,
+walkways, gated barriers and railroads are never routed.
+
+**Avoid ferries** skips the crossings the Census filed as ferries (A65). Some
+ferries are filed as part of their road instead (the Chester–Hadlyme ferry
+is simply CT 148 in the 2006 files), and a route crosses those either way.
+
+**Limited-access roads.** TIGER draws an overpass as a crossing, so a route
+may join or leave an A1 road only by a ramp or where the A1 road itself
+ends, never at a street that merely crosses it. The data cannot tell an
+at-grade intersection on an A1 road (a signal on an expressway) from an
+overpass, so turns at such intersections may be missing and a route reaches
+that road only by its ramps. Ramps fold into the step, which reads "Take the
+exit" off an A1 road and "Merge onto" onto one.
+
 A change of road adds about two minutes, so a route does not zig-zag between
 parallel highways.
+
+**Long trips.** A route is exact wherever the area it could take fits in
+what the edition can load at once. When it does not, the trip is planned by
+main roads only and the summary says so: "Quickest by main roads (long
+trip)" or "Shortest by main roads (long trip)". Such a route may be a little
+longer or slower than the best one. When even that finds no way, the leg
+reads "No route found within N mi" (N is the miles searched), not "No route
+between B and C", which means this map has no way between them at all (an
+island with no ferry, Avoid ferries, or a road the data gives no legal way
+onto).
 
 Directions use the edition on the map where it has directions data:
 
@@ -94,8 +168,12 @@ Directions use the edition on the map where it has directions data:
   routes on the built-in highways until the disc is updated; Layers says
   "Directions use the built-in highways" under it, and so does the
   Directions panel.
-- The **1992, 2000 and 2006 editions** do not have directions data yet:
-  their maps show, and routes use the built-in highways.
+- The **1992, 2000 and 2006 editions** route on that year's own streets
+  (above). Avoid tolls is not offered there: TIGER marks toll booths, not
+  toll roads. A TIGER disc built before routing shows its map and plans on
+  the built-in highways ("1992 map shown; directions use the built-in
+  highways."), and Find says "The installed 1992 disc has no street
+  addresses."
 
 ## Itinerary
 
@@ -157,13 +235,12 @@ Beyond the built-in map you can install edition discs from **Layers**:
 - **1992, 2000 and 2006 Editions** (TIGER/Line): a throwback to the annual
   road-atlas CD-ROMs, built from that year's US Census road data.
 
-Directions work on all three TIGER editions that carry routing data: they
-route on that year's own streets, with no one-way or turn data, so times are
-estimates. Avoid tolls is not offered (TIGER marks toll booths, not toll
-roads). Very long trips are routed by main roads only and say so. At-grade
-turns onto or off roads TIGER classes as limited-access may be missing, so a
-route can reach such a road only by its ramps. A disc built before routing
-shows its map but plans on the built-in highways.
+Directions and street addresses work on the TIGER editions (see Directions
+and Find). Every edition is drawn on the NAD83 datum. The 1992 Census files
+used the older NAD27 datum, so the 1992 disc is shifted to NAD83 with the
+NOAA NADCON grids (about 40 m in Connecticut) and lines up with 2000 and
+2006. Hawaii's 1992 datum is not recorded, so Hawaii on the 1992 disc is left
+as filed and may sit a little off.
 
 Each disc downloads once and then works offline. Remove ones you don't want
 from Packages in Settings.

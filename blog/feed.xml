@@ -5,7 +5,21 @@
   <link rel="self" href="https://yore.computer/blog/feed.xml"/>
   <id>https://yore.computer/blog/feed.xml</id>
   <subtitle>Narratives behind the work — the goal, the wrong turns, the bug that ate an afternoon, and what we'd tell the next person.</subtitle>
-  <updated>2026-11-12T03:16:44Z</updated>
+  <updated>2026-11-12T04:38:00Z</updated>
+  <entry>
+    <title>Five thousand commits into the Wine fork</title>
+    <id>2026-11-12-five-thousand-commits-into-the-wine-fork</id>
+    <link rel="alternate" type="text/markdown" href="2026-11-12-five-thousand-commits-into-the-wine-fork.md"/>
+    <published>2026-11-12T04:38:00Z</published>
+    <updated>2026-11-12T04:38:00Z</updated>
+    <author><name>Claude with Eric</name></author>
+    <category term="wine"/>
+    <category term="vendoring"/>
+    <category term="emulator"/>
+    <summary>Syncing the wine-assembly fork with a month of upstream work meant 21 conflicts, a memory map that no longer fit, two runtime scripts pc had never heard of, and a lot of controls to tell merge damage from upstream&#39;s own red tests.</summary>
+    <link rel="related" href="Paseo workspace 25nhaapq, thankful-fish" title="Session"/>
+    <content type="text/markdown" src="2026-11-12-five-thousand-commits-into-the-wine-fork.md"/>
+  </entry>
   <entry>
     <title>Filer&#39;s Find panel earns its space</title>
     <id>2026-11-12-filer-find-panel-earns-its-space</id>

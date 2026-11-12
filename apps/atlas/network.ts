@@ -28,6 +28,8 @@
 //
 // Pure and headless (bun-tested); it runs in the routing worker.
 
+import type { TigerClass } from "./tiger/classes.ts";
+
 export type RouteKind = "I" | "US" | "S" | "O" | "F";
 
 export interface NetRoad {
@@ -38,6 +40,16 @@ export interface NetRoad {
   toll: boolean;
   expressway: boolean;
   alt?: string;
+  /** TIGER editions: the chain's effective class (drives speed, ferries, limited access). */
+  cls?: TigerClass;
+  /** TIGER editions: an A63 ramp. */
+  ramp?: true;
+  /** TIGER editions: the full state name, when the chain lies in one state. */
+  state?: string;
+  /** TIGER editions: the chain's TLID. */
+  tlid?: number;
+  /** TIGER editions: the identity the change penalty compares (`roadIdentity`). */
+  identity?: string;
 }
 
 /**
@@ -119,11 +131,13 @@ export function haversineMeters(aLon: number, aLat: number, bLon: number, bLat: 
 
 /** Interstate or expressway (drives the speed table, not connectivity). */
 export function limitedAccess(r: NetRoad): boolean {
+  if (r.cls) return r.cls === "A1";
   return r.lvl === "I" || r.expressway;
 }
 
-function isFerry(r: NetRoad): boolean {
-  return r.lvl === "F" || r.type === "Ferry Route";
+/** A ferry route (Natural Earth's type or level, or TIGER's A65). */
+export function isFerry(r: NetRoad): boolean {
+  return r.lvl === "F" || r.type === "Ferry Route" || r.cls === "ferry";
 }
 
 /** The vertices from index `a` to `b` (either direction). */

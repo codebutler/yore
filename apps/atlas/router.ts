@@ -5,7 +5,11 @@
 // Cost model:
 // - Shortest weighs metres; Quickest weighs estimated seconds by the speed
 //   table (`speedMph`) plus `CHANGE_PENALTY_S` whenever the route changes from
-//   one named road to another (route kind + name, so I 80 → US 80 is a change).
+//   one named road to another (route kind + name, so I 80 → US 80 is a change;
+//   a TIGER road compares its `identity` instead, so CT 9 filed as "Chester
+//   Bowles Hwy" is still CT 9. Within a TIGER network only unnamed roads lack
+//   an identity, and they differ by kind + name from every named one, so the
+//   two keys never disagree). Speeds are TIGER's by class when a road has one.
 //   Connectors (`Edge.connector`) run at `CONNECTOR_MPH`, carry no name and
 //   never trigger the penalty themselves: the penalty is charged when the road
 //   after them differs from the road before them.
@@ -23,11 +27,14 @@
 //   snapped to, so in practice the exception is tolls.
 // - Stops on different pieces of the network return null without searching.
 // - Heuristic: great-circle distance to the destination point (Shortest), or
-//   that ÷ the fastest speed in the table (Quickest).
+//   that ÷ the fastest speed in the table (Quickest; TIGER's table when the
+//   network's roads carry a class).
 
+import { TIGER_MAX_MPH, TIGER_MPH } from "./tiger/classes.ts";
 import {
   edgeGeometry,
   haversineMeters,
+  isFerry,
   limitedAccess,
   type NetRoad,
   type Network,
@@ -103,12 +110,9 @@ export const CONNECTOR_MPH = 25;
 const MAX_MPH = 65;
 const MPS_PER_MPH = 1609.344 / 3600;
 
-function isFerry(r: NetRoad): boolean {
-  return r.lvl === "F" || r.type === "Ferry Route";
-}
-
-/** Estimated speed on a road (Global Constraints' table). */
+/** Estimated speed on a road (Global Constraints' table; TIGER's by class). */
 export function speedMph(r: NetRoad): number {
+  if (r.cls) return TIGER_MPH[r.cls];
   if (isFerry(r)) return 10;
   if (limitedAccess(r)) return 65;
   switch (r.type) {
@@ -129,9 +133,11 @@ interface Prep {
   len: Float64Array;
   /** Estimated seconds to drive the whole edge. */
   time: Float64Array;
-  /** Interned route (kind + name) per edge; -1 for a connector. */
+  /** Interned route (identity, else kind + name) per edge; -1 for a connector. */
   name: Int32Array;
   names: number;
+  /** The fastest speed on the network's table (the Quickest heuristic). */
+  maxMph: number;
   toll: Uint8Array;
   ferry: Uint8Array;
   /** Connected piece of the network per node (over all edges). */
@@ -183,7 +189,9 @@ function prep(net: Network): Prep {
       continue;
     }
     time[i] = l / (speedMph(r) * MPS_PER_MPH);
-    const key = `${r.lvl}:${r.name}`;
+    // One road under two names (a route's number, its local name) is one
+    // road: TIGER roads compare their identity, others kind + name.
+    const key = r.identity !== undefined ? `id:${r.identity}` : `${r.lvl}:${r.name}`;
     let id = ids.get(key);
     if (id === undefined) ids.set(key, (id = ids.size));
     name[i] = id;
@@ -205,7 +213,9 @@ function prep(net: Network): Prep {
     if (a !== b) comp[a] = b;
   }
   for (let v = 0; v < nodes; v++) comp[v] = find(v);
-  const p: Prep = { len, time, name, names: ids.size, toll, ferry, comp };
+  const tiger = net.roads.some((r) => r.cls !== undefined);
+  const maxMph = tiger ? TIGER_MAX_MPH : MAX_MPH;
+  const p: Prep = { len, time, name, names: ids.size, maxMph, toll, ferry, comp };
   preps.set(net, p);
   return p;
 }
@@ -487,7 +497,7 @@ export function route(net: Network, a: Snap, b: Snap, o: RouteOptions): PathResu
   // Shortest has no penalty, so one state per node.
   const K = quick ? p.names : 1;
   const nameOf = (i: number): number => (quick ? p.name[i]! : 0);
-  const hScale = quick ? 1 / (MAX_MPH * MPS_PER_MPH) : 1;
+  const hScale = quick ? 1 / (p.maxMph * MPS_PER_MPH) : 1;
   const h = (v: number): number =>
     haversineMeters(net.nodes[2 * v]!, net.nodes[2 * v + 1]!, b.lon, b.lat) * hScale;
 

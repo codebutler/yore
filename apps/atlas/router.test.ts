@@ -250,6 +250,67 @@ describe("route", () => {
     expect(r.seconds).toBeCloseTo(travel + CHANGE_PENALTY_S, 6);
   });
 
+  test("TIGER speed", () => {
+    // 1609.344 m due north (a meridian: metres per degree are exact).
+    const net = buildNetwork(
+      [
+        road(
+          [
+            [-100, LAT],
+            [-100, LAT + dLat(1609.344)],
+          ],
+          { cls: "A3", type: "", lvl: "O" },
+        ),
+      ],
+      OPTS,
+    );
+    expect(speedMph(net.roads[0]!)).toBe(40);
+    const r = route(
+      net,
+      mustSnap(net, -100, LAT),
+      mustSnap(net, -100, LAT + dLat(1609.344)),
+      QUICK,
+    )!;
+    expect(r.meters).toBeCloseTo(1609.344, 3);
+    expect(r.seconds).toBeCloseTo(90, 3);
+  });
+
+  test("TIGER classes: A1 is limited-access at 60, ramps 30, ferries", () => {
+    expect(speedMph(road([], { cls: "A1", lvl: "I" }))).toBe(60);
+    expect(speedMph(road([], { cls: "ramp", lvl: "O", type: "" }))).toBe(30);
+    expect(speedMph(road([], { cls: "ferry", lvl: "O", type: "" }))).toBe(10);
+  });
+
+  test("one road under two names", () => {
+    const net = buildNetwork(
+      [
+        road(
+          [
+            [-100, LAT],
+            [-99.9, LAT],
+          ],
+          { name: "9", lvl: "S", identity: "S9", cls: "A3" },
+        ),
+        road(
+          [
+            [-99.9, LAT],
+            [-99.8, LAT],
+          ],
+          {
+            name: "Chester Bowles Hwy",
+            alt: "9",
+            lvl: "S",
+            identity: "S9",
+            cls: "A3",
+          },
+        ),
+      ],
+      OPTS,
+    );
+    const r = route(net, mustSnap(net, -99.95, LAT), mustSnap(net, -99.85, LAT), QUICK)!;
+    expect(r.seconds).toBeCloseTo(r.meters / ((40 * 1609.344) / 3600), 6);
+  });
+
   test("connectors carry no name: a bridged gap on one road is no change", () => {
     const build = (second: string) =>
       buildNetwork(

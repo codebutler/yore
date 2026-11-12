@@ -14,3 +14,16 @@ export function ctRecords(vintage: Vintage, type: RecordType): string {
   const name = recordFileName(type, vintage, "09", "007");
   return gunzipSync(readFileSync(join(ROOT, String(vintage), `${name}.gz`))).toString("latin1");
 }
+
+const TYPES: Record<Vintage, RecordType[]> = {
+  1992: ["1", "2", "4", "5", "6", "7", "NAM"],
+  2000: ["1", "2", "4", "5", "6", "7", "C"],
+  2006: ["1", "2", "4", "5", "6", "7", "C"],
+};
+
+/** Every committed record file of one vintage, as `assembleCounty` takes them. */
+export function ctFiles(vintage: Vintage): Partial<Record<RecordType, string>> {
+  const out: Partial<Record<RecordType, string>> = {};
+  for (const t of TYPES[vintage]) out[t] = ctRecords(vintage, t);
+  return out;
+}

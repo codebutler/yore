@@ -383,6 +383,7 @@ modules:
 
       class TelnetFavorites {
         static all as List(of TelnetFavorite) { [
+          {"name": "Yore Shell", "host": "localhost", "port": 23, "description": "This computer's own shell, when Remote Shell is shared in Settings."},
           {"name": "Telehack", "host": "telehack.com", "port": 23, "description": "Explore a simulated early internet; try help, games, or starwars."},
           {"name": "Star Wars", "host": "towel.blinkenlights.nl", "port": 23, "description": "Sit back and watch Star Wars animated in ASCII."},
           {"name": "NetHack", "host": "nethack.alt.org", "port": 23, "description": "Explore a dungeon, or watch other adventurers play."},
@@ -657,8 +658,14 @@ modules:
           _connecting = false
           if (opened == null) {
             _pendingInput = ""
-            _terminal.write("\r\n[Connection failed: %(task.error)]\r\n")
-            setStatus_("Could not connect to %(address): %(task.error)")
+            var refused = "%(task.error)".contains("ECONNREFUSED")
+            var local = ["localhost", "127.0.0.1", "::1"].contains(target["host"])
+            if (refused && local) {
+              _terminal.write("\r\n[Nothing on this computer answers on port %(target["port"]). The Yore Shell answers on port 23 when Remote Shell is turned on in Settings > YoreNet > Sharing.]\r\n")
+            } else {
+              _terminal.write("\r\n[Connection failed: %(refused ? "refused" : task.error)]\r\n")
+            }
+            setStatus_(refused ? "%(address) refused the connection" : "Could not connect to %(address)")
             return
           }
           var connection = opened
@@ -823,5 +830,6 @@ tests:
         it.should("find a favorite by its host and port") {
           Expect.value(TelnetFavorites.find("aardwolf.org:4000")["name"]).toEqual("Aardwolf")
           Expect.value(TelnetFavorites.find("example.org:23")).toEqual(null)
+          Expect.value(TelnetFavorites.find("localhost:23")["name"]).toEqual("Yore Shell")
         }
       }

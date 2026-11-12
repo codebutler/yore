@@ -6354,6 +6354,24 @@ The fake YoreNet the program under test is on: arrange who else is there, and ac
 - `static rooms` → `net/testing.FakeNet.rooms` — `rooms as FakeRooms (read-only)`. The test's rooms: other desktops in the program's `Rooms` rooms, and what the program sent.
 - `static chat` → `net/testing.FakeNet.chat` — `chat as FakeChat (read-only)`. The test's chat: other people in the program's `Chat` rooms, and what was said there.
 - `static sessions` → `net/testing.FakeNet.sessions` — `sessions as FakeSessions (read-only)`. The test's YoreLink: other members of the program's sessions.
+- `static sockets` → `net/testing.FakeNet.sockets` — `sockets as FakeSockets (read-only)`. The test's virtual network: servers the test plays, for the program's `Socket.connect`.
+
+## FakeSockets (class, import "net/testing")
+
+The virtual network of a test: listen on a port as a server, for the program to connect to.
+
+- `listen(_)` → `net/testing.FakeSockets.listen` — `listen(port as Num) as FakeSocketServer`. Listens on `port` as a server the test plays: the program's connections to it are its.
+
+## FakeSocketServer (class, import "net/testing")
+
+A server the test plays: what the program sent it, and bytes to send back.
+
+- `port` → `net/testing.FakeSocketServer.port` — `port as Num (read-only)`. The port it listens on.
+- `connections` → `net/testing.FakeSocketServer.connections` — `connections as Num (read-only)`. How many connections the program has opened to it.
+- `received()` → `net/testing.FakeSocketServer.received` — `received() as Bytes`. Every byte the program has sent it, over all its connections, in order.
+- `send(_)` → `net/testing.FakeSocketServer.send` — `send(text as String)`. Sends text (as UTF-8) to the program's latest connection, and waits until its `onData` blocks have run.
+- `sendBytes(_)` → `net/testing.FakeSocketServer.sendBytes` — `sendBytes(values as List(of Num))`. Sends these byte values (0 to 255) to the program's latest connection, and waits until its `onData` blocks have run: what a protocol's bytes are (`[255, 253, 31]`).
+- `close()` → `net/testing.FakeSocketServer.close` — `close()`. Closes its connections (the program's `onClose` blocks hear it) and stops listening.
 
 ## FakeRooms (class, import "net/testing")
 

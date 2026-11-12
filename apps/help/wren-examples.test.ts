@@ -62,7 +62,6 @@ import {
 import { bytesToHex, hexToBytes } from "../../sdk/std/hex.ts";
 import { Http } from "../../sdk/wren/generated/net/http/Http.ts";
 import { createTestRoomHub } from "../../sdk/wren/runtime/test-rooms.ts";
-import { createTestSockets } from "../../sdk/wren/runtime/test-sockets.ts";
 import { createTestMailbox } from "../../sdk/wren/runtime/test-mail.ts";
 import { createTestNostr } from "../../sdk/wren/runtime/test-nostr.ts";
 import { createTestChatHub } from "../../sdk/wren/runtime/test-chat.ts";
@@ -852,8 +851,9 @@ function fakeDesktop() {
         createTestShelf().bindings[1],
         // A YoreNet with this desktop alone on it.
         createTestRoomHub().peer("me"),
-        // A virtual network whose connections loop back to this desktop.
-        createTestSockets(),
+        // A virtual network whose connections loop back to this desktop: the
+        // fakes' own, so FakeNet.sockets serves what the examples connect to.
+        exampleContext.fakes.sockets.binding,
         mailbox.binding,
         createTestNostr(card.pubkey),
         createTestChatHub().user({ pubkey: card.pubkey, screenName: card.screenName }),

@@ -17,6 +17,7 @@ import type { ServiceBinding } from "../../bindings/define.ts";
 import type { RunPause } from "../runtime.ts";
 import { ProgramFailure } from "./program-failure.ts";
 import { Files } from "../../generated/system/files/Files.ts";
+import { createTestNetwork } from "../test-sockets.ts";
 import { FileWatch } from "../../generated/system/files/FileWatch.ts";
 import { Clipboard } from "../../generated/system/clipboard/Clipboard.ts";
 import { Dialog } from "../../generated/system/dialog/Dialog.ts";
@@ -280,6 +281,10 @@ export interface FakeHubs {
  *  the program host use besides. */
 export interface Fakes extends FakeSet {
   readonly bindings: readonly ServiceBinding[];
+  /** The test's in-memory virtual network: its Socket binding is one of
+   *  `bindings` (a harness that binds Socket itself binds this one, so
+   *  FakeNet.sockets and the program share one network). */
+  readonly sockets: ReturnType<typeof createTestNetwork>;
   readonly files: FakeFilesApi;
   readonly documents: ReturnType<typeof createDocumentHost>;
   readonly dialogs: FakeDialogs;
@@ -598,6 +603,7 @@ export function createFakes(opts: FakeOptions = {}): Fakes {
   const standIns = createStandIns(opts.standIns === true);
   const documents = createDocumentHost({ files: filesApi, dialogs, timers, sessions, user: card });
 
+  const sockets = createTestNetwork();
   const bindings: ServiceBinding[] = [
     documents.binding,
     // The Files members samples use, typed against the descriptor.
@@ -671,6 +677,9 @@ export function createFakes(opts: FakeOptions = {}): Fakes {
             },
         ),
     }),
+    // The virtual network, in memory: a test listens (Socket.listen) and the
+    // program connects to it, on any host; a port nothing listens on refuses.
+    sockets.binding,
     stub(Clipboard, {
       read: () => clipboard.text,
       write: ({ text }) => void (clipboard.text = text),
@@ -784,7 +793,36 @@ export function createFakes(opts: FakeOptions = {}): Fakes {
   const alive = (born: number, what: string) => {
     if (born !== generation) throw new Error(`${what} belongs to a test that has ended.`);
   };
+  const macrotask = () => new Promise<void>((resolve) => setTimeout(resolve, 0));
   const net: NetFakeSet = {
+    sockets: {
+      listen(port) {
+        const born = generation;
+        const label = `FakeSocketServer ${port}`;
+        const server = sockets.serve(port);
+        return {
+          port,
+          received: () => server.received(),
+          connections: () => server.connections(),
+          async send(bytes) {
+            alive(born, label);
+            // Deliver once the calling VM is parked in this call, so a block
+            // of its own (a test that is the program) runs before the call
+            // answers; then let every program handle it.
+            await macrotask();
+            if (!server.send(bytes))
+              throw new Error(`${label}: the program has no open connection to it.`);
+            await macrotask();
+            await quiesce("FakeSocketServer.send");
+          },
+          async close() {
+            alive(born, label);
+            server.close();
+            await quiesce("FakeSocketServer.close");
+          },
+        };
+      },
+    },
     rooms: {
       async join(name, peer, app) {
         const born = generation;
@@ -902,6 +940,7 @@ export function createFakes(opts: FakeOptions = {}): Fakes {
     bindings,
     terminal,
     net,
+    sockets,
     files: filesApi,
     documents,
     dialogs,
@@ -963,6 +1002,7 @@ export function createFakes(opts: FakeOptions = {}): Fakes {
     },
     reset() {
       documents.reset();
+      sockets.reset();
       nowMs = startInstant();
       randomSeed = DEFAULT_RANDOM_SEED;
       timerSerial = 0;

@@ -1070,7 +1070,9 @@ function focusedWithin(attachment: Attachment): HTMLElement | null {
 
 function applyLayout(element: HTMLElement, changes: Partial<LayoutState>): void {
   const style = element.style;
-  for (const [property, value] of layoutDeclarations(changes)) setStyle(style, property, value);
+  const traits = { contentMinimum: !(element instanceof HTMLCanvasElement) };
+  for (const [property, value] of layoutDeclarations(changes, traits))
+    setStyle(style, property, value);
   if ("verticalAlignment" in changes) applyVerticalAlignment(element, changes.verticalAlignment);
   if ("hidden" in changes) element.hidden = changes.hidden ?? false;
 }

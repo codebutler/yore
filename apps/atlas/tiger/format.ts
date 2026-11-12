@@ -432,7 +432,7 @@ export function decodeLine(b: Uint8Array): [number, number][] {
 
 // ---------------------------------------------------------------- tiles
 
-/** Local tile size, degrees (Task 9 fixes it). */
+/** Local tile size, degrees: fixed by the statewide measurements (design spec, "Measured (project 2)"). */
 export const TILE_DEG = 0.05;
 
 /** A tile size in whole µdeg. */

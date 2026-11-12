@@ -498,7 +498,8 @@ carry impute flag 2, which the 2000 doc does not define (9 sides in CT, 29 in
 WY); such sides are kept and counted.
 
 Statewide oracle on CT (150 near pairs within one tile, 150 far pairs more
-than 30 km apart; the same far pairs at each tile size):
+than 30 km apart; the same far pairs at each tile size). First run, with the
+composite route as Quickest's answer:
 
 | Edition | Tile | Quickest far misses (max) | Shortest approximate | Ellipse tiles max / mean | Near |
 |---|---|---|---|---|---|
@@ -509,14 +510,46 @@ than 30 km apart; the same far pairs at each tile size):
 | CT 2006 | 0.05° | 6 (4.10%) | 3 / 150 | 562 / 87.5 | identical |
 | CT 2006 | 0.1° | 3 (2.14%) | 0 / 150 | 222 / 29.7 | identical (1 tie) |
 
-Shortest legs that fit the budget are identical to exact at every size. CT's
-far pairs top out near 130 km and their ellipses already reach 562–594 of
-the 600 tiles, so the approximate share will be higher on longer trips. The
-Quickest far bar (≤ 1%) fails at every size in 2006. The misses run through
-streets the graph does not hold: three chains outside the graph (TLIDs
-3513346, 3513226, 3513248) between US 6 and an I-84 ramp are in two of
-2006's three 0.1° misses.
-`TILE_DEG` stays 0.05° until that is ruled on.
+The Quickest misses ran through streets the graph does not hold (three
+chains, TLIDs 3513346, 3513226, 3513248, between US 6 and an I-84 ramp, are
+in two of 2006's three 0.1° misses), so by ruling Quickest is now exact the
+way Shortest is: the composite's time T bounds the best route's length by
+T at 60 mph, and the exact search runs over the tiles meeting that ellipse
+(`routeLeg`; budget `ROUTE_TILE_BUDGET` = 600 tiles for both objectives;
+over it the leg is approximate, "by main roads (long trip)"). When the
+windows find no route, rings of tiles grow around the stops that do not
+reach the graph, up to the budget, and the leg ends "unroutable" (a stop's
+piece of the map is complete and reaches neither the graph nor the other
+stop) or "no route within budget".
+
+Second run, at the fixed tile size 0.05° (`TILE_DEG`; `MAX_WINDOW_RADIUS`
+8). The bar: every leg whose ellipse fits is identical to exact.
+
+| Edition | Misses | Approximate, Quickest | Approximate, Shortest | Ellipse tiles, Quickest max / mean | Shortest max / mean | Over-budget Quickest needs, max / mean | Time |
+|---|---|---|---|---|---|---|---|
+| CT 1992 | 0 | 57 / 300 legs (all far) | 0 / 300 | 595 / 169.5 | 577 / 99.1 | 1,622 / 901 | 95 s |
+| CT 2006 | 0 | 45 / 300 | 3 / 300 | 599 / 177.0 | 562 / 87.5 | 1,836 / 946 | 90 s |
+| Middlesex 1992 (test) | 0 | 0 | 0 | 483 / 107.1 | 79 / 18.6 | — | 25 s (both years) |
+| Middlesex 2006 (test) | 0 | 0 | 0 | 490 / 115.3 | 76 / 20.6 | — | |
+
+Every unreached stop was also routed (both objectives) to a stop that
+reached the graph: WY 2006's 4 cut stops now route (8 legs, all approximate
+— the partner is far), its 68 island stops are "unroutable" (136 legs), and
+CT's and WY 1992's unreached stops are all islands, "unroutable" — no leg
+disagrees with the exhaustive search. "No route within budget" never
+occurred where a route exists. Where no route exists, a stop whose piece
+holds a graph node is never proven cut off, so such pairs end "budget"
+rather than "unroutable" (on the one-county Middlesex fixture, 4 of 6 such
+pairs in 1992 and 2 of 7 in 2006; none on statewide CT). About a third of CT's far Quickest legs are approximate at 600
+tiles; covering every CT pair would take about 1,850 tiles, but most of an
+ellipse's tiles lie outside the state or over water and are empty, so a
+budget counted in loaded bytes would serve better than one in tiles.
+CT's far pairs top out near 130 km, so national trips will be approximate
+more often.
+
+`TILE_DEG` is fixed at 0.05°: it passes the bar with the smallest windows
+that keep Shortest's ellipses within budget (0.025° put half the far
+Shortest legs over it) and a third of 0.1°'s window bytes.
 
 ### Connectivity on the Natural Earth editions (decided 2026-11-11, revised 2026-11-12)
 

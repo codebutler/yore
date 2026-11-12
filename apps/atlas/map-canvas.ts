@@ -238,7 +238,7 @@ export interface AtlasEngine {
  * the chrome drives.
  */
 export function mountAtlasEngine(host: Box, state: AtlasState, window?: Window): AtlasEngine {
-  const canvasEl = new Canvas().wFull().hFull().cursor("grab").ownsTouch();
+  const canvasEl = new Canvas().wFull().hFull().cursor("grab").ownsTouch().ariaLabel("Map");
   // The map takes the keyboard on a press: arrows pan, + and - zoom.
   canvasEl.takeFocusOnPress();
   host.child(canvasEl);

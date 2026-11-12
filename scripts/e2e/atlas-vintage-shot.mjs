@@ -1,5 +1,5 @@
 // scripts/e2e/atlas-vintage-shot.mjs — render a vintage TIGER edition disc
-// through the real edition-menu flow (streaming PMTiles fixture).
+// through the real Layers-panel flow (streaming PMTiles fixture).
 // node scripts/e2e/atlas-vintage-shot.mjs http://localhost:8127 <iso-fixture> <out.png> <edition-id>
 import { chromium } from "playwright";
 
@@ -38,12 +38,12 @@ await page.evaluate(async () => {
   await reg.openApp("atlas");
 });
 const win = page.locator('.yore-window[app="atlas"]');
-const canvas = page.locator('.yore-window[app="atlas"] canvas');
+const canvas = win.getByLabel("Map", { exact: true });
 await canvas.waitFor({ state: "visible" });
 await page.waitForTimeout(900);
 
 // Pre-install the fixture under the edition's real package identity so the
-// menu's entry mounts it offline (the channel fetch fails fast via the shim).
+// Layers radio mounts it offline (the channel fetch fails fast via the shim).
 const info = await page.evaluate(
   async ({ base, fix, edition, label }) => {
     const { installCore } = await import("/sdk/system/packages/internal/install.ts");
@@ -98,10 +98,18 @@ const info = await page.evaluate(
   { base: BASE, fix: FIX, edition: EDITION, label: LABEL },
 );
 
-// Pick the edition from the toolbar menu — selectEdition emits "<label> loaded.".
-await win.locator("button:has(.px-database)").click();
-await page.locator(".yore-context-menu").waitFor({ state: "visible", timeout: 5000 });
-await page.locator(".yore-context-menu").getByText(LABEL).click();
+// Layers reads the package catalog when it opens, so relaunch Atlas: the
+// fixture installed behind its back then shows as installed (radio enabled).
+await page.evaluate(async () => {
+  const reg = await import("/sdk/system/apps.ts");
+  await reg.quitApp("atlas");
+  await reg.openApp("atlas");
+});
+await canvas.waitFor({ state: "visible" });
+await page.waitForTimeout(900);
+
+// Pick the edition's radio in the Layers panel — selectEdition emits "<label> loaded.".
+await win.getByRole("radio", { name: LABEL, exact: true }).click({ timeout: 10000 });
 // The status message is a plain toolkit Span now; match its text in the window.
 await win.getByText(`${LABEL} loaded`).waitFor({ timeout: 20000 });
 await page.waitForTimeout(500);

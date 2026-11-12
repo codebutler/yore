@@ -1,62 +1,187 @@
-// view.ts — Atlas's commands/search/statusbar CHROME (sdk/gui toolkit). The
-// map itself — canvas drawing, pan/zoom pointer handling, tiled-data
-// streaming, pushpins, and the edition/layers menu — is DOM-owning engine
-// machinery that stays in map-canvas.ts (the routing graph search itself is
-// pure and lives in store.ts). This file owns only the toolbar/search/
-// statusbar widgets, wires their clicks straight to the engine's plain
-// methods, and hands map-canvas.ts the retained stage Box it composes into.
+// view.ts — Atlas's window: the dock layout (Find, Directions, Pins, Layers,
+// Itinerary and Overview panels around the map), the three-tool toolbar and
+// its commands, and the status bar. The map itself — canvas drawing, pan/zoom
+// pointer handling, tiled-data streaming, pushpins — is the engine in
+// map-canvas.ts; routing and the Find index run in the routing worker
+// (route-worker.ts, reached through route-client.ts). Each panel is built by
+// its module under panels/ from one AtlasContext (context.ts).
 
 import {
   Box,
   Command,
-  SearchField,
-  ToolbarItem,
+  DockLayout,
   StatusBar,
-  each,
-  effect,
-  computed,
-  accentColor as accent,
-  windowColor as bgWindow,
-  percent,
-  type Window,
-  Style,
   Text,
+  closePanel,
+  computed,
+  dockCenter,
+  dockLayout,
+  dockSplit,
+  dockTabs,
+  effect,
+  signal,
+  untrack,
+  type Widget,
+  type Window,
 } from "../../sdk/gui/toolkit.ts";
-import { mountView, type ViewCx } from "../../sdk/gui/view.ts";
-import { createAtlasState, type AtlasMode, type CitySuggestion } from "./store.ts";
+import { mountView, onCleanup, type ViewCx } from "../../sdk/gui/view.ts";
+import { getAppValue, setAppValue } from "../../sdk/system/prefs.ts";
+import { storage } from "../../sdk/system/prefs/app-state.ts";
+import { createAtlasState, formatCoords, formatScale } from "./store.ts";
 import { mountAtlasEngine } from "./map-canvas.ts";
+import { createRouteClient, type WorkerLike } from "./route-client.ts";
+import type { PlanResult } from "./route-plan.ts";
+import { candidates, type SearchIndex } from "./search-index.ts";
+import { createStops, type TripStore } from "./stops.ts";
+import { createNearest, describePlace, type NearestPlace } from "./nearest.ts";
+import { loadBase, ROAD_SOURCES } from "./data-source.ts";
+import { createLayerVisibility, type AtlasContext } from "./context.ts";
+import { buildFindPanel } from "./panels/find.ts";
+import { buildDirectionsPanel } from "./panels/directions.ts";
+import { buildPinsPanel } from "./panels/pins.ts";
+import { buildLayersPanel } from "./panels/layers.ts";
+import { buildItineraryPanel } from "./panels/itinerary.ts";
+import { buildOverviewPanel } from "./panels/overview.ts";
 
-type AtlasEngine = ReturnType<typeof mountAtlasEngine>;
+/** Find, Directions and Pins tabbed at the top of a 290px left column, Layers
+ *  (with Overview) below them; Itinerary 250px under the map. Itinerary and
+ *  Overview start closed: Show puts them back here. */
+const ATLAS_DEFAULT_LAYOUT = ["itinerary", "overview"].reduce(
+  closePanel,
+  dockLayout(
+    dockSplit(
+      "x",
+      [
+        dockSplit(
+          "y",
+          [
+            dockTabs(["find", "directions", "pins"], "directions"),
+            dockTabs(["layers", "overview"], "layers"),
+          ],
+          // Weights (this split holds no center): about 300px of Layers
+          // under the tab group at the default window height.
+          [1, 1],
+        ),
+        dockSplit("y", [dockCenter(), dockTabs(["itinerary"])], [1, 250]),
+      ],
+      [290, 1],
+    ),
+  ),
+);
+
+const PANELS: { id: string; title: string; icon: string; build(ctx: AtlasContext): Widget }[] = [
+  { id: "find", title: "Find", icon: "search", build: buildFindPanel },
+  { id: "directions", title: "Directions", icon: "directions", build: buildDirectionsPanel },
+  { id: "pins", title: "Pins", icon: "map-pin", build: buildPinsPanel },
+  { id: "layers", title: "Layers", icon: "database", build: buildLayersPanel },
+  { id: "itinerary", title: "Itinerary", icon: "list-box", build: buildItineraryPanel },
+  { id: "overview", title: "Overview", icon: "map", build: buildOverviewPanel },
+];
+
+/** The nearest road and town are asked at most this often (ms). */
+const NEAREST_INTERVAL_MS = 100;
+
+export interface AtlasViewDeps {
+  /** Starts the routing worker (a test gives a fake). */
+  spawnRouteWorker?: () => WorkerLike;
+}
 
 export interface AtlasViewHandle {
   root: Window;
+  context: AtlasContext;
   onQuit(): void;
 }
 
-function atlasView(cx: ViewCx): AtlasViewHandle {
+function spawnRouteWorker(): WorkerLike {
+  const w = new Worker(new URL("./route-worker.ts", import.meta.url), { type: "module" });
+  return {
+    postMessage: (m) => w.postMessage(m),
+    terminate: () => w.terminate(),
+    set onmessage(fn: ((e: { data: unknown }) => void) | null) {
+      w.onmessage = fn && ((e) => fn({ data: e.data }));
+    },
+    set onerror(fn: ((e: unknown) => void) | null) {
+      w.onerror = fn && ((e) => fn(e));
+    },
+  };
+}
+
+function atlasView(cx: ViewCx, deps: AtlasViewDeps): AtlasViewHandle {
+  const window = cx.window;
   const state = createAtlasState();
 
-  const stage = new Box().grow().minH(0).relative().clip();
-  const engine: AtlasEngine = mountAtlasEngine(stage, state, cx.window);
+  const stage = new Box().grow().minH(0).minW(0).relative().clip();
+  const engine = mountAtlasEngine(stage, state);
+
+  // The routing worker plans routes and builds Find's index; the index comes
+  // back once as plain data and every query is answered here, synchronously.
+  const routeClient = createRouteClient(
+    deps.spawnRouteWorker ?? spawnRouteWorker,
+    storage.getBool("yore.atlas.routeDebug"),
+  );
+  let quitting = false;
+  const workerIndex = signal<SearchIndex | null>(null);
+  routeClient
+    .index()
+    .then((idx) => {
+      if (!quitting) workerIndex.set(idx);
+    })
+    .catch((err: unknown) => {
+      if (!quitting) console.warn("atlas: the Find index could not be built", err);
+    });
+  // The worker has no pushpins; the page's are added to its index.
+  const index = signal<SearchIndex | null>(null);
+  effect(() => {
+    const idx = workerIndex.get();
+    const pins = state.pins.get();
+    index.set(idx && { ...idx, pins: pins.slice() });
+  });
+
+  const tripStore: TripStore = {
+    get: () => getAppValue("atlas", "trip"),
+    set: (v) => setAppValue("atlas", "trip", v),
+  };
+  const stops = createStops({
+    lookup: (q) => {
+      const idx = untrack(() => index.get());
+      return idx ? candidates(idx, q) : [];
+    },
+  });
+  const plan = signal<PlanResult | null>(null);
+  effect(() => engine.setPlan(plan.get()));
+
+  const dock = new DockLayout({ persistKey: "atlas.dock", defaultLayout: ATLAS_DEFAULT_LAYOUT })
+    .floating()
+    .center(stage)
+    .grow()
+    .minW(0)
+    .minH(0);
+  for (const p of PANELS) dock.panel({ id: p.id, title: p.title, icon: p.icon, minWidth: 150 });
+
+  const context: AtlasContext = {
+    window,
+    engine,
+    stops,
+    routeClient,
+    tripStore,
+    plan,
+    selectedStep: signal<number | null>(null),
+    index,
+    edition: state.edition,
+    layers: createLayerVisibility(),
+    dock,
+    findRequested: signal(0),
+  };
+  // Panels are built the first time they show.
+  dock.onPanelNeeded((id) => {
+    const p = PANELS.find((x) => x.id === id);
+    if (p) dock.panelContent(id, p.build(context));
+  });
 
   // ── Commands ─────────────────────────────────────────────────────
-  // The old toolbar's buttons. Atlas has no titlebar commands (its title
-  // list is empty); the toolbar below is where they live.
-  const modeCommand = (mode: AtlasMode, label: string, icon: string) =>
-    new Command(`atlas.mode-${mode}`, label)
-      .icon(icon)
-      .group("Map")
-      .bindChecked(computed(() => state.mode.get() === mode))
-      .onRun(() => engine.setMode(mode));
-  const layersCommand = new Command("atlas.layers", "Map Layers")
-    .icon("database")
-    .group("Map")
-    .submenu(engine.layersMenu())
-    .bindChecked(state.editionActive);
+  // Three tools on the toolbar; Find is ⌘F and the palette. Atlas has no
+  // title list of its own.
   for (const command of [
-    modeCommand("pan", "Pan & Zoom", "globe"),
-    modeCommand("pin", "Drop Pushpin", "flag"),
-    modeCommand("route", "Plan Route", "target"),
     // Plain + and - (= is + without Shift), as in Viewer; the browser's own
     // ⌘+/⌘- page zoom is left alone.
     new Command("atlas.zoom-in", "Zoom In")
@@ -69,97 +194,103 @@ function atlasView(cx: ViewCx): AtlasViewHandle {
       .group("Map")
       .shortcut("-")
       .onRun(() => engine.zoomAt("out")),
-    new Command("atlas.clear", "Clear Pins & Route")
-      .icon("trash")
+    new Command("atlas.fit-route", "Fit Route")
+      .icon("target")
       .group("Map")
-      .onRun(() => engine.clearAll()),
-    layersCommand,
+      .tooltip("Fit the route in the map")
+      .bindEnabled(computed(() => plan.get() !== null))
+      .onRun(() => engine.fitRoute()),
+    new Command("atlas.find", "Find…")
+      .icon("search")
+      .group("Edit")
+      .shortcut("mod+f")
+      .onRun(() => {
+        dock.show("find");
+        dock.activatePanel("find");
+        context.findRequested.set(untrack(() => context.findRequested.get()) + 1);
+      }),
   ])
-    cx.window.addCommand(command);
-  cx.window.titleCommands([]);
+    window.addCommand(command);
+  window.titleCommands([]);
+  window.toolbar(["atlas.zoom-in", "atlas.zoom-out", "atlas.fit-route"], { id: "main" });
 
-  const suggestRow = (c: CitySuggestion) =>
-    new Box()
-      .padX(8)
-      .padY(3)
-      .nowrap()
-      .cursor("pointer")
-      .hover(new Style().background(accent(0.25)))
-      .onClick(() => {
-        state.query.set(c.name);
-        engine.goToCity(c);
-      })
-      .child(new Text().style("inline").text(c.state ? `${c.name}, ${c.state}` : c.name));
+  // ── Status bar ───────────────────────────────────────────────────
+  // Cursor lat/lon · nearest road and town · scale · edition · Panels▾, with
+  // a place for a transient message ("Loading roads…").
+  const coordsText = computed(() => {
+    const p = state.pointer.get();
+    return p ? formatCoords(p.lon, p.lat) : "";
+  });
+  const nearestText = signal("");
+  let nearest: ((lon: number, lat: number) => NearestPlace) | null = null;
+  void loadBase()
+    .then((b) => {
+      if (quitting) return;
+      nearest = createNearest({ roads: b.roads ?? [], towns: b.towns ?? [] });
+    })
+    .catch(() => {});
+  let nearestTimer: ReturnType<typeof setTimeout> | null = null;
+  let nearestAt = 0;
+  const nearestDebug = storage.getBool("yore.atlas.perfDebug");
+  const askNearest = (): void => {
+    nearestTimer = null;
+    nearestAt = performance.now();
+    const p = untrack(() => state.pointer.get());
+    if (!nearest || !p) return;
+    const t0 = performance.now();
+    nearestText.set(describePlace(nearest(p.lon, p.lat)));
+    if (nearestDebug)
+      console.debug("[atlas-perf] nearest", (performance.now() - t0).toFixed(3), "ms");
+  };
+  effect(() => {
+    if (!state.pointer.get() || nearestTimer) return;
+    const wait = NEAREST_INTERVAL_MS - (performance.now() - nearestAt);
+    nearestTimer = setTimeout(askNearest, Math.max(0, wait));
+  });
+  onCleanup(() => {
+    if (nearestTimer) clearTimeout(nearestTimer);
+  });
+  const editionText = computed(() => {
+    const id = state.edition.get();
+    const row = (ROAD_SOURCES as { id: string; label: string; builtin?: boolean }[]).find(
+      (s) => s.id === id,
+    );
+    return `Edition: ${row ? (row.builtin ? "Built-in" : row.label) : id}`;
+  });
 
-  const suggestList = each(state.suggestions, suggestRow)
-    .absolute()
-    .top(percent(100))
-    .right(0)
-    .z(20)
-    .minW(170)
-    .maxH(240)
-    .scrollY()
-    .background(bgWindow())
-    .border(accent(0.3))
-    .shadow(accent(0.2), 2, 2, 0)
-    .bindVisible(computed(() => state.suggestions.get().length > 0));
+  const status = new StatusBar()
+    .gap(12)
+    .child(new Text().tabularNums().nowrap().bindText(coordsText))
+    .child(new Text().ellipsis().grow().minW(0).bindText(nearestText))
+    .child(
+      new Text()
+        .ellipsis()
+        .opacity(0.9)
+        .bindText(state.message)
+        .bindVisible(computed(() => state.message.get() !== "")),
+    )
+    .child(new Text().nowrap().bindText(computed(() => formatScale(state.scale.get()))))
+    .child(new Text().nowrap().bindText(editionText))
+    .child(dock.panelsButton());
 
-  const search = new SearchField({ placeholder: "Find a city…" })
-    .bindValue(state.query)
-    .onInput((value) => state.query.set(value))
-    .w(190)
-    .relative()
-    .onEnter((v) => engine.searchEnter(v))
-    .onEscape(() => state.suggestions.set([]))
-    .onBlur(() => setTimeout(() => state.suggestions.set([]), 150));
-  // The field's own two-way Signal already keeps state.query current on
-  // every keystroke; drive the engine's live suggestion search off it.
-  search.own(
-    effect(() => {
-      engine.searchCities(state.query.get());
-    }),
-  );
+  window.fill().minH(0).children([dock, status]);
 
-  const searchWrap = new Box().relative();
-  searchWrap.children([search, suggestList]);
-
-  // The city search with its suggestion popup is a toolbar item, pinned at
-  // the end after the arrangement's flexible space.
-  cx.window.addToolbarItem(
-    new ToolbarItem("atlas.search", "Search").icon("search").content(searchWrap),
-  );
-  cx.window.toolbar(
-    [
-      "atlas.mode-pan",
-      "atlas.mode-pin",
-      "atlas.mode-route",
-      "atlas.zoom-in",
-      "atlas.zoom-out",
-      "atlas.clear",
-      "atlas.layers",
-      "flexible-space",
-      "atlas.search",
-    ],
-    { id: "main" },
-  );
-
-  const coords = new Text().style("inline").opacity(0.8);
-  const msg = new Text().style("inline").opacity(0.9).ellipsis();
-  coords.bindText(state.coords);
-  msg.bindText(state.message);
-  const status = new StatusBar().flexRow().justify("between").gap(12);
-  status.children([coords, msg]);
-
-  const root = cx.window;
-  root.fill().minH(0).children([stage, status]);
-
-  return { root, onQuit: () => engine.onQuit() };
+  return {
+    root: window,
+    context,
+    onQuit: () => {
+      quitting = true;
+      routeClient.dispose();
+      engine.onQuit();
+    },
+  };
 }
 
-export function buildAtlasView(window: Window): AtlasViewHandle {
-  const view = mountView(window, atlasView);
+export function buildAtlasView(window: Window, deps: AtlasViewDeps = {}): AtlasViewHandle {
+  const view = mountView(window, (cx) => atlasView(cx, deps));
   return {
     root: view.root,
+    context: view.context,
     onQuit: () => {
       view.onQuit();
       view.dispose();

@@ -126,6 +126,18 @@ interface LineGeom {
 }
 interface RoadGeom extends LineGeom {
   cls?: string;
+  /** Built-in map: route number or name, "I"/"US"/"S"/"O"/"F" level, NE type. */
+  name?: string;
+  lvl?: string;
+  type?: string;
+}
+/** A built-in map town (us.json `towns`): the denser place list. */
+interface TownGeom {
+  lon: number;
+  lat: number;
+  name: string;
+  state: string;
+  pop?: number;
 }
 interface CityGeom {
   lon: number;
@@ -158,6 +170,7 @@ type AtlasDataset = {
   lakes?: RingGeom[];
   roads?: RoadGeom[];
   cities?: CityGeom[];
+  towns?: TownGeom[];
   counties?: RingGeom[];
   secondaryRoads?: RoadGeom[];
   world?: WorldLayer;
@@ -219,6 +232,7 @@ interface BaseMapJson {
   lakes: RingGeom[];
   roads: RoadGeom[];
   cities: CityGeom[];
+  towns?: TownGeom[];
 }
 
 // The vendored base map. Immutable once loaded, so caching the fetch is safe.

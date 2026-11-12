@@ -187,3 +187,16 @@ describe("route plan on the real network", () => {
     expect(m[0]).toBe(0);
   });
 });
+
+describe("route client: the Find index", () => {
+  test("index is a plain request the worker answers once; a plan does not supersede it", async () => {
+    const w = new FakeWorker();
+    const c = createRouteClient(() => w);
+    const idx = c.index();
+    void c.plan(REQ);
+    expect(w.sent.map((m) => m.type)).toEqual(["index", "plan"]);
+    const index = { towns: [], highways: [], pins: [] };
+    w.reply(w.sent[0]!.id, index);
+    expect(await idx).toEqual(index);
+  });
+});

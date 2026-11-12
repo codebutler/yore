@@ -1,5 +1,5 @@
 // store.ts — Atlas's pure, headless-testable logic plus the reactive
-// UI-facing state the toolbar/search/statusbar chrome (view.ts) binds to.
+// UI-facing state the status bar (view.ts) binds to.
 //
 // The map ENGINE — canvas drawing, pan/zoom pointer handling, tiled-data
 // streaming, pushpin persistence — is DOM-owning machinery that lives in
@@ -8,8 +8,8 @@
 // toolkit). This file holds everything that IS portable: the pure
 // projection/distance math map-canvas.ts's renderer uses (bun-tested), and
 // the plain signals map-canvas.ts writes into so view.ts's widgets can react
-// to mode/message/coords/edition/search-suggestion changes without reaching
-// into the engine's internals. Routing is network.ts + router.ts.
+// to message/pointer/scale/edition changes without reaching into the
+// engine's internals. Routing is network.ts + router.ts.
 
 import { signal, type Signal } from "../../sdk/gui/toolkit.ts";
 
@@ -35,62 +35,47 @@ export function haversine(aLon: number, aLat: number, bLon: number, bLat: number
   return EARTH_MI * 2 * Math.asin(Math.min(1, Math.sqrt(s)));
 }
 
-export type AtlasMode = "pan" | "pin" | "route";
+/** Statute miles in one degree of latitude (the map's y unit). */
+const MILES_PER_DEGREE = 69.09;
+/** CSS pixels in an inch. */
+const CSS_PX_PER_INCH = 96;
 
-export interface CitySuggestion {
-  name: string;
-  state?: string;
-  lon: number;
-  lat: number;
-  pop: number;
+/** "1 in ≈ 85 mi" for a map drawn at `scale` CSS pixels per degree of
+ *  latitude, rounded to two significant digits. */
+export function formatScale(scale: number): string {
+  if (!(scale > 0)) return "";
+  const miles = Number(((CSS_PX_PER_INCH / scale) * MILES_PER_DEGREE).toPrecision(2));
+  return `1 in ≈ ${miles.toLocaleString("en-US")} mi`;
 }
 
-/** Rank city-search matches: substring match on name, biggest population
- *  first, capped to a short list — the toolbar suggestion dropdown's shape. */
-export function matchCities(
-  cities: ReadonlyArray<CitySuggestion>,
-  query: string,
-  limit = 8,
-): CitySuggestion[] {
-  const q = query.trim().toLowerCase();
-  if (q.length < 2) return [];
-  return cities
-    .filter((c) => c.name.toLowerCase().includes(q))
-    .sort((a, b) => b.pop - a.pop)
-    .slice(0, limit);
-}
-
-/** Best single match for Enter-to-jump (same ranking as matchCities, top-1). */
-export function bestCityMatch(
-  cities: ReadonlyArray<CitySuggestion>,
-  query: string,
-): CitySuggestion | null {
-  const q = query.trim().toLowerCase();
-  if (!q) return null;
-  const hits = cities.filter((c) => c.name.toLowerCase().includes(q)).sort((a, b) => b.pop - a.pop);
-  return hits[0] || null;
+/** "41.31° N 105.59° W". */
+export function formatCoords(lon: number, lat: number): string {
+  return `${Math.abs(lat).toFixed(2)}° ${lat >= 0 ? "N" : "S"} ${Math.abs(lon).toFixed(2)}° ${lon >= 0 ? "E" : "W"}`;
 }
 
 // ── Reactive UI-facing state ──────────────────────────────────────────────
 // map-canvas.ts (the canvas engine) writes into these; view.ts (the chrome)
-// reads/binds them. Kept as plain data here so the shape is independent of
-// any widget.
+// reads them. Kept as plain data here so the shape is independent of any
+// widget.
 export interface AtlasState {
-  mode: Signal<AtlasMode>;
+  /** A transient line for the status bar ("Loading roads…"); "" for none. */
   message: Signal<string>;
-  coords: Signal<string>;
-  editionActive: Signal<boolean>;
-  query: Signal<string>;
-  suggestions: Signal<CitySuggestion[]>;
+  /** The map point under the pointer, or null before the pointer has moved. */
+  pointer: Signal<{ lon: number; lat: number } | null>;
+  /** The map's scale: CSS pixels per degree of latitude (0 before the first draw). */
+  scale: Signal<number>;
+  /** The road edition on the map (a `ROAD_SOURCES` id). */
+  edition: Signal<string>;
+  /** The pushpins on the map (read-only here; the engine owns them). */
+  pins: Signal<readonly { lon: number; lat: number; label: string }[]>;
 }
 
 export function createAtlasState(): AtlasState {
   return {
-    mode: signal<AtlasMode>("pan"),
     message: signal(""),
-    coords: signal(""),
-    editionActive: signal(false),
-    query: signal(""),
-    suggestions: signal<CitySuggestion[]>([]),
+    pointer: signal<{ lon: number; lat: number } | null>(null),
+    scale: signal(0),
+    edition: signal("base"),
+    pins: signal<readonly { lon: number; lat: number; label: string }[]>([]),
   };
 }

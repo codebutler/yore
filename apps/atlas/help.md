@@ -1,36 +1,37 @@
 # Atlas
 
-A road atlas of the continental US with pushpins and a highway route
-planner.
+A road atlas of the continental US with place search, pushpins and highway
+directions.
 
 ## Getting around
 
-- **Pan & zoom** mode lets you drag the map and use the zoom buttons (or
-  zoom in and out) to change scale.
-- Type a city name into the **search** box to find and jump to a place.
+- Drag the map to pan; scroll, the **+** and **−** toolbar buttons, or the
+  **+** and **-** keys zoom.
+- **Fit Route** fits the planned route in the map.
+- The status bar shows the point under the pointer, the nearest road and
+  town, the map scale and the edition.
 
-## Pushpins
+## Panels
 
-- Switch to **pushpin** mode and click the map to drop a pin.
+Atlas's tools are panels around the map: **Find**, **Directions** and
+**Pins** share a tab group, **Layers** sits below them, and **Itinerary** and
+**Overview** open under and beside the map. Drag a panel's header to move it,
+pin it to an edge, or float it in its own window. **Panels▾** at the end of
+the status bar reopens a closed one, or resets the layout.
 
-## Routes
-
-- Switch to **route** mode to plan a trip between points on the map. Atlas
-  follows highways and reports the mileage.
-
-## Clearing
-
-- The **trash** button removes all pushpins and the current route.
+- **Find** (⌘F / Ctrl+F) looks up cities, highways, pushpins and
+  coordinates.
+- **Directions** plans a route between stops; drive times are estimates.
 
 ## Map editions (optional)
 
-- The **database** button opens the **edition** menu. Beyond the built-in
-  base map you can install optional edition discs:
-  - **Detailed** (Natural Earth) — every US state and territory, far more
-    lakes, a denser road network, and many more towns.
-  - **Vintage TIGER/Line years — 1992, 2000, 2006** — a throwback to the
-    annual road-atlas CD-ROMs, built from that year's US Census road data.
-    Pick a year to see the road network as it was mapped then.
-- Each edition downloads once and then works offline. Switch editions any
-  time from the menu; remove ones you don't want from Packages
-  in Settings.
+Beyond the built-in base map you can install optional edition discs from
+the **Layers** panel:
+
+- **Detailed** (Natural Earth) — every US state and territory, far more
+  lakes, a denser road network, and many more towns.
+- **Vintage TIGER/Line years — 1992, 2000, 2006** — a throwback to the
+  annual road-atlas CD-ROMs, built from that year's US Census road data.
+
+Each edition downloads once and then works offline; remove ones you don't
+want from Packages in Settings.

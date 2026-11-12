@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { bestCityMatch, haversine, matchCities, worldX, worldY } from "./store.ts";
+import { formatCoords, formatScale, haversine, worldX, worldY } from "./store.ts";
 
 describe("projection", () => {
   test("worldY negates latitude (screen y points down)", () => {
@@ -30,37 +30,19 @@ describe("haversine", () => {
   });
 });
 
-const CITIES = [
-  { name: "New York", state: "NY", lon: -73.9857, lat: 40.7484, pop: 8_000_000 },
-  { name: "Newark", state: "NJ", lon: -74.1724, lat: 40.7357, pop: 300_000 },
-  { name: "New Orleans", state: "LA", lon: -90.0715, lat: 29.9511, pop: 400_000 },
-  { name: "Los Angeles", state: "CA", lon: -118.2437, lat: 34.0522, pop: 4_000_000 },
-];
-
-describe("matchCities", () => {
-  test("filters by substring, case-insensitive", () => {
-    const hits = matchCities(CITIES, "new");
-    expect(hits.map((c) => c.name).sort()).toEqual(["New Orleans", "New York", "Newark"]);
-  });
-  test("ranks by population descending", () => {
-    const hits = matchCities(CITIES, "new");
-    expect(hits[0].name).toBe("New York");
-  });
-  test("requires at least 2 characters", () => {
-    expect(matchCities(CITIES, "n")).toEqual([]);
-    expect(matchCities(CITIES, "")).toEqual([]);
-  });
-  test("respects the limit", () => {
-    expect(matchCities(CITIES, "new", 1)).toHaveLength(1);
+describe("formatScale", () => {
+  test("96 px per inch at the map's scale, two significant digits", () => {
+    // 78 px per degree of latitude: 96 / 78 * 69.09 = 85.03 mi.
+    expect(formatScale(78)).toBe("1 in ≈ 85 mi");
+    expect(formatScale(5)).toBe("1 in ≈ 1,300 mi");
+    expect(formatScale(20000)).toBe("1 in ≈ 0.33 mi");
+    expect(formatScale(0)).toBe("");
   });
 });
 
-describe("bestCityMatch", () => {
-  test("returns the top-population hit", () => {
-    expect(bestCityMatch(CITIES, "new")?.name).toBe("New York");
-  });
-  test("returns null for an empty query or no match", () => {
-    expect(bestCityMatch(CITIES, "")).toBeNull();
-    expect(bestCityMatch(CITIES, "zzz")).toBeNull();
+describe("formatCoords", () => {
+  test("hemispheres, two decimals", () => {
+    expect(formatCoords(-105.594, 41.311)).toBe("41.31° N 105.59° W");
+    expect(formatCoords(2.35, -33.9)).toBe("33.90° S 2.35° E");
   });
 });

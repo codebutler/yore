@@ -2,12 +2,13 @@
 // async client with latest-wins plans. Pure and headless — the caller supplies
 // the worker, so tests drive a fake one.
 //
-// Protocol: request { id, type, … } → response { id, result } | { id, error }.
+// Protocol: request { id, type: "plan" | "optimize" | "index", … } → response { id, result } | { id, error }.
 // A plan is superseded the moment a newer plan is sent: its promise resolves
 // SUPERSEDED at once (the worker also skips plans queued behind a running one).
 // A worker error rejects everything in flight, terminates it and respawns on
 // the next call (.claude/rules/workers.md).
 import type { PlanRequest, PlanResult, Superseded } from "./route-plan.ts";
+import type { SearchIndex } from "./search-index.ts";
 
 export type { PlanRequest, PlanResult, Superseded } from "./route-plan.ts";
 
@@ -30,6 +31,9 @@ export interface RouteClient {
   plan(req: PlanRequest): Promise<PlanResult | Superseded>;
   /** A visiting order for the stops (first and last stay), as indexes into `stops`. */
   optimize(stops: { lon: number; lat: number }[]): Promise<number[]>;
+  /** Find's search index over the built-in map (towns and highways; no pins),
+   *  built in the worker and sent once as plain data. */
+  index(): Promise<SearchIndex>;
   /** Ends the worker; a later call spawns a new one. */
   dispose(): void;
 }
@@ -117,6 +121,9 @@ export function createRouteClient(spawn: () => WorkerLike, debug = false): Route
     },
     optimize(stops) {
       return send<number[]>({ type: "optimize", stops }, false);
+    },
+    index() {
+      return send<SearchIndex>({ type: "index" }, false);
     },
     dispose() {
       fail(new Error("atlas route client disposed"));

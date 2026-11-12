@@ -5,6 +5,8 @@ import { describe, expect, test } from "bun:test";
 import { gzipSync } from "node:zlib";
 import {
   addressShardReader,
+  chainCm,
+  FORMAT_VERSION,
   decodeGraph,
   decodeLine,
   encodeAddressShard,
@@ -47,7 +49,7 @@ function sampleGraph(): TigerGraph {
     adjEdge: Uint32Array.from([0, 1, 0, 1]),
     edgeA: Uint32Array.from([2, 2]),
     edgeB: Uint32Array.from([0, 1]),
-    edgeMeters: Float32Array.from([291.5, 1234.25]),
+    edgeCm: Uint32Array.from([29150, 123425]),
     edgeRoad: Uint32Array.from([0, 1]),
     geomOffset: Float64Array.from([8, 20, 41]),
     tlidFirst: Uint32Array.from([0, 1, 3]),
@@ -64,7 +66,7 @@ describe("graph", () => {
     const g = sampleGraph();
     const bytes = encodeGraph(g);
     expect(new TextDecoder().decode(bytes.subarray(0, 4))).toBe("ATG1");
-    expect(new DataView(bytes.buffer, bytes.byteOffset).getUint32(4, true)).toBe(1);
+    expect(new DataView(bytes.buffer, bytes.byteOffset).getUint32(4, true)).toBe(FORMAT_VERSION);
     const back = decodeGraph(bytes.slice().buffer);
     expect(back).toEqual(g);
     // Encoding is deterministic.
@@ -77,8 +79,35 @@ describe("graph", () => {
     bad[0] = 0x58;
     expect(() => decodeGraph(bad.buffer)).toThrow();
     const v2 = bytes.slice();
-    new DataView(v2.buffer).setUint32(4, 2, true);
+    new DataView(v2.buffer).setUint32(4, FORMAT_VERSION + 1, true);
     expect(() => decodeGraph(v2.buffer)).toThrow();
+  });
+
+  test("a corrupt structure is refused", () => {
+    const bytes = encodeGraph(sampleGraph());
+    // Header shorter than 32 bytes.
+    expect(() => decodeGraph(bytes.slice(0, 20).buffer)).toThrow("graph.bin: truncated");
+    // A count: the adjacency length (header byte 16) no longer 2 × edges.
+    const count = bytes.slice();
+    new DataView(count.buffer).setUint32(16, 3, true);
+    expect(() => decodeGraph(count.buffer)).toThrow(/graph\.bin/);
+    // An index: an edge naming a node past the end.
+    const g = sampleGraph();
+    g.edgeB[1] = 7;
+    expect(() => decodeGraph(encodeGraph(g).slice().buffer)).toThrow("names a node past 3");
+    const r = sampleGraph();
+    r.edgeRoad[0] = 2;
+    expect(() => decodeGraph(encodeGraph(r).slice().buffer)).toThrow("names road 2 of 2");
+    const f = sampleGraph();
+    f.first[1] = 3;
+    expect(() => decodeGraph(encodeGraph(f).slice().buffer)).toThrow("not monotone");
+    const t = sampleGraph();
+    t.tlidFirst[2] = 2;
+    expect(() => decodeGraph(encodeGraph(t).slice().buffer)).toThrow("tlidFirst[m]");
+    // Trailing bytes after the roads.
+    const long = new Uint8Array(bytes.length + 1);
+    long.set(bytes);
+    expect(() => decodeGraph(long.buffer)).toThrow("trailing bytes");
   });
 
   test("findNode", () => {
@@ -122,6 +151,12 @@ describe("line codec", () => {
       lines.push(line);
     }
     for (const line of lines) expect(decodeLine(encodeLine(line))).toEqual(line);
+    // The point count is checked.
+    const one = encodeLine([[5, 6]]);
+    expect(() => decodeLine(one.subarray(0, one.length - 1))).toThrow("truncated");
+    const extra = new Uint8Array(one.length + 2);
+    extra.set(one);
+    expect(() => decodeLine(extra)).toThrow("bytes after 1 points");
   });
 });
 
@@ -180,12 +215,26 @@ describe("tiles", () => {
     const reader = await tileReader(new Blob([bytes]));
     const left = await reader.tile(-1451, 826);
     const right = await reader.tile(-1450, 826);
-    expect(left).toEqual([crossing, routed]);
-    expect(right).toEqual([crossing]);
+    // Decoded: integer centimetres, and the unnamed identity normalised.
+    const asTile = (c: TopoChain) => ({
+      ...c,
+      cm: chainCm(c.pts),
+      road: { ...c.road, identity: c.road.identity ?? NO_IDENTITY },
+    });
+    expect(left).toEqual([asTile(crossing), asTile(routed)]);
+    expect(right).toEqual([asTile(crossing)]);
+    for (const c of left) expect(Number.isInteger(c.cm) && c.cm > 0).toBe(true);
     expect(left[1]!.road.identity).toBe("I95");
-    expect(left[0]!.road.identity).toBeUndefined();
+    expect(left[0]!.road.identity).toBe(NO_IDENTITY);
     expect(await reader.tile(0, 0)).toEqual([]);
     expect(uniqueChains([left, right]).map((c) => c.tlid)).toEqual([113891510, 113876044]);
+    // A block past the end of the blob is refused, not read short.
+    const cut = await tileReader(new Blob([bytes.subarray(0, bytes.length - 4)]));
+    const last = await cut.tile(-1450, 826).then(
+      () => "read",
+      (e: Error) => e.message,
+    );
+    expect(last).toContain("outside");
   });
 });
 
@@ -223,6 +272,15 @@ describe("address shard", () => {
     expect(await shard.lookup("ÉCOLE")).toEqual([entries[3]!]);
     expect(await shard.lookup("MAIN")).toHaveLength(1);
     expect(await shard.lookup("NOWHERE")).toEqual([]);
+    // Leftover directory bytes are refused.
+    const loose = bytes.slice();
+    const view = new DataView(loose.buffer);
+    view.setUint32(12, view.getUint32(12, true) + 1, true);
+    const err = await addressShardReader(new Blob([loose])).then(
+      () => "read",
+      (e: Error) => e.message,
+    );
+    expect(err).toContain("left in the directory");
     expect(await shard.lookup("")).toEqual([]);
   });
 });

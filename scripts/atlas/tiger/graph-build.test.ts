@@ -2,13 +2,19 @@
 // records (scripts/atlas/tiger/graph-build.ts).
 
 import { describe, expect, test } from "bun:test";
+import { gzipSync } from "node:zlib";
 import { inGraph } from "../../../apps/atlas/tiger/classes.ts";
 import {
+  chainCm,
   decodeGraph,
   decodeLine,
   encodeGraph,
+  encodeTiles,
   findNode,
   NO_IDENTITY,
+  tileChains,
+  tileReader,
+  type TileChain,
 } from "../../../apps/atlas/tiger/format.ts";
 import { haversineMeters } from "../../../apps/atlas/network.ts";
 import {
@@ -135,9 +141,12 @@ describe("graph build, 2006 Middlesex", () => {
     let members = 0;
     for (const c of graphChains) members += meters(c.pts);
     let total = 0;
-    for (let e = 0; e < g.edgeMeters.length; e++) total += g.edgeMeters[e]!;
-    // Float32 storage: relative.
-    expect(Math.abs(total - members) / members).toBeLessThan(1e-6);
+    for (let e = 0; e < g.edgeCm.length; e++) total += g.edgeCm[e]!;
+    // Integer centimetres: exactly the members' chainCm, and within rounding of their metres.
+    let memberCm = 0;
+    for (const c of graphChains) memberCm += chainCm(c.pts);
+    expect(total).toBe(memberCm);
+    expect(Math.abs(total / 100 - members) / members).toBeLessThan(1e-6);
 
     // Every graph chain's TLID is in exactly one edge.
     const seen = new Map<number, number>();
@@ -158,7 +167,8 @@ describe("graph build, 2006 Middlesex", () => {
       const b = g.edgeB[e]!;
       expect(line[0]).toEqual([g.nodeLon[a]!, g.nodeLat[a]!]);
       expect(line[line.length - 1]).toEqual([g.nodeLon[b]!, g.nodeLat[b]!]);
-      expect(g.edgeMeters[e]).toBeCloseTo(meters(line), 1);
+      const k = g.tlidFirst[e + 1]! - g.tlidFirst[e]!;
+      expect(Math.abs(g.edgeCm[e]! - meters(line) * 100)).toBeLessThanOrEqual(k * 0.5 + 1e-6);
       const road = g.roads[g.edgeRoad[e]!]!;
       for (let i = g.tlidFirst[e]!; i < g.tlidFirst[e + 1]!; i++) {
         const c = byTlid.get(g.tlids[i]!)!;
@@ -174,6 +184,30 @@ describe("graph build, 2006 Middlesex", () => {
         expect(adj.includes(e)).toBe(true);
       }
     expect(g.first[g.nodeLon.length]).toBe(2 * g.edgeA.length);
+  });
+
+  test("a graph edge and its local copies carry one identity and cost", async () => {
+    const dg = decodeGraph(encodeGraph(g).slice().buffer);
+    const tiles = tileChains(graphChains);
+    const reader = await tileReader(new Blob([encodeTiles(tiles, (b) => gzipSync(b))]));
+    const local = new Map<number, TileChain>();
+    for (const k of tiles.keys()) {
+      const [tx, ty] = k.split(",").map(Number) as [number, number];
+      for (const c of await reader.tile(tx, ty)) local.set(c.tlid, c);
+    }
+    let unnamed = 0;
+    for (let e = 0; e < dg.edgeA.length; e++) {
+      const road = dg.roads[dg.edgeRoad[e]!]!;
+      let cm = 0;
+      for (let i = dg.tlidFirst[e]!; i < dg.tlidFirst[e + 1]!; i++) {
+        const c = local.get(dg.tlids[i]!)!;
+        expect(c.road.identity).toBe(road.identity);
+        if (c.road.identity === NO_IDENTITY) unnamed++;
+        cm += c.cm;
+      }
+      expect(dg.edgeCm[e]).toBe(cm);
+    }
+    expect(unnamed).toBeGreaterThan(0);
   });
 
   test("deterministic and round-trips", () => {

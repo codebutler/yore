@@ -14,11 +14,13 @@
 // and state). Only graph chains count: a street meeting an A2 at grade does
 // not keep the node (the local tiles carry that junction). A merged edge's
 // line is the concatenation (the junction point once) and its metres the
-// sum. A ring of contractible nodes keeps one node. Deterministic: the same
+// sum (integer centimetres, `chainCm` per member, so a contracted edge costs
+// exactly what its local copies do). A ring of contractible nodes keeps one node. Deterministic: the same
 // chains give the same bytes.
 
 import { inGraph } from "../../../apps/atlas/tiger/classes.ts";
 import {
+  chainCm,
   encodeLine,
   geomHeader,
   NO_IDENTITY,
@@ -26,7 +28,6 @@ import {
   type TigerGraph,
 } from "../../../apps/atlas/tiger/format.ts";
 import type { TopoChain } from "../../../apps/atlas/tiger/topology.ts";
-import { haversineMeters } from "../../../apps/atlas/network.ts";
 
 export interface GraphBuildStats {
   /** Graph chains in. */
@@ -35,18 +36,6 @@ export interface GraphBuildStats {
   edges: number;
   /** Nodes removed by contraction. */
   contracted: number;
-}
-
-function chainMeters(pts: [number, number][]): number {
-  let m = 0;
-  for (let k = 1; k < pts.length; k++)
-    m += haversineMeters(
-      pts[k - 1]![0] / 1e6,
-      pts[k - 1]![1] / 1e6,
-      pts[k]![0] / 1e6,
-      pts[k]![1] / 1e6,
-    );
-  return m;
 }
 
 function graphRoad(c: TopoChain): GraphRoad {
@@ -110,7 +99,7 @@ export function buildGraph(chains: TopoChain[]): {
     b: number;
     members: number[]; // chain indices, in line order
     line: [number, number][];
-    meters: number;
+    cm: number;
     road: string;
   }
   const walks: Walk[] = [];
@@ -121,7 +110,7 @@ export function buildGraph(chains: TopoChain[]): {
     let end = start;
     const members: number[] = [];
     const line: [number, number][] = [];
-    let meters = 0;
+    let cm = 0;
     for (;;) {
       const c = end >> 1;
       used[c] = 1;
@@ -129,11 +118,11 @@ export function buildGraph(chains: TopoChain[]): {
       const pts = gc[c]!.pts;
       const seq = (end & 1) === 0 ? pts : pts.slice().reverse();
       for (let k = line.length === 0 ? 0 : 1; k < seq.length; k++) line.push(seq[k]!);
-      meters += chainMeters(pts);
+      cm += chainCm(pts);
       const out = end ^ 1;
       const w = nodeOfEnd[out]!;
       if (keep[w]) {
-        walks.push({ a: from, b: w, members, line, meters, road: roadKeys[c]! });
+        walks.push({ a: from, b: w, members, line, cm, road: roadKeys[c]! });
         return;
       }
       const at = endsAt[w]!;
@@ -168,7 +157,7 @@ export function buildGraph(chains: TopoChain[]): {
   const roadIndex = new Map<string, number>();
   const edgeA = new Uint32Array(m);
   const edgeB = new Uint32Array(m);
-  const edgeMeters = new Float32Array(m);
+  const edgeCm = new Uint32Array(m);
   const edgeRoad = new Uint32Array(m);
   const geomOffset = new Float64Array(m + 1);
   const tlidFirst = new Uint32Array(m + 1);
@@ -178,7 +167,8 @@ export function buildGraph(chains: TopoChain[]): {
   walks.forEach((w, i) => {
     edgeA[i] = newId[w.a]!;
     edgeB[i] = newId[w.b]!;
-    edgeMeters[i] = w.meters;
+    if (w.cm > 0xffffffff) throw new Error(`graph edge ${i}: ${w.cm} cm overflows u32`);
+    edgeCm[i] = w.cm;
     let r = roadIndex.get(w.road);
     if (r === undefined) {
       r = roads.length;
@@ -226,7 +216,7 @@ export function buildGraph(chains: TopoChain[]): {
       adjEdge,
       edgeA,
       edgeB,
-      edgeMeters,
+      edgeCm,
       edgeRoad,
       geomOffset,
       tlidFirst,

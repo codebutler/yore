@@ -3,7 +3,9 @@
 // routing worker (readers) and the disc build (encoders). Pure and headless.
 //
 // Binary files are little-endian and start with a 4-byte magic and a u32
-// version (1):
+// version (`FORMAT_VERSION`). Routing distances are integer centimetres
+// (`chainCm`), so the graph and the local tiles cost a road identically, and
+// an unnamed road's identity decodes as `NO_IDENTITY` in both:
 // - graph.bin "ATG1": the long-distance graph (A1, A2, A3, ramps, ferries),
 //   contracted at nodes where nothing changes; loaded whole. Sections are
 //   8-byte aligned so decoding is typed-array views, not a per-element loop.
@@ -12,8 +14,9 @@
 //   the first is 8). Read by Blob range.
 // - local.bin "ATL1": every routable chain, by tile. A directory sorted by
 //   (tx, ty) of (tx i16, ty i16, offset u64, length u32), then one
-//   gzip(JSON TopoChain[]) block per tile. A chain is in every tile its bbox
-//   touches; readers dedupe by TLID (`uniqueChains`).
+//   gzip(JSON TileChain[]) block per tile (a TopoChain plus its `cm`). A
+//   chain is in every tile its bbox touches; readers dedupe by TLID
+//   (`uniqueChains`).
 // - address/<ss>.bin "ATA1": a directory sorted by street core of (u16 byte
 //   length, UTF-8 core, offset u64, length u32), then one gzip(JSON
 //   AddressEntry[]) block per core.
@@ -24,11 +27,13 @@
 // without Node, and the build supplies node:zlib's gzipSync. The readers
 // inflate with DecompressionStream.
 
-import type { RouteKind } from "../network.ts";
+import { haversineMeters, type RouteKind } from "../network.ts";
 import type { TigerClass } from "./classes.ts";
 import type { TopoChain } from "./topology.ts";
 
-export const FORMAT_VERSION = 1;
+// 2: distances are integer centimetres (graph `edgeCm`, tile `TileChain.cm`);
+//    a line carries its point count.
+export const FORMAT_VERSION = 2;
 const GRAPH_MAGIC = "ATG1";
 const GEOM_MAGIC = "ATGG";
 const TILES_MAGIC = "ATL1";
@@ -69,7 +74,8 @@ export interface TigerGraph {
   adjEdge: Uint32Array;
   edgeA: Uint32Array;
   edgeB: Uint32Array;
-  edgeMeters: Float32Array;
+  /** Edge length, integer centimetres: the sum of its member chains' `chainCm`. */
+  edgeCm: Uint32Array;
   edgeRoad: Uint32Array;
   geomOffset: Float64Array;
   tlidFirst: Uint32Array;
@@ -225,7 +231,7 @@ export function encodeGraph(g: TigerGraph): Uint8Array {
     g.adjEdge,
     g.edgeA,
     g.edgeB,
-    g.edgeMeters,
+    g.edgeCm,
     g.edgeRoad,
     g.geomOffset,
     g.tlidFirst,
@@ -252,6 +258,7 @@ export function encodeGraph(g: TigerGraph): Uint8Array {
 
 export function decodeGraph(b: ArrayBuffer): TigerGraph {
   const view = new DataView(b);
+  if (b.byteLength < GRAPH_HEADER) throw new Error("graph.bin: truncated");
   checkHeader(view, GRAPH_MAGIC, "graph.bin");
   const n = view.getUint32(8, true);
   const m = view.getUint32(12, true);
@@ -279,15 +286,54 @@ export function decodeGraph(b: ArrayBuffer): TigerGraph {
     adjEdge: next(Uint32Array, adj),
     edgeA: next(Uint32Array, m),
     edgeB: next(Uint32Array, m),
-    edgeMeters: next(Float32Array, m),
+    edgeCm: next(Uint32Array, m),
     edgeRoad: next(Uint32Array, m),
     geomOffset: next(Float64Array, m + 1),
     tlidFirst: next(Uint32Array, m + 1),
     tlids: next(Float64Array, t),
   };
   if (off + roadBytes > b.byteLength) throw new Error("graph.bin: truncated");
-  const roads = JSON.parse(fromUtf8.decode(new Uint8Array(b, off, roadBytes))) as GraphRoad[];
+  if (off + roadBytes !== b.byteLength)
+    throw new Error(`graph.bin: ${b.byteLength - off - roadBytes} trailing bytes after the roads`);
+  const roads = (JSON.parse(fromUtf8.decode(new Uint8Array(b, off, roadBytes))) as GraphRoad[]).map(
+    (r) => ({ ...r, identity: r.identity || NO_IDENTITY }),
+  );
+  validateGraph(g, roads.length);
   return { ...g, roads };
+}
+
+/** One O(n + m) structural check of a decoded graph; throws on the first fault. */
+function validateGraph(g: Omit<TigerGraph, "roads">, roads: number): void {
+  const n = g.nodeLon.length;
+  const m = g.edgeA.length;
+  const fail = (why: string): never => {
+    throw new Error(`graph.bin: ${why}`);
+  };
+  if (g.adjEdge.length !== 2 * m) fail(`adjacency ${g.adjEdge.length}, expected 2 × ${m} edges`);
+  if (g.first[0] !== 0) fail("first[0] is not 0");
+  for (let v = 0; v < n; v++)
+    if (g.first[v + 1]! < g.first[v]!) fail(`first is not monotone at node ${v}`);
+  if (g.first[n] !== g.adjEdge.length)
+    fail(`first[n] ${g.first[n]} ≠ adjacency ${g.adjEdge.length}`);
+  for (let i = 0; i < g.adjEdge.length; i++)
+    if (g.adjEdge[i]! >= m) fail(`adjacency ${i} names edge ${g.adjEdge[i]} of ${m}`);
+  for (let v = 1; v < n; v++) {
+    const d =
+      g.nodeLon[v]! - g.nodeLon[v - 1]! ||
+      g.nodeLat[v]! - g.nodeLat[v - 1]! ||
+      g.nodeLayer[v]! - g.nodeLayer[v - 1]!;
+    if (d <= 0) fail(`nodes not sorted at ${v}`);
+  }
+  for (let v = 0; v < n; v++) if (g.nodeLayer[v]! > 1) fail(`node ${v} layer ${g.nodeLayer[v]}`);
+  for (let e = 0; e < m; e++) {
+    if (g.edgeA[e]! >= n || g.edgeB[e]! >= n) fail(`edge ${e} names a node past ${n}`);
+    if (g.edgeRoad[e]! >= roads) fail(`edge ${e} names road ${g.edgeRoad[e]} of ${roads}`);
+    if (g.tlidFirst[e + 1]! < g.tlidFirst[e]!) fail(`tlidFirst is not monotone at edge ${e}`);
+    if (g.geomOffset[e + 1]! < g.geomOffset[e]!) fail(`geomOffset is not monotone at edge ${e}`);
+  }
+  if (g.tlidFirst[0] !== 0) fail("tlidFirst[0] is not 0");
+  if (g.tlidFirst[m] !== g.tlids.length)
+    fail(`tlidFirst[m] ${g.tlidFirst[m]} ≠ ${g.tlids.length} tlids`);
 }
 
 /** The graph node at (lon, lat, layer), µdeg; -1 when absent. */
@@ -331,7 +377,8 @@ function unzigzag(z: number): number {
 }
 
 /**
- * A line of µdeg points as zigzag varint deltas (the first point from 0).
+ * A line of µdeg points: its point count, then zigzag varint deltas (the
+ * first point from 0).
  * Arithmetic, not bitwise: a delta's zigzag can pass 2^31.
  */
 export function encodeLine(pts: [number, number][]): Uint8Array {
@@ -346,6 +393,7 @@ export function encodeLine(pts: [number, number][]): Uint8Array {
     }
     out.push(z);
   };
+  put(pts.length);
   for (const [x, y] of pts) {
     put(x - px);
     put(y - py);
@@ -371,11 +419,14 @@ export function decodeLine(b: Uint8Array): [number, number][] {
   };
   let x = 0;
   let y = 0;
-  while (i < b.length) {
+  const count = get();
+  if (count < 0) throw new Error("line: bad point count");
+  for (let k = 0; k < count; k++) {
     x += get();
     y += get();
     pts.push([x, y]);
   }
+  if (i !== b.length) throw new Error(`line: ${b.length - i} bytes after ${count} points`);
   return pts;
 }
 
@@ -432,10 +483,37 @@ export function tileChains(chains: TopoChain[], deg: number = TILE_DEG): Map<str
   return out;
 }
 
+/**
+ * A chain's routing length in integer centimetres: its haversine metres,
+ * rounded once. The graph's `edgeCm` is the sum of its members', so a
+ * contracted edge and its local copies cost exactly the same.
+ */
+export function chainCm(pts: [number, number][]): number {
+  let m = 0;
+  for (let k = 1; k < pts.length; k++)
+    m += haversineMeters(
+      pts[k - 1]![0] / 1e6,
+      pts[k - 1]![1] / 1e6,
+      pts[k]![0] / 1e6,
+      pts[k]![1] / 1e6,
+    );
+  return Math.round(m * 100);
+}
+
+/**
+ * A chain as a local tile gives it back: `cm` is its `chainCm`, and an
+ * unnamed road's `road.identity` is `NO_IDENTITY` (as on graph roads), never
+ * absent.
+ */
+export interface TileChain extends TopoChain {
+  cm: number;
+  road: TopoChain["road"] & { identity: string };
+}
+
 /** Chains from several tiles, each TLID once (first seen wins). */
-export function uniqueChains(lists: TopoChain[][]): TopoChain[] {
+export function uniqueChains<T extends TopoChain>(lists: T[][]): T[] {
   const seen = new Set<number>();
-  const out: TopoChain[] = [];
+  const out: T[] = [];
   for (const list of lists)
     for (const c of list)
       if (!seen.has(c.tlid)) {
@@ -461,7 +539,9 @@ export function encodeTiles(tiles: Map<string, TopoChain[]>, gzip: Gzip): Uint8A
     return { k, tx, ty };
   });
   keys.sort((a, b) => a.tx - b.tx || a.ty - b.ty);
-  const blocks = keys.map(({ k }) => gzip(utf8.encode(JSON.stringify(tiles.get(k)))));
+  const blocks = keys.map(({ k }) =>
+    gzip(utf8.encode(JSON.stringify(tiles.get(k)!.map((c) => ({ ...c, cm: chainCm(c.pts) }))))),
+  );
   const dirEnd = TILES_HEADER + TILE_ENTRY * keys.length;
   let size = dirEnd;
   for (const b of blocks) size += b.length;
@@ -483,7 +563,7 @@ export function encodeTiles(tiles: Map<string, TopoChain[]>, gzip: Gzip): Uint8A
 }
 
 export interface TileReader {
-  tile(tx: number, ty: number): Promise<TopoChain[]>;
+  tile(tx: number, ty: number): Promise<TileChain[]>;
 }
 
 /** Reads local.bin's directory once; each tile is one Blob slice. */
@@ -496,6 +576,7 @@ export async function tileReader(blob: Blob): Promise<TileReader> {
     await blob.slice(TILES_HEADER, TILES_HEADER + TILE_ENTRY * count).arrayBuffer(),
   );
   if (dir.byteLength !== TILE_ENTRY * count) throw new Error("local.bin: truncated directory");
+  const dirEnd = TILES_HEADER + TILE_ENTRY * count;
   return {
     async tile(tx, ty) {
       let lo = 0;
@@ -507,7 +588,17 @@ export async function tileReader(blob: Blob): Promise<TileReader> {
         if (c === 0) {
           const off = Number(dir.getBigUint64(d + 4, true));
           const len = dir.getUint32(d + 12, true);
-          return JSON.parse(await inflate(blob.slice(off, off + len))) as TopoChain[];
+          if (off < dirEnd || off + len > blob.size)
+            throw new Error(
+              `local.bin: tile ${tx},${ty} block ${off}+${len} outside ${blob.size} bytes`,
+            );
+          const list = JSON.parse(await inflate(blob.slice(off, off + len))) as TileChain[];
+          for (const c of list) {
+            if (!Number.isInteger(c.cm) || c.cm < 0)
+              throw new Error(`local.bin: tile ${tx},${ty} chain ${c.tlid} has no cm`);
+            c.road.identity = c.road.identity || NO_IDENTITY;
+          }
+          return list;
         }
         if (c < 0) lo = mid + 1;
         else hi = mid - 1;
@@ -602,13 +693,17 @@ export async function addressShardReader(blob: Blob): Promise<AddressShard> {
   const lengths: number[] = [];
   let d = 0;
   for (let i = 0; i < count; i++) {
+    if (d + 2 > dirBytes) throw new Error(`address shard: directory ends inside entry ${i}`);
     const len = view.getUint16(d, true);
+    if (d + 2 + len + 12 > dirBytes)
+      throw new Error(`address shard: directory ends inside entry ${i}`);
     cores.push(fromUtf8.decode(dir.subarray(d + 2, d + 2 + len)));
     d += 2 + len;
     offsets.push(Number(view.getBigUint64(d, true)));
     lengths.push(view.getUint32(d + 8, true));
     d += 12;
   }
+  if (d !== dirBytes) throw new Error(`address shard: ${dirBytes - d} bytes left in the directory`);
   return {
     async lookup(core) {
       let lo = 0;
@@ -618,7 +713,12 @@ export async function addressShardReader(blob: Blob): Promise<AddressShard> {
         const c = cmp(cores[mid]!, core);
         if (c === 0) {
           const off = offsets[mid]!;
-          return JSON.parse(await inflate(blob.slice(off, off + lengths[mid]!))) as AddressEntry[];
+          const len = lengths[mid]!;
+          if (off < ADDRESS_HEADER + dirBytes || off + len > blob.size)
+            throw new Error(
+              `address shard: ${core} block ${off}+${len} outside ${blob.size} bytes`,
+            );
+          return JSON.parse(await inflate(blob.slice(off, off + len))) as AddressEntry[];
         }
         if (c < 0) lo = mid + 1;
         else hi = mid - 1;

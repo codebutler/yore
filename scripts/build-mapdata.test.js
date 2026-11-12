@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { convertRoads, routingRoads } from "./build-mapdata.mjs";
+import { convertRoads, convertTowns, routingRoads } from "./build-mapdata.mjs";
 
 const line = (coordinates) => ({ type: "LineString", coordinates });
 const feat = (properties, coordinates) => ({
@@ -162,4 +162,32 @@ test("road fixes match one feature by uident and properties", async () => {
   expect(routingRoads([fixed])[0].name).toBe("80");
   expect(other.properties.name).toBe("70");
   expect(renamed.properties.name).toBe("76");
+});
+
+test("convertTowns keeps US places inside the box with state, population and rank", () => {
+  const pt = (props, coordinates) => ({
+    properties: { ADM0_A3: "USA", ...props },
+    geometry: { type: "Point", coordinates },
+  });
+  const out = convertTowns([
+    pt(
+      { NAME: "Rawlins", ADM1NAME: "Wyoming", POP_MAX: 8533, SCALERANK: 7 },
+      [-107.234292, 41.790665],
+    ),
+    pt({ NAME: "Denver", ADM1NAME: "Colorado", POP_MAX: 2000000, SCALERANK: 1 }, [-104.99, 39.74]),
+    pt({ NAME: "Anchorage", ADM1NAME: "Alaska", POP_MAX: 300000, SCALERANK: 3 }, [-149.9, 61.2]),
+    {
+      properties: { ADM0_A3: "CAN", NAME: "Calgary", POP_MAX: 1 },
+      geometry: { type: "Point", coordinates: [-100, 40] },
+    },
+  ]);
+  expect(out.map((t) => t.name)).toEqual(["Denver", "Rawlins"]);
+  expect(out[1]).toEqual({
+    name: "Rawlins",
+    state: "Wyoming",
+    lon: -107.234,
+    lat: 41.791,
+    pop: 8533,
+    rank: 7,
+  });
 });

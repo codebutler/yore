@@ -98,13 +98,14 @@ describe("route plan on the real network", () => {
   const us = JSON.parse(readFileSync(new URL("us.json", dir), "utf8")) as {
     states: StateRing[];
     cities: City[];
+    towns: City[];
   };
   const net: Network = buildNetwork(routingRoads(file), {
     joinMeters: NE_JOIN_METERS,
     bridgeMeters: NE_BRIDGE_METERS,
     linkMeters: NE_LINK_METERS,
   });
-  const data = { states: us.states, cities: us.cities };
+  const data = { states: us.states, cities: us.towns };
   const city = (n: string) => {
     const c = us.cities.find((x) => x.name === n)!;
     return { lon: c.lon, lat: c.lat, label: n };

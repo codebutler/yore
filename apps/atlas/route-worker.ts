@@ -39,7 +39,7 @@ function load(): Promise<Loaded> {
       }),
       fetch(new URL("./us.json", import.meta.url)).then((r) => {
         if (!r.ok) throw new Error(`us.json: HTTP ${r.status}`);
-        return r.json() as Promise<PlanData>;
+        return r.json() as Promise<PlanData & { towns?: PlanData["cities"] }>;
       }),
     ]);
     const t0 = performance.now();
@@ -49,7 +49,7 @@ function load(): Promise<Loaded> {
       linkMeters: NE_LINK_METERS,
     });
     buildMs = performance.now() - t0;
-    return { net, data: { states: us.states, cities: us.cities } };
+    return { net, data: { states: us.states, cities: us.towns ?? us.cities } };
   })().catch((err) => {
     loaded = null;
     throw err;

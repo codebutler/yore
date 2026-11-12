@@ -14,6 +14,10 @@
 //   ne_50m_populated_places_simple.json         (cities)
 //   ne_10m_roads.json                           (highways)
 //   ne_50m_lakes.json                           (water)
+//   ne_10m_populated_places.json                (towns; only with --towns)
+//
+// --towns adds the denser `towns` list to the existing us.json, leaving the
+// other layers untouched.
 //
 // Natural Earth is public domain (naturalearthdata.com) — free to vendor.
 //
@@ -108,6 +112,31 @@ export function convertRoads(features) {
   return roads;
 }
 
+// ---- Towns (apps/atlas/us.json `towns`) -------------------------------------
+// A denser place list than `cities` (which drawing uses): every US feature of
+// ne_10m_populated_places in the box, for Find and for itinerary wording
+// ("near Rawlins", not "near Casper"). Property names are upper-case in the
+// 10m set.
+export function convertTowns(features) {
+  const towns = [];
+  for (const f of features) {
+    const p = f.properties;
+    if (p.ADM0_A3 !== "USA") continue;
+    const [lon, lat] = f.geometry.coordinates;
+    if (!inBox(lon, lat)) continue;
+    towns.push({
+      name: p.NAME,
+      state: p.ADM1NAME || "",
+      lon: round(lon),
+      lat: round(lat),
+      pop: p.POP_MAX || 0,
+      rank: p.SCALERANK ?? 10,
+    });
+  }
+  towns.sort((a, b) => b.pop - a.pop);
+  return towns;
+}
+
 // ---- Routing roads (apps/atlas/us-routing.json) ----------------------------
 // The routing network needs Natural Earth's own geometry: every vertex
 // (no simplification — it moves interiors up to ~1.6 km off the ends that
@@ -190,6 +219,16 @@ function main() {
     return;
   }
   const path = join("apps", "atlas", "us.json");
+  if (args.includes("--towns")) {
+    // Adds `towns` and leaves every other layer as it is.
+    const us = JSON.parse(readFileSync(path, "utf8"));
+    us.towns = convertTowns(read("ne_10m_populated_places.json").features);
+    writeFileSync(path, JSON.stringify(us));
+    console.log(
+      `wrote ${path} — towns ${us.towns.length}, ${(readFileSync(path).length / 1024).toFixed(0)}KB`,
+    );
+    return;
+  }
   let states, lakes, cities;
   if (roadsOnly) {
     ({ states, lakes, cities } = JSON.parse(readFileSync(path, "utf8")));

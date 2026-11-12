@@ -496,6 +496,7 @@ describe("SF→Denver→Chicago", () => {
     const us = JSON.parse(readFileSync(new URL("us.json", dir), "utf8")) as {
       states: StateRing[];
       cities: City[];
+      towns: City[];
     };
     const at = (n: string): ResolvedStop => {
       const c = us.cities.find((x) => x.name === n)!;
@@ -511,7 +512,7 @@ describe("SF→Denver→Chicago", () => {
     legSeconds = legs.map((l) => l.seconds);
     it = buildItinerary(net, legs, stops, {
       states: us.states,
-      cities: us.cities,
+      cities: us.towns,
       trip: DEFAULT_TRIP,
       departDate: DEPART_DATE,
     });

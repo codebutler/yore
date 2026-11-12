@@ -1,0 +1,168 @@
+import { describe, expect, test } from "bun:test";
+import { readFileSync } from "node:fs";
+import type { NetRoad } from "./network.ts";
+import { routingRoads, type RoutingFile } from "./router.ts";
+import { buildSearchIndex, candidates, formatPopulation, search } from "./search-index.ts";
+
+const towns = [
+  { name: "Hot Springs", state: "Arkansas", lon: -93.05, lat: 34.5, pop: 38_000 },
+  { name: "Colorado Springs", state: "Colorado", lon: -104.82, lat: 38.83, pop: 587_000 },
+  { name: "Palm Springs", state: "California", lon: -116.55, lat: 33.83, pop: 47_000 },
+  { name: "Springfield", state: "Missouri", lon: -93.29, lat: 37.21, pop: 160_000 },
+  { name: "Denver", state: "Colorado", lon: -104.99, lat: 39.74, pop: 2_000_000 },
+];
+const road = (name: string, lvl: NetRoad["lvl"], pts: [number, number][]): NetRoad => ({
+  name,
+  lvl,
+  type: "Major Highway",
+  toll: false,
+  expressway: false,
+  pts,
+});
+const sq = (x0: number, y0: number, x1: number, y1: number): [number, number][] => [
+  [x0, y0],
+  [x1, y0],
+  [x1, y1],
+  [x0, y1],
+  [x0, y0],
+];
+// Wyoming west of -105, Nebraska east of it, both y 40..45.
+const states = [
+  { name: "Wyoming", rings: [sq(-111, 40, -105, 45)] },
+  { name: "Nebraska", rings: [sq(-105, 40, -96, 45)] },
+];
+const roads = [
+  road("80", "I", [
+    [-110, 41],
+    [-107, 41],
+    [-105.5, 41],
+  ]),
+  road("80", "I", [
+    [-104.5, 41],
+    [-100, 41],
+    [-97, 41],
+  ]),
+  road("30", "US", [
+    [-109, 42],
+    [-106, 42],
+  ]),
+];
+const index = buildSearchIndex({
+  cities: towns,
+  roads,
+  pins: [{ lon: -100, lat: 41, label: "Spring cabin" }],
+  states,
+});
+
+describe("search index", () => {
+  test("spring finds Colorado Springs first by population among Springs", () => {
+    const names = search(index, "springs").groups[0]!.items.map((h) => h.label);
+    expect(names.slice(0, 3)).toEqual(["Colorado Springs", "Palm Springs", "Hot Springs"]);
+    const spring = search(index, "spring").groups.find((g) => g.kind === "cities")!;
+    // Names that begin with the query come first (Springfield), then the Springs by size.
+    expect(spring.items.map((h) => h.label)).toEqual([
+      "Springfield",
+      "Colorado Springs",
+      "Palm Springs",
+      "Hot Springs",
+    ]);
+    expect(spring.items[1]!.detail).toBe("CO · 587k");
+  });
+
+  test("marks the matched characters", () => {
+    const hit = search(index, "dnv").groups[0]!.items[0]!;
+    expect(hit.label).toBe("Denver");
+    expect(hit.marks).toEqual([0, 2, 3]);
+    expect(search(index, "den").groups[0]!.items[0]!.marks).toEqual([0, 1, 2]);
+  });
+
+  test("I-80 groups as one highway per state", () => {
+    const hw = search(index, "I-80").groups.find((g) => g.kind === "highways")!;
+    expect(hw.items.map((h) => h.id).sort()).toEqual(["hwy:I-80|NE", "hwy:I-80|WY"]);
+    const wy = hw.items.find((h) => h.id.endsWith("|WY"))!;
+    expect(wy.extent).toEqual([-110, 41, -105.5, 41]);
+    expect(wy.detail.startsWith("WY · ")).toBe(true);
+    // A typed "i80" finds it too; US-30 is its own highway.
+    expect(search(index, "i80").groups[0]!.items.length).toBe(2);
+    expect(search(index, "US-30").groups[0]!.items[0]!.id).toBe("hwy:US-30|WY");
+  });
+
+  test("pins match by label", () => {
+    const pins = search(index, "cabin").groups.find((g) => g.kind === "pins")!;
+    expect(pins.items[0]).toMatchObject({ label: "Spring cabin", lon: -100, lat: 41 });
+  });
+
+  test("coordinates row", () => {
+    const r = search(index, " 39.7392, -104.9903 ");
+    expect(r.groups[0]!.kind).toBe("coordinates");
+    expect(r.groups[0]!.items[0]).toMatchObject({ lat: 39.7392, lon: -104.9903 });
+    // lon, lat order is read when only it fits the map.
+    expect(search(index, "-104.99, 39.74").groups[0]!.items[0]).toMatchObject({ lat: 39.74 });
+  });
+
+  test("out-of-bbox coordinates give no row", () => {
+    expect(search(index, "10, 20").groups.some((g) => g.kind === "coordinates")).toBe(false);
+    expect(search(index, "61.2, -149.9").total).toBe(0);
+  });
+
+  test("empty query gives no groups", () => {
+    expect(search(index, "")).toEqual({ groups: [], total: 0 });
+    expect(search(index, "   ")).toEqual({ groups: [], total: 0 });
+  });
+
+  test("limit cuts the lists, total counts every match", () => {
+    const r = search(index, "s", 2);
+    expect(r.groups.reduce((n, g) => n + g.items.length, 0)).toBe(2);
+    expect(r.total).toBeGreaterThan(2);
+  });
+
+  test("candidates: places, pins and coordinates, not highways", () => {
+    const c = candidates(index, "spring");
+    expect(c.map((x) => x.label)).toEqual([
+      "Springfield, MO",
+      "Colorado Springs, CO",
+      "Palm Springs, CA",
+      "Hot Springs, AR",
+      "Spring cabin",
+    ]);
+    expect(candidates(index, "I-80")).toEqual([]);
+    expect(candidates(index, "39.7, -105")[0]).toMatchObject({ detail: "Coordinates" });
+  });
+
+  test("formats populations", () => {
+    expect(formatPopulation(587_432)).toBe("587k");
+    expect(formatPopulation(1_234_000)).toBe("1.2M");
+    expect(formatPopulation(2_000_000)).toBe("2M");
+    expect(formatPopulation(850)).toBe("850");
+    expect(formatPopulation(0)).toBe("");
+  });
+});
+
+describe("search index on the real data", () => {
+  const dir = new URL("./", import.meta.url);
+  const us = JSON.parse(readFileSync(new URL("us.json", dir), "utf8")) as {
+    states: { name: string; rings: [number, number][][] }[];
+    towns: { name: string; state: string; lon: number; lat: number; pop: number }[];
+  };
+  const file = JSON.parse(readFileSync(new URL("us-routing.json", dir), "utf8")) as RoutingFile;
+  const src = { cities: us.towns, roads: routingRoads(file), pins: [], states: us.states };
+
+  test("builds fast and answers fast; real queries make sense", () => {
+    buildSearchIndex(src); // warm
+    const t0 = performance.now();
+    const big = buildSearchIndex(src);
+    const buildMs = performance.now() - t0;
+    const t1 = performance.now();
+    for (const q of ["den", "i-80", "springs", "co-470", "s", "new y"]) search(big, q);
+    const queryMs = (performance.now() - t1) / 6;
+    console.log(`[atlas-search] build ${buildMs.toFixed(1)} ms, query ${queryMs.toFixed(2)} ms`);
+    expect(buildMs).toBeLessThan(100);
+    expect(queryMs).toBeLessThan(10);
+    const cs = search(big, "colorado springs").groups[0]!.items[0]!;
+    expect(cs.detail.startsWith("CO · ")).toBe(true);
+    const i80 = search(big, "I-80").groups.find((g) => g.kind === "highways")!.items;
+    const states80 = i80.map((h) => h.id.split("|")[1]).sort();
+    expect(states80).toEqual(expect.arrayContaining(["CA", "NV", "UT", "WY", "NE", "IA", "IL"]));
+    expect(search(big, "rawlins").groups[0]!.items[0]!.detail.startsWith("WY")).toBe(true);
+  });
+});

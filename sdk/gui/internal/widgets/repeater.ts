@@ -809,7 +809,9 @@ export class Repeater extends Widget {
 
   /**
    * Picks the row at that index (null: none). The pick stays on the row
-   * when the rows reorder, and clears when the row leaves.
+   * when the rows reorder, and clears when the row leaves. With rows on
+   * request (`rowCount`) the pick is a place: it clears only past a new
+   * count, and a program whose items move sets it again.
    */
   selectedIndex(index: number | null): this {
     // A change, not a read: a caller building rows inside its own effect

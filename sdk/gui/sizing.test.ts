@@ -285,6 +285,22 @@ test("layout: a Fill viewport that scrolls itself has no content floor", () => {
   expect(footerRect).toMatchObject({ y: 174, h: 26 });
 });
 
+test("Fill text cut with an ellipsis has no content floor across, whichever is set first", () => {
+  // DOM's min-content of a no-wrap line is the whole line: a floor there
+  // pushed a long task title's due date out of its row.
+  const minWidth = (t: Text) =>
+    (t as unknown as { state: { layout: { minWidth?: unknown } } }).state.layout.minWidth;
+  const before = new Text("A long title").nowrap().ellipsis().widthSizing("fill");
+  const after = new Text("A long title").nowrap().widthSizing("fill");
+  new Box().flexRow().child(before).child(after);
+  expect(minWidth(before)).toEqual({ unit: "px", value: 0 });
+  expect(minWidth(after)).toEqual({ unit: "min-content" });
+  after.ellipsis();
+  expect(minWidth(after)).toEqual({ unit: "px", value: 0 });
+  after.ellipsis(false);
+  expect(minWidth(after)).toEqual({ unit: "min-content" });
+});
+
 test("layout: content minima update after caption edits, removal and container resize", () => {
   const label = new Text("longword").nowrap();
   const control = new Box().flexRow().p(2).widthSizing("fill").heightSizing("fill").child(label);

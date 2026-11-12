@@ -891,7 +891,7 @@ tests:
       Testie.test("The window") {|it|
         it.should("list the default favorites, Yore Shell first") {
           var form = TestRun.open("TelnetWindow")
-          var names = form["favoriteList"].getRows().count
+          var names = form["favoriteList"].rowCount
           Expect.value(names).toEqual(11)
           Expect.value(form["statusText"].text).toEqual("")
         }

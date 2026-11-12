@@ -1129,11 +1129,15 @@ class Repeater is Widget {
   rowsSelectable=(value as Bool or Signal(of Bool) or Computed(of Bool) or (Fn() as Bool))
 
   // Picks the row at that index (null: none). The pick stays on the row when
-  // the rows reorder, and clears when the row leaves.
+  // the rows reorder, and clears when the row leaves. With rows on request
+  // (`rowCount`) the pick is a place: it clears only past a new count, and a
+  // program whose items move sets it again.
   selectedIndex as Num or Null
 
   // Picks the row at that index (null: none). The pick stays on the row when
-  // the rows reorder, and clears when the row leaves.
+  // the rows reorder, and clears when the row leaves. With rows on request
+  // (`rowCount`) the pick is a place: it clears only past a new count, and a
+  // program whose items move sets it again.
   selectedIndex=(value as Num or Null or Signal(of Num or Null) or Computed(of Num or Null) or (Fn() as Num or Null))
 
   // Builds its rows as they come into view: the list has `count` rows, and
@@ -1188,11 +1192,15 @@ class Repeater is Widget {
   bindRowsSelectable(signal as Signal(of Bool) or Computed(of Bool) or (Fn() as Bool)) as Repeater
 
   // Picks the row at that index (null: none). The pick stays on the row when
-  // the rows reorder, and clears when the row leaves.
+  // the rows reorder, and clears when the row leaves. With rows on request
+  // (`rowCount`) the pick is a place: it clears only past a new count, and a
+  // program whose items move sets it again.
   selectedIndex() as Repeater
 
   // Picks the row at that index (null: none). The pick stays on the row when
-  // the rows reorder, and clears when the row leaves.
+  // the rows reorder, and clears when the row leaves. With rows on request
+  // (`rowCount`) the pick is a place: it clears only past a new count, and a
+  // program whose items move sets it again.
   selectedIndex(index as Num) as Repeater
 
   // Its rows, in order: every one it holds, whether or not it is drawn now (a

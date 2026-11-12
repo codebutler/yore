@@ -166,8 +166,16 @@ one of its two signals and sat over 4,000 rows. And a row rebuilt for a new
 item kept the old content beside the new, until the content was disposed
 with the row's scope. Tasks' row is now a designed template: a flow Box
 holding a bound Checkbox, title and due date, dimmed through the new Opacity
-row. Switching filters with 5,000 tasks peaks at a 17 ms frame, where the
-ListView version measured 50.
+row. Switching filters six times with 5,000 tasks, the longest frame was
+17 ms.
+
+Review found what the screenshots had not. In this mode the Repeater's pick
+is only a place, so removing a task above the picked one moved the
+highlight to its neighbour; the runtime, which knows the items, now moves
+the pick with its item. A long title pushed its due date out of the row,
+because a Fill text's content floor in the DOM is the whole line; text cut
+with an ellipsis now has none. Each of these, and the four bugs above, has a
+test that fails without its fix.
 
 ![Tasks after the rewrite: three tasks left, one selected, Remove enabled, two due](assets/2026-11-12-five-apps-and-a-refresh-method/after-tasks3.png)
 

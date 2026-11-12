@@ -989,6 +989,11 @@ export class Widget extends WidgetNode {
     return this.state.semantics.label ?? "";
   }
 
+  /** Follows a signal with the name a screen reader says for the widget. */
+  bindAriaLabel(value: ReadSignal<string>): this {
+    return this.own(effect(() => this.ariaLabel(value.get())));
+  }
+
   /**
    * A widget names itself through `semantics({ label })`: that is its own name,
    * and a name given with `ariaLabel` is kept over it.

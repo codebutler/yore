@@ -3,7 +3,7 @@
 // Each axis of a widget is Fixed (a stored length), Hug (its content's size)
 // or Fill (its container's space), each with an optional min and max. Fill
 // keeps a content minimum unless an explicit min (including zero) overrides it,
-// or the widget scrolls that axis itself (a list's viewport has no floor). The
+// or the widget scrolls that axis itself or cuts its text with an ellipsis. The
 // value says WHAT the widget wants; `resolveSizing` turns it into the flex /
 // box primitives every renderer already realizes, given the container it
 // sits in — which is why a widget holding a sizing re-resolves when it is
@@ -80,11 +80,12 @@ export interface SizingContext {
   /** The container's own sizing: a Fill child of a container that Hugs the
    *  same axis has no space to fill, so it Hugs too (Figma's rule). */
   readonly containerSizing?: WidgetSizing;
-  /** The axes on which the widget scrolls its own content (a list, a tree,
-   *  a `scrollY()` box). Fill's content floor does not apply there: what
-   *  overflows is scrolled, so the viewport may be smaller than its content
-   *  (CSS's own rule for a scroll container's automatic minimum). */
-  readonly scrolls?: { readonly width?: boolean; readonly height?: boolean };
+  /** The axes on which the widget may be smaller than its content: it
+   *  scrolls them (a list, a tree, a `scrollY()` box), or its text ends in
+   *  an ellipsis (across). Fill's content floor does not apply there: what
+   *  does not fit is scrolled or cut (CSS's own rule for a scroll
+   *  container's automatic minimum). */
+  readonly shrinks?: { readonly width?: boolean; readonly height?: boolean };
 }
 
 const px = (value: number): Length => ({ unit: "px", value });
@@ -118,7 +119,7 @@ export function resolveSizing(sizing: WidgetSizing, context: SizingContext): Par
     const mode = effectiveMode(value, axis, context);
     const min = axis === "width" ? "minWidth" : "minHeight";
     // Fill's floor: its content's minimum, or nothing for a scrolling axis.
-    const fillFloor = context.scrolls?.[axis] ? px(0) : MIN_CONTENT;
+    const fillFloor = context.shrinks?.[axis] ? px(0) : MIN_CONTENT;
     const max = axis === "width" ? "maxWidth" : "maxHeight";
     out[max] = value.max !== undefined ? px(value.max) : NONE;
     if (flow && axis === mainAxis) {

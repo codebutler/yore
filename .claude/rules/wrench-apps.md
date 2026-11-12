@@ -60,6 +60,11 @@ the goal; Load mostly wires what rows cannot say.
   Selected cell follows its item by identity, so an app whose items are
   replaced by changed copies moves the pick to the copy itself (Tasks'
   `keepPick_`).
+- **A row binds only where the widget follows a signal.** A one-way bind
+  sets the property to a Computed, which works when the toolkit has a
+  `bind<Name>` for it (`bindText`, `bindOpacity`, `bindAriaLabel`); a row
+  without one fails at run time with `Expected 'String' argument`. Add the
+  `bind<Name>` to the widget, not a Load workaround.
 - **Some looks have no designer row yet**: letter spacing, margins, a
   one-sided border, a button's glyph child. Until they do,
   Load sets them with a comment that says so (Clock); do not add new ones.

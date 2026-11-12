@@ -17,7 +17,7 @@ import { addControl, blankForm, setCode, setBind } from "./form-model.ts";
 import { startTestRun } from "./test-run.ts";
 import { wireByName } from "./test-wiring.ts";
 import { templateExtent, templateMap } from "./repeater-model.ts";
-import { ownControls, rowControls } from "./control-source.ts";
+import { buildClassSource, ownControls, rowControls } from "./control-source.ts";
 import { bootFormParts, formBaseSource, formObjects, formRepeaters } from "./prelude.ts";
 
 const SAMPLES = new URL("../../../test-fixtures/wrench/", import.meta.url);
@@ -221,6 +221,52 @@ describe("on the VM: Todo (Form)", () => {
   });
 });
 
+describe("rows on request", () => {
+  test("a place that holds another item is rebuilt once: its old content goes", async () => {
+    const run = await startTestRun(todoForm());
+    try {
+      await run.vm.interpret(
+        'Forms.TodoForm.todos.set(["a", "b", "c"].map {|t| Todo.new(t) }.toList)',
+      );
+      await run.settled();
+      const before = run.rows("list");
+      await run.vm.interpret(
+        'var l = Forms.TodoForm.todos.value.toList\nl[1] = Todo.new("x")\nForms.TodoForm.todos.set(l)',
+      );
+      await run.settled();
+      expect(run.vm.errors()).toEqual([]);
+      const after = run.rows("list");
+      expect(after.map((r) => run.get(r.doneBox!, "text"))).toEqual(["a", "x", "c"]);
+      // The places that kept their item kept their row; the other holds
+      // one row's controls, the new ones.
+      expect(after[0]!.doneBox).toBe(before[0]!.doneBox!);
+      expect(after[1]!.doneBox).not.toBe(before[1]!.doneBox!);
+      const shell = (
+        run.widget("list") as unknown as { getRows(): { childNodes: unknown[] }[] }
+      ).getRows()[1]!;
+      expect(shell.childNodes.length).toBe(1);
+    } finally {
+      run.vm.dispose();
+    }
+  });
+
+  test("a Repeater scrolls its own rows: the form does not clip it", () => {
+    const doc = todoForm().forms[0]!.doc;
+    const source = buildClassSource({
+      name: "TodoForm",
+      kind: "form",
+      controls: doc.controls,
+      frame: { width: doc.form.width, height: doc.form.height },
+      backColor: null,
+    });
+    const line = source.split("\n").find((l) => /WrenchW?Repeater_?\.new\(/.test(l))!;
+    expect(line).toBeDefined();
+    expect(line).not.toContain('overflow("hidden")');
+    // Another container (the form's own Box) still clips what is placed in it.
+    expect(source).toContain('overflow("hidden")');
+  });
+});
+
 describe("an item that appears more than once", () => {
   test("each occurrence keeps its own row when Items changes", async () => {
     const run = await startTestRun(todoForm());
@@ -280,6 +326,15 @@ describe("Selected and Selectable (F16 § 6.1)", () => {
       // A press on a row (the widget's own pick) writes the cell.
       const rows = run.rows("list");
       await run.fire(rows[2]!.doneBox!, "MouseDown", { x: 1, y: 1 });
+      await run.vm.interpret("System.print(Forms.TodoForm.picked.value.text.value)");
+      await run.settled();
+      expect(run.vm.output().trim().split("\n").at(-1)).toBe("c");
+      // An item before the picked one goes: the pick moves with its item.
+      await run.vm.interpret(
+        'Forms.TodoForm.todos.set(Forms.TodoForm.todos.value.where {|t| t.text.value != "a" }.toList)',
+      );
+      await run.settled();
+      expect(run.get("list", "selectedIndex")).toBe(1);
       await run.vm.interpret("System.print(Forms.TodoForm.picked.value.text.value)");
       await run.settled();
       expect(run.vm.output().trim().split("\n").at(-1)).toBe("c");

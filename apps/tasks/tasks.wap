@@ -125,21 +125,22 @@ forms:
         props:
           flow: row
           items: center
-          gap: 8
+          gap: 14
           padX: 10
           widthSizing: fill
       - id: c_taskdone
         type: Checkbox
         name: doneBox
         parent: c_taskrow
-        width: 20
-        height: 16
+        width: 14
+        height: 14
         handlers:
           Change: doneChanged
         binds:
+          ariaLabel: "item[\"done\"] ? \"Reopen task\" : \"Complete task\""
           checked: "item[\"done\"]"
         props:
-          ariaLabel: Done
+          text: ""
       - id: c_tasktext
         type: Text
         name: taskText
@@ -311,7 +312,8 @@ forms:
         }
         // A task is replaced by its changed copy: the pick follows it.
         doneChanged(e as CheckControlChangeEvent, item as Task, index as Num) {
-          keepPick_(item, _store.setDone(item["id"], e.checked))
+          var held = isPicked_(item)
+          keepPick_(held, _store.setDone(item["id"], e.checked))
         }
         taskActivated(e as RepeaterItemActivateEvent) {
           var task = picked.value
@@ -324,9 +326,15 @@ forms:
         clearDoneRun(e as CommandRunEvent) { _store.clearCompleted() }
         dayCheckTick(e as TimerTickEvent) { today.set(TaskDates.today) }
 
-        keepPick_(was as Task, now as Task or Null) {
+        // Asked before the change: the old copy leaving the list lets go of
+        // the pick as the change lands.
+        isPicked_(task as Task) as Bool {
           var current = picked.value
-          if (current != null && now != null && Object.same(current, was)) picked.set(now)
+          return current != null && Object.same(current, task)
+        }
+        // The pick moves to the changed copy while the list still shows it.
+        keepPick_(held as Bool, now as Task or Null) {
+          if (held && now != null && shown.value.any {|t as Task| Object.same(t, now) }) picked.set(now)
         }
 
         edit_(id as String) {
@@ -337,7 +345,8 @@ forms:
           var patch as TaskPatch = {}
           if (answer["title"] != task["text"]) patch["text"] = answer["title"]
           if (answer["due"] != task["due"]) patch["due"] = answer["due"]
-          if (patch.keys.count > 0) keepPick_(task, _store.update(id, patch))
+          var held = isPicked_(task)
+          if (patch.keys.count > 0) keepPick_(held, _store.update(id, patch))
         }
       }
   - id: f_add

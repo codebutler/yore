@@ -82,7 +82,10 @@ export const Widget = defineClass("Widget", {
     ariaLabel: prop(
       t.string,
       "Sets the name a screen reader says for the widget, whatever its own text or title (empty: back to the name the widget works out for itself).",
-      { wren: { get: "return this.getAriaLabel()", set: "this.ariaLabel(value)" } },
+      {
+        wren: { get: "return this.getAriaLabel()", set: "this.ariaLabel(value)" },
+        bind: "bindAriaLabel",
+      },
     ),
     items: prop(
       t.enum(["start", "center", "end", "stretch", "baseline"]),
@@ -401,6 +404,15 @@ export const Widget = defineClass("Widget", {
       {},
       t.string,
       'The name a screen reader says for the widget: the one given, else its own, or "" when it has none.',
+    ),
+    bindAriaLabel: method(
+      { signal: t.follows(t.string) },
+      t.void,
+      "Follows a signal with the name a screen reader says for the widget.",
+      {
+        wren: 'Signal.bind_(this, "ariaLabel", signal) {|v| this.ariaLabel(v) }\nreturn this',
+        fluent: true,
+      },
     ),
     role: method(
       {

@@ -53,7 +53,7 @@ export const Repeater = defineClass("Repeater", {
     ),
     selectedIndex: prop(
       t.optional(t.num),
-      "Picks the row at that index (null: none). The pick stays on the row when the rows reorder, and clears when the row leaves.",
+      "Picks the row at that index (null: none). The pick stays on the row when the rows reorder, and clears when the row leaves. With rows on request (`rowCount`) the pick is a place: it clears only past a new count, and a program whose items move sets it again.",
       {
         wren: {
           get: 'Signal.live_(this, "selectedIndex") {|fn| this.onSelectionChange(fn) }\nreturn this.getSelectedIndex()',
@@ -131,7 +131,7 @@ export const Repeater = defineClass("Repeater", {
     selectedIndex: method(
       { index: t.optional(t.num) },
       t.void,
-      "Picks the row at that index (null: none). The pick stays on the row when the rows reorder, and clears when the row leaves.",
+      "Picks the row at that index (null: none). The pick stays on the row when the rows reorder, and clears when the row leaves. With rows on request (`rowCount`) the pick is a place: it clears only past a new count, and a program whose items move sets it again.",
       { fluent: true, nowait: true },
     ),
     getRows: method(

@@ -223,6 +223,26 @@ test("rows on request: the program fills the rows in view and gets each back as 
   expect(released.every((row) => row.lifecycle === "disposed")).toBe(true);
 });
 
+test("rows on request: the empty note follows the count, and the list keeps its size to scroll", () => {
+  const list = new Repeater().h(100).empty("Nothing here");
+  list.onRowNeeded(({ row }) => void row.child(new Box().h(24)));
+  const renderer = new RecordingRenderer();
+  const mounted = list.mount(renderer, "rows-on-request-note");
+  const note = () => list.childNodes.find((n) => n !== list.childNodes[0]) as Box;
+  list.rowCount(0);
+  expect(note().isVisible()).toBe(true);
+  list.rowCount(4000);
+  // The note set before any row was asked for hides once there are rows.
+  expect(note().isVisible()).toBe(false);
+  // The list scrolls itself, and its spacer keeps the whole list's height
+  // (a flex item that shrank to the view would leave nothing to scroll).
+  expect(list.state.layout.overflowY).toBe("auto");
+  const spacer = list.childNodes[0] as Box;
+  expect(spacer.state.layout.height).toEqual({ unit: "px", value: 4000 * 24 });
+  expect(spacer.state.layout.shrink).toBe(0);
+  mounted.dispose();
+});
+
 test("rows on request a program has not taken back are disposed with the list", () => {
   const rows: RepeaterRow[] = [];
   const list = new Repeater().h(100).scrollY();

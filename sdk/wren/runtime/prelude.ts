@@ -1330,8 +1330,21 @@ class WrenchRepeat_ {
       var list = list_(source.call(), label)
       if (__limit != null && list.count > __limit) list = list.take(__limit).toList
       Signal.untrack {
+        // The pick is a place to the Repeater; it belongs to an item. The
+        // item picked before the change is looked for in the new list, and
+        // the pick moves with it (or goes, when the item has).
+        var before = current.value
+        var at = repeater.selectedIndex
+        var picked = at != null && at < before.count ? before[at] : null
+        var now = picked == null ? null : indexOf_(list, picked)
+        // Moved first, where the old count allows: a shorter list would
+        // otherwise drop a pick past its end, and report it.
+        if (picked != null && now != at && (now == null || now < before.count)) {
+          repeater.selectedIndex = now
+        }
         current.set(list)
         repeater.rowCount = list.count
+        if (now != null && now != at) repeater.selectedIndex = now
         // A row still shown whose place now holds another item is built
         // again for it (its index and item are what its formulas read).
         for (index in shown.keys.toList) {
@@ -1353,6 +1366,15 @@ class WrenchRepeat_ {
       for (index in shown.keys.toList) drop.call(index)
     }
   }
+  // Where an item is in a list, by identity (null: not there).
+  static indexOf_(list, item) {
+    var i = 0
+    for (other in list) {
+      if (Object.same(other, item)) return i
+      i = i + 1
+    }
+    return null
+  }
   // Where an item's row is now (null once it has gone).
   static index_(form, id, item) {
     var current = items_(form)[id]
@@ -1373,19 +1395,17 @@ class WrenchRepeat_ {
   // writes the row's item to the cell (null: no row).
   static selected_(form, id, widget, cell, label) {
     var current = items_(form)[id]
+    var previous = []
     Signal.effect(Fn.new {
       var item = cell.value
       // The rows' list, tracked: a pick follows the rows as they change.
       var list = current == null ? [] : current.value
-      var at = null
-      if (item != null) {
-        var i = 0
-        for (other in list) {
-          if (at == null && Object.same(other, item)) at = i
-          i = i + 1
-        }
-      }
+      var at = item == null ? null : indexOf_(list, item)
+      // The picked item left the list: the cell lets go of it too.
+      var left = at == null && item != null && indexOf_(previous, item) != null
+      previous = list
       widget.selectedIndex = at
+      if (left) Signal.untrack { cell.set(null) }
     }, label)
     widget.onSelectionChange(Fn.new {|e|
       var i = e.selectedIndex

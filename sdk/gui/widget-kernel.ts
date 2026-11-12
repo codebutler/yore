@@ -1149,9 +1149,12 @@ export class WidgetNode {
 
   #sizingContext(): SizingContext {
     const { position: own, overflowX, overflowY } = this.state.layout;
-    const scrollsX = overflowX === "auto" || overflowX === "scroll";
-    const scrollsY = overflowY === "auto" || overflowY === "scroll";
-    const scrolls = scrollsX || scrollsY ? { scrolls: { width: scrollsX, height: scrollsY } } : {};
+    const shrinksX =
+      overflowX === "auto" ||
+      overflowX === "scroll" ||
+      this.state.paint.typography?.ellipsis === true;
+    const shrinksY = overflowY === "auto" || overflowY === "scroll";
+    const scrolls = shrinksX || shrinksY ? { shrinks: { width: shrinksX, height: shrinksY } } : {};
     if (own === "absolute" || own === "fixed") return { container: "absolute", ...scrolls };
     const parent = this.parent;
     if (!parent) return { container: "block", ...scrolls };
@@ -1175,8 +1178,11 @@ export class WidgetNode {
       this.#ownStates = changes.states;
       changes = { ...changes, states: composeStateLayers(changes.states, this.#stateOverrides) };
     }
+    const ellipsis = this.state.paint.typography?.ellipsis === true;
     this.#update("paint", changes);
     if ("visibility" in changes) this.#queueTooltipSemantics();
+    // Text cut with an ellipsis may be narrower than it: its sizing says so.
+    if ((this.state.paint.typography?.ellipsis === true) !== ellipsis) this.#resolveSizing();
     // Anchored children's offsets are measured from inside the borders.
     if (
       "border" in changes ||

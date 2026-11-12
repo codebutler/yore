@@ -439,7 +439,7 @@ class Widget is WidgetNode {
 
   // Sets the name a screen reader says for the widget, whatever its own text
   // or title (empty: back to the name the widget works out for itself).
-  ariaLabel=(value as String)
+  ariaLabel=(value as String or Signal(of String) or Computed(of String) or (Fn() as String))
 
   // Sets how the children line up across the row or column: "start",
   // "center", "end", "stretch" or "baseline".
@@ -770,6 +770,9 @@ class Widget is WidgetNode {
   // The name a screen reader says for the widget: the one given, else its
   // own, or "" when it has none.
   getAriaLabel() as String
+
+  // Follows a signal with the name a screen reader says for the widget.
+  bindAriaLabel(signal as Signal(of String) or Computed(of String) or (Fn() as String)) as Widget
 
   // What the widget is to a screen reader ("list", "link", "grid",
   // "checkbox"…) when its kind does not already say: a Box laid out as a

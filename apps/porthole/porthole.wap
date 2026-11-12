@@ -475,7 +475,7 @@ tests:
       Testie.test("The window") {|it|
         it.should("open with no desktops and no tabs") {
           var form = TestRun.open("Porthole")
-          Expect.value(form["hosts"].getRows().count).toEqual(0)
+          Expect.value(form["hosts"].rowCount).toEqual(0)
           Expect.value(form["documents"].getActiveTab()).toEqual(null)
         }
         it.should("offer only Connect until a desktop is open") {

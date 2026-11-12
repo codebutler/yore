@@ -6,8 +6,8 @@ session: "Paseo workspace 25nhaapq, clever-koala"
 tags: [wrench, toolkit, drag-and-drop, designer]
 summary: >
   Dragging a control from Wrench's Toolbox onto a form showed nothing until you
-  let go. The toolkit already had a drag system with an outline that follows the
-  pointer. The Toolbox had its own private drag, and that drag drew nothing.
+  let go. The Toolbox had its own private drag that drew nothing. It now uses
+  the toolkit's drag, and the form shows the control's landing box as you hold it.
 ---
 
 In Wrench you can drag a Button out of the Toolbox and drop it on a form. It
@@ -107,14 +107,54 @@ of its own. A tool dropped inside a Frame still nests in it, and the Pointer
 tool stays selected after a drop, because the shared session swallows the
 release click.
 
-## What's still plain
+## An outline isn't a preview
 
-The outline is the size of the tool button (32 px), not the control you're
-about to place. A better version would show the control's default-size
-rectangle on the form, snapped to the grid, with the flow insertion line the
-designer already draws for moves. That needs the surface to know the default
-size, which today only the app knows (`createAt` sends `width: 0`). It's a good
-next step, but it's separate work.
+The first version stopped there, with a 32 px dashed box the size of the tool
+button. It was flagged as incomplete straight away, and fairly: it shows that
+you're dragging something, but not what you'll get. A 160 × 100 Frame looks
+the same as a Label until you let go.
+
+The designer now draws the new control where it will land, at its default
+size. `DesignSurface.dropPreview({ x, y, width, height })` takes the pointer
+in surface pixels and the size the app will give the control. The size has to
+come from Wrench: the surface's `createAt` sends `width: 0` and Wrench fills in
+`defaultSize` from its control registry. Wrench calls it from the surface's
+`onDragOver`, and clears it on leave or drop.
+
+The rule that mattered: **the preview and the drop must not be able to
+disagree**. `createAt` and `dropPreview` now share one private placement,
+`#placeAt(x, y)`. It finds the innermost container under the point, snaps the
+top-left in that container's frame, and in a row or column returns the
+insertion index and line. The preview draws that result: the container's
+highlight, then either the insertion line or the box. Sharing the code also
+fixed a bug in `createAt`: it passed a slot's internal frame id straight
+through as the parent, which only the pointer-gesture path had ever mapped
+back to `{ parent, slot }`.
+
+Sharing the placement still wasn't enough. The first screenshot of a Button
+held over `frame1` showed the box 10 px right of where the Button then
+landed. Wrench's `addControl` clamps a new control so it fits inside its
+container (`clampRect`), and the preview didn't. The preview now applies the
+same fit, and a unit test checks a 60 × 50 box over a 100 × 80 frame.
+
+![Holding the Frame tool over the form: its 160 × 100 landing box, snapped](assets/2026-11-12-the-drag-that-drew-nothing/landing-preview.png)
+
+![Holding the Button tool over frame1: the frame is highlighted and the box is kept inside it](assets/2026-11-12-the-drag-that-drew-nothing/landing-preview-in-frame.png)
+
+With a real landing box, the drag's 32 px outline only got in the way: it was
+offset by where you grabbed the tool and overlapped the box. So the shared
+session gained one generic rule. A target that draws its own feedback calls
+`showDropFeedback(target, true)`, and the outline hides while the drag is over
+that target. The design surface sets it whenever it has a preview. To make
+this work in the same move, the session now raises DragOver *before* placing
+the outline: a handler that starts a preview hides the outline in the same
+frame, not the next one. Off the form, the dim outline is back.
+
+One rough edge showed up while testing. The first drag after a page reload
+once placed nothing, and neither did its outline appear. It didn't happen
+again with `yore.gui.dragDebug` tracing on, across several reloads. My best
+guess is that the drag arrived while Wrench was still opening, but nothing
+measured that, so it's an open question rather than an explanation.
 
 ## Lessons
 
@@ -126,6 +166,9 @@ next step, but it's separate work.
 - **Before replacing a private path, check what it handled that the shared one
   doesn't.** Here that was the cross-window case. It didn't apply, but one grep
   for `floating()` was the difference between a fix and a regression.
+- **A preview is only honest if it's the same code as the commit.** Sharing
+  `#placeAt` wasn't enough: the store's clamp was a second rule, and only a
+  screenshot of a near-edge drop caught it.
 - **Move policy that "the app checks" into the generic layer when it's a real
   rule.** Inert things don't take drops. Writing that once in the session
   removed a Wrench special case.

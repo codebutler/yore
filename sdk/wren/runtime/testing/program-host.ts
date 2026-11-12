@@ -328,6 +328,10 @@ export interface TestRun {
    *  controls' ids by their template names (`fire(rows[0].removeButton,
    *  "Click")`, `get(rows[1].doneBox, "checked")`). */
   rows(repeater: string): Record<string, string>[];
+  /** Wait for every interpret the program's events and blocks queued (a
+   *  Repeater asks for the rows it shows after its Items change); the
+   *  first failure's result code. */
+  settled(): Promise<number>;
 }
 
 /** Debugging the program a test drives (Debug Test): the stop's controls. */
@@ -493,9 +497,6 @@ export interface ProgramHost extends Omit<TestRun, "vm"> {
   /** Show form `name` on the running program (loading it first if need
    *  be), then settle what that started. */
   showForm(name: string): Promise<number>;
-  /** Wait for every interpret the program's events and blocks queued; the
-   *  first failure's result code. */
-  settled(): Promise<number>;
   /** The name of the form the program started with (for a `main` startup,
    *  the first form shown, else the project's first); throws when the
    *  project has no forms. */

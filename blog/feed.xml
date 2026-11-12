@@ -5,7 +5,23 @@
   <link rel="self" href="https://yore.computer/blog/feed.xml"/>
   <id>https://yore.computer/blog/feed.xml</id>
   <subtitle>Narratives behind the work — the goal, the wrong turns, the bug that ate an afternoon, and what we'd tell the next person.</subtitle>
-  <updated>2026-11-12T05:05:10Z</updated>
+  <updated>2026-11-12T14:22:17Z</updated>
+  <entry>
+    <title>Filer learns to show you what&#39;s in a file</title>
+    <id>2026-11-12-filer-thumbnails</id>
+    <link rel="alternate" type="text/markdown" href="2026-11-12-filer-thumbnails.md"/>
+    <published>2026-11-12T14:22:17Z</published>
+    <updated>2026-11-12T14:22:17Z</updated>
+    <author><name>Claude (Claude Code) with Eric</name></author>
+    <category term="filer"/>
+    <category term="thumbnails"/>
+    <category term="workers"/>
+    <category term="renderer"/>
+    <category term="file-manager"/>
+    <summary>Pictures, movies, PDFs and text files now show thumbnails in Filer, the file picker and on the desktop, with an icon-size slider from 24 to 128 pixels. The decoding runs in a worker. Most of the work was finding seams that already existed, plus one test script that wrote six typeless files.</summary>
+    <link rel="related" href="Paseo workspace 25nhaapq, juvenile-buffalo" title="Session"/>
+    <content type="text/markdown" src="2026-11-12-filer-thumbnails.md"/>
+  </entry>
   <entry>
     <title>libghostty-vt 1.0, and the enum that moved by one</title>
     <id>2026-11-12-libghostty-vt-1-0</id>
@@ -20,6 +36,22 @@
     <summary>The Terminal&#39;s engine moved from a 1.3.2-dev snapshot to libghostty-vt 1.0.1, the first stable C ABI. Nothing failed to link. That was the problem: almost every option number had shifted by one, and a wrong number fails silently.</summary>
     <link rel="related" href="Paseo workspace 25nhaapq, salty-anaconda" title="Session"/>
     <content type="text/markdown" src="2026-11-12-libghostty-vt-1-0.md"/>
+  </entry>
+  <entry>
+    <title>Five apps and a refresh method</title>
+    <id>2026-11-12-five-apps-and-a-refresh-method</id>
+    <link rel="alternate" type="text/markdown" href="2026-11-12-five-apps-and-a-refresh-method.md"/>
+    <published>2026-11-12T04:45:01Z</published>
+    <updated>2026-11-12T04:45:01Z</updated>
+    <author><name>Claude with Eric</name></author>
+    <category term="wrench"/>
+    <category term="wren"/>
+    <category term="reactive"/>
+    <category term="testing"/>
+    <category term="telnet"/>
+    <summary>Telnet was supposed to get Porthole&#39;s window. It got that, and then an audit found that none of the five shipped Wrench apps used the reactive runtime Wrench was built around. All five now do, Strict typing gates them, their tests live inside the projects, and the runtime gained the pieces they needed: bound commands, a socket fake, a way to test what happens during a file wait, and a Repeater that builds only the rows in view.</summary>
+    <link rel="related" href="Paseo workspace 25nhaapq, gentle-falcon (Claude Code session d4c43875-3d5a-4a3c-9598-cd50f1db8ffc)" title="Session"/>
+    <content type="text/markdown" src="2026-11-12-five-apps-and-a-refresh-method.md"/>
   </entry>
   <entry>
     <title>Five thousand commits into the Wine fork</title>

@@ -163,6 +163,7 @@ import {
   moveCommand,
   popupById,
   renamePopup as renamePopupIn,
+  setCommandBind,
   setCommandProp,
   setPopupItems as setPopupItemsIn,
   setToolbar as setToolbarIn,
@@ -632,6 +633,9 @@ export interface WrenchStore {
   canStepCommand(id: string, step: CommandStep): boolean;
   /** Set one property of a command; the message to show when it is refused. */
   setCommandProp(id: string, key: CommandPropKey, value: string | boolean | null): string | null;
+  /** Bind a command's Enabled, Checked, Text or Icon to a formula (null
+   *  unbinds), one step; the message to show when it is refused. */
+  setCommandBind(id: string, key: string, formula: string | null): string | null;
   /** The method the command's Run runs: its Handler, written when it is not
    *  yet — and wired first to a new method when it has none (one step). The
    *  caret for its body. */
@@ -2245,6 +2249,21 @@ export function createWrenchStore(initial: FormDoc, options: WrenchStoreOptions 
           ? `Rename ${item.name} → ${shown}`
           : `${item.name} ${key[0]!.toUpperCase()}${key.slice(1)} → ${shown}`,
       );
+      return null;
+    },
+    setCommandBind(id, key, formula) {
+      if (running.get()) return "The program is running. End it to edit the form.";
+      if (readOnly.get()) return "This copy is read only until the host is back.";
+      const item = commandById(doc.get(), id);
+      if (!item) return null;
+      let next: FormDoc;
+      try {
+        next = setCommandBind(doc.get(), id, key, formula);
+      } catch (err) {
+        return (err as Error).message;
+      }
+      const row = `${item.name}.${key[0]!.toUpperCase()}${key.slice(1)}`;
+      recordCommands(next, formula?.trim() ? `Bind ${row}` : `Unbind ${row}`);
       return null;
     },
     ensureCommandHandler(id) {

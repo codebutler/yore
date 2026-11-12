@@ -409,6 +409,14 @@ export interface OutlineMember {
   readonly bodyEnd: number | null;
   /** false when the body never closed (half-typed input). */
   readonly closed: boolean;
+  /** The body can only give back null: it is empty, or its statements
+   *  start on the line after `{` (a block body) and no `return` of its own
+   *  gives a value. A one-line `{ expr }` body is `expr`'s value instead. */
+  readonly returnsNothing: boolean;
+  /** A one-line `{ expr }` body: the offsets of `expr` (its value is the
+   *  member's result). Null for a block body, an empty one, or a foreign
+   *  member. */
+  readonly expressionBody: readonly [number, number] | null;
 }
 
 export interface OutlineClass {
@@ -463,6 +471,83 @@ const OPERATOR_NAMES = new Set([
   "~",
   "is",
 ]);
+
+/** Whether a member body (`{` at `open`, `}` at `close`) can only give back
+ *  null: it is empty, or it is a block body (its first statement on a later
+ *  line than the `{`) in which no `return` gives a value. A `return` inside a
+ *  block literal returns from that block, so a block literal's body is
+ *  skipped; an `if`/`while`/`for`/`else` body is the member's own. */
+function bodyReturnsNothing(tokens: readonly Token[], open: number, close: number): boolean {
+  const code = (k: number) => {
+    while (k < close && (tokens[k]!.kind === "comment" || tokens[k]!.kind === "newline")) k++;
+    return k;
+  };
+  const first = code(open + 1);
+  if (first === close) return true;
+  if (tokens[first]!.line === tokens[open]!.line) return false;
+  for (let k = first; k < close; k = code(k + 1)) {
+    const t = tokens[k]!;
+    if (t.kind === "punct" && t.text === "{" && !controlBody(tokens, k)) {
+      k = matching(tokens, k, "{", "}");
+      continue;
+    }
+    if (t.kind !== "ident" || t.text !== "return") continue;
+    const next = tokens[code(k + 1)];
+    if (!next || next.line !== t.line || next.text === "}" || next.text === "null") continue;
+    return false;
+  }
+  return true;
+}
+
+/** Words that start a statement, never an expression. */
+const STATEMENT_WORDS = new Set([
+  "var",
+  "if",
+  "while",
+  "for",
+  "return",
+  "break",
+  "continue",
+  "import",
+  "class",
+]);
+
+/** The offsets of a one-line body's expression (`{ expr }`, all on the `{`
+ *  line), or null. */
+function bodyExpression(
+  tokens: readonly Token[],
+  open: number,
+  close: number,
+): readonly [number, number] | null {
+  const body = tokens
+    .slice(open + 1, close)
+    .filter((t) => t.kind !== "comment" && t.kind !== "newline");
+  const first = body[0];
+  const last = body[body.length - 1];
+  if (!first || !last || STATEMENT_WORDS.has(first.text)) return null;
+  const line = tokens[open]!.line;
+  if (first.line !== line || tokens[close]!.line !== line) return null;
+  return [first.start, last.end];
+}
+
+/** Whether the `{` at `at` opens a statement body (`else {`, `if (…) {`,
+ *  `while (…) {`, `for (…) {`) rather than a block or map literal. */
+function controlBody(tokens: readonly Token[], at: number): boolean {
+  const before = tokens[at - 1];
+  if (!before) return false;
+  if (before.text === "else") return true;
+  if (before.text !== ")") return false;
+  let depth = 0;
+  for (let k = at - 1; k >= 0; k--) {
+    const x = tokens[k]!.text;
+    if (x === ")") depth++;
+    else if (x === "(" && --depth === 0) {
+      const head = tokens[k - 1]?.text;
+      return head === "if" || head === "while" || head === "for";
+    }
+  }
+  return false;
+}
 
 /** Index of the token that closes the bracket opened at `at` (or tokens.length
  *  when it never closes). */
@@ -625,6 +710,8 @@ function parseMember(
         bodyStart: null,
         bodyEnd: null,
         closed: foreign,
+        returnsNothing: false,
+        expressionBody: null,
       },
       next: Math.max(after, at + 1),
     };
@@ -652,6 +739,8 @@ function parseMember(
           ? tokens[bodyClose]!.start
           : eofOffset,
       closed,
+      returnsNothing: closed && bodyReturnsNothing(tokens, after, close),
+      expressionBody: closed ? bodyExpression(tokens, after, close) : null,
     },
     next: closed ? close + 1 : bodyClose,
   };

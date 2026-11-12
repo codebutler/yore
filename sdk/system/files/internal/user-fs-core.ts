@@ -39,6 +39,10 @@ function dirname(path: string) {
   return index <= 0 ? "/" : path.slice(0, index);
 }
 
+/** How many paths in one folder make statMany list the folder instead of
+ *  looking each name up. */
+const LIST_FOLDER_AT = 16;
+
 function splitPath(subPath: string) {
   if (!subPath || subPath === "/") return [];
   return subPath.replace(/^\/+/, "").split("/");
@@ -180,6 +184,64 @@ export function createUserFs({
 
     stat(subPath) {
       return storage.read(async (tx) => withPath(tx, await resolveSubPath(tx, subPath)));
+    },
+
+    // One transaction for them all, each folder resolved once: reading a
+    // folder of thousands of small files costs a record lookup apiece, not
+    // a walk of the whole path and back. A folder many of the paths are in
+    // is listed once instead (one read of its children, not one per name).
+    statMany(subPaths) {
+      return storage.read(async (tx) => {
+        const perFolder = new Map<string, number>();
+        const split = subPaths.map((subPath) => {
+          const segments = splitPath(subPath);
+          const name = segments.pop();
+          const parent = "/" + segments.join("/");
+          if (name !== undefined) perFolder.set(parent, (perFolder.get(parent) ?? 0) + 1);
+          return { name, parent };
+        });
+        const folders = new Map<
+          string,
+          {
+            record: UserRecord | null;
+            path: string | null;
+            children: Map<string, UserRecord> | null;
+          }
+        >();
+        const folder = async (sub: string) => {
+          let known = folders.get(sub);
+          if (!known) {
+            const record = await resolveSubPath(tx, sub);
+            const children =
+              record && (perFolder.get(sub) ?? 0) >= LIST_FOLDER_AT
+                ? new Map((await tx.listChildren(record.id)).map((c) => [c.name, c]))
+                : null;
+            known = { record, path: await pathOf(tx, record), children };
+            folders.set(sub, known);
+          }
+          return known;
+        };
+        const out: ((UserRecord & { path: string | null }) | null)[] = [];
+        for (const [at, subPath] of subPaths.entries()) {
+          const { name, parent: parentSub } = split[at]!;
+          if (name === undefined) {
+            out.push(await withPath(tx, await resolveSubPath(tx, subPath)));
+            continue;
+          }
+          const parent = await folder(parentSub);
+          const record = !parent.record
+            ? null
+            : parent.children
+              ? (parent.children.get(name) ?? null)
+              : await tx.getChild(parent.record.id, name);
+          out.push(
+            record && parent.path !== null
+              ? { ...record, path: parent.path === "/" ? "/" + name : parent.path + "/" + name }
+              : null,
+          );
+        }
+        return out;
+      });
     },
 
     async read(subPath) {

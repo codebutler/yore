@@ -23,6 +23,7 @@ function workerRegistry(): Map<string, AppWorkerHandle> {
 }
 
 function runtimeHarness(workerEntry = FIXTURE_ENTRY) {
+  const deaths: Array<{ id: string; label: string; message: string }> = [];
   const renderer = new RecordingRenderer();
   const catalog: Record<string, AppManifest> = {
     fixture: {
@@ -69,6 +70,7 @@ function runtimeHarness(workerEntry = FIXTURE_ENTRY) {
       processesChanged: () => {},
       servicesChanged: () => {},
       onWindowClosed: () => () => {},
+      appDied: ({ id, label }, error) => void deaths.push({ id, label, message: error.message }),
     },
     scheduling: {
       setTimeout: (fn, ms) => setTimeout(fn, ms),
@@ -86,8 +88,29 @@ function runtimeHarness(workerEntry = FIXTURE_ENTRY) {
       throw new Error("no development host in this harness");
     },
   });
-  return { runtime };
+  return { runtime, deaths };
 }
+
+test("a worker app that dies is reported to the host; one that quits is not", async () => {
+  const { runtime, deaths } = runtimeHarness();
+  try {
+    await runtime.openApp("fixture");
+    await runtime.quitApp("fixture");
+    await sleep(50);
+    expect(deaths).toEqual([]);
+
+    const app = (await runtime.loadAppModule("fixture")) as Record<string, () => Promise<unknown>>;
+    await app.crash!();
+    const started = Date.now();
+    while (deaths.length === 0 && Date.now() - started < 15_000) await sleep(5);
+    expect(deaths).toHaveLength(1);
+    expect(deaths[0]!.id).toBe("fixture");
+    expect(deaths[0]!.label).toBe("Fixture");
+    expect(deaths[0]!.message).toContain("fixture worker death");
+  } finally {
+    await runtime.dispose();
+  }
+}, 60_000);
 
 test("a retired worker's late kill does not end the app's replacement, and a load is ready", async () => {
   const { runtime } = runtimeHarness();

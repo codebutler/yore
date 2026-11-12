@@ -65,6 +65,7 @@ import {
   classObject,
   cls as classType,
   mayBeNull,
+  NULL,
   nonNull,
   sameType,
   type Field,
@@ -358,6 +359,12 @@ function outlineMember(
     ...(description ? { description } : {}),
     definition: { kind: "source", unit: unit.id, line: pos.line, col: pos.col },
     ...(m.foreign ? { foreign: true } : {}),
+    ...(!returns && m.returnsNothing && kind !== "constructor" && kind !== "setter"
+      ? { returnsNothing: true }
+      : {}),
+    ...(!returns && m.expressionBody && kind !== "constructor" && kind !== "setter"
+      ? { resultExpression: m.expressionBody }
+      : {}),
     ...(deprecated !== undefined ? { deprecated } : {}),
   };
 }
@@ -1391,9 +1398,36 @@ export function createWrenLanguageService(opts: LanguageServiceOptions): WrenLan
   function inferMember(owner: LangClass, member: LangMember): Type | undefined {
     if (member.returns) return member.returns;
     if (!fromSource(owner) || member.definition?.kind !== "source") return undefined;
-    // An override says what it returns by what it overrides (§ 3.9); a
-    // body says nothing certain (it may return other things elsewhere).
-    return overridden(owner.name, member.name, member.isStatic, arityOf(member))?.returns;
+    // An override says what it returns by what it overrides (§ 3.9). A
+    // body says nothing certain, except one that can only give back null.
+    const declared = overridden(owner.name, member.name, member.isStatic, arityOf(member))?.returns;
+    if (declared) return declared;
+    if (member.returnsNothing) return NULL;
+    return member.resultExpression
+      ? expressionResult(member.definition.unit, member.resultExpression)
+      : undefined;
+  }
+  /** Members whose one-line body is being typed, so `a { b }` / `b { a }`
+   *  ends instead of recursing. */
+  const typingBodies = new Set<string>();
+  /** The certain type of a one-line body's expression, or undefined. */
+  function expressionResult(
+    unitId: string,
+    [start, end]: readonly [number, number],
+  ): Type | undefined {
+    const key = `${unitId}:${start}`;
+    const unit = unitNamed(unitId);
+    if (!unit || typingBodies.has(key)) return undefined;
+    typingBodies.add(key);
+    try {
+      const tokens = analyze(unit.source).tokens;
+      const from = tokenIndexFrom(tokens, start);
+      let to = from;
+      while (to < tokens.length && tokens[to]!.end <= end) to++;
+      return inferTokens(contextAt(unit, start), from, to);
+    } finally {
+      typingBodies.delete(key);
+    }
   }
 
   // ── Resolution ───────────────────────────────────────────────────────────

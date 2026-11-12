@@ -338,6 +338,10 @@ export const membersFileTile = (o: M.FileTile): ClassImpl<typeof D.FileTile> => 
                 : a.value,
         );
       },
+      iconSize: (a, _c) => {
+        o.iconSize(a.px);
+      },
+      getIconSize: (_a, _c) => o.getIconSize(),
       syncing: (a, _c) => {
         o.syncing(nul(a.value));
       },
@@ -1115,6 +1119,14 @@ export const membersRepeater = (o: M.Repeater): ClassImpl<typeof D.Repeater> => 
     props: { ...base.props },
     methods: {
       ...base.methods,
+      rowCount: (a, _c) => {
+        o.rowCount(a.count);
+      },
+      getRowCount: (_a, _c) => o.getRowCount(),
+      estimatedRowSize: (a, _c) => {
+        o.estimatedRowSize(a.size);
+      },
+      getEstimatedRowSize: (_a, _c) => o.getEstimatedRowSize(),
       direction: (a, _c) => {
         o.direction(a.value);
       },
@@ -1141,6 +1153,42 @@ export const membersRepeater = (o: M.Repeater): ClassImpl<typeof D.Repeater> => 
     },
     events: {
       ...base.events,
+      RowNeeded: (fire) => {
+        o.onRowNeeded((p0) => {
+          fire({
+            e: {
+              index: ((value) => {
+                if (value === undefined) throw new Error("Missing index in onRowNeeded event");
+                return value;
+              })(p0.index),
+              row: wrapRepeaterRow.wrap(
+                ((value) => {
+                  if (value === undefined) throw new Error("Missing row in onRowNeeded event");
+                  return value;
+                })(p0.row),
+              ),
+            },
+          });
+        });
+      },
+      RowReleased: (fire) => {
+        o.onRowReleased((p0) => {
+          fire({
+            e: {
+              index: ((value) => {
+                if (value === undefined) throw new Error("Missing index in onRowReleased event");
+                return value;
+              })(p0.index),
+              row: wrapRepeaterRow.wrap(
+                ((value) => {
+                  if (value === undefined) throw new Error("Missing row in onRowReleased event");
+                  return value;
+                })(p0.row),
+              ),
+            },
+          });
+        });
+      },
       SelectionChange: (fire) => {
         o.onSelectionChange((p0) => {
           fire({ e: { selectedIndex: nul(p0) } });
@@ -1162,6 +1210,11 @@ export const membersRepeater = (o: M.Repeater): ClassImpl<typeof D.Repeater> => 
   };
 };
 export const wrapRepeater = handleClass(D.Repeater, M.Repeater, membersRepeater);
+export const membersRepeaterRow = (o: M.RepeaterRow): ClassImpl<typeof D.RepeaterRow> => {
+  const base = membersWidget(o);
+  return { props: { ...base.props }, methods: { ...base.methods }, events: { ...base.events } };
+};
+export const wrapRepeaterRow = handleClass(D.RepeaterRow, M.RepeaterRow, membersRepeaterRow);
 export const membersTileGrid = (o: M.TileGrid): ClassImpl<typeof D.TileGrid> => {
   const base = membersWidget(o);
   return {
@@ -1342,6 +1395,7 @@ export const bindings: readonly ServiceBinding[] = [
   }),
   constructorsOf(D.Tree, { new: (_a, _c) => wrapTree.wrap(new M.Tree()) }),
   constructorsOf(D.Repeater, { new: (_a, _c) => wrapRepeater.wrap(new M.Repeater()) }),
+  constructorsOf(D.RepeaterRow, {}),
   constructorsOf(D.TileGrid, { new: (_a, _c) => wrapTileGrid.wrap(new M.TileGrid()) }),
   constructorsOf(D.Sidebar, {
     new: (a, _c) =>

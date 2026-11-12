@@ -602,7 +602,6 @@ function interactionFor(type: WidgetEvent["type"]): keyof InteractionState {
   if (type === "context-press") return "contextPress";
   if (type === "key") return "keyboard";
   if (type === "text-input") return "textInput";
-  if (type === "window-title-label-edit") return "windowTitleLabelEdit";
   if (type === "rich-text-input") return "richTextInput";
   if (type === "rich-text-error") return "richTextError";
   if (type === "rich-text-paste") return "richTextPaste";
@@ -1011,7 +1010,8 @@ export class WidgetNode {
     if ("hidden" in changes) this.#queueTooltipSemantics();
     // What this box is to its children (a row, a column, positioned) and
     // to itself (positioned or in flow) decides what their sizing means.
-    if ("position" in changes) this.#resolveSizing();
+    if ("position" in changes || "overflowX" in changes || "overflowY" in changes)
+      this.#resolveSizing();
     if ("mode" in changes || "align" in changes)
       for (const child of this.childNodes) child.#resolveSizing();
     return this;
@@ -1147,12 +1147,19 @@ export class WidgetNode {
   }
 
   #sizingContext(): SizingContext {
-    const own = this.state.layout.position;
-    if (own === "absolute" || own === "fixed") return { container: "absolute" };
+    const { position: own, overflowX, overflowY } = this.state.layout;
+    const shrinksX =
+      overflowX === "auto" ||
+      overflowX === "scroll" ||
+      this.state.paint.typography?.ellipsis === true;
+    const shrinksY = overflowY === "auto" || overflowY === "scroll";
+    const scrolls = shrinksX || shrinksY ? { shrinks: { width: shrinksX, height: shrinksY } } : {};
+    if (own === "absolute" || own === "fixed") return { container: "absolute", ...scrolls };
     const parent = this.parent;
-    if (!parent) return { container: "block" };
+    if (!parent) return { container: "block", ...scrolls };
     const { mode, align } = parent.state.layout;
     return {
+      ...scrolls,
       container: mode === "row" || mode === "column" || mode === "grid" ? mode : "block",
       ...(align !== undefined ? { align } : {}),
       ...(parent.#sizing ? { containerSizing: parent.#sizing } : {}),
@@ -1170,8 +1177,11 @@ export class WidgetNode {
       this.#ownStates = changes.states;
       changes = { ...changes, states: composeStateLayers(changes.states, this.#stateOverrides) };
     }
+    const ellipsis = this.state.paint.typography?.ellipsis === true;
     this.#update("paint", changes);
     if ("visibility" in changes) this.#queueTooltipSemantics();
+    // Text cut with an ellipsis may be narrower than it: its sizing says so.
+    if ((this.state.paint.typography?.ellipsis === true) !== ellipsis) this.#resolveSizing();
     // Anchored children's offsets are measured from inside the borders.
     if (
       "border" in changes ||
@@ -1282,13 +1292,6 @@ export class WidgetNode {
     phase: WidgetEventPhase = "bubble",
   ): this {
     return this.#on("focus", handler, phase);
-  }
-
-  protected onWindowTitleLabelEditEvent(
-    handler: WidgetEventHandler<Extract<WidgetEvent, { type: "window-title-label-edit" }>>,
-    phase: WidgetEventPhase = "bubble",
-  ): this {
-    return this.#on("window-title-label-edit", handler, phase);
   }
 
   protected onWindowFrameEvent(
@@ -2340,8 +2343,7 @@ export class WidgetNode {
   }
 
   protected invokeRenderer(command: RenderCommand): RenderResult {
-    // Void / `this`-returning leftovers (WebView.postMessage, title-label
-    // edits, …) no-op. Typed readers must use `invokeRendererResult`.
+    // Void / `this`-returning leftovers (WebView.postMessage, …) no-op. Typed readers must use `invokeRendererResult`.
     if (!live(this)) return { type: "none" };
     if (!this._root) throw new Error("widget is not mounted");
     return this._root.command(command);

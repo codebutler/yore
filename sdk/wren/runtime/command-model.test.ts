@@ -8,6 +8,7 @@ import {
 } from "./form-model.ts";
 import {
   addCommand,
+  setCommandBind,
   addPopup,
   commandById,
   commandChildren,
@@ -459,5 +460,20 @@ describe("a flat list", () => {
     expect(top).toContain("m_new");
     // A cycle (File in Save, Save in File) is broken at its first member.
     expect(commandById(doc, "m_file")?.parent).toBeUndefined();
+  });
+});
+
+describe("a command's bound rows", () => {
+  test("bind, rebind and unbind one row; refuse a row a command cannot bind", () => {
+    let doc = addCommand(blankForm(), { parent: null, index: 0, text: "Send", id: "m_send" }).doc;
+    doc = setCommandBind(doc, "m_send", "enabled", " ready.value ");
+    expect(doc.commands[0]!.binds).toEqual({ enabled: { formula: "ready.value" } });
+    expect(setCommandBind(doc, "m_send", "enabled", "ready.value")).toBe(doc);
+    doc = setCommandBind(doc, "m_send", "text", '"Send"');
+    doc = setCommandBind(doc, "m_send", "enabled", null);
+    expect(doc.commands[0]!.binds).toEqual({ text: { formula: '"Send"' } });
+    doc = setCommandBind(doc, "m_send", "text", "");
+    expect(doc.commands[0]!.binds).toBeUndefined();
+    expect(() => setCommandBind(doc, "m_send", "shortcut", "x")).toThrow("binds only");
   });
 });

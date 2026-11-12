@@ -942,7 +942,11 @@ export function createVfsInstance(options: VfsInstanceOptions) {
     if (backend && typeof backend.fs.readBlob === "function") {
       return backend.fs.readBlob(subPathFor(backend, path));
     }
-    const rec = await read(path);
+    return entryBlob(await read(path));
+  }
+
+  /** A record's bytes, however they are stored. */
+  function entryBlob(rec: FileEntry): Promise<Blob> | Blob {
     const parts = recordParts(rec);
     if (parts.length) {
       return coalesceBlob(parts, typeof rec.mime === "string" ? rec.mime : undefined);
@@ -952,6 +956,49 @@ export function createVfsInstance(options: VfsInstanceOptions) {
       return fileContent().readSiteFile(rec.file);
     }
     return bodyToBlob(rec);
+  }
+
+  /** Several files' text at once, in order (null where there is no file
+   *  or it cannot be read). A backend that can stat many paths in one go
+   *  (the user store) reads them in one transaction. */
+  async function readTexts(paths: readonly string[]): Promise<(string | null)[]> {
+    const out: (string | null)[] = Array.from({ length: paths.length }, () => null);
+    const batches = new Map<Mount, { index: number; sub: string }[]>();
+    const single: number[] = [];
+    paths.forEach((raw, index) => {
+      const path = normalize(raw);
+      const backend = backendFor(path);
+      if (backend && backend.fs.statMany && !backend.fs.readBlob) {
+        let batch = batches.get(backend);
+        if (!batch) batches.set(backend, (batch = []));
+        batch.push({ index, sub: subPathFor(backend, path) });
+      } else single.push(index);
+    });
+    for (const [backend, batch] of batches) {
+      const records = await backend.fs.statMany!(batch.map((b) => b.sub));
+      await Promise.all(
+        batch.map(async ({ index }, at) => {
+          const record = records[at];
+          if (!record) return;
+          const entry = reshapeOne(backend, record);
+          if (entry.type === "folder") return;
+          // Inline text is the text: no Blob to make and read back.
+          const plain =
+            typeof entry.body === "string" &&
+            !entry.body.startsWith("data:") &&
+            recordParts(entry).length === 0 &&
+            !(entry.blob instanceof Blob) &&
+            !entry.file;
+          out[index] = plain ? (entry.body as string) : await (await entryBlob(entry)).text();
+        }),
+      );
+    }
+    await Promise.all(
+      single.map(async (index) => {
+        out[index] = await readText(paths[index]!).catch(() => null);
+      }),
+    );
+    return out;
   }
 
   async function openReadSource(path: string) {
@@ -1613,6 +1660,7 @@ export function createVfsInstance(options: VfsInstanceOptions) {
     isUserReadOnly,
     exists,
     readText,
+    readTexts,
     writeText,
     writeBlob,
     checkpointById,
@@ -1703,6 +1751,7 @@ export function createVfsInstance(options: VfsInstanceOptions) {
     isUserReadOnly: live(vfs.isUserReadOnly),
     exists: live(vfs.exists),
     readText: live(vfs.readText),
+    readTexts: live(vfs.readTexts),
     writeText: live(vfs.writeText),
     writeBlob: live(vfs.writeBlob),
     checkpointById: live(vfs.checkpointById),

@@ -18,9 +18,19 @@ import type { WidgetNode } from "../../widget-kernel.ts";
 import { Box } from "./box.ts";
 import { EmptyNote } from "./empty-note.ts";
 import { Widget } from "./widget.ts";
+import { RepeaterRow, dressRepeaterRow, makeRepeaterRow } from "./repeater-row.ts";
 
 /** Which way a Repeater stacks its rows. */
 export type RepeaterDirection = "column" | "row";
+
+/** A row a Repeater asks its program to fill (`onRowNeeded`), or gives
+ *  back (`onRowReleased`). */
+export interface RepeaterRowRequest {
+  /** Where the row is in the list. */
+  readonly index: number;
+  /** The row: an empty box the program puts the row's content in (`child`). */
+  readonly row: RepeaterRow;
+}
 
 interface RepeaterFrame {
   frame: Box;
@@ -69,6 +79,12 @@ export class Repeater extends Widget {
   #allRows: WidgetNode[] = [];
   #lazyItems: readonly unknown[] | null = null;
   #makeRow: ((item: unknown, index: number) => WidgetNode) | null = null;
+  /** Rows on request (`rowCount`): a released row is handed back to the
+   *  program, which disposes it; those it has not yet go with the list. */
+  #onRequest = false;
+  readonly #rowNeeded: ((request: RepeaterRowRequest) => void)[] = [];
+  readonly #rowReleased: ((request: RepeaterRowRequest) => void)[] = [];
+  readonly #handedBack = new Set<WidgetNode>();
   readonly #lazyCount = signal(0);
   readonly #selectedLazyIndex = signal<number | null>(null);
   #spacer: Box | null = null;
@@ -79,7 +95,7 @@ export class Repeater extends Widget {
   #viewportHeight = 0;
   #scrollLeft = 0;
   #viewportWidth = 0;
-  readonly #rowEstimate = 24;
+  #rowEstimate = 24;
   #measured = new Map<number, number>();
   #heightDeltas = new Float64Array(1025);
   #spacerSizePending = false;
@@ -100,7 +116,13 @@ export class Repeater extends Widget {
   readonly #activate: ((index: number) => void)[] = [];
   /** "No items" while it has no rows. */
   readonly #emptyNote = new EmptyNote(
-    () => (this.#lazyItems ? this.#lazyCount.get() : this.#rows.get().length) === 0,
+    () => {
+      // Both read every time: which one counts changes with the mode, and a
+      // check that read only one would not follow the other.
+      const lazy = this.#lazyCount.get();
+      const rows = this.#rows.get().length;
+      return (this.#lazyItems ? lazy : rows) === 0;
+    },
     (note) => {
       this.relative();
       super.append(note);
@@ -110,7 +132,9 @@ export class Repeater extends Widget {
   /** Makes an empty list. */
   constructor() {
     super("box");
-    this.flexCol();
+    // It scrolls its own rows (a long list draws only those near the view,
+    // as it scrolls), so in a column it takes the room it is given.
+    this.flexCol().scrollY();
     this.onPointerEvent((event) => {
       if (!this.#selectable.get() || event.phase !== "down" || !event.primary || event.button !== 0)
         return;
@@ -180,21 +204,39 @@ export class Repeater extends Widget {
     );
     this.own(() => {
       this.#releaseFrames();
+      for (const row of this.#handedBack) if (row.lifecycle !== "disposed") row.dispose();
+      this.#handedBack.clear();
       for (const row of this.#allRows) if (row.lifecycle !== "disposed") row.dispose();
     });
     this.afterMount(() => this.#sizeSpacer());
   }
 
   #releaseFrames(): void {
-    for (const { frame, row } of this.#frames) {
+    for (const { frame, row, index } of this.#frames) {
       if (frame.lifecycle !== "disposed") {
         frame.remove(row);
         frame.dispose();
       }
-      if (this.#lazyItems && row.lifecycle !== "disposed") row.dispose();
+      this.#releaseRow(row, index);
     }
     this.#frames = [];
     this.#visibleRows = [];
+  }
+
+  /** A data row leaving the window is disposed; a row on request goes back
+   *  to the program (`onRowReleased`), which disposes it. */
+  #releaseRow(row: WidgetNode, index: number): void {
+    if (!this.#lazyItems || row.lifecycle === "disposed") return;
+    if (!this.#onRequest) {
+      row.dispose();
+      return;
+    }
+    if (!this.#handedBack.has(row)) {
+      this.#handedBack.add(row);
+      row.own(() => this.#handedBack.delete(row));
+    }
+    const request = { index, row: row as RepeaterRow };
+    for (const fn of this.#rowReleased) fn(request);
   }
 
   #rowCount(): number {
@@ -210,7 +252,9 @@ export class Repeater extends Widget {
     this.#resetMeasurements();
     const note = this.#emptyNote.children[0];
     for (const row of rows) if (row.parent === this) super.remove(row);
-    this.#spacer = new Box().relative().minW(0);
+    // It keeps the whole list's size: as a flex item it would shrink to the
+    // view, and the list would have nothing to scroll.
+    this.#spacer = new Box().relative().minW(0).flexNone();
     this.#sizeSpacer();
     this.#replacing = true;
     try {
@@ -250,7 +294,7 @@ export class Repeater extends Widget {
         frame.remove(row);
         frame.dispose();
       }
-      if (this.#lazyItems && row.lifecycle !== "disposed") row.dispose();
+      this.#releaseRow(row, index);
     }
     this.#frames = [];
     this.#visibleRows = [];
@@ -263,9 +307,11 @@ export class Repeater extends Widget {
         this.#visibleRows.push(existing.row);
         continue;
       }
-      const row = this.#lazyItems
-        ? this.#makeRow!(this.#lazyItems[index], index)
-        : this.#allRows[index]!;
+      const row = this.#onRequest
+        ? this.#requestRow(index)
+        : this.#lazyItems
+          ? this.#makeRow!(this.#lazyItems[index], index)
+          : this.#allRows[index]!;
       const frame = horizontal
         ? new Box().absolute().left(this.#offset(index)).top(0)
         : new Box().absolute().left(0).right(0).top(this.#offset(index));
@@ -455,6 +501,7 @@ export class Repeater extends Widget {
       this.#releaseFrames();
       for (const row of this.#allRows) if (row.lifecycle !== "disposed") row.dispose();
       this.#lazyItems = null;
+      this.#onRequest = false;
       this.#startVirtual([]);
       this.#lazyItems = items;
       this.#makeRow = makeRow as (item: unknown, index: number) => WidgetNode;
@@ -479,6 +526,103 @@ export class Repeater extends Widget {
     });
   }
 
+  /**
+   * Builds its rows as they come into view: the list has `count` rows, and
+   * for each one it shows it hands the program an empty row to fill
+   * (`onRowNeeded`), which it gives back when the row leaves the view
+   * (`onRowReleased`). A long list costs only the rows on screen. A new
+   * count keeps the rows already shown below it; the program refills a row
+   * whose item changed. Picking, the keys and the empty note work as for
+   * any rows.
+   *
+   * @example
+   * ```wren
+   * import "gui/lists" for Repeater
+   * import "gui/toolkit" for Text
+   * var list = Repeater.new()
+   * list.onRowNeeded {|e| e.row.child(Text.new("Row %(e.index)")) }
+   * list.onRowReleased {|e| e.row.dispose() }
+   * list.rowCount = 5000
+   * System.print(list.rowCount) //> 5000
+   * ```
+   */
+  rowCount(count: number): this {
+    // A change, not a read: a caller building rows inside its own effect
+    // must not come to depend on them.
+    return untrack(() => {
+      const n = Math.max(0, Math.floor(count));
+      if (!this.#onRequest) {
+        this.#releaseFrames();
+        for (const row of this.#allRows) if (row.lifecycle !== "disposed") row.dispose();
+        this.#lazyItems = null;
+        this.#startVirtual([]);
+        this.#onRequest = true;
+        this.#makeRow = null;
+        this.#selectedRow.set(null);
+      }
+      this.#lazyItems = { length: n } as readonly unknown[];
+      const picked = this.#selectedLazyIndex.get();
+      if (picked !== null && picked >= n) {
+        this.#selectedLazyIndex.set(null);
+        this.#fireChange();
+      }
+      this.#lazyCount.set(n);
+      this.#ensureMeasureCapacity();
+      this.#sizeSpacer();
+      this.#renderWindow();
+      return this;
+    });
+  }
+
+  /** How many rows it has (built or not). */
+  getRowCount(): number {
+    return this.#rowCount();
+  }
+
+  /**
+   * A row is coming into view (`rowCount`): put its content in `e.row`.
+   */
+  onRowNeeded(handler: (request: RepeaterRowRequest) => void): this {
+    this.#rowNeeded.push(handler);
+    return this;
+  }
+
+  /**
+   * A row left the view (or the list): `e.row` is the program's again, to
+   * dispose with whatever it built for it.
+   */
+  onRowReleased(handler: (request: RepeaterRowRequest) => void): this {
+    this.#rowReleased.push(handler);
+    return this;
+  }
+
+  /**
+   * The size of a row not yet shown, in pixels (a column's row height, a
+   * row's row width): rows shown are measured. 24 by default.
+   */
+  estimatedRowSize(size: number): this {
+    return untrack(() => {
+      this.#rowEstimate = Math.max(1, size);
+      this.#resetMeasurements();
+      this.#sizeSpacer();
+      if (this.#virtual) this.#renderWindow();
+      return this;
+    });
+  }
+
+  /** The size of a row not yet shown. */
+  getEstimatedRowSize(): number {
+    return this.#rowEstimate;
+  }
+
+  #requestRow(index: number): RepeaterRow {
+    const row = makeRepeaterRow();
+    dressRepeaterRow(row, this.#selectable.get());
+    const request = { index, row };
+    for (const fn of this.#rowNeeded) fn(request);
+    return row;
+  }
+
   override replaceChildren(children: readonly WidgetNode[]): this {
     // A change, not a read: a caller building rows inside its own effect
     // must not come to depend on them.
@@ -486,6 +630,7 @@ export class Repeater extends Widget {
       if (this.#lazyItems) {
         this.#releaseFrames();
         this.#lazyItems = null;
+        this.#onRequest = false;
         this.#makeRow = null;
         this.#lazyCount.set(0);
         this.#selectedLazyIndex.set(null);
@@ -594,7 +739,7 @@ export class Repeater extends Widget {
       this.#sizeSpacer();
       this.#renderWindow();
     }
-    return value === "row" ? this.flexRow().items("stretch").scrollX() : this.flexCol();
+    return value === "row" ? this.flexRow().items("stretch").scrollX() : this.flexCol().scrollY();
   }
 
   /** Which way the rows stack. */
@@ -640,6 +785,9 @@ export class Repeater extends Widget {
       this.#selectable.set(value);
       this.control({ focusStop: value });
       this.semantics({ role: value ? "listbox" : "list", focusable: value });
+      if (this.#onRequest)
+        for (const { row } of this.#frames)
+          if (row instanceof RepeaterRow) dressRepeaterRow(row, value);
       if (value) this.paintState("focus", new Style().focusRing());
       else {
         this.paintState("focus", new Style());
@@ -661,7 +809,9 @@ export class Repeater extends Widget {
 
   /**
    * Picks the row at that index (null: none). The pick stays on the row
-   * when the rows reorder, and clears when the row leaves.
+   * when the rows reorder, and clears when the row leaves. With rows on
+   * request (`rowCount`) the pick is a place: it clears only past a new
+   * count, and a program whose items move sets it again.
    */
   selectedIndex(index: number | null): this {
     // A change, not a read: a caller building rows inside its own effect
@@ -680,8 +830,10 @@ export class Repeater extends Widget {
   }
 
   /** Its rows, in order: every one it holds, whether or not it is drawn
-   *  now (a long list draws only the rows near the view). */
+   *  now (a long list draws only the rows near the view). Rows on request
+   *  (`rowCount`) are only the ones built now, near the view. */
   getRows(): readonly WidgetNode[] {
+    if (this.#onRequest) return [...this.#visibleRows];
     return this.#virtual ? [...this.#allRows] : this.#rows.get();
   }
 

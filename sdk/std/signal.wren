@@ -114,18 +114,31 @@ class Tracker_ is Owner_ {
   construct new(parent) {
     super(parent)
     _sources = []
+    _run = 0
   }
   // Who a change notifies: the effect itself, or the computed it tracks for.
   target_=(value) { _target = value }
   target_ { _target == null ? this : _target }
+  // Each node read is noted once per run. A node remembers the last
+  // tracker that read it and in which of its runs, so a computation over
+  // thousands of cells stays linear; only a node another tracker read since
+  // is looked for in the list.
   depend_(node) {
-    if (_sources.any {|s| Object.same(s, node) }) return
+    var by = node.seenBy_
+    if (Object.same(by, this)) {
+      if (node.seenRun_ == _run) return
+    } else if (by != null && _sources.any {|s| Object.same(s, node) }) {
+      node.seen_(this, _run)
+      return
+    }
+    node.seen_(this, _run)
     _sources.add(node)
     node.observe_(target_)
   }
   untrackAll_() {
     for (s in _sources) s.unobserve_(target_)
     _sources = []
+    _run = _run + 1
   }
 }
 
@@ -176,6 +189,12 @@ class Signal(of T) {
     Reactive_.end_()
   }
   value=(value as T) as Null { set(value) }
+  seenBy_ { _seenBy }
+  seenRun_ { _seenRun }
+  seen_(tracker, run) {
+    _seenBy = tracker
+    _seenRun = run
+  }
   observe_(o) { _observers.add(o) }
   unobserve_(o) {
     var i = _observers.indexOf(o)
@@ -379,6 +398,12 @@ class Computed(of T) {
     _dirty = true
     for (o in _observers.toList) o.stale_()
   }
+  seenBy_ { _seenBy }
+  seenRun_ { _seenRun }
+  seen_(tracker, run) {
+    _seenBy = tracker
+    _seenRun = run
+  }
   observe_(o) { _observers.add(o) }
   unobserve_(o) {
     var i = _observers.indexOf(o)
@@ -396,25 +421,41 @@ class MapArray_ {
     _owners = []
   }
   fn { Fn.new { update_() } }
+  // Each new item finds the old one it is (by identity) in a map keyed by
+  // Object.hash, which agrees with Object.same: the same place first (an
+  // unchanged list, an edit in place), then the old places with its hash,
+  // in order. Linear in the two lists whatever changed.
   update_() {
     var next = _list.call()
     if (next == null) next = []
+    var old = _items
+    var count = old.count
+    var taken = List.filled(count, false)
+    var places = null
     var items = []
     var mapped = []
     var owners = []
     var index = 0
     for (item in next) {
       var at = -1
-      for (i in 0..._items.count) {
-        if (_items[i] != null && Object.same(_items[i], item)) {
-          at = i
-          break
+      if (index < count && !taken[index] && Object.same(old[index], item)) {
+        at = index
+      } else if (count > 0) {
+        if (places == null) places = MapArray_.places_(old)
+        var candidates = places[Object.hash(item)]
+        if (candidates != null) {
+          for (i in candidates) {
+            if (!taken[i] && Object.same(old[i], item)) {
+              at = i
+              break
+            }
+          }
         }
       }
       if (at >= 0) {
+        taken[at] = true
         mapped.add(_mapped[at])
         owners.add(_owners[at])
-        _items[at] = null
       } else {
         var owner = Owner_.new(null)
         var i = index
@@ -426,10 +467,27 @@ class MapArray_ {
       items.add(item)
       index = index + 1
     }
-    for (i in 0..._items.count) if (_items[i] != null) _owners[i].dispose_()
+    for (i in 0...count) if (!taken[i]) _owners[i].dispose_()
     _items = items
     _mapped = mapped
     _owners = owners
     return mapped
+  }
+
+  // Every place in the old list, by its item's Object.hash, in order.
+  static places_(list) {
+    var index = {}
+    var i = 0
+    for (item in list) {
+      var key = Object.hash(item)
+      var at = index[key]
+      if (at == null) {
+        at = []
+        index[key] = at
+      }
+      at.add(i)
+      i = i + 1
+    }
+    return index
   }
 }

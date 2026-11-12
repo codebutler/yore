@@ -29,10 +29,13 @@ import {
   effect,
   signal,
   untrack,
+  type PropertyBinding,
+  type PropertyFormulaRequest,
   type PropertySection,
   type PropertyValues,
   type TreeNode,
 } from "../../sdk/gui/toolkit.ts";
+import { COMMAND_BIND_KEYS } from "../../sdk/wren/runtime/form-model.ts";
 import { ICON_NAMES } from "../../sdk/gui/icon-catalog.ts";
 import { openContextMenu } from "../../sdk/gui/menu.ts";
 import {
@@ -58,6 +61,9 @@ export interface CommandsEditorOptions {
   readonly environment: () => ContextMenuEnvironment;
   /** Read-only (a Run, a peer with no host). */
   readonly locked: { get(): boolean };
+  /** Edit the formula of a command's bound row (Enabled, Checked, Text,
+   *  Icon): the popover the Properties window uses. */
+  readonly editFormula?: (id: string, request: PropertyFormulaRequest) => void;
 }
 
 /** The panel's own commands (its toolbar buttons). They are not registered on
@@ -814,9 +820,20 @@ export function buildCommandsEditor(
       return { labels: store.toolbar.get().labels };
     return {};
   });
+  // A command's Enabled, Checked, Text and Icon may follow a formula (F16 § 5):
+  // a bound row shows its formula, and `=` or a click on it edits it.
+  const bound = computed((): readonly PropertyBinding[] => {
+    const c = currentCommand.get();
+    return Object.entries(c?.binds ?? {}).map(([key, b]) => ({ key, formula: b.formula }));
+  });
   const grid = new PropertyGrid({ persistKey: "wrench.commands-editor" })
     .bindSections(sections)
     .bindValues(values)
+    .bindBound(bound)
+    .onEditFormula((request) => {
+      const c = untrack(() => currentCommand.get());
+      if (c && COMMAND_BIND_KEYS.includes(request.key)) opts.editFormula?.(c.id, request);
+    })
     .onEdit((change) => {
       // Text fields preview every keystroke; the model changes on commit.
       if (change.phase !== "commit") return;

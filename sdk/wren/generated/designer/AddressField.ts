@@ -8,7 +8,7 @@ export const AddressFieldDesign: DesignerControl = {
   module: "gui/address-field",
   file: "sdk/gui/internal/widgets/address-field.ts",
   category: "Common",
-  icon: "pin",
+  icon: "chevron-right-2",
   size: {
     width: 280,
     height: 26,

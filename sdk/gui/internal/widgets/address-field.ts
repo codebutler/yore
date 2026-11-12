@@ -118,7 +118,7 @@ export function slashCrumbs(path: string, rootLabel = "/"): AddressCrumb[] {
  * where.onSubmit((text) => where.value(text));
  * ```
  *
- * @wren-control icon=pin size=280x26 min=80x22 event=Submit
+ * @wren-control icon=chevron-right-2 size=280x26 min=80x22 event=Submit
  * @wren-category Common
  */
 export class AddressField extends Widget {

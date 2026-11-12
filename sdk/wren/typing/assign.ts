@@ -65,7 +65,15 @@ export function assignable(from: Type, to: Type, env: TypeEnv): boolean {
       return assignable(have.type, field.type, env);
     });
   }
-  if (f.kind === "record") return t.kind === "class" && !t.static && t.name === "Map";
+  // A record passes where a Map is taken, and where its twin value class is
+  // (a value class crosses as its fields, so the record of its name is the
+  // same value: `List(of DocumentLayoutTab)` built from tab records).
+  if (f.kind === "record")
+    return (
+      t.kind === "class" &&
+      !t.static &&
+      (t.name === "Map" || (f.name !== undefined && f.name === t.name))
+    );
 
   if (f.kind === "class" && t.kind === "class") return classAssignable(f, t, env);
   return false;

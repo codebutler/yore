@@ -436,7 +436,10 @@ export class DomCanvasSurface {
       const rootHost = root instanceof ShadowRoot ? root.host : null;
       const owner = (rootHost ?? this.#element).closest(".yore-window");
       if (!owner) return;
-      const refocus = (): void => {
+      const refocus = (event: Event): void => {
+        // The canvas keeps the keyboard against the window's chrome, not
+        // against a text field the user chose to type in (Surf's address).
+        if (isTextEntry(event.composedPath()[0])) return;
         if (
           this.#element.isConnected &&
           root instanceof ShadowRoot &&
@@ -455,4 +458,25 @@ export class DomCanvasSurface {
       };
     });
   }
+}
+
+const NON_TEXT_INPUTS = new Set([
+  "button",
+  "checkbox",
+  "color",
+  "file",
+  "hidden",
+  "image",
+  "radio",
+  "range",
+  "reset",
+  "submit",
+]);
+
+/** Whether focus or a press on `target` means typing into it. */
+function isTextEntry(target: EventTarget | undefined): boolean {
+  if (!(target instanceof HTMLElement)) return false;
+  if (target instanceof HTMLTextAreaElement) return true;
+  if (target instanceof HTMLInputElement) return !NON_TEXT_INPUTS.has(target.type);
+  return target.isContentEditable;
 }

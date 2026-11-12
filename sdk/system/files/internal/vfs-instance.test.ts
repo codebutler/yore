@@ -313,6 +313,39 @@ test("hidden Home records remain addressable without appearing in listings", asy
   }
 });
 
+test("readTexts reads many files at once as readText reads each, null where there is none", async () => {
+  const rootDirectory = mkdtempSync(join(tmpdir(), "yore-vfs-texts-"));
+  const vfs = createNativeVfs({ rootDirectory, catalog });
+  try {
+    await vfs.init();
+    // A folder with enough files to be listed once, and one looked up by name.
+    await vfs.mkdir("/Home/Many");
+    await vfs.mkdir("/Home/Few");
+    const paths: string[] = [];
+    for (let i = 0; i < 40; i++) {
+      const path = `/Home/Many/task ${i}`;
+      await vfs.write(path, { type: "task", body: JSON.stringify({ id: i }) });
+      paths.push(path);
+    }
+    await vfs.write("/Home/Few/a.txt", { type: "file", body: "plain" });
+    await vfs.writeBlob("/Home/Few/b.bin", new TextEncoder().encode("from a blob"));
+    paths.push(
+      "/Home/Few/a.txt",
+      "/Home/Few/b.bin",
+      "/Home/Few/missing",
+      "/Home/Many",
+      "/Nowhere/x",
+    );
+    const texts = await vfs.readTexts(paths);
+    expect(texts.length).toBe(paths.length);
+    for (let i = 0; i < 40; i++) expect(texts[i]).toBe(await vfs.readText(paths[i]!));
+    expect(texts.slice(40)).toEqual(["plain", "from a blob", null, null, null]);
+  } finally {
+    await vfs.dispose();
+    rmSync(rootDirectory, { recursive: true, force: true });
+  }
+});
+
 test("Games omits an empty Beta folder and shows it when a beta game exists", async () => {
   const rootDirectory = mkdtempSync(join(tmpdir(), "yore-vfs-beta-"));
   const empty = createNativeVfs({ rootDirectory, catalog });

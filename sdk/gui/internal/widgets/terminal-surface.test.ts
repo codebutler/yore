@@ -72,7 +72,26 @@ test("TerminalSurface defaults to an interactive terminal", () => {
   });
 });
 
-test("TerminalSurface ignores ordinary commands before mount and rejects synchronous fit", () => {
+test("TerminalSurface shows output written before mount once it is ready, in order", () => {
+  const renderer = new RecordingRenderer();
+  const surface = new TerminalSurface(options);
+  surface.write(new Uint8Array([65])).write(new Uint8Array([66]));
+  surface.mount(renderer, "terminal");
+  expect(renderer.commands).toEqual([]);
+  renderer.emit({
+    type: "terminal-ready",
+    id: surface.id,
+    state: { cols: 80, rows: 24, imageProtocol: "none" },
+  });
+  surface.write(new Uint8Array([67]));
+  expect(renderer.commands.map((c) => c.type === "terminal-surface" && c.action)).toEqual([
+    { type: "write", bytes: new Uint8Array([65]) },
+    { type: "write", bytes: new Uint8Array([66]) },
+    { type: "write", bytes: new Uint8Array([67]) },
+  ]);
+});
+
+test("TerminalSurface does nothing else before mount and rejects synchronous fit", () => {
   const surface = new TerminalSurface(options);
 
   expect(surface.write(new Uint8Array([65]))).toBe(surface);

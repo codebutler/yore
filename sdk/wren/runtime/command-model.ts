@@ -31,6 +31,7 @@ import {
   type FormToolbarSpec,
   type PopupSpec,
 } from "./form-model.ts";
+import { COMMAND_BIND_KEYS } from "./names.ts";
 import { formatShortcut } from "../../gui/shortcuts.ts";
 import { checkShortcut, parseShortcut } from "./command-shortcut.ts";
 import { commandChildren, commandParents } from "./command-tree.ts";
@@ -434,6 +435,30 @@ export function setCommandProp(
     doc.commands.map((c) => (c.id === id ? next : c)),
   );
   return renameReferences(edited, item.name, next.name);
+}
+
+/** Bind one of a command's rows (COMMAND_BIND_KEYS) to a formula, one way;
+ *  null unbinds it. A blank formula unbinds too. */
+export function setCommandBind(
+  doc: FormDoc,
+  id: string,
+  key: string,
+  formula: string | null,
+): FormDoc {
+  if (!COMMAND_BIND_KEYS.includes(key))
+    throw new Error(`A command binds only ${COMMAND_BIND_KEYS.join(", ")}.`);
+  const item = commandById(doc, id);
+  if (!item) return doc;
+  const text = formula?.trim() ?? "";
+  const { [key]: was, ...rest } = item.binds ?? {};
+  if ((was?.formula ?? "") === text) return doc;
+  const binds = text ? { ...rest, [key]: { formula: text } } : rest;
+  const { binds: _old, ...base } = item;
+  const next: CommandSpec = Object.keys(binds).length ? { ...base, binds } : base;
+  return withCommands(
+    doc,
+    doc.commands.map((c) => (c.id === id ? next : c)),
+  );
 }
 
 /** Every shortcut the form's commands use → the command, first one wins.

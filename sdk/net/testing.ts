@@ -39,6 +39,7 @@ import {
   type NetChatMember,
   type NetFakeSet,
   type NetRoomPeer,
+  type NetSocketServer,
 } from "./testing/internal/host.ts";
 
 /** How a fake peer joins a room (`FakeNet.rooms.join`), as `Rooms.join` takes it. */
@@ -82,10 +83,13 @@ let makeFakeRoomPeer: (peer: NetRoomPeer) => FakeRoomPeer;
 let makeFakeChat: (chat: NetFakeSet["chat"]) => FakeChat;
 let makeFakeChatMember: (member: NetChatMember) => FakeChatMember;
 let makeFakeSessions: (sessions: NetFakeSet["sessions"]) => FakeSessions;
+let makeFakeSockets: (sockets: NetFakeSet["sockets"]) => FakeSockets;
+let makeFakeSocketServer: (server: NetSocketServer) => FakeSocketServer;
 
 const roomsOf = new WeakMap<TestingContext, FakeRooms>();
 const chatOf = new WeakMap<TestingContext, FakeChat>();
 const sessionsOf = new WeakMap<TestingContext, FakeSessions>();
+const socketsOf = new WeakMap<TestingContext, FakeSockets>();
 
 /**
  * The fake YoreNet the program under test is on: arrange who else is there, and act as them.
@@ -140,6 +144,194 @@ export class FakeNet {
    */
   static get sessions(): FakeSessions {
     return oneEach(sessionsOf, (net) => makeFakeSessions(net.sessions));
+  }
+
+  /**
+   * The test's virtual network: servers the test plays, for the program's `Socket.connect`.
+   *
+   * @example
+   * ```wren
+   * import "net/testing" for FakeNet
+   * var server = FakeNet.sockets.listen(2323)
+   * System.print(server.connections) //> 0
+   * ```
+   */
+  static get sockets(): FakeSockets {
+    return oneEach(socketsOf, (net) => makeFakeSockets(net.sockets));
+  }
+}
+
+/**
+ * The virtual network of a test: listen on a port as a server, for the program to connect to.
+ *
+ * The program's `Socket.connect` reaches a server the test listens with on
+ * that port, whatever host it names (the test's network is this one
+ * computer); a port nothing listens on refuses the connection, as the
+ * real network does. The test file's own `Socket.listen` and `connect`
+ * work too, on the same network. Each test starts with nothing listening.
+ *
+ * @example
+ * ```wren
+ * import "net/testing" for FakeNet
+ * import "net/socket" for Socket
+ * var server = FakeNet.sockets.listen(2323)
+ * var c = Socket.connect("telehack.com", 2323)
+ * c.send("hi")
+ * System.print(server.received()) //> hi
+ * ```
+ *
+ * @wren-handle
+ */
+export class FakeSockets {
+  static {
+    makeFakeSockets = (sockets) => new FakeSockets(sockets);
+  }
+
+  private readonly sockets: NetFakeSet["sockets"];
+
+  private constructor(sockets: NetFakeSet["sockets"]) {
+    this.sockets = sockets;
+  }
+
+  /**
+   * Listens on `port` as a server the test plays: the program's connections to it are its.
+   *
+   * @example
+   * ```wren
+   * import "net/testing" for FakeNet
+   * System.print(FakeNet.sockets.listen(2323).port) //> 2323
+   * ```
+   */
+  listen(port: number): FakeSocketServer {
+    return makeFakeSocketServer(this.sockets.listen(port));
+  }
+}
+
+/**
+ * A server the test plays: what the program sent it, and bytes to send back.
+ *
+ * @example
+ * ```wren
+ * import "net/testing" for FakeNet
+ * import "net/socket" for Socket
+ * var server = FakeNet.sockets.listen(2323)
+ * var c = Socket.connect("localhost", 2323)
+ * c.onData {|e| System.print("got " + e.bytes) }
+ * server.send("welcome")
+ * //> got welcome
+ * ```
+ *
+ * @wren-handle
+ */
+export class FakeSocketServer {
+  static {
+    makeFakeSocketServer = (server) => new FakeSocketServer(server);
+  }
+
+  private readonly server: NetSocketServer;
+
+  private constructor(server: NetSocketServer) {
+    this.server = server;
+  }
+
+  /**
+   * The port it listens on.
+   *
+   * @example
+   * ```wren
+   * import "net/testing" for FakeNet
+   * System.print(FakeNet.sockets.listen(2323).port) //> 2323
+   * ```
+   */
+  get port(): number {
+    return this.server.port;
+  }
+
+  /**
+   * Every byte the program has sent it, over all its connections, in order.
+   *
+   * @example
+   * ```wren
+   * import "net/testing" for FakeNet
+   * import "net/socket" for Socket
+   * var server = FakeNet.sockets.listen(2323)
+   * Socket.connect("localhost", 2323).send("ping")
+   * System.print(server.received()) //> ping
+   * ```
+   */
+  received(): Uint8Array {
+    return this.server.received();
+  }
+
+  /**
+   * How many connections the program has opened to it.
+   *
+   * @example
+   * ```wren
+   * import "net/testing" for FakeNet
+   * import "net/socket" for Socket
+   * var server = FakeNet.sockets.listen(2323)
+   * Socket.connect("localhost", 2323)
+   * System.print(server.connections) //> 1
+   * ```
+   */
+  get connections(): number {
+    return this.server.connections();
+  }
+
+  /**
+   * Sends text (as UTF-8) to the program's latest connection, and waits until its `onData` blocks have run.
+   *
+   * @example
+   * ```wren
+   * import "net/testing" for FakeNet
+   * import "net/socket" for Socket
+   * var server = FakeNet.sockets.listen(2323)
+   * var c = Socket.connect("localhost", 2323)
+   * var got = ""
+   * c.onData {|e| got = e.bytes }
+   * server.send("hello")
+   * System.print(got) //> hello
+   * ```
+   */
+  async send(text: string): Promise<void> {
+    await this.server.send(new TextEncoder().encode(text));
+  }
+
+  /**
+   * Sends these byte values (0 to 255) to the program's latest connection, and waits until its `onData` blocks have run: what a protocol's bytes are (`[255, 253, 31]`).
+   *
+   * @example
+   * ```wren
+   * import "net/testing" for FakeNet
+   * import "net/socket" for Socket
+   * var server = FakeNet.sockets.listen(2323)
+   * var c = Socket.connect("localhost", 2323)
+   * var got = []
+   * c.onData {|e| got = e.bytes.bytes.toList }
+   * server.sendBytes([255, 251, 1])
+   * System.print(got) //> [255, 251, 1]
+   * ```
+   */
+  async sendBytes(values: number[]): Promise<void> {
+    await this.server.send(Uint8Array.from(values));
+  }
+
+  /**
+   * Closes its connections (the program's `onClose` blocks hear it) and stops listening.
+   *
+   * @example
+   * ```wren
+   * import "net/testing" for FakeNet
+   * import "net/socket" for Socket
+   * var server = FakeNet.sockets.listen(2323)
+   * var c = Socket.connect("localhost", 2323)
+   * server.close()
+   * System.print(c.open) //> false
+   * ```
+   */
+  async close(): Promise<void> {
+    await this.server.close();
   }
 }
 

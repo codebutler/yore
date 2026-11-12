@@ -28,6 +28,9 @@ export interface AppRuntimeEvents {
   processesChanged(): void;
   servicesChanged(): void;
   onWindowClosed(handler: (settlement: WindowClosedSettlement) => void): () => void;
+  /** A worker app's worker died without being quit: the host tells the user
+   * (a death is otherwise only a console line, and the app just vanishes). */
+  appDied?(app: Readonly<{ id: string; label: string }>, error: Error): void;
 }
 
 export interface AppRuntimeScheduling {
@@ -739,6 +742,7 @@ export function createAppRuntime({
         console.error("[registry] app worker died:", id, error);
         rec.worker = null;
         discardRecord(id, rec);
+        events.appDied?.({ id, label: rec.entry?.label ?? id }, error);
       },
     });
     rec.worker = handle;
@@ -1249,6 +1253,7 @@ export function createAppRuntime({
               console.error("[registry] replacement app worker died:", id, error);
               rec.worker = null;
               discardRecord(id, rec);
+              events.appDied?.({ id, label: entry.label }, error);
             },
           });
           flagLog(APP_WORKER_DEBUG, "apps-worker", "hmr staged", id, workerEntry);

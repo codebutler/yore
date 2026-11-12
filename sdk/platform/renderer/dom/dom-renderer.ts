@@ -226,7 +226,6 @@ interface Attachment {
   visibilityObserver: IntersectionObserver | null;
   fileDragDisposer: (() => void) | null;
   fileDragBlobUrl: string | null;
-  titleLabelEditCancel: ((emit: boolean) => void) | null;
   nativeButtonPointerOperations?: Map<number, { operation: number; ready: boolean }>;
   nativeButtonKeyOperation?: { operation: number; key: " " | "Enter" };
   nativeButtonProgrammaticOperation?: number;
@@ -1071,7 +1070,9 @@ function focusedWithin(attachment: Attachment): HTMLElement | null {
 
 function applyLayout(element: HTMLElement, changes: Partial<LayoutState>): void {
   const style = element.style;
-  for (const [property, value] of layoutDeclarations(changes)) setStyle(style, property, value);
+  const traits = { contentMinimum: !(element instanceof HTMLCanvasElement) };
+  for (const [property, value] of layoutDeclarations(changes, traits))
+    setStyle(style, property, value);
   if ("verticalAlignment" in changes) applyVerticalAlignment(element, changes.verticalAlignment);
   if ("hidden" in changes) element.hidden = changes.hidden ?? false;
 }
@@ -1727,22 +1728,6 @@ function setLeadingText(element: HTMLElement, text: string): void {
   const first = element.firstChild;
   if (first?.nodeType === Node.TEXT_NODE) first.nodeValue = text;
   else element.insertBefore(document.createTextNode(text), first);
-}
-
-function leadingText(element: HTMLElement): string {
-  const first = element.firstChild;
-  return first?.nodeType === Node.TEXT_NODE ? (first.nodeValue ?? "") : "";
-}
-
-function selectLeadingText(element: HTMLElement): void {
-  const first = element.firstChild;
-  if (first?.nodeType !== Node.TEXT_NODE) return;
-  const selection = window.getSelection();
-  if (!selection) return;
-  const range = document.createRange();
-  range.selectNodeContents(first);
-  selection.removeAllRanges();
-  selection.addRange(range);
 }
 
 function applyContent(
@@ -2405,7 +2390,6 @@ function realize(tree: DomTree, snapshot: RenderSnapshot): Attachment {
     visibilityObserver: null,
     fileDragDisposer: null,
     fileDragBlobUrl: null,
-    titleLabelEditCancel: null,
   };
   tree.attachments.set(snapshot.id, attachment);
   tree.elements.set(attachment.element, snapshot.id);
@@ -3002,8 +2986,6 @@ function forget(tree: DomTree, id: WidgetId, preserve = false): void {
   attachment.fileDragDisposer = null;
   if (attachment.fileDragBlobUrl) URL.revokeObjectURL(attachment.fileDragBlobUrl);
   attachment.fileDragBlobUrl = null;
-  attachment.titleLabelEditCancel?.(false);
-  attachment.titleLabelEditCancel = null;
   attachment.windowFrame?.dispose();
   interactions.forget(attachment);
   attachmentOfElement.delete(attachment.element);
@@ -4462,74 +4444,6 @@ function installEventRouting(
   tree.routingDisposers = previousDisposers;
 }
 
-function windowTitleLabelCommand(
-  tree: DomTree,
-  attachment: Attachment,
-  action: Extract<RenderCommand, { type: "window-title-label" }>["action"],
-): void {
-  if (attachment.kind !== "window-title-label") {
-    throw new Error("window-title-label command requires a window title label");
-  }
-  if (action.type === "cancel-edit") {
-    attachment.titleLabelEditCancel?.(true);
-    return;
-  }
-
-  attachment.titleLabelEditCancel?.(true);
-  const { element } = attachment;
-  const priorText = leadingText(element);
-  setLeadingText(element, action.initial);
-  element.setAttribute("contenteditable", "plaintext-only");
-
-  let done = false;
-  const restoreChildren = () => {
-    for (const id of attachment.children) {
-      const child = tree.attachments.get(id);
-      if (child) element.append(child.element);
-    }
-  };
-  const finish = (
-    outcome: { readonly type: "commit"; readonly value: string } | { readonly type: "cancel" },
-    emit: boolean,
-  ) => {
-    if (done) return;
-    done = true;
-    element.removeEventListener("keydown", onKeyDown);
-    element.removeEventListener("blur", onBlur);
-    element.removeAttribute("contenteditable");
-    restoreChildren();
-    if (outcome.type === "cancel") setLeadingText(element, priorText);
-    attachment.titleLabelEditCancel = null;
-    if (emit)
-      tree.events({
-        type: "window-title-label-edit",
-        id: attachment.id,
-        outcome,
-      });
-  };
-  const commit = () => finish({ type: "commit", value: leadingText(element).trim() }, true);
-  const cancel = (emit: boolean) => finish({ type: "cancel" }, emit);
-  const onKeyDown = (event: KeyboardEvent) => {
-    if (event.key === "Enter") {
-      event.preventDefault();
-      commit();
-    } else if (event.key === "Escape") {
-      event.preventDefault();
-      cancel(true);
-    }
-  };
-  const onBlur = () => {
-    if (leadingText(element).trim() === action.initial) cancel(true);
-    else commit();
-  };
-
-  element.addEventListener("keydown", onKeyDown);
-  element.addEventListener("blur", onBlur);
-  attachment.titleLabelEditCancel = cancel;
-  selectLeadingText(element);
-  element.focus();
-}
-
 /** The type and ink every root on a mount target inherits when no widget
  *  names its own: the same `WINDOW_TYPOGRAPHY` a Skia scene starts its
  *  layout from and the `WINDOW_FOREGROUND` its painter seeds. Written on the
@@ -5408,9 +5322,6 @@ export class DomWidgetRenderer
           .catch((error: unknown) => {
             console.warn("[retained-renderer] clipboard write failed:", error);
           });
-        return { type: "none" };
-      case "window-title-label":
-        windowTitleLabelCommand(tree, current, command.action);
         return { type: "none" };
       case "window-frame":
         if (!current.windowFrame)

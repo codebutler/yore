@@ -955,6 +955,20 @@ export function bindHost(services: readonly ServiceBinding[], ctx: BindContext =
    *  order with the blocks fired while the call waits. */
   let calling: number | null = null;
 
+  /** Answer a binary host call. One whose answer is JSON (a string list or
+   *  bytes argument, any result but bytes) parks like a JSON call, so
+   *  blocks that come due while it waits run before it answers (the VM's
+   *  `Callbacks_.resume_`); raw bytes back have no room for that and
+   *  answer when the call does. */
+  async function binAnswer(
+    wire: string,
+    returns: WrenType,
+    call: () => Promise<unknown>,
+  ): Promise<string | Uint8Array> {
+    if (returns.type === "bytes") return ((await call()) as Uint8Array | null) ?? new Uint8Array(0);
+    return parkable(async () => reply(await call(), returns), wire);
+  }
+
   /** Answer a JSON host call, early if blocks come due while it waits. */
   function parkable(body: () => Promise<string>, wire: string): Promise<string> {
     const ticket = ++nextTicket;
@@ -1282,7 +1296,7 @@ export function bindHost(services: readonly ServiceBinding[], ctx: BindContext =
       return type.type === "list" && type.of?.type === "string";
     });
     if (stringLists.length) {
-      binMethods[wire] = async (bytes) => {
+      binMethods[wire] = (bytes) => {
         const decoded = decodeStringLists(bytes, stringLists.length, bytesParam !== undefined);
         flagLog(
           "yore.wren.listFrameDebug",
@@ -1294,9 +1308,7 @@ export function bindHost(services: readonly ServiceBinding[], ctx: BindContext =
         const raw = { ...decoded.header };
         stringLists.forEach((name, i) => (raw[name] = decoded.lists[i]));
         if (bytesParam !== undefined) raw[bytesParam] = decoded.bytes;
-        const result = await run(raw, args(params, raw, wire));
-        if (returns.type === "bytes") return (result as Uint8Array | null) ?? new Uint8Array(0);
-        return reply(result, returns);
+        return binAnswer(wire, returns, () => run(raw, args(params, raw, wire)));
       };
       // One-way posts still use their existing JSON channel.
       methods[wire] = Object.assign(
@@ -1315,15 +1327,13 @@ export function bindHost(services: readonly ServiceBinding[], ctx: BindContext =
         { slots },
       );
     } else if (bytesParam !== undefined || returns.type === "bytes") {
-      binMethods[wire] = async (bytes) => {
+      binMethods[wire] = (bytes) => {
         const nl = bytes.indexOf(0x0a);
         const header = JSON.parse(td.decode(nl < 0 ? bytes : bytes.subarray(0, nl)));
         const raw = { ...(header as Record<string, unknown>) };
         if (bytesParam !== undefined)
           raw[bytesParam] = nl < 0 ? new Uint8Array(0) : bytes.slice(nl + 1);
-        const result = await run(raw, args(params, raw, wire));
-        if (returns.type === "bytes") return (result as Uint8Array | null) ?? new Uint8Array(0);
-        return reply(result, returns);
+        return binAnswer(wire, returns, () => run(raw, args(params, raw, wire)));
       };
     } else {
       methods[wire] = Object.assign(

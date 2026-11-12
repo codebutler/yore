@@ -199,6 +199,31 @@ test("the source build keeps Natural Earth's road fields and corrections", () =>
       {
         type: "Feature",
         properties: {
+          ADM0_A3: "PRI",
+          SOV_A3: "USA",
+          NAME: "San Juan",
+          ADM0NAME: "Puerto Rico",
+          ADM1NAME: null,
+          POP_MAX: 2000000,
+          SCALERANK: 2,
+        },
+        geometry: { type: "Point", coordinates: [-66.1, 18.45] },
+      },
+      {
+        type: "Feature",
+        properties: {
+          ADM0_A3: "DOM",
+          SOV_A3: "DOM",
+          NAME: "Santo Domingo",
+          ADM1NAME: "Distrito Nacional",
+          POP_MAX: 2000000,
+          SCALERANK: 1,
+        },
+        geometry: { type: "Point", coordinates: [-69.9, 18.47] },
+      },
+      {
+        type: "Feature",
+        properties: {
           ADM0_A3: "USA",
           NAME: "Fairbanks",
           ADM1NAME: "Alaska",
@@ -249,7 +274,11 @@ test("the source build keeps Natural Earth's road fields and corrections", () =>
   // Alaska is in the disc's box (the built-in map stops at the lower 48):
   // its roads, and the state and towns the itinerary names.
   expect(ds.routing.states).toEqual([{ name: "Alaska", abbr: "AK", rings: [ring] }]);
-  expect(ds.routing.towns.map((t) => t.name)).toEqual(["Fairbanks"]);
+  // Puerto Rico's towns are US-sovereign; the Dominican Republic's are not.
+  expect(ds.routing.towns.map((t) => [t.name, t.state])).toEqual([
+    ["San Juan", "Puerto Rico"],
+    ["Fairbanks", "Alaska"],
+  ]);
   const ak = ds.routing.roads.find((r) => r.name === "1");
   expect(ak).toEqual({
     name: "1",

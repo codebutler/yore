@@ -27,8 +27,8 @@ import { buildSearchIndex, type SearchIndex } from "./search-index.ts";
 
 type Request =
   | { id: number; type: "plan"; req: PlanRequest }
-  | { id: number; type: "optimize"; stops: { lon: number; lat: number }[] }
-  | { id: number; type: "index" }
+  | { id: number; type: "optimize"; stops: { lon: number; lat: number }[]; edition?: string }
+  | { id: number; type: "index"; edition?: string }
   | { type: "roads"; edition: string; roads: Blob | null };
 
 const scope = self as unknown as {
@@ -52,7 +52,7 @@ let files: Promise<Files> | null = null;
 const loaded = new Map<string, Promise<Loaded>>();
 /** Editions' routing roads as sent ("roads"); base's are fetched. */
 const editionBlobs = new Map<string, Blob>();
-let index: SearchIndex | null = null;
+const indexes = new Map<string, Promise<SearchIndex>>();
 /** How long each edition's network build took, reported with its answers. */
 const buildMs = new Map<string, number>();
 
@@ -83,32 +83,48 @@ async function parseRoads(blob: Blob): Promise<RoutingFile> {
   return JSON.parse(await new Response(stream).text()) as RoutingFile;
 }
 
-/**
- * The network for `edition` ("base" or one whose roads were sent). Its
- * itinerary names the states and towns its file brings (Detailed's reach
- * Alaska and Hawaii), else the built-in map's.
- */
-function load(edition: string): Promise<Loaded> {
-  let p = loaded.get(edition);
+/** What an edition routes and searches on: its roads, states and towns
+ *  (Detailed's own reach Alaska and Hawaii; the built-in map's otherwise). */
+interface EditionFile {
+  roads: ReturnType<typeof routingRoads>;
+  data: PlanData;
+}
+const editionFiles = new Map<string, Promise<EditionFile>>();
+
+function editionFile(edition: string): Promise<EditionFile> {
+  let p = editionFiles.get(edition);
   if (!p) {
     p = (async () => {
       const { routing, us } = await loadFiles();
       const blob = editionBlobs.get(edition);
       const file = blob ? await parseRoads(blob) : routing;
+      return {
+        roads: routingRoads(file),
+        data: { states: file.states ?? us.states, cities: file.towns ?? us.towns ?? us.cities },
+      };
+    })().catch((err) => {
+      editionFiles.delete(edition);
+      throw err;
+    });
+    editionFiles.set(edition, p);
+  }
+  return p;
+}
+
+/** The network for `edition` ("base" or one whose roads were sent). */
+function load(edition: string): Promise<Loaded> {
+  let p = loaded.get(edition);
+  if (!p) {
+    p = (async () => {
+      const { roads, data } = await editionFile(edition);
       const t0 = performance.now();
-      const net = buildNetwork(routingRoads(file), {
+      const net = buildNetwork(roads, {
         joinMeters: NE_JOIN_METERS,
         bridgeMeters: NE_BRIDGE_METERS,
         linkMeters: NE_LINK_METERS,
       });
       buildMs.set(edition, performance.now() - t0);
-      return {
-        net,
-        data: {
-          states: file.states ?? us.states,
-          cities: file.towns ?? us.towns ?? us.cities,
-        },
-      };
+      return { net, data };
     })().catch((err) => {
       loaded.delete(edition);
       throw err;
@@ -118,48 +134,66 @@ function load(edition: string): Promise<Loaded> {
   return p;
 }
 
-async function searchIndex(): Promise<SearchIndex> {
-  if (index) return index;
-  const { routing, us } = await loadFiles();
-  index = buildSearchIndex({
-    cities: us.towns ?? us.cities,
-    roads: routingRoads(routing),
-    pins: [],
-    states: us.states,
-  });
-  return index;
+/** Find's index over an edition's towns and highways (no pins). */
+function searchIndex(edition: string): Promise<SearchIndex> {
+  let p = indexes.get(edition);
+  if (!p) {
+    p = editionFile(edition)
+      .then(({ roads, data }) =>
+        buildSearchIndex({ cities: data.cities, roads, pins: [], states: data.states }),
+      )
+      .catch((err) => {
+        indexes.delete(edition);
+        throw err;
+      });
+    indexes.set(edition, p);
+  }
+  return p;
+}
+
+/** The edition a request runs on: its own roads once they are here, else base. */
+function editionOf(m: Request): string {
+  if (m.type === "plan") return editionFor(m.req.edition, (e) => editionBlobs.has(e));
+  if (m.type === "optimize" || m.type === "index")
+    return editionFor(m.edition ?? "base", (e) => editionBlobs.has(e));
+  return "base";
+}
+
+/** Runs `fn` on the request's edition, on base if its roads cannot be read. */
+async function onEdition<T>(
+  edition: string,
+  fn: (edition: string) => Promise<T>,
+): Promise<[T, string]> {
+  try {
+    return [await fn(edition), edition];
+  } catch (err) {
+    if (edition === "base") throw err;
+    console.warn(`atlas route worker: ${edition} roads could not be read`, err);
+    editionBlobs.delete(edition);
+    editionFiles.delete(edition);
+    return [await fn("base"), "base"];
+  }
 }
 
 async function answer(m: Request): Promise<void> {
   try {
-    if (m.type === "index") {
-      const t0 = performance.now();
-      const result = await searchIndex();
-      scope.postMessage({ id: m.id, result, ms: performance.now() - t0 });
-      return;
-    }
     if (m.type === "roads") {
       // New roads for an edition replace its old ones (an updated disc).
       loaded.delete(m.edition);
+      editionFiles.delete(m.edition);
+      indexes.delete(m.edition);
       if (m.roads) editionBlobs.set(m.edition, m.roads);
       else editionBlobs.delete(m.edition);
       return;
     }
-    const edition =
-      m.type === "plan" ? editionFor(m.req.edition, (e) => editionBlobs.has(e)) : "base";
-    let built: Loaded;
-    let used = edition;
-    try {
-      built = await load(edition);
-    } catch (err) {
-      // Unreadable edition roads: route on the built-in highways, and say so.
-      if (edition === "base") throw err;
-      console.warn(`atlas route worker: ${edition} roads could not be read`, err);
-      editionBlobs.delete(edition);
-      used = "base";
-      built = await load("base");
+    if (m.type === "index") {
+      const t0 = performance.now();
+      const [result] = await onEdition(editionOf(m), searchIndex);
+      scope.postMessage({ id: m.id, result, ms: performance.now() - t0 });
+      return;
     }
-    const { net, data } = built;
+    // Unreadable edition roads: route on the built-in highways, and say so.
+    const [{ net, data }, used] = await onEdition(editionOf(m), load);
     const t0 = performance.now();
     const ms = buildMs.get(used);
     if (m.type === "plan") {

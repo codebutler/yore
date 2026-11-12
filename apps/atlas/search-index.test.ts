@@ -166,3 +166,44 @@ describe("search index on the real data", () => {
     expect(search(big, "rawlins").groups[0]!.items[0]!.detail.startsWith("WY")).toBe(true);
   });
 });
+
+describe("an edition's reach", () => {
+  const road = (pts: [number, number][]): NetRoad => ({
+    pts,
+    name: "1",
+    type: "Major Highway",
+    lvl: "US",
+    toll: false,
+    expressway: false,
+  });
+  test("coordinates outside the lower 48 are found where the edition's roads reach", () => {
+    const lower48 = buildSearchIndex({
+      cities: [],
+      roads: [
+        road([
+          [-100, 40],
+          [-99, 40],
+        ]),
+      ],
+      pins: [],
+    });
+    expect(search(lower48, "61.2181, -149.9003").groups).toEqual([]);
+    const withAlaska = buildSearchIndex({
+      cities: [],
+      roads: [
+        road([
+          [-100, 40],
+          [-99, 40],
+        ]),
+        road([
+          [-150, 61],
+          [-147, 65],
+        ]),
+      ],
+      pins: [],
+    });
+    const hit = search(withAlaska, "61.2181, -149.9003").groups[0]!;
+    expect(hit.kind).toBe("coordinates");
+    expect(hit.items[0]!).toMatchObject({ lat: 61.2181, lon: -149.9003 });
+  });
+});

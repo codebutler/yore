@@ -116,6 +116,7 @@ export const STATE_ABBR: Readonly<Record<string, string>> = {
   "West Virginia": "WV",
   Wisconsin: "WI",
   Wyoming: "WY",
+  "Puerto Rico": "PR",
 };
 
 interface TownEntry {
@@ -141,6 +142,9 @@ export interface SearchIndex {
   towns: TownEntry[];
   highways: HighwayEntry[];
   pins: SearchPin[];
+  /** Where typed coordinates are offered: the built-in map's box, grown to
+   *  the edition's roads (Detailed reaches Alaska, Hawaii, Puerto Rico). */
+  bbox: [number, number, number, number];
 }
 
 /** "587k", "1.2M", "8533" → "9k"; 0 → "". */
@@ -336,7 +340,15 @@ export function buildSearchIndex(src: SearchSource): SearchIndex {
   });
   towns.sort((a, b) => b.pop - a.pop);
   const stateAt = stateLookup(boxStates(src.states ?? []));
-  return { towns, highways: buildHighways(src.roads, stateAt), pins: src.pins.slice() };
+  const bbox: [number, number, number, number] = [...US_BBOX];
+  for (const r of src.roads)
+    for (const [lon, lat] of r.pts) {
+      if (lon < bbox[0]) bbox[0] = lon;
+      if (lat < bbox[1]) bbox[1] = lat;
+      if (lon > bbox[2]) bbox[2] = lon;
+      if (lat > bbox[3]) bbox[3] = lat;
+    }
+  return { towns, highways: buildHighways(src.roads, stateAt), pins: src.pins.slice(), bbox };
 }
 
 // ---------------------------------------------------------------- query
@@ -374,12 +386,10 @@ function rank<T>(query: string, items: readonly T[], text: (t: T) => string): Ra
 
 const COORDS = /^\s*(-?\d+(\.\d+)?)\s*,\s*(-?\d+(\.\d+)?)\s*$/;
 
-function inBox(lon: number, lat: number): boolean {
-  return lon >= US_BBOX[0] && lon <= US_BBOX[2] && lat >= US_BBOX[1] && lat <= US_BBOX[3];
-}
-
 /** "lat, lon" (or "lon, lat" when only that reading falls in the map's box). */
-function coordinateHit(query: string): Hit | null {
+function coordinateHit(query: string, box: readonly [number, number, number, number]): Hit | null {
+  const inBox = (lon: number, lat: number): boolean =>
+    lon >= box[0] && lon <= box[2] && lat >= box[1] && lat <= box[3];
   const m = COORDS.exec(query);
   if (!m) return null;
   const a = Number(m[1]);
@@ -403,7 +413,7 @@ export function search(index: SearchIndex, query: string, limit = 50): SearchRes
     room -= take.length;
     if (take.length) groups.push({ kind, items: take });
   };
-  const coord = coordinateHit(q);
+  const coord = coordinateHit(q, index.bbox);
   if (coord) add("coordinates", [coord]);
   add(
     "cities",

@@ -121,12 +121,13 @@ export function convertTowns(features, box = BBOX) {
   const towns = [];
   for (const f of features) {
     const p = f.properties;
-    if (p.ADM0_A3 !== "USA") continue;
+    // US territories (Puerto Rico) are their own ADM0 but US-sovereign.
+    if (p.ADM0_A3 !== "USA" && p.SOV_A3 !== "USA") continue;
     const [lon, lat] = f.geometry.coordinates;
     if (!(lon >= box[0] && lon <= box[2] && lat >= box[1] && lat <= box[3])) continue;
     towns.push({
       name: p.NAME,
-      state: p.ADM1NAME || "",
+      state: p.ADM1NAME || (p.ADM0_A3 === "USA" ? "" : p.ADM0NAME || ""),
       lon: round(lon),
       lat: round(lat),
       pop: p.POP_MAX || 0,

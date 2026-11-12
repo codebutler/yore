@@ -303,6 +303,21 @@ describe("route client: an edition's roads", () => {
     expect(w.sent.map((m) => m.type)).toEqual(["roads", "plan", "roads", "plan"]);
   });
 
+  test("Detailed's index and Optimize are sent after its roads, with the edition", async () => {
+    const w = new FakeWorker();
+    const c = createRouteClient(
+      () => w,
+      false,
+      async () => blob,
+    );
+    void c.index("atlas-data");
+    void c.optimize([{ lon: 0, lat: 0 }], "atlas-data");
+    await flush();
+    expect(w.sent.map((m) => m.type)).toEqual(["roads", "index", "optimize"]);
+    expect(w.sent[1]).toMatchObject({ edition: "atlas-data" });
+    expect(w.sent[2]).toMatchObject({ edition: "atlas-data" });
+  });
+
   test("a respawned worker is sent the roads again", async () => {
     const workers: FakeWorker[] = [];
     const c = createRouteClient(

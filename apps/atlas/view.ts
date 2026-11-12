@@ -173,6 +173,26 @@ function atlasView(cx: ViewCx, deps: AtlasViewDeps): AtlasViewHandle {
         console.warn("atlas: the Detailed disc's meta could not be read", err),
       );
   };
+  let quitting = false;
+  const workerIndex = signal<SearchIndex | null>(null);
+  let indexFailed = false;
+  let indexRetried = false;
+  let indexTicket = 0;
+  // Find and the stop fields search the shown edition's places: Detailed's
+  // own (Anchorage, Honolulu, San Juan) once its roads are in the worker.
+  // The last index stays until the new edition's lands.
+  const requestIndex = (): void => {
+    const ticket = ++indexTicket;
+    routeClient
+      .index(untrack(() => state.edition.get()))
+      .then((idx) => {
+        if (!quitting && ticket === indexTicket) workerIndex.set(idx);
+      })
+      .catch((err: unknown) => {
+        indexFailed = true;
+        if (!quitting) console.warn("atlas: the Find index could not be built", err);
+      });
+  };
   effect(() => {
     const edition = state.edition.get();
     untrack(() => {
@@ -180,24 +200,9 @@ function atlasView(cx: ViewCx, deps: AtlasViewDeps): AtlasViewHandle {
       // switch runs must not use roads read off a disc since replaced.
       if (edition !== "base") routeClient.forgetEdition(edition);
       recheckEditionRouting();
+      requestIndex();
     });
   });
-  let quitting = false;
-  const workerIndex = signal<SearchIndex | null>(null);
-  let indexFailed = false;
-  let indexRetried = false;
-  const requestIndex = (): void => {
-    routeClient
-      .index()
-      .then((idx) => {
-        if (!quitting) workerIndex.set(idx);
-      })
-      .catch((err: unknown) => {
-        indexFailed = true;
-        if (!quitting) console.warn("atlas: the Find index could not be built", err);
-      });
-  };
-  requestIndex();
   // Find asks again, once, when the first request died with the worker.
   const ensureIndex = (): void => {
     if (!indexFailed || indexRetried || untrack(() => workerIndex.get())) return;

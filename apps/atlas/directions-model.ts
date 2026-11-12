@@ -436,7 +436,10 @@ export function createDirections(deps: DirectionsDeps): Directions {
       const points = rows.filter((r) => r.resolved).map((r) => ({ ...r.resolved! }));
       let order: number[];
       try {
-        order = await deps.routeClient.optimize(points);
+        order = await deps.routeClient.optimize(
+          points,
+          untrack(() => deps.edition.get()),
+        );
       } catch (err) {
         error.set(err instanceof Error ? err.message : String(err));
         return;

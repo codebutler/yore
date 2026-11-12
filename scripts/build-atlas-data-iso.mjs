@@ -264,11 +264,18 @@ export function datasetFromSource(dir) {
   // at the lower 48: an Alaska route would end its day "near Bellingham").
   const routing = {
     roads: routingRoads(roadFeatures, CLIP),
+    // The states and the territories in the box (Puerto Rico: sov_a3 US1).
     states: statesRaw.features
-      .filter((f) => f.properties.iso_a2 === "US" || f.properties.adm0_a3 === "USA")
+      .filter(
+        (f) =>
+          (f.properties.iso_a2 === "US" ||
+            f.properties.adm0_a3 === "USA" ||
+            f.properties.sov_a3 === "US1") &&
+          ringsOf(f.geometry).some(ptsTouch),
+      )
       .map((f) => ({
         name: f.properties.name,
-        abbr: f.properties.postal,
+        abbr: f.properties.postal ?? f.properties.iso_a2,
         rings: (f.geometry.type === "MultiPolygon"
           ? f.geometry.coordinates
           : [f.geometry.coordinates]

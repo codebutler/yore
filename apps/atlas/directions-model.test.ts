@@ -255,11 +255,15 @@ describe("createDirections", () => {
     const sent: Pending[] = [];
     const timers: { fn: () => void; ms: number; live: boolean }[] = [];
     const optimizeOrder: number[][] = [];
+    const optimizeEditions: (string | undefined)[] = [];
+    const edition = signal("base");
     const client = {
       plan: (req: PlanRequest) =>
         new Promise<PlanResult | Superseded>((resolve) => sent.push({ req, resolve })),
-      optimize: async (pts: { lon: number; lat: number }[]) =>
-        optimizeOrder.shift() ?? pts.map((_, i) => i),
+      optimize: async (pts: { lon: number; lat: number }[], e?: string) => {
+        optimizeEditions.push(e);
+        return optimizeOrder.shift() ?? pts.map((_, i) => i);
+      },
     };
     const stops = createStops({ lookup: () => [] });
     const plan = signal<PlanResult | null>(null);
@@ -269,7 +273,7 @@ describe("createDirections", () => {
       routeClient: client,
       plan,
       tripStore: { get: () => null, set: (v) => (saved = v) },
-      edition: signal("base"),
+      edition,
       now: () => new Date(2026, 10, 12, 9).getTime(),
       setTimer: (fn, ms) => {
         const t = { fn, ms, live: true };
@@ -283,7 +287,19 @@ describe("createDirections", () => {
     };
     const point = (id: string, lon: number): void =>
       stops.setSource(id, { kind: "point", lon, lat: 40, label: `P${lon}` });
-    return { d, stops, plan, sent, timers, fire, point, optimizeOrder, saved: () => saved };
+    return {
+      d,
+      stops,
+      plan,
+      sent,
+      timers,
+      fire,
+      point,
+      optimizeOrder,
+      optimizeEditions,
+      edition,
+      saved: () => saved,
+    };
   }
   const result = (meters: number, failedLeg?: number): PlanResult => ({
     itinerary: {
@@ -421,8 +437,11 @@ describe("createDirections", () => {
     h.point(d, 10);
     expect(h.d.canOptimize.get()).toBe(true);
     h.optimizeOrder.push([0, 2, 1, 3]);
+    h.edition.set("atlas-data");
     await h.d.optimize();
     expect(h.stops.stops.get().map((s) => s.resolved!.label)).toEqual(["P0", "P10", "P20", "P30"]);
+    // Timed on the roads plans use: the edition on the map.
+    expect(h.optimizeEditions).toEqual(["atlas-data"]);
   });
 
   test("setTrip saves and re-plans", () => {

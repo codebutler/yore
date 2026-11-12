@@ -33,11 +33,13 @@ export function isSuperseded(r: PlanResult | Superseded): r is Superseded {
 export interface RouteClient {
   /** Resolves Superseded when a newer plan was sent first. */
   plan(req: PlanRequest): Promise<PlanResult | Superseded>;
-  /** A visiting order for the stops (first and last stay), as indexes into `stops`. */
-  optimize(stops: { lon: number; lat: number }[]): Promise<number[]>;
-  /** Find's search index over the built-in map (towns and highways; no pins),
-   *  built in the worker and sent once as plain data. */
-  index(): Promise<SearchIndex>;
+  /** A visiting order for the stops (first and last stay), as indexes into
+   *  `stops`, timed on the roads plans on `edition` use. */
+  optimize(stops: { lon: number; lat: number }[], edition?: string): Promise<number[]>;
+  /** Find's search index over an edition's places and highways (Detailed's
+   *  own once its roads are sent; the built-in map's otherwise; no pins),
+   *  built in the worker and sent as plain data. */
+  index(edition?: string): Promise<SearchIndex>;
   /** Reads an edition's roads again before its next plan (its disc changed). */
   forgetEdition(edition: string): void;
   /** Ends the worker; a later call spawns a new one. */
@@ -169,11 +171,11 @@ export function createRouteClient(
         }
       return send<PlanResult | Superseded>({ type: "plan", req }, true, roadsFor(req.edition));
     },
-    optimize(stops) {
-      return send<number[]>({ type: "optimize", stops }, false);
+    optimize(stops, edition = "base") {
+      return send<number[]>({ type: "optimize", stops, edition }, false, roadsFor(edition));
     },
-    index() {
-      return send<SearchIndex>({ type: "index" }, false);
+    index(edition = "base") {
+      return send<SearchIndex>({ type: "index", edition }, false, roadsFor(edition));
     },
     forgetEdition(edition) {
       posted.delete(edition);

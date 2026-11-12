@@ -23,7 +23,8 @@
 //
 // Pipeline: filter to the continental US, Douglas-Peucker simplify every
 // ring/line at ~map-zoom tolerance, quantize coords to 3 decimals (~110m,
-// invisible at the app's zoom levels). Cuts ~54MB of raw GeoJSON to ~400KB.
+// invisible at the app's zoom levels). Cuts ~54MB of raw GeoJSON to us.json
+// (~1.1 MB as vendored) and us-routing.json (~2.1 MB with --routing).
 
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";

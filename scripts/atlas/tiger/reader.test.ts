@@ -4,13 +4,31 @@ import {
   readRecords,
   recordFileName,
   TigerFormatError,
+  type EntityName,
   type RecordType,
+  type RT1,
+  type RT2,
+  type RT4,
+  type RT5,
   type Vintage,
 } from "./reader.ts";
 
 const VINTAGES: Vintage[] = [1992, 2000, 2006];
-const read = (vintage: Vintage, type: RecordType) =>
-  readRecords(ctRecords(vintage, type), type, vintage, recordFileName(type, vintage, "09", "007"));
+// Typed per record type like readRecords itself, so the tests typecheck.
+function read(vintage: Vintage, type: "1"): RT1[];
+function read(vintage: Vintage, type: "2"): RT2[];
+function read(vintage: Vintage, type: "4"): RT4[];
+function read(vintage: Vintage, type: "5"): RT5[];
+function read(vintage: Vintage, type: "C" | "NAM"): EntityName[];
+function read(vintage: Vintage, type: RecordType): unknown[];
+function read(vintage: Vintage, type: RecordType): unknown[] {
+  return readRecords(
+    ctRecords(vintage, type),
+    type,
+    vintage,
+    recordFileName(type, vintage, "09", "007"),
+  );
+}
 
 describe("TIGER/Line reader over Middlesex County, CT", () => {
   test("record counts per vintage", () => {

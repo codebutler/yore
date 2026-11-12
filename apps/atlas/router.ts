@@ -131,7 +131,26 @@ interface Prep {
   ferry: Uint8Array;
   /** Connected piece of the network per node (over all edges). */
   comp: Int32Array;
+  /** Spatial index over the snappable segments, built on the first snap. */
+  grid?: SegGrid;
 }
+
+/** Snappable segments (one direction of each non-ferry, non-connector edge) bucketed by cell. */
+interface SegGrid {
+  cell: number;
+  minLon: number;
+  minLat: number;
+  cols: number;
+  rows: number;
+  /** Segment `s`: edge, index within the edge's line, and its two ends. */
+  edge: Int32Array;
+  seg: Int32Array;
+  xy: Float64Array;
+  cells: Map<number, number[]>;
+}
+
+/** Cell size in degrees: a few edges' worth of road across the continental US. */
+const GRID_CELL_DEG = 0.25;
 
 const preps = new WeakMap<Network, Prep>();
 
@@ -209,6 +228,112 @@ function reverseOf(net: Network, i: number): number {
  */
 export function snap(net: Network, lon: number, lat: number): Snap | null {
   const p = prep(net);
+  const g = (p.grid ||= buildGrid(net, p));
+  const RAD = Math.PI / 180;
+  const kx = Math.cos(lat * RAD);
+  let best = -1;
+  let bestD = Infinity;
+  let bestSeg = 0;
+  let bestU = 0;
+  const cx = Math.floor((lon - g.minLon) / g.cell);
+  const cy = Math.floor((lat - g.minLat) / g.cell);
+  const maxRing =
+    Math.max(Math.abs(cx), Math.abs(cx - g.cols), Math.abs(cy), Math.abs(cy - g.rows)) + 1;
+  for (let r = 0; r <= maxRing; r++) {
+    // Ring r's cells are at least r - 1 whole cells away in x or y (the point
+    // sits somewhere inside its own cell); stop once the best is closer.
+    if (best >= 0 && (r - 1) * g.cell * Math.min(1, kx) >= Math.sqrt(bestD)) break;
+    for (let x = cx - r; x <= cx + r; x++) {
+      const edgeRow = x === cx - r || x === cx + r;
+      for (let y = cy - r; y <= cy + r; y += edgeRow || r === 0 ? 1 : 2 * r) {
+        const list = g.cells.get(x * 100003 + y);
+        if (!list) continue;
+        for (const s of list) {
+          const o = s * 4;
+          const ax = (g.xy[o]! - lon) * kx;
+          const ay = g.xy[o + 1]! - lat;
+          const vx = (g.xy[o + 2]! - g.xy[o]!) * kx;
+          const vy = g.xy[o + 3]! - g.xy[o + 1]!;
+          const l2 = vx * vx + vy * vy;
+          const u = l2 === 0 ? 0 : Math.max(0, Math.min(1, -(ax * vx + ay * vy) / l2));
+          const dx = ax + vx * u;
+          const dy = ay + vy * u;
+          const d = dx * dx + dy * dy;
+          const i = g.edge[s]!;
+          const k = g.seg[s]!;
+          if (d < bestD || (d === bestD && (i < best || (i === best && k < bestSeg)))) {
+            bestD = d;
+            best = i;
+            bestSeg = k;
+            bestU = u;
+          }
+        }
+      }
+    }
+  }
+  return snapResult(net, p, lon, lat, best, bestSeg, bestU);
+}
+
+function buildGrid(net: Network, p: Prep): SegGrid {
+  let minLon = Infinity;
+  let minLat = Infinity;
+  for (let v = 0; v < net.nodes.length / 2; v++) {
+    minLon = Math.min(minLon, net.nodes[2 * v]!);
+    minLat = Math.min(minLat, net.nodes[2 * v + 1]!);
+  }
+  if (!Number.isFinite(minLon)) {
+    minLon = 0;
+    minLat = 0;
+  }
+  const cell = GRID_CELL_DEG;
+  const edge: number[] = [];
+  const seg: number[] = [];
+  const xy: number[] = [];
+  const cells = new Map<number, number[]>();
+  let cols = 1;
+  let rows = 1;
+  for (let i = 0; i < net.edges.length; i++) {
+    const e = net.edges[i]!;
+    if (e.connector || p.ferry[i] || e.from > e.to) continue;
+    const line = edgeGeometry(net, e);
+    for (let k = 1; k < line.length; k++) {
+      const a = line[k - 1]!;
+      const b = line[k]!;
+      const s = edge.length;
+      edge.push(i);
+      seg.push(k - 1);
+      xy.push(a[0], a[1], b[0], b[1]);
+      const x0 = Math.floor((Math.min(a[0], b[0]) - minLon) / cell);
+      const x1 = Math.floor((Math.max(a[0], b[0]) - minLon) / cell);
+      const y0 = Math.floor((Math.min(a[1], b[1]) - minLat) / cell);
+      const y1 = Math.floor((Math.max(a[1], b[1]) - minLat) / cell);
+      cols = Math.max(cols, x1 + 1);
+      rows = Math.max(rows, y1 + 1);
+      for (let x = x0; x <= x1; x++)
+        for (let y = y0; y <= y1; y++) {
+          const key = x * 100003 + y;
+          const list = cells.get(key);
+          if (list) list.push(s);
+          else cells.set(key, [s]);
+        }
+    }
+  }
+  return {
+    cell,
+    minLon,
+    minLat,
+    cols,
+    rows,
+    edge: Int32Array.from(edge),
+    seg: Int32Array.from(seg),
+    xy: Float64Array.from(xy),
+    cells,
+  };
+}
+
+/** The linear-scan snap the grid replaced; kept as the oracle for tests. */
+export function snapLinear(net: Network, lon: number, lat: number): Snap | null {
+  const p = prep(net);
   const RAD = Math.PI / 180;
   const kx = Math.cos(lat * RAD);
   let best = -1;
@@ -241,6 +366,18 @@ export function snap(net: Network, lon: number, lat: number): Snap | null {
       }
     }
   }
+  return snapResult(net, p, lon, lat, best, bestSeg, bestU);
+}
+
+function snapResult(
+  net: Network,
+  p: Prep,
+  lon: number,
+  lat: number,
+  best: number,
+  bestSeg: number,
+  bestU: number,
+): Snap | null {
   if (best < 0) return null;
   const line = edgeGeometry(net, net.edges[best]!);
   const a = line[bestSeg]!;

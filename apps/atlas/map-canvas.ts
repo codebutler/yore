@@ -6,10 +6,9 @@ import { nextFrame } from "../../sdk/gui/environment.ts";
 // widget's onPointer/onWheel events); the toolbar/search/statusbar CHROME lives in
 // view.ts as real widgets, and drives/reads this engine only through the plain
 // functions below plus the reactive `AtlasState` signals it writes into (store.ts).
-// The routing itself is DOM-free pure logic: network.ts builds the network
-// from us-routing.json and router.ts snaps and searches it — this module only
-// calls them and paints the result. (For now on the main thread; the routing
-// worker takes it over.)
+// The routing itself is DOM-free pure logic (network.ts, router.ts,
+// itinerary.ts) that runs in the routing worker (route-worker.ts, reached
+// through route-client.ts) — this module only asks and paints the result.
 //
 // DOM-free (#627 Phase 3 §5): checked by tsconfig.nodom.json against the
 // no-DOM gate. Canvas drawing and pointer/wheel work go through the retained
@@ -47,14 +46,8 @@ import type { MapInk, MapStep } from "./map-frame.ts";
 import { createPerfRecorder, type DrawTrigger } from "./perf.ts";
 import { canReuse, createDrawQueue, type BuiltView } from "./draw-queue.ts";
 import { storage } from "../../sdk/system/prefs/app-state.ts";
-import {
-  buildNetwork,
-  NE_BRIDGE_METERS,
-  NE_JOIN_METERS,
-  NE_LINK_METERS,
-  type Network,
-} from "./network.ts";
-import { pathCoords, route, routingRoads, snap, type RoutingFile } from "./router.ts";
+import { createRouteClient, isSuperseded, type WorkerLike } from "./route-client.ts";
+import { DEFAULT_TRIP } from "./trip.ts";
 
 const PINS_PATH = "/Home/Documents/Atlas Pushpins.json";
 /** How far past the edges (a fraction of the size, each way) a build reaches,
@@ -215,8 +208,22 @@ export function mountAtlasEngine(host: Box, state: AtlasState, win: Window): Atl
   let pins: Pin[] = [];
   let routePts: RoutePoint[] = []; // up to 2 { lon, lat }
   let routePath: RoutePath | null = null;
-  // The routable network, built from us-routing.json on the first route.
-  let network: Promise<Network> | null = null;
+  // The routing worker (network build, snap, A*, itinerary), spawned on the
+  // first route; plans are latest-wins.
+  const routeClient = createRouteClient(() => {
+    const w = new Worker(new URL("./route-worker.ts", import.meta.url), { type: "module" });
+    const adapter: WorkerLike = {
+      postMessage: (m) => w.postMessage(m),
+      terminate: () => w.terminate(),
+      set onmessage(fn: ((e: { data: unknown }) => void) | null) {
+        w.onmessage = fn && ((e) => fn({ data: e.data }));
+      },
+      set onerror(fn: ((e: unknown) => void) | null) {
+        w.onerror = fn && ((e) => fn(e));
+      },
+    };
+    return adapter;
+  }, storage.getBool("yore.atlas.routeDebug"));
   let routeGen = 0;
 
   function mode(): AtlasMode {
@@ -530,64 +537,45 @@ export function mountAtlasEngine(host: Box, state: AtlasState, win: Window): Atl
     steps.push({ op: "cities", cities, budget: Math.min(90, Math.round(8 + view.scale / 18)) });
   }
 
-  // ---- routing (network build and search are pure logic: network.ts, router.ts)
-  function loadNetwork(): Promise<Network> {
-    return (network ||= (async () => {
-      const res = await fetch(new URL("./us-routing.json", import.meta.url));
-      if (!res.ok) throw new Error(`us-routing.json: HTTP ${res.status}`);
-      const file = (await res.json()) as RoutingFile;
-      const t0 = performance.now();
-      const net = buildNetwork(routingRoads(file), {
-        joinMeters: NE_JOIN_METERS,
-        bridgeMeters: NE_BRIDGE_METERS,
-        linkMeters: NE_LINK_METERS,
-      });
-      if (perfDebug)
-        console.debug("[atlas-perf] network build", (performance.now() - t0).toFixed(1), "ms");
-      return net;
-    })().catch((err) => {
-      network = null;
-      throw err;
-    }));
-  }
-
+  // ---- routing (off-thread: route-worker.ts via route-client.ts)
   function computeRoute(): void {
     if (routePts.length < 2) return;
-    const startPoint = requiredAt(routePts, 0, "Atlas route start");
-    const endPoint = requiredAt(routePts, 1, "Atlas route end");
     const gen = ++routeGen;
     state.message.set("Calculating route…");
-    // defer so the message paints before the (synchronous) build and search
-    setTimeout(async () => {
-      let net: Network;
-      try {
-        net = await loadNetwork();
-      } catch (err) {
-        console.warn("atlas: could not load the routing network", err);
-        if (gen === routeGen) state.message.set("The road network could not be loaded.");
-        return;
-      }
-      if (gen !== routeGen) return;
-      const t0 = performance.now();
-      const a = snap(net, startPoint.lon, startPoint.lat);
-      const b = snap(net, endPoint.lon, endPoint.lat);
-      const res =
-        a && b
-          ? route(net, a, b, { objective: "quickest", avoidTolls: false, avoidFerries: false })
-          : null;
-      if (perfDebug)
-        console.debug("[atlas-perf] snap + route", (performance.now() - t0).toFixed(1), "ms");
-      if (res && a && b) {
-        routePath = { coords: pathCoords(net, a, b, res) };
-        state.message.set(
-          `Route: ${Math.round(res.meters / 1609.344).toLocaleString()} mi, about ${formatHours(res.seconds)} (est.)`,
-        );
-      } else {
+    const t0 = performance.now();
+    const now = new Date();
+    const departDate = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
+    routeClient
+      .plan({
+        edition: "base",
+        stops: routePts.map((p) => ({ lon: p.lon, lat: p.lat })),
+        options: { objective: "quickest", avoidTolls: false, avoidFerries: false },
+        trip: DEFAULT_TRIP,
+        roundTrip: false,
+        departDate,
+      })
+      .then((res) => {
+        if (isSuperseded(res) || gen !== routeGen) return;
+        if (perfDebug)
+          console.debug("[atlas-perf] plan round trip", (performance.now() - t0).toFixed(1), "ms");
+        if (res.failedLeg === undefined && res.itinerary.steps.length) {
+          routePath = { coords: res.itinerary.steps.flatMap((st) => st.path) };
+          state.message.set(
+            `Route: ${Math.round(res.itinerary.meters / 1609.344).toLocaleString()} mi, about ${formatHours(res.itinerary.seconds)} (est.)`,
+          );
+        } else {
+          routePath = null;
+          state.message.set("No highway route found between those points.");
+        }
+        draw("route");
+      })
+      .catch((err) => {
+        console.warn("atlas: routing failed", err);
+        if (gen !== routeGen) return;
         routePath = null;
-        state.message.set("No highway route found between those points.");
-      }
-      draw("route");
-    }, 16);
+        state.message.set("The road network could not be loaded.");
+        draw("route");
+      });
   }
 
   // ---- pushpins persistence -------------------------------------------------
@@ -892,6 +880,7 @@ export function mountAtlasEngine(host: Box, state: AtlasState, win: Window): Atl
 
   function onQuit(): void {
     if (stuck) clearTimeout(stuck);
+    routeClient.dispose();
     canvasEl.dispose();
   }
 

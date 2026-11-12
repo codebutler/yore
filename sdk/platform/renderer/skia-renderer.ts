@@ -8385,7 +8385,10 @@ export class SkiaWidgetRenderer
         };
       }
       case "web-view-post-message":
-        throw new Error("Skia does not realize web-view, so it cannot post to one");
+        // A WebView with no web content from its renderer (Skia) shows its
+        // page in the desktop's web-content session and posts there itself
+        // (web-view.ts engine mode); the command reaching Skia is a bug.
+        throw new Error("A Skia WebView posts through its web-content session, not the renderer");
       default: {
         const unhandled: never = command;
         throw new Error(`Skia command ${(unhandled as RenderCommand).type} is not supported yet`);

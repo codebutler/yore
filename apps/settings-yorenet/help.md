@@ -57,6 +57,21 @@ are blocked if you try to add them. Only share folders you're comfortable
 letting other people see and write to. While off, peers can't browse your
 shared folders and you won't see yourself under Neighbors either.
 
+### Macs on the Yore LAN
+
+The same shared folders are offered to classic Macs running in Machines: this
+computer shows up in the Mac's **Chooser ▸ AppleShare** under its computer
+name, and each shared folder mounts on the Mac as a volume. The line under the
+folder list says whether that server is running. It starts by itself once a
+virtual machine joins the Yore LAN (and File Sharing is on with at least one
+shared folder), and stops when either goes away.
+
+A Mac connects as a **Guest**. It can open and copy everything in the shared
+folders, and it can drop new files directly into a shared folder, the same as
+YoreNet neighbors — it cannot change, rename or delete what is already there,
+or make folders. Files keep their Mac type, creator and resource fork, so a
+file copied in from a Mac and back again is unchanged.
+
 ## Web Site
 
 Turn Serving on to publish this computer's site — authored in Spin under

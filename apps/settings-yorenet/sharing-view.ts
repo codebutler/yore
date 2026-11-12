@@ -43,6 +43,7 @@ import {
   unshareFolder as removeSharedFolder,
 } from "../../sdk/system/sharing.ts";
 import { openFolderDialog } from "../../sdk/system/dialog.ts";
+import { appleTalkStatus, type AppleTalkStatus } from "../../sdk/system/appletalk.ts";
 import {
   remoteDesktopEnabled,
   setRemoteDesktopEnabled,
@@ -221,6 +222,27 @@ function led(on: ReadSignal<boolean>): Badge {
           : [{ offsetX: 0, offsetY: 0, blur: 0, spread: 1, color: fg(0.3), inset: true }],
       ),
     );
+}
+
+/** The AppleTalk file server's line under the shared folders. */
+export function appleTalkLine(status: AppleTalkStatus): string {
+  const name = status.serverName ? `“${status.serverName}”` : "this computer";
+  switch (status.state) {
+    case "serving": {
+      const n = status.volumes.length;
+      return `Also visible to Macs on the Yore LAN as ${name} — serving ${n} ${n === 1 ? "volume" : "volumes"}.`;
+    }
+    case "starting":
+      return `Also visible to Macs on the Yore LAN as ${name} — starting…`;
+    case "error":
+      return `Macs on the Yore LAN: error — ${status.reason ?? "the server stopped"}`;
+    case "unavailable":
+      return `Macs on the Yore LAN: unavailable — ${status.reason ?? "no AppleTalk here"}`;
+    case "off":
+      return status.reason
+        ? `Macs on the Yore LAN: off — ${status.reason}`
+        : "Macs on the Yore LAN: off — starts when a virtual machine joins the Yore LAN.";
+  }
 }
 
 const hint = (text: string): Text =>
@@ -464,12 +486,30 @@ export function buildSharingTabs(): SharingTabsHandle {
         ),
     );
 
+  // The AppleTalk file server (sdk/system/appletalk.ts) offers the same
+  // folders to classic Macs in Machines; its state, one line.
+  const appleTalk = signal(appleTalkStatus.get());
+  onCleanup(appleTalkStatus.on((next) => appleTalk.set(next)));
+  const appleTalkRow = new Box()
+    .flexNone()
+    .flexRow()
+    .gap(6)
+    .padX(14)
+    .padB(10)
+    .child(new Icon("server").flexNone().foreground(fg(0.55)))
+    .child(
+      hint("")
+        .grow()
+        .bindText(computed(() => appleTalkLine(appleTalk.get()))),
+    );
+
   const fileSharingWidget = new Box()
     .flexCol()
     .grow()
     .minH(0)
     .child(fileSharingHeader)
-    .child(foldersBlock);
+    .child(foldersBlock)
+    .child(appleTalkRow);
 
   // ── Remote Shell tab ──
 

@@ -1,0 +1,228 @@
+// The AfterTalk embedder ABI's wire format (vendor/aftertalk, the source
+// repo's Embed/README.md is the reference). Every request, response, event,
+// volume call and volume reply is one record:
+//
+//     offset size field
+//          0    4 length   whole record, header included
+//          4    4 id       request id / volume call id (0 in a request)
+//          8    2 op
+//         10    2 flags    0
+//         12    4 status   0 ok; < 0 failure
+//         16    … payload
+//
+// Little-endian integers; `str` is a u16 byte count and UTF-8; file data is
+// raw bytes. Pure: no browser, worker or VFS dependency, so it loads under
+// `bun test` and in the station worker alike.
+
+/** Operation codes (requests, events and volume calls). */
+export const OP = {
+  discover: 0x01,
+  serverStart: 0x10,
+  serverStop: 0x11,
+  clientConnect: 0x20,
+  clientLoginGuest: 0x21,
+  clientVolumes: 0x22,
+  clientOpenVolume: 0x23,
+  clientList: 0x24,
+  clientRead: 0x25,
+  clientWrite: 0x26,
+  clientRename: 0x27,
+  clientDelete: 0x28,
+  clientDisconnect: 0x29,
+  clientOpenFork: 0x2a,
+  clientWriteFork: 0x2b,
+  clientCloseFork: 0x2c,
+  volumeInfo: 0x40,
+  volumeEnumerate: 0x41,
+  volumeGetInfo: 0x42,
+  volumeCreateFile: 0x43,
+  volumeCreateDirectory: 0x44,
+  volumeDelete: 0x45,
+  volumeRename: 0x46,
+  forkOpen: 0x47,
+  forkRead: 0x48,
+  forkWrite: 0x49,
+  forkGetLength: 0x4a,
+  forkSetLength: 0x4b,
+  forkClose: 0x4c,
+  volumeSetInfo: 0x4d,
+  responseReady: 0x80,
+} as const;
+
+/** The name of an op code, for logs ("forkRead"), or its hex. */
+export function opName(op: number): string {
+  for (const [name, code] of Object.entries(OP)) if (code === op) return name;
+  return `0x${op.toString(16)}`;
+}
+
+/** AFP result codes a volume reply may carry as its status. */
+export const AFP = {
+  accessDenied: -5000,
+  dirNotEmpty: -5007,
+  diskFull: -5008,
+  miscErr: -5014,
+  tooManyFilesOpen: -5015,
+  objectExists: -5017,
+  objectNotFound: -5018,
+  paramErr: -5019,
+  objectTypeErr: -5025,
+  volLocked: -5031,
+} as const;
+
+/** The module's own failure statuses. */
+export const STATUS = {
+  malformed: -1,
+  unknownOp: -2,
+  badState: -3,
+  failed: -4,
+  timedOut: -5,
+} as const;
+
+const HEADER = 16;
+const encoder = new TextEncoder();
+const decoder = new TextDecoder();
+
+/** Builds a payload field by field. */
+export class RecordWriter {
+  #parts: Uint8Array[] = [];
+  #length = 0;
+
+  #push(bytes: Uint8Array): this {
+    this.#parts.push(bytes);
+    this.#length += bytes.length;
+    return this;
+  }
+  u8(value: number): this {
+    return this.#push(Uint8Array.of(value & 0xff));
+  }
+  u16(value: number): this {
+    const b = new Uint8Array(2);
+    new DataView(b.buffer).setUint16(0, value & 0xffff, true);
+    return this.#push(b);
+  }
+  u32(value: number): this {
+    const b = new Uint8Array(4);
+    new DataView(b.buffer).setUint32(0, value >>> 0, true);
+    return this.#push(b);
+  }
+  u64(value: number): this {
+    const b = new Uint8Array(8);
+    new DataView(b.buffer).setBigUint64(0, BigInt(Math.max(0, Math.floor(value))), true);
+    return this.#push(b);
+  }
+  str(value: string): this {
+    const bytes = encoder.encode(value);
+    if (bytes.length > 0xffff) throw new RangeError("record string longer than 65535 bytes");
+    return this.u16(bytes.length).#push(bytes);
+  }
+  bytes(value: Uint8Array): this {
+    return this.#push(value);
+  }
+  get length(): number {
+    return this.#length;
+  }
+  done(): Uint8Array {
+    const out = new Uint8Array(this.#length);
+    let at = 0;
+    for (const part of this.#parts) {
+      out.set(part, at);
+      at += part.length;
+    }
+    return out;
+  }
+}
+
+/** Reads a payload field by field; throws a RangeError past its end. */
+export class RecordReader {
+  readonly #bytes: Uint8Array;
+  readonly #view: DataView;
+  #at = 0;
+
+  constructor(bytes: Uint8Array) {
+    this.#bytes = bytes;
+    this.#view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  }
+  #need(n: number): number {
+    const at = this.#at;
+    if (at + n > this.#bytes.length) throw new RangeError("record payload too short");
+    this.#at += n;
+    return at;
+  }
+  u8(): number {
+    return this.#bytes[this.#need(1)]!;
+  }
+  u16(): number {
+    return this.#view.getUint16(this.#need(2), true);
+  }
+  u32(): number {
+    return this.#view.getUint32(this.#need(4), true);
+  }
+  i32(): number {
+    return this.#view.getInt32(this.#need(4), true);
+  }
+  u64(): number {
+    const value = this.#view.getBigUint64(this.#need(8), true);
+    if (value > BigInt(Number.MAX_SAFE_INTEGER))
+      throw new RangeError(`64-bit field ${value} is out of range`);
+    return Number(value);
+  }
+  str(): string {
+    const n = this.u16();
+    const at = this.#need(n);
+    return decoder.decode(this.#bytes.subarray(at, at + n));
+  }
+  bytes(n: number): Uint8Array {
+    const at = this.#need(n);
+    return this.#bytes.subarray(at, at + n);
+  }
+  /** Everything not yet read. */
+  rest(): Uint8Array {
+    const at = this.#at;
+    this.#at = this.#bytes.length;
+    return this.#bytes.subarray(at);
+  }
+  get remaining(): number {
+    return this.#bytes.length - this.#at;
+  }
+}
+
+/** One record, decoded. `payload` is a view into the bytes it came from. */
+export interface AtRecord {
+  readonly id: number;
+  readonly op: number;
+  readonly status: number;
+  readonly payload: Uint8Array;
+}
+
+/** Encodes one record. */
+export function encodeRecord(record: {
+  id?: number;
+  op: number;
+  status?: number;
+  payload?: Uint8Array;
+}): Uint8Array {
+  const payload = record.payload ?? new Uint8Array(0);
+  const out = new Uint8Array(HEADER + payload.length);
+  const view = new DataView(out.buffer);
+  view.setUint32(0, out.length, true);
+  view.setUint32(4, (record.id ?? 0) >>> 0, true);
+  view.setUint16(8, record.op, true);
+  view.setUint16(10, 0, true);
+  view.setInt32(12, record.status ?? 0, true);
+  out.set(payload, HEADER);
+  return out;
+}
+
+/** Decodes one record; throws when the header is short or its length lies. */
+export function decodeRecord(bytes: Uint8Array): AtRecord {
+  if (bytes.length < HEADER) throw new RangeError(`record of ${bytes.length} bytes`);
+  const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  const length = view.getUint32(0, true);
+  if (length !== bytes.length) throw new RangeError(`record length ${length} ≠ ${bytes.length}`);
+  return {
+    id: view.getUint32(4, true),
+    op: view.getUint16(8, true),
+    status: view.getInt32(12, true),
+    payload: bytes.subarray(HEADER),
+  };
+}

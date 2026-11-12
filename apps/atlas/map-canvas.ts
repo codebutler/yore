@@ -47,7 +47,13 @@ import type { MapInk, MapStep } from "./map-frame.ts";
 import { createPerfRecorder, type DrawTrigger } from "./perf.ts";
 import { canReuse, createDrawQueue, type BuiltView } from "./draw-queue.ts";
 import { storage } from "../../sdk/system/prefs/app-state.ts";
-import { buildNetwork, NE_BRIDGE_METERS, NE_JOIN_METERS, type Network } from "./network.ts";
+import {
+  buildNetwork,
+  NE_BRIDGE_METERS,
+  NE_JOIN_METERS,
+  NE_LINK_METERS,
+  type Network,
+} from "./network.ts";
 import { pathCoords, route, routingRoads, snap, type RoutingFile } from "./router.ts";
 
 const PINS_PATH = "/Home/Documents/Atlas Pushpins.json";
@@ -534,6 +540,7 @@ export function mountAtlasEngine(host: Box, state: AtlasState, win: Window): Atl
       const net = buildNetwork(routingRoads(file), {
         joinMeters: NE_JOIN_METERS,
         bridgeMeters: NE_BRIDGE_METERS,
+        linkMeters: NE_LINK_METERS,
       });
       if (perfDebug)
         console.debug("[atlas-perf] network build", (performance.now() - t0).toFixed(1), "ms");

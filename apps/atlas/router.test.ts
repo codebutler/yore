@@ -6,6 +6,7 @@ import {
   haversineMeters,
   NE_BRIDGE_METERS,
   NE_JOIN_METERS,
+  NE_LINK_METERS,
   type NetRoad,
   type Network,
 } from "./network.ts";
@@ -420,8 +421,17 @@ const MPH = 1609.344 / 3600;
  * connectors at 25 mph keeping the last route, and the change penalty in
  * Quickest only.
  */
-function dijkstra(net: Network, a: Snap, b: Snap, objective: Objective, len: Float64Array): number {
-  const quick = objective === "quickest";
+function dijkstra(net: Network, a: Snap, b: Snap, o: RouteOptions, len: Float64Array): number {
+  const quick = o.objective === "quickest";
+  /** Closed when avoided; the snapped edges are where the stops are and stay open. */
+  const closed = (i: number): boolean => {
+    const e = net.edges[i]!;
+    if (e.connector) return false;
+    const r = net.roads[e.road]!;
+    return (
+      (o.avoidTolls && r.toll) || (o.avoidFerries && (r.lvl === "F" || r.type === "Ferry Route"))
+    );
+  };
   const cost = (i: number): number => {
     const e = net.edges[i]!;
     if (!quick) return len[i]!;
@@ -438,7 +448,14 @@ function dijkstra(net: Network, a: Snap, b: Snap, objective: Objective, len: Flo
   let best = Infinity;
   // Both stops on one undirected edge: straight along it.
   if (a.edge === b.edge) best = Math.abs(a.t - b.t) * cost(a.edge);
-  else if (ea.from === eb.to && ea.to === eb.from && ea.road === eb.road && ea.seg[0] === eb.seg[1])
+  else if (
+    ea.from === eb.to &&
+    ea.to === eb.from &&
+    ea.road === eb.road &&
+    ea.seg[0] === eb.seg[1] &&
+    ea.seg[1] === eb.seg[0] &&
+    !ea.connector === !eb.connector
+  )
     best = Math.abs(a.t - (1 - b.t)) * cost(a.edge);
   const dist = new Map<string, number>();
   const heap: [number, number, string][] = [];
@@ -484,6 +501,7 @@ function dijkstra(net: Network, a: Snap, b: Snap, objective: Objective, len: Flo
     if (v === eb.from) best = Math.min(best, d + b.t * cost(b.edge) + pen);
     if (v === eb.to) best = Math.min(best, d + (1 - b.t) * cost(b.edge) + pen);
     for (let i = net.out[v]!; i < net.out[v + 1]!; i++) {
+      if (closed(i)) continue;
       const e = net.edges[i]!;
       let nk = k;
       let p = 0;
@@ -525,7 +543,11 @@ describe("A* equals Dijkstra on us-routing.json", () => {
         readFileSync(new URL("./us-routing.json", import.meta.url), "utf8"),
       ) as RoutingFile,
     );
-    net = buildNetwork(roads, { joinMeters: NE_JOIN_METERS, bridgeMeters: NE_BRIDGE_METERS });
+    net = buildNetwork(roads, {
+      joinMeters: NE_JOIN_METERS,
+      bridgeMeters: NE_BRIDGE_METERS,
+      linkMeters: NE_LINK_METERS,
+    });
     len = new Float64Array(net.edges.length);
     for (let i = 0; i < net.edges.length; i++) {
       const g = edgeGeometry(net, net.edges[i]!);
@@ -578,17 +600,31 @@ describe("A* equals Dijkstra on us-routing.json", () => {
       if (find(net.edges[a.edge]!.from) !== find(net.edges[b.edge]!.from)) skipped++;
       else pairs.push([a, b]);
     }
-    console.log(`[router oracle] ${pairs.length} pairs, ${skipped} skipped (different components)`);
   });
 
-  test("only the known cities snap off the main network", () => {
-    // Tucson snaps 2.3 km to an isolated 2-node stretch of AZ 210 and El Paso
-    // 3.0 km to a 5-node stretch of TX 20, each more than the 1 km bridge
-    // from the rest (task-6 report). That alone skips ~4% of random pairs
-    // (5 of 200 here), over the 2% the plan asked for: a data gap pinned
-    // here so any new one fails.
-    expect(islanded.toSorted()).toEqual(["El Paso", "Tucson"]);
-    expect(skipped).toBeLessThanOrEqual(PAIRS * 0.03);
+  test("every city snaps onto the main network; at most 2% of pairs skipped", () => {
+    // Tucson (AZ 210) and El Paso (TX 20) snapped to islands more than the
+    // 1 km bridge off until island links (linkMeters) joined them.
+    expect(islanded).toEqual([]);
+    expect(skipped).toBeLessThanOrEqual(PAIRS * 0.02);
+    expect(pairs.length + skipped).toBe(PAIRS);
+  });
+
+  test("Tucson → Phoenix and El Paso → Albuquerque route", () => {
+    const at = (n: string) => {
+      const c = cityList.find((x) => x.name === n)!;
+      return mustSnap(net, c.lon, c.lat);
+    };
+    for (const [from, to, miles] of [
+      ["Tucson", "Phoenix", 115],
+      ["El Paso", "Albuquerque", 265],
+    ] as const) {
+      const r = route(net, at(from), at(to), QUICK);
+      expect(r).not.toBeNull();
+      // Road miles near the real drive, not a detour across the island gap.
+      expect(r!.meters / 1609.344).toBeGreaterThan(miles * 0.8);
+      expect(r!.meters / 1609.344).toBeLessThan(miles * 1.25);
+    }
   });
 
   test("known answers: the main road between real cities", () => {
@@ -619,20 +655,51 @@ describe("A* equals Dijkstra on us-routing.json", () => {
     expect(main("Denver", "Salt Lake City", "shortest")).toBe("US 40");
   });
 
+  /** Compares A* with Dijkstra for one pair and set of options. */
+  const check = (a: Snap, b: Snap, o: RouteOptions): void => {
+    const r = route(net, a, b, o);
+    const want = dijkstra(net, a, b, o, len);
+    const label = `${o.objective}${o.avoidTolls ? " avoid tolls" : ""}${o.avoidFerries ? " avoid ferries" : ""}`;
+    if (want === Infinity) {
+      if (r !== null) throw new Error(`${label}: A* found a route Dijkstra did not`);
+      return;
+    }
+    if (r === null) throw new Error(`${label}: A* found no route; Dijkstra ${want}`);
+    for (let k = 1; k < r.edges.length; k++)
+      expect(net.edges[r.edges[k]!]!.from).toBe(net.edges[r.edges[k - 1]!]!.to);
+    const got = o.objective === "quickest" ? r.seconds : r.meters;
+    if (Math.abs(got - want) > 1e-6 * Math.max(1, want))
+      throw new Error(`${label}: A* ${got} vs Dijkstra ${want}`);
+  };
+
   for (let batch = 0; batch < BATCHES; batch++) {
-    test(`batch ${batch + 1} of ${BATCHES}: both objectives`, () => {
+    // Batch 1 also compares the avoid options (tolls, ferries, both).
+    const avoids =
+      batch === 0
+        ? [
+            { avoidTolls: false, avoidFerries: false },
+            { avoidTolls: true, avoidFerries: false },
+            { avoidTolls: false, avoidFerries: true },
+            { avoidTolls: true, avoidFerries: true },
+          ]
+        : [{ avoidTolls: false, avoidFerries: false }];
+    test(`batch ${batch + 1} of ${BATCHES}: both objectives${batch === 0 ? ", avoid options" : ""}`, () => {
       const per = Math.ceil(pairs.length / BATCHES);
       for (const [a, b] of pairs.slice(batch * per, (batch + 1) * per))
-        for (const objective of ["quickest", "shortest"] as const) {
-          const r = route(net, a, b, { objective, avoidTolls: false, avoidFerries: false });
-          const want = dijkstra(net, a, b, objective, len);
-          expect(r).not.toBeNull();
-          for (let k = 1; k < r!.edges.length; k++)
-            expect(net.edges[r!.edges[k]!]!.from).toBe(net.edges[r!.edges[k - 1]!]!.to);
-          const got = objective === "quickest" ? r!.seconds : r!.meters;
-          if (Math.abs(got - want) > 1e-6 * Math.max(1, want))
-            throw new Error(`${objective}: A* ${got} vs Dijkstra ${want}`);
-        }
+        for (const objective of ["quickest", "shortest"] as const)
+          for (const avoid of avoids) check(a, b, { objective, ...avoid });
     });
   }
+
+  test("the avoid options change some routes in batch 1", () => {
+    // Guards the avoid comparison against being vacuous.
+    const per = Math.ceil(pairs.length / BATCHES);
+    let changed = 0;
+    for (const [a, b] of pairs.slice(0, per)) {
+      const plain = route(net, a, b, QUICK);
+      const avoid = route(net, a, b, { ...QUICK, avoidTolls: true, avoidFerries: true });
+      if (plain && avoid && Math.abs(plain.seconds - avoid.seconds) > 1e-6) changed++;
+    }
+    expect(changed).toBeGreaterThan(0);
+  });
 });

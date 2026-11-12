@@ -4,7 +4,10 @@
 // how connected the network is at each bridging distance, and which pieces
 // stay off the main network, so the bridging distance is a measured choice.
 //
-//   bun scripts/atlas/measure-junctions.mjs [--join 50] [--bridges 0,1000,2000,5000] [--pick <m>]
+//   bun scripts/atlas/measure-junctions.mjs [--join 50] [--bridges 0,1000,2000,5000] [--link 10000] [--pick <m>]
+//
+// Each bridging distance is measured without and with island links
+// (`linkMeters`: pieces off the largest linked to it within --link m).
 //
 // Runs under bun: it imports apps/atlas/network.ts directly. Prints a table,
 // then the ten largest pieces left off the main network at the picked (else
@@ -21,6 +24,7 @@ const arg = (name, fallback) => {
 };
 const join = Number(arg("--join", "50"));
 const bridges = arg("--bridges", "0,1000,2000,5000").split(",").map(Number);
+const linkM = Number(arg("--link", "10000"));
 const pick = args.includes("--pick") ? Number(arg("--pick")) : null;
 
 const file = new URL("../../apps/atlas/us-routing.json", import.meta.url);
@@ -85,33 +89,34 @@ buildNetwork(roads, { joinMeters: join, bridgeMeters: 0 });
 const coldMs = performance.now() - t0;
 
 const rows = [];
-for (const bridgeMeters of bridges) {
-  const { net, ms } = timed({ joinMeters: join, bridgeMeters });
-  const c = components(net);
-  rows.push({ bridgeMeters, net, c, ms });
-}
+for (const bridgeMeters of bridges)
+  for (const linkMeters of [0, linkM]) {
+    const { net, ms } = timed({ joinMeters: join, bridgeMeters, linkMeters });
+    const c = components(net);
+    rows.push({ bridgeMeters, linkMeters, net, c, ms });
+  }
 
 const verts = roads.reduce((n, r) => n + r.pts.length, 0);
 console.log(
   `us-routing.json: ${roads.length} roads, ${verts} vertices; join ${join} m; cold first build ${coldMs.toFixed(0)} ms`,
 );
 console.log(
-  "| bridge m | nodes | edges (undirected) | crossings | endpoint joins | widest node m | T-junctions | connectors | dangling ends | components | largest (nodes) | largest (km) | build ms (median of 5) |",
+  "| bridge m | link m | nodes | edges (undirected) | crossings | endpoint joins | widest node m | T-junctions | connectors | island links | dangling ends | components | largest (nodes) | largest (km) | build ms (median of 5) |",
 );
-console.log("|---|---|---|---|---|---|---|---|---|---|---|---|---|");
-for (const { bridgeMeters, net, c, ms } of rows) {
+console.log("|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|");
+for (const { bridgeMeters, linkMeters, net, c, ms } of rows) {
   const s = net.stats;
   const big = c.list[0];
   console.log(
-    `| ${bridgeMeters} | ${c.nodes} | ${net.edges.length / 2} | ${s.crossings} | ${s.endpointJoins} | ${s.maxClusterMeters.toFixed(1)} | ${s.tJunctions} | ${s.connectors} | ${s.danglingEnds} | ${c.list.length} | ${((big.nodes / c.nodes) * 100).toFixed(1)}% | ${((big.meters / c.total) * 100).toFixed(2)}% | ${ms.toFixed(0)} |`,
+    `| ${bridgeMeters} | ${linkMeters} | ${c.nodes} | ${net.edges.length / 2} | ${s.crossings} | ${s.endpointJoins} | ${s.maxClusterMeters.toFixed(1)} | ${s.tJunctions} | ${s.connectors} | ${s.componentLinks} | ${s.danglingEnds} | ${c.list.length} | ${((big.nodes / c.nodes) * 100).toFixed(1)}% | ${((big.meters / c.total) * 100).toFixed(2)}% | ${ms.toFixed(0)} |`,
   );
 }
 
 const chosen =
-  rows.find((r) => r.bridgeMeters === pick) ??
-  rows.find((r) => r.c.list[0].meters / r.c.total >= TARGET_KM_SHARE) ??
+  rows.find((r) => r.bridgeMeters === pick && r.linkMeters === 0) ??
+  rows.find((r) => r.linkMeters === 0 && r.c.list[0].meters / r.c.total >= TARGET_KM_SHARE) ??
   rows[rows.length - 1];
-console.log(`\nLargest pieces off the main network at bridge ${chosen.bridgeMeters} m:`);
+console.log(`\nLargest pieces off the main network at bridge ${chosen.bridgeMeters} m, no links:`);
 console.log("| # | longest road (type) | km | nodes | centre lon, lat |");
 console.log("|---|---|---|---|---|");
 chosen.c.list.slice(1, 11).forEach((c, i) => {

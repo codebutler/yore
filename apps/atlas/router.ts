@@ -15,9 +15,13 @@
 // - The search state is (node, last named road): Quickest needs it for the
 //   penalty. Shortest has one state per node.
 // - Stops are snaps: points on an edge's interior. The route starts and ends
-//   there, covering the snapped edges partly; the snapped edges themselves are
-//   always usable (a stop on a toll road may leave it), every other toll or
-//   ferry edge is impassable when avoided.
+//   there, covering the snapped edges partly.
+// - Avoid Tolls / Avoid Ferries make every toll or ferry edge impassable (the
+//   route fails rather than use one) EXCEPT the two snapped edges: a stop on
+//   a toll road has to drive along it to leave it or reach it, so those
+//   partial edges are always usable (ruling 2026-11-12). Ferries are never
+//   snapped to, so in practice the exception is tolls.
+// - Stops on different pieces of the network return null without searching.
 // - Heuristic: great-circle distance to the destination point (Shortest), or
 //   that ÷ the fastest speed in the table (Quickest).
 
@@ -125,6 +129,8 @@ interface Prep {
   names: number;
   toll: Uint8Array;
   ferry: Uint8Array;
+  /** Connected piece of the network per node (over all edges). */
+  comp: Int32Array;
 }
 
 const preps = new WeakMap<Network, Prep>();
@@ -160,7 +166,22 @@ function prep(net: Network): Prep {
     toll[i] = r.toll ? 1 : 0;
     ferry[i] = isFerry(r) ? 1 : 0;
   }
-  const p: Prep = { len, time, name, names: ids.size, toll, ferry };
+  const nodes = net.nodes.length / 2;
+  const comp = Int32Array.from({ length: nodes }, (_, v) => v);
+  const find = (x: number): number => {
+    while (comp[x] !== x) {
+      comp[x] = comp[comp[x]!]!;
+      x = comp[x]!;
+    }
+    return x;
+  };
+  for (const e of net.edges) {
+    const a = find(e.from);
+    const b = find(e.to);
+    if (a !== b) comp[a] = b;
+  }
+  for (let v = 0; v < nodes; v++) comp[v] = find(v);
+  const p: Prep = { len, time, name, names: ids.size, toll, ferry, comp };
   preps.set(net, p);
   return p;
 }
@@ -303,7 +324,8 @@ function sameEdgeT(net: Network, a: Snap, b: Snap): number | null {
     ea.to === eb.from &&
     ea.road === eb.road &&
     ea.seg[0] === eb.seg[1] &&
-    ea.seg[1] === eb.seg[0]
+    ea.seg[1] === eb.seg[0] &&
+    !ea.connector === !eb.connector
   )
     return 1 - b.t;
   return null;
@@ -342,6 +364,8 @@ export function route(net: Network, a: Snap, b: Snap, o: RouteOptions): PathResu
   const heap = new Heap();
 
   const tb = sameEdgeT(net, a, b);
+  // Different pieces of the network: nothing to search.
+  if (tb === null && p.comp[ea.from] !== p.comp[eb.from]) return null;
   if (tb !== null) {
     goalG = Math.abs(tb - a.t) * cost[a.edge]!;
     heap.push(goalG, GOAL);

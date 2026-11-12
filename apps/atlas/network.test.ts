@@ -199,6 +199,38 @@ describe("buildNetwork", () => {
     expect(net.stats.connectors).toBe(1);
   });
 
+  test("pieces off the largest link to it within linkMeters", () => {
+    // Main: a long road. Island: a short road 3 km north of its middle (past
+    // the 1 km bridge), lying parallel so neither end dangles toward it.
+    const main = road([
+      [-101, LAT],
+      [-99, LAT],
+    ]);
+    const island = road(
+      [
+        [-100.02, LAT + dLat(3000)],
+        [-99.98, LAT + dLat(3000)],
+      ],
+      { name: "I" },
+    );
+    const far = road(
+      [
+        [-100.02, LAT + dLat(20_000)],
+        [-99.98, LAT + dLat(20_000)],
+      ],
+      { name: "F" },
+    );
+    const opts = { joinMeters: 50, bridgeMeters: 1000 };
+    expect(buildNetwork([main, island], opts).stats.componentLinks).toBe(0);
+    const net = buildNetwork([main, island, far], { ...opts, linkMeters: 10_000 });
+    expect(net.stats.componentLinks).toBe(1); // the island; `far` is 20 km off
+    const links = net.edges.filter((e) => e.connector);
+    expect(links.length).toBe(2);
+    for (const e of links) expect(Math.abs(e.meters - 3000)).toBeLessThan(5);
+    // The main road is split where the link lands.
+    expect(net.edges.filter((e) => !e.connector && e.road === 0).length).toBe(4);
+  });
+
   test("ferries never get connectors", () => {
     const ferry = { lvl: "F" as const, type: "Ferry Route" };
     // A ferry ending 500 m from a road, and a road ending 500 m from a ferry.

@@ -469,6 +469,12 @@ so it was replaced (ruling 2026-11-12). Rule (`apps/atlas/network.ts`):
 - A road end still dangling (one edge) is bridged to the nearest point on
   another road within 1 km by a connector edge whose length is the real gap,
   marked so an itinerary never names it. Ferries get no connectors.
+- Then every piece of the network other than the largest (by road length) is
+  linked to the largest by one more connector: from the piece's non-ferry
+  node nearest a non-ferry road of the largest, to the nearest point on it,
+  within 10 km (`linkMeters`; ruling 2026-11-12: the islands are fixed in the
+  data, not accepted). Before it, Tucson and El Paso snapped to islands (AZ
+  210, TX 20) and about 4% of random city pairs could not route.
 - Routing reads its own geometry, `apps/atlas/us-routing.json`
   (`node scripts/build-mapdata.mjs <dir> --routing`): every Natural Earth
   vertex at 5 decimals, MultiLineString parts kept apart, the same per-road
@@ -478,18 +484,25 @@ so it was replaced (ruling 2026-11-12). Rule (`apps/atlas/network.ts`):
 Measured on `us-routing.json` (7,362 roads, 76,944 vertices; join 50 m;
 `bun scripts/atlas/measure-junctions.mjs`; bun on an M1 Pro):
 
-| bridge | crossings | T-junctions | connectors | dangling ends | components | largest (nodes) | largest (km) | build |
-|---|---|---|---|---|---|---|---|---|
-| none | 10,364 | 1,044 | 0 | 4,003 | 409 | 90.2% | 93.47% | 96 ms |
-| 1 km | 10,364 | 1,044 | 2,762 | 1,047 | 75 | 98.8% | 99.42% | 109 ms |
-| 2 km | 10,364 | 1,044 | 3,173 | 605 | 40 | 99.4% | 99.69% | 111 ms |
-| 5 km | 10,364 | 1,044 | 3,560 | 183 | 19 | 99.7% | 99.79% | 112 ms |
+| bridge | link distance | crossings | T-junctions | connectors | island links | dangling ends | components | largest (nodes) | largest (km) | build |
+|---|---|---|---|---|---|---|---|---|---|---|
+| none | none | 10,364 | 1,044 | 0 | 0 | 4,003 | 409 | 90.2% | 93.47% | 94 ms |
+| 1 km | none | 10,364 | 1,044 | 2,762 | 0 | 1,047 | 75 | 98.8% | 99.42% | 107 ms |
+| 1 km | 10 km | 10,364 | 1,044 | 2,762 | 63 | 977 | 12 | 99.8% | 99.85% | 118 ms |
+| 2 km | none | 10,364 | 1,044 | 3,173 | 0 | 605 | 40 | 99.4% | 99.69% | 100 ms |
+| 5 km | none | 10,364 | 1,044 | 3,560 | 0 | 183 | 19 | 99.7% | 99.79% | 118 ms |
+
+The shipped rule is the 1 km bridge plus 10 km island links. What stays off
+the main network then is 9 ferries whose ends lie more than 50 m from a road
+(Lake Michigan, Long Island and Block Island Sounds, Beaver Island,
+Nantucket, Isle Royale, Puget Sound) and two short stretches more than 10 km
+from the rest (AZ 89 near -111.88, 34.79; IL 29 near -89.39, 41.21).
 
 1 km is the smallest bridging distance reaching the 98%-of-km target. The join
 distance barely matters under this rule (25 / 50 / 100 m all give 99.42% of
 km at 1 km bridging), so 50 m stays. The largest pieces left off the main
-network are listed in the Atlas PR body for a human to judge (Lake Michigan
-and Long Island Sound ferries whose ends lie more than 50 m from a road;
+network by bridging alone (before island links) are listed in the Atlas PR
+body for a human to judge (Lake Michigan and Long Island Sound ferries whose ends lie more than 50 m from a road;
 stretches of US 70, 27, 81, 90, 57 and 79 with gaps over 1 km).
 Known-answer tests on real data (an interchange, an overpass, a T-junction)
 come with the router.

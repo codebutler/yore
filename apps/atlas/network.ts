@@ -13,7 +13,11 @@
 // - a road end still dangling (one edge) after that is bridged to the nearest
 //   point on another road within `bridgeMeters` by a synthetic connector edge
 //   (`Edge.connector`) whose length is the real gap. Ferries never get
-//   connectors.
+//   connectors;
+// - then every piece of the network other than the largest is linked to the
+//   largest by one more connector, from its node nearest a road of the
+//   largest, within `linkMeters` (an island of the data, not of the world:
+//   Tucson's AZ 210, El Paso's TX 20).
 //
 // Output shape, beyond the bare graph:
 // - `Network.roads` are COPIES of the input roads with every split point
@@ -67,6 +71,8 @@ export interface NetworkStats {
   tJunctions: number;
   /** Connector edges added (undirected). */
   connectors: number;
+  /** Pieces off the largest linked to it (connector edges, undirected). */
+  componentLinks: number;
   /** Non-ferry road ends still dangling after bridging. */
   danglingEnds: number;
 }
@@ -85,12 +91,16 @@ export interface NetworkOptions {
   joinMeters: number;
   /** Largest gap a dangling end is bridged across (0 or absent: none). */
   bridgeMeters?: number;
+  /** Largest gap a piece off the main network is linked across (0 or absent: none). */
+  linkMeters?: number;
 }
 
 /** Natural Earth editions: endpoints within this are one node (measured, 2026-11-11). */
 export const NE_JOIN_METERS = 50;
 /** Natural Earth editions: dangling ends bridged across at most this (measured, 2026-11-12). */
 export const NE_BRIDGE_METERS = 1000;
+/** Natural Earth editions: pieces off the main network linked across at most this (ruling 2026-11-12). */
+export const NE_LINK_METERS = 10_000;
 
 const R_M = 6_371_008.8;
 const RAD = Math.PI / 180;
@@ -449,7 +459,16 @@ export function buildNetwork(roads: NetRoad[], opts: NetworkOptions): Network {
 
   // ── 4. Bridges: a non-ferry end whose node has one piece reaches the
   // nearest point on another non-ferry road within `bridge`.
-  const bridges: { a: number; b: number; road: number; end: number }[] = [];
+  // `src` is set when the connector starts at a cut (step 4b) rather than at
+  // road `road`'s end `end`.
+  const bridges: {
+    a: number;
+    b: number;
+    road: number;
+    end: number;
+    src?: Cut;
+    link?: true;
+  }[] = [];
   if (bridge > 0) {
     const degree = new Map<number, number>();
     const bump = (item: number) => {
@@ -486,14 +505,103 @@ export function buildNetwork(roads: NetRoad[], opts: NetworkOptions): Network {
     }
   }
 
-  // ── 5. Cuts on one road at the same point are one node.
-  for (const list of cuts) {
-    list.sort((a, b) => a.pos - b.pos);
-    for (let k = 1; k < list.length; k++) {
-      const a = list[k - 1]!;
-      const b = list[k]!;
-      if (haversineMeters(a.lon, a.lat, b.lon, b.lat) <= SAME_POINT_M) union(a.item, b.item);
+  // ── 5. Cuts on one road at the same point are one node (again after 4b,
+  // which adds cuts of its own).
+  const mergeSamePointCuts = (): void => {
+    for (const list of cuts) {
+      list.sort((a, b) => a.pos - b.pos);
+      for (let k = 1; k < list.length; k++) {
+        const a = list[k - 1]!;
+        const b = list[k]!;
+        if (haversineMeters(a.lon, a.lat, b.lon, b.lat) <= SAME_POINT_M) union(a.item, b.item);
+      }
     }
+  };
+  mergeSamePointCuts();
+
+  // ── 4b. Islands: every piece of the network other than the largest (by
+  // road length) is linked to the largest by one connector, from whichever
+  // of its non-ferry nodes lies nearest a non-ferry road of the largest,
+  // within `linkMeters`.
+  let componentLinks = 0;
+  const link = opts.linkMeters ?? 0;
+  if (link > 0) {
+    // Pieces over items: consecutive stops on a road, and the bridges.
+    // A copy of the item union-find, joined further along every piece.
+    const comp = Int32Array.from(parent);
+    const cfind = (x: number): number => {
+      while (comp[x] !== x) {
+        comp[x] = comp[comp[x]!]!;
+        x = comp[x]!;
+      }
+      return x;
+    };
+    const cunion = (a: number, b: number): void => {
+      const ra = cfind(a);
+      const rb = cfind(b);
+      if (ra !== rb) comp[ra] = rb;
+    };
+    for (let r = 0; r < n; r++) {
+      if (!usable[r]) continue;
+      let prev = clusterOf[2 * r]!;
+      for (const c of cuts[r]!) {
+        cunion(prev, c.item);
+        prev = c.item;
+      }
+      cunion(prev, clusterOf[2 * r + 1]!);
+    }
+    for (const br of bridges) cunion(br.a, br.b);
+    const compOf = new Int32Array(n).fill(-1);
+    const km = new Map<number, number>();
+    for (let r = 0; r < n; r++) {
+      if (!usable[r]) continue;
+      const c = (compOf[r] = cfind(clusterOf[2 * r]!));
+      km.set(c, (km.get(c) ?? 0) + lineMeters(roads[r]!.pts));
+    }
+    let main = -1;
+    for (const [c, m] of km) if (main < 0 || m > km.get(main)!) main = c;
+    const roadComp = (r: number): number => compOf[r]!;
+    // Each other piece's candidate points: its non-ferry roads' ends and cuts.
+    const best = new Map<
+      number,
+      { hit: Hit; road: number; end: number; src?: Cut; item: number }
+    >();
+    const consider = (
+      r: number,
+      lon: number,
+      lat: number,
+      item: number,
+      end: number,
+      src?: Cut,
+    ) => {
+      const c = roadComp(r);
+      if (c === main) return;
+      const had = best.get(c);
+      // Search near first (a small grid reach), then out to the link distance,
+      // never past the piece's best so far: a wide reach is the expensive part.
+      const cap = had ? had.hit.d : link;
+      let hit: Hit | null = null;
+      for (const limit of cap > segCell ? [segCell, cap] : [cap]) {
+        hit = nearestOn(lon, lat, r, limit, false, (q) => compOf[q] !== main);
+        if (hit) break;
+      }
+      if (hit && (!had || hit.d < had.hit.d))
+        best.set(c, { hit, road: r, end, item, ...(src ? { src } : {}) });
+    };
+    if (main >= 0)
+      for (let r = 0; r < n; r++) {
+        if (!usable[r] || ferry[r]) continue;
+        consider(r, endLon[2 * r]!, endLat[2 * r]!, clusterOf[2 * r]!, 0);
+        consider(r, endLon[2 * r + 1]!, endLat[2 * r + 1]!, clusterOf[2 * r + 1]!, 1);
+        for (const c of cuts[r]!) consider(r, c.lon, c.lat, c.item, 0, c);
+      }
+    for (const { hit, road, end, src, item } of best.values()) {
+      const target = newItem();
+      attach(hit.road, hit.pos, hit.lon, hit.lat, target);
+      bridges.push({ a: item, b: target, road, end, link: true, ...(src ? { src } : {}) });
+      componentLinks++;
+    }
+    mergeSamePointCuts();
   }
 
   // ── 6. Node positions: a cut's point when the node has one (the road it
@@ -569,11 +677,11 @@ export function buildNetwork(roads: NetRoad[], opts: NetworkOptions): Network {
     const a = nodeOf(br.a);
     const b = nodeOf(br.b);
     if (a === b) continue;
-    const at = br.end === 0 ? 0 : outRoads[br.road]!.pts.length - 1;
+    const at = br.src ? br.src.idx : br.end === 0 ? 0 : outRoads[br.road]!.pts.length - 1;
     const meters = haversineMeters(lons[a]!, lats[a]!, lons[b]!, lats[b]!);
     edges.push({ from: a, to: b, meters, road: br.road, seg: [at, at], connector: true });
     edges.push({ from: b, to: a, meters, road: br.road, seg: [at, at], connector: true });
-    connectors++;
+    if (!br.link) connectors++;
   }
 
   // ── 8. CSR by from-node.
@@ -609,6 +717,7 @@ export function buildNetwork(roads: NetRoad[], opts: NetworkOptions): Network {
       crossings,
       tJunctions,
       connectors,
+      componentLinks,
       danglingEnds,
     },
   };

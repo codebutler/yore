@@ -251,6 +251,24 @@ describe("Label", () => {
     label.dispose();
   });
 
+  test("a change to only a badge's label reaches the renderer", () => {
+    const { environment, renderer } = recordingEnvironment();
+    const n = signal("80");
+    const label = new Text().bindText(computed(() => [badge("shield-us", n.get()), " west"]));
+    environment.mount(label);
+    renderer.batches.length = 0;
+    n.set("90");
+    label.flush();
+    const content = renderer.batches
+      .flat()
+      .filter((p) => p.type === "content")
+      .at(-1) as
+      | { changes: { styledText?: { ranges: { badge?: { label: string } }[] } } }
+      | undefined;
+    expect(content?.changes.styledText?.ranges[0]?.badge?.label).toBe("90");
+    label.dispose();
+  });
+
   test("an unhandled link opens through the environment; onLink overrides", () => {
     const { environment, renderer, links } = recordingEnvironment();
     const label = new Text("see ", run("problems").link("wrench:problems"));

@@ -262,3 +262,38 @@ test("a badge is painted: its glyph through the paint service, its label inside 
     fonts.dispose();
   }
 });
+
+test("a badge whose only change is its label draws the new label", () => {
+  const { fonts, text } = makeText();
+  const surface = kit.MakeSurface(80, 40)!;
+  try {
+    const draw = (label: string) => {
+      const canvas = surface.getCanvas();
+      canvas.clear(kit.TRANSPARENT);
+      const styled = state("￼", [
+        { start: 0, end: 1, format: {}, icon: "shield-us", badge: { label, spoken: label } },
+      ]);
+      text.draw(canvas, "￼", style, 0, 0, 80, kit.WHITE, styled, {
+        color: () => kit.WHITE,
+        icon: () => {},
+      });
+      return Array.from(
+        canvas.readPixels(0, 0, {
+          width: 80,
+          height: 40,
+          colorType: kit.ColorType.RGBA_8888,
+          alphaType: kit.AlphaType.Unpremul,
+          colorSpace: kit.ColorSpace.SRGB,
+        }) as Uint8Array,
+      );
+    };
+    const eighty = draw("80");
+    expect(eighty.some((v) => v > 0)).toBe(true);
+    expect(draw("11")).not.toEqual(eighty);
+    expect(draw("80")).toEqual(eighty);
+  } finally {
+    surface.delete();
+    text.dispose();
+    fonts.dispose();
+  }
+});

@@ -1933,6 +1933,10 @@ A tree of rows: branches open and close, one row (or, with `multiSelect`, severa
 A list of rows the program builds itself: one child per item, laid out top to bottom (or left to right), with an empty note while there are none. `each` keeps one row per item of a Signal; `rowsSelectable` adds the desktop's list selection — a click picks a row, the list is one Tab stop, Up/Down/Home/End/PageUp/PageDown move the pick and Enter (or a double-click) activates it. The pick is reported by index; the list never changes an item.
 
 - `static new()` (Wren) — `new()`. Makes an empty list.
+- `rowCount` (Wren) — `rowCount as Num`. Builds its rows as they come into view: the list has `count` rows, and for each one it shows it hands the program an empty row to fill (`onRowNeeded`), which it gives back when the row leaves the view (`onRowReleased`). A long list costs only the rows on screen. A new count keeps the rows already shown below it; the program refills a row whose item changed. Picking, the keys and the empty note work as for any rows.
+- `rowCount=(_)` (Wren) — `rowCount=(value as Num)`. Builds its rows as they come into view: the list has `count` rows, and for each one it shows it hands the program an empty row to fill (`onRowNeeded`), which it gives back when the row leaves the view (`onRowReleased`). A long list costs only the rows on screen. A new count keeps the rows already shown below it; the program refills a row whose item changed. Picking, the keys and the empty note work as for any rows.
+- `estimatedRowSize` (Wren) — `estimatedRowSize as Num`. The size of a row not yet shown, in pixels (a column's row height, a row's row width): rows shown are measured. 24 by default.
+- `estimatedRowSize=(_)` (Wren) — `estimatedRowSize=(value as Num)`. The size of a row not yet shown, in pixels (a column's row height, a row's row width): rows shown are measured. 24 by default.
 - `direction` (Wren) — `direction as "column" or "row"`. Which way the rows stack: top to bottom ("column") or left to right ("row").
 - `direction=(_)` (Wren) — `direction=(value as "column" or "row" or Signal(of "column" or "row") or Computed(of "column" or "row") or (Fn() as "column" or "row"))`. Which way the rows stack: top to bottom ("column") or left to right ("row").
 - `empty` (Wren) — `empty as String`. Sets the note shown while there are no rows.
@@ -1941,6 +1945,10 @@ A list of rows the program builds itself: one child per item, laid out top to bo
 - `rowsSelectable=(_)` (Wren) — `rowsSelectable=(value as Bool or Signal(of Bool) or Computed(of Bool) or (Fn() as Bool))`. Whether the user may pick a row: a click picks it, the list becomes one Tab stop, the arrow keys move the pick and Enter activates it.
 - `selectedIndex` (Wren) — `selectedIndex as Num or Null`. Picks the row at that index (null: none). The pick stays on the row when the rows reorder, and clears when the row leaves.
 - `selectedIndex=(_)` (Wren) — `selectedIndex=(value as Num or Null or Signal(of Num or Null) or Computed(of Num or Null) or (Fn() as Num or Null))`. Picks the row at that index (null: none). The pick stays on the row when the rows reorder, and clears when the row leaves.
+- `rowCount(_)` → `gui/lists.Repeater.rowCount` — `rowCount(count as Num)`. Builds its rows as they come into view: the list has `count` rows, and for each one it shows it hands the program an empty row to fill (`onRowNeeded`), which it gives back when the row leaves the view (`onRowReleased`). A long list costs only the rows on screen. A new count keeps the rows already shown below it; the program refills a row whose item changed. Picking, the keys and the empty note work as for any rows.
+- `getRowCount()` → `gui/lists.Repeater.getRowCount` — `getRowCount() as Num`. How many rows it has (built or not).
+- `estimatedRowSize(_)` → `gui/lists.Repeater.estimatedRowSize` — `estimatedRowSize(size as Num)`. The size of a row not yet shown, in pixels (a column's row height, a row's row width): rows shown are measured. 24 by default.
+- `getEstimatedRowSize()` → `gui/lists.Repeater.getEstimatedRowSize` — `getEstimatedRowSize() as Num`. The size of a row not yet shown.
 - `direction(_)` → `gui/lists.Repeater.direction` — `direction(value as "column" or "row")`. Which way the rows stack: top to bottom ("column") or left to right ("row").
 - `getDirection()` → `gui/lists.Repeater.getDirection` — `getDirection() as "column" or "row"`. Which way the rows stack.
 - `bindDirection(_)` (Wren) — `bindDirection(signal as Signal(of "column" or "row") or Computed(of "column" or "row") or (Fn() as "column" or "row"))`. Follows a signal with the direction.
@@ -1953,12 +1961,19 @@ A list of rows the program builds itself: one child per item, laid out top to bo
 - `bindRowsSelectable(_)` (Wren) — `bindRowsSelectable(signal as Signal(of Bool) or Computed(of Bool) or (Fn() as Bool))`. Follows a signal with whether the user may pick a row.
 - `selectedIndex()` → `gui/lists.Repeater.selectedIndex` — `selectedIndex()`. Picks the row at that index (null: none). The pick stays on the row when the rows reorder, and clears when the row leaves.
 - `selectedIndex(_)` → `gui/lists.Repeater.selectedIndex` — `selectedIndex(index as Num)`. Picks the row at that index (null: none). The pick stays on the row when the rows reorder, and clears when the row leaves.
-- `getRows()` → `gui/lists.Repeater.getRows` — `getRows() as List(of WidgetNode)`. Its rows, in order: every one it holds, whether or not it is drawn now (a long list draws only the rows near the view).
+- `getRows()` → `gui/lists.Repeater.getRows` — `getRows() as List(of WidgetNode)`. Its rows, in order: every one it holds, whether or not it is drawn now (a long list draws only the rows near the view). Rows on request (`rowCount`) are only the ones built now, near the view.
 - `getSelectedIndex()` → `gui/lists.Repeater.getSelectedIndex` — `getSelectedIndex() as Num or Null`. The index of the picked row, or null.
 - `bindSelectedIndex(_)` (Wren) — `bindSelectedIndex(signal as Signal(of Num) or Computed(of Num) or (Fn() as Num))`. Follows a signal with the picked row's index.
 - `linkSelectedIndex(_)` (Wren) — `linkSelectedIndex(cell as Signal(of Num))`. Links selectedIndex both ways to a cell (a Signal): the cell drives it, and its SelectionChange writes the cell.
+- `onRowNeeded(_)` → `gui/lists.Repeater.onRowNeeded` — `onRowNeeded(fn as Fn(RepeaterRowRequest))`. A row is coming into view (`rowCount`): put its content in `e.row`.
+- `onRowReleased(_)` → `gui/lists.Repeater.onRowReleased` — `onRowReleased(fn as Fn(RepeaterRowRequest))`. A row left the view (or the list): `e.row` is the program's again, to dispose with whatever it built for it.
 - `onSelectionChange(_)` → `gui/lists.Repeater.onSelectionChange` — `onSelectionChange(fn as Fn(RepeaterSelectionChangeEvent))`. The user picked a row (a click, or a navigation key), or the picked row left: its index, or null.
 - `onItemActivate(_)` → `gui/lists.Repeater.onItemActivate` — `onItemActivate(fn as Fn(RepeaterItemActivateEvent))`. The user activated a row: Enter on the picked row, or a double-click.
+
+## RepeaterRow (class is Widget, import "gui/lists")
+
+One row of a Repeater whose rows are built as they come into view (`rowCount` with `onRowNeeded`): an empty box the program fills. While the list's rows may be picked it wears the desktop's hover and selected washes, as a ListView's rows do.
+
 
 ## TileGrid (class is Widget, import "gui/lists")
 
@@ -2149,6 +2164,14 @@ Where a sibling reorder drop lands: under `parent` (null = the top level) at `in
 - `ids` — `ids as List(of String)`. Every row that moves, in tree order.
 - `parent` — `parent as String or Null`. The new parent's id; null for the top level.
 - `index` — `index as Num`. The place among that parent's children, once the moving rows are out.
+- `source` — `source as T or Null`. The object the event happened to: the one whose handler or block it is.
+
+## RepeaterRowRequest (value, import "gui/lists")
+
+A row a Repeater asks its program to fill (`onRowNeeded`), or gives back (`onRowReleased`).
+
+- `index` — `index as Num`. Where the row is in the list.
+- `row` — `row as RepeaterRow`. The row: an empty box the program puts the row's content in (`child`).
 - `source` — `source as T or Null`. The object the event happened to: the one whose handler or block it is.
 
 ## SidebarItemContext (value, import "gui/lists")
@@ -3086,10 +3109,14 @@ The base of every widget: its text, children, layout, colours and input events.
 - `verticalAlignment=(_)` (Wren) — `verticalAlignment=(value as "top" or "middle" or "bottom")`. Where this box's content — its text and inline pieces — sits between its top and bottom edges; `textAlign` is the horizontal half. A row/column box places its children with `items`/`justify` instead.
 - `rounded` (Wren) — `rounded as Num`. Rounds the widget's corners, by a radius in pixels.
 - `rounded=(_)` (Wren) — `rounded=(value as Num)`. Rounds the widget's corners, by a radius in pixels.
+- `opacity` (Wren) — `opacity as Num`. Sets how opaque the widget is, from 0 (invisible) to 1.
+- `opacity=(_)` (Wren) — `opacity=(value as Num or Signal(of Num) or Computed(of Num) or (Fn() as Num))`. Sets how opaque the widget is, from 0 (invisible) to 1.
 - `font` (Wren) — `font as String or Font`. Sets the font: a `Font` value (face, size, bold, italic, underline), or a CSS-style family name for the chrome faces.
 - `font=(_)` (Wren) — `font=(value as String or Font)`. Sets the font: a `Font` value (face, size, bold, italic, underline), or a CSS-style family name for the chrome faces.
 - `textAlign` (Wren) — `textAlign as "left" or "center" or "right" or "justify"`. Sets how the text lines up: "left", "center", "right" or "justify".
 - `textAlign=(_)` (Wren) — `textAlign=(value as "left" or "center" or "right" or "justify")`. Sets how the text lines up: "left", "center", "right" or "justify".
+- `ellipsis` (Wren) — `ellipsis as Bool`. Ends text that does not fit with an ellipsis (…) instead of wrapping it (false: wraps again).
+- `ellipsis=(_)` (Wren) — `ellipsis=(value as Bool)`. Ends text that does not fit with an ellipsis (…) instead of wrapping it (false: wraps again).
 - `selected` (Wren) — `selected as Bool`. Marks the widget selected (a list's picked row, a tab): it takes its selectedStyle.
 - `selected=(_)` (Wren) — `selected=(value as Bool or Signal(of Bool) or Computed(of Bool) or (Fn() as Bool))`. Marks the widget selected (a list's picked row, a tab): it takes its selectedStyle.
 - `pressed` (Wren) — `pressed as Bool`. Marks the widget pressed in (a toggle that is on): it takes its selectedStyle.
@@ -3329,6 +3356,7 @@ The base of every widget: its text, children, layout, colours and input events.
 - `repeatingLinearGradient(_,_)` → `gui/toolkit.Widget.repeatingLinearGradient` — `repeatingLinearGradient(angleDegrees as Num, stops as List(of RepeatingGradientStop))`. Fills the background with a gradient that repeats every last stop's length (stripes).
 - `radialGradient(_,_,_,_)` → `gui/toolkit.Widget.radialGradient` — `radialGradient(shape as "circle" or "ellipse", centerX as Num, centerY as Num, stops as List(of GradientStop))`. Fills the background with a gradient out from a centre (percent across and down).
 - `opacity(_)` → `gui/toolkit.Widget.opacity` — `opacity(value as Num)`. Sets how opaque the widget is, from 0 (invisible) to 1.
+- `getOpacity()` → `gui/toolkit.Widget.getOpacity` — `getOpacity() as Num`. How opaque the widget is, from 0 (invisible) to 1.
 - `colorScheme()` → `gui/toolkit.Widget.colorScheme` — `colorScheme()`. Paint this subtree as the desktop would in light or dark mode — theme colours and light/dark pairs resolve for that mode, in the user's current accent — whatever mode the desktop is in; null follows the desktop. For previews (Wrench's designer), not for app chrome.
 - `colorScheme(_)` → `gui/toolkit.Widget.colorScheme` — `colorScheme(mode as "light" or "dark")`. Paint this subtree as the desktop would in light or dark mode — theme colours and light/dark pairs resolve for that mode, in the user's current accent — whatever mode the desktop is in; null follows the desktop. For previews (Wrench's designer), not for app chrome.
 - `bindColorScheme(_)` (Wren) — `bindColorScheme(signal as Signal(of "light" or "dark") or Computed(of "light" or "dark") or (Fn() as "light" or "dark"))`. Follows a signal with the colour scheme the widget paints in (see `colorScheme`).
@@ -3367,7 +3395,9 @@ The base of every widget: its text, children, layout, colours and input events.
 - `align(_)` → `gui/toolkit.Widget.align` — `align(value as "left" or "center" or "right" or "justify")`. Sets how the text lines up (the same as textAlign).
 - `uppercase()` → `gui/toolkit.Widget.uppercase` — `uppercase()`. Shows the text in capitals.
 - `letterSpacing(_)` → `gui/toolkit.Widget.letterSpacing` — `letterSpacing(value as "inherit" or Num)`. Extra space between letters, in multiples of the text size ("inherit": the parent's).
-- `ellipsis()` → `gui/toolkit.Widget.ellipsis` — `ellipsis()`. Ends text that does not fit with an ellipsis (…) instead of wrapping it.
+- `ellipsis()` → `gui/toolkit.Widget.ellipsis` — `ellipsis()`. Ends text that does not fit with an ellipsis (…) instead of wrapping it (false: wraps again).
+- `ellipsis(_)` → `gui/toolkit.Widget.ellipsis` — `ellipsis(on as Bool)`. Ends text that does not fit with an ellipsis (…) instead of wrapping it (false: wraps again).
+- `isEllipsis()` → `gui/toolkit.Widget.isEllipsis` — `isEllipsis() as Bool`. Whether text that does not fit ends with an ellipsis.
 - `hover(_)` → `gui/toolkit.Widget.hover` — `hover(style as Style)`. Sets how the widget looks while the pointer is over it (what `style` sets; the rest stays).
 - `parentHover(_)` → `gui/toolkit.Widget.parentHover` — `parentHover(style as Style)`. Sets how the widget looks while the pointer is over its parent (a row's buttons showing on the row's hover).
 - `active(_)` → `gui/toolkit.Widget.active` — `active(style as Style)`. Sets how the widget looks while it is pressed (the button held down on it).

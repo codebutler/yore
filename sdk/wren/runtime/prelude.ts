@@ -418,6 +418,9 @@ export interface BootRepeater {
   readonly selected: string | null;
   /** The template controls' bound rows, `control` their names in the row. */
   readonly rows: readonly BootBinding[];
+  /** A row's size along the list (its height; its width when the rows run
+   *  across), from the template: what a row not yet built is taken to be. */
+  readonly rowSize: number;
 }
 
 /** A form's Repeaters, from its controls. */
@@ -434,7 +437,19 @@ export function formRepeaters(controls: readonly PreludeControl[]): BootRepeater
         controls.filter((c) => under.get(c.id) === r.id),
         (c) => c.name,
       ).map((b) => ({ ...b, label: `${r.name}.${b.label}` })),
+      rowSize: rowSizeOf(controls, r),
     }));
+}
+
+/** A Repeater's row size along its list: the template's extent (its
+ *  direct controls' far edge), 24 when it has none. */
+function rowSizeOf(controls: readonly PreludeControl[], repeater: PreludeControl): number {
+  const across = repeater.props?.direction === "row";
+  let size = 0;
+  for (const c of controls)
+    if (c.parent === repeater.id)
+      size = Math.max(size, across ? (c.x ?? 0) + (c.width ?? 0) : (c.y ?? 0) + (c.height ?? 0));
+  return size > 0 ? size : 24;
 }
 
 export interface BootDataTable {
@@ -1277,37 +1292,65 @@ class WrenchRepeat_ {
   // The rows are each's over Items. The list each made them from is kept
   // (a Signal per Repeater): a row's handler finds its item's place in it,
   // and Selected follows it, without running the Items formula again.
-  static rows_(form, id, repeater, label, source, render) {
+  static rows_(form, id, repeater, label, source, render, rowSize) {
     var current = Signal.new([])
     items_(form)[id] = current
-    var items = Fn.new {
+    // The rows built now, by index: [item, row, dispose]. A row is built
+    // only while the list shows it (the Repeater asks, and gives it back
+    // as it leaves), so a list of thousands costs the rows on screen.
+    var shown = {}
+    var build = Fn.new {|index, row|
+      var list = Signal.untrack { current.value }
+      if (index >= list.count) return
+      var item = list[index]
+      var c = System.clock
+      Signal.root {|dispose|
+        var w = render.call(item, index)
+        // The row's content goes with its scope (rebuilt for another item,
+        // or given back), as each's rows do.
+        Signal.onCleanup { w.dispose() }
+        row.child(w)
+        shown[index] = [item, row, dispose]
+      }
+      if (WrenchRowsDebug_.on) System.print("[wrench-rows] %(id): row %(index) built in %(((System.clock - c) * 10000).round / 10) ms")
+    }
+    var drop = Fn.new {|index|
+      var entry = shown.remove(index)
+      if (entry != null) entry[2].call()
+    }
+    repeater.estimatedRowSize = rowSize
+    repeater.onRowNeeded {|e| build.call(e.index, e.row) }
+    repeater.onRowReleased {|e|
+      var entry = shown[e.index]
+      if (entry != null && Object.same(entry[1], e.row)) drop.call(e.index)
+      e.row.dispose()
+    }
+    Signal.effect(Fn.new {
+      var start = System.clock
       var list = list_(source.call(), label)
       if (__limit != null && list.count > __limit) list = list.take(__limit).toList
-      Signal.untrack { current.set(list) }
-      return list
-    }
-    if (!WrenchRowsDebug_.on) return Signal.each_(repeater, items, Fn.new {|item, index| render.call(item, index) })
-    // Timed: an update starts when its items are read and ends once its
-    // rows are the Repeater's children.
-    var start = 0
-    var built = 0
-    var building = 0
-    var timedItems = Fn.new {
-      start = System.clock
-      built = 0
-      building = 0
-      return items.call()
-    }
-    var timed = Fn.new {|item, index|
-      var c = System.clock
-      var row = render.call(item, index)
-      building = building + System.clock - c
-      built = built + 1
-      return row
-    }
-    Signal.each_(repeater, timedItems, timed) {|count|
-      var ms = Fn.new {|t| (t * 10000).round / 10 }
-      System.print("[wrench-rows] %(id): %(count) rows, %(built) built in %(ms.call(building)) ms, update %(ms.call(System.clock - start)) ms")
+      Signal.untrack {
+        current.set(list)
+        repeater.rowCount = list.count
+        // A row still shown whose place now holds another item is built
+        // again for it (its index and item are what its formulas read).
+        for (index in shown.keys.toList) {
+          var entry = shown[index]
+          if (index < list.count && !Object.same(entry[0], list[index])) {
+            var row = entry[1]
+            drop.call(index)
+            build.call(index, row)
+          }
+        }
+      }
+      if (WrenchRowsDebug_.on) {
+        var ms = ((System.clock - start) * 10000).round / 10
+        System.print("[wrench-rows] %(id): %(list.count) rows, %(shown.count) shown, update %(ms) ms")
+      }
+    }, label)
+    // The rows built when the form goes go with it.
+    Signal.onCleanup {
+      for (index in shown.keys.toList) drop.call(index)
     }
   }
   // Where an item's row is now (null once it has gone).
@@ -2086,7 +2129,7 @@ function boundRowsLines(
     ...(unit.repeaters ?? []).flatMap((r) => [
       ...(r.items !== null
         ? [
-            `      WrenchRepeat_.rows_(this, ${wrenString(r.id)}, this.${r.name}, ${wrenString(`${r.name}.Items`)}, Fn.new { ${r.items} }, Fn.new {|item, index| ${buildClassName(unit.name)}.${rowBuilderName(r.id)}(this, item, index) })`,
+            `      WrenchRepeat_.rows_(this, ${wrenString(r.id)}, this.${r.name}, ${wrenString(`${r.name}.Items`)}, Fn.new { ${r.items} }, Fn.new {|item, index| ${buildClassName(unit.name)}.${rowBuilderName(r.id)}(this, item, index) }, ${r.rowSize})`,
           ]
         : []),
       ...(r.selected !== null

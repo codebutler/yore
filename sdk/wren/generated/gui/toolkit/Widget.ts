@@ -136,6 +136,10 @@ export const Widget = defineClass("Widget", {
     rounded: prop(t.num, "Rounds the widget's corners, by a radius in pixels.", {
       wren: { get: "return this.getRounded()", set: "this.rounded(value)" },
     }),
+    opacity: prop(t.num, "Sets how opaque the widget is, from 0 (invisible) to 1.", {
+      wren: { get: "return this.getOpacity()", set: "this.opacity(value)" },
+      bind: "bindOpacity",
+    }),
     font: prop(
       t.oneOf(t.string, t.value(Font)),
       "Sets the font: a `Font` value (face, size, bold, italic, underline), or a CSS-style family name for the chrome faces.",
@@ -148,6 +152,11 @@ export const Widget = defineClass("Widget", {
       t.enum(["left", "center", "right", "justify"]),
       'Sets how the text lines up: "left", "center", "right" or "justify".',
       { wren: { get: "return this.getTextAlign()", set: "this.textAlign(value)" } },
+    ),
+    ellipsis: prop(
+      t.bool,
+      "Ends text that does not fit with an ellipsis (…) instead of wrapping it (false: wraps again).",
+      { wren: { get: "return this.isEllipsis()", set: "this.ellipsis(value)" } },
     ),
     selected: prop(
       t.bool,
@@ -1481,6 +1490,7 @@ export const Widget = defineClass("Widget", {
       "Sets how opaque the widget is, from 0 (invisible) to 1.",
       { fluent: true, nowait: true },
     ),
+    getOpacity: method({}, t.num, "How opaque the widget is, from 0 (invisible) to 1."),
     colorScheme: method(
       { mode: t.optional(t.enum(["light", "dark"])) },
       t.void,
@@ -1691,11 +1701,12 @@ export const Widget = defineClass("Widget", {
       { fluent: true, nowait: true },
     ),
     ellipsis: method(
-      {},
+      { on: t.optional(t.bool) },
       t.void,
-      "Ends text that does not fit with an ellipsis (…) instead of wrapping it.",
+      "Ends text that does not fit with an ellipsis (…) instead of wrapping it (false: wraps again).",
       { fluent: true, nowait: true },
     ),
+    isEllipsis: method({}, t.bool, "Whether text that does not fit ends with an ellipsis."),
     hover: method(
       { style: t.handle(Style) },
       t.void,

@@ -9,8 +9,8 @@ summary: >
   found that none of the five shipped Wrench apps used the reactive runtime
   Wrench was built around. All five now do, Strict typing gates them, their
   tests live inside the projects, and the runtime gained the pieces they
-  needed: bound commands, a socket fake, and a way to test what happens
-  during a file wait.
+  needed: bound commands, a socket fake, a way to test what happens during a
+  file wait, and a Repeater that builds only the rows in view.
 ---
 
 The task started small. Telnet was a connect dialog that opened a separate
@@ -126,23 +126,48 @@ the record name parsed as a class. The bug only exists where the tray's type
 text is parsed, so the test moved to the Wrench provider, where it fails
 without the fix.
 
-## The one place the Wrench way loses
+## The place the Wrench way almost lost
 
-Tasks is the counterexample. It keeps up to thousands of tasks responsive, a
+Tasks was the counterexample. It keeps thousands of tasks responsive, a
 property bought in #2038 by building only the list rows in view. Wrench's
-Repeater builds a row per item up front, and it cannot do otherwise: the
-toolkit's lazy `Repeater.data` asks for a row synchronously as it scrolls into
-view, and a Wren program runs in a worker that cannot answer synchronously.
-Moving Tasks onto a Repeater would have brought back the 20-second filter
-switch #2038 removed.
+Repeater built a row per item up front, and the toolkit's lazy
+`Repeater.data` could not help: it asks for a row synchronously as the row
+scrolls into view, and a Wren program runs in a worker that cannot answer
+synchronously. The first rewrite kept Tasks on a hand-filled `ListView` and
+wrote the limit down as a rule: a Repeater up to a few hundred rows, a
+ListView past that.
 
-So Tasks keeps its `ListView` with `onRowNeeded`, but everything around it
-became cells. The shown list is a Computed over the store's tasks cell, the
-filter and today are tray Signals, a tray Timer checks the date, and one
-`Signal.effect` publishes the list's keys. With 5,000 tasks the worst frame
-gap switching filters measured 50 ms on both `main` and the branch. That
-limit is now a written rule: a Repeater up to a few hundred rows, a ListView
-past that.
+That rule did not survive review. The fix was to make the Repeater ask the
+way a worker can answer. In on-request mode it is given a count, makes an
+empty `RepeaterRow` for each place that comes into view, and raises
+`RowNeeded`; the program fills the row whenever its block runs. A row
+leaving the view goes back through `RowReleased`, and the program disposes
+it. Nothing is answered synchronously, so a stale request (a row asked for
+and released before the worker got to it) just builds a row nobody sees and
+throws it away. Every designed Repeater now works this way: Wrench's runtime
+keeps the rows it has built by place, builds a row into its shell under a
+scope of its own, and rebuilds one only when its place holds a different
+item.
+
+Measured on the todo fixture: 5,000 items took 12.4 s with a row per item.
+Building only the rows in view brought that to 2.5 s, and the rest turned out
+to be the reactive core. `std/signal`'s dependency tracker de-duplicated
+each read by scanning every source already read, so a Computed over 5,000
+cells was quadratic: 7.5 s to recount after one toggle. Each node now
+remembers which tracker last read it and in which run. Afterwards 5,000
+items show in 36 ms and a toggle recounts in 7 ms.
+
+Getting Tasks onto it in a real browser turned up four more bugs, each
+invisible in the tests. Wrench clipped every container, which removed the
+Repeater's own scrolling, so the list pushed the status bar out of the
+window again. The virtual spacer was a flex item that shrank to the view, so
+End picked the last task and showed blank space. The empty note tracked only
+one of its two signals and sat over 4,000 rows. And a row rebuilt for a new
+item kept the old content beside the new, until the content was disposed
+with the row's scope. Tasks' row is now a designed template: a flow Box
+holding a bound Checkbox, title and due date, dimmed through the new Opacity
+row. Switching filters with 5,000 tasks peaks at a 17 ms frame, where the
+ListView version measured 50.
 
 ![Tasks after the rewrite: three tasks left, one selected, Remove enabled, two due](assets/2026-11-12-five-apps-and-a-refresh-method/after-tasks3.png)
 
@@ -205,6 +230,10 @@ written to it before it was on screen.
   certain kept Strict honest and the code quiet.
 - **A test that passes either way is not a test.** Probe the mechanism, then
   check each test against the guard it claims to pin.
-- **Write down the limits.** "Repeater for hundreds, ListView for thousands"
-  and "bytes calls don't answer early" are each an hour of somebody's
-  afternoon. They now live in `.claude/rules/wrench-apps.md`.
+- **A written limit is a to-do item.** "Repeater for hundreds, ListView for
+  thousands" lasted one review; asking how a worker *could* answer removed
+  it. "Bytes calls don't answer early" is still in
+  `.claude/rules/wrench-apps.md`, and is the next one.
+- **Measure the whole path.** Building fewer rows fixed a third of the
+  5,000-item cost; the rest was a quadratic loop in the reactive core that
+  no row-building change would have touched.

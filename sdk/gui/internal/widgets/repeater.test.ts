@@ -8,7 +8,7 @@
 
 import { expect, test } from "bun:test";
 import { Box } from "../../toolkit.ts";
-import { Repeater } from "./repeater.ts";
+import { Repeater, type RepeaterRow } from "./repeater.ts";
 import { RecordingRenderer } from "../../widget-kernel.ts";
 import { effect, root } from "../../../std/signal.ts";
 
@@ -181,6 +181,60 @@ test("data-backed repeaters keep overlapping rows through 200 one-row scrolls", 
   expect(maxPerStep).toBeLessThanOrEqual(2);
   expect(made.length).toBeLessThan(firstWindow + 400);
   mounted.dispose();
+});
+
+test("rows on request: the program fills the rows in view and gets each back as it leaves", () => {
+  const needed: number[] = [];
+  const released: RepeaterRow[] = [];
+  const list = new Repeater().h(200).scrollY().rowsSelectable(true);
+  list.estimatedRowSize(20);
+  list.onRowNeeded(({ index, row }) => {
+    needed.push(index);
+    row.child(new Box().h(20));
+  });
+  list.onRowReleased(({ row }) => {
+    released.push(row);
+    row.dispose();
+  });
+  const renderer = new RecordingRenderer();
+  const mounted = list.mount(renderer, "rows-on-request");
+  list.rowCount(5000);
+  renderer.emit({ type: "resize", id: list.id, width: 320, height: 200 });
+  expect(list.getRowCount()).toBe(5000);
+  // Only the rows near the view are asked for.
+  expect(needed.length).toBeLessThan(30);
+  expect(Math.max(...needed)).toBeLessThan(30);
+  const first = list.childNodes[0]!.childNodes[0]!.childNodes[0] as RepeaterRow;
+  renderer.emit({ type: "scroll", id: list.id, left: 0, top: 4000 * 20, width: 320, height: 200 });
+  // The first row went back to the program, which disposed it.
+  expect(released).toContain(first);
+  expect(first.lifecycle).toBe("disposed");
+  expect(needed).toContain(4000);
+  // A smaller count keeps the rows still in range; the pick past it clears.
+  list.selectedIndex(4002);
+  const askedBefore = needed.length;
+  list.rowCount(4005);
+  expect(needed.length).toBe(askedBefore);
+  expect(list.getSelectedIndex()).toBe(4002);
+  list.rowCount(10);
+  expect(list.getSelectedIndex()).toBe(null);
+  mounted.dispose();
+  // Rows the program never took back go with the list.
+  expect(released.every((row) => row.lifecycle === "disposed")).toBe(true);
+});
+
+test("rows on request a program has not taken back are disposed with the list", () => {
+  const rows: RepeaterRow[] = [];
+  const list = new Repeater().h(100).scrollY();
+  list.onRowNeeded(({ row }) => void rows.push(row));
+  const renderer = new RecordingRenderer();
+  const mounted = list.mount(renderer, "rows-on-request-dispose");
+  list.rowCount(1000);
+  renderer.emit({ type: "scroll", id: list.id, left: 0, top: 500 * 24, width: 320, height: 100 });
+  mounted.dispose();
+  list.dispose();
+  expect(rows.length).toBeGreaterThan(0);
+  expect(rows.every((row) => row.lifecycle === "disposed")).toBe(true);
 });
 
 test("changing the rows inside an effect does not make the effect depend on them", () => {

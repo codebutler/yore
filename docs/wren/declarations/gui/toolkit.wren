@@ -525,6 +525,12 @@ class Widget is WidgetNode {
   // Rounds the widget's corners, by a radius in pixels.
   rounded=(value as Num)
 
+  // Sets how opaque the widget is, from 0 (invisible) to 1.
+  opacity as Num
+
+  // Sets how opaque the widget is, from 0 (invisible) to 1.
+  opacity=(value as Num or Signal(of Num) or Computed(of Num) or (Fn() as Num))
+
   // Sets the font: a `Font` value (face, size, bold, italic, underline), or a
   // CSS-style family name for the chrome faces.
   font as String or Font
@@ -538,6 +544,14 @@ class Widget is WidgetNode {
 
   // Sets how the text lines up: "left", "center", "right" or "justify".
   textAlign=(value as "left" or "center" or "right" or "justify")
+
+  // Ends text that does not fit with an ellipsis (…) instead of wrapping it
+  // (false: wraps again).
+  ellipsis as Bool
+
+  // Ends text that does not fit with an ellipsis (…) instead of wrapping it
+  // (false: wraps again).
+  ellipsis=(value as Bool)
 
   // Marks the widget selected (a list's picked row, a tab): it takes its
   // selectedStyle.
@@ -1440,6 +1454,9 @@ class Widget is WidgetNode {
   // Sets how opaque the widget is, from 0 (invisible) to 1.
   opacity(value as Num) as Widget
 
+  // How opaque the widget is, from 0 (invisible) to 1.
+  getOpacity() as Num
+
   // Paint this subtree as the desktop would in light or dark mode — theme
   // colours and light/dark pairs resolve for that mode, in the user's current
   // accent — whatever mode the desktop is in; null follows the desktop. For
@@ -1574,8 +1591,16 @@ class Widget is WidgetNode {
   // the parent's).
   letterSpacing(value as "inherit" or Num) as Widget
 
-  // Ends text that does not fit with an ellipsis (…) instead of wrapping it.
+  // Ends text that does not fit with an ellipsis (…) instead of wrapping it
+  // (false: wraps again).
   ellipsis() as Widget
+
+  // Ends text that does not fit with an ellipsis (…) instead of wrapping it
+  // (false: wraps again).
+  ellipsis(on as Bool) as Widget
+
+  // Whether text that does not fit ends with an ellipsis.
+  isEllipsis() as Bool
 
   // Sets how the widget looks while the pointer is over it (what `style`
   // sets; the rest stays).

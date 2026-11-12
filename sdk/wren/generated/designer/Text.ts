@@ -136,6 +136,16 @@ export const TextDesign: DesignerControl = {
       default: "any",
     },
     {
+      key: "ellipsis",
+      label: "Ellipsis",
+      description:
+        "Ends text that does not fit with an ellipsis (…) instead of wrapping it (false: wraps again).",
+      kind: "boolean",
+      setter: "ellipsis",
+      reader: "isEllipsis",
+      default: false,
+    },
+    {
       key: "enabled",
       label: "Enabled",
       description:

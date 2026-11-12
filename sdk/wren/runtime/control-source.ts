@@ -316,7 +316,9 @@ export function scopeSource(scope: ControlScope): string[] {
       ...stateCalls(spec),
       ...placement,
       ...(own && !shape.ownFlow ? [flowCalls(own)] : []),
-      ...(shape.container ? ['.overflow("hidden")'] : []),
+      // A container clips what is placed in it; a Repeater places nothing
+      // (its template is its rows' pattern) and scrolls its own rows.
+      ...(shape.container && spec.type !== REPEATER_TYPE ? ['.overflow("hidden")'] : []),
       `.controlId(${scope.controlId(spec.id)})`,
     ];
     lines.push(

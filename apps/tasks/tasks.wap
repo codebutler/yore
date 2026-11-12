@@ -94,21 +94,78 @@ forms:
             Done
           variant: pill-xs
       - id: c_tasklist
-        type: ListView
+        type: Repeater
         name: taskList
         parent: c_body
         width: 420
         height: 357
         tabIndex: 2
         handlers:
-          Change: selectionChanged
-          ItemDoubleClick: taskDoubleClick
+          ItemActivate: taskActivated
         binds:
           empty: "TaskView.emptyText(filter.value)"
+          items: shown
+          selected:
+            formula: picked
+            twoWay: true
         props:
-          bordered: false
+          rowsSelectable: true
           heightSizing: fill
           widthSizing: fill
+      - id: c_taskrow
+        type: Box
+        name: taskRow
+        parent: c_tasklist
+        x: 0
+        y: 0
+        width: 420
+        height: 26
+        binds:
+          opacity: "item[\"done\"] ? 0.45 : 1"
+        props:
+          flow: row
+          items: center
+          gap: 8
+          padX: 10
+          widthSizing: fill
+      - id: c_taskdone
+        type: Checkbox
+        name: doneBox
+        parent: c_taskrow
+        width: 20
+        height: 16
+        handlers:
+          Change: doneChanged
+        binds:
+          checked: "item[\"done\"]"
+        props:
+          ariaLabel: Done
+      - id: c_tasktext
+        type: Text
+        name: taskText
+        parent: c_taskrow
+        width: 300
+        height: 18
+        binds:
+          text: "item[\"text\"]"
+        props:
+          ellipsis: true
+          nowrap: true
+          widthSizing: fill
+      - id: c_taskdue
+        type: Text
+        name: taskDue
+        parent: c_taskrow
+        width: 60
+        height: 16
+        binds:
+          text: "TaskView.dueText(item)"
+          visible: "item[\"due\"] != null"
+        props:
+          font: default 12px
+          foreground: foreground@0.5
+          nowrap: true
+          textAlign: right
       - id: c_footer
         type: StatusBar
         name: footer
@@ -154,7 +211,7 @@ forms:
       - id: t_picked
         kind: Signal
         name: picked
-        type: String or Null
+        type: Task or Null
         value: "null"
       - id: t_shown
         kind: Computed
@@ -196,24 +253,23 @@ forms:
     code: |
       import "gui/form" for Form, FormLoadEvent, FormUnloadEvent
       import "gui/commands" for CommandRunEvent
-      import "gui/toolkit" for Checkbox, Text
+      import "gui/toolkit" for CheckControlChangeEvent
       import "gui/bars" for SegmentedChangeEvent
-      import "gui/lists" for ListViewChangeEvent, ListViewItemDoubleClickEvent, ListViewRowRequest
+      import "gui/lists" for RepeaterItemActivateEvent
       import "std/color" for Color
       import "std/signal" for Signal
       import "std/timers" for TimerTickEvent
       import "system/tray" for Tray
       import "system/awareness-publish" for Awareness
 
-      // The list follows the shown Computed (the store's tasks, filtered by the
-      // filter cell and sorted, as of the today cell); the status, the due
-      // summary, the empty note and the commands' Enabled rows are formulas
-      // over the same cells. The rows are built only as they come into view
-      // (onRowNeeded): a list of thousands stays quick, which a Repeater,
-      // building a row per item, would not. Only the handlers are code.
+      // The list is a Repeater over the shown Computed (the store's tasks,
+      // filtered by the filter cell and sorted, as of the today cell): its
+      // row is designed, and it builds only the rows in view, so thousands
+      // of tasks stay quick. The status, the due summary, the empty note and
+      // the commands' Enabled rows are formulas over the same cells; the
+      // picked task is the picked cell. Only the handlers are code.
       class TasksForm is Form {
         _store as TaskStore
-        _stopList as Fn or Null
         _stopTray as Fn or Null
 
         formLoad(e as FormLoadEvent) {
@@ -224,27 +280,6 @@ forms:
           filterTabs.variant("pill-xs").value("All")
           filterTabs.marginX(10).marginY(6)
           _store.start()
-          // ListViewRow with a checkbox measures 26 px; match its virtual frame.
-          taskList.virtual({"estimateSize": 26, "overscan": 8})
-          taskList.onRowNeeded {|request as ListViewRowRequest| buildRow_(request) }
-          // The list's keys follow what is shown; a row is asked for again
-          // when its task, or today, changes it.
-          _stopList = Signal.effect {
-            var todayKey = TaskDates.key(today.value)
-            var keys = []
-            var versions = []
-            for (task in shown.value) {
-              keys.add("%(task["id"])")
-              versions.add("%(task["text"])|%(task["due"])|%(task["done"])|%(todayKey)")
-            }
-            Signal.untrack {
-              var selected = picked.value
-              taskList.keys(keys, versions)
-              var still = selected != null && taskList.indexOfKey(selected) >= 0
-              taskList.value = still ? selected : null
-              if (!still) picked.set(null)
-            }
-          }
           Tray.add({"id": "tasks", "icon": "px-list-box", "label": "Tasks"})
           Tray.onClick("tasks") {|click| this.show() }
           // The tray icon and the desktop's awareness follow what is due.
@@ -261,7 +296,6 @@ forms:
         }
 
         formUnload(e as FormUnloadEvent) {
-          if (_stopList != null) _stopList.call()
           if (_stopTray != null) _stopTray.call()
           Tray.remove("tasks")
           _store.stop()
@@ -272,14 +306,17 @@ forms:
           if (answer != null) _store.create(answer["title"], answer["due"])
         }
         removeTaskRun(e as CommandRunEvent) {
-          var id = picked.value
-          if (id != null) _store.delete(id)
+          var task = picked.value
+          if (task != null) _store.delete(task["id"])
         }
-        selectionChanged(e as ListViewChangeEvent) {
-          var key = taskList.value
-          picked.set(key == null ? null : key.toString)
+        // A task is replaced by its changed copy: the pick follows it.
+        doneChanged(e as CheckControlChangeEvent, item as Task, index as Num) {
+          keepPick_(item, _store.setDone(item["id"], e.checked))
         }
-        taskDoubleClick(e as ListViewItemDoubleClickEvent) { edit_(e.id.toString) }
+        taskActivated(e as RepeaterItemActivateEvent) {
+          var task = picked.value
+          if (task != null) edit_(task["id"])
+        }
         filterChanged(e as SegmentedChangeEvent) {
           filter.set(e.value == "All" ? "all" : e.value == "Today" ? "today" :
             e.value == "Upcoming" ? "upcoming" : "done")
@@ -287,20 +324,9 @@ forms:
         clearDoneRun(e as CommandRunEvent) { _store.clearCompleted() }
         dayCheckTick(e as TimerTickEvent) { today.set(TaskDates.today) }
 
-        buildRow_(request as ListViewRowRequest) {
-          var task = _store.get(request.key.toString)
-          if (task == null) return
-          var id = task["id"]
-          var completed = task["done"] == true
-          var check = Checkbox.new("", completed)
-            .ariaLabel(completed ? "Reopen task" : "Complete task")
-            .onChange {|change| _store.setDone(id, change.checked) }
-          request.row.leading(check)
-            .child(Text.new(task["text"]).style("inline").grow().minW(0).ellipsis())
-          if (task["due"] != null) {
-            request.row.trailing(Text.new(TaskDates.label(task["due"])).style("inline").size(12).opacity(0.5))
-          }
-          if (completed) request.row.opacity(0.45)
+        keepPick_(was as Task, now as Task or Null) {
+          var current = picked.value
+          if (current != null && now != null && Object.same(current, was)) picked.set(now)
         }
 
         edit_(id as String) {
@@ -311,7 +337,7 @@ forms:
           var patch as TaskPatch = {}
           if (answer["title"] != task["text"]) patch["text"] = answer["title"]
           if (answer["due"] != task["due"]) patch["due"] = answer["due"]
-          if (patch.keys.count > 0) _store.update(id, patch)
+          if (patch.keys.count > 0) keepPick_(task, _store.update(id, patch))
         }
       }
   - id: f_add
@@ -563,6 +589,7 @@ modules:
           var due = dueCount(tasks, today)
           return due == 0 ? "" : "%(due) due"
         }
+        static dueText(task as Task) as String { task["due"] == null ? "" : TaskDates.label(task["due"]) }
         static emptyText(filter as String) as String {
           return filter == "today" ? "Nothing due today. Enjoy the breathing room." :
             filter == "upcoming" ? "Nothing upcoming. Add a due date to plan ahead." :
@@ -917,6 +944,10 @@ tests:
           var form = TestRun.open("TasksForm")
           Expect.value(form["status"].text).toEqual("2 tasks left")
           Expect.value(form.command("clearDone").isEnabled()).toEqual(true)
+          // The list shows the two still to do; Done shows the other.
+          Expect.value(form["taskList"].rowCount).toEqual(2)
+          form.select("filterTabs", "Done")
+          Expect.value(form["taskList"].rowCount).toEqual(1)
         }
         it.should("say what each filter shows when it is empty") {
           var form = TestRun.open("TasksForm")

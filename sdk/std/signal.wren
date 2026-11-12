@@ -114,18 +114,31 @@ class Tracker_ is Owner_ {
   construct new(parent) {
     super(parent)
     _sources = []
+    _run = 0
   }
   // Who a change notifies: the effect itself, or the computed it tracks for.
   target_=(value) { _target = value }
   target_ { _target == null ? this : _target }
+  // Each node read is noted once per run. A node remembers the last
+  // tracker that read it and in which of its runs, so a computation over
+  // thousands of cells stays linear; only a node another tracker read since
+  // is looked for in the list.
   depend_(node) {
-    if (_sources.any {|s| Object.same(s, node) }) return
+    var by = node.seenBy_
+    if (Object.same(by, this)) {
+      if (node.seenRun_ == _run) return
+    } else if (by != null && _sources.any {|s| Object.same(s, node) }) {
+      node.seen_(this, _run)
+      return
+    }
+    node.seen_(this, _run)
     _sources.add(node)
     node.observe_(target_)
   }
   untrackAll_() {
     for (s in _sources) s.unobserve_(target_)
     _sources = []
+    _run = _run + 1
   }
 }
 
@@ -176,6 +189,12 @@ class Signal(of T) {
     Reactive_.end_()
   }
   value=(value as T) as Null { set(value) }
+  seenBy_ { _seenBy }
+  seenRun_ { _seenRun }
+  seen_(tracker, run) {
+    _seenBy = tracker
+    _seenRun = run
+  }
   observe_(o) { _observers.add(o) }
   unobserve_(o) {
     var i = _observers.indexOf(o)
@@ -378,6 +397,12 @@ class Computed(of T) {
     if (_dirty) return
     _dirty = true
     for (o in _observers.toList) o.stale_()
+  }
+  seenBy_ { _seenBy }
+  seenRun_ { _seenRun }
+  seen_(tracker, run) {
+    _seenBy = tracker
+    _seenRun = run
   }
   observe_(o) { _observers.add(o) }
   unobserve_(o) {

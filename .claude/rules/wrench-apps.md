@@ -33,8 +33,7 @@ Repeater, objects whose state is cells, bound commands) and
 | A value that changes and that widgets show | a tray **Signal** (`kind: Signal`, `type`, `value`) | a `_field` plus a `refresh_()` that copies it into widgets |
 | A value derived from others (a count, a filtered list, a label) | a tray **Computed** (`formula:`), or a bound property's formula | recomputing it in every handler |
 | A widget property that follows state | a **binding**: `binds: { text: "left.value == 1 ? …" }` on the control (`twoWay: true` to write back); in code `label.text = live { … }` | `label.text = …` after each change |
-| A list of rows (up to a few hundred) | a **Repeater** whose children are the row template, `binds: { items: … }`, `item`/`index` in the row's formulas, handlers taking `(e, item, index)` (a Repeater's own ItemActivate gives `e.index`) | creating widgets in a loop |
-| A list that may hold thousands | a **ListView** fed `keys(keys, versions)` by an effect over a Computed, rows filled in `onRowNeeded` as they come into view (Tasks) | a Repeater: it builds every row up front, and a Wren worker cannot build rows on demand for it |
+| A list of rows, of any length | a **Repeater** whose children are the row template (a flow Box for a row of controls), `binds: { items: …, selected: … }`, `item`/`index` in the row's formulas, handlers taking `(e, item, index)` (a Repeater's own ItemActivate gives `e.index`). It builds only the rows in view and scrolls itself: Tasks shows 5,000 | creating widgets in a loop; a ListView filled by hand in `onRowNeeded` |
 | A structured value with fields | a project **Record** (`records:`): its fields are cells, so a two-way Checkbox edits `item.done` in place; `rules:` validate it | a Map, or a type-only `record` when the value is edited or shown |
 | A collection kept in a file, with undo | a tray **Store** (`of:` a Record, `persist:` a path, `initial:` default data); `selection`, `where`, `sortBy` are live | hand-written JSON load/save/watch |
 | Something on a schedule | a tray **Timer** (`interval`, `enabled`, a `Tick` handler); bind `enabled` to pause it | `Timers.every` plus pause/resume plumbing |
@@ -55,10 +54,12 @@ the goal; Load mostly wires what rows cannot say.
 - **A Store persists one JSON array file.** An app whose data is one file
   per item (Tasks: each task is a desktop file) keeps its own file layer and
   publishes its items through a Signal; it does not refresh widgets itself.
-- **Repeater builds every row.** Wrench's Repeater makes a row per item up
-  front (the toolkit's lazy `Repeater.data` needs a row synchronously, which
-  a Wren worker cannot give). Thousands of items go in a ListView (above);
-  time a large list before and after any change to how it is built.
+- **A Repeater row is built again when its place holds another item.** Rows
+  are kept by place, not by item: an item inserted above the view rebuilds
+  the rows below it that are shown (a screenful, a few milliseconds). A
+  Selected cell follows its item by identity, so an app whose items are
+  replaced by changed copies moves the pick to the copy itself (Tasks'
+  `keepPick_`).
 - **Some looks have no designer row yet**: letter spacing, margins, a
   one-sided border, a button's glyph child. Until they do,
   Load sets them with a comment that says so (Clock); do not add new ones.

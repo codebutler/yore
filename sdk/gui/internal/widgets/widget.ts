@@ -2099,6 +2099,11 @@ export class Widget extends WidgetNode {
     return this.paint({ opacity: value });
   }
 
+  /** How opaque the widget is, from 0 (invisible) to 1. */
+  getOpacity(): number {
+    return this.state.paint.opacity ?? 1;
+  }
+
   /** Paint this subtree as the desktop would in light or dark mode — theme
    *  colours and light/dark pairs resolve for that mode, in the user's
    *  current accent — whatever mode the desktop is in; null follows the
@@ -2404,9 +2409,14 @@ export class Widget extends WidgetNode {
     return this.paint({ typography: { ...this.state.paint.typography, letterSpacing: value } });
   }
 
-  /** Ends text that does not fit with an ellipsis (…) instead of wrapping it. */
-  ellipsis(): this {
-    return this.paint({ typography: { ...this.state.paint.typography, ellipsis: true } });
+  /** Ends text that does not fit with an ellipsis (…) instead of wrapping it (false: wraps again). */
+  ellipsis(on = true): this {
+    return this.paint({ typography: { ...this.state.paint.typography, ellipsis: on } });
+  }
+
+  /** Whether text that does not fit ends with an ellipsis. */
+  isEllipsis(): boolean {
+    return this.state.paint.typography?.ellipsis === true;
   }
 
   /**

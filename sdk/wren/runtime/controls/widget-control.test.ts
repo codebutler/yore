@@ -258,14 +258,14 @@ describe("effective-value rows", () => {
     control.dispose();
   });
 
-  test("Corner Radius is a row on Box, Button and Text; padding rows on Button and Text only", () => {
+  test("Corner Radius and the padding rows are on Box, Button and Text", () => {
     const rows = (type: string) => BUILTIN_CONTROLS.type(type).props.map((p) => p.key);
-    for (const type of ["Box", "Button", "Text"]) expect(rows(type)).toContain("rounded");
-    for (const type of ["Button", "Text"]) {
+    for (const type of ["Box", "Button", "Text"]) {
+      expect(rows(type)).toContain("rounded");
       expect(rows(type)).toContain("padX");
       expect(rows(type)).toContain("padY");
     }
-    expect(rows("Box")).not.toContain("padX");
+    expect(rows("Input")).not.toContain("padX");
     expect(rows("Input")).not.toContain("rounded");
   });
 });

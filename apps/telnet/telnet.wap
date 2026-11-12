@@ -732,19 +732,26 @@ modules:
           disconnect_()
         }
 
-        resized(e as TerminalSurfaceSize or TerminalSurfaceReady) {
-          _cols = e.cols
-          _rows = e.rows
+        resized(e as TerminalSurfaceSize or TerminalSurfaceReady) { resize(e.cols, e.rows) }
+
+        typed(e as TerminalSurfaceDataEvent) { type(e.bytes) }
+
+        // The terminal's size in cells: told to the server once it asks (NAWS).
+        resize(cols as Num, rows as Num) {
+          _cols = cols
+          _rows = rows
           var reply = _protocol.resize(_cols, _rows)
           if (_connection != null && reply != "") _connection.send(reply)
         }
 
-        typed(e as TerminalSurfaceDataEvent) {
+        // What the user typed: sent to the server, or kept until the
+        // connection opens.
+        type(bytes as String) {
           if (_connection == null) {
-            _pendingInput = _pendingInput + e.bytes
+            _pendingInput = _pendingInput + bytes
             return
           }
-          sendTyped_(e.bytes)
+          sendTyped_(bytes)
         }
 
         failed(e as TerminalSurfaceErrorEvent) {
@@ -820,6 +827,7 @@ tests:
     code: |
       import "wren-testie/testie" for Testie, Expect
       import "system/testing" for TestRun
+      import "net/testing" for FakeNet
 
       Testie.test("Telnet protocol") {|it|
         it.should("send a typed line ending as CR LF") {
@@ -886,5 +894,53 @@ tests:
           var names = form["favoriteList"].getRows().count
           Expect.value(names).toEqual(11)
           Expect.value(form["statusText"].text).toEqual("")
+        }
+      }
+
+      Testie.test("A session") {|it|
+        it.should("send what was typed before the connection opened, once it does") {
+          var server = FakeNet.sockets.listen(2301)
+          var session = TelnetSession.new({"host": "example.org", "port": 2301})
+          session.type("hello\r")
+          session.connect()
+          Expect.value(server.received()).toEqual("hello\r\n")
+          Expect.value(session.connected.value).toEqual(true)
+          Expect.value(session.status.value).toEqual("Connected to example.org:2301")
+        }
+        it.should("tell the server the window size it was given before connecting") {
+          var server = FakeNet.sockets.listen(2302)
+          var session = TelnetSession.new({"host": "example.org", "port": 2302})
+          session.resize(101, 41)
+          session.connect()
+          server.sendBytes([255, 253, 31])
+          Expect.value(server.received().bytes.toList).toEqual([255, 251, 31, 255, 250, 31, 0, 101, 0, 41, 255, 240])
+        }
+        it.should("show what the server sends, less its negotiation") {
+          var server = FakeNet.sockets.listen(2304)
+          var session = TelnetSession.new({"host": "example.org", "port": 2304})
+          session.connect()
+          server.sendBytes([255, 251, 1, 72, 105])
+          Expect.value(server.received().bytes.toList).toEqual([255, 253, 1])
+          session.type("x")
+          Expect.value(server.received().bytes.toList).toEqual([255, 253, 1, 120])
+        }
+        it.should("say a refused connection in words") {
+          var session = TelnetSession.new({"host": "example.org", "port": 2399})
+          session.connect()
+          Expect.value(session.connected.value).toEqual(false)
+          Expect.value(session.status.value).toEqual("example.org:2399 refused the connection")
+        }
+        it.should("hear the server close, then connect again") {
+          var server = FakeNet.sockets.listen(2303)
+          var session = TelnetSession.new({"host": "example.org", "port": 2303})
+          session.connect()
+          server.close()
+          Expect.value(session.connected.value).toEqual(false)
+          Expect.value(session.status.value).toEqual("Connection to example.org:2303 closed")
+          FakeNet.sockets.listen(2303)
+          session.connect()
+          Expect.value(session.connected.value).toEqual(true)
+          session.disconnect()
+          Expect.value(session.status.value).toEqual("Disconnected from example.org:2303")
         }
       }

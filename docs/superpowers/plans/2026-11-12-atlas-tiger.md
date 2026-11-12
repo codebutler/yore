@@ -13,11 +13,11 @@
 ## Global Constraints
 
 - A disc carries routing data iff `meta.routing` is an integer ≥ 1 (project-1 ruling; `meta.format` stays `"pmtiles"`). This plan writes `routing: 1`.
-- The reader fails the build on a malformed record (wrong length, non-numeric numeric field), an unknown CFCC, or a missing record file. It never skips silently. The only things it leaves out are classes that are not roads, and it counts them in the build stats.
+- The reader fails the build on a malformed record (wrong length, non-numeric numeric field), an unknown CFCC (pass 1 collects every unknown code nationally and fails once with the full list), or a missing required file. Required files are RT1 per county, RTC per county in 2000/2006, and `TGR92Sss.NAM` per state in 1992 (checked for all 51 states at listing time, before any county is fetched). RT2/4/5/6/7 are conditional per the docs, so an absent one means zero records and is logged. It never skips silently. The only things it leaves out are classes that are not roads, and it counts them in the build stats.
 - GDAL is not required anywhere. Build tools are `tippecanoe` (built from source on CI), `xorriso`, `unzip` and `curl`.
 - Coordinates on every disc are NAD83. 1992 TIGER/Line is NAD27 (2000 TIGER/Line doc §5: "the coordinate datum … was NAD27 in all previous versions of the files prior to 1995"), so 1992 is converted with the NOAA NADCON grids (Task 2). Hawaii's 1992 datum is unrecorded, so it is left unshifted and Help says so.
-- Speeds, mph, are estimates: A1 60, A2 50, A3 40, A4 25, A60/A61/A62/A64 15, A63 ramp 30, A65 ferry 10. The name/route change penalty is 120 s (`CHANGE_PENALTY_S`). There is one table in code (`apps/atlas/tiger/classes.ts`), and Help cites it.
-- Routable classes are A1–A4, A60–A65 (A65 only without Avoid ferries), 1992's A0x (Task 3 rule), and P-prefixed codes classed by their numeric part. A5x, A7x and every other letter are never routable. Railroads are never in any graph, even where a vintage files one as a road; no code may detect such a case by name.
+- Speeds, mph, are estimates: A1 60, A2 50, A3 40, A4 25, A60/A61/A62/A64 and 2006's A67 toll booth 15, A63 ramp 30, A65 ferry 10. The name/route change penalty is 120 s (`CHANGE_PENALTY_S`). There is one table in code (`apps/atlas/tiger/classes.ts`), and Help cites it.
+- Routable classes are A1–A4, A60–A65 (A65 only without Avoid ferries), 1992's A0x (Task 3 rule), and P-prefixed codes classed by their numeric part. A5x, A7x, 2006's A66 (gated barrier) and A75 (Census internal), and every other letter are never routable. Railroads are never in any graph, even where a vintage files one as a road; no code may detect such a case by name.
 - Limited-access rule: a limited-access chain (effective class A1) connects to a chain that is neither limited-access nor a ramp only at a node where the limited-access road ends. A node is an end when some A1 chain there has no other A1 chain of the same route identity at that node.
 - Graph membership: effective classes A1, A2, A3, ramp and ferry. Local tiles hold every routable chain.
 - Oracle bar: pairs whose stops lie within one local tile of each other route identically to the exhaustive search (same chain sequence, same cost). Longer pairs cost at most 1% more than exact, and every miss is printed. The bar is never loosened. Escalation is in Task 8.
@@ -40,6 +40,8 @@
 5. **A "town" is a place or a county subdivision.** New England municipalities are county subdivisions (`Clinton`, cousub 15350; RT1 cols 141–150), not places. Both are indexed. A place's point is the midpoint of its fully inside routable chain nearest the length-weighted mean of those chains' midpoints, so the point is always on a road inside it.
 6. **A60** ("characteristic unspecified") is routable at 15 mph like A61/A62/A64.
 7. **Itinerary scale on TIGER**: hop fold 100 m, bearing window 150 m, here 200 m, pass 3 km, toward 20 km, state hold 100 m. Natural Earth keeps its constants. Ramps are folded into the turn like connectors. The change across one is "exit" from a limited-access road and "merge" onto one, including limited-access to limited-access through a ramp.
+8. **Ramps never meet streets at a freeway node.** The spec lets a ramp connect to anything. This plan's rule puts a ramp on the freeway side wherever an A1 chain shares the node, because otherwise a street → ramp → freeway hop through one planar node recreates the overpass leak. Measured in Middlesex: nodes with A1 + ramp + a street number 3 (1992), 7 (2000) and 7 (2006), for example Boston Post Rd at (−72361128, 41314698) in 2006, and every ramp at those nodes still reaches a street at its other end. Cost if wrong: a real ramp that ends exactly at a freeway–street shared node is unreachable from that street.
+9. **2006 adds codes the spec's list lacks** (2006 doc §3): A19/A29/A39/A49 (bridges, same class), A66 gated barrier (not routable), A67 toll booth (routable at 15 mph), A75 Census internal (not routable). Avoid tolls stays hidden on TIGER: A67 marks booths, not toll roads.
 
 ## Review Focus
 
@@ -196,10 +198,11 @@ The grids are cloud-optimised GeoTIFFs: 2 float32 bands (latitude offset and lon
 Class rule (`effectiveClass`; "Pxy" is read as "Axy"):
 - A10–A18 → A1; A20–A28 → A2; A30–A38 → A3; A40–A48 → A4.
 - A00–A08 → A2 if `route.kind` is I or US, A3 if S, else A4 (ruling 1).
-- A60, A61, A62, A64 → A6; A63 → ramp; A65 → ferry.
+- A19 → A1, A29 → A2, A39 → A3, A49 → A4 (2006 bridges).
+- A60, A61, A62, A64, A67 → A6; A63 → ramp; A65 → ferry; A66, A75 → null (ruling 9).
 - A50–A53, A70–A74 → null. Any other A/P code throws. A non-A/P letter → null.
 
-The allowed list is the union of the 1992 Appendix E codes and the 2006 CFCC list.
+The allowed list is the union of the A/P codes in the 1992 Appendix E, the 2000 doc and the 2006 doc (2006 adds A19, A29, A39, A49, A66, A67, A75).
 
 `drawClass`: A1 → P, A2 → S, A3 → A, A4 → L, everything else including null-but-road → O. This keeps today's tile LOD and now classes A0x by effect.
 
@@ -225,7 +228,8 @@ Route parser, over whitespace-collapsed `name + " " + type`, case-insensitive an
   - `"A0x by route"`: A01 + `{US,1}` → A2; A01 + `{S,154}` → A3; A01 + null → A4; A05 + `{I,95}` → A2.
   - `"P by numeric part"`: P41 → A4.
   - `"not routable"`: A51, A73, A74, B11 → null.
-  - `"unknown throws"`: A09, A66.
+  - `"2006 additions"`: A19 → A1, A49 → A4, A67 → A6, A66 → null, A75 → null.
+  - `"unknown throws"`: A09, A68.
   - `"speeds"` equal the constraint table.
   - `"street parts"`: `{dirp:"", name:"Cow Hill", type:"Road"}` and `{…, type:"Rd"}` both give `core "COW HILL", type "RD"`; `"North Main Street"` → `{dirp:"N", core:"MAIN", type:"ST"}`; `"First Ave"` → core `"1ST"`.
 - [ ] **Step 2: Run** `bun test apps/atlas/tiger/classes.test.ts apps/atlas/tiger/names.test.ts`. Expected: FAIL.
@@ -250,7 +254,7 @@ Route parser, over whitespace-collapsed `name + " " + type`, case-insensitive an
   export interface CountyStats { chains: number; roads: number; routable: number; byCfcc: Record<string, number>; a0xRouted: number; unparsedRouteLike: Record<string, number>; skippedRanges: number; excludedSides: number }
   export function assembleCounty(files: Partial<Record<RecordType, string>>, vintage: Vintage, state: string, county: string): { chains: TigerChain[]; landmarks: RT7[]; localities: Locality[]; counties: Record<string, string>; stats: CountyStats };
   export function stripLsad(name: string): string; // "Middletown city" → "Middletown"
-  export function mergeDuplicate(a: TigerChain, b: TigerChain): TigerChain; // same TLID from two counties; throws if kept fields differ
+  export function mergeDuplicate(a: TigerChain, b: TigerChain): TigerChain; // same TLID from two counties: union of the sides; throws only where both copies fill a field differently
   ```
 
 Rules:
@@ -265,12 +269,13 @@ Rules:
 - [ ] **Step 1: Failing tests** (Middlesex):
   - `"road chains per vintage"`: chains with `cfcc` A*/P* are 12,209 / 14,783 / 14,633 + 32 P41.
   - `"routable"`: equals that count minus A5x and A7x (1992 12,157; 2000 13,133; 2006 13,027 incl. P41).
-  - `"A0x routed by name"`: 1992 `stats.a0xRouted === 430`.
+  - `"A0x routed by name"`: 1992 `stats.a0xRouted` is about 430 (a looser regex measured 430 of 6,241). Pin the exact value from the first green run, after checking a sample of 10 by hand.
   - `"Chester Bowles Hwy has CT 9"`: some 2006 chain with primary `Chester Bowles Hwy` has `chainRoute` `{S,"9"}`.
   - `"Cow Hill ranges"`: 2006 TLID 113891510 left `{from:175,to:187,imputed:true,cousub:"15350",zip:"06413"}`, right `{from:210,to:212,imputed:true}`; 1992 left 195–203 `imputed:false`.
   - `"1992 shifted"`: the 1992 Cow Hill start node is `nad27ToNad83(-72553934, 41317214)`.
   - `"localities"`: 2006 has cousub `Clinton` and place `Middletown`, and each locality point lies on a chain whose left and right codes both equal it.
   - `"duplicate TLID"`: `mergeDuplicate` of identical chains returns one; it throws when CFCC differs.
+  - `"one-sided boundary chain"`: county-boundary records are one-sided (SIDE1 = 1, the other side's codes blank; 22 / 24 / 24 road chains in Middlesex). Take the real 2000 record of Clark Hill Rd, TLID 113880137 (left 272–398, cousub 61800, right blank), and a copy with the left blanked and a right side filled (county 003). The merge carries both sides; a copy whose left `from` differs throws.
 - [ ] **Step 2: Run** `bun test scripts/atlas/tiger/county.test.ts`. Expected: FAIL.
 - [ ] **Step 3: Implement.**
 - [ ] **Step 4: Run.** Expected: PASS. Print the 1992/2000/2006 `unparsedRouteLike` top 20 in the report. If any is a real route spelling, add it to Task 3's table with a test.
@@ -280,7 +285,7 @@ Rules:
 
 **Files:**
 - Create: `apps/atlas/tiger/topology.ts`, `topology.test.ts`
-- Modify: `apps/atlas/network.ts` (`NetRoad` gains optional `cls?: TigerClass`, `ramp?: true`, `state?: string`, `tlid?: number`); `apps/atlas/router.ts` (`speedMph`: `TIGER_MPH[r.cls]` when `cls` is set; `isFerry` also `cls === "ferry"`; `limitedAccess` also `cls === "A1"`; the Quickest heuristic divides by `TIGER_MAX_MPH` when the network's roads carry `cls`)
+- Modify: `apps/atlas/network.ts` (`NetRoad` gains optional `cls?: TigerClass`, `ramp?: true`, `state?: string`, `tlid?: number`, `identity?: string`); `apps/atlas/router.ts` (the change penalty compares `identity` when both roads carry one, else kind + name as today; `speedMph`: `TIGER_MPH[r.cls]` when `cls` is set; `isFerry` also `cls === "ferry"`; `limitedAccess` also `cls === "A1"`; the Quickest heuristic divides by `TIGER_MAX_MPH` when the network's roads carry `cls`)
 - Test: `apps/atlas/router.test.ts` (one TIGER speed case)
 
 **Interfaces:**
@@ -311,6 +316,7 @@ Node identity is the exact integer pair; there is no distance join. Chains that 
   - `"1992 railroad filed as a road"`: the A40 chain named `Amtrack` that shares an end with an A11 `I- 95` chain is on layer 0 there.
   - `"exhaustive route never enters I-95 at an overpass"`: `route` from a point mid-Springbrook Rd to a point on I-95 3 km east has no consecutive pair (Springbrook chain → I-95 chain).
   - Router: `"TIGER speed"`: a `cls:"A3"` road of 1609.344 m takes 90 s.
+  - Router: `"one road under two names"`: chains `{name:"9", lvl:"S", identity:"S9"}` then `{name:"Chester Bowles Hwy", alt:"9", lvl:"S", identity:"S9"}` pay no change penalty.
 - [ ] **Step 2: Run** `bun test apps/atlas/tiger/topology.test.ts apps/atlas/router.test.ts`. Expected: FAIL.
 - [ ] **Step 3: Implement.** Report the 2006 and 1992 counts: limited-access nodes, nodes shared with a non-limited-access non-ramp chain (2006: 121 of 324), and end nodes (2006: 17).
 - [ ] **Step 4: Run.** Expected: PASS, and the existing `router.test.ts` / `network.test.ts` still pass.
@@ -331,6 +337,7 @@ Node identity is the exact integer pair; there is no distance join. Chains that 
   export function buildItinerary(net: Network, legs: PathResult[], stops: ResolvedStop[], ctx: ItineraryContext, snaps?: [Snap, Snap][]): Itinerary;
   ```
 - Rules:
+  - Stretches group by `NetRoad.identity` when set, else kind + name as today, so CT 9 filed as "9" and as "Chester Bowles Hwy" (alt 9) is one stretch. `roadRef` accepts a number with a letter suffix (`/^\d+[A-Z]?$/`), so 9A gets a shield.
   - `snaps` given → used instead of re-snapping.
   - A road with `ramp` is grouped like a connector: never its own stretch, never named. A change across ramp pieces is "exit" when the road before is limited-access, "merge" when the road after is (limited-access → limited-access through a ramp is "exit").
   - `stateSource: "roads"` takes each piece's state from `NetRoad.state`. A road on a state line (the build sets no `state` when STATEL ≠ STATER) keeps the previous state.
@@ -341,6 +348,7 @@ Node identity is the exact integer pair; there is no distance join. Chains that 
   - `"freeway to freeway"`: I-91 → ramp → I-95 is exit.
   - `"short jog kept"`: a 300 m stretch on Elm St between two Main St stretches is a turn row under TIGER_SCALE and folded under NE_SCALE.
   - `"state from roads"`: roads CT, (state line, no state), RI give one state row "Rhode Island" at the first RI piece.
+  - `"one stretch across names"`: the two CT 9 chains above give one row; `"9A shield"`: `roadRef` of `{name:"9A", lvl:"S"}` has `number "9A"`.
   - `"given snaps"`: duplicate geometry (two edges, same line) with snaps naming the second edge → the stretch uses the second edge's road.
 - [ ] **Step 2: Run** `bun test apps/atlas/itinerary.test.ts`. Expected: new tests FAIL, existing pass.
 - [ ] **Step 3: Implement.** Thread `scale` through every constant use.
@@ -360,7 +368,8 @@ Node identity is the exact integer pair; there is no distance join. Chains that 
     nodeLon: Int32Array; nodeLat: Int32Array; nodeLayer: Uint8Array;   // sorted by (lon, lat, layer)
     first: Uint32Array; adjEdge: Uint32Array;                          // CSR over undirected edges
     edgeA: Uint32Array; edgeB: Uint32Array; edgeMeters: Float32Array; edgeRoad: Uint32Array;
-    geomOffset: Float64Array;                                          // byte offset of each edge's line in graph-geom.bin (+1 entry)
+    geomOffset: Float64Array;
+    tlidFirst: Uint32Array; tlids: Float64Array;                       // member TLIDs of each (contracted) edge, in line order (TLIDs exceed 2^32)                                          // byte offset of each edge's line in graph-geom.bin (+1 entry)
     roads: GraphRoad[] }
   export interface GraphRoad { cls: TigerClass; identity: string; name: string; alt?: string; lvl: RouteKind; state?: string }
   export function encodeGraph(g: TigerGraph): Uint8Array; export function decodeGraph(b: ArrayBuffer): TigerGraph;
@@ -422,7 +431,7 @@ The oracle (`oracle.test.ts`) is exhaustive `route` over `buildTigerNetwork(all 
 - [ ] **Step 1: Failing tests.**
   - `graph-router.test.ts`: `"composite equals local on a local-only pair"`; `"graph middle"`: a path from a local street to another window 20 km away uses graph edges; `"no surface entry to freeway"` via the Task 5 overpass node.
   - `oracle.test.ts` `"oracle 1992"` and `"oracle 2006"` assert:
-    - near: same TLID sequence and `|cost − exact| ≤ 1e-6·exact`;
+    - near: same expanded TLID sequence (graph edges expand through `tlids`; a contracted edge and its local copies expand alike) and `|cost − exact| ≤ 1e-6·exact`. Tie rule: when the sequences differ but the costs are equal within 1e-9·exact, the pair is a tie. Ties are allowed, counted and printed;
     - far: `cost ≥ exact − 1e-6` and `cost ≤ 1.01·exact`;
     - `nearCount ≥ 150` and `farCount ≥ 150` routable pairs, with unroutable pairs agreeing (both null);
     - print every miss as `pair i: exact X, hier Y (+Z%)`.
@@ -453,7 +462,7 @@ The oracle (`oracle.test.ts`) is exhaustive `route` over `buildTigerNetwork(all 
   - oracle near/far pass counts on the state.
 
   It also reports CT road-chain counts and a national estimate: CT bytes × national road chains ÷ CT road chains, with the national count from the 1992 build note (29.5 M segments) until Task 18 measures each year.
-- [ ] **Step 2:** Run it for 1992 and 2006. Pick the `TILE_DEG` with the smallest mean window bytes that passes the oracle. Write the table into the spec with the environment (machine, Bun version).
+- [ ] **Step 2:** Run it for 1992 and 2006 on CT, and on Wyoming (`--states 56`, sparse) for window reach to the graph: the share of random stops needing radius > 1, and the maximum radius used. Ceilings: if the national estimate of graph.bin exceeds 400 MB, or its decode in a worker exceeds 10 s on the reference machine, stop and ask the controller before freezing the layout. Pick the `TILE_DEG` with the smallest mean window bytes that passes the oracle. Write the table into the spec with the environment (machine, Bun version).
 - [ ] **Step 3:** `bun test apps/atlas/tiger scripts/atlas/tiger`. Expected: PASS with the chosen constant.
 - [ ] **Step 4: Commit** `docs(atlas): measured TIGER disc sizes; fix the local tile size`.
 
@@ -467,7 +476,8 @@ The oracle (`oracle.test.ts`) is exhaustive `route` over `buildTigerNetwork(all 
 - Produces:
   ```ts
   export interface AddressQuery { number: number; dirp: string; core: string; type: string; dirs: string; place?: string; state?: string; zip?: string }
-  export function parseAddress(text: string): AddressQuery | null | "no-locality"; // null = not address-shaped
+  export type AddressParse = { kind: "query"; query: AddressQuery } | { kind: "not-address" } | { kind: "no-locality" } | { kind: "unsupported-number" }; // "10-01 …"
+  export function parseAddress(text: string): AddressParse;
   export function looksLikeAddress(text: string): boolean;                       // leading house number + a word
   export function matchEntries(q: AddressQuery, entries: AddressEntry[], codes: { places: Set<string>; cousubs: Set<string> }): AddressEntry[];
   export function interpolate(e: AddressEntry, n: number, line: [number, number][]): { lon: number; lat: number; approx: boolean };
@@ -475,7 +485,7 @@ The oracle (`oracle.test.ts`) is exhaustive `route` over `buildTigerNetwork(all 
   ```
 
 Rules:
-- Parse `number [dir] name [type] [dir][, place | , place, ST | , ST ZIP | ZIP]` through the Task 3 normaliser. A house number that is not all digits (`10-01`) returns null, so the Find copy is the plain not-found.
+- Parse `number [dir] name [type] [dir][, place | , place, ST | , ST ZIP | ZIP]` through the Task 3 normaliser. A house number that is not all digits (`10-01`) returns `unsupported-number`, which Find shows as the plain not-found.
 - Query parts that are present must equal the entry's; a missing type or directional matches any.
 - A ZIP filters on `entry.zip`. A place filters on `entry.place ∈ places` or `entry.cousub ∈ cousubs` for that side.
 - The number is in [min(from, to), max(from, to)] with the parity of `from`.
@@ -483,13 +493,13 @@ Rules:
 - `approx` = `entry.imputed`.
 
 - [ ] **Step 1: Failing tests.**
-  - `"parse"`: `"181 Cow Hill Rd, Clinton, CT"` → `{number:181, core:"COW HILL", type:"RD", place:"CLINTON", state:"CT"}`; `"199 Cow Hill Road 06413"` → zip `"06413"`; `"123 Main St"` → `"no-locality"`; `"Middletown"` → null.
+  - `"parse"`: `"181 Cow Hill Rd, Clinton, CT"` → query `{number:181, core:"COW HILL", type:"RD", place:"CLINTON", state:"CT"}`; `"199 Cow Hill Road 06413"` → zip `"06413"`; `"123 Main St"` → `no-locality`; `"Middletown"` → `not-address`.
   - `"Cow Hill 2006 left"`: 181 on the 2006 TLID 113891510 left entry (175–187) gives t = 0.5, offset left, `approx: true`.
   - `"Cow Hill 1992"`: 199 on the 1992 left entry (195–203) gives `approx: false`.
   - `"parity"`: 180 does not match the left side 175–187.
   - `"descending range"`: an entry 240–226 matches 230.
   - `"range ends"`: 175 and 187 both match.
-  - `"hyphenated"`: `"10-01 Reynolds St, Queens, NY"` → null.
+  - `"hyphenated"`: `"10-01 Reynolds St, Queens, NY"` → `unsupported-number`.
   - `"locality by cousub"`: the place set empty, cousub `15350` matches.
 - [ ] **Step 2: Run** `bun test apps/atlas/tiger/address.test.ts`. Expected: FAIL.
 - [ ] **Step 3: Implement.**
@@ -517,8 +527,8 @@ Rules:
   `<iso>.json` beside it records `{year, bytes, sha256, parts: {pmtiles, graph, graphGeom, local, address, places, highways}, counts: CountyStats totals, peakRssMb}`.
 
 Pipeline (external memory):
-1. **Per county** (pool as today): unzip, `assembleCounty`, and dedupe by TLID within the state through `mergeDuplicate`. Then append three outputs: tippecanoe NDJSON (`{cls: drawClass}` roads, RT7 point landmarks as `places`), routable chains to coarse 1° bucket files (every bucket its bbox touches), and address entries to per-state files.
-2. **Per bucket:** `layerChains` (every chain at a node in the bucket is present). Emit local tiles inside the bucket and graph-member chains to a graph temp file.
+1. **Per county** (pool as today): unzip and `assembleCounty`. Unknown CFCCs are collected rather than thrown, and the build fails after pass 1 with the full list. Then append three outputs: tippecanoe NDJSON (`{cls: drawClass}` roads, RT7 point landmarks as `places`), routable chains to coarse 1° bucket files (every bucket its bbox touches), and address entries to per-state files.
+2. **Per bucket:** dedupe by TLID through `mergeDuplicate` (every copy of a chain, from any county or state, lands in the same buckets), then `layerChains` (every chain at a node in the bucket is present). Emit local tiles inside the bucket and graph-member chains to a graph temp file.
 3. `buildGraph` over the graph temp file's topology. Lines are streamed from disk by offset.
 4. **Per state:** sort the address entries and encode the shard.
 5. Places and highways. A highway row per (route kind, number, state) has label `I-95` / `US 1` / `CT 9`, detail `"CT · 58 mi"`, and the extent of its graph edges.
@@ -539,7 +549,7 @@ Log RSS to `ATLAS_PROGRESS` every 150 counties. The budget is a peak bun RSS ≤
 ### Task 12: The worker routes and indexes TIGER editions
 
 **Files:**
-- Create: `apps/atlas/tiger/plan.ts`, `plan.test.ts`
+- Create: `apps/atlas/tiger/plan.ts`, `scripts/atlas/tiger/plan.test.ts` (it reads the ISO through the `internal/` ISO parser, so it lives under `scripts/`)
 - Modify: `apps/atlas/data-source.ts`, `route-client.ts`, `route-client.test.ts`, `route-worker.ts`, `route-plan.ts`, `search-index.ts`, `search-index.test.ts`
 
 **Interfaces:**
@@ -572,14 +582,15 @@ Log RSS to `ATLAS_PROGRESS` every 150 counties. The budget is a peak bun RSS ≤
 Over all legs, `buildItinerary(net, legs, stops, {…ctx, scale: TIGER_SCALE, stateSource: "roads", cities: localities as City (state = full state name)}, snaps)`. `TopoChain.road.state` is the full state name of STATEL when STATEL = STATER and absent otherwise (set by Task 11's build). `failedLeg` follows project 1. The worker answers `index` for a TIGER edition from `places` (towns: one per (name, county), place preferred over cousub) and `highways`. `[atlas-route]` lines record graph load ms, windows loaded, tiles read, search ms and nodes settled.
 
 - [ ] **Step 1: Failing tests.**
-  - `plan.test.ts` over the fixture ISO's files as Blobs:
+  - `scripts/atlas/tiger/plan.test.ts` over the fixture ISO's files as Blobs:
     - `"Middletown to Old Saybrook"` (lat, lon 41.5623, −72.6506 → 41.2918, −72.3762) has non-empty steps, an I-95 or CT 9 row, and every road row a TIGER road;
     - `"CT 9 shown with its name"`: some step `road` is `{kind:"S", number:"9", name:"Chester Bowles Hwy"}`;
     - `"no route across water"` returns `failedLeg 0` for a stop at sea;
     - `"time matrix"` is 3×3 and finite.
+    - `"known-answer itinerary"`: on the first green run, check the Middletown → Old Saybrook route by eye against the map: CT 9 south for most of it, total 20–30 mi. Then pin its rows into the test: kind, road, heading, and leg miles to 0.1.
   - `route-client.test.ts`: `"tiger edition data is sent once"`.
   - `search-index.test.ts`: `"prebuilt highways"`, `"county detail"`.
-- [ ] **Step 2: Run** `bun test apps/atlas/tiger/plan.test.ts apps/atlas/route-client.test.ts apps/atlas/search-index.test.ts`. Expected: FAIL.
+- [ ] **Step 2: Run** `bun test scripts/atlas/tiger/plan.test.ts apps/atlas/route-client.test.ts apps/atlas/search-index.test.ts`. Expected: FAIL.
 - [ ] **Step 3: Implement.** In the worker, a TIGER plan whose files are not loaded routes on base and says so (`editionUsed: "base"`), as Detailed does.
 - [ ] **Step 4: Run.** Expected: PASS.
 - [ ] **Step 5: Commit** `feat(atlas): route and index TIGER editions in the worker`.
@@ -620,7 +631,7 @@ Over all legs, `buildItinerary(net, legs, stops, {…ctx, scale: TIGER_SCALE, st
 
 **Files:**
 - Modify: `apps/atlas/route-worker.ts`, `route-client.ts`, `route-client.test.ts`, `search-index.ts` (`HitKind` + `"addresses"`), `find-model.ts`, `find-model.test.ts`, `panels/find.ts`
-- Create: `apps/atlas/address-search.ts`, `address-search.test.ts` (worker-side lookup over shard readers)
+- Create: `apps/atlas/address-search.ts`, `scripts/atlas/tiger/address-search.test.ts` (worker-side lookup over shard readers; the test reads the ISO, so it lives under `scripts/`)
 
 **Interfaces:**
 - Consumes: Tasks 7, 10, 12.
@@ -645,6 +656,7 @@ How the state is chosen: the query's state abbreviation, else the states holding
     - `"not found"`: `"99999 Cow Hill Road, Clinton, CT"` → `{kind:"notFound", year:1992}`;
     - `"bare"`: `"123 Main St"` → `needLocality`;
     - `"several"`: `"1 Main St, CT"` lists more than one hit, sorted by town.
+    - `"unsupported number"`: `"10-01 Cow Hill Road, Clinton, CT"` → `{kind:"notFound", year:1992}`, no throw.
   - `find-model.test.ts`: `"address rows"`, `"needTiger row on base"`.
   - `route-client.test.ts`: `"newest address query wins"`.
 - [ ] **Step 2: Run** the three files. Expected: FAIL. Implement, then PASS.
@@ -707,7 +719,7 @@ Changes:
 - Node 22 stays pinned (the `node -e` pointer step).
 
 - [ ] **Step 1:** Edit. Then `bunx actionlint .github/workflows/atlas-vintage-disc.yml` if available, else a YAML parse with bun.
-- [ ] **Step 2:** Push the branch and dispatch on it: `gh workflow run atlas-vintage-disc.yml --ref atlas-toolbar-dock-search-directions -f year=1992 -f states=09 -f publish=false`. `gh run watch`. Expected: green, a summary with sizes, and no upload step run.
+- [ ] **Step 2:** Push the branch and dispatch on it: `gh workflow run atlas-vintage-disc.yml --ref "$(git branch --show-current)" -f year=1992 -f states=09 -f publish=false`. `gh run watch`. Expected: green, a summary with sizes, and no upload step run.
 - [ ] **Step 3: Commit** `ci(atlas): vintage discs build without GDAL; publishing is opt-in`.
 
 ### Task 18: National builds (no publish) and recorded sizes
@@ -718,7 +730,7 @@ Changes:
 - [ ] **Step 1:** Dispatch per year: `gh workflow run atlas-vintage-disc.yml --ref <branch> -f year=<Y> -f states=all -f publish=false` for 1992, 2000 and 2006. The workflow serialises them (max-parallel 1). Watch each.
 - [ ] **Step 2:** If a run fails on memory (exit 137, or `dmesg` OOM on the lima VM) or exceeds the job limit, run it locally: `ATLAS_PROGRESS=$TMPDIR/tiger-<Y>.log bun scripts/atlas/build-tiger-edition.mjs --year <Y> --states all --out $TMPDIR/atlas-<Y>.iso` (needs tippecanoe and xorriso), and record that it ran locally and on which machine.
 - [ ] **Step 3:** Record per year, from `<iso>.json`: ISO bytes and sha256, each part's bytes, chain counts by class, `a0xRouted` (1992), skipped ranges, excluded sides, counties skipped, peak RSS, and wall time. Also the counted unparsed route-like names (top 20). If any is a real route spelling, file it as a follow-up; do not change the table after the measured run without re-running.
-- [ ] **Step 4:** Smoke-test one national ISO locally. Mount it through `agent-open` with the file path and route Hartford, CT → Boston, MA on 2006. Read the screenshot, and record the worker's `[atlas-route]` graph load ms and search ms.
+- [ ] **Step 4:** Smoke-test one national ISO locally. A dry run discards its ISO, so this uses a local national build of 2006 (Step 2's command, run locally even if CI succeeded). Mount it through `agent-open` with the file path and route Hartford, CT → Boston, MA on 2006. Read the screenshot, and record the worker's `[atlas-route]` graph load ms and search ms.
 - [ ] **Step 5: Commit** `docs(atlas): national TIGER disc sizes for 1992, 2000 and 2006`.
 
 ### Task 19: Prepare publishing, then stop
@@ -728,11 +740,12 @@ Changes:
 
 - [ ] **Step 1:** Write out, per year, the exact command Eric runs when he approves: `gh workflow run atlas-vintage-disc.yml --ref main -f year=<Y> -f states=all -f publish=true`. List what it does: the version bump from live `latest.json`, the rclone upload with `--no-check-dest` (first publish of a key 403s on HEAD otherwise, per `disc-packages.md`), and the pointer flip. List what every user then sees: "update available" on an installed TIGER disc; after updating, directions and addresses.
 - [ ] **Step 2:** Re-read the workflow and confirm that every upload step is gated on `inputs.publish` and that both `rclone copyto` calls carry `--no-check-dest` (Task 17).
+- [ ] **Step 2b:** Note in the report that `publish=true` rebuilds from Census rather than reusing the dry run. The build is deterministic, so it must reproduce Task 18's sha256 for that year; a different digest means the Census data changed, and must be reported before the pointer is trusted.
 - [ ] **Step 3: Stop.** Do not dispatch with `publish=true`. Report: "Publishing waits for Eric's go-ahead."
 
 ### Task 20: Wrap-up (controller)
 
-- [ ] Whole-branch review. Blog post via the `session-blog-post` skill, in this branch. The PR body carries before/after screenshots (`gh --attach`), the bench numbers, the measured sizes, Rulings 1–7 for Eric to confirm, and Task 19's publish commands.
+- [ ] Whole-branch review. Blog post via the `session-blog-post` skill, in this branch. The PR body carries before/after screenshots (`gh --attach`), the bench numbers, the measured sizes, Rulings 1–9 for Eric to confirm, and Task 19's publish commands.
 
 ---
 
@@ -746,7 +759,7 @@ Changes:
   | Fail on malformed / unknown | T1, T3 |
   | Names and route kind | T3 |
   | Limited-access rule with hand-checked interchanges | T5 |
-  | CFCC routability; 1992 codes confirmed from the documentation | T3 + ruling 1 |
+  | CFCC routability; 1992 codes confirmed from the documentation | T3 + rulings 1, 9 |
   | Speeds | T3, T5 |
   | Graph, local tiles, address index, places, `meta.routing` | T7, T11 |
   | Size per part measured on one state before fixing the layout | T9 |

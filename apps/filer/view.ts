@@ -257,13 +257,17 @@ function filerView(window: Window, opts: FilerViewOptions): FilerViewHandle {
   window.addToolbarItem(new ToolbarItem("filer.view", "View").icon("grid-2x2").content(modeToggle));
   window.toolbar(["filer.path", "filer.view", "filer.find"], { id: "main" });
 
-  // The Find panel: the query field, a line saying how many matches and
-  // where they were looked for, then the matches themselves. A match is a
-  // place to go: picking one shows it in its folder in the current tab,
-  // which keeps showing folders the whole time.
-  const findField = new SearchField({ placeholder: "Find by name" })
+  // The Find panel: the query field as the panel's top row, edge to edge,
+  // then a line saying how many matches and where they were looked for,
+  // then the matches, one line each. A match is a place to go: picking one
+  // shows it in its folder in the current tab, which keeps showing folders
+  // the whole time. The panel's header carries the magnifier, as every
+  // panel's carries its icon, so the field shows none of its own.
+  const findField = new SearchField({ placeholder: "Find by name", magnifier: false })
     .bindValue(findQuery)
-    .onInput((value) => findQuery.set(value));
+    .onInput((value) => findQuery.set(value))
+    .flexNone()
+    .borderBottom(accentColor(0.15));
   const findStatus = new Text()
     .flexNone()
     .padX(10)
@@ -273,7 +277,6 @@ function filerView(window: Window, opts: FilerViewOptions): FilerViewHandle {
     .tabularNums()
     .nowrap()
     .ellipsis()
-    .borderBottom(accentColor(0.15))
     .bindText(findStatusText)
     .bindVisible(computed(() => findStatusText.get() !== ""));
   const findList = new ListView<string>()
@@ -285,22 +288,30 @@ function filerView(window: Window, opts: FilerViewOptions): FilerViewHandle {
       const item = findItems.get()[index];
       if (!item) return;
       const [from, to] = item.match ?? [0, 0];
-      row.padY(4).leading(new Icon(item.glyph, { box: 18, icon: 18, inside: 18 }).flexNone());
+      row
+        .padY(3)
+        .leading(new Icon(item.glyph, { box: 18, icon: 18, inside: 18 }).flexNone())
+        .nowrap();
       row.child(
-        new Box()
-          .flexCol()
+        new Text(
+          item.name.slice(0, from),
+          run(item.name.slice(from, to)).bold(),
+          item.name.slice(to),
+        )
+          .style("inline")
           .grow()
           .minW(0)
-          .child(
-            new Text(
-              item.name.slice(0, from),
-              run(item.name.slice(from, to)).bold(),
-              item.name.slice(to),
-            )
-              .nowrap()
-              .ellipsis(),
-          )
-          .child(new Text(item.location).size(13).foreground(fg(0.55)).nowrap().ellipsis()),
+          .nowrap()
+          .ellipsis(),
+      );
+      row.trailing(
+        new Text(item.location)
+          .style("inline")
+          .size(13)
+          .foreground(fg(0.5))
+          .maxW("50%")
+          .nowrap()
+          .ellipsis(),
       );
     })
     .bindRows(
@@ -322,7 +333,7 @@ function filerView(window: Window, opts: FilerViewOptions): FilerViewHandle {
     .minH(0)
     .minW(0)
     .background(accentColor(0.03))
-    .child(new Box().flexNone().p(8).child(findField))
+    .child(findField)
     .child(findStatus)
     .child(findList);
   // Escape in the field closes the panel and ends the search.

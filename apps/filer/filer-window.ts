@@ -93,9 +93,11 @@ interface FolderTab extends FilerDocumentTab {
   folderView: FolderViewHandle | null;
   lastEntries: FilerEntry[];
   findQuery: string;
-  /** The folder the matches were looked for under. It stays put while the
-   *  tab moves between the folders its matches are in. */
+  /** The folder Find searches under: where the user last took the tab. It
+   *  stays put while the tab shows the folders its matches are in. */
   findRoot: string;
+  /** The tab's last move was Find showing a match. */
+  revealed: boolean;
   findResults: FindEntry[] | null;
   findSearching: boolean;
   findCapped: boolean;
@@ -369,12 +371,12 @@ export async function openFiler(
         : "",
     );
     view.findHintText.set(
-      searched ? "" : `Type a name to find it in ${pathLabel(tab.currentPath)} and its folders.`,
+      searched ? "" : `Type a name to find it in ${pathLabel(tab.findRoot)} and its folders.`,
     );
   }
 
-  /** Searches under the folder `tab` shows now, or ends its search when the
-   *  panel is closed or the query empty. */
+  /** Searches under `tab`'s Find folder, or ends its search when the panel
+   *  is closed or the query empty. */
   function search(tab: FolderTab): void {
     stopFind(tab);
     const query = tab.findQuery.trim().toLowerCase();
@@ -382,9 +384,8 @@ export async function openFiler(
     tab.findSelected = null;
     tab.findCapped = false;
     tab.findSearching = findOpen() && !!query;
-    if (!tab.findSearching) return presentFind(tab);
-    tab.findRoot = tab.currentPath;
     presentFind(tab);
+    if (!tab.findSearching) return;
     const token = tab.findToken;
     const activeSearch = () => live() && tabs.get().includes(tab) && token === tab.findToken;
     void walkFind(
@@ -408,7 +409,8 @@ export async function openFiler(
   }
 
   /** Shows a match in its folder: the tab goes there and selects it. The
-   *  search keeps the folder it started from, so the matches stay listed. */
+   *  search keeps its folder, so the matches stay listed. Stepping from one
+   *  match to the next replaces the history entry: Back leaves the matches. */
   function revealMatch(tab: FolderTab, path: string): void {
     tab.findSelected = path;
     const folder = parentOf(path);
@@ -417,7 +419,7 @@ export async function openFiler(
       return;
     }
     tab.pendingReveal = path;
-    void tab.nav.navigate(folder).then(() => {
+    void tab.nav.navigate(folder, { replace: tab.revealed }).then(() => {
       tab.pendingReveal = null;
     });
   }
@@ -438,8 +440,16 @@ export async function openFiler(
             tab.currentId = nextId;
             bindFollow(tab);
           }
+          // Only the user's own moves take Find along; showing a match
+          // leaves it searching where it was.
+          tab.revealed = tab.pendingReveal !== null;
           tab.pendingReveal = null;
           void refresh(tab, nextPath, nextId);
+          if (!tab.revealed) {
+            tab.findRoot = normalizePath(nextPath);
+            if (findOpen() && tab.findQuery.trim()) search(tab);
+            else presentFind(tab);
+          }
         },
       },
       restored,
@@ -462,6 +472,7 @@ export async function openFiler(
       lastEntries: [],
       findQuery: "",
       findRoot: path,
+      revealed: false,
       findResults: null,
       findSearching: false,
       findCapped: false,

@@ -102,7 +102,7 @@ export interface FolderViewHandle {
 
 // The slice of a VFS entry this view reads — structural, since entries
 // arrive both from vfsList (FileEntry) and from a caller-supplied override
-// (Filer's Find results), and only these fields are ever touched here.
+// (a caller's own entries), and only these fields are ever touched here.
 export interface FolderEntry {
   path: string;
   type: string;
@@ -383,7 +383,7 @@ export function createFolderView(opts: {
     });
   }
 
-  // Column mode needs a real folder: Find results (entriesOverride) don't
+  // Column mode needs a real folder: a caller's own entries (entriesOverride) don't
   // share a parent, so they fall back to the list table.
   function showingColumns() {
     return mode === "columns" && !entriesOverride;
@@ -415,7 +415,7 @@ export function createFolderView(opts: {
     let entries: FolderEntry[] = [];
     let listErr: Error | null = null;
     if (entriesOverride) {
-      // Caller-supplied entries (e.g. Filer's Find results). Sort is still
+      // Caller-supplied entries. Sort is still
       // applied so folders cluster at the top — matches the listing path.
       entries = entriesOverride;
     } else {

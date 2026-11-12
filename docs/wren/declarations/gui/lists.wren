@@ -1174,15 +1174,17 @@ class Repeater is Widget {
   selectedIndex=(value as Num or Null or Signal(of Num or Null) or Computed(of Num or Null) or (Fn() as Num or Null))
 
   // Picks the row with that key (`rowKeys`; null: none). The pick stays on
-  // the key when the rows move, and clears when the key leaves; a key the
-  // list does not have picks nothing. A list with only a count, or rows of
-  // its own, keys each row by its index.
+  // the key when the rows move, and clears when the key leaves. A key no row
+  // has yet waits for it: the index is null until a row with that key
+  // arrives, and a change of keys without it clears it silently. A list with
+  // only a count, or rows of its own, keys each row by its index.
   selectedKey as String or Num or Null
 
   // Picks the row with that key (`rowKeys`; null: none). The pick stays on
-  // the key when the rows move, and clears when the key leaves; a key the
-  // list does not have picks nothing. A list with only a count, or rows of
-  // its own, keys each row by its index.
+  // the key when the rows move, and clears when the key leaves. A key no row
+  // has yet waits for it: the index is null until a row with that key
+  // arrives, and a change of keys without it clears it silently. A list with
+  // only a count, or rows of its own, keys each row by its index.
   selectedKey=(value as String or Num or Null)
 
   // Builds its rows as they come into view: the list has `count` rows, and
@@ -1270,18 +1272,20 @@ class Repeater is Widget {
   getSelectedIndex() as Num or Null
 
   // Picks the row with that key (`rowKeys`; null: none). The pick stays on
-  // the key when the rows move, and clears when the key leaves; a key the
-  // list does not have picks nothing. A list with only a count, or rows of
-  // its own, keys each row by its index.
+  // the key when the rows move, and clears when the key leaves. A key no row
+  // has yet waits for it: the index is null until a row with that key
+  // arrives, and a change of keys without it clears it silently. A list with
+  // only a count, or rows of its own, keys each row by its index.
   selectedKey() as Repeater
 
   // Picks the row with that key (`rowKeys`; null: none). The pick stays on
-  // the key when the rows move, and clears when the key leaves; a key the
-  // list does not have picks nothing. A list with only a count, or rows of
-  // its own, keys each row by its index.
+  // the key when the rows move, and clears when the key leaves. A key no row
+  // has yet waits for it: the index is null until a row with that key
+  // arrives, and a change of keys without it clears it silently. A list with
+  // only a count, or rows of its own, keys each row by its index.
   selectedKey(key as String or Num) as Repeater
 
-  // The key of the picked row, or null.
+  // The key of the picked row (or of a pick waiting for its row), or null.
   getSelectedKey() as String or Num or Null
 
   // Follows a signal with the picked row's index.

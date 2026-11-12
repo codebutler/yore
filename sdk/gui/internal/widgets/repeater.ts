@@ -143,9 +143,9 @@ export class Repeater extends Widget {
    *  apply (the row is not mounted yet). One sync follows the replacement. */
   #replacing = false;
   readonly #activate: ((index: number) => void)[] = [];
-  /** The row the last primary press went down on (-1: none): what a
-   *  double-click activates. */
-  #pressedRow = -1;
+  /** The key of the row the last primary press went down on (null: none):
+   *  what a double-click activates, wherever that row has moved since. */
+  #pressedKey: RepeaterKey | null = null;
   /** "No items" while it has no rows. */
   readonly #emptyNote = new EmptyNote(
     () => {
@@ -171,7 +171,7 @@ export class Repeater extends Widget {
       if (!this.#selectable.get() || event.phase !== "down" || !event.primary || event.button !== 0)
         return;
       const index = this.#rowOf(event.id);
-      this.#pressedRow = index;
+      this.#pressedKey = index < 0 ? null : this.#keyAt(index);
       flagLog("yore.repeater.pressDebug", "repeater", "down", event.id, "row", index);
       if (index < 0) return;
       this.focus();
@@ -183,7 +183,8 @@ export class Repeater extends Widget {
     this.onPressEvent((event) => {
       if (!this.#selectable.get() || event.clickCount <= 1) return;
       const own = this.#rowOf(event.id);
-      const index = own >= 0 ? own : this.#pressedRow;
+      const pressed = this.#pressedKey === null ? -1 : this.#indexOfKey(this.#pressedKey);
+      const index = own >= 0 ? own : pressed;
       flagLog(
         "yore.repeater.pressDebug",
         "repeater",
@@ -534,6 +535,7 @@ export class Repeater extends Widget {
       return;
     }
     const row = this.#rows.get()[index] ?? null;
+    this.#selectedLazyKey.set(null);
     if (row === this.#selectedRow.get()) return;
     this.#selectedRow.set(row);
     this.#fireChange();
@@ -671,6 +673,10 @@ export class Repeater extends Widget {
   #setRowsOnRequest(keys: RepeaterKey[] | null, count: number): void {
     // Checked before anything changes: a key given twice is the caller's bug.
     const index = keyPlaces(keys);
+    const picked = this.#selectedLazyKey.get();
+    // A pick waiting for its key leaves without a report: it was no row.
+    const pickedShown =
+      picked !== null && this.#lazyItems !== null && this.#indexOfKey(picked) >= 0;
     if (!this.#onRequest) {
       this.#releaseFrames();
       for (const row of this.#allRows) if (row.lifecycle !== "disposed") row.dispose();
@@ -685,10 +691,9 @@ export class Repeater extends Widget {
     this.#keys = keys;
     this.#keyIndex = index;
     this.#lazyItems = { length: count } as readonly unknown[];
-    const picked = this.#selectedLazyKey.get();
     if (picked !== null && this.#indexOfKey(picked) < 0) {
       this.#selectedLazyKey.set(null);
-      this.#fireChange();
+      if (pickedShown) this.#fireChange();
     }
     this.#lazyCount.set(count);
     // Keyed rows move: their sizes go to their new places.
@@ -957,6 +962,7 @@ export class Repeater extends Widget {
       }
       const row = index === null ? null : (this.#rows.get()[index] ?? null);
       this.#selectedRow.set(row);
+      this.#selectedLazyKey.set(null);
       return this;
     });
   }
@@ -985,28 +991,28 @@ export class Repeater extends Widget {
 
   /**
    * Picks the row with that key (`rowKeys`; null: none). The pick stays on
-   * the key when the rows move, and clears when the key leaves; a key the
-   * list does not have picks nothing. A list with only a count, or rows of
-   * its own, keys each row by its index.
+   * the key when the rows move, and clears when the key leaves. A key no
+   * row has yet waits for it: the index is null until a row with that key
+   * arrives, and a change of keys without it clears it silently. A list
+   * with only a count, or rows of its own, keys each row by its index.
    */
   selectedKey(key: RepeaterKey | null): this {
     // A change, not a read: a caller building rows inside its own effect
     // must not come to depend on them.
     return untrack(() => {
-      if (this.#lazyItems) {
-        this.#selectedLazyKey.set(key !== null && this.#indexOfKey(key) >= 0 ? key : null);
-        return this;
-      }
-      return this.selectedIndex(typeof key === "number" ? key : null);
+      // Rows of its own are keyed by index, and their pick is the row.
+      if (!this.#lazyItems && this.#rowCount() > 0)
+        return this.selectedIndex(typeof key === "number" ? key : null);
+      // Kept even while no row has it: the pick waits for its key (a pick
+      // made before the rows arrive).
+      this.#selectedLazyKey.set(key);
+      return this;
     });
   }
 
-  /** The key of the picked row, or null. */
+  /** The key of the picked row (or of a pick waiting for its row), or null. */
   getSelectedKey(): RepeaterKey | null {
-    if (this.#lazyItems) {
-      const key = this.#selectedLazyKey.get();
-      return key !== null && this.#indexOfKey(key) >= 0 ? key : null;
-    }
+    if (this.#lazyItems || this.#rowCount() === 0) return this.#selectedLazyKey.get();
     return this.getSelectedIndex();
   }
 

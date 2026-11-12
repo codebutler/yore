@@ -417,13 +417,78 @@ test("the pick follows its key and drops when the key leaves", () => {
   expect(list.getSelectedKey()).toBe(null);
   expect(list.getSelectedIndex()).toBe(null);
   expect(changes).toEqual([null]);
-  // A key the list does not have picks nothing.
-  list.selectedKey("zz");
-  expect(list.getSelectedKey()).toBe(null);
   // selectedIndex picks the key at that place.
   list.rowKeys(["a", "b"]);
   list.selectedIndex(1);
   expect(list.getSelectedKey()).toBe("b");
+  mounted.dispose();
+});
+
+test("a pick whose key no row has yet waits for it", () => {
+  const { list } = keyedList();
+  const mounted = list.mount(new RecordingRenderer(), "keyed-waiting-pick");
+  const changes: (number | null)[] = [];
+  list.onSelectionChange((index) => changes.push(index));
+  // Picked before there are any rows.
+  list.selectedKey("b");
+  expect(list.getSelectedKey()).toBe("b");
+  expect(list.getSelectedIndex()).toBe(null);
+  list.rowKeys(["a", "b"]);
+  expect(list.getSelectedIndex()).toBe(1);
+  expect(list.getRows()[1]!.state.semantics.selected).toBe(true);
+  // Picked before its row arrives; keys without it clear it, unreported.
+  list.selectedKey("z");
+  expect(list.getSelectedIndex()).toBe(null);
+  list.rowKeys(["a", "b", "c"]);
+  expect(list.getSelectedKey()).toBe(null);
+  expect(changes).toEqual([]);
+  mounted.dispose();
+});
+
+test("a double-click activates the keyed row it went down on, after the rows moved", () => {
+  const { list, needed } = keyedList();
+  const renderer = new RecordingRenderer();
+  const mounted = list.mount(renderer, "keyed-activate");
+  list.rowKeys(["a", "b", "c"]);
+  // Picking a row moves it to the top (a most-recent-first list).
+  list.onSelectionChange(() => {
+    const key = list.getSelectedKey();
+    if (key !== null && key !== list.getRowKeys()[0])
+      list.rowKeys([key, ...list.getRowKeys().filter((k) => k !== key)]);
+  });
+  const activated: number[] = [];
+  list.onItemActivate((index) => activated.push(index));
+  const rowB = needed.find((n) => n.key === "b")!.row;
+  const bounds = { left: 0, top: 0, right: 200, bottom: 24, width: 200, height: 24 };
+  const modifiers = { ctrl: false, meta: false, shift: false, alt: false };
+  for (const phase of ["down", "up"] as const)
+    renderer.emit({
+      type: "pointer",
+      id: rowB.id,
+      phase,
+      pointerId: 1,
+      pointerType: "mouse",
+      primary: true,
+      button: 0,
+      buttons: phase === "down" ? 1 : 0,
+      clientX: 10,
+      clientY: 30,
+      pressure: 0.5,
+      bounds,
+      modifiers,
+    });
+  expect(list.getRowKeys()).toEqual(["b", "a", "c"]);
+  renderer.emit({
+    type: "press",
+    id: list.id,
+    button: 0,
+    clientX: 10,
+    clientY: 30,
+    clickCount: 2,
+    bounds,
+    modifiers,
+  });
+  expect(activated).toEqual([0]);
   mounted.dispose();
 });
 

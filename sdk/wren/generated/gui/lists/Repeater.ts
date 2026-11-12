@@ -72,7 +72,7 @@ export const Repeater = defineClass("Repeater", {
     ),
     selectedKey: prop(
       t.optional(t.oneOf(t.string, t.num)),
-      "Picks the row with that key (`rowKeys`; null: none). The pick stays on the key when the rows move, and clears when the key leaves; a key the list does not have picks nothing. A list with only a count, or rows of its own, keys each row by its index.",
+      "Picks the row with that key (`rowKeys`; null: none). The pick stays on the key when the rows move, and clears when the key leaves. A key no row has yet waits for it: the index is null until a row with that key arrives, and a change of keys without it clears it silently. A list with only a count, or rows of its own, keys each row by its index.",
       { wren: { get: "return this.getSelectedKey()", set: "this.selectedKey(value)" } },
     ),
   },
@@ -171,13 +171,13 @@ export const Repeater = defineClass("Repeater", {
     selectedKey: method(
       { key: t.optional(t.oneOf(t.string, t.num)) },
       t.void,
-      "Picks the row with that key (`rowKeys`; null: none). The pick stays on the key when the rows move, and clears when the key leaves; a key the list does not have picks nothing. A list with only a count, or rows of its own, keys each row by its index.",
+      "Picks the row with that key (`rowKeys`; null: none). The pick stays on the key when the rows move, and clears when the key leaves. A key no row has yet waits for it: the index is null until a row with that key arrives, and a change of keys without it clears it silently. A list with only a count, or rows of its own, keys each row by its index.",
       { fluent: true, nowait: true },
     ),
     getSelectedKey: method(
       {},
       t.optional(t.oneOf(t.string, t.num)),
-      "The key of the picked row, or null.",
+      "The key of the picked row (or of a pick waiting for its row), or null.",
     ),
     bindSelectedIndex: method(
       { signal: t.follows(t.num) },

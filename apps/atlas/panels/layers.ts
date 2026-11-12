@@ -35,7 +35,10 @@ import {
   discMeta,
   overlayEnabled,
 } from "../data-source.ts";
-import { editionLine, hasDirectionsData, type CityLabels, type DiscStatus } from "../layers.ts";
+import {
+  asksDirections,
+  editionLine,
+  hasDirectionsData, type CityLabels, type DiscStatus } from "../layers.ts";
 import type { JsonValue } from "../../../sdk/std/json-value.ts";
 
 interface SourceRow {
@@ -71,7 +74,7 @@ export function buildLayersPanel(ctx: AtlasContext): Widget {
     statuses.set(next);
     for (const s of ROAD_SOURCES as SourceRow[]) {
       const st = next.get(s.id);
-      if (!st || st.state !== "current") continue;
+      if (!st || st.state !== "current" || !asksDirections(s.id)) continue;
       try {
         const meta = (await discMeta(s.id)) as JsonValue;
         if (ticket !== refreshing) return;

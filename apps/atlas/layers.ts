@@ -142,6 +142,13 @@ export function townRankLimit(scale: number): number {
   return 8;
 }
 
+/** The disc editions whose meta is asked whether it carries routing data:
+ *  Detailed only. The TIGER editions have no routing data to update to, so
+ *  they are never asked (no Layers badge; Directions names their year). */
+export function asksDirections(edition: string): boolean {
+  return edition === "atlas-data";
+}
+
 /** Whether a disc's meta.json says it carries routing data: `routing`, an
  *  integer version from 1 (`format` stays the drawing format, "pmtiles"). */
 export function hasDirectionsData(meta: JsonValue | null | undefined): boolean {
@@ -181,8 +188,9 @@ export function editionLine(
     if (status.state === "missing") return formatBytes(status.bytes);
     if (status.state === "stale") return "update available";
     if (status.state === "unavailable") return "unavailable here";
-    // Installed but without routing data: the update is what matters.
-    return status.directions === false ? "Update for directions" : "installed";
+    // Installed but without routing data: say what directions use, never
+    // offer an update that does not exist yet.
+    return status.directions === false ? "Directions use the built-in highways" : "installed";
   })();
   return src ? `${src} · ${tail}` : tail;
 }

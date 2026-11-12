@@ -51,7 +51,7 @@ import { createVoice } from "../../sdk/system/speech.ts";
 import { createReader } from "./speak.ts";
 import { itineraryRows } from "./instructions.ts";
 import { buildDirectionsPanel, directionsMenu } from "./panels/directions.ts";
-import { createDirections } from "./directions-model.ts";
+import { createDirections, routingChanged } from "./directions-model.ts";
 import { now } from "../../sdk/std/time.ts";
 import { buildPinsPanel, pinsMenu } from "./panels/pins.ts";
 import { createViews } from "./views.ts";
@@ -166,7 +166,9 @@ function atlasView(cx: ViewCx, deps: AtlasViewDeps): AtlasViewHandle {
         if (ticket !== routingTicket) return;
         const has = hasDirectionsData(meta as JsonValue);
         // A disc updated in the session: the worker reads its roads again.
-        if (untrack(() => editionRouting.get()) !== has) routeClient.forgetEdition(edition);
+        // From null (first read after a switch) the switch already forgot them.
+        if (routingChanged(untrack(() => editionRouting.get()), has))
+          routeClient.forgetEdition(edition);
         editionRouting.set(has);
       })
       .catch((err: unknown) =>

@@ -8,6 +8,7 @@ import {
   DATA_LIMITS_NE,
   createDirections,
   dataLimitsLine,
+  routingChanged,
   departureDate,
   hasTollData,
   routingEdition,
@@ -517,9 +518,17 @@ describe("the edition's data-limits line", () => {
     // Not read yet: the disc is assumed to have its roads.
     expect(dataLimitsLine("atlas-data", null)).toBe(DATA_LIMITS_NE);
   });
-  test("a Detailed disc built before directions says to update it", () => {
+  test("the disc's roads are read again only when a known marker changes", () => {
+    expect(routingChanged(null, true)).toBe(false);
+    expect(routingChanged(null, false)).toBe(false);
+    expect(routingChanged(true, true)).toBe(false);
+    expect(routingChanged(false, true)).toBe(true);
+    expect(routingChanged(true, false)).toBe(true);
+  });
+
+  test("a Detailed disc built before directions names the built-in highways", () => {
     expect(dataLimitsLine("atlas-data", false)).toBe(
-      "Detailed disc has no directions data: Update for directions in Layers. Directions use the built-in highways.",
+      "Detailed map shown; directions use the built-in highways until the Detailed disc is updated.",
     );
   });
   test("a TIGER edition says its routes use the built-in highways", () => {

@@ -4,6 +4,7 @@ import type { JsonValue } from "../../sdk/std/json-value.ts";
 import {
   DEFAULT_LAYERS,
   createLayerVisibility,
+  asksDirections,
   editionLine,
   formatBytes,
   hasDirectionsData,
@@ -95,6 +96,20 @@ describe("edition lines", () => {
     expect(hasDirectionsData(null)).toBe(false);
   });
 
+  test("only the Detailed disc is asked about directions data", () => {
+    expect(asksDirections("atlas-data")).toBe(true);
+    for (const id of ["base", "atlas-1992", "atlas-2000", "atlas-2006"])
+      expect(asksDirections(id)).toBe(false);
+  });
+
+  test("no line ever offers an update for directions", () => {
+    for (const directions of [true, false, undefined])
+      for (const state of ["missing", "current", "stale", "unavailable"])
+        expect(editionLine({ sub: "Natural Earth" }, { state, bytes: 1, directions })).not.toContain(
+          "Update for directions",
+        );
+  });
+
   test("bytes read as MB or GB", () => {
     expect(formatBytes(41 * 1024 * 1024)).toBe("41 MB");
     expect(formatBytes(2.5 * 1024 ** 3)).toBe("2.5 GB");
@@ -115,7 +130,7 @@ describe("edition lines", () => {
     ).toBe("TIGER/Line · installed");
     expect(
       editionLine({ sub: "TIGER/Line" }, { state: "current", bytes: 1, directions: false }),
-    ).toBe("TIGER/Line · Update for directions");
+    ).toBe("TIGER/Line · Directions use the built-in highways");
     expect(editionLine({ sub: "TIGER/Line" }, { state: "stale", bytes: 1 })).toBe(
       "TIGER/Line · update available",
     );

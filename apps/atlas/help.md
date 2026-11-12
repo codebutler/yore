@@ -91,8 +91,9 @@ Directions use the edition on the map where it has directions data:
   Detailed also reaches Alaska, Hawaii and Puerto Rico, though not between
   them and the lower 48 (it has no roads through Canada).
 - A **Detailed disc installed before directions** draws as before, but
-  routes on the built-in highways; it says "Update for directions" in
-  Layers and in Directions.
+  routes on the built-in highways until the disc is updated; Layers says
+  "Directions use the built-in highways" under it, and so does the
+  Directions panel.
 - The **1992, 2000 and 2006 editions** do not have directions data yet:
   their maps show, and routes use the built-in highways.
 

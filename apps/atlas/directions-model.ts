@@ -40,6 +40,14 @@ export function routingEdition(shown: string, discRouting: boolean | null): stri
   return shown === "atlas-data" && discRouting !== false ? "atlas-data" : "base";
 }
 
+/** Whether a re-read of the Detailed disc's routing marker means its roads
+ *  must be read again: only a change from a known value (a disc updated in
+ *  the session). From null — the first read after a switch — the switch
+ *  itself already had the worker forget them. */
+export function routingChanged(previous: boolean | null, now: boolean): boolean {
+  return previous !== null && previous !== now;
+}
+
 /** Whether an edition's roads say which are toll roads (Avoid tolls shows only then). */
 export function hasTollData(edition: string): boolean {
   return TOLL_EDITIONS.includes(edition);
@@ -51,7 +59,7 @@ export function dataLimitsLine(shown: string, discRouting: boolean | null): stri
   const year = /^atlas-(\d{4})$/.exec(shown)?.[1];
   if (year) return `${year} map shown; directions use the built-in highways.`;
   if (shown === "atlas-data" && discRouting === false)
-    return "Detailed disc has no directions data: Update for directions in Layers. Directions use the built-in highways.";
+    return "Detailed map shown; directions use the built-in highways until the Detailed disc is updated.";
   return DATA_LIMITS_NE;
 }
 

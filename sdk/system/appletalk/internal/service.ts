@@ -83,8 +83,30 @@ export interface ServiceDeps {
   };
 }
 
-/** How long a stop waits for the server to say goodbye. */
-const STOP_TIMEOUT_MS = 2000;
+/**
+ * Whether an engine log line is shown with debugging off (with it on,
+ * every line is in the `[appletalk]` trace anyway). Warnings and errors
+ * are (levels 3 and 4: 0 trace … 4 error), except two kinds a Finder
+ * causes all the time, which are the protocol working:
+ * - a failed volume call ("OpenFork failed: AFPVolumeError(resultCode:
+ *   -5018 …)"). That is the engine repeating the host's own reply; the
+ *   volume host shows the real faults among them itself (VolumeHost's
+ *   `warn`), and a "no .Timbuktu Host" or a drop-box refusal is not one;
+ * - an AFP command the server does not offer ("Unsupported AFP command:
+ *   0x30"), which a Mac asks for and copes without.
+ * Worker death and start/stop failures are reported by the service itself.
+ */
+export function engineLogShown(level: number, text: string): boolean {
+  if (level < 3) return false;
+  if (/\bAFPVolumeError\(resultCode: -?\d+/.test(text)) return false;
+  if (/\bUnsupported AFP command\b/.test(text)) return false;
+  return true;
+}
+
+/** A stop waits for the server to say goodbye while it is still closing
+ *  forks; it gives up after this long with no volume call, or STOP_MAX_MS. */
+const STOP_IDLE_MS = 2000;
+const STOP_MAX_MS = 60_000;
 /** After the worker dies: retry after this long, at most this many times. */
 const RETRY_MS = 5000;
 const RETRIES = 3;
@@ -193,6 +215,7 @@ export class AppleTalkService {
       vfs: this.#deps.vfs,
       volumes,
       log: (line) => dbg("volume", line),
+      warn: (line) => console.warn("[appletalk] volume:", line),
       // Asked at every call: a folder unshared mid-session stops serving at
       // once, before the restart the change also causes.
       isShared: (path) => {
@@ -220,7 +243,7 @@ export class AppleTalkService {
         },
         log: (level, text) => {
           dbg(`engine${level}`, text);
-          if (level >= 4) console.warn("[appletalk] engine:", text);
+          if (engineLogShown(level, text)) console.warn("[appletalk] engine:", text);
         },
         turn: (stats) => dbg("turn", stats),
         died: (error) => this.#died(running, error),
@@ -289,22 +312,30 @@ export class AppleTalkService {
     if (running) {
       running.dead = true;
       if (running.client.alive) {
-        const stopped = running.client.request(OP.serverStop).catch(() => null);
-        const timeout = new Promise<null>((resolve) => {
-          const t = this.#timers.setTimeout(() => resolve(null), STOP_TIMEOUT_MS);
-          void stopped.finally(() => this.#timers.clearTimeout(t));
-        });
-        const answer = await Promise.race([stopped, timeout]);
+        // The engine ends its sessions, closing their open forks one at a
+        // time; each close is a commit. Wait while it is still doing that.
+        const answer = await running.host.stopping(
+          () => running.client.request(OP.serverStop),
+          STOP_IDLE_MS,
+          STOP_MAX_MS,
+        );
         dbg("request", "serverStop", answer ? answer.status : "no answer");
       }
+      // In order: the engine has ended its sessions (closing their forks
+      // through validated commits) or ran out of time; now the volumes
+      // finish every call already handed in — answering the still-running
+      // station — and release the rest; only then does the station go.
+      // So a Mac's last write is stored before the stop completes, or the
+      // failure is a console warning. (Not an error on the Mac: `dead` is set
+      // and the port detached, so nothing more reaches the wire.)
       running.port?.detach();
       try {
         running.frames.close();
       } catch {
         /* already errored */
       }
-      await running.client.close();
       await running.host.close();
+      await running.client.close();
       dbg("worker", "closed");
     }
     this.#set({ ...OFF, state, reason });

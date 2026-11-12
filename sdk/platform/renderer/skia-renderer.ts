@@ -131,6 +131,7 @@ import type {
   WindowFramePositionClamp,
   WindowFrameBooleanSource,
   WindowContentSizeLimits,
+  WindowFrameAppearance,
 } from "./window-frame-contract.ts";
 import {
   normalizeWindowFrameGeometry,
@@ -860,6 +861,23 @@ interface SkiaReleasedCanvas {
 /** What a display list is charged when its host cannot size it. */
 const DISPLAY_LIST_FALLBACK_BYTES = 256 * 1024;
 
+/** Every appearance key a Skia frame realizes: typed against the contract,
+ *  so a new key is a tsc error here until Skia handles it. */
+const SKIA_FRAME_APPEARANCE: Record<keyof WindowFrameAppearance, true> = {
+  clientDecorated: true,
+  independentStack: true,
+  detached: true,
+  group: true,
+  groupLead: true,
+  independentClose: true,
+  mobileClusterSeparator: true,
+  icon: true,
+  iconImage: true,
+  iconPixels: true,
+  taskLabel: true,
+  contentSizeLimits: true,
+};
+
 export class SkiaTree {
   readonly scene: RetainedScene;
   /** Laid out here, or — for an expensive window — by a layout worker whose
@@ -875,6 +893,9 @@ export class SkiaTree {
   #motionTime = 0;
   readonly painter: SkiaPainter;
   clientDecorated = false;
+  /** `appearance({ mobileClusterSeparator })`: replaces the mount option's
+   *  separator (null: none); undefined until a program sets one. */
+  mobileClusterSeparator: "subtle" | "strong" | null | undefined = undefined;
   /** Guest content-size limits the resize grip keeps to (appearance). */
   contentSizeLimits: WindowContentSizeLimits | null = null;
   pointerLockCanvas: WidgetId | null = null;
@@ -4945,7 +4966,7 @@ export class SkiaTree {
       frameActive: this.active,
       frameClientDecorated: this.clientDecorated,
       frameGeometry: this.effectGeometry ?? undefined,
-      frameOptions: this.scene.get(this.scene.rootId).state.content.windowFrame,
+      frameOptions: this.#frameOptions(),
       frameCollapsed: this.collapsed,
       frameUnsaved: this.frameProjectionState?.unsaved ?? false,
       frameMaximized: this.frameProjectionState?.maximized ?? false,
@@ -5061,6 +5082,16 @@ export class SkiaTree {
       return;
     }
     this.#layOut(environment, expandedOnly);
+  }
+
+  /** The mount's frame options, with a program's appearance separator. */
+  #frameOptions(): SceneLayoutEnvironment["frameOptions"] {
+    const options = this.scene.get(this.scene.rootId).state.content.windowFrame;
+    if (!options || this.mobileClusterSeparator === undefined) return options;
+    const { mobileClusterSeparator: _replaced, ...rest } = options;
+    return this.mobileClusterSeparator === null
+      ? rest
+      : { ...rest, mobileClusterSeparator: this.mobileClusterSeparator };
   }
 
   #layOut(environment: SceneLayoutEnvironment, expandedOnly: boolean): void {
@@ -8660,24 +8691,18 @@ export class SkiaWidgetRenderer
         // owned by Window and consumed by shared dock/taskbar widgets. Skia
         // has no DOM markers to mirror for these values.
         for (const key of Object.keys(command.appearance))
-          if (
-            ![
-              "clientDecorated",
-              "independentStack",
-              "detached",
-              "group",
-              "groupLead",
-              "independentClose",
-              "icon",
-              "iconImage",
-              "iconPixels",
-              "taskLabel",
-              "contentSizeLimits",
-            ].includes(key)
-          )
-            throw new Error(`Skia frame appearance ${key} is not supported yet`);
+          if (!Object.prototype.hasOwnProperty.call(SKIA_FRAME_APPEARANCE, key))
+            throw new Error(`Unknown window frame appearance ${key}`);
         if (command.appearance.contentSizeLimits !== undefined)
           tree.contentSizeLimits = command.appearance.contentSizeLimits;
+        if (
+          command.appearance.mobileClusterSeparator !== undefined &&
+          tree.mobileClusterSeparator !== command.appearance.mobileClusterSeparator
+        ) {
+          tree.mobileClusterSeparator = command.appearance.mobileClusterSeparator;
+          tree.flush(true);
+          tree.invalidate();
+        }
         if (
           command.appearance.clientDecorated !== undefined &&
           tree.clientDecorated !== command.appearance.clientDecorated

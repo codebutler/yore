@@ -46,9 +46,11 @@ export function buildRibbon(ctx: AtlasContext): Widget {
       const h = panelHeight.get();
       if (h <= 0) return;
       const it = plan?.itinerary;
-      laid = it && it.steps.length ? { it, items: layoutRibbon(it, h) } : null;
-      canvas.height(laid ? ribbonHeight(laid.items, h) : h);
-      post(untrack(() => ctx.selectedStep.get()));
+      untrack(() => {
+        laid = it && it.steps.length ? { it, items: layoutRibbon(it, h) } : null;
+        canvas.height(laid ? ribbonHeight(laid.items, h) : h);
+        post(ctx.selectedStep.get());
+      });
     }),
   );
   host.own(

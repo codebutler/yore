@@ -284,6 +284,42 @@ async function panSweep(cdp) {
   await mouse(cdp, "mouseReleased", x, y);
 }
 
+/** Plans San Francisco → Denver → Chicago through the Directions panel's
+ *  controller (the same calls its rows and Get Directions make), waits for
+ *  the route, fits it, then runs the pan sweep with the route on the map.
+ *  The plan's round trip (worker time included) is printed on its own. */
+async function routeOpen(cdp) {
+  const res = await cdp.eval(`(async () => {
+    const apps = await import("/sdk/system/apps.ts");
+    const c = (await apps.loadAppModule("atlas")).active().context;
+    const { candidates } = await import("/apps/atlas/search-index.ts");
+    const wait = async (fn, what) => {
+      const t = Date.now();
+      while (!fn()) {
+        if (Date.now() - t > 60000) throw new Error("route-open: no " + what);
+        await new Promise((r) => setTimeout(r, 50));
+      }
+    };
+    await wait(() => c.index.get(), "search index");
+    const idx = c.index.get();
+    const rows = c.stops.stops.get();
+    const third = rows.length < 3 ? c.stops.add(rows.length) : rows[2].id;
+    const ids = [rows[0].id, rows[1].id, third];
+    ["San Francisco", "Denver", "Chicago"].forEach((q, i) => c.stops.choose(ids[i], candidates(idx, q)[0]));
+    const t0 = performance.now();
+    c.directions.getDirections();
+    await wait(() => c.plan.get(), "plan");
+    const ms = performance.now() - t0;
+    c.engine.fitRoute();
+    return { ms, miles: c.plan.get().itinerary.meters / 1609.344 };
+  })()`);
+  console.log(
+    `route-open: plan ${res.ms.toFixed(0)} ms, ${res.miles.toFixed(0)} mi (SF → Denver → Chicago)`,
+  );
+  await sleep(1500);
+  await panSweep(cdp);
+}
+
 /** One drag of (+300, +140) in 20 moves: ends away from where it started,
  *  so an --shot of its end shows a panned view (pairs with a full redraw). */
 async function panOffset(cdp) {
@@ -478,10 +514,7 @@ const SCENARIOS = [
     run: panOffset,
     endShot: true,
   },
-  {
-    name: "route-open",
-    skip: "not yet available (added after the Directions panel exists)",
-  },
+  { name: "route-open", run: routeOpen },
   { name: "theme-switch", run: themeSwitch, check: themeCheck, noDraws: true },
 ];
 

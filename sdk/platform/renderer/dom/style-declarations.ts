@@ -12,6 +12,7 @@ import type { BorderState, LayoutState, Length, PaintState } from "../types.ts";
 import { cssColor as color } from "./css-color.ts";
 import { cssCursor } from "./css-cursor.ts";
 import { domFontFamily, fauxBoldFaceCss } from "./dom-fonts.ts";
+import { CHECKERBOARD_SURFACE } from "../checkerboard-surface.ts";
 import {
   alignContent,
   alignItems,
@@ -251,8 +252,7 @@ const MOTION_PROPERTIES = {
   shadow: "box-shadow",
 } as const;
 
-const CHECKERBOARD =
-  "linear-gradient(45deg, rgb(var(--c-accent) / .06) 25%, transparent 25%) 0 0 / 16px 16px,linear-gradient(-45deg, rgb(var(--c-accent) / .06) 25%, transparent 25%) 0 8px / 16px 16px,linear-gradient(45deg, transparent 75%, rgb(var(--c-accent) / .06) 75%) 8px -8px / 16px 16px";
+const CHECKERBOARD = `repeating-conic-gradient(rgb(var(--c-accent) / ${CHECKERBOARD_SURFACE.opacity}) 0 25%, transparent 0 50%) 0 0 / ${CHECKERBOARD_SURFACE.square * 2}px ${CHECKERBOARD_SURFACE.square * 2}px`;
 
 /** Every paint key that lowers to a declaration of its own. Left to the
  *  renderer, because they set attributes or read other properties:

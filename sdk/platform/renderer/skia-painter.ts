@@ -24,6 +24,7 @@ import {
   GLYPH_SYNC_PERIOD_MS,
 } from "./glyph-layout.ts";
 import { SkiaIcons } from "./skia-icons.ts";
+import { CHECKERBOARD_SURFACE } from "./checkerboard-surface.ts";
 import { codeEditorInsets, codeEditorType } from "./code-editor-presentation.ts";
 import {
   drawsMenuCaret,
@@ -171,6 +172,7 @@ export class SkiaPainter {
   readonly #icons: SkiaIcons;
   #progressTile: Image | null = null;
   #progressTilePixels = 0;
+  #checkerTile: Image | null = null;
   readonly #spins = new Map<WidgetId, number>();
   #vectorPainter: SkiaVectorCanvasPainter | null = null;
   #progressAnimating = false;
@@ -421,8 +423,67 @@ export class SkiaPainter {
     this.#progressTile?.delete();
     this.#progressTile = null;
     this.#progressTilePixels = 0;
+    this.#checkerTile?.delete();
+    this.#checkerTile = null;
     this.#spins.clear();
     this.#progressAnimating = false;
+  }
+
+  /** `checkerboardSurface()`: a 2×2-pixel tile (one pixel per square),
+   *  scaled up with nearest sampling and repeated from the padding box. */
+  #checkerboard(
+    canvas: Canvas,
+    fill: Rect,
+    origin: Rect,
+    style: PaintState,
+    foreground: RgbColor,
+  ): void {
+    if (fill.width <= 0 || fill.height <= 0) return;
+    let tile = this.#checkerTile;
+    if (!tile) {
+      const transparent = [0, 0, 0, 0],
+        white = [255, 255, 255, 255];
+      tile = this.kit.MakeImage(
+        {
+          width: 2,
+          height: 2,
+          alphaType: this.kit.AlphaType.Unpremul,
+          colorType: this.kit.ColorType.RGBA_8888,
+          colorSpace: this.kit.ColorSpace.SRGB,
+        },
+        new Uint8Array([...transparent, ...white, ...white, ...transparent]),
+        8,
+      );
+      if (!tile) throw new Error("Could not allocate Skia checkerboard tile");
+      this.#checkerTile = tile;
+    }
+    const square = CHECKERBOARD_SURFACE.square;
+    const paint = new this.kit.Paint();
+    let shader: ReturnType<Image["makeShaderOptions"]> | null = null;
+    let tint: ReturnType<CanvasKit["ColorFilter"]["MakeBlend"]> | null = null;
+    try {
+      shader = tile.makeShaderOptions(
+        this.kit.TileMode.Repeat,
+        this.kit.TileMode.Repeat,
+        this.kit.FilterMode.Nearest,
+        this.kit.MipmapMode.None,
+        [square, 0, origin.left, 0, square, origin.top, 0, 0, 1],
+      );
+      tint = this.kit.ColorFilter.MakeBlend(
+        this.#color({ token: "accent", opacity: 1 }, foreground),
+        this.kit.BlendMode.SrcIn,
+      );
+      paint.setAntiAlias(style.radius !== undefined && style.radius !== 0);
+      paint.setColor(this.kit.WHITE);
+      paint.setAlphaf(CHECKERBOARD_SURFACE.opacity);
+      paint.setColorFilter(tint);
+      paint.setShader(shader);
+      this.#fillBox(canvas, fill, style, paint);
+    } finally {
+      tint?.delete();
+      shader?.delete();
+      paint.delete();
+    }
   }
 
   #progressHatch(
@@ -1111,7 +1172,6 @@ export class SkiaPainter {
       const foreground = style.foreground
         ? resolveThemeColor(style.foreground, this.#themePalette(), inherited, this.colorScheme())
         : inherited;
-      if (style.texture) throw new Error(`Unsupported Skia paint feature on ${id}`);
       canvas.save();
       let layer: Paint | null = null;
       let ownOverflowClip = false;
@@ -1217,6 +1277,14 @@ export class SkiaPainter {
             paint.setColor(this.#color(style.background, foreground));
             this.#fillBox(canvas, fillRect, style, paint);
           }
+          if (style.texture === "checkerboard")
+            this.#checkerboard(
+              canvas,
+              fillRect,
+              inset ? fillRect : paddingBoxRect(rect, style),
+              style,
+              foreground,
+            );
           const gradient = style.repeatingLinearGradient ?? style.linearGradient;
           if (gradient && gradient.stops.length >= 2) {
             // CSS sizes a background gradient to the padding box and repeats

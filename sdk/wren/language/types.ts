@@ -75,6 +75,10 @@ export interface LangMember {
    *  give back null (`OutlineMember.returnsNothing`): its result is Null
    *  unless it overrides a member that says otherwise (§ 3.9). */
   readonly returnsNothing?: boolean;
+  /** Written in source with no result annotation and a one-line `{ expr }`
+   *  body: `expr`'s offsets in its definition's unit. Its result is
+   *  `expr`'s type when that is certain (§ 3.8). */
+  readonly resultExpression?: readonly [number, number];
   /** Marked `#deprecated` (the attribute's text, or ""): still works, but
    *  code should move off it. */
   readonly deprecated?: string;

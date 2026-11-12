@@ -344,7 +344,7 @@ export function unitDiagnostics(host: DiagnosticsHost, unitId: string): LangDiag
     handlerRule(host, unitId, scopes, report);
     assignRule(host, unit, scopes, report);
     keyRule(host, unit, scopes, report);
-    if (host.typing() === "strict") untypedRule(scopes, report);
+    if (host.typing() === "strict") untypedRule(host, unit, scopes, report);
     const level = host.typing();
     return found.flatMap((d) => atLevel(d, level) ?? []);
   });
@@ -1210,9 +1210,14 @@ const NULL_MEMBERS = new Set(["toString", "type", "is"]);
  *  ` as ` where the type goes (type completion opens after `as `). An
  *  override's are its overridden member's (§ 3.9), a setter's result and
  *  a constructor's are not results, a body that can only give back null
- *  is Null's (`returnsNothing`), and a `_`-private member is its class's
- *  business. */
-function untypedRule(scopes: UnitScopes, report: Report): void {
+ *  is Null's (`returnsNothing`), a one-line body whose value is certain is
+ *  that value's, and a `_`-private member is its class's business. */
+function untypedRule(
+  host: DiagnosticsHost,
+  unit: SourceUnit,
+  scopes: UnitScopes,
+  report: Report,
+): void {
   const add = (at: number, name: string, what: string) =>
     report(at, at + name.length, "info", "untyped", `${what} has no type.`, [], {
       kind: "edits",
@@ -1232,6 +1237,14 @@ function untypedRule(scopes: UnitScopes, report: Report): void {
         m.kind === "getter" ||
         (m.kind === "static" && !m.name.endsWith("="));
       if (result && !m.returns && !m.returnsNothing && m.bodyStart !== null) {
+        // A one-line body whose value is certain says its own type.
+        if (m.expressionBody) {
+          const [start, end] = m.expressionBody;
+          const from = tokenIndexFrom(scopes.tokens, start);
+          let to = from;
+          while (to < scopes.tokens.length && scopes.tokens[to]!.end <= end) to++;
+          if (host.valueIn(unit, from, to)) continue;
+        }
         // After the head: the parameter list's close, or the name.
         const head = scopes.tokens.find(
           (t) => t.start >= m.start && t.text === m.name.replace(/=$/, ""),

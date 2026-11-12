@@ -470,16 +470,21 @@ class Store {
     expect(typeAt(source, "/*here*/", "_assigned")).toBeUndefined();
   });
 
-  test("a method's or getter's body says nothing about its result", () => {
+  test("a one-line body is its result; a block body that returns a value says nothing", () => {
     const source = `class Item {
   construct new() {}
   static make() { Item.new() }
   static made { Item.new() }
+  static built {
+    return Item.new()
+  }
 }
 /*here*/
 `;
-    expect(typeAt(source, "/*here*/", "Item.make")).toBeUndefined();
-    expect(typeAt(source, "/*here*/", "Item.made")).toBeUndefined();
+    const item = { kind: "class", name: "Item" };
+    expect(typeAt(source, "/*here*/", "Item.make")).toEqual(item);
+    expect(typeAt(source, "/*here*/", "Item.made")).toEqual(item);
+    expect(typeAt(source, "/*here*/", "Item.built")).toBeUndefined();
   });
 
   test("iterating a Map gives MapEntries; its subscript gives the value", () => {
@@ -1097,11 +1102,48 @@ var e = b.empty()
         .diagnostics("u")
         .filter((d) => d.code === "untyped")
         .map((d) => d.message),
-    ).toEqual(["page's result has no type.", "count's result has no type."]);
+    ).toEqual(["count's result has no type."]);
     const lines = source.split("\n");
     const at = (line: number, word: string) => ({ line, col: lines[line - 1]!.indexOf(word) + 1 });
     expect(s.hover("u", "r", at(23, "r"))?.text).toContain("as Null");
     expect(s.hover("u", "e", at(24, "e"))?.text).toContain("as Null");
+  });
+
+  test("a one-line body's result is its expression's type when that is certain", () => {
+    const source = `class Store {
+  __display as List(of String) or Null
+  static display { __display }
+  static size { 3 }
+  static label { display }
+  static guess(x) { x.foo }
+  static ping { pong }
+  static pong { ping }
+}
+var d = Store.display
+var n = Store.size
+var l = Store.label
+`;
+    const s = createWrenLanguageService({
+      typing: () => "strict",
+      library: () => library,
+      provider: { units: () => [{ id: "u", source }] },
+    });
+    expect(
+      s
+        .diagnostics("u")
+        .filter((d) => d.code === "untyped")
+        .map((d) => d.message),
+    ).toEqual([
+      "guess's result has no type.",
+      "Parameter x has no type.",
+      "ping's result has no type.",
+      "pong's result has no type.",
+    ]);
+    const lines = source.split("\n");
+    const at = (line: number, word: string) => ({ line, col: lines[line - 1]!.indexOf(word) + 1 });
+    expect(s.hover("u", "d", at(10, "d"))?.text).toContain("as List(of String) or Null");
+    expect(s.hover("u", "n", at(11, "n"))?.text).toContain("as Num");
+    expect(s.hover("u", "l", at(12, "l"))?.text).toContain("as List(of String) or Null");
   });
 });
 

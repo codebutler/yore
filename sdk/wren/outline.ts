@@ -413,6 +413,10 @@ export interface OutlineMember {
    *  start on the line after `{` (a block body) and no `return` of its own
    *  gives a value. A one-line `{ expr }` body is `expr`'s value instead. */
   readonly returnsNothing: boolean;
+  /** A one-line `{ expr }` body: the offsets of `expr` (its value is the
+   *  member's result). Null for a block body, an empty one, or a foreign
+   *  member. */
+  readonly expressionBody: readonly [number, number] | null;
 }
 
 export interface OutlineClass {
@@ -493,6 +497,27 @@ function bodyReturnsNothing(tokens: readonly Token[], open: number, close: numbe
     return false;
   }
   return true;
+}
+
+/** Words that start a statement, never an expression. */
+const STATEMENT_WORDS = new Set(["var", "if", "while", "for", "return", "break", "continue", "import", "class"]);
+
+/** The offsets of a one-line body's expression (`{ expr }`, all on the `{`
+ *  line), or null. */
+function bodyExpression(
+  tokens: readonly Token[],
+  open: number,
+  close: number,
+): readonly [number, number] | null {
+  const body = tokens
+    .slice(open + 1, close)
+    .filter((t) => t.kind !== "comment" && t.kind !== "newline");
+  const first = body[0];
+  const last = body[body.length - 1];
+  if (!first || !last || STATEMENT_WORDS.has(first.text)) return null;
+  const line = tokens[open]!.line;
+  if (first.line !== line || tokens[close]!.line !== line) return null;
+  return [first.start, last.end];
 }
 
 /** Whether the `{` at `at` opens a statement body (`else {`, `if (…) {`,
@@ -676,6 +701,7 @@ function parseMember(
         bodyEnd: null,
         closed: foreign,
         returnsNothing: false,
+        expressionBody: null,
       },
       next: Math.max(after, at + 1),
     };
@@ -704,6 +730,7 @@ function parseMember(
           : eofOffset,
       closed,
       returnsNothing: closed && bodyReturnsNothing(tokens, after, close),
+      expressionBody: closed ? bodyExpression(tokens, after, close) : null,
     },
     next: closed ? close + 1 : bodyClose,
   };

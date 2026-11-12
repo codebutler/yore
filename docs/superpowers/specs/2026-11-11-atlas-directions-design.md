@@ -1,4 +1,4 @@
-# Atlas: dockable panels, Find, Directions and the strip map
+# Atlas: a fully-featured road atlas
 
 Status: design, under review (conversation 2026-11-11). Mockups referenced below
 were HTML renders over a live Atlas map (not committed; regenerate from this
@@ -18,6 +18,25 @@ of the route (shields, towns, state lines, junctions, mileage ticks) beside
 the turn-by-turn table. That ribbon is the "why didn't it go this way?"
 moment; it is a keeper (decided by Eric).
 
+## Roadmap (agreed with Eric, 2026-11-11)
+
+Five projects, in this order. Each gets its own implementation plan and PR
+(this document is the shared design; a project may add a design addendum
+before its plan if it needs one).
+
+1. **Foundations** — performance measurement and fixes; dock panels; Find;
+   Layers; directions on the built-in map and Detailed (Natural Earth); the
+   itinerary, strip-map ribbon and shield runs; measure distance + radius;
+   overview inset + scale bar; saved views; keyboard navigation; read
+   directions aloud; label fix; toolbar fix.
+2. **TIGER** — our own TIGER reader; directions on 1992/2000/2006; address
+   search; rebuilt disc format; manual publishing; the national build.
+3. **Trips** — `.trip` documents; printed strip-map booklet; YoreLink shared
+   trips; Calendar / Mail / `atlas:` links; annotations; Wren scripting.
+4. **Places** — place info cards (gazetteer); points of interest with
+   "along route"; elevation profile on the ribbon (one new public-data disc).
+5. **Time** — Compare years and Drive the year (both on the road matcher).
+
 ## Goals
 
 - Dockable panels (`DockLayout`), the map as the fixed center.
@@ -30,7 +49,12 @@ moment; it is a keeper (decided by Eric).
 - **Street-address search** on the TIGER editions ("123 Main St, Middletown,
   CT"), from TIGER's address ranges.
 - **Compare years**: run the same trip on two TIGER editions and see what the
-  road network changed between them.
+  road network changed between them; **Drive the year**: scrub between
+  editions and watch the route's roads change.
+- **Trips** as documents: saved, printed as a strip-map booklet, shared live
+  over YoreLink, sent to Calendar and Mail, opened from `atlas:` links.
+- **Place info, points of interest, elevation profile, measure, annotations,
+  overview inset, saved views, Wren scripting** (see Additional features).
 - Fix the city labels, which today render as solid white boxes.
 - Find out why Atlas is sometimes very slow to render, fix it, and keep it fast
   (see Performance).
@@ -42,8 +66,12 @@ moment; it is a keeper (decided by Eric).
 - Addresses on the built-in map or Detailed (Natural Earth has none).
 - One-way streets, turn restrictions and speed limits: no source we use has
   them (see "What the data cannot do").
-- Printing directions (may follow as a title-list command; not in scope).
-- Trip files / YoreLink sharing.
+- CSV pushpin import, avoid-area / prefer-road routing, trip schedules
+  (dwell times, fuel stops, arrive-by), GPS/NMEA playback, map styles,
+  YoreNet neighbors on the map, the detachable "navigator" ribbon window,
+  re-routing a mailed trip on the recipient's edition. Offered and not chosen
+  (2026-11-11); candidates for a later round.
+- Gas stations and lodging as points of interest (no public-domain source).
 
 ## Anti-goals
 
@@ -352,8 +380,12 @@ year's layout from its documentation before relying on it.
 | provisional (P-prefix) | — | — | P41 32 |
 | A74 driveways | — | 1,532 | 1,521 |
 
-TLIDs are stable across vintages (the same chain has the same TLID in
-1992, 2000 and 2006), which is what makes Comparing years exact.
+**TLIDs are NOT stable across vintages.** Measured in the CT county: 3,904 of
+1992's 12,209 road TLIDs have no road chain with that TLID in 2006 (3,369 are
+already gone by 2000); 2000→2006 loses 364. The lost ones include stretches of
+roads that plainly still exist (Main St, Boston Post Rd), re-surveyed under new
+TLIDs, and their coordinates moved too, so exact geometry does not match
+either. Comparing years therefore uses a matcher (see Comparing years).
 
 **Names and route kind.** Normalise the vintages' spellings ("I- 95" in 1992,
 "I-95" later; "State Highway 9", "US Hwy 1") into a route kind + number with a
@@ -417,6 +449,31 @@ One table in code, cited in Help.
   national estimate. Publishing rebuilt discs to R2 changes every user's
   install and needs Eric's explicit go-ahead at that time.
 
+### Connectivity on the Natural Earth editions (decided 2026-11-11)
+
+Natural Earth lines are only partly noded (in the full file 17,634 of 55,511
+distinct endpoints touch no other line), interstates cross other highways
+mid-line, and there are no ramps. Rule:
+
+- Two roads meet only where an endpoint of one is within 50 m of an endpoint
+  of the other (endpoints within 50 m are one node).
+- An endpoint within 50 m of the interior of another road is a T-junction
+  (the other road is split there), **except** onto an Interstate or
+  expressway (`level: Interstate` or `expressway: 1`), which only joins at
+  endpoints.
+- A mid-line crossing is never a junction.
+- The 50 m figure is measured against the real data before it is fixed
+  (count of junctions gained/lost at 25/50/100 m), and known-answer tests
+  cover a real interchange, an overpass, and a T-junction.
+
+### Publishing (decided 2026-11-11)
+
+- Disc workflows (`atlas-data-disc.yml`, `atlas-vintage-disc.yml`) become
+  manual-only (`workflow_dispatch`); no push to `main` publishes a disc.
+- "Directions on every edition" is done only when the national build has run
+  for all three TIGER years and Detailed, with sizes measured and recorded.
+  Publishing each disc to R2 still needs Eric's explicit go-ahead at the time.
+
 ## Routing
 
 - A* / bidirectional Dijkstra with a binary heap over edges carrying length,
@@ -475,14 +532,23 @@ both editions (each with its own data).
   difference.
 - **Map:** the compared edition's route drawn faint and dashed under the
   shown one.
+- **The road matcher** (decided 2026-11-11): two chains from different
+  editions are the same road if they share a TLID; otherwise if they have the
+  same normalised name and the same CFCC major class and lie within 30 m of
+  each other along at least 80% of the shorter one's length (Hausdorff-style,
+  on the shape points). The 30 m / 80% figures are measured against the CT
+  1992/2000/2006 files before they are fixed, and the matcher has its own
+  known-answer tests (a re-surveyed Main St matches; a new bypass does not; a
+  renamed street with the same geometry matches as Renamed). Re-surveyed
+  stretches are silently the same road.
 - **Itinerary › Changes:** one row per difference, in route order, from
-  comparing the two routes' chains by TLID:
-  - *Not built yet / Removed*: a stretch whose TLIDs exist in only one
-    edition's data at all;
-  - *Renamed*: same TLIDs, different name ("Main St → Martin Luther King Jr
-    Blvd");
-  - *Renumbered*: same TLIDs, different route number;
-  - *Reclassified*: same TLIDs, different CFCC class (a road upgraded to a
+  comparing the two routes' chains through the matcher:
+  - *Not built yet / Removed*: a stretch that matches nothing in the other
+    edition's data;
+  - *Renamed*: matched by TLID or geometry, different name ("Main St →
+    Martin Luther King Jr Blvd");
+  - *Renumbered*: matched, different route number;
+  - *Reclassified*: matched, different CFCC class (a road upgraded to a
     limited-access highway);
   - *Different way*: where the two routes diverge onto different roads with
     no data change on the route itself, with the miles and time each way.
@@ -490,6 +556,77 @@ both editions (each with its own data).
 - All of the above is a pure comparison over two itineraries + both
   editions' chain records, `bun test`-ed with constructed fixtures and the
   real CT 1992/2006 pair.
+
+## Additional features (chosen 2026-11-11)
+
+Each is specified here at the level its project needs to start; the project
+may add a design addendum before its plan.
+
+**Foundations project**
+- **Measure distance + radius** — map right-click › Measure From Here starts a
+  path; each click adds a point; distance and bearing per segment and total
+  show in a floating readout on the map; Escape ends. Right-click › Draw
+  Radius… asks a distance and draws a circle. Results are temporary unless
+  saved in a trip. No mode button (the right-click menu is the one place).
+- **Overview inset + scale bar** — an `overview` dock panel (default: closed,
+  tab-mate of Layers) showing the whole US with the current view as a
+  rectangle; drag the rectangle to pan. A scale bar and north arrow drawn on
+  the map's lower-left corner, toggled in Layers › Show.
+- **Saved views** — Pins panel gets a "Views" section: Save Current View…
+  (⋯ menu), click to go, rename, delete. Persisted per user.
+- **Keyboard** — arrows pan, +/− zoom, Tab reaches panels; the itinerary
+  table is the accessible description of the route.
+- **Read directions aloud** — Directions ⋯ › Read Directions Aloud, through
+  `sdk/system/speech.ts`, step by step with the table row selected as it
+  reads.
+
+**Trips project**
+- **Trip documents** — `.trip` files through `sdk/lib/documents.ts` (document
+  window chrome, drafts, recents, history, rename-follow): stops and what they
+  resolved to, options, edition, pins, saved views, annotations, map view.
+  Opening a trip on a different set of installed editions re-resolves stops
+  per "Editions and routing rules".
+- **Printed strip-map booklet** — title-list command Print Trip…: page 1 an
+  overview map with the route and the summary; then one ribbon segment and
+  its steps per page; via `Window.printContent` (Widget print rules).
+- **YoreLink shared trip** — the standard `<app>.share` command; stops, pins
+  and annotations are the shared state; peers see each other's edits live
+  and are read-only until a verified host is present (`.claude/rules/
+  yorelink.md`).
+- **Calendar, Mail, links** — "Add to Calendar" (one event per driving day,
+  through Calendar's published intent), "Mail Directions" (a Mail preview
+  renderer showing the ribbon thumbnail and summary), and
+  `atlas:route?from=…&to=…[&via=…]` / `atlas:find?q=…` links via the URL
+  registry. All through public seams, never cross-app imports.
+- **Annotations** — three tools (line, text, highlighter) on the map, saved
+  in the trip; started from the map's right-click menu (Annotate ▸).
+- **Wren scripting** — Atlas publishes a Wren module (`wrenModule` in its
+  manifest; `import "atlas" for Atlas`): `find(query)`, `route(stops,
+  options)` returning the itinerary as values, pins (list/add/remove), the
+  shown edition, and events for route changes. Generated/typed per
+  `.claude/rules/wren.md`.
+
+**Places project** (one new public-domain disc, built at build time)
+- **Place info cards** — What's Here? and Find's results open a card: feature
+  class, county, elevation, population, and "Open in Omnia" (through the URL
+  registry). Find gains summits, lakes, parks. Data: USGS GNIS national file
+  and Census gazetteer files.
+- **Points of interest** — a Layers › Points of interest group (parks, rest
+  areas, airports, campgrounds, historic sites) and Find's "Along route within
+  N mi" filter when a route exists. Data: NPS boundaries, National Register of
+  Historic Places, FAA airports, USDOT transportation atlas; TIGER landmarks on
+  the year editions. Gas and lodging are absent (no public-domain source) and
+  Help says so.
+- **Elevation profile** — a grade trace beside the ribbon, with passes and
+  summits labelled from GNIS. Data: USGS elevation resampled to a coarse grid
+  on the disc.
+
+**Time project**
+- **Compare years** — as specified in Comparing years.
+- **Drive the year** — while comparing, a year scrubber in the Itinerary
+  header (1992 ↔ 2000 ↔ 2006, only installed editions); dragging it redraws the
+  route's surroundings for each edition and fades matched-but-changed and
+  new/removed stretches in and out on map and ribbon. Built on the matcher.
 
 ## Code shape
 
@@ -528,6 +665,10 @@ zoom with local streets; overlays on; a cross-country route with the itinerary
 open; dark/light switch. Each reports draw p50/p95/max, longest main-thread
 task, worker paint p95, and frames shown vs drawn.
 
+**Who checks:** the builder ships the benchmark script and runs it headless
+(SwiftShader numbers, labelled as such); Eric runs it on his machine before
+each merge, and his numbers are the gate (decided 2026-11-11).
+
 **Budgets:** no main-thread task over 50 ms during pan/zoom; draw p95 under
 16 ms main-thread on the built-in map and under 33 ms on TIGER at city zoom;
 routing never on the main thread past 50 ms (workers rule). Budgets are
@@ -555,6 +696,10 @@ set above.
 - Speeds table above; routable/non-routable CFCC classes; 1992's A00/A01/A05
   must be confirmed from the 1992 documentation (build fails until then).
 - Oracle tolerance: identical within one local tile, ≤1% beyond.
+- Included by default (not on the picker): saved views, keyboard
+  navigation, read directions aloud.
+- Overview inset is a dock panel, closed by default, tab-mate of Layers.
+- Measure, Radius and Annotate are entries in the map's right-click menu.
 - Route totals appear only in the Directions summary box (not status bar, not
   Itinerary header).
 - Find's only action is Go To.

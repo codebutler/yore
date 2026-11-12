@@ -23,8 +23,10 @@
 // IP tuple, so one stub guest MAC serves every guest). The slirp's ARP
 // responder and on-LAN filter are inert on this path (only off-LAN unicast that
 // lwIP already routed ever arrives). Why gateway termination and not a bridged
-// slirp tap: the vendored tcpip.js bridge does not switch unicast tap→tap, so a
-// slirp on a separate tap could never receive guest frames (pc#714).
+// slirp tap (pc#714): that slirp answered as its tap's OWN hardware address, and
+// lwIP's bridge hands a unicast for any port's own address to the CPU by design
+// (bridgeif_is_local_mac), so it never received guest frames. Terminating at the
+// gateway also keeps egress L3: one routed TUN, no extra bridge port.
 //
 // The WebSocket lives inside the Wisp client, so wan.ts itself has no DOM
 // dependency and stays headless-testable with a fake TUN + fake client. See

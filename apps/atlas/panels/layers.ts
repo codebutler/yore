@@ -38,7 +38,10 @@ import {
 import {
   asksDirections,
   editionLine,
-  hasDirectionsData, type CityLabels, type DiscStatus } from "../layers.ts";
+  hasDirectionsData,
+  type CityLabels,
+  type DiscStatus,
+} from "../layers.ts";
 import type { JsonValue } from "../../../sdk/std/json-value.ts";
 
 interface SourceRow {

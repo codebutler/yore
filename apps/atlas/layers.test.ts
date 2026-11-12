@@ -105,9 +105,9 @@ describe("edition lines", () => {
   test("no line ever offers an update for directions", () => {
     for (const directions of [true, false, undefined])
       for (const state of ["missing", "current", "stale", "unavailable"])
-        expect(editionLine({ sub: "Natural Earth" }, { state, bytes: 1, directions })).not.toContain(
-          "Update for directions",
-        );
+        expect(
+          editionLine({ sub: "Natural Earth" }, { state, bytes: 1, directions }),
+        ).not.toContain("Update for directions");
   });
 
   test("bytes read as MB or GB", () => {

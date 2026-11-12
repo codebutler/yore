@@ -167,7 +167,12 @@ function atlasView(cx: ViewCx, deps: AtlasViewDeps): AtlasViewHandle {
         const has = hasDirectionsData(meta as JsonValue);
         // A disc updated in the session: the worker reads its roads again.
         // From null (first read after a switch) the switch already forgot them.
-        if (routingChanged(untrack(() => editionRouting.get()), has))
+        if (
+          routingChanged(
+            untrack(() => editionRouting.get()),
+            has,
+          )
+        )
           routeClient.forgetEdition(edition);
         editionRouting.set(has);
       })

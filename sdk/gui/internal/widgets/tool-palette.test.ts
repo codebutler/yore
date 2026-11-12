@@ -553,3 +553,27 @@ test("a cell claims only the keys it handles, so a tool's letter and Delete reac
       expect(keys).not.toContain(other);
   }
 });
+
+test("dragTools makes its tools toolkit drags carrying the tool; actions, toggles and drags:false stay put", () => {
+  const { palette, cells } = setup();
+  const draggable = () => cells.map((cell) => (cell as unknown as Box).isDraggable());
+  expect(draggable()).toEqual([false, false, false, false, false, false, false]);
+  palette.dragTools();
+  expect(palette.isDragTools()).toBe(true);
+  expect(draggable()).toEqual([true, true, true, true, true, false, false]);
+  expect((cells[2] as unknown as Box).getDragData()).toEqual({ tool: "eraser" });
+  palette.dragTools(false);
+  expect(draggable().some(Boolean)).toBe(false);
+
+  const pointer = new ToolPalette().dragTools().groups([
+    {
+      items: [
+        { id: "pointer", icon: "cursor", label: "Pointer", drags: false },
+        { id: "button", icon: "paint-brush", label: "Button" },
+      ],
+    },
+  ]);
+  pointer.mount(new RecordingRenderer(), "root");
+  const faces = pointer.childNodes[0].childNodes[0].childNodes as unknown as Box[];
+  expect(faces.map((face) => face.isDraggable())).toEqual([false, true]);
+});

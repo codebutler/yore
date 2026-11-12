@@ -67,22 +67,30 @@ test("there are no mode commands, no search item and no layers menu", () => {
   view.onQuit();
 });
 
-test("Fit Route is disabled until there is a plan", () => {
+test("Fit Route is disabled until there is a route", () => {
   const view = build();
   const fit = view.root.command("atlas.fit-route")!;
   expect(fit.isEnabled()).toBe(false);
+  const itinerary = { meters: 1, seconds: 1, days: 0, states: [], gallons: 0, fuelCost: 0 };
+  // A plan whose first leg failed has no route to fit.
   view.context.plan.set({
-    itinerary: {
-      steps: [],
-      meters: 1,
-      seconds: 1,
-      days: 0,
-      states: [],
-      gallons: 0,
-      fuelCost: 0,
-    },
+    itinerary: { ...itinerary, steps: [] },
+    failedLeg: 0,
     editionUsed: "base",
   });
+  expect(fit.isEnabled()).toBe(false);
+  const step = {
+    kind: "depart" as const,
+    heading: "E" as const,
+    legMeters: 1,
+    totalMeters: 1,
+    clock: 0,
+    path: [
+      [-105, 41],
+      [-104, 41],
+    ] as [number, number][],
+  };
+  view.context.plan.set({ itinerary: { ...itinerary, steps: [step] }, editionUsed: "base" });
   expect(fit.isEnabled()).toBe(true);
   view.context.plan.set(null);
   expect(fit.isEnabled()).toBe(false);

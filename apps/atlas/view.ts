@@ -148,7 +148,12 @@ function atlasView(cx: ViewCx, deps: AtlasViewDeps): AtlasViewHandle {
     },
   });
   const plan = signal<PlanResult | null>(null);
-  effect(() => engine.setPlan(plan.get()));
+  // The engine's draw reads its own signals (the scale); untracked, so only
+  // a new plan repaints the route.
+  effect(() => {
+    const p = plan.get();
+    untrack(() => engine.setPlan(p));
+  });
 
   const dock = new DockLayout({ persistKey: "atlas.dock", defaultLayout: ATLAS_DEFAULT_LAYOUT })
     .floating()
@@ -198,7 +203,7 @@ function atlasView(cx: ViewCx, deps: AtlasViewDeps): AtlasViewHandle {
       .icon("target")
       .group("Map")
       .tooltip("Fit the route in the map")
-      .bindEnabled(computed(() => plan.get() !== null))
+      .bindEnabled(computed(() => (plan.get()?.itinerary.steps.length ?? 0) > 0))
       .onRun(() => engine.fitRoute()),
     new Command("atlas.find", "Find…")
       .icon("search")

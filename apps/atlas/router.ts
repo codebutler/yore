@@ -493,28 +493,62 @@ function part(line: [number, number][], t0: number, t1: number): [number, number
   return out;
 }
 
+/**
+ * One driven piece of a route: a directed edge, or the part of it between a
+ * snap and its end. `meters` and `seconds` are the router's own figures for
+ * the piece (the edge's length and time × the fraction driven); `penalty` is
+ * the change penalty the router charged on entering it (Quickest's
+ * `CHANGE_PENALTY_S` when its named road differs from the last named road
+ * before it; connectors never carry one). So the pieces' meters sum to
+ * `PathResult.meters`, and their seconds + penalties to `PathResult.seconds`.
+ */
+export interface PathPiece {
+  edge: number;
+  line: [number, number][];
+  meters: number;
+  seconds: number;
+  penalty: number;
+}
+
+/** A route as its driven pieces, from snap `a` to snap `b`, in order. */
+export function pathPieces(net: Network, a: Snap, b: Snap, r: PathResult): PathPiece[] {
+  const p = prep(net);
+  const n = r.edges.length;
+  if (n === 0) return [];
+  const same = (s: Snap, i: number): boolean => i === s.edge || i === reverseOf(net, s.edge);
+  if (!same(a, r.edges[0]!) || !same(b, r.edges[n - 1]!))
+    throw new Error("atlas router: path does not start and end on its snaps");
+  // Fraction of the edge's line (from its `from` node) where a snap sits.
+  const at = (s: Snap, i: number): number => (i === s.edge ? s.t : 1 - s.t);
+  const out: PathPiece[] = [];
+  let last = -1;
+  for (let k = 0; k < n; k++) {
+    const i = r.edges[k]!;
+    const full = edgeGeometry(net, net.edges[i]!);
+    const t0 = k === 0 ? at(a, i) : 0;
+    const t1 = k === n - 1 ? at(b, i) : 1;
+    const line = t0 === 0 && t1 === 1 ? full : part(full, t0, t1);
+    const frac = t1 - t0;
+    const name = p.name[i]!;
+    let penalty = 0;
+    if (name >= 0) {
+      if (last >= 0 && name !== last) penalty = CHANGE_PENALTY_S;
+      last = name;
+    }
+    out.push({ edge: i, line, meters: frac * p.len[i]!, seconds: frac * p.time[i]!, penalty });
+  }
+  return out;
+}
+
 /** The route's line, from snap `a` to snap `b` (lon, lat pairs). */
 export function pathCoords(net: Network, a: Snap, b: Snap, r: PathResult): [number, number][] {
   if (r.edges.length === 0) return [[a.lon, a.lat]];
-  const at = (s: Snap, i: number): number => (i === s.edge ? s.t : 1 - s.t);
-  const lineOf = (i: number) => edgeGeometry(net, net.edges[i]!);
   const out: [number, number][] = [];
-  const add = (pts: [number, number][]) => {
-    for (const q of pts) {
+  for (const piece of pathPieces(net, a, b, r))
+    for (const q of piece.line) {
       const l = out[out.length - 1];
       if (!l || l[0] !== q[0] || l[1] !== q[1]) out.push(q);
     }
-  };
-  if (r.edges.length === 1) {
-    const i = r.edges[0]!;
-    add(part(lineOf(i), at(a, i), at(b, i)));
-  } else {
-    const first = r.edges[0]!;
-    const last = r.edges[r.edges.length - 1]!;
-    add(part(lineOf(first), at(a, first), 1));
-    for (let k = 1; k < r.edges.length - 1; k++) add(lineOf(r.edges[k]!));
-    add(part(lineOf(last), 0, at(b, last)));
-  }
   out[0] = [a.lon, a.lat];
   out[out.length - 1] = [b.lon, b.lat];
   return out;

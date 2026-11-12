@@ -233,6 +233,9 @@ function makeDriver(host: ProgramHost, target: ProgramFormTarget, raster: Raster
           host.type(id, "selectedIndex", index);
         } else {
           host.type(id, "value", value);
+          // A value control's Change carries the value picked (a Segmented's,
+          // a Select's): its handler reads e.value.
+          return host.fire(id, "Change", { value });
         }
         return host.fire(id, "Change");
       });

@@ -1,0 +1,153 @@
+import { describe, expect, test } from "bun:test";
+import { ctRecords } from "./fixture.ts";
+import {
+  readRecords,
+  recordFileName,
+  TigerFormatError,
+  type RecordType,
+  type Vintage,
+} from "./reader.ts";
+
+const VINTAGES: Vintage[] = [1992, 2000, 2006];
+const read = (vintage: Vintage, type: RecordType) =>
+  readRecords(ctRecords(vintage, type), type, vintage, recordFileName(type, vintage, "09", "007"));
+
+describe("TIGER/Line reader over Middlesex County, CT", () => {
+  test("record counts per vintage", () => {
+    const counts: Record<string, (number | null)[]> = {
+      "1": [16544, 19435, 18888],
+      "2": [11570, 13410, 13234],
+      "4": [2283, 2429, 2423],
+      "5": [2834, 3336, 3367],
+      "6": [24, 1595, 1481],
+      "7": [228, 254, 266],
+      C: [null, 156, 151],
+    };
+    for (const [type, want] of Object.entries(counts)) {
+      VINTAGES.forEach((vintage, i) => {
+        if (want[i] === null) return;
+        expect({ type, vintage, n: read(vintage, type as RecordType).length }).toEqual({
+          type,
+          vintage,
+          n: want[i] as number,
+        });
+      });
+    }
+    expect(read(1992, "NAM").length).toBe(1090);
+  });
+
+  test("Cow Hill Rd TLID 113891510 per vintage", () => {
+    const r92 = readRecords(ctRecords(1992, "1"), "1", 1992, "F51").find(
+      (r) => r.tlid === 113891510,
+    );
+    expect(r92).toMatchObject({
+      name: "Cow Hill",
+      cfcc: "A40",
+      type: "Road",
+      left: { from: "195", to: "203", impFrom: "1", impTo: "1" },
+      right: { from: "226", to: "240", impFrom: "1", impTo: "1" },
+      zipL: "06413",
+      cousubL: "15350",
+      from: [-72553934, 41317214],
+      to: [-72556144, 41319122],
+    });
+    const r06 = readRecords(ctRecords(2006, "1"), "1", 2006, "RT1").find(
+      (r) => r.tlid === 113891510,
+    );
+    expect(r06).toMatchObject({
+      name: "Cow Hill",
+      cfcc: "A41",
+      type: "Rd",
+      left: { from: "175", to: "187", impFrom: "1", impTo: "1" },
+      right: { from: "210", to: "212", impFrom: "0", impTo: "1" },
+      from: [-72553469, 41317313],
+      to: [-72555679, 41319220],
+    });
+  });
+
+  test("RT2 first shape point", () => {
+    for (const [vintage, first] of [
+      [1992, [-72554100, 41317600]],
+      [2006, [-72553635, 41317699]],
+    ] as const) {
+      const rec = read(vintage, "2").find((r) => r.tlid === 113891510 && r.seq === 1);
+      expect(rec?.pts[0]).toEqual([...first]);
+      expect(rec?.pts.length).toBe(2);
+    }
+  });
+
+  test("RT5 layout differs in 2006", () => {
+    expect(read(1992, "5").find((r) => r.feat === 1)).toMatchObject({
+      name: "Cow Hill",
+      type: "Road",
+    });
+    for (const vintage of [2000, 2006] as const) {
+      expect(read(vintage, "5").find((r) => r.feat === 1)).toMatchObject({
+        name: "Deep River",
+        type: "",
+      });
+    }
+  });
+
+  test("RT4 links", () => {
+    expect(read(1992, "4").find((r) => r.tlid === 113875860 && r.seq === 1)?.feats).toEqual([12]);
+  });
+
+  test("names", () => {
+    const c06 = read(2006, "C");
+    expect(c06.find((r) => r.kind === "cousub" && r.code === "15350")).toMatchObject({
+      name: "Clinton",
+    });
+    expect(c06.find((r) => r.kind === "place" && r.code === "47290")).toMatchObject({
+      name: "Middletown",
+    });
+    expect(
+      read(2000, "C").find(
+        (r) => r.kind === "place" && r.code === "47290" && r.dataYear === "2000",
+      ),
+    ).toMatchObject({ name: "Middletown" });
+    const nam = read(1992, "NAM");
+    expect(nam.find((r) => r.kind === "place" && r.code === "47290")).toMatchObject({
+      name: "Middletown city",
+    });
+    expect(nam.find((r) => r.kind === "cousub" && r.code === "47360")).toMatchObject({
+      county: "007",
+      name: "Middletown town",
+    });
+  });
+
+  test("strict", () => {
+    const line = ctRecords(2006, "1").split("\r\n")[0] as string;
+    expect(line.length).toBe(228);
+    const ok = `${line}\r\n${line}\r\n`;
+    expect(readRecords(ok, "1", 2006, "X.RT1").length).toBe(2);
+
+    const short = `${line}\r\n${line.slice(0, 227)}\r\n`;
+    expect(() => readRecords(short, "1", 2006, "X.RT1")).toThrow(TigerFormatError);
+    try {
+      readRecords(short, "1", 2006, "X.RT1");
+    } catch (e) {
+      expect(e).toBeInstanceOf(TigerFormatError);
+      const err = e as TigerFormatError;
+      expect(err.file).toBe("X.RT1");
+      expect(err.line).toBe(2);
+      expect(err.message).toContain("X.RT1:2");
+    }
+
+    // "A4X" over the start of FRLONG (191–200).
+    const badCoord = `${line.slice(0, 190)}   A4X${line.slice(196)}`;
+    expect(badCoord.length).toBe(228);
+    expect(() => readRecords(badCoord, "1", 2006, "X.RT1")).toThrow(TigerFormatError);
+
+    const badTlid = `${line.slice(0, 5)}  A4X12345${line.slice(15)}`;
+    expect(badTlid.length).toBe(228);
+    expect(() => readRecords(badTlid, "1", 2006, "X.RT1")).toThrow(/TLID/);
+  });
+
+  test("record file names", () => {
+    expect(recordFileName("5", 1992, "09", "007")).toBe("TGR09007.F55");
+    expect(recordFileName("NAM", 1992, "09", "007")).toBe("TGR92S09.NAM");
+    expect(recordFileName("C", 2006, "09", "007")).toBe("TGR09007.RTC");
+    expect(() => recordFileName("C", 1992, "09", "007")).toThrow();
+  });
+});

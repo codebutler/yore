@@ -1209,8 +1209,9 @@ const NULL_MEMBERS = new Set(["toString", "type", "is"]);
  *  getter's result with no type written. Each is info with Add annotation:
  *  ` as ` where the type goes (type completion opens after `as `). An
  *  override's are its overridden member's (§ 3.9), a setter's result and
- *  a constructor's are not results, and a `_`-private member is its
- *  class's business. */
+ *  a constructor's are not results, a body that can only give back null
+ *  is Null's (`returnsNothing`), and a `_`-private member is its class's
+ *  business. */
 function untypedRule(scopes: UnitScopes, report: Report): void {
   const add = (at: number, name: string, what: string) =>
     report(at, at + name.length, "info", "untyped", `${what} has no type.`, [], {
@@ -1230,7 +1231,7 @@ function untypedRule(scopes: UnitScopes, report: Report): void {
         m.kind === "method" ||
         m.kind === "getter" ||
         (m.kind === "static" && !m.name.endsWith("="));
-      if (result && !m.returns && m.bodyStart !== null) {
+      if (result && !m.returns && !m.returnsNothing && m.bodyStart !== null) {
         // After the head: the parameter list's close, or the name.
         const head = scopes.tokens.find(
           (t) => t.start >= m.start && t.text === m.name.replace(/=$/, ""),

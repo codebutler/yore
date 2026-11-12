@@ -1055,11 +1055,53 @@ m.each {|e as MapEntry(of String, Num)| System.print(e.key) }
     expect(at("standard")).toEqual(["possibly-null:info", "type-mismatch:warning"]);
     expect(at("off")).toEqual([]);
     expect(at("strict")).toEqual([
-      "untyped:info show's result has no type.",
       "untyped:info Parameter n has no type.",
       "possibly-null:warning",
       "type-mismatch:error",
     ]);
+  });
+
+  test("a body that can only give back null needs no result annotation, and its result is Null", () => {
+    const source = `class Book {
+  construct new() {}
+  reset() {
+    var n = 1
+    if (n > 0) {
+      return
+    }
+    Fn.new { return 2 }
+    [1].each {|x| System.print(x) }
+  }
+  empty() {}
+  page() { 3 }
+  count() {
+    if (true) {
+      return 4
+    }
+  }
+  close() {
+    return null
+  }
+}
+var b = Book.new()
+var r = b.reset()
+var e = b.empty()
+`;
+    const s = createWrenLanguageService({
+      typing: () => "strict",
+      library: () => library,
+      provider: { units: () => [{ id: "u", source }] },
+    });
+    expect(
+      s
+        .diagnostics("u")
+        .filter((d) => d.code === "untyped")
+        .map((d) => d.message),
+    ).toEqual(["page's result has no type.", "count's result has no type."]);
+    const lines = source.split("\n");
+    const at = (line: number, word: string) => ({ line, col: lines[line - 1]!.indexOf(word) + 1 });
+    expect(s.hover("u", "r", at(23, "r"))?.text).toContain("as Null");
+    expect(s.hover("u", "e", at(24, "e"))?.text).toContain("as Null");
   });
 });
 

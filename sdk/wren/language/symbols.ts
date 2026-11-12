@@ -252,7 +252,7 @@ export function createSymbolIndex(host: IndexHost): SymbolIndex {
       );
       for (const f of cls.fields) if (f.type) parts.push(`field ${f.name} as ${f.type.text}`);
       for (const m of cls.members) {
-        const types = `(${m.parameters.map((p) => p.type?.text ?? "").join(",")})${m.returns ? ` as ${m.returns.text}` : ""}`;
+        const types = `(${m.parameters.map((p) => p.type?.text ?? "").join(",")})${m.returns ? ` as ${m.returns.text}` : m.returnsNothing ? " as Null" : ""}`;
         parts.push(`${m.isStatic ? "static " : ""}${m.kind} ${m.name}/${m.params.length}${types}`);
       }
     }

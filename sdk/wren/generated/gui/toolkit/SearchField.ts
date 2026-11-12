@@ -18,8 +18,15 @@ export const SearchField = defineClass("SearchField", {
   extends: Widget,
   constructors: {
     new: ctor(
-      { opts: t.optional(t.record({ placeholder: t.optional(t.string) }, "SearchFieldOptions")) },
-      'An empty search box; `placeholder` is its hint (default "Find").',
+      {
+        opts: t.optional(
+          t.record(
+            { placeholder: t.optional(t.string), magnifier: t.optional(t.bool) },
+            "SearchFieldOptions",
+          ),
+        ),
+      },
+      'An empty search box; `placeholder` is its hint (default "Find"), and `magnifier: false` leaves its magnifier out.',
       { host: true },
     ),
   },

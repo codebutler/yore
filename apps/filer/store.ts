@@ -183,6 +183,50 @@ export interface FindEntry {
   [k: string]: unknown;
 }
 
+/** One match as the Find panel lists it. */
+export interface FindRow {
+  /** The match's path: the row's key. */
+  readonly id: string;
+  readonly name: string;
+  /** Where in `name` the query matched, as [start, end), or null. */
+  readonly match: readonly [number, number] | null;
+  /** The enclosing folder, relative to the searched folder (whose own name
+   *  stands for a match directly inside it). */
+  readonly location: string;
+  readonly entry: FindEntry;
+}
+
+/** The Find panel's rows for `hits` found under `root` by `query`. */
+export function findRows(hits: readonly FindEntry[], root: string, query: string): FindRow[] {
+  const needle = query.trim().toLowerCase();
+  const prefix = root === "/" ? "/" : root + "/";
+  return hits.map((entry) => {
+    const name = entry.label || entry.name || pathLabel(entry.path);
+    const at = needle ? name.toLowerCase().indexOf(needle) : -1;
+    const parent = parentOf(entry.path);
+    const inside = parent.startsWith(prefix) ? parent.slice(prefix.length) : "";
+    return {
+      id: entry.path,
+      name,
+      match: at < 0 ? null : [at, at + needle.length],
+      location: inside || pathLabel(root),
+      entry,
+    };
+  });
+}
+
+/** What the Find panel says about a tab's search, above its matches. */
+export function findStatus(
+  root: string,
+  count: number | null,
+  opts: { searching: boolean; capped: boolean },
+): string {
+  const where = pathLabel(root);
+  if (count === null || (count === 0 && opts.searching)) return `Searching ${where}…`;
+  if (count === 0) return `No matches in ${where}`;
+  return `${count}${opts.capped ? "+" : ""} ${count === 1 ? "match" : "matches"} in ${where}`;
+}
+
 // Recursive walk, yielding to the event loop periodically so the UI stays
 // responsive. `onBatch` fires with a growing snapshot as results stream in
 // (throttled by the caller); returns true if capped at FIND_MAX_RESULTS.

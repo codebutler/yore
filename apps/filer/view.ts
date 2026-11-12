@@ -24,20 +24,36 @@ import {
   type TreeNode,
   Text,
   Segmented,
+  ListView,
+  Icon,
+  run,
 } from "../../sdk/gui/toolkit.ts";
 import { computed, signal, type ReadSignal, type Signal } from "../../sdk/std/signal.ts";
 import { mountView } from "../../sdk/gui/view.ts";
 import type { Window } from "../../sdk/gui/toolkit.ts";
 import type { TreeNodeData } from "./store.ts";
 import type { FolderViewMode } from "../../shell/file-manager/folder-view.ts";
+import type { GlyphSpec } from "../../sdk/system/icons.ts";
 
 // Type-only: erased at runtime, so view.test.ts stays free of folder-view's
 // VFS imports.
 export type FilerViewMode = FolderViewMode;
 
+/** One match in the Find panel's list. */
+export interface FilerFindItem {
+  /** The match's path. */
+  readonly id: string;
+  readonly name: string;
+  /** Where in `name` the query matched, as [start, end), or null. */
+  readonly match: readonly [number, number] | null;
+  /** The folder the match is in, as the row's second line. */
+  readonly location: string;
+  readonly glyph: GlyphSpec | null;
+}
+
 export interface FilerViewHandle {
   root: Window;
-  pathBarBox: Box;
+  pathFieldBox: Box;
   tree: Tree;
   dock: DockLayout;
   documents: DocumentLayout<FilerDocumentTab>;
@@ -45,8 +61,14 @@ export interface FilerViewHandle {
   /** Whether the Find panel is open (docked, floating or auto-hidden). */
   findVisible: ReadSignal<boolean>;
   findQuery: Signal<string>;
-  findCountText: Signal<string>;
-  findScopeText: Signal<string>;
+  /** The current tab's matches, listed in the panel. */
+  findItems: Signal<readonly FilerFindItem[]>;
+  /** The match the tab last revealed (its path). */
+  findSelected: Signal<string | null>;
+  /** The line over the matches: how many, and where they were looked for. */
+  findStatusText: Signal<string>;
+  /** What the panel says in place of matches (no query yet). */
+  findHintText: Signal<string>;
   statusText: Signal<string>;
   findField: SearchField;
 }
@@ -72,13 +94,16 @@ interface FilerViewOptions {
   onAdoptTab: (request: DocumentAdoptRequest) => void;
   windowHost: (request: DocumentTearOffRequest) => void;
   preview: Box;
-  /** Navigate the current tab's history; the Path bar's own buttons call the
-   *  same functions. */
+  /** Navigate the current tab's history (the Back, Forward and Up commands). */
   onBack: () => void;
   onForward: () => void;
   onUp: () => void;
   /** Which of back, forward and up the current tab can do right now. */
   navState: ReadSignal<{ back: boolean; forward: boolean; up: boolean }>;
+  /** A match was picked in the Find panel: show it in its folder. */
+  onFindReveal: (path: string) => void;
+  /** A match was double-clicked: open it. */
+  onFindOpen: (path: string) => void;
 }
 
 function toTreeNode(n: TreeNodeData): TreeNode {
@@ -94,8 +119,10 @@ function toTreeNode(n: TreeNodeData): TreeNode {
 function filerView(window: Window, opts: FilerViewOptions): FilerViewHandle {
   const viewMode = signal<FilerViewMode>("icons");
   const findQuery = signal("");
-  const findCountText = signal("");
-  const findScopeText = signal("");
+  const findItems = signal<readonly FilerFindItem[]>([]);
+  const findSelected = signal<string | null>(null);
+  const findStatusText = signal("");
+  const findHintText = signal("");
   const statusText = signal("");
 
   const tree = new Tree()
@@ -131,11 +158,10 @@ function filerView(window: Window, opts: FilerViewOptions): FilerViewHandle {
     .bindValue(viewMode)
     .onChange((value) => viewMode.set(value));
 
-  const pathBarBox = new Box().grow().minW(0);
+  const pathFieldBox = new Box().grow().minW(0);
 
   // ── commands ──
-  // Back, Forward and Up reach the same navigation the Path bar's buttons
-  // call. Alt+arrow is not used: Alt chords pass through text fields, where
+  // Back, Forward and Up are toolbar buttons beside the path field. Alt+arrow is not used: Alt chords pass through text fields, where
   // Alt+Left/Right move by word (the Path field, the find field).
   const nav = opts.navState;
   window.addCommand(
@@ -223,30 +249,95 @@ function filerView(window: Window, opts: FilerViewOptions): FilerViewHandle {
     );
   window.titleCommands([]);
 
-  // The path bar and the view switch are toolbar items; Find is its command.
-  // The path bar fills the row, as the old toolbar's did.
-  window.addToolbarItem(new ToolbarItem("filer.path", "Path").icon("folder").content(pathBarBox));
+  // Back/Forward/Up and Find are commands; the path field and the view
+  // switch are toolbar items. The path field fills the row.
+  window.addToolbarItem(new ToolbarItem("filer.path", "Path").icon("folder").content(pathFieldBox));
   window.addToolbarItem(new ToolbarItem("filer.view", "View").icon("grid-2x2").content(modeToggle));
-  window.toolbar(["filer.path", "filer.view", "filer.find"], { id: "main" });
+  window.toolbar(
+    ["filer.back", "filer.forward", "filer.up", "filer.path", "filer.view", "filer.find"],
+    { id: "main" },
+  );
 
-  // The Find panel: the query field over where it searches and how many
-  // matches it found. The matches show in the current tab's folder view.
-  const findScope = new Text().size(14).italic().foreground(fg(0.6)).bindText(findScopeText);
-  const findCount = new Text().size(14).foreground(fg(0.6)).tabularNums().bindText(findCountText);
-  const findField = new SearchField({ placeholder: "Find" })
+  // The Find panel: the query field as the panel's top row, edge to edge,
+  // then a line saying how many matches and where they were looked for,
+  // then the matches, one line each. A match is a place to go: picking one
+  // shows it in its folder in the current tab, which keeps showing folders
+  // the whole time. The panel's header carries the magnifier, as every
+  // panel's carries its icon, so the field shows none of its own.
+  const findField = new SearchField({ placeholder: "Find by name", magnifier: false })
     .bindValue(findQuery)
-    .onInput((value) => findQuery.set(value));
+    .onInput((value) => findQuery.set(value))
+    .flexNone()
+    .borderBottom(accentColor(0.15));
+  const findStatus = new Text()
+    .flexNone()
+    .padX(10)
+    .padY(4)
+    .size(13)
+    .foreground(fg(0.6))
+    .tabularNums()
+    .nowrap()
+    .ellipsis()
+    .borderBottom(accentColor(0.4))
+    .bindText(findStatusText)
+    .bindVisible(computed(() => findStatusText.get() !== ""));
+  const findList = new ListView<string>()
+    .noBorder()
+    .bindValue(findSelected)
+    .onChange((path) => opts.onFindReveal(path))
+    .onItemDoubleClick((path) => opts.onFindOpen(path))
+    .onRowNeeded(({ index, row }) => {
+      const item = findItems.get()[index];
+      if (!item) return;
+      const [from, to] = item.match ?? [0, 0];
+      row
+        .padY(3)
+        .leading(new Icon(item.glyph, { box: 14, icon: 14, inside: 14 }).flexNone())
+        .nowrap();
+      row.child(
+        new Text(
+          item.name.slice(0, from),
+          run(item.name.slice(from, to)).bold(),
+          item.name.slice(to),
+        )
+          .style("inline")
+          .grow()
+          .minW(0)
+          .nowrap()
+          .ellipsis(),
+      );
+      row.trailing(
+        new Text(item.location)
+          .style("inline")
+          .size(13)
+          .foreground(fg(0.5))
+          .maxW("50%")
+          .nowrap()
+          .ellipsis(),
+      );
+    })
+    .bindRows(
+      computed(() =>
+        findItems.get().map((item) => ({
+          id: item.id,
+          label: item.name,
+          detail: item.location,
+          marks: item.match ? [item.match[0], item.match[1]] : undefined,
+        })),
+      ),
+    )
+    .bindEmpty(findHintText)
+    .grow()
+    .minH(0);
   const findBox = new Box()
     .flexCol()
-    .gap(6)
-    .p(8)
     .grow()
     .minH(0)
     .minW(0)
     .background(accentColor(0.03))
     .child(findField)
-    .child(findScope)
-    .child(findCount);
+    .child(findStatus)
+    .child(findList);
   // Escape in the field closes the panel and ends the search.
   findField.onEscape(() => {
     dock.close("find");
@@ -316,15 +407,17 @@ function filerView(window: Window, opts: FilerViewOptions): FilerViewHandle {
 
   return {
     root,
-    pathBarBox,
+    pathFieldBox,
     tree,
     dock,
     documents,
     viewMode,
     findVisible,
     findQuery,
-    findCountText,
-    findScopeText,
+    findItems,
+    findSelected,
+    findStatusText,
+    findHintText,
     statusText,
     findField,
   };

@@ -3728,8 +3728,8 @@ How a widget looks in one of its states: a background, a colour, a border, an ou
 
 A search box: a magnifier, a bare text field and a clear button. It keeps its own text (`value`); `onInput` reports every change, the clear button's included.
 
-- `static new()` (Wren) — `new()`. An empty search box; `placeholder` is its hint (default "Find").
-- `static new(_)` (Wren) — `new(opts as SearchFieldOptions)`. An empty search box; `placeholder` is its hint (default "Find").
+- `static new()` (Wren) — `new()`. An empty search box; `placeholder` is its hint (default "Find"), and `magnifier: false` leaves its magnifier out.
+- `static new(_)` (Wren) — `new(opts as SearchFieldOptions)`. An empty search box; `placeholder` is its hint (default "Find"), and `magnifier: false` leaves its magnifier out.
 - `value` (Wren) — `value as String`. Sets the text (without reporting it).
 - `value=(_)` (Wren) — `value=(value as String or Signal(of String) or Computed(of String) or (Fn() as String))`. Sets the text (without reporting it).
 - `value(_)` → `gui/toolkit.SearchField.value` — `value(text as String)`. Sets the text (without reporting it).

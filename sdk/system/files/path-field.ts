@@ -1,7 +1,8 @@
-// The path bar: Back/Forward/Up beside a breadcrumb that turns into a
-// type-a-path field with folder completion. Filer, the file picker and
-// Archiver share it. The host owns history and the folder tree; this widget
-// owns presentation, path validation, and the completion interaction.
+// The path field: a breadcrumb that turns into a type-a-path field with
+// folder completion. Filer, the file picker and Archiver share it. The host
+// owns history and the folder tree, and its Back/Forward/Up are commands on
+// its own toolbar; this widget owns presentation, path validation, and the
+// completion interaction.
 //
 // A path is slash-separated from "/". By default the folders are the
 // desktop's file system; a host browsing another tree (an archive's
@@ -34,7 +35,7 @@ import { flagLog } from "../../platform/perf-debug.ts";
 const MAX_COMPLETIONS = 8;
 
 /** A folder the path field may complete to. */
-export interface PathBarFolder {
+export interface PathFieldFolder {
   /** The folder's whole path, from "/". */
   readonly path: string;
   /** What the completion list shows. */
@@ -42,17 +43,17 @@ export interface PathBarFolder {
 }
 
 /** The tree a path bar browses. */
-export interface PathBarFolders {
+export interface PathFieldFolders {
   /** Whether `path` names a folder the bar may go to. */
   isFolder(path: string): Promise<boolean>;
   /** The folders directly inside `path`. */
-  list(path: string): Promise<readonly PathBarFolder[]>;
+  list(path: string): Promise<readonly PathFieldFolder[]>;
 }
 
-type Completion = PathBarFolder;
+type Completion = PathFieldFolder;
 
 /** The desktop's file system, the default tree. */
-const fileSystemFolders: PathBarFolders = {
+const fileSystemFolders: PathFieldFolders = {
   async isFolder(path) {
     const entry = await vfsStat(path).catch(() => null);
     return !!entry && entry.type === "folder";
@@ -73,29 +74,21 @@ function splitPath(path: string): string[] {
   return path.replace(/^\/+/, "").split("/").filter(Boolean);
 }
 
-export interface PathBarOptions {
+export interface PathFieldOptions {
   path?: string;
-  /** Use the standard unframed tool buttons and compact address field. */
-  variant?: "framed" | "toolbar";
   /** The tree to browse: the desktop's file system unless given. */
-  folders?: PathBarFolders;
+  folders?: PathFieldFolders;
   /** What the root crumb says ("/" unless given — an archive's name). */
   rootLabel?: string;
   onNavigate: (path: string) => void;
-  goBack?: () => void;
-  goForward?: () => void;
-  goUp?: () => void;
-  canGoBack?: () => boolean;
-  canGoForward?: () => boolean;
-  canGoUp?: () => boolean;
 }
 
-export class PathBar extends Widget {
+export class PathField extends Widget {
   #setPathImpl: (next: string) => void = () => {};
 
-  constructor(options: PathBarOptions) {
+  constructor(options: PathFieldOptions) {
     super("box");
-    this.#setPathImpl = initializePathBar(this, options);
+    this.#setPathImpl = initializePathField(this, options);
   }
 
   setPath(next: string): void {
@@ -103,21 +96,9 @@ export class PathBar extends Widget {
   }
 }
 
-function initializePathBar(
-  root: PathBar,
-  {
-    path = "/",
-    variant = "framed",
-    folders = fileSystemFolders,
-    rootLabel = "/",
-    onNavigate,
-    goBack,
-    goForward,
-    goUp,
-    canGoBack,
-    canGoForward,
-    canGoUp,
-  }: PathBarOptions,
+function initializePathField(
+  root: PathField,
+  { path = "/", folders = fileSystemFolders, rootLabel = "/", onNavigate }: PathFieldOptions,
 ): (next: string) => void {
   let currentPath = path || "/";
   let editMode = false;
@@ -129,79 +110,25 @@ function initializePathBar(
   let highlightIndex = -1;
   let completionToken = 0;
 
-  root.flexRow().items("stretch").gap(6).growAuto().minW(0).uiFont();
-
-  const navBox = new Box()
-    .flexRow()
-    .items(variant === "toolbar" ? "center" : "stretch")
-    .gap(variant === "toolbar" ? 4 : 0)
-    .flexNone();
-  if (variant === "framed") navBox.boxBorder().border(accent(0.35)).background(accent(0.06));
-  root.child(navBox);
-
-  const crumbsBox = new Box()
+  const crumbsBox = root
     .relative()
     .growAuto()
     .minW(0)
-    .minH(variant === "toolbar" ? 24 : 32)
+    .minH(24)
     .flexRow()
     .items("center")
     .padL(6)
     .padR(24)
-    .padY(variant === "toolbar" ? 2 : 4)
+    .padY(2)
+    .uiFont()
     .boxBorder()
     .border(accent(0.35))
     .background(accent(0.06));
-  root.child(crumbsBox);
-
-  let navButtons: Button[] = [];
-  function makeNavButton(
-    icon: string,
-    label: string,
-    activate: (() => void) | undefined,
-    disabled: boolean,
-    first: boolean,
-  ): Button {
-    if (variant === "toolbar") {
-      const button = new Button().look("tool").icon(icon).tooltip(label).ariaLabel(label);
-      if (disabled) button.enabled(false);
-      else if (activate) button.onClick(activate);
-      return button;
-    }
-    const button = new Button()
-      .look("ghost")
-      .inlineFlex()
-      .justify("center")
-      .w(28)
-      .padX(0)
-      .padY(0)
-      .foreground(fg(0.9))
-      .noBorder()
-      .hover(new Style().background(accent(0.12)))
-      .active(new Style().background(accent(0.12)))
-      .ariaLabel(label)
-      .tooltip(label)
-      .child(new Icon(icon).w(16).h(16));
-    if (!first) button.borderLeft(accent(0.35));
-    if (disabled) button.enabled(false).opacity(0.4).cursor("default");
-    else if (activate) button.onClick(() => activate());
-    return button;
-  }
-
-  function renderNavButtons(): void {
-    for (const button of navButtons) button.dispose();
-    navButtons = [
-      makeNavButton("arrow-left", "Back", goBack, !canGoBack?.(), true),
-      makeNavButton("arrow-right", "Forward", goForward, !canGoForward?.(), false),
-      makeNavButton("arrow-up", "Up", goUp, !canGoUp?.(), false),
-    ];
-    navBox.children(navButtons);
-  }
 
   function closeCompletions(): void {
     const current = listbox;
     if (!current) return;
-    flagLog("yore.files.pathBarDebug", "files-path-bar", "close completions", current.id);
+    flagLog("yore.files.pathFieldDebug", "files-path-field", "close completions", current.id);
     listbox = null;
     completions = [];
     highlightIndex = -1;
@@ -253,7 +180,7 @@ function initializePathBar(
         })
         .onDismiss(() => dismissCompletions(handle));
       listbox = handle;
-      flagLog("yore.files.pathBarDebug", "files-path-bar", "open completions", {
+      flagLog("yore.files.pathFieldDebug", "files-path-field", "open completions", {
         id: handle.id,
         count: completions.length,
         parent: handle.parent?.id ?? null,
@@ -272,7 +199,7 @@ function initializePathBar(
     const slash = raw.lastIndexOf("/");
     const directory = slash === 0 ? "/" : raw.slice(0, slash);
     const prefix = raw.slice(slash + 1).toLowerCase();
-    let found: readonly PathBarFolder[];
+    let found: readonly PathFieldFolder[];
     try {
       found = await folders.list(directory);
     } catch {
@@ -295,7 +222,7 @@ function initializePathBar(
     if (editMode) return;
     editMode = true;
     renderCrumbs();
-    offEdit = pushHandler("path-bar-edit", (event) => {
+    offEdit = pushHandler("path-field-edit", (event) => {
       if (event.key === "ArrowDown") {
         if (!listbox || completions.length === 0) return false;
         highlightIndex = (highlightIndex + 1) % completions.length;
@@ -403,8 +330,8 @@ function initializePathBar(
     scrollWidget = scroll;
 
     if (editMode) {
-      crumbsBox.background(input());
-      scroll.focusWithin(new Style().focusRing());
+      // The whole field, text and its toggle, wears the ring while typing.
+      crumbsBox.background(input()).focusWithin(new Style().focusRing());
       const field = new Input({ bare: true })
         .growAuto()
         .wFull()
@@ -417,7 +344,7 @@ function initializePathBar(
         .padY(0)
         .background(transparent())
         .foreground(fg(0.95))
-        // The crumb strip around it wears the ring.
+        // The field box around it wears the ring.
         .focusStyle(new Style().focusRing("none"))
         .spellcheck(false)
         .autocapitalize("none")
@@ -443,7 +370,8 @@ function initializePathBar(
       return;
     }
 
-    crumbsBox.background(accent(0.06));
+    // A focused crumb wears its own ring.
+    crumbsBox.background(accent(0.06)).focusWithin(new Style().focusRing("none"));
     const segments = splitPath(currentPath);
     const rootButton = new Button()
       .look("ghost")
@@ -497,7 +425,6 @@ function initializePathBar(
     scrollToEnd();
   }
 
-  renderNavButtons();
   renderCrumbs();
   crumbsBox.onResize(() => {
     if (!editMode) scrollToEnd();
@@ -514,7 +441,6 @@ function initializePathBar(
 
   return (next: string) => {
     currentPath = next || "/";
-    renderNavButtons();
     renderCrumbs();
   };
 }

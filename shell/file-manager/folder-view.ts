@@ -25,7 +25,7 @@ import { IconGridLabel, commitIconGridLabelRename } from "../../sdk/gui/desktop.
 //           setSelection, getEntry, browsedFolder, destroy }.
 //
 // Column mode: the leftmost column is always the navigated folder
-// (`path`); the path bar and places tree already cover its ancestors. A
+// (`path`); the path field and places tree already cover its ancestors. A
 // single click on a folder row DRILLS — its contents open in a new column
 // to the right, anything further right closes — and selects it when the
 // picker mode allows. Drill and select are separate on purpose: a
@@ -88,7 +88,6 @@ export interface FolderViewHandle {
   setViewMode: (mode: string) => void;
   getSelection: () => Set<string>;
   setSelection: (paths: Set<string> | Iterable<string>) => void;
-  setEntries: (entries: unknown[] | null) => void;
   /** The rendered entry for `path` (any column / the current listing). */
   getEntry: (path: string) => FolderEntry | undefined;
   /** The folder a save should land in. In column mode that is the focused
@@ -103,7 +102,7 @@ export interface FolderViewHandle {
 
 // The slice of a VFS entry this view reads — structural, since entries
 // arrive both from vfsList (FileEntry) and from a caller-supplied override
-// (Filer's Find results), and only these fields are ever touched here.
+// (a caller's own entries), and only these fields are ever touched here.
 export interface FolderEntry {
   path: string;
   type: string;
@@ -306,11 +305,8 @@ export function createFolderView(opts: {
   // consumer drive its own status bar without re-fetching the directory.
   const onListChange = opts.onListChange || (() => {});
   // Explicit entries override — when non-null, render these instead of
-  // calling vfsList(currentPath). Used by Filer's Find to show recursive
-  // search results. setEntries() swaps the override and re-renders;
-  // pass null to drop back to path-based listing.
-  /** @type {FolderEntry[] | null} */
-  let entriesOverride: FolderEntry[] | null = Array.isArray(opts.entries)
+  // calling vfsList(currentPath).
+  const entriesOverride: FolderEntry[] | null = Array.isArray(opts.entries)
     ? (opts.entries as FolderEntry[])
     : null;
 
@@ -387,7 +383,7 @@ export function createFolderView(opts: {
     });
   }
 
-  // Column mode needs a real folder: Find results (entriesOverride) don't
+  // Column mode needs a real folder: a caller's own entries (entriesOverride) don't
   // share a parent, so they fall back to the list table.
   function showingColumns() {
     return mode === "columns" && !entriesOverride;
@@ -419,7 +415,7 @@ export function createFolderView(opts: {
     let entries: FolderEntry[] = [];
     let listErr: Error | null = null;
     if (entriesOverride) {
-      // Caller-supplied entries (e.g. Filer's Find results). Sort is still
+      // Caller-supplied entries. Sort is still
       // applied so folders cluster at the top — matches the listing path.
       entries = entriesOverride;
     } else {
@@ -1266,22 +1262,6 @@ export function createFolderView(opts: {
     render();
   }
 
-  // Swap the entries override (array of VFS entries) and re-render. Pass
-  // null to revert to the path-based listing. Used by Filer's Find to flip
-  // the view between recursive search results and the live folder.
-  function setEntries(next: unknown[] | null) {
-    // Reverting to the folder when it already shows the folder changes
-    // nothing — and must keep the selection: Filer's find settles this way
-    // as a window opens, which deselected the file a `file:` link revealed.
-    if (next === null && entriesOverride === null) return;
-    entriesOverride = Array.isArray(next) ? (next as FolderEntry[]) : null;
-    selectionSet.clear();
-    _anchor = null;
-    focus.set(null);
-    notifySelection();
-    render();
-  }
-
   function destroy() {
     if (destroyed) return;
     destroyed = true;
@@ -1306,7 +1286,6 @@ export function createFolderView(opts: {
     setViewMode,
     getSelection,
     setSelection,
-    setEntries,
     getEntry,
     browsedFolder,
     handleArrowKey,

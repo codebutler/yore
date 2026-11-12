@@ -15,6 +15,13 @@ import type { ConsoleEntryKind, Window } from "../../../sdk/gui/toolkit.ts";
 import type { WrenDebugVariable } from "../../../sdk/wren/index.ts";
 import { mountView } from "../../../sdk/gui/view.ts";
 
+/** One row of the VM list: a script, whether it has a live VM, its errors. */
+export interface ScriptEntry {
+  name: string;
+  live: boolean;
+  errors: number;
+}
+
 export interface ConsoleViewHandle {
   root: Window;
   prompt: Console;
@@ -23,7 +30,7 @@ export interface ConsoleViewHandle {
   setStats(text: string): void;
   continuation(value: boolean): void;
   focusPrompt(): void;
-  setScripts(names: string[], selected: string | null): void;
+  setScripts(scripts: ScriptEntry[], selected: string | null): void;
   setInspector(globals: WrenDebugVariable[] | string): void;
   dispose(): void;
 }
@@ -100,9 +107,19 @@ export function buildConsoleView(
       focusPrompt() {
         transcript.focusPrompt();
       },
-      setScripts(names, selected) {
+      setScripts(scripts, selected) {
         vms
-          .nodes(names.map((name) => ({ id: name, label: name, icon: "terminal" })))
+          .nodes(
+            scripts.map(({ name, live, errors }) => ({
+              id: name,
+              label: name,
+              // A script with no VM (failed or disabled) still lists, dimmed,
+              // so its transcript and errors can be read.
+              icon: errors > 0 ? "warning-diamond" : "terminal",
+              muted: !live,
+              ...(errors > 0 ? { count: errors } : {}),
+            })),
+          )
           .value(selected);
       },
       setInspector(value) {

@@ -1,6 +1,6 @@
 // Archiver — open / browse / extract archive files (zip, rar, 7z, tar,
 // gz, bz2, xz, iso, cab, …) via the vendored libarchive.js WASM engine.
-// WinRAR-inspired chrome: toolbar of labeled icon buttons, a path bar
+// WinRAR-inspired chrome: toolbar of labeled icon buttons, a path field
 // for navigating folders inside the archive, and a file list.
 //
 // Archives are the catch-all `file` VFS type, so we can't claim them via

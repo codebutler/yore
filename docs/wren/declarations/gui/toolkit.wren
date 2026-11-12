@@ -160,6 +160,7 @@ record RgbColor {
 
 record SearchFieldOptions {
   placeholder as String or Null
+  magnifier as Bool or Null
 }
 
 record SplitViewOptions {
@@ -2710,10 +2711,12 @@ class Style {
 // its own text (`value`); `onInput` reports every change, the clear button's
 // included.
 class SearchField is Widget {
-  // An empty search box; `placeholder` is its hint (default "Find").
+  // An empty search box; `placeholder` is its hint (default "Find"), and
+  // `magnifier: false` leaves its magnifier out.
   construct new()
 
-  // An empty search box; `placeholder` is its hint (default "Find").
+  // An empty search box; `placeholder` is its hint (default "Find"), and
+  // `magnifier: false` leaves its magnifier out.
   construct new(opts as SearchFieldOptions)
 
   // Sets the text (without reporting it).

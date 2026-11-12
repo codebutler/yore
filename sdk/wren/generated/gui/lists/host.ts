@@ -338,6 +338,10 @@ export const membersFileTile = (o: M.FileTile): ClassImpl<typeof D.FileTile> => 
                 : a.value,
         );
       },
+      iconSize: (a, _c) => {
+        o.iconSize(a.px);
+      },
+      getIconSize: (_a, _c) => o.getIconSize(),
       syncing: (a, _c) => {
         o.syncing(nul(a.value));
       },

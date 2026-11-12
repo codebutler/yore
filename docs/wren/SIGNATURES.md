@@ -1684,10 +1684,14 @@ A file in an icon view: its glyph over its name, with the alias, shared and sync
 
 - `title` (Wren) — `title as String`. The file's name, under its glyph.
 - `title=(_)` (Wren) — `title=(value as String)`. The file's name, under its glyph.
+- `iconSize` (Wren) — `iconSize as Num`. The size of the file's picture, in pixels (24 by default): its glyph or thumbnail, and the room its name has under it.
+- `iconSize=(_)` (Wren) — `iconSize=(value as Num)`. The size of the file's picture, in pixels (24 by default): its glyph or thumbnail, and the room its name has under it.
 - `title(_)` → `gui/lists.FileTile.title` — `title(text as String)`. The file's name, under its glyph.
 - `getTitle()` → `gui/lists.FileTile.getTitle` — `getTitle() as String`. The file's name.
 - `spec()` → `gui/lists.FileTile.spec` — `spec()`. A better glyph, once the file's content type is known.
 - `spec(_)` → `gui/lists.FileTile.spec` — `spec(value as String or GlyphComposite)`. A better glyph, once the file's content type is known.
+- `iconSize(_)` → `gui/lists.FileTile.iconSize` — `iconSize(px as Num)`. The size of the file's picture, in pixels (24 by default): its glyph or thumbnail, and the room its name has under it.
+- `getIconSize()` → `gui/lists.FileTile.getIconSize` — `getIconSize() as Num`. The size of the file's picture, in pixels.
 - `syncing()` → `gui/lists.FileTile.syncing` — `syncing()`. The syncing badge, and the tooltip naming its direction.
 - `syncing(_)` → `gui/lists.FileTile.syncing` — `syncing(value as "up" or "down")`. The syncing badge, and the tooltip naming its direction.
 - `beginRename()` → `gui/lists.FileTile.beginRename` — `beginRename() as String or Null`. Edits the name in place: the new name, or null when the edit was cancelled or changed nothing.

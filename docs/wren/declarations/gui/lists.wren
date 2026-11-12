@@ -301,6 +301,14 @@ class FileTile is Text {
   // The file's name, under its glyph.
   title=(value as String)
 
+  // The size of the file's picture, in pixels (24 by default): its glyph or
+  // thumbnail, and the room its name has under it.
+  iconSize as Num
+
+  // The size of the file's picture, in pixels (24 by default): its glyph or
+  // thumbnail, and the room its name has under it.
+  iconSize=(value as Num)
+
   // The file's name, under its glyph.
   title(text as String) as FileTile
 
@@ -312,6 +320,13 @@ class FileTile is Text {
 
   // A better glyph, once the file's content type is known.
   spec(value as String or GlyphComposite) as FileTile
+
+  // The size of the file's picture, in pixels (24 by default): its glyph or
+  // thumbnail, and the room its name has under it.
+  iconSize(px as Num) as FileTile
+
+  // The size of the file's picture, in pixels.
+  getIconSize() as Num
 
   // The syncing badge, and the tooltip naming its direction.
   syncing() as FileTile

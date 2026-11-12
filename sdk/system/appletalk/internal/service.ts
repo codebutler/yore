@@ -83,8 +83,10 @@ export interface ServiceDeps {
   };
 }
 
-/** How long a stop waits for the server to say goodbye. */
-const STOP_TIMEOUT_MS = 2000;
+/** A stop waits for the server to say goodbye while it is still closing
+ *  forks; it gives up after this long with no volume call, or STOP_MAX_MS. */
+const STOP_IDLE_MS = 2000;
+const STOP_MAX_MS = 60_000;
 /** After the worker dies: retry after this long, at most this many times. */
 const RETRY_MS = 5000;
 const RETRIES = 3;
@@ -193,6 +195,7 @@ export class AppleTalkService {
       vfs: this.#deps.vfs,
       volumes,
       log: (line) => dbg("volume", line),
+      warn: (line) => console.warn("[appletalk] volume:", line),
       // Asked at every call: a folder unshared mid-session stops serving at
       // once, before the restart the change also causes.
       isShared: (path) => {
@@ -289,22 +292,29 @@ export class AppleTalkService {
     if (running) {
       running.dead = true;
       if (running.client.alive) {
-        const stopped = running.client.request(OP.serverStop).catch(() => null);
-        const timeout = new Promise<null>((resolve) => {
-          const t = this.#timers.setTimeout(() => resolve(null), STOP_TIMEOUT_MS);
-          void stopped.finally(() => this.#timers.clearTimeout(t));
-        });
-        const answer = await Promise.race([stopped, timeout]);
+        // The engine ends its sessions, closing their open forks one at a
+        // time; each close is a commit. Wait while it is still doing that.
+        const answer = await running.host.stopping(
+          () => running.client.request(OP.serverStop),
+          STOP_IDLE_MS,
+          STOP_MAX_MS,
+        );
         dbg("request", "serverStop", answer ? answer.status : "no answer");
       }
+      // In order: the engine has ended its sessions (closing their forks
+      // through validated commits) or ran out of time; now the volumes
+      // finish every call already handed in — answering the still-running
+      // station — and release the rest; only then does the station go.
+      // So a Mac's last write is stored before the stop completes, or its
+      // close was answered with the error.
       running.port?.detach();
       try {
         running.frames.close();
       } catch {
         /* already errored */
       }
-      await running.client.close();
       await running.host.close();
+      await running.client.close();
       dbg("worker", "closed");
     }
     this.#set({ ...OFF, state, reason });

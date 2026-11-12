@@ -368,6 +368,10 @@ export interface VolumeHostOptions {
   volumes: readonly VolumeSpec[];
   /** One line per call: op, path, status, bytes. */
   log?: (line: string) => void;
+  /** Real faults, shown with debugging off: a VFS error, a call that timed
+   *  out, a write that was dropped or not kept. A Mac's ordinary refusals
+   *  (not found, access denied by the drop box, exists) are not faults. */
+  warn?: (line: string) => void;
   now?: () => number;
   /** Tests only: smaller limits than MAX_FORK_BYTES, MAX_BUFFERED_BYTES, MAX_OPEN_FORKS. */
   limits?: Partial<Limits>;
@@ -392,11 +396,17 @@ export class VolumeHost {
   readonly #sessions = new Map<string, Promise<{ readonly id: string; end(): Promise<void> }>>();
   #nextFork = 1;
   readonly #log: (line: string) => void;
+  readonly #warn: (line: string) => void;
   readonly #now: () => number;
   readonly #limits: Limits;
   readonly #callTimeout: number;
   readonly #isShared: (path: string) => boolean;
   #queue: Promise<void> = Promise.resolve();
+  /** Set by stopping()/close(): only fork calls for forks already open are taken. */
+  #closing = false;
+  /** Calls started or finished (what "the engine is still closing" means). */
+  #activity = 0;
+  #inFlight = 0;
 
   constructor(options: VolumeHostOptions) {
     this.#limits = {
@@ -410,6 +420,7 @@ export class VolumeHost {
     this.#vfs = options.vfs;
     for (const spec of options.volumes) this.#volumes.set(spec.volumeID, new Volume(spec));
     this.#log = options.log ?? (() => {});
+    this.#warn = options.warn ?? ((line) => console.warn("[appletalk]", line));
     this.#now = options.now ?? (() => Date.now());
   }
 
@@ -443,8 +454,26 @@ export class VolumeHost {
    *  have registered (a fork). The next call still waits for it to end, so
    *  calls never overlap. */
   async handle(call: AtRecord): Promise<Uint8Array> {
+    // Stopping: the engine's own closes (and any read or write still
+    // finishing on a fork it has open) go through; nothing new starts.
+    if (this.#closing && !(call.op >= OP.forkRead && call.op <= OP.forkClose)) {
+      this.#log(`${opName(call.op)} refused: the server is stopping`);
+      return encodeRecord({
+        id: call.id,
+        op: call.op,
+        status: AFP.miscErr,
+        payload: new TextEncoder().encode("the server is stopping"),
+      });
+    }
     const token: CallToken = { abandoned: false };
-    const run = this.#queue.then(() => (token.abandoned ? null : this.#run(call, token)));
+    this.#activity++;
+    this.#inFlight++;
+    const run = this.#queue
+      .then(() => (token.abandoned ? null : this.#run(call, token)))
+      .finally(() => {
+        this.#activity++;
+        this.#inFlight--;
+      });
     this.#queue = run.then(
       () => undefined,
       () => undefined,
@@ -453,7 +482,7 @@ export class VolumeHost {
     const timeout = new Promise<Uint8Array>((resolve) => {
       timer = setTimeout(() => {
         token.abandoned = true;
-        this.#log(`${opName(call.op)} timed out after ${this.#callTimeout} ms`);
+        this.#warn(`${opName(call.op)} timed out after ${this.#callTimeout} ms`);
         resolve(
           encodeRecord({
             id: call.id,
@@ -490,16 +519,75 @@ export class VolumeHost {
     return encodeRecord({ id: call.id, op: call.op, status, payload });
   }
 
-  /** Server stop: releases every fork and ends the file sessions. A write
-   *  the Mac never closed is DROPPED, not committed: only a validated
-   *  forkClose writes. (The engine closes a session's forks when the
-   *  session ends, so an orderly logout has already committed.) */
+  /**
+   * Server stop, first half: stops taking anything new (only fork calls on
+   * forks already open go through), then asks for the stop (`stop`: sends
+   * serverStop) and waits for the engine's answer for as long as the engine
+   * keeps closing: the wait ends
+   * early, with null, only when no volume call has started or finished for
+   * `idleMs` (or after `maxMs` in all). The engine ends each session by
+   * closing its open forks ONE AT A TIME, awaiting each answer, so a fixed
+   * deadline would cut off the closes still to come behind a slow commit.
+   */
+  async stopping<T>(stop: () => Promise<T>, idleMs: number, maxMs: number): Promise<T | null> {
+    this.#closing = true;
+    const end = Date.now() + maxMs;
+    const settled = Promise.resolve()
+      .then(stop)
+      .then(
+        (value) => ({ value }),
+        () => ({ value: null }),
+      );
+    for (let seen = this.#activity; ; ) {
+      const wait = Math.min(idleMs, end - Date.now());
+      if (wait <= 0) return null;
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      const tick = new Promise<null>((resolve) => {
+        timer = setTimeout(() => resolve(null), wait);
+      });
+      const result = await Promise.race([settled, tick]);
+      clearTimeout(timer);
+      if (result) return result.value;
+      // Still waiting: go on while calls are running or have run since.
+      if (this.#inFlight === 0 && this.#activity === seen) return null;
+      seen = this.#activity;
+    }
+  }
+
+  /**
+   * Server stop, second half. Call it after stopping() (the engine has
+   * answered serverStop, or went quiet), with the station still running:
+   *   1. nothing new is taken — only fork calls, so the closes the engine
+   *      makes while it ends its sessions still commit;
+   *   2. every call already handed in finishes (each commit is a validated
+   *      forkClose, answered to the engine, before the stop goes on), up to
+   *      one CALL_TIMEOUT_MS;
+   *   3. what is still open is released. A write the Mac never closed is
+   *      DROPPED, not committed (only a validated forkClose writes), and
+   *      said so; the file sessions end.
+   */
   async close(): Promise<void> {
+    this.#closing = true;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const drained = (async () => {
+      for (let queue = this.#queue; ; queue = this.#queue) {
+        await queue;
+        if (queue === this.#queue) return true;
+      }
+    })();
+    const late = new Promise<false>((resolve) => {
+      timer = setTimeout(() => resolve(false), this.#callTimeout);
+    });
+    if (!(await Promise.race([drained, late])))
+      this.#warn(`stopping: volume calls still running after ${this.#callTimeout} ms`);
+    clearTimeout(timer);
     const open = Array.from(this.#forks.values());
     this.#forks.clear();
     for (const fork of open) {
       if (fork.dirty)
-        this.#log(`dropped uncommitted ${fork.node.path}${fork.rsrc ? " [rsrc]" : ""}`);
+        this.#warn(
+          `dropped a write the Mac never closed: ${fork.node.path}${fork.rsrc ? " [rsrc]" : ""}`,
+        );
       fork.buffer = null;
       fork.blob = null;
     }
@@ -628,6 +716,13 @@ export class VolumeHost {
 
   async #forkOp(op: number, r: RecordReader, out: RecordWriter): Promise<string> {
     const handle = r.u32();
+    // Handles are never reused, so a close of one this run issued and
+    // already released (closed, or dropped by a failed check) changes
+    // nothing and is answered as done. At a server stop the engine sends
+    // forkClose twice for each fork a session still has open (measured: the
+    // session ends, then AFPServerCore.stop() closes its handler again).
+    if (op === OP.forkClose && !this.#forks.has(handle) && handle >= 1 && handle < this.#nextFork)
+      return `#${handle} (already closed)`;
     const fork = this.#forks.get(handle) ?? fail(AFP.paramErr, `no fork #${handle}`);
     const label = `#${handle}`;
     if (op !== OP.forkClose) {
@@ -841,11 +936,15 @@ export class VolumeHost {
           if (blob instanceof Blob) forks[name] = blob;
       if (bytes.length) forks.rsrc = new Blob([bytes]);
       else delete forks.rsrc;
-      await this.#vfs.patchById(
+      const kept = await this.#vfs.patchById(
         id,
         { forks: Object.keys(forks).length ? forks : null } as FileRecord,
         opts,
       );
+      // The answer is what was stored: say "commit" only for bytes the VFS
+      // kept (a patch it took for a no-op once dropped a resource fork).
+      if (rsrcSize(kept) !== bytes.length)
+        fail(AFP.miscErr, `${path}: the resource fork was not kept (${rsrcSize(kept)} B stored)`);
     } else {
       // A whole-record write keeps the id; carry the Mac fields across it.
       const current = await this.#vfs.statById(id);
@@ -858,7 +957,9 @@ export class VolumeHost {
       for (const key of ["mime", "macType", "macCreator", "finderFlags", "forks"] as const)
         if (current && current[key] !== undefined && current[key] !== null)
           record[key] = current[key];
-      await this.#vfs.writeById(id, record as FileRecord, opts);
+      const kept = await this.#vfs.writeById(id, record as FileRecord, opts);
+      if (typeof kept.size === "number" && kept.size !== bytes.length)
+        fail(AFP.miscErr, `${path}: the data was not kept (${kept.size} B stored)`);
     }
     fork.dirty = false;
     fork.volume.invalidate(fork.node.parent);

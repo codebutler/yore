@@ -4,7 +4,7 @@
 import { expect, test } from "bun:test";
 import type { StationClient, StationHandlers } from "./client.ts";
 import { memoryVfs } from "./memory-vfs.fixture.ts";
-import { OP, RecordReader, RecordWriter } from "./records.ts";
+import { decodeRecord, encodeRecord, OP, RecordReader, RecordWriter } from "./records.ts";
 import {
   AppleTalkService,
   STATION_MAC,
@@ -26,6 +26,11 @@ function harness() {
     handlers: StationHandlers;
   }[] = [];
   const timers: (() => void)[] = [];
+  /** What the station saw, in order: "reply <op> <status>", "close". */
+  const events: string[] = [];
+  /** Volume calls the fake engine makes while it stops (as the real one
+   *  closes its sessions' forks). */
+  let callsAtStop: Uint8Array[] = [];
   let spawnFails = false;
   const service = new AppleTalkService({
     lan: {
@@ -50,16 +55,21 @@ function harness() {
         alive: true,
         open: async () => {},
         sendFrame: () => {},
-        volumeReply: () => {},
+        volumeReply: (reply) => {
+          const r = decodeRecord(reply);
+          events.push(`reply ${r.op} ${r.status}`);
+        },
         setTrace: () => {},
         async request(op, payload = new Uint8Array(0)) {
           const name = op === OP.serverStart ? new RecordReader(payload).str() : undefined;
           record.requests.push({ op, name });
+          if (op === OP.serverStop) for (const call of callsAtStop) handlers.volumeCall(call);
           const reply =
             op === OP.serverStart ? new RecordWriter().u16(65280).u8(42).done() : new Uint8Array(0);
           return { status: 0, payload: reply };
         },
         async close() {
+          events.push("close");
           record.closed = true;
           (client as { alive: boolean }).alive = false;
         },
@@ -78,6 +88,10 @@ function harness() {
     attached,
     clients,
     timers,
+    events,
+    callAtStop(call: Uint8Array) {
+      callsAtStop = [...callsAtStop, call];
+    },
     get state() {
       return service.status;
     },
@@ -138,6 +152,32 @@ test("a new name or folder list restarts the server; sharing off stops it", asyn
   expect(h.clients.length).toBe(count);
 });
 
+test("a stop answers the engine's last volume calls before the station closes", async () => {
+  const h = harness();
+  h.service.start();
+  await h.setLan({ enabled: true, guests: 1 });
+  // As the engine ends its sessions it closes their forks; here one it
+  // closed already (the engine closes each twice) and a volume call that
+  // is no longer taken.
+  h.callAtStop(
+    encodeRecord({ id: 7, op: OP.forkClose, status: 0, payload: new RecordWriter().u32(9).done() }),
+  );
+  h.callAtStop(
+    encodeRecord({
+      id: 8,
+      op: OP.volumeInfo,
+      status: 0,
+      payload: new RecordWriter().u16(1).done(),
+    }),
+  );
+  await h.setSharing({ on: false });
+  expect(h.events.at(-1)).toBe("close");
+  expect(h.events.slice(0, -1).toSorted()).toEqual([
+    `reply ${OP.volumeInfo} -5014`,
+    `reply ${OP.forkClose} -5019`,
+  ]);
+});
+
 test("the network going off stops it", async () => {
   const h = harness();
   h.service.start();
@@ -155,7 +195,7 @@ test("a dead worker is an error, then a retry serves again", async () => {
   expect(h.state.state).toBe("error");
   expect(h.state.reason).toContain("wasm trap");
   expect(h.attached[0]!.detached).toBe(true);
-  h.timers.at(-1)!(); // the retry (the stop also armed its timeout)
+  h.timers.at(-1)!(); // the retry
   await h.service.reconcile();
   expect(h.state.state).toBe("serving");
   expect(h.clients).toHaveLength(2);

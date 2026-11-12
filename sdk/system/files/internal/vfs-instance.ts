@@ -307,26 +307,36 @@ export function createVfsInstance(options: VfsInstanceOptions) {
   // True when every field named in `partial` already holds an equivalent
   // value in `existing`. Used by patch/patchById to skip no-op writes
   // (and the watcher tick they'd trigger) — e.g. a textarea blur firing
-  // flushSave with the same body it was loaded with. Comparison is
-  // JSON-equality for primitives + plain objects; Blobs and other
-  // non-serializable values fall back to strict identity, which is the
-  // right answer for our records (binary payloads live behind `blob:`
-  // inode refs that are themselves identity-comparable).
+  // flushSave with the same body it was loaded with. Primitives compare by
+  // value, plain objects and arrays field by field, and everything else —
+  // a Blob, a typed array, a Map — by identity only. (It used to compare
+  // objects with JSON.stringify, and a Blob stringifies to "{}": a patch
+  // of `forks: { rsrc: newBlob }` over an existing resource fork, or of
+  // `blob` over an existing one, was taken for a no-op and silently
+  // dropped. An AppleShare Mac's Finder lost its Desktop file's resource
+  // fork that way.)
   function isNoOpPatch(existing: Record<string, unknown>, partial: Record<string, unknown>) {
     if (!existing || !partial) return false;
-    for (const k of Object.keys(partial)) {
-      const a = existing[k],
-        b = partial[k];
-      if (a === b) continue;
-      if (a == null || b == null) return false;
-      if (typeof a !== "object" || typeof b !== "object") return false;
-      try {
-        if (JSON.stringify(a) !== JSON.stringify(b)) return false;
-      } catch {
-        return false;
-      }
-    }
+    for (const k of Object.keys(partial)) if (!samePatchValue(existing[k], partial[k])) return false;
     return true;
+  }
+
+  function samePatchValue(a: unknown, b: unknown): boolean {
+    if (a === b) return true;
+    if (a == null || b == null || typeof a !== "object" || typeof b !== "object") return false;
+    if (Array.isArray(a) || Array.isArray(b)) {
+      if (!Array.isArray(a) || !Array.isArray(b) || a.length !== b.length) return false;
+      return a.every((item, i) => samePatchValue(item, b[i]));
+    }
+    if (!isPlainObject(a) || !isPlainObject(b)) return false;
+    const keys = Object.keys(a);
+    if (keys.length !== Object.keys(b).length) return false;
+    return keys.every((k) => Object.hasOwn(b, k) && samePatchValue(a[k], b[k]));
+  }
+
+  function isPlainObject(value: object): value is Record<string, unknown> {
+    const proto = Object.getPrototypeOf(value);
+    return proto === Object.prototype || proto === null;
   }
 
   // ── Path helpers ─────────────────────────────────────────────────────

@@ -172,8 +172,7 @@ forms:
           dock.floating()
           panelsButton.menu(dock.viewMenu())
           favorites.rows = TelnetFavorites.all.map {|f as TelnetFavorite|
-            return {"id": TelnetSession.keyOf(f["host"], f["port"]), "label": f["name"],
-                    "detail": f["port"] == 23 ? f["host"] : "%(f["host"]):%(f["port"])"}
+            return {"id": TelnetSession.keyOf(f["host"], f["port"]), "label": f["name"]}
           }.toList
           refresh_()
           Program.onUrl {|event as UrlEvent|

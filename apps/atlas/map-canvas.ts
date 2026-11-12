@@ -72,6 +72,8 @@ interface LineFeature {
 type RoadClass = "P" | "S" | "A" | "L" | "O" | "_";
 interface RoadFeature extends LineFeature {
   cls?: RoadClass;
+  /** Built-in map road kind ("Ferry Route" is routed, never drawn as a road). */
+  type?: string;
 }
 interface CityFeature {
   lon: number;
@@ -421,7 +423,7 @@ export function mountAtlasEngine(host: Box, state: AtlasState, win: Window): Atl
     // highways — tiled editions carry a CFCC class per road (P primary / S
     // secondary / A arterial / L local / O other); draw the hierarchy minor-first
     // so major roads sit on top. The base/JSON maps have no class → one weight.
-    const roadsToDraw = d.tiled ? d.tiled.roads : d.roads;
+    const roadsToDraw = d.tiled ? d.tiled.roads : d.roads.filter((r) => r.type !== "Ferry Route");
     const baseW = Math.max(0.5, Math.min(2.4, view.scale / 70));
     const strokeRoads = (list: RoadFeature[], mul: number) => {
       steps.push({

@@ -2,7 +2,10 @@
 // the Maps app — from Natural Earth public-domain GeoJSON. Run once at build
 // time; the live app never touches Natural Earth or any network.
 //
-//   node scripts/build-mapdata.mjs <dir-with-ne-geojson>
+//   node scripts/build-mapdata.mjs <dir-with-ne-geojson> [--roads-only]
+//
+// --roads-only rebuilds just the road layer from ne_10m_roads.json and keeps
+// the states, lakes and cities already in apps/atlas/us.json byte-for-byte.
 //
 // Expects these Natural Earth GeoJSON files in <dir> (downloaded separately):
 //   ne_50m_admin_1_states_provinces_lakes.json  (state borders)
@@ -18,9 +21,7 @@
 
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-
-const dir = process.argv[2] || "/tmp";
-const read = (f) => JSON.parse(readFileSync(join(dir, f), "utf8"));
+import { fileURLToPath } from "node:url";
 
 // Continental US bounding box (lon/lat). Drops AK/HI so the map frames the
 // lower 48 the way the old road-trip atlases did.
@@ -71,93 +72,116 @@ function simplify(points, tol) {
 // Clip a ring's bbox test: keep rings with any vertex in/near the box.
 const ringTouchesBox = (ring) => ring.some(([lon, lat]) => inBox(lon, lat));
 
-// ---- States ----------------------------------------------------------------
-const statesRaw = read("ne_50m_admin_1_states_provinces_lakes.json");
-const states = [];
-for (const f of statesRaw.features) {
-  const p = f.properties;
-  if (p.iso_a2 !== "US") continue;
-  if (p.type === "Lease") continue;
-  const polys =
-    f.geometry.type === "MultiPolygon" ? f.geometry.coordinates : [f.geometry.coordinates];
-  const rings = [];
-  for (const poly of polys) {
-    for (const ring of poly) {
-      if (!ringTouchesBox(ring)) continue;
-      const s = simplify(ring, 0.02);
-      if (s.length >= 4) rings.push(s);
-    }
-  }
-  if (!rings.length) continue;
-  states.push({
-    name: p.name,
-    abbr: p.postal,
-    lat: round(p.latitude),
-    lon: round(p.longitude),
-    rings,
-  });
-}
-
-// ---- Lakes -----------------------------------------------------------------
-const lakesRaw = read("ne_50m_lakes.json");
-const lakes = [];
-for (const f of lakesRaw.features) {
-  const polys =
-    f.geometry.type === "MultiPolygon" ? f.geometry.coordinates : [f.geometry.coordinates];
-  const rings = [];
-  for (const poly of polys) {
-    for (const ring of poly) {
-      if (!ringTouchesBox(ring)) continue;
-      const s = simplify(ring, 0.02);
-      if (s.length >= 4) rings.push(s);
-    }
-  }
-  if (rings.length) lakes.push({ name: f.properties.name || "", rings });
-}
-
-// ---- Cities ----------------------------------------------------------------
-const placesRaw = read("ne_50m_populated_places_simple.json");
-const cities = [];
-for (const f of placesRaw.features) {
-  const p = f.properties;
-  if (p.adm0_a3 !== "USA") continue;
-  const [lon, lat] = f.geometry.coordinates;
-  if (!inBox(lon, lat)) continue;
-  cities.push({
-    name: p.name,
-    state: p.adm1name || "",
-    lon: round(lon),
-    lat: round(lat),
-    pop: p.pop_max || 0,
-    rank: p.labelrank ?? 10,
-    cap: p.adm0cap ? 1 : 0,
-  });
-}
-cities.sort((a, b) => b.pop - a.pop);
-
 // ---- Roads -----------------------------------------------------------------
-// Keep only the through-route highway network — interstates + major highways —
-// the level a road atlas showed. Drop ferries, minor roads, secondary.
-const roadsRaw = read("ne_10m_roads.json");
-const KEEP_TYPE = new Set(["Major Highway", "Beltway"]);
-const roads = [];
-for (const f of roadsRaw.features) {
-  const p = f.properties;
-  if (p.sov_a3 !== "USA") continue;
-  if (!KEEP_TYPE.has(p.type)) continue;
-  const coords =
-    f.geometry.type === "MultiLineString" ? f.geometry.coordinates.flat() : f.geometry.coordinates;
-  if (!coords.some(([lon, lat]) => inBox(lon, lat))) continue;
-  const pts = simplify(coords, 0.015);
-  if (pts.length < 2) continue;
-  roads.push({ name: p.name || p.label || "", type: p.type, pts });
+// Every US road in Natural Earth's 10m set is kept with the attributes routing
+// needs: kind (`type`), level (`lvl`: I interstate, US federal, S state,
+// F ferry, O other/none/under construction), `toll`, `xw` (expressway) and the
+// alternate name. Ferry Routes stay (routing uses them) but never draw as roads.
+const LEVELS = { Interstate: "I", Federal: "US", State: "S", Ferry: "F" };
+export function convertRoads(features) {
+  const roads = [];
+  for (const f of features) {
+    const p = f.properties;
+    if (p.sov_a3 !== "USA") continue;
+    const coords =
+      f.geometry.type === "MultiLineString"
+        ? f.geometry.coordinates.flat()
+        : f.geometry.coordinates;
+    if (!coords.some(([lon, lat]) => inBox(lon, lat))) continue;
+    const pts = simplify(coords, 0.015);
+    if (pts.length < 2) continue;
+    const road = { name: p.name || p.label || "", type: p.type, lvl: LEVELS[p.level] ?? "O" };
+    if (p.toll) road.toll = 1;
+    if (p.expressway) road.xw = 1;
+    if (p.namealt) road.alt = p.namealt;
+    road.pts = pts;
+    roads.push(road);
+  }
+  return roads;
 }
 
-const out = { bbox: BBOX, states, lakes, cities, roads };
-const path = join("apps", "atlas", "us.json");
-writeFileSync(path, JSON.stringify(out));
-const kb = (s) => (s / 1024).toFixed(0) + "KB";
-console.log(
-  `states ${states.length}, lakes ${lakes.length}, cities ${cities.length}, roads ${roads.length}`,
-);
-console.log(`wrote ${path} — ${kb(readFileSync(path).length)}`);
+function main() {
+  const args = process.argv.slice(2);
+  const roadsOnly = args.includes("--roads-only");
+  const dir = args.find((a) => !a.startsWith("--")) || "/tmp";
+  const read = (f) => JSON.parse(readFileSync(join(dir, f), "utf8"));
+  const path = join("apps", "atlas", "us.json");
+  let states, lakes, cities;
+  if (roadsOnly) {
+    ({ states, lakes, cities } = JSON.parse(readFileSync(path, "utf8")));
+  } else {
+    // ---- States ----------------------------------------------------------------
+    const statesRaw = read("ne_50m_admin_1_states_provinces_lakes.json");
+    states = [];
+    for (const f of statesRaw.features) {
+      const p = f.properties;
+      if (p.iso_a2 !== "US") continue;
+      if (p.type === "Lease") continue;
+      const polys =
+        f.geometry.type === "MultiPolygon" ? f.geometry.coordinates : [f.geometry.coordinates];
+      const rings = [];
+      for (const poly of polys) {
+        for (const ring of poly) {
+          if (!ringTouchesBox(ring)) continue;
+          const s = simplify(ring, 0.02);
+          if (s.length >= 4) rings.push(s);
+        }
+      }
+      if (!rings.length) continue;
+      states.push({
+        name: p.name,
+        abbr: p.postal,
+        lat: round(p.latitude),
+        lon: round(p.longitude),
+        rings,
+      });
+    }
+
+    // ---- Lakes -----------------------------------------------------------------
+    const lakesRaw = read("ne_50m_lakes.json");
+    lakes = [];
+    for (const f of lakesRaw.features) {
+      const polys =
+        f.geometry.type === "MultiPolygon" ? f.geometry.coordinates : [f.geometry.coordinates];
+      const rings = [];
+      for (const poly of polys) {
+        for (const ring of poly) {
+          if (!ringTouchesBox(ring)) continue;
+          const s = simplify(ring, 0.02);
+          if (s.length >= 4) rings.push(s);
+        }
+      }
+      if (rings.length) lakes.push({ name: f.properties.name || "", rings });
+    }
+
+    // ---- Cities ----------------------------------------------------------------
+    const placesRaw = read("ne_50m_populated_places_simple.json");
+    cities = [];
+    for (const f of placesRaw.features) {
+      const p = f.properties;
+      if (p.adm0_a3 !== "USA") continue;
+      const [lon, lat] = f.geometry.coordinates;
+      if (!inBox(lon, lat)) continue;
+      cities.push({
+        name: p.name,
+        state: p.adm1name || "",
+        lon: round(lon),
+        lat: round(lat),
+        pop: p.pop_max || 0,
+        rank: p.labelrank ?? 10,
+        cap: p.adm0cap ? 1 : 0,
+      });
+    }
+    cities.sort((a, b) => b.pop - a.pop);
+  }
+  const roads = convertRoads(read("ne_10m_roads.json").features);
+  const out = { bbox: BBOX, states, lakes, cities, roads };
+  writeFileSync(path, JSON.stringify(out));
+  const kb = (s) => (s / 1024).toFixed(0) + "KB";
+  console.log(
+    `states ${states.length}, lakes ${lakes.length}, cities ${cities.length}, roads ${roads.length}`,
+  );
+  console.log(`wrote ${path} — ${kb(readFileSync(path).length)}`);
+}
+
+if (process.argv[1] === fileURLToPath(import.meta.url)) main();

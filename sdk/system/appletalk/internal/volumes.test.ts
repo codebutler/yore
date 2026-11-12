@@ -88,8 +88,18 @@ describe("names", () => {
     const long = toMacName("x".repeat(40) + ".txt");
     expect([...long].length).toBe(31);
     expect(long).toMatch(/^x+#[0-9A-F]{4}\.txt$/);
-    expect(toMacName("日本.txt")).toMatch(/^__#[0-9A-F]{4}\.txt$/);
+    expect(toMacName("日本.txt")).toMatch(/^_#[0-9A-F]{4}\.txt$/);
     expect(toMacName("日本.txt")).toBe(toMacName("日本.txt"));
+    // The examples in names.ts: a run of unmapped characters is one '_',
+    // the hash keeps them apart.
+    expect(toMacName("日本語 notes.txt")).toBe("_ notes#E8A6.txt");
+    expect(toMacName("rocket 🚀.txt")).toBe("rocket _#BCA5.txt");
+    expect(toMacName("日本語 notes.txt")).not.toBe(toMacName("中文 notes.txt"));
+    // Accents MacRoman lacks are dropped; real underscores stay as they are.
+    expect(toMacName("Gödöllő.txt")).toMatch(/^Gödöllo#[0-9A-F]{4}\.txt$/);
+    expect(toMacName("a__b ł.txt")).toMatch(/^a__b _#[0-9A-F]{4}\.txt$/);
+    // A name that fits is never touched.
+    expect(toMacName("Résumé (final).txt")).toBe("Résumé (final).txt");
     expect(macNamesFor(["a.txt", "A.txt"])).toEqual(["a.txt", "A 2.txt"]);
     expect(sameMacName("READ me.TXT", "Read Me.txt")).toBe(true);
   });

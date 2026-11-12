@@ -163,7 +163,7 @@ test("enumerate: names mapped for a Mac, hidden files left out", async () => {
   const mangled = names.filter((n) => n.includes("#"));
   expect(mangled).toHaveLength(2);
   for (const name of mangled) expect([...name].length).toBeLessThanOrEqual(31);
-  expect(mangled.some((n) => n.startsWith("______") && n.endsWith(".txt"))).toBe(true);
+  expect(mangled.some((n) => n.startsWith("_#") && n.endsWith(".txt"))).toBe(true);
   expect(mangled.some((n) => n.startsWith("A name that is far too#"))).toBe(true);
   expect(items.find((i) => i.name === "Big.bin")!.data).toBe(BIG.length);
   expect(items.find((i) => i.name === "Folder")!.dir).toBe(true);
@@ -178,7 +178,7 @@ test("read: small, ranged across many packets, nested and through mangled names"
   expect(await read("Big.bin")).toEqual(BIG);
   expect(new TextDecoder().decode(await read("Folder/Inside.txt"))).toBe("nested");
   expect(new TextDecoder().decode(await read("Q3/ report.txt"))).toBe("colon");
-  const mangled = (await list("")).find((i) => i.name.startsWith("______"))!.name;
+  const mangled = (await list("")).find((i) => i.name.startsWith("_#"))!.name;
   expect(new TextDecoder().decode(await read(mangled))).toBe("unicode");
   expect((await client.pump.request(OP.clientRead, str("Nope.txt"))).status).toBe(
     AFP.objectNotFound,

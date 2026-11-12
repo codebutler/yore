@@ -1094,15 +1094,9 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
     .bindValue(toolValue)
     .bindLocked(computed(() => (store.sticky.get() ? toolValue.get() : null)))
     .onPick((id) => (id === "pointer" ? store.pointerTool() : store.armCreate(id)))
-    .onToolDrop((id, x, y) => {
-      if (
-        id === "pointer" ||
-        locked.get() ||
-        parseTabId(project.activeTab.get() ?? "")?.kind !== "design"
-      )
-        return;
-      designers.get(project.activeForm.get())?.createAt(id, x, y);
-    })
+    // A tool drags onto the active form's designer, which allows the drop
+    // (designerSurface's onDrop) while the form can be edited.
+    .dragTools()
     .onLock((id) => {
       if (id !== "pointer") store.lockTool(id);
     })
@@ -1122,7 +1116,12 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
       toolboxKey.get();
       const { own, packs } = untrack(() => toolboxKinds.get());
       toolbox.groups([
-        { items: [{ id: "pointer", icon: "cursor", label: "Pointer" }, ...toolItems(own)] },
+        {
+          items: [
+            { id: "pointer", icon: "cursor", label: "Pointer", drags: false },
+            ...toolItems(own),
+          ],
+        },
         ...packs.map((pack) => ({ label: pack.label, items: toolItems(pack.kinds) })),
         {
           id: "components",
@@ -2347,6 +2346,17 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
     surface.onFocusChange((focused) => designerFocused.set(focused));
     // Read-only while the program runs (or a peer has no host).
     stage.bindInert(locked);
+    // A Toolbox tool dropped on the form places that control at its default
+    // size. While the form is read-only the stage is inert, so it takes no
+    // drop and the drag's outline stays dim.
+    surface
+      .allowDrop()
+      .dropFilter("widgets")
+      .onDrop((e) => {
+        const data = e.data;
+        const tool = data && typeof data === "object" && "tool" in data ? data.tool : null;
+        if (typeof tool === "string") surface.createAt(tool, e.x, e.y);
+      });
     designers.set(formId, surface);
     stage.own(() => {
       if (designers.get(formId) === surface) designers.delete(formId);

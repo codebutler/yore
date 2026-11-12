@@ -424,9 +424,14 @@ function rootOf(widget: Widget): Widget {
   return at;
 }
 
+/** Whether the widget can take a drop now: shown, and neither it nor an
+ *  ancestor is inert or disabled (those take no pointer, so no drop). */
 function showing(widget: Widget): boolean {
-  for (let at: Widget | null = widget; at; at = at.parent as Widget | null)
+  for (let at: Widget | null = widget; at; at = at.parent as Widget | null) {
     if (!at.isVisible()) return false;
+    const state = widgetKernel(at).state;
+    if (state.semantics.inert === true || state.control.enabled === false) return false;
+  }
   return true;
 }
 

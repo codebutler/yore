@@ -761,11 +761,10 @@ export class DesignSurface<T extends DesignItem = DesignItem> extends Widget {
     return this;
   }
 
-  /** Place a Toolbox tool released over this surface at its default size. */
-  createAt(token: string, clientX: number, clientY: number): boolean {
+  /** Place a tool dropped on this surface at its default size: x and y are
+   *  in the surface's own pixels (a Drop sample's). */
+  createAt(token: string, x: number, y: number): boolean {
     const bounds = this.measure();
-    const x = clientX - bounds.left;
-    const y = clientY - bounds.top;
     if (x < 0 || y < 0 || x > bounds.width || y > bounds.height) return false;
     const parent = dropTarget(this.#view(), x, y)?.id ?? null;
     const origin = this.#originOf(parent);

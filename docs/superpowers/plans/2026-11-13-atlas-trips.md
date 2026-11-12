@@ -35,7 +35,7 @@
 6. **Measurements are trip content.** Finishing a path or drawing a radius is an undoable edit, and Clear Measurements removes them. "Temporary unless saved in a trip" becomes "kept with the trip until cleared", because every window is a trip. Cost: none.
 7. **Edition.** Choosing an edition in Layers is a trip edit (`Edition → 1992`) and still becomes the user's default for new trips. Trip Settings likewise belong to the trip, and the dialog also saves them as the user's default for new trips.
 8. **Mail payload.** The letter body is plain text in a fixed format that ends in an `atlas:route?…` link, and the preview renderer parses it. Mail's `openCompose` gains an optional `kind`. Cost: the thumbnail shows stops and mileage, not towns and shields.
-9. **App Wren services.** `wren.md` says an app's `wrenModule` runs only in the app's own VMs (Buzz). Task 10 adds a second, generated mechanism: `apps/<id>/wren.ts` tagged `@wren-service`. Its module is served to every VM, so `import "atlas" for Atlas` works in Scribe and Wrench. Buzz is unchanged. Cost: a generic generator extension. This needs Eric's yes before Task 10 starts.
+9. **App Wren services.** `wren.md` says an app's `wrenModule` runs only in the app's own VMs (Buzz). Task 10 adds a second, generated mechanism: `apps/<id>/wren.ts` tagged `@wren-service`. It is generated into `sdk/wren/generated/apps/<id>/` (apps may not import the bindings) and reaches the app through `loadAppModule`. Its module is served to every VM, so `import "atlas" for Atlas` works in Scribe and Wrench. There is no manifest `wrenModule` for it, and Buzz is unchanged. Cost: a generic generator extension. This needs Eric's yes before Task 10 starts.
 10. **Atlas is one window per trip**, not a singleton. A Start-menu launch shows the frontmost trip, or starts the kind (drafts, else a new draft).
 
 ## Review Focus
@@ -62,7 +62,7 @@ New in `apps/atlas/`:
 - `mail-card.ts`: the Mail preview renderer.
 - `wren.ts`: the Atlas Wren service (TypeScript source of the bindings).
 
-Modified: `index.ts` (kind lifecycle), `view.ts` (document, binding, commands, editable gating), `context.ts`, `stops.ts`, `map-canvas.ts`, `map-worker.ts`, `map-frame.ts`, `map-menu.ts`, `views.ts`, `panels/{directions,pins,layers,trip-settings}.ts`, `ribbon.ts`, `manifest.ts`, `help.md`. Generic: `sdk/system/apps/internal/app-registry-types.ts` and its composition, `sdk/system/windows/toolkit-context.ts`, `sdk/lib/documents/internal/kind.ts`, `apps/mail/index.ts`, `sdk/wren/stdlib.ts`, `scripts/build-wren-bindings.mjs` and `sdk/wren/gen/*`, plus possibly `sdk/gui/internal/widgets/print-host.ts` (Task 6, conditional).
+Modified: `index.ts` (kind lifecycle), `view.ts` (document, binding, commands, editable gating), `context.ts`, `stops.ts`, `map-canvas.ts`, `map-worker.ts`, `map-frame.ts`, `map-menu.ts`, `views.ts`, `panels/{directions,pins,layers,trip-settings}.ts`, `ribbon.ts`, `manifest.ts`, `help.md`. Generic: `sdk/system/apps/internal/app-registry-types.ts` and its composition, `sdk/system/windows/toolkit-context.ts`, `sdk/lib/documents/internal/kind.ts`, `apps/mail/index.ts`, `sdk/wren/stdlib.ts`, `scripts/build-wren-bindings.mjs`, `sdk/wren/gen/*` and `sdk/wren/generated/apps/atlas/` (generated), plus possibly `sdk/gui/internal/widgets/print-host.ts` (Task 6, conditional).
 
 ---
 

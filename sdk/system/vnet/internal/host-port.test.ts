@@ -76,47 +76,51 @@ function snap(dst, src, oui, type) {
 }
 const DDP = [[0x08, 0x00, 0x07], 0x809b];
 const AARP = [[0, 0, 0], 0x80f3];
-const tagOf = (f) => f[22];
+/** Did exactly this frame (every byte) arrive at `at`? */
+const arrived = (at, sent) =>
+  at.got.some((f) => f.length >= sent.length && sent.every((b, i) => f[i] === b));
 
-/** Station ↔ guest, both ways, unicast and multicast. */
+/** Station ↔ guest, both ways, unicast and multicast, bytes intact. */
 async function exchange(station, guest) {
-  const aarp = snap(ATALK_MCAST, GUEST, ...AARP);
-  guest.send(aarp);
-  await waitFor(() => station.got.some((f) => tagOf(f) === aarp[22]), "guest multicast at station");
-  const probe = snap(ATALK_MCAST, STATION, ...AARP);
-  station.send(probe);
-  await waitFor(() => guest.got.some((f) => tagOf(f) === probe[22]), "station multicast at guest");
-  const toGuest = snap(GUEST, STATION, ...DDP);
-  station.send(toGuest);
-  await waitFor(() => guest.got.some((f) => tagOf(f) === toGuest[22]), "station unicast at guest");
-  const toStation = snap(STATION, GUEST, ...DDP);
-  guest.send(toStation);
-  await waitFor(
-    () => station.got.some((f) => tagOf(f) === toStation[22]),
-    "guest unicast at station",
-  );
-  const arrived = station.got.find((f) => tagOf(f) === toStation[22]);
-  expect(Array.from(arrived.subarray(0, 60))).toEqual(Array.from(toStation));
+  const cases = [
+    [guest, station, snap(ATALK_MCAST, GUEST, ...AARP), "guest multicast at station"],
+    [station, guest, snap(ATALK_MCAST, STATION, ...AARP), "station multicast at guest"],
+    [station, guest, snap(GUEST, STATION, ...DDP), "station unicast at guest"],
+    [guest, station, snap(STATION, GUEST, ...DDP), "guest unicast at station"],
+  ];
+  for (const [from, to, frame, what] of cases) {
+    from.send(frame);
+    await waitFor(() => arrived(to, frame), what);
+  }
+}
+
+/** addHostPort, with the handle detached after the test whatever happens. */
+function attachStation(stream, mac = STATION) {
+  const h = vnet.addHostPort(stream, { mac });
+  cleanups.push(() => h.detach());
+  return h;
+}
+
+/** A guest port, detached after the test. */
+function attachGuest(stream) {
+  const p = vnet.addPort(stream);
+  cleanups.push(() => p.detach());
+  return p;
 }
 
 test("a host station exchanges SNAP unicast and multicast with a guest port", async () => {
   await vnet.enable({ persist: false });
   const station = endpoint();
   const guest = endpoint();
-  const h = vnet.addHostPort(station.stream, { mac: STATION });
-  cleanups.push(() => h.detach());
-  const p = vnet.addPort(guest.stream);
-  cleanups.push(() => p.detach());
+  attachStation(station.stream);
+  attachGuest(guest.stream);
   await exchange(station, guest);
 });
 
 test("the station leaves all eight guest slots free and is not listed as a guest", async () => {
   await vnet.enable({ persist: false });
-  const h = vnet.addHostPort(endpoint().stream, { mac: STATION });
-  cleanups.push(() => h.detach());
-  const handles = [];
-  for (let i = 0; i < 9; i++) handles.push(vnet.addPort(endpoint().stream));
-  cleanups.push(() => handles.forEach((x) => x.detach()));
+  attachStation(endpoint().stream);
+  for (let i = 0; i < 9; i++) attachGuest(endpoint().stream);
   const s = vnet.getStatus();
   expect(s.ports.length).toBe(9);
   expect(s.ports.filter((p) => p.attached).length).toBe(8);
@@ -141,25 +145,34 @@ test("station MACs the bridge keeps for itself are refused", () => {
 });
 
 test("one station at a time, enabled or not; detach frees the slot", async () => {
-  const h = vnet.addHostPort(endpoint().stream, { mac: STATION });
+  const h = attachStation(endpoint().stream);
   expect(() => vnet.addHostPort(endpoint().stream, { mac: "b2:00:00:00:a7:02" })).toThrow(
     /already attached/,
   );
   expect(vnet.getStatus().hostStation).toEqual({ mac: STATION, attached: false });
   h.detach();
   h.detach(); // idempotent
-  const again = vnet.addHostPort(endpoint().stream, { mac: "b2:00:00:00:a7:02" });
-  cleanups.push(() => again.detach());
+  attachStation(endpoint().stream, "b2:00:00:00:a7:02");
   expect(vnet.getStatus().hostStation.mac).toBe("b2:00:00:00:a7:02");
+});
+
+test("a station detached and attached again while up exchanges frames", async () => {
+  await vnet.enable({ persist: false });
+  const guest = endpoint();
+  attachGuest(guest.stream);
+  attachStation(endpoint().stream).detach();
+  const station = endpoint();
+  attachStation(station.stream);
+  expect(vnet.getStatus().hostStation.attached).toBe(true);
+  await exchange(station, guest);
 });
 
 test("the station survives disable/enable, and a detached one stays gone", async () => {
   const station = endpoint();
   const guest = endpoint();
   // Registered while the network is down: attaches on enable.
-  const h = vnet.addHostPort(station.stream, { mac: STATION });
-  const p = vnet.addPort(guest.stream);
-  cleanups.push(() => p.detach());
+  const h = attachStation(station.stream);
+  attachGuest(guest.stream);
   await vnet.enable({ persist: false });
   expect(vnet.getStatus().hostStation.attached).toBe(true);
   await exchange(station, guest);

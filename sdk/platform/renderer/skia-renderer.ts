@@ -8361,6 +8361,16 @@ export class SkiaWidgetRenderer
       }
       case "window-frame":
         return { type: "window-frame", result: this.#frame(tree, command.command) };
+      case "write-clipboard": {
+        // Widget.writeClipboard (Console's Copy Output, a copyable value):
+        // the same host clipboard editing copies go through.
+        const host = tree.editingHost;
+        if (!host)
+          throw new Error("Skia write-clipboard requires the host's editingHost clipboard");
+        if (!host.writeClipboard(command.text))
+          console.warn("[skia-renderer] the host clipboard refused the write");
+        return { type: "none" };
+      }
       case "print": {
         const printWidget = tree.target.printWidget;
         if (printWidget) {
@@ -8374,8 +8384,15 @@ export class SkiaWidgetRenderer
           value: printDocument(this.#printPdf(tree, command.id, command.options), command.options),
         };
       }
-      default:
-        throw new Error(`Skia command ${command.type} is not supported yet`);
+      case "web-view-post-message":
+        // A WebView with no web content from its renderer (Skia) shows its
+        // page in the desktop's web-content session and posts there itself
+        // (web-view.ts engine mode); the command reaching Skia is a bug.
+        throw new Error("A Skia WebView posts through its web-content session, not the renderer");
+      default: {
+        const unhandled: never = command;
+        throw new Error(`Skia command ${(unhandled as RenderCommand).type} is not supported yet`);
+      }
     }
   }
 
@@ -8836,8 +8853,12 @@ export class SkiaWidgetRenderer
           }
           return { type: "none" };
         });
-      default:
-        throw new Error("Skia frame command is not supported yet");
+      default: {
+        const unhandled: never = command;
+        throw new Error(
+          `Skia frame command ${(unhandled as WindowFrameCommand).type} is not supported yet`,
+        );
+      }
     }
   }
 

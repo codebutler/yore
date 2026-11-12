@@ -160,7 +160,10 @@ async function countiesOf(year, st) {
   const codes = new Set();
   for (const m of stdout.matchAll(/(?:tgr)?(\d{5})\.zip/gi))
     if (m[1].startsWith(st)) codes.add(m[1]);
-  if (codes.size === 0) throw new Error(`${year} ${st}: the archive lists no counties at ${url}`);
+  if (codes.size === 0)
+    throw new Error(
+      `${year} ${st}: the archive lists no counties at ${url} (${stdout.length} bytes: ${JSON.stringify(stdout.slice(0, 300))})`,
+    );
   return [...codes].sort();
 }
 

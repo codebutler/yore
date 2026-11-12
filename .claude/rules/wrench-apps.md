@@ -9,7 +9,10 @@ that pushes values into widgets is the exception, not the shape.
 
 The five shipped apps were audited in Nov 2026: only Calc used bindings, and
 none used the tray, Records, Repeater or a Store. Each had a `refresh_()` or
-`tick()` that copied state into widgets by hand. Do not add another.
+`tick()` that copied state into widgets by hand. All five were rebuilt on
+the tray and bindings (Telnet and Porthole are the references for a
+dock-panel app with document tabs, Tasks for a large list, Clock for a
+ticking display). Do not add another `refresh_()`.
 
 Read `.claude/rules/wren.md` (the language, typing, bindings) and
 `.claude/rules/gui-apps.md` (the toolkit the controls are) alongside this.
@@ -20,22 +23,27 @@ Before writing code, ask which of these the behaviour is. The F16 design is
 `docs/superpowers/plans/2026-10-01-f16-reactive-binding-design.md`; the
 reference projects are `test-fixtures/wrench/todo-form.wrench` (tray Signal,
 Computed, Repeater, two-way binding), `test-fixtures/wrench/rolodex.wrench`
-(Store, selection, Record rules) and `apps/calc/calc.wap` (bound rows, looks
-as rows, verbs).
+(Store, selection, Record rules), `apps/calc/calc.wap` (bound rows, looks as
+rows, verbs), `apps/telnet/telnet.wap` (a persisted Store of Records in a
+Repeater, objects whose state is cells, bound commands) and
+`apps/porthole/porthole.wap` (bound command Text/Icon/Checked).
 
 | You need | Use | Not |
 |---|---|---|
 | A value that changes and that widgets show | a tray **Signal** (`kind: Signal`, `type`, `value`) | a `_field` plus a `refresh_()` that copies it into widgets |
 | A value derived from others (a count, a filtered list, a label) | a tray **Computed** (`formula:`), or a bound property's formula | recomputing it in every handler |
 | A widget property that follows state | a **binding**: `binds: { text: "left.value == 1 ? …" }` on the control (`twoWay: true` to write back); in code `label.text = live { … }` | `label.text = …` after each change |
-| A list of rows | a **Repeater** whose children are the row template, `binds: { items: … }`, `item`/`index` in the row's formulas, handlers taking `(e, item, index)` | building rows in `onRowNeeded`, or creating widgets in a loop |
+| A list of rows (up to a few hundred) | a **Repeater** whose children are the row template, `binds: { items: … }`, `item`/`index` in the row's formulas, handlers taking `(e, item, index)` (a Repeater's own ItemActivate gives `e.index`) | creating widgets in a loop |
+| A list that may hold thousands | a **ListView** fed `keys(keys, versions)` by an effect over a Computed, rows filled in `onRowNeeded` as they come into view (Tasks) | a Repeater: it builds every row up front, and a Wren worker cannot build rows on demand for it |
 | A structured value with fields | a project **Record** (`records:`): its fields are cells, so a two-way Checkbox edits `item.done` in place; `rules:` validate it | a Map, or a type-only `record` when the value is edited or shown |
 | A collection kept in a file, with undo | a tray **Store** (`of:` a Record, `persist:` a path, `initial:` default data); `selection`, `where`, `sortBy` are live | hand-written JSON load/save/watch |
 | Something on a schedule | a tray **Timer** (`interval`, `enabled`, a `Tick` handler); bind `enabled` to pause it | `Timers.every` plus pause/resume plumbing |
 | Shared editing | a tray **Share**, and a Store's `share:` row | anything hand-rolled over YoreLink |
 | A reusable piece of form | a **UserControl** (`userControls:`), exposing properties and raising events | a helper class that builds widgets |
 | How a control looks (size, colour, font, padding, mobile sizes) | designer **rows**: `props:`, `states:` (hover/selected looks), `mobile:` overrides | styling calls in the Load handler, `if (Screen.mobile())` branches |
-| A user action | a **command** (`commands:`, a `handler`, `toolbar:`, `titleCommands:`) | buttons with click handlers for toolbar actions |
+| A user action | a **command** (`commands:`, a `handler`, `toolbar:`, `titleCommands:`) whose Enabled/Checked/Text/Icon are `binds:` | buttons with click handlers for toolbar actions; setting `cmd.enabled` after each change |
+| An object with changing state (a session, a connection) | a module class whose state is cells (`status as Signal(of String)`), held in a tray Signal (`active`); formulas read `active.value.status.value` | a callback that calls the form's `refresh_()` |
+| A side effect that follows state (the tray icon, a system service) | `Signal.effect { … }` in Load, stopped in Unload | calling it from each handler |
 | Script access from other programs | `project.app.verbs` and a `Verbs` class whose args and results are records | untyped `Map(of String, Any)` args |
 
 Handlers are what is left: the code that changes state (`todos.set(…)`,
@@ -44,17 +52,25 @@ the goal; Load mostly wires what rows cannot say.
 
 ## Known gaps — work around them, then fix them generically
 
-- **Commands have no `binds:`.** In code, `enabled` and `checked` accept a
-  formula (`connect.enabled = live { session.value != null }`); `label` and
-  `icon` take plain values only. Bind what you can in Load with `live`; fix
-  the gap in the Wrench model before reaching for a `refresh_()`.
 - **A Store persists one JSON array file.** An app whose data is one file
   per item (Tasks: each task is a desktop file) keeps its own file layer and
-  publishes its items through a Signal of Records; it does not refresh
-  widgets itself.
-- **Repeater windows its rows, but measure big lists.** A list that must
-  stay fast at thousands of rows (Tasks' 5,000) is timed before and after
-  a move onto Repeater.
+  publishes its items through a Signal; it does not refresh widgets itself.
+- **Repeater builds every row.** Wrench's Repeater makes a row per item up
+  front (the toolkit's lazy `Repeater.data` needs a row synchronously, which
+  a Wren worker cannot give). Thousands of items go in a ListView (above);
+  time a large list before and after any change to how it is built.
+- **Some looks have no designer row yet**: letter spacing, margins, a
+  one-sided border, a dashed outline, a button's glyph child. Until they do,
+  Load sets them with a comment that says so (Clock); do not add new ones.
+- **Repeater can only stack** (a column or a row): a grid of bound cells
+  (Clock's month) binds each cell to a Computed list (`days.value[i]`).
+- **A `t.bytes` argument rides `Host.callBin`**, which does not answer early
+  with due blocks, so a host call that must wait for the caller's own
+  handlers takes text or a list of numbers instead (`FakeSocketServer.send`
+  / `sendBytes`).
+- **A Timer the test VM itself makes** is fired through the program host a
+  test last opened, not the test: test a Store's save on a program
+  (`sdk/wren/runtime/store-persist.test.ts`), not on a Store the test made.
 
 A gap is fixed in the shared Wrench/toolkit layer, never worked around in
 one app with code that knows the app (CLAUDE.md's no-app-specific rule).
@@ -87,11 +103,19 @@ CI. Do not add an `apps/<id>/*.test.ts` for a `.wap`'s behaviour.
 - The project's modules and records compile into the test VM: pure logic
   (`TaskDates.key`, `Telnet.feed`) is called directly; form behaviour goes
   through `TestRun.open` and the form driver.
-- When a test needs something the fakes cannot do (a socket, a file call
-  held in flight), add the fake to `system/testing` / `net/testing`
-  generically (TS in `sdk/wren/runtime/testing/fakes.ts`, the public class in
-  `sdk/system/testing.ts`, regenerate the bindings), then write the test in
-  the project.
+- A form's commands are read with `form.command("name")` (`isEnabled()`,
+  `getLabel()`, `getIcon()`).
+- The program's network is `FakeNet.sockets.listen(port)`: a server the test
+  plays (`received()`, `send(text)`, `sendBytes([…])`, `close()`); a port
+  nothing listens on refuses, as the real network does.
+- What happens during a file wait is `Fake.files.onNext("read" | "write" |
+  "remove" | "uniqueName" | "list") { … }` (the block runs while that call
+  is in flight) and `Fake.files.failNext(operation, message)`.
+- When a test needs something the fakes cannot do, add the fake to
+  `system/testing` / `net/testing` generically (TS in
+  `sdk/wren/runtime/testing/fakes.ts`, the public class in
+  `sdk/system/testing.ts` or `sdk/net/testing.ts`, regenerate the bindings),
+  then write the test in the project.
 - TypeScript tests stay only for what is not one app's behaviour: the
   cross-app gates in `wap-apps.test.ts`, and runtime regressions, which go in
   `sdk/wren/runtime/` with a small program of their own.

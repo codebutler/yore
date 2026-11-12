@@ -47,6 +47,8 @@ import {
 } from "./data-source.ts";
 import { canvasPainterWorker } from "../../sdk/gui/canvas-surface.ts";
 import type { MapInk, MapStep } from "./map-frame.ts";
+import { createPerfRecorder, type DrawTrigger } from "./perf.ts";
+import { storage } from "../../sdk/system/prefs/app-state.ts";
 
 const PINS_PATH = "/Home/Documents/Atlas Pushpins.json";
 
@@ -159,6 +161,28 @@ export function mountAtlasEngine(host: Box, state: AtlasState, win: Window): Atl
   // kept here for the projection.
   const painter = canvasPainterWorker(canvasEl, new URL("./map-worker.ts", import.meta.url));
   const size = { width: 0, height: 0 };
+
+  // Draw timing (perf.ts). Recording is a handful of clock reads and one small
+  // record per draw, so it is always on; `localStorage["yore.atlas.perfDebug"]="1"`
+  // adds the `[atlas-perf]` log lines and the `yoreAtlasPerf.dump()` global.
+  const perf = createPerfRecorder(() => performance.now());
+  const perfDebug = storage.getBool("yore.atlas.perfDebug");
+  if (perfDebug) {
+    (globalThis as typeof globalThis & { yoreAtlasPerf?: unknown }).yoreAtlasPerf = {
+      dump: () => ({ ...perf.summary(), last: perf.records().slice(-50) }),
+    };
+  }
+  // The worker reports how long each paint took.
+  painter.onMessage((m) => {
+    const ms =
+      m && typeof m === "object" && !Array.isArray(m)
+        ? (m as { readonly [key: string]: unknown })["paintMs"]
+        : null;
+    if (typeof ms !== "number") return;
+    perf.paint(ms);
+    if (perfDebug) console.debug("[atlas-perf] paint", ms.toFixed(1), "ms");
+  });
+
   let steps: MapStep[] = [];
   let data: AtlasData | null = null;
   let fitPending = false;
@@ -204,27 +228,28 @@ export function mountAtlasEngine(host: Box, state: AtlasState, win: Window): Atl
   // rAF-coalesced redraw — tiled editions stream tiles in, each firing onLoad;
   // coalesce so a viewport's worth of arrivals repaints once per frame.
   let drawScheduled = false;
-  function scheduleDraw(): void {
+  function scheduleDraw(trigger: DrawTrigger): void {
     if (drawScheduled) return;
     drawScheduled = true;
     nextFrame(canvasEl, () => {
       drawScheduled = false;
-      draw();
+      draw(trigger);
     });
   }
 
   // Adopt a freshly-loaded dataset and wire tile streaming → redraw.
   function adoptData(ds: AtlasData): void {
     data = ds;
-    if (ds.tiled) ds.tiled.onLoad = scheduleDraw;
-    for (const o of ds.overlays || []) o.src.onLoad = scheduleDraw;
+    if (ds.tiled) ds.tiled.onLoad = () => scheduleDraw("tile");
+    for (const o of ds.overlays || []) o.src.onLoad = () => scheduleDraw("overlay");
   }
 
-  function draw(): void {
+  function draw(trigger: DrawTrigger): void {
     if (!data) return;
     const d = data;
     const { width: W, height: H } = size;
     steps = [];
+    const span = perf.begin(trigger);
 
     // Tiled editions (PMTiles): refresh the visible-tile set for this view —
     // collects loaded tiles into data.tiled.roads/.cities and lazy-loads the
@@ -252,6 +277,8 @@ export function mountAtlasEngine(host: Box, state: AtlasState, win: Window): Atl
       }
       return null;
     };
+
+    span.mark("tiles");
 
     // water backdrop
     steps.push({ op: "fill", ink: "water" });
@@ -298,6 +325,8 @@ export function mountAtlasEngine(host: Box, state: AtlasState, win: Window): Atl
       });
     }
 
+    span.mark("project");
+
     // highways — tiled editions carry a CFCC class per road (P primary / S
     // secondary / A arterial / L local / O other); draw the hierarchy minor-first
     // so major roads sit on top. The base/JSON maps have no class → one weight.
@@ -338,8 +367,18 @@ export function mountAtlasEngine(host: Box, state: AtlasState, win: Window): Atl
       }),
     });
     steps.push({ op: "endpoints", points: routePts.map((p) => project(p.lon, p.lat)) });
+    span.mark("steps");
     painter.post({ steps });
     canvasEl.refresh();
+    span.mark("post");
+    const extra = frameSize(steps);
+    span.end(extra);
+    if (perfDebug) {
+      const r = perf.records().at(-1)!;
+      console.debug(
+        `[atlas-perf] ${r.trigger} main ${r.mainMs.toFixed(1)}ms (tiles ${r.tiles.toFixed(1)} project ${r.project.toFixed(1)} steps ${r.steps.toFixed(1)} post ${r.post.toFixed(1)}) ${r.vertices} vtx ${r.bytes} B`,
+      );
+    }
   }
 
   function drawRings(rings: [number, number][][], fill: MapInk | null, width: number): void {
@@ -405,7 +444,7 @@ export function mountAtlasEngine(host: Box, state: AtlasState, win: Window): Atl
         routePath = null;
         state.message.set("No highway route found between those points.");
       }
-      draw();
+      draw("route");
     }, 16);
   }
 
@@ -458,7 +497,7 @@ export function mountAtlasEngine(host: Box, state: AtlasState, win: Window): Atl
     const [nsx, nsy] = project(lon, lat);
     view.cx += (nsx - sx) / view.scale;
     view.cy += (nsy - sy) / view.scale;
-    draw();
+    draw("zoom");
   }
 
   function resize(): void {
@@ -467,7 +506,7 @@ export function mountAtlasEngine(host: Box, state: AtlasState, win: Window): Atl
       fitPending = false;
       fitView();
     }
-    draw();
+    draw("resize");
   }
 
   function wirePointer(): void {
@@ -502,7 +541,7 @@ export function mountAtlasEngine(host: Box, state: AtlasState, win: Window): Atl
           view.cy -= dy / view.scale;
           lastX = p.clientX;
           lastY = p.clientY;
-          draw();
+          draw("pan");
         }
       } else if (p.phase === "up") {
         dragging = false;
@@ -534,14 +573,14 @@ export function mountAtlasEngine(host: Box, state: AtlasState, win: Window): Atl
       if (label === null) return;
       pins.push({ lon, lat, label: label.trim() });
       savePins();
-      draw();
+      draw("other");
     } else if (mode() === "route") {
       if (routePts.length >= 2) {
         routePts = [];
         routePath = null;
       }
       routePts.push({ lon, lat });
-      draw();
+      draw("route");
       if (routePts.length === 2) computeRoute();
       else state.message.set("Now click a destination.");
     }
@@ -609,7 +648,7 @@ export function mountAtlasEngine(host: Box, state: AtlasState, win: Window): Atl
       disableOverlay(id);
       if (data && data.overlays) data.overlays = data.overlays.filter((o) => o.id !== id);
       state.message.set(`${meta.label} off.`);
-      draw();
+      draw("overlay");
       return;
     }
     try {
@@ -620,9 +659,9 @@ export function mountAtlasEngine(host: Box, state: AtlasState, win: Window): Atl
         const order = (x: OverlayRec) =>
           (OVERLAY_SOURCES as SourceRow[]).findIndex((s) => s.id === x.id);
         data.overlays = [...(data.overlays || []), rec].sort((a, b) => order(a) - order(b));
-        rec.src.onLoad = scheduleDraw;
+        rec.src.onLoad = () => scheduleDraw("overlay");
       }
-      draw();
+      draw("overlay");
       state.message.set(`${meta.label} on.`);
     } catch (err) {
       if (err instanceof CancelError) {
@@ -643,7 +682,7 @@ export function mountAtlasEngine(host: Box, state: AtlasState, win: Window): Atl
       graph = null; // road network changed — rebuild lazily on next route
       routePath = null;
       fitView();
-      draw();
+      draw("other");
       updateEditionButton();
       const label = (ROAD_SOURCES as SourceRow[]).find((s) => s.id === id)?.label || id;
       state.message.set(`${label} loaded.`);
@@ -677,7 +716,7 @@ export function mountAtlasEngine(host: Box, state: AtlasState, win: Window): Atl
     view.cy = worldY(c.lat);
     state.message.set(`${c.name}${c.state ? ", " + c.state : ""} — pop. ${c.pop.toLocaleString()}`);
     state.suggestions.set([]);
-    draw();
+    draw("other");
   }
 
   function clearAll(): void {
@@ -686,7 +725,7 @@ export function mountAtlasEngine(host: Box, state: AtlasState, win: Window): Atl
     routePath = null;
     savePins();
     state.message.set("Cleared.");
-    draw();
+    draw("other");
   }
 
   // ---- boot -------------------------------------------------------------
@@ -724,4 +763,18 @@ export function mountAtlasEngine(host: Box, state: AtlasState, win: Window): Atl
     goToCity,
     onQuit,
   };
+}
+
+/** Vertices (x, y pairs) and approximate bytes (8 per number) of a posted
+ *  frame. Walks the step lists, not the vertices. */
+function frameSize(steps: readonly MapStep[]): { vertices: number; bytes: number } {
+  let nums = 0;
+  for (const st of steps) {
+    if (st.op === "rings") for (const r of st.rings) nums += r.length;
+    else if (st.op === "line") for (const l of st.lines) nums += l.length;
+    else if (st.op === "cities") nums += st.cities.length * 3;
+    else if (st.op === "pins") nums += st.pins.length * 3;
+    else if (st.op === "endpoints") nums += st.points.length * 2;
+  }
+  return { vertices: nums / 2, bytes: nums * 8 };
 }

@@ -61,11 +61,13 @@ function cities(p: Painter, list: [number, number, boolean, string][], budget: n
   }
 }
 
-workerCanvas()
+const canvas = workerCanvas();
+canvas
   .onMessage((data) => {
     if (isMapFrame(data)) frame = data;
   })
   .onPaint(({ painter: p }) => {
+    const started = performance.now();
     p.clear();
     if (!frame) return;
     for (const step of frame.steps) {
@@ -119,4 +121,6 @@ workerCanvas()
           break;
       }
     }
+    // Recording the commands is what runs here; the flush follows the callback.
+    canvas.post({ paintMs: performance.now() - started });
   });

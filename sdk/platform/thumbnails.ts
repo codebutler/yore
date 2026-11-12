@@ -48,6 +48,11 @@ export function bindThumbnailEngine(engine: ThumbnailEngine): () => void {
   };
 }
 
+/** Whether this host bound an engine (a caller skips the work otherwise). */
+export function hasThumbnailEngine(): boolean {
+  return bound !== null;
+}
+
 /** The bound engine. Throws when the host bound none. */
 export function thumbnailEngine(): ThumbnailEngine {
   if (!bound) throw new Error("No thumbnail engine is bound on this host (bindThumbnailEngine)");

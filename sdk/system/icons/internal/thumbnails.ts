@@ -19,7 +19,11 @@
 
 import { flagLog } from "../../../platform/perf-debug.ts";
 import { pdfEngine } from "../../../platform/pdf.ts";
-import { thumbnailEngine, type ThumbnailSource } from "../../../platform/thumbnails.ts";
+import {
+  hasThumbnailEngine,
+  thumbnailEngine,
+  type ThumbnailSource,
+} from "../../../platform/thumbnails.ts";
 import type { GlyphSpec } from "../../../platform/renderer/glyph-contract.ts";
 import { desktopEnvironment } from "../../environment/internal/ui-environment.ts";
 import { readBlob, resolveAlias } from "../../files.ts";
@@ -82,8 +86,19 @@ async function textOf(entry: ThumbnailEntry, path: string): Promise<string | nul
   );
 }
 
+/** An image's bytes, unless it is too large. The entry's own size is checked
+ *  first (no read); a record that does not know its size is checked once
+ *  read. */
+async function imageSource(size: number, path: string): Promise<ThumbnailSource | null> {
+  if (size > MAX_IMAGE_BYTES) return null;
+  const bytes = await readBlob(path);
+  return bytes.size > MAX_IMAGE_BYTES ? null : { kind: "image", bytes };
+}
+
 async function pdfPage(path: string, px: number): Promise<ThumbnailSource | null> {
-  const bytes = new Uint8Array(await (await readBlob(path)).arrayBuffer());
+  const blob = await readBlob(path);
+  if (blob.size > MAX_PDF_BYTES) return null;
+  const bytes = new Uint8Array(await blob.arrayBuffer());
   const engine = pdfEngine();
   const doc = await engine.open(bytes, { password: async () => null });
   try {
@@ -102,7 +117,7 @@ async function sourceFor(entry: ThumbnailEntry, px: number): Promise<ThumbnailSo
   const size = entry.size ?? 0;
   switch (entry.type) {
     case "image":
-      return size > MAX_IMAGE_BYTES ? null : { kind: "image", bytes: await readBlob(path) };
+      return imageSource(size, path);
     case "movie":
       return { kind: "video", bytes: await readBlob(path) };
     case "page":
@@ -117,7 +132,7 @@ async function sourceFor(entry: ThumbnailEntry, px: number): Promise<ThumbnailSo
       if (!detection) return null;
       switch (thumbnailKindForMime(detection.mime, detection.kind)) {
         case "image":
-          return size > MAX_IMAGE_BYTES ? null : { kind: "image", bytes: await readBlob(path) };
+          return imageSource(size, path);
         case "video":
           return { kind: "video", bytes: await readBlob(path) };
         case "pdf":
@@ -211,6 +226,7 @@ export async function thumbnailGlyph(
   size: number,
   signal?: AbortSignal,
 ): Promise<GlyphSpec | null> {
+  if (!hasThumbnailEngine()) return null; // this host draws none: keep the glyph
   let target: ThumbnailEntry | null = entry;
   if (entry.type === "alias") {
     if (!thumbnailablePath(entry.path)) return null;

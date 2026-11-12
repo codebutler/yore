@@ -85,7 +85,8 @@ function once(target: HTMLVideoElement, event: string): Promise<void> {
 
 /** One frame of a movie, a little way in (past a black lead-in), scaled to
  *  at most twice `size` on its long side. Null when it has no picture (a
- *  sound-only file); throws when it did not decode. */
+ *  sound-only file, or a format the browser does not play); throws when
+ *  it failed to decode this time. */
 async function movieFrame(bytes: Blob, size: number): Promise<ImageBitmap | null> {
   const url = URL.createObjectURL(bytes);
   const video = document.createElement("video");
@@ -101,6 +102,9 @@ async function movieFrame(bytes: Blob, size: number): Promise<ImageBitmap | null
       video.currentTime = at;
       await once(video, "seeked");
     }
+    // `seeked` can fire before the frame there is decoded ("the image
+    // source is not usable"): wait until the element holds one.
+    if (video.readyState < HTMLMediaElement.HAVE_CURRENT_DATA) await once(video, "canplay");
     if (!video.videoWidth || !video.videoHeight) return null; // audio only
     const scale = Math.min(1, (size * 2) / Math.max(video.videoWidth, video.videoHeight));
     return await createImageBitmap(video, {
@@ -108,6 +112,11 @@ async function movieFrame(bytes: Blob, size: number): Promise<ImageBitmap | null
       resizeHeight: Math.max(1, Math.round(video.videoHeight * scale)),
       resizeQuality: "high",
     });
+  } catch (error) {
+    // A format this browser cannot play never will: that is an answer
+    // (no thumbnail), not a failure to try again.
+    if (video.error?.code === MediaError.MEDIA_ERR_SRC_NOT_SUPPORTED) return null;
+    throw error;
   } finally {
     video.removeAttribute("src");
     video.load();

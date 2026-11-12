@@ -13,6 +13,7 @@ import { openEntry as openFileEntry } from "../../sdk/system/files/internal/file
 import { stat } from "../../sdk/system/files.ts";
 import { alertDialog } from "../../sdk/system/dialog.ts";
 import { filePathOfUrl } from "./file-url.ts";
+import { yfpPath } from "../../sdk/system/neighbors.ts";
 
 // Generic file-open dispatch (folder-view.js calls the real file-opener
 // directly for non-folder rows; this re-export matches the classic
@@ -61,8 +62,7 @@ export async function openUrl(url: URL | string): Promise<void> {
   let rest = decodeURIComponent(u.pathname || "/");
   if (!rest.startsWith("/")) rest = "/" + rest;
   if (rest === "/") rest = "";
-  const path = host ? `/Neighbors/${host}${rest}` : "/Neighbors";
-  void openFiler(path);
+  void openFiler(yfpPath(host, rest));
 }
 
 // "Filer.showDesktop()" verb — minimise every visible window so the

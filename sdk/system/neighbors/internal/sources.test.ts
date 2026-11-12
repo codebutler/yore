@@ -1,0 +1,349 @@
+import { describe, expect, test } from "bun:test";
+import {
+  createNeighborSourceRegistry,
+  createNeighborsFs,
+  type NeighborHost,
+  type NeighborRecord,
+  type NeighborSource,
+} from "./sources.ts";
+
+// An in-memory source: hosts are folders of files kept in a Map per host.
+function memorySource(
+  id: string,
+  opts: {
+    prefix?: string;
+    hosts?: NeighborHost[];
+    async?: boolean;
+    writable?: boolean;
+  } = {},
+) {
+  const files = new Map<string, Map<string, string>>();
+  const state = {
+    hosts: opts.hosts ?? [],
+    hostsCalls: 0,
+    browses: 0,
+    fail: null as unknown,
+    hang: false,
+    listener: null as ((host?: string) => void) | null,
+    files,
+  };
+  const prefix = opts.prefix ?? id + ":";
+  const record = (host: string, remote: string, body?: string): NeighborRecord => ({
+    id: `${prefix}${host}:${remote}`,
+    name: remote.slice(remote.lastIndexOf("/") + 1),
+    type: body === undefined ? "folder" : "note",
+    ...(body === undefined ? {} : { body }),
+    path: remote,
+  });
+  const source: NeighborSource = {
+    id,
+    idPrefix: prefix,
+    idFor: (host, remote) => `${prefix}${host}:${remote}`,
+    parseId(full) {
+      const rest = full.slice(prefix.length);
+      const colon = rest.indexOf(":");
+      return colon < 0
+        ? null
+        : { host: rest.slice(0, colon), remote: rest.slice(colon + 1) || "/" };
+    },
+    hosts() {
+      state.hostsCalls++;
+      if (state.fail) {
+        if (opts.async) return Promise.reject(state.fail);
+        throw state.fail;
+      }
+      if (state.hang) return new Promise(() => {});
+      return opts.async ? Promise.resolve([...state.hosts]) : [...state.hosts];
+    },
+    browse() {
+      state.browses++;
+    },
+    onChange(listener) {
+      state.listener = listener;
+      return () => {
+        state.listener = null;
+      };
+    },
+    fs: {
+      async list(host, remote) {
+        const dir = remote === "/" ? "/" : remote + "/";
+        const out: NeighborRecord[] = [];
+        for (const [path, body] of files.get(host) ?? []) {
+          if (!path.startsWith(dir)) continue;
+          if (path.slice(dir.length).includes("/")) continue;
+          out.push(record(host, path, body));
+        }
+        return out;
+      },
+      async stat(host, remote) {
+        const body = files.get(host)?.get(remote);
+        return body === undefined ? null : record(host, remote, body);
+      },
+      async write(host, remote, rec) {
+        const body = String((rec as { body?: unknown }).body ?? "");
+        if (!files.has(host)) files.set(host, new Map());
+        files.get(host)!.set(remote, body);
+        return record(host, remote, body);
+      },
+      async mkdir(host, remote) {
+        return record(host, remote);
+      },
+      isWritablePath: opts.writable ? (remote) => remote !== "/" : undefined,
+    },
+  };
+  return { source, state };
+}
+
+function setup(timeout = 50) {
+  const registry = createNeighborSourceRegistry();
+  const invalidated: string[] = [];
+  const warnings: string[] = [];
+  const fs = createNeighborsFs({
+    registry,
+    invalidate: (path) => invalidated.push(path),
+    hostsTimeoutMs: timeout,
+    warn: (message) => warnings.push(message),
+  });
+  return { registry, fs, invalidated, warnings };
+}
+
+const names = async (fs: { list(sub: string): Promise<object[]> }) =>
+  (await fs.list("/")).map((e) => (e as { name: string }).name);
+
+describe("the neighbors composite", () => {
+  test("lists hosts in registration order, each source's in its own order", async () => {
+    const { registry, fs } = setup();
+    const yore = memorySource("yorenet", {
+      prefix: "netfs:",
+      hosts: [
+        { id: "me", name: "Me" },
+        { id: "bob", name: "Bob" },
+      ],
+    });
+    const mac = memorySource("mac", {
+      async: true,
+      hosts: [{ id: "q", name: "Quadra", icon: "px-mac" }],
+    });
+    registry.register(yore.source);
+    registry.register(mac.source);
+    expect(await fs.list("/")).toEqual([
+      { id: "netfs:me:/", name: "Me", type: "folder", path: "/Me", icon: "px-computer" },
+      { id: "netfs:bob:/", name: "Bob", type: "folder", path: "/Bob", icon: "px-computer" },
+      { id: "mac:q:/", name: "Quadra", type: "folder", path: "/Quadra", icon: "px-mac" },
+    ]);
+    expect(yore.state.browses).toBe(1);
+    expect(mac.state.browses).toBe(1);
+  });
+
+  test("a second source's files work end to end by path and by id", async () => {
+    const { registry, fs } = setup();
+    registry.register(
+      memorySource("yorenet", { prefix: "netfs:", hosts: [{ id: "bob", name: "Bob" }] }).source,
+    );
+    const mac = memorySource("mac", {
+      async: true,
+      writable: true,
+      hosts: [{ id: "q", name: "Quadra" }],
+    });
+    mac.state.files.set("q", new Map([["/HD/Read Me", "hello"]]));
+    registry.register(mac.source);
+
+    // A path lookup before any root listing still finds the async host.
+    expect(await fs.stat("/Quadra")).toMatchObject({ id: "mac:q:/", path: "/Quadra" });
+    expect(await fs.list("/Quadra/HD")).toEqual([
+      {
+        id: "mac:q:/HD/Read Me",
+        name: "Read Me",
+        type: "note",
+        body: "hello",
+        path: "/Quadra/HD/Read Me",
+      },
+    ]);
+    expect(await fs.read("/Quadra/HD/Read Me")).toMatchObject({ body: "hello" });
+    expect(fs.isWritablePath("/Quadra/HD/new")).toBe(true);
+    expect(await fs.write("/Quadra/HD/new", { body: "x" })).toMatchObject({
+      id: "mac:q:/HD/new",
+      path: "/Quadra/HD/new",
+    });
+    expect(mac.state.files.get("q")!.get("/HD/new")).toBe("x");
+    expect(await fs.mkdir("/Quadra/HD/Folder")).toMatchObject({ path: "/Quadra/HD/Folder" });
+
+    expect(fs.ownsId("mac:q:/HD/new")).toBe(true);
+    expect(fs.ownsId("netfs:")).toBe(true);
+    expect(fs.ownsId("other:q")).toBe(false);
+    expect(await fs.pathFor("mac:q:/HD/new")).toBe("/Quadra/HD/new");
+    expect(await fs.pathFor("mac:q:/")).toBe("/Quadra");
+    expect(await fs.statById("mac:q:/HD/new")).toMatchObject({ body: "x", path: "/Quadra/HD/new" });
+    expect(await fs.statById("mac:gone:/")).toBeNull();
+    expect(await fs.pathFor("netfs:")).toBe("/");
+  });
+
+  test("refuses what a source does not do, and moves between hosts", async () => {
+    const { registry, fs } = setup();
+    registry.register(
+      memorySource("yorenet", { prefix: "netfs:", hosts: [{ id: "bob", name: "Bob" }] }).source,
+    );
+    const mac = memorySource("mac", {
+      writable: true,
+      hosts: [
+        { id: "q", name: "Quadra" },
+        { id: "p", name: "Plus" },
+      ],
+    });
+    registry.register(mac.source);
+    await expect(fs.remove("/Quadra/HD/a")).rejects.toMatchObject({ code: "EROFS" });
+    await expect(fs.move("/Quadra/HD/a", "/Plus/HD/a")).rejects.toMatchObject({ code: "EROFS" });
+    await expect(fs.mkdir("/Quadra")).rejects.toMatchObject({ code: "EROFS" });
+    await expect(fs.write("/Bob/Shared/a", {})).rejects.toMatchObject({ code: "EROFS" });
+    await expect(fs.writeById("mac:q:/HD/a")).rejects.toMatchObject({ code: "EROFS" });
+  });
+
+  test("a later source's colliding host gets the source's suffix and keeps it", async () => {
+    const { registry, fs } = setup();
+    const yore = memorySource("yorenet", { prefix: "netfs:", hosts: [{ id: "bob", name: "Bob" }] });
+    const mac = memorySource("mac", {
+      hosts: [
+        { id: "m1", name: "Bob" },
+        { id: "m2", name: "Bob" },
+        { id: "m3", name: "Quadra" },
+      ],
+    });
+    registry.register(yore.source);
+    registry.register(mac.source);
+    expect(await names(fs)).toEqual(["Bob", "Bob·mac", "Bob·mac·2", "Quadra"]);
+    expect(await fs.pathFor("mac:m1:/x")).toBe("/Bob·mac/x");
+
+    // The YoreNet Bob leaves: the Macs keep their segments while listed.
+    yore.state.hosts = [];
+    expect(await names(fs)).toEqual(["Bob·mac", "Bob·mac·2", "Quadra"]);
+
+    // A Mac that leaves and comes back starts over with its bare name.
+    mac.state.hosts = [{ id: "m3", name: "Quadra" }];
+    expect(await names(fs)).toEqual(["Quadra"]);
+    mac.state.hosts = [
+      { id: "m1", name: "Bob" },
+      { id: "m3", name: "Quadra" },
+    ];
+    expect(await names(fs)).toEqual(["Bob", "Quadra"]);
+
+    // An earlier source never yields its name: the Mac moves aside.
+    yore.state.hosts = [{ id: "bob", name: "Bob" }];
+    expect(await names(fs)).toEqual(["Bob", "Bob·mac", "Quadra"]);
+    expect(await fs.stat("/Bob")).toMatchObject({ id: "netfs:bob:/" });
+  });
+
+  test("a failing source is left out and reported once", async () => {
+    const { registry, fs, warnings } = setup();
+    registry.register(
+      memorySource("yorenet", { prefix: "netfs:", hosts: [{ id: "bob", name: "Bob" }] }).source,
+    );
+    const broken = memorySource("broken", { hosts: [{ id: "x", name: "X" }] });
+    const rejecting = memorySource("rejecting", { async: true, hosts: [{ id: "y", name: "Y" }] });
+    broken.state.fail = new Error("boom");
+    rejecting.state.fail = new Error("nope");
+    registry.register(broken.source);
+    registry.register(rejecting.source);
+    expect(await names(fs)).toEqual(["Bob"]);
+    expect(await names(fs)).toEqual(["Bob"]);
+    expect(fs.isWritablePath("/Bob/Shared/a")).toBe(false);
+    expect(warnings.filter((w) => w.includes("broken"))).toHaveLength(1);
+    expect(warnings.filter((w) => w.includes("rejecting"))).toHaveLength(1);
+    broken.state.fail = null;
+    expect(await names(fs)).toEqual(["Bob", "X"]);
+  });
+
+  test("a hanging source does not stall the root, and relists when it answers", async () => {
+    const { registry, fs, invalidated, warnings } = setup(30);
+    registry.register(
+      memorySource("yorenet", { prefix: "netfs:", hosts: [{ id: "bob", name: "Bob" }] }).source,
+    );
+    let answer: (hosts: NeighborHost[]) => void = () => {};
+    const slow: NeighborSource = {
+      ...memorySource("slow").source,
+      hosts: () => new Promise((r) => (answer = r)),
+    };
+    registry.register(slow);
+    invalidated.length = 0;
+    const started = Date.now();
+    expect(await names(fs)).toEqual(["Bob"]);
+    expect(Date.now() - started).toBeLessThan(1000);
+    expect(warnings).toHaveLength(1);
+    answer([{ id: "s", name: "Slowpoke" }]);
+    await new Promise((r) => setTimeout(r, 0));
+    expect(invalidated).toEqual(["/Neighbors"]);
+  });
+
+  test("registering, unregistering and changes invalidate /Neighbors and the host", async () => {
+    const { registry, fs, invalidated } = setup();
+    registry.register(
+      memorySource("yorenet", { prefix: "netfs:", hosts: [{ id: "bob", name: "Bob" }] }).source,
+    );
+    const mac = memorySource("mac", { hosts: [{ id: "q", name: "Quadra" }] });
+    invalidated.length = 0;
+    const unregister = registry.register(mac.source);
+    expect(invalidated).toEqual(["/Neighbors"]);
+    expect(await names(fs)).toEqual(["Bob", "Quadra"]);
+
+    invalidated.length = 0;
+    mac.state.listener!("q");
+    expect(invalidated).toEqual(["/Neighbors", "/Neighbors/Quadra"]);
+
+    invalidated.length = 0;
+    unregister();
+    expect(invalidated).toEqual(["/Neighbors", "/Neighbors/Quadra"]);
+    expect(mac.state.listener).toBeNull();
+    expect(await names(fs)).toEqual(["Bob"]);
+    expect(await fs.stat("/Quadra")).toBeNull();
+    expect(fs.ownsId("mac:q:/")).toBe(false);
+  });
+
+  test("only a root listing browses; lookups and stats never do", async () => {
+    const { registry, fs } = setup();
+    const yore = memorySource("yorenet", { prefix: "netfs:", hosts: [{ id: "bob", name: "Bob" }] });
+    const mac = memorySource("mac", { async: true, hosts: [{ id: "q", name: "Quadra" }] });
+    registry.register(yore.source);
+    registry.register(mac.source);
+    await fs.stat("/");
+    await fs.stat("/Quadra");
+    await fs.list("/Bob");
+    await fs.pathFor("mac:q:/");
+    fs.isWritablePath("/Quadra/x/y");
+    expect(yore.state.browses + mac.state.browses).toBe(0);
+  });
+
+  test("a YoreNet path never asks a later source", async () => {
+    const { registry, fs } = setup();
+    const yore = memorySource("yorenet", { prefix: "netfs:", hosts: [{ id: "bob", name: "Bob" }] });
+    const mac = memorySource("mac", { hosts: [{ id: "q", name: "Quadra" }] });
+    registry.register(yore.source);
+    registry.register(mac.source);
+    await fs.stat("/Bob");
+    await fs.pathFor("netfs:bob:/x");
+    expect(mac.state.hostsCalls).toBe(0);
+  });
+
+  test("a segment nobody lists is answered by the first source", () => {
+    const { registry, fs } = setup();
+    const yore = memorySource("yorenet", { prefix: "netfs:", writable: true });
+    registry.register(yore.source);
+    registry.register(memorySource("mac", { hosts: [{ id: "q", name: "Quadra" }] }).source);
+    const { isWritablePath } = fs;
+    expect(isWritablePath("/Gone/Shared/a")).toBe(true);
+    expect(isWritablePath("/Quadra/HD/a")).toBe(false);
+    expect(isWritablePath("/")).toBe(false);
+  });
+
+  test("the registry refuses clashing ids and prefixes", () => {
+    const registry = createNeighborSourceRegistry();
+    registry.register(memorySource("yorenet", { prefix: "netfs:" }).source);
+    expect(() => registry.register(memorySource("yorenet", { prefix: "x:" }).source)).toThrow();
+    expect(() => registry.register(memorySource("a", { prefix: "netfs:a" }).source)).toThrow();
+    expect(() => registry.register(memorySource("b", { prefix: "net" }).source)).toThrow();
+    expect(() => registry.register(memorySource("c", { prefix: "listing:" }).source)).toThrow();
+    const off = registry.register(memorySource("mac", { prefix: "atalk:" }).source);
+    expect(registry.sources().map((s) => s.id)).toEqual(["yorenet", "mac"]);
+    off();
+    off();
+    expect(registry.sources().map((s) => s.id)).toEqual(["yorenet"]);
+  });
+});

@@ -232,11 +232,12 @@ export function createTreeStore(opts: {
     }
     const node: TreeNodeData = { id: path, label, ...iconFields(icon) };
     if (path === NEIGHBORS_MOUNT) {
-      // Don't probe the netFS root for children just to draw a disclosure
-      // triangle: listing /Neighbors is a "browse" and lazily dials the
-      // network (see net-fs/index.ts's kickNetworkForBrowse), so probing
-      // here would dial the fabric merely because a Filer window opened.
-      // It's always expandable; peers load when the user expands it.
+      // Don't probe the /Neighbors root for children just to draw a
+      // disclosure triangle: listing it is a "browse" that every neighbor
+      // source may answer by bringing its network up (YoreNet dials — see
+      // sdk/system/neighbors/internal/sources.ts's browse()), so probing
+      // here would dial merely because a Filer window opened. It's always
+      // expandable; hosts load when the user expands it.
       node.children = [];
       return node;
     }

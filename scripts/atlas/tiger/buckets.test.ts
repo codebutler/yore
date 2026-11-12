@@ -1,10 +1,17 @@
 import { describe, expect, test } from "bun:test";
 import { gzipSync } from "node:zlib";
 import { inGraphChain } from "../../../apps/atlas/tiger/classes.ts";
-import { encodeGraph, encodeTiles, tileChains, tileKey } from "../../../apps/atlas/tiger/format.ts";
+import {
+  TILE_DEG,
+  encodeGraph,
+  encodeTiles,
+  tileChains,
+  tileKey,
+} from "../../../apps/atlas/tiger/format.ts";
 import { layerChains, type TopoChain } from "../../../apps/atlas/tiger/topology.ts";
 import type { AddressEntry } from "../../../apps/atlas/tiger/format.ts";
 import {
+  BUCKET_DEG,
   addressEntries,
   bucketKeys,
   countyPass,
@@ -107,6 +114,33 @@ describe("bucketed routing build", () => {
     );
   }, 60_000);
 
+  test("the shipped bucket size gives the same tiles and graph as 1° buckets", () => {
+    expect(Math.round(BUCKET_DEG / TILE_DEG) * TILE_DEG).toBeCloseTo(BUCKET_DEG, 9);
+    const files = assembleCounty(ctFiles(2006), 2006, "09", "007");
+    const out = (bucketDeg: number) => {
+      const o = { bucketDeg, tileDeg: TILE_DEG };
+      const tiles = new Map<string, TopoChain[]>();
+      const graph: TopoChain[] = [];
+      const stats = runBuckets(memoryBuckets([countyPass(files, "09", "007", o)]), o, {
+        tile: (tx, ty, chains) => tiles.set(tileKey(tx, ty), chains),
+        graphChain: (c) => graph.push(c),
+        address: () => {},
+      });
+      graph.sort((a, b) => a.tlid - b.tlid);
+      return {
+        stats,
+        tiles: encodeTiles(tiles, gzip),
+        graph: encodeGraph(buildGraph(graph).graph),
+      };
+    };
+    const one = out(1);
+    const shipped = out(BUCKET_DEG);
+    expect(shipped.stats.buckets).toBeGreaterThan(one.stats.buckets);
+    expect(shipped.stats.chains).toBe(one.stats.chains);
+    expect(shipped.tiles).toEqual(one.tiles);
+    expect(shipped.graph).toEqual(one.graph);
+  }, 60_000);
+
   test("county pass is deterministic", () => {
     const run = (): string => {
       const p = countyPass(assembleCounty(ctFiles(1992), 1992, "09", "007"), "09", "007", OPTS);
@@ -150,8 +184,13 @@ describe("bucketed routing build", () => {
       };
     };
     const none = { tile() {}, graphChain() {}, address() {} };
-    const stats = runBuckets(src(twins), OPTS, none);
+    // A copy naming another chain in other case is resolved and counted.
+    const named = recs.find((r) => r.chain.primary !== null && r !== x)!;
+    const shout = structuredClone(named.chain);
+    shout.primary!.name = shout.primary!.name.toUpperCase();
+    const stats = runBuckets(src([...twins, { county: "09001", chain: shout }]), OPTS, none);
     expect(stats.provisionalMerged).toBe(1);
+    expect(stats.mergeResolved).toEqual({ nameCase: 1 });
     // Two chains whose copies differ in class: one error naming both.
     let message = "";
     try {

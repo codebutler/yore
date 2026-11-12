@@ -435,7 +435,7 @@ export class TigerDiscBuild {
     flush();
     collectGarbage();
     log(
-      `buckets: ${buckets.buckets} (${buckets.chains} chains, ${buckets.duplicates} duplicates merged, ${buckets.provisionalMerged} P/A merged, ${buckets.spanning} spanning); rss ${Math.round(sampleRss() / 1048576)} MB`,
+      `buckets: ${buckets.buckets} (${buckets.chains} chains, ${buckets.duplicates} duplicates merged, ${buckets.provisionalMerged} P/A merged, disagreements resolved ${JSON.stringify(buckets.mergeResolved)}, ${buckets.spanning} spanning); rss ${Math.round(sampleRss() / 1048576)} MB`,
     );
     const local = tiles.finish(join(disc, "routing", "local.bin"));
     const src = spool.source();

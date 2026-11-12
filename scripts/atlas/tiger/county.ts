@@ -523,16 +523,39 @@ export function sameClassCode(a: string, b: string): boolean {
   return kinds.has("A") && kinds.has("P") && a.slice(1) === b.slice(1);
 }
 
+/** Kinds of disagreement `mergeDuplicate` resolves when told the copies' counties. */
+export type MergeResolution = "nameCase" | "name" | "ranges" | "state";
+
+/**
+ * The counties that filed copy `a` and copy `b` (5-digit FIPS), and where to
+ * report each disagreement resolved. Without it every disagreement throws.
+ */
+export interface MergeContext {
+  counties: [string, string];
+  resolved: (kind: MergeResolution) => void;
+}
+
 /**
  * The same TLID filed by two counties (a chain on their boundary): the union
  * of what each fills. Copies whose CFCCs differ only in the provisional
- * prefix (`sameClassCode`) keep the confirmed (A) code, whichever came first. Alternate names are each county's own (RT4/RT5 are per
- * county), so they are the union, a's first, and the class is derived again
- * from the merged names. A copy filed in the other direction is reversed
- * first. Throws, naming the TLID and field, where both fill any other field
- * differently.
+ * prefix (`sameClassCode`) keep the confirmed (A) code, whichever came first.
+ * Alternate names are each county's own (RT4/RT5 are per county), so they
+ * are the union, a's first, and the class is derived again from the merged
+ * names. A copy filed in the other direction is reversed first.
+ *
+ * Where both fill a field differently it throws, naming the TLID and field,
+ * unless `ctx` gives the counties; then (each counted through `ctx.resolved`):
+ * - names: a's primary (the first county's) is kept; one differing only in
+ *   case is dropped ("County Road Ff" / "FF"), any other becomes an alternate;
+ * - a side's ranges: the copy whose ranges on that side carry its place or
+ *   county subdivision codes wins (a county files a boundary chain's far
+ *   side with them blank), else a's;
+ * - the side states: the copy that names its own county's state on a side
+ *   wins both (NM and TX both file TLID 131254846; only NM's copy has a
+ *   TX side at all), else a's.
+ * Points and a different class still throw: they are not one chain.
  */
-export function mergeDuplicate(a: TigerChain, bIn: TigerChain): TigerChain {
+export function mergeDuplicate(a: TigerChain, bIn: TigerChain, ctx?: MergeContext): TigerChain {
   // Two counties may file one chain in opposite directions (WY 2006 TLID
   // 159766953): read the second copy in the first's direction.
   const b = !same(a.pts, bIn.pts) && same(a.pts, [...bIn.pts].reverse()) ? reversed(bIn) : bIn;
@@ -545,25 +568,52 @@ export function mergeDuplicate(a: TigerChain, bIn: TigerChain): TigerChain {
   if (!sameClassCode(a.cfcc, b.cfcc)) fail("cfcc", a.cfcc, b.cfcc);
   if (!same(a.pts, b.pts)) fail("pts", a.pts, b.pts);
   const cfcc = a.cfcc.startsWith("P") ? b.cfcc : a.cfcc;
-  const fill = <T>(field: string, x: T, y: T, empty: (v: T) => boolean): T => {
+  const fill = <T>(field: string, x: T, y: T, empty: (v: T) => boolean): T | undefined => {
     if (empty(x)) return y;
     if (empty(y) || same(x, y)) return x;
-    return fail(field, x, y);
+    if (!ctx) fail(field, x, y);
+    return undefined;
   };
+
+  const owns = (rs: SideRange[]): boolean => rs.every((r) => r.place !== "" || r.cousub !== "");
   const ranges: SideRange[] = [];
   for (const s of ["L", "R"] as const) {
-    ranges.push(
-      ...fill(
-        `ranges ${s}`,
-        a.ranges.filter((r) => r.side === s),
-        b.ranges.filter((r) => r.side === s),
-        (v) => v.length === 0,
-      ),
-    );
+    const ra = a.ranges.filter((r) => r.side === s);
+    const rb = b.ranges.filter((r) => r.side === s);
+    const got = fill(`ranges ${s}`, ra, rb, (v) => v.length === 0);
+    if (got) ranges.push(...got);
+    else {
+      ctx!.resolved("ranges");
+      ranges.push(...(owns(rb) && !owns(ra) ? rb : ra));
+    }
   }
-  const primary = fill("primary", a.primary, b.primary, (v) => v === null);
+
   const alts = [...a.alts];
-  for (const f of b.alts) if (!alts.some((x) => same(x, f))) alts.push(f);
+  const addAlt = (f: Feature) => {
+    if (!alts.some((x) => same(x, f))) alts.push(f);
+  };
+  let primary = fill("primary", a.primary, b.primary, (v) => v === null) ?? null;
+  if (primary === null && a.primary !== null && b.primary !== null) {
+    primary = a.primary;
+    const caseOnly =
+      JSON.stringify(a.primary).toLowerCase() === JSON.stringify(b.primary).toLowerCase();
+    ctx!.resolved(caseOnly ? "nameCase" : "name");
+    if (!caseOnly) addAlt(b.primary);
+  }
+  for (const f of b.alts) addAlt(f);
+
+  let stateL = fill("stateL", a.stateL, b.stateL, (v) => v === "");
+  let stateR = fill("stateR", a.stateR, b.stateR, (v) => v === "");
+  if (stateL === undefined || stateR === undefined) {
+    ctx!.resolved("state");
+    const [ca, cb] = ctx!.counties;
+    const names = (c: TigerChain, county: string) =>
+      c.stateL === county.slice(0, 2) || c.stateR === county.slice(0, 2);
+    const from = names(b, cb) && !names(a, ca) ? b : a;
+    stateL ??= from.stateL;
+    stateR ??= from.stateR;
+  }
+
   return {
     tlid: a.tlid,
     cfcc,
@@ -571,8 +621,8 @@ export function mergeDuplicate(a: TigerChain, bIn: TigerChain): TigerChain {
     primary,
     alts,
     pts: a.pts,
-    stateL: fill("stateL", a.stateL, b.stateL, (v) => v === ""),
-    stateR: fill("stateR", a.stateR, b.stateR, (v) => v === ""),
+    stateL,
+    stateR,
     ranges,
     // Each copy counts the sides it could not keep; the larger is the union's
     // best estimate without double-counting a side both filed.

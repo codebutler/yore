@@ -438,6 +438,7 @@ async function main() {
       routableChains: routing.buckets.chains,
       duplicatesMerged: routing.buckets.duplicates,
       provisionalMerged: routing.buckets.provisionalMerged,
+      mergeResolved: routing.buckets.mergeResolved,
       graphNodes: routing.graph.nodes,
       graphEdges: routing.graph.edges,
       tiles: routing.tiles,

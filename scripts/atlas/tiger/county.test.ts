@@ -374,6 +374,55 @@ describe("assembleCounty over Middlesex County, CT", () => {
     expect(() => mergeDuplicate(a, differs)).toThrow(/113880137.*L/);
   });
 
+  test("disagreeing boundary copies resolve by kind when the counties are known", () => {
+    const a = chain(2000, 113880137);
+    const seen: string[] = [];
+    const ctx = (counties: [string, string]) => ({
+      counties,
+      resolved: (k: string) => seen.push(k),
+    });
+    const up = (f: Feature): Feature => ({ ...f, name: f.name.toUpperCase() });
+
+    // A name differing only in case is one name; any other becomes an alternate.
+    const caseOnly = { ...structuredClone(a), primary: up(a.primary!) };
+    expect(mergeDuplicate(a, caseOnly, ctx(["09007", "09009"]))).toEqual(a);
+    const other: Feature = { dirp: "", name: "Township Highway 4", type: "", dirs: "" };
+    const renamed = mergeDuplicate(
+      a,
+      { ...structuredClone(a), primary: other },
+      ctx(["09007", "09009"]),
+    );
+    expect(renamed.primary).toEqual(a.primary);
+    expect(renamed.alts).toEqual([...a.alts, other]);
+    expect(seen).toEqual(["nameCase", "name"]);
+    // Without the counties it still throws.
+    expect(() => mergeDuplicate(a, caseOnly)).toThrow(/113880137.*primary/);
+
+    // A side's ranges: the copy carrying the side's place/cousub codes owns it,
+    // whichever county comes first (MI 2006 TLID 80167385's two numberings).
+    const blank = { ...a.ranges[0]!, from: 13998, to: 13858, cousub: "", place: "" };
+    const foreign = { ...structuredClone(a), ranges: [blank] };
+    seen.length = 0;
+    expect(mergeDuplicate(a, foreign, ctx(["09007", "09009"])).ranges).toEqual(a.ranges);
+    expect(mergeDuplicate(foreign, a, ctx(["09007", "09009"])).ranges).toEqual(a.ranges);
+    expect(seen).toEqual(["ranges", "ranges"]);
+
+    // Side states: the copy that names its own county's state wins. NM 35015
+    // files TLID 131254846 as NM | TX; TX 48109 files it as NM | NM.
+    const nm = { ...structuredClone(a), stateL: "35", stateR: "48" };
+    const tx = { ...structuredClone(a), stateL: "35", stateR: "35" };
+    for (const m of [
+      mergeDuplicate(tx, nm, ctx(["48109", "35015"])),
+      mergeDuplicate(nm, tx, ctx(["35015", "48109"])),
+    ])
+      expect([m.stateL, m.stateR]).toEqual(["35", "48"]);
+
+    // Points and a different class still throw.
+    expect(() =>
+      mergeDuplicate(a, { ...structuredClone(a), cfcc: "A31" }, ctx(["09007", "09009"])),
+    ).toThrow(/cfcc/);
+  });
+
   test("stripLsad", () => {
     expect(stripLsad("Middletown city")).toBe("Middletown");
     expect(stripLsad("Clinton town")).toBe("Clinton");

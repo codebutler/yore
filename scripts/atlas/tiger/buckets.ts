@@ -31,11 +31,23 @@ import { drawClass, inGraphChain } from "../../../apps/atlas/tiger/classes.ts";
 import { tileKey, tileOfMicro, type AddressEntry } from "../../../apps/atlas/tiger/format.ts";
 import { streetParts } from "../../../apps/atlas/tiger/names.ts";
 import { layerChains, topoInput, type TopoChain } from "../../../apps/atlas/tiger/topology.ts";
-import { mergeDuplicate, type assembleCounty, type TigerChain } from "./county.ts";
+import {
+  mergeDuplicate,
+  type assembleCounty,
+  type MergeContext,
+  type MergeResolution,
+  type TigerChain,
+} from "./county.ts";
 import { STATE_NAMES } from "./states.ts";
 
-/** Bucket size, degrees: 1°, twenty 0.05° tiles a side. */
-export const BUCKET_DEG = 1;
+/**
+ * Bucket size, degrees: 0.5°, ten 0.05° tiles a side. Measured on the
+ * national 2006 bucket files (Task 18, the bucket pass replayed alone): 1°
+ * buckets peaked at 2.44 GB resident, 0.5° at 1.32 GB, in the same time
+ * (440 s / 453 s) with the same chains; inside a whole build the 1° pass
+ * reached 3.36 GB.
+ */
+export const BUCKET_DEG = 0.5;
 
 export interface BucketOptions {
   bucketDeg: number;
@@ -225,6 +237,8 @@ export function mergeRecords(records: BucketRecord[]): TigerChain[] {
  */
 export interface MergeIssues {
   conflicts: Set<string>;
+  /** Disagreements `mergeDuplicate` resolved, by kind: TLIDs. */
+  resolved: Map<MergeResolution, Set<number>>;
   /** TLIDs (a chain spanning buckets is met in each). */
   provisional: Set<number>;
 }
@@ -248,7 +262,18 @@ function mergeCopies(records: BucketRecord[], issues?: MergeIssues): BucketRecor
       for (let i = 1; i < copies.length; i++)
         if (copies[i]!.county === copies[i - 1]!.county)
           throw new Error(`TLID ${tlid}: filed twice by county ${copies[i]!.county}`);
-      chain = copies.slice(1).reduce((m, r) => mergeDuplicate(m, r.chain), copies[0]!.chain);
+      const ctx = (r: BucketRecord): MergeContext | undefined =>
+        issues && {
+          counties: [copies[0]!.county, r.county],
+          resolved: (kind) => {
+            const set = issues.resolved.get(kind);
+            if (set) set.add(tlid);
+            else issues.resolved.set(kind, new Set([tlid]));
+          },
+        };
+      chain = copies
+        .slice(1)
+        .reduce((m, r) => mergeDuplicate(m, r.chain, ctx(r)), copies[0]!.chain);
     } catch (e) {
       if (!issues) throw e;
       issues.conflicts.add(
@@ -294,6 +319,8 @@ export interface BucketStats {
   spanning: number;
   /** Chains merged from a provisional (P) and a confirmed (A) copy. */
   provisionalMerged: number;
+  /** Chains whose copies disagreed and were resolved (`mergeDuplicate`), by kind. */
+  mergeResolved: Partial<Record<MergeResolution, number>>;
 }
 
 /** Bucket text (`CountyPass.buckets` lines), parsed. */
@@ -334,14 +361,14 @@ export function runBuckets(src: BucketSource, o: BucketOptions, sink: BucketSink
   });
   let duplicates = 0;
   let chains = 0;
-  const issues: MergeIssues = { conflicts: new Set(), provisional: new Set() };
+  const issues: MergeIssues = { conflicts: new Set(), resolved: new Map(), provisional: new Set() };
   const layer = (k: string, count: boolean): { merged: BucketRecord[]; layered: TopoChain[] } => {
     const records = src.read(k);
     // Pass 1 sees the same copies as pass 2: record its issues only once.
     // (Pass 1 still finishes, keeping a disagreeing chain's first copy.)
     const merged = mergeCopies(
       records,
-      count ? issues : { conflicts: new Set(), provisional: new Set() },
+      count ? issues : { conflicts: new Set(), resolved: new Map(), provisional: new Set() },
     );
     if (count) {
       duplicates += records.length - merged.length;
@@ -406,5 +433,6 @@ export function runBuckets(src: BucketSource, o: BucketOptions, sink: BucketSink
     duplicates,
     spanning: seams.size,
     provisionalMerged: issues.provisional.size,
+    mergeResolved: Object.fromEntries([...issues.resolved].map(([k, v]) => [k, v.size])),
   };
 }

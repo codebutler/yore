@@ -18,7 +18,13 @@ test("Buzz Console renders VMs and an inspector tree and submits Wren", async ()
   const renderer = new RecordingRenderer();
   const submitted: string[] = [];
   const view = buildConsoleView(recordingWindow(renderer), (line) => submitted.push(line));
-  view.setScripts(["greet.wren", "dice.wren"], "greet.wren");
+  view.setScripts(
+    [
+      { name: "greet.wren", live: true, errors: 0 },
+      { name: "dice.wren", live: true, errors: 0 },
+    ],
+    "greet.wren",
+  );
   view.append("[10:00:00] [greeter] hello", "stdout");
   view.append("[10:00:01] [weather] ERROR: offline", "error");
   view.setInspector([{ name: "counter", type: "Num", value: "41", children: 0 }]);

@@ -10,7 +10,7 @@ import {
   needsMore,
   type WrenDebugVariable,
 } from "../../../sdk/wren/index.ts";
-import { buildConsoleView, type ConsoleViewHandle } from "./console-view.ts";
+import { buildConsoleView, type ConsoleViewHandle, type ScriptEntry } from "./console-view.ts";
 import { effect } from "../../../sdk/gui/toolkit.ts";
 import { createWrenLanguageService } from "../../../sdk/wren/language/service.ts";
 import { wrenLibrary } from "../../../sdk/wren/language/desktop.ts";
@@ -31,6 +31,10 @@ type ScriptVM = {
   };
 };
 let scriptVMs: ReadonlyMap<string, ScriptVM> = new Map();
+// Every script this run has heard from, in order, live or not: a script that
+// failed to load has no VM, but its errors still need a row to be read from.
+const scriptOrder: string[] = [];
+const scriptErrors = new Map<string, number>();
 let selectedScript: string | null = null;
 let inspectorTimer: ReturnType<typeof setInterval> | null = null;
 let inspectorPending = false;
@@ -48,6 +52,38 @@ const language = createWrenLanguageService({
     ],
   },
 });
+
+function scriptEntries(): ScriptEntry[] {
+  const names = [...scriptOrder];
+  for (const name of scriptVMs.keys()) if (!names.includes(name)) names.push(name);
+  return names.map((name) => ({
+    name,
+    live: scriptVMs.has(name),
+    errors: scriptErrors.get(name) ?? 0,
+  }));
+}
+
+function renderScripts(): void {
+  consoleView?.setScripts(scriptEntries(), selectedScript);
+}
+
+function selectScript(name: string | null): void {
+  if (name === selectedScript) return;
+  selectedScript = name;
+  replBuffer = "";
+  consoleView?.continuation(false);
+  renderScripts();
+  renderTranscript();
+  updateCompletion();
+  void refreshInspector();
+}
+
+function noteScript(name: string): void {
+  if (!name || scriptOrder.includes(name)) return;
+  scriptOrder.push(name);
+  if (!selectedScript) selectScript(name);
+  else renderScripts();
+}
 
 function updateCompletion(): void {
   consoleView?.prompt.promptEditor()?.completions(language.completionScope("repl"));
@@ -94,9 +130,10 @@ async function refreshInspector(): Promise<void> {
   const view = consoleView;
   const name = selectedScript;
   if (!view) return;
-  const inspect = name ? scriptVMs.get(name)?.vm.inspectGlobals : null;
+  const script = name ? scriptVMs.get(name) : undefined;
+  const inspect = script?.vm.inspectGlobals;
   if (!inspect) {
-    view.setInspector(name ? "VM unavailable." : "No VM selected.");
+    view.setInspector(!name ? "No VM selected." : script ? "VM unavailable." : "Not loaded.");
     return;
   }
   if (inspectorPending) return;
@@ -155,12 +192,15 @@ export function setScriptVMs(vms: ReadonlyMap<string, ScriptVM>): void {
     stopRepl();
     replCounter = 0;
   }
-  const previous = selectedScript;
-  if (!selectedScript || !vms.has(selectedScript)) selectedScript = names[0] ?? null;
-  consoleView?.setScripts(names, selectedScript);
-  if (previous !== selectedScript) renderTranscript();
-  updateCompletion();
-  void refreshInspector();
+  const known = scriptEntries().map((entry) => entry.name);
+  if (selectedScript && known.includes(selectedScript)) {
+    renderScripts();
+    updateCompletion();
+    void refreshInspector();
+  } else {
+    selectScript(known[0] ?? null);
+    renderScripts();
+  }
 }
 
 function releaseConsole(view: ConsoleViewHandle): void {
@@ -188,15 +228,7 @@ async function ensureConsole(): Promise<void> {
         width: 820,
         height: 400,
       },
-      (chrome) =>
-        buildConsoleView(chrome, submitRepl, (name) => {
-          selectedScript = name;
-          replBuffer = "";
-          consoleView?.continuation(false);
-          renderTranscript();
-          updateCompletion();
-          void refreshInspector();
-        }),
+      (chrome) => buildConsoleView(chrome, submitRepl, selectScript),
     );
     if (!value) throw new Error("Buzz Console view did not mount");
     consoleWin = win;
@@ -214,7 +246,7 @@ async function ensureConsole(): Promise<void> {
     );
     renderTranscript();
     value.setStats(statsText());
-    value.setScripts([...scriptVMs.keys()], selectedScript);
+    renderScripts();
     updateCompletion();
     void refreshInspector();
     inspectorTimer = setInterval(() => void refreshInspector(), 1000);
@@ -228,11 +260,16 @@ async function ensureConsole(): Promise<void> {
 export function append(scriptName: string, line: string, isError = false) {
   const prefix = `[${timeStr()}] [${scriptName}]`;
   const text = isError ? `${prefix} ERROR: ${line}` : `${prefix} ${line}`;
+  noteScript(scriptName);
   appendLine(scriptName, text, isError ? "error" : "stdout");
   if (isError) {
     errorCount++;
+    scriptErrors.set(scriptName, (scriptErrors.get(scriptName) ?? 0) + 1);
+    renderScripts();
     if (!autoShownThisSession) {
       autoShownThisSession = true;
+      // Open on the script that failed, so its error is what shows.
+      selectScript(scriptName);
       showConsole().catch(() => {});
       updateTray("buzz", { attention: true });
     }
@@ -253,6 +290,9 @@ export function noteUnloaded() {
 export function resetForReload() {
   scriptCount = 0;
   errorCount = 0;
+  scriptOrder.length = 0;
+  scriptErrors.clear();
+  renderScripts();
   renderStats();
 }
 

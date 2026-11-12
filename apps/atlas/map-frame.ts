@@ -7,25 +7,32 @@
 import type { JsonValue } from "../../sdk/std/json-value.ts";
 
 /** The map's inks, theme colours the worker resolves. */
-export type MapInk = "land" | "water" | "road" | "ink" | "route" | "highlight";
+export type MapInk = "land" | "water" | "road" | "ink" | "route" | "highlight" | "ferry";
 
 /** One step of a map draw. Points are flat x, y lists in screen pixels. */
 export type MapStep =
   /** The whole canvas, filled. */
   | { readonly op: "fill"; readonly ink: MapInk }
-  /** Polygons (even-odd), outlined in the border ink and filled when `fill` is given. */
+  /** Polygons (even-odd), filled when `fill` is given and outlined in the
+   *  border ink `width` wide unless `width` is 0 (no outline at all).
+   *  `alpha` (0 to 1, default 1) fades fill and outline (the terrain
+   *  overlay's opacity). */
   | {
       readonly op: "rings";
       readonly rings: number[][];
       readonly fill: MapInk | null;
       readonly width: number;
+      readonly alpha?: number;
     }
-  /** A polyline, round caps and joins; a road's pieces are separate lines. */
+  /** A polyline, round caps and joins; a road's pieces are separate lines.
+   *  `dash` is on/off lengths in pixels (a ferry); `alpha` as for rings. */
   | {
       readonly op: "line";
       readonly lines: number[][];
       readonly ink: MapInk;
       readonly width: number;
+      readonly dash?: number[];
+      readonly alpha?: number;
     }
   /** Cities in view, biggest first: x, y, capital, name. The worker labels
    *  as many as fit, up to `budget`, without overlap. */

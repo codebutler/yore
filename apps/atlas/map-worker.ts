@@ -7,7 +7,7 @@
 // change repaints with no code here.
 
 import { workerCanvas } from "../../sdk/gui/drawing-worker.ts";
-import { Paint, Path, type Painter } from "../../sdk/gui/drawing.ts";
+import { Dash, Paint, Path, type Painter } from "../../sdk/gui/drawing.ts";
 import { Color } from "../../sdk/std/color.ts";
 import { Font } from "../../sdk/std/font.ts";
 import { boxesOverlap, isMapFrame, isMapShift, type MapFrame, type MapInk } from "./map-frame.ts";
@@ -37,7 +37,13 @@ const INKS: Record<MapInk, Color> = {
   route: Color.rgb(43, 108, 212),
   // The selected itinerary step, overdrawn down the route's line.
   highlight: Color.white,
+  // Ferry routes cross water, so the water ink itself (the sea's colour)
+  // would vanish: a stronger tint of it, dashed.
+  ferry: Color.accent.withOpacity(0.6),
 };
+/** A colour faded by `alpha` (withOpacity replaces, so multiply first). */
+const faded = (c: Color, alpha: number | undefined) =>
+  alpha === undefined || alpha >= 1 ? c : c.withOpacity(c.opacity * alpha);
 const BORDER = Color.foreground.withOpacity(0.35);
 const LABEL = new Font("", 13);
 const LETTER = new Font("", 12);
@@ -119,8 +125,10 @@ canvas
             path = paths[i] = new Path().fillRule("evenOdd");
             for (const ring of step.rings) polyline(path, ring, true);
           }
-          if (step.fill) p.drawPath(path, fill(INKS[step.fill]));
-          p.drawPath(path, new Paint().stroke(step.width).color(BORDER));
+          if (step.fill) p.drawPath(path, fill(faded(INKS[step.fill], step.alpha)));
+          // Width 0 is no outline (state lines off), not a hairline.
+          if (step.width > 0)
+            p.drawPath(path, new Paint().stroke(step.width).color(faded(BORDER, step.alpha)));
           break;
         }
         case "line": {
@@ -141,7 +149,8 @@ canvas
             }
             chunks = linePaths[i] = [...cells.values()];
           }
-          const paint = stroke(INKS[step.ink], step.width);
+          let paint = stroke(faded(INKS[step.ink], step.alpha), step.width);
+          if (step.dash) paint = paint.pathEffect(new Dash(step.dash));
           for (const path of chunks) p.drawPath(path, paint);
           break;
         }

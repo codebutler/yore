@@ -36,6 +36,7 @@ import { canReuse, createDrawQueue, type BuiltView } from "./draw-queue.ts";
 import { storage } from "../../sdk/system/prefs/app-state.ts";
 import type { PlanResult } from "./route-plan.ts";
 import { hitStep, stepBoxes, type StepBox } from "./route-hit.ts";
+import { DEFAULT_LAYERS, townRankLimit, type LayerValues } from "./layers.ts";
 
 const PINS_PATH = "/Home/Documents/Atlas Pushpins.json";
 /** How far past the edges (a fraction of the size, each way) a build reaches,
@@ -58,8 +59,12 @@ interface LineFeature {
 type RoadClass = "P" | "S" | "A" | "L" | "O" | "_";
 interface RoadFeature extends LineFeature {
   cls?: RoadClass;
-  /** Built-in map road kind ("Ferry Route" is routed, never drawn as a road). */
+  /** Built-in map road kind ("Ferry Route" is drawn dashed, as a ferry). */
   type?: string;
+  /** Built-in map level: "I" is an Interstate. */
+  lvl?: string;
+  /** Built-in map: 1 on an expressway. */
+  xw?: number;
 }
 interface CityFeature {
   lon: number;
@@ -105,6 +110,8 @@ interface AtlasData {
   lakes: RingFeature[];
   roads: RoadFeature[];
   cities: CityFeature[];
+  /** Built-in map towns (us.json), ranked 0 (biggest) to 8. */
+  towns?: (CityFeature & { rank?: number })[];
   tiled?: TiledSource;
   overlays?: OverlayRec[];
 }
@@ -151,6 +158,8 @@ export interface AtlasEngine {
   selectEdition(id: string): Promise<void>;
   /** Turns a streamed overlay on or off (installs its disc on first pick). */
   toggleOverlay(id: string): Promise<void>;
+  /** Shows and hides layer groups (the Layers panel's switches). */
+  setLayers(values: LayerValues): void;
   /** Re-reads which edition and overlay discs are installed. */
   refreshInstalled(): Promise<void>;
   installedEditions(): ReadonlySet<string>;
@@ -211,6 +220,8 @@ export function mountAtlasEngine(host: Box, state: AtlasState): AtlasEngine {
   let planBoxes: StepBox[] = [];
   let selectedStep: number | null = null;
   let hoverStep: ((step: number) => void) | null = null;
+  // Which layer groups draw (the Layers panel's switches).
+  let layers: LayerValues = { ...DEFAULT_LAYERS };
 
   // ---- projection <-> screen ------------------------------------------------
   function project(lon: number, lat: number): [number, number] {
@@ -326,6 +337,7 @@ export function mountAtlasEngine(host: Box, state: AtlasState): AtlasEngine {
       pins,
       routePts,
       routePath?.coords.length ?? 0,
+      layers,
     ]);
   }
   function post(
@@ -393,19 +405,23 @@ export function mountAtlasEngine(host: Box, state: AtlasState): AtlasEngine {
     // global backdrop: land fill + faint country borders under the US detail.
     // Land comes from the finest overlay providing it, else the simple
     // whole-planet world.json layer.
+    // An overlay is drawn at the Layers panel's opacity: the plain land shows
+    // through it while it is translucent.
+    const alpha = layers.terrainOpacity;
     const landSrc = provider("land");
-    if (landSrc) for (const f of landSrc.land) drawRings(f.rings, "land", 0.5);
-    else if (d.world) for (const f of d.world.land) drawRings(f.rings, "land", 0.5);
+    if (d.world && (!landSrc || alpha < 1))
+      for (const f of d.world.land) drawRings(f.rings, "land", 0.5);
+    if (landSrc && alpha > 0) for (const f of landSrc.land) drawRings(f.rings, "land", 0.5, alpha);
     if (d.world) {
       for (const f of d.world.countries) drawRings(f.rings, null, 0.5);
     }
 
     // states (land fill + borders)
-    for (const st of d.states) drawRings(st.rings, "land", 1);
+    for (const st of d.states) drawRings(st.rings, "land", layers.stateLines ? 1 : 0);
 
     // county lines (only on the detailed disc, and only once zoomed in enough
     // to be legible) — thin hairlines under the road network.
-    if (d.counties && view.scale > 80) {
+    if (d.counties && layers.stateLines && view.scale > 80) {
       for (const co of d.counties) drawRings(co.rings, null, 0.4);
     }
 
@@ -413,31 +429,38 @@ export function mountAtlasEngine(host: Box, state: AtlasState): AtlasEngine {
     // finer US lakes for context, then EVERY overlay's water polygons on top
     // (polygon water composes: a worldwide terrain lake and a regional NHD
     // waterbody are both correct; drawing both just refines the fill).
-    if (d.world) for (const lk of d.world.lakes) drawRings(lk.rings, "water", 0.6);
-    for (const lk of d.lakes) drawRings(lk.rings, "water", 0.6);
-    for (const o of overlays)
-      if (o.provides.includes("water"))
-        for (const w of o.src.water) drawRings(w.rings, "water", 0.6);
+    if (layers.water) {
+      if (d.world) for (const lk of d.world.lakes) drawRings(lk.rings, "water", 0.6);
+      for (const lk of d.lakes) drawRings(lk.rings, "water", 0.6);
+      if (alpha > 0)
+        for (const o of overlays)
+          if (o.provides.includes("water"))
+            for (const w of o.src.water) drawRings(w.rings, "water", 0.6, alpha);
 
-    // rivers — line water does NOT compose (two sources double-stroke the same
-    // river), so the finest loaded provider wins, else the coarse world set.
-    const riverSrc = provider("rivers");
-    const riverList = riverSrc ? riverSrc.rivers : d.world ? d.world.rivers : null;
-    if (riverList && riverList.length) {
-      steps.push({
-        op: "line",
-        lines: riverList.map((r) => linePoints(r.pts)),
-        ink: "water",
-        width: Math.max(0.6, Math.min(2, view.scale / 200)),
-      });
+      // rivers — line water does NOT compose (two sources double-stroke the
+      // same river), so the finest loaded provider wins, else the coarse
+      // world set.
+      const riverSrc = alpha > 0 ? provider("rivers") : null;
+      const riverList = riverSrc ? riverSrc.rivers : d.world ? d.world.rivers : null;
+      if (riverList && riverList.length) {
+        steps.push({
+          op: "line",
+          lines: riverList.map((r) => linePoints(r.pts)),
+          ink: "water",
+          width: Math.max(0.6, Math.min(2, view.scale / 200)),
+          ...(riverSrc && alpha < 1 ? { alpha } : {}),
+        });
+      }
     }
 
     span.mark("project");
 
     // highways — tiled editions carry a CFCC class per road (P primary / S
     // secondary / A arterial / L local / O other); draw the hierarchy minor-first
-    // so major roads sit on top. The base/JSON maps have no class → one weight.
-    const roadsToDraw = d.tiled ? d.tiled.roads : d.roads.filter((r) => r.type !== "Ferry Route");
+    // so major roads sit on top. Primary roads are the Interstates switch,
+    // the rest Highways. The base/JSON maps split on the level ("I") and
+    // the expressway flag: those are Interstates, drawn heavier on top;
+    // ferry routes are drawn dashed, under their own switch.
     const baseW = Math.max(0.5, Math.min(2.4, view.scale / 70));
     const strokeRoads = (list: RoadFeature[], mul: number) => {
       steps.push({
@@ -449,36 +472,56 @@ export function mountAtlasEngine(host: Box, state: AtlasState): AtlasEngine {
     };
     if (d.tiled) {
       const groups: Record<RoadClass, RoadFeature[]> = { P: [], S: [], A: [], L: [], O: [], _: [] };
-      for (const r of roadsToDraw) {
+      for (const r of d.tiled.roads) {
         const roadClass = r.cls ?? "_";
         groups[roadClass].push(r);
       }
       const WMUL: Record<RoadClass, number> = { O: 0.5, L: 0.65, A: 0.9, _: 1, S: 1.4, P: 2 };
       for (const c of ["O", "L", "A", "_", "S", "P"] as const) {
         const group = groups[c];
-        const width = WMUL[c];
-        if (group.length) strokeRoads(group, width);
+        const shown = c === "P" ? layers.interstates : layers.highways;
+        if (group.length && shown) strokeRoads(group, WMUL[c]);
       }
     } else {
-      strokeRoads(roadsToDraw, 1);
+      const interstates: RoadFeature[] = [];
+      const highways: RoadFeature[] = [];
+      const ferries: RoadFeature[] = [];
+      for (const r of d.roads) {
+        if (r.type === "Ferry Route") ferries.push(r);
+        else if (r.lvl === "I" || r.xw) interstates.push(r);
+        else highways.push(r);
+      }
+      if (layers.ferries && ferries.length)
+        steps.push({
+          op: "line",
+          lines: ferries.flatMap((r) => roadPieces(r.pts, W, H)),
+          ink: "ferry",
+          width: Math.max(1, baseW * 0.8),
+          dash: [5, 4],
+        });
+      if (layers.highways && highways.length) strokeRoads(highways, 1);
+      if (layers.interstates && interstates.length) strokeRoads(interstates, 1.5);
     }
 
-    if (routePath)
+    if (routePath && layers.route)
       steps.push({ op: "line", lines: [linePoints(routePath.coords)], ink: "route", width: 3.2 });
     // The selected step: a white core down the route's line (white at full
     // width would vanish into the light theme's land).
-    const sel = routePath && selectedStep !== null ? planSteps[selectedStep] : undefined;
+    const sel =
+      routePath && layers.route && selectedStep !== null ? planSteps[selectedStep] : undefined;
     if (sel && sel.path.length > 1)
       steps.push({ op: "line", lines: [linePoints(sel.path)], ink: "highlight", width: 1.6 });
-    drawCities();
-    steps.push({
-      op: "pins",
-      pins: pins.map((p) => {
-        const [x, y] = project(p.lon, p.lat);
-        return [x, y, p.label];
-      }),
-    });
-    steps.push({ op: "endpoints", points: routePts.map((p) => project(p.lon, p.lat)) });
+    if (layers.cityLabels !== "off") drawCities();
+    if (layers.pins)
+      steps.push({
+        op: "pins",
+        pins: pins.map((p) => {
+          const [x, y] = project(p.lon, p.lat);
+          return [x, y, p.label];
+        }),
+      });
+    if (layers.route)
+      steps.push({ op: "endpoints", points: routePts.map((p) => project(p.lon, p.lat)) });
     span.mark("steps");
     post({ seq: queue.posted(), steps }, asked);
     span.mark("post");
@@ -492,8 +535,19 @@ export function mountAtlasEngine(host: Box, state: AtlasState): AtlasEngine {
     }
   }
 
-  function drawRings(rings: [number, number][][], fill: MapInk | null, width: number): void {
-    steps.push({ op: "rings", rings: rings.map((ring) => linePoints(ring)), fill, width });
+  function drawRings(
+    rings: [number, number][][],
+    fill: MapInk | null,
+    width: number,
+    alpha = 1,
+  ): void {
+    steps.push({
+      op: "rings",
+      rings: rings.map((ring) => linePoints(ring)),
+      fill,
+      width,
+      ...(alpha < 1 ? { alpha } : {}),
+    });
   }
 
   function linePoints(points: [number, number][]): number[] {
@@ -526,12 +580,24 @@ export function mountAtlasEngine(host: Box, state: AtlasState): AtlasEngine {
     // Labels are placed by the worker (it can measure text): biggest-first,
     // keeping labels that don't overlap. The budget grows with zoom, capped
     // so the O(n²) declutter stays cheap at the much higher zoom levels.
+    // "All" adds the built-in towns after the cities, biggest rank first,
+    // more of them as the map zooms in (the worker dots every one it is sent).
     const cities: [number, number, boolean, string][] = [];
-    for (const c of data!.tiled ? data!.tiled!.cities : data!.cities) {
+    const add = (c: CityFeature) => {
       const [sx, sy] = project(c.lon, c.lat);
       if (sx < -W * margin || sx > W * (1 + margin) || sy < -H * margin || sy > H * (1 + margin))
-        continue;
+        return;
       cities.push([sx, sy, !!c.cap, c.name]);
+    };
+    const major = data!.tiled ? data!.tiled!.cities : data!.cities;
+    for (const c of major) add(c);
+    if (layers.cityLabels === "all" && data!.towns) {
+      const seen = new Set(major.map((c) => `${c.name}|${c.state ?? ""}`));
+      const limit = townRankLimit(view.scale);
+      const towns = data!.towns
+        .filter((t) => (t.rank ?? 8) <= limit && !seen.has(`${t.name}|${t.state ?? ""}`))
+        .sort((a, b) => (a.rank ?? 8) - (b.rank ?? 8));
+      for (const t of towns) add(t);
     }
     steps.push({ op: "cities", cities, budget: Math.min(90, Math.round(8 + view.scale / 18)) });
   }
@@ -630,7 +696,7 @@ export function mountAtlasEngine(host: Box, state: AtlasState): AtlasEngine {
     const hitTest = () => {
       const at = hoverAt;
       hoverAt = null;
-      if (!at || dragging || !planBoxes.length || !routePath) return;
+      if (!at || dragging || !planBoxes.length || !routePath || !layers.route) return;
       const hit = hitStep(planBoxes, project, at[0], at[1], 6);
       if (hit !== null && hit !== selectedStep) hoverStep?.(hit);
     };
@@ -825,6 +891,10 @@ export function mountAtlasEngine(host: Box, state: AtlasState): AtlasEngine {
     clearAll,
     selectEdition,
     toggleOverlay,
+    setLayers: (values: LayerValues) => {
+      layers = values;
+      draw("other");
+    },
     refreshInstalled,
     installedEditions: () => installedEditions,
     installedOverlays: () => installedOverlays,

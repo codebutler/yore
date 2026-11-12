@@ -22,6 +22,9 @@ the status bar reopens a closed one, or resets the layout.
 - **Find** (⌘F / Ctrl+F) looks up cities, highways, pushpins and
   coordinates.
 - **Directions** plans a route between stops; drive times are estimates.
+- **Layers** picks the road edition and overlays, switches map layers on
+  and off (each with a sample of its line, so the list is also the legend),
+  sets how many city labels show and the overlays' opacity.
 
 ## Map editions (optional)
 

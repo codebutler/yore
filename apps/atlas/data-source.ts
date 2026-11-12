@@ -15,7 +15,7 @@
 //     counties?:[{...}], secondaryRoads?:[{pts,cls?}],
 //     detailed: boolean, source: "disc" | "base", edition: string }
 //
-// Edition installs are OPTIONAL and user-driven (the toolbar edition menu →
+// Edition installs are OPTIONAL and user-driven (the Layers panel →
 // loadEdition runs the Setup wizard on demand); launching Atlas never forces one.
 
 import { ensureDisc } from "../../sdk/system/packages.ts";
@@ -28,10 +28,10 @@ import { readSetting, writeSetting } from "../../sdk/platform/storage.ts";
 export { CancelError };
 
 // ---- layer-source catalog ---------------------------------------------------
-// ONE declarative catalog of every map data source, in menu order. This is the
+// ONE declarative catalog of every map data source, in Layers panel order. This is the
 // extension point for future datasets (another country's roads, another
 // region's hydrography): add a row here + a package in sdk/system/packages/internal/registry.js
-// + a build script — no renderer or menu changes.
+// + a build script — no renderer or panel changes.
 //
 // Two kinds of row:
 //   • group:"roads" — the road+city network source. Mutually exclusive (a radio
@@ -43,7 +43,7 @@ export { CancelError };
 //     declares the layer types it `provides` (land / water / rivers); catalog
 //     order is coarse→fine, and per layer type the renderer lets the finest
 //     loaded provider win (see draw() in index.js). `region` is descriptive
-//     metadata (labels/menu), not a filter — geometry bounds itself.
+//     metadata (labels), not a filter — geometry bounds itself.
 export const LAYER_SOURCES = [
   { id: "base", group: "roads", label: "Built-in highways", sub: "Natural Earth", builtin: true },
   { id: "atlas-data", group: "roads", label: "Detailed", sub: "Natural Earth" },
@@ -89,7 +89,18 @@ export async function editionInstalled(id: string) {
   return !!(await vfsStat(isoPathOf(id)));
 }
 
-/** The set of installed edition ids (drives the menu's checkmarks). */
+/**
+ * An installed disc's meta.json, read off its mount (the Layers panel asks
+ * whether it carries routing data). Call it only for a disc whose installed
+ * version is current: ensureDisc on a missing or stale one opens the Setup
+ * wizard.
+ */
+export async function discMeta(id: string): Promise<unknown> {
+  const base = await ensureDisc(id);
+  return readShard(base, "/meta.json");
+}
+
+/** The set of installed edition ids (the engine keeps it for the Layers panel). */
 export async function installedEditionIds() {
   const out = new Set();
   for (const e of EDITIONS) if (await editionInstalled(e.id)) out.add(e.id);
@@ -193,6 +204,8 @@ async function loadFromDisc(base: string, editionId: string): Promise<AtlasDatas
   ds.cities = layers.cities ? await readShard(base, SHARD_PATHS.cities) : [];
   if (layers.counties) ds.counties = await readShard(base, SHARD_PATHS.counties);
   if (layers.secondaryRoads) ds.secondaryRoads = await readShard(base, SHARD_PATHS.secondaryRoads);
+  // City labels "All" adds the built-in towns on every edition.
+  ds.towns = (await loadBase()).towns;
   return ds;
 }
 
@@ -215,6 +228,7 @@ async function loadTiledDisc(
     bbox: land.bbox,
     states: land.states,
     lakes: land.lakes,
+    towns: land.towns,
     roads: [],
     cities: [],
     tiled,
@@ -349,7 +363,7 @@ export async function loadActive() {
 }
 
 /**
- * Switch to an edition from the menu: "base" loads the vendored map; any other
+ * Switch to an edition from the Layers panel: "base" loads the vendored map; any other
  * id installs the disc on demand (Setup wizard) if needed, mounts it, loads it,
  * and remembers the choice. Rejects with CancelError if the user cancels.
  */

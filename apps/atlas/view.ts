@@ -36,7 +36,8 @@ import { candidates, type SearchIndex } from "./search-index.ts";
 import { createStops, type TripStore } from "./stops.ts";
 import { createNearest, describePlace, type NearestPlace } from "./nearest.ts";
 import { loadBase, ROAD_SOURCES } from "./data-source.ts";
-import { createLayerVisibility, type AtlasContext } from "./context.ts";
+import type { AtlasContext } from "./context.ts";
+import { createLayerVisibility, layerValues, persistLayers, type LayerStore } from "./layers.ts";
 import { buildFindPanel } from "./panels/find.ts";
 import { buildDirectionsPanel, directionsMenu } from "./panels/directions.ts";
 import { createDirections } from "./directions-model.ts";
@@ -61,9 +62,9 @@ const ATLAS_DEFAULT_LAYOUT = ["itinerary", "overview"].reduce(
             dockTabs(["find", "directions", "pins"], "directions"),
             dockTabs(["layers", "overview"], "layers"),
           ],
-          // Weights (this split holds no center): about 300px of Layers
-          // under the tab group at the default window height.
-          [1, 1],
+          // Weights (this split holds no center): Layers about 40% of the
+          // column, so Find and Directions keep the room they need.
+          [3, 2],
         ),
         dockSplit("y", [dockCenter(), dockTabs(["itinerary"])], [1, 250]),
       ],
@@ -205,6 +206,19 @@ function atlasView(cx: ViewCx, deps: AtlasViewDeps): AtlasViewHandle {
   // Hovering a stretch of the route on the map selects its row.
   engine.onHoverStep((step) => selectedStep.set(step));
 
+  // The Layers panel's switches, saved under prefs "atlas"/"layers"; the
+  // engine redraws when one changes (reads tracked, the call untracked).
+  const layerStore: LayerStore = {
+    get: () => getAppValue("atlas", "layers"),
+    set: (v) => setAppValue("atlas", "layers", v),
+  };
+  const layers = createLayerVisibility(layerStore);
+  persistLayers(layers, layerStore);
+  effect(() => {
+    const v = layerValues(layers);
+    untrack(() => engine.setLayers(v));
+  });
+
   const dock = new DockLayout({ persistKey: "atlas.dock", defaultLayout: ATLAS_DEFAULT_LAYOUT })
     .floating()
     .center(stage)
@@ -223,7 +237,8 @@ function atlasView(cx: ViewCx, deps: AtlasViewDeps): AtlasViewHandle {
     index,
     ensureIndex,
     edition: state.edition,
-    layers: createLayerVisibility(),
+    layers,
+    pins: state.pins,
     dock,
     findRequested: signal(0),
   };

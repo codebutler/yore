@@ -10,7 +10,7 @@ import { renderWebDocument, WEB_ASSET_ROOT } from "../document.ts";
 import { hasScript, renderPage } from "../render.ts";
 import {
   isSameLocalOrigin,
-  renderFolderIndex,
+  renderNoFolderPage,
   vfsPathFromRequestPath,
 } from "./local-gateway-host.ts";
 import { verifyPost, type PostSignature } from "../post-signature.ts";
@@ -86,31 +86,16 @@ export async function serveLocalFileRequest(opts: {
     return { status: 404, body: "Not Found" };
   }
 
-  // A folder with no home page: an index of what it holds. Only for a
-  // navigation the user made (no referrer: a typed address or a crumb) or
-  // one from another index. A local page's script may read a file it can
-  // name, but it does not get to list folders.
+  // A folder with no home page. Not its bytes (Surf offered to save the
+  // folder record), and not a listing: nothing the gateway sees tells a
+  // user's navigation from a local page's script, and a listing would let
+  // any local page enumerate the disk.
   if (entry.type === "folder") {
     if (method === "POST") return { status: 405, body: "Method Not Allowed" };
-    if (opts.referer && !(await isFolderIndex(opts.referer))) {
-      return { status: 403, body: "Forbidden" };
-    }
-    let children: FileEntry[] = [];
-    try {
-      children = (await vfsList(entry.path || vfsPath)) as FileEntry[];
-    } catch {
-      return { status: 404, body: "Not Found" };
-    }
-    const html = renderFolderIndex(
-      entry.path || vfsPath,
-      children
-        .filter((child) => child.name)
-        .map((child) => ({ name: child.name!, folder: child.type === "folder" })),
-    );
     return {
-      status: 200,
+      status: 404,
       headers: { "content-type": "text/html; charset=utf-8" },
-      body: method === "HEAD" ? "" : html,
+      body: method === "HEAD" ? "" : renderNoFolderPage(entry.path || vfsPath),
     };
   }
 
@@ -207,18 +192,6 @@ async function servePage(
 
 function looksLikeFullHtmlDocument(text: string): boolean {
   return /^\s*<(!doctype\b|html\b)/i.test(String(text || ""));
-}
-
-/** Whether `referer` names a page the gateway serves as a folder index. */
-async function isFolderIndex(referer: string): Promise<boolean> {
-  let path: string;
-  try {
-    path = vfsPathFromRequestPath(new URL(referer).pathname);
-  } catch {
-    return false;
-  }
-  const entry = (await vfsStat(path).catch(() => null)) as FileEntry | null;
-  return !!entry && entry.type === "folder" && !(await resolveLocalHome(path));
 }
 
 async function resolveLocalHome(folderPath: string): Promise<FileEntry | null> {

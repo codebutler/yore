@@ -3,7 +3,7 @@ import {
   LOCAL_FILE_LABEL,
   isSameLocalOrigin,
   matchLocalFileHost,
-  renderFolderIndex,
+  renderNoFolderPage,
   vfsPathFromRequestPath,
 } from "./local-gateway-host.ts";
 
@@ -65,24 +65,10 @@ describe("isSameLocalOrigin", () => {
   });
 });
 
-describe("renderFolderIndex", () => {
-  test("lists folders first, links each, and climbs to the parent", () => {
-    const html = renderFolderIndex("/System/Web", [
-      { name: "b.html", folder: false },
-      { name: "Assets", folder: true },
-      { name: "Welcome to YoreNet.html", folder: false },
-    ]);
-    expect(html).toContain("<title>Index of /System/Web</title>");
-    expect(html).toContain('<a href="/System/">../</a>');
-    const assets = html.indexOf('href="/System/Web/Assets/"');
-    const b = html.indexOf('href="/System/Web/b.html"');
-    expect(assets).toBeGreaterThan(0);
-    expect(b).toBeGreaterThan(assets);
-    expect(html).toContain('href="/System/Web/Welcome%20to%20YoreNet.html"');
-  });
-  test("the root has no parent, and names are escaped", () => {
-    const html = renderFolderIndex("/", [{ name: "<x>", folder: true }]);
-    expect(html).not.toContain("../");
-    expect(html).toContain("&lt;x&gt;/");
+describe("renderNoFolderPage", () => {
+  test("names the folder, escaped, and lists nothing", () => {
+    const html = renderNoFolderPage("/System/<x>/");
+    expect(html).toContain("<title>/System/&lt;x&gt; has no page</title>");
+    expect(html).not.toContain("<a ");
   });
 });

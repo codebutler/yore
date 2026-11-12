@@ -62,11 +62,13 @@ to box × density. So at density 2:
 2. The `min-content` floor is now 2560×1154, so the box grows to that size.
 3. The backing follows to 5120×2308, and so on.
 
-It stopped only at the backing-store cap. In the live page the viewport was
-1280×577, and the saver canvas measured:
+It doubled to 2560×1280 within 100 ms and stopped at 8146×4072 within half
+a second, which looks like a backing-size limit, though I didn't confirm it.
+The viewport was 1280×577. These are samples taken 0.1 s, 0.5 s, 2 s and 6 s
+after start, each written as box/backing:
 
 ```
-8146 4072 8146 4072 min-content min-content
+2560x1280/2560x1280  8146x4072/8146x4072  8146x4072/8146x4072  8146x4072/8146x4072
 ```
 
 The worker was drawing the whole time, into a picture about six times the
@@ -75,9 +77,12 @@ thousands of pixels off-screen, and Pipes scattered across an area you only
 saw a corner of. At density 1 the backing equals the box, so the loop never
 started, which is why every one of my first checks passed.
 
-Skia never had the bug. Its Yoga canvas leaf has no measure function, so a
-min-content floor resolves to zero there. The two renderers disagreed, and
-the DOM was the wrong one.
+Skia never had the bug. With `?renderer=skia`, Pipes draws on the same
+unfixed build at density 2. Its Yoga canvas leaf has no measure function, so
+a min-content floor resolves to zero. The two renderers disagreed, and the
+DOM was the wrong one. My first Skia check had said "no saver at all", but
+that was the harness: `activateSaver` ran before `initScreensaver` had bound
+the runner. The second check waited for that log line first.
 
 ## The fix
 
@@ -91,7 +96,10 @@ explicit minimum still lowers unchanged.
 
 After the change, at density 2, the canvas is 1200×943 with a 2400×1886
 backing on a 1200×943 viewport. All four savers and the Matrix wallpaper draw
-on the real GPU.
+on the real GPU. As a control I measured window canvases (Usage, Burst's
+swatches) and they are the same box and backing before and after the change.
+Mandelbrot's wallpaper canvas loses a 3 px overflow (1280×580 becomes
+1280×577).
 
 ![Pipes at device scale 2 before the fix: an entirely black frame](assets/2026-11-12-the-saver-that-drew-off-screen/before-dpr2.png)
 
@@ -102,7 +110,8 @@ on the real GPU.
 For a while the fix appeared not to work. I had reproduced the first bugs on
 port 8743, and `python3 dev-server.py 8743` had quietly failed to bind,
 because another agent's worktree already owned that port. Every page I loaded
-there came from someone else's tree. The bisect was valid only because its
+there came from someone else's tree, so the measurements above were retaken
+on a server I had confirmed was serving the unfixed build. The bisect was valid only because its
 server, on 8744, really was mine. The giveaway was that
 `fetch('/sdk/platform/renderer/dom/dom-renderer.ts')` returned no trace of my
 edit. `lsof -p <pid> | grep cwd` then pointed at `gentle-falcon`. My next

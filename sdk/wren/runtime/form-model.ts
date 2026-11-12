@@ -71,6 +71,8 @@ import { newDataTableSpec, type DataTableSpec } from "./datatable-model.ts";
 import { PRELUDE_CLASS_NAMES } from "./form-members.ts";
 import { anchoredRect, axisMode, effectiveAnchors } from "./layout.ts";
 import { CLASS_NAME_RE, CONTROL_NAME_RE, FormParseError } from "./names.ts";
+// The rows a command may bind, for the editors that list them.
+export { COMMAND_BIND_KEYS } from "./names.ts";
 import { type AppParam } from "./params.ts";
 import { writeYaml, type YamlRecord, type YamlValue } from "./project-yaml.ts";
 import {

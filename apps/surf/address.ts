@@ -150,8 +150,10 @@ export function addressCrumbs(address: string): Crumb[] {
   } else {
     const match = /^([a-z][a-z0-9+.-]*:\/\/[^/?#]*)([^?#]*)(.*)$/i.exec(address);
     if (!match) return [{ label: address, address: null }];
-    origin = match[1]!;
-    originAddress = origin + "/";
+    // Userinfo before the host (`https://bank.test@evil.test`) is never
+    // shown: it would read as the host.
+    origin = match[1]!.replace(/^([a-z][a-z0-9+.-]*:\/\/)[^/?#@]*@/i, "$1");
+    originAddress = match[1]! + "/";
     path = match[2]!;
     tail = match[3]!;
   }

@@ -307,6 +307,30 @@ describe("itinerary", () => {
     expect(it.steps.at(-1)!).toMatchObject({ kind: "arrive", near: "B" });
   });
 
+  test("passes: towns within 10 km, at the closest approach, in route order", () => {
+    const end = dest(O, 90, 200_000);
+    const roads = [road([O, end], "10")];
+    const pts: [number, number][] = [dest(O, 90, 500), dest(O, 90, 199_500)];
+    const city = (name: string, along: number, off: number): City => {
+      const [lon, lat] = dest(dest(O, 90, along), 0, off);
+      return { name, state: "Kansas", lon, lat };
+    };
+    const cities = [
+      city("Later", 150_000, 9_000),
+      city("Sooner", 80_000, 3_000),
+      city("Toward only", 120_000, 15_000), // within the 20 km toward radius, not 10 km
+    ];
+    const { it } = plan(roads, pts, { cities });
+    expect(it.passes.map((p) => [p.name, p.state])).toEqual([
+      ["Sooner", "Kansas"],
+      ["Later", "Kansas"],
+    ]);
+    // Metres from the route's start (the first stop, 500 m along the road).
+    // (A great-circle offset north is not quite square to the road: ±500 m.)
+    expect(Math.abs(it.passes[0]!.meters - 79_500)).toBeLessThan(500);
+    expect(Math.abs(it.passes[1]!.meters - 149_500)).toBeLessThan(500);
+  });
+
   test("state crossing row once at a vertex on the line", () => {
     const states: StateRing[] = [
       {

@@ -155,6 +155,7 @@ describe("summary", () => {
     states: ["California", "Nevada", "Utah", "Wyoming", "Colorado", "Nebraska", "Iowa", "Illinois"],
     gallons: 94.2,
     fuelCost: 186.54,
+    passes: [],
   };
   test("three lines: totals est., arrival and days, fuel and states", () => {
     expect(summaryLines(it)).toEqual({
@@ -281,7 +282,16 @@ describe("createDirections", () => {
     return { d, stops, plan, sent, timers, fire, point, optimizeOrder, saved: () => saved };
   }
   const result = (meters: number, failedLeg?: number): PlanResult => ({
-    itinerary: { steps: [], meters, seconds: 0, days: 1, states: [], gallons: 0, fuelCost: 0 },
+    itinerary: {
+      steps: [],
+      passes: [],
+      meters,
+      seconds: 0,
+      days: 1,
+      states: [],
+      gallons: 0,
+      fuelCost: 0,
+    },
     editionUsed: "base",
     ...(failedLeg === undefined ? {} : { failedLeg }),
   });

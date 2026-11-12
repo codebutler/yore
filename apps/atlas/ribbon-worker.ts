@@ -1,0 +1,198 @@
+// Atlas's strip ribbon, drawn in its painter worker (sdk/gui/drawing-worker.ts).
+// The panel (panels/ribbon.ts) lays the route out (ribbon.ts) and posts the
+// items and the selected step's span; this only draws them:
+//
+//   miles │ band │ labels
+//   ──────┼──────┼──────────────────────────
+//     0   │  [A] │ San Francisco      stop: lettered square
+//    87   │  ─o─ │ Sacramento         town: a tick on the band
+//  - 199 -│-[80]-│-NEVADA- - - - -    state line: dashed, full width
+//   900   │ [25]─┼─> I-25 S Denver    junction: a branch off the band
+//
+// Colours are theme tokens (the band is the warning amber; the Interstate
+// shield is shields.ts's sign blue), so a dark-mode or accent change repaints.
+
+import { workerCanvas } from "../../sdk/gui/drawing-worker.ts";
+import { Dash, Paint, Path, type Painter } from "../../sdk/gui/drawing.ts";
+import { Color } from "../../sdk/std/color.ts";
+import { Font } from "../../sdk/std/font.ts";
+import { pixelRows, SHIELD_ART, silhouetteRows, type RibbonItem } from "./ribbon.ts";
+import { INTERSTATE_BLUE, SIGN_WHITE } from "./shields.ts";
+
+/** What the panel posts: the laid-out items and the selected step's span. */
+export type RibbonFrame = {
+  items: RibbonItem[];
+  selection: [number, number] | null;
+};
+
+// Columns.
+const MILES_RIGHT = 34;
+const BAND_X = 50;
+const BAND_W = 8;
+const LABEL_X = 70;
+
+const LABEL = new Font("", 13);
+const SMALL = new Font("", 11);
+const SHIELD_NUM = new Font("", 11);
+const middle = (y: number, font: Font) => y + font.size * 0.3;
+
+const fill = (c: Color) => new Paint().color(c);
+const INK = Color.foreground;
+const DIM = Color.foreground.withOpacity(0.55);
+const BAND = Color.warning;
+const RULE = Color.foreground.withOpacity(0.4);
+/** The dock panel's own background (DockPanelFrame paints `button`). */
+const PAPER = Color.button;
+
+const TONES: Record<NonNullable<RibbonItem["tone"]>, Color> = {
+  start: Color.success,
+  mid: Color.warning,
+  end: Color.danger,
+};
+
+// This worker is one ribbon's instance state: it starts with the canvas and
+// ends with it, so its module scope is the instance (not app-wide state).
+let frame: RibbonFrame | null = null;
+
+function isFrame(d: unknown): d is RibbonFrame {
+  return !!d && typeof d === "object" && Array.isArray((d as RibbonFrame).items);
+}
+
+function rows(p: Painter, d: string, x: number, y: number, paint: Paint): void {
+  for (const [rx, ry, w] of pixelRows(d)) p.drawRect(x + rx, y + ry, w, 1, paint);
+}
+
+/** A shield (24 × 24 art) centred on (cx, cy) with its number inside. */
+function shield(p: Painter, item: RibbonItem, cx: number, cy: number): void {
+  const kind = item.road === "US" || item.road === "S" ? item.road : "I";
+  const d = SHIELD_ART[kind];
+  const x = Math.round(cx - 12);
+  const y = Math.round(cy - 12);
+  if (kind === "I") {
+    rows(p, d, x, y, fill(INTERSTATE_BLUE));
+  } else {
+    // An outline sign: the panel colour behind, the outline in ink.
+    for (const [rx, ry, w] of silhouetteRows(d)) p.drawRect(x + rx, y + ry, w, 1, fill(PAPER));
+    rows(p, d, x, y, fill(INK));
+  }
+  const w = p.measureText(item.label, SHIELD_NUM);
+  p.drawText(
+    item.label,
+    cx - w / 2,
+    middle(cy - (kind === "I" ? 1 : 0), SHIELD_NUM),
+    fill(kind === "I" ? SIGN_WHITE : INK),
+    SHIELD_NUM,
+  );
+}
+
+const mileText = (item: RibbonItem) => Math.round(item.miles).toLocaleString("en-US");
+
+function miles(p: Painter, item: RibbonItem): void {
+  const text = mileText(item);
+  const w = p.measureText(text, SMALL);
+  p.drawText(text, MILES_RIGHT - w, middle(item.y, SMALL), fill(DIM), SMALL);
+}
+
+function draw(p: Painter, f: RibbonFrame): void {
+  const { items } = f;
+  const cx = BAND_X + BAND_W / 2;
+  if (f.selection) {
+    const [top, bottom] = f.selection;
+    p.drawRect(0, top, p.width, bottom - top, fill(Color.accent.withOpacity(0.18)));
+  }
+  // State lines first, so the band and its marks sit over them: a dashed
+  // rule across the ribbon, broken around its mileage and its state's name.
+  const dashed = new Paint()
+    .stroke(1)
+    .color(RULE)
+    .pathEffect(new Dash([4, 3]));
+  for (const it of items) {
+    if (it.kind !== "state") continue;
+    const y = Math.round(it.y) + 0.5;
+    const mw = p.measureText(mileText(it), SMALL);
+    const nw = p.measureText(it.label.toUpperCase(), SMALL);
+    const gaps: [number, number][] = [
+      [MILES_RIGHT - mw - 3, MILES_RIGHT + 3],
+      [LABEL_X - 3, LABEL_X + nw + 3],
+    ];
+    let x = 0;
+    for (const [a, b] of gaps) {
+      if (a > x) p.drawLine(x, y, a, y, dashed);
+      x = b;
+    }
+    if (x < p.width) p.drawLine(x, y, p.width, y, dashed);
+  }
+  // The band, from the first stop to the last.
+  const stops = items.filter((i) => i.kind === "stop");
+  if (stops.length) {
+    const top = stops[0]!.y;
+    const bottom = stops.at(-1)!.y;
+    p.drawRect(BAND_X, top, BAND_W, bottom - top, fill(BAND));
+    if (f.selection) {
+      const t = Math.max(top, f.selection[0]);
+      const b = Math.min(bottom, f.selection[1]);
+      if (b > t) p.drawRect(BAND_X - 1, t, BAND_W + 2, b - t, fill(INK));
+    }
+  }
+  for (const it of items) {
+    switch (it.kind) {
+      case "town": {
+        p.drawCircle(cx, it.y, 3.5, fill(PAPER));
+        p.drawCircle(cx, it.y, 3.5, new Paint().stroke(1.5).color(INK));
+        p.drawText(it.label, LABEL_X, middle(it.y, LABEL), fill(INK), LABEL);
+        miles(p, it);
+        break;
+      }
+      case "state": {
+        const text = it.label.toUpperCase();
+        p.drawText(text, LABEL_X, middle(it.y, SMALL), fill(DIM), SMALL);
+        miles(p, it);
+        break;
+      }
+      case "junction": {
+        // A branch off the band, past the shield that rides it, ending in an
+        // arrowhead; the UI face has no "→", so the arrow is drawn and the
+        // label's own arrow is left off.
+        const ink = new Paint().stroke(2).cap("round").join("round").color(BAND);
+        const end = LABEL_X + 6;
+        p.drawLine(cx + 13, it.y, end, it.y, ink);
+        p.drawPath(
+          new Path()
+            .moveTo(end - 4, it.y - 4)
+            .lineTo(end, it.y)
+            .lineTo(end - 4, it.y + 4),
+          ink,
+        );
+        const text = it.label.replace(/^→\s*/, "");
+        p.drawText(text, LABEL_X + 12, middle(it.y, LABEL), fill(INK), LABEL);
+        miles(p, it);
+        break;
+      }
+      case "stop":
+        break;
+      case "shield":
+        break;
+    }
+  }
+  // Shields ride the band; stops sit on top of everything.
+  for (const it of items) if (it.kind === "shield") shield(p, it, cx, it.y);
+  for (const it of items) {
+    if (it.kind !== "stop") continue;
+    p.drawRect(cx - 8, it.y - 8, 16, 16, fill(TONES[it.tone ?? "mid"]));
+    p.drawRect(cx - 8, it.y - 8, 16, 16, new Paint().stroke(1).color(PAPER));
+    const letter = it.letter ?? "";
+    const lw = p.measureText(letter, LABEL);
+    p.drawText(letter, cx - lw / 2, middle(it.y, LABEL), fill(Color.white), LABEL);
+    p.drawText(it.label, LABEL_X, middle(it.y, LABEL), fill(INK), LABEL);
+    miles(p, it);
+  }
+}
+
+const canvas = workerCanvas();
+canvas.onMessage((data) => {
+  if (isFrame(data)) frame = data;
+});
+canvas.onPaint(({ painter }) => {
+  painter.clear(PAPER);
+  if (frame) draw(painter, frame);
+});

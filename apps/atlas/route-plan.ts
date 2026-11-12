@@ -43,6 +43,7 @@ export interface PlanData {
 
 export const EMPTY_ITINERARY: Itinerary = {
   steps: [],
+  passes: [],
   meters: 0,
   seconds: 0,
   days: 0,

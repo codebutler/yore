@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import { plainText, Run } from "../../sdk/gui/styled-text.ts";
-import { shieldRun, shieldSpec } from "./shields.ts";
+import { roadLabel, shieldRun, shieldSpec } from "./shields.ts";
 
 test("an Interstate is the blue shield, spoken in full", () => {
   const road = { kind: "I" as const, number: "80", name: "80" };
@@ -31,4 +31,11 @@ test("a road with only a name is its name", () => {
   expect(shieldRun({ kind: "US", name: "Main St" })).toBe("Main St");
   // A ferry is never a shield.
   expect(shieldRun({ kind: "F", number: "5", name: "5" })).toBe("5");
+});
+
+test("a road as sign text", () => {
+  expect(roadLabel({ kind: "I", number: "25", name: "25" })).toBe("I-25");
+  expect(roadLabel({ kind: "US", number: "6", name: "6" })).toBe("US 6");
+  expect(roadLabel({ kind: "S", number: "1", name: "1" })).toBe("SR 1");
+  expect(roadLabel({ kind: "O", name: "Ocean Hwy" })).toBe("Ocean Hwy");
 });

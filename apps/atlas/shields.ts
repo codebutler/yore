@@ -16,8 +16,9 @@ import { badge, type Run } from "../../sdk/gui/styled-text.ts";
 import type { RoadRef } from "./itinerary.ts";
 
 /** Sign blue: the Interstate shield's body. */
-const INTERSTATE_BLUE = Color.adaptive("#1d4f9c", "#3a6fc4");
-const SIGN_WHITE = Color.hex("#ffffff");
+export const INTERSTATE_BLUE = Color.adaptive("#1d4f9c", "#3a6fc4");
+/** The Interstate shield's number. */
+export const SIGN_WHITE = Color.hex("#ffffff");
 
 /** The glyph, number and spoken name a road's shield shows, or null for a
  *  road shown by its name. */
@@ -44,4 +45,20 @@ export function shieldRun(road: RoadRef): Run | string {
       INTERSTATE_BLUE,
     );
   return badge(spec.icon, spec.label, { spoken: spec.spoken });
+}
+
+/** A road as plain text, as a sign would print it: "I-25", "US 6", "SR 1",
+ *  or the road's name. */
+export function roadLabel(road: RoadRef): string {
+  if (!road.number) return road.name;
+  switch (road.kind) {
+    case "I":
+      return `I-${road.number}`;
+    case "US":
+      return `US ${road.number}`;
+    case "S":
+      return `SR ${road.number}`;
+    default:
+      return road.name;
+  }
 }

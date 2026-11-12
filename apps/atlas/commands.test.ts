@@ -71,7 +71,15 @@ test("Fit Route is disabled until there is a route", () => {
   const view = build();
   const fit = view.root.command("atlas.fit-route")!;
   expect(fit.isEnabled()).toBe(false);
-  const itinerary = { meters: 1, seconds: 1, days: 0, states: [], gallons: 0, fuelCost: 0 };
+  const itinerary = {
+    passes: [],
+    meters: 1,
+    seconds: 1,
+    days: 0,
+    states: [],
+    gallons: 0,
+    fuelCost: 0,
+  };
   // A plan whose first leg failed has no route to fit.
   view.context.plan.set({
     itinerary: { ...itinerary, steps: [] },

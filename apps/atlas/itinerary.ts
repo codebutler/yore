@@ -62,6 +62,10 @@
 //   clock is its day's start + the driving time since the day began (the
 //   router's own seconds, change penalties included, at the row's point).
 //
+// - **Passes** (for the strip ribbon): every town the route comes within
+//   `PASS_METERS` (10 km) of, once per pass, at the metres of its closest
+//   approach, in route order. The ribbon decides which to show.
+//
 // Distances: `legMeters` is a stretch's length (0 on point rows);
 // `totalMeters` is the distance driven when the row is reached. Totals:
 // `meters`/`seconds` are the legs' (the router's), `gallons` = miles / mpg,
@@ -108,8 +112,17 @@ export interface Step {
   path: [number, number][];
 }
 
+/** A town the route passes (within PASS_METERS), at its closest approach. */
+export interface Pass {
+  name: string;
+  state: string;
+  meters: number;
+}
+
 export interface Itinerary {
   steps: Step[];
+  /** Towns passed, in route order (see the header). */
+  passes: Pass[];
   meters: number;
   seconds: number;
   days: number;
@@ -147,6 +160,7 @@ const HOP_METERS = 2_000;
 const HERE_METERS = 2_000;
 const BEARING_WINDOW_M = 2_000;
 const TOWARD_METERS = 20_000;
+const PASS_METERS = 10_000;
 const STATE_HOLD_METERS = 1_000;
 const MI = 1609.344;
 const RAD = Math.PI / 180;
@@ -339,8 +353,11 @@ interface CityEvent {
   /** Metres along the route of the closest approach to the city's centre. */
   at: number;
   name: string;
+  state: string;
   lon: number;
   lat: number;
+  /** How far the route comes from the centre, metres. */
+  dist: number;
 }
 
 /**
@@ -358,7 +375,14 @@ function cityEvents(cities: City[], line: [number, number][], cum: number[]): Ci
     let bestAt = 0;
     const close = () => {
       if (best <= TOWARD_METERS)
-        events.push({ at: bestAt, name: clean(c.name), lon: c.lon, lat: c.lat });
+        events.push({
+          at: bestAt,
+          name: clean(c.name),
+          state: c.state,
+          lon: c.lon,
+          lat: c.lat,
+          dist: best,
+        });
       best = Infinity;
     };
     for (let k = 1; k < line.length; k++) {
@@ -807,8 +831,12 @@ export function buildItinerary(
   const meters = legs.reduce((sum, l) => sum + l.meters, 0);
   const seconds = legs.reduce((sum, l) => sum + l.seconds, 0);
   const gallons = meters / MI / ctx.trip.mpg;
+  const passes = events
+    .filter((e) => e.dist <= PASS_METERS)
+    .map((e) => ({ name: e.name, state: e.state, meters: e.at }));
   return {
     steps,
+    passes,
     meters,
     seconds,
     days: day + 1,

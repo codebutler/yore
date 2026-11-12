@@ -12,8 +12,15 @@
 // bare street with no town or ZIP is `needLocality` (ruling 4); an edition
 // that is not a TIGER year is `needTiger`, and a TIGER disc built before
 // routing (no address shards) is `noAddressData`.
+//
+// One address is one row. Ranges often meet at a number (one chain's range
+// ends at 100 and the next one's starts there, or two short chains each file
+// 100–100), so the same label in the same town and ZIP within
+// `SAME_PLACE_METERS` of a row already listed is that row. Rows that still
+// read alike are told apart by their block: " · nos. 100–128".
 
 import type { AddressAnswer } from "./address-answer.ts";
+import { haversineMeters } from "./network.ts";
 import type { Hit } from "./search-index.ts";
 import { STATE_ABBR, STATE_FIPS } from "./states.ts";
 import {
@@ -34,6 +41,10 @@ export const ADDRESS_HITS = 20;
 
 /** Half the side of the box Go To fits around an address, degrees (~600 m). */
 const ADDRESS_EXTENT_DEG = 0.006;
+
+/** Hits this close with one label, town and ZIP are one address, metres. In
+ *  Clinton, CT 1992, "100 Route 81" is filed on two adjacent chains 82 m apart. */
+export const SAME_PLACE_METERS = 150;
 
 /** The TIGER editions, by their year. */
 const TIGER_YEAR = /^atlas-(1992|2000|2006)$/;
@@ -163,6 +174,8 @@ export async function searchAddress(
   t(`states ${states.join(",") || "(none)"}`);
 
   const hits: Hit[] = [];
+  /** Each hit's block, for telling alike rows apart. */
+  const blocks = new Map<Hit, string>();
   const seen = new Set<string>();
   for (const state of states) {
     if (hits.length >= ADDRESS_HITS) break;
@@ -198,9 +211,20 @@ export async function searchAddress(
         .filter(Boolean)
         .join(", ");
       const approx = at.approx && year !== 1992;
-      hits.push({
+      const label = `${first.number} ${streetLabel(e)}`;
+      const same = hits.find(
+        (h) =>
+          h.label === label &&
+          h.detail.startsWith(where) &&
+          haversineMeters(h.lon, h.lat, at.lon, at.lat) <= SAME_PLACE_METERS,
+      );
+      if (same) {
+        t(`chain ${e.tlid}${e.side}: the same address as ${same.id}`);
+        continue;
+      }
+      const hit: Hit = {
         id: `addr:${e.tlid}:${e.side}:${first.number}`,
-        label: `${first.number} ${streetLabel(e)}`,
+        label,
         detail: approx ? `${where} · approx.` : where,
         marks: [],
         lon: at.lon,
@@ -211,10 +235,18 @@ export async function searchAddress(
           at.lon + ADDRESS_EXTENT_DEG,
           at.lat + ADDRESS_EXTENT_DEG,
         ],
-      });
+      };
+      hits.push(hit);
+      blocks.set(hit, `nos. ${Math.min(e.from, e.to)}–${Math.max(e.from, e.to)}`);
     }
   }
   if (hits.length === 0) return { kind: "notFound", year };
+  // Rows that still read alike are different blocks: say which.
+  for (const h of hits) {
+    const alike = hits.filter((x) => x.label === h.label && x.detail === h.detail);
+    if (alike.length < 2) continue;
+    for (const x of alike) if (!x.detail.includes(" · nos. ")) x.detail += ` · ${blocks.get(x)!}`;
+  }
   // The cap kept the first matches (the typed parse's first); listed by town,
   // a stable sort, so within a town they stay first.
   hits.sort((a, b) => a.detail.localeCompare(b.detail));

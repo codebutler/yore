@@ -11,7 +11,11 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { gunzipSync } from "node:zlib";
 import { parseIso, type IsoNode } from "../../../sdk/system/files/internal/iso9660.ts";
-import { searchAddress, type AddressAnswer } from "../../../apps/atlas/address-search.ts";
+import {
+  SAME_PLACE_METERS,
+  searchAddress,
+  type AddressAnswer,
+} from "../../../apps/atlas/address-search.ts";
 import type { TigerFiles } from "../../../apps/atlas/data-source.ts";
 import { haversineMeters } from "../../../apps/atlas/network.ts";
 import { interpolate, routeAliases } from "../../../apps/atlas/tiger/address.ts";
@@ -126,6 +130,24 @@ function hitsOf(a: AddressAnswer) {
 }
 
 describe("address search on the CT discs", () => {
+  test("one address is one row; alike rows name their block", async () => {
+    // Clinton files "100 Route 81" on two adjacent 1992 chains 82 m apart (one
+    // address) and on a block 2.2 km south (another).
+    for (const year of [1992, 2006]) {
+      const hits = hitsOf(await find(year, "100 Route 81, Clinton"));
+      expect(hits.length).toBe(2);
+      expect(new Set(hits.map((h) => h.label)).size).toBe(1);
+      expect(new Set(hits.map((h) => h.detail)).size).toBe(2);
+      for (const h of hits) expect(h.detail).toMatch(/ · nos\. \d+–\d+$/);
+      const [a, b] = hits;
+      expect(haversineMeters(a!.lon, a!.lat, b!.lon, b!.lat)).toBeGreaterThan(SAME_PLACE_METERS);
+    }
+    // A single match keeps its plain detail.
+    expect(hitsOf(await find(1992, "199 Cow Hill Road, Clinton, CT"))[0]!.detail).toBe(
+      "Clinton, CT 06413",
+    );
+  }, 60_000);
+
   test("finds Cow Hill", async () => {
     const hits = hitsOf(await find(1992, "199 Cow Hill Road, Clinton, CT"));
     expect(hits.length).toBe(1);

@@ -12,6 +12,7 @@ import { Color } from "../../sdk/std/color.ts";
 import { Font } from "../../sdk/std/font.ts";
 import {
   boxesOverlap,
+  FLAG,
   isMapFrame,
   isMapOverlay,
   isMapShift,
@@ -19,8 +20,7 @@ import {
   type MapFrame,
   type MapStep,
 } from "./map-frame.ts";
-import { BORDER, FLAG_INKS, INKS, PIN_FLAG } from "./map-inks.ts";
-import { FLAG } from "./map-marks.ts";
+import { BORDER, INKS, PIN_FLAG, STOP_INKS } from "./map-inks.ts";
 
 // This worker is one map's instance state: it starts with the canvas and
 // ends with it, so its module scope is the instance (not app-wide state).
@@ -107,7 +107,7 @@ function flags(p: Painter, list: readonly [number, number, string, FlagTone][]):
     const w = Math.max(FLAG.width, lw + 6);
     p.drawCircle(x, y, 2.5, fill(INKS.casing));
     p.drawLine(x, y, x, top, pole);
-    p.drawRect(x, top, w, FLAG.height, fill(FLAG_INKS[tone]));
+    p.drawRect(x, top, w, FLAG.height, fill(STOP_INKS[tone]));
     p.drawRect(x + 0.5, top + 0.5, w - 1, FLAG.height - 1, edge);
     p.drawText(
       letter,

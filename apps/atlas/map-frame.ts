@@ -22,6 +22,13 @@ export type MapInk =
 /** A stop flag's colour: the start, a stop between, the end. */
 export type FlagTone = "start" | "mid" | "end";
 
+/** A stop flag's shape, in pixels from the stop's point: a pole up from it
+ *  and a lettered flag off the pole's top, to the right. */
+export const FLAG = { pole: 24, width: 16, height: 13 } as const;
+
+/** How near (px) a press must be to a flag's head or foot to take it. */
+export const FLAG_HIT = 10;
+
 /** One step of a map draw. Points are flat x, y lists in screen pixels. */
 export type MapStep =
   /** The whole canvas, filled. */

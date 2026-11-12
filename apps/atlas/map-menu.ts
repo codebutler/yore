@@ -22,7 +22,8 @@ export function wireMapMenu(ctx: AtlasContext): void {
     kind: "point" as const,
     lon,
     lat,
-    label: pointLabel(engine.nearestRoadAndTown(lon, lat), lon, lat),
+    // The nearest town however far: a stop's name always says where it is.
+    label: pointLabel(engine.nearestRoadAndTown(lon, lat, Infinity), lon, lat),
   });
   // A stop changed from the map: the Directions panel comes to the front,
   // and the route is planned once there are two places.

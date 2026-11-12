@@ -7,7 +7,7 @@
 // ⋯ menu (Trip Settings…, Clear Route) is declared before the panel is built,
 // and the map and Read Aloud reach it too.
 
-import { Color } from "../../sdk/std/color.ts";
+import type { Color } from "../../sdk/std/color.ts";
 import {
   computed,
   effect,
@@ -17,6 +17,7 @@ import {
   type Signal,
 } from "../../sdk/std/signal.ts";
 import type { Itinerary } from "./itinerary.ts";
+import { STOP_INKS } from "./map-inks.ts";
 import type { RouteClient } from "./route-client.ts";
 import type { PlanRequest, PlanResult } from "./route-plan.ts";
 import type { Objective, RouteOptions } from "./router.ts";
@@ -47,9 +48,7 @@ export function stopLetter(index: number): string {
 
 /** The start is green, the end red, the stops between amber (theme tokens). */
 export function stopColor(index: number, count: number): Color {
-  if (index === 0) return Color.success;
-  if (index === count - 1) return Color.danger;
-  return Color.warning;
+  return STOP_INKS[index === 0 ? "start" : index === count - 1 ? "end" : "mid"];
 }
 
 /** What a row is: nothing typed, settled on a place, one of several places

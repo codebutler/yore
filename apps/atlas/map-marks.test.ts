@@ -1,6 +1,7 @@
 import { expect, test } from "bun:test";
 import type { Itinerary, Step } from "./itinerary.ts";
-import { FLAG, hitMarker, pointLabel, rowIdAt, stopMarkers, viaInsertIndex } from "./map-marks.ts";
+import { FLAG } from "./map-frame.ts";
+import { hitMarker, pointLabel, rowIdAt, stopMarkers, viaInsertIndex } from "./map-marks.ts";
 import type { Stop } from "./stops.ts";
 
 function step(kind: Step["kind"], path: [number, number][]): Step {
@@ -131,8 +132,10 @@ test("a via stop on a round trip's way home goes at the end", () => {
   expect(viaInsertIndex(rows, m, 2)).toBe(2);
 });
 
-test("a point is named by its town, else its road, else its coordinates", () => {
-  expect(pointLabel({ road: "I-25", town: "Pueblo, CO" }, 0, 0)).toBe("near Pueblo, CO");
+test("a point is named by its road near its town, never the bare road when a town exists", () => {
+  expect(pointLabel({ road: "US-160", town: "Durango, CO" }, 0, 0)).toBe("US-160 near Durango, CO");
+  expect(pointLabel({ town: "Pueblo, CO" }, 0, 0)).toBe("near Pueblo, CO");
+  // Only with no town at all (an empty town list) is the road alone the name.
   expect(pointLabel({ road: "I-25" }, 0, 0)).toBe("I-25");
   expect(pointLabel({}, -104.82, 38.83)).toBe("38.83° N 104.82° W");
 });

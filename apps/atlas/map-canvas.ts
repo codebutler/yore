@@ -172,8 +172,10 @@ export interface AtlasEngine {
   showCallout(target: Hit | { lon: number; lat: number }): void;
   /** Closes the callout; true when one was open. */
   closeCallout(): boolean;
-  /** The nearest road and town to a point ({} until the built-in map loads). */
-  nearestRoadAndTown(lon: number, lat: number): NearestPlace;
+  /** The nearest road and town to a point ({} until the built-in map loads).
+   *  A town farther than `townMiles` (default nearest.ts TOWN_MILES) is not
+   *  named; Infinity names the nearest however far. */
+  nearestRoadAndTown(lon: number, lat: number, townMiles?: number): NearestPlace;
   /** Adds a pushpin and saves the pushpins. */
   addPin(lon: number, lat: number, label: string): void;
   /** Runs on a right-click on the map. */
@@ -276,9 +278,11 @@ export function mountAtlasEngine(host: Box, state: AtlasState, window?: Window):
   // The nearest road and town (nearest.ts), over the built-in map's roads
   // and towns whatever the edition: the status bar, the menu's header and
   // the callout share it.
-  let nearest: ((lon: number, lat: number) => NearestPlace) | null = null;
+  let nearest: ((lon: number, lat: number, townMiles?: number) => NearestPlace) | null = null;
+  let quitting = false;
   void loadBase()
     .then((b) => {
+      if (quitting) return;
       nearest = createNearest({ roads: b.roads ?? [], towns: b.towns ?? [] });
     })
     .catch(() => {});
@@ -374,6 +378,9 @@ export function mountAtlasEngine(host: Box, state: AtlasState, window?: Window):
   // latency` is ask → painted, waiting included.
   const askedAt = new Map<number, number>();
   function draw(trigger: DrawTrigger): void {
+    // A zoom (or any view change but a pan) re-bases the callout's
+    // pan-dismiss anchor: the pan is measured from where it is now.
+    if (callout && trigger !== "pan") calloutAt = project(callout.lon, callout.lat);
     const next = queue.ask(trigger, performance.now());
     if (next) drawNow(next.trigger, next.askedAt);
   }
@@ -833,8 +840,8 @@ export function mountAtlasEngine(host: Box, state: AtlasState, window?: Window):
     draw("other");
     return true;
   }
-  function nearestPlace(lon: number, lat: number): NearestPlace {
-    return nearest ? nearest(lon, lat) : {};
+  function nearestPlace(lon: number, lat: number, townMiles?: number): NearestPlace {
+    return nearest ? nearest(lon, lat, townMiles) : {};
   }
 
   function addPin(lon: number, lat: number, label: string): void {
@@ -894,6 +901,9 @@ export function mountAtlasEngine(host: Box, state: AtlasState, window?: Window):
       if (p.phase === "down") {
         // Only the primary button presses the map; a right-click is the menu.
         if (p.button !== 0) return;
+        // A press that never ended (no up, no cancel) must not leave its
+        // preview behind.
+        if (gesture.kind === "flag" || gesture.kind === "route") preview([]);
         canvasEl.capturePointer(p.pointerId);
         lastX = p.clientX;
         lastY = p.clientY;
@@ -958,6 +968,13 @@ export function mountAtlasEngine(host: Box, state: AtlasState, window?: Window):
           lastY = p.clientY;
           panBy(dx, dy);
         }
+      } else if (p.phase === "cancel") {
+        // The press was taken away (capture lost, the window left): drop the
+        // gesture and its preview, commit nothing; hover-select resumes.
+        const g = gesture;
+        gesture = { kind: "none" };
+        canvasEl.cursor("grab");
+        if (g.kind === "flag" || g.kind === "route") preview([]);
       } else if (p.phase === "up") {
         const g = gesture;
         gesture = { kind: "none" };
@@ -978,7 +995,8 @@ export function mountAtlasEngine(host: Box, state: AtlasState, window?: Window):
     });
 
     canvasEl.onRightClick((s) => {
-      if (!data) return;
+      // Not while a flag, the route or the map is being dragged.
+      if (!data || gesture.kind !== "none") return;
       const [x, y] = local(s.x, s.y);
       const [lon, lat] = unproject(x, y);
       contextMenu?.({ x: s.x, y: s.y, lon, lat });
@@ -1131,6 +1149,7 @@ export function mountAtlasEngine(host: Box, state: AtlasState, window?: Window):
     .catch(() => state.message.set("Failed to load map data."));
 
   function onQuit(): void {
+    quitting = true;
     if (stuck) clearTimeout(stuck);
     calloutKeys?.();
     calloutKeys = null;

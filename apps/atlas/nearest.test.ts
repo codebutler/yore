@@ -46,6 +46,10 @@ describe("nearest road and town", () => {
     expect(near(-105.55, 41.32).road).toBe("I-80");
     expect(describePlace(near(-90, 35))).toBe("");
   });
+  test("with no town cutoff, the nearest town is named however far", () => {
+    expect(near(-90, 35, Infinity).town).toBe("Littleton, CO");
+    expect(near(-106, 41.3, Infinity).town).toBe("Laramie, WY");
+  });
 });
 
 describe("nearest on the real data", () => {

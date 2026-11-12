@@ -18,6 +18,7 @@ import { Color } from "../../sdk/std/color.ts";
 import { Font } from "../../sdk/std/font.ts";
 import { pixelRows, SHIELD_ART, silhouetteRows, type RibbonItem } from "./ribbon.ts";
 import { INTERSTATE_BLUE, SIGN_WHITE } from "./shields.ts";
+import { STOP_INKS } from "./map-inks.ts";
 
 /** What the panel posts: the laid-out items and the selected step's span. */
 export type RibbonFrame = {
@@ -43,12 +44,6 @@ const BAND = Color.warning;
 const RULE = Color.foreground.withOpacity(0.4);
 /** The dock panel's own background (DockPanelFrame paints `button`). */
 const PAPER = Color.button;
-
-const TONES: Record<NonNullable<RibbonItem["tone"]>, Color> = {
-  start: Color.success,
-  mid: Color.warning,
-  end: Color.danger,
-};
 
 // This worker is one ribbon's instance state: it starts with the canvas and
 // ends with it, so its module scope is the instance (not app-wide state).
@@ -178,7 +173,7 @@ function draw(p: Painter, f: RibbonFrame): void {
   for (const it of items) if (it.kind === "shield") shield(p, it, cx, it.y);
   for (const it of items) {
     if (it.kind !== "stop") continue;
-    p.drawRect(cx - 8, it.y - 8, 16, 16, fill(TONES[it.tone ?? "mid"]));
+    p.drawRect(cx - 8, it.y - 8, 16, 16, fill(STOP_INKS[it.tone ?? "mid"]));
     p.drawRect(cx - 8, it.y - 8, 16, 16, new Paint().stroke(1).color(PAPER));
     const letter = it.letter ?? "";
     const lw = p.measureText(letter, LABEL);

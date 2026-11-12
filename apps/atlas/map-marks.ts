@@ -5,7 +5,8 @@
 // (map-canvas.ts) and the right-click menu (map-menu.ts) use it.
 
 import type { Itinerary } from "./itinerary.ts";
-import type { NearestPlace } from "./nearest.ts";
+import { FLAG, FLAG_HIT, type FlagTone } from "./map-frame.ts";
+import { describePlace, type NearestPlace } from "./nearest.ts";
 import { stopLetters } from "./ribbon.ts";
 import type { Stop } from "./stops.ts";
 import { formatCoords } from "./store.ts";
@@ -16,7 +17,7 @@ export interface StopMarker {
   lat: number;
   letter: string;
   /** The Directions letters' colours: the start green, the end red, between amber. */
-  tone: "start" | "mid" | "end";
+  tone: FlagTone;
   /** The itinerary step the flag stands at. */
   step: number;
   /** Which resolved stop row the flag is: the n-th row with a place. A round
@@ -48,13 +49,6 @@ export function stopMarkers(it: Itinerary): StopMarker[] {
   });
   return out;
 }
-
-/** A flag's shape, in pixels from the stop's point: a pole up from it and a
- *  lettered flag off the pole's top, to the right. */
-export const FLAG = { pole: 24, width: 16, height: 13 } as const;
-
-/** How near (px) a press must be to a flag's head or foot to take it. */
-export const FLAG_HIT = 10;
 
 /** The flag a press at (x, y) takes, nearest first, or null. Flags drawn
  *  later sit on top, so ties go to the later one. */
@@ -101,10 +95,10 @@ export function viaInsertIndex(
   return at < 0 ? rows.length : at;
 }
 
-/** A map point's name as a stop: "near Laramie, WY", else the road, else its
- *  coordinates. */
+/** A map point's name as a stop: "US-160 near Durango, CO" (the road and the
+ *  nearest town, however far), "near Durango, CO" off any named road, the
+ *  bare road only when there is no town at all, else its coordinates. A
+ *  bare road would read "Depart US-160 east on US-160". */
 export function pointLabel(place: NearestPlace, lon: number, lat: number): string {
-  if (place.town) return `near ${place.town}`;
-  if (place.road) return place.road;
-  return formatCoords(lon, lat);
+  return describePlace(place) || formatCoords(lon, lat);
 }

@@ -46,7 +46,7 @@ const cellKey = (cx: number, cy: number): number => cx * 4096 + cy;
 export function createNearest(src: {
   roads: readonly NearestRoadSource[];
   towns: readonly NearestTownSource[];
-}): (lon: number, lat: number) => NearestPlace {
+}): (lon: number, lat: number, townMiles?: number) => NearestPlace {
   const roads = src.roads.filter((r) => r.lvl !== "F" && r.type !== "Ferry Route");
   // segment list: road index, vertex index of its first end
   const segRoad: number[] = [];
@@ -79,12 +79,14 @@ export function createNearest(src: {
     lat: t.lat,
   }));
 
-  return (lon, lat) => {
+  // `townMiles` widens the town search (Infinity: the nearest town however
+  // far — a stop's name must always say where it is).
+  return (lon, lat, townMiles = TOWN_MILES) => {
     const kx = Math.cos((lat * Math.PI) / 180) * MILES_PER_DEGREE;
     const ky = MILES_PER_DEGREE;
     // nearest town (a few hundred: a straight scan)
     let town: (typeof towns)[number] | undefined;
-    let townD = TOWN_MILES * TOWN_MILES;
+    let townD = townMiles * townMiles;
     for (const t of towns) {
       const dx = (t.lon - lon) * kx;
       const dy = (t.lat - lat) * ky;

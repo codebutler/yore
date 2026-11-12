@@ -27,9 +27,10 @@ export const INKS: Readonly<Record<MapInk, Color>> = {
   plateBorder: Color.foreground.withOpacity(0.25),
 };
 
-/** The stop flags' colours, the Directions letters' tokens
- *  (directions-model.ts stopColor). */
-export const FLAG_INKS: Readonly<Record<FlagTone, Color>> = {
+/** A stop's colour by its place in the trip — the start green, the end
+ *  red, those between amber — the one table the map's flags, the
+ *  Directions letters (directions-model.ts stopColor) and the ribbon read. */
+export const STOP_INKS: Readonly<Record<FlagTone, Color>> = {
   start: Color.success,
   mid: Color.warning,
   end: Color.danger,

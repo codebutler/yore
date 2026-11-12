@@ -293,7 +293,8 @@ const LISTING_TTL_MS = 2000;
  *  System 7 Finder reads them as signed: nothing above 2 GB − 1. */
 export const AFP2_MAX_BYTES = 0x7fff_ffff;
 /** How long a count of a folder's bytes is reused (the Finder asks for the
- *  volume's sizes every few seconds); a commit, create or delete recounts. */
+ *  volume's sizes every few seconds); a commit or delete moves it by its
+ *  delta. */
 const USED_TTL_MS = 30_000;
 /** The most entries one count walks; past it, the bytes counted so far. */
 const USED_MAX_ENTRIES = 20_000;
@@ -313,6 +314,12 @@ class Volume {
   readonly dropped = new Set<number>();
   /** The bytes in the folder, as last counted (volumeInfo's "in disk"). */
   used: { at: number; bytes: number } | null = null;
+
+  /** Moves the counted bytes by what a commit or delete changed, so the
+   *  Finder sees it at once without a recount (none yet: nothing to move). */
+  adjustUsed(delta: number): void {
+    if (this.used) this.used = { ...this.used, bytes: Math.max(0, this.used.bytes + delta) };
+  }
   readonly root: Node;
 
   constructor(spec: VolumeSpec) {
@@ -665,11 +672,11 @@ export class VolumeHost {
         this.#mustOwn(volume, node, "delete");
         for (const [handle, fork] of this.#forks)
           if (fork.node === node) fail(AFP.accessDenied, `${node.path} is open (#${handle})`);
-        await this.#vfs.removeById(
-          node.vfsId ?? fail(AFP.miscErr, `${node.path} has no record id`),
-        );
+        const id = node.vfsId ?? fail(AFP.miscErr, `${node.path} has no record id`);
+        const gone = await this.#vfs.statById(id);
+        await this.#vfs.removeById(id);
         volume.dropped.delete(node.cnid);
-        volume.used = null;
+        if (gone) volume.adjustUsed(-(dataSize(gone) + rsrcSize(gone)));
         volume.invalidate(node.parent);
         return node.path;
       }
@@ -794,9 +801,19 @@ export class VolumeHost {
         this.#forks.delete(handle);
         try {
           if (fork.write && fork.dirty) {
-            await this.#validate(fork.volume, fork.node, true);
-            this.#mustOwn(fork.volume, fork.node, "write");
-            await this.#commit(fork);
+            try {
+              await this.#validate(fork.volume, fork.node, true);
+              this.#mustOwn(fork.volume, fork.node, "write");
+              await this.#commit(fork);
+            } catch (error) {
+              // Whatever the reason (even a refusal: the folder was unshared
+              // as the Mac closed), the Mac's bytes are gone; say so.
+              const why = error instanceof Error ? error.message : String(error);
+              this.#warn(
+                `dropped a write: ${fork.node.path}${fork.rsrc ? " [rsrc]" : ""} (${why})`,
+              );
+              throw error;
+            }
           }
         } finally {
           fork.buffer = null;
@@ -874,7 +891,6 @@ export class VolumeHost {
     } as FileRecord);
     const node = volume.nodeFor({ ...entry, name: path.slice(dir.path.length + 1) }, dir);
     volume.dropped.add(node.cnid);
-    volume.used = null;
     volume.invalidate(dir.cnid);
     return path;
   }
@@ -937,8 +953,10 @@ export class VolumeHost {
     const shortfall = await this.#vfs.quotaShortfall?.(bytes.length);
     if (shortfall) fail(AFP.diskFull, shortfall);
     const opts = await this.#sessionOpts(path);
+    let before = 0;
     if (fork.rsrc) {
       const record = await this.#vfs.statById(id);
+      before = record ? rsrcSize(record) : 0;
       const forks: Record<string, Blob> = {};
       const current = record?.forks;
       if (current && typeof current === "object")
@@ -958,6 +976,7 @@ export class VolumeHost {
     } else {
       // A whole-record write keeps the id; carry the Mac fields across it.
       const current = await this.#vfs.statById(id);
+      before = current ? dataSize(current) : 0;
       const record: Record<string, unknown> = {
         type: "file",
         creator: MAC_MADE,
@@ -973,7 +992,7 @@ export class VolumeHost {
     }
     fork.dirty = false;
     fork.volume.invalidate(fork.node.parent);
-    fork.volume.used = null;
+    fork.volume.adjustUsed(bytes.length - before);
     this.#log(`commit ${path}${fork.rsrc ? " [rsrc]" : ""} ${bytes.length} B`);
   }
 

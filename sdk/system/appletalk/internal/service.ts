@@ -325,8 +325,9 @@ export class AppleTalkService {
       // through validated commits) or ran out of time; now the volumes
       // finish every call already handed in — answering the still-running
       // station — and release the rest; only then does the station go.
-      // So a Mac's last write is stored before the stop completes, or its
-      // close was answered with the error.
+      // So a Mac's last write is stored before the stop completes, or the
+      // failure is a console warning. (Not an error on the Mac: `dead` is set
+      // and the port detached, so nothing more reaches the wire.)
       running.port?.detach();
       try {
         running.frames.close();

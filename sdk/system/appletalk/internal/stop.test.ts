@@ -219,7 +219,7 @@ test("a stop waits while the engine is still closing forks, however slow the com
   // Two forks open, each commit slower than the stop's idle wait: the
   // engine closes them one at a time, the second close only after the
   // first commit is answered. A fixed deadline dropped the second write.
-  const { files, vfs } = await realVfs(800);
+  const { files, vfs } = await realVfs(2500);
   const { host, server, mac, log, warnings } = await serve(vfs);
   const data = { One: bytes(5000, 11), Two: bytes(3000, 13) };
   for (const [name, body] of Object.entries(data)) {
@@ -232,7 +232,7 @@ test("a stop waits while the engine is still closing forks, however slow the com
     );
     await writeFork(mac, name, body, false);
   }
-  const answer = await stop(server, host, 300);
+  const answer = await stop(server, host, 1000);
   if (process.env.AT_VOLUME_LOG) console.log([...log, ...warnings].join("\n"));
   expect(answer?.status).toBe(0);
   for (const [name, body] of Object.entries(data))

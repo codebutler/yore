@@ -576,6 +576,10 @@ describe("a close commits only after the use-time check", () => {
     expect((await t.close()).status).toBe(AFP.accessDenied);
     expect(t.vfs.writes.length).toBe(t.writesBefore);
     expect(t.host.openForks).toBe(0);
+    // A refusal, but the Mac's bytes are lost: that is never silent.
+    expect(t.warnings).toEqual([
+      "dropped a write: /Home/Shared/Drop.bin (Shared is no longer shared)",
+    ]);
   });
 
   test("replaced by another record at the same path: the other record is untouched", async () => {

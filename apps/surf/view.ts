@@ -52,7 +52,16 @@ import {
 import { createSurfTab, type SurfTabView } from "./tab-view.ts";
 import { bindWidget } from "../../sdk/gui/reactive.ts";
 import { openContextMenu } from "../../sdk/gui/menu.ts";
-import { displayUrl, fileUrlToVfs, isHttp, isSurf, normalizeInput } from "./address.ts";
+import {
+  addressCrumbs,
+  addressSuggestions,
+  displayUrl,
+  fileUrlToVfs,
+  isHttp,
+  isSurf,
+  normalizeInput,
+} from "./address.ts";
+import { AddressField } from "../../sdk/gui/address-field.ts";
 import { surfBookmarks } from "./bookmarks.ts";
 
 function initialDockLayout() {
@@ -139,8 +148,6 @@ function surfView(cx: ViewCx, opts: SurfViewOpts): Omit<SurfView, "dispose"> & {
     openBeside: (url, after) => void openTab(url, { after, background: true }),
   };
 
-  let editing = false;
-  let addressBeforeBlur: string | null = null;
   const serversTick = signal(0);
   const bookmarks = surfBookmarks();
   // The sidebar's selection: the focused tab's server.
@@ -205,53 +212,55 @@ function surfView(cx: ViewCx, opts: SurfViewOpts): Omit<SurfView, "dispose"> & {
     tabs.active.set(strip[(at + step + strip.length) % strip.length]!);
   }
 
-  // ── URL bar ─────────────────────────────────────────────────────────
-  // Shared flat-until-focused URL input, following the focused tab.
-  const urlInput = new Input({ bare: true })
-    .grow()
-    .spellcheck(false)
-    .autocomplete("off")
-    .placeholder("Enter a web address or server name");
-
-  effect(() => {
-    const value = focused.get()?.view.address.get() ?? "";
-    // A bar being typed in keeps what is typed.
-    if (!editing)
-      untrack(() => {
-        addressBeforeBlur = null;
-        urlInput.value(value);
-      });
-  });
-  urlInput.onFocus(() => {
-    editing = true;
-    addressBeforeBlur = null;
-    urlInput.value(untrack(() => focused.get())?.view.editAddress() ?? "");
-    urlInput.selectAll();
-  });
-  urlInput.onBlur(() => {
-    addressBeforeBlur = urlInput.getValue();
-    editing = false;
-    const tab = untrack(() => focused.get());
-    // Restore the friendly label after inspecting/copying the full key. Keep
-    // an edited address: clicking Go blurs before submit() reads that draft.
-    if (urlInput.getValue() === (tab?.view.editAddress() ?? ""))
-      urlInput.value(tab?.view.address.get() ?? "");
-  });
-
+  // ── Address bar ─────────────────────────────────────────────────
+  // The focused tab's address as crumbs (origin / path / …); pressing it, or
+  // ⌘L, types an address, starting from the real one (a peer's key, not its
+  // friendly name). Completions are bookmarks and pages visited.
   async function navigate(url: string): Promise<void> {
     const tab = untrack(() => focused.get());
     if (tab) await tab.view.navigate(url);
     else await openTab(url);
   }
 
+  const visited = (): string[] =>
+    tabs.tabs
+      .get()
+      .flatMap((tab) => tab.view.history.get().entries.map((entry) => displayUrl(entry)));
+
+  const addressField = new AddressField()
+    .placeholder("Enter a web address or server name")
+    .onNavigate((address) => void navigate(address))
+    .onSubmit((text) => void navigate(text))
+    .onInput((text) =>
+      addressField.completions(
+        addressSuggestions(
+          text,
+          untrack(() => bookmarks.entries.get()),
+          untrack(visited),
+        ),
+      ),
+    )
+    .grow();
+
+  // The focused tab's address as crumbs; typing starts from the real one.
+  effect(() => {
+    const view = focused.get()?.view;
+    const value = view?.address.get() ?? "";
+    untrack(() =>
+      addressField
+        .value(value)
+        .crumbs(addressCrumbs(value))
+        .editText(view?.editAddress() ?? ""),
+    );
+  });
+
+  /** Go: enter what is typed; with nothing typed, open the address again. */
   function submit(): void {
-    // Go is clicked after blur; use the edited/key address captured there.
-    const value = (addressBeforeBlur ?? urlInput.getValue()).trim();
-    if (!value) return;
-    urlInput.blur();
-    void navigate(value);
+    if (addressField.submit()) return;
+    const url = untrack(() => focused.get())?.view.currentUrl();
+    if (url) void navigate(url);
+    else addressField.edit();
   }
-  urlInput.onEnter(() => submit());
 
   // The window title and the bookmark highlight: the focused tab's.
   effect(() => {
@@ -504,6 +513,10 @@ function surfView(cx: ViewCx, opts: SurfViewOpts): Omit<SurfView, "dispose"> & {
     .icon("enter-key")
     .group("Navigate")
     .onRun(() => submit());
+  const openLocationCommand = new Command("surf.open-location", "Open Location…")
+    .group("Navigate")
+    .shortcut("mod+l")
+    .onRun(() => addressField.edit());
   const newTabCommand = new Command("surf.new-tab", "New Tab")
     .group("Tabs")
     .shortcut("mod+t")
@@ -546,6 +559,7 @@ function surfView(cx: ViewCx, opts: SurfViewOpts): Omit<SurfView, "dispose"> & {
     forwardCommand,
     reloadCommand,
     goCommand,
+    openLocationCommand,
     newTabCommand,
     closeTabCommand,
     newWindowCommand,
@@ -581,7 +595,7 @@ function surfView(cx: ViewCx, opts: SurfViewOpts): Omit<SurfView, "dispose"> & {
   cx.window.addToolbarItem(
     new ToolbarItem("surf.address", "Address")
       .icon("link")
-      .content(new Box().grow().flexRow().items("stretch").m(0).child(urlInput)),
+      .content(new Box().grow().flexRow().items("stretch").m(0).child(addressField)),
   );
   cx.window.addToolbarItem(
     new ToolbarItem("surf.activity", "Activity").icon("globe").content(throbber),

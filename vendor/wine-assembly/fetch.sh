@@ -16,7 +16,7 @@ set -euo pipefail
 cd "$(dirname "$0")"
 
 FORK_URL="${WINE_ASSEMBLY_FORK_URL:-https://github.com/codebutler/wine-assembly}"
-FORK_REF="13bb54e5da7ee43aa2a859a9f3c22825968b2ce0"
+FORK_REF="da2c3c011ed1951fff270fe0e864a5e5ac808dab"
 
 # The classic scripts the worker importScripts, in load order
 # (js/apps/wine/wine-common.ts RUNTIME_SCRIPTS mirrors this list), plus
@@ -24,9 +24,11 @@ FORK_REF="13bb54e5da7ee43aa2a859a9f3c22825968b2ce0"
 LIB_FILES=(
   region-map.generated.js mem-utils.js dib.js gdi-surface.js surface.js
   resources-icon.js renderer-input.js presentation-filter.js renderer.js
-  dll-registry.js byte-provider.js pe.js process-boot.js dll-loader.js
+  dll-registry.js byte-provider.js pe.js process-boot.js
+  ne-load-error.js ne-image.js ne-invoke.js ne-lifecycle.js ne-sources.js
+  ne-guest-bridge.js dll-loader.js
   storage.js filesystem.js font-substitutions.js host-audio.js host-window.js
-  worker-imports.js vfs-seed.js host-imports.js thread-manager.js
+  render-worker.js worker-imports.js vfs-seed.js host-imports.js thread-manager.js
   hlp-parser.js
 )
 # Stock bitmap fonts init() mounts (required) plus the open scalable-font

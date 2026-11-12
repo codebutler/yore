@@ -9,17 +9,21 @@ audio, threading and network imports.
   https://github.com/codebutler/wine-assembly. `fetch.sh` builds and vendors an
   exact fork commit. pc never contacts the original upstream repository, its
   author, or its demo host; generic emulator fixes go to the fork's `main`.
-- **Vendored snapshot:** fork commit `13bb54e5da7ee43aa2a859a9f3c22825968b2ce0` (2026-10-18).
-- **Since the previous pin:** the CRT resolves the historical `_strcmpi` alias;
-  common controls implement `ImageList_SetOverlayImage`; and
-  `MsgWaitForMultipleObjectsEx` handles alertable object/message waits while
-  resuming a yielded caller at its return address. Registered status bars now
-  retain and paint owner-drawn protocol panes; built icon records expand on the
-  guest heap when the original fixed pool fills. Together these let original
-  Miranda IM run its AIM and IRC plugins with visible status and tray icons.
-- **Upstream base:** the fork's `main` merges upstream at `3ca2e641`
-  (2026-10-14, "Document Constructor graphics contract and chipset mismatch"),
-  2519 upstream commits past the previous base `00a89bcf`.
+- **Vendored snapshot:** fork commit `da2c3c011ed1951fff270fe0e864a5e5ac808dab` (2026-11-11).
+- **Since the previous pin:** the fork merged 5,181 upstream commits (below).
+  Upstream moved the open-menu state into process-shared memory; the fork's
+  menu-bar arrangement (maximized MDI children's system menu and buttons in the
+  frame's bar) now lives there too. Upstream's dialog-erase change replaces the
+  fork's synchronous erase on ShowWindow/SetWindowPos. The fork's 4096-window
+  tables no longer fit the region allocator's tail beside upstream's new
+  regions, so a few large ones are declared earlier; every region stays inside
+  the guest-addressable window. The runtime now needs `lib/render-worker.js`
+  (`host.js` wraps every instance with `RenderWorker.observeInstance`) and the
+  six `lib/ne-*.js` Win16 loader scripts `process-boot.js` reaches for NE DLLs.
+- **Upstream base:** the fork's `main` merges upstream at `30f9318e`
+  (2026-11-12), 5,181 upstream commits past the previous base `3ca2e641`.
+  Upstream's repository is now `vgrichina/berrry-wine` (renamed on GitHub; the
+  project is still called Wine-Assembly). Fetch only; never contact it.
 
 ## What is vendored, and why it is prebuilt
 

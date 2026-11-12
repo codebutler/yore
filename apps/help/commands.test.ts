@@ -4,9 +4,22 @@ import { Window } from "../../sdk/gui/toolkit.ts";
 import { windowSystem } from "../../sdk/gui/internal/window-system.ts";
 import { buildHelpView } from "./view.ts";
 
+// The Location field measures its crumbs to keep the last one in view;
+// answer every measurement with an empty box.
+class MeasuringRenderer extends RecordingRenderer {
+  override command(...args: Parameters<RecordingRenderer["command"]>) {
+    const result = super.command(...args);
+    if (args[1].type !== "measure" || result.type !== "none") return result;
+    return {
+      type: "rect" as const,
+      rect: { left: 0, top: 0, right: 0, bottom: 0, width: 0, height: 0 },
+    };
+  }
+}
+
 function recordingWindow(): Window {
   const root = new Window({ frame: { name: "help-commands", noTitlebar: true, noResize: true } });
-  const mounted = root.mount(new RecordingRenderer(), "help-commands");
+  const mounted = root.mount(new MeasuringRenderer(), "help-commands");
   root.own(() => mounted.unmount());
   windowSystem(root).reveal(false);
   return root;

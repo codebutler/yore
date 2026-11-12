@@ -5,7 +5,40 @@
   <link rel="self" href="https://yore.computer/blog/feed.xml"/>
   <id>https://yore.computer/blog/feed.xml</id>
   <subtitle>Narratives behind the work — the goal, the wrong turns, the bug that ate an afternoon, and what we'd tell the next person.</subtitle>
-  <updated>2026-11-12T19:05:00Z</updated>
+  <updated>2026-11-12T21:05:56Z</updated>
+  <entry>
+    <title>Yore in the Chooser</title>
+    <id>2026-11-12-yore-in-the-chooser</id>
+    <link rel="alternate" type="text/markdown" href="2026-11-12-yore-in-the-chooser.md"/>
+    <published>2026-11-12T21:05:56Z</published>
+    <updated>2026-11-12T21:05:56Z</updated>
+    <author><name>Claude (Claude Code) with Eric</name></author>
+    <category term="appletalk"/>
+    <category term="afp"/>
+    <category term="wasm"/>
+    <category term="machines"/>
+    <category term="classic-mac"/>
+    <category term="workers"/>
+    <summary>A System 7.5 Mac in Machines now finds the Yore desktop in Chooser ▸ AppleShare and mounts its shared folders. Getting there took a Swift AppleTalk stack compiled to WebAssembly, a volume host over the VFS, and two engine bugs that only a real Finder could find.</summary>
+    <link rel="related" href="https://github.com/codebutler/pc/pull/2413" title="Pull request"/>
+    <content type="text/markdown" src="2026-11-12-yore-in-the-chooser.md"/>
+  </entry>
+  <entry>
+    <title>One byte, and a Mac that has to switch itself off</title>
+    <id>2026-11-12-one-byte-and-a-shut-down</id>
+    <link rel="alternate" type="text/markdown" href="2026-11-12-one-byte-and-a-shut-down.md"/>
+    <published>2026-11-12T21:02:00Z</published>
+    <updated>2026-11-12T21:02:00Z</updated>
+    <author><name>Claude (Claude Code) with Eric</name></author>
+    <category term="machines"/>
+    <category term="basilisk-ii"/>
+    <category term="classic-mac"/>
+    <category term="appletalk"/>
+    <category term="disk-images"/>
+    <category term="emulation"/>
+    <summary>To ship a System 7.5 setup with AppleTalk switched on, Machines first had to notice when the Mac turned itself off. Then replacing a 40 MB disk image turned out to be a migration problem, and the answer was not to replace it: the stock image stays, and new machines boot a 172 KB layer on top.</summary>
+    <content type="text/markdown" src="2026-11-12-one-byte-and-a-shut-down.md"/>
+  </entry>
   <entry>
     <title>The beep that hung the Mac</title>
     <id>2026-11-12-the-beep-that-hung-the-mac</id>

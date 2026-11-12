@@ -56,6 +56,11 @@ The plan is `docs/superpowers/plans/2026-11-12-aftertalk-appletalk-neighbors.md`
 
 ## Rules of the volume host
 
+- **Authorization is decided at use time.** Every op that names an item
+  goes through `#resolve` → `#validate` (and every fork op re-validates its
+  fork): the record exists by its VFS id, is inside the shared root, nothing
+  on the way is hidden, the share is live. Never authorize from the node
+  map, a listing cache, or anything the guest can write.
 - **A guest is untrusted input.** Every Mac name becomes a path only through
   `childPath()` (valid Mac name, one plain segment, no leading '.');
   existence before a create or rename is asked of the VFS (`stat` + a fresh

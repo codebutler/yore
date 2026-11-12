@@ -30,6 +30,7 @@ const vfs: VolumeVfs = {
   isWritablePath: (path) => files.isWritablePath(path) === true,
   beginSession: (path) => files.beginSession(path, { app: "appletalk" }),
   quotaShortfall: (bytes) => files.storageQuotaShortfall(bytes),
+  pathFor: (id) => files.pathFor(id),
   async capacity() {
     const estimate = await globalThis.navigator?.storage?.estimate?.();
     if (!estimate?.quota) return { free: 1 << 30, total: 2 ** 31 - 1 };

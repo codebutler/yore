@@ -14,12 +14,26 @@
 // A folder the VFS will not write at all is a read-only volume, and the
 // engine refuses writes to those before asking.
 //
-// Everything a volume call carries comes from a guest on the LAN and is
-// untrusted: names go through one mapper that refuses anything that is not a
-// plain name inside the folder (`childPath`), existence is asked of the VFS
-// right before a create or rename (never of a listing cache), and sizes,
-// offsets and counts are bounded before anything is allocated
-// (`MAX_FORK_BYTES`, `MAX_BUFFERED_BYTES`, `MAX_OPEN_FORKS`).
+// THE INVARIANT. Everything a volume call carries comes from a guest on the
+// LAN and is untrusted, and nothing is authorized from a cache or from state
+// the guest can influence. Every op that names an item resolves it through
+// ONE function, `#resolve` → `#validate`, which re-derives from the VFS at
+// call time that
+//   (1) the record exists (by its VFS id, so a deleted-and-recreated path is
+//       a different record, and a rename by the host is followed or refused),
+//   (2) it is inside this volume's shared root,
+//   (3) nothing between the root and it is hidden,
+//   (4) the share is still live (and, for a write, writable),
+// and every fork op re-validates its fork's record the same way (a fork
+// whose record left the share is closed). Separately,
+//   (5) sizes, offsets and counts from the wire are bounded before anything
+//       is allocated (`MAX_FORK_BYTES`, `MAX_BUFFERED_BYTES`,
+//       `MAX_OPEN_FORKS`; `RecordReader` refuses 64-bit values past 2^53).
+// A Mac name becomes a path only through `childPath`, existence before a
+// create or rename is asked of the VFS (`#mustBeFree`), and no other code
+// here hands `vfs.*` a guest-derived path or id: the paths it passes are the
+// validated node's, a child of a validated folder from a fresh listing, or
+// `childPath`'s.
 //
 // Mapping:
 // - Names: ./names.ts (MacRoman, 31 bytes, ':'⇄'/', deterministic mangle).
@@ -84,6 +98,8 @@ export interface VolumeVfs {
   remove(path: string): Promise<unknown>;
   isWritablePath(path: string): boolean;
   beginSession(path: string): Promise<{ readonly id: string; end(): Promise<void> }>;
+  /** The current path of the record with `id`, or null when it is gone. */
+  pathFor(id: string): Promise<string | null>;
   /** Free and total bytes for new files, when the host knows. */
   capacity?(): Promise<{ free: number; total: number }>;
   /** Why `bytes` more would not fit, or null (files.storageQuotaShortfall). */
@@ -236,6 +252,8 @@ interface Node {
   readonly parent: number;
   path: string;
   readonly dir: boolean;
+  /** The VFS record id (null for the root and id-less records). */
+  readonly vfsId: string | null;
 }
 
 interface Child {
@@ -254,6 +272,11 @@ interface Fork {
   /** Writing: the whole fork, as the Mac has written it so far. */
   buffer: Uint8Array | null;
   dirty: boolean;
+}
+
+/** One volume call's state, shared with its timeout. */
+interface CallToken {
+  abandoned: boolean;
 }
 
 const FOLDER_TYPES = new Set(["folder"]);
@@ -276,7 +299,7 @@ class Volume {
 
   constructor(spec: VolumeSpec) {
     this.spec = spec;
-    this.root = { cnid: 2, parent: 1, path: spec.path, dir: true };
+    this.root = { cnid: 2, parent: 1, path: spec.path, dir: true, vfsId: null };
     this.#nodes.set(2, this.root);
   }
 
@@ -298,6 +321,7 @@ class Volume {
       parent: parent.cnid,
       path,
       dir: FOLDER_TYPES.has(String(entry.type)),
+      vfsId: typeof entry.id === "string" ? entry.id : null,
     };
     this.#nodes.set(node.cnid, node);
     this.#byKey.set(key, node.cnid);
@@ -308,12 +332,26 @@ class Volume {
     this.#listings.delete(dir);
   }
 
+  /** Drops a node that no longer names a record the Mac may use. */
+  forget(node: Node): void {
+    if (node.cnid === 2) return;
+    this.#nodes.delete(node.cnid);
+    for (const [key, cnid] of this.#byKey) if (cnid === node.cnid) this.#byKey.delete(key);
+    this.dropped.delete(node.cnid);
+    this.#listings.delete(node.cnid);
+  }
+
   cachedListing(dir: number, now: number): Child[] | null {
     const hit = this.#listings.get(dir);
     return hit && now - hit.at < LISTING_TTL_MS ? hit.children : null;
   }
 
+  /** Stores a fresh listing and drops the nodes of the folder's previous
+   *  listing that are no longer in it (hidden, moved, deleted). */
   storeListing(dir: number, now: number, children: Child[]): void {
+    const before = this.#listings.get(dir)?.children ?? [];
+    const kept = new Set(children.map((c) => c.node));
+    for (const old of before) if (!kept.has(old.node)) this.forget(old.node);
     this.#listings.set(dir, { at: now, children });
   }
 }
@@ -328,6 +366,9 @@ export interface VolumeHostOptions {
   limits?: Partial<Limits>;
   /** Tests only: a shorter CALL_TIMEOUT_MS. */
   callTimeoutMs?: number;
+  /** Whether the folder at this VFS path is still shared (asked at every
+   *  call). Absent: the volumes are fixed for the run. */
+  isShared?: (path: string) => boolean;
 }
 
 interface Limits {
@@ -347,6 +388,7 @@ export class VolumeHost {
   readonly #now: () => number;
   readonly #limits: Limits;
   readonly #callTimeout: number;
+  readonly #isShared: (path: string) => boolean;
   #queue: Promise<void> = Promise.resolve();
 
   constructor(options: VolumeHostOptions) {
@@ -357,6 +399,7 @@ export class VolumeHost {
       ...options.limits,
     };
     this.#callTimeout = options.callTimeoutMs ?? CALL_TIMEOUT_MS;
+    this.#isShared = options.isShared ?? (() => true);
     this.#vfs = options.vfs;
     for (const spec of options.volumes) this.#volumes.set(spec.volumeID, new Volume(spec));
     this.#log = options.log ?? (() => {});
@@ -386,21 +429,23 @@ export class VolumeHost {
     return this.#forks.size;
   }
 
-  /** Answers one volume call with its reply record. Never throws. */
+  /** Answers one volume call with its reply record. Never throws. Calls run
+   *  one at a time; each is answered within CALL_TIMEOUT_MS of arriving
+   *  (miscErr), and a call answered that way is abandoned: if it has not
+   *  started it never runs, and if it is running it keeps nothing it would
+   *  have registered (a fork). The next call still waits for it to end, so
+   *  calls never overlap. */
   async handle(call: AtRecord): Promise<Uint8Array> {
-    const answer = this.#queue.then(() => this.#bounded(call));
-    this.#queue = answer.then(
+    const token: CallToken = { abandoned: false };
+    const run = this.#queue.then(() => (token.abandoned ? null : this.#run(call, token)));
+    this.#queue = run.then(
       () => undefined,
       () => undefined,
     );
-    return answer;
-  }
-
-  /** One call, or miscErr once it has taken CALL_TIMEOUT_MS. */
-  #bounded(call: AtRecord): Promise<Uint8Array> {
     let timer: ReturnType<typeof setTimeout> | undefined;
     const timeout = new Promise<Uint8Array>((resolve) => {
       timer = setTimeout(() => {
+        token.abandoned = true;
         this.#log(`${opName(call.op)} timed out after ${this.#callTimeout} ms`);
         resolve(
           encodeRecord({
@@ -412,10 +457,11 @@ export class VolumeHost {
         );
       }, this.#callTimeout);
     });
-    return Promise.race([this.#run(call), timeout]).finally(() => clearTimeout(timer));
+    const answered = run.then((reply) => reply ?? timeout);
+    return Promise.race([answered, timeout]).finally(() => clearTimeout(timer));
   }
 
-  async #run(call: AtRecord): Promise<Uint8Array> {
+  async #run(call: AtRecord, token: CallToken): Promise<Uint8Array> {
     const started = this.#now();
     let status = 0;
     let payload: Uint8Array = new Uint8Array(0);
@@ -423,7 +469,7 @@ export class VolumeHost {
     try {
       const r = new RecordReader(call.payload);
       const out = new RecordWriter();
-      what = await this.#dispatch(call.op, r, out);
+      what = await this.#dispatch(call.op, r, out, token);
       payload = out.done();
     } catch (error) {
       status = afpCodeOf(error);
@@ -455,11 +501,17 @@ export class VolumeHost {
     return this.#volumes.get(id) ?? fail(AFP.paramErr, `no volume ${id}`);
   }
 
-  async #dispatch(op: number, r: RecordReader, out: RecordWriter): Promise<string> {
+  async #dispatch(
+    op: number,
+    r: RecordReader,
+    out: RecordWriter,
+    token: CallToken,
+  ): Promise<string> {
     if (op >= OP.forkRead && op <= OP.forkClose) return this.#forkOp(op, r, out);
     const volume = this.#volume(r.u16());
     switch (op) {
       case OP.volumeInfo: {
+        await this.#validate(volume, volume.root);
         const cap = (await this.#vfs.capacity?.()) ?? { free: 1 << 30, total: 2 ** 31 - 1 };
         const root = await this.#vfs.stat(volume.spec.path);
         const clamp = (n: number) => Math.max(0, Math.min(n, 0x7fffffff));
@@ -541,6 +593,9 @@ export class VolumeHost {
           this.#reserve(blob.size);
           fork.buffer = new Uint8Array(await blob.arrayBuffer());
         } else fork.blob = blob;
+        // Answered already (timed out): register nothing the engine will
+        // never close.
+        if (token.abandoned) return fail(AFP.miscErr, `${node.path}: abandoned`);
         const handle = this.#nextFork++;
         this.#forks.set(handle, fork);
         out.u32(handle);
@@ -557,6 +612,18 @@ export class VolumeHost {
     const handle = r.u32();
     const fork = this.#forks.get(handle) ?? fail(AFP.paramErr, `no fork #${handle}`);
     const label = `#${handle}`;
+    if (op !== OP.forkClose) {
+      try {
+        await this.#validate(fork.volume, fork.node, fork.write);
+      } catch (error) {
+        // The record left the share (hidden, moved, deleted, unshared):
+        // the handle is closed and its buffer dropped, nothing committed.
+        this.#forks.delete(handle);
+        fork.buffer = null;
+        fork.blob = null;
+        throw error;
+      }
+    }
     switch (op) {
       case OP.forkRead: {
         const offset = bounded(r.u64(), Number.MAX_SAFE_INTEGER, "offset");
@@ -635,6 +702,8 @@ export class VolumeHost {
     if (volume.spec.readOnly) fail(AFP.volLocked, `${volume.spec.name} is read-only`);
     if (!volume.dropped.has(node.cnid))
       fail(AFP.accessDenied, `may not ${what} ${node.path}: Macs may only add new files`);
+    if (!this.#vfs.isWritablePath(node.path))
+      fail(AFP.accessDenied, `${node.path} is not writable`);
   }
 
   /**
@@ -659,6 +728,7 @@ export class VolumeHost {
     if (dir !== volume.root)
       fail(AFP.accessDenied, `new files go directly in ${volume.spec.name}, not in its folders`);
     const path = childPath(dir.path, name);
+    if (!this.#vfs.isWritablePath(path)) fail(AFP.accessDenied, `${dir.path} is not writable`);
     await this.#mustBeFree(dir, path, name);
     const { macType, macCreator } = typeCreatorFor(path, null);
     const entry = await this.#vfs.write(path, {
@@ -778,7 +848,8 @@ export class VolumeHost {
     } else {
       node = volume.node(dirID) ?? fail(AFP.objectNotFound, `no node ${dirID}`);
       // The engine's own client may name the root by the volume's name.
-      if (dirID === 2 && comps.length === 1 && comps[0] === volume.spec.name) return node;
+      if (dirID === 2 && comps.length === 1 && comps[0] === volume.spec.name)
+        return this.#validate(volume, node);
     }
     for (const comp of comps) {
       if (comp === UP) {
@@ -802,7 +873,52 @@ export class VolumeHost {
       }
       return fail(AFP.objectNotFound, `no ${JSON.stringify(comp)} in ${node.path}`);
     }
+    return this.#validate(volume, node);
+  }
+
+  /**
+   * The use-time check every op goes through (the invariant at the top):
+   * the share is live; the record still exists, found by its VFS id (a
+   * rename in place is followed, a move to another folder is refused);
+   * its current path is inside the shared root; nothing from the root to
+   * it is hidden. A node that fails is forgotten.
+   */
+  async #validate(volume: Volume, node: Node, write = false): Promise<Node> {
+    const root = volume.spec.path;
+    if (!this.#isShared(root))
+      return fail(AFP.accessDenied, `${volume.spec.name} is no longer shared`);
+    if (write && (volume.spec.readOnly || !this.#vfs.isWritablePath(node.path)))
+      return fail(AFP.accessDenied, `${node.path} is not writable`);
+    let path = node.path;
+    if (node.vfsId !== null) {
+      const now = await this.#vfs.pathFor(node.vfsId);
+      if (now === null) return this.#gone(volume, node, "is gone");
+      if (now !== path) {
+        const dirOf = (p: string) => p.slice(0, p.lastIndexOf("/"));
+        if (dirOf(now) !== dirOf(path)) return this.#gone(volume, node, `moved to ${now}`);
+        path = now;
+      }
+    }
+    if (path !== root && !path.startsWith(root + "/"))
+      return this.#gone(volume, node, "is outside the share");
+    const rootEntry = await this.#vfs.stat(root);
+    if (!rootEntry || rootEntry.hidden) return fail(AFP.objectNotFound, `${root} is gone`);
+    let at = root;
+    for (const segment of path.slice(root.length).split("/").filter(Boolean)) {
+      at += "/" + segment;
+      const entry = await this.#vfs.stat(at);
+      if (!entry || entry.hidden) return this.#gone(volume, node, `${at} is hidden or gone`);
+      if (node.vfsId === null && at === path && typeof entry.id === "string")
+        return this.#gone(volume, node, "is a different record now");
+    }
+    node.path = path;
     return node;
+  }
+
+  #gone(volume: Volume, node: Node, why: string): never {
+    volume.forget(node);
+    volume.invalidate(node.parent);
+    return fail(AFP.objectNotFound, `${node.path} ${why}`);
   }
 
   /** The child of `dir` with the Mac name `name`, exactly or ignoring case. */

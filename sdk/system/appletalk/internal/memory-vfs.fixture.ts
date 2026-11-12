@@ -137,6 +137,10 @@ export function memoryVfs(
         path.startsWith("/Home/") && !readOnly.some((p) => path === p || path.startsWith(p + "/"))
       );
     },
+    async pathFor(id) {
+      for (const [path, r] of records) if (r.id === id) return path;
+      return null;
+    },
     async beginSession(path) {
       const session = { path, ended: false };
       sessions.push(session);

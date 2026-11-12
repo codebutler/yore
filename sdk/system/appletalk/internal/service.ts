@@ -193,6 +193,14 @@ export class AppleTalkService {
       vfs: this.#deps.vfs,
       volumes,
       log: (line) => dbg("volume", line),
+      // Asked at every call: a folder unshared mid-session stops serving at
+      // once, before the restart the change also causes.
+      isShared: (path) => {
+        const sharing = this.#deps.sharing.state();
+        return (
+          sharing.on && sharing.folders.some((f) => (f === "/" ? "/Home" : "/Home" + f) === path)
+        );
+      },
     });
     let frames!: ReadableStreamDefaultController<Uint8Array>;
     const readable = new ReadableStream<Uint8Array>({

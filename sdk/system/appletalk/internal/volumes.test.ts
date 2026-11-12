@@ -9,7 +9,10 @@ import { fromMacName, macNamesFor, sameMacName, toMacName } from "./names.ts";
 import { AFP, OP, RecordReader, RecordWriter, decodeRecord } from "./records.ts";
 import { childPath, pathComponents, VolumeHost, volumeSpecs, afpTime } from "./volumes.ts";
 
-function setup(limits?: { fork?: number; buffered?: number; forks?: number }) {
+function setup(
+  limits?: { fork?: number; buffered?: number; forks?: number },
+  share: { live: boolean } = { live: true },
+) {
   const vfs = memoryVfs({
     "/Home/Shared/Read Me.txt": "hello",
     "/Home/Shared/Café.txt": "nfd",
@@ -25,7 +28,7 @@ function setup(limits?: { fork?: number; buffered?: number; forks?: number }) {
     blob: new Blob(["ghost"]),
   });
   const volumes = volumeSpecs(["/Shared"], (p) => vfs.isWritablePath(p));
-  const host = new VolumeHost({ vfs, volumes, limits });
+  const host = new VolumeHost({ vfs, volumes, limits, isShared: () => share.live });
   let id = 1;
   async function call(op: number, fill: (w: RecordWriter) => RecordWriter = (w) => w) {
     const reply = decodeRecord(
@@ -300,11 +303,15 @@ describe("one call at a time", () => {
     expect(host.bufferedBytes).toBeLessThanOrEqual(2500);
   });
 
-  test("a stuck VFS call fails that request and does not stall the next", async () => {
+  test("a stuck call is answered in time, then keeps nothing; calls never overlap", async () => {
     const vfs = memoryVfs({ "/Home/Shared/a.txt": "a" });
-    const stuck = vfs.readBlob.bind(vfs);
+    const real = vfs.readBlob.bind(vfs);
+    let release!: () => void;
     let calls = 0;
-    vfs.readBlob = (path) => (++calls === 1 ? new Promise<Blob>(() => {}) : stuck(path));
+    vfs.readBlob = (path) =>
+      ++calls === 1
+        ? new Promise<Blob>((resolve) => (release = () => void real(path).then(resolve)))
+        : real(path);
     const host = new VolumeHost({
       vfs,
       volumes: volumeSpecs(["/Shared"], () => true),
@@ -317,9 +324,118 @@ describe("one call at a time", () => {
         status: 0,
         payload: new RecordWriter().u16(1).u32(2).str("a.txt").u8(0).u16(1).done(),
       });
-    const first = openCall(1);
-    const second = openCall(2);
-    expect(decodeRecord(await first).status).toBe(AFP.miscErr);
-    expect(decodeRecord(await second).status).toBe(0);
+    expect(decodeRecord(await openCall(1)).status).toBe(AFP.miscErr);
+    release();
+    await new Promise((r) => setTimeout(r, 20));
+    // The abandoned open finished but registered no fork.
+    expect(host.openForks).toBe(0);
+    expect(decodeRecord(await openCall(2)).status).toBe(0);
+    expect(host.openForks).toBe(1);
+  });
+});
+
+describe("authorization is decided at use time", () => {
+  async function prepared() {
+    const share = { live: true };
+    const h = setup(undefined, share);
+    const folder = (await h.list()).find((e) => e.name === "Folder")!;
+    const fork = await h.open("Read Me.txt", 1);
+    expect(fork.status).toBe(0);
+    const read = () => h.call(OP.forkRead, (w) => w.u32(fork.handle).u64(0).u32(10));
+    const enumerate = (dir: number) => h.call(OP.volumeEnumerate, (w) => w.u16(1).u32(dir).str(""));
+    const info = (path: string) => h.call(OP.volumeGetInfo, (w) => w.u16(1).u32(2).str(path));
+    return { ...h, share, folder, fork, read, enumerate, info };
+  }
+
+  test("a hidden record: open handle closed, open/get-info/enumerate refused", async () => {
+    const t = await prepared();
+    expect((await t.read()).status).toBe(0);
+    t.vfs.records.get("/Home/Shared/Read Me.txt")!.hidden = true;
+    t.vfs.records.get("/Home/Shared/Folder")!.hidden = true;
+    expect((await t.read()).status).toBe(AFP.objectNotFound);
+    expect(t.host.openForks).toBe(0); // the handle was closed
+    expect((await t.read()).status).toBe(AFP.paramErr); // and stays closed
+    expect((await t.open("Read Me.txt", 1)).status).toBe(AFP.objectNotFound);
+    expect((await t.info("Read Me.txt")).status).toBe(AFP.objectNotFound);
+    expect((await t.enumerate(t.folder.node)).status).toBe(AFP.objectNotFound);
+    expect((await t.info("Folder\0Inside.txt")).status).toBe(AFP.objectNotFound);
+  });
+
+  test("a record moved out of the share is refused, never followed", async () => {
+    const t = await prepared();
+    const record = t.vfs.records.get("/Home/Shared/Read Me.txt")!;
+    t.vfs.records.delete("/Home/Shared/Read Me.txt");
+    t.vfs.records.set("/Home/Elsewhere", {
+      id: "else",
+      name: "Elsewhere",
+      type: "folder",
+      modifiedAt: 0,
+    });
+    t.vfs.records.set("/Home/Elsewhere/Read Me.txt", record);
+    expect((await t.read()).status).toBe(AFP.objectNotFound);
+    expect(t.host.openForks).toBe(0);
+  });
+
+  test("a rename in place by the host is followed", async () => {
+    const t = await prepared();
+    const record = t.vfs.records.get("/Home/Shared/Read Me.txt")!;
+    t.vfs.records.delete("/Home/Shared/Read Me.txt");
+    record.name = "Renamed.txt";
+    t.vfs.records.set("/Home/Shared/Renamed.txt", record);
+    const read = await t.read();
+    expect(read.status).toBe(0);
+    expect(new TextDecoder().decode(read.r.rest())).toBe("hello");
+  });
+
+  test("an unshared folder: every op refused at once", async () => {
+    const t = await prepared();
+    t.share.live = false;
+    expect((await t.read()).status).toBe(AFP.accessDenied);
+    expect((await t.enumerate(2)).status).toBe(AFP.accessDenied);
+    expect((await t.call(OP.volumeInfo, (w) => w.u16(1))).status).toBe(AFP.accessDenied);
+    expect((await t.create("New.txt")).status).toBe(AFP.accessDenied);
+  });
+
+  test("deleted and recreated at the same path: the old ids are dead", async () => {
+    const t = await prepared();
+    await t.vfs.remove("/Home/Shared/Read Me.txt");
+    await t.vfs.write("/Home/Shared/Read Me.txt", { type: "file", blob: new Blob(["other"]) });
+    t.vfs.records.delete("/Home/Shared/Folder/Inside.txt");
+    await t.vfs.remove("/Home/Shared/Folder");
+    t.vfs.records.set("/Home/Shared/Folder", {
+      id: "new-folder",
+      name: "Folder",
+      type: "folder",
+      modifiedAt: 0,
+    });
+    expect((await t.read()).status).toBe(AFP.objectNotFound);
+    expect((await t.enumerate(t.folder.node)).status).toBe(AFP.objectNotFound);
+  });
+
+  test("the Mac's own dropped file, hidden by the host: rename, delete, set info refused", async () => {
+    const t = await prepared();
+    expect((await t.create("Mine.txt")).status).toBe(0);
+    t.vfs.records.get("/Home/Shared/Mine.txt")!.hidden = true;
+    const rename = await t.call(OP.volumeRename, (w) =>
+      w.u16(1).u32(2).str("Mine.txt").str("Other.txt"),
+    );
+    const del = await t.call(OP.volumeDelete, (w) => w.u16(1).u32(2).str("Mine.txt"));
+    const set = await t.call(OP.volumeSetInfo, (w) =>
+      w
+        .u16(1)
+        .u32(2)
+        .str("Mine.txt")
+        .u16(1 << 5)
+        .u16(0)
+        .u32(0)
+        .u32(0)
+        .bytes(new Uint8Array(32)),
+    );
+    expect([rename.status, del.status, set.status]).toEqual([
+      AFP.objectNotFound,
+      AFP.objectNotFound,
+      AFP.objectNotFound,
+    ]);
+    expect(t.vfs.records.get("/Home/Shared/Mine.txt")!.hidden).toBe(true);
   });
 });

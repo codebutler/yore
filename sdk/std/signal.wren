@@ -421,55 +421,39 @@ class MapArray_ {
     _owners = []
   }
   fn { Fn.new { update_() } }
-  // Each new item finds the old one it is (by identity) without scanning
-  // the whole old list every time: the same place first (an unchanged list,
-  // an edit in place), a Map for values (numbers, strings), and for objects
-  // a scan from just after the last match (a removal, an insertion, an
-  // append). Once every old item is taken, new ones need no scan at all.
-  // Only a list whose objects are all replaced costs old x new.
+  // Each new item finds the old one it is (by identity) in a map keyed by
+  // Object.hash, which agrees with Object.same: the same place first (an
+  // unchanged list, an edit in place), then the old places with its hash,
+  // in order. Linear in the two lists whatever changed.
   update_() {
     var next = _list.call()
     if (next == null) next = []
     var old = _items
     var count = old.count
     var taken = List.filled(count, false)
-    var free = count
-    var values = null
-    var cursor = 0
+    var places = null
     var items = []
     var mapped = []
     var owners = []
     var index = 0
     for (item in next) {
       var at = -1
-      if (free > 0) {
-        if (index < count && !taken[index] && Object.same(old[index], item)) {
-          at = index
-        } else if (item is Num || item is String || item is Bool) {
-          if (values == null) values = MapArray_.valueIndex_(old)
-          var places = values[item]
-          if (places != null) {
-            while (places.count > 0 && at < 0) {
-              var i = places.removeAt(0)
-              if (!taken[i]) at = i
-            }
-          }
-        } else {
-          var i = cursor
-          for (tries in 0...count) {
+      if (index < count && !taken[index] && Object.same(old[index], item)) {
+        at = index
+      } else if (count > 0) {
+        if (places == null) places = MapArray_.places_(old)
+        var candidates = places[Object.hash(item)]
+        if (candidates != null) {
+          for (i in candidates) {
             if (!taken[i] && Object.same(old[i], item)) {
               at = i
               break
             }
-            i = i + 1
-            if (i == count) i = 0
           }
         }
       }
       if (at >= 0) {
         taken[at] = true
-        free = free - 1
-        cursor = at + 1 == count ? 0 : at + 1
         mapped.add(_mapped[at])
         owners.add(_owners[at])
       } else {
@@ -490,20 +474,18 @@ class MapArray_ {
     return mapped
   }
 
-  // The old list's value items (numbers, strings, booleans) by value:
-  // the places each one is at, in order.
-  static valueIndex_(list) {
+  // Every place in the old list, by its item's Object.hash, in order.
+  static places_(list) {
     var index = {}
     var i = 0
     for (item in list) {
-      if (item is Num || item is String || item is Bool) {
-        var places = index[item]
-        if (places == null) {
-          places = []
-          index[item] = places
-        }
-        places.add(i)
+      var key = Object.hash(item)
+      var at = index[key]
+      if (at == null) {
+        at = []
+        index[key] = at
       }
+      at.add(i)
       i = i + 1
     }
     return index

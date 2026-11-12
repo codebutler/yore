@@ -1,13 +1,26 @@
-// Atlas's routable road network: the built-in map's Natural Earth roads made
-// into a graph by the junction rule (spec § "Connectivity on the Natural Earth
-// editions"). Natural Earth lines are only partly noded, interstates cross
+// Atlas's routable road network: Natural Earth roads made into a graph by the
+// junction rule (spec § "Connectivity on the Natural Earth editions", ruling
+// 2026-11-12). Natural Earth does not node its crossings, interstates cross
 // other highways mid-line and there are no ramps, so:
 //
-// - endpoints within `joinMeters` of each other are one node;
+// - every crossing of two roads (any classes; ferries excluded) is a junction:
+//   both roads are split there;
+// - endpoints within `joinMeters` of each other are one node (merged nearest
+//   pair first; no node spans more than 2 × joinMeters);
 // - an endpoint within `joinMeters` of another road's interior is a
-//   T-junction — that road is split there — unless the other road is limited
-//   access (Interstate or expressway), which joins only at its endpoints;
-// - a mid-line crossing is never a junction.
+//   T-junction: the nearest such road is split at the projected point (not
+//   within `joinMeters` of that road's own ends, and never onto a ferry);
+// - a road end still dangling (one edge) after that is bridged to the nearest
+//   point on another road within `bridgeMeters` by a synthetic connector edge
+//   (`Edge.connector`) whose length is the real gap. Ferries never get
+//   connectors.
+//
+// Output shape, beyond the bare graph:
+// - `Network.roads` are COPIES of the input roads with every split point
+//   (crossing, T-junction, bridge target) inserted as a vertex, so an edge's
+//   `seg` is an integer index range of `Network.roads[edge.road].pts`. Index
+//   that array, not the input.
+// - `Network.stats` counts what the rule did (for scripts/atlas/measure-junctions.mjs).
 //
 // Pure and headless (bun-tested); it runs in the routing worker.
 
@@ -26,8 +39,9 @@ export interface NetRoad {
 /**
  * One directed edge. `seg` is the index range of `Network.roads[road].pts` it
  * follows, `seg[0]` at the `from` end (the reverse edge has the pair swapped).
- * The network's roads are copies whose `pts` carry each T-junction's split
- * point, so every edge starts and ends on a vertex.
+ * A connector (`connector: true`) is a straight bridge from the dangling end
+ * of `road` (both seg indices are that end's vertex); it follows no road and
+ * an itinerary should not name it.
  */
 export interface Edge {
   from: number;
@@ -35,6 +49,7 @@ export interface Edge {
   meters: number;
   road: number;
   seg: [number, number];
+  connector?: true;
 }
 
 export interface NetworkStats {
@@ -46,10 +61,14 @@ export interface NetworkStats {
   capRefusals: number;
   /** Widest endpoint node, metres. */
   maxClusterMeters: number;
+  /** Crossings of two roads made junctions. */
+  crossings: number;
   /** Endpoints joined into another road's interior. */
   tJunctions: number;
-  /** Endpoints within joinMeters of a limited-access road's interior (not joined). */
-  tRefusedLimited: number;
+  /** Connector edges added (undirected). */
+  connectors: number;
+  /** Non-ferry road ends still dangling after bridging. */
+  danglingEnds: number;
 }
 
 export interface Network {
@@ -62,9 +81,22 @@ export interface Network {
   stats: NetworkStats;
 }
 
+export interface NetworkOptions {
+  joinMeters: number;
+  /** Largest gap a dangling end is bridged across (0 or absent: none). */
+  bridgeMeters?: number;
+}
+
+/** Natural Earth editions: endpoints within this are one node (measured, 2026-11-11). */
+export const NE_JOIN_METERS = 50;
+/** Natural Earth editions: dangling ends bridged across at most this (measured, 2026-11-12). */
+export const NE_BRIDGE_METERS = 1000;
+
 const R_M = 6_371_008.8;
 const RAD = Math.PI / 180;
 const M_PER_DEG = R_M * RAD;
+/** Split points on one road closer than this are one node. */
+const SAME_POINT_M = 1;
 
 /** Great-circle distance in metres. */
 export function haversineMeters(aLon: number, aLat: number, bLon: number, bLat: number): number {
@@ -75,9 +107,13 @@ export function haversineMeters(aLon: number, aLat: number, bLon: number, bLat: 
   return 2 * R_M * Math.asin(Math.min(1, Math.sqrt(s)));
 }
 
-/** A road that only meets others at its endpoints. */
+/** Interstate or expressway (drives the speed table, not connectivity). */
 export function limitedAccess(r: NetRoad): boolean {
   return r.lvl === "I" || r.expressway;
+}
+
+function isFerry(r: NetRoad): boolean {
+  return r.lvl === "F" || r.type === "Ferry Route";
 }
 
 /** The vertices from index `a` to `b` (either direction). */
@@ -90,9 +126,12 @@ function slice(pts: [number, number][], a: number, b: number): [number, number][
 
 /** An edge's line, from its `from` node to its `to` node. */
 export function edgeGeometry(net: Network, e: Edge): [number, number][] {
+  const from: [number, number] = [net.nodes[e.from * 2]!, net.nodes[e.from * 2 + 1]!];
+  const to: [number, number] = [net.nodes[e.to * 2]!, net.nodes[e.to * 2 + 1]!];
+  if (e.connector) return [from, to];
   const line = slice(net.roads[e.road]!.pts, e.seg[0], e.seg[1]);
-  line[0] = [net.nodes[e.from * 2]!, net.nodes[e.from * 2 + 1]!];
-  line[line.length - 1] = [net.nodes[e.to * 2]!, net.nodes[e.to * 2 + 1]!];
+  line[0] = from;
+  line[line.length - 1] = to;
   return line;
 }
 
@@ -106,6 +145,9 @@ function lineMeters(line: [number, number][]): number {
   return m;
 }
 
+const GRID_OFFSET = 1_048_576;
+const GRID_SPAN = 2_097_152;
+
 /** A uniform lon/lat grid whose cells are at least `meters` wide everywhere in `maxAbsLat`. */
 class Grid<T> {
   readonly cellLat: number;
@@ -117,7 +159,7 @@ class Grid<T> {
   }
   key(cx: number, cy: number): number {
     // Cells stay well inside ±2^20 for any lon/lat at the sizes used here.
-    return (cx + 1_048_576) * 2_097_152 + (cy + 1_048_576);
+    return (cx + GRID_OFFSET) * GRID_SPAN + (cy + GRID_OFFSET);
   }
   cx(lon: number): number {
     return Math.floor(lon / this.cellLon);
@@ -131,37 +173,48 @@ class Grid<T> {
     if (list) list.push(v);
     else this.cells.set(k, [v]);
   }
-  /** Values in the 3×3 cells around a point. */
-  near(lon: number, lat: number, fn: (v: T) => void): void {
+  /** Values in the cells within `reach` cells of a point (3×3 by default). */
+  near(lon: number, lat: number, fn: (v: T) => void, reach = 1): void {
     const x = this.cx(lon);
     const y = this.cy(lat);
-    for (let dx = -1; dx <= 1; dx++)
-      for (let dy = -1; dy <= 1; dy++) {
+    for (let dx = -reach; dx <= reach; dx++)
+      for (let dy = -reach; dy <= reach; dy++) {
         const list = this.cells.get(this.key(x + dx, y + dy));
         if (list) for (const v of list) fn(v);
       }
   }
 }
 
-interface Split {
+/** A point where a road is cut; `item` is its node in the union-find. */
+interface Cut {
+  pos: number;
+  lon: number;
+  lat: number;
+  item: number;
+  /** Vertex index in the copied road, filled in when the copy is made. */
+  idx: number;
+}
+
+interface Hit {
   road: number;
   pos: number;
   lon: number;
   lat: number;
-  /** Endpoint ids (road * 2 + end) joined here. */
-  ends: number[];
+  d: number;
 }
 
 /**
- * Build the network. Each road's two endpoints become nodes (merged with
- * nearby endpoints), T-junctions split roads at the projected point, and
- * every piece between nodes is an edge in both directions.
+ * Build the network: endpoints become nodes (merged with nearby endpoints),
+ * crossings and T-junctions split roads, dangling ends are bridged, and every
+ * piece between nodes is an edge in both directions.
  */
-export function buildNetwork(roads: NetRoad[], opts: { joinMeters: number }): Network {
+export function buildNetwork(roads: NetRoad[], opts: NetworkOptions): Network {
   const join = opts.joinMeters;
+  const bridge = opts.bridgeMeters ?? 0;
   const cap = 2 * join;
   const n = roads.length;
   const usable = roads.map((r) => r.pts.length >= 2);
+  const ferry = roads.map(isFerry);
   let maxAbsLat = 0;
   for (let r = 0; r < n; r++)
     if (usable[r]) for (const p of roads[r]!.pts) maxAbsLat = Math.max(maxAbsLat, Math.abs(p[1]));
@@ -238,126 +291,9 @@ export function buildNetwork(roads: NetRoad[], opts: { joinMeters: number }): Ne
           haversineMeters(endLon[m[i]!]!, endLat[m[i]!]!, endLon[m[j]!]!, endLat[m[j]!]!),
         );
 
-  // ── 2. T-junctions: each endpoint against the interiors of other roads.
-  const segCell = Math.max(join, 2000);
-  const segGrid = new Grid<number>(segCell, maxAbsLat);
-  const segRoad: number[] = [];
-  const segIdx: number[] = [];
-  for (let r = 0; r < n; r++) {
-    if (!usable[r] || limitedAccess(roads[r]!)) continue;
-    const pts = roads[r]!.pts;
-    for (let i = 0; i + 1 < pts.length; i++) {
-      const id = segRoad.length;
-      segRoad.push(r);
-      segIdx.push(i);
-      const a = pts[i]!;
-      const b = pts[i + 1]!;
-      const x0 = segGrid.cx(Math.min(a[0], b[0]));
-      const x1 = segGrid.cx(Math.max(a[0], b[0]));
-      const y0 = segGrid.cy(Math.min(a[1], b[1]));
-      const y1 = segGrid.cy(Math.max(a[1], b[1]));
-      for (let x = x0; x <= x1; x++) for (let y = y0; y <= y1; y++) segGrid.add(x, y, id);
-    }
-  }
-  // Endpoints near a limited-access interior are counted, not joined.
-  const limGrid = new Grid<number>(segCell, maxAbsLat);
-  const limRoad: number[] = [];
-  const limIdx: number[] = [];
-  for (let r = 0; r < n; r++) {
-    if (!usable[r] || !limitedAccess(roads[r]!)) continue;
-    const pts = roads[r]!.pts;
-    for (let i = 0; i + 1 < pts.length; i++) {
-      const id = limRoad.length;
-      limRoad.push(r);
-      limIdx.push(i);
-      const a = pts[i]!;
-      const b = pts[i + 1]!;
-      for (let x = limGrid.cx(Math.min(a[0], b[0])); x <= limGrid.cx(Math.max(a[0], b[0])); x++)
-        for (let y = limGrid.cy(Math.min(a[1], b[1])); y <= limGrid.cy(Math.max(a[1], b[1])); y++)
-          limGrid.add(x, y, id);
-    }
-  }
-
-  /** The nearest interior projection of endpoint e onto a segment set, or null. */
-  function nearestInterior(
-    grid: Grid<number>,
-    sRoad: number[],
-    sIdx: number[],
-    e: number,
-  ): { road: number; pos: number; lon: number; lat: number; d: number } | null {
-    const lon = endLon[e]!;
-    const lat = endLat[e]!;
-    const kx = M_PER_DEG * Math.cos(lat * RAD);
-    let best: { road: number; pos: number; lon: number; lat: number; d: number } | null = null;
-    const seen = new Set<number>();
-    grid.near(lon, lat, (s) => {
-      if (seen.has(s)) return;
-      seen.add(s);
-      const r = sRoad[s]!;
-      if (r === e >> 1) return;
-      // Already meets that road at one of its ends.
-      const ce = clusterOf[e]!;
-      if (clusterOf[2 * r] === ce || clusterOf[2 * r + 1] === ce) return;
-      const pts = roads[r]!.pts;
-      const i = sIdx[s]!;
-      const a = pts[i]!;
-      const b = pts[i + 1]!;
-      // Local metres around the endpoint.
-      const ax = (a[0] - lon) * kx;
-      const ay = (a[1] - lat) * M_PER_DEG;
-      const bx = (b[0] - lon) * kx;
-      const by = (b[1] - lat) * M_PER_DEG;
-      const vx = bx - ax;
-      const vy = by - ay;
-      const len2 = vx * vx + vy * vy;
-      if (len2 === 0) return;
-      const t = Math.max(0, Math.min(1, -(ax * vx + ay * vy) / len2));
-      const px = ax + vx * t;
-      const py = ay + vy * t;
-      const d = Math.hypot(px, py);
-      if (d > join || (best && d >= best.d)) return;
-      const plon = lon + px / kx;
-      const plat = lat + py / M_PER_DEG;
-      const first = pts[0]!;
-      const last = pts[pts.length - 1]!;
-      if (haversineMeters(plon, plat, first[0], first[1]) <= join) return;
-      if (haversineMeters(plon, plat, last[0], last[1]) <= join) return;
-      best = { road: r, pos: i + t, lon: plon, lat: plat, d };
-    });
-    return best;
-  }
-
-  const splitsByRoad = new Map<number, Split[]>();
-  let tJunctions = 0;
-  let tRefusedLimited = 0;
-  for (let e = 0; e < 2 * n; e++) {
-    if (!usable[e >> 1]) continue;
-    const hit = nearestInterior(segGrid, segRoad, segIdx, e);
-    if (!hit) {
-      if (nearestInterior(limGrid, limRoad, limIdx, e)) tRefusedLimited++;
-      continue;
-    }
-    tJunctions++;
-    const list = splitsByRoad.get(hit.road) ?? [];
-    list.push({ road: hit.road, pos: hit.pos, lon: hit.lon, lat: hit.lat, ends: [e] });
-    splitsByRoad.set(hit.road, list);
-  }
-  // Splits on one road closer than joinMeters are one node.
-  const splits: Split[] = [];
-  for (const list of splitsByRoad.values()) {
-    list.sort((a, b) => a.pos - b.pos);
-    let cur: Split | null = null;
-    for (const s of list) {
-      if (cur && haversineMeters(cur.lon, cur.lat, s.lon, s.lat) <= join) cur.ends.push(...s.ends);
-      else {
-        cur = s;
-        splits.push(s);
-      }
-    }
-  }
-
-  // ── 3. Nodes: endpoint clusters, unioned with the splits they T-join.
+  // Union-find over items: endpoint clusters first, then one item per cut.
   const parent: number[] = [];
+  for (let c = 0; c < members.length; c++) parent.push(c);
   const find = (x: number): number => {
     while (parent[x] !== x) {
       parent[x] = parent[parent[x]!]!;
@@ -365,72 +301,244 @@ export function buildNetwork(roads: NetRoad[], opts: { joinMeters: number }): Ne
     }
     return x;
   };
-  const C = members.length;
-  for (let i = 0; i < C + splits.length; i++) parent.push(i);
-  const splitItem = (k: number) => C + k;
-  splits.forEach((s, k) => {
-    for (const e of s.ends) {
-      const a = find(clusterOf[e]!);
-      const b = find(splitItem(k));
-      if (a !== b) parent[a] = b;
+  const union = (a: number, b: number): void => {
+    const ra = find(a);
+    const rb = find(b);
+    if (ra !== rb) parent[ra] = rb;
+  };
+  const newItem = (): number => {
+    parent.push(parent.length);
+    return parent.length - 1;
+  };
+  const cuts: Cut[][] = roads.map(() => []);
+  /** Join `item` to road r at `pos`: its end node when within join of an end, else a cut. */
+  const attach = (r: number, pos: number, lon: number, lat: number, item: number): void => {
+    if (haversineMeters(lon, lat, endLon[2 * r]!, endLat[2 * r]!) <= join)
+      union(item, clusterOf[2 * r]!);
+    else if (haversineMeters(lon, lat, endLon[2 * r + 1]!, endLat[2 * r + 1]!) <= join)
+      union(item, clusterOf[2 * r + 1]!);
+    else cuts[r]!.push({ pos, lon, lat, item, idx: -1 });
+  };
+
+  // Segment grid over every usable non-ferry road.
+  const segCell = Math.max(join, 2000);
+  const segGrid = new Grid<number>(segCell, maxAbsLat);
+  const segRoad: number[] = [];
+  const segIdx: number[] = [];
+  for (let r = 0; r < n; r++) {
+    if (!usable[r] || ferry[r]) continue;
+    const pts = roads[r]!.pts;
+    for (let i = 0; i + 1 < pts.length; i++) {
+      const id = segRoad.length;
+      segRoad.push(r);
+      segIdx.push(i);
+      const a = pts[i]!;
+      const b = pts[i + 1]!;
+      const x1 = segGrid.cx(Math.max(a[0], b[0]));
+      const y1 = segGrid.cy(Math.max(a[1], b[1]));
+      for (let x = segGrid.cx(Math.min(a[0], b[0])); x <= x1; x++)
+        for (let y = segGrid.cy(Math.min(a[1], b[1])); y <= y1; y++) segGrid.add(x, y, id);
     }
-  });
-  // Positions: a split's point when the node has one (the road it splits runs
-  // there), else the mean of its endpoints.
-  const nodeOfItem = new Int32Array(C + splits.length).fill(-1);
-  const lons: number[] = [];
-  const lats: number[] = [];
-  const sum = new Map<number, { lon: number; lat: number; n: number; fixed: boolean }>();
-  for (let c = 0; c < C; c++) {
+  }
+
+  // ── 2. Crossings: every proper intersection of two roads' segments.
+  let crossings = 0;
+  for (const [key, ids] of segGrid.cells) {
+    const cx = Math.floor(key / GRID_SPAN) - GRID_OFFSET;
+    const cy = (key % GRID_SPAN) - GRID_OFFSET;
+    for (let x = 0; x < ids.length; x++) {
+      const s = ids[x]!;
+      const ra = segRoad[s]!;
+      const A = roads[ra]!.pts;
+      const p = A[segIdx[s]!]!;
+      const q = A[segIdx[s]! + 1]!;
+      for (let y = x + 1; y < ids.length; y++) {
+        const t = ids[y]!;
+        const rb = segRoad[t]!;
+        if (rb === ra) continue;
+        const B = roads[rb]!.pts;
+        const u = B[segIdx[t]!]!;
+        const v = B[segIdx[t]! + 1]!;
+        const d = (q[0] - p[0]) * (v[1] - u[1]) - (q[1] - p[1]) * (v[0] - u[0]);
+        if (d === 0) continue; // parallel or collinear
+        const ta = ((u[0] - p[0]) * (v[1] - u[1]) - (u[1] - p[1]) * (v[0] - u[0])) / d;
+        if (ta < 0 || ta > 1) continue;
+        const tb = ((u[0] - p[0]) * (q[1] - p[1]) - (u[1] - p[1]) * (q[0] - p[0])) / d;
+        if (tb < 0 || tb > 1) continue;
+        const lon = p[0] + (q[0] - p[0]) * ta;
+        const lat = p[1] + (q[1] - p[1]) * ta;
+        // Count each crossing once: in the cell that holds it.
+        if (segGrid.cx(lon) !== cx || segGrid.cy(lat) !== cy) continue;
+        crossings++;
+        const item = newItem();
+        attach(ra, segIdx[s]! + ta, lon, lat, item);
+        attach(rb, segIdx[t]! + tb, lon, lat, item);
+      }
+    }
+  }
+
+  /** The nearest point on another non-ferry road's segments within `limit` of (lon, lat). */
+  function nearestOn(
+    lon: number,
+    lat: number,
+    self: number,
+    limit: number,
+    interiorOnly: boolean,
+    skip: (r: number) => boolean,
+  ): Hit | null {
+    const kx = M_PER_DEG * Math.cos(lat * RAD);
+    let best: Hit | null = null;
+    const seen = new Set<number>();
+    const reach = Math.max(1, Math.ceil(limit / segCell));
+    segGrid.near(
+      lon,
+      lat,
+      (s) => {
+        if (seen.has(s)) return;
+        seen.add(s);
+        const r = segRoad[s]!;
+        if (r === self || skip(r)) return;
+        const pts = roads[r]!.pts;
+        const i = segIdx[s]!;
+        const a = pts[i]!;
+        const b = pts[i + 1]!;
+        // Local metres around the point.
+        const ax = (a[0] - lon) * kx;
+        const ay = (a[1] - lat) * M_PER_DEG;
+        const vx = (b[0] - lon) * kx - ax;
+        const vy = (b[1] - lat) * M_PER_DEG - ay;
+        const len2 = vx * vx + vy * vy;
+        const t = len2 === 0 ? 0 : Math.max(0, Math.min(1, -(ax * vx + ay * vy) / len2));
+        const px = ax + vx * t;
+        const py = ay + vy * t;
+        const d = Math.hypot(px, py);
+        if (d > limit || (best && d >= best.d)) return;
+        const plon = lon + px / kx;
+        const plat = lat + py / M_PER_DEG;
+        if (interiorOnly) {
+          if (haversineMeters(plon, plat, endLon[2 * r]!, endLat[2 * r]!) <= join) return;
+          if (haversineMeters(plon, plat, endLon[2 * r + 1]!, endLat[2 * r + 1]!) <= join) return;
+        }
+        best = { road: r, pos: i + t, lon: plon, lat: plat, d };
+      },
+      reach,
+    );
+    return best;
+  }
+
+  // ── 3. T-junctions: each endpoint against the interiors of other roads.
+  let tJunctions = 0;
+  for (let e = 0; e < 2 * n; e++) {
+    if (!usable[e >> 1]) continue;
+    const ce = clusterOf[e]!;
+    // A road that already meets this end at one of its own ends is skipped.
+    const hit = nearestOn(
+      endLon[e]!,
+      endLat[e]!,
+      e >> 1,
+      join,
+      true,
+      (r) => clusterOf[2 * r] === ce || clusterOf[2 * r + 1] === ce,
+    );
+    if (!hit) continue;
+    tJunctions++;
+    const item = newItem();
+    union(item, ce);
+    cuts[hit.road]!.push({ pos: hit.pos, lon: hit.lon, lat: hit.lat, item, idx: -1 });
+  }
+
+  // ── 4. Bridges: a non-ferry end whose node has one piece reaches the
+  // nearest point on another non-ferry road within `bridge`.
+  const bridges: { a: number; b: number; road: number; end: number }[] = [];
+  if (bridge > 0) {
+    const degree = new Map<number, number>();
+    const bump = (item: number) => {
+      const root = find(item);
+      degree.set(root, (degree.get(root) ?? 0) + 1);
+    };
+    for (let r = 0; r < n; r++) {
+      if (!usable[r]) continue;
+      const stops = [
+        clusterOf[2 * r]!,
+        ...cuts[r]!.sort((a, b) => a.pos - b.pos).map((c) => c.item),
+        clusterOf[2 * r + 1]!,
+      ];
+      for (let k = 1; k < stops.length; k++)
+        if (find(stops[k - 1]!) !== find(stops[k]!)) {
+          bump(stops[k - 1]!);
+          bump(stops[k]!);
+        }
+    }
+    for (let e = 0; e < 2 * n; e++) {
+      const r = e >> 1;
+      if (!usable[r] || ferry[r]) continue;
+      const root = find(clusterOf[e]!);
+      if ((degree.get(root) ?? 0) !== 1) continue;
+      const hit = nearestOn(endLon[e]!, endLat[e]!, r, bridge, false, () => false);
+      if (!hit) continue;
+      const item = newItem();
+      attach(hit.road, hit.pos, hit.lon, hit.lat, item);
+      if (find(item) === root) continue;
+      bridges.push({ a: clusterOf[e]!, b: item, road: r, end: e & 1 });
+      degree.set(root, 2);
+      const target = find(item);
+      degree.set(target, (degree.get(target) ?? 0) + 1);
+    }
+  }
+
+  // ── 5. Cuts on one road at the same point are one node.
+  for (const list of cuts) {
+    list.sort((a, b) => a.pos - b.pos);
+    for (let k = 1; k < list.length; k++) {
+      const a = list[k - 1]!;
+      const b = list[k]!;
+      if (haversineMeters(a.lon, a.lat, b.lon, b.lat) <= SAME_POINT_M) union(a.item, b.item);
+    }
+  }
+
+  // ── 6. Node positions: a cut's point when the node has one (the road it
+  // cuts runs there), else the mean of its endpoints.
+  const pos = new Map<number, { lon: number; lat: number; n: number; fixed: boolean }>();
+  for (let c = 0; c < members.length; c++) {
     if (members[c]!.length === 0) continue;
     const root = find(c);
-    const acc = sum.get(root) ?? { lon: 0, lat: 0, n: 0, fixed: false };
-    for (const e of members[c]!) {
-      acc.lon += endLon[e]!;
-      acc.lat += endLat[e]!;
-      acc.n++;
-    }
-    sum.set(root, acc);
+    const acc = pos.get(root) ?? { lon: 0, lat: 0, n: 0, fixed: false };
+    if (!acc.fixed)
+      for (const e of members[c]!) {
+        acc.lon += endLon[e]!;
+        acc.lat += endLat[e]!;
+        acc.n++;
+      }
+    pos.set(root, acc);
   }
-  splits.forEach((s, k) => {
-    const root = find(splitItem(k));
-    const acc = sum.get(root);
-    if (!acc || !acc.fixed) sum.set(root, { lon: s.lon, lat: s.lat, n: 1, fixed: true });
-  });
+  for (const list of cuts)
+    for (const c of list) {
+      const root = find(c.item);
+      const acc = pos.get(root);
+      if (!acc || !acc.fixed) pos.set(root, { lon: c.lon, lat: c.lat, n: 1, fixed: true });
+    }
   const nodeOfRoot = new Map<number, number>();
-  for (const [root, acc] of sum) {
+  const lons: number[] = [];
+  const lats: number[] = [];
+  for (const [root, acc] of pos) {
     nodeOfRoot.set(root, lons.length);
     lons.push(acc.lon / acc.n);
     lats.push(acc.lat / acc.n);
   }
-  for (let i = 0; i < C + splits.length; i++) {
-    const node = nodeOfRoot.get(find(i));
-    if (node !== undefined) nodeOfItem[i] = node;
-  }
+  const nodeOf = (item: number): number => nodeOfRoot.get(find(item))!;
 
-  // ── 4. Edges: each road cut at its splits, both directions.
+  // ── 7. Edges: each road copied with its cuts as vertices, cut into pieces.
   const edges: Edge[] = [];
-  const splitNodesByRoad = new Map<
-    number,
-    { pos: number; lon: number; lat: number; node: number; idx: number }[]
-  >();
-  splits.forEach((s, k) => {
-    const list = splitNodesByRoad.get(s.road) ?? [];
-    list.push({ pos: s.pos, lon: s.lon, lat: s.lat, node: nodeOfItem[splitItem(k)]!, idx: -1 });
-    splitNodesByRoad.set(s.road, list);
-  });
   const outRoads: NetRoad[] = roads.map((road, r) => {
-    const cuts = (splitNodesByRoad.get(r) ?? []).sort((a, b) => a.pos - b.pos);
-    if (!usable[r] || cuts.length === 0) return road;
-    // Copy the line with each split point inserted as a vertex.
+    const list = cuts[r]!;
+    if (!usable[r] || list.length === 0) return road;
     const pts: [number, number][] = [];
     let c = 0;
     for (let i = 0; i < road.pts.length; i++) {
       pts.push(road.pts[i]!);
-      while (c < cuts.length && cuts[c]!.pos < i + 1) {
-        const cut = cuts[c++]!;
-        const t = cut.pos - i;
-        if (t === 0) cut.idx = pts.length - 1;
+      while (c < list.length && list[c]!.pos < i + 1) {
+        const cut = list[c++]!;
+        if (cut.pos === i) cut.idx = pts.length - 1;
         else {
           pts.push([cut.lon, cut.lat]);
           cut.idx = pts.length - 1;
@@ -443,9 +551,9 @@ export function buildNetwork(roads: NetRoad[], opts: { joinMeters: number }): Ne
     if (!usable[r]) continue;
     const pts = outRoads[r]!.pts;
     const stops = [
-      { idx: 0, node: nodeOfItem[clusterOf[2 * r]!]! },
-      ...(splitNodesByRoad.get(r) ?? []).map((c) => ({ idx: c.idx, node: c.node })),
-      { idx: pts.length - 1, node: nodeOfItem[clusterOf[2 * r + 1]!]! },
+      { idx: 0, node: nodeOf(clusterOf[2 * r]!) },
+      ...cuts[r]!.map((c) => ({ idx: c.idx, node: nodeOf(c.item) })),
+      { idx: pts.length - 1, node: nodeOf(clusterOf[2 * r + 1]!) },
     ];
     for (let k = 1; k < stops.length; k++) {
       const a = stops[k - 1]!;
@@ -456,8 +564,19 @@ export function buildNetwork(roads: NetRoad[], opts: { joinMeters: number }): Ne
       edges.push({ from: b.node, to: a.node, meters, road: r, seg: [b.idx, a.idx] });
     }
   }
+  let connectors = 0;
+  for (const br of bridges) {
+    const a = nodeOf(br.a);
+    const b = nodeOf(br.b);
+    if (a === b) continue;
+    const at = br.end === 0 ? 0 : outRoads[br.road]!.pts.length - 1;
+    const meters = haversineMeters(lons[a]!, lats[a]!, lons[b]!, lats[b]!);
+    edges.push({ from: a, to: b, meters, road: br.road, seg: [at, at], connector: true });
+    edges.push({ from: b, to: a, meters, road: br.road, seg: [at, at], connector: true });
+    connectors++;
+  }
 
-  // ── 5. CSR by from-node.
+  // ── 8. CSR by from-node.
   const nodeCount = lons.length;
   const out = new Uint32Array(nodeCount + 1);
   for (const e of edges) out[e.from + 1]!++;
@@ -465,6 +584,12 @@ export function buildNetwork(roads: NetRoad[], opts: { joinMeters: number }): Ne
   const sorted = edges.slice(); // overwritten in from-node order below
   const fill = out.slice(0, nodeCount);
   for (const e of edges) sorted[fill[e.from]!++] = e;
+  let danglingEnds = 0;
+  for (let e = 0; e < 2 * n; e++) {
+    if (!usable[e >> 1] || ferry[e >> 1]) continue;
+    const v = nodeOf(clusterOf[e]!);
+    if (out[v + 1]! - out[v]! === 1) danglingEnds++;
+  }
 
   const nodes = new Float64Array(nodeCount * 2);
   for (let v = 0; v < nodeCount; v++) {
@@ -481,8 +606,10 @@ export function buildNetwork(roads: NetRoad[], opts: { joinMeters: number }): Ne
       endpointJoins,
       capRefusals,
       maxClusterMeters,
+      crossings,
       tJunctions,
-      tRefusedLimited,
+      connectors,
+      danglingEnds,
     },
   };
 }

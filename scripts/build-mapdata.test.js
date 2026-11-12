@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { convertRoads } from "./build-mapdata.mjs";
+import { convertRoads, routingRoads } from "./build-mapdata.mjs";
 
 const line = (coordinates) => ({ type: "LineString", coordinates });
 const feat = (properties, coordinates) => ({
@@ -98,4 +98,41 @@ test("keeps level, toll, expressway and alt name", () => {
       ],
     },
   ]);
+});
+
+test("routing roads keep every vertex at 5 decimals and MultiLineString parts apart", () => {
+  const out = routingRoads([
+    {
+      properties: {
+        sov_a3: "USA",
+        name: "A1A",
+        type: "Road",
+        level: "State",
+        toll: 1,
+        expressway: 0,
+      },
+      geometry: {
+        type: "MultiLineString",
+        coordinates: [
+          [
+            [-80.1234567, 30.1],
+            [-80.1, 30.1000001],
+            [-80.0, 30.1],
+          ],
+          [
+            [-79, 31],
+            [-78.9, 31],
+          ],
+        ],
+      },
+    },
+  ]);
+  expect(out.length).toBe(2);
+  expect(out[0].pts).toEqual([
+    [-80.12346, 30.1],
+    [-80.1, 30.1],
+    [-80, 30.1],
+  ]);
+  expect(out[1]).toMatchObject({ name: "A1A", type: "Road", lvl: "S", toll: 1 });
+  expect(out[1].xw).toBeUndefined();
 });

@@ -449,22 +449,50 @@ One table in code, cited in Help.
   national estimate. Publishing rebuilt discs to R2 changes every user's
   install and needs Eric's explicit go-ahead at that time.
 
-### Connectivity on the Natural Earth editions (decided 2026-11-11)
+### Connectivity on the Natural Earth editions (decided 2026-11-11, revised 2026-11-12)
 
 Natural Earth lines are only partly noded (in the full file 17,634 of 55,511
-distinct endpoints touch no other line), interstates cross other highways
-mid-line, and there are no ramps. Rule:
+distinct endpoints touch no other line), it never nodes a crossing (5 shared
+interior vertices in the whole US set), and there are no ramps. The first rule
+— roads meet only at endpoints and T-junctions, never at a crossing, and never
+T-join an Interstate or expressway — left the largest component at 23% of
+nodes (46% of km) on the built-in map and 33% / 57% even on unsimplified data,
+so it was replaced (ruling 2026-11-12). Rule (`apps/atlas/network.ts`):
 
-- Two roads meet only where an endpoint of one is within 50 m of an endpoint
-  of the other (endpoints within 50 m are one node).
-- An endpoint within 50 m of the interior of another road is a T-junction
-  (the other road is split there), **except** onto an Interstate or
-  expressway (`level: Interstate` or `expressway: 1`), which only joins at
-  endpoints.
-- A mid-line crossing is never a junction.
-- The 50 m figure is measured against the real data before it is fixed
-  (count of junctions gained/lost at 25/50/100 m), and known-answer tests
-  cover a real interchange, an overpass, and a T-junction.
+- Every crossing of two roads (any classes; ferries excluded) is a junction:
+  both roads are split there.
+- Endpoints within 50 m are one node (merged nearest pair first; no node spans
+  more than 100 m).
+- An endpoint within 50 m of another road's interior is a T-junction: the
+  nearest such road is split at the projected point (any class; never a
+  ferry).
+- A road end still dangling (one edge) is bridged to the nearest point on
+  another road within 1 km by a connector edge whose length is the real gap,
+  marked so an itinerary never names it. Ferries get no connectors.
+- Routing reads its own geometry, `apps/atlas/us-routing.json`
+  (`node scripts/build-mapdata.mjs <dir> --routing`): every Natural Earth
+  vertex at 5 decimals, MultiLineString parts kept apart, the same per-road
+  attributes as `us.json` (2.0 MB). Drawing keeps `us.json`, whose 0.015°
+  simplification moves interiors up to ~1.6 km.
+
+Measured on `us-routing.json` (7,362 roads, 76,944 vertices; join 50 m;
+`bun scripts/atlas/measure-junctions.mjs`; bun on an M1 Pro):
+
+| bridge | crossings | T-junctions | connectors | dangling ends | components | largest (nodes) | largest (km) | build |
+|---|---|---|---|---|---|---|---|---|
+| none | 10,364 | 1,044 | 0 | 4,003 | 409 | 90.2% | 93.47% | 96 ms |
+| 1 km | 10,364 | 1,044 | 2,762 | 1,047 | 75 | 98.8% | 99.42% | 109 ms |
+| 2 km | 10,364 | 1,044 | 3,173 | 605 | 40 | 99.4% | 99.69% | 111 ms |
+| 5 km | 10,364 | 1,044 | 3,560 | 183 | 19 | 99.7% | 99.79% | 112 ms |
+
+1 km is the smallest bridging distance reaching the 98%-of-km target. The join
+distance barely matters under this rule (25 / 50 / 100 m all give 99.42% of
+km at 1 km bridging), so 50 m stays. The largest pieces left off the main
+network are listed in the Atlas PR body for a human to judge (Lake Michigan
+and Long Island Sound ferries whose ends lie more than 50 m from a road;
+stretches of US 70, 27, 81, 90, 57 and 79 with gaps over 1 km).
+Known-answer tests on real data (an interchange, an overpass, a T-junction)
+come with the router.
 
 ### Publishing (decided 2026-11-11)
 
@@ -703,6 +731,7 @@ set above.
 - Route totals appear only in the Directions summary box (not status bar, not
   Itinerary header).
 - Find's only action is Go To.
+- Natural Earth junctions: every crossing is a junction; dangling ends bridged within 1 km — the approved endpoint-only rule left 23% connected (ruling 2026-11-12).
 - Trip settings live in a dialog from the Directions ⋯ menu.
 - `us.json` is regenerated keeping route kind, toll, expressway, alternate
   names, secondary highways and ferries.

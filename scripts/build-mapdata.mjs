@@ -6,6 +6,8 @@
 //
 // --roads-only rebuilds just the road layer from ne_10m_roads.json and keeps
 // the states, lakes and cities already in apps/atlas/us.json byte-for-byte.
+// --routing writes apps/atlas/us-routing.json instead: the same roads with
+// Natural Earth's full geometry, for the routing network (see routingRoads).
 //
 // Expects these Natural Earth GeoJSON files in <dir> (downloaded separately):
 //   ne_50m_admin_1_states_provinces_lakes.json  (state borders)
@@ -78,6 +80,15 @@ const ringTouchesBox = (ring) => ring.some(([lon, lat]) => inBox(lon, lat));
 // F ferry, O other/none/under construction), `toll`, `xw` (expressway) and the
 // alternate name. Ferry Routes stay (routing uses them) but never draw as roads.
 const LEVELS = { Interstate: "I", Federal: "US", State: "S", Ferry: "F" };
+/** Attributes routing and drawing share: name, kind, level, toll, expressway, alt. */
+function roadAttributes(p) {
+  const road = { name: p.name || p.label || "", type: p.type, lvl: LEVELS[p.level] ?? "O" };
+  if (p.toll) road.toll = 1;
+  if (p.expressway) road.xw = 1;
+  if (p.namealt) road.alt = p.namealt;
+  return road;
+}
+
 export function convertRoads(features) {
   const roads = [];
   for (const f of features) {
@@ -90,12 +101,39 @@ export function convertRoads(features) {
     if (!coords.some(([lon, lat]) => inBox(lon, lat))) continue;
     const pts = simplify(coords, 0.015);
     if (pts.length < 2) continue;
-    const road = { name: p.name || p.label || "", type: p.type, lvl: LEVELS[p.level] ?? "O" };
-    if (p.toll) road.toll = 1;
-    if (p.expressway) road.xw = 1;
-    if (p.namealt) road.alt = p.namealt;
+    const road = roadAttributes(p);
     road.pts = pts;
     roads.push(road);
+  }
+  return roads;
+}
+
+// ---- Routing roads (apps/atlas/us-routing.json) ----------------------------
+// The routing network needs Natural Earth's own geometry: every vertex
+// (no simplification — it moves interiors up to ~1.6 km off the ends that
+// T-join them), coordinates at 5 decimals (~1 m), and each MultiLineString
+// part as its own road (flattening invents segments between the parts).
+const round5 = (n) => Math.round(n * 1e5) / 1e5;
+export function routingRoads(features) {
+  const roads = [];
+  for (const f of features) {
+    const p = f.properties;
+    if (p.sov_a3 !== "USA") continue;
+    const parts =
+      f.geometry.type === "MultiLineString" ? f.geometry.coordinates : [f.geometry.coordinates];
+    if (!parts.some((part) => part.some(([lon, lat]) => inBox(lon, lat)))) continue;
+    for (const part of parts) {
+      const pts = [];
+      for (const [lon, lat] of part) {
+        const q = [round5(lon), round5(lat)];
+        const last = pts[pts.length - 1];
+        if (!last || last[0] !== q[0] || last[1] !== q[1]) pts.push(q);
+      }
+      if (pts.length < 2) continue;
+      const road = roadAttributes(p);
+      road.pts = pts;
+      roads.push(road);
+    }
   }
   return roads;
 }
@@ -105,6 +143,16 @@ function main() {
   const roadsOnly = args.includes("--roads-only");
   const dir = args.find((a) => !a.startsWith("--")) || "/tmp";
   const read = (f) => JSON.parse(readFileSync(join(dir, f), "utf8"));
+  if (args.includes("--routing")) {
+    const routingPath = join("apps", "atlas", "us-routing.json");
+    const roads = routingRoads(read("ne_10m_roads.json").features);
+    writeFileSync(routingPath, JSON.stringify({ bbox: BBOX, roads }));
+    const verts = roads.reduce((n, r) => n + r.pts.length, 0);
+    console.log(
+      `wrote ${routingPath} — ${roads.length} roads, ${verts} vertices, ${(readFileSync(routingPath).length / 1024).toFixed(0)}KB`,
+    );
+    return;
+  }
   const path = join("apps", "atlas", "us.json");
   let states, lakes, cities;
   if (roadsOnly) {

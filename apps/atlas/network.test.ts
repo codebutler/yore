@@ -108,7 +108,30 @@ describe("buildNetwork", () => {
     for (const e of net.edges) for (const i of e.seg) expect(Number.isInteger(i)).toBe(true);
   });
 
-  test("no T-junction onto an Interstate", () => {
+  test("T-junction onto an Interstate or expressway too", () => {
+    for (const over of [{ lvl: "I" as const }, { expressway: true }]) {
+      const net = buildNetwork(
+        [
+          road(
+            [
+              [-100, LAT],
+              [-99.8, LAT],
+            ],
+            over,
+          ),
+          road([
+            [-99.9, LAT + 0.1],
+            [-99.9, LAT + dLat(30)],
+          ]),
+        ],
+        OPTS,
+      );
+      expect(shared(net, 0, 1).length).toBe(1);
+      expect(edgesOf(net, 0).length).toBe(4);
+    }
+  });
+
+  test("a crossing is a junction: both roads split there", () => {
     const net = buildNetwork(
       [
         road(
@@ -116,40 +139,69 @@ describe("buildNetwork", () => {
             [-100, LAT],
             [-99.8, LAT],
           ],
-          { lvl: "I", type: "Major Highway" },
+          { lvl: "I" },
         ),
         road([
+          [-99.9, LAT - 0.1],
           [-99.9, LAT + 0.1],
-          [-99.9, LAT + dLat(30)],
         ]),
       ],
       OPTS,
     );
-    expect(shared(net, 0, 1).length).toBe(0);
-    expect(edgesOf(net, 0).length).toBe(2);
+    expect(shared(net, 0, 1).length).toBe(1);
+    expect(net.nodes.length / 2).toBe(5);
+    expect(edgesOf(net, 0).length).toBe(4);
+    expect(edgesOf(net, 1).length).toBe(4);
+    expect(net.stats.crossings).toBe(1);
   });
 
-  test("no T-junction onto expressway", () => {
+  test("ferries do not cross roads", () => {
     const net = buildNetwork(
       [
+        road([
+          [-100, LAT],
+          [-99.8, LAT],
+        ]),
         road(
           [
-            [-100, LAT],
-            [-99.8, LAT],
+            [-99.9, LAT - 0.1],
+            [-99.9, LAT + 0.1],
           ],
-          { expressway: true, lvl: "US" },
+          { lvl: "F", type: "Ferry Route" },
         ),
-        road([
-          [-99.9, LAT + 0.1],
-          [-99.9, LAT + dLat(30)],
-        ]),
       ],
       OPTS,
     );
     expect(shared(net, 0, 1).length).toBe(0);
   });
 
-  test("a limited-access road's end may T-join an ordinary road", () => {
+  test("dangling end bridges within N km with a connector edge", () => {
+    // Road 1 stops 500 m short of road 0's middle.
+    const roads = [
+      road([
+        [-100, LAT],
+        [-99.8, LAT],
+      ]),
+      road([
+        [-99.9, LAT + 0.1],
+        [-99.9, LAT + dLat(500)],
+      ]),
+    ];
+    expect(buildNetwork(roads, { joinMeters: 50, bridgeMeters: 300 }).stats.connectors).toBe(0);
+    const net = buildNetwork(roads, { joinMeters: 50, bridgeMeters: 1000 });
+    const conn = net.edges.filter((e) => e.connector);
+    expect(conn.length).toBe(2);
+    for (const e of conn) {
+      expect(Math.abs(e.meters - 500)).toBeLessThan(1);
+      expect(edgeGeometry(net, e).length).toBe(2);
+    }
+    expect(net.edges.filter((e) => !e.connector && e.road === 0).length).toBe(4); // road 0 split
+    expect(net.stats.connectors).toBe(1);
+  });
+
+  test("ferries never get connectors", () => {
+    const ferry = { lvl: "F" as const, type: "Ferry Route" };
+    // A ferry ending 500 m from a road, and a road ending 500 m from a ferry.
     const net = buildNetwork(
       [
         road([
@@ -159,14 +211,25 @@ describe("buildNetwork", () => {
         road(
           [
             [-99.9, LAT + 0.1],
-            [-99.9, LAT + dLat(30)],
+            [-99.9, LAT + dLat(500)],
           ],
-          { lvl: "I" },
+          ferry,
         ),
+        road(
+          [
+            [-90, LAT],
+            [-89.8, LAT],
+          ],
+          ferry,
+        ),
+        road([
+          [-89.9, LAT + 0.1],
+          [-89.9, LAT + dLat(500)],
+        ]),
       ],
-      OPTS,
+      { joinMeters: 50, bridgeMeters: 1000 },
     );
-    expect(shared(net, 0, 1).length).toBe(1);
+    expect(net.edges.some((e) => e.connector)).toBe(false);
   });
 
   test("an endpoint near several roads joins the nearest only", () => {
@@ -190,24 +253,6 @@ describe("buildNetwork", () => {
     );
     expect(shared(net, 0, 2).length).toBe(1);
     expect(shared(net, 1, 2).length).toBe(0);
-  });
-
-  test("mid-line crossing is not a junction", () => {
-    const net = buildNetwork(
-      [
-        road([
-          [-100, LAT],
-          [-99.8, LAT],
-        ]),
-        road([
-          [-99.9, LAT - 0.1],
-          [-99.9, LAT + 0.1],
-        ]),
-      ],
-      OPTS,
-    );
-    expect(shared(net, 0, 1).length).toBe(0);
-    expect(net.nodes.length / 2).toBe(4);
   });
 
   test("edge meters are haversine sums", () => {

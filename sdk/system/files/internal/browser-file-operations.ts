@@ -90,6 +90,7 @@ export const {
   move,
   readBlob,
   readText,
+  readTexts,
   writeText,
   writeBlob,
   readFork,

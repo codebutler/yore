@@ -571,6 +571,34 @@ export async function readText(path: string): Promise<string> {
 }
 
 /**
+ * Reads several files as text at once, in the order given: null where there
+ * is no file (or it cannot be read).
+ *
+ * Use it to read a folder's worth of small files: the files are read
+ * together (in one storage transaction where they live in Home), where a
+ * readText per file pays for each lookup on its own.
+ *
+ * @example
+ * ```wren
+ * import "system/files" for Files
+ * var paths as List(of String) = []
+ * for (e in Files.list("/Home/Documents")) if (e.path != null) paths.add(e.path)
+ * System.print(Files.readTexts(paths).count == paths.count) //> true
+ * ```
+ *
+ * @example
+ * ```ts
+ * import { list, readTexts } from "../../sdk/system/files.ts";
+ * const entries = await list("/Home/Documents");
+ * const texts = await readTexts(entries.flatMap((e) => (e.path ? [e.path] : [])));
+ * console.log(texts.length === entries.length); // true
+ * ```
+ */
+export async function readTexts(paths: readonly string[]): Promise<(string | null)[]> {
+  return fileOperation("readTexts")(paths);
+}
+
+/**
  * Writes text to path as a text file and returns the file's entry.
  *
  * A file already there is replaced in place: it keeps its id, and the old

@@ -1154,6 +1154,7 @@ export function createFollowStore(active: ReadSignal<WrenchStore>): WrenchStore 
     stepCommand: (id, step) => now().stepCommand(id, step),
     canStepCommand: (id, step) => now().canStepCommand(id, step),
     setCommandProp: (id, key, value) => now().setCommandProp(id, key, value),
+    setCommandBind: (id, key, formula) => now().setCommandBind(id, key, formula),
     ensureCommandHandler: (id) => now().ensureCommandHandler(id),
     titleCommands: read((x) => x.titleCommands),
     setTitleCommands: (names) => now().setTitleCommands(names),

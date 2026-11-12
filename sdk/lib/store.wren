@@ -487,6 +487,9 @@ class Store(of T) {
     var text = JSON.stringify(_items.value.map {|r| plain_(r) }.toList)
     if (text == _lastWritten) return
     _lastWritten = text
+    // The file's folder may not be there yet (a Store kept under the
+    // user's Library): make it, and any folder above it that is missing.
+    Store.ensureFolder_(Store.folderOf_(_path))
     Files.writeText(_path, text)
   }
   // A record's plain shape with its id: what a file and a shared list hold.
@@ -777,6 +780,11 @@ class Store(of T) {
   }
 
   // The folder a path is in ("/" for a bare name) and the name at its end.
+  static ensureFolder_(folder) {
+    if (folder == "/" || Files.exists(folder)) return
+    Store.ensureFolder_(Store.folderOf_(folder))
+    Files.mkdir(folder)
+  }
   static folderOf_(path) {
     var cut = Store.lastSlash_(path)
     return cut <= 0 ? "/" : path[0...cut]

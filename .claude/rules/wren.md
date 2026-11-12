@@ -170,9 +170,13 @@ lookup, and never hand-builds a completion list.
   `var` never assigned again; a constructor call; a member's declared type
   (a binding's, an annotation, or an override's, § 3.9); a loop variable
   from its sequence; a block parameter from what the callee passes. A
-  field is its declaration line only; a method's or getter's body is never
-  read. `Timers.every`'s block gets no argument (`t.fn({})`), so `{|t| … }`
-  is untyped by design.
+  field is its declaration line only. An unannotated member's body is read
+  in two cases only (`OutlineMember.returnsNothing` / `expressionBody`): a
+  block body with no `return` that gives a value is `Null` (Strict does
+  not ask for `as Null`), and a one-line `{ expr }` body is `expr`'s type
+  when that is certain (a getter `{ _display }` is its field's type).
+  Any other body is never read. `Timers.every`'s block gets no argument
+  (`t.fn({})`), so `{|t| … }` is untyped by design.
 - **A generic's arguments come from the call** (§ 3.4, T6,
   `typing/infer.ts` `unify`/`close`): a constructor's class arguments and a
   generic method's own from each argument's certain type, then a trailing

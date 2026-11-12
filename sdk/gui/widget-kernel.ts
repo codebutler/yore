@@ -1010,7 +1010,8 @@ export class WidgetNode {
     if ("hidden" in changes) this.#queueTooltipSemantics();
     // What this box is to its children (a row, a column, positioned) and
     // to itself (positioned or in flow) decides what their sizing means.
-    if ("position" in changes) this.#resolveSizing();
+    if ("position" in changes || "overflowX" in changes || "overflowY" in changes)
+      this.#resolveSizing();
     if ("mode" in changes || "align" in changes)
       for (const child of this.childNodes) child.#resolveSizing();
     return this;
@@ -1146,12 +1147,19 @@ export class WidgetNode {
   }
 
   #sizingContext(): SizingContext {
-    const own = this.state.layout.position;
-    if (own === "absolute" || own === "fixed") return { container: "absolute" };
+    const { position: own, overflowX, overflowY } = this.state.layout;
+    const shrinksX =
+      overflowX === "auto" ||
+      overflowX === "scroll" ||
+      this.state.paint.typography?.ellipsis === true;
+    const shrinksY = overflowY === "auto" || overflowY === "scroll";
+    const scrolls = shrinksX || shrinksY ? { shrinks: { width: shrinksX, height: shrinksY } } : {};
+    if (own === "absolute" || own === "fixed") return { container: "absolute", ...scrolls };
     const parent = this.parent;
-    if (!parent) return { container: "block" };
+    if (!parent) return { container: "block", ...scrolls };
     const { mode, align } = parent.state.layout;
     return {
+      ...scrolls,
       container: mode === "row" || mode === "column" || mode === "grid" ? mode : "block",
       ...(align !== undefined ? { align } : {}),
       ...(parent.#sizing ? { containerSizing: parent.#sizing } : {}),
@@ -1169,8 +1177,11 @@ export class WidgetNode {
       this.#ownStates = changes.states;
       changes = { ...changes, states: composeStateLayers(changes.states, this.#stateOverrides) };
     }
+    const ellipsis = this.state.paint.typography?.ellipsis === true;
     this.#update("paint", changes);
     if ("visibility" in changes) this.#queueTooltipSemantics();
+    // Text cut with an ellipsis may be narrower than it: its sizing says so.
+    if ((this.state.paint.typography?.ellipsis === true) !== ellipsis) this.#resolveSizing();
     // Anchored children's offsets are measured from inside the borders.
     if (
       "border" in changes ||

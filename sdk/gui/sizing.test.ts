@@ -272,6 +272,35 @@ test("layout: explicit Fill minima permit a scrolling viewport to shrink", () =>
   expect(laidOut(root, [viewport])[0]).toMatchObject({ w: 20, h: 10 });
 });
 
+test("layout: a Fill viewport that scrolls itself has no content floor", () => {
+  // A long list (Tasks with thousands of rows) Fills a column above a status
+  // bar: it scrolls, so it must shrink to the room left, not push the bar out.
+  const rows = Array.from({ length: 50 }, (_, i) => new Text(`Row ${i}`).h(20));
+  const list = new Box().flexCol().scrollY().heightSizing("fill").widthSizing("fill");
+  for (const row of rows) list.child(row);
+  const footer = new Box().h(26).child(new Text("5000 tasks left"));
+  const root = new Box().flexCol().w(100).h(200).child(list).child(footer);
+  const [listRect, footerRect] = laidOut(root, [list, footer]);
+  expect(listRect).toMatchObject({ h: 174 });
+  expect(footerRect).toMatchObject({ y: 174, h: 26 });
+});
+
+test("Fill text cut with an ellipsis has no content floor across, whichever is set first", () => {
+  // DOM's min-content of a no-wrap line is the whole line: a floor there
+  // pushed a long task title's due date out of its row.
+  const minWidth = (t: Text) =>
+    (t as unknown as { state: { layout: { minWidth?: unknown } } }).state.layout.minWidth;
+  const before = new Text("A long title").nowrap().ellipsis().widthSizing("fill");
+  const after = new Text("A long title").nowrap().widthSizing("fill");
+  new Box().flexRow().child(before).child(after);
+  expect(minWidth(before)).toEqual({ unit: "px", value: 0 });
+  expect(minWidth(after)).toEqual({ unit: "min-content" });
+  after.ellipsis();
+  expect(minWidth(after)).toEqual({ unit: "px", value: 0 });
+  after.ellipsis(false);
+  expect(minWidth(after)).toEqual({ unit: "min-content" });
+});
+
 test("layout: content minima update after caption edits, removal and container resize", () => {
   const label = new Text("longword").nowrap();
   const control = new Box().flexRow().p(2).widthSizing("fill").heightSizing("fill").child(label);

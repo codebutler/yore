@@ -196,6 +196,16 @@ export const BoxDesign: DesignerControl = {
       default: null,
     },
     {
+      key: "padX",
+      label: "Horizontal Padding",
+      description: "Sets the padding on the left and right, in pixels.",
+      kind: "number",
+      setter: "padX",
+      reader: "getPadX",
+      default: 0,
+      derived: true,
+    },
+    {
       key: "justify",
       label: "Justify",
       description:
@@ -226,6 +236,15 @@ export const BoxDesign: DesignerControl = {
       setter: "justify",
       reader: "getJustify",
       default: "start",
+    },
+    {
+      key: "opacity",
+      label: "Opacity",
+      description: "Sets how opaque the widget is, from 0 (invisible) to 1.",
+      kind: "number",
+      setter: "opacity",
+      reader: "getOpacity",
+      default: 1,
     },
     {
       key: "padding",
@@ -263,6 +282,16 @@ export const BoxDesign: DesignerControl = {
       setter: "tag",
       reader: "getTag",
       default: null,
+    },
+    {
+      key: "padY",
+      label: "Vertical Padding",
+      description: "Sets the padding on the top and bottom, in pixels.",
+      kind: "number",
+      setter: "padY",
+      reader: "getPadY",
+      default: 0,
+      derived: true,
     },
     {
       key: "visible",

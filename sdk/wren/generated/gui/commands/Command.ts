@@ -24,12 +24,14 @@ export const Command = defineClass("Command", {
     id: prop(t.string, 'The command\'s stable name ("file.save").', { readOnly: true }),
     label: prop(t.string, 'Sets the text the command shows ("Save").', {
       wren: { get: "return this.getLabel()", set: "this.label(value)" },
+      bind: "bindLabel",
     }),
     icon: prop(
       t.optional(t.string),
       'Sets the glyph the command shows (an icon name, "save"); null for none.',
       {
         wren: { get: "return this.getIcon()", set: "this.icon(value)" },
+        bind: "bindIcon",
         docs: '```wren\nimport "gui/commands" for Command\nvar save = Command.new("save", "Save").icon("save")\nsave.icon = null\nSystem.print(save.icon) //> null\n```',
       },
     ),
@@ -78,6 +80,15 @@ export const Command = defineClass("Command", {
       nowait: true,
     }),
     getLabel: method({}, t.string, "The text the command shows."),
+    bindLabel: method(
+      { signal: t.follows(t.string) },
+      t.void,
+      '`label()` that follows a signal ("Release control" while controlling); binding again replaces the earlier signal.',
+      {
+        wren: 'Signal.bind_(this, "label", signal) {|v| this.label(v) }\nreturn this',
+        fluent: true,
+      },
+    ),
     icon: method(
       { name: t.optional(t.string) },
       t.void,
@@ -89,6 +100,12 @@ export const Command = defineClass("Command", {
       },
     ),
     getIcon: method({}, t.optional(t.string), "The glyph the command shows, or null."),
+    bindIcon: method(
+      { signal: t.follows(t.string) },
+      t.void,
+      "`icon()` that follows a signal; binding again replaces the earlier signal.",
+      { wren: 'Signal.bind_(this, "icon", signal) {|v| this.icon(v) }\nreturn this', fluent: true },
+    ),
     group: method(
       { path: t.string },
       t.void,

@@ -1188,17 +1188,21 @@ modules:
           var y = month < 3 ? year - 1 : year
           return (y + (y / 4).floor - (y / 100).floor + (y / 400).floor + offsets[month - 1] + day) % 7
         }
-        static monthName(m as Num) {
+        static monthName(m as Num) as String {
           return ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"][m - 1]
         }
-        static pad(n as Num) { n < 10 ? "0%(n)" : n.toString }
+        static pad(n as Num) as String { n < 10 ? "0%(n)" : n.toString }
       }
   - id: m_verbs
     name: Verbs
     code: |
       import "std/time" for Date
+      // The now verb's arguments (none) and its answer, as the manifest declares them.
+      record NoArgs {}
+      record ClockNow { iso as String, year as Num, month as Num, day as Num, hour as Num, minute as Num, second as Num, weekday as Num }
+
       class Verbs {
-        static now(args as Map(of String, Any)) {
+        static now(args as NoArgs) as ClockNow {
           var d = Date.now()
           var iso = "%(d.year)-%(ClockModel.pad(d.month))-%(ClockModel.pad(d.day))T%(ClockModel.pad(d.hour)):%(ClockModel.pad(d.minute)):%(ClockModel.pad(d.second))"
           return {"iso": iso, "year": d.year, "month": d.month, "day": d.day,

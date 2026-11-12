@@ -166,10 +166,20 @@ forms:
     code: |
       import "gui/commands" for CommandRunEvent
       import "gui/form" for Form, FormLoadEvent, FormUnloadEvent
+      import "gui/lists" for ListView, ListViewChangeEvent
+      import "gui/tools" for DocumentLayout, DocumentLayoutActivateEvent, DocumentLayoutCloseEvent
       import "net/remote-desktop-client" for RemoteDesktopClient, RemoteDesktopDiscovery, RemoteDesktopViewer
       import "system/program" for Program
 
       class Porthole is Form {
+        _tabs as List(of DocumentLayoutTab)
+        _viewers as Map(of String, RemoteDesktopViewer)
+        _statuses as Map(of String, String)
+        _names as Map(of String, String)
+        _active as String or Null
+        _globalStatus as String
+        _discovery as RemoteDesktopDiscovery
+
         formLoad(e as FormLoadEvent) {
           _tabs = []
           _viewers = {}
@@ -234,19 +244,19 @@ forms:
           var viewer = activeViewer_()
           if (viewer != null) viewer.disconnect()
         }
-        hostSelected(e) { openAddress_(e.id) }
-        documentActivated(e) {
+        hostSelected(e as ListViewChangeEvent(of ListView)) { openAddress_(e.id.toString) }
+        documentActivated(e as DocumentLayoutActivateEvent(of DocumentLayout)) {
           _active = e.id
           refresh_()
         }
-        documentClosed(e) { closeTab_(e.id) }
+        documentClosed(e as DocumentLayoutCloseEvent(of DocumentLayout)) { closeTab_(e.id) }
 
         addHost_() {
           var value = Forms.ConnectHost.showDialog()
           if (value != null) openAddress_(value)
         }
 
-        openAddress_(value) {
+        openAddress_(value as String) {
           var address = RemoteDesktopClient.resolveRemoteDesktopAddress(value)
           if (address == null) {
             _globalStatus = "Enter a valid npub, 64-digit host key, or Porthole invite link."
@@ -280,7 +290,7 @@ forms:
           refresh_()
         }
 
-        closeTab_(key) {
+        closeTab_(key as String) {
           var viewer = _viewers[key]
           if (viewer == null) return
           _viewers.remove(key)
@@ -293,7 +303,7 @@ forms:
           refresh_()
         }
 
-        activeViewer_() { _active == null ? null : _viewers[_active] }
+        activeViewer_() as RemoteDesktopViewer or Null { _active == null ? null : _viewers[_active] }
 
         refresh_() {
           var viewer = activeViewer_()

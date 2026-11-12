@@ -209,7 +209,7 @@ forms:
           if (session != null) session.terminal.focusTerminal()
           refresh_()
         }
-        sessionClosed(e as DocumentLayoutCloseEvent(of DocumentLayout)) as Null { close_(e.id) }
+        sessionClosed(e as DocumentLayoutCloseEvent(of DocumentLayout)) { close_(e.id) }
 
         selectedFavorite_() as TelnetTarget or Null {
           var favorite = TelnetFavorites.find(favorites.getValue())
@@ -357,7 +357,7 @@ forms:
           host.focus()
         }
 
-        cancelClick(e as PressSample(of Button)) as Null { close(null) }
+        cancelClick(e as PressSample(of Button)) { close(null) }
 
         connectClick(e as PressSample(of Button)) {
           var address = host.value.trim()
@@ -604,7 +604,7 @@ modules:
         }
 
         // A session's key: one tab per host and port.
-        static keyOf(host as String, port as Num) as String { "%(host):%(port)" }
+        static keyOf(host as String, port as Num) { "%(host):%(port)" }
 
         // A target from "host", "host:port", or a telnet:// URL; null when it is none.
         static parseAddress(text as String) as TelnetTarget or Null {
@@ -625,12 +625,12 @@ modules:
           return {"host": value, "port": port}
         }
 
-        terminal as TerminalSurface { _terminal }
-        target as TelnetTarget { _target }
+        terminal { _terminal }
+        target { _target }
         address as String { _target["port"] == 23 ? _target["host"] : TelnetSession.keyOf(_target["host"], _target["port"]) }
         connected as Bool { _connection != null }
-        connecting as Bool { _connecting }
-        status as String { _status }
+        connecting { _connecting }
+        status { _status }
 
         onStatus(fn as Fn(String)) {
           _onStatus = fn

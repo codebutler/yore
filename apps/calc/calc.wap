@@ -612,7 +612,7 @@ modules:
           __display.set("0")
           __pending.set(null)
         }
-        static press(raw as String) {
+        static press(raw as String) as Bool {
           var k = lower_(raw)
           if (k == "c" || k == "clear" || k == "escape" || k == "delete") {
             clear()
@@ -669,7 +669,7 @@ modules:
           __pending.set(__evaluated ? null : __op)
           return true
         }
-        static evaluate(expression as String) {
+        static evaluate(expression as String) as String {
           clear()
           for (key in expression) {
             if (key == " " || key == "=") continue
@@ -678,13 +678,13 @@ modules:
           press("=")
           return display
         }
-        static operate_(a as Num, b as Num, op as String) {
+        static operate_(a as Num, b as Num, op as String) as Num {
           if (op == "+") return a + b
           if (op == "-") return a - b
           if (op == "*") return a * b
           return b == 0 ? 1/0 : a / b
         }
-        static fmt_(n as Num) {
+        static fmt_(n as Num) as String {
           if (n.isInfinity || n.isNan) return "Error"
           if (n == 0) return "0"
           var magnitude = n.abs
@@ -699,7 +699,7 @@ modules:
           if (formatted.count > 12) formatted = NumberFormat.significant(n, 11)
           return formatted
         }
-        static lower_(text as String) {
+        static lower_(text as String) as String {
           return text.bytes.map {|b as Num| String.fromByte(b >= 65 && b <= 90 ? b + 32 : b) }.join()
         }
       }
@@ -710,15 +710,20 @@ modules:
   - id: m_verbs
     name: Verbs
     code: |
+      // Each verb's arguments, as the manifest's verbs declare them.
+      record PressArgs { key as String }
+      record NoArgs {}
+      record EvaluateArgs { expression as String }
+
       class Verbs {
-        static press(args as Map(of String, Any)) {
+        static press(args as PressArgs) as Map(of String, Map(of String, String)) or Null {
           var key = args["key"]
           if (CalcState.press(key)) return null
           return {"$error": {"code": "BAD_ARGS", "message": "Calc.press: unrecognised key \"%(key)\""}}
         }
-        static display(args as Map(of String, Any)) { CalcState.display }
-        static clear(args as Map(of String, Any)) { CalcState.clear() }
-        static evaluate(args as Map(of String, Any)) { CalcState.evaluate(args["expression"]) }
+        static display(args as NoArgs) { CalcState.display }
+        static clear(args as NoArgs) { CalcState.clear() }
+        static evaluate(args as EvaluateArgs) { CalcState.evaluate(args["expression"]) }
       }
 resources:
   - name: Help.md

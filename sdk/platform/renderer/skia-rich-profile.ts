@@ -571,7 +571,6 @@ export async function prepareSkiaRichProfile(
     parent: { readonly left: number; readonly right: number } | null,
     lists: readonly RichTextTreeNode[],
     marker: Marker | null,
-    inCell = false,
   ): Box => {
     const node = item.node;
     const tag = node.nodeType === 1 ? (node.tagName ?? "") : "";
@@ -622,7 +621,6 @@ export async function prepareSkiaRichProfile(
           { left: contentLeft, right: contentRight },
           list ? [...lists, node] : lists,
           childMarker,
-          inCell,
         );
         firstLine = false;
         return box;
@@ -796,7 +794,7 @@ export async function prepareSkiaRichProfile(
             };
         let box: Box;
         try {
-          box = build(cell, { left: at.left, right: width - at.left - at.width }, [], null, true);
+          box = build(cell, { left: at.left, right: width - at.left - at.width }, [], null);
         } finally {
           cellScope = outerScope;
         }

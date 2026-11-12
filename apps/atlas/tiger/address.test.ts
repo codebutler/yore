@@ -33,10 +33,15 @@ function entries(c: TigerChain): AddressEntry[] {
   return c.ranges.map((r) => ({ ...p, ...r, tlid: c.tlid, tile: [0, 0] }));
 }
 
-function query(text: string): AddressQuery {
+function queries(text: string): AddressQuery[] {
   const p = parseAddress(text);
   if (p.kind !== "query") throw new Error(`${text}: ${p.kind}`);
-  return p.query;
+  return p.queries;
+}
+
+/** The typed parse. */
+function query(text: string): AddressQuery {
+  return queries(text)[0]!;
 }
 
 const COW_HILL = 113891510;
@@ -126,6 +131,61 @@ describe("address", () => {
     expect(parseAddress("12 Main St, CT")).toEqual({ kind: "no-locality" });
     expect(parseAddress("181, Clinton")).toEqual({ kind: "not-address" });
     expect(parseAddress("1st Ave, Clinton")).toEqual({ kind: "not-address" });
+  });
+
+  test("type omitted", () => {
+    const c = chain(2006, COW_HILL);
+    // "Hill" is a street type, so the typed parse is COW HILL-type; the
+    // alternate keeps the whole name as the core and matches any type.
+    expect(queries("181 Cow Hill, Clinton").map((q) => [q.core, q.type])).toEqual([
+      ["COW", "HILL"],
+      ["COW HILL", ""],
+    ]);
+    const bare = matchEntries(queries("181 Cow Hill, Clinton"), entries(c), CLINTON);
+    expect(bare.map((e) => [e.core, e.type, e.side, e.from])).toEqual([
+      ["COW HILL", "RD", "L", 175],
+    ]);
+    // Typed: still found, first.
+    const typed = queries("181 Cow Hill Rd, Clinton");
+    expect(typed.map((q) => [q.core, q.type])).toEqual([
+      ["COW HILL", "RD"],
+      ["COW HILL RD", ""],
+    ]);
+    expect(matchEntries(typed, entries(c), CLINTON).map((e) => e.side)).toEqual(["L"]);
+    // A name with no type word: one parse.
+    expect(queries("181 Cow, Clinton").map((q) => [q.core, q.type])).toEqual([["COW", ""]]);
+    // Typed matches rank first, without repeats.
+    const hill = entry({ core: "COW", type: "HILL", tlid: 2 });
+    const road = entry({ core: "COW HILL", type: "RD", tlid: 3 });
+    const both = queries("11 Cow Hill, 06457");
+    expect(matchEntries(both, [road, hill, road], CLINTON).map((e) => e.tlid)).toEqual([2, 3]);
+    // With a trailing directional the type word is the one before it.
+    expect(queries("11 Cow Hill N, 06457").map((q) => [q.core, q.type, q.dirs])).toEqual([
+      ["COW", "HILL", "N"],
+      ["COW HILL", "", "N"],
+    ]);
+  });
+
+  test("half numbers", () => {
+    expect(query("12 1/2 Main St, Clinton")).toMatchObject({
+      number: 12,
+      core: "MAIN",
+      type: "ST",
+    });
+    expect(looksLikeAddress("12 1/2 Main St")).toBe(true);
+    const e = entry({ from: 2, to: 20 });
+    const codes = { places: new Set(["47500"]), cousubs: new Set<string>() };
+    expect(matchEntries(queries("12 1/2 Main St, Middletown"), [e], codes)).toEqual([e]);
+  });
+
+  test("postal state", () => {
+    expect(query("1 Main St, Clinton CT")).toMatchObject({ place: "CLINTON", state: "CT" });
+    expect(query("1 Main St, Clinton, CT")).toMatchObject({ place: "CLINTON", state: "CT" });
+    // A one-word town is never read as a state's abbreviation plus nothing.
+    expect(query("1 Main St, Ware")).toMatchObject({ place: "WARE" });
+    expect(query("1 Main St, Ware").state).toBeUndefined();
+    // A lone postal code is a state, and a state is not a town or ZIP.
+    expect(parseAddress("1 Main St, CT")).toEqual({ kind: "no-locality" });
   });
 
   test("looksLikeAddress", () => {

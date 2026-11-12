@@ -14,13 +14,23 @@
 // `no-locality` (ruling 4): the index is never searched nationally.
 //
 // A state is read only from the locality, never from the street words, so
-// "12 Elm Ct" stays Elm Court.
+// "12 Elm Ct" stays Elm Court. A postal abbreviation is a state when it is
+// a locality segment of its own (", Clinton, CT", ", CT") or the last word
+// of a longer one (", Clinton CT"); a spelled-out state name is a state only
+// after another locality segment or before a ZIP, because a lone one is
+// usually a town ("12 Main St, Washington").
+//
+// A name whose last word is a street type is parsed two ways, typed first:
+// "181 Cow Hill, Clinton" is core COW type HILL, or core COW HILL with any
+// type (the street the index files as Cow Hill Rd). `matchEntries` takes the
+// list and ranks the typed parse's matches first. A fraction after the house
+// number ("12 1/2 Main St") is kept out of the street and matched as 12.
 
 import { haversineMeters } from "../network.ts";
-import { STATE_ABBR } from "../search-index.ts";
+import { STATE_ABBR } from "../states.ts";
 import type { AddressEntry } from "./format.ts";
 import { streetParts } from "./names.ts";
-import { foldWord } from "./vocab.ts";
+import { foldWord, ordinalKey } from "./vocab.ts";
 
 export interface AddressQuery {
   number: number;
@@ -37,7 +47,8 @@ export interface AddressQuery {
 }
 
 export type AddressParse =
-  | { kind: "query"; query: AddressQuery }
+  /** `queries[0]` is the typed parse; an untyped alternate may follow. */
+  | { kind: "query"; queries: AddressQuery[] }
   | { kind: "not-address" }
   | { kind: "no-locality" }
   | { kind: "unsupported-number" };
@@ -50,6 +61,8 @@ const DIGITS = /^\d+$/;
 const ORDINAL = /^\d+(?:ST|ND|RD|TH)$/i;
 /** A house number with more than digits: "10-01", "12A", "12 1/2"'s "1/2". */
 const COMPOUND_NUMBER = /^\d[\dA-Z]*(?:[-/][\dA-Z]+)*$/i;
+/** A half number after the house number: "12 1/2". */
+const FRACTION = /^\d+\/\d+$/;
 const ZIP = /^(\d{5})(?:-\d{4})?$/;
 
 const POSTAL: ReadonlySet<string> = new Set(Object.values(STATE_ABBR));
@@ -83,6 +96,7 @@ export function looksLikeAddress(text: string): boolean {
     .trim()
     .split(/[\s,]+/)
     .filter(Boolean);
+  if (words.length > 2 && DIGITS.test(words[0]!) && FRACTION.test(words[1]!)) words.splice(1, 1);
   if (words.length < 2) return false;
   return numberToken(words[0]!).kind !== "none" && hasLetter(words[1]!);
 }
@@ -96,12 +110,16 @@ export function parseAddress(text: string): AddressParse {
   const streetWords = segments[0]!.split(" ");
   const num = numberToken(streetWords[0]!);
   if (num.kind === "none") return { kind: "not-address" };
+  if (num.kind === "number" && streetWords.length > 2 && FRACTION.test(streetWords[1]!))
+    streetWords.splice(1, 1);
 
   // The locality: every segment after the street's, read from the end.
-  const locality = segments.slice(1);
+  const segmentsAfter = segments.slice(1);
   let zip: string | undefined;
   let state: string | undefined;
-  const lastWords = (locality.length > 0 ? locality.at(-1)! : "").split(" ").filter(Boolean);
+  const lastWords = (segmentsAfter.length > 0 ? segmentsAfter.at(-1)! : "")
+    .split(" ")
+    .filter(Boolean);
   const takeZip = (words: string[]): void => {
     const m = words.length > 0 ? ZIP.exec(words.at(-1)!) : null;
     if (m) {
@@ -109,7 +127,7 @@ export function parseAddress(text: string): AddressParse {
       words.pop();
     }
   };
-  if (locality.length > 0) {
+  if (segmentsAfter.length > 0) {
     takeZip(lastWords);
     // "…, CT", "…, Clinton CT", "…, Clinton, Connecticut". A spelled-out
     // state alone is a town ("12 Main St, Washington" is Washington, CT):
@@ -117,18 +135,18 @@ export function parseAddress(text: string): AddressParse {
     const text = lastWords.join(" ");
     const whole = lastWords.length > 0 ? stateOf(text) : null;
     const spelled = whole !== null && !POSTAL.has(foldWord(text));
-    if (whole && (!spelled || locality.length > 1 || zip !== undefined)) {
+    if (whole && (!spelled || segmentsAfter.length > 1 || zip !== undefined)) {
       state = whole;
       lastWords.length = 0;
     } else if (lastWords.length > 1 && POSTAL.has(foldWord(lastWords.at(-1)!))) {
       state = foldWord(lastWords.pop()!);
     }
-    locality[locality.length - 1] = lastWords.join(" ");
+    segmentsAfter[segmentsAfter.length - 1] = lastWords.join(" ");
   } else {
     // No comma: only a trailing ZIP is read off the street.
     takeZip(streetWords);
   }
-  const placeText = locality.filter(Boolean);
+  const placeText = segmentsAfter.filter(Boolean);
   const place = placeText.length > 0 ? foldWord(placeText.join(" ")) : undefined;
 
   const name = streetWords.slice(1).join(" ");
@@ -138,21 +156,49 @@ export function parseAddress(text: string): AddressParse {
   if (!parts.core) return { kind: "not-address" };
   if (place === undefined && zip === undefined) return { kind: "no-locality" };
 
-  const query: AddressQuery = { number: num.n, ...parts };
-  if (place !== undefined) query.place = place;
-  if (state !== undefined) query.state = state;
-  if (zip !== undefined) query.zip = zip;
-  return { kind: "query", query };
+  const locality: Partial<AddressQuery> = {};
+  if (place !== undefined) locality.place = place;
+  if (state !== undefined) locality.state = state;
+  if (zip !== undefined) locality.zip = zip;
+  const queries: AddressQuery[] = [{ number: num.n, ...parts, ...locality }];
+  // The name ended in a type word: also the whole name as the core, any type.
+  if (parts.type) {
+    const words = foldWord(name).split(" ").filter(Boolean);
+    if (parts.dirs) words.pop(); // the trailing directional was peeled first
+    const typeWord = words.at(-1)!;
+    const core = `${parts.core} ${ordinalKey(typeWord) ?? typeWord}`;
+    queries.push({ number: num.n, ...parts, core, type: "", ...locality });
+  }
+  return { kind: "query", queries };
 }
 
 /**
- * The entries an address falls on. The street parts the query gives must
+ * The entries an address falls on, for each parse in order (the typed parse
+ * first), without repeats. The street parts a query gives must
  * equal the entry's (a missing type or directional matches any); a ZIP must
  * equal the side's; a town must be the side's place or county subdivision
  * (`codes`, the caller's resolution of `query.place`); the number lies in
  * the range, either way round, with the parity of `from`.
  */
 export function matchEntries(
+  queries: AddressQuery | AddressQuery[],
+  entries: AddressEntry[],
+  codes: { places: Set<string>; cousubs: Set<string> },
+): AddressEntry[] {
+  const out: AddressEntry[] = [];
+  const seen = new Set<string>();
+  for (const q of Array.isArray(queries) ? queries : [queries]) {
+    for (const e of matchOne(q, entries, codes)) {
+      const key = `${e.tlid}:${e.side}:${e.from}:${e.to}`;
+      if (seen.has(key)) continue;
+      seen.add(key);
+      out.push(e);
+    }
+  }
+  return out;
+}
+
+function matchOne(
   q: AddressQuery,
   entries: AddressEntry[],
   codes: { places: Set<string>; cousubs: Set<string> },

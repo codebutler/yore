@@ -8,7 +8,7 @@
 // than TOWN_MILES is not named: an atlas does not say "near Denver" in the
 // middle of Kansas.
 
-import { STATE_ABBR } from "./search-index.ts";
+import { STATE_ABBR } from "./states.ts";
 
 /** A road as us.json has it. */
 export interface NearestRoadSource {

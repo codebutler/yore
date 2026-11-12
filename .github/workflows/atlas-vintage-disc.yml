@@ -23,7 +23,8 @@
 # level-of-detail lever (interstates nationwide, local streets only once you
 # zoom into a city).
 #
-# Required repo secrets: CLOUDFLARE_API_TOKEN (R2 read/write), CLOUDFLARE_ACCOUNT_ID.
+# Secrets are needed only with publish=true: R2_ACCESS_KEY_ID and
+# R2_SECRET_ACCESS_KEY (the R2 S3 keys rclone uses) and CLOUDFLARE_ACCOUNT_ID.
 
 name: Rebuild Atlas vintage editions
 
@@ -52,6 +53,9 @@ concurrency: atlas-vintage-disc
 
 jobs:
   rebuild:
+    # The year choice gates the matrix here, so unselected years never occupy
+    # a lima runner slot.
+    if: inputs.year == 'all' || inputs.year == matrix.year
     runs-on: [self-hosted, linux, ARM64, lima]
     strategy:
       fail-fast: false
@@ -63,34 +67,20 @@ jobs:
         year: ["1992", "2000", "2006"]
     steps:
       - uses: actions/checkout@v4.2.2
-      # The choice input gates which year(s) run.
-      - name: Should this year run?
-        id: gate
-        run: |
-          if [ "${{ inputs.year }}" = "all" ] \
-             || [ "${{ inputs.year }}" = "${{ matrix.year }}" ]; then
-            echo "run=yes" >> "$GITHUB_OUTPUT"
-          else
-            echo "run=no" >> "$GITHUB_OUTPUT"
-          fi
-      # wrangler (R2 upload) requires Node >=22; the runner's ambient node is
-      # v20, so pin it. See .claude/rules/ci-workflows.md.
+      # The pointer step runs `node -e`, and the runner's ambient node is v20, so
+      # pin 22. See .claude/rules/ci-workflows.md.
       - uses: actions/setup-node@v4
-        if: steps.gate.outputs.run == 'yes'
         with:
           node-version: "22"
       - uses: oven-sh/setup-bun@v2
-        if: steps.gate.outputs.run == 'yes'
         with:
           bun-version: 1.4.2
       - run: bun install --frozen-lockfile
-        if: steps.gate.outputs.run == 'yes'
 
       # tippecanoe is NOT packaged for the ARM64 noble lima runner (no official
       # deb/PPA — Mapbox/Felt ship it source-only), so build it from source.
       # xorriso/unzip come from apt; no GDAL — our own TIGER reader does it.
       - name: Install xorriso + build tippecanoe (TIGER → PMTiles → ISO)
-        if: steps.gate.outputs.run == 'yes'
         run: |
           sudo apt-get update
           sudo apt-get install -y xorriso unzip build-essential libsqlite3-dev zlib1g-dev git
@@ -100,7 +90,7 @@ jobs:
           tippecanoe --version
 
       - name: Resolve channel version
-        if: steps.gate.outputs.run == 'yes' && inputs.publish
+        if: inputs.publish
         id: params
         run: |
           channel_version() {
@@ -113,7 +103,6 @@ jobs:
           echo "publishing atlas-${{ matrix.year }} v$VERSION"
 
       - name: Build edition disc (states=all is heavy — ~3,200 counties)
-        if: steps.gate.outputs.run == 'yes'
         env:
           STATES: ${{ inputs.states }}
         run: |
@@ -122,7 +111,6 @@ jobs:
           echo "$(( $(date +%s) - start ))" > "$RUNNER_TEMP/build-seconds"
 
       - name: Report digest
-        if: steps.gate.outputs.run == 'yes'
         run: |
           echo "### Atlas USA ${{ matrix.year }} disc built (states ${{ inputs.states }}, publish=${{ inputs.publish }}) — wall time $(cat "$RUNNER_TEMP/build-seconds")s" >> "$GITHUB_STEP_SUMMARY"
           echo '```json' >> "$GITHUB_STEP_SUMMARY"
@@ -137,13 +125,13 @@ jobs:
       # dedicated pc-packages bucket). The apt rclone is too
       # old for R2 (501s), so install the upstream build.
       - name: Install rclone (S3 multipart → R2)
-        if: steps.gate.outputs.run == 'yes' && inputs.publish
+        if: inputs.publish
         run: |
           curl -fsSL https://rclone.org/install.sh | sudo bash
           rclone version
 
       - name: Upload to R2 + publish channel pointer
-        if: steps.gate.outputs.run == 'yes' && inputs.publish
+        if: inputs.publish
         env:
           RCLONE_CONFIG_R2_TYPE: s3
           RCLONE_CONFIG_R2_PROVIDER: Cloudflare

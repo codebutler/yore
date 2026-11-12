@@ -71,6 +71,7 @@ import {
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { listCounties, withRetries } from "./tiger/retry.ts";
 import { promisify } from "node:util";
 
 const execFileP = promisify(execFile);
@@ -153,19 +154,21 @@ const CURL = [
   "--retry-connrefused",
 ];
 
-/** Every county of a state the archive lists (5-digit FIPS). Throws on none. */
+/** Every county of a state the archive lists (5-digit FIPS); retries a soft-empty answer. */
 async function countiesOf(year, st) {
   const url = ARCHIVES[year].dir(st);
-  const { stdout } = await net(() => execFileP("curl", [...CURL, url], { maxBuffer: 1 << 24 }));
-  const codes = new Set();
-  for (const m of stdout.matchAll(/(?:tgr)?(\d{5})\.zip/gi))
-    if (m[1].startsWith(st)) codes.add(m[1]);
-  if (codes.size === 0)
-    throw new Error(
-      `${year} ${st}: the archive lists no counties at ${url} (${stdout.length} bytes: ${JSON.stringify(stdout.slice(0, 300))})`,
-    );
-  return [...codes].sort();
+  return listCounties(
+    async () => (await net(() => execFileP("curl", [...CURL, url], { maxBuffer: 1 << 24 }))).stdout,
+    st,
+    `${year} ${st} at ${url}`,
+    { onRetry: retryLog(`${year} ${st} listing`) },
+  );
 }
+
+const retryLog = (what) => (attempt, wait, e) =>
+  logp(
+    `retry: ${what} attempt ${attempt} failed (${e.message.slice(0, 200)}); waiting ${wait / 1000}s`,
+  );
 
 /** A file fetched once into `dir` (the cache or the work directory). */
 async function fetchTo(url, file) {
@@ -337,7 +340,23 @@ async function main() {
   });
   let done = 0;
   await pool(tasks, POOL, async ({ st, c }) => {
-    const zip = await fetchTo(ARCHIVES[year].county(st, c), join(zipDir(st), `${c}.zip`));
+    // A truncated body (HTTP 200, short zip) has no RT1: drop it and fetch again.
+    // (A county that really has none is read as before once the retries run out.)
+    const fetchCounty = () => fetchTo(ARCHIVES[year].county(st, c), join(zipDir(st), `${c}.zip`));
+    const zip = await withRetries(
+      async () => {
+        const z = await fetchCounty();
+        if ((await member(z, recordFileName("1", year, st, c.slice(2)))) === undefined) {
+          rmSync(z, { force: true });
+          throw new Error(`${year} ${st}${c.slice(2)}: zip has no RT1 (truncated download?)`);
+        }
+        return z;
+      },
+      { tries: 4, onRetry: retryLog(`${year} ${c} zip`) },
+    ).catch((e) => {
+      logp(`retry: ${e.message}; reading it as fetched`);
+      return fetchCounty();
+    });
     const files = {};
     for (const t of TYPES[year]) {
       const text = await member(zip, recordFileName(t, year, st, c.slice(2)));

@@ -205,7 +205,10 @@ describe("composite router, 2006 Middlesex", () => {
       expect(Math.abs(leg.path.meters - x.meters)).toBeLessThanOrEqual(1e-6 * x.meters);
       expect(Math.abs(leg.path.seconds - x.seconds)).toBeLessThanOrEqual(1e-6 * x.seconds);
     }
-    expect(await routeLeg(fx.graph, wa!, wb!, QUICK, fx.load, 1)).toEqual({ noRoute: "budget" });
+    const over = await routeLeg(fx.graph, wa!, wb!, QUICK, fx.load, 1);
+    expect(over).toMatchObject({ noRoute: "budget" });
+    // How far the rings got: the windows' radius, as "No route found within N mi".
+    expect((over as { searchedMeters: number }).searchedMeters).toBeGreaterThan(0);
     // A stop whose piece of the county never reaches the graph (an island)
     // has no route to a street that does: "unroutable", not "budget".
     const { net, keys } = fx.exact;

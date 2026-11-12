@@ -1,6 +1,11 @@
 import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
-import { createRouteClient, isSuperseded, type WorkerLike } from "./route-client.ts";
+import {
+  createRouteClient,
+  isSuperseded,
+  type EditionData,
+  type WorkerLike,
+} from "./route-client.ts";
 import type { City, StateRing } from "./itinerary.ts";
 import {
   buildNetwork,
@@ -208,15 +213,20 @@ describe("editionFor", () => {
     expect(editionFor("atlas-data", () => true)).toBe("atlas-data");
     expect(editionFor("atlas-data", () => false)).toBe("base");
   });
-  test("the TIGER editions route on the built-in highways", () => {
-    for (const e of ["atlas-1992", "atlas-2000", "atlas-2006", "base"])
-      expect(editionFor(e, () => true)).toBe("base");
+  test("a TIGER edition routes on its own files once they are loaded", () => {
+    for (const e of ["atlas-1992", "atlas-2000", "atlas-2006"]) {
+      expect(editionFor(e, () => true)).toBe(e);
+      // A disc built before directions sends none: the built-in highways.
+      expect(editionFor(e, () => false)).toBe("base");
+    }
+    expect(editionFor("base", () => true)).toBe("base");
   });
 });
 
 describe("route client: an edition's roads", () => {
   const flush = () => new Promise((r) => setTimeout(r, 0));
   const blob = new Blob(["{}"]);
+  const ne = { kind: "ne" as const, roads: blob };
   const DETAILED = { ...REQ, edition: "atlas-data" };
 
   test("the roads go to the worker once, before the first plan that needs them", async () => {
@@ -227,13 +237,13 @@ describe("route client: an edition's roads", () => {
       false,
       async (e) => {
         asked.push(e);
-        return blob;
+        return ne;
       },
     );
     const p = c.plan(DETAILED);
     await flush();
     expect(w.sent.map((m) => m.type)).toEqual(["roads", "plan"]);
-    expect((w.sent[0] as unknown as { edition: string; roads: Blob }).roads).toBe(blob);
+    expect((w.sent[0] as unknown as { edition: string; data: unknown }).data).toBe(ne);
     w.reply(w.sent[1]!.id, { itinerary: {}, editionUsed: "atlas-data" });
     expect(isSuperseded(await p)).toBe(false);
     void c.plan(DETAILED);
@@ -247,7 +257,7 @@ describe("route client: an edition's roads", () => {
     const c = createRouteClient(
       () => w,
       false,
-      async () => blob,
+      async () => ne,
     );
     void c.plan(REQ);
     expect(w.sent.map((m) => m.type)).toEqual(["plan"]);
@@ -262,21 +272,21 @@ describe("route client: an edition's roads", () => {
     );
     void c.plan(DETAILED);
     await flush();
-    expect(w.sent[0]).toMatchObject({ type: "roads", edition: "atlas-data", roads: null });
+    expect(w.sent[0]).toMatchObject({ type: "roads", edition: "atlas-data", data: null });
   });
 
   test("a plan replaced while its roads load is never sent", async () => {
     const w = new FakeWorker();
-    let release: (b: Blob) => void = () => {};
+    let release: (b: EditionData) => void = () => {};
     const c = createRouteClient(
       () => w,
       false,
-      () => new Promise<Blob>((r) => (release = r)),
+      () => new Promise<EditionData>((r) => (release = r)),
     );
     const first = c.plan(DETAILED);
     const second = c.plan(DETAILED);
     expect(isSuperseded(await first)).toBe(true);
-    release(blob);
+    release(ne);
     await flush();
     expect(w.sent.map((m) => m.type)).toEqual(["roads", "plan"]);
     w.reply(w.sent[1]!.id, { itinerary: {}, editionUsed: "atlas-data" });
@@ -291,7 +301,7 @@ describe("route client: an edition's roads", () => {
       false,
       async () => {
         n++;
-        return blob;
+        return ne;
       },
     );
     void c.plan(DETAILED);
@@ -303,12 +313,48 @@ describe("route client: an edition's roads", () => {
     expect(w.sent.map((m) => m.type)).toEqual(["roads", "plan", "roads", "plan"]);
   });
 
+  test("tiger edition data is sent once", async () => {
+    const w = new FakeWorker();
+    const files = {
+      year: 1992,
+      graph: blob,
+      graphGeom: blob,
+      local: blob,
+      places: blob,
+      highways: blob,
+      address: { "09": blob },
+    };
+    const asked: string[] = [];
+    const c = createRouteClient(
+      () => w,
+      false,
+      async (e) => {
+        asked.push(e);
+        return { kind: "tiger", files };
+      },
+    );
+    const TIGER = { ...REQ, edition: "atlas-1992" };
+    void c.index("atlas-1992");
+    void c.plan(TIGER);
+    await flush();
+    void c.plan(TIGER);
+    void c.optimize([{ lon: 0, lat: 0 }], "atlas-1992");
+    await flush();
+    expect(asked).toEqual(["atlas-1992"]);
+    expect(w.sent.map((m) => m.type)).toEqual(["roads", "index", "plan", "plan", "optimize"]);
+    expect(w.sent[0]).toMatchObject({
+      type: "roads",
+      edition: "atlas-1992",
+      data: { kind: "tiger", files },
+    });
+  });
+
   test("Detailed's index and Optimize are sent after its roads, with the edition", async () => {
     const w = new FakeWorker();
     const c = createRouteClient(
       () => w,
       false,
-      async () => blob,
+      async () => ne,
     );
     void c.index("atlas-data");
     void c.optimize([{ lon: 0, lat: 0 }], "atlas-data");
@@ -327,7 +373,7 @@ describe("route client: an edition's roads", () => {
         return w;
       },
       false,
-      async () => blob,
+      async () => ne,
     );
     const p = c.plan(DETAILED);
     await flush();

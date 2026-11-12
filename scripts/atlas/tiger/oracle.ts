@@ -5,7 +5,7 @@
 // disc data (routing-fixture.ts). Used by oracle.test.ts (Middlesex) and
 // measure.mjs (whole states). The bar (Global Constraints of the TIGER plan)
 // is never loosened. Both objectives are exact by ellipse pruning (controller
-// ruling on Task 9), so every leg whose ellipse fits the tile budget routes
+// ruling on Task 9), so every leg whose ellipse fits the byte budget routes
 // identically to exact (same TLIDs, same cost; an equal-cost different route
 // is a tie, counted). A leg over the budget is `approximate` (a miss when
 // `approximateIsMiss`, else tallied per objective with its excess); a leg the
@@ -23,9 +23,11 @@ import {
   isRoute,
   reachMeters,
   routeLeg,
-  ROUTE_TILE_BUDGET,
+  byteBudget,
+  ROUTE_BYTE_BUDGET,
   stopWindow,
   windowTiles,
+  type RouteBudget,
   type StopWindow,
 } from "../../../apps/atlas/tiger/graph-router.ts";
 import type { RoutingFixture } from "./routing-fixture.ts";
@@ -39,9 +41,10 @@ export interface OracleOptions {
   seed?: number;
   /** Far pairs are more than this many metres apart; default: more than one tile. */
   farMeters?: number;
-  /** A leg of either objective over the tile budget counts as a miss (the Middlesex fixture). */
+  /** A leg of either objective over the budget counts as a miss (the Middlesex fixture). */
   approximateIsMiss: boolean;
-  budget?: number;
+  /** Default: the app's, `ROUTE_BYTE_BUDGET` compressed local.bin bytes (a number is tiles). */
+  budget?: RouteBudget | number;
   /**
    * Called every 10 pairs ("near 40/150"): a long run prints as it goes, so a
    * test runner's idle watchdog sees it working.
@@ -58,7 +61,7 @@ export interface Tally {
   mixed: string[];
   ties: string[];
   misses: string[];
-  /** Legs over the tile budget, with their excess over exact, per objective. */
+  /** Legs over the budget, with their excess over exact, per objective. */
   approximate: { quickest: string[]; shortest: string[] };
   /** Legs with no route within the budget where exact has one. */
   noRouteBudget: string[];
@@ -116,7 +119,7 @@ export function midpoint(c: TileChain): [number, number] {
  */
 export async function runOracle(fx: RoutingFixture, opts: OracleOptions): Promise<Tally> {
   const seed = opts.seed ?? 1992;
-  const budget = opts.budget ?? ROUTE_TILE_BUDGET;
+  const budget = opts.budget ?? fixtureByteBudget(fx);
   const stops = [...fx.all].sort((a, b) => a.tlid - b.tlid);
   const mids = stops.map(midpoint);
   const tiles = mids.map((m) => tileOf(m[0], m[1], fx.deg));
@@ -213,7 +216,7 @@ export async function runOracle(fx: RoutingFixture, opts: OracleOptions): Promis
         const excess = x === 0 ? 0 : (y - x) / x;
         const line = `${tag}: exact ${x}, hier ${y} (+${(100 * excess).toFixed(4)}%)`;
         if (leg.approximate) {
-          if (opts.approximateIsMiss) t.misses.push(`${line} over the tile budget`);
+          if (opts.approximateIsMiss) t.misses.push(`${line} over the budget`);
           else t.approximate[obj].push(line);
           const u = shortest ? comp.meters : reachMeters(comp.seconds);
           t.overEllipse[obj].push(ellipseTiles(leg.a, leg.b, u, Infinity, fx.deg)!.length);
@@ -247,8 +250,17 @@ const mean = (xs: number[]): number => (xs.length ? xs.reduce((a, b) => a + b, 0
 const stat = (xs: number[]): string =>
   xs.length ? `max ${Math.max(...xs)} mean ${mean(xs).toFixed(1)}` : "none";
 
+/** The app's byte budget over a fixture's tiles (their local.bin block lengths). */
+export function fixtureByteBudget(fx: RoutingFixture, limit = ROUTE_BYTE_BUDGET): RouteBudget {
+  return byteBudget((tx, ty) => fx.blockBytes.get(tileKey(tx, ty)) ?? 0, limit);
+}
+
 /** One summary line, then each tie, approximate leg and miss verbatim. */
-export function reportLines(label: string, t: Tally, budget = ROUTE_TILE_BUDGET): string[] {
+export function reportLines(
+  label: string,
+  t: Tally,
+  budget = `${ROUTE_BYTE_BUDGET} bytes`,
+): string[] {
   const out = [
     `oracle ${label}: near ${t.near} (${t.nearUnroutable} unroutable), far ${t.far} (${t.farUnroutable} unroutable, ${t.bothNullBudget} of all unroutable said "budget"), mixed ${t.mixed.length}, ` +
       `ties ${t.ties.length}, misses ${t.misses.length}, approximate quickest ${t.approximate.quickest.length} shortest ${t.approximate.shortest.length}, ` +

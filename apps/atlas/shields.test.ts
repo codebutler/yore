@@ -1,6 +1,8 @@
 import { expect, test } from "bun:test";
 import { plainText, Run } from "../../sdk/gui/styled-text.ts";
+import { roadRef } from "./itinerary.ts";
 import { roadLabel, shieldRun, shieldSpec } from "./shields.ts";
+import { buildTigerNetwork } from "./tiger/topology.ts";
 
 test("an Interstate is the blue shield, spoken in full", () => {
   const road = { kind: "I" as const, number: "80", name: "80" };
@@ -38,4 +40,29 @@ test("a road as sign text", () => {
   expect(roadLabel({ kind: "US", number: "6", name: "6" })).toBe("US 6");
   expect(roadLabel({ kind: "S", number: "1", name: "1" })).toBe("SR 1");
   expect(roadLabel({ kind: "O", name: "Ocean Hwy" })).toBe("Ocean Hwy");
+});
+
+test("an alternate route keeps its own shield: CT 17 Alt", () => {
+  // A TIGER chain filed "State Hwy 17 (Alt)" is shown as "17 Alt" (names.ts).
+  const { net } = buildTigerNetwork([
+    {
+      tlid: 1,
+      cls: "A3",
+      identities: ["S17ALT"],
+      pts: [
+        [-72_600_000, 41_500_000],
+        [-72_590_000, 41_500_000],
+      ],
+      ends: [0, 0],
+      road: { name: "17 Alt", lvl: "S", identity: "S17ALT" },
+    },
+  ]);
+  const road = roadRef(net, 0);
+  expect(road).toEqual({ kind: "S", number: "17 Alt", name: "17 Alt" });
+  expect(shieldSpec(road)).toEqual({
+    icon: "shield-state",
+    label: "17 Alt",
+    spoken: "State Route 17 Alternate",
+  });
+  expect(roadLabel(road)).toBe("SR 17 Alt");
 });

@@ -24,13 +24,15 @@ export const SIGN_WHITE = Color.hex("#ffffff");
  *  road shown by its name. */
 export function shieldSpec(road: RoadRef): { icon: string; label: string; spoken: string } | null {
   if (!road.number) return null;
+  // "17 Alt" (a TIGER alternate route) is read "17 Alternate".
+  const said = road.number.replace(/ Alt$/, " Alternate");
   switch (road.kind) {
     case "I":
-      return { icon: "shield-interstate", label: road.number, spoken: `Interstate ${road.number}` };
+      return { icon: "shield-interstate", label: road.number, spoken: `Interstate ${said}` };
     case "US":
-      return { icon: "shield-us", label: road.number, spoken: `US Route ${road.number}` };
+      return { icon: "shield-us", label: road.number, spoken: `US Route ${said}` };
     case "S":
-      return { icon: "shield-state", label: road.number, spoken: `State Route ${road.number}` };
+      return { icon: "shield-state", label: road.number, spoken: `State Route ${said}` };
     default:
       return null;
   }

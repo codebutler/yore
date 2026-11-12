@@ -35,7 +35,7 @@ import type { PlanResult } from "./route-plan.ts";
 import { candidates, type SearchIndex } from "./search-index.ts";
 import { createStops, type TripStore } from "./stops.ts";
 import { describePlace } from "./nearest.ts";
-import { ROAD_SOURCES, discMeta, editionRoutingRoads } from "./data-source.ts";
+import { ROAD_SOURCES, discMeta, editionData } from "./data-source.ts";
 import { wireMapMenu } from "./map-menu.ts";
 import type { AtlasContext } from "./context.ts";
 import {
@@ -144,11 +144,12 @@ function atlasView(cx: ViewCx, deps: AtlasViewDeps): AtlasViewHandle {
 
   // The routing worker plans routes and builds Find's index; the index comes
   // back once as plain data and every query is answered here, synchronously.
-  // Detailed routes on its disc's own roads (read here, parsed in the worker).
+  // Detailed and the TIGER editions route on their discs' own data (read here,
+  // parsed in the worker).
   const routeClient = createRouteClient(
     deps.spawnRouteWorker ?? spawnRouteWorker,
     storage.getBool("yore.atlas.routeDebug"),
-    editionRoutingRoads,
+    editionData,
   );
   // Whether the Detailed disc on the map has routing roads (null: not read,
   // or another edition). Read again after Layers installs or updates a disc.

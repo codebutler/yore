@@ -56,10 +56,21 @@ export const WINDOW_RADIUS = 2;
 /** A window grows until the stop's piece reaches a graph node, to this radius at most. */
 export const MAX_WINDOW_RADIUS = 8;
 
-/** A local network: a window's chains made into a network, with each node's key. */
+/**
+ * A local network: a window's chains made into a network, with each node's
+ * key. Road r of `net` is chain r of `chains` (`buildTigerNetwork` keeps the
+ * order).
+ */
 export interface LocalNet {
   net: Network;
   keys: NodeKeys;
+  chains: TileChain[];
+}
+
+/** Counters a search adds to (the worker's `[atlas-route]` lines). */
+export interface SearchStats {
+  /** States popped from the heap and expanded. */
+  settled: number;
 }
 
 /**
@@ -159,6 +170,7 @@ export function routeComposite(
   a: Snap,
   b: Snap,
   o: RouteOptions,
+  stats?: SearchStats,
 ): CompositePath | null {
   const { net, keys } = local;
   const lc = localTables(net);
@@ -252,6 +264,7 @@ export function routeComposite(
     const d = g0.get(s)!;
     if (f > d + h(c) + 1e-9 * (1 + f)) continue; // stale entry
     if (d >= goalG) continue;
+    if (stats) stats.settled++;
     const pen = nm !== bName && nm !== NONE && bName !== NONE ? penalty : 0;
     // Arrive along b's edge at its `from` end, or against it at its `to`
     // end (a loop chain's one node is both: each is tried).
@@ -369,7 +382,7 @@ export function compositeTlids(g: TigerGraph, local: LocalNet, p: CompositePath)
 /** A local network over chains read from tiles (their layers as stored). */
 export function localNet(chains: TileChain[]): LocalNet {
   const { net, keys } = buildTigerNetwork(chains);
-  return { net, keys };
+  return { net, keys, chains };
 }
 
 /** Whether the piece of `local` holding snap `s` reaches a graph node. */
@@ -467,11 +480,55 @@ export function moveSnap(from: Network, s: Snap, to: Network): Snap | null {
  * `TIGER_MAX_MPH` (every class is that fast or slower, and penalties only add
  * time). Every point p of such a route has d(a, p) + d(p, b) ≤ U, so the
  * local tiles meeting that ellipse hold every chain it can use. When the
- * ellipse needs more tiles than this, the composite route stands and the leg
- * is `approximate` (shown as "by main roads (long trip)"). The same budget
- * bounds the search for a route the windows could not find (`routeLeg`).
+ * ellipse costs more than the leg's `RouteBudget`, the composite route stands
+ * and the leg is `approximate` (shown as "by main roads (long trip)"). The
+ * same budget bounds the search for a route the windows could not find
+ * (`routeLeg`).
  */
+export interface RouteBudget {
+  /** The most the tiles a leg loads may cost together. */
+  limit: number;
+  /** A tile's cost, more than 0 (a search must end over empty tiles too). */
+  cost(tx: number, ty: number): number;
+}
+
+/** A budget of `n` tiles, each costing 1 (tests, and data with no directory). */
+export function tileBudget(n: number): RouteBudget {
+  return { limit: n, cost: () => 1 };
+}
+
+/** The tile-count budget `routeLeg` uses when given none (tests). */
 export const ROUTE_TILE_BUDGET = 600;
+
+/**
+ * The app's budget: compressed local.bin bytes a leg's ellipse may load
+ * (ruling: the budget is bytes, since most tiles of a big ellipse are empty
+ * or small). Measured in the browser's routing worker (Chromium, Apple
+ * silicon) on the CT 1992 disc: an exact search over all of Connecticut
+ * (7.05 MB, 188k chains) takes at most 1.3 s for the whole plan, and Bun
+ * measures about 27 MB of heap per compressed MB held (190 MB for the whole
+ * state), so 8 MB keeps a leg under 2 s and about 220 MB (Task 12 report).
+ */
+export const ROUTE_BYTE_BUDGET = 8_000_000;
+
+/**
+ * What visiting a tile costs on top of its bytes: an empty tile (the sea, a
+ * desert, past the disc's edge) is not free, or a ring search around a stop
+ * that reaches nothing would grow forever. 256 bytes a tile bounds a search
+ * at about 31,000 tiles (a radius near 300 mi).
+ */
+export const TILE_VISIT_BYTES = 256;
+
+/** The app's budget over a tile directory's compressed block lengths. */
+export function byteBudget(
+  bytes: (tx: number, ty: number) => number,
+  limit: number = ROUTE_BYTE_BUDGET,
+): RouteBudget {
+  return { limit, cost: (tx, ty) => bytes(tx, ty) + TILE_VISIT_BYTES };
+}
+
+const asBudget = (b: RouteBudget | number): RouteBudget =>
+  typeof b === "number" ? tileBudget(b) : b;
 
 /** Metres a route of `seconds` can cover at most (at `TIGER_MAX_MPH`). */
 export function reachMeters(seconds: number): number {
@@ -507,16 +564,17 @@ function boxDistanceLow(
 /**
  * Every tile that may meet the ellipse {p : d(a, p) + d(p, b) ≤ meters}
  * (a and b in degrees): a tile is left out only when even the lower bound
- * of d(a, tile) + d(tile, b) exceeds it. Returns null as soon as the count
- * passes `budget`.
+ * of d(a, tile) + d(tile, b) exceeds it. Returns null as soon as the tiles'
+ * cost passes `budget` (a number is that many tiles).
  */
 export function ellipseTiles(
   a: { lon: number; lat: number },
   b: { lon: number; lat: number },
   meters: number,
-  budget: number,
+  budget: RouteBudget | number,
   deg: number = TILE_DEG,
 ): [number, number][] | null {
+  const { limit, cost } = asBudget(budget);
   const u = meters + ELLIPSE_SLACK_M;
   const dLat = (u / R_M / RAD) * 1.001;
   const top = Math.min(89, Math.max(Math.abs(a.lat), Math.abs(b.lat)) + dLat + 1);
@@ -525,6 +583,7 @@ export function ellipseTiles(
   const [x1, y1] = tileOf(Math.max(a.lon, b.lon) + dLon, Math.max(a.lat, b.lat) + dLat, deg);
   const step = Math.round(deg * 1e6) / 1e6;
   const out: [number, number][] = [];
+  let spent = 0;
   for (let tx = x0; tx <= x1; tx++)
     for (let ty = y0; ty <= y1; ty++) {
       const w = tx * step;
@@ -534,7 +593,8 @@ export function ellipseTiles(
         boxDistanceLow(b.lon, b.lat, w, s, w + step, s + step);
       if (low > u) continue;
       out.push([tx, ty]);
-      if (out.length > budget) return null;
+      spent += cost(tx, ty);
+      if (spent > limit) return null;
     }
   return out;
 }
@@ -545,7 +605,7 @@ export interface LegRoute {
   local: LocalNet;
   a: Snap;
   b: Snap;
-  /** The ellipse passed the tile budget, so the route is the composite's (by main roads). */
+  /** The ellipse passed the budget, so the route is the composite's (by main roads). */
   approximate: boolean;
   /** Tiles the ellipse loaded (0 when over budget). */
   tiles: number;
@@ -554,11 +614,10 @@ export interface LegRoute {
 /**
  * No route: `unroutable` when a stop's piece of the map is complete in the
  * tiles loaded and reaches neither the graph nor the other stop (no route
- * exists); `budget` when none was found within `ROUTE_TILE_BUDGET` tiles.
+ * exists); `budget` when none was found within the budget, after searching
+ * `searchedMeters` around the stops (the half-width of the widest ring).
  */
-export interface NoRoute {
-  noRoute: "unroutable" | "budget";
-}
+export type NoRoute = { noRoute: "unroutable" } | { noRoute: "budget"; searchedMeters: number };
 
 export function isRoute(r: LegRoute | NoRoute): r is LegRoute {
   return !("noRoute" in r);
@@ -578,26 +637,28 @@ export async function routeLeg(
   wb: StopWindow,
   o: RouteOptions,
   load: Load,
-  budget: number = ROUTE_TILE_BUDGET,
+  budget: RouteBudget | number = ROUTE_TILE_BUDGET,
   deg: number = TILE_DEG,
+  stats?: SearchStats,
 ): Promise<LegRoute | NoRoute> {
   if (!wa.snap || !wb.snap) return { noRoute: "unroutable" };
+  const b$ = asBudget(budget);
   const local = pairNet(wa, wb);
   const a = moveSnap(wa.local.net, wa.snap, local.net)!;
   const b = moveSnap(wb.local.net, wb.snap, local.net)!;
-  const path = routeComposite(g, local, a, b, o);
+  const path = routeComposite(g, local, a, b, o, stats);
   const found = path
     ? { path, local, a, b }
-    : await ringSearch(g, wa, wb, o, load, budget, deg, local, a, b);
+    : await ringSearch(g, wa, wb, o, load, b$, deg, local, a, b, stats);
   if ("noRoute" in found) return found;
   const u = o.objective === "shortest" ? found.path.meters : reachMeters(found.path.seconds);
-  const tiles = ellipseTiles(found.a, found.b, u, budget, deg);
+  const tiles = ellipseTiles(found.a, found.b, u, b$, deg);
   if (!tiles) return { ...found, approximate: true, tiles: 0 };
   const lists = await Promise.all(tiles.map(([x, y]) => load(x, y)));
   const big = localNet(uniqueChains([wa.chains, wb.chains, ...lists]));
   const ea = moveSnap(wa.local.net, wa.snap, big.net)!;
   const eb = moveSnap(wb.local.net, wb.snap, big.net)!;
-  const exact = routeComposite(g, big, ea, eb, o)!;
+  const exact = routeComposite(g, big, ea, eb, o, stats)!;
   return { path: exact, local: big, a: ea, b: eb, approximate: false, tiles: tiles.length };
 }
 
@@ -615,11 +676,12 @@ async function ringSearch(
   wb: StopWindow,
   o: RouteOptions,
   load: Load,
-  budget: number,
+  budget: RouteBudget,
   deg: number,
   local: LocalNet,
   a: Snap,
   b: Snap,
+  stats?: SearchStats,
 ): Promise<{ path: CompositePath; local: LocalNet; a: Snap; b: Snap } | NoRoute> {
   // Rings are centred where the windows are, so `loaded` is exactly the
   // tiles read (a snap may lie across a tile edge from its stop).
@@ -636,19 +698,55 @@ async function ringSearch(
       return { noRoute: "unroutable" };
     const ga = reachesGraph(g, local, a);
     const gb = reachesGraph(g, local, b);
+    const was = Math.max(ra, rb);
     if (!ga || ga === gb) ra++;
     if (!gb || ga === gb) rb++;
     const tiles = new Map<string, [number, number]>();
     for (const t of windowTiles(ax, ay, ra)) tiles.set(tileKey(...t), t);
     for (const t of windowTiles(bx, by, rb)) tiles.set(tileKey(...t), t);
-    if (tiles.size > budget) return { noRoute: "budget" };
+    let spent = 0;
+    for (const [x, y] of tiles.values()) spent += budget.cost(x, y);
+    if (spent > budget.limit)
+      return { noRoute: "budget", searchedMeters: (was + 0.5) * deg * RAD * R_M };
     chains = uniqueChains(await Promise.all([...tiles.values()].map(([x, y]) => load(x, y))));
     local = localNet(chains);
     a = moveSnap(wa.local.net, wa.snap!, local.net)!;
     b = moveSnap(wb.local.net, wb.snap!, local.net)!;
-    const path = routeComposite(g, local, a, b, o);
+    const path = routeComposite(g, local, a, b, o, stats);
     if (path) return { path, local, a, b };
   }
+}
+
+/**
+ * A leg moved onto a small network: the chains of `keep` (the stops'
+ * windows) and the chains its path drives, so the ellipse's network can be
+ * let go before the next leg is routed. The path, its cost and its snaps are
+ * unchanged.
+ */
+export function trimLeg(leg: LegRoute, keep: TileChain[][]): LegRoute {
+  const { net, chains } = leg.local;
+  const used = leg.path.steps.filter((s) => !s.graph).map((s) => chains[net.edges[s.edge]!.road]!);
+  const local = localNet(uniqueChains([...keep, used]));
+  const edgeOf = new Map<string, number>();
+  local.net.edges.forEach((e, i) =>
+    edgeOf.set(`${local.net.roads[e.road]!.tlid},${e.seg[0] < e.seg[1] ? 1 : 0}`, i),
+  );
+  const move = (i: number): number => {
+    const e = net.edges[i]!;
+    const k = edgeOf.get(`${net.roads[e.road]!.tlid},${e.seg[0] < e.seg[1] ? 1 : 0}`);
+    if (k === undefined) throw new Error("atlas graph router: a trimmed leg lost a chain");
+    return k;
+  };
+  return {
+    ...leg,
+    local,
+    path: {
+      ...leg.path,
+      steps: leg.path.steps.map((s) => (s.graph ? s : { ...s, edge: move(s.edge) })),
+    },
+    a: { ...leg.a, edge: move(leg.a.edge) },
+    b: { ...leg.b, edge: move(leg.b.edge) },
+  };
 }
 
 /**

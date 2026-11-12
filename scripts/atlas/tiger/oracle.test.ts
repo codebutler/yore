@@ -1,5 +1,5 @@
 // The oracle (oracle.ts) on the committed Middlesex County fixture: every
-// leg, Quickest and Shortest, must fit the tile budget here and route
+// leg, Quickest and Shortest, must fit the byte budget here and route
 // identically to exact, so an approximate leg is a miss.
 
 import { describe, expect, test } from "bun:test";
@@ -52,7 +52,7 @@ describe("composite router oracle, Middlesex", () => {
 // counties, built by scripts/atlas/build-tiger-edition.mjs): read as the
 // worker reads it, the exhaustive network rebuilt from every local tile.
 // Far pairs are more than 30 km apart, so they cross counties; a leg over
-// the tile budget is approximate (labelled in the app), not a miss.
+// the byte budget is approximate (labelled in the app), not a miss.
 describe("composite router oracle, statewide CT 1992 disc", () => {
   test("oracle on the statewide fixture", async () => {
     const iso = new Uint8Array(

@@ -3,14 +3,17 @@
 // the worker, so tests drive a fake one.
 //
 // Protocol: request { id, type: "plan" | "optimize" | "index", … } → response { id, result } | { id, error }.
-// Before the first plan on an edition with roads of its own (Detailed), the
-// client sends { type: "roads", edition, roads } — the disc's routing shard as
-// a Blob (the worker gunzips and parses it), or null when the disc has none —
-// and the worker routes that edition on them from then on.
+// Before the first plan on an edition with roads of its own (Detailed, the
+// TIGER editions), the client sends { type: "roads", edition, data } once per
+// worker — an `EditionData`: Detailed's routing shard as a Blob (the worker
+// gunzips and parses it), a TIGER disc's files as Blobs (the worker reads
+// only the slices it needs), or null when the disc has none — and the worker
+// routes that edition on them from then on.
 // A plan is superseded the moment a newer plan is sent: its promise resolves
 // SUPERSEDED at once (the worker also skips plans queued behind a running one).
 // A worker error rejects everything in flight, terminates it and respawns on
 // the next call (.claude/rules/workers.md).
+import type { TigerFiles } from "./data-source.ts";
 import type { PlanRequest, PlanResult, Superseded } from "./route-plan.ts";
 import type { SearchIndex } from "./search-index.ts";
 
@@ -46,9 +49,13 @@ export interface RouteClient {
   dispose(): void;
 }
 
-/** An edition's routing roads for the worker (a gzipped JSON Blob), or null
- *  when it has none; never asked for "base", whose roads the worker fetches. */
-export type EditionRoads = (edition: string) => Promise<Blob | null>;
+/** What an edition routes on: Detailed's routing roads (a gzipped JSON
+ *  Blob), a TIGER disc's files, or null when its disc has none. */
+export type EditionData = { kind: "ne"; roads: Blob } | { kind: "tiger"; files: TigerFiles } | null;
+
+/** An edition's data for the worker; never asked for "base", whose roads
+ *  the worker fetches. */
+export type EditionRoads = (edition: string) => Promise<EditionData>;
 
 interface Pending {
   resolve(v: never): void;
@@ -94,6 +101,7 @@ export function createRouteClient(
         error?: string;
         ms?: number;
         buildMs?: number;
+        trace?: string;
       };
       const p = pending.get(m.id);
       dbg(
@@ -103,6 +111,7 @@ export function createRouteClient(
         m.buildMs ? `(network ${m.buildMs.toFixed(0)} ms)` : "",
         p ? "" : "(dropped: superseded)",
       );
+      if (m.trace) dbg(m.trace);
       if (!p) return; // already superseded
       pending.delete(m.id);
       if (m.error !== undefined) p.reject(new Error(m.error));
@@ -129,14 +138,18 @@ export function createRouteClient(
           dbg("roads unreadable", edition, err);
           return null;
         })
-        .then((roads) => {
+        .then((data) => {
           dbg(
             "roads",
             edition,
-            roads ? `${roads.size} B` : "none",
+            !data
+              ? "none"
+              : data.kind === "ne"
+                ? `${data.roads.size} B`
+                : `TIGER ${data.files.year}, local.bin ${data.files.local.size} B`,
             `${(performance.now() - t0).toFixed(0)} ms`,
           );
-          if (worker === w) w.postMessage({ type: "roads", edition, roads });
+          if (worker === w) w.postMessage({ type: "roads", edition, data });
         });
       posted.set(edition, p);
     }

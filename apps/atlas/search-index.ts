@@ -16,6 +16,7 @@
 
 import { fuzzyMatch } from "../../sdk/std/fuzzy.ts";
 import type { NetRoad } from "./network.ts";
+import type { HighwayRow } from "./tiger/format.ts";
 import { STATE_ABBR } from "./states.ts";
 import type { Candidate } from "./stops.ts";
 
@@ -26,6 +27,10 @@ export interface SearchTown {
   lon: number;
   lat: number;
   pop?: number;
+  /** The town's county as shown ("Middlesex County"), on a TIGER edition: its
+   *  detail reads "CT · Middlesex County", and two towns of one name in one
+   *  state stay apart. */
+  county?: string;
 }
 
 export interface SearchPin {
@@ -40,6 +45,9 @@ export interface SearchSource {
   pins: SearchPin[];
   /** State outlines (us.json `states`): give highways their states. */
   states?: { name: string; rings: [number, number][][] }[];
+  /** Highway rows built with the disc (a TIGER edition's find/highways.json):
+   *  they replace the rows `roads` would give, in their own order. */
+  highways?: HighwayRow[];
 }
 
 export type HitKind = "cities" | "highways" | "pins" | "coordinates";
@@ -267,6 +275,20 @@ function buildHighways(roads: NetRoad[], stateAt: (lon: number, lat: number) => 
   return out;
 }
 
+/** A disc's highway row as an index entry: its miles read off its detail ("CT · 47 mi"). */
+function prebuiltHighway(r: HighwayRow): HighwayEntry {
+  const miles = Number(/(\d+(?:\.\d+)?) mi$/.exec(r.detail)?.[1] ?? 0);
+  return {
+    id: `hwy:${r.id}`,
+    label: r.label,
+    detail: r.detail,
+    miles,
+    lon: r.lon,
+    lat: r.lat,
+    extent: [...r.extent],
+  };
+}
+
 // ---------------------------------------------------------------- build
 
 export function buildSearchIndex(src: SearchSource): SearchIndex {
@@ -275,10 +297,10 @@ export function buildSearchIndex(src: SearchSource): SearchIndex {
     const pop = c.pop ?? 0;
     const p = formatPopulation(pop);
     return {
-      id: `city:${c.name}|${abbr}`,
+      id: c.county ? `city:${c.name}|${abbr}|${c.county}` : `city:${c.name}|${abbr}`,
       name: c.name,
       abbr,
-      detail: [abbr, p].filter(Boolean).join(" · "),
+      detail: [abbr, c.county, p].filter(Boolean).join(" · "),
       pop,
       lon: c.lon,
       lat: c.lat,
@@ -294,7 +316,10 @@ export function buildSearchIndex(src: SearchSource): SearchIndex {
       if (lon > bbox[2]) bbox[2] = lon;
       if (lat > bbox[3]) bbox[3] = lat;
     }
-  return { towns, highways: buildHighways(src.roads, stateAt), pins: src.pins.slice(), bbox };
+  const highways = src.highways
+    ? src.highways.map(prebuiltHighway)
+    : buildHighways(src.roads, stateAt);
+  return { towns, highways, pins: src.pins.slice(), bbox };
 }
 
 // ---------------------------------------------------------------- query

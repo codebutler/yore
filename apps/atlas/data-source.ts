@@ -26,6 +26,7 @@ import { openTiledSource, TiledSource } from "./tiled-source.ts";
 import { readSetting, writeSetting } from "../../sdk/platform/storage.ts";
 import type { JsonValue } from "../../sdk/std/json-value.ts";
 import { hasDirectionsData } from "./layers.ts";
+import type { EditionData } from "./route-client.ts";
 
 export { CancelError };
 
@@ -114,6 +115,100 @@ export async function editionRoutingRoads(id: string): Promise<Blob | null> {
   const meta = (await readShard(base, "/meta.json")) as JsonValue;
   if (!hasDirectionsData(meta)) return null;
   return readBlob(`${base}${ROUTING_SHARD}`);
+}
+
+/**
+ * A TIGER edition's routing, place and address files, each a Blob off the
+ * mounted disc (read lazily: the route worker slices them). `address` is
+ * keyed by state FIPS code ("09").
+ */
+export interface TigerFiles {
+  year: number;
+  graph: Blob;
+  graphGeom: Blob;
+  local: Blob;
+  places: Blob;
+  highways: Blob;
+  address: Record<string, Blob>;
+}
+
+/** meta.json's `tiger` member (scripts/atlas/tiger/disc.ts discMeta). */
+interface TigerMeta {
+  year: number;
+  graph: string;
+  graphGeom: string;
+  local: string;
+  places: string;
+  highways: string;
+  /** "/address/{ss}.bin": `{ss}` is a state FIPS code. */
+  address: string;
+  states: string[];
+}
+
+function tigerMeta(meta: JsonValue): TigerMeta | null {
+  if (!meta || typeof meta !== "object" || Array.isArray(meta)) return null;
+  const t = (meta as { readonly [key: string]: JsonValue })["tiger"];
+  if (!t || typeof t !== "object" || Array.isArray(t)) return null;
+  const m = t as { readonly [key: string]: JsonValue };
+  const str = (k: string): string => {
+    const v = m[k];
+    if (typeof v !== "string") throw new Error(`atlas: meta.tiger.${k} is not a path`);
+    return v;
+  };
+  const year = m["year"];
+  const states = m["states"];
+  if (typeof year !== "number" || !Array.isArray(states))
+    throw new Error("atlas: meta.tiger has no year or states");
+  return {
+    year,
+    graph: str("graph"),
+    graphGeom: str("graphGeom"),
+    local: str("local"),
+    places: str("places"),
+    highways: str("highways"),
+    address: str("address"),
+    states: states.filter((s): s is string => typeof s === "string"),
+  };
+}
+
+/**
+ * An installed TIGER edition's files for the route worker, or null when its
+ * disc carries no routing data (built before directions: meta.json has no
+ * `routing`), which then routes on the built-in highways. Same rule as
+ * discMeta: only for a disc that is installed and current.
+ */
+export async function editionTigerFiles(id: string): Promise<TigerFiles | null> {
+  const base = await ensureDisc(id);
+  const meta = (await readShard(base, "/meta.json")) as JsonValue;
+  if (!hasDirectionsData(meta)) return null;
+  const t = tigerMeta(meta);
+  if (!t) return null;
+  const at = (path: string) => readBlob(`${base}${path}`);
+  const address: Record<string, Blob> = {};
+  for (const st of t.states) address[st] = await at(t.address.replace("{ss}", st));
+  return {
+    year: t.year,
+    graph: await at(t.graph),
+    graphGeom: await at(t.graphGeom),
+    local: await at(t.local),
+    places: await at(t.places),
+    highways: await at(t.highways),
+    address,
+  };
+}
+
+/**
+ * What the route worker routes an edition on (route-client.ts EditionData):
+ * Detailed's routing roads, a TIGER edition's files, or null when the disc
+ * has none.
+ */
+export async function editionData(id: string): Promise<EditionData> {
+  if (/^atlas-\d{4}$/.test(id)) {
+    const files = await editionTigerFiles(id);
+    return files ? { kind: "tiger", files } : null;
+  }
+  const roads = await editionRoutingRoads(id);
+  return roads ? { kind: "ne", roads } : null;
 }
 
 // meta.layers key → shard path on the disc.

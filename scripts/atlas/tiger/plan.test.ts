@@ -1,0 +1,192 @@
+// planTiger and friends (apps/atlas/tiger/plan.ts) over the committed
+// statewide CT 1992 disc (test-fixtures/atlas-1992-ct.iso), its files read
+// as Blobs the way the routing worker gets them. The ISO is read through the
+// `internal/` ISO parser, so this test lives under scripts/.
+
+import { beforeAll, describe, expect, test } from "bun:test";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import { gunzipSync } from "node:zlib";
+import { parseIso, type IsoNode } from "../../../sdk/system/files/internal/iso9660.ts";
+import type { TigerFiles } from "../../../apps/atlas/data-source.ts";
+import type { Step } from "../../../apps/atlas/itinerary.ts";
+import type { PlanRequest } from "../../../apps/atlas/route-plan.ts";
+import { DEFAULT_TRIP } from "../../../apps/atlas/trip.ts";
+import {
+  openTigerSource,
+  planTiger,
+  tigerTimeMatrix,
+  tigerTowns,
+  type TigerSource,
+} from "../../../apps/atlas/tiger/plan.ts";
+
+const MIDDLETOWN = { lon: -72.6506, lat: 41.5623, label: "Middletown" };
+const OLD_SAYBROOK = { lon: -72.3762, lat: 41.2918, label: "Old Saybrook" };
+const MI = 1609.344;
+
+/** The disc's routing, place and address files as Blobs (as the worker gets them). */
+async function fixtureFiles(): Promise<TigerFiles> {
+  const iso = new Uint8Array(
+    readFileSync(join(import.meta.dir, "../../../test-fixtures/atlas-1992-ct.iso")),
+  );
+  const { root } = await parseIso(iso);
+  const file = (path: string): Uint8Array => {
+    let node: IsoNode = root;
+    for (const part of path.split("/").filter(Boolean)) {
+      const next = node.children?.find((c) => c.name === part);
+      if (!next) throw new Error(`${path}: not on the disc`);
+      node = next;
+    }
+    return iso.subarray(node.lba * 2048, node.lba * 2048 + node.size);
+  };
+  const blob = (path: string) => new Blob([file(path).slice()]);
+  const meta = JSON.parse(gunzipSync(file("/meta.json")).toString()) as {
+    tiger: { year: number; states: string[] } & Record<
+      "graph" | "graphGeom" | "local" | "places" | "highways" | "address",
+      string
+    >;
+  };
+  const t = meta.tiger;
+  return {
+    year: t.year,
+    graph: blob(t.graph),
+    graphGeom: blob(t.graphGeom),
+    local: blob(t.local),
+    places: blob(t.places),
+    highways: blob(t.highways),
+    address: Object.fromEntries(t.states.map((st) => [st, blob(t.address.replace("{ss}", st))])),
+  };
+}
+
+const req = (
+  stops: { lon: number; lat: number; label?: string }[],
+  objective: "quickest" | "shortest" = "quickest",
+): PlanRequest => ({
+  edition: "atlas-1992",
+  stops,
+  options: { objective, avoidTolls: false, avoidFerries: false },
+  trip: DEFAULT_TRIP,
+  roundTrip: false,
+  departDate: 0,
+});
+
+const roadRows = (steps: Step[]) => steps.filter((s) => s.road);
+
+let src: TigerSource;
+beforeAll(async () => {
+  src = await openTigerSource(await fixtureFiles());
+}, 60_000);
+
+describe("planTiger on the CT 1992 disc", () => {
+  test("Middletown to Old Saybrook", async () => {
+    const r = await planTiger(src, { states: [], cities: [] }, req([MIDDLETOWN, OLD_SAYBROOK]));
+    expect(r.failedLeg).toBeUndefined();
+    expect(r.editionUsed).toBe("atlas-1992");
+    const steps = r.itinerary.steps;
+    expect(steps.length).toBeGreaterThan(0);
+    const rows = roadRows(steps);
+    expect(
+      rows.some(
+        (s) =>
+          (s.road!.kind === "I" && s.road!.number === "95") ||
+          (s.road!.kind === "S" && s.road!.number === "9"),
+      ),
+    ).toBe(true);
+    // Every road row is a TIGER road: a name or a number off the disc, never
+    // a Natural Earth "Major Highway" type.
+    for (const s of rows) expect(s.road!.name.length).toBeGreaterThan(0);
+  }, 60_000);
+
+  test("CT 9 shown with its name", async () => {
+    const r = await planTiger(src, { states: [], cities: [] }, req([MIDDLETOWN, OLD_SAYBROOK]));
+    expect(
+      r.itinerary.steps.some((s) => s.road && s.road.kind === "S" && s.road.number === "9"),
+    ).toBe(true);
+    expect(r.itinerary.steps.map((s) => s.road)).toContainEqual({
+      kind: "S",
+      number: "9",
+      name: "Chester Bowles Hwy",
+    });
+  }, 60_000);
+
+  test("no route across water", async () => {
+    // Out in the Atlantic, south of Block Island: no chain within any window.
+    const sea = { lon: -71.6, lat: 40.4, label: "Sea" };
+    const r = await planTiger(src, { states: [], cities: [] }, req([sea, OLD_SAYBROOK]));
+    expect(r.failedLeg).toBe(0);
+    expect(r.failure).toEqual({ reason: "unroutable" });
+    expect(r.itinerary.steps).toEqual([]);
+  }, 60_000);
+
+  test("time matrix", async () => {
+    const m = await tigerTimeMatrix(src, [MIDDLETOWN, OLD_SAYBROOK, { lon: -72.53, lat: 41.28 }]);
+    expect(m.length).toBe(9);
+    for (let i = 0; i < 3; i++)
+      for (let j = 0; j < 3; j++) {
+        const v = m[i * 3 + j]!;
+        expect(Number.isFinite(v)).toBe(true);
+        if (i === j) expect(v).toBe(0);
+        else expect(v).toBeGreaterThan(0);
+      }
+  }, 60_000);
+
+  test("approximate and budget legs say so", async () => {
+    // A budget of one tile's bytes: the ellipse never fits, the leg stands
+    // on the composite route and is listed by main roads.
+    const tiny = { limit: 1, cost: () => 1 };
+    const r = await planTiger(src, { states: [], cities: [] }, req([MIDDLETOWN, OLD_SAYBROOK]), {
+      budget: tiny,
+    });
+    expect(r.failedLeg).toBeUndefined();
+    expect(r.approximateLegs).toEqual([0]);
+    for (const o of ["quickest", "shortest"] as const) {
+      const ok = await planTiger(
+        src,
+        { states: [], cities: [] },
+        req([MIDDLETOWN, OLD_SAYBROOK], o),
+      );
+      expect(ok.approximateLegs).toBeUndefined();
+      const approx = await planTiger(
+        src,
+        { states: [], cities: [] },
+        req([MIDDLETOWN, OLD_SAYBROOK], o),
+        { budget: tiny },
+      );
+      expect(approx.approximateLegs).toEqual([0]);
+      // By main roads is never shorter (or quicker) than exact.
+      const cost = (x: typeof ok) => (o === "quickest" ? x.itinerary.seconds : x.itinerary.meters);
+      expect(cost(approx)).toBeGreaterThanOrEqual(cost(ok) - 1e-6);
+    }
+  }, 120_000);
+
+  test("towns: one per name and county, county names", () => {
+    const towns = tigerTowns(src.places);
+    const clinton = towns.filter((t) => t.name === "Clinton");
+    expect(clinton.length).toBe(1);
+    expect(clinton[0]).toMatchObject({ state: "Connecticut", county: "Middlesex County" });
+    const keys = towns.map((t) => `${t.name}|${t.county}`);
+    expect(new Set(keys).size).toBe(keys.length);
+  });
+
+  test("known-answer itinerary", async () => {
+    // Checked by eye against the map: Main St north out of Middletown, CT 9
+    // south down the river for most of the way, then CT 154 and US 1 into
+    // Old Saybrook — 25.8 mi.
+    const r = await planTiger(src, { states: [], cities: [] }, req([MIDDLETOWN, OLD_SAYBROOK]));
+    const rows = r.itinerary.steps.map((s) => [
+      s.kind,
+      s.road ? `${s.road.kind} ${s.road.number ?? ""} ${s.road.name}` : "",
+      s.heading,
+      (s.legMeters / MI).toFixed(1),
+    ]);
+    expect(rows).toEqual([
+      ["depart", "S 17A Main St", "N", "0.6"],
+      ["turn", "S 9 Chester Bowles Hwy", "SE", "22.8"],
+      ["turn", "S 154 Middlesex Tpke", "S", "1.7"],
+      ["bear", "US 1 Boston Post Road", "S", "0.3"],
+      ["bear", "S 154 College St", "S", "0.4"],
+      ["arrive", "", "S", "0.0"],
+    ]);
+    expect((r.itinerary.meters / MI).toFixed(1)).toBe("25.8");
+  }, 60_000);
+});

@@ -29,6 +29,19 @@ export interface PlanResult {
   itinerary: Itinerary;
   /** Index of the first leg with no route; `itinerary` covers the legs before it. */
   failedLeg?: number;
+  /**
+   * Why `failedLeg` has no route (TIGER editions): `unroutable` — a stop's
+   * piece of the map reaches nothing else, so no route exists; `budget` —
+   * none was found within `miles` of the stops ("No route found within N
+   * mi"). Absent on the Natural Earth editions, whose whole map is searched.
+   */
+  failure?: { reason: "unroutable" } | { reason: "budget"; miles: number };
+  /**
+   * Indexes of the legs routed by main roads only (TIGER editions: the exact
+   * search would read more of the disc than a leg may), for both objectives —
+   * shown as "Quickest/Shortest by main roads (long trip)". Absent when none.
+   */
+  approximateLegs?: number[];
   editionUsed: string;
 }
 
@@ -53,13 +66,20 @@ export const EMPTY_ITINERARY: Itinerary = {
   fuelCost: 0,
 };
 
-/** The editions with routing roads of their own (the Natural Earth ones). */
-export const ROUTING_EDITIONS: readonly string[] = ["base", "atlas-data"];
+/** The editions with routing roads of their own: Natural Earth's, and the
+ *  TIGER editions whose discs carry routing data (`meta.routing`). */
+export const ROUTING_EDITIONS: readonly string[] = [
+  "base",
+  "atlas-data",
+  "atlas-1992",
+  "atlas-2000",
+  "atlas-2006",
+];
 
 /**
- * The edition the worker actually routes on: Detailed when its disc's
- * routing roads are loaded (`loaded`), else the built-in highways. The TIGER
- * editions have no routing data yet, so they route on base too.
+ * The edition the worker actually routes on: an edition with roads of its
+ * own once they are loaded (`loaded`), else the built-in highways (a disc
+ * built before directions has none to send).
  */
 export function editionFor(requested: string, loaded: (edition: string) => boolean): string {
   return requested !== "base" && ROUTING_EDITIONS.includes(requested) && loaded(requested)

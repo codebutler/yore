@@ -201,7 +201,8 @@ function getArray<T extends Numeric>(
   return out;
 }
 
-async function inflate(blob: Blob): Promise<string> {
+/** A gzipped Blob as text (the browser's DecompressionStream; Bun has it too). */
+export async function inflate(blob: Blob): Promise<string> {
   const stream = blob.stream().pipeThrough(new DecompressionStream("gzip"));
   return new Response(stream).text();
 }
@@ -618,6 +619,8 @@ export function tileDirectory(bin: Uint8Array): TileEntry[] {
 
 export interface TileReader {
   tile(tx: number, ty: number): Promise<TileChain[]>;
+  /** A tile's compressed block length from the directory (0 when absent), without reading it. */
+  bytes(tx: number, ty: number): number;
 }
 
 /** Reads local.bin's directory once; each tile is one Blob slice. */
@@ -631,33 +634,42 @@ export async function tileReader(blob: Blob): Promise<TileReader> {
   );
   if (dir.byteLength !== TILE_ENTRY * count) throw new Error("local.bin: truncated directory");
   const dirEnd = TILES_HEADER + TILE_ENTRY * count;
+  /** The directory entry of tile (tx, ty), or -1. */
+  const find = (tx: number, ty: number): number => {
+    let lo = 0;
+    let hi = count - 1;
+    while (lo <= hi) {
+      const mid = (lo + hi) >> 1;
+      const d = mid * TILE_ENTRY;
+      const c = dir.getInt16(d, true) - tx || dir.getInt16(d + 2, true) - ty;
+      if (c === 0) return mid;
+      if (c < 0) lo = mid + 1;
+      else hi = mid - 1;
+    }
+    return -1;
+  };
   return {
     async tile(tx, ty) {
-      let lo = 0;
-      let hi = count - 1;
-      while (lo <= hi) {
-        const mid = (lo + hi) >> 1;
-        const d = mid * TILE_ENTRY;
-        const c = dir.getInt16(d, true) - tx || dir.getInt16(d + 2, true) - ty;
-        if (c === 0) {
-          const off = Number(dir.getBigUint64(d + 4, true));
-          const len = dir.getUint32(d + 12, true);
-          if (off < dirEnd || off + len > blob.size)
-            throw new Error(
-              `local.bin: tile ${tx},${ty} block ${off}+${len} outside ${blob.size} bytes`,
-            );
-          const list = JSON.parse(await inflate(blob.slice(off, off + len))) as TileChain[];
-          for (const c of list) {
-            if (!Number.isInteger(c.cm) || c.cm < 0)
-              throw new Error(`local.bin: tile ${tx},${ty} chain ${c.tlid} has no cm`);
-            c.road.identity = c.road.identity || NO_IDENTITY;
-          }
-          return list;
-        }
-        if (c < 0) lo = mid + 1;
-        else hi = mid - 1;
+      const k = find(tx, ty);
+      if (k < 0) return [];
+      const d = k * TILE_ENTRY;
+      const off = Number(dir.getBigUint64(d + 4, true));
+      const len = dir.getUint32(d + 12, true);
+      if (off < dirEnd || off + len > blob.size)
+        throw new Error(
+          `local.bin: tile ${tx},${ty} block ${off}+${len} outside ${blob.size} bytes`,
+        );
+      const list = JSON.parse(await inflate(blob.slice(off, off + len))) as TileChain[];
+      for (const c of list) {
+        if (!Number.isInteger(c.cm) || c.cm < 0)
+          throw new Error(`local.bin: tile ${tx},${ty} chain ${c.tlid} has no cm`);
+        c.road.identity = c.road.identity || NO_IDENTITY;
       }
-      return [];
+      return list;
+    },
+    bytes(tx, ty) {
+      const k = find(tx, ty);
+      return k < 0 ? 0 : dir.getUint32(k * TILE_ENTRY + 12, true);
     },
   };
 }

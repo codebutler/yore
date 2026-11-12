@@ -560,9 +560,33 @@ function stretchesOf(net: Network, pieces: PathPiece[], hop: number): Stretch[] 
 
 export function roadRef(net: Network, road: number): RoadRef {
   const r = net.roads[road]!;
-  const numeric = (s: string | undefined) => (s && /^\d+[A-Z]?$/.test(s) ? s : undefined);
+  // A TIGER alternate route keeps its own number: "17 Alt" (names.ts routeLabel).
+  const numeric = (s: string | undefined) => (s && /^\d+[A-Z]?( Alt)?$/.test(s) ? s : undefined);
   const number = numeric(r.name) ?? numeric(r.alt);
   return number ? { kind: r.lvl, number, name: r.name } : { kind: r.lvl, name: r.name };
+}
+
+/**
+ * A stretch's road: its first road's, except that a route its first road
+ * files under the bare number ("9") takes the street name its other chains
+ * file it under, the one driven farthest (TIGER's CT 9 is "State Hwy 9" on
+ * some chains and "Chester Bowles Hwy" with alternate 9 on others: one row,
+ * "CT 9 Chester Bowles Hwy").
+ */
+function stretchRef(net: Network, st: Stretch): RoadRef {
+  const ref = roadRef(net, st.road);
+  if (!ref.number || ref.name !== ref.number) return ref;
+  const by = new Map<string, number>();
+  for (const p of st.pieces) {
+    const e = net.edges[p.edge]!;
+    if (e.connector || net.roads[e.road]!.ramp) continue;
+    const r = roadRef(net, e.road);
+    if (r.kind === ref.kind && r.number === ref.number && r.name !== r.number)
+      by.set(r.name, (by.get(r.name) ?? 0) + p.meters);
+  }
+  let best: string | null = null;
+  for (const [name, m] of by) if (best === null || m > by.get(best)!) best = name;
+  return best === null ? ref : { ...ref, name: best };
 }
 
 // ---------------------------------------------------------------- build
@@ -692,7 +716,7 @@ export function buildItinerary(
       const limited = limitedAccess(net.roads[st.road]!);
       const step: Omit<Step, "clock"> = {
         kind: "depart",
-        road: roadRef(net, st.road),
+        road: stretchRef(net, st),
         toward: towardAt(at, i, path[0]!, k === 0 ? stops[i] : undefined),
         heading: compass8(bearingDeg(path[0]!, path[path.length - 1]!)),
         legMeters,

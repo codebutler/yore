@@ -44,7 +44,7 @@ import {
   moveSnap,
   reachesGraph,
   isRoute,
-  ROUTE_TILE_BUDGET,
+  ROUTE_BYTE_BUDGET,
   routeLeg,
   stopWindow,
   WINDOW_RADIUS,
@@ -53,7 +53,7 @@ import {
 import { route } from "../../../apps/atlas/router.ts";
 import { layerChains, topoInput } from "../../../apps/atlas/tiger/topology.ts";
 import { assembleCounty, mergeDuplicate } from "./county.ts";
-import { midpoint, reportLines, rng, runOracle } from "./oracle.ts";
+import { fixtureByteBudget, midpoint, reportLines, rng, runOracle } from "./oracle.ts";
 import { recordFileName } from "./reader.ts";
 import { routingData } from "./routing-fixture.ts";
 
@@ -361,7 +361,7 @@ async function reach(fx, stops, seed) {
     const xb = moveSnap(partner.local.net, partner.snap, fx.exact.net);
     for (const o of [QUICK, SHORT]) {
       const exact = route(fx.exact.net, xa, xb, o);
-      const leg = await routeLeg(fx.graph, w, partner, o, fx.load, ROUTE_TILE_BUDGET, fx.deg);
+      const leg = await routeLeg(fx.graph, w, partner, o, fx.load, fixtureByteBudget(fx), fx.deg);
       const tag = `${isCut ? "cut" : "island"} stop ${fx.exact.net.roads[fx.exact.net.edges[xa.edge].road].tlid} ${o.objective}`;
       if (!isRoute(leg)) {
         legs[leg.noRoute]++;
@@ -410,7 +410,7 @@ async function main() {
     platform: `${process.platform} ${process.arch}`,
     windowRadius: WINDOW_RADIUS,
     maxWindowRadius: MAX_WINDOW_RADIUS,
-    tileBudget: ROUTE_TILE_BUDGET,
+    byteBudget: ROUTE_BYTE_BUDGET,
   };
   console.log(`environment ${JSON.stringify(env)}`);
   const results = [];

@@ -90,14 +90,17 @@ forkWrite #4 @1140+3468     (30 s later)
 forkWrite #4 @1718+2890     (30 s later)
 ```
 
-Each FPWrite moved one ATP packet. Reading the engine's ASP server explained
-it three ways at once: its WriteContinue asked the Mac for a single response
-packet (bitmap `0x01`); it took the first packet to arrive as the whole
-answer; and then it asked *again* for the rest of the same Write — a request
-a classic Mac never answers, so the Mac's exactly-once cache replied with the
-same first packet until a 30-second timeout ended the loop. The 4,608 bytes
-the host was handed were 562 real ones and their echoes. No TRel was ever
-sent either, so the Mac held every response for its full release timer.
+Each FPWrite moved one ATP packet. What the trace showed directly: the
+first Write handed the host 4,608 bytes in 133 ms, the reply went out, and
+the Mac's *next* Write arrived 30 seconds later, starting at 562. What
+reading the engine's ASP server suggested as the cause (inferred, not
+traced packet by packet): its WriteContinue asked the Mac for a single
+response packet (bitmap `0x01`) and took the first packet to arrive as the
+whole answer; it then asked *again* for the rest of the same Write, which a
+classic Mac does not do for one Write — so the extra bytes were most likely
+the first packet's echoes from the Mac's exactly-once cache. And no TRel was
+ever sent, which fits a Mac holding each response for its 30-second release
+timer before it moves on.
 
 The fix went where the rule says it goes — the engine repo, not a pc patch:
 one WriteContinue per Write, a bitmap for as many packets as the buffer
@@ -149,10 +152,17 @@ it was right. A Mac on the LAN is untrusted input:
   Now forks are capped at 64 MB, all write buffers at 128 MB, open forks at
   64, and the volume reports free space from the same limits so the Finder
   refuses an oversized copy up front ("64 MB available").
-- **Caps checked before an `await` are not caps.** Twelve concurrent opens
-  all passed the fork-count check before any of them registered. The host
-  now answers volume calls one at a time, each bounded by a timeout so a
-  stuck VFS call fails one request instead of the queue.
+- **Caps checked before an `await` are not caps.** The fork-count check ran
+  before the awaits that read the file, and the fork registered after, so
+  concurrent opens could all pass it. The host now answers volume calls one
+  at a time; each is answered within a timeout, and a call answered that way
+  keeps nothing it would have registered.
+- **An id is not a permission.** A node id handed out in a listing used to
+  keep working after the host hid, moved or deleted the record, or stopped
+  sharing the folder. Now every op resolves through one check that asks the
+  VFS at call time: the record still exists (by its VFS id), it is still
+  inside the shared folder, nothing on the way is hidden, and the share is
+  still live. An open fork whose file left the share is closed.
 - **`hidden` is the host's word, not the guest's.** An early version mapped
   the Finder's Invisible flag onto the VFS's `hidden` and listed hidden
   records "the Mac made" by their `creator` field — a field anything can
@@ -162,8 +172,9 @@ it was right. A Mac on the LAN is untrusted input:
 ## What a Mac can do with it today
 
 It reads everything in a shared folder, copies files out at about 260 KB/s
-(a 4 MB file in 16 seconds with no main-thread task over 50 ms — the engine
-lives in a worker), and drops new files in, forks and all. It cannot change,
+and in at about 100 KB/s (a 4 MB file each way: 16 s out, 40 s in, byte for
+byte, with no main-thread task over 50 ms either way — the engine lives in a
+worker), and drops new files in, forks and all. It cannot change,
 rename or delete what was already there, or make folders: that is the rule
 YoreNet neighbors already have. Moving a file between folders on the volume
 fails (FPMoveAndRename is unimplemented). The Finder's `Desktop` file appears
@@ -177,6 +188,9 @@ server closed — the engine does not yet tell sessions it is stopping.
   and would have stayed green: the engine's own client answered every extra
   WriteContinue, so the multi-packet bug was invisible to it. One copy on a
   real Finder found it in a minute.
+- **Authorize at use time.** Five review findings in one file had one shape:
+  a decision made from a cache or from something the guest could influence.
+  The fix was one choke point that asks the source of truth, every time.
 - **Read offsets, not durations.** "Slow writes" suggests throughput; `@562`
   after a 4,608-byte write says *one packet*, and that is a protocol bug.
 - **A "no" to housekeeping can break the real operation.** Enforce a policy

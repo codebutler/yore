@@ -139,3 +139,52 @@ test("a host without system fonts lays Page's body out in its bound bundled face
     bare.dispose();
   }
 });
+
+test("a floated object in a table cell wraps that cell's text and the cell contains it", async () => {
+  const kit = await init({
+    locateFile: (name) =>
+      fileURLToPath(new URL(`../../../vendor/canvaskit/${name}`, import.meta.url)),
+  });
+  const read = async (path: string) =>
+    new Uint8Array(readFileSync(new URL(`../../../${path}`, import.meta.url))).buffer;
+  const fonts = new SkiaText(kit, await loadCoreFontAssets(read, { documentFamilies: true }));
+  const text = {
+    resolveFontFamily: (name: string) => fonts.resolveFontFamily(name),
+    fontFamilies: (role: Parameters<SkiaText["fontFamilies"]>[0]) => fonts.fontFamilies(role),
+    fontMetrics: (...args: Parameters<SkiaText["fontMetrics"]>) => fonts.fontMetrics(...args),
+    editingLayoutAsync: async (...args: Parameters<SkiaText["editingLayoutAsync"]>) =>
+      fonts.editingLayout(...(args.slice(0, 6) as Parameters<SkiaText["editingLayout"]>)),
+  };
+  const picture = { width: 48, height: 48, render() {}, delete() {} };
+  const objects = {
+    svg: () => picture,
+    image: () => picture,
+    read: async () => "",
+  };
+  const img = '<img class="picture" src="data:image/png;base64,iVBORw0KGgo=" style="float: left">';
+  const source =
+    `<table><tbody><tr><td><p>${img}beside</p></td><td>other</td></tr>` +
+    "<tr><td>next</td><td>row</td></tr></tbody></table>";
+  const doc = await prepareSkiaRichProfile(
+    text,
+    root(source),
+    400,
+    paint,
+    new AbortController().signal,
+    objects,
+  );
+  try {
+    const at = (block: number) => doc.caret({ block, offset: 0 });
+    const [beside, other, next] = [0, 1, 2].map(at);
+    // The text starts after the 48px picture, not at the cell's edge.
+    expect(beside!.left).toBeGreaterThanOrEqual(next!.left + 48);
+    // The second column clears the picture and the text beside it.
+    expect(other!.left).toBeGreaterThan(beside!.left);
+    // The first row is at least as tall as the picture.
+    expect(next!.top - beside!.top).toBeGreaterThanOrEqual(48);
+  } finally {
+    doc.dispose();
+    await fonts.layoutsSettled();
+    fonts.dispose();
+  }
+});

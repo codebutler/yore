@@ -592,7 +592,6 @@ export async function prepareSkiaRichProfile(
           // A floated object leaves an empty anchor in the line; the layout
           // places it beside the text, which wraps around it.
           if (art.placement.float !== "none") {
-            if (inCell) throw new Error("Native floating objects in tables are not implemented");
             placed.push({ path: run.path, art, offset: run.start });
             return { width: 0, height: 0, baseline: 0 };
           }
@@ -781,8 +780,13 @@ export async function prepareSkiaRichProfile(
         for (const { index, inset } of cell.plans) {
           const size = intrinsic.get(index);
           if (!size) throw new Error(`Missing intrinsic metrics for paragraph ${index}`);
-          low = Math.max(low, size.min + inset);
-          high = Math.max(high, size.max + inset);
+          // A floated object is no part of its line: the cell is at least as
+          // wide as the widest, and fits them all beside its longest line.
+          const floated = (objectsByPlan.get(index) ?? [])
+            .filter(({ art }) => art.placement.float !== "none")
+            .map(({ art }) => art.width + art.placement.margin.left + art.placement.margin.right);
+          low = Math.max(low, size.min + inset, Math.max(0, ...floated) + inset);
+          high = Math.max(high, size.max + floated.reduce((a, b) => a + b, 0) + inset);
         }
         return { low, high };
       };
@@ -862,7 +866,9 @@ export async function prepareSkiaRichProfile(
   ): Promise<RichArrangement> => {
     // Floats, in the document's coordinates: each reaches in from its side of
     // the page, and the lines beside it are shortened (float-wrap.ts).
-    const floats: PlacedFloat[] = [];
+    // A table cell is a block formatting context of its own: while one is
+    // laid out this holds its floats alone (placeTable).
+    let floats: PlacedFloat[] = [];
     const floatBoxes: { path: readonly number[]; art: Art; rect: Rect }[] = [];
     const tops: number[] = Array.from({ length: shaped.length }, () => 0);
     const lineBoxes: boolean[] = Array.from({ length: shaped.length }, () => true);
@@ -907,7 +913,7 @@ export async function prepareSkiaRichProfile(
       y += spacing;
       // Two passes. Each cell's content is laid out where its row would start
       // if rows were only as tall as their single-row cells (a cell's content
-      // does not depend on where it sits: floats in tables are refused). Then
+      // does not depend on where it sits: its floats are its own). Then
       // the rows are sized as Chromium sizes them — a cell spanning rows that
       // is taller than they are shares the extra among them, in proportion
       // to their heights (evenly when they have none) — and each cell's
@@ -917,6 +923,7 @@ export async function prepareSkiaRichProfile(
         own: number;
         paras: number[];
         paints: readonly [number, number];
+        floated: readonly [number, number];
         start: number;
         provisional: number;
       }[] = [];
@@ -926,10 +933,13 @@ export async function prepareSkiaRichProfile(
         for (const cell of requireIndexed(table.rows, rowIndex, "Table row").cells) {
           // Each cell is its own block formatting context: its children's
           // margins stay inside it.
-          const outer = { y, pending, waiting };
+          const outer = { y, pending, waiting, floats };
           y = rowTop;
           pending = 0;
           waiting = [];
+          // Its floats stay inside it and wrap only its own lines.
+          floats = [];
+          const floatsBefore = floatBoxes.length;
           const paras: number[] = [];
           const paintsBefore = background.length;
           const collect = (item: Box | Para | Table) => {
@@ -939,13 +949,15 @@ export async function prepareSkiaRichProfile(
           cell.box.children.forEach(collect);
           for (const child of cell.box.children) await place(child, false);
           resolve();
-          const own = y - rowTop;
-          ({ y, pending, waiting } = outer);
+          // The cell contains its floats.
+          const own = Math.max(y, ...floats.map((float) => float.bottom)) - rowTop;
+          ({ y, pending, waiting, floats } = outer);
           laid.push({
             cell,
             own,
             paras,
             paints: [paintsBefore, background.length] as const,
+            floated: [floatsBefore, floatBoxes.length] as const,
             start: rowIndex,
             provisional: rowTop,
           });
@@ -979,7 +991,7 @@ export async function prepareSkiaRichProfile(
       }
       y = (rowTops.at(-1) ?? top + spacing) + (heights.at(-1) ?? -spacing) + spacing;
       const backgrounds: RichBoxPaint[] = [];
-      for (const { cell, own, paras, paints, start, provisional } of laid) {
+      for (const { cell, own, paras, paints, floated, start, provisional } of laid) {
         const rowTop = requireIndexed(rowTops, start, "Table row position");
         const end = start + cell.rowSpan - 1;
         const span =
@@ -991,6 +1003,10 @@ export async function prepareSkiaRichProfile(
         for (const index of paras) {
           tops[index] = requireIndexed(tops, index, "Paragraph top") + offset;
           areas[index] = { left: cell.left, top: rowTop, width: cell.width, height: span };
+        }
+        for (let index = floated[0]; index < floated[1]; index++) {
+          const box = requireIndexed(floatBoxes, index, "Rich float box");
+          floatBoxes[index] = { ...box, rect: { ...box.rect, top: box.rect.top + offset } };
         }
         for (let index = paints[0]; index < paints[1]; index++) {
           const item = requireIndexed(background, index, "Rich background paint");

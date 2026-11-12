@@ -263,6 +263,12 @@ class Toolkit {
   // alpha, so the colour's opacity is dropped.
   static resolveColorHex(color as Color) as String
 
+  // A slash path's crumbs: the root, then each part down to the last.
+  static slashCrumbs(path as String) as List(of AddressCrumb)
+
+  // A slash path's crumbs: the root, then each part down to the last.
+  static slashCrumbs(path as String, rootLabel as String) as List(of AddressCrumb)
+
   // Opens a listbox on the desktop's floating layer, above its anchor by
   // default, at most 60% of the screen tall.
   static openListbox(options as ListboxOptions) as Listbox

@@ -55,8 +55,8 @@ test("path completions remain a floating root and close with the path field", as
     const field = find(pathField, "Path");
     expect(field).not.toBeNull();
     host.renderer.emit({ type: "input", id: field!.id, value: "/Ho" });
-    await Promise.resolve();
-    await Promise.resolve();
+    // The folder list and the completion it feeds are both asynchronous.
+    await new Promise((resolve) => setTimeout(resolve, 0));
 
     expect(host.environment.mountedRoots).toBe(2);
     expect(host.renderer.mounts.at(-1)?.root.kind).toBe("popover");

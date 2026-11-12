@@ -8,6 +8,7 @@ import { DesignConnect } from "./DesignConnect.ts";
 import { DesignContextMenu } from "./DesignContextMenu.ts";
 import { DesignHandleDoubleClick } from "./DesignHandleDoubleClick.ts";
 import { DesignItem } from "../design-surface-geom/DesignItem.ts";
+import { DesignRect } from "../design-surface-geom/DesignRect.ts";
 import { DesignSize } from "../design-surface-geom/DesignSize.ts";
 import { DesignSurfaceActivateEvent } from "./DesignSurfaceActivateEvent.ts";
 import { DesignSurfaceDismissEvent } from "./DesignSurfaceDismissEvent.ts";
@@ -105,6 +106,11 @@ export const DesignSurface = defineClass("DesignSurface", {
       ),
       "What a press does: select and move (`pointer`), draw a new item (`create`), or hand the pointer to one item's widget (`interact`).",
       { wren: { get: "return this.getTool()", set: "this.tool(value)" }, bind: "bindTool" },
+    ),
+    dropPreview: prop(
+      t.record({ x: t.num, y: t.num, width: t.num, height: t.num }, "DesignRect"),
+      "Shows where a tool held over the surface would land (a drag from a tool palette): a box of the given size at the place `createAt(token, x, y)` would put it — snapped, inside the container under the point and kept within it, or as an insertion line in a row or column. x and y are the point in the surface's own pixels (a DragOver sample's), width and height the size the new item will have; null clears it.",
+      { wren: { get: "return this.getDropPreview()", set: "this.dropPreview(value)" } },
     ),
   },
   methods: {
@@ -356,7 +362,18 @@ export const DesignSurface = defineClass("DesignSurface", {
     createAt: method(
       { token: t.string, x: t.num, y: t.num },
       t.bool,
-      "Place a tool dropped on this surface at its default size: x and y are in the surface's own pixels (a Drop sample's).",
+      "Place a tool dropped on this surface at its default size: x and y are in the surface's own pixels (a Drop sample's). It lands where `dropPreview` showed it.",
+    ),
+    dropPreview: method(
+      { preview: t.record({ x: t.num, y: t.num, width: t.num, height: t.num }, "DesignRect") },
+      t.void,
+      "Shows where a tool held over the surface would land (a drag from a tool palette): a box of the given size at the place `createAt(token, x, y)` would put it — snapped, inside the container under the point and kept within it, or as an insertion line in a row or column. x and y are the point in the surface's own pixels (a DragOver sample's), width and height the size the new item will have; null clears it.",
+      { fluent: true, nowait: true },
+    ),
+    getDropPreview: method(
+      {},
+      t.optional(t.value(DesignRect)),
+      "The drop being previewed (see `dropPreview`), or null.",
     ),
     previewed: method(
       {},

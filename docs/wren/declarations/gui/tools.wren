@@ -1020,6 +1020,22 @@ class DesignSurface is Widget {
   // (`create`), or hand the pointer to one item's widget (`interact`).
   tool=(value as DesignTool or Signal(of DesignTool) or Computed(of DesignTool) or (Fn() as DesignTool))
 
+  // Shows where a tool held over the surface would land (a drag from a tool
+  // palette): a box of the given size at the place `createAt(token, x, y)`
+  // would put it — snapped, inside the container under the point and kept
+  // within it, or as an insertion line in a row or column. x and y are the
+  // point in the surface's own pixels (a DragOver sample's), width and height
+  // the size the new item will have; null clears it.
+  dropPreview as DesignRect
+
+  // Shows where a tool held over the surface would land (a drag from a tool
+  // palette): a box of the given size at the place `createAt(token, x, y)`
+  // would put it — snapped, inside the container under the point and kept
+  // within it, or as an insertion line in a row or column. x and y are the
+  // point in the surface's own pixels (a DragOver sample's), width and height
+  // the size the new item will have; null clears it.
+  dropPreview=(value as DesignRect)
+
   // The artboard's size, in pixels.
   surfaceSize(size as DesignSize) as DesignSurface
 
@@ -1105,8 +1121,20 @@ class DesignSurface is Widget {
   bindTool(signal as Signal(of DesignTool) or Computed(of DesignTool) or (Fn() as DesignTool)) as DesignSurface
 
   // Place a tool dropped on this surface at its default size: x and y are in
-  // the surface's own pixels (a Drop sample's).
+  // the surface's own pixels (a Drop sample's). It lands where `dropPreview`
+  // showed it.
   createAt(token as String, x as Num, y as Num) as Bool
+
+  // Shows where a tool held over the surface would land (a drag from a tool
+  // palette): a box of the given size at the place `createAt(token, x, y)`
+  // would put it — snapped, inside the container under the point and kept
+  // within it, or as an insertion line in a row or column. x and y are the
+  // point in the surface's own pixels (a DragOver sample's), width and height
+  // the size the new item will have; null clears it.
+  dropPreview(preview as DesignRect) as DesignSurface
+
+  // The drop being previewed (see `dropPreview`), or null.
+  getDropPreview() as DesignRect or Null
 
   // `placed()`, with a drag's preview applied: the items it moves or resizes
   // carry the rectangle they show at this moment.

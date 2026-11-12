@@ -899,6 +899,13 @@ export const membersDesignSurface = (o: M.DesignSurface): ClassImpl<typeof D.Des
       },
       getTool: (_a, _c) => o.getTool(),
       createAt: (a, _c) => o.createAt(a.token, a.x, a.y),
+      dropPreview: (a, _c) => {
+        o.dropPreview(compact(a.preview));
+      },
+      getDropPreview: (_a, _c) => {
+        const r = o.getDropPreview();
+        return nul(r);
+      },
       previewed: (_a, _c) => {
         const r = o.previewed();
         return r.map((x) => (x == null ? x : out_DesignItem(x)) as never);

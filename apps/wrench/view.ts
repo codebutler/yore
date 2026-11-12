@@ -553,6 +553,12 @@ const RUN_MODE_LABELS = {
   saver: "Screensaver",
 } as const;
 
+/** The Toolbox tool a drag carries (its `{"tool": id}` data), or null. */
+function toolOf(data: JsonValue): string | null {
+  const tool = data && typeof data === "object" && "tool" in data ? data.tool : null;
+  return typeof tool === "string" ? tool : null;
+}
+
 function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
   /** The control types the project can use (F15): the Toolbox, the
    *  designer's builds, Properties and Events rows. */
@@ -2352,10 +2358,17 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
     surface
       .allowDrop()
       .dropFilter("widgets")
+      // While one is held over the form, the form shows where it will land
+      // and how big it will be.
+      .onDragOver((e) => {
+        const tool = toolOf(e.data);
+        if (e.state === "leave" || tool === null) surface.dropPreview(null);
+        else surface.dropPreview({ x: e.x, y: e.y, ...types.get().type(tool).defaultSize });
+      })
       .onDrop((e) => {
-        const data = e.data;
-        const tool = data && typeof data === "object" && "tool" in data ? data.tool : null;
-        if (typeof tool === "string") surface.createAt(tool, e.x, e.y);
+        const tool = toolOf(e.data);
+        if (tool === null) surface.dropPreview(null);
+        else surface.createAt(tool, e.x, e.y);
       });
     designers.set(formId, surface);
     stage.own(() => {

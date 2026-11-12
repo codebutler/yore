@@ -25,6 +25,14 @@ import { loadAfterTalk } from "./wasm.ts";
 interface Station {
   mac: Uint8Array;
   pump: StationPump;
+  /** The client session handle, once connected. */
+  session: number;
+}
+
+/** A client op on `s`'s session: its payload starts with the u32 handle
+ *  clientConnect answered. */
+function clientOp(s: Station, op: number, payload: Uint8Array = new Uint8Array(0)) {
+  return s.pump.request(op, new RecordWriter().u32(s.session).bytes(payload).done());
 }
 
 const cleanup: (() => Promise<void> | void)[] = [];
@@ -49,7 +57,7 @@ async function segment() {
       volumeCall: (r) => inbox.volumeCalls.push(r),
       log: () => {},
     });
-    const self: Station = { mac: Uint8Array.from(mac), pump: null! };
+    const self: Station = { mac: Uint8Array.from(mac), pump: null!, session: 0 };
     self.pump = new StationPump(wasm, inbox, {
       frame: (f) => route(self, f),
       volumeCall: (call) => onVolumeCall?.(call, self),
@@ -139,31 +147,29 @@ async function serve(vfs: VolumeVfs) {
   found.str();
   found.str();
   found.str();
-  ok(
+  mac.session = ok(
     await mac.pump.request(
       OP.clientConnect,
       new RecordWriter().u16(found.u16()).u8(found.u8()).u8(found.u8()).done(),
     ),
     "connect",
-  );
-  ok(await mac.pump.request(OP.clientLoginGuest), "login");
-  ok(await mac.pump.request(OP.clientOpenVolume, str("Shared")), "open Shared");
+  ).u32();
+  ok(await clientOp(mac, OP.clientLoginGuest), "login");
+  ok(await clientOp(mac, OP.clientOpenVolume, str("Shared")), "open Shared");
   return { host, server, mac, log, warnings };
 }
 
 async function writeFork(mac: Station, name: string, data: Uint8Array, close: boolean) {
   const fork = ok(
-    await mac.pump.request(
-      OP.clientOpenFork,
-      new RecordWriter().str(name).u8(1).u16(0x0003).done(),
-    ),
+    await clientOp(mac, OP.clientOpenFork, new RecordWriter().str(name).u8(1).u16(0x0003).done()),
     `open ${name} rsrc`,
   ).u16();
   // One write is one ASP command, at most a quantum: 4 KB at a time, as a
   // Finder copies.
   for (let at = 0; at < data.length; at += 4096)
     ok(
-      await mac.pump.request(
+      await clientOp(
+        mac,
         OP.clientWriteFork,
         new RecordWriter()
           .u16(fork)
@@ -174,7 +180,7 @@ async function writeFork(mac: Station, name: string, data: Uint8Array, close: bo
       `write ${name} rsrc @${at}`,
     );
   if (close)
-    ok(await mac.pump.request(OP.clientCloseFork, new RecordWriter().u16(fork).done()), "close");
+    ok(await clientOp(mac, OP.clientCloseFork, new RecordWriter().u16(fork).done()), "close");
 }
 
 /** The service's stop, as service.ts runs it: serverStop, waited for while
@@ -192,7 +198,8 @@ test("a resource fork still open at a server stop is committed before the stop c
   // The Finder's Desktop file: made, its resource fork written and closed
   // once, then opened again and left open while the Mac shuts down.
   ok(
-    await mac.pump.request(
+    await clientOp(
+      mac,
       OP.clientWrite,
       new RecordWriter().str("Desktop").bytes(new Uint8Array(0)).done(),
     ),
@@ -224,7 +231,8 @@ test("a stop waits while the engine is still closing forks, however slow the com
   const data = { One: bytes(5000, 11), Two: bytes(3000, 13) };
   for (const [name, body] of Object.entries(data)) {
     ok(
-      await mac.pump.request(
+      await clientOp(
+        mac,
         OP.clientWrite,
         new RecordWriter().str(name).bytes(new Uint8Array(0)).done(),
       ),

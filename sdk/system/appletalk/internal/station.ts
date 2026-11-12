@@ -16,7 +16,7 @@
 //      after `at_poll()`'s milliseconds for a timer, never for -1 (idle: the
 //      next input schedules it). It never busy-loops.
 
-import { decodeRecord, encodeRecord, OP, type AtRecord } from "./records.ts";
+import { decodeRecord, encodeRecord, OP, opName, RecordReader, type AtRecord } from "./records.ts";
 import type { AfterTalkWasm } from "./wasm.ts";
 
 /** How a pump schedules its turns (injected so tests can drive time). */
@@ -40,6 +40,9 @@ export interface PumpOutput {
   turn?(stats: TurnStats): void;
   /** Something the module refused that is not a request's answer. */
   problem?(text: string): void;
+  /** A client session was lost (the `sessionLost` event): its handle, and
+   *  why — 1 its server sent CloseSess, 2 nothing heard for 2 minutes. */
+  sessionLost?(handle: number, reason: number): void;
 }
 
 export interface TurnStats {
@@ -175,14 +178,28 @@ export class StationPump {
     else if (wait > 0) this.#schedule(wait);
   }
 
+  /** Events, by op: `responseReady` settles its request; `sessionLost`
+   *  goes to the embedder (requests still pending on that session complete
+   *  on their own, with -7). */
   #drainEvents(): void {
     for (const bytes of this.#inbox.events.splice(0)) {
       const event = decodeRecord(bytes);
-      if (event.op !== OP.responseReady) continue;
-      const response = this.#wasm.takeResponse(event.id);
-      const settle = this.#waiting.get(event.id);
-      this.#waiting.delete(event.id);
-      if (response && settle) settle(decodeRecord(response));
+      switch (event.op) {
+        case OP.responseReady: {
+          const response = this.#wasm.takeResponse(event.id);
+          const settle = this.#waiting.get(event.id);
+          this.#waiting.delete(event.id);
+          if (response && settle) settle(decodeRecord(response));
+          break;
+        }
+        case OP.sessionLost: {
+          const r = new RecordReader(event.payload);
+          this.#out.sessionLost?.(r.u32(), r.u8());
+          break;
+        }
+        default:
+          this.#out.problem?.(`unknown event op ${opName(event.op)}`);
+      }
     }
   }
 }

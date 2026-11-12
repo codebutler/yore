@@ -18,7 +18,19 @@ import { buildAtlasView, type AtlasViewHandle } from "./view.ts";
 export function create(context: AppFactoryContext) {
   return toolkitApp<AtlasViewHandle>(
     context,
-    { app: "atlas", title: "Atlas", singleton: true, width: 1040, height: 660 },
+    {
+      app: "atlas",
+      title: "Atlas",
+      singleton: true,
+      width: 1040,
+      height: 660,
+      // Measured with every panel open and a route (Itinerary at its default
+      // 250 px): 540 px tall keeps the map 206 px tall (≥ 200); 720 px wide
+      // keeps the Itinerary table beside its strip map (narrower, the strip
+      // map takes the whole panel). No panel draws under its tab strip here.
+      minWidth: 720,
+      minHeight: 540,
+    },
     (window) => buildAtlasView(window),
     {
       onQuit: (view) => view.onQuit(),

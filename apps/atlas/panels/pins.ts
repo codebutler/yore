@@ -166,12 +166,15 @@ export function buildPinsPanel(ctx: AtlasContext): Widget {
   const empty = (text: string, shown: () => boolean) =>
     new Text(text).opacity(0.7).size(13).bindVisible(computed(shown));
 
+  // Scrolls when its slot is shorter than the two lists' floors, rather
+  // than drawing under the tab strip.
   return new Box()
     .flexCol()
     .gap(6)
     .p(8)
     .grow()
     .minH(0)
+    .scrollY()
     .children([
       new Text("Pushpins").style("section"),
       empty("No pushpins. Right-click the map ▸ Drop Pushpin.", () => ctx.pins.get().length === 0),

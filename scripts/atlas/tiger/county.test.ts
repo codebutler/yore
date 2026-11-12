@@ -1,0 +1,351 @@
+import { describe, expect, test } from "bun:test";
+import { chainRoute } from "../../../apps/atlas/tiger/names.ts";
+import { assembleCounty, mergeDuplicate, stripLsad, type TigerChain } from "./county.ts";
+import { nad27ToNad83 } from "./datum.ts";
+import { ctRecords } from "./fixture.ts";
+import { readRecords, type RecordType, type RT1, type Vintage } from "./reader.ts";
+
+const TYPES: Record<Vintage, RecordType[]> = {
+  1992: ["1", "2", "4", "5", "6", "7", "NAM"],
+  2000: ["1", "2", "4", "5", "6", "7", "C"],
+  2006: ["1", "2", "4", "5", "6", "7", "C"],
+};
+
+function files(vintage: Vintage): Partial<Record<RecordType, string>> {
+  const out: Partial<Record<RecordType, string>> = {};
+  for (const t of TYPES[vintage]) out[t] = ctRecords(vintage, t);
+  return out;
+}
+
+// Each vintage is assembled once; the shared runner's timeout is 15 s a test.
+const memo = new Map<Vintage, ReturnType<typeof assembleCounty>>();
+function county(vintage: Vintage): ReturnType<typeof assembleCounty> {
+  let c = memo.get(vintage);
+  if (!c) {
+    c = assembleCounty(files(vintage), vintage, "09", "007");
+    memo.set(vintage, c);
+  }
+  return c;
+}
+const rt1Memo = new Map<Vintage, Map<number, RT1>>();
+function rt1(vintage: Vintage): Map<number, RT1> {
+  let m = rt1Memo.get(vintage);
+  if (!m) {
+    m = new Map(readRecords(ctRecords(vintage, "1"), "1", vintage, "RT1").map((r) => [r.tlid, r]));
+    rt1Memo.set(vintage, m);
+  }
+  return m;
+}
+function chain(vintage: Vintage, tlid: number): TigerChain {
+  const c = county(vintage).chains.find((x) => x.tlid === tlid);
+  if (!c) throw new Error(`no chain ${tlid}`);
+  return c;
+}
+
+describe("assembleCounty over Middlesex County, CT", () => {
+  test("road chains per vintage", () => {
+    const counts = ([1992, 2000, 2006] as const).map((v) => {
+      const byLetter: Record<string, number> = {};
+      for (const c of county(v).chains) byLetter[c.cfcc[0]!] = (byLetter[c.cfcc[0]!] ?? 0) + 1;
+      return byLetter;
+    });
+    expect(counts).toEqual([{ A: 12209 }, { A: 14783 }, { A: 14633, P: 32 }]);
+    expect(county(2006).chains.filter((c) => c.cfcc === "P41").length).toBe(32);
+    expect(county(1992).stats).toMatchObject({ chains: 16544, roads: 12209 });
+    expect(county(2006).stats).toMatchObject({ chains: 18888, roads: 14665 });
+  });
+
+  test("routable", () => {
+    for (const [v, n] of [
+      [1992, 12157],
+      [2000, 13133],
+      [2006, 13027],
+    ] as const) {
+      const c = county(v);
+      const routable = c.chains.filter((x) => x.cls !== null);
+      expect({ v, n: routable.length }).toEqual({ v, n });
+      expect(c.stats.routable).toBe(n);
+      // Exactly the road chains less A5x and A7x.
+      const minus = c.chains.filter((x) => !/^[AP][57]/.test(x.cfcc)).length;
+      expect(minus).toBe(n);
+    }
+  });
+
+  test("A0x routed by name", () => {
+    const c = county(1992);
+    const a0x = c.chains.filter((x) => /^[AP]0/.test(x.cfcc));
+    const routed = a0x.filter((x) => chainRoute(x.primary, x.alts) !== null);
+    expect(c.stats.a0xRouted).toBe(routed.length);
+    expect(c.stats.a0xRouted).toBe(A0X_ROUTED);
+    // A routed A0x is classed by its route kind, never A1.
+    for (const x of routed) expect(["A2", "A3"]).toContain(x.cls);
+  });
+
+  test("Chester Bowles Hwy has CT 9", () => {
+    const hits = county(2006).chains.filter(
+      (c) => c.primary?.name === "Chester Bowles" && c.primary.type === "Hwy",
+    );
+    expect(hits.length).toBeGreaterThan(0);
+    const s9 = hits.find((c) => {
+      const r = chainRoute(c.primary, c.alts);
+      return r?.kind === "S" && r.number === "9";
+    });
+    expect(s9).toBeDefined();
+  });
+
+  test("Cow Hill ranges", () => {
+    const c06 = chain(2006, 113891510);
+    // RT1's sides first; RT6 adds a right side 192–194 after them.
+    expect(c06.ranges.find((r) => r.side === "L")).toEqual({
+      side: "L",
+      from: 175,
+      to: 187,
+      imputed: true,
+      zip: "06413",
+      place: "",
+      cousub: "15350",
+    });
+    expect(c06.ranges.filter((r) => r.side === "R").map((r) => [r.from, r.to, r.imputed])).toEqual([
+      [210, 212, true],
+      [192, 194, true],
+    ]);
+    const c92 = chain(1992, 113891510);
+    expect(c92.ranges.find((r) => r.side === "L")).toMatchObject({
+      from: 195,
+      to: 203,
+      imputed: false,
+    });
+    // 1992 flags are source codes (ruling 2): never approx.
+    expect(county(1992).chains.some((x) => x.ranges.some((r) => r.imputed))).toBe(false);
+  });
+
+  test("1992 shifted", () => {
+    const c = chain(1992, 113891510);
+    expect(c.pts[0]).toEqual(nad27ToNad83(-72553934, 41317214));
+    expect(c.pts.at(-1)).toEqual(nad27ToNad83(-72556144, 41319122));
+    // 2000 and 2006 are already NAD83.
+    const raw = rt1(2006).get(113891510)!;
+    expect(chain(2006, 113891510).pts[0]).toEqual(raw.from);
+  });
+
+  test("shape points sit between the nodes in RTSQ order", () => {
+    const shapes = readRecords(ctRecords(2006, "2"), "2", 2006, "RT2");
+    // A chain with more than one RT2 record exercises the RTSQ order.
+    const bySeq = new Map<number, typeof shapes>();
+    for (const s of shapes) bySeq.set(s.tlid, [...(bySeq.get(s.tlid) ?? []), s]);
+    const roads = new Set(county(2006).chains.map((x) => x.tlid));
+    const [tlid, recs] = [...bySeq].find(([t, r]) => r.length > 1 && roads.has(t))!;
+    const raw = rt1(2006).get(tlid)!;
+    const c = chain(2006, tlid);
+    const want = [
+      raw.from,
+      ...[...recs].sort((a, b) => a.seq - b.seq).flatMap((r) => r.pts),
+      raw.to,
+    ];
+    expect(c.pts).toEqual(want);
+  });
+
+  test("RT6 ranges follow RT1's", () => {
+    const rt6 = readRecords(ctRecords(2006, "6"), "6", 2006, "RT6");
+    const r = rt6.find((x) => /^\d+$/.test(x.left.from) && /^\d+$/.test(x.left.to))!;
+    const c = chain(2006, r.tlid);
+    const lefts = c.ranges.filter((x) => x.side === "L");
+    expect(lefts.at(-1)).toMatchObject({ from: Number(r.left.from), to: Number(r.left.to) });
+    expect(lefts.length).toBeGreaterThan(1);
+  });
+
+  test("ranges that are not plain numbers are counted, not kept", () => {
+    // Hyphenated sides ("75-7".."76-3") in RT1 and RT6 of road chains:
+    // 2000 has 86, 2006 213 (Middlesex); 1992 none.
+    expect(county(2000).stats.skippedRanges).toBe(86);
+    expect(county(2006).stats.skippedRanges).toBe(213);
+    const skipped = county(2006).chains.filter((c) => c.skippedRanges > 0);
+    expect(skipped.reduce((n, c) => n + c.skippedRanges, 0)).toBe(213);
+    expect(county(1992).stats.skippedRanges).toBe(0);
+  });
+
+  test("2006 flag 2 excludes a side; 2000/2006 flag 1 imputes", () => {
+    const lines = ctRecords(2006, "1").split("\r\n");
+    const base = lines.find((l) => {
+      const r = readRecords(l, "1", 2006, "X")[0];
+      return (
+        r !== undefined &&
+        r.cfcc.startsWith("A4") &&
+        /^\d+$/.test(r.left.from) &&
+        /^\d+$/.test(r.right.from)
+      );
+    })!;
+    // FRIADDL is column 103.
+    const flagged = `${base.slice(0, 102)}2${base.slice(103)}`;
+    const f = files(2006);
+    f["1"] = `${flagged}\r\n`;
+    f["2"] = "";
+    f["4"] = "";
+    f["6"] = "";
+    const out = assembleCounty(f, 2006, "09", "007");
+    expect(out.stats.excludedSides).toBe(1);
+    expect(out.chains[0]!.ranges.map((x) => x.side)).toEqual(["R"]);
+    // The same flag in 1992 is a source code: the side is kept.
+    const g = files(1992);
+    const l92 = ctRecords(1992, "1")
+      .split("\r\n")
+      .find((l) => {
+        const r = readRecords(l, "1", 1992, "X")[0];
+        return (
+          r !== undefined &&
+          r.left.impFrom === "2" &&
+          /^\d+$/.test(r.left.from) &&
+          r.cfcc.startsWith("A")
+        );
+      })!;
+    g["1"] = `${l92}\r\n`;
+    g["2"] = "";
+    g["4"] = "";
+    g["6"] = "";
+    const out92 = assembleCounty(g, 1992, "09", "007");
+    expect(out92.stats.excludedSides).toBe(0);
+    expect(out92.chains[0]!.ranges.some((x) => x.side === "L" && !x.imputed)).toBe(true);
+  });
+
+  test("localities", () => {
+    const c = county(2006);
+    const clinton = c.localities.find((l) => l.kind === "cousub" && l.name === "Clinton");
+    const middletown = c.localities.find((l) => l.kind === "place" && l.name === "Middletown");
+    expect(clinton).toMatchObject({ state: "09", county: "007", code: "15350" });
+    expect(middletown).toMatchObject({ state: "09", county: "007", code: "47290" });
+    for (const v of [1992, 2000, 2006] as const) {
+      const raw = rt1(v);
+      for (const l of county(v).localities) {
+        // The point is the midpoint of a fully inside routable chain.
+        const on = county(v).chains.filter((ch) => {
+          if (ch.cls === null) return false;
+          const r = raw.get(ch.tlid)!;
+          const [left, right] = l.kind === "place" ? [r.placeL, r.placeR] : [r.cousubL, r.cousubR];
+          return left === l.code && right === l.code && onPolyline(ch.pts, l.lon, l.lat);
+        });
+        expect({ v, name: l.name, on: on.length > 0 }).toEqual({ v, name: l.name, on: true });
+      }
+    }
+    // 1992 names lose their legal suffix.
+    expect(county(1992).localities.find((l) => l.code === "47290")?.name).toBe("Middletown");
+    expect(county(1992).localities.find((l) => l.code === "15350")?.name).toBe("Clinton");
+    expect(county(2006).counties["007"]).toBe("Middlesex");
+  });
+
+  test("duplicate TLID", () => {
+    const a = chain(2006, 113891510);
+    expect(mergeDuplicate(a, structuredClone(a))).toEqual(a);
+    expect(() => mergeDuplicate(a, { ...structuredClone(a), cfcc: "A31" })).toThrow(
+      /113891510.*cfcc/,
+    );
+  });
+
+  test("one-sided boundary chain", () => {
+    for (const [v, n] of [
+      [1992, 22],
+      [2000, 24],
+      [2006, 24],
+    ] as const) {
+      const sided = [...rt1(v).values()].filter((r) => r.side1 && /^[AP]/.test(r.cfcc));
+      expect({ v, n: sided.length }).toEqual({ v, n });
+    }
+    const raw = rt1(2000).get(113880137)!;
+    expect(raw).toMatchObject({ side1: true, cousubL: "61800", cousubR: "" });
+    const a = chain(2000, 113880137);
+    expect(a.ranges).toEqual([
+      {
+        side: "L",
+        from: 272,
+        to: 398,
+        imputed: expect.any(Boolean),
+        zip: expect.any(String),
+        place: expect.any(String),
+        cousub: "61800",
+      },
+    ]);
+    // The neighbouring county's copy files the other side.
+    const right = {
+      side: "R" as const,
+      from: 271,
+      to: 399,
+      imputed: false,
+      zip: "06416",
+      place: "",
+      cousub: "18080",
+    };
+    const b: TigerChain = { ...structuredClone(a), stateL: "", stateR: "09", ranges: [right] };
+    const m = mergeDuplicate(a, b);
+    expect(m.ranges).toEqual([a.ranges[0]!, right]);
+    expect(m.stateL).toBe("09");
+    expect(m.stateR).toBe("09");
+    expect(mergeDuplicate(b, a).ranges).toEqual(m.ranges);
+
+    const differs: TigerChain = {
+      ...structuredClone(a),
+      ranges: [{ ...a.ranges[0]!, from: 270 }, right],
+    };
+    expect(() => mergeDuplicate(a, differs)).toThrow(/113880137.*L/);
+  });
+
+  test("stripLsad", () => {
+    expect(stripLsad("Middletown city")).toBe("Middletown");
+    expect(stripLsad("Clinton town")).toBe("Clinton");
+    expect(stripLsad("Clinton CDP")).toBe("Clinton");
+    expect(stripLsad("Naugatuck borough")).toBe("Naugatuck");
+    expect(stripLsad("Bayamón zona urbana")).toBe("Bayamón");
+    expect(stripLsad("Ponce comunidad")).toBe("Ponce");
+    expect(stripLsad("Park City")).toBe("Park City");
+    expect(stripLsad("Middlesex County")).toBe("Middlesex County");
+    expect(stripLsad("town")).toBe("town");
+    expect(stripLsad("Middletown")).toBe("Middletown");
+  });
+
+  test("missing required files throw", () => {
+    const f = files(2006);
+    delete f.C;
+    expect(() => assembleCounty(f, 2006, "09", "007")).toThrow(/RTC/);
+    const g = files(1992);
+    delete g.NAM;
+    expect(() => assembleCounty(g, 1992, "09", "007")).toThrow(/NAM/);
+    const h = files(2000);
+    delete h["1"];
+    expect(() => assembleCounty(h, 2000, "09", "007")).toThrow(/RT1/);
+  });
+
+  test("dangling links throw", () => {
+    const f = files(2006);
+    f["5"] = "";
+    expect(() => assembleCounty(f, 2006, "09", "007")).toThrow(/FEAT/);
+  });
+
+  test("landmarks", () => {
+    expect(county(2006).landmarks.length).toBe(266);
+    const raw = readRecords(ctRecords(1992, "7"), "7", 1992, "F57").find(
+      (r) => r.lon !== undefined,
+    )!;
+    const shifted = county(1992).landmarks.find((l) => l.land === raw.land)!;
+    expect([shifted.lon, shifted.lat]).toEqual(nad27ToNad83(raw.lon!, raw.lat!));
+  });
+});
+
+/** Whether a point (degrees) lies on a polyline (µdeg) to within a microdegree. */
+function onPolyline(pts: [number, number][], lon: number, lat: number): boolean {
+  const x = lon * 1e6;
+  const y = lat * 1e6;
+  for (let i = 1; i < pts.length; i++) {
+    const [ax, ay] = pts[i - 1]!;
+    const [bx, by] = pts[i]!;
+    const dx = bx - ax;
+    const dy = by - ay;
+    const len2 = dx * dx + dy * dy;
+    const t = len2 === 0 ? 0 : Math.max(0, Math.min(1, ((x - ax) * dx + (y - ay) * dy) / len2));
+    if (Math.hypot(ax + t * dx - x, ay + t * dy - y) <= 1) return true;
+  }
+  return false;
+}
+
+// Pinned from the first green run; a sample of 10 checked by hand (State Hwy
+// 145/154/81/148/17/159/99/155 and US Hwy 1 alternates on A01 chains), all
+// real Connecticut routes. The unrouted rest carry no route name (1992's bare
+// "Route 80" is ruled kind-unknown).
+const A0X_ROUTED = 430;

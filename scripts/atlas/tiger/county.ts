@@ -1,0 +1,482 @@
+// scripts/atlas/tiger/county.ts
+// One county's TIGER/Line records assembled into road chains, landmarks and
+// localities (towns) for the disc build. Consumes the strict reader (Task 1),
+// the 1992 datum shift (Task 2) and the shared classes and names (Task 3).
+//
+// - A chain's points run start node → RT2 shape points (by RTSQ) → end node,
+//   integer microdegrees NAD83 (1992 is shifted from NAD27).
+// - Address ranges: RT1's sides, then each RT6 record's in RTSQ order, left
+//   sides first. A side
+//   is kept only when both ends are all digits; any other filled side
+//   ("10-01", one end blank) counts in `skippedRanges`. A blank side is no
+//   range. In 2000 and 2006 a `1` impute flag at either end marks the range
+//   approximate and a `2` ("exclude from geocoding", 2006 doc §3) drops the
+//   side, counted in `excludedSides`; 1992's flags are source codes and mean
+//   neither (ruling 2 of the TIGER plan).
+// - Alternate names are RT4 (by RTSQ, FEAT1..5) → RT5; FEAT ids are scoped
+//   to the county's own RT5.
+// - A locality is a place or a county subdivision (ruling 5). Its point is
+//   the midpoint of its fully inside routable chain nearest the
+//   length-weighted mean of those chains' midpoints, so it is always on a
+//   road inside it. A locality with no fully inside routable chain has no
+//   point and is left out.
+//
+// Strict: a missing required file (RT1; RTC in 2000/2006; the state's NAM in
+// 1992), a link to a TLID or FEAT that is not filed, a code no name record
+// names, or an unknown CFCC throws. Classes that are not roads are left out of
+// `chains` and counted in the stats.
+
+import { effectiveClass, type TigerClass } from "../../../apps/atlas/tiger/classes.ts";
+import { chainRoute, parseRoute, type Feature } from "../../../apps/atlas/tiger/names.ts";
+import { datumFor, nad27ToNad83 } from "./datum.ts";
+import {
+  readRecords,
+  recordFileName,
+  type EntityName,
+  type RangeRaw,
+  type RecordType,
+  type RT1,
+  type RT2,
+  type RT4,
+  type RT7,
+  type Vintage,
+} from "./reader.ts";
+
+export interface SideRange {
+  side: "L" | "R";
+  from: number;
+  to: number;
+  imputed: boolean;
+  zip: string;
+  place: string;
+  cousub: string;
+}
+export interface TigerChain {
+  tlid: number;
+  cfcc: string;
+  cls: TigerClass | null;
+  primary: Feature | null;
+  alts: Feature[];
+  /** µdeg NAD83, start node → shape → end node. */
+  pts: [number, number][];
+  stateL: string;
+  stateR: string;
+  ranges: SideRange[];
+  skippedRanges: number;
+}
+export interface Locality {
+  kind: "place" | "cousub";
+  state: string;
+  county: string;
+  code: string;
+  name: string;
+  /** Degrees. */
+  lon: number;
+  lat: number;
+}
+export interface CountyStats {
+  /** Every RT1 record. */
+  chains: number;
+  /** A/P chains (the `chains` returned). */
+  roads: number;
+  /** Road chains with an effective class. */
+  routable: number;
+  /** Every RT1 record by CFCC. */
+  byCfcc: Record<string, number>;
+  /** A0x/P0x chains whose names give a numbered route (ruling 1). */
+  a0xRouted: number;
+  /** Road names with a digit and Hwy/Highway/Rte/Route that `parseRoute` rejects. */
+  unparsedRouteLike: Record<string, number>;
+  skippedRanges: number;
+  excludedSides: number;
+}
+
+const LSAD = [
+  "city",
+  "town",
+  "borough",
+  "village",
+  "CDP",
+  "township",
+  "plantation",
+  "municipality",
+  "comunidad",
+  "zona urbana",
+];
+
+/** Drop one trailing legal/statistical description: "Middletown city" → "Middletown". Case-sensitive. */
+export function stripLsad(name: string): string {
+  for (const w of LSAD) {
+    if (name.endsWith(` ${w}`) && name.length > w.length + 1) {
+      return name.slice(0, -w.length - 1).trimEnd();
+    }
+  }
+  return name;
+}
+
+const DIGITS = /^\d+$/;
+const ROUTE_WORD = /\b(?:Hwy|Highway|Rte|Route)\b/i;
+
+function feature(f: { dirp: string; name: string; type: string; dirs: string }): Feature {
+  return { dirp: f.dirp, name: f.name, type: f.type, dirs: f.dirs };
+}
+
+function required(
+  files: Partial<Record<RecordType, string>>,
+  type: RecordType,
+  vintage: Vintage,
+  state: string,
+  county: string,
+): string {
+  const text = files[type];
+  if (text === undefined) {
+    throw new Error(
+      `missing required ${recordFileName(type, vintage, state, county)} (${type === "C" ? "RTC" : type === "NAM" ? "NAM" : `RT${type}`})`,
+    );
+  }
+  return text;
+}
+
+export function assembleCounty(
+  files: Partial<Record<RecordType, string>>,
+  vintage: Vintage,
+  state: string,
+  county: string,
+): {
+  chains: TigerChain[];
+  landmarks: RT7[];
+  localities: Locality[];
+  counties: Record<string, string>;
+  stats: CountyStats;
+} {
+  const fileName = (t: RecordType): string => recordFileName(t, vintage, state, county);
+  const read = <T extends RecordType>(t: T): string => files[t] ?? "";
+  const rt1 = readRecords(
+    required(files, "1", vintage, state, county),
+    "1",
+    vintage,
+    fileName("1"),
+  );
+  const names = readRecords(
+    required(files, vintage === 1992 ? "NAM" : "C", vintage, state, county),
+    vintage === 1992 ? "NAM" : "C",
+    vintage,
+    fileName(vintage === 1992 ? "NAM" : "C"),
+  );
+  const rt2 = readRecords(read("2"), "2", vintage, fileName("2"));
+  const rt4 = readRecords(read("4"), "4", vintage, fileName("4"));
+  const rt5 = readRecords(read("5"), "5", vintage, fileName("5"));
+  const rt6 = readRecords(read("6"), "6", vintage, fileName("6"));
+  const rt7 = readRecords(read("7"), "7", vintage, fileName("7"));
+
+  const shift = datumFor(vintage) === "NAD27";
+  const pt = (p: [number, number]): [number, number] => (shift ? nad27ToNad83(p[0], p[1]) : p);
+
+  const byTlid = new Map<number, RT1>();
+  for (const r of rt1) {
+    if (byTlid.has(r.tlid)) throw new Error(`${fileName("1")}: TLID ${r.tlid} filed twice`);
+    byTlid.set(r.tlid, r);
+  }
+  const linked = <T extends { tlid: number; seq: number }>(
+    recs: T[],
+    t: RecordType,
+  ): Map<number, T[]> => {
+    const m = new Map<number, T[]>();
+    for (const r of recs) {
+      if (!byTlid.has(r.tlid)) {
+        throw new Error(`${fileName(t)}: TLID ${r.tlid} is not in ${fileName("1")}`);
+      }
+      const list = m.get(r.tlid);
+      if (list) list.push(r);
+      else m.set(r.tlid, [r]);
+    }
+    for (const list of m.values()) list.sort((a, b) => a.seq - b.seq);
+    return m;
+  };
+  const shapes = linked<RT2>(rt2, "2");
+  const links = linked<RT4>(rt4, "4");
+  const extra = linked(rt6, "6");
+  const feats = new Map<number, Feature>();
+  for (const r of rt5) feats.set(r.feat, feature(r));
+
+  const stats: CountyStats = {
+    chains: rt1.length,
+    roads: 0,
+    routable: 0,
+    byCfcc: {},
+    a0xRouted: 0,
+    unparsedRouteLike: {},
+    skippedRanges: 0,
+    excludedSides: 0,
+  };
+  const noteRouteLike = (f: Feature): void => {
+    const s = `${f.dirp} ${f.name} ${f.type} ${f.dirs}`.replace(/\s+/g, " ").trim();
+    if (/\d/.test(s) && ROUTE_WORD.test(s) && parseRoute(f) === null) {
+      stats.unparsedRouteLike[s] = (stats.unparsedRouteLike[s] ?? 0) + 1;
+    }
+  };
+
+  const chains: TigerChain[] = [];
+  for (const r of rt1) {
+    stats.byCfcc[r.cfcc] = (stats.byCfcc[r.cfcc] ?? 0) + 1;
+    const primary = r.name === "" ? null : feature(r);
+    const alts: Feature[] = [];
+    for (const link of links.get(r.tlid) ?? []) {
+      for (const id of link.feats) {
+        const f = feats.get(id);
+        if (!f)
+          throw new Error(
+            `${fileName("4")}: TLID ${r.tlid} links FEAT ${id}, not in ${fileName("5")}`,
+          );
+        alts.push(f);
+      }
+    }
+    const route = chainRoute(primary, alts);
+    const cls = effectiveClass(r.cfcc, route); // throws on an unknown code
+    if (!/^[AP]/.test(r.cfcc)) continue; // not a road: counted in byCfcc only
+    stats.roads++;
+    if (cls !== null) stats.routable++;
+    if (/^[AP]0/.test(r.cfcc) && route !== null) stats.a0xRouted++;
+    if (primary) noteRouteLike(primary);
+    for (const a of alts) noteRouteLike(a);
+
+    const ranges: SideRange[] = [];
+    let skipped = 0;
+    const side = (raw: RangeRaw, s: "L" | "R", zip: string): void => {
+      if (raw.from === "" && raw.to === "") return;
+      if (vintage !== 1992 && (raw.impFrom === "2" || raw.impTo === "2")) {
+        stats.excludedSides++;
+        return;
+      }
+      if (!DIGITS.test(raw.from) || !DIGITS.test(raw.to)) {
+        skipped++;
+        return;
+      }
+      ranges.push({
+        side: s,
+        from: Number(raw.from),
+        to: Number(raw.to),
+        imputed: vintage !== 1992 && (raw.impFrom === "1" || raw.impTo === "1"),
+        zip,
+        place: s === "L" ? r.placeL : r.placeR,
+        cousub: s === "L" ? r.cousubL : r.cousubR,
+      });
+    };
+    side(r.left, "L", r.zipL);
+    side(r.right, "R", r.zipR);
+    for (const x of extra.get(r.tlid) ?? []) {
+      side(x.left, "L", x.zipL || r.zipL);
+      side(x.right, "R", x.zipR || r.zipR);
+    }
+    stats.skippedRanges += skipped;
+
+    const pts: [number, number][] = [pt(r.from)];
+    for (const s of shapes.get(r.tlid) ?? []) for (const p of s.pts) pts.push(pt(p));
+    pts.push(pt(r.to));
+    chains.push({
+      tlid: r.tlid,
+      cfcc: r.cfcc,
+      cls,
+      primary,
+      alts,
+      pts,
+      stateL: r.stateL,
+      stateR: r.stateR,
+      // Left sides, then right, each in filing order (RT1, then RT6 by RTSQ).
+      ranges: [...ranges.filter((x) => x.side === "L"), ...ranges.filter((x) => x.side === "R")],
+      skippedRanges: skipped,
+    });
+  }
+
+  const landmarks = rt7.map((l) => {
+    if (!shift || l.lon === undefined || l.lat === undefined) return l;
+    const [lon, lat] = nad27ToNad83(l.lon, l.lat);
+    return { ...l, lon, lat };
+  });
+
+  const { places, cousubs, counties } = entityNames(names, vintage, state, county);
+  const localities = placeLocalities(chains, byTlid, places, cousubs, state, county);
+  return { chains, landmarks, localities, counties, stats };
+}
+
+/**
+ * Names by code from RTC or NAM: kinds Atlas names only, RTC rows of DATAYR
+ * "2000" or blank (the codes RT1 uses; a blank row wins over a "2000" one),
+ * NAM names without their legal suffix. Throws when two current rows name one
+ * code differently.
+ */
+function entityNames(
+  rows: EntityName[],
+  vintage: Vintage,
+  state: string,
+  county: string,
+): { places: Map<string, string>; cousubs: Map<string, string>; counties: Record<string, string> } {
+  const places = new Map<string, string>();
+  const cousubs = new Map<string, string>();
+  const counties: Record<string, string> = {};
+  const years = new Map<string, string>();
+  for (const r of rows) {
+    if (r.kind === null || r.state !== state) continue;
+    if (vintage !== 1992 && r.dataYear !== "2000" && r.dataYear !== "") continue;
+    const name = vintage === 1992 && r.kind !== "county" ? stripLsad(r.name) : r.name;
+    let key: string;
+    if (r.kind === "county") key = `C${r.county}`;
+    else if (r.kind === "cousub") {
+      if (r.county !== county) continue;
+      key = `M${r.code}`;
+    } else key = `P${r.code}`;
+    const prior = years.get(key);
+    const map = r.kind === "place" ? places : r.kind === "cousub" ? cousubs : null;
+    const have = map ? map.get(r.code) : counties[r.county ?? ""];
+    if (prior !== undefined) {
+      if (prior === r.dataYear) {
+        if (have !== name) {
+          throw new Error(`${r.kind} ${state}:${key.slice(1)} is named "${have}" and "${name}"`);
+        }
+        continue;
+      }
+      if (r.dataYear !== "") continue; // the blank (current) row is kept
+    }
+    years.set(key, r.dataYear);
+    if (map) map.set(r.code, name);
+    else counties[r.county ?? ""] = name;
+  }
+  return { places, cousubs, counties };
+}
+
+/** A real code: not blank and not all zeros ("00000" files a side in no entity). */
+function isCode(code: string): boolean {
+  return code !== "" && !/^0+$/.test(code);
+}
+
+function placeLocalities(
+  chains: TigerChain[],
+  byTlid: Map<number, RT1>,
+  places: Map<string, string>,
+  cousubs: Map<string, string>,
+  state: string,
+  county: string,
+): Locality[] {
+  const inside = new Map<string, TigerChain[]>();
+  for (const c of chains) {
+    const r = byTlid.get(c.tlid)!;
+    for (const [kind, left, right, named] of [
+      ["place", r.placeL, r.placeR, places],
+      ["cousub", r.cousubL, r.cousubR, cousubs],
+    ] as const) {
+      for (const code of [left, right]) {
+        if (isCode(code) && !named.has(code)) {
+          throw new Error(`TLID ${c.tlid}: ${kind} ${state}:${code} has no name record`);
+        }
+      }
+      if (c.cls === null || left !== right || !isCode(left)) continue;
+      if (r.stateL !== state || r.stateR !== state) continue;
+      if (r.countyL !== county || r.countyR !== county) continue;
+      const key = `${kind}:${left}`;
+      const list = inside.get(key);
+      if (list) list.push(c);
+      else inside.set(key, [c]);
+    }
+  }
+  const out: Locality[] = [];
+  for (const [key, list] of inside) {
+    const [kind, code] = key.split(":") as ["place" | "cousub", string];
+    const name = (kind === "place" ? places : cousubs).get(code)!;
+    const [lon, lat] = localityPoint(list);
+    out.push({ kind, state, county, code, name, lon: lon / 1e6, lat: lat / 1e6 });
+  }
+  out.sort((a, b) => (a.kind === b.kind ? a.code.localeCompare(b.code) : a.kind < b.kind ? -1 : 1));
+  return out;
+}
+
+/** Ruling 5: the midpoint (µdeg) of the chain nearest the length-weighted mean of the chains' midpoints. */
+function localityPoint(list: TigerChain[]): [number, number] {
+  const k = Math.cos(((list[0]!.pts[0]![1] / 1e6) * Math.PI) / 180);
+  const mids = list.map((c) => ({ tlid: c.tlid, ...midpoint(c.pts, k) }));
+  const total = mids.reduce((s, m) => s + m.len, 0);
+  const w = (m: { len: number }): number => (total > 0 ? m.len / total : 1 / mids.length);
+  const mx = mids.reduce((s, m) => s + m.p[0] * w(m), 0);
+  const my = mids.reduce((s, m) => s + m.p[1] * w(m), 0);
+  let best = mids[0]!;
+  let bestD = Number.POSITIVE_INFINITY;
+  for (const m of mids) {
+    const d = Math.hypot((m.p[0] - mx) * k, m.p[1] - my);
+    if (d < bestD || (d === bestD && m.tlid < best.tlid)) {
+      best = m;
+      bestD = d;
+    }
+  }
+  return best.p;
+}
+
+/** The point halfway along a polyline, and its length (longitude scaled by k). */
+function midpoint(pts: [number, number][], k: number): { p: [number, number]; len: number } {
+  const seg: number[] = [];
+  let len = 0;
+  for (let i = 1; i < pts.length; i++) {
+    const d = Math.hypot((pts[i]![0] - pts[i - 1]![0]) * k, pts[i]![1] - pts[i - 1]![1]);
+    seg.push(d);
+    len += d;
+  }
+  let left = len / 2;
+  for (let i = 1; i < pts.length; i++) {
+    const d = seg[i - 1]!;
+    if (left <= d && d > 0) {
+      const t = left / d;
+      const [ax, ay] = pts[i - 1]!;
+      const [bx, by] = pts[i]!;
+      return { p: [ax + (bx - ax) * t, ay + (by - ay) * t], len };
+    }
+    left -= d;
+  }
+  return { p: pts[0]!, len };
+}
+
+function same(a: unknown, b: unknown): boolean {
+  return JSON.stringify(a) === JSON.stringify(b);
+}
+
+/**
+ * The same TLID filed by two counties (a chain on their boundary): the union
+ * of what each fills. Throws, naming the TLID and field, where both fill a
+ * field differently.
+ */
+export function mergeDuplicate(a: TigerChain, b: TigerChain): TigerChain {
+  const fail = (field: string, x: unknown, y: unknown): never => {
+    throw new Error(
+      `TLID ${a.tlid}: duplicate copies differ in ${field}: ${JSON.stringify(x)} vs ${JSON.stringify(y)}`,
+    );
+  };
+  if (a.tlid !== b.tlid) fail("tlid", a.tlid, b.tlid);
+  for (const k of ["cfcc", "cls", "pts"] as const) if (!same(a[k], b[k])) fail(k, a[k], b[k]);
+  const fill = <T>(field: string, x: T, y: T, empty: (v: T) => boolean): T => {
+    if (empty(x)) return y;
+    if (empty(y) || same(x, y)) return x;
+    return fail(field, x, y);
+  };
+  const ranges: SideRange[] = [];
+  for (const s of ["L", "R"] as const) {
+    ranges.push(
+      ...fill(
+        `ranges ${s}`,
+        a.ranges.filter((r) => r.side === s),
+        b.ranges.filter((r) => r.side === s),
+        (v) => v.length === 0,
+      ),
+    );
+  }
+  return {
+    tlid: a.tlid,
+    cfcc: a.cfcc,
+    cls: a.cls,
+    primary: fill("primary", a.primary, b.primary, (v) => v === null),
+    alts: fill("alts", a.alts, b.alts, (v) => v.length === 0),
+    pts: a.pts,
+    stateL: fill("stateL", a.stateL, b.stateL, (v) => v === ""),
+    stateR: fill("stateR", a.stateR, b.stateR, (v) => v === ""),
+    ranges,
+    // Each copy counts the sides it could not keep; the larger is the union's
+    // best estimate without double-counting a side both filed.
+    skippedRanges: Math.max(a.skippedRanges, b.skippedRanges),
+  };
+}

@@ -35,11 +35,13 @@ import {
   decodeGraph,
   encodeAddressShard,
   encodeGraph,
+  findNode,
   tileOf,
   tileKey,
 } from "../../../apps/atlas/tiger/format.ts";
 import {
   MAX_WINDOW_RADIUS,
+  moveSnap,
   reachesGraph,
   SHORTEST_TILE_BUDGET,
   stopWindow,
@@ -168,6 +170,7 @@ function assembleState(year, st) {
     excludedSides: 0,
     skippedRanges: 0,
     unnamedCodes: {},
+    undocumentedFlags: {},
   };
   for (const c of counties) {
     const zip = fetchCached(ARCHIVES[year].county(st, c), join(dir, `${c}.zip`));
@@ -182,6 +185,8 @@ function assembleState(year, st) {
     stats.skippedRanges += out.stats.skippedRanges;
     for (const [k, n] of Object.entries(out.stats.unnamedCodes))
       stats.unnamedCodes[`${c} ${k}`] = n;
+    for (const [k, n] of Object.entries(out.stats.undocumentedFlags))
+      stats.undocumentedFlags[k] = (stats.undocumentedFlags[k] ?? 0) + n;
     localities.push(...out.localities);
     Object.assign(countyNames, out.counties);
     for (const ch of out.chains) {
@@ -273,12 +278,38 @@ function decodeMs(bin) {
   return times[3];
 }
 
+/** The nodes of the exact network's piece holding snap `s`, and whether it holds a graph node. */
+function component(fx, s) {
+  const { net, keys } = fx.exact;
+  const seen = new Uint8Array(net.nodes.length / 2);
+  const e = net.edges[s.edge];
+  const stack = [e.from, e.to];
+  seen[e.from] = seen[e.to] = 1;
+  let nodes = 0;
+  let graph = false;
+  while (stack.length) {
+    const v = stack.pop();
+    nodes++;
+    if (!graph && findNode(fx.graph, keys.lon[v], keys.lat[v], keys.layer[v]) >= 0) graph = true;
+    for (let i = net.out[v]; i < net.out[v + 1]; i++) {
+      const w = net.edges[i].to;
+      if (!seen[w]) {
+        seen[w] = 1;
+        stack.push(w);
+      }
+    }
+  }
+  return { nodes, graph };
+}
+
 async function reach(fx, stops, seed) {
   const rand = rng(seed);
   const all = [...fx.all].sort((a, b) => a.tlid - b.tlid);
   const radii = new Map();
   let unreached = 0;
   let max = 0;
+  const islands = [];
+  const cut = [];
   const bytes3 = [];
   const bytesW = [];
   for (let k = 0; k < stops; k++) {
@@ -289,8 +320,13 @@ async function reach(fx, stops, seed) {
     bytes3.push(b3);
     const w = await stopWindow(fx.graph, lon, lat, fx.load, fx.deg);
     radii.set(w.radius, (radii.get(w.radius) ?? 0) + 1);
-    max = Math.max(max, w.radius);
-    if (!w.snap || !reachesGraph(fx.graph, w.local, w.snap)) unreached++;
+    if (!w.snap || !reachesGraph(fx.graph, w.local, w.snap)) {
+      unreached++;
+      // The stop's whole piece of the state: an island, or a window too small?
+      const c = w.snap ? component(fx, moveSnap(w.local.net, w.snap, fx.exact.net)) : null;
+      if (c && c.graph) cut.push(c.nodes);
+      else islands.push(c ? c.nodes : 0);
+    } else max = Math.max(max, w.radius);
     let bw = 0;
     for (const [x, y] of windowTiles(tx, ty, w.radius)) bw += fx.blockBytes.get(tileKey(x, y)) ?? 0;
     bytesW.push(bw);
@@ -302,6 +338,10 @@ async function reach(fx, stops, seed) {
     grewShare: grew / stops,
     maxRadius: max,
     unreached,
+    // Unreached stops whose piece of the state holds no graph node (node counts),
+    unreachedIslands: islands.sort((a, b) => b - a),
+    // and those whose piece does: a window of radius 8 was too small.
+    unreachedCut: cut.sort((a, b) => b - a),
     mean3x3Bytes: Math.round(mean(bytes3)),
     meanWindowBytes: Math.round(mean(bytesW)),
   };

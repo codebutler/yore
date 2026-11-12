@@ -461,24 +461,29 @@ and one row per graph route. "Nat." scales the state's bytes by 29.5 M
 national road chains (the 1992 build note) ÷ the state's road chains:
 CT 1992 ×156, CT 2006 ×149, WY ×82.
 
-| Edition | Tile | Tiles | graph.bin | geom | local.bin | Address | Places | Highways | 3×3 mean | Window mean | Window grew | Unreached |
-|---|---|---|---|---|---|---|---|---|---|---|---|---|
-| CT 1992 | 0.025° | 2,371 | 1.46 MB | 0.51 MB | 7.93 MB | 5.67 MB | 7.7 kB | 9.5 kB | 46 kB | 116 kB | 0.4% | 7 / 2000 |
-| CT 1992 | 0.05° | 621 | 1.46 MB | 0.51 MB | 7.05 MB | 5.63 MB | 7.7 kB | 9.5 kB | 141 kB | 346 kB | 0.4% | 7 / 2000 |
-| CT 1992 | 0.1° | 177 | 1.46 MB | 0.51 MB | 6.77 MB | 5.58 MB | 7.7 kB | 9.5 kB | 443 kB | 1.07 MB | 0.4% | 7 / 2000 |
-| CT 2006 | 0.025° | 2,370 | 0.74 MB | 0.28 MB | 8.11 MB | 6.67 MB | 7.8 kB | 12 kB | 49 kB | 120 kB | 0.4% | 7 / 2000 |
-| CT 2006 | 0.05° | 621 | 0.74 MB | 0.28 MB | 7.27 MB | 6.61 MB | 7.8 kB | 12 kB | 148 kB | 356 kB | 0.4% | 7 / 2000 |
-| CT 2006 | 0.1° | 177 | 0.74 MB | 0.28 MB | 7.03 MB | 6.56 MB | 7.8 kB | 12 kB | 464 kB | 1.12 MB | 0.4% | 7 / 2000 |
-| WY 1992 | 0.025° | 39,543 | 1.44 MB | 0.93 MB | 41.2 MB | 1.29 MB | 5.8 kB | 7.4 kB | 15 kB | 44 kB | 15.3% | 10 / 2000 |
-| WY 1992 | 0.05° | 10,437 | 1.44 MB | 0.93 MB | 28.2 MB | 1.28 MB | 5.8 kB | 7.4 kB | 36 kB | 88 kB | 3.1% | 8 / 2000 |
-| WY 1992 | 0.1° | 2,767 | 1.44 MB | 0.93 MB | 23.4 MB | 1.28 MB | 5.8 kB | 7.4 kB | 99 kB | 248 kB | 0.4% | 8 / 2000 |
-| WY 2006 | 0.025° | 36,830 | 0.39 MB | 0.29 MB | 36.9 MB | 2.46 MB | 8.3 kB | 8.6 kB | 16 kB | 101 kB | 52.9% | 268 / 2000 |
-| WY 2006 | 0.05° | 10,219 | 0.39 MB | 0.29 MB | 25.3 MB | 2.44 MB | 8.3 kB | 8.6 kB | 36 kB | 140 kB | 31.3% | 72 / 2000 |
-| WY 2006 | 0.1° | 2,755 | 0.39 MB | 0.29 MB | 20.9 MB | 2.43 MB | 8.3 kB | 8.6 kB | 95 kB | 289 kB | 8.8% | 68 / 2000 |
+| Edition | Tile | Tiles | graph.bin | geom | local.bin | Address | Places | Highways | 3×3 mean | Window mean | Window grew | Largest r reached | Unreached: island + cut |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| CT 1992 | 0.025° | 2,371 | 1.46 MB | 0.51 MB | 7.93 MB | 5.67 MB | 7.7 kB | 9.5 kB | 46 kB | 116 kB | 0.4% | 2 | 7 + 0 |
+| CT 1992 | 0.05° | 621 | 1.46 MB | 0.51 MB | 7.05 MB | 5.63 MB | 7.7 kB | 9.5 kB | 141 kB | 346 kB | 0.4% | 2 | 7 + 0 |
+| CT 1992 | 0.1° | 177 | 1.46 MB | 0.51 MB | 6.77 MB | 5.58 MB | 7.7 kB | 9.5 kB | 443 kB | 1.07 MB | 0.4% | 2 | 7 + 0 |
+| CT 2006 | 0.025° | 2,370 | 0.74 MB | 0.28 MB | 8.11 MB | 6.67 MB | 7.8 kB | 12 kB | 49 kB | 120 kB | 0.4% | 2 | 7 + 0 |
+| CT 2006 | 0.05° | 621 | 0.74 MB | 0.28 MB | 7.27 MB | 6.61 MB | 7.8 kB | 12 kB | 148 kB | 356 kB | 0.4% | 2 | 7 + 0 |
+| CT 2006 | 0.1° | 177 | 0.74 MB | 0.28 MB | 7.03 MB | 6.56 MB | 7.8 kB | 12 kB | 464 kB | 1.12 MB | 0.4% | 2 | 7 + 0 |
+| WY 1992 | 0.025° | 39,543 | 1.44 MB | 0.93 MB | 41.2 MB | 1.29 MB | 5.8 kB | 7.4 kB | 15 kB | 44 kB | 15.3% | 8 | 8 + 2 |
+| WY 1992 | 0.05° | 10,437 | 1.44 MB | 0.93 MB | 28.2 MB | 1.28 MB | 5.8 kB | 7.4 kB | 36 kB | 88 kB | 3.1% | 5 | 8 + 0 |
+| WY 1992 | 0.1° | 2,767 | 1.44 MB | 0.93 MB | 23.4 MB | 1.28 MB | 5.8 kB | 7.4 kB | 99 kB | 248 kB | 0.4% | 2 | 8 + 0 |
+| WY 2006 | 0.025° | 36,830 | 0.39 MB | 0.29 MB | 36.9 MB | 2.46 MB | 8.3 kB | 8.6 kB | 16 kB | 101 kB | 52.9% | 8 | 68 + 200 |
+| WY 2006 | 0.05° | 10,219 | 0.39 MB | 0.29 MB | 25.3 MB | 2.44 MB | 8.3 kB | 8.6 kB | 36 kB | 140 kB | 31.3% | 8 | 68 + 4 |
+| WY 2006 | 0.1° | 2,755 | 0.39 MB | 0.29 MB | 20.9 MB | 2.43 MB | 8.3 kB | 8.6 kB | 95 kB | 289 kB | 8.8% | 5 | 68 + 0 |
 
-"Window grew" is the share of random stops whose window grew past radius 2;
-the largest radius is 8 everywhere. "Unreached" stops end at radius 8
-without reaching the graph.
+"Window grew" is the share of 2,000 random stops whose window grew past
+radius 2; "largest r reached" is the largest radius at which a stop reached
+the graph. Unreached stops end at radius 8 without reaching it: an "island"
+stop's piece of the state holds no graph node at all (at most 227 nodes;
+harmless), while a "cut" stop's piece does, so its window was too small and
+the composite router finds no route where the exact one does. WY 2006, whose
+graph is a fifth of 1992's, has cut stops at 0.05° (4 of 2,000) and 0.025°
+(200); 0.1° has none.
 
 National estimates. graph.bin: 228 MB (from CT 1992), 111 MB (CT 2006),
 119 MB (WY 1992), 32 MB (WY 2006), all under the 400 MB ceiling.
@@ -486,6 +491,11 @@ graph-geom.bin: 23–79 MB. Decoding graph.bin (`decodeGraph`, Bun, median of
 7) scaled the same way: at most 0.6 s, under the 10 s ceiling. local.bin at
 0.05°: 1.09–1.10 GB (CT-scaled) to 2.1–2.3 GB (WY-scaled). Address stand-in:
 0.88–0.99 GB (CT-scaled).
+
+2000 (0.05°, no oracle): CT graph.bin 0.75 MB, local.bin 7.32 MB (national
+110 MB and 1.08 GB); WY graph.bin 0.38 MB, local.bin 24.0 MB. Its files
+carry impute flag 2, which the 2000 doc does not define (9 sides in CT, 29 in
+WY); such sides are kept and counted.
 
 Statewide oracle on CT (150 near pairs within one tile, 150 far pairs more
 than 30 km apart; the same far pairs at each tile size):
@@ -499,10 +509,13 @@ than 30 km apart; the same far pairs at each tile size):
 | CT 2006 | 0.05° | 6 (4.10%) | 3 / 150 | 562 / 87.5 | identical |
 | CT 2006 | 0.1° | 3 (2.14%) | 0 / 150 | 222 / 29.7 | identical (1 tie) |
 
-Shortest legs that fit the budget are identical to exact at every size. The
+Shortest legs that fit the budget are identical to exact at every size. CT's
+far pairs top out near 130 km and their ellipses already reach 562–594 of
+the 600 tiles, so the approximate share will be higher on longer trips. The
 Quickest far bar (≤ 1%) fails at every size in 2006. The misses run through
-streets the graph does not hold: an unnamed A4 connector between US 6 and an
-I-84 ramp in Farmington (TLID 3513346) is in two of 2006's three 0.1° misses.
+streets the graph does not hold: three chains outside the graph (TLIDs
+3513346, 3513226, 3513248) between US 6 and an I-84 ramp are in two of
+2006's three 0.1° misses.
 `TILE_DEG` stays 0.05° until that is ruled on.
 
 ### Connectivity on the Natural Earth editions (decided 2026-11-11, revised 2026-11-12)

@@ -12,7 +12,10 @@ import type { TigerFiles } from "../../../apps/atlas/data-source.ts";
 import type { Step } from "../../../apps/atlas/itinerary.ts";
 import type { PlanRequest } from "../../../apps/atlas/route-plan.ts";
 import { DEFAULT_TRIP } from "../../../apps/atlas/trip.ts";
+import { matchEntries, parseAddress } from "../../../apps/atlas/tiger/address.ts";
+import { addressShardReader } from "../../../apps/atlas/tiger/format.ts";
 import {
+  addressCandidates,
   openTigerSource,
   planTiger,
   tigerTimeMatrix,
@@ -73,8 +76,10 @@ const req = (
 const roadRows = (steps: Step[]) => steps.filter((s) => s.road);
 
 let src: TigerSource;
+let files: TigerFiles;
 beforeAll(async () => {
-  src = await openTigerSource(await fixtureFiles());
+  files = await fixtureFiles();
+  src = await openTigerSource(files);
 }, 60_000);
 
 describe("planTiger on the CT 1992 disc", () => {
@@ -130,7 +135,7 @@ describe("planTiger on the CT 1992 disc", () => {
       }
   }, 60_000);
 
-  test("approximate and budget legs say so", async () => {
+  test("legs over the budget are approximate, both objectives", async () => {
     // A budget of one tile's bytes: the ellipse never fits, the leg stands
     // on the composite route and is listed by main roads.
     const tiny = { limit: 1, cost: () => 1 };
@@ -158,6 +163,73 @@ describe("planTiger on the CT 1992 disc", () => {
       expect(cost(approx)).toBeGreaterThanOrEqual(cost(ok) - 1e-6);
     }
   }, 120_000);
+
+  test("three stops: the middle stop's window serves both legs", async () => {
+    const CLINTON = { lon: -72.5276, lat: 41.2787, label: "Clinton" };
+    const r = await planTiger(
+      src,
+      { states: [], cities: [] },
+      req([MIDDLETOWN, OLD_SAYBROOK, CLINTON]),
+    );
+    expect(r.failedLeg).toBeUndefined();
+    const stops = r.itinerary.steps.filter((s) => s.kind === "stop" || s.kind === "arrive");
+    expect(stops.length).toBe(2);
+    const one = await planTiger(src, { states: [], cities: [] }, req([MIDDLETOWN, OLD_SAYBROOK]));
+    const two = await planTiger(src, { states: [], cities: [] }, req([OLD_SAYBROOK, CLINTON]));
+    expect(r.itinerary.meters).toBeCloseTo(one.itinerary.meters + two.itinerary.meters, 3);
+  }, 60_000);
+
+  test("round trip", async () => {
+    const r = await planTiger(
+      src,
+      { states: [], cities: [] },
+      {
+        ...req([MIDDLETOWN, OLD_SAYBROOK]),
+        roundTrip: true,
+      },
+    );
+    expect(r.failedLeg).toBeUndefined();
+    expect(r.itinerary.roundTrip).toBe(true);
+    const back = await planTiger(src, { states: [], cities: [] }, req([OLD_SAYBROOK, MIDDLETOWN]));
+    const out = await planTiger(src, { states: [], cities: [] }, req([MIDDLETOWN, OLD_SAYBROOK]));
+    expect(r.itinerary.meters).toBeCloseTo(out.itinerary.meters + back.itinerary.meters, 3);
+  }, 60_000);
+
+  test("a later leg fails: the legs before it are kept", async () => {
+    const sea = { lon: -71.6, lat: 40.4, label: "Sea" };
+    const r = await planTiger(
+      src,
+      { states: [], cities: [] },
+      req([MIDDLETOWN, OLD_SAYBROOK, sea]),
+    );
+    expect(r.failedLeg).toBe(1);
+    expect(r.failure).toEqual({ reason: "unroutable" });
+    expect((r.itinerary.meters / MI).toFixed(1)).toBe("25.8");
+  }, 60_000);
+
+  test("address cores are each looked up once", async () => {
+    const shard = await addressShardReader(files.address["09"]!);
+    const asked: string[] = [];
+    const spy = {
+      lookup: (c: string) => {
+        asked.push(c);
+        return shard.lookup(c);
+      },
+    };
+    // Typed without its street type: the parse list holds both readings.
+    const p = parseAddress("181 Cow Hill, Clinton, CT");
+    if (p.kind !== "query") throw new Error(`parse: ${p.kind}`);
+    const entries = await addressCandidates(spy, p.queries);
+    expect(asked.length).toBe(new Set(p.queries.map((q) => q.core)).size);
+    expect(new Set(asked).size).toBe(asked.length);
+    expect(entries.some((e) => e.core === "COW HILL")).toBe(true);
+    const clinton = src.places.localities.find((l) => l.kind === "cousub" && l.name === "Clinton")!;
+    const hits = matchEntries(p.queries, entries, {
+      places: new Set(),
+      cousubs: new Set([clinton.code]),
+    });
+    expect(hits.length).toBeGreaterThan(0);
+  }, 60_000);
 
   test("towns: one per name and county, county names", () => {
     const towns = tigerTowns(src.places);

@@ -29,6 +29,7 @@ import type { RouteOptions } from "../router.ts";
 import type { SearchTown } from "../search-index.ts";
 import { STATE_FIPS } from "../states.ts";
 import type { ResolvedStop } from "../trip.ts";
+import type { AddressQuery } from "./address.ts";
 import {
   checkGeomHeader,
   decodeGraph,
@@ -37,6 +38,8 @@ import {
   TILE_DEG,
   tileKey,
   tileReader,
+  type AddressEntry,
+  type AddressShard,
   type HighwayRow,
   type PlacesFile,
   type TigerGraph,
@@ -358,4 +361,20 @@ export function tigerTowns(places: PlacesFile): SearchTown[] {
       ...(county ? { county: countyLabel(l.state, county) } : {}),
     };
   });
+}
+
+/**
+ * Address entries for an address parse's queries from one state's shard:
+ * every distinct street core among `queries` (a typed parse and its untyped
+ * alternate may differ, "COW HILL" and "COW HILL RD") is looked up once, and
+ * the entries are concatenated in query order, ready for `matchEntries`.
+ * Task 14's address search runs this in the worker.
+ */
+export async function addressCandidates(
+  shard: AddressShard,
+  queries: readonly AddressQuery[],
+): Promise<AddressEntry[]> {
+  const cores = [...new Set(queries.map((q) => q.core))];
+  const lists = await Promise.all(cores.map((c) => shard.lookup(c)));
+  return lists.flat();
 }

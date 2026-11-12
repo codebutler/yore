@@ -96,10 +96,11 @@ describe("edition lines", () => {
     expect(hasDirectionsData(null)).toBe(false);
   });
 
-  test("only the Detailed disc is asked about directions data", () => {
+  test("asks TIGER discs", () => {
     expect(asksDirections("atlas-data")).toBe(true);
-    for (const id of ["base", "atlas-1992", "atlas-2000", "atlas-2006"])
-      expect(asksDirections(id)).toBe(false);
+    for (const id of ["atlas-1992", "atlas-2000", "atlas-2006"])
+      expect(asksDirections(id)).toBe(true);
+    expect(asksDirections("base")).toBe(false);
   });
 
   test("no line ever offers an update for directions", () => {

@@ -35,7 +35,9 @@ import {
 import type { AtlasContext } from "../context.ts";
 import {
   dataLimitsLine,
+  hasFerryData,
   hasTollData,
+  approximateText,
   routingEdition,
   rowState,
   stopColor,
@@ -133,7 +135,7 @@ export function buildDirectionsPanel(ctx: AtlasContext): Widget {
         .gap(2)
         .children([
           // Only where the routing roads mark toll roads (both Natural
-          // Earth editions do; TIGER has no toll attribute).
+          // Earth editions do; TIGER marks booths, not toll roads).
           check("Avoid tolls", d.avoidTolls)
             .w(130)
             .bindVisible(
@@ -141,7 +143,13 @@ export function buildDirectionsPanel(ctx: AtlasContext): Widget {
                 hasTollData(routingEdition(ctx.edition.get(), ctx.editionRouting.get())),
               ),
             ),
-          check("Avoid ferries", d.avoidFerries).w(130),
+          check("Avoid ferries", d.avoidFerries)
+            .w(130)
+            .bindVisible(
+              computed(() =>
+                hasFerryData(routingEdition(ctx.edition.get(), ctx.editionRouting.get())),
+              ),
+            ),
           check("Round trip", stops.roundTrip).w(130),
         ]),
       new Text()
@@ -454,6 +462,10 @@ function summaryBox(ctx: AtlasContext): Widget {
         return l ? pick(l) : "";
       }),
     );
+  const approx = new Text("")
+    .style("caption")
+    .bindText(computed(() => approximateText(ctx.plan.get(), d.objective.get()) ?? ""))
+    .bindVisible(computed(() => approximateText(ctx.plan.get(), d.objective.get()) !== null));
   const box = new Box()
     .flexCol()
     .gap(2)
@@ -462,7 +474,7 @@ function summaryBox(ctx: AtlasContext): Widget {
     .border(foregroundColor(0.25))
     .background(foregroundColor(0.04))
     .bindVisible(computed(() => lines.get() !== null))
-    .children([line((l) => l.totals, true), line((l) => l.arrival), line((l) => l.fuel)]);
+    .children([line((l) => l.totals, true), line((l) => l.arrival), line((l) => l.fuel), approx]);
   const message = new Text("")
     .size(13)
     .foreground(dangerColor())

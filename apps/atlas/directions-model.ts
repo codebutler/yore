@@ -27,17 +27,26 @@ import type { TripSettings } from "./trip.ts";
 /** The line every Directions panel on the Natural Earth map shows. */
 export const DATA_LIMITS_NE = "Natural Earth map: no one-way or turn data; times are estimates.";
 
+/** The TIGER editions: every one routes on its own roads once its disc has them. */
+const TIGER_EDITIONS: readonly string[] = ["atlas-1992", "atlas-2000", "atlas-2006"];
+
 /** The editions whose roads carry Natural Earth's `toll` flag. */
 const TOLL_EDITIONS: readonly string[] = ["base", "atlas-data"];
 
 /**
  * The edition a route on `shown` is planned on (route-plan.ts editionFor):
- * Detailed's own roads unless its disc has none (`discRouting` false; null
- * is "not read yet"), the built-in highways for everything else — the TIGER
- * editions have no routing data yet.
+ * the shown edition's own roads (Detailed or a TIGER edition) unless its disc
+ * has none (`discRouting` false; null is "not read yet"), the built-in
+ * highways for everything else.
  */
 export function routingEdition(shown: string, discRouting: boolean | null): string {
-  return shown === "atlas-data" && discRouting !== false ? "atlas-data" : "base";
+  const own = shown === "atlas-data" || TIGER_EDITIONS.includes(shown);
+  return own && discRouting !== false ? shown : "base";
+}
+
+/** Whether an edition's roads include ferries (Natural Earth's, and TIGER's A65). */
+export function hasFerryData(edition: string): boolean {
+  return edition === "base" || edition === "atlas-data" || TIGER_EDITIONS.includes(edition);
 }
 
 /** Whether a re-read of the Detailed disc's routing marker means its roads
@@ -57,7 +66,11 @@ export function hasTollData(edition: string): boolean {
  *  cannot know, naming the edition they come from. */
 export function dataLimitsLine(shown: string, discRouting: boolean | null): string {
   const year = /^atlas-(\d{4})$/.exec(shown)?.[1];
-  if (year) return `${year} map shown; directions use the built-in highways.`;
+  if (year) {
+    return discRouting === false
+      ? `${year} map shown; directions use the built-in highways.`
+      : `${year} map: no one-way or turn data; times are estimates.`;
+  }
   if (shown === "atlas-data" && discRouting === false)
     return "Detailed map shown; directions use the built-in highways until the Detailed disc is updated.";
   return DATA_LIMITS_NE;
@@ -146,6 +159,20 @@ export function buildPlanRequest(input: RequestInput): RequestPlan {
       departDate: input.departDate,
     },
   };
+}
+
+/** The message for a failed plan: "No route found within N mi" when the
+ *  search ran out of budget, else "No route between B and C". */
+export function failureText(res: PlanResult, letters: readonly string[]): string | null {
+  if (res.failedLeg === undefined) return null;
+  if (res.failure?.reason === "budget") return `No route found within ${res.failure.miles} mi`;
+  return failedLegText(res.failedLeg, letters);
+}
+
+/** The summary's dim line for a plan that has legs routed by main roads only. */
+export function approximateText(res: PlanResult | null, objective: Objective): string | null {
+  if (!res?.approximateLegs?.length) return null;
+  return `${objective === "shortest" ? "Shortest" : "Quickest"} by main roads (long trip)`;
 }
 
 /** "No route between B and C", from the plan's `failedLeg` and the request's letters. */
@@ -360,7 +387,7 @@ export function createDirections(deps: DirectionsDeps): Directions {
         }
         busy.set(false);
         error.set(null);
-        failure.set(res.failedLeg === undefined ? null : failedLegText(res.failedLeg, r.letters));
+        failure.set(failureText(res, r.letters));
         deps.plan.set(res);
       },
       (err: unknown) => {

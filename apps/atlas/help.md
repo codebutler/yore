@@ -157,5 +157,13 @@ Beyond the built-in map you can install edition discs from **Layers**:
 - **1992, 2000 and 2006 Editions** (TIGER/Line): a throwback to the annual
   road-atlas CD-ROMs, built from that year's US Census road data.
 
+Directions work on all three TIGER editions that carry routing data: they
+route on that year's own streets, with no one-way or turn data, so times are
+estimates. Avoid tolls is not offered (TIGER marks toll booths, not toll
+roads). Very long trips are routed by main roads only and say so. At-grade
+turns onto or off roads TIGER classes as limited-access may be missing, so a
+route can reach such a road only by its ramps. A disc built before routing
+shows its map but plans on the built-in highways.
+
 Each disc downloads once and then works offline. Remove ones you don't want
 from Packages in Settings.

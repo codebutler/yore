@@ -39,6 +39,7 @@ import { ROAD_SOURCES, discMeta, editionData } from "./data-source.ts";
 import { wireMapMenu } from "./map-menu.ts";
 import type { AtlasContext } from "./context.ts";
 import {
+  asksDirections,
   createLayerVisibility,
   hasDirectionsData,
   layerValues,
@@ -151,14 +152,14 @@ function atlasView(cx: ViewCx, deps: AtlasViewDeps): AtlasViewHandle {
     storage.getBool("yore.atlas.routeDebug"),
     editionData,
   );
-  // Whether the Detailed disc on the map has routing roads (null: not read,
-  // or another edition). Read again after Layers installs or updates a disc.
+  // Whether the Detailed or TIGER disc on the map has routing roads (null:
+  // not read, or another edition). Read again after Layers installs or updates a disc.
   const editionRouting = signal<boolean | null>(null);
   let routingTicket = 0;
   const recheckEditionRouting = (): void => {
     const ticket = ++routingTicket;
     const edition = untrack(() => state.edition.get());
-    if (edition !== "atlas-data") {
+    if (!asksDirections(edition)) {
       editionRouting.set(null);
       return;
     }

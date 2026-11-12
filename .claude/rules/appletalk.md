@@ -61,6 +61,9 @@ The plan is `docs/superpowers/plans/2026-11-12-aftertalk-appletalk-neighbors.md`
   fork): the record exists by its VFS id, is inside the shared root, nothing
   on the way is hidden, the share is live. Never authorize from the node
   map, a listing cache, or anything the guest can write.
+- **Only a validated forkClose writes**, and by record id
+  (`writeById`/`patchById`/`renameById`/`removeById`), never by a path that
+  may now name another record. A server stop drops unclosed writes.
 - **A guest is untrusted input.** Every Mac name becomes a path only through
   `childPath()` (valid Mac name, one plain segment, no leading '.');
   existence before a create or rename is asked of the VFS (`stat` + a fresh

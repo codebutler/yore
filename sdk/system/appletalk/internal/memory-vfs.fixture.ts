@@ -18,6 +18,9 @@ export interface MemoryRecord extends Record<string, unknown> {
 
 export interface MemoryVfs extends VolumeVfs {
   readonly records: Map<string, MemoryRecord>;
+  /** By path, for tests acting as the host. */
+  rename(from: string, to: string): Promise<FileEntry>;
+  remove(path: string): Promise<unknown>;
   /** Every write and patch: [path, session]. */
   readonly writes: [string, string | undefined][];
   readonly sessions: { path: string; ended: boolean }[];
@@ -136,6 +139,30 @@ export function memoryVfs(
       return (
         path.startsWith("/Home/") && !readOnly.some((p) => path === p || path.startsWith(p + "/"))
       );
+    },
+    async statById(id) {
+      for (const [path, r] of records) if (r.id === id) return entry(path, r);
+      return null;
+    },
+    async writeById(id, record, o) {
+      const path = await this.pathFor(id);
+      if (!path) throw new Error(`ENOENT: ${id}`);
+      return this.write(path, record, o);
+    },
+    async patchById(id, fields, o) {
+      const path = await this.pathFor(id);
+      if (!path) throw new Error(`ENOENT: ${id}`);
+      return this.patch(path, fields, o);
+    },
+    async renameById(id, to) {
+      const path = await this.pathFor(id);
+      if (!path) throw new Error(`ENOENT: ${id}`);
+      return this.rename(path, `${parentOf(path)}/${to.name}`);
+    },
+    async removeById(id) {
+      const path = await this.pathFor(id);
+      if (!path) throw new Error(`ENOENT: ${id}`);
+      return this.remove(path);
     },
     async pathFor(id) {
       for (const [path, r] of records) if (r.id === id) return path;

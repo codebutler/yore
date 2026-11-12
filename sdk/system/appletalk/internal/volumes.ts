@@ -94,12 +94,16 @@ export interface VolumeVfs {
   readFork(path: string, name: string): Promise<Blob | null>;
   write(path: string, record: FileRecord, opts?: { session?: string }): Promise<FileEntry>;
   patch(path: string, fields: FileRecord, opts?: { session?: string }): Promise<FileEntry>;
-  rename(from: string, to: string): Promise<FileEntry>;
-  remove(path: string): Promise<unknown>;
+  renameById(id: string, to: { name: string }): Promise<FileEntry>;
+  removeById(id: string): Promise<unknown>;
   isWritablePath(path: string): boolean;
   beginSession(path: string): Promise<{ readonly id: string; end(): Promise<void> }>;
   /** The current path of the record with `id`, or null when it is gone. */
   pathFor(id: string): Promise<string | null>;
+  /** The record with `id`, or null. Commits go by id, never by path. */
+  statById(id: string): Promise<FileEntry | null>;
+  writeById(id: string, record: FileRecord, opts?: { session?: string }): Promise<FileEntry>;
+  patchById(id: string, fields: FileRecord, opts?: { session?: string }): Promise<FileEntry>;
   /** Free and total bytes for new files, when the host knows. */
   capacity?(): Promise<{ free: number; total: number }>;
   /** Why `bytes` more would not fit, or null (files.storageQuotaShortfall). */
@@ -122,7 +126,10 @@ export const MAX_FORK_BYTES = 64 * 1024 * 1024;
 export const MAX_BUFFERED_BYTES = 128 * 1024 * 1024;
 /** Forks open at once, reading and writing, across every session. */
 export const MAX_OPEN_FORKS = 64;
-/** The creator stamped on what a Mac makes (it marks what the Mac owns). */
+/** The `creator` stamped on records a Mac makes: a provenance label only
+ *  (Filer and version history show which app made a file). Nothing here
+ *  reads it for an access or visibility decision; ownership is the
+ *  volume's `dropped` set, decided in this run. */
 const MAC_MADE = "appletalk";
 /** The longest one volume call may take before it is answered miscErr. */
 export const CALL_TIMEOUT_MS = 20_000;
@@ -483,12 +490,16 @@ export class VolumeHost {
     return encodeRecord({ id: call.id, op: call.op, status, payload });
   }
 
-  /** Commits open writes, releases every buffer and ends the file sessions (server stop). */
+  /** Server stop: releases every fork and ends the file sessions. A write
+   *  the Mac never closed is DROPPED, not committed: only a validated
+   *  forkClose writes. (The engine closes a session's forks when the
+   *  session ends, so an orderly logout has already committed.) */
   async close(): Promise<void> {
     const open = Array.from(this.#forks.values());
     this.#forks.clear();
     for (const fork of open) {
-      await this.#commit(fork).catch(() => {});
+      if (fork.dirty)
+        this.#log(`dropped uncommitted ${fork.node.path}${fork.rsrc ? " [rsrc]" : ""}`);
       fork.buffer = null;
       fork.blob = null;
     }
@@ -558,7 +569,9 @@ export class VolumeHost {
         this.#mustOwn(volume, node, "delete");
         for (const [handle, fork] of this.#forks)
           if (fork.node === node) fail(AFP.accessDenied, `${node.path} is open (#${handle})`);
-        await this.#vfs.remove(node.path);
+        await this.#vfs.removeById(
+          node.vfsId ?? fail(AFP.miscErr, `${node.path} has no record id`),
+        );
         volume.dropped.delete(node.cnid);
         volume.invalidate(node.parent);
         return node.path;
@@ -570,7 +583,12 @@ export class VolumeHost {
         const parent = volume.node(node.parent) ?? volume.root;
         const to = childPath(parent.path, name);
         if (to !== node.path) await this.#mustBeFree(parent, to, name, node.path);
-        await this.#vfs.rename(node.path, to);
+        await this.#vfs.renameById(
+          node.vfsId ?? fail(AFP.miscErr, `${node.path} has no record id`),
+          {
+            name: to.slice(parent.path.length + 1),
+          },
+        );
         node.path = to;
         volume.invalidate(parent.cnid);
         return `${node.path}`;
@@ -637,11 +655,13 @@ export class VolumeHost {
         return `${label} @${offset}+${length}`;
       }
       case OP.forkWrite: {
-        const offset = r.u64();
+        // Both bounded BEFORE any arithmetic or growth: RecordReader refuses
+        // a u64 past 2^53 (a RangeError, paramErr), the offset is held to
+        // the fork limit on its own, and so is the end — a sparse write at a
+        // huge offset would otherwise allocate everything up to it.
+        const offset = bounded(r.u64(), this.#limits.fork, "fork offset");
         const data = r.rest();
         if (!fork.write || !fork.buffer) return fail(AFP.accessDenied, `${label} is read-only`);
-        // Bounded BEFORE anything grows: a sparse write at a huge offset
-        // would otherwise allocate everything up to it.
         const end = bounded(offset + data.length, this.#limits.fork, "fork end");
         if (end > fork.buffer.length) this.#grow(fork, end);
         fork.buffer.set(data, offset);
@@ -662,9 +682,18 @@ export class VolumeHost {
         return `${label} → ${length}`;
       }
       case OP.forkClose: {
+        // The handle is released whatever happens. A dirty fork is written
+        // only after the same use-time check as every other op, plus the
+        // ownership rule: if the record was hidden, moved, deleted, replaced
+        // or unshared since the last write, nothing is written and the
+        // Mac gets the error.
         this.#forks.delete(handle);
         try {
-          await this.#commit(fork);
+          if (fork.write && fork.dirty) {
+            await this.#validate(fork.volume, fork.node, true);
+            this.#mustOwn(fork.volume, fork.node, "write");
+            await this.#commit(fork);
+          }
         } finally {
           fork.buffer = null;
           fork.blob = null;
@@ -767,8 +796,8 @@ export class VolumeHost {
     if (!(bitmap & SET_FINDER_INFO) || node.dir) return `${node.path} (nothing kept)`;
     const code = (at: number) => String.fromCharCode(...info.subarray(at, at + 4));
     const flags = ((info[8]! << 8) | info[9]!) & ~HAS_BEEN_INITED;
-    await this.#vfs.patch(
-      node.path,
+    await this.#vfs.patchById(
+      node.vfsId ?? fail(AFP.miscErr, `${node.path} has no record id`),
       {
         macType: code(0),
         macCreator: code(4),
@@ -793,15 +822,18 @@ export class VolumeHost {
     }
   }
 
+  /** Writes a validated fork BY RECORD ID: a path that now names another
+   *  record can never be the target. Only forkClose calls it. */
   async #commit(fork: Fork): Promise<void> {
     if (!fork.write || !fork.dirty || !fork.buffer) return;
+    const id = fork.node.vfsId ?? fail(AFP.miscErr, `${fork.node.path} has no record id`);
     const bytes = fork.buffer.slice();
     const path = fork.node.path;
     const shortfall = await this.#vfs.quotaShortfall?.(bytes.length);
     if (shortfall) fail(AFP.diskFull, shortfall);
     const opts = await this.#sessionOpts(path);
     if (fork.rsrc) {
-      const record = await this.#vfs.stat(path);
+      const record = await this.#vfs.statById(id);
       const forks: Record<string, Blob> = {};
       const current = record?.forks;
       if (current && typeof current === "object")
@@ -809,14 +841,14 @@ export class VolumeHost {
           if (blob instanceof Blob) forks[name] = blob;
       if (bytes.length) forks.rsrc = new Blob([bytes]);
       else delete forks.rsrc;
-      await this.#vfs.patch(
-        path,
+      await this.#vfs.patchById(
+        id,
         { forks: Object.keys(forks).length ? forks : null } as FileRecord,
         opts,
       );
     } else {
       // A whole-record write keeps the id; carry the Mac fields across it.
-      const current = await this.#vfs.stat(path);
+      const current = await this.#vfs.statById(id);
       const record: Record<string, unknown> = {
         type: "file",
         creator: MAC_MADE,
@@ -826,7 +858,7 @@ export class VolumeHost {
       for (const key of ["mime", "macType", "macCreator", "finderFlags", "forks"] as const)
         if (current && current[key] !== undefined && current[key] !== null)
           record[key] = current[key];
-      await this.#vfs.write(path, record as FileRecord, opts);
+      await this.#vfs.writeById(id, record as FileRecord, opts);
     }
     fork.dirty = false;
     fork.volume.invalidate(fork.node.parent);

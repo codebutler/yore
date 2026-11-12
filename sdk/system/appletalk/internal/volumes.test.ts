@@ -439,3 +439,100 @@ describe("authorization is decided at use time", () => {
     expect(t.vfs.records.get("/Home/Shared/Mine.txt")!.hidden).toBe(true);
   });
 });
+
+describe("a close commits only after the use-time check", () => {
+  async function writing() {
+    const share = { live: true };
+    const h = setup(undefined, share);
+    expect((await h.create("Drop.bin")).status).toBe(0);
+    const { handle } = await h.open("Drop.bin", 3);
+    const write = await h.call(OP.forkWrite, (w) =>
+      w
+        .u32(handle)
+        .u64(0)
+        .bytes(Uint8Array.of(1, 2, 3)),
+    );
+    expect(write.status).toBe(0);
+    const writesBefore = h.vfs.writes.length;
+    const close = () => h.call(OP.forkClose, (w) => w.u32(handle));
+    return { ...h, share, handle, writesBefore, close };
+  }
+
+  test("a clean close commits once", async () => {
+    const t = await writing();
+    expect((await t.close()).status).toBe(0);
+    expect(t.vfs.writes.length - t.writesBefore).toBe(1);
+    expect(await t.vfs.bytes("/Home/Shared/Drop.bin")).toEqual(Uint8Array.of(1, 2, 3));
+    expect(t.host.openForks).toBe(0);
+  });
+
+  test("hidden by the host before the close: nothing written, error, handle gone", async () => {
+    const t = await writing();
+    t.vfs.records.get("/Home/Shared/Drop.bin")!.hidden = true;
+    expect((await t.close()).status).toBe(AFP.objectNotFound);
+    expect(t.vfs.writes.length).toBe(t.writesBefore);
+    expect(t.host.openForks).toBe(0);
+    expect(t.host.bufferedBytes).toBe(0);
+  });
+
+  test("unshared before the close: nothing written", async () => {
+    const t = await writing();
+    t.share.live = false;
+    expect((await t.close()).status).toBe(AFP.accessDenied);
+    expect(t.vfs.writes.length).toBe(t.writesBefore);
+    expect(t.host.openForks).toBe(0);
+  });
+
+  test("replaced by another record at the same path: the other record is untouched", async () => {
+    const t = await writing();
+    await t.vfs.remove("/Home/Shared/Drop.bin");
+    await t.vfs.write("/Home/Shared/Drop.bin", { type: "file", blob: new Blob(["theirs"]) });
+    const writes = t.vfs.writes.length;
+    expect((await t.close()).status).toBe(AFP.objectNotFound);
+    expect(t.vfs.writes.length).toBe(writes);
+    expect(new TextDecoder().decode(await t.vfs.bytes("/Home/Shared/Drop.bin"))).toBe("theirs");
+    expect(t.host.openForks).toBe(0);
+  });
+
+  test("moved out by the host before the close: nothing written", async () => {
+    const t = await writing();
+    const record = t.vfs.records.get("/Home/Shared/Drop.bin")!;
+    t.vfs.records.delete("/Home/Shared/Drop.bin");
+    t.vfs.records.set("/Home/Elsewhere", {
+      id: "else",
+      name: "Elsewhere",
+      type: "folder",
+      modifiedAt: 0,
+    });
+    t.vfs.records.set("/Home/Elsewhere/Drop.bin", record);
+    expect((await t.close()).status).toBe(AFP.objectNotFound);
+    expect(t.vfs.writes.length).toBe(t.writesBefore);
+  });
+
+  test("a server stop drops unclosed writes and writes nothing", async () => {
+    const t = await writing();
+    await t.host.close();
+    expect(t.vfs.writes.length).toBe(t.writesBefore);
+    expect(t.host.openForks).toBe(0);
+    expect(t.host.bufferedBytes).toBe(0);
+  });
+
+  test("an offset of 2^63 is refused before any arithmetic", async () => {
+    const t = await writing();
+    const huge = await t.call(OP.forkWrite, (w) => {
+      w.u32(t.handle);
+      const b = new Uint8Array(8);
+      new DataView(b.buffer).setBigUint64(0, 2n ** 63n, true);
+      return w.bytes(b).bytes(Uint8Array.of(9));
+    });
+    expect(huge.status).toBe(AFP.paramErr);
+    const past = await t.call(OP.forkWrite, (w) =>
+      w
+        .u32(t.handle)
+        .u64(2 ** 40)
+        .bytes(Uint8Array.of(9)),
+    );
+    expect(past.status).toBe(AFP.diskFull);
+    expect(t.host.bufferedBytes).toBeLessThan(1 << 20);
+  });
+});

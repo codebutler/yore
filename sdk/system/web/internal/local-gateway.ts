@@ -86,9 +86,15 @@ export async function serveLocalFileRequest(opts: {
     return { status: 404, body: "Not Found" };
   }
 
-  // A folder with no home page: an index of what it holds.
+  // A folder with no home page: an index of what it holds. Only for a
+  // navigation the user made (no referrer: a typed address or a crumb) or
+  // one from another index. A local page's script may read a file it can
+  // name, but it does not get to list folders.
   if (entry.type === "folder") {
     if (method === "POST") return { status: 405, body: "Method Not Allowed" };
+    if (opts.referer && !(await isFolderIndex(opts.referer))) {
+      return { status: 403, body: "Forbidden" };
+    }
     let children: FileEntry[] = [];
     try {
       children = (await vfsList(entry.path || vfsPath)) as FileEntry[];
@@ -201,6 +207,18 @@ async function servePage(
 
 function looksLikeFullHtmlDocument(text: string): boolean {
   return /^\s*<(!doctype\b|html\b)/i.test(String(text || ""));
+}
+
+/** Whether `referer` names a page the gateway serves as a folder index. */
+async function isFolderIndex(referer: string): Promise<boolean> {
+  let path: string;
+  try {
+    path = vfsPathFromRequestPath(new URL(referer).pathname);
+  } catch {
+    return false;
+  }
+  const entry = (await vfsStat(path).catch(() => null)) as FileEntry | null;
+  return !!entry && entry.type === "folder" && !(await resolveLocalHome(path));
 }
 
 async function resolveLocalHome(folderPath: string): Promise<FileEntry | null> {

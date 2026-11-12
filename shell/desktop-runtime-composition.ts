@@ -18,6 +18,7 @@ import {
 } from "../sdk/system/apps/internal/app-runtime-events.ts";
 import { createDesktopWindowMounts } from "../sdk/system/windows/internal/browser-window-mounts.ts";
 import { emit as busEmit, on as busOn } from "../sdk/system/bus.ts";
+import { alertDialog } from "../sdk/system/dialog.ts";
 import { createDesktopAppRuntime } from "../sdk/system/apps/internal/desktop-runtime-composition.ts";
 import { createDesktopUiDisposer } from "./desktop-ui-disposal.ts";
 import { installDesktopEnvironment } from "../sdk/system/environment/internal/ui-environment.ts";
@@ -172,6 +173,10 @@ export async function createDesktopRuntime(options: DesktopRuntimeOptions) {
         processesChanged: () => busEmit(TOPIC_PROCESSES_CHANGED),
         servicesChanged: () => busEmit(TOPIC_SERVICES_CHANGED),
         onWindowClosed: (handler) => busOn<WindowClosedSettlement>(TOPIC_WINDOW_CLOSED, handler),
+        appDied: ({ label }, error) =>
+          void alertDialog(`${label} quit unexpectedly.\n\n${error.message}`, {
+            title: `${label} Quit`,
+          }),
       },
       scheduling: {
         setTimeout: (callback, milliseconds) => globalThis.setTimeout(callback, milliseconds),

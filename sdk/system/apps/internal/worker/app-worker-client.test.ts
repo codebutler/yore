@@ -261,6 +261,38 @@ test("Tips runs in a worker: its window, its buttons, its checkbox and its Close
   }
 }, 60_000);
 
+// The boot Startup alias targets `tips:startup`; dispatchUrl hands openUrl
+// the URL and its parse ({ scheme, url: URL, rest }). A URL object cannot
+// be structured-cloned, so a raw handoff killed the worker on every boot.
+test("Tips opens from its startup URL with dispatchUrl's parsed params", async () => {
+  const desktop = fakeDesktop("tips");
+  const deaths: Error[] = [];
+  const handle: AppWorkerHandle = spawnAppWorker({
+    app: "tips",
+    entry: TIPS_ENTRY,
+    context: desktop.context,
+    current: () => true,
+    apps: {
+      quitApp: async (id) => void desktop.quits.push(id),
+      killApp: () => {},
+      openApp: async () => {},
+      isAppWindowVisible: () => desktop.windows.some((w) => !w.isMinimized()),
+    },
+    onDeath: (error) => void deaths.push(error),
+  });
+  try {
+    const instance = handle.module.create!(desktop.context);
+    const url = new URL("tips:startup");
+    await instance.openUrl!(url, { scheme: "tips", url, rest: "startup" });
+    expect(desktop.log).toEqual(["mounted", "show"]);
+    expect(deaths).toEqual([]);
+    await instance.onQuit!();
+  } finally {
+    await handle.terminate();
+    for (const win of desktop.windows.slice()) win.dispose();
+  }
+}, 60_000);
+
 test("a slow await is not a stall; a spinning timer after its ack is, and the worker can be ended", async () => {
   const desktop = fakeDesktop("fixture");
   const stalls: string[] = [];

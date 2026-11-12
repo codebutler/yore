@@ -42,6 +42,11 @@ export interface OracleOptions {
   /** A leg of either objective over the tile budget counts as a miss (the Middlesex fixture). */
   approximateIsMiss: boolean;
   budget?: number;
+  /**
+   * Called every 10 pairs ("near 40/150"): a long run prints as it goes, so a
+   * test runner's idle watchdog sees it working.
+   */
+  progress?: (msg: string) => void;
 }
 
 export interface Tally {
@@ -169,6 +174,8 @@ export async function runOracle(fx: RoutingFixture, opts: OracleOptions): Promis
         j = pick();
       }
       const id = pair++;
+      if (opts.progress && id % 10 === 0)
+        opts.progress(`${near ? "near" : "far"} ${near ? t.near : t.far}/${opts.pairs}`);
       const wa = await window(i);
       const wb = await window(j);
       if (!wa.snap || !wb.snap) throw new Error(`pair ${id}: a stop did not snap`);

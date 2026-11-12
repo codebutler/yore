@@ -292,6 +292,18 @@ describe("address", () => {
     expect(parseAddress("9A")).toEqual({ kind: "not-address" });
   });
 
+  test("one side filed under two names is two entries", () => {
+    // The disc indexes a side under its primary and each alternate name; a
+    // query list that reaches both names keeps both rows.
+    const a = entry({ core: "BOSTON POST", type: "RD" });
+    const b = entry({ core: "UNITED STATES HIGHWAY 1", type: "" });
+    const qa = { ...query("13 Boston Post Rd, Clinton") };
+    const qb = { ...qa, core: "UNITED STATES HIGHWAY 1", type: "" };
+    const codes = { places: new Set<string>(), cousubs: new Set(["47360"]) };
+    expect(matchEntries([qa, qb], [a, b], codes)).toEqual([a, b]);
+    expect(matchEntries([qa, qa], [a, b], codes)).toEqual([a]);
+  });
+
   test("locality by cousub", () => {
     const c = chain(2006, COW_HILL);
     const q = query("181 Cow Hill Rd, Clinton");

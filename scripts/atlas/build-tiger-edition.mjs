@@ -187,6 +187,18 @@ async function member(zip, name) {
   }
 }
 
+/** A value with every object's keys sorted, so `<iso>.json` does not depend on county order. */
+function sortKeys(v) {
+  if (Array.isArray(v)) return v.map(sortKeys);
+  if (v && typeof v === "object")
+    return Object.fromEntries(
+      Object.keys(v)
+        .sort()
+        .map((k) => [k, sortKeys(v[k])]),
+    );
+  return v;
+}
+
 function sha256File(path) {
   const h = createHash("sha256");
   const fd = openSync(path, "r");
@@ -387,7 +399,7 @@ async function main() {
       places: routing.parts.places,
       highways: routing.parts.highways,
     },
-    counts: {
+    counts: sortKeys({
       counties: tasks.length,
       ...build.totals,
       routableChains: routing.buckets.chains,
@@ -398,7 +410,7 @@ async function main() {
       addressEntries: routing.addressEntries,
       addressDropped: routing.addressDropped,
       highways: routing.highways,
-    },
+    }),
     peakRssMb: peakRssMb(),
   };
   writeFileSync(`${out}.json`, JSON.stringify(record, null, 2) + "\n");

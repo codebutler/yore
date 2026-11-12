@@ -37,9 +37,14 @@ export function highwayRows(graph: TigerGraph, geom: Uint8Array): HighwayRow[] {
     alt: boolean;
     abbr: string;
     cm: number;
-    lines: [number, number][][];
+    best: number;
   }
+  // Two passes over the edges: extents and lengths, then each row's point
+  // nearest its extent's centre (only that point is kept, never the lines).
   const rows = new Map<string, Acc>();
+  const rowOf: (Acc | undefined)[] = [];
+  const line = (e: number): [number, number][] =>
+    decodeLine(geom.subarray(graph.geomOffset[e]!, graph.geomOffset[e + 1]!));
   for (let e = 0; e < graph.edgeA.length; e++) {
     const road = graph.roads[graph.edgeRoad[e]!]!;
     const r = parseIdentity(road.identity);
@@ -69,38 +74,38 @@ export function highwayRows(graph: TigerGraph, geom: Uint8Array): HighwayRow[] {
         alt: r.alt,
         abbr,
         cm: 0,
-        lines: [],
+        best: Infinity,
       };
       rows.set(id, acc);
     }
     acc.cm += graph.edgeCm[e]!;
-    const line = decodeLine(geom.subarray(graph.geomOffset[e]!, graph.geomOffset[e + 1]!));
-    acc.lines.push(line);
+    rowOf[e] = acc;
     const x = acc.row.extent;
-    for (const [lon, lat] of line) {
+    for (const [lon, lat] of line(e)) {
       x[0] = Math.min(x[0], lon / 1e6);
       x[1] = Math.min(x[1], lat / 1e6);
       x[2] = Math.max(x[2], lon / 1e6);
       x[3] = Math.max(x[3], lat / 1e6);
     }
   }
-  const out: Acc[] = [...rows.values()];
-  for (const a of out) {
-    a.row.detail = `${a.abbr} · ${Math.max(1, Math.round(a.cm / CM_PER_MILE))} mi`;
-    const [w, s, e, n] = a.row.extent;
-    const cx = (w + e) / 2;
+  for (let e = 0; e < graph.edgeA.length; e++) {
+    const a = rowOf[e];
+    if (!a) continue;
+    const [w, s, ea, n] = a.row.extent;
+    const cx = (w + ea) / 2;
     const cy = (s + n) / 2;
-    let best = Infinity;
-    for (const line of a.lines)
-      for (const [lon, lat] of line) {
-        const d = (lon / 1e6 - cx) ** 2 + (lat / 1e6 - cy) ** 2;
-        if (d < best) {
-          best = d;
-          a.row.lon = lon / 1e6;
-          a.row.lat = lat / 1e6;
-        }
+    for (const [lon, lat] of line(e)) {
+      const d = (lon / 1e6 - cx) ** 2 + (lat / 1e6 - cy) ** 2;
+      if (d < a.best) {
+        a.best = d;
+        a.row.lon = lon / 1e6;
+        a.row.lat = lat / 1e6;
       }
+    }
   }
+  const out: Acc[] = [...rows.values()];
+  for (const a of out)
+    a.row.detail = `${a.abbr} · ${Math.max(1, Math.round(a.cm / CM_PER_MILE))} mi`;
   const num = (s: string): number => parseInt(s, 10);
   out.sort(
     (a, b) =>

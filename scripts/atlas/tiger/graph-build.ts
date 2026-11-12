@@ -142,12 +142,14 @@ export function buildGraphFrom(src: GraphSource): {
     a: number;
     b: number;
     members: number[]; // chain indices, in line order
-    line: [number, number][];
     cm: number;
     road: string;
   }
   const walks: Walk[] = [];
   const used = new Uint8Array(count);
+  // Each walk's line is encoded as the walk ends (edge i is walk i), so only
+  // the encoded geometry is held, never every walk's points.
+  const lines: Uint8Array[] = [geomHeader()];
 
   // Walk from a kept node out through end `start` until a kept node.
   const walk = (from: number, start: number): void => {
@@ -166,7 +168,8 @@ export function buildGraphFrom(src: GraphSource): {
       const out = end ^ 1;
       const w = nodeOfEnd[out]!;
       if (keep[w]) {
-        walks.push({ a: from, b: w, members, line, cm, road: roadKeys[c]! });
+        walks.push({ a: from, b: w, members, cm, road: roadKeys[c]! });
+        lines.push(encodeLine(line));
         return;
       }
       const at = endsAt[w]!;
@@ -206,7 +209,6 @@ export function buildGraphFrom(src: GraphSource): {
   const geomOffset = new Float64Array(m + 1);
   const tlidFirst = new Uint32Array(m + 1);
   const tlidList: number[] = [];
-  const lines: Uint8Array[] = [geomHeader()];
   let off = lines[0]!.length;
   walks.forEach((w, i) => {
     edgeA[i] = newId[w.a]!;
@@ -223,9 +225,7 @@ export function buildGraphFrom(src: GraphSource): {
     tlidFirst[i] = tlidList.length;
     for (const c of w.members) tlidList.push(src.tlid(c));
     geomOffset[i] = off;
-    const bytes = encodeLine(w.line);
-    lines.push(bytes);
-    off += bytes.length;
+    off += lines[i + 1]!.length;
   });
   geomOffset[m] = off;
   tlidFirst[m] = tlidList.length;

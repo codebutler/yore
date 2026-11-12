@@ -19,6 +19,7 @@ describe("composite router oracle, Middlesex", () => {
       const t = await runOracle(await routingFixture(v), {
         pairs: PAIRS,
         approximateIsMiss: true,
+        progress: (m) => console.log(`oracle ${v}: ${m}`),
       });
       for (const l of reportLines(String(v), t)) console.log(l);
       expect(t.near).toBeGreaterThanOrEqual(PAIRS);
@@ -90,12 +91,17 @@ describe("composite router oracle, statewide CT 1992 disc", () => {
       meta.tiger.tileDeg,
     );
     expect(fx.all.length).toBeGreaterThan(180_000);
-    const t = await runOracle(fx, { pairs: 150, farMeters: 30_000, approximateIsMiss: false });
+    const t = await runOracle(fx, {
+      pairs: 150,
+      farMeters: 30_000,
+      approximateIsMiss: false,
+      progress: (m) => console.log(`statewide oracle: ${m}`),
+    });
     for (const l of reportLines("CT 1992 statewide", t)) console.log(l);
     expect(t.near).toBeGreaterThanOrEqual(150);
     expect(t.far).toBeGreaterThanOrEqual(150);
     expect(t.mixed).toEqual([]);
     expect(t.misses).toEqual([]);
     expect(t.noRouteBudget).toEqual([]);
-  }, 1_800_000);
+  }, 900_000);
 });

@@ -20,6 +20,11 @@ interface NodeBuffer extends Uint8Array {
   readDoubleLE(offset: number): number;
 }
 
+declare const Bun: {
+  /** Run the garbage collector; `true` waits for a full collection. */
+  gc(force: boolean): void;
+};
+
 declare const process: {
   readonly env: Record<string, string | undefined>;
   readonly argv: string[];

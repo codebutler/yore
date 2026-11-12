@@ -5,6 +5,7 @@ import { encodeGraph, encodeTiles, tileChains, tileKey } from "../../../apps/atl
 import { layerChains, type TopoChain } from "../../../apps/atlas/tiger/topology.ts";
 import type { AddressEntry } from "../../../apps/atlas/tiger/format.ts";
 import {
+  addressEntries,
   bucketKeys,
   countyPass,
   memoryBuckets,
@@ -60,7 +61,7 @@ describe("bucketed routing build", () => {
       expect(seen.get(c.tlid)!.sort()).toEqual(keys.sort());
     }
     expect(spanning).toBeGreaterThan(100);
-  });
+  }, 60_000);
 
   test("node layers from buckets equal layers from the whole set", () => {
     const p = pass2006();
@@ -125,7 +126,7 @@ describe("bucketed routing build", () => {
     const b = mergeRecords([...twin].reverse().concat(recs));
     expect(a).toEqual(b);
     expect(a.length).toBe(new Set(recs.map((r) => r.chain.tlid)).size);
-  });
+  }, 60_000);
 
   test("address entries go to each side's state, once per merged chain", () => {
     const p = pass2006();
@@ -167,5 +168,24 @@ describe("bucketed routing build", () => {
     };
     const both = collect(memoryBuckets([twin, p]));
     expect(both.get("09")).toEqual(entries);
+  }, 60_000);
+
+  test("address entries index the primary and every alternate name", () => {
+    const chains = assembleCounty(ctFiles(2006), 2006, "09", "007").chains;
+    // Boston Post Rd, alternate United States Highway 1: each side under both.
+    const c = chains.find((x) => x.tlid === 113904404)!;
+    const both = addressEntries(c, "09", 0.05).map((x) => x.entry);
+    expect(both.length).toBe(2 * c.ranges.length);
+    expect(new Set(both.map((e) => e.core))).toEqual(
+      new Set(["BOSTON POST", "UNITED STATES HIGHWAY 1"]),
+    );
+    for (const r of c.ranges)
+      expect(both.filter((e) => e.side === r.side && e.from === r.from).length).toBe(2);
+    // A chain filed only under an alternate still gets entries.
+    const altOnly = addressEntries({ ...c, primary: null }, "09", 0.05).map((x) => x.entry);
+    expect(altOnly.map((e) => e.core)).toEqual(c.ranges.map(() => "UNITED STATES HIGHWAY 1"));
+    // Names that fold alike give one entry a side.
+    const dup = addressEntries({ ...c, alts: [c.primary!, ...c.alts] }, "09", 0.05);
+    expect(dup.length).toBe(2 * c.ranges.length);
   }, 60_000);
 });

@@ -79,6 +79,16 @@ export const DISC_PATHS = {
   address: "/address/{ss}.bin",
 } as const;
 
+/**
+ * A full garbage collection (Bun.gc), between stages: Bun collects lazily,
+ * so a stage's dropped buffers would otherwise still count in the next
+ * stage's resident memory.
+ */
+export function collectGarbage(): void {
+  Bun.gc(true);
+  sampleRss();
+}
+
 /** Peak resident memory seen so far, bytes (sampled at every stage step). */
 let peakRss = 0;
 export function sampleRss(): number {
@@ -260,7 +270,7 @@ function fileBuckets(dir: string): BucketSource {
             .map((f) => f.slice(0, -".ndjson".length))
         : [],
     read: (k) => {
-      sampleRss();
+      collectGarbage(); // the previous bucket's chains are garbage now
       return parseRecords(readFileSync(join(dir, `${k}.ndjson`), "utf8"));
     },
   };
@@ -373,7 +383,8 @@ export class TigerDiscBuild {
     addCounts(t.undocumentedFlags, s.undocumentedFlags);
     addCounts(t.unnamedCodes, s.unnamedCodes, `${fips} `);
     this.#countyFips.push(fips);
-    sampleRss();
+    if (this.#countyFips.length % 25 === 0) collectGarbage();
+    else sampleRss();
   }
 
   /** After every county: fails the build, listing every unknown CFCC. */
@@ -383,6 +394,7 @@ export class TigerDiscBuild {
       throw new Error(
         `unknown CFCC codes (code: chains): ${codes.map(([c, n]) => `${c}: ${n}`).join(", ")}`,
       );
+    collectGarbage();
   }
 
   /**
@@ -421,6 +433,7 @@ export class TigerDiscBuild {
       },
     });
     flush();
+    collectGarbage();
     log(
       `buckets: ${buckets.buckets} (${buckets.chains} chains, ${buckets.duplicates} duplicates merged, ${buckets.spanning} spanning); rss ${Math.round(sampleRss() / 1048576)} MB`,
     );
@@ -435,6 +448,7 @@ export class TigerDiscBuild {
     const graphBin = encodeGraph(built.graph);
     writeFileSync(join(disc, "routing", "graph.bin"), graphBin);
     writeFileSync(join(disc, "routing", "graph-geom.bin"), built.geom);
+    collectGarbage();
     log(
       `graph: ${built.stats.nodes} nodes, ${built.stats.edges} edges from ${built.stats.chains} chains; rss ${Math.round(sampleRss() / 1048576)} MB`,
     );
@@ -444,7 +458,9 @@ export class TigerDiscBuild {
       .filter((f) => f.endsWith(".ndjson"))
       .map((f) => f.slice(0, -".ndjson".length))
       .sort();
-    const addressStates = filed.filter((st) => states.includes(st));
+    // Every state the disc covers gets a shard, an empty one when no side
+    // there has a range, so the worker never meets a missing file.
+    const addressStates = [...new Set(states)].sort();
     const addressDropped: Record<string, number> = {};
     for (const st of filed)
       if (!states.includes(st))
@@ -454,14 +470,17 @@ export class TigerDiscBuild {
     const addressEntries: Record<string, number> = {};
     let address = 0;
     for (const st of addressStates) {
-      const lines = new Set(readFileSync(join(addrDir, `${st}.ndjson`), "utf8").split("\n"));
-      lines.delete("");
-      const entries = [...lines].map((l) => JSON.parse(l) as AddressEntry);
+      const path = join(addrDir, `${st}.ndjson`);
+      const entries: AddressEntry[] = [];
+      if (existsSync(path))
+        for (const l of readFileSync(path, "utf8").split("\n"))
+          if (l) entries.push(JSON.parse(l) as AddressEntry);
       sampleRss();
       const shard = encodeAddressShard(entries, gzip);
       writeFileSync(join(disc, "address", `${st}.bin`), shard);
       addressEntries[st] = entries.length;
       address += shard.length;
+      collectGarbage();
     }
 
     const places = gzip(

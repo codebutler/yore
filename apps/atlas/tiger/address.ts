@@ -178,7 +178,9 @@ export function parseAddress(text: string): AddressParse {
  * equal the entry's (a missing type or directional matches any); a ZIP must
  * equal the side's; a town must be the side's place or county subdivision
  * (`codes`, the caller's resolution of `query.place`); the number lies in
- * the range, either way round, with the parity of `from`.
+ * the range, either way round, with the parity of `from`. A side filed
+ * under several names (the primary and alternates) is one entry a name, so
+ * the repeat key includes the name's parts.
  */
 export function matchEntries(
   queries: AddressQuery | AddressQuery[],
@@ -189,7 +191,7 @@ export function matchEntries(
   const seen = new Set<string>();
   for (const q of Array.isArray(queries) ? queries : [queries]) {
     for (const e of matchOne(q, entries, codes)) {
-      const key = `${e.tlid}:${e.side}:${e.from}:${e.to}`;
+      const key = `${e.tlid}:${e.side}:${e.from}:${e.to}:${e.dirp}:${e.core}:${e.type}:${e.dirs}`;
       if (seen.has(key)) continue;
       seen.add(key);
       out.push(e);

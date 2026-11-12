@@ -83,4 +83,37 @@ describe("disc build stages", () => {
     expect(places.counties["09007"]).toBe("Middlesex");
     expect(places.counties["09001"]).toBe("Fairfield");
   }, 60_000);
+
+  test("the counties' order does not change a byte", () => {
+    // Middlesex filed twice, as two counties (every chain a duplicate across
+    // them): added in either order, every disc file is the same.
+    const build = (order: string[], tag: string): Map<string, Uint8Array> => {
+      const b = new TigerDiscBuild({ year: 2006, work: join(root, `w${tag}`), ...OPTS });
+      for (const c of order) b.addCounty("09", c, ctFiles(2006));
+      b.endCounties();
+      const disc = join(root, `d${tag}`);
+      b.buildRouting(disc, ["09", "44"]);
+      const out = new Map<string, Uint8Array>();
+      for (const f of [
+        "routing/local.bin",
+        "routing/graph.bin",
+        "routing/graph-geom.bin",
+        "address/09.bin",
+        "address/44.bin",
+        "places.json.gz",
+        "find/highways.json.gz",
+      ])
+        out.set(f, new Uint8Array(readFileSync(join(disc, f))));
+      const d = b.drawingInputs();
+      out.set("roads", new Uint8Array(readFileSync(d.roads)));
+      out.set("places", new Uint8Array(readFileSync(d.places)));
+      return out;
+    };
+    const a = build(["007", "009"], "a");
+    const b = build(["009", "007"], "b");
+    expect([...b.keys()]).toEqual([...a.keys()]);
+    for (const [f, bytes] of a) expect(b.get(f)!).toEqual(bytes);
+    // A state with no entries still gets a (valid, empty) shard.
+    expect(a.get("address/44.bin")!.length).toBe(16);
+  }, 120_000);
 });

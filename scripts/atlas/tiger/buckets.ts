@@ -165,39 +165,51 @@ export function countyPass(
 }
 
 /**
- * A routable chain's address entries: one per kept range side, under its
- * primary name's street parts, filed in the shard of that side's state (the
- * county's when the side names none). `tile` is the tile of the chain's
- * bbox's south-west corner, so both directions of a chain agree.
+ * A routable chain's address entries: one per kept range side and per name
+ * the chain is filed under — the primary and every alternate ("Boston Post
+ * Rd" and "United States Highway 1"; a chain with only alternates still gets
+ * entries) — each name by its street parts, names that fold alike once.
+ * Filed in the shard of that side's state (the county's when the side names
+ * none). `tile` is the tile of the chain's bbox's south-west corner, so both
+ * directions of a chain agree.
  */
 export function addressEntries(
   c: TigerChain,
   countyState: string,
   tileDeg: number,
 ): { state: string; entry: AddressEntry }[] {
-  if (c.cls === null || !c.primary) return [];
-  const parts = streetParts(c.primary);
-  if (!parts.core) return [];
+  if (c.cls === null) return [];
+  const names: ReturnType<typeof streetParts>[] = [];
+  const seen = new Set<string>();
+  for (const f of c.primary ? [c.primary, ...c.alts] : c.alts) {
+    const p = streetParts(f);
+    const key = `${p.dirp}|${p.core}|${p.type}|${p.dirs}`;
+    if (!p.core || seen.has(key)) continue;
+    seen.add(key);
+    names.push(p);
+  }
   const [w, s] = bboxMicro(c.pts);
   const tile = tileOfMicro(w, s, tileDeg);
-  return c.ranges.map((r) => ({
-    state: (r.side === "L" ? c.stateL : c.stateR) || countyState,
-    entry: {
-      core: parts.core,
-      dirp: parts.dirp,
-      type: parts.type,
-      dirs: parts.dirs,
-      side: r.side,
-      from: r.from,
-      to: r.to,
-      imputed: r.imputed,
-      zip: r.zip,
-      place: r.place,
-      cousub: r.cousub,
-      tlid: c.tlid,
-      tile,
-    },
-  }));
+  return c.ranges.flatMap((r) =>
+    names.map((p) => ({
+      state: (r.side === "L" ? c.stateL : c.stateR) || countyState,
+      entry: {
+        core: p.core,
+        dirp: p.dirp,
+        type: p.type,
+        dirs: p.dirs,
+        side: r.side,
+        from: r.from,
+        to: r.to,
+        imputed: r.imputed,
+        zip: r.zip,
+        place: r.place,
+        cousub: r.cousub,
+        tlid: c.tlid,
+        tile,
+      },
+    })),
+  );
 }
 
 /** Every copy merged by TLID (copies in county order), sorted by TLID. */

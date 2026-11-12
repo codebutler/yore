@@ -128,16 +128,14 @@ describe("limited-access rule, 2006 Middlesex", () => {
   test("exhaustive route never enters I-95 at an overpass", () => {
     const { net } = county(2006).net;
     const spring = byTlid(2006, 113876043);
-    // The I-95 chain whose middle is nearest 3 km east of the overpass.
-    const target = 0.366828 - 3000 / (111_195 * Math.cos((41.31 * Math.PI) / 180));
+    // The brief's "3 km east" lies past the county's edge (I-95 leaves the
+    // fixture about 1.6 km east of the overpass), so the stop is the
+    // easternmost I-95 chain in the county, past the Boston Post Rd exit.
     let best: TopoChain | null = null;
-    let bestD = Infinity;
-    for (const c of county(2006).chains) {
-      if (c.cls !== "A1" || !c.identities.includes("I95")) continue;
-      const [lon, lat] = mid(c);
-      const d = Math.hypot(lon + target, lat - 41.3106);
-      if (d < bestD) [best, bestD] = [c, d];
-    }
+    for (const c of county(2006).chains)
+      if (c.cls === "A1" && c.identities.includes("I95") && (!best || mid(c)[0] > mid(best)[0]))
+        best = c;
+    expect(mid(best!)[0] - -72.366828).toBeGreaterThan(0.01); // > 0.8 km east
     const a = snap(net, ...mid(spring))!;
     const b = snap(net, ...mid(best!))!;
     expect(roadOfEdge(2006, b.edge).identities).toContain("I95");

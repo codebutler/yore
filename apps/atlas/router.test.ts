@@ -174,6 +174,21 @@ describe("route", () => {
     expect(roadsOf(net, avoid.edges)).toEqual([4, 2, 3, 5]);
   });
 
+  test("avoid ferries: a TIGER ferry by class", () => {
+    const net = buildNetwork(
+      twoWays({ cls: "ferry", type: "", lvl: "O" }, { type: "Secondary Highway" }),
+      OPTS,
+    );
+    const a = mustSnap(net, -100.1, LAT);
+    const b = mustSnap(net, -98.9, LAT);
+    expect(roadsOf(net, route(net, a, b, SHORT)!.edges)).toEqual([4, 0, 1, 5]);
+    expect(roadsOf(net, route(net, a, b, { ...SHORT, avoidFerries: true })!.edges)).toEqual([
+      4, 2, 3, 5,
+    ]);
+    // Never snapped to.
+    expect(net.edges[mustSnap(net, -99.75, LAT).edge]!.road).not.toBe(0);
+  });
+
   test("change penalty prefers staying on one road at equal time", () => {
     // Two mirrored ways of equal time; one keeps the stubs' name (S), the other is X.
     const flat = buildNetwork(

@@ -1,0 +1,140 @@
+import { describe, expect, test } from "bun:test";
+import { gzipSync } from "node:zlib";
+import { inGraphChain } from "../../../apps/atlas/tiger/classes.ts";
+import { encodeGraph, encodeTiles, tileChains, tileKey } from "../../../apps/atlas/tiger/format.ts";
+import { layerChains, type TopoChain } from "../../../apps/atlas/tiger/topology.ts";
+import {
+  bucketKeys,
+  countyPass,
+  memoryBuckets,
+  mergeRecords,
+  pointBucket,
+  runBuckets,
+  topoOf,
+} from "./buckets.ts";
+import { assembleCounty } from "./county.ts";
+import { ctFiles } from "./fixture.ts";
+import { buildGraph } from "./graph-build.ts";
+
+const gzip = (b: Uint8Array): Uint8Array => gzipSync(b, { level: 9 });
+const OPTS = { bucketDeg: 0.1, tileDeg: 0.05 };
+
+const pass2006 = (() => {
+  let p: ReturnType<typeof countyPass> | undefined;
+  return () =>
+    (p ??= countyPass(assembleCounty(ctFiles(2006), 2006, "09", "007"), "09", "007", OPTS));
+})();
+
+describe("bucketed routing build", () => {
+  test("a chain is in every bucket its bbox touches", () => {
+    // 1° buckets: a chain from (-72.5, 41.5) to (-71.2, 42.3) touches 2 × 2.
+    const pts: [number, number][] = [
+      [-72_500_000, 41_500_000],
+      [-71_900_000, 42_300_000],
+      [-71_200_000, 41_900_000],
+    ];
+    expect(bucketKeys(pts, 1)).toEqual(["-73,41", "-73,42", "-72,41", "-72,42"]);
+    // A point on a bucket's west or south edge is in that bucket.
+    expect(pointBucket([-72_000_000, 42_000_000], 1)).toBe("-72,42");
+    expect(bucketKeys([[-72_000_000, 41_500_000]], 1)).toEqual(["-72,41"]);
+
+    // The county pass files each routable chain in exactly those buckets.
+    const p = pass2006();
+    const seen = new Map<number, string[]>();
+    for (const [k, text] of p.buckets)
+      for (const line of text.split("\n").filter(Boolean)) {
+        const r = JSON.parse(line) as { chain: { tlid: number } };
+        seen.set(r.chain.tlid, [...(seen.get(r.chain.tlid) ?? []), k]);
+      }
+    const routable = assembleCounty(ctFiles(2006), 2006, "09", "007").chains.filter(
+      (c) => c.cls !== null,
+    );
+    expect(seen.size).toBe(routable.length);
+    let spanning = 0;
+    for (const c of routable) {
+      const keys = bucketKeys(c.pts, OPTS.bucketDeg);
+      if (keys.length > 1) spanning++;
+      expect(seen.get(c.tlid)!.sort()).toEqual(keys.sort());
+    }
+    expect(spanning).toBeGreaterThan(100);
+  });
+
+  test("node layers from buckets equal layers from the whole set", () => {
+    const p = pass2006();
+    const whole = layerChains(mergeRecords(memoryBuckets([p]).all()).map(topoOf));
+    const ends = new Map(whole.map((c) => [c.tlid, c.ends]));
+
+    const tiles = new Map<string, TopoChain[]>();
+    const graph: TopoChain[] = [];
+    const stats = runBuckets(memoryBuckets([p]), OPTS, {
+      tile: (tx, ty, chains) => {
+        expect(tiles.has(tileKey(tx, ty))).toBe(false);
+        tiles.set(tileKey(tx, ty), chains);
+      },
+      graphChain: (c) => graph.push(c),
+    });
+    expect(stats.spanning).toBeGreaterThan(100);
+
+    // Every copy of every chain, in every tile, carries the whole set's layers.
+    const inTiles = new Set<number>();
+    let wrong = 0;
+    for (const list of tiles.values())
+      for (const c of list) {
+        inTiles.add(c.tlid);
+        if (JSON.stringify(c.ends) !== JSON.stringify(ends.get(c.tlid))) wrong++;
+      }
+    expect(wrong).toBe(0);
+    expect(inTiles.size).toBe(whole.length);
+    // A spanning chain whose ends differ: its layers came from two buckets.
+    expect(whole.some((c) => c.ends[0] !== c.ends[1] && bucketKeys(c.pts, 0.1).length > 1)).toBe(
+      true,
+    );
+
+    // Each graph chain once; tiles and graph identical to the whole set's.
+    const byTlid = (a: { tlid: number }, b: { tlid: number }): number => a.tlid - b.tlid;
+    const wholeSorted = [...whole].sort(byTlid);
+    // (The build sorts the graph chains by TLID before building the graph.)
+    graph.sort(byTlid);
+    expect(graph.map((c) => c.tlid)).toEqual(wholeSorted.filter(inGraphChain).map((c) => c.tlid));
+    expect(encodeTiles(tiles, gzip)).toEqual(encodeTiles(tileChains(wholeSorted, 0.05), gzip));
+    expect(encodeGraph(buildGraph(graph).graph)).toEqual(
+      encodeGraph(buildGraph(wholeSorted).graph),
+    );
+  }, 60_000);
+
+  test("county pass is deterministic", () => {
+    const run = (): string => {
+      const p = countyPass(assembleCounty(ctFiles(1992), 1992, "09", "007"), "09", "007", OPTS);
+      return JSON.stringify([
+        p.roads,
+        p.places,
+        [...p.buckets].sort(),
+        [...p.address].sort(),
+        p.bbox,
+      ]);
+    };
+    const a = run();
+    expect(a.length).toBeGreaterThan(1_000_000);
+    expect(run()).toBe(a);
+  }, 60_000);
+
+  test("duplicate copies merge in county order, whatever order they arrive in", () => {
+    const p = pass2006();
+    const recs = memoryBuckets([p]).all().slice(0, 50);
+    // A second "county" files the same chains; merging is order-independent.
+    const twin = recs.map((r) => ({ county: "09001", chain: structuredClone(r.chain) }));
+    const a = mergeRecords([...recs, ...twin]);
+    const b = mergeRecords([...twin].reverse().concat(recs));
+    expect(a).toEqual(b);
+    expect(a.length).toBe(new Set(recs.map((r) => r.chain.tlid)).size);
+  });
+
+  test("address entries go to each side's state, once per side", () => {
+    const p = pass2006();
+    const lines = [...p.address.values()].flatMap((t) => t.split("\n").filter(Boolean));
+    expect([...p.address.keys()]).toEqual(["09"]);
+    expect(lines.length).toBeGreaterThan(10_000);
+    const e = lines.map((l) => JSON.parse(l)).find((x) => x.tlid === 113891510 && x.side === "L");
+    expect(e).toMatchObject({ core: "COW HILL", type: "RD", from: 175, to: 187, zip: "06413" });
+  });
+});

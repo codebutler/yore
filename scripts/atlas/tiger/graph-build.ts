@@ -49,38 +49,82 @@ function graphRoad(c: TopoChain): GraphRoad {
   };
 }
 
+/** A graph chain's road as one comparable string (contraction compares them; the graph stores the parsed road). */
+export function graphRoadKey(c: TopoChain): string {
+  return JSON.stringify(graphRoad(c));
+}
+
+/**
+ * The graph chains (`inGraphChain`), in the order the graph is built from
+ * them, as `buildGraphFrom` reads them. The disc build keeps only the
+ * topology in memory and reads each line from disk once (`pts`).
+ */
+export interface GraphSource {
+  count: number;
+  tlid(i: number): number;
+  /** A chain's start (e = 0) or end (e = 1) point, µdeg. */
+  end(i: number, e: 0 | 1): [number, number];
+  layer(i: number, e: 0 | 1): 0 | 1;
+  /** `graphRoadKey` of the chain. */
+  roadKey(i: number): string;
+  /** `chainCm` of the chain. */
+  cm(i: number): number;
+  pts(i: number): [number, number][];
+}
+
 export function buildGraph(chains: TopoChain[]): {
   graph: TigerGraph;
   geom: Uint8Array;
   stats: GraphBuildStats;
 } {
   const gc = chains.filter(inGraphChain);
-  const roadKeys = gc.map((c) => JSON.stringify(graphRoad(c)));
+  return buildGraphFrom({
+    count: gc.length,
+    tlid: (i) => gc[i]!.tlid,
+    end: (i, e) => {
+      const p = gc[i]!.pts;
+      return e === 0 ? p[0]! : p[p.length - 1]!;
+    },
+    layer: (i, e) => gc[i]!.ends[e],
+    roadKey: (i) => graphRoadKey(gc[i]!),
+    cm: (i) => chainCm(gc[i]!.pts),
+    pts: (i) => gc[i]!.pts,
+  });
+}
+
+export function buildGraphFrom(src: GraphSource): {
+  graph: TigerGraph;
+  geom: Uint8Array;
+  stats: GraphBuildStats;
+} {
+  const count = src.count;
+  const roadKeys = Array.from({ length: count }, (_, i) => src.roadKey(i));
 
   // Nodes: (lon, lat, layer) of every chain end; end id = 2 * chain + end.
   const nodeIndex = new Map<string, number>();
   const nLon: number[] = [];
   const nLat: number[] = [];
   const nLayer: number[] = [];
-  const nodeOfEnd = new Int32Array(2 * gc.length);
+  const nodeOfEnd = new Int32Array(2 * count);
   const endsAt: number[][] = [];
-  gc.forEach((c, i) => {
+  for (let i = 0; i < count; i++) {
     for (const e of [0, 1] as const) {
-      const p = e === 0 ? c.pts[0]! : c.pts[c.pts.length - 1]!;
-      const k = `${p[0]},${p[1]},${c.ends[e]}`;
+      const p = src.end(i, e);
+      const layer = src.layer(i, e);
+      const k = `${p[0]},${p[1]},${layer}`;
       let v = nodeIndex.get(k);
       if (v === undefined) {
         v = nLon.length;
         nodeIndex.set(k, v);
         nLon.push(p[0]);
         nLat.push(p[1]);
-        nLayer.push(c.ends[e]);
+        nLayer.push(layer);
         endsAt.push([]);
       }
       nodeOfEnd[2 * i + e] = v;
       endsAt[v]!.push(2 * i + e);
     }
-  });
+  }
   const total = nLon.length;
   const order = Array.from({ length: total }, (_, v) => v).sort(
     (a, b) => nLon[a]! - nLon[b]! || nLat[a]! - nLat[b]! || nLayer[a]! - nLayer[b]!,
@@ -103,7 +147,7 @@ export function buildGraph(chains: TopoChain[]): {
     road: string;
   }
   const walks: Walk[] = [];
-  const used = new Uint8Array(gc.length);
+  const used = new Uint8Array(count);
 
   // Walk from a kept node out through end `start` until a kept node.
   const walk = (from: number, start: number): void => {
@@ -115,10 +159,10 @@ export function buildGraph(chains: TopoChain[]): {
       const c = end >> 1;
       used[c] = 1;
       members.push(c);
-      const pts = gc[c]!.pts;
+      const pts = src.pts(c);
       const seq = (end & 1) === 0 ? pts : pts.slice().reverse();
       for (let k = line.length === 0 ? 0 : 1; k < seq.length; k++) line.push(seq[k]!);
-      cm += chainCm(pts);
+      cm += src.cm(c);
       const out = end ^ 1;
       const w = nodeOfEnd[out]!;
       if (keep[w]) {
@@ -177,7 +221,7 @@ export function buildGraph(chains: TopoChain[]): {
     }
     edgeRoad[i] = r;
     tlidFirst[i] = tlidList.length;
-    for (const c of w.members) tlidList.push(gc[c]!.tlid);
+    for (const c of w.members) tlidList.push(src.tlid(c));
     geomOffset[i] = off;
     const bytes = encodeLine(w.line);
     lines.push(bytes);
@@ -224,6 +268,6 @@ export function buildGraph(chains: TopoChain[]): {
       roads,
     },
     geom,
-    stats: { chains: gc.length, nodes: n, edges: m, contracted: total - n },
+    stats: { chains: count, nodes: n, edges: m, contracted: total - n },
   };
 }

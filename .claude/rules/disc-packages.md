@@ -227,6 +227,20 @@ already dedicated, so the `/packages/<id>/…` URL maps to the bucket key `<id>/
   rebuilt Atlas disc changes every user's install, so it needs Eric's explicit
   go-ahead at the time. Build locally (`bun scripts/build-atlas-data-iso.mjs
   --source <dir> --out test-fixtures/atlas-data.iso`) to test it first.
+- **TIGER disc layout** (`atlas-1992`/`2000`/`2006`, built by
+  `scripts/atlas/build-tiger-edition.mjs` — no GDAL; our own record reader in
+  `scripts/atlas/tiger/`, then `tippecanoe` and `xorriso`): `/meta.json` (gzip
+  JSON, `format: "pmtiles"`, `routing: 1`, `datum: "NAD83"`, and `tiger: {year,
+  tileDeg, graph, graphGeom, local, places, highways, address, states}` naming
+  the files below), `/roads.pmtiles` (drawing tiles), `/routing/graph.bin` +
+  `/routing/graph-geom.bin` (the long-distance graph), `/routing/local.bin`
+  (every routable chain by 0.05° tile), `/address/<ss>.bin` (one address shard
+  per state), `/places.json.gz` and `/find/highways.json.gz`. Formats are
+  `apps/atlas/tiger/format.ts`. A disc without `meta.routing` draws only. The
+  build runs in bounded memory (1° buckets on disk, `scripts/atlas/tiger/
+  buckets.ts`/`disc.ts`) and writes `<iso>.json` beside the ISO (size, sha256,
+  each part's bytes, stats totals, peak RSS). The committed CT fixture
+  (`test-fixtures/atlas-1992-ct.iso`) is a statewide build at `--max-zoom 12`.
 - **Static package** (`sample`, in-repo fixtures): bump `version` + `sha256` in
   `registry.js`, upload the new versioned object, ship the registry change.
 

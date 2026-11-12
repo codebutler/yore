@@ -1,0 +1,148 @@
+// scripts/atlas/tiger/find.ts
+// What a TIGER disc gives Find: places.json.gz (`PlacesFile`) and
+// find/highways.json.gz (`HighwayRow[]`).
+//
+// A highway row is one numbered route in one state, from the graph edges
+// whose road shows that route (`GraphRoad.identity`, the route the chain is
+// shown as): label "I-95" / "US 1" / "CT 9" ("CT 17 Alt" for an alternate
+// route), detail "CT · 58 mi" (the edges' length, rounded, at least 1), the
+// edges' extent, and a point on the route nearest the extent's centre. An
+// edge on a state line (no single state) is left out of every row.
+
+import { STATE_ABBR } from "../../../apps/atlas/states.ts";
+import {
+  decodeLine,
+  type HighwayRow,
+  type Locality,
+  type PlacesFile,
+  type TigerGraph,
+} from "../../../apps/atlas/tiger/format.ts";
+
+const CM_PER_MILE = 160_934.4;
+const KIND_RANK: Readonly<Record<string, number>> = { I: 0, US: 1, S: 2 };
+
+/** A route identity's kind, number and alternate flag; null for a named road or none. */
+function parseIdentity(
+  id: string,
+): { kind: "I" | "US" | "S"; number: string; alt: boolean } | null {
+  const m = /^(US|I|S)(\d+[A-Z]?)(ALT)?$/.exec(id);
+  return m ? { kind: m[1] as "I" | "US" | "S", number: m[2]!, alt: m[3] !== undefined } : null;
+}
+
+export function highwayRows(graph: TigerGraph, geom: Uint8Array): HighwayRow[] {
+  interface Acc {
+    row: HighwayRow;
+    kind: string;
+    number: string;
+    alt: boolean;
+    abbr: string;
+    cm: number;
+    lines: [number, number][][];
+  }
+  const rows = new Map<string, Acc>();
+  for (let e = 0; e < graph.edgeA.length; e++) {
+    const road = graph.roads[graph.edgeRoad[e]!]!;
+    const r = parseIdentity(road.identity);
+    if (!r || road.state === undefined) continue;
+    const abbr = STATE_ABBR[road.state];
+    if (abbr === undefined) throw new Error(`graph road state ${road.state}: no abbreviation`);
+    const id = `${road.identity}:${abbr}`;
+    let acc = rows.get(id);
+    if (!acc) {
+      const base =
+        r.kind === "I"
+          ? `I-${r.number}`
+          : r.kind === "US"
+            ? `US ${r.number}`
+            : `${abbr} ${r.number}`;
+      acc = {
+        row: {
+          id,
+          label: r.alt ? `${base} Alt` : base,
+          detail: "",
+          lon: 0,
+          lat: 0,
+          extent: [Infinity, Infinity, -Infinity, -Infinity],
+        },
+        kind: r.kind,
+        number: r.number,
+        alt: r.alt,
+        abbr,
+        cm: 0,
+        lines: [],
+      };
+      rows.set(id, acc);
+    }
+    acc.cm += graph.edgeCm[e]!;
+    const line = decodeLine(geom.subarray(graph.geomOffset[e]!, graph.geomOffset[e + 1]!));
+    acc.lines.push(line);
+    const x = acc.row.extent;
+    for (const [lon, lat] of line) {
+      x[0] = Math.min(x[0], lon / 1e6);
+      x[1] = Math.min(x[1], lat / 1e6);
+      x[2] = Math.max(x[2], lon / 1e6);
+      x[3] = Math.max(x[3], lat / 1e6);
+    }
+  }
+  const out: Acc[] = [...rows.values()];
+  for (const a of out) {
+    a.row.detail = `${a.abbr} · ${Math.max(1, Math.round(a.cm / CM_PER_MILE))} mi`;
+    const [w, s, e, n] = a.row.extent;
+    const cx = (w + e) / 2;
+    const cy = (s + n) / 2;
+    let best = Infinity;
+    for (const line of a.lines)
+      for (const [lon, lat] of line) {
+        const d = (lon / 1e6 - cx) ** 2 + (lat / 1e6 - cy) ** 2;
+        if (d < best) {
+          best = d;
+          a.row.lon = lon / 1e6;
+          a.row.lat = lat / 1e6;
+        }
+      }
+  }
+  const num = (s: string): number => parseInt(s, 10);
+  out.sort(
+    (a, b) =>
+      KIND_RANK[a.kind]! - KIND_RANK[b.kind]! ||
+      num(a.number) - num(b.number) ||
+      (a.number < b.number ? -1 : a.number > b.number ? 1 : 0) ||
+      Number(a.alt) - Number(b.alt) ||
+      (a.abbr < b.abbr ? -1 : a.abbr > b.abbr ? 1 : 0),
+  );
+  return out.map((a) => a.row);
+}
+
+/**
+ * A county's display name: 1992's NAM files "Middlesex County" where RTC
+ * files "Middlesex", so a trailing " County" or " Parish" is dropped.
+ */
+export function countyDisplayName(name: string): string {
+  return name.replace(/ (?:County|Parish)$/, "");
+}
+
+/**
+ * places.json.gz's value. `counties` is keyed by 5-digit FIPS (state + county);
+ * localities are sorted by state, county, kind and code, so the file does not
+ * depend on the order counties were read in.
+ */
+export function placesFile(
+  localities: Locality[],
+  counties: Record<string, string>,
+  zips: Record<string, string>,
+): PlacesFile {
+  const loc = [...localities].sort(
+    (a, b) =>
+      cmp(a.state, b.state) ||
+      cmp(a.county, b.county) ||
+      cmp(a.kind, b.kind) ||
+      cmp(a.code, b.code),
+  );
+  const sortObj = (o: Record<string, string>): Record<string, string> =>
+    Object.fromEntries(Object.entries(o).sort((a, b) => cmp(a[0], b[0])));
+  return { localities: loc, counties: sortObj(counties), zips: sortObj(zips) };
+}
+
+function cmp(a: string, b: string): number {
+  return a < b ? -1 : a > b ? 1 : 0;
+}

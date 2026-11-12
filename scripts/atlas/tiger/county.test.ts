@@ -381,6 +381,25 @@ describe("assembleCounty over Middlesex County, CT", () => {
     expect(() => assembleCounty(h, 2000, "09", "007")).toThrow(/RT1/);
   });
 
+  test("unknown CFCCs throw, or are all collected when asked", () => {
+    // CFCC is RT1 columns 56–58; give two records codes no edition documents.
+    const f = files(2006);
+    const lines = f["1"]!.split("\n");
+    const recode = (i: number, code: string): void => {
+      lines[i] = lines[i]!.slice(0, 55) + code + lines[i]!.slice(58);
+    };
+    const roads = lines.flatMap((l, i) => (l.slice(55, 56) === "A" ? [i] : [])).slice(0, 3);
+    recode(roads[0]!, "A99");
+    recode(roads[1]!, "A99");
+    recode(roads[2]!, "A98");
+    f["1"] = lines.join("\n");
+    expect(() => assembleCounty(f, 2006, "09", "007")).toThrow(/unknown CFCC/);
+    const unknownCfcc: Record<string, number> = {};
+    const out = assembleCounty(f, 2006, "09", "007", { unknownCfcc });
+    expect(unknownCfcc).toEqual({ A99: 2, A98: 1 });
+    expect(out.chains.length).toBe(county(2006).chains.length - 3);
+  });
+
   test("dangling links throw", () => {
     const f = files(2006);
     f["5"] = "";

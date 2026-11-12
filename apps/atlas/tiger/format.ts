@@ -95,7 +95,10 @@ export interface Locality {
   lat: number;
 }
 
-/** places.json.gz. `zips` maps a ZIP code to its state FIPS. */
+/**
+ * places.json.gz. `counties` maps a 5-digit county FIPS (state + county) to
+ * its name without "County"/"Parish"; `zips` maps a ZIP code to its state FIPS.
+ */
 export interface PlacesFile {
   localities: Locality[];
   counties: Record<string, string>;
@@ -529,35 +532,57 @@ const TILE_ENTRY = 16; // tx i16, ty i16, offset u64, length u32
 export function encodeTiles(tiles: Map<string, TopoChain[]>, gzip: Gzip): Uint8Array {
   const keys = [...tiles.keys()].map((k) => {
     const [tx, ty] = k.split(",").map(Number) as [number, number];
+    return { k, tx, ty };
+  });
+  keys.sort((a, b) => a.tx - b.tx || a.ty - b.ty);
+  const blocks = keys.map(({ k }) => encodeTileBlock(tiles.get(k)!, gzip));
+  const dir = tilesDirectory(keys.map(({ tx, ty }, i) => ({ tx, ty, length: blocks[i]!.length })));
+  let size = dir.length;
+  for (const b of blocks) size += b.length;
+  const out = new Uint8Array(size);
+  out.set(dir, 0);
+  let off = dir.length;
+  for (const b of blocks) {
+    out.set(b, off);
+    off += b.length;
+  }
+  return out;
+}
+
+/** One tile's block of local.bin: gzip(JSON TileChain[]), chains in the order given. */
+export function encodeTileBlock(chains: TopoChain[], gzip: Gzip): Uint8Array {
+  return gzip(utf8.encode(JSON.stringify(chains.map((c) => ({ ...c, cm: chainCm(c.pts) })))));
+}
+
+/**
+ * local.bin's header and directory for blocks that follow it in the order
+ * given, which must be sorted by (tx, ty) (a streaming writer appends the
+ * blocks after it; `encodeTiles` is this plus the blocks).
+ */
+export function tilesDirectory(entries: { tx: number; ty: number; length: number }[]): Uint8Array {
+  const dirEnd = TILES_HEADER + TILE_ENTRY * entries.length;
+  const out = new Uint8Array(dirEnd);
+  const view = new DataView(out.buffer);
+  writeHeader(view, TILES_MAGIC);
+  view.setUint32(8, entries.length, true);
+  let off = dirEnd;
+  entries.forEach(({ tx, ty, length }, i) => {
     if (
       !Number.isInteger(tx) ||
       !Number.isInteger(ty) ||
       Math.abs(tx) > 32767 ||
       Math.abs(ty) > 32767
     )
-      throw new Error(`local.bin: bad tile key ${k}`);
-    return { k, tx, ty };
-  });
-  keys.sort((a, b) => a.tx - b.tx || a.ty - b.ty);
-  const blocks = keys.map(({ k }) =>
-    gzip(utf8.encode(JSON.stringify(tiles.get(k)!.map((c) => ({ ...c, cm: chainCm(c.pts) }))))),
-  );
-  const dirEnd = TILES_HEADER + TILE_ENTRY * keys.length;
-  let size = dirEnd;
-  for (const b of blocks) size += b.length;
-  const out = new Uint8Array(size);
-  const view = new DataView(out.buffer);
-  writeHeader(view, TILES_MAGIC);
-  view.setUint32(8, keys.length, true);
-  let off = dirEnd;
-  keys.forEach(({ tx, ty }, i) => {
+      throw new Error(`local.bin: bad tile key ${tx},${ty}`);
+    const prev = entries[i - 1];
+    if (prev && (prev.tx > tx || (prev.tx === tx && prev.ty >= ty)))
+      throw new Error(`local.bin: tiles not sorted at ${tx},${ty}`);
     const d = TILES_HEADER + TILE_ENTRY * i;
     view.setInt16(d, tx, true);
     view.setInt16(d + 2, ty, true);
     view.setBigUint64(d + 4, BigInt(off), true);
-    view.setUint32(d + 12, blocks[i]!.length, true);
-    out.set(blocks[i]!, off);
-    off += blocks[i]!.length;
+    view.setUint32(d + 12, length, true);
+    off += length;
   });
   return out;
 }

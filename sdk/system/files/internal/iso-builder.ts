@@ -49,54 +49,68 @@ export function buildIso({
       );
     }
     const out = join(work, "out.iso");
-    execFileSync(
-      "xorriso",
-      [
-        "-outdev",
-        `stdio:${out}`,
-        "-blank",
-        "as_needed",
-        "-volid",
-        volumeLabel,
-        "-joliet",
-        joliet ? "on" : "off",
-        "-rockridge",
-        rockRidge ? "on" : "off",
-        "-compliance",
-        "iso_9660_level=3",
-        // Pin every timestamp xorriso would otherwise take from "now".
-        "-volume_date",
-        "all_file_dates",
-        FIXED_DATE,
-        "-volume_date",
-        "c",
-        FIXED_DATE,
-        "-volume_date",
-        "m",
-        FIXED_DATE,
-        "-volume_date",
-        "x",
-        FIXED_DATE,
-        "-volume_date",
-        "f",
-        FIXED_DATE,
-        // Pin host/version-derived identity fields.
-        "-system_id",
-        FIXED_ID,
-        "-application_id",
-        FIXED_ID,
-        "-publisher",
-        FIXED_ID,
-        "-preparer_id",
-        FIXED_ID,
-        "-map",
-        srcRoot,
-        "/",
-      ],
-      { stdio: ["ignore", "ignore", "ignore"] },
-    );
+    buildIsoFromDir({ volumeLabel, dir: srcRoot, out, joliet, rockRidge });
     return new Uint8Array(readFileSync(out));
   } finally {
     rmSync(work, { recursive: true, force: true });
   }
+}
+
+// buildIsoFromDir({ volumeLabel, dir, out, joliet, rockRidge }) — the same
+// image from a directory already laid out on disk, written to `out`, so a
+// multi-gigabyte disc never has to be held in memory. Same pinned dates and
+// identity fields, so it is as reproducible as buildIso.
+export function buildIsoFromDir({
+  volumeLabel = "TESTDISC",
+  dir,
+  out,
+  joliet = true,
+  rockRidge = true,
+}) {
+  execFileSync(
+    "xorriso",
+    [
+      "-outdev",
+      `stdio:${out}`,
+      "-blank",
+      "as_needed",
+      "-volid",
+      volumeLabel,
+      "-joliet",
+      joliet ? "on" : "off",
+      "-rockridge",
+      rockRidge ? "on" : "off",
+      "-compliance",
+      "iso_9660_level=3",
+      // Pin every timestamp xorriso would otherwise take from "now".
+      "-volume_date",
+      "all_file_dates",
+      FIXED_DATE,
+      "-volume_date",
+      "c",
+      FIXED_DATE,
+      "-volume_date",
+      "m",
+      FIXED_DATE,
+      "-volume_date",
+      "x",
+      FIXED_DATE,
+      "-volume_date",
+      "f",
+      FIXED_DATE,
+      // Pin host/version-derived identity fields.
+      "-system_id",
+      FIXED_ID,
+      "-application_id",
+      FIXED_ID,
+      "-publisher",
+      FIXED_ID,
+      "-preparer_id",
+      FIXED_ID,
+      "-map",
+      dir,
+      "/",
+    ],
+    { stdio: ["ignore", "ignore", "ignore"] },
+  );
 }

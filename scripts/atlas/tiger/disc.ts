@@ -1,0 +1,523 @@
+// scripts/atlas/tiger/disc.ts
+// The TIGER disc build's data stages, on disk under a work directory so a
+// national build stays within a bounded memory (scripts/atlas/
+// build-tiger-edition.mjs fetches the counties, runs tippecanoe and packs
+// the ISO around them):
+//
+// 1. `addCounty` (per county, any order): assemble (unknown CFCCs collected,
+//    not thrown), then append the county pass (buckets.ts): drawing NDJSON
+//    to a file of its own, routable chains to the bucket files, address
+//    entries to the state files. `endCounties` fails the build with every
+//    unknown CFCC.
+// 2. `buildRouting`: each bucket merged, layered and cut into tiles
+//    (`runBuckets`); tile blocks spooled to disk, graph chains' lines too
+//    with only their topology in memory; then local.bin, graph.bin and
+//    graph-geom.bin (`buildGraphFrom`, chains in TLID order); each state's
+//    address shard; places.json.gz and find/highways.json.gz.
+// 3. `drawingInputs`: the counties' NDJSON joined in county order, for
+//    tippecanoe.
+//
+// Every output is deterministic: the same counties give the same bytes,
+// whatever order they were added in.
+
+import {
+  appendFileSync,
+  closeSync,
+  existsSync,
+  mkdirSync,
+  openSync,
+  readdirSync,
+  readFileSync,
+  readSync,
+  rmSync,
+  writeFileSync,
+  writeSync,
+} from "node:fs";
+import { join } from "node:path";
+import { gzipSync } from "node:zlib";
+import {
+  chainCm,
+  decodeLine,
+  encodeAddressShard,
+  encodeGraph,
+  encodeLine,
+  encodeTileBlock,
+  tilesDirectory,
+  type AddressEntry,
+  type Locality,
+} from "../../../apps/atlas/tiger/format.ts";
+import type { TopoChain } from "../../../apps/atlas/tiger/topology.ts";
+import {
+  countyPass,
+  parseRecords,
+  runBuckets,
+  type BucketOptions,
+  type BucketSource,
+  type BucketStats,
+} from "./buckets.ts";
+import { assembleCounty, type CountyStats } from "./county.ts";
+import { countyDisplayName, highwayRows, placesFile } from "./find.ts";
+import {
+  buildGraphFrom,
+  graphRoadKey,
+  type GraphBuildStats,
+  type GraphSource,
+} from "./graph-build.ts";
+import type { RecordType, Vintage } from "./reader.ts";
+
+export const gzip = (b: Uint8Array): Uint8Array => gzipSync(b, { level: 9 });
+const utf8 = new TextEncoder();
+
+/** The disc's paths (meta.json's `tiles` and `tiger` members). */
+export const DISC_PATHS = {
+  tiles: "/roads.pmtiles",
+  graph: "/routing/graph.bin",
+  graphGeom: "/routing/graph-geom.bin",
+  local: "/routing/local.bin",
+  places: "/places.json.gz",
+  highways: "/find/highways.json.gz",
+  address: "/address/{ss}.bin",
+} as const;
+
+/** Peak resident memory seen so far, bytes (sampled at every stage step). */
+let peakRss = 0;
+export function sampleRss(): number {
+  const r = process.memoryUsage().rss;
+  if (r > peakRss) peakRss = r;
+  return r;
+}
+export function peakRssMb(): number {
+  sampleRss();
+  return Math.round(peakRss / 1048576);
+}
+
+/** Totals of the counties' `CountyStats`. */
+export type StatTotals = Omit<CountyStats, "unnamedCodes"> & {
+  unnamedCodes: Record<string, number>;
+};
+
+function addCounts(into: Record<string, number>, from: Record<string, number>, prefix = ""): void {
+  for (const [k, n] of Object.entries(from)) into[prefix + k] = (into[prefix + k] ?? 0) + n;
+}
+
+/** A growable typed column. */
+class Column<T extends Float64Array | Int32Array | Uint32Array | Uint8Array> {
+  #a: T;
+  length = 0;
+  constructor(private readonly make: (n: number) => T) {
+    this.#a = make(1024);
+  }
+  push(v: number): void {
+    if (this.length === this.#a.length) {
+      const b = this.make(this.#a.length * 2);
+      b.set(this.#a);
+      this.#a = b;
+    }
+    this.#a[this.length++] = v;
+  }
+  get(i: number): number {
+    return this.#a[i]!;
+  }
+}
+
+/**
+ * Graph chains spooled to disk: each line written once (`encodeLine`), only
+ * the topology kept in columns. `source()` is the chains in TLID order.
+ */
+export class GraphSpool {
+  readonly #fd: number;
+  #offset = 0;
+  readonly #tlid = new Column((n) => new Float64Array(n));
+  readonly #ends = new Column((n) => new Int32Array(n)); // x0, y0, x1, y1
+  readonly #layers = new Column((n) => new Uint8Array(n)); // l0 | l1 << 1
+  readonly #cm = new Column((n) => new Float64Array(n));
+  readonly #road = new Column((n) => new Uint32Array(n));
+  readonly #at = new Column((n) => new Float64Array(n)); // offset, length
+  readonly #roadIndex = new Map<string, number>();
+  readonly #roadKeys: string[] = [];
+
+  constructor(private readonly path: string) {
+    this.#fd = openSync(path, "w");
+  }
+
+  add(c: TopoChain): void {
+    const bytes = encodeLine(c.pts);
+    writeSync(this.#fd, bytes);
+    this.#tlid.push(c.tlid);
+    const a = c.pts[0]!;
+    const b = c.pts[c.pts.length - 1]!;
+    this.#ends.push(a[0]);
+    this.#ends.push(a[1]);
+    this.#ends.push(b[0]);
+    this.#ends.push(b[1]);
+    this.#layers.push(c.ends[0] | (c.ends[1] << 1));
+    this.#cm.push(chainCm(c.pts));
+    const key = graphRoadKey(c);
+    let r = this.#roadIndex.get(key);
+    if (r === undefined) {
+      r = this.#roadKeys.length;
+      this.#roadIndex.set(key, r);
+      this.#roadKeys.push(key);
+    }
+    this.#road.push(r);
+    this.#at.push(this.#offset);
+    this.#at.push(bytes.length);
+    this.#offset += bytes.length;
+  }
+
+  get count(): number {
+    return this.#tlid.length;
+  }
+
+  /** The spooled chains in TLID order; closes the spool for writing. */
+  source(): GraphSource & { close(): void } {
+    closeSync(this.#fd);
+    const n = this.count;
+    const order = Array.from({ length: n }, (_, i) => i).sort(
+      (a, b) => this.#tlid.get(a) - this.#tlid.get(b),
+    );
+    const fd = openSync(this.path, "r");
+    return {
+      count: n,
+      tlid: (i) => this.#tlid.get(order[i]!),
+      end: (i, e) => [
+        this.#ends.get(4 * order[i]! + 2 * e),
+        this.#ends.get(4 * order[i]! + 2 * e + 1),
+      ],
+      layer: (i, e) => ((this.#layers.get(order[i]!) >> e) & 1) as 0 | 1,
+      roadKey: (i) => this.#roadKeys[this.#road.get(order[i]!)]!,
+      cm: (i) => this.#cm.get(order[i]!),
+      pts: (i) => {
+        const j = order[i]!;
+        const len = this.#at.get(2 * j + 1);
+        const buf = new Uint8Array(len);
+        if (readSync(fd, buf, 0, len, this.#at.get(2 * j)) !== len)
+          throw new Error(`graph spool: short read of chain ${this.#tlid.get(j)}`);
+        return decodeLine(buf);
+      },
+      close: () => closeSync(fd),
+    };
+  }
+}
+
+/**
+ * local.bin written in bounded memory: each tile's block spooled as it comes
+ * (any order), then the directory and the blocks in (x, y) order, so the
+ * file equals `encodeTiles` of the same tiles.
+ */
+export class TileSpool {
+  readonly #fd: number;
+  #offset = 0;
+  readonly #entries: { tx: number; ty: number; at: number; length: number }[] = [];
+
+  constructor(private readonly path: string) {
+    this.#fd = openSync(path, "w");
+  }
+
+  add(tx: number, ty: number, chains: TopoChain[]): void {
+    const block = encodeTileBlock(chains, gzip);
+    writeSync(this.#fd, block);
+    this.#entries.push({ tx, ty, at: this.#offset, length: block.length });
+    this.#offset += block.length;
+  }
+
+  get tiles(): number {
+    return this.#entries.length;
+  }
+
+  /** Writes local.bin to `out`; returns its size. */
+  finish(out: string): number {
+    closeSync(this.#fd);
+    const entries = [...this.#entries].sort((a, b) => a.tx - b.tx || a.ty - b.ty);
+    const dir = tilesDirectory(entries);
+    const src = openSync(this.path, "r");
+    const dst = openSync(out, "w");
+    try {
+      writeSync(dst, dir);
+      let size = dir.length;
+      for (const e of entries) {
+        const buf = new Uint8Array(e.length);
+        if (readSync(src, buf, 0, e.length, e.at) !== e.length)
+          throw new Error(`tile spool: short read of ${e.tx},${e.ty}`);
+        writeSync(dst, buf);
+        size += e.length;
+      }
+      return size;
+    } finally {
+      closeSync(src);
+      closeSync(dst);
+    }
+  }
+}
+
+/** Bucket files: `<work>/buckets/<x>,<y>.ndjson`. */
+function fileBuckets(dir: string): BucketSource {
+  return {
+    keys: () =>
+      existsSync(dir)
+        ? readdirSync(dir)
+            .filter((f) => f.endsWith(".ndjson"))
+            .map((f) => f.slice(0, -".ndjson".length))
+        : [],
+    read: (k) => {
+      sampleRss();
+      return parseRecords(readFileSync(join(dir, `${k}.ndjson`), "utf8"));
+    },
+  };
+}
+
+export interface RoutingResult {
+  buckets: BucketStats;
+  graph: GraphBuildStats;
+  tiles: number;
+  /** Bytes of each part as written. */
+  parts: {
+    graph: number;
+    graphGeom: number;
+    local: number;
+    address: number;
+    places: number;
+    highways: number;
+  };
+  /** States with an address shard, sorted. */
+  addressStates: string[];
+  /** Address entries written, per state. */
+  addressEntries: Record<string, number>;
+  /** Address entry lines for states the disc does not cover, per state (not written). */
+  addressDropped: Record<string, number>;
+  highways: number;
+}
+
+export class TigerDiscBuild {
+  readonly #year: Vintage;
+  readonly #work: string;
+  readonly #o: BucketOptions;
+  readonly #unknown: Record<string, number> = {};
+  readonly #localities: Locality[] = [];
+  readonly #counties: Record<string, string> = {};
+  readonly #zips: Record<string, string> = {};
+  readonly #countyFips: string[] = [];
+  #bbox: [number, number, number, number] = [Infinity, Infinity, -Infinity, -Infinity];
+  readonly totals: StatTotals = {
+    chains: 0,
+    roads: 0,
+    routable: 0,
+    byCfcc: {},
+    a0xRouted: 0,
+    unparsedRouteLike: {},
+    skippedRanges: 0,
+    excludedSides: 0,
+    undocumentedFlags: {},
+    unnamedCodes: {},
+  };
+
+  constructor(o: { year: Vintage; work: string } & BucketOptions) {
+    this.#year = o.year;
+    this.#work = o.work;
+    this.#o = { bucketDeg: o.bucketDeg, tileDeg: o.tileDeg };
+    // Appends must start from nothing: clear what an earlier run left.
+    for (const d of ["draw", "buckets", "address"]) {
+      rmSync(join(o.work, d), { recursive: true, force: true });
+      mkdirSync(join(o.work, d), { recursive: true });
+    }
+  }
+
+  /** The drawn roads' bbox, degrees. */
+  get bbox(): [number, number, number, number] {
+    return this.#bbox;
+  }
+
+  /** Counties added, as 5-digit FIPS. */
+  get counties(): string[] {
+    return [...this.#countyFips].sort();
+  }
+
+  addCounty(state: string, county: string, files: Partial<Record<RecordType, string>>): void {
+    const fips = state + county;
+    if (this.#countyFips.includes(fips)) throw new Error(`county ${fips} added twice`);
+    const a = assembleCounty(files, this.#year, state, county, { unknownCfcc: this.#unknown });
+    const p = countyPass(a, state, county, this.#o);
+    writeFileSync(join(this.#work, "draw", `${fips}.roads.ndjson`), p.roads);
+    writeFileSync(join(this.#work, "draw", `${fips}.places.ndjson`), p.places);
+    for (const [k, text] of p.buckets)
+      appendFileSync(join(this.#work, "buckets", `${k}.ndjson`), text);
+    for (const [st, text] of p.address)
+      appendFileSync(join(this.#work, "address", `${st}.ndjson`), text);
+    if (p.bbox) {
+      const b = this.#bbox;
+      b[0] = Math.min(b[0], p.bbox[0]);
+      b[1] = Math.min(b[1], p.bbox[1]);
+      b[2] = Math.max(b[2], p.bbox[2]);
+      b[3] = Math.max(b[3], p.bbox[3]);
+    }
+    this.#localities.push(...a.localities);
+    for (const [c, name] of Object.entries(a.counties))
+      this.#counties[state + c] = countyDisplayName(name);
+    for (const c of a.chains) for (const r of c.ranges) if (r.zip) this.#zips[r.zip] ??= state;
+    const t = this.totals;
+    const s = a.stats;
+    t.chains += s.chains;
+    t.roads += s.roads;
+    t.routable += s.routable;
+    t.a0xRouted += s.a0xRouted;
+    t.skippedRanges += s.skippedRanges;
+    t.excludedSides += s.excludedSides;
+    addCounts(t.byCfcc, s.byCfcc);
+    addCounts(t.unparsedRouteLike, s.unparsedRouteLike);
+    addCounts(t.undocumentedFlags, s.undocumentedFlags);
+    addCounts(t.unnamedCodes, s.unnamedCodes, `${fips} `);
+    this.#countyFips.push(fips);
+    sampleRss();
+  }
+
+  /** After every county: fails the build, listing every unknown CFCC. */
+  endCounties(): void {
+    const codes = Object.entries(this.#unknown).sort((a, b) => (a[0] < b[0] ? -1 : 1));
+    if (codes.length)
+      throw new Error(
+        `unknown CFCC codes (code: chains): ${codes.map(([c, n]) => `${c}: ${n}`).join(", ")}`,
+      );
+  }
+
+  /**
+   * Writes the routing, address and Find files under `disc` (the ISO's
+   * tree). Address shards are written for `states` only: a boundary chain's
+   * side in a state the disc does not cover is counted in
+   * `addressDropped`, not written as a partial shard.
+   */
+  buildRouting(
+    disc: string,
+    states: string[],
+    log: (msg: string) => void = () => {},
+  ): RoutingResult {
+    for (const d of ["routing", "find", "address"]) mkdirSync(join(disc, d), { recursive: true });
+    const tiles = new TileSpool(join(this.#work, "tile-blocks.bin"));
+    const spool = new GraphSpool(join(this.#work, "graph-lines.bin"));
+    const buckets = runBuckets(fileBuckets(join(this.#work, "buckets")), this.#o, {
+      tile: (tx, ty, chains) => tiles.add(tx, ty, chains),
+      graphChain: (c) => spool.add(c),
+    });
+    log(
+      `buckets: ${buckets.buckets} (${buckets.chains} chains, ${buckets.duplicates} duplicates merged, ${buckets.spanning} spanning); rss ${Math.round(sampleRss() / 1048576)} MB`,
+    );
+    const local = tiles.finish(join(disc, "routing", "local.bin"));
+    const src = spool.source();
+    let built: ReturnType<typeof buildGraphFrom>;
+    try {
+      built = buildGraphFrom(src);
+    } finally {
+      src.close();
+    }
+    const graphBin = encodeGraph(built.graph);
+    writeFileSync(join(disc, "routing", "graph.bin"), graphBin);
+    writeFileSync(join(disc, "routing", "graph-geom.bin"), built.geom);
+    log(
+      `graph: ${built.stats.nodes} nodes, ${built.stats.edges} edges from ${built.stats.chains} chains; rss ${Math.round(sampleRss() / 1048576)} MB`,
+    );
+
+    // Address shards, one state at a time; boundary copies give identical lines.
+    const addrDir = join(this.#work, "address");
+    const filed = readdirSync(addrDir)
+      .filter((f) => f.endsWith(".ndjson"))
+      .map((f) => f.slice(0, -".ndjson".length))
+      .sort();
+    const addressStates = filed.filter((st) => states.includes(st));
+    const addressDropped: Record<string, number> = {};
+    for (const st of filed)
+      if (!states.includes(st))
+        addressDropped[st] = readFileSync(join(addrDir, `${st}.ndjson`), "utf8")
+          .split("\n")
+          .filter(Boolean).length;
+    const addressEntries: Record<string, number> = {};
+    let address = 0;
+    for (const st of addressStates) {
+      const lines = new Set(readFileSync(join(addrDir, `${st}.ndjson`), "utf8").split("\n"));
+      lines.delete("");
+      const entries = [...lines].map((l) => JSON.parse(l) as AddressEntry);
+      sampleRss();
+      const shard = encodeAddressShard(entries, gzip);
+      writeFileSync(join(disc, "address", `${st}.bin`), shard);
+      addressEntries[st] = entries.length;
+      address += shard.length;
+    }
+
+    const places = gzip(
+      utf8.encode(JSON.stringify(placesFile(this.#localities, this.#counties, this.#zips))),
+    );
+    writeFileSync(join(disc, "places.json.gz"), places);
+    const rows = highwayRows(built.graph, built.geom);
+    const highways = gzip(utf8.encode(JSON.stringify(rows)));
+    writeFileSync(join(disc, "find", "highways.json.gz"), highways);
+    return {
+      buckets,
+      graph: built.stats,
+      tiles: tiles.tiles,
+      parts: {
+        graph: graphBin.length,
+        graphGeom: built.geom.length,
+        local,
+        address,
+        places: places.length,
+        highways: highways.length,
+      },
+      addressStates,
+      addressEntries,
+      addressDropped,
+      highways: rows.length,
+    };
+  }
+
+  /**
+   * The counties' drawing NDJSON joined in county order (tippecanoe's two
+   * layers), one county file at a time; returns the two paths.
+   */
+  drawingInputs(): { roads: string; places: string } {
+    const out = {
+      roads: join(this.#work, "roads.ndjson"),
+      places: join(this.#work, "places.ndjson"),
+    };
+    for (const [layer, path] of Object.entries(out)) {
+      writeFileSync(path, "");
+      for (const fips of this.counties)
+        appendFileSync(path, readFileSync(join(this.#work, "draw", `${fips}.${layer}.ndjson`)));
+    }
+    return out;
+  }
+
+  /** Removes the work directory's intermediate files. */
+  clean(): void {
+    rmSync(this.#work, { recursive: true, force: true });
+  }
+}
+
+/** meta.json of a TIGER disc with routing data. */
+export function discMeta(o: {
+  year: Vintage;
+  volumeLabel: string;
+  bbox: [number, number, number, number];
+  builtFrom: string;
+  states: string[];
+  tileDeg: number;
+}): Record<string, unknown> {
+  return {
+    version: 1,
+    volumeLabel: o.volumeLabel,
+    format: "pmtiles",
+    tiles: DISC_PATHS.tiles,
+    bbox: o.bbox,
+    builtFrom: o.builtFrom,
+    routing: 1,
+    datum: "NAD83",
+    tiger: {
+      year: o.year,
+      tileDeg: o.tileDeg,
+      graph: DISC_PATHS.graph,
+      graphGeom: DISC_PATHS.graphGeom,
+      local: DISC_PATHS.local,
+      places: DISC_PATHS.places,
+      highways: DISC_PATHS.highways,
+      address: DISC_PATHS.address,
+      states: [...o.states].sort(),
+    },
+  };
+}

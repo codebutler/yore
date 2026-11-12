@@ -180,7 +180,8 @@ const PACKAGES: Record<string, PackageEntry> = {
   },
   // Vintage TIGER/Line annual editions for the Atlas app — the throwback "Atlas
   // USA '92/'00/'06" shelf (built by scripts/atlas/build-tiger-edition.mjs from
-  // legacy Census TIGER/Line via GDAL, published nationally by the
+  // legacy Census TIGER/Line with our own record reader — no GDAL — carrying
+  // drawing tiles plus routing, address and Find data; published nationally by the
   // atlas-vintage-disc workflow). Channel packages: the live version + digest
   // come from packages/<id>/latest.json on R2 once the workflow runs. Until the
   // first publish there is no seed object, so bytes/sha256 are zeroed (the

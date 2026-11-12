@@ -32,7 +32,11 @@
 // (remainder)"). Classes that are not roads are left out of `chains` and
 // counted in the stats.
 
-import { effectiveClass, type TigerClass } from "../../../apps/atlas/tiger/classes.ts";
+import {
+  effectiveClass,
+  UnknownCfccError,
+  type TigerClass,
+} from "../../../apps/atlas/tiger/classes.ts";
 import type { Locality } from "../../../apps/atlas/tiger/format.ts";
 import { chainRoute, parseRoute, type Feature } from "../../../apps/atlas/tiger/names.ts";
 import { datumFor, nad27ToNad83 } from "./datum.ts";
@@ -154,11 +158,21 @@ function required(
   return text;
 }
 
+export interface AssembleOptions {
+  /**
+   * Collect unknown CFCCs here (code → chains) instead of throwing at the
+   * first: a national build lists every unknown code once, after reading
+   * every county. A chain with an unknown code is left out.
+   */
+  unknownCfcc?: Record<string, number>;
+}
+
 export function assembleCounty(
   files: Partial<Record<RecordType, string>>,
   vintage: Vintage,
   state: string,
   county: string,
+  opts: AssembleOptions = {},
 ): {
   chains: TigerChain[];
   landmarks: RT7[];
@@ -251,7 +265,14 @@ export function assembleCounty(
       }
     }
     const route = chainRoute(primary, alts);
-    const cls = effectiveClass(r.cfcc, route); // throws on an unknown code
+    let cls: TigerClass | null;
+    try {
+      cls = effectiveClass(r.cfcc, route); // throws on an unknown code
+    } catch (e) {
+      if (!(e instanceof UnknownCfccError) || !opts.unknownCfcc) throw e;
+      opts.unknownCfcc[r.cfcc] = (opts.unknownCfcc[r.cfcc] ?? 0) + 1;
+      continue;
+    }
     if (!/^[AP]/.test(r.cfcc)) continue; // not a road: counted in byCfcc only
     stats.roads++;
     if (cls !== null) stats.routable++;

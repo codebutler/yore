@@ -71,27 +71,42 @@ export async function routingData(
   deg: number = TILE_DEG,
 ): Promise<RoutingFixture> {
   const built = buildGraph(chains);
-  const graphBin = encodeGraph(built.graph);
+  const fx = await decodeRouting(
+    encodeGraph(built.graph),
+    built.geom,
+    encodeTiles(tileChains(chains, deg), (b) => gzipSync(b, { level: 9 })),
+    deg,
+  );
+  return { ...fx, chains };
+}
+
+/**
+ * A disc's routing files (graph.bin, graph-geom.bin, local.bin) decoded as
+ * the worker reads them; `chains` is every decoded chain (the disc carries
+ * no other copy).
+ */
+export async function decodeRouting(
+  graphBin: Uint8Array,
+  geom: Uint8Array,
+  localBin: Uint8Array,
+  deg: number,
+): Promise<RoutingFixture> {
   const graph = decodeGraph(graphBin.slice().buffer);
   const lines = new Map<number, [number, number][]>();
   for (let e = 0; e < graph.edgeA.length; e++)
-    lines.set(e, decodeLine(built.geom.subarray(graph.geomOffset[e]!, graph.geomOffset[e + 1]!)));
-  const byTile = tileChains(chains, deg);
-  const localBin = encodeTiles(byTile, (b) => gzipSync(b, { level: 9 }));
+    lines.set(e, decodeLine(geom.subarray(graph.geomOffset[e]!, graph.geomOffset[e + 1]!)));
   const blockBytes = new Map<string, number>();
-  for (const e of tileDirectory(localBin)) blockBytes.set(tileKey(e.tx, e.ty), e.length);
+  const dir = tileDirectory(localBin);
+  for (const e of dir) blockBytes.set(tileKey(e.tx, e.ty), e.length);
   const reader = await tileReader(new Blob([localBin.slice().buffer]));
   const tiles = new Map<string, TileChain[]>();
-  for (const k of byTile.keys()) {
-    const [tx, ty] = k.split(",").map(Number) as [number, number];
-    tiles.set(k, await reader.tile(tx, ty));
-  }
+  for (const e of dir) tiles.set(tileKey(e.tx, e.ty), await reader.tile(e.tx, e.ty));
   const all = uniqueChains([...tiles.values()]);
   return {
     deg,
-    bytes: { graph: graphBin.length, geom: built.geom.length, local: localBin.length },
+    bytes: { graph: graphBin.length, geom: geom.length, local: localBin.length },
     blockBytes,
-    chains,
+    chains: all,
     graph,
     lines,
     tiles,

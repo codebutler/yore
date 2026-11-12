@@ -1,0 +1,412 @@
+// The Directions panel's logic, headless and bun-tested: stop letters and
+// their colours, which rows block a plan, the plan request built from the
+// rows, the summary box's three lines, Optimize's reordering, Trip Settings
+// validation — and `createDirections`, the controller that runs plans (the
+// first on Get Directions, every later one by itself, 250 ms after the last
+// change). It lives on AtlasContext, not in the panel, because the panel's
+// ⋯ menu (Trip Settings…, Clear Route) is declared before the panel is built,
+// and the map and Read Aloud reach it too.
+
+import { Color } from "../../sdk/std/color.ts";
+import {
+  computed,
+  effect,
+  signal,
+  untrack,
+  type ReadSignal,
+  type Signal,
+} from "../../sdk/std/signal.ts";
+import type { Itinerary } from "./itinerary.ts";
+import type { RouteClient } from "./route-client.ts";
+import type { PlanRequest, PlanResult } from "./route-plan.ts";
+import type { Objective, RouteOptions } from "./router.ts";
+import { loadTrip, saveTrip, type Stop, type StopsModel, type TripStore } from "./stops.ts";
+import type { TripSettings } from "./trip.ts";
+
+/** The line every Directions panel on the Natural Earth map shows. */
+export const DATA_LIMITS_NE = "Natural Earth map: no one-way or turn data; times are estimates.";
+
+/** Re-plans wait this long after the last change (ms). */
+export const REPLAN_DEBOUNCE_MS = 250;
+
+/** Optimize needs at least this many resolved stops (two ends and two to order). */
+export const OPTIMIZE_MIN_STOPS = 4;
+
+export type DirectionsOptions = RouteOptions;
+
+/** A, B, C … Z, AA, AB … */
+export function stopLetter(index: number): string {
+  let n = index;
+  let out = "";
+  do {
+    out = String.fromCharCode(65 + (n % 26)) + out;
+    n = Math.floor(n / 26) - 1;
+  } while (n >= 0);
+  return out;
+}
+
+/** The start is green, the end red, the stops between amber (theme tokens). */
+export function stopColor(index: number, count: number): Color {
+  if (index === 0) return Color.success;
+  if (index === count - 1) return Color.danger;
+  return Color.warning;
+}
+
+/** What a row is: nothing typed, settled on a place, one of several places
+ *  ("Choose a place"), or a name the map does not have. */
+export type RowState = "empty" | "resolved" | "choose" | "notFound";
+
+export function rowState(stop: Stop): RowState {
+  if (stop.resolved) return "resolved";
+  if (stop.source.kind === "place" && !stop.source.query.trim()) return "empty";
+  return stop.candidates.length ? "choose" : "notFound";
+}
+
+export interface RequestInput {
+  rows: readonly Stop[];
+  roundTrip: boolean;
+  options: DirectionsOptions;
+  trip: TripSettings;
+  edition: string;
+  departDate: number;
+}
+
+/**
+ * The request the rows make. `ready` carries the letters of the request's
+ * stops in leg order (the start's again at the end of a round trip, which
+ * the worker closes itself); `blocked` names the rows that must be fixed
+ * first (ambiguous or not found); `waiting` is fewer than two places. Empty
+ * rows are skipped: a stop just added and not yet filled stops nothing.
+ */
+export type RequestPlan =
+  | { kind: "ready"; req: PlanRequest; letters: string[] }
+  | { kind: "blocked"; rows: string[] }
+  | { kind: "waiting" };
+
+export function buildPlanRequest(input: RequestInput): RequestPlan {
+  const blocked: string[] = [];
+  const stops: PlanRequest["stops"] = [];
+  const letters: string[] = [];
+  input.rows.forEach((row, i) => {
+    const state = rowState(row);
+    if (state === "choose" || state === "notFound") blocked.push(row.id);
+    else if (state === "resolved") {
+      const r = row.resolved!;
+      stops.push({ lon: r.lon, lat: r.lat, label: r.label });
+      letters.push(stopLetter(i));
+    }
+  });
+  if (blocked.length) return { kind: "blocked", rows: blocked };
+  if (stops.length < 2) return { kind: "waiting" };
+  if (input.roundTrip) letters.push(letters[0]!);
+  return {
+    kind: "ready",
+    letters,
+    req: {
+      edition: input.edition,
+      stops,
+      options: { ...input.options },
+      trip: { ...input.trip },
+      roundTrip: input.roundTrip,
+      departDate: input.departDate,
+    },
+  };
+}
+
+/** "No route between B and C", from the plan's `failedLeg` and the request's letters. */
+export function failedLegText(failedLeg: number, letters: readonly string[]): string {
+  return `No route between ${letters[failedLeg] ?? "?"} and ${letters[failedLeg + 1] ?? "?"}`;
+}
+
+const METERS_PER_MILE = 1609.344;
+const DAY_NAMES = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+const plural = (n: number, one: string): string => `${n} ${one}${n === 1 ? "" : "s"}`;
+
+/** "h:mm AM" on the local clock. */
+export function clockText(ms: number): string {
+  const d = new Date(ms);
+  const h = d.getHours();
+  return `${h % 12 || 12}:${String(d.getMinutes()).padStart(2, "0")} ${h < 12 ? "AM" : "PM"}`;
+}
+
+/** The summary box: the one place route totals appear. */
+export function summaryLines(it: Itinerary): { totals: string; arrival: string; fuel: string } {
+  const miles = Math.round(it.meters / METERS_PER_MILE).toLocaleString("en-US");
+  const minutes = Math.round(it.seconds / 60);
+  const time = `${Math.floor(minutes / 60)} h ${String(minutes % 60).padStart(2, "0")} m`;
+  const end = it.steps.at(-1)?.clock;
+  const arriveAt =
+    end === undefined ? "" : `${DAY_NAMES[new Date(end).getDay()]} ${clockText(end)}`;
+  const dollars = it.fuelCost.toLocaleString("en-US", {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+  });
+  return {
+    totals: `${miles} mi · ${time} est.`,
+    arrival: `Arrive ${arriveAt} · ${plural(it.days, "day")}`,
+    fuel: `${it.gallons.toFixed(1)} gal · $${dollars} fuel · ${plural(it.states.length, "state")}`,
+  };
+}
+
+/** Epoch ms of the local midnight that starts the day after `nowMs`: trips leave the next day. */
+export function departureDate(nowMs: number): number {
+  const d = new Date(nowMs);
+  return new Date(d.getFullYear(), d.getMonth(), d.getDate() + 1).getTime();
+}
+
+/** The rows' ids after Optimize: the resolved rows, in `order` (indexes
+ *  over the resolved rows), take the places the resolved rows held. */
+export function optimizedIds(rows: readonly Stop[], order: readonly number[]): string[] {
+  const resolved = rows.filter((r) => r.resolved);
+  let k = 0;
+  return rows.map((r) => (r.resolved ? resolved[order[k++]!]!.id : r.id));
+}
+
+/** "08:00" (or "8:0") → hour and minute; null when it is no time of day. */
+export function parseClock(text: string): { hour: number; minute: number } | null {
+  const m = /^\s*(\d{1,2}):(\d{1,2})\s*$/.exec(text);
+  if (!m) return null;
+  const hour = Number(m[1]);
+  const minute = Number(m[2]);
+  return hour <= 23 && minute <= 59 ? { hour, minute } : null;
+}
+
+export function formatClock(hour: number, minute: number): string {
+  return `${String(hour).padStart(2, "0")}:${String(minute).padStart(2, "0")}`;
+}
+
+/** The Trip Settings dialog's fields, as typed. */
+export interface TripFields {
+  depart: string;
+  mpg: string;
+  price: string;
+  hours: string;
+}
+
+export function tripFields(t: TripSettings): TripFields {
+  return {
+    depart: formatClock(t.departHour, t.departMinute),
+    mpg: String(t.mpg),
+    price: t.fuelPrice.toFixed(2),
+    hours: String(t.hoursPerDay),
+  };
+}
+
+/** The settings the fields say, or the first thing wrong with them. */
+export function validateTrip(f: TripFields): { trip?: TripSettings; error?: string } {
+  const clock = parseClock(f.depart);
+  if (!clock) return { error: "Departure time must be a time of day, like 08:00." };
+  const num = (s: string): number => (s.trim() === "" ? NaN : Number(s));
+  const mpg = num(f.mpg);
+  if (!(mpg >= 1 && mpg <= 150)) return { error: "Fuel economy must be 1 to 150 mpg." };
+  const price = num(f.price);
+  if (!(price >= 0 && price <= 20)) return { error: "Fuel price must be $0 to $20." };
+  const hours = num(f.hours);
+  if (!(hours >= 1 && hours <= 24)) return { error: "Driving hours must be 1 to 24 a day." };
+  return {
+    trip: {
+      departHour: clock.hour,
+      departMinute: clock.minute,
+      mpg,
+      fuelPrice: price,
+      hoursPerDay: hours,
+    },
+  };
+}
+
+// ── The controller ──────────────────────────────────────────────────
+
+export interface DirectionsDeps {
+  stops: StopsModel;
+  routeClient: Pick<RouteClient, "plan" | "optimize">;
+  plan: Signal<PlanResult | null>;
+  tripStore: TripStore;
+  edition: ReadSignal<string>;
+  /** The wall clock (sdk/std/time's `now`). */
+  now(): number;
+  /** Timers (a test passes fake ones). */
+  setTimer?(fn: () => void, ms: number): unknown;
+  clearTimer?(handle: unknown): void;
+  /** `[atlas-route]` tracing (`yore.atlas.routeDebug`). */
+  debug?: boolean;
+}
+
+export interface Directions {
+  trip: ReadSignal<TripSettings>;
+  objective: Signal<Objective>;
+  avoidTolls: Signal<boolean>;
+  avoidFerries: Signal<boolean>;
+  /** Get Directions was pressed (and Clear Route has not run since): every
+   *  change re-plans by itself, and the button is gone. */
+  started: ReadSignal<boolean>;
+  /** What the rows ask for right now. */
+  request: ReadSignal<RequestPlan>;
+  /** "No route between B and C" for the latest plan, or null. */
+  failure: ReadSignal<string | null>;
+  /** The routing worker failed (its message), or null. */
+  error: ReadSignal<string | null>;
+  /** A plan is on its way. */
+  busy: ReadSignal<boolean>;
+  canOptimize: ReadSignal<boolean>;
+  /** Plans now, and from then on after every change. */
+  getDirections(): void;
+  /** Saves new Trip Settings (a running route re-plans). */
+  setTrip(trip: TripSettings): void;
+  /** Two empty stops, no plan, the button back. */
+  clearRoute(): void;
+  /** Reorders the stops between the ends for the quickest visit. */
+  optimize(): Promise<void>;
+  dispose(): void;
+}
+
+export function createDirections(deps: DirectionsDeps): Directions {
+  const setTimer = deps.setTimer ?? ((fn, ms) => setTimeout(fn, ms));
+  const clearTimer = deps.clearTimer ?? ((h) => clearTimeout(h as ReturnType<typeof setTimeout>));
+  const dbg = (...a: unknown[]): void => {
+    if (deps.debug) console.debug("[atlas-route] directions", ...a);
+  };
+  const { stops } = deps;
+
+  const trip = signal(loadTrip(deps.tripStore));
+  const objective = signal<Objective>("quickest");
+  const avoidTolls = signal(false);
+  const avoidFerries = signal(false);
+  const started = signal(false);
+  const failure = signal<string | null>(null);
+  const error = signal<string | null>(null);
+  const busy = signal(false);
+
+  const request = computed(() =>
+    buildPlanRequest({
+      rows: stops.stops.get(),
+      roundTrip: stops.roundTrip.get(),
+      options: {
+        objective: objective.get(),
+        avoidTolls: avoidTolls.get(),
+        avoidFerries: avoidFerries.get(),
+      },
+      trip: trip.get(),
+      edition: deps.edition.get(),
+      // Not tracked: a new day re-plans only with the next change.
+      departDate: untrack(() => departureDate(deps.now())),
+    }),
+  );
+  // Typing makes a new rows array on every keystroke; only a different
+  // request re-plans.
+  const key = computed(() => {
+    const r = request.get();
+    return r.kind === "ready" ? JSON.stringify(r.req) : r.kind;
+  });
+
+  let generation = 0;
+  let timer: unknown = null;
+  let lastKey: string | null = null;
+  const cancelTimer = (): void => {
+    if (timer !== null) clearTimer(timer);
+    timer = null;
+  };
+
+  function run(): void {
+    cancelTimer();
+    const r = untrack(() => request.get());
+    if (r.kind !== "ready") return;
+    lastKey = untrack(() => key.get());
+    const gen = ++generation;
+    busy.set(true);
+    dbg("plan", gen, r.letters.join(""));
+    deps.routeClient.plan(r.req).then(
+      (res) => {
+        if (gen !== generation || "superseded" in res) return;
+        busy.set(false);
+        error.set(null);
+        failure.set(res.failedLeg === undefined ? null : failedLegText(res.failedLeg, r.letters));
+        deps.plan.set(res);
+      },
+      (err: unknown) => {
+        if (gen !== generation) return;
+        busy.set(false);
+        lastKey = null;
+        error.set(err instanceof Error ? err.message : String(err));
+        dbg("plan failed", gen, err);
+      },
+    );
+  }
+
+  const stopEffect = effect(() => {
+    const k = key.get();
+    if (!started.get()) return;
+    untrack(() => {
+      const r = request.get();
+      if (r.kind !== "ready") {
+        // The route no longer matches the rows: take it off the map.
+        cancelTimer();
+        generation++;
+        lastKey = null;
+        busy.set(false);
+        failure.set(null);
+        deps.plan.set(null);
+        return;
+      }
+      if (k === lastKey) return;
+      cancelTimer();
+      timer = setTimer(run, REPLAN_DEBOUNCE_MS);
+    });
+  });
+
+  const canOptimize = computed(() => {
+    const rows = stops.stops.get();
+    return (
+      request.get().kind !== "blocked" &&
+      rows.filter((r) => r.resolved).length >= OPTIMIZE_MIN_STOPS
+    );
+  });
+
+  return {
+    trip,
+    objective,
+    avoidTolls,
+    avoidFerries,
+    started,
+    request,
+    failure,
+    error,
+    busy,
+    canOptimize,
+    getDirections() {
+      started.set(true);
+      run();
+    },
+    setTrip(next) {
+      saveTrip(deps.tripStore, next);
+      trip.set(next);
+    },
+    clearRoute() {
+      cancelTimer();
+      generation++;
+      lastKey = null;
+      started.set(false);
+      busy.set(false);
+      failure.set(null);
+      error.set(null);
+      stops.roundTrip.set(false);
+      const ids = untrack(() => stops.stops.get()).map((s) => s.id);
+      // remove() empties a row once only two are left.
+      for (const id of ids) stops.remove(id);
+      deps.plan.set(null);
+    },
+    async optimize() {
+      const rows = untrack(() => stops.stops.get());
+      if (!untrack(() => canOptimize.get())) return;
+      const points = rows.filter((r) => r.resolved).map((r) => ({ ...r.resolved! }));
+      const order = await deps.routeClient.optimize(points);
+      // The rows changed while the worker thought: leave them be.
+      if (untrack(() => stops.stops.get()) !== rows) return;
+      optimizedIds(rows, order).forEach((id, i) => stops.move(id, i));
+    },
+    dispose() {
+      cancelTimer();
+      generation++;
+      stopEffect();
+    },
+  };
+}

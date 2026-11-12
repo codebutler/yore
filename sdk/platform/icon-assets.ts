@@ -10,6 +10,8 @@ export const ICON_ASSETS = {
   eject: "img/icons/yore/eject.svg",
   pin: "img/icons/pixelarticons-pro/pin.picon",
   "pin-sideways": "img/icons/yore/pin-sideways.svg",
+  // A drag handle: the dots a row is dragged by (Atlas's stop rows).
+  grip: "img/icons/yore/grip.svg",
   "omnia-engraving": "img/icons/yore/omnia-engraving.svg",
   // The down-arrow a menu-opening toolbar button draws in its corner.
   "menu-caret": "img/icons/yore/menu-caret.svg",

@@ -1,0 +1,388 @@
+import { describe, expect, test } from "bun:test";
+import { Color } from "../../sdk/std/color.ts";
+import { signal } from "../../sdk/std/signal.ts";
+import type { PlanRequest, PlanResult, Superseded } from "./route-plan.ts";
+import {
+  REPLAN_DEBOUNCE_MS,
+  buildPlanRequest,
+  createDirections,
+  departureDate,
+  failedLegText,
+  optimizedIds,
+  parseClock,
+  rowState,
+  stopColor,
+  stopLetter,
+  summaryLines,
+  validateTrip,
+  type DirectionsOptions,
+} from "./directions-model.ts";
+import type { Itinerary } from "./itinerary.ts";
+import { createStops, type Candidate, type Stop } from "./stops.ts";
+import { DEFAULT_TRIP } from "./trip.ts";
+
+const OPTS: DirectionsOptions = { objective: "quickest", avoidTolls: false, avoidFerries: true };
+
+const place = (id: string, label: string, lon = 0, lat = 0): Stop => ({
+  id,
+  source: { kind: "place", query: label },
+  resolved: { lon, lat, label },
+  candidates: [],
+});
+const empty = (id: string): Stop => ({
+  id,
+  source: { kind: "place", query: "" },
+  resolved: null,
+  candidates: [],
+});
+const cand = (label: string, lon: number): Candidate => ({
+  id: label,
+  label,
+  detail: "",
+  lon,
+  lat: 40,
+});
+const ambiguous = (id: string): Stop => ({
+  id,
+  source: { kind: "place", query: "Springfield" },
+  resolved: null,
+  candidates: [cand("Springfield, IL", -89), cand("Springfield, MO", -93)],
+});
+
+describe("letters and colours", () => {
+  test("letters run A, B, C … Z, AA", () => {
+    expect([0, 1, 2, 25, 26, 27].map(stopLetter)).toEqual(["A", "B", "C", "Z", "AA", "AB"]);
+  });
+  test("first is success, last is danger, the rest warning", () => {
+    expect(stopColor(0, 3).toString()).toBe(Color.success.toString());
+    expect(stopColor(1, 3).toString()).toBe(Color.warning.toString());
+    expect(stopColor(2, 3).toString()).toBe(Color.danger.toString());
+    expect(stopColor(1, 2).toString()).toBe(Color.danger.toString());
+  });
+});
+
+describe("row state", () => {
+  test("empty, resolved, choose and not found", () => {
+    expect(rowState(empty("a"))).toBe("empty");
+    expect(rowState(place("a", "Denver, CO"))).toBe("resolved");
+    expect(rowState(ambiguous("a"))).toBe("choose");
+    expect(rowState({ ...empty("a"), source: { kind: "place", query: "Xyzzy" } })).toBe("notFound");
+  });
+});
+
+describe("plan request", () => {
+  const base = {
+    roundTrip: false,
+    options: OPTS,
+    trip: DEFAULT_TRIP,
+    edition: "base",
+    departDate: 7,
+  };
+
+  test("resolved rows become the request's stops; empty rows are skipped", () => {
+    const r = buildPlanRequest({
+      ...base,
+      rows: [place("a", "San Francisco, CA", -122), empty("x"), place("b", "Denver, CO", -105)],
+    });
+    expect(r.kind).toBe("ready");
+    if (r.kind !== "ready") return;
+    expect(r.req.stops.map((s) => s.label)).toEqual(["San Francisco, CA", "Denver, CO"]);
+    expect(r.req.options).toEqual(OPTS);
+    expect(r.req.departDate).toBe(7);
+    expect(r.letters).toEqual(["A", "C"]);
+  });
+
+  test("fewer than two resolved stops waits", () => {
+    expect(buildPlanRequest({ ...base, rows: [place("a", "X"), empty("b")] }).kind).toBe("waiting");
+  });
+
+  test("an ambiguous or unknown row blocks", () => {
+    const r = buildPlanRequest({
+      ...base,
+      rows: [place("a", "X"), ambiguous("b"), place("c", "Y")],
+    });
+    expect(r).toEqual({ kind: "blocked", rows: ["b"] });
+  });
+
+  test("a round trip sends each stop once and says so; letters close back to A", () => {
+    const r = buildPlanRequest({
+      ...base,
+      roundTrip: true,
+      rows: [place("a", "A"), place("b", "B"), place("c", "C")],
+    });
+    if (r.kind !== "ready") throw new Error("not ready");
+    expect(r.req.stops).toHaveLength(3);
+    expect(r.req.roundTrip).toBe(true);
+    expect(r.letters).toEqual(["A", "B", "C", "A"]);
+  });
+
+  test("the round-trip duplicate in stops.points is not what is sent", () => {
+    const stops = createStops({ lookup: () => [] });
+    const [a, b] = stops.stops.get();
+    stops.setSource(a!.id, { kind: "point", lon: 1, lat: 1, label: "P" });
+    stops.setSource(b!.id, { kind: "point", lon: 2, lat: 2, label: "Q" });
+    stops.roundTrip.set(true);
+    expect(stops.points.get()).toHaveLength(3);
+    const r = buildPlanRequest({ ...base, roundTrip: true, rows: stops.stops.get() });
+    if (r.kind !== "ready") throw new Error("not ready");
+    expect(r.req.stops).toHaveLength(2);
+  });
+});
+
+describe("failed leg", () => {
+  test("names the letters of the leg", () => {
+    expect(failedLegText(1, ["A", "B", "C"])).toBe("No route between B and C");
+    expect(failedLegText(2, ["A", "B", "C", "A"])).toBe("No route between C and A");
+  });
+});
+
+describe("summary", () => {
+  const it: Itinerary = {
+    steps: [
+      {
+        kind: "arrive",
+        heading: "S",
+        legMeters: 0,
+        totalMeters: 0,
+        // Monday 2026-11-16, 11:20 AM local.
+        clock: new Date(2026, 10, 16, 11, 20).getTime(),
+        path: [],
+      },
+    ],
+    meters: 2261 * 1609.344,
+    seconds: 35.35 * 3600,
+    days: 5,
+    states: ["California", "Nevada", "Utah", "Wyoming", "Colorado", "Nebraska", "Iowa", "Illinois"],
+    gallons: 94.2,
+    fuelCost: 186.54,
+  };
+  test("three lines: totals est., arrival and days, fuel and states", () => {
+    expect(summaryLines(it)).toEqual({
+      totals: "2,261 mi · 35 h 21 m est.",
+      arrival: "Arrive Mon 11:20 AM · 5 days",
+      fuel: "94.2 gal · $186.54 fuel · 8 states",
+    });
+  });
+  test("minutes are two digits; one day and one state are singular; noon is PM", () => {
+    const one = {
+      ...it,
+      meters: 12 * 1609.344,
+      seconds: 3600 + 5 * 60,
+      days: 1,
+      states: ["Ohio"],
+      fuelCost: 1234.5,
+      steps: [{ ...it.steps[0]!, clock: new Date(2026, 10, 12, 12, 5).getTime() }],
+    };
+    expect(summaryLines(one)).toEqual({
+      totals: "12 mi · 1 h 05 m est.",
+      arrival: "Arrive Thu 12:05 PM · 1 day",
+      fuel: "94.2 gal · $1,234.50 fuel · 1 state",
+    });
+  });
+});
+
+describe("departure date", () => {
+  test("tomorrow's local midnight", () => {
+    expect(departureDate(new Date(2026, 10, 12, 15, 30).getTime())).toBe(
+      new Date(2026, 10, 13).getTime(),
+    );
+    expect(departureDate(new Date(2026, 11, 31, 23, 59).getTime())).toBe(
+      new Date(2027, 0, 1).getTime(),
+    );
+  });
+});
+
+describe("optimize order", () => {
+  test("resolved rows take the new order in the slots they held", () => {
+    const rows = [place("a", "A"), empty("x"), place("b", "B"), place("c", "C"), place("d", "D")];
+    // Over the resolved rows a, b, c, d: visit a, c, b, d.
+    expect(optimizedIds(rows, [0, 2, 1, 3])).toEqual(["a", "x", "c", "b", "d"]);
+  });
+});
+
+describe("trip settings", () => {
+  test("clock text", () => {
+    expect(parseClock("08:00")).toEqual({ hour: 8, minute: 0 });
+    expect(parseClock("7:5")).toEqual({ hour: 7, minute: 5 });
+    expect(parseClock("24:00")).toBeNull();
+    expect(parseClock("noon")).toBeNull();
+  });
+  test("valid fields make a TripSettings", () => {
+    expect(validateTrip({ depart: "09:30", mpg: "30", price: "2.5", hours: "10" })).toEqual({
+      trip: { departHour: 9, departMinute: 30, mpg: 30, fuelPrice: 2.5, hoursPerDay: 10 },
+    });
+  });
+  test("each range is checked", () => {
+    const ok = { depart: "08:00", mpg: "24", price: "1.98", hours: "8" };
+    expect(validateTrip({ ...ok, mpg: "0" }).error).toBe("Fuel economy must be 1 to 150 mpg.");
+    expect(validateTrip({ ...ok, mpg: "151" }).error).toBeDefined();
+    expect(validateTrip({ ...ok, price: "-1" }).error).toBe("Fuel price must be $0 to $20.");
+    expect(validateTrip({ ...ok, price: "abc" }).error).toBeDefined();
+    expect(validateTrip({ ...ok, hours: "25" }).error).toBe("Driving hours must be 1 to 24 a day.");
+    expect(validateTrip({ ...ok, depart: "25:00" }).error).toBe(
+      "Departure time must be a time of day, like 08:00.",
+    );
+  });
+});
+
+describe("choosing a suggestion", () => {
+  test("choose settles the row on that candidate", () => {
+    const springfields = [
+      cand("Springfield, IL", -89),
+      cand("Springfield, MO", -93),
+      cand("Springfield, MA", -72),
+    ];
+    const stops = createStops({ lookup: () => springfields });
+    const id = stops.stops.get()[0]!.id;
+    stops.setSource(id, { kind: "place", query: "Springfield" });
+    expect(rowState(stops.stops.get()[0]!)).toBe("choose");
+    stops.choose(id, springfields[2]!);
+    const row = stops.stops.get()[0]!;
+    expect(rowState(row)).toBe("resolved");
+    expect(row.resolved).toEqual({ lon: -72, lat: 40, label: "Springfield, MA" });
+    expect(row.source).toEqual({ kind: "place", query: "Springfield, MA" });
+  });
+});
+
+describe("createDirections", () => {
+  type Pending = { req: PlanRequest; resolve(r: PlanResult | Superseded): void };
+  function harness() {
+    const sent: Pending[] = [];
+    const timers: { fn: () => void; ms: number; live: boolean }[] = [];
+    const optimizeOrder: number[][] = [];
+    const client = {
+      plan: (req: PlanRequest) =>
+        new Promise<PlanResult | Superseded>((resolve) => sent.push({ req, resolve })),
+      optimize: async (pts: { lon: number; lat: number }[]) =>
+        optimizeOrder.shift() ?? pts.map((_, i) => i),
+    };
+    const stops = createStops({ lookup: () => [] });
+    const plan = signal<PlanResult | null>(null);
+    let saved: unknown = null;
+    const d = createDirections({
+      stops,
+      routeClient: client,
+      plan,
+      tripStore: { get: () => null, set: (v) => (saved = v) },
+      edition: signal("base"),
+      now: () => new Date(2026, 10, 12, 9).getTime(),
+      setTimer: (fn, ms) => {
+        const t = { fn, ms, live: true };
+        timers.push(t);
+        return t;
+      },
+      clearTimer: (h) => ((h as { live: boolean }).live = false),
+    });
+    const fire = (): void => {
+      for (const t of timers.splice(0)) if (t.live) t.fn();
+    };
+    const point = (id: string, lon: number): void =>
+      stops.setSource(id, { kind: "point", lon, lat: 40, label: `P${lon}` });
+    return { d, stops, plan, sent, timers, fire, point, optimizeOrder, saved: () => saved };
+  }
+  const result = (meters: number, failedLeg?: number): PlanResult => ({
+    itinerary: { steps: [], meters, seconds: 0, days: 1, states: [], gallons: 0, fuelCost: 0 },
+    editionUsed: "base",
+    ...(failedLeg === undefined ? {} : { failedLeg }),
+  });
+  const flush = () => new Promise((r) => setTimeout(r, 0));
+
+  test("nothing plans before Get Directions; then at once, and later after 250 ms", async () => {
+    const h = harness();
+    const [a, b] = h.stops.stops.get();
+    h.point(a!.id, 1);
+    h.point(b!.id, 2);
+    expect(h.sent).toHaveLength(0);
+    expect(h.timers).toHaveLength(0);
+    h.d.getDirections();
+    expect(h.sent).toHaveLength(1);
+    expect(h.sent[0]!.req.departDate).toBe(new Date(2026, 10, 13).getTime());
+    h.sent[0]!.resolve(result(100));
+    await flush();
+    expect(h.plan.get()?.itinerary.meters).toBe(100);
+    expect(h.d.started.get()).toBe(true);
+
+    h.d.avoidTolls.set(true);
+    expect(h.sent).toHaveLength(1);
+    expect(h.timers.at(-1)!.ms).toBe(REPLAN_DEBOUNCE_MS);
+    h.fire();
+    expect(h.sent).toHaveLength(2);
+    expect(h.sent[1]!.req.options.avoidTolls).toBe(true);
+  });
+
+  test("only the latest plan shows", async () => {
+    const h = harness();
+    const [a, b] = h.stops.stops.get();
+    h.point(a!.id, 1);
+    h.point(b!.id, 2);
+    h.d.getDirections();
+    h.d.objective.set("shortest");
+    h.fire();
+    h.sent[1]!.resolve(result(2));
+    h.sent[0]!.resolve(result(1)); // late: dropped
+    await flush();
+    expect(h.plan.get()?.itinerary.meters).toBe(2);
+  });
+
+  test("a failed leg names its letters; a blocked row clears the plan", async () => {
+    const h = harness();
+    const [a, b] = h.stops.stops.get();
+    h.point(a!.id, 1);
+    h.point(b!.id, 2);
+    const c = h.stops.add();
+    h.point(c, 3);
+    h.d.getDirections();
+    h.sent[0]!.resolve(result(5, 1));
+    await flush();
+    expect(h.d.failure.get()).toBe("No route between B and C");
+    h.stops.setSource(c, { kind: "place", query: "Nowhere" });
+    expect(h.d.request.get()).toEqual({ kind: "blocked", rows: [c] });
+    expect(h.plan.get()).toBeNull();
+    expect(h.d.failure.get()).toBeNull();
+    expect(h.d.started.get()).toBe(true);
+  });
+
+  test("Clear Route: two empty stops, no plan, not started; a late plan is dropped", async () => {
+    const h = harness();
+    const [a, b] = h.stops.stops.get();
+    h.point(a!.id, 1);
+    h.point(b!.id, 2);
+    h.point(h.stops.add(), 3);
+    h.d.getDirections();
+    h.d.clearRoute();
+    h.sent[0]!.resolve(result(9));
+    await flush();
+    expect(h.plan.get()).toBeNull();
+    expect(h.d.started.get()).toBe(false);
+    expect(h.stops.stops.get().map(rowState)).toEqual(["empty", "empty"]);
+  });
+
+  test("Optimize needs four stops and applies the worker's order", async () => {
+    const h = harness();
+    const [a, b] = h.stops.stops.get();
+    h.point(a!.id, 0);
+    h.point(b!.id, 30);
+    const c = h.stops.add();
+    h.point(c, 20);
+    expect(h.d.canOptimize.get()).toBe(false);
+    const d = h.stops.add();
+    h.point(d, 10);
+    expect(h.d.canOptimize.get()).toBe(true);
+    h.optimizeOrder.push([0, 2, 1, 3]);
+    await h.d.optimize();
+    expect(h.stops.stops.get().map((s) => s.resolved!.label)).toEqual(["P0", "P10", "P20", "P30"]);
+  });
+
+  test("setTrip saves and re-plans", () => {
+    const h = harness();
+    const [a, b] = h.stops.stops.get();
+    h.point(a!.id, 1);
+    h.point(b!.id, 2);
+    h.d.getDirections();
+    const trip = { ...DEFAULT_TRIP, mpg: 30 };
+    h.d.setTrip(trip);
+    expect(h.saved()).toEqual(trip);
+    h.fire();
+    expect(h.sent.at(-1)!.req.trip.mpg).toBe(30);
+  });
+});

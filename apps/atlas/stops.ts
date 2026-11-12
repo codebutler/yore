@@ -98,6 +98,8 @@ export interface StopsModel {
   reverse(): void;
   setSource(id: string, source: StopSource): void;
   resolve(id: string, index: number): void;
+  /** Settles a row on a place picked from its suggestion list. */
+  choose(id: string, candidate: Candidate): void;
 }
 
 const asResolved = (c: Candidate): ResolvedStop => ({ lon: c.lon, lat: c.lat, label: c.label });
@@ -180,6 +182,14 @@ export function createStops(opts: { lookup(query: string): Candidate[] }): Stops
         source,
         resolved: one ? asResolved(one) : null,
         candidates: one ? [] : found,
+      }));
+    },
+    choose(id, c) {
+      patch(id, (s) => ({
+        ...s,
+        source: { kind: "place", query: c.label },
+        resolved: asResolved(c),
+        candidates: [],
       }));
     },
     resolve(id, index) {

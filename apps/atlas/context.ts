@@ -4,6 +4,7 @@
 
 import type { DockLayout, Signal, Window } from "../../sdk/gui/toolkit.ts";
 import { signal } from "../../sdk/std/signal.ts";
+import type { Directions } from "./directions-model.ts";
 import type { AtlasEngine } from "./map-canvas.ts";
 import type { RouteClient } from "./route-client.ts";
 import type { PlanResult } from "./route-plan.ts";
@@ -45,6 +46,9 @@ export interface AtlasContext {
   routeClient: RouteClient;
   /** Where Trip Settings are saved (`loadTrip`/`saveTrip`): prefs "atlas"/"trip". */
   tripStore: TripStore;
+  /** Get Directions, the route options and Trip Settings, and the plan
+   *  runner (directions-model.ts): the panel and its ⋯ menu are views of it. */
+  directions: Directions;
   /** The current plan, or null before one (and after Clear Route). */
   plan: Signal<PlanResult | null>;
   /** The itinerary step the user picked, linked between map, ribbon and table. */

@@ -9,6 +9,7 @@
 import {
   Box,
   Command,
+  type Menu,
   DockLayout,
   StatusBar,
   Text,
@@ -37,7 +38,9 @@ import { createNearest, describePlace, type NearestPlace } from "./nearest.ts";
 import { loadBase, ROAD_SOURCES } from "./data-source.ts";
 import { createLayerVisibility, type AtlasContext } from "./context.ts";
 import { buildFindPanel } from "./panels/find.ts";
-import { buildDirectionsPanel } from "./panels/directions.ts";
+import { buildDirectionsPanel, directionsMenu } from "./panels/directions.ts";
+import { createDirections } from "./directions-model.ts";
+import { now } from "../../sdk/std/time.ts";
 import { buildPinsPanel } from "./panels/pins.ts";
 import { buildLayersPanel } from "./panels/layers.ts";
 import { buildItineraryPanel } from "./panels/itinerary.ts";
@@ -69,9 +72,22 @@ const ATLAS_DEFAULT_LAYOUT = ["itinerary", "overview"].reduce(
   ),
 );
 
-const PANELS: { id: string; title: string; icon: string; build(ctx: AtlasContext): Widget }[] = [
+const PANELS: {
+  id: string;
+  title: string;
+  icon: string;
+  build(ctx: AtlasContext): Widget;
+  /** The panel's ⋯ menu. */
+  menu?(ctx: AtlasContext): Menu;
+}[] = [
   { id: "find", title: "Find", icon: "search", build: buildFindPanel },
-  { id: "directions", title: "Directions", icon: "directions", build: buildDirectionsPanel },
+  {
+    id: "directions",
+    title: "Directions",
+    icon: "directions",
+    build: buildDirectionsPanel,
+    menu: directionsMenu,
+  },
   { id: "pins", title: "Pins", icon: "map-pin", build: buildPinsPanel },
   { id: "layers", title: "Layers", icon: "database", build: buildLayersPanel },
   { id: "itinerary", title: "Itinerary", icon: "list-box", build: buildItineraryPanel },
@@ -161,6 +177,16 @@ function atlasView(cx: ViewCx, deps: AtlasViewDeps): AtlasViewHandle {
     },
   });
   const plan = signal<PlanResult | null>(null);
+  const directions = createDirections({
+    stops,
+    routeClient,
+    plan,
+    tripStore,
+    edition: state.edition,
+    now,
+    debug: storage.getBool("yore.atlas.routeDebug"),
+  });
+  onCleanup(() => directions.dispose());
   // The engine's draw reads its own signals (the scale); untracked, so only
   // a new plan repaints the route.
   effect(() => {
@@ -174,14 +200,13 @@ function atlasView(cx: ViewCx, deps: AtlasViewDeps): AtlasViewHandle {
     .grow()
     .minW(0)
     .minH(0);
-  for (const p of PANELS) dock.panel({ id: p.id, title: p.title, icon: p.icon, minWidth: 150 });
-
   const context: AtlasContext = {
     window,
     engine,
     stops,
     routeClient,
     tripStore,
+    directions,
     plan,
     selectedStep: signal<number | null>(null),
     index,
@@ -191,6 +216,14 @@ function atlasView(cx: ViewCx, deps: AtlasViewDeps): AtlasViewHandle {
     dock,
     findRequested: signal(0),
   };
+  for (const p of PANELS)
+    dock.panel({
+      id: p.id,
+      title: p.title,
+      icon: p.icon,
+      minWidth: 150,
+      ...(p.menu ? { menu: p.menu(context) } : {}),
+    });
   // Panels are built the first time they show.
   dock.onPanelNeeded((id) => {
     const p = PANELS.find((x) => x.id === id);

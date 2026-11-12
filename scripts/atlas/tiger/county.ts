@@ -27,6 +27,7 @@
 // `chains` and counted in the stats.
 
 import { effectiveClass, type TigerClass } from "../../../apps/atlas/tiger/classes.ts";
+import type { Locality } from "../../../apps/atlas/tiger/format.ts";
 import { chainRoute, parseRoute, type Feature } from "../../../apps/atlas/tiger/names.ts";
 import { datumFor, nad27ToNad83 } from "./datum.ts";
 import {
@@ -64,16 +65,8 @@ export interface TigerChain {
   ranges: SideRange[];
   skippedRanges: number;
 }
-export interface Locality {
-  kind: "place" | "cousub";
-  state: string;
-  county: string;
-  code: string;
-  name: string;
-  /** Degrees. */
-  lon: number;
-  lat: number;
-}
+// The shape is the disc's (places.json.gz), so it lives with the formats.
+export type { Locality };
 export interface CountyStats {
   /** Every RT1 record. */
   chains: number;

@@ -16,6 +16,8 @@
 // - An edge's length is the length of its drawn line (`edgeGeometry`, node
 //   positions included), so every edge is at least as long as the
 //   great-circle distance between its ends and the heuristic is consistent.
+//   A TIGER road read from routing data uses its integer centimetres
+//   (`NetRoad.cm`) instead, the figure the composite router uses too.
 // - The search state is (node, last named road): Quickest needs it for the
 //   penalty. Shortest has one state per node.
 // - Stops are snaps: points on an edge's interior. The route starts and ends
@@ -110,6 +112,15 @@ export const CONNECTOR_MPH = 25;
 const MAX_MPH = 65;
 const MPS_PER_MPH = 1609.344 / 3600;
 
+/**
+ * Seconds to drive `meters` at `mph`. The one conversion: the TIGER composite
+ * router (tiger/graph-router.ts) times graph edges with it too, so a graph
+ * edge and its local copies cost the same.
+ */
+export function driveSeconds(meters: number, mph: number): number {
+  return meters / (mph * MPS_PER_MPH);
+}
+
 /** Estimated speed on a road (Global Constraints' table; TIGER's by class). */
 export function speedMph(r: NetRoad): number {
   if (r.cls) return TIGER_MPH[r.cls];
@@ -177,18 +188,24 @@ function prep(net: Network): Prep {
   const ids = new Map<string, number>();
   for (let i = 0; i < m; i++) {
     const e = net.edges[i]!;
-    const line = edgeGeometry(net, e);
-    let l = 0;
-    for (let k = 1; k < line.length; k++)
-      l += haversineMeters(line[k - 1]![0], line[k - 1]![1], line[k]![0], line[k]![1]);
-    len[i] = l;
     const r = net.roads[e.road]!;
+    let l = 0;
+    if (r.cm !== undefined && !e.connector) {
+      // A TIGER road with routing data: its integer centimetres (every TIGER
+      // edge covers its whole road).
+      l = r.cm / 100;
+    } else {
+      const line = edgeGeometry(net, e);
+      for (let k = 1; k < line.length; k++)
+        l += haversineMeters(line[k - 1]![0], line[k - 1]![1], line[k]![0], line[k]![1]);
+    }
+    len[i] = l;
     if (e.connector) {
-      time[i] = l / (CONNECTOR_MPH * MPS_PER_MPH);
+      time[i] = driveSeconds(l, CONNECTOR_MPH);
       name[i] = -1;
       continue;
     }
-    time[i] = l / (speedMph(r) * MPS_PER_MPH);
+    time[i] = driveSeconds(l, speedMph(r));
     toll[i] = r.toll ? 1 : 0;
     ferry[i] = isFerry(r) ? 1 : 0;
     // A ramp is transparent like a connector: I-95 → ramp → US 1 is one

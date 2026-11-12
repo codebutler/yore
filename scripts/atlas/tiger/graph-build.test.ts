@@ -3,7 +3,7 @@
 
 import { describe, expect, test } from "bun:test";
 import { gzipSync } from "node:zlib";
-import { inGraph } from "../../../apps/atlas/tiger/classes.ts";
+import { inGraphChain } from "../../../apps/atlas/tiger/classes.ts";
 import {
   chainCm,
   decodeGraph,
@@ -36,7 +36,7 @@ const chains: TopoChain[] = layerChains(
 );
 const built = buildGraph(chains);
 const g = built.graph;
-const graphChains = chains.filter((c) => inGraph(c.cls));
+const graphChains = chains.filter(inGraphChain);
 
 function meters(pts: [number, number][]): number {
   let m = 0;
@@ -91,6 +91,13 @@ describe("graph build, 2006 Middlesex", () => {
     let contractedOverpass = 0;
     for (const [k, list] of ends) {
       const [lon, lat] = k.split(",").map(Number) as [number, number];
+      // A limited-access end: the freeway (layer 1) meets the surface (0).
+      // Counted at every degree: since numbered A4 chains joined the graph
+      // (Task 8), no Middlesex end has exactly two graph chain ends.
+      if (isLimitedAccessEnd(atCoord.get(`${lon},${lat}`)!)) {
+        laEnd++;
+        expect(survives(k)).toBe(true);
+      }
       // Degree ≠ 2 on the graph.
       if (list.length !== 2) {
         degree++;
@@ -101,11 +108,6 @@ describe("graph build, 2006 Middlesex", () => {
       // The road (identity, class) changes here.
       if (a.road.identity !== b.road.identity || a.cls !== b.cls) {
         identityChange++;
-        expect(survives(k)).toBe(true);
-      }
-      // A limited-access end: the freeway (layer 1) meets the surface (0).
-      if (isLimitedAccessEnd(atCoord.get(`${lon},${lat}`)!)) {
-        laEnd++;
         expect(survives(k)).toBe(true);
       }
       if (

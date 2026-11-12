@@ -1,5 +1,5 @@
 // scripts/atlas/tiger/graph-build.ts
-// The long-distance graph from layered chains: membership (`inGraph`) and
+// The long-distance graph from layered chains: membership (`inGraphChain`) and
 // contraction → graph.bin's `TigerGraph` + graph-geom.bin.
 //
 // `chains` must already be layered over EVERY routable chain
@@ -18,7 +18,7 @@
 // exactly what its local copies do). A ring of contractible nodes keeps one node. Deterministic: the same
 // chains give the same bytes.
 
-import { inGraph } from "../../../apps/atlas/tiger/classes.ts";
+import { inGraphChain } from "../../../apps/atlas/tiger/classes.ts";
 import {
   chainCm,
   encodeLine,
@@ -54,7 +54,7 @@ export function buildGraph(chains: TopoChain[]): {
   geom: Uint8Array;
   stats: GraphBuildStats;
 } {
-  const gc = chains.filter((c) => inGraph(c.cls));
+  const gc = chains.filter(inGraphChain);
   const roadKeys = gc.map((c) => JSON.stringify(graphRoad(c)));
 
   // Nodes: (lon, lat, layer) of every chain end; end id = 2 * chain + end.

@@ -102,6 +102,18 @@ export function inGraph(c: TigerClass): boolean {
 }
 
 /**
+ * Whether a chain is in the long-distance graph: its class is (`inGraph`), or
+ * it is an A4 chain filed under a numbered route (any identity that is not a
+ * bare name, "N:…"). A numbered route's stretch classed A4 (CT 81's one A4
+ * chain in 2006 Middlesex, CT 17's town streets) would otherwise cut the
+ * route in two, and long routes would detour round the gap (the oracle's
+ * escalation step 2, TIGER Task 8).
+ */
+export function inGraphChain(c: { cls: TigerClass; identities: string[] }): boolean {
+  return inGraph(c.cls) || (c.cls === "A4" && c.identities.some((id) => !id.startsWith("N:")));
+}
+
+/**
  * The tile `cls` a road draws as: A1 → P, A2 → S, A3 → A, A4 → L, anything
  * else (special roads, ramps, ferries, roads that do not route) → O. Classing
  * by effect puts a 1992 A0x numbered highway with its peers.

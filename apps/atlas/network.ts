@@ -50,6 +50,13 @@ export interface NetRoad {
   tlid?: number;
   /** TIGER editions: the identity the change penalty compares (`roadIdentity`). */
   identity?: string;
+  /**
+   * TIGER editions with routing data: the road's routing length in integer
+   * centimetres (`chainCm`, or a graph edge's `edgeCm`). The router costs a
+   * road by it instead of its drawn line, so a graph edge and its local
+   * copies cost exactly the same.
+   */
+  cm?: number;
 }
 
 /**

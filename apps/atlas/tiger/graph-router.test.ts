@@ -1,0 +1,158 @@
+// The composite router (graph-router.ts) on the committed 2006 Middlesex
+// County, CT data, encoded and decoded as a disc carries it. The data comes
+// from the build's test fixture (scripts/atlas/tiger/routing-fixture.ts);
+// only this test imports it.
+
+import { describe, expect, test } from "bun:test";
+import { haversineMeters } from "../network.ts";
+import { pathPieces, route, type RouteOptions, type Snap } from "../router.ts";
+import { routingFixture } from "../../../scripts/atlas/tiger/routing-fixture.ts";
+import type { TileChain } from "./format.ts";
+import {
+  compositeTlids,
+  materialize,
+  moveSnap,
+  pairNet,
+  routeComposite,
+  stopWindow,
+  type CompositePath,
+  type LocalNet,
+} from "./graph-router.ts";
+
+const QUICK: RouteOptions = { objective: "quickest", avoidTolls: false, avoidFerries: false };
+const SHORT: RouteOptions = { ...QUICK, objective: "shortest" };
+
+const fx = await routingFixture(2006);
+const byTlid = new Map(fx.all.map((c) => [c.tlid, c]));
+
+/** A chain's middle vertex, degrees. */
+function mid(c: TileChain): [number, number] {
+  const p = c.pts[c.pts.length >> 1]!;
+  return [p[0] / 1e6, p[1] / 1e6];
+}
+
+interface Pair {
+  local: LocalNet;
+  a: Snap;
+  b: Snap;
+  /** The same snaps on the exhaustive network. */
+  xa: Snap;
+  xb: Snap;
+}
+
+async function pair(from: TileChain, to: TileChain): Promise<Pair> {
+  const wa = await stopWindow(fx.graph, ...mid(from), fx.load);
+  const wb = await stopWindow(fx.graph, ...mid(to), fx.load);
+  const local = pairNet(wa, wb);
+  return {
+    local,
+    a: moveSnap(wa.local.net, wa.snap!, local.net)!,
+    b: moveSnap(wb.local.net, wb.snap!, local.net)!,
+    xa: moveSnap(wa.local.net, wa.snap!, fx.exact.net)!,
+    xb: moveSnap(wb.local.net, wb.snap!, fx.exact.net)!,
+  };
+}
+
+function exactTlids(edges: number[]): number[] {
+  return edges.map((e) => fx.exact.net.roads[fx.exact.net.edges[e]!.road]!.tlid!);
+}
+
+describe("composite router, 2006 Middlesex", () => {
+  test("composite equals local on a local-only pair", async () => {
+    // Two streets about 1 km apart whose best route on the window alone
+    // uses streets only.
+    const streets = fx.all.filter((c) => c.cls === "A4" && c.road.name !== "");
+    let checked = 0;
+    for (let i = 0; i < streets.length && checked < 3; i += 97) {
+      const from = streets[i]!;
+      const to = streets.find((c) => {
+        const d = haversineMeters(...mid(from), ...mid(c));
+        return d > 800 && d < 1500;
+      });
+      if (!to) continue;
+      const p = await pair(from, to);
+      const local = route(p.local.net, p.a, p.b, QUICK);
+      if (!local) continue;
+      const roads = local.edges.map((e) => p.local.net.roads[p.local.net.edges[e]!.road]!);
+      if (roads.some((r) => r.cls !== "A4")) continue;
+      for (const o of [QUICK, SHORT]) {
+        const l = route(p.local.net, p.a, p.b, o)!;
+        const c = routeComposite(fx.graph, p.local, p.a, p.b, o)!;
+        expect(compositeTlids(fx.graph, p.local, c)).toEqual(
+          l.edges.map((e) => p.local.net.roads[p.local.net.edges[e]!.road]!.tlid!),
+        );
+        expect(c.meters).toBeCloseTo(l.meters, 6);
+        expect(c.seconds).toBeCloseTo(l.seconds, 6);
+        expect(c.steps.every((s) => !s.graph)).toBe(true);
+      }
+      checked++;
+    }
+    expect(checked).toBe(3);
+  });
+
+  test("graph middle", async () => {
+    // The county's westernmost street to its easternmost, about 40 km: the
+    // windows (WINDOW_RADIUS 2, about 20 km across) do not meet, so the
+    // route crosses on graph edges. (The plan's "20 km" assumed radius 1.)
+    const streets = fx.all.filter((c) => c.cls === "A4" && c.road.name !== "");
+    // The extremes may sit on pieces cut off by the county line: take the
+    // westernmost and easternmost streets the exhaustive search connects.
+    const byLon = streets.slice().sort((x, y) => mid(x)[0] - mid(y)[0]);
+    let p: Pair | null = null;
+    for (let k = 0; !p && k < 50; k++) {
+      const q = await pair(byLon[k]!, byLon[byLon.length - 1 - k]!);
+      if (route(fx.exact.net, q.xa, q.xb, SHORT)) p = q;
+    }
+    expect(p).not.toBeNull();
+    expect(haversineMeters(p!.a.lon, p!.a.lat, p!.b.lon, p!.b.lat)).toBeGreaterThan(30_000);
+    for (const o of [QUICK, SHORT]) {
+      const c = routeComposite(fx.graph, p!.local, p!.a, p!.b, o)!;
+      expect(c).not.toBeNull();
+      expect(c.steps.some((s) => s.graph)).toBe(true);
+      const x = route(fx.exact.net, p!.xa, p!.xb, o)!;
+      const [cx, xx] = o === QUICK ? [c.seconds, x.seconds] : [c.meters, x.meters];
+      // Never below exact (a composite route is a real route); the 1% bar is
+      // the oracle's (scripts/atlas/tiger/oracle.test.ts).
+      expect(cx).toBeGreaterThanOrEqual(xx - 1e-6);
+      checkMaterialized(p!, c);
+    }
+  });
+
+  test("no surface entry to freeway", async () => {
+    // Springbrook Rd passes under I-95 at (-72.366828, 41.310598) with no
+    // exit (the Task 5 overpass node); the freeway's node there is
+    // contracted inside a graph edge.
+    const spring = byTlid.get(113876043)!;
+    expect(spring.road.name).toBe("Springbrook Rd");
+    let east: TileChain | null = null;
+    for (const c of fx.all)
+      if (c.cls === "A1" && c.identities.includes("I95") && (!east || mid(c)[0] > mid(east)[0]))
+        east = c;
+    const p = await pair(spring, east!);
+    for (const o of [QUICK, SHORT]) {
+      const c = routeComposite(fx.graph, p.local, p.a, p.b, o)!;
+      expect(c).not.toBeNull();
+      const seq = compositeTlids(fx.graph, p.local, c).map((t) => byTlid.get(t)!);
+      expect(seq[0]!.tlid).toBe(spring.tlid);
+      expect(seq[seq.length - 1]!.identities).toContain("I95");
+      for (let k = 1; k < seq.length; k++)
+        expect(seq[k - 1]!.road.name === "Springbrook Rd" && seq[k]!.cls === "A1").toBe(false);
+      expect(seq.some((x) => x.cls === "ramp")).toBe(true);
+      const x = route(fx.exact.net, p.xa, p.xb, o)!;
+      expect(compositeTlids(fx.graph, p.local, c)).toEqual(exactTlids(x.edges));
+    }
+  });
+});
+
+/** The materialized network gives back the composite path's figures. */
+function checkMaterialized(p: Pair, c: CompositePath): void {
+  const m = materialize(fx.graph, fx.lines, [p.local], [{ path: c, a: p.a, b: p.b, local: 0 }]);
+  const [a, b] = m.snaps[0]!;
+  const pieces = pathPieces(m.net, a, b, m.legs[0]!);
+  const meters = pieces.reduce((s, x) => s + x.meters, 0);
+  const seconds = pieces.reduce((s, x) => s + x.seconds + x.penalty, 0);
+  expect(Math.abs(meters - c.meters)).toBeLessThan(1e-6 * c.meters);
+  expect(Math.abs(seconds - c.seconds)).toBeLessThan(1e-6 * c.seconds);
+  const first = pieces[0]!.line[0]!;
+  expect(haversineMeters(first[0], first[1], a.lon, a.lat)).toBeLessThan(0.01);
+}

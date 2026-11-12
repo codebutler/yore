@@ -171,9 +171,11 @@ export function roadIdentity(route: Route | null, identities: string[]): string 
  * The routable network over layered chains: one NetRoad per chain (points in
  * degrees) and one edge each way; nodes are the exact (lon, lat, layer)
  * triples of the chains' ends (a loop chain's two edges both start and end
- * at its one node). `chainOfRoad[r]` is road r's index in `chains`.
+ * at its one node). `chainOfRoad[r]` is road r's index in `chains`. A chain
+ * read from a local tile carries its `cm`, which the road keeps (the router's
+ * length for it).
  */
-export function buildTigerNetwork(chains: TopoChain[]): {
+export function buildTigerNetwork(chains: (TopoChain & { cm?: number })[]): {
   net: Network;
   keys: NodeKeys;
   chainOfRoad: Int32Array;
@@ -215,6 +217,7 @@ export function buildTigerNetwork(chains: TopoChain[]): {
       ...(c.road.state !== undefined ? { state: c.road.state } : {}),
       tlid: c.tlid,
       ...(identity !== undefined ? { identity } : {}),
+      ...(c.cm !== undefined ? { cm: c.cm } : {}),
     });
     const a = node(c.pts[0]!, c.ends[0]);
     const b = node(c.pts[c.pts.length - 1]!, c.ends[1]);

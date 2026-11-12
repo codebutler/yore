@@ -403,6 +403,8 @@ export function windowTiles(tx: number, ty: number, r: number): [number, number]
 
 /** A stop's window: its chains, local network, snap and radius. */
 export interface StopWindow {
+  /** The tile the window is centred on: the stop's (not its snap's, which may lie across a tile edge). */
+  tile: [number, number];
   radius: number;
   chains: TileChain[];
   local: LocalNet;
@@ -429,7 +431,7 @@ export async function stopWindow(
     const chains = uniqueChains(lists);
     const local = localNet(chains);
     const s = chains.length > 0 ? snap(local.net, lon, lat) : null;
-    w = { radius: r, chains, local, snap: s };
+    w = { tile: [tx, ty], radius: r, chains, local, snap: s };
     if (s && reachesGraph(g, local, s)) break;
   }
   return w!;
@@ -619,8 +621,10 @@ async function ringSearch(
   a: Snap,
   b: Snap,
 ): Promise<{ path: CompositePath; local: LocalNet; a: Snap; b: Snap } | NoRoute> {
-  const [ax, ay] = tileOf(a.lon, a.lat, deg);
-  const [bx, by] = tileOf(b.lon, b.lat, deg);
+  // Rings are centred where the windows are, so `loaded` is exactly the
+  // tiles read (a snap may lie across a tile edge from its stop).
+  const [ax, ay] = wa.tile;
+  const [bx, by] = wb.tile;
   let ra = wa.radius;
   let rb = wb.radius;
   let chains = uniqueChains([wa.chains, wb.chains]);

@@ -525,22 +525,26 @@ stop) or "no route within budget".
 Second run, at the fixed tile size 0.05° (`TILE_DEG`; `MAX_WINDOW_RADIUS`
 8). The bar: every leg whose ellipse fits is identical to exact.
 
-| Edition | Misses | Approximate, Quickest | Approximate, Shortest | Ellipse tiles, Quickest max / mean | Shortest max / mean | Over-budget Quickest needs, max / mean | Time |
-|---|---|---|---|---|---|---|---|
-| CT 1992 | 0 | 57 / 300 legs (all far) | 0 / 300 | 595 / 169.5 | 577 / 99.1 | 1,622 / 901 | 95 s |
-| CT 2006 | 0 | 45 / 300 | 3 / 300 | 599 / 177.0 | 562 / 87.5 | 1,836 / 946 | 90 s |
-| Middlesex 1992 (test) | 0 | 0 | 0 | 483 / 107.1 | 79 / 18.6 | — | 25 s (both years) |
-| Middlesex 2006 (test) | 0 | 0 | 0 | 490 / 115.3 | 76 / 20.6 | — | |
+| Edition | Misses | Approximate, Quickest | Approximate, Shortest | Worst approximate excess over exact, Quickest / Shortest | Ellipse tiles, Quickest max / mean | Shortest max / mean | Over-budget Quickest needs, max / mean | Time |
+|---|---|---|---|---|---|---|---|---|
+| CT 1992 | 0 | 57 / 300 legs (all far) | 0 / 300 | 0.00% / — | 595 / 169.5 | 577 / 99.1 | 1,622 / 901 | 95 s |
+| CT 2006 | 0 | 45 / 300 | 3 / 300 | 4.10% / 4.46% | 599 / 177.0 | 562 / 87.5 | 1,836 / 946 | 90 s |
+| Middlesex 1992 (test) | 0 | 0 | 0 | — | 483 / 107.1 | 79 / 18.6 | — | 25 s (both years) |
+| Middlesex 2006 (test) | 0 | 0 | 0 | — | 490 / 115.3 | 76 / 20.6 | — | |
 
 Every unreached stop was also routed (both objectives) to a stop that
 reached the graph: WY 2006's 4 cut stops now route (8 legs, all approximate
-— the partner is far), its 68 island stops are "unroutable" (136 legs), and
+— the partner is far — worst excess Quickest 4.98%, Shortest 17.42%), its 68 island stops are "unroutable" (136 legs), and
 CT's and WY 1992's unreached stops are all islands, "unroutable" — no leg
 disagrees with the exhaustive search. "No route within budget" never
 occurred where a route exists. Where no route exists, a stop whose piece
 holds a graph node is never proven cut off, so such pairs end "budget"
 rather than "unroutable" (on the one-county Middlesex fixture, 4 of 6 such
-pairs in 1992 and 2 of 7 in 2006; none on statewide CT). About a third of CT's far Quickest legs are approximate at 600
+pairs in 1992 and 2 of 7 in 2006; none on statewide CT). An approximate leg is never cheaper than exact; CT 1992's 57 approximate
+Quickest legs all equal it, CT 2006's average 0.23% over (worst 4.10%), and
+its three Shortest ones 2.99% (worst 4.46%). The worst seen anywhere is
+Wyoming's 17.4% Shortest, which is what "by main roads (long trip)" stands
+for. About a third of CT's far Quickest legs are approximate at 600
 tiles; covering every CT pair would take about 1,850 tiles, but most of an
 ellipse's tiles lie outside the state or over water and are empty, so a
 budget counted in loaded bytes would serve better than one in tiles.

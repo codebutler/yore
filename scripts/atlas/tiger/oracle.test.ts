@@ -1,5 +1,6 @@
 // The oracle (oracle.ts) on the committed Middlesex County fixture: every
-// Shortest leg must fit the tile budget here, so an approximate leg is a miss.
+// leg, Quickest and Shortest, must fit the tile budget here and route
+// identically to exact, so an approximate leg is a miss.
 
 import { describe, expect, test } from "bun:test";
 import { chainCm, NO_IDENTITY } from "../../../apps/atlas/tiger/format.ts";
@@ -20,6 +21,7 @@ describe("composite router oracle, Middlesex", () => {
       expect(t.far).toBeGreaterThanOrEqual(PAIRS);
       expect(t.mixed).toEqual([]);
       expect(t.misses).toEqual([]);
+      expect(t.noRouteBudget).toEqual([]);
     }, 240_000);
 
   for (const v of [1992, 2006] as const)

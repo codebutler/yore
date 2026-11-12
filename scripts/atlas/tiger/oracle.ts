@@ -39,7 +39,7 @@ export interface OracleOptions {
   seed?: number;
   /** Far pairs are more than this many metres apart; default: more than one tile. */
   farMeters?: number;
-  /** A Shortest leg over the tile budget counts as a miss (the Middlesex fixture). */
+  /** A leg of either objective over the tile budget counts as a miss (the Middlesex fixture). */
   approximateIsMiss: boolean;
   budget?: number;
 }

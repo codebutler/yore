@@ -13,6 +13,7 @@ import {
   encodeGraph,
   encodeLine,
   encodeTiles,
+  tileDirectory,
   findNode,
   NO_IDENTITY,
   tileChains,
@@ -212,6 +213,15 @@ describe("tiles", () => {
     const bytes = encodeTiles(tiles, gzip);
     expect(new TextDecoder().decode(bytes.subarray(0, 4))).toBe("ATL1");
     expect(encodeTiles(tiles, gzip)).toEqual(bytes);
+    // The directory, sorted by (tx, ty), each block the gzip of its tile.
+    const dir = tileDirectory(bytes);
+    expect(dir.map((e) => [e.tx, e.ty])).toEqual([
+      [-1451, 826],
+      [-1450, 826],
+    ]);
+    expect(dir[0]!.offset).toBe(12 + 16 * 2);
+    expect(dir[1]!.offset).toBe(dir[0]!.offset + dir[0]!.length);
+    expect(dir[1]!.offset + dir[1]!.length).toBe(bytes.length);
     const reader = await tileReader(new Blob([bytes]));
     const left = await reader.tile(-1451, 826);
     const right = await reader.tile(-1450, 826);

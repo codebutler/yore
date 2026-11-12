@@ -562,6 +562,35 @@ export function encodeTiles(tiles: Map<string, TopoChain[]>, gzip: Gzip): Uint8A
   return out;
 }
 
+/** One entry of local.bin's directory. */
+export interface TileEntry {
+  tx: number;
+  ty: number;
+  offset: number;
+  length: number;
+}
+
+/** local.bin's directory, from the whole file's bytes. */
+export function tileDirectory(bin: Uint8Array): TileEntry[] {
+  const view = new DataView(bin.buffer, bin.byteOffset, bin.byteLength);
+  checkHeader(view, TILES_MAGIC, "local.bin");
+  if (bin.byteLength < TILES_HEADER) throw new Error("local.bin: truncated");
+  const count = view.getUint32(8, true);
+  if (bin.byteLength < TILES_HEADER + TILE_ENTRY * count)
+    throw new Error("local.bin: truncated directory");
+  const out: TileEntry[] = [];
+  for (let i = 0; i < count; i++) {
+    const d = TILES_HEADER + TILE_ENTRY * i;
+    out.push({
+      tx: view.getInt16(d, true),
+      ty: view.getInt16(d + 2, true),
+      offset: Number(view.getBigUint64(d + 4, true)),
+      length: view.getUint32(d + 12, true),
+    });
+  }
+  return out;
+}
+
 export interface TileReader {
   tile(tx: number, ty: number): Promise<TileChain[]>;
 }

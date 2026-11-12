@@ -26,7 +26,7 @@
 // Needs `curl` and `unzip`. Never uploads anything.
 
 // @ts-nocheck — build-time script.
-import { execFileSync } from "node:child_process";
+import { execFileSync, spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { cpus, tmpdir } from "node:os";
 import { join } from "node:path";
@@ -137,14 +137,17 @@ function countiesOf(year, st) {
   return [...codes].sort();
 }
 
-/** One member of a zip as latin-1 text, or undefined when the zip lacks it. */
+/**
+ * One member of a zip as latin-1 text, or undefined when the zip lacks it
+ * (unzip's exit 11, "no matching files"). Any other failure (a corrupt or
+ * truncated zip) throws.
+ */
 function member(zip, name) {
-  try {
-    const b = execFileSync("unzip", ["-p", "-C", zip, name], { maxBuffer: 1 << 30 });
-    return b.length ? b.toString("latin1") : undefined;
-  } catch {
-    return undefined;
-  }
+  const r = spawnSync("unzip", ["-p", "-C", zip, name], { maxBuffer: 1 << 30 });
+  if (r.error) throw r.error;
+  if (r.status === 11) return undefined;
+  if (r.status !== 0) throw new Error(`unzip ${zip} ${name}: exit ${r.status}: ${r.stderr}`);
+  return r.stdout.length ? r.stdout.toString("latin1") : undefined;
 }
 
 const TYPES = {
@@ -344,7 +347,14 @@ async function reach(fx, stops, seed) {
   }
   // Every unreached stop routed to the first stop that reached the graph,
   // both objectives, against the exhaustive route.
-  const legs = { exact: 0, approximate: 0, unroutable: 0, budget: 0, misses: [] };
+  const legs = {
+    exact: 0,
+    approximate: 0,
+    approximateExcess: [],
+    unroutable: 0,
+    budget: 0,
+    misses: [],
+  };
   for (const { w, cut: isCut } of unreachedStops) {
     if (!w.snap || !partner) continue;
     const xa = moveSnap(w.local.net, w.snap, fx.exact.net);
@@ -367,8 +377,11 @@ async function reach(fx, stops, seed) {
       }
       const x = o.objective === "shortest" ? exact.meters : exact.seconds;
       const y = o.objective === "shortest" ? leg.path.meters : leg.path.seconds;
-      if (leg.approximate) legs.approximate++;
-      else if (Math.abs(y - x) <= 1e-6 * x) legs.exact++;
+      if (leg.approximate) {
+        legs.approximate++;
+        legs.approximateExcess.push(`${o.objective} +${((100 * (y - x)) / x).toFixed(4)}%`);
+        if (y < x - 1e-6 * x) legs.misses.push(`${tag}: approximate below exact`);
+      } else if (Math.abs(y - x) <= 1e-6 * x) legs.exact++;
       else legs.misses.push(`${tag}: exact ${x}, router ${y}`);
     }
   }

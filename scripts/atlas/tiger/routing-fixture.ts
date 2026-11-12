@@ -11,6 +11,7 @@ import {
   encodeGraph,
   encodeTiles,
   tileChains,
+  tileDirectory,
   tileKey,
   tileReader,
   TILE_DEG,
@@ -77,14 +78,8 @@ export async function routingData(
     lines.set(e, decodeLine(built.geom.subarray(graph.geomOffset[e]!, graph.geomOffset[e + 1]!)));
   const byTile = tileChains(chains, deg);
   const localBin = encodeTiles(byTile, (b) => gzipSync(b, { level: 9 }));
-  // local.bin's directory: 12-byte header, then (tx i16, ty i16, offset u64, length u32).
   const blockBytes = new Map<string, number>();
-  const dir = new DataView(localBin.buffer, localBin.byteOffset);
-  for (let i = 0; i < byTile.size; i++)
-    blockBytes.set(
-      tileKey(dir.getInt16(12 + 16 * i, true), dir.getInt16(14 + 16 * i, true)),
-      dir.getUint32(24 + 16 * i, true),
-    );
+  for (const e of tileDirectory(localBin)) blockBytes.set(tileKey(e.tx, e.ty), e.length);
   const reader = await tileReader(new Blob([localBin.slice().buffer]));
   const tiles = new Map<string, TileChain[]>();
   for (const k of byTile.keys()) {

@@ -7,7 +7,17 @@ import { describe, expect, test } from "bun:test";
 import { haversineMeters } from "../network.ts";
 import { pathPieces, route, snap, type RouteOptions, type Snap } from "../router.ts";
 import { routingFixture } from "../../../scripts/atlas/tiger/routing-fixture.ts";
-import { findNode, tileOf, type TileChain } from "./format.ts";
+import {
+  chainCm,
+  findNode,
+  NO_IDENTITY,
+  TILE_DEG,
+  tileChains,
+  tileOf,
+  uniqueChains,
+  type TileChain,
+} from "./format.ts";
+import { layerChains, topoInput } from "./topology.ts";
 import {
   compositeTlids,
   materialize,
@@ -168,7 +178,7 @@ describe("composite router, 2006 Middlesex", () => {
       const [tx, ty] = tileOf(...mid(c));
       const chains = fx.load(tx, ty);
       const local = localNet(chains);
-      return { radius: 0, chains, local, snap: snap(local.net, ...mid(c))! };
+      return { tile: [tx, ty], radius: 0, chains, local, snap: snap(local.net, ...mid(c))! };
     };
     const streets = fx.all.filter((c) => c.cls === "A4" && c.road.name !== "");
     let wa: StopWindow | null = null;
@@ -227,6 +237,64 @@ describe("composite router, 2006 Middlesex", () => {
     expect(await routeLeg(fx.graph, island!, wa!, QUICK, fx.load)).toEqual({
       noRoute: "unroutable",
     });
+  });
+
+  test("a stop across a tile edge from its snap: rings centre on the stop's tile", async () => {
+    // Synthetic streets far from the county (no graph nodes), on one row of
+    // tiles, columns c0..c4. Stop a is just west of c1's edge and snaps onto
+    // P in c1; its window (radius 1) is c0's. P and R reach c2, where R meets
+    // S, which only c2 and c3 hold. Rings centred on the snap's tile would
+    // count c2 as loaded although nothing read it, find P + R complete, and
+    // call the pair unroutable; centred on the window's tile they grow and
+    // find the route through S and T to stop b's street B.
+    const step = TILE_DEG * 1e6;
+    const c = (k: number) => -80_000_000 + k * step;
+    const y = 30_000_000 + step / 2;
+    const line = (tlid: number, x0: number, x1: number) =>
+      topoInput({
+        tlid,
+        cls: "A4",
+        primary: null,
+        alts: [],
+        pts: [
+          [x0, y],
+          [x1, y],
+        ],
+      });
+    const chains = layerChains([
+      line(1, c(1) + 10, c(1) + 40_000),
+      line(2, c(1) + 40_000, c(2) + 20_000),
+      line(3, c(2) + 20_000, c(3) + 20_000),
+      line(4, c(3) + 20_000, c(4) + 10_000),
+      line(5, c(4) + 10_000, c(4) + 30_000),
+    ]).map(
+      (x): TileChain => ({
+        ...x,
+        cm: chainCm(x.pts),
+        road: { ...x.road, identity: x.road.identity ?? NO_IDENTITY },
+      }),
+    );
+    const byTile = tileChains(chains) as Map<string, TileChain[]>;
+    const load = (tx: number, ty: number) => byTile.get(`${tx},${ty}`) ?? [];
+    const window = (lon: number, r: number): StopWindow => {
+      const tile = tileOf(lon / 1e6, y / 1e6);
+      const read = uniqueChains(
+        [...Array(2 * r + 1).keys()].flatMap((dx) =>
+          [...Array(2 * r + 1).keys()].map((dy) => load(tile[0] - r + dx, tile[1] - r + dy)),
+        ),
+      );
+      const local = localNet(read);
+      return { tile, radius: r, chains: read, local, snap: snap(local.net, lon / 1e6, y / 1e6)! };
+    };
+    const wa = window(c(1) - 10, 1);
+    const wb = window(c(4) + 20_000, 0);
+    expect(tileOf(wa.snap!.lon, wa.snap!.lat)[0]).toBe(wa.tile[0] + 1);
+    const exact = localNet(chains);
+    const xa = moveSnap(wa.local.net, wa.snap!, exact.net)!;
+    const xb = moveSnap(wb.local.net, wb.snap!, exact.net)!;
+    const x = route(exact.net, xa, xb, QUICK)!;
+    const leg = legOf(await routeLeg(fx.graph, wa, wb, QUICK, load));
+    expect(Math.abs(leg.path.seconds - x.seconds)).toBeLessThanOrEqual(1e-6 * x.seconds);
   });
 
   test("composite equals local on a local-only pair", async () => {

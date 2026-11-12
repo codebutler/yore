@@ -44,7 +44,7 @@ function build(calls: string[]) {
   return { win, view, activeTab, navState };
 }
 
-test("Filer declares its commands, an empty title list and the old toolbar as default", () => {
+test("Filer declares its commands, an empty title list and its default toolbar", () => {
   const { win } = build([]);
   const spec: Array<[string, string, string[]]> = [
     ["filer.back", "Back", ["mod+["]],
@@ -64,7 +64,14 @@ test("Filer declares its commands, an empty title list and the old toolbar as de
     expect([id, command.getLabel(), command.getShortcuts()]).toEqual([id, label, chords]);
   }
   expect(win.getTitleCommands()).toEqual([]);
-  expect(win.toolbarEntries()).toEqual(["filer.path", "filer.view", "filer.find"]);
+  expect(win.toolbarEntries()).toEqual([
+    "filer.back",
+    "filer.forward",
+    "filer.up",
+    "filer.path",
+    "filer.view",
+    "filer.find",
+  ]);
   expect(win.toolbarItems().map((i) => i.id)).toEqual(["filer.path", "filer.view"]);
   // One command per chord.
   const seen = new Map<string, string>();

@@ -23,7 +23,7 @@ import {
 } from "../../shell/file-manager/quick-look.ts";
 import { glyphForEntry, glyphForPath } from "../../sdk/system/icons.ts";
 import { createFolderView, type FolderViewHandle } from "../../shell/file-manager/folder-view.ts";
-import { PathBar } from "../../sdk/system/files/path-bar.ts";
+import { PathField } from "../../sdk/system/files/path-field.ts";
 import { Box, Icon, Image, Text, effect, type Window } from "../../sdk/gui/toolkit.ts";
 import { signal, untrack, type Signal } from "../../sdk/std/signal.ts";
 import { buildFilerView, refreshTreeWidget, type FilerDocumentTab } from "./view.ts";
@@ -146,7 +146,7 @@ export async function openFiler(
 
   let win: Window | null = null;
   let view: ReturnType<typeof buildFilerView> | null = null;
-  let pathBar: PathBar | null = null;
+  let pathField: PathField | null = null;
   let presented: FolderTab | null = null;
   let previewToken = 0;
   let switching = false;
@@ -234,19 +234,12 @@ export async function openFiler(
     view.statusText.set(
       `${tab.lastEntries.length} ${tab.lastEntries.length === 1 ? "item" : "items"}`,
     );
-    pathBar?.dispose();
-    pathBar = new PathBar({
+    pathField?.dispose();
+    pathField = new PathField({
       path: tab.currentPath,
-      variant: "toolbar",
       onNavigate: (path) => void tab.nav.navigate(path),
-      goBack: () => void tab.nav.goBack(),
-      goForward: () => void tab.nav.goForward(),
-      goUp: () => void tab.nav.goUp(),
-      canGoBack: tab.nav.canGoBack,
-      canGoForward: tab.nav.canGoForward,
-      canGoUp: tab.nav.canGoUp,
     });
-    view.pathBarBox.replaceChildren([pathBar]);
+    view.pathFieldBox.replaceChildren([pathField]);
     navState.set({
       back: tab.nav.canGoBack(),
       forward: tab.nav.canGoForward(),

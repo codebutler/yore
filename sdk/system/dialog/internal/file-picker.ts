@@ -35,7 +35,7 @@ import type { Window } from "../../../gui/toolkit.ts";
 // toolkit Widget tree, passed to customDialog's `body: Widget` seam; the
 // picker STAYS a `customDialog`, not a full standalone toolkit app — see
 // the PR's plan doc):
-// - The browse view — Locations rail, path bar, view toggle and the shared
+// - The browse view — Locations rail, path field, view toggle and the shared
 //   folder view — is the file manager's, which the shell installs through
 //   sdk/system/dialog/internal/file-picker-browse.ts (the picker never imports the file manager; see
 //   that file and shell/file-manager/file-browse-view.ts). Below it, in `save` mode, sits the

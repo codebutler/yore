@@ -16,7 +16,7 @@ function recordingWindow(renderer: RecordingRenderer): Window {
   return root;
 }
 
-// The path bar measures its crumbs to keep the last one in view; answer
+// The path field measures its crumbs to keep the last one in view; answer
 // every measurement with an empty box.
 class MeasuringRenderer extends RecordingRenderer {
   override command(...args: Parameters<RecordingRenderer["command"]>) {
@@ -93,9 +93,12 @@ test("Archiver declares its commands, no title list, and its toolbar as default"
   }
   expect(win.commands().filter((c) => c.id.startsWith("archiver.")).length).toBe(5);
   expect(win.getTitleCommands()).toEqual([]);
-  // The path bar (Back/Forward/Up and the crumbs) and the view switch are
-  // toolbar items; opening another archive is the document's Open….
+  // Back/Forward/Up lead the toolbar; the path field (the crumbs) and the
+  // view switch are toolbar items; opening another archive is the document's Open….
   expect(win.toolbarEntries()).toEqual([
+    "archiver.back",
+    "archiver.forward",
+    "archiver.up",
     "archiver.path",
     "archiver.mode",
     "archiver.extract",

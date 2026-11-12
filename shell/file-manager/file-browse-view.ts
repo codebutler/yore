@@ -9,8 +9,8 @@
 //   rail sits in a resizable `SplitView` (persisted width) alongside the
 //   right pane — Eric's standing rule: any sidebar/rail is a real
 //   `SplitView`, never a fixed-width Box.
-// - Top of right pane: the shared hybrid path bar (Back/Forward/Up +
-//   breadcrumb/type-a-path frame — see sdk/system/files/path-bar.ts) plus a list/icons/columns
+// - Toolbar: Back/Forward/Up commands, the shared path field (breadcrumb /
+//   type-a-path — see sdk/system/files/path-field.ts) and a list/icons/columns
 //   view-mode toggle (the toolkit's `Segmented` icons toggle). The view choice
 //   persists in localStorage under VIEW_KEY so the user's last pick
 //   survives across picker invocations.
@@ -22,7 +22,7 @@
 // becomes shell/file-manager/file-browse-view.ts (plan § 4.1 (7)).
 
 import { createFolderView, type FolderViewMode } from "./folder-view.ts";
-import { PathBar } from "../../sdk/system/files/path-bar.ts";
+import { PathField } from "../../sdk/system/files/path-field.ts";
 import { createTreeStore } from "./places-tree.ts";
 import type {
   PickerBrowseOptions,
@@ -30,6 +30,8 @@ import type {
 } from "../../sdk/system/dialog/internal/file-picker-browse.ts";
 import {
   Box,
+  Command,
+  computed,
   SplitView,
   Toolbar,
   Tree,
@@ -110,7 +112,8 @@ export function createPickerBrowseView(opts: PickerBrowseOptions): PickerBrowseV
     opts.onNavigate(currentPath);
     void treeStore.setCurrentPath(currentPath);
     syncTree();
-    pathBar.setPath(currentPath);
+    pathField.setPath(currentPath);
+    syncNav();
     view.navigate(currentPath);
   }
 
@@ -157,20 +160,30 @@ export function createPickerBrowseView(opts: PickerBrowseOptions): PickerBrowseV
   // places rail and folder contents below it.
   const toolbar = new Toolbar().items("stretch");
 
-  // Nav buttons + breadcrumb/type-a-path hybrid (shared with Filer). The
-  // view owns history, so we hand the bar our go*/canGo* + navigateTo.
-  const pathBar = new PathBar({
-    path: currentPath,
-    variant: "toolbar",
-    onNavigate: navigateTo,
-    goBack,
-    goForward,
-    goUp,
-    canGoBack,
-    canGoForward,
-    canGoUp,
-  });
-  toolbar.child(pathBar);
+  // Back/Forward/Up are commands, as in Filer; this view owns the history.
+  const navState = signal({ back: false, forward: false, up: false });
+  function syncNav() {
+    navState.set({ back: canGoBack(), forward: canGoForward(), up: canGoUp() });
+  }
+  const navCommands = [
+    new Command("picker.back", "Back")
+      .icon("arrow-left")
+      .bindEnabled(computed(() => navState.get().back))
+      .onRun(goBack),
+    new Command("picker.forward", "Forward")
+      .icon("arrow-right")
+      .bindEnabled(computed(() => navState.get().forward))
+      .onRun(goForward),
+    new Command("picker.up", "Enclosing Folder")
+      .icon("arrow-up")
+      .bindEnabled(computed(() => navState.get().up))
+      .onRun(goUp),
+  ];
+  for (const command of navCommands) toolbar.child(command.toolButton());
+
+  // The breadcrumb / type-a-path field, shared with Filer.
+  const pathField = new PathField({ path: currentPath, onNavigate: navigateTo });
+  toolbar.child(pathField);
 
   const viewToggle = new Segmented<FolderViewMode>(
     [
@@ -219,9 +232,10 @@ export function createPickerBrowseView(opts: PickerBrowseOptions): PickerBrowseV
   }).growAuto();
   const root = new Box().flexCol().growAuto().minW(0).minH(0).child(toolbar).child(split);
 
-  // Initial paint. (Nav buttons + crumbs paint themselves in PathBar;
+  // Initial paint. (The crumbs paint themselves in PathField;
   // the places tree paints from its store's async rebuild via syncTree.)
   syncTree();
+  syncNav();
   void treeStore.setCurrentPath(currentPath);
 
   return {

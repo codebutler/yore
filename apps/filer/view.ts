@@ -37,7 +37,7 @@ export type FilerViewMode = FolderViewMode;
 
 export interface FilerViewHandle {
   root: Window;
-  pathBarBox: Box;
+  pathFieldBox: Box;
   tree: Tree;
   dock: DockLayout;
   documents: DocumentLayout<FilerDocumentTab>;
@@ -72,8 +72,7 @@ interface FilerViewOptions {
   onAdoptTab: (request: DocumentAdoptRequest) => void;
   windowHost: (request: DocumentTearOffRequest) => void;
   preview: Box;
-  /** Navigate the current tab's history; the Path bar's own buttons call the
-   *  same functions. */
+  /** Navigate the current tab's history (the Back, Forward and Up commands). */
   onBack: () => void;
   onForward: () => void;
   onUp: () => void;
@@ -131,11 +130,10 @@ function filerView(window: Window, opts: FilerViewOptions): FilerViewHandle {
     .bindValue(viewMode)
     .onChange((value) => viewMode.set(value));
 
-  const pathBarBox = new Box().grow().minW(0);
+  const pathFieldBox = new Box().grow().minW(0);
 
   // ── commands ──
-  // Back, Forward and Up reach the same navigation the Path bar's buttons
-  // call. Alt+arrow is not used: Alt chords pass through text fields, where
+  // Back, Forward and Up are toolbar buttons beside the path field. Alt+arrow is not used: Alt chords pass through text fields, where
   // Alt+Left/Right move by word (the Path field, the find field).
   const nav = opts.navState;
   window.addCommand(
@@ -223,11 +221,14 @@ function filerView(window: Window, opts: FilerViewOptions): FilerViewHandle {
     );
   window.titleCommands([]);
 
-  // The path bar and the view switch are toolbar items; Find is its command.
-  // The path bar fills the row, as the old toolbar's did.
-  window.addToolbarItem(new ToolbarItem("filer.path", "Path").icon("folder").content(pathBarBox));
+  // Back/Forward/Up and Find are commands; the path field and the view
+  // switch are toolbar items. The path field fills the row.
+  window.addToolbarItem(new ToolbarItem("filer.path", "Path").icon("folder").content(pathFieldBox));
   window.addToolbarItem(new ToolbarItem("filer.view", "View").icon("grid-2x2").content(modeToggle));
-  window.toolbar(["filer.path", "filer.view", "filer.find"], { id: "main" });
+  window.toolbar(
+    ["filer.back", "filer.forward", "filer.up", "filer.path", "filer.view", "filer.find"],
+    { id: "main" },
+  );
 
   // The Find panel: the query field over where it searches and how many
   // matches it found. The matches show in the current tab's folder view.
@@ -316,7 +317,7 @@ function filerView(window: Window, opts: FilerViewOptions): FilerViewHandle {
 
   return {
     root,
-    pathBarBox,
+    pathFieldBox,
     tree,
     dock,
     documents,

@@ -107,8 +107,8 @@ export function canonicalUrl(cur: Current | null): string {
 /** One breadcrumb of an address bar (the address field's `AddressCrumb`). */
 export interface Crumb {
   readonly label: string;
-  /** Where pressing it goes; null for the page itself. */
-  readonly address: string | null;
+  /** Where pressing it goes; none for one that is not a link. */
+  readonly address?: string;
   /** Drawn right after the one before, with no separator. */
   readonly joined?: boolean;
   /** Always in view, however long the rest is (the origin). */
@@ -135,7 +135,7 @@ function readable(segment: string): string {
  *  `file:///` and then the folders, like a path. */
 export function addressCrumbs(address: string): Crumb[] {
   if (!address) return [];
-  if (isViewSource(address)) return [{ label: address, address: null }];
+  if (isViewSource(address)) return [{ label: address }];
   const file = /^file:\/\//i.test(address) ? fileUrlToVfs(address) : null;
   let origin: string;
   let originAddress: string;
@@ -148,14 +148,20 @@ export function addressCrumbs(address: string): Crumb[] {
     origin = "file:///";
     originAddress = "file:///";
   } else {
-    const match = /^([a-z][a-z0-9+.-]*:\/\/[^/?#]*)([^?#]*)(.*)$/i.exec(address);
-    if (!match) return [{ label: address, address: null }];
-    // Userinfo before the host (`https://bank.test@evil.test`) is never
-    // shown: it would read as the host.
-    origin = match[1]!.replace(/^([a-z][a-z0-9+.-]*:\/\/)[^/?#@]*@/i, "$1");
-    originAddress = match[1]! + "/";
-    path = match[2]!;
-    tail = match[3]!;
+    // Parsed as navigation parses it, never by pattern: userinfo
+    // (`bank.test@evil.test`) and a special scheme's backslashes must read
+    // exactly as the engine will treat them.
+    let url: URL;
+    try {
+      url = new URL(address);
+    } catch {
+      return [{ label: address }];
+    }
+    if (!url.host) return [{ label: address }];
+    origin = `${url.protocol}//${url.host}`;
+    originAddress = origin + "/";
+    path = url.pathname;
+    tail = url.search + url.hash;
   }
   const segments = path.split("/").filter(Boolean);
   // The origin never scrolls away: it is who you are talking to.

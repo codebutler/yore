@@ -132,6 +132,8 @@ describe("address crumbs", () => {
 
   test("userinfo before the host is not shown as the host", () => {
     expect(addressCrumbs("https://bank.test@evil.test/login")[0]!.label).toBe("https://evil.test");
+    expect(addressCrumbs("https://a@bank.test@evil.test/")[0]!.label).toBe("https://evil.test");
+    expect(addressCrumbs("https://evil.test\\bank.test/")[0]!.label).toBe("https://evil.test");
   });
 
   test("a file address reads like a path", () => {
@@ -149,7 +151,7 @@ describe("address crumbs", () => {
       { label: "?q=a", address: "https://example.test/?q=a" },
     ]);
     expect(addressCrumbs("view-source:https://a.test/")).toEqual([
-      { label: "view-source:https://a.test/", address: null },
+      { label: "view-source:https://a.test/" },
     ]);
     expect(addressCrumbs("")).toEqual([]);
   });

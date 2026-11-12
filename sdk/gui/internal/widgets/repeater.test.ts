@@ -289,3 +289,54 @@ test("changing the rows inside an effect does not make the effect depend on them
   stop();
   expect(runs).toBe(1);
 });
+
+// A selectable list subscribes to presses itself, so the renderer reports a
+// press on the LIST (the nearest widget with a press handler), never on the
+// row inside it; the row is the one the pointer went down on. Telnet's
+// Favorites never opened on a double-click: the press named the list, which
+// is no row.
+test("a double-click activates the row the pointer went down on, though the press names the list", () => {
+  const rows = [new Box().h(24), new Box().h(24), new Box().h(24)];
+  const list = new Repeater().rowsSelectable(true);
+  list.replaceChildren(rows);
+  const activated: number[] = [];
+  list.onItemActivate((index) => activated.push(index));
+  const renderer = new RecordingRenderer();
+  const mounted = list.mount(renderer, "activate-repeater");
+  const bounds = { left: 0, top: 0, right: 200, bottom: 24, width: 200, height: 24 };
+  const modifiers = { ctrl: false, meta: false, shift: false, alt: false };
+  const click = (clickCount: number) => {
+    for (const phase of ["down", "up"] as const)
+      renderer.emit({
+        type: "pointer",
+        id: rows[1]!.id,
+        phase,
+        pointerId: 1,
+        pointerType: "mouse",
+        primary: true,
+        button: 0,
+        buttons: phase === "down" ? 1 : 0,
+        clientX: 10,
+        clientY: 30,
+        pressure: 0.5,
+        bounds,
+        modifiers,
+      });
+    renderer.emit({
+      type: "press",
+      id: list.id,
+      button: 0,
+      clientX: 10,
+      clientY: 30,
+      clickCount,
+      bounds,
+      modifiers,
+    });
+  };
+  click(1);
+  expect(list.getSelectedIndex()).toBe(1);
+  expect(activated).toEqual([]);
+  click(2);
+  expect(activated).toEqual([1]);
+  mounted.dispose();
+});

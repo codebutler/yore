@@ -102,10 +102,12 @@ forms:
         name: emptyMessage
         parent: c_sessions
         slot: empty
-        width: 620
-        height: 460
+        width: 680
+        height: 492
         props:
           text: Double-click a favorite, or connect to a host and port.
+          widthSizing: fill
+          heightSizing: fill
       - id: c_statusBar
         type: StatusBar
         name: statusBar

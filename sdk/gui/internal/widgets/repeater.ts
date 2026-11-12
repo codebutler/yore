@@ -114,6 +114,9 @@ export class Repeater extends Widget {
    *  apply (the row is not mounted yet). One sync follows the replacement. */
   #replacing = false;
   readonly #activate: ((index: number) => void)[] = [];
+  /** The row the last primary press went down on (-1: none): what a
+   *  double-click activates. */
+  #pressedRow = -1;
   /** "No items" while it has no rows. */
   readonly #emptyNote = new EmptyNote(
     () => {
@@ -139,14 +142,30 @@ export class Repeater extends Widget {
       if (!this.#selectable.get() || event.phase !== "down" || !event.primary || event.button !== 0)
         return;
       const index = this.#rowOf(event.id);
+      this.#pressedRow = index;
+      flagLog("yore.repeater.pressDebug", "repeater", "down", event.id, "row", index);
       if (index < 0) return;
       this.focus();
       this.#pick(index);
     });
+    // The list's own press handler makes the LIST the press target, so a
+    // press names the list, not a row: the row is the one the pointer went
+    // down on (the pointer event names the widget under it).
     this.onPressEvent((event) => {
       if (!this.#selectable.get() || event.clickCount <= 1) return;
-      const index = this.#rowOf(event.id);
-      if (index >= 0) this.#fireActivate(index);
+      const own = this.#rowOf(event.id);
+      const index = own >= 0 ? own : this.#pressedRow;
+      flagLog(
+        "yore.repeater.pressDebug",
+        "repeater",
+        "press",
+        event.id,
+        "clicks",
+        event.clickCount,
+        "row",
+        index,
+      );
+      if (index >= 0 && index < this.#rowCount()) this.#fireActivate(index);
     });
     this.onScrollEvent((event) => {
       if (!this.#virtual || event.id !== this.id) return;

@@ -950,6 +950,10 @@ class WrenchPlace_ {
   }
   // Controls in a slot not laid out yet sit at their rectangle from its
   // top-left; its first size is the frame they are anchored to from then on.
+  // A slot has no designed size, so a Fill axis does not keep whatever gap
+  // its rectangle happens to leave in that first size (it depends on the
+  // size the window opened at, and may be negative): it keeps its leading
+  // inset at the far edge too, so a control at the slot's origin fills it.
   static watchSlot_(slot, entries) {
     var done = false
     slot.onResize {|e|
@@ -963,8 +967,8 @@ class WrenchPlace_ {
     var rect = {"x": w.getLeft(), "y": w.getTop(), "width": w.getWidth().max(1), "height": w.getHeight().max(1)}
     w.widthSizing(sizing_(how[2], rect["width"], how[4]))
     w.heightSizing(sizing_(how[3], rect["height"], how[5]))
-    rect["frameWidth"] = frameWidth
-    rect["frameHeight"] = frameHeight
+    rect["frameWidth"] = how[2] == "fill" ? rect["x"] * 2 + rect["width"] : frameWidth
+    rect["frameHeight"] = how[3] == "fill" ? rect["y"] * 2 + rect["height"] : frameHeight
     rect["horizontal"] = how[0]
     rect["vertical"] = how[1]
     w.anchored(rect)

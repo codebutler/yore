@@ -1122,6 +1122,13 @@ export const membersRepeater = (o: M.Repeater): ClassImpl<typeof D.Repeater> => 
       rowCount: (a, _c) => {
         o.rowCount(a.count);
       },
+      rowKeys: (a, _c) => {
+        o.rowKeys([...a.keys]);
+      },
+      getRowKeys: (_a, _c) => {
+        const r = o.getRowKeys();
+        return [...r];
+      },
       getRowCount: (_a, _c) => o.getRowCount(),
       estimatedRowSize: (a, _c) => {
         o.estimatedRowSize(a.size);
@@ -1150,6 +1157,13 @@ export const membersRepeater = (o: M.Repeater): ClassImpl<typeof D.Repeater> => 
         const r = o.getSelectedIndex();
         return nul(r);
       },
+      selectedKey: (a, _c) => {
+        o.selectedKey(nul(a.key));
+      },
+      getSelectedKey: (_a, _c) => {
+        const r = o.getSelectedKey();
+        return nul(r);
+      },
     },
     events: {
       ...base.events,
@@ -1161,6 +1175,10 @@ export const membersRepeater = (o: M.Repeater): ClassImpl<typeof D.Repeater> => 
                 if (value === undefined) throw new Error("Missing index in onRowNeeded event");
                 return value;
               })(p0.index),
+              key: ((value) => {
+                if (value === undefined) throw new Error("Missing key in onRowNeeded event");
+                return value;
+              })(p0.key),
               row: wrapRepeaterRow.wrap(
                 ((value) => {
                   if (value === undefined) throw new Error("Missing row in onRowNeeded event");
@@ -1179,6 +1197,10 @@ export const membersRepeater = (o: M.Repeater): ClassImpl<typeof D.Repeater> => 
                 if (value === undefined) throw new Error("Missing index in onRowReleased event");
                 return value;
               })(p0.index),
+              key: ((value) => {
+                if (value === undefined) throw new Error("Missing key in onRowReleased event");
+                return value;
+              })(p0.key),
               row: wrapRepeaterRow.wrap(
                 ((value) => {
                   if (value === undefined) throw new Error("Missing row in onRowReleased event");

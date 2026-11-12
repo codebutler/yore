@@ -13,11 +13,13 @@ export const RepeaterRowRequest = defineValue("RepeaterRowRequest", {
   typeParams: [{ name: "T", bound: "Repeater" }],
   fields: {
     index: t.num,
+    key: t.oneOf(t.string, t.num),
     row: t.handle(classRef("RepeaterRow")),
     source: t.typeParam("T", t.optional(t.handle(classRef("Repeater")))),
   },
   fieldDocs: {
     index: "Where the row is in the list.",
+    key: "The key of the item the row stands for (its index when the list has only a count).",
     row: "The row: an empty box the program puts the row's content in (`child`).",
     source: "The object the event happened to: the one whose handler or block it is.",
   },

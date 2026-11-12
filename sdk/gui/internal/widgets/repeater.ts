@@ -23,19 +23,40 @@ import { RepeaterRow, dressRepeaterRow, makeRepeaterRow } from "./repeater-row.t
 /** Which way a Repeater stacks its rows. */
 export type RepeaterDirection = "column" | "row";
 
+/** What a row on request stands for (`rowKeys`): a key the program gives
+ *  each of its items. Rows given only a count are keyed by their index. */
+export type RepeaterKey = string | number;
+
 /** A row a Repeater asks its program to fill (`onRowNeeded`), or gives
  *  back (`onRowReleased`). */
 export interface RepeaterRowRequest {
   /** Where the row is in the list. */
   readonly index: number;
+  /** The key of the item the row stands for (its index when the list has
+   *  only a count). */
+  readonly key: RepeaterKey;
   /** The row: an empty box the program puts the row's content in (`child`). */
   readonly row: RepeaterRow;
+}
+
+/** Each key's place; throws on a key given twice. */
+function keyPlaces(keys: readonly RepeaterKey[] | null): Map<RepeaterKey, number> {
+  const places = new Map<RepeaterKey, number>();
+  keys?.forEach((key, at) => {
+    if (places.has(key))
+      throw new Error(`Repeater.rowKeys: the key ${JSON.stringify(key)} is given twice`);
+    places.set(key, at);
+  });
+  return places;
 }
 
 interface RepeaterFrame {
   frame: Box;
   row: WidgetNode;
+  /** Its place now: a keyed row moves when its key does. */
   index: number;
+  /** What it stands for: its key on request, else its index. */
+  readonly key: RepeaterKey;
 }
 
 /**
@@ -86,7 +107,13 @@ export class Repeater extends Widget {
   readonly #rowReleased: ((request: RepeaterRowRequest) => void)[] = [];
   readonly #handedBack = new Set<WidgetNode>();
   readonly #lazyCount = signal(0);
-  readonly #selectedLazyIndex = signal<number | null>(null);
+  /** The keys of the rows on request (`rowKeys`), with each one's place;
+   *  null when the rows have only a count, whose keys are their indexes. */
+  #keys: readonly RepeaterKey[] | null = null;
+  #keyIndex = new Map<RepeaterKey, number>();
+  /** The pick of a data-backed or on-request list, by key (by index for
+   *  rows with only a count), so it follows its item through `rowKeys`. */
+  readonly #selectedLazyKey = signal<RepeaterKey | null>(null);
   #spacer: Box | null = null;
   #frames: RepeaterFrame[] = [];
   #visibleRows: WidgetNode[] = [];
@@ -96,7 +123,9 @@ export class Repeater extends Widget {
   #scrollLeft = 0;
   #viewportWidth = 0;
   #rowEstimate = 24;
-  #measured = new Map<number, number>();
+  /** Measured row sizes by row key (by index outside keyed rows), so a
+   *  moved row keeps its size; the Fenwick tree below is by place. */
+  #measured = new Map<RepeaterKey, number>();
   #heightDeltas = new Float64Array(1025);
   #spacerSizePending = false;
   readonly #direction = signal<RepeaterDirection>("column");
@@ -211,12 +240,12 @@ export class Repeater extends Widget {
       effect(() => {
         if (!this.#selectable.get()) return;
         const picked = this.#selectedRow.get();
-        const lazyPicked = this.#selectedLazyIndex.get();
+        const lazyPicked = this.#selectedLazyKey.get();
         for (const row of this.#virtual ? this.#visibleRows : this.#rows.get())
           if (row instanceof Widget)
             row.selected(
               this.#lazyItems
-                ? this.#frames.some((frame) => frame.row === row && frame.index === lazyPicked)
+                ? this.#frames.some((frame) => frame.row === row && frame.key === lazyPicked)
                 : row === picked,
             );
       }),
@@ -231,12 +260,12 @@ export class Repeater extends Widget {
   }
 
   #releaseFrames(): void {
-    for (const { frame, row, index } of this.#frames) {
+    for (const { frame, row, index, key } of this.#frames) {
       if (frame.lifecycle !== "disposed") {
         frame.remove(row);
         frame.dispose();
       }
-      this.#releaseRow(row, index);
+      this.#releaseRow(row, index, key);
     }
     this.#frames = [];
     this.#visibleRows = [];
@@ -244,7 +273,7 @@ export class Repeater extends Widget {
 
   /** A data row leaving the window is disposed; a row on request goes back
    *  to the program (`onRowReleased`), which disposes it. */
-  #releaseRow(row: WidgetNode, index: number): void {
+  #releaseRow(row: WidgetNode, index: number, key: RepeaterKey): void {
     if (!this.#lazyItems || row.lifecycle === "disposed") return;
     if (!this.#onRequest) {
       row.dispose();
@@ -254,7 +283,7 @@ export class Repeater extends Widget {
       this.#handedBack.add(row);
       row.own(() => this.#handedBack.delete(row));
     }
-    const request = { index, row: row as RepeaterRow };
+    const request = { index, key, row: row as RepeaterRow };
     for (const fn of this.#rowReleased) fn(request);
   }
 
@@ -262,6 +291,19 @@ export class Repeater extends Widget {
     return (
       this.#lazyItems?.length ?? (this.#virtual ? this.#allRows.length : this.#rows.get().length)
     );
+  }
+
+  /** The key of the row at a place: its own on request, else its index. */
+  #keyAt(index: number): RepeaterKey {
+    return this.#keys ? this.#keys[index]! : index;
+  }
+
+  /** Where the row with that key is now, or -1 when no row has it. */
+  #indexOfKey(key: RepeaterKey): number {
+    if (this.#keys) return this.#keyIndex.get(key) ?? -1;
+    return typeof key === "number" && Number.isInteger(key) && key >= 0 && key < this.#rowCount()
+      ? key
+      : -1;
   }
 
   #startVirtual(rows: readonly WidgetNode[]): void {
@@ -297,28 +339,33 @@ export class Repeater extends Widget {
     const start = Math.max(0, first - 4);
     const end = Math.min(this.#rowCount(), last + 5);
     this.#windowEnd = end;
-    const retained = new Map<number, RepeaterFrame>();
+    // A frame is kept by what it stands for: a row on request by its key,
+    // wherever that key is now (it moves with it), a held row by its place.
+    const retained = new Map<RepeaterKey, RepeaterFrame>();
     for (const entry of this.#frames) {
-      const { frame, row, index } = entry;
+      const { frame, row, key } = entry;
+      const index = this.#lazyItems !== null ? this.#indexOfKey(key) : entry.index;
       if (
         frame.lifecycle !== "disposed" &&
         index >= start &&
         index < end &&
         (this.#lazyItems !== null || row === this.#allRows[index])
       ) {
-        retained.set(index, entry);
+        entry.index = index;
+        retained.set(key, entry);
         continue;
       }
       if (frame.lifecycle !== "disposed") {
         frame.remove(row);
         frame.dispose();
       }
-      this.#releaseRow(row, index);
+      this.#releaseRow(row, entry.index, key);
     }
     this.#frames = [];
     this.#visibleRows = [];
     for (let index = start; index < end; index++) {
-      const existing = retained.get(index);
+      const key = this.#keyAt(index);
+      const existing = retained.get(key);
       if (existing) {
         if (horizontal) existing.frame.left(this.#offset(index));
         else existing.frame.top(this.#offset(index));
@@ -327,7 +374,7 @@ export class Repeater extends Widget {
         continue;
       }
       const row = this.#onRequest
-        ? this.#requestRow(index)
+        ? this.#requestRow(index, key)
         : this.#lazyItems
           ? this.#makeRow!(this.#lazyItems[index], index)
           : this.#allRows[index]!;
@@ -337,17 +384,15 @@ export class Repeater extends Widget {
       frame.onResize((event) => {
         const size = horizontal ? event.width : event.height;
         if (event.id !== frame.id || size <= 0) return;
-        this.#measureRow(index, size);
+        this.#measureRow(key, size);
       });
       frame.child(row);
       spacer.child(frame);
-      this.#frames.push({ frame, row, index });
+      this.#frames.push({ frame, row, index, key });
       this.#visibleRows.push(row);
       if (this.#selectable.get() && row instanceof Widget)
         row.selected(
-          this.#lazyItems
-            ? index === this.#selectedLazyIndex.get()
-            : row === this.#selectedRow.get(),
+          this.#lazyItems ? key === this.#selectedLazyKey.get() : row === this.#selectedRow.get(),
         );
     }
   }
@@ -410,17 +455,26 @@ export class Repeater extends Widget {
 
   #ensureMeasureCapacity(): void {
     if (this.#rowCount() < this.#heightDeltas.length) return;
-    const prior = new Map(this.#measured);
-    this.#resetMeasurements();
-    for (const [index, size] of prior) this.#storeMeasurement(index, size);
+    this.#rebuildMeasurements();
   }
 
-  #storeMeasurement(index: number, size: number): void {
-    const old = this.#measured.get(index) ?? this.#rowEstimate;
+  /** Builds the by-place tree again from the sizes kept by key (the rows
+   *  moved, or there are more of them); a size whose row left is dropped. */
+  #rebuildMeasurements(): void {
+    const prior = new Map(this.#measured);
+    this.#resetMeasurements();
+    for (const [key, size] of prior) {
+      const index = this.#indexOfKey(key);
+      if (index >= 0) this.#storeMeasurement(key, index, size);
+    }
+  }
+
+  #storeMeasurement(key: RepeaterKey, index: number, size: number): void {
+    const old = this.#measured.get(key) ?? this.#rowEstimate;
     const delta = size - old;
     if (delta === 0) return;
-    if (size === this.#rowEstimate) this.#measured.delete(index);
-    else this.#measured.set(index, size);
+    if (size === this.#rowEstimate) this.#measured.delete(key);
+    else this.#measured.set(key, size);
     for (let at = index + 1; at < this.#heightDeltas.length; at += at & -at) {
       const current = this.#heightDeltas[at];
       if (current === undefined) throw new RangeError("Repeater height index is out of range");
@@ -439,10 +493,12 @@ export class Repeater extends Widget {
     return low;
   }
 
-  #measureRow(index: number, height: number): void {
-    if (this.#measured.get(index) === height) return;
-    if (height === this.#rowEstimate && !this.#measured.has(index)) return;
-    this.#storeMeasurement(index, height);
+  #measureRow(key: RepeaterKey, height: number): void {
+    if (this.#measured.get(key) === height) return;
+    if (height === this.#rowEstimate && !this.#measured.has(key)) return;
+    const index = this.#indexOfKey(key);
+    if (index < 0) return;
+    this.#storeMeasurement(key, index, height);
     this.#sizeSpacer();
     this.#renderWindow();
   }
@@ -471,8 +527,9 @@ export class Repeater extends Widget {
 
   #pick(index: number): void {
     if (this.#lazyItems) {
-      if (index === this.#selectedLazyIndex.get()) return;
-      this.#selectedLazyIndex.set(index);
+      const key = this.#keyAt(index);
+      if (key === this.#selectedLazyKey.get()) return;
+      this.#selectedLazyKey.set(key);
       this.#fireChange();
       return;
     }
@@ -521,11 +578,12 @@ export class Repeater extends Widget {
       for (const row of this.#allRows) if (row.lifecycle !== "disposed") row.dispose();
       this.#lazyItems = null;
       this.#onRequest = false;
+      this.#setKeys(null);
       this.#startVirtual([]);
       this.#lazyItems = items;
       this.#makeRow = makeRow as (item: unknown, index: number) => WidgetNode;
       this.#selectedRow.set(null);
-      this.#selectedLazyIndex.set(null);
+      this.#selectedLazyKey.set(null);
       this.#lazyCount.set(items.length);
       this.#resetMeasurements();
       this.#sizeSpacer();
@@ -569,28 +627,81 @@ export class Repeater extends Widget {
     // A change, not a read: a caller building rows inside its own effect
     // must not come to depend on them.
     return untrack(() => {
-      const n = Math.max(0, Math.floor(count));
-      if (!this.#onRequest) {
-        this.#releaseFrames();
-        for (const row of this.#allRows) if (row.lifecycle !== "disposed") row.dispose();
-        this.#lazyItems = null;
-        this.#startVirtual([]);
-        this.#onRequest = true;
-        this.#makeRow = null;
-        this.#selectedRow.set(null);
-      }
-      this.#lazyItems = { length: n } as readonly unknown[];
-      const picked = this.#selectedLazyIndex.get();
-      if (picked !== null && picked >= n) {
-        this.#selectedLazyIndex.set(null);
-        this.#fireChange();
-      }
-      this.#lazyCount.set(n);
-      this.#ensureMeasureCapacity();
-      this.#sizeSpacer();
-      this.#renderWindow();
+      this.#setRowsOnRequest(null, Math.max(0, Math.floor(count)));
       return this;
     });
+  }
+
+  /**
+   * Builds its rows as they come into view, one for each key (`rowCount`
+   * with a key per row): the program keys its items, and a row stands for
+   * its key, not its place. When the keys change, a row whose key is still
+   * there moves with it and is not asked for again; a row whose key left
+   * goes back to the program (`onRowReleased`). The pick follows its key,
+   * and clears when the key leaves. Each key appears once.
+   *
+   * @example
+   * ```wren
+   * import "gui/lists" for Repeater
+   * import "gui/toolkit" for Text
+   * var list = Repeater.new()
+   * list.onRowNeeded {|e| e.row.child(Text.new("Item %(e.key)")) }
+   * list.onRowReleased {|e| e.row.dispose() }
+   * list.rowKeys = ["ada", "grace"]
+   * list.rowKeys = ["alan", "ada", "grace"]
+   * System.print(list.rowCount) //> 3
+   * ```
+   */
+  rowKeys(keys: readonly RepeaterKey[]): this {
+    // A change, not a read: a caller building rows inside its own effect
+    // must not come to depend on them.
+    return untrack(() => {
+      this.#setRowsOnRequest([...keys], keys.length);
+      return this;
+    });
+  }
+
+  /** The key of each row, in order (a list with only a count: its indexes). */
+  getRowKeys(): readonly RepeaterKey[] {
+    if (this.#keys) return [...this.#keys];
+    return Array.from({ length: this.#rowCount() }, (_, index) => index);
+  }
+
+  /** Gives the rows on request their keys (null: keyed by index) and count. */
+  #setRowsOnRequest(keys: RepeaterKey[] | null, count: number): void {
+    // Checked before anything changes: a key given twice is the caller's bug.
+    const index = keyPlaces(keys);
+    if (!this.#onRequest) {
+      this.#releaseFrames();
+      for (const row of this.#allRows) if (row.lifecycle !== "disposed") row.dispose();
+      this.#lazyItems = null;
+      this.#setKeys(null);
+      this.#startVirtual([]);
+      this.#onRequest = true;
+      this.#makeRow = null;
+      this.#selectedRow.set(null);
+    }
+    const wasKeyed = this.#keys !== null;
+    this.#keys = keys;
+    this.#keyIndex = index;
+    this.#lazyItems = { length: count } as readonly unknown[];
+    const picked = this.#selectedLazyKey.get();
+    if (picked !== null && this.#indexOfKey(picked) < 0) {
+      this.#selectedLazyKey.set(null);
+      this.#fireChange();
+    }
+    this.#lazyCount.set(count);
+    // Keyed rows move: their sizes go to their new places.
+    if (keys || wasKeyed) this.#rebuildMeasurements();
+    else this.#ensureMeasureCapacity();
+    this.#sizeSpacer();
+    this.#renderWindow();
+  }
+
+  /** Sets (or clears) the keys of the rows on request. */
+  #setKeys(keys: readonly RepeaterKey[] | null): void {
+    this.#keyIndex = keyPlaces(keys);
+    this.#keys = keys;
   }
 
   /** How many rows it has (built or not). */
@@ -634,10 +745,10 @@ export class Repeater extends Widget {
     return this.#rowEstimate;
   }
 
-  #requestRow(index: number): RepeaterRow {
+  #requestRow(index: number, key: RepeaterKey): RepeaterRow {
     const row = makeRepeaterRow();
     dressRepeaterRow(row, this.#selectable.get());
-    const request = { index, row };
+    const request = { index, key, row };
     for (const fn of this.#rowNeeded) fn(request);
     return row;
   }
@@ -650,9 +761,10 @@ export class Repeater extends Widget {
         this.#releaseFrames();
         this.#lazyItems = null;
         this.#onRequest = false;
+        this.#setKeys(null);
         this.#makeRow = null;
         this.#lazyCount.set(0);
-        this.#selectedLazyIndex.set(null);
+        this.#selectedLazyKey.set(null);
       }
       if (this.#virtual || children.length > 100) {
         this.#releaseFrames();
@@ -828,8 +940,9 @@ export class Repeater extends Widget {
 
   /**
    * Picks the row at that index (null: none). The pick stays on the row
-   * when the rows reorder, and clears when the row leaves. With rows on
-   * request (`rowCount`) the pick is a place: it clears only past a new
+   * when the rows reorder, and clears when the row leaves. With keyed rows
+   * (`rowKeys`) the pick is the key at that index and follows it; with only
+   * a count (`rowCount`) the pick is a place: it clears only past a new
    * count, and a program whose items move sets it again.
    */
   selectedIndex(index: number | null): this {
@@ -837,8 +950,8 @@ export class Repeater extends Widget {
     // must not come to depend on them.
     return untrack(() => {
       if (this.#lazyItems) {
-        this.#selectedLazyIndex.set(
-          index !== null && index >= 0 && index < this.#rowCount() ? index : null,
+        this.#selectedLazyKey.set(
+          index !== null && index >= 0 && index < this.#rowCount() ? this.#keyAt(index) : null,
         );
         return this;
       }
@@ -858,11 +971,43 @@ export class Repeater extends Widget {
 
   /** The index of the picked row, or null. */
   getSelectedIndex(): number | null {
-    if (this.#lazyItems) return this.#selectedLazyIndex.get();
+    if (this.#lazyItems) {
+      const key = this.#selectedLazyKey.get();
+      if (key === null) return null;
+      const index = this.#indexOfKey(key);
+      return index < 0 ? null : index;
+    }
     const row = this.#selectedRow.get();
     if (!row) return null;
     const index = this.#rows.get().indexOf(row);
     return index < 0 ? null : index;
+  }
+
+  /**
+   * Picks the row with that key (`rowKeys`; null: none). The pick stays on
+   * the key when the rows move, and clears when the key leaves; a key the
+   * list does not have picks nothing. A list with only a count, or rows of
+   * its own, keys each row by its index.
+   */
+  selectedKey(key: RepeaterKey | null): this {
+    // A change, not a read: a caller building rows inside its own effect
+    // must not come to depend on them.
+    return untrack(() => {
+      if (this.#lazyItems) {
+        this.#selectedLazyKey.set(key !== null && this.#indexOfKey(key) >= 0 ? key : null);
+        return this;
+      }
+      return this.selectedIndex(typeof key === "number" ? key : null);
+    });
+  }
+
+  /** The key of the picked row, or null. */
+  getSelectedKey(): RepeaterKey | null {
+    if (this.#lazyItems) {
+      const key = this.#selectedLazyKey.get();
+      return key !== null && this.#indexOfKey(key) >= 0 ? key : null;
+    }
+    return this.getSelectedIndex();
   }
 
   /** Follows a signal with the picked row's index. */

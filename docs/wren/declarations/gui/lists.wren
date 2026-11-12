@@ -1113,6 +1113,22 @@ class Repeater is Widget {
   // item changed. Picking, the keys and the empty note work as for any rows.
   rowCount=(value as Num)
 
+  // Builds its rows as they come into view, one for each key (`rowCount` with
+  // a key per row): the program keys its items, and a row stands for its key,
+  // not its place. When the keys change, a row whose key is still there moves
+  // with it and is not asked for again; a row whose key left goes back to the
+  // program (`onRowReleased`). The pick follows its key, and clears when the
+  // key leaves. Each key appears once.
+  rowKeys as List(of String or Num)
+
+  // Builds its rows as they come into view, one for each key (`rowCount` with
+  // a key per row): the program keys its items, and a row stands for its key,
+  // not its place. When the keys change, a row whose key is still there moves
+  // with it and is not asked for again; a row whose key left goes back to the
+  // program (`onRowReleased`). The pick follows its key, and clears when the
+  // key leaves. Each key appears once.
+  rowKeys=(value as List(of String or Num))
+
   // The size of a row not yet shown, in pixels (a column's row height, a
   // row's row width): rows shown are measured. 24 by default.
   estimatedRowSize as Num
@@ -1144,16 +1160,30 @@ class Repeater is Widget {
   rowsSelectable=(value as Bool or Signal(of Bool) or Computed(of Bool) or (Fn() as Bool))
 
   // Picks the row at that index (null: none). The pick stays on the row when
-  // the rows reorder, and clears when the row leaves. With rows on request
-  // (`rowCount`) the pick is a place: it clears only past a new count, and a
-  // program whose items move sets it again.
+  // the rows reorder, and clears when the row leaves. With keyed rows
+  // (`rowKeys`) the pick is the key at that index and follows it; with only a
+  // count (`rowCount`) the pick is a place: it clears only past a new count,
+  // and a program whose items move sets it again.
   selectedIndex as Num or Null
 
   // Picks the row at that index (null: none). The pick stays on the row when
-  // the rows reorder, and clears when the row leaves. With rows on request
-  // (`rowCount`) the pick is a place: it clears only past a new count, and a
-  // program whose items move sets it again.
+  // the rows reorder, and clears when the row leaves. With keyed rows
+  // (`rowKeys`) the pick is the key at that index and follows it; with only a
+  // count (`rowCount`) the pick is a place: it clears only past a new count,
+  // and a program whose items move sets it again.
   selectedIndex=(value as Num or Null or Signal(of Num or Null) or Computed(of Num or Null) or (Fn() as Num or Null))
+
+  // Picks the row with that key (`rowKeys`; null: none). The pick stays on
+  // the key when the rows move, and clears when the key leaves; a key the
+  // list does not have picks nothing. A list with only a count, or rows of
+  // its own, keys each row by its index.
+  selectedKey as String or Num or Null
+
+  // Picks the row with that key (`rowKeys`; null: none). The pick stays on
+  // the key when the rows move, and clears when the key leaves; a key the
+  // list does not have picks nothing. A list with only a count, or rows of
+  // its own, keys each row by its index.
+  selectedKey=(value as String or Num or Null)
 
   // Builds its rows as they come into view: the list has `count` rows, and
   // for each one it shows it hands the program an empty row to fill
@@ -1162,6 +1192,17 @@ class Repeater is Widget {
   // keeps the rows already shown below it; the program refills a row whose
   // item changed. Picking, the keys and the empty note work as for any rows.
   rowCount(count as Num) as Repeater
+
+  // Builds its rows as they come into view, one for each key (`rowCount` with
+  // a key per row): the program keys its items, and a row stands for its key,
+  // not its place. When the keys change, a row whose key is still there moves
+  // with it and is not asked for again; a row whose key left goes back to the
+  // program (`onRowReleased`). The pick follows its key, and clears when the
+  // key leaves. Each key appears once.
+  rowKeys(keys as List(of String or Num)) as Repeater
+
+  // The key of each row, in order (a list with only a count: its indexes).
+  getRowKeys() as List(of String or Num)
 
   // How many rows it has (built or not).
   getRowCount() as Num
@@ -1207,15 +1248,17 @@ class Repeater is Widget {
   bindRowsSelectable(signal as Signal(of Bool) or Computed(of Bool) or (Fn() as Bool)) as Repeater
 
   // Picks the row at that index (null: none). The pick stays on the row when
-  // the rows reorder, and clears when the row leaves. With rows on request
-  // (`rowCount`) the pick is a place: it clears only past a new count, and a
-  // program whose items move sets it again.
+  // the rows reorder, and clears when the row leaves. With keyed rows
+  // (`rowKeys`) the pick is the key at that index and follows it; with only a
+  // count (`rowCount`) the pick is a place: it clears only past a new count,
+  // and a program whose items move sets it again.
   selectedIndex() as Repeater
 
   // Picks the row at that index (null: none). The pick stays on the row when
-  // the rows reorder, and clears when the row leaves. With rows on request
-  // (`rowCount`) the pick is a place: it clears only past a new count, and a
-  // program whose items move sets it again.
+  // the rows reorder, and clears when the row leaves. With keyed rows
+  // (`rowKeys`) the pick is the key at that index and follows it; with only a
+  // count (`rowCount`) the pick is a place: it clears only past a new count,
+  // and a program whose items move sets it again.
   selectedIndex(index as Num) as Repeater
 
   // Its rows, in order: every one it holds, whether or not it is drawn now (a
@@ -1225,6 +1268,21 @@ class Repeater is Widget {
 
   // The index of the picked row, or null.
   getSelectedIndex() as Num or Null
+
+  // Picks the row with that key (`rowKeys`; null: none). The pick stays on
+  // the key when the rows move, and clears when the key leaves; a key the
+  // list does not have picks nothing. A list with only a count, or rows of
+  // its own, keys each row by its index.
+  selectedKey() as Repeater
+
+  // Picks the row with that key (`rowKeys`; null: none). The pick stays on
+  // the key when the rows move, and clears when the key leaves; a key the
+  // list does not have picks nothing. A list with only a count, or rows of
+  // its own, keys each row by its index.
+  selectedKey(key as String or Num) as Repeater
+
+  // The key of the picked row, or null.
+  getSelectedKey() as String or Num or Null
 
   // Follows a signal with the picked row's index.
   bindSelectedIndex(signal as Signal(of Num) or Computed(of Num) or (Fn() as Num)) as Repeater
@@ -1637,6 +1695,10 @@ class TreeReorder(of T as Tree) {
 class RepeaterRowRequest(of T as Repeater) {
   // Where the row is in the list.
   index as Num
+
+  // The key of the item the row stands for (its index when the list has only
+  // a count).
+  key as String or Num
 
   // The row: an empty box the program puts the row's content in (`child`).
   row as RepeaterRow

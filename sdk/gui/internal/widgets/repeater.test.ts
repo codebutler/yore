@@ -340,3 +340,132 @@ test("a double-click activates the row the pointer went down on, though the pres
   expect(activated).toEqual([1]);
   mounted.dispose();
 });
+
+// Rows on request by key: a row stands for its key, not its place, so the
+// program's items can move (an insert above, a re-sort) without the rows
+// near the view being built again, and the pick stays on its item.
+
+function keyedList(height = 200) {
+  const needed: { key: string | number; index: number; row: RepeaterRow }[] = [];
+  const released: { key: string | number; index: number; row: RepeaterRow }[] = [];
+  const list = new Repeater().h(height).scrollY().rowsSelectable(true);
+  list.onRowNeeded((request) => {
+    needed.push({ key: request.key, index: request.index, row: request.row });
+    request.row.child(new Box().h(24));
+  });
+  list.onRowReleased((request) => {
+    released.push({ key: request.key, index: request.index, row: request.row });
+    request.row.dispose();
+  });
+  return { list, needed, released };
+}
+
+test("rowKeys moves a realized row to its new place instead of rebuilding it", () => {
+  const { list, needed, released } = keyedList();
+  const renderer = new RecordingRenderer();
+  const mounted = list.mount(renderer, "keyed-move");
+  list.rowKeys(["a", "b", "c", "d", "e"]);
+  expect(needed.map((n) => n.key)).toEqual(["a", "b", "c", "d", "e"]);
+  expect(needed.map((n) => n.index)).toEqual([0, 1, 2, 3, 4]);
+  const rowA = needed[0]!.row;
+  list.rowKeys(["x", "a", "b", "c", "d", "e"]);
+  expect(needed).toHaveLength(6);
+  expect(needed[5]!.key).toBe("x");
+  expect(needed[5]!.index).toBe(0);
+  expect(released).toEqual([]);
+  expect(list.getRowCount()).toBe(6);
+  expect(list.getRowKeys()).toEqual(["x", "a", "b", "c", "d", "e"]);
+  const rows = list.getRows();
+  expect(rows[1]).toBe(rowA);
+  expect(rowA.lifecycle).toBe("mounted");
+  // Its frame moved down one row.
+  expect(rowA.parent!.state.layout.top).toEqual({ unit: "px", value: 24 });
+  // A key that left gives its row back.
+  list.rowKeys(["x", "a", "c", "d", "e"]);
+  expect(released.map((r) => r.key)).toEqual(["b"]);
+  expect(needed).toHaveLength(6);
+  mounted.dispose();
+});
+
+test("rowCount's rows carry their index as their key", () => {
+  const { list, needed } = keyedList();
+  const mounted = list.mount(new RecordingRenderer(), "unkeyed-key");
+  list.rowCount(3);
+  expect(needed.map((n) => n.key)).toEqual([0, 1, 2]);
+  expect(list.getRowKeys()).toEqual([0, 1, 2]);
+  list.selectedIndex(1);
+  expect(list.getSelectedKey()).toBe(1);
+  mounted.dispose();
+});
+
+test("the pick follows its key and drops when the key leaves", () => {
+  const { list } = keyedList();
+  const mounted = list.mount(new RecordingRenderer(), "keyed-pick");
+  const changes: (number | null)[] = [];
+  list.onSelectionChange((index) => changes.push(index));
+  list.rowKeys(["a", "b", "c"]);
+  list.selectedKey("c");
+  expect(list.getSelectedIndex()).toBe(2);
+  expect(list.getSelectedKey()).toBe("c");
+  list.rowKeys(["c", "a"]);
+  expect(list.getSelectedIndex()).toBe(0);
+  expect(list.getSelectedKey()).toBe("c");
+  // The picked row is the one marked selected, at its new place.
+  const marked = list.getRows().filter((row) => row.state.semantics.selected === true);
+  expect(marked).toEqual([list.getRows()[0]!]);
+  list.rowKeys(["a"]);
+  expect(list.getSelectedKey()).toBe(null);
+  expect(list.getSelectedIndex()).toBe(null);
+  expect(changes).toEqual([null]);
+  // A key the list does not have picks nothing.
+  list.selectedKey("zz");
+  expect(list.getSelectedKey()).toBe(null);
+  // selectedIndex picks the key at that place.
+  list.rowKeys(["a", "b"]);
+  list.selectedIndex(1);
+  expect(list.getSelectedKey()).toBe("b");
+  mounted.dispose();
+});
+
+test("a pick outside the window follows its key", () => {
+  const { list, needed, released } = keyedList(200);
+  const renderer = new RecordingRenderer();
+  const mounted = list.mount(renderer, "keyed-far-pick");
+  const keys = Array.from({ length: 5000 }, (_, i) => `k${i}`);
+  list.rowKeys(keys);
+  renderer.emit({ type: "resize", id: list.id, width: 320, height: 200 });
+  renderer.emit({ type: "scroll", id: list.id, left: 0, top: 4000 * 24, width: 320, height: 200 });
+  list.selectedKey("k4000");
+  expect(list.getSelectedIndex()).toBe(4000);
+  renderer.emit({ type: "scroll", id: list.id, left: 0, top: 0, width: 320, height: 200 });
+  list.rowKeys([...keys].reverse());
+  expect(list.getSelectedIndex()).toBe(999);
+  expect(list.getSelectedKey()).toBe("k4000");
+  // No row stands for it: the window is at the top.
+  const live = new Set(needed.map((n) => n.row));
+  for (const r of released) live.delete(r.row);
+  const liveKeys = needed.filter((n) => live.has(n.row)).map((n) => n.key);
+  expect(liveKeys).not.toContain("k4000");
+  expect(list.getRows().length).toBeLessThan(30);
+  mounted.dispose();
+});
+
+test("a moved row keeps its measured size", () => {
+  const { list } = keyedList();
+  const renderer = new RecordingRenderer();
+  const mounted = list.mount(renderer, "keyed-measure");
+  list.rowKeys(["a", "b", "c"]);
+  const frameOf = (index: number) => list.getRows()[index]!.parent!;
+  renderer.emit({ type: "resize", id: frameOf(0).id, width: 200, height: 40 });
+  expect(frameOf(1).state.layout.top).toEqual({ unit: "px", value: 40 });
+  list.rowKeys(["x", "a", "b", "c"]);
+  // x (estimated 24), then a (measured 40).
+  expect(frameOf(1).state.layout.top).toEqual({ unit: "px", value: 24 });
+  expect(frameOf(2).state.layout.top).toEqual({ unit: "px", value: 64 });
+  mounted.dispose();
+});
+
+test("rowKeys refuses a key given twice", () => {
+  const { list } = keyedList();
+  expect(() => list.rowKeys(["a", "b", "a"])).toThrow(/"a"/);
+});

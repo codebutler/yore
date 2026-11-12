@@ -26,6 +26,14 @@ export const Repeater = defineClass("Repeater", {
         docs: '```wren\nimport "gui/lists" for Repeater\nimport "gui/toolkit" for Text\nvar list = Repeater.new()\nlist.onRowNeeded {|e| e.row.child(Text.new("Row %(e.index)")) }\nlist.onRowReleased {|e| e.row.dispose() }\nlist.rowCount = 5000\nSystem.print(list.rowCount) //> 5000\n```',
       },
     ),
+    rowKeys: prop(
+      t.list(t.oneOf(t.string, t.num)),
+      "Builds its rows as they come into view, one for each key (`rowCount` with a key per row): the program keys its items, and a row stands for its key, not its place. When the keys change, a row whose key is still there moves with it and is not asked for again; a row whose key left goes back to the program (`onRowReleased`). The pick follows its key, and clears when the key leaves. Each key appears once.",
+      {
+        wren: { get: "return this.getRowKeys()", set: "this.rowKeys(value)" },
+        docs: '```wren\nimport "gui/lists" for Repeater\nimport "gui/toolkit" for Text\nvar list = Repeater.new()\nlist.onRowNeeded {|e| e.row.child(Text.new("Item %(e.key)")) }\nlist.onRowReleased {|e| e.row.dispose() }\nlist.rowKeys = ["ada", "grace"]\nlist.rowKeys = ["alan", "ada", "grace"]\nSystem.print(list.rowCount) //> 3\n```',
+      },
+    ),
     estimatedRowSize: prop(
       t.num,
       "The size of a row not yet shown, in pixels (a column's row height, a row's row width): rows shown are measured. 24 by default.",
@@ -53,7 +61,7 @@ export const Repeater = defineClass("Repeater", {
     ),
     selectedIndex: prop(
       t.optional(t.num),
-      "Picks the row at that index (null: none). The pick stays on the row when the rows reorder, and clears when the row leaves. With rows on request (`rowCount`) the pick is a place: it clears only past a new count, and a program whose items move sets it again.",
+      "Picks the row at that index (null: none). The pick stays on the row when the rows reorder, and clears when the row leaves. With keyed rows (`rowKeys`) the pick is the key at that index and follows it; with only a count (`rowCount`) the pick is a place: it clears only past a new count, and a program whose items move sets it again.",
       {
         wren: {
           get: 'Signal.live_(this, "selectedIndex") {|fn| this.onSelectionChange(fn) }\nreturn this.getSelectedIndex()',
@@ -61,6 +69,11 @@ export const Repeater = defineClass("Repeater", {
         },
         bind: "bindSelectedIndex",
       },
+    ),
+    selectedKey: prop(
+      t.optional(t.oneOf(t.string, t.num)),
+      "Picks the row with that key (`rowKeys`; null: none). The pick stays on the key when the rows move, and clears when the key leaves; a key the list does not have picks nothing. A list with only a count, or rows of its own, keys each row by its index.",
+      { wren: { get: "return this.getSelectedKey()", set: "this.selectedKey(value)" } },
     ),
   },
   methods: {
@@ -73,6 +86,21 @@ export const Repeater = defineClass("Repeater", {
         nowait: true,
         docs: '```wren\nimport "gui/lists" for Repeater\nimport "gui/toolkit" for Text\nvar list = Repeater.new()\nlist.onRowNeeded {|e| e.row.child(Text.new("Row %(e.index)")) }\nlist.onRowReleased {|e| e.row.dispose() }\nlist.rowCount = 5000\nSystem.print(list.rowCount) //> 5000\n```',
       },
+    ),
+    rowKeys: method(
+      { keys: t.list(t.oneOf(t.string, t.num)) },
+      t.void,
+      "Builds its rows as they come into view, one for each key (`rowCount` with a key per row): the program keys its items, and a row stands for its key, not its place. When the keys change, a row whose key is still there moves with it and is not asked for again; a row whose key left goes back to the program (`onRowReleased`). The pick follows its key, and clears when the key leaves. Each key appears once.",
+      {
+        fluent: true,
+        nowait: true,
+        docs: '```wren\nimport "gui/lists" for Repeater\nimport "gui/toolkit" for Text\nvar list = Repeater.new()\nlist.onRowNeeded {|e| e.row.child(Text.new("Item %(e.key)")) }\nlist.onRowReleased {|e| e.row.dispose() }\nlist.rowKeys = ["ada", "grace"]\nlist.rowKeys = ["alan", "ada", "grace"]\nSystem.print(list.rowCount) //> 3\n```',
+      },
+    ),
+    getRowKeys: method(
+      {},
+      t.list(t.oneOf(t.string, t.num)),
+      "The key of each row, in order (a list with only a count: its indexes).",
     ),
     getRowCount: method({}, t.num, "How many rows it has (built or not)."),
     estimatedRowSize: method(
@@ -131,7 +159,7 @@ export const Repeater = defineClass("Repeater", {
     selectedIndex: method(
       { index: t.optional(t.num) },
       t.void,
-      "Picks the row at that index (null: none). The pick stays on the row when the rows reorder, and clears when the row leaves. With rows on request (`rowCount`) the pick is a place: it clears only past a new count, and a program whose items move sets it again.",
+      "Picks the row at that index (null: none). The pick stays on the row when the rows reorder, and clears when the row leaves. With keyed rows (`rowKeys`) the pick is the key at that index and follows it; with only a count (`rowCount`) the pick is a place: it clears only past a new count, and a program whose items move sets it again.",
       { fluent: true, nowait: true },
     ),
     getRows: method(
@@ -140,6 +168,17 @@ export const Repeater = defineClass("Repeater", {
       "Its rows, in order: every one it holds, whether or not it is drawn now (a long list draws only the rows near the view). Rows on request (`rowCount`) are only the ones built now, near the view.",
     ),
     getSelectedIndex: method({}, t.optional(t.num), "The index of the picked row, or null."),
+    selectedKey: method(
+      { key: t.optional(t.oneOf(t.string, t.num)) },
+      t.void,
+      "Picks the row with that key (`rowKeys`; null: none). The pick stays on the key when the rows move, and clears when the key leaves; a key the list does not have picks nothing. A list with only a count, or rows of its own, keys each row by its index.",
+      { fluent: true, nowait: true },
+    ),
+    getSelectedKey: method(
+      {},
+      t.optional(t.oneOf(t.string, t.num)),
+      "The key of the picked row, or null.",
+    ),
     bindSelectedIndex: method(
       { signal: t.follows(t.num) },
       t.void,

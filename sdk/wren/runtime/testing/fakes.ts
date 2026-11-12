@@ -613,6 +613,19 @@ export function createFakes(opts: FakeOptions = {}): Fakes {
       writeById: ({ id, record }) => documents.files.writeById(id, record),
       move: ({ srcPath, dstPath }) => documents.files.move(srcPath, dstPath),
       remove: ({ path }) => documents.files.remove(path),
+      // Deleting by id: nothing happens when the entry is already gone.
+      removeById: ({ id }) => {
+        const path = documents.files.pathFor(id);
+        if (path !== null) documents.files.remove(path);
+      },
+      // base, or base with " (2)", " (3)"… before its extension.
+      uniqueName: ({ parent, base }) => {
+        const dot = base.lastIndexOf(".");
+        const [stem, ext] = dot > 0 ? [base.slice(0, dot), base.slice(dot)] : [base, ""];
+        let name = base;
+        for (let n = 2; filesApi.exists(`${parent}/${name}`); n++) name = `${stem} (${n})${ext}`;
+        return name;
+      },
       moveToTrash: ({ path }) => documents.files.trash(path),
       exists: ({ path }) => filesApi.exists(path),
       readText: ({ path }) => {

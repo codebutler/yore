@@ -1120,7 +1120,7 @@ export class VolumeHost {
         if (entry.hidden || typeof entry.name !== "string" || !entry.name) continue;
         if (++seen > USED_MAX_ENTRIES) break walk;
         if (FOLDER_TYPES.has(String(entry.type))) folders.push(`${folder}/${entry.name}`);
-        else bytes += (typeof entry.size === "number" ? entry.size : 0) + rsrcSize(entry);
+        else bytes += dataSize(entry) + rsrcSize(entry);
       }
     }
     volume.used = { at: now, bytes };
@@ -1182,6 +1182,13 @@ export class VolumeHost {
 function createdOf(entry: FileEntry | null): number | undefined {
   const created = entry?.createdAt;
   return typeof created === "number" ? created : entry?.modifiedAt;
+}
+
+/** A listing entry's data size without reading it: its `size`, or an
+ *  inline text body's UTF-8 length (notes carry no size); else 0. */
+function dataSize(entry: FileEntry): number {
+  if (typeof entry.size === "number") return entry.size;
+  return typeof entry.body === "string" ? new TextEncoder().encode(entry.body).length : 0;
 }
 
 function rsrcSize(entry: FileEntry): number {

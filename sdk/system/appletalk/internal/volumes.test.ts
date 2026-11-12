@@ -138,11 +138,20 @@ describe("volume sizes", () => {
   test("in disk is what is in the folder; available is what one copy may use", async () => {
     const t = setup();
     t.vfs.freeBytes = async () => 5 * 1024 ** 3; // a big store
-    // Read Me (5) + Café (3) + Folder/Inside (6); the hidden Ghost is not counted.
+    // A note keeps its text inline, with no size of its own.
+    t.vfs.records.set("/Home/Shared/Note", {
+      id: "note",
+      name: "Note",
+      type: "note",
+      body: "Grüße",
+      modifiedAt: 0,
+    });
+    // Read Me (5) + Café (3) + Folder/Inside (6) + Note (7 bytes of UTF-8);
+    // the hidden Ghost is not counted.
     expect(await sizes(t)).toEqual({
       free: MAX_FORK_BYTES,
-      total: 14 + MAX_FORK_BYTES,
-      inDisk: 14,
+      total: 21 + MAX_FORK_BYTES,
+      inDisk: 21,
     });
     // Little room left in the store: that is what is offered.
     t.vfs.freeBytes = async () => 1000;
@@ -152,7 +161,7 @@ describe("volume sizes", () => {
     const { handle } = await t.open("New.txt", 0x03);
     await t.call(OP.forkWrite, (w) => w.u32(handle).u64(0).bytes(new Uint8Array(100)));
     expect((await t.call(OP.forkClose, (w) => w.u32(handle))).status).toBe(0);
-    expect((await sizes(t)).inDisk).toBe(114);
+    expect((await sizes(t)).inDisk).toBe(121);
   });
 
   test("a folder over AFP 2.x's 2 GB shows full to the limit, never a wrapped number", async () => {

@@ -254,7 +254,8 @@ test("Telnet reads host, host:port and telnet: URLs, and refuses the rest", asyn
   try {
     expect(await vm.interpret(shipped.modules[0]!.code)).toBe(0);
     vm.reset();
-    const rc = await vm.interpret(`for (text in ["telehack.com", "aardwolf.org:4000", "telnet://bat.org/", "telnet:mtrek.com:1701", "", "a b", "host:0", "http://x"]) {
+    const rc =
+      await vm.interpret(`for (text in ["telehack.com", "aardwolf.org:4000", "telnet://bat.org/", "telnet:mtrek.com:1701", "", "a b", "host:0", "http://x"]) {
   var t = TelnetSession.parseAddress(text)
   System.print(t == null ? "null" : "%(t["host"]) %(t["port"])")
 }`);

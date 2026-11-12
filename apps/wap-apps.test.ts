@@ -84,7 +84,9 @@ describe("shipped .wap apps", () => {
 });
 
 describe("shipped .wap apps are typed", () => {
-  type Service = ReturnType<typeof import("../sdk/wren/language/service.ts").createWrenLanguageService>;
+  type Service = ReturnType<
+    typeof import("../sdk/wren/language/service.ts").createWrenLanguageService
+  >;
   let check: (path: string) => { unit: string; findings: string[] }[];
   beforeAll(async () => {
     const { loadWrenLibrary } = await import("../sdk/wren/language/library.ts");

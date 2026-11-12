@@ -500,7 +500,17 @@ function bodyReturnsNothing(tokens: readonly Token[], open: number, close: numbe
 }
 
 /** Words that start a statement, never an expression. */
-const STATEMENT_WORDS = new Set(["var", "if", "while", "for", "return", "break", "continue", "import", "class"]);
+const STATEMENT_WORDS = new Set([
+  "var",
+  "if",
+  "while",
+  "for",
+  "return",
+  "break",
+  "continue",
+  "import",
+  "class",
+]);
 
 /** The offsets of a one-line body's expression (`{ expr }`, all on the `{`
  *  line), or null. */

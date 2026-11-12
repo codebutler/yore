@@ -1411,7 +1411,10 @@ export function createWrenLanguageService(opts: LanguageServiceOptions): WrenLan
    *  ends instead of recursing. */
   const typingBodies = new Set<string>();
   /** The certain type of a one-line body's expression, or undefined. */
-  function expressionResult(unitId: string, [start, end]: readonly [number, number]): Type | undefined {
+  function expressionResult(
+    unitId: string,
+    [start, end]: readonly [number, number],
+  ): Type | undefined {
     const key = `${unitId}:${start}`;
     const unit = unitNamed(unitId);
     if (!unit || typingBodies.has(key)) return undefined;

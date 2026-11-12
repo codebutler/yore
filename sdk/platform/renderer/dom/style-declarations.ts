@@ -69,9 +69,24 @@ const LENGTHS: ReadonlyArray<readonly [keyof LayoutState, string]> = [
   ["maxHeight", "max-height"],
 ];
 
+/** How the element realizing a layout sizes itself. */
+export interface LayoutElementTraits {
+  /** False for an element whose CSS intrinsic size is not content: a
+   *  `<canvas>`'s is its backing store, the box times the display density.
+   *  A min-content floor there lowers to zero, as a Yoga canvas leaf (no
+   *  measure) resolves it; otherwise a Fill canvas at density 2 grows by
+   *  its backing on every resize until the backing caps (#2325 turned every
+   *  Fill floor into min-content, and the desktop layer's savers and
+   *  wallpapers drew a picture six times the screen). */
+  readonly contentMinimum?: boolean;
+}
+
 /** Every layout key a widget or recipe may carry, lowered. `verticalAlignment`
  *  and `hidden` are left to the renderer: they depend on the element. */
-export function layoutDeclarations(changes: Partial<LayoutState>): Declaration[] {
+export function layoutDeclarations(
+  changes: Partial<LayoutState>,
+  traits: LayoutElementTraits = {},
+): Declaration[] {
   const out: Declaration[] = [];
   if ("boxSizing" in changes) out.push(["box-sizing", changes.boxSizing]);
   if ("mode" in changes) {
@@ -105,7 +120,11 @@ export function layoutDeclarations(changes: Partial<LayoutState>): Declaration[]
   for (const [key, property] of LENGTHS) {
     if (key in changes) {
       const value = changes[key] as Length | undefined;
-      out.push([property, value && length(value)]);
+      const floorless =
+        traits.contentMinimum === false &&
+        value?.unit === "min-content" &&
+        (key === "minWidth" || key === "minHeight");
+      out.push([property, floorless ? "0px" : value && length(value)]);
     }
   }
   // Placed from the frame's middle: half its padding box plus the offset, on

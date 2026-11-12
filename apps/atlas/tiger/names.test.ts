@@ -8,7 +8,7 @@ import {
   routeIdentity,
   streetParts,
 } from "./names.ts";
-import { directionalKey, ordinalKey, streetTypeKey } from "./vocab.ts";
+import { directionalKey, ordinalKey, streetTypeKey, TYPES_1992, TYPES_2006 } from "./vocab.ts";
 
 const feat = (name: string, type = "", dirp = "", dirs = ""): Feature => ({
   dirp,
@@ -160,19 +160,12 @@ describe("vocab", () => {
     expect(ordinalKey("Twentieth")).toBe("20TH");
   });
   test("every type key folds to itself", () => {
-    for (const w of [
-      "Road",
-      "Street",
-      "Parkway",
-      "Calle",
-      "Ocean",
-      "Highway",
-      "Expressway",
-      "Terrace",
-      "Way",
-    ]) {
-      const k = streetTypeKey(w)!;
-      expect(streetTypeKey(k)).toBe(k);
+    for (const r of [...TYPES_2006, ...TYPES_1992]) {
+      for (const w of r.slice(0, 3).filter(Boolean)) {
+        const k = streetTypeKey(w)!;
+        expect(k).not.toBeNull();
+        expect(streetTypeKey(k)).toBe(k);
+      }
     }
   });
 });

@@ -2,7 +2,11 @@
 // The words TIGER/Line files abbreviate, transcribed from the Census
 // Bureau's own tables, and the keys Atlas folds them to.
 //
-// Sources (transcribed row for row; nothing added, nothing dropped):
+// Sources (extracted row for row from the documents' text, then checked by
+// hand; four rows the text layout breaks were repaired by hand: 2006's
+// "BIA Highway" (its blank cell lost) and "Caserio" (translation wrapped),
+// 1992's "Country Club" and "Natl Forest Develop Road" (columns run together)
+// and "Caserio" (translation wrapped)):
 // - TYPES_2006: 2006 Second Edition TIGER/Line Files, Appendix B "Standard
 //   Abbreviations" (Feature Type, Standard, Short, Translation)
 //   https://www2.census.gov/geo/pdfs/maps-data/data/tiger/tiger2006se/tgr06se.pdf

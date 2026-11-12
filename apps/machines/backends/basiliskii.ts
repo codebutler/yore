@@ -288,6 +288,9 @@ export const basiliskiiBackend: Backend = {
         // vnet attachment for the manager's per-VM Network section (plan L9).
         net: netPort && netMac ? { portId: netPort.id, mac: netMac } : null,
         onActivity: (cb) => activity.onActivity(cb),
+        onPowerOff(cb) {
+          engine?.onStopped(cb);
+        },
         pause() {
           engine?.pause();
         },

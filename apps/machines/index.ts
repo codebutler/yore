@@ -1048,6 +1048,13 @@ export function createMachines(context: AppFactoryContext) {
       return;
     }
     if (!downloading) vmView.statusText.set(`${vm.name} — running`);
+    // The guest turned the machine off itself (Special ▸ Shut Down): that is a
+    // Power Off whose save and teardown the manager still owes.
+    handle?.onPowerOff?.((reason) => {
+      teardownDbg(id, "guest powered off:", reason);
+      vmView.statusText.set(`${vm.name} — shut down`);
+      closeWindow(win);
+    });
     // Populate the VirtualBox-style device cluster from the backend's reported
     // hardware, and make the CD/DVD indicator interactive only when this
     // backend supports removable media (v86 and QEMU do; Mini vMac has no

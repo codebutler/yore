@@ -2,6 +2,7 @@ import { expect, test } from "bun:test";
 import {
   XPRAM_BYTES,
   XPRAM_PATH,
+  applyPramReport,
   factoryXpram,
   isXpramImage,
   sameBytes,
@@ -56,4 +57,24 @@ test("sameBytes tells a rewrite with new contents from the same bytes", () => {
   expect(sameBytes(a, b)).toBe(false);
   expect(sameBytes(a, null)).toBe(false);
   expect(sameBytes(null, null)).toBe(true);
+});
+
+test("the engine's PRAM report moves one byte per line", () => {
+  const x = signed();
+  x[0x13] = 0x22;
+  expect(applyPramReport(x, "PRAM[13] changed from 22 to 21")).toBe(true);
+  expect(x[0x13]).toBe(0x21);
+  expect(applyPramReport(x, "PRAM[7d] changed from 00 to 09\n")).toBe(true);
+  expect(x[0x7d]).toBe(0x09);
+  expect(applyPramReport(x, "PRAM[0] changed from 00 to a8")).toBe(true);
+  expect(x[0]).toBe(0xa8);
+});
+
+test("other engine output leaves the image alone", () => {
+  const x = signed();
+  const before = x.slice();
+  expect(applyPramReport(x, "Basilisk II V1.0 by Christian Bauer et al.")).toBe(false);
+  expect(applyPramReport(x, "PRAM[13] changed from 2 to 21")).toBe(false);
+  expect(applyPramReport(x, "PRAM[113] changed from 22 to 21")).toBe(false);
+  expect(sameBytes(x, before)).toBe(true);
 });

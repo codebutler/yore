@@ -25,7 +25,7 @@ import { IconGridLabel, commitIconGridLabelRename } from "../../sdk/gui/desktop.
 //           setSelection, getEntry, browsedFolder, destroy }.
 //
 // Column mode: the leftmost column is always the navigated folder
-// (`path`); the path bar and places tree already cover its ancestors. A
+// (`path`); the path field and places tree already cover its ancestors. A
 // single click on a folder row DRILLS — its contents open in a new column
 // to the right, anything further right closes — and selects it when the
 // picker mode allows. Drill and select are separate on purpose: a

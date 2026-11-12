@@ -1,5 +1,5 @@
 // The file picker's browse view, as the picker sees it: a rail of locations,
-// a path bar and a folder listing that the picker frames with its own dialog,
+// a path field and a folder listing that the picker frames with its own dialog,
 // Save As field and OK button. The picker is a system dialog; the browse view
 // is the file manager's (Filer and the desktop share the same folder view),
 // and the file manager is desktop-shell chrome. So the picker does not import
@@ -39,7 +39,7 @@ export interface PickerBrowseOptions {
 }
 
 export interface PickerBrowseView {
-  /** The rail, path bar and listing, to place in the picker's body. */
+  /** The rail, path field and listing, to place in the picker's body. */
   readonly root: Widget;
   /** Select these rows (reported back through `onSelectionChange`). */
   setSelection(paths: ReadonlySet<string>): void;

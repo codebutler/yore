@@ -97,6 +97,9 @@ export interface StyledParagraphPaint {
     name: string,
     rect: { left: number; top: number; width: number; height: number },
     color: InputColor,
+    /** A badge's glyph: its label is drawn over it, so a host that draws
+     *  icons after the text (the tiles) draws this one before. */
+    badge?: boolean,
   ) => void;
 }
 
@@ -2355,6 +2358,7 @@ export class SkiaParagraphText {
           piece.range.icon,
           { left: x + l, top: y + t, width: r - l, height: b - t },
           tint,
+          !!piece.range.badge,
         );
         const badge = piece.range.badge;
         if (badge)

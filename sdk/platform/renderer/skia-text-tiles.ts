@@ -432,15 +432,21 @@ export class SkiaTextTiles {
           );
         }
       }
-      // Icons go under the text image: a badge's label is in the image and
-      // must sit on its glyph (the paragraph draws it after the glyph).
-      if (paint)
+      const icons = (badges: boolean) => {
+        if (!paint) return;
         for (const icon of data.icons)
-          paint.icon(
-            icon.name,
-            { ...icon.rect, left: x + icon.rect.left, top: y + icon.rect.top },
-            Float32Array.from(icon.color),
-          );
+          if (!!icon.badge === badges)
+            paint.icon(
+              icon.name,
+              { ...icon.rect, left: x + icon.rect.left, top: y + icon.rect.top },
+              Float32Array.from(icon.color),
+              badges,
+            );
+      };
+      // A badge's glyph goes under the text image: its label is in the image
+      // and must sit on the glyph (the paragraph draws it after the glyph).
+      // Every other icon stays over the image, as before badges.
+      icons(true);
       const image = (imagePaint?: typeof fill) => {
         canvas.save();
         try {
@@ -498,6 +504,7 @@ export class SkiaTextTiles {
           }
         }
       }
+      icons(false);
     } finally {
       canvas.restore();
       fill.delete();

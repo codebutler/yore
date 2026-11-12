@@ -33,6 +33,7 @@ import {
 } from "./data-source.ts";
 import { canvasPainterWorker } from "../../sdk/gui/canvas-surface.ts";
 import type { MapInk, MapOverlay, MapStep } from "./map-frame.ts";
+import { circlePoints, formatMiles, readoutText, type LonLat } from "./measure.ts";
 import { hitMarker, stopMarkers, type StopMarker } from "./map-marks.ts";
 import { createNearest, describePlace, type NearestPlace } from "./nearest.ts";
 import type { Hit } from "./search-index.ts";
@@ -178,6 +179,17 @@ export interface AtlasEngine {
   nearestRoadAndTown(lon: number, lat: number, townMiles?: number): NearestPlace;
   /** Adds a pushpin and saves the pushpins. */
   addPin(lon: number, lat: number, label: string): void;
+  /** Starts a measured path at a point; each click on the map then adds one
+   *  (Escape or measureFinish ends it, leaving the path shown). */
+  measureStart(lon: number, lat: number): void;
+  /** Draws a circle of `miles` around a point, until measureClear. */
+  measureRadius(lon: number, lat: number, miles: number): void;
+  /** Ends measuring, leaving the path; true when it was measuring. */
+  measureFinish(): boolean;
+  /** Removes every measured path and circle. */
+  measureClear(): void;
+  /** Whether a path is being measured, and whether any measurement shows. */
+  measureState(): { measuring: boolean; any: boolean };
   /** Runs on a right-click on the map. */
   onContextMenu(fn: (at: MapPress) => void): void;
   /** Runs when a stop flag is dropped at a new point. */
@@ -286,6 +298,14 @@ export function mountAtlasEngine(host: Box, state: AtlasState, window?: Window):
       nearest = createNearest({ roads: b.roads ?? [], towns: b.towns ?? [] });
     })
     .catch(() => {});
+  // Measuring (measure.ts): paths of points, the last one open while
+  // `measuring`, and radius circles. Temporary: nothing is saved.
+  let measurePaths: LonLat[][] = [];
+  let measureCircles: { centre: LonLat; miles: number }[] = [];
+  let measuring = false;
+  let measureKeys: (() => void) | null = null;
+  // The pointer, for the dashed preview line from the last point.
+  let measureHover: [number, number] | null = null;
   let contextMenu: ((at: MapPress) => void) | null = null;
   let flagDrag: ((drag: FlagDrag) => void) | null = null;
   let routeDrag: ((drag: RouteDrag) => void) | null = null;
@@ -626,6 +646,7 @@ export function mountAtlasEngine(host: Box, state: AtlasState, window?: Window):
           return [x, y, m.letter, m.tone];
         }),
       });
+    steps.push(...measureSteps());
     if (callout) {
       const [x, y] = project(callout.lon, callout.lat);
       steps.push({ op: "callout", x, y, title: callout.title, detail: callout.detail });
@@ -794,6 +815,110 @@ export function mountAtlasEngine(host: Box, state: AtlasState, window?: Window):
     draw("resize");
   }
 
+  // ---- measuring ------------------------------------------------------------
+  const flat = (pts: readonly LonLat[]): number[] => pts.flatMap(([lon, lat]) => project(lon, lat));
+  function measureSteps(): MapStep[] {
+    const out: MapStep[] = [];
+    const tags: [number, number, string][] = [];
+    const dots: [number, number][] = [];
+    for (const path of measurePaths) {
+      if (path.length > 1) {
+        const line = [flat(path)];
+        out.push({ op: "line", lines: line, ink: "casing", width: 4 });
+        out.push({ op: "line", lines: line, ink: "measure", width: 2.4 });
+      }
+      for (const [lon, lat] of path) dots.push(project(lon, lat));
+      const text = readoutText(path);
+      if (text) {
+        const [x, y] = project(path.at(-1)![0], path.at(-1)![1]);
+        tags.push([x + 10, y - 14, text]);
+      }
+    }
+    for (const { centre, miles } of measureCircles) {
+      const ring = circlePoints(centre, miles);
+      const pts = flat(ring);
+      pts.push(pts[0]!, pts[1]!);
+      out.push({ op: "line", lines: [pts], ink: "casing", width: 4 });
+      out.push({ op: "line", lines: [pts], ink: "measure", width: 2.4 });
+      // The label sits at the circle's top (its first point is due north).
+      const label = miles < 100 ? `${+miles.toFixed(1)} mi` : formatMiles(miles);
+      tags.push([pts[0]! - label.length * 3, pts[1]! - 12, label]);
+    }
+    if (dots.length) out.push({ op: "dots", dots, ink: "measure", radius: 3.5 });
+    if (tags.length) out.push({ op: "tags", tags });
+    return out;
+  }
+  // Where the preview line from the last point to the pointer goes.
+  function measurePreview(): void {
+    const last = measuring ? measurePaths.at(-1)?.at(-1) : undefined;
+    const at = measureHover;
+    painter.post({
+      overlay:
+        last && at
+          ? [
+              {
+                op: "line",
+                lines: [[...project(last[0], last[1]), at[0], at[1]]],
+                ink: "measure",
+                width: 2,
+                dash: [6, 4],
+              },
+            ]
+          : [],
+    } satisfies MapOverlay);
+    canvasEl.refresh();
+  }
+  const measureAny = () => measurePaths.some((p) => p.length > 0) || measureCircles.length > 0;
+  // Escape: the callout first, then ending measuring, then clearing.
+  function syncMeasureKeys(): void {
+    if (measuring || measureAny()) {
+      measureKeys ??= pushHandler("atlas-measure", (e) => {
+        if (e.key !== "Escape" || (window && !window.isActive())) return false;
+        if (closeCallout()) return true;
+        if (measuring) return measureFinish();
+        measureClear();
+        return true;
+      });
+    } else {
+      measureKeys?.();
+      measureKeys = null;
+    }
+  }
+  function measureStart(lon: number, lat: number): void {
+    measurePaths.push([[lon, lat]]);
+    measuring = true;
+    syncMeasureKeys();
+    draw("other");
+  }
+  function measureAdd(lon: number, lat: number): void {
+    measurePaths.at(-1)?.push([lon, lat]);
+    draw("other");
+    measurePreview();
+  }
+  function measureFinish(): boolean {
+    if (!measuring) return false;
+    measuring = false;
+    // A path of one point is nothing to keep.
+    if (measurePaths.at(-1)?.length === 1) measurePaths.pop();
+    syncMeasureKeys();
+    measurePreview();
+    draw("other");
+    return true;
+  }
+  function measureClear(): void {
+    measurePaths = [];
+    measureCircles = [];
+    measuring = false;
+    syncMeasureKeys();
+    measurePreview();
+    draw("other");
+  }
+  function measureRadius(lon: number, lat: number, miles: number): void {
+    measureCircles.push({ centre: [lon, lat], miles });
+    syncMeasureKeys();
+    draw("other");
+  }
+
   // ---- the callout ----------------------------------------------------------
   function calloutFor(target: Hit | { lon: number; lat: number }): {
     title: string;
@@ -927,6 +1052,10 @@ export function mountAtlasEngine(host: Box, state: AtlasState, window?: Window):
           const [x, y] = local(p.clientX, p.clientY);
           const [lon, lat] = unproject(x, y);
           state.pointer.set({ lon, lat });
+          if (measuring && gesture.kind !== "flag" && gesture.kind !== "route") {
+            measureHover = [x, y];
+            measurePreview();
+          }
           if (gesture.kind === "none" && planBoxes.length && routePath) {
             if (!hoverAt) nextFrame(canvasEl, hitTest);
             hoverAt = [x, y];
@@ -974,22 +1103,30 @@ export function mountAtlasEngine(host: Box, state: AtlasState, window?: Window):
         const g = gesture;
         gesture = { kind: "none" };
         canvasEl.cursor("grab");
-        if (g.kind === "flag" || g.kind === "route") preview([]);
+        if (g.kind === "flag" || g.kind === "route") {
+          preview([]);
+          measurePreview();
+        }
       } else if (p.phase === "up") {
         const g = gesture;
         gesture = { kind: "none" };
         canvasEl.cursor("grab");
         const [x, y] = local(p.clientX, p.clientY);
         const [lon, lat] = unproject(x, y);
-        if (g.kind === "flag" || g.kind === "route") preview([]);
+        if (g.kind === "flag" || g.kind === "route") {
+          preview([]);
+          measurePreview();
+        }
         if (g.kind === "flag") {
           const marker = markers[g.marker];
           if (marker) flagDrag?.({ marker, lon, lat });
         } else if (g.kind === "route") {
           routeDrag?.({ step: g.step, markers, lon, lat });
         } else if ((g.kind === "pan" && !g.moved) || g.kind === "route-press") {
-          // A click elsewhere closes the callout.
+          // A click elsewhere closes the callout; while measuring it also
+          // adds a point.
           closeCallout();
+          if (measuring) measureAdd(lon, lat);
         }
       }
     });
@@ -1153,6 +1290,8 @@ export function mountAtlasEngine(host: Box, state: AtlasState, window?: Window):
     if (stuck) clearTimeout(stuck);
     calloutKeys?.();
     calloutKeys = null;
+    measureKeys?.();
+    measureKeys = null;
     canvasEl.dispose();
   }
 
@@ -1163,6 +1302,11 @@ export function mountAtlasEngine(host: Box, state: AtlasState, window?: Window):
     panBy,
     showCallout,
     closeCallout,
+    measureStart,
+    measureRadius,
+    measureFinish,
+    measureClear,
+    measureState: () => ({ measuring, any: measureAny() }),
     nearestRoadAndTown: nearestPlace,
     addPin,
     onContextMenu: (fn) => {

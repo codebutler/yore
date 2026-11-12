@@ -25,6 +25,8 @@ export const INKS: Readonly<Record<MapInk, Color>> = {
   // themes. (A fixed white plate made dark mode's light text vanish.)
   plate: Color.window,
   plateBorder: Color.foreground.withOpacity(0.25),
+  // Measuring (distance paths and radius circles).
+  measure: Color.accent,
 };
 
 /** A stop's colour by its place in the trip — the start green, the end

@@ -6,10 +6,11 @@
 import { Menu } from "../../sdk/gui/toolkit.ts";
 import { openContextMenu } from "../../sdk/gui/menu.ts";
 import { environmentOf } from "../../sdk/gui/environment.ts";
-import { promptDialog } from "../../sdk/system/dialog.ts";
+import { alertDialog, promptDialog } from "../../sdk/system/dialog.ts";
 import { untrack } from "../../sdk/std/signal.ts";
 import type { AtlasContext } from "./context.ts";
 import type { MapPress } from "./map-canvas.ts";
+import { parseRadiusMiles } from "./measure.ts";
 import { pointLabel, rowIdAt, viaInsertIndex } from "./map-marks.ts";
 import { describePlace } from "./nearest.ts";
 import { formatCoords } from "./store.ts";
@@ -60,9 +61,28 @@ export function wireMapMenu(ctx: AtlasContext): void {
     if (name !== null) engine.addPin(lon, lat, name.trim());
   };
 
+  const drawRadius = async (lon: number, lat: number): Promise<void> => {
+    const text = await promptDialog("Radius in miles (0.1 to 3000):", {
+      title: "Draw Radius",
+      defaultValue: "50",
+      okLabel: "Draw",
+      parent: ctx.window,
+    });
+    if (text === null) return;
+    const miles = parseRadiusMiles(text);
+    if (miles === null) {
+      await alertDialog("Enter a distance from 0.1 to 3000 miles.", {
+        title: "Draw Radius",
+        parent: ctx.window,
+      });
+      return;
+    }
+    engine.measureRadius(lon, lat, miles);
+  };
+
   const open = ({ x, y, lon, lat }: MapPress): void => {
     const header = describePlace(engine.nearestRoadAndTown(lon, lat)) || formatCoords(lon, lat);
-    const measure = ctx.measure;
+    const { measuring, any } = engine.measureState();
     const item = (label: string, icon: string, run: () => void) =>
       new Menu(label).icon(icon).onClick(run);
     const menu = new Menu().replaceItems([
@@ -73,9 +93,10 @@ export function wireMapMenu(ctx: AtlasContext): void {
       new Menu().separator(),
       item("Drop Pushpin…", "map-pin", () => void dropPin(lon, lat)),
       item("What's Here?", "info-box", () => engine.showCallout({ lon, lat })),
-      // Measuring arrives with its own task; the rows show once it does.
-      item("Measure From Here", "pencil-ruler", () => measure?.start(lon, lat)).visible(!!measure),
-      item("Draw Radius…", "circle", () => measure?.radius(lon, lat)).visible(!!measure),
+      item("Measure From Here", "pencil-ruler", () => engine.measureStart(lon, lat)),
+      item("Draw Radius…", "circle", () => void drawRadius(lon, lat)),
+      item("Finish Measuring", "check", () => engine.measureFinish()).visible(measuring),
+      item("Clear Measurements", "close", () => engine.measureClear()).visible(any),
       new Menu().separator(),
       item("Center Map Here", "gps", () => engine.centerOn(lon, lat, 0)),
     ]);

@@ -17,7 +17,9 @@ export type MapInk =
   | "highlight"
   | "ferry"
   | "plate"
-  | "plateBorder";
+  | "plateBorder"
+  /** Measuring: the path, the radius circle and their dots and readouts. */
+  | "measure";
 
 /** A stop flag's colour: the start, a stop between, the end. */
 export type FlagTone = "start" | "mid" | "end";
@@ -69,6 +71,15 @@ export type MapStep =
   /** The stops' lettered flags on their poles: x, y (the pole's foot),
    *  letter, tone. */
   | { readonly op: "flags"; readonly flags: [number, number, string, FlagTone][] }
+  /** Round dots (x, y) in an ink, `radius` px. */
+  | {
+      readonly op: "dots";
+      readonly dots: [number, number][];
+      readonly ink: MapInk;
+      readonly radius: number;
+    }
+  /** Text on a label plate: x, y is the text's left end and middle. */
+  | { readonly op: "tags"; readonly tags: [number, number, string][] }
   /** A place's callout: a box near (x, y) with a title and a detail line,
    *  and a ring on the point. */
   | {

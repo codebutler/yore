@@ -148,6 +148,8 @@ function drawOverlay(p: Painter): void {
       if (step.dash) paint = paint.pathEffect(new Dash(step.dash));
       p.drawPath(path, paint);
     } else if (step.op === "flags") flags(p, step.flags);
+    else if (step.op === "dots")
+      for (const [x, y] of step.dots) p.drawCircle(x, y, step.radius, fill(INKS[step.ink]));
   }
 }
 
@@ -236,6 +238,15 @@ canvas
           break;
         case "flags":
           flags(p, step.flags);
+          break;
+        case "dots":
+          for (const [x, y] of step.dots) {
+            p.drawCircle(x, y, step.radius + 1.5, fill(INKS.plate));
+            p.drawCircle(x, y, step.radius, fill(INKS[step.ink]));
+          }
+          break;
+        case "tags":
+          for (const [x, y, text] of step.tags) plateText(p, text, x, y);
           break;
         case "callout":
           callout(p, step.x, step.y, step.title, step.detail);

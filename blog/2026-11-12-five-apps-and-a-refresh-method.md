@@ -218,12 +218,29 @@ but growing a 2,000-row list to 4,000 took 2.1 s. `mapArray`, behind every
 `each`, found each new item by scanning the whole old list. It now matches
 by position first, looks values up in a map, scans objects from just after
 the last match, and stops scanning once every old item is taken: 284 ms.
-Without identity hashing for objects in the Wren C API, a list whose
-objects are all replaced at once is still old × new; that needs the VM.
+That still left a list whose objects are all replaced at once costing old ×
+new, because Wren has no way to use an object as a map key. And `List.sort`
+in the Wren core was a quicksort pivoting on the last element: quadratic on
+sorted, reversed or all-equal input, which is why Tasks had written its own
+merge sort.
 
-One cost was left alone and written down: sorting 5,000 tasks is 40 ms of
-each tick, because `List.sort` in the Wren core goes quadratic on sorted
-input, so Tasks keeps its own merge sort. The fix belongs in the fork.
+Both fixes went into the fork, `codebutler/wren`, before pc. `List.sort` is
+now a stable bottom-up merge sort. `Object.hash(obj)` is a number that
+agrees with `Object.same`, unique to an object while it lives, so
+`mapArray` keys the old list by it and every update is linear: a test that
+replaces 4,000 objects and then reverses them took 17.8 s before and well
+under one now. The first version returned the object's address, and a
+security review flagged it. The address is now mixed with a per-VM key, a
+bijection, so the numbers stay unique. Inside WebAssembly that is defence in
+depth: addresses there are not randomised and Wren cannot read memory.
+
+Tasks still sorts with its own merge when it reloads. Measured, the core's
+sort calls the comparer block once per comparison and comes out half as slow
+again on 5,000 tasks (83 ms against 57). What mattered more was not sorting
+on every tick at all: the store now keeps its tasks in the list's order and
+moves only the task that changed, found by a binary search, so the view
+only filters. A tick with its formulas went from 325 ms to 80 ms in the
+test harness.
 
 ## Tests that belong to the app
 

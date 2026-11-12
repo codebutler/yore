@@ -148,9 +148,9 @@ Pinned to Node 22 (have ambient-node `run:` steps):
   national NHD can exceed the 300 MiB single-file cap; builds tippecanoe from source)
 - `machines-tools-discs.yml` — `node -e` version-resolve + pointer steps (mirrors
   virtio-win + spice-guest-tools into R2; uploads via rclone, not wrangler)
-- `atlas-vintage-disc.yml` — `node -e` pointer step (per-year matrix; a job-level
-  `if:` on `inputs.year`/`matrix.year` skips unselected years before they take a
-  runner). Uploads via rclone, not wrangler: the national disc is multi-GB and
+- `atlas-vintage-disc.yml` — `node -e` pointer step (per-year matrix built
+  from `inputs.year`, so unselected years never take a runner; a job-level
+  `if:` cannot read `matrix`, and a workflow that tries fails to load). Uploads via rclone, not wrangler: the national disc is multi-GB and
   `wrangler r2 object put` caps single files at 300 MiB; rclone's S3 multipart
   carries any size (same R2 S3 keys as preview-base-sync). The Node pin remains for
   the `node -e` step.

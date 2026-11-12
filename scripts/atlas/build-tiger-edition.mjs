@@ -341,7 +341,8 @@ async function main() {
   let done = 0;
   await pool(tasks, POOL, async ({ st, c }) => {
     // A truncated body (HTTP 200, short zip) has no RT1: drop it and fetch again.
-    // (A county that really has none is read as before once the retries run out.)
+    // Once the retries run out the zip goes to the reader, which requires RT1
+    // and fails the build naming the county.
     const fetchCounty = () => fetchTo(ARCHIVES[year].county(st, c), join(zipDir(st), `${c}.zip`));
     const zip = await withRetries(
       async () => {
@@ -354,7 +355,7 @@ async function main() {
       },
       { tries: 4, onRetry: retryLog(`${year} ${c} zip`) },
     ).catch((e) => {
-      logp(`retry: ${e.message}; reading it as fetched`);
+      logp(`[${year}] ${e.message}, after 4 tries; the reader requires RT1, so the build stops`);
       return fetchCounty();
     });
     const files = {};

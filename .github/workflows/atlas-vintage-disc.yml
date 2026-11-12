@@ -53,10 +53,10 @@ concurrency: atlas-vintage-disc
 
 jobs:
   rebuild:
-    # The year choice gates the matrix here, so unselected years never occupy
-    # a lima runner slot.
-    if: inputs.year == 'all' || inputs.year == matrix.year
     runs-on: [self-hosted, linux, ARM64, lima]
+    # A national build downloads ~3,200 counties; the default 6 h job limit is
+    # too tight for that on a shared host.
+    timeout-minutes: 720
     strategy:
       fail-fast: false
       # Serialized: three years hitting the Census FTP at once trips its
@@ -64,7 +64,10 @@ jobs:
       # listing fetch to a timeout. One year at a time is slower but reliable.
       max-parallel: 1
       matrix:
-        year: ["1992", "2000", "2006"]
+        # The year choice builds the matrix, so unselected years never occupy
+        # a lima runner slot. (The matrix context is not available in a
+        # job-level `if:` — a workflow using it fails to load.)
+        year: ${{ fromJSON(inputs.year == 'all' && '["1992","2000","2006"]' || format('["{0}"]', inputs.year)) }}
     steps:
       - uses: actions/checkout@v4.2.2
       # The pointer step runs `node -e`, and the runner's ambient node is v20, so

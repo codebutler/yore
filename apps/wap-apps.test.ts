@@ -3,12 +3,18 @@
 // `Verbs` class (the dispatcher calls `Verbs.<name>`), and Tasks and Porthole
 // keep the toolbar arrangement their commands were designed with. Every
 // shipped app's Wren also passes Strict type checking: a parameter, field or
-// result the language service cannot type is a finding.
+// result the language service cannot type is a finding. And each app's own
+// tests (its `tests:` files, run as Wrench's Test Explorer runs them) pass:
+// what an app does is tested inside the app, not here.
 
 import { beforeAll, describe, expect, test } from "bun:test";
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { parseProject } from "../sdk/wren/runtime/project-model.ts";
+import { runTests } from "../sdk/wren/runtime/testing/runner.ts";
+import type { TestResult } from "../sdk/wren/runtime/testing/protocol.ts";
+import { projectResource } from "../sdk/wren/runtime/project-model.ts";
+import { snapshotResourceName } from "../sdk/wren/runtime/testing/snapshots.ts";
 
 const WAPS = readdirSync(import.meta.dir, { withFileTypes: true })
   .filter((d) => d.isDirectory())
@@ -122,5 +128,40 @@ describe("shipped .wap apps are typed", () => {
     test(`${path.split("/").slice(-2).join("/")}: no Strict findings`, () => {
       expect(check(path)).toEqual([]);
     });
+  }
+});
+
+describe("shipped .wap apps pass their own tests", () => {
+  for (const path of WAPS) {
+    const name = path.split("/").slice(-2).join("/");
+    const project = load(path);
+    if (!project.tests.length) continue;
+    test(
+      `${name}: its tests pass`,
+      async () => {
+        const results: TestResult[] = [];
+        const problems: string[] = [];
+        const summary = await runTests({
+          project,
+          files: project.tests,
+          onResult: (r) => results.push(r),
+          onProblem: (p) => problems.push(JSON.stringify(p)),
+          snapshots: {
+            read: async (snapshot) => projectResource(project, snapshotResourceName(snapshot)),
+            write: async (snapshot) => {
+              throw new Error(`${name} is missing the snapshot "${snapshot}"`);
+            },
+          },
+        }).done;
+        expect(problems).toEqual([]);
+        expect(
+          results
+            .filter((r) => r.status !== "pass")
+            .map((r) => `${r.path.join(" › ")}: ${r.status} ${r.failure?.message ?? ""}`),
+        ).toEqual([]);
+        expect(summary.passed).toBeGreaterThan(0);
+      },
+      60_000,
+    );
   }
 });

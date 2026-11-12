@@ -53,6 +53,7 @@ export function createNativeCanvasImageHost(
         const fonts = kit.TypefaceFontProvider.Make();
         try {
           const document = kit.MakeSVG(fonts, bytes);
+          if (!document) throw new Error("Invalid SVG image");
           try {
             if (!document.width || !document.height)
               throw new Error("SVG image has no intrinsic dimensions");

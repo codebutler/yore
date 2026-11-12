@@ -211,6 +211,47 @@ export function ancestorPathIds(key: string): string[] {
   return out;
 }
 
+/** One crumb of the registry's address field (the toolkit's AddressCrumb). */
+export interface RegCrumb {
+  readonly label: string;
+  /** The branch a press selects; none for what is selected. */
+  readonly address?: string;
+}
+
+/** The address field's crumbs for a selection: each branch, then the key. */
+export function regCrumbs(
+  selection: { kind: "leaf"; key: string } | { kind: "branch"; path: string },
+): RegCrumb[] {
+  const branches =
+    selection.kind === "branch"
+      ? selection.path.split("|").map((_, i, parts) => parts.slice(0, i + 1).join("|"))
+      : ancestorPathIds(selection.key);
+  const crumbs: RegCrumb[] = branches.map((path) => ({
+    label: path.slice(path.lastIndexOf("|") + 1),
+    address: path,
+  }));
+  if (selection.kind === "leaf") {
+    crumbs.push({ label: displayLeafLabel(selection.key, branches.at(-1) ?? "") });
+  } else {
+    const last = crumbs.pop();
+    if (last) crumbs.push({ label: last.label });
+  }
+  return crumbs;
+}
+
+const MAX_KEY_SUGGESTIONS = 8;
+
+/** Keys that hold what is typed, those starting with it first. */
+export function regKeySuggestions(keys: readonly string[], text: string): string[] {
+  const query = text.trim().toLowerCase();
+  if (!query) return [];
+  const starts = keys.filter((key) => key.toLowerCase().startsWith(query));
+  const holds = keys.filter(
+    (key) => !key.toLowerCase().startsWith(query) && key.toLowerCase().includes(query),
+  );
+  return [...starts, ...holds].slice(0, MAX_KEY_SUGGESTIONS);
+}
+
 export const REGISTRY_LARGE_THRESHOLD = 50 * 1024;
 
 /** The read-only detail panel's text for a registry value: a placeholder for

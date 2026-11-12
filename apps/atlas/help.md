@@ -43,8 +43,11 @@ a double-click or **Go To** goes to the chosen result; the map centres it and
 shows a callout with its name, population, nearest highway and coordinates.
 **Escape** closes the callout.
 
-Find searches the cities and highways of the built-in map. Street addresses
-are not in any edition yet.
+Find (and each stop field in Directions) searches the places and highways
+of the edition on the map: on **Detailed** that includes Alaska, Hawaii and
+Puerto Rico (Anchorage, Honolulu, San Juan); the 1992, 2000 and 2006
+editions search the built-in map's. Street addresses are not in any edition
+yet.
 
 ## Directions
 

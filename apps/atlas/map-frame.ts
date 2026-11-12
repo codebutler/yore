@@ -7,7 +7,7 @@
 import type { JsonValue } from "../../sdk/std/json-value.ts";
 
 /** The map's inks, theme colours the worker resolves. */
-export type MapInk = "land" | "water" | "road" | "ink" | "route";
+export type MapInk = "land" | "water" | "road" | "ink" | "route" | "highlight";
 
 /** One step of a map draw. Points are flat x, y lists in screen pixels. */
 export type MapStep =

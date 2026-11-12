@@ -87,7 +87,11 @@ export function planRoute(net: Network, data: PlanData, req: PlanRequest): PlanR
     ? buildItinerary(net, legs, stops.slice(0, legs.length + 1), ctx)
     : EMPTY_ITINERARY;
   return failedLeg === undefined
-    ? { itinerary, editionUsed }
+    ? {
+        itinerary:
+          req.roundTrip && legs.length >= 2 ? { ...itinerary, roundTrip: true } : itinerary,
+        editionUsed,
+      }
     : { itinerary, failedLeg, editionUsed };
 }
 

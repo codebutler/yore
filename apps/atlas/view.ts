@@ -187,12 +187,23 @@ function atlasView(cx: ViewCx, deps: AtlasViewDeps): AtlasViewHandle {
     debug: storage.getBool("yore.atlas.routeDebug"),
   });
   onCleanup(() => directions.dispose());
+  // The itinerary row the user picked, linked between map, ribbon and table.
+  const selectedStep = signal<number | null>(null);
   // The engine's draw reads its own signals (the scale); untracked, so only
-  // a new plan repaints the route.
+  // a new plan repaints the route. A new plan drops the selection.
   effect(() => {
     const p = plan.get();
-    untrack(() => engine.setPlan(p));
+    untrack(() => {
+      engine.setPlan(p);
+      selectedStep.set(null);
+    });
   });
+  effect(() => {
+    const step = selectedStep.get();
+    untrack(() => engine.setSelectedStep(step));
+  });
+  // Hovering a stretch of the route on the map selects its row.
+  engine.onHoverStep((step) => selectedStep.set(step));
 
   const dock = new DockLayout({ persistKey: "atlas.dock", defaultLayout: ATLAS_DEFAULT_LAYOUT })
     .floating()
@@ -208,7 +219,7 @@ function atlasView(cx: ViewCx, deps: AtlasViewDeps): AtlasViewHandle {
     tripStore,
     directions,
     plan,
-    selectedStep: signal<number | null>(null),
+    selectedStep,
     index,
     ensureIndex,
     edition: state.edition,
@@ -228,6 +239,15 @@ function atlasView(cx: ViewCx, deps: AtlasViewDeps): AtlasViewHandle {
   dock.onPanelNeeded((id) => {
     const p = PANELS.find((x) => x.id === id);
     if (p) dock.panelContent(id, p.build(context));
+  });
+  // The Itinerary opens with the first plan that has steps; after that it
+  // stays as the user leaves it.
+  let itineraryShown = false;
+  effect(() => {
+    const steps = plan.get()?.itinerary.steps.length ?? 0;
+    if (itineraryShown || !steps) return;
+    itineraryShown = true;
+    untrack(() => dock.show("itinerary"));
   });
 
   // ── Commands ─────────────────────────────────────────────────────

@@ -10,6 +10,7 @@ import {
   type Network,
 } from "./network.ts";
 import { planRoute, timeMatrix, type PlanRequest } from "./route-plan.ts";
+import { stopLetters } from "./ribbon.ts";
 import { route, routingRoads, snap, snapLinear, type RoutingFile } from "./router.ts";
 import { DEFAULT_TRIP } from "./trip.ts";
 
@@ -132,6 +133,10 @@ describe("route plan on the real network", () => {
     expect(one.itinerary.steps.length).toBeGreaterThan(3);
     const round = planRoute(net, data, { ...base, roundTrip: true });
     expect(round.itinerary.meters).toBeGreaterThan(one.itinerary.meters * 1.8);
+    // The plan says so: the return is lettered A (ribbon.ts stopLetters).
+    expect(round.itinerary.roundTrip).toBe(true);
+    expect(one.itinerary.roundTrip).toBeUndefined();
+    expect([...stopLetters(round.itinerary).values()]).toEqual(["A", "B", "A"]);
   });
 
   test("an unknown edition falls back to base", () => {

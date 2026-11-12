@@ -35,6 +35,7 @@ import { createPerfRecorder, type DrawTrigger } from "./perf.ts";
 import { canReuse, createDrawQueue, type BuiltView } from "./draw-queue.ts";
 import { storage } from "../../sdk/system/prefs/app-state.ts";
 import type { PlanResult } from "./route-plan.ts";
+import { hitStep, stepBoxes, type StepBox } from "./route-hit.ts";
 
 const PINS_PATH = "/Home/Documents/Atlas Pushpins.json";
 /** How far past the edges (a fraction of the size, each way) a build reaches,
@@ -137,6 +138,11 @@ export interface AtlasEngine {
   goTo(target: { lon: number; lat: number; extent?: [number, number, number, number] }): void;
   /** Paints this plan's route (null clears it). */
   setPlan(plan: PlanResult | null): void;
+  /** Overdraws this itinerary step's stretch of the route (null: none). */
+  setSelectedStep(step: number | null): void;
+  /** Runs when the pointer, not dragging, rests within 6 px of a driving
+   *  step's line that is not the selected one. */
+  onHoverStep(fn: (step: number) => void): void;
   /** Fits the view to the plan's route; nothing without one. */
   fitRoute(): void;
   /** Removes every pushpin and the route drawing. */
@@ -200,6 +206,11 @@ export function mountAtlasEngine(host: Box, state: AtlasState): AtlasEngine {
   let pins: Pin[] = [];
   let routePts: RoutePoint[] = []; // the plan's stops
   let routePath: RoutePath | null = null;
+  // The plan's steps, their boxes for the hover hit-test, and the selection.
+  let planSteps: PlanResult["itinerary"]["steps"] = [];
+  let planBoxes: StepBox[] = [];
+  let selectedStep: number | null = null;
+  let hoverStep: ((step: number) => void) | null = null;
 
   // ---- projection <-> screen ------------------------------------------------
   function project(lon: number, lat: number): [number, number] {
@@ -454,6 +465,11 @@ export function mountAtlasEngine(host: Box, state: AtlasState): AtlasEngine {
 
     if (routePath)
       steps.push({ op: "line", lines: [linePoints(routePath.coords)], ink: "route", width: 3.2 });
+    // The selected step: a white core down the route's line (white at full
+    // width would vanish into the light theme's land).
+    const sel = routePath && selectedStep !== null ? planSteps[selectedStep] : undefined;
+    if (sel && sel.path.length > 1)
+      steps.push({ op: "line", lines: [linePoints(sel.path)], ink: "highlight", width: 1.6 });
     drawCities();
     steps.push({
       op: "pins",
@@ -523,6 +539,9 @@ export function mountAtlasEngine(host: Box, state: AtlasState): AtlasEngine {
   // ---- the plan (routed in the worker by the chrome; painted here) --------
   function setPlan(plan: PlanResult | null): void {
     const steps = plan?.itinerary.steps ?? [];
+    planSteps = steps;
+    planBoxes = stepBoxes(steps);
+    selectedStep = null;
     if (!steps.length) {
       routePath = null;
       routePts = [];
@@ -535,6 +554,11 @@ export function mountAtlasEngine(host: Box, state: AtlasState): AtlasEngine {
           routePts.push({ lon: at[0], lat: at[1] });
       }
     }
+    draw("route");
+  }
+  function setSelectedStep(step: number | null): void {
+    if (step === selectedStep) return;
+    selectedStep = step;
     draw("route");
   }
   function fitRoute(): void {
@@ -601,6 +625,15 @@ export function mountAtlasEngine(host: Box, state: AtlasState): AtlasEngine {
     let moved = false;
     let lastX = 0;
     let lastY = 0;
+    // Hovering the route: the latest pointer position, hit-tested once a frame.
+    let hoverAt: [number, number] | null = null;
+    const hitTest = () => {
+      const at = hoverAt;
+      hoverAt = null;
+      if (!at || dragging || !planBoxes.length || !routePath) return;
+      const hit = hitStep(planBoxes, project, at[0], at[1], 6);
+      if (hit !== null && hit !== selectedStep) hoverStep?.(hit);
+    };
 
     canvasEl.onPointer((p) => {
       if (p.phase === "down") {
@@ -615,6 +648,10 @@ export function mountAtlasEngine(host: Box, state: AtlasState): AtlasEngine {
           const r = canvasEl.measure();
           const [lon, lat] = unproject(p.clientX - r.left, p.clientY - r.top);
           state.pointer.set({ lon, lat });
+          if (!dragging && planBoxes.length && routePath) {
+            if (!hoverAt) nextFrame(canvasEl, hitTest);
+            hoverAt = [p.clientX - r.left, p.clientY - r.top];
+          }
         }
         if (!dragging) return;
         // dx/dy are deltas between two clientX/clientY samples, so the
@@ -780,6 +817,10 @@ export function mountAtlasEngine(host: Box, state: AtlasState): AtlasEngine {
     centerOn,
     goTo,
     setPlan,
+    setSelectedStep,
+    onHoverStep: (fn) => {
+      hoverStep = fn;
+    },
     fitRoute,
     clearAll,
     selectEdition,

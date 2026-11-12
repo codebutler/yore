@@ -6,7 +6,7 @@
 //
 // What the ribbon shows, top to bottom in route order:
 // - **stops** — the start (the first depart row's stop), each "stop" row and
-//   the arrival, lettered A, B, C…;
+//   the arrival, lettered A, B, C… (a round trip's return is A again);
 // - **state lines** — each "state" row, at its mileage;
 // - **shields** — where the road changes (and at the start), for roads that
 //   have a shield;
@@ -32,6 +32,7 @@
 // So y is strictly increasing in item order and never decreasing in miles.
 
 import type { Compass8, Itinerary, RoadRef, Step } from "./itinerary.ts";
+import { stopLetter } from "./directions-model.ts";
 import { roadLabel, shieldSpec } from "./shields.ts";
 
 export const MI = 1609.344;
@@ -69,13 +70,20 @@ export type RibbonItem = {
 const ORDER: Record<RibbonKind, number> = { stop: 0, state: 1, junction: 2, shield: 3, town: 4 };
 const TURNS = new Set(["bear", "turn", "sharp", "exit", "merge"]);
 
-function letterOf(index: number): string {
-  let n = index;
-  let out = "";
-  do {
-    out = String.fromCharCode(65 + (n % 26)) + out;
-    n = Math.floor(n / 26) - 1;
-  } while (n >= 0);
+/** The stop rows' letters by step index: the first depart row (the start)
+ *  is A, each stop and the arrival the next letter; a round trip's return
+ *  is A again. */
+export function stopLetters(it: Itinerary): Map<number, string> {
+  const out = new Map<number, string>();
+  const rows = it.steps
+    .map((s, i) => ({ s, i }))
+    .filter(
+      ({ s, i }) => (i === 0 && s.kind === "depart") || s.kind === "stop" || s.kind === "arrive",
+    );
+  rows.forEach(({ s, i }, n) => {
+    const back = it.roundTrip && s.kind === "arrive" && n === rows.length - 1 && n > 0;
+    out.set(i, back ? "A" : stopLetter(n));
+  });
   return out;
 }
 
@@ -108,18 +116,16 @@ interface Candidate {
 
 function candidates(it: Itinerary): Candidate[] {
   const out: Candidate[] = [];
-  const stopRows = it.steps
-    .map((s, i) => ({ s, i }))
-    .filter(
-      ({ s, i }) => (i === 0 && s.kind === "depart") || s.kind === "stop" || s.kind === "arrive",
-    );
-  stopRows.forEach(({ s, i }, n) => {
+  const letters = stopLetters(it);
+  const stopRows = [...letters.keys()];
+  stopRows.forEach((i, n) => {
+    const s = it.steps[i]!;
     out.push({
       kind: "stop",
       label: city(s.near),
       miles: s.totalMeters / MI,
       step: i,
-      letter: letterOf(n),
+      letter: letters.get(i)!,
       tone: n === 0 ? "start" : n === stopRows.length - 1 ? "end" : "mid",
     });
   });

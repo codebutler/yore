@@ -35,6 +35,8 @@ const INKS: Record<MapInk, Color> = {
   road: Color.accent.withOpacity(0.85),
   ink: Color.foreground,
   route: Color.rgb(43, 108, 212),
+  // The selected itinerary step, overdrawn down the route's line.
+  highlight: Color.white,
 };
 const BORDER = Color.foreground.withOpacity(0.35);
 const LABEL = new Font("", 13);

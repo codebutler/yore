@@ -129,6 +129,8 @@ export interface Itinerary {
   states: string[];
   gallons: number;
   fuelCost: number;
+  /** The route returns to its start (set by the plan for a whole round trip). */
+  roundTrip?: boolean;
 }
 
 /** A state outline from us.json. */

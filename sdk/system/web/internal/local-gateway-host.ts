@@ -80,3 +80,29 @@ export function isSameLocalOrigin(expectedHost: string, headerValue: string | un
   }
   return host === stripHostPort(expectedHost).toLowerCase();
 }
+
+function escapeIndexHtml(text: string): string {
+  return text
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;");
+}
+
+/** The page a folder with no home page of its own answers with. */
+export function renderNoFolderPage(path: string): string {
+  const folder = path === "/" ? "/" : path.replace(/\/+$/, "");
+  const title = `${folder} has no page`;
+  return `<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>${escapeIndexHtml(title)}</title>
+</head>
+<body>
+<h1>${escapeIndexHtml(title)}</h1>
+<p>This folder has no web page of its own. Open it in Filer to see what it holds.</p>
+</body>
+</html>
+`;
+}

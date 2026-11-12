@@ -30,6 +30,9 @@ export type BackendFs = {
   dispose?(): void | Promise<void>;
   list(sub: string): Promise<Array<object | null>>;
   stat(sub: string): Promise<object | null | undefined>;
+  /** Several stats at once (one storage transaction where the backend can):
+   *  in order, null for a path with nothing there. */
+  statMany?(subs: readonly string[]): Promise<Array<object | null>>;
   read?(sub: string): Promise<object>;
   readBlob?(sub: string): Promise<Blob>;
   /** Range reader for mounted files whose readBlob would materialize all bytes. */

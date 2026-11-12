@@ -5,6 +5,7 @@
 // modules, followById, geometry).
 
 import { list as vfsList, stat as vfsStat, pathFor, statById } from "../../sdk/system/files.ts";
+import { storage } from "../../sdk/system/prefs/app-state.ts";
 
 export function normalizePath(p: string | null | undefined): string {
   if (!p) return "/";
@@ -22,6 +23,32 @@ export function pathLabel(path: string): string {
   if (path === "/") return "Yore Computer";
   const i = path.lastIndexOf("/");
   return i < 0 ? path : path.slice(i + 1) || "/";
+}
+
+// ── Icon size ────────────────────────────────────────────────────────────
+// The icon view's picture sizes, small to large; the status bar's slider
+// steps through them. Thumbnails are drawn for the chosen one.
+
+export const ICON_SIZES = [24, 32, 48, 64, 96, 128] as const;
+export const DEFAULT_FILER_ICON_SIZE = 48;
+const ICON_SIZE_KEY = "yore.filer.iconSize";
+
+/** The step of `ICON_SIZES` nearest `px`. */
+export function iconSizeStep(px: number): number {
+  let best = 0;
+  ICON_SIZES.forEach((size, i) => {
+    if (Math.abs(size - px) < Math.abs(ICON_SIZES[best]! - px)) best = i;
+  });
+  return best;
+}
+
+/** The icon size the user last chose (every Filer window shares it). */
+export function loadIconSize(): number {
+  return ICON_SIZES[iconSizeStep(storage.getNumber(ICON_SIZE_KEY, DEFAULT_FILER_ICON_SIZE))]!;
+}
+
+export function saveIconSize(px: number): void {
+  storage.setNumber(ICON_SIZE_KEY, px);
 }
 
 // ── Navigation (per window) ──────────────────────────────────────────────

@@ -4,7 +4,23 @@ import { RecordingRenderer } from "../../sdk/gui/widget-kernel.ts";
 import { Window } from "../../sdk/gui/toolkit.ts";
 import { buildSurfView, type SurfView } from "./view.ts";
 
-function build(renderer = new RecordingRenderer(), calls: string[] = []): SurfView {
+// The address field measures its crumbs to keep the last one in view;
+// answer every measurement with an empty box.
+class MeasuringRenderer extends RecordingRenderer {
+  override command(...args: Parameters<RecordingRenderer["command"]>) {
+    const result = super.command(...args);
+    if (args[1].type !== "measure" || result.type !== "none") return result;
+    return {
+      type: "rect" as const,
+      rect: { left: 0, top: 0, right: 0, bottom: 0, width: 0, height: 0 },
+    };
+  }
+}
+
+function build(
+  renderer: RecordingRenderer = new MeasuringRenderer(),
+  calls: string[] = [],
+): SurfView {
   const window = new Window({ frame: { name: "surf-commands", noResize: true } });
   const mounted = window.mount(renderer, "surf-commands");
   window.own(() => mounted.unmount());
@@ -128,7 +144,7 @@ test("Back and Forward are disabled without history, and Close Tab without a tab
 });
 
 test("mod+t opens one tab, and plain t typed in the address field opens none", () => {
-  const renderer = new RecordingRenderer();
+  const renderer = new MeasuringRenderer();
   const view = build(renderer);
   const id = view.root.id;
   press(renderer, id, "t", { ctrl: true });
@@ -142,7 +158,7 @@ test("mod+t opens one tab, and plain t typed in the address field opens none", (
 });
 
 test("mod+n opens a window once, mod+w closes the front tab once", () => {
-  const renderer = new RecordingRenderer();
+  const renderer = new MeasuringRenderer();
   const calls: string[] = [];
   const view = build(renderer, calls);
   press(renderer, view.root.id, "n", { ctrl: true });

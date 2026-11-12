@@ -211,6 +211,16 @@ function sizeOf(message: unknown): number {
   }
 }
 
+// openUrl's params are dispatchUrl's parse, `{ scheme, url: URL, rest }`.
+// A URL object cannot be structured-cloned, so it crosses as its text, the
+// same as the url argument beside it.
+function cloneableUrlParams(params: unknown): unknown {
+  if (!params || typeof params !== "object") return params;
+  return Object.fromEntries(
+    Object.entries(params).map(([key, value]) => [key, value instanceof URL ? value.href : value]),
+  );
+}
+
 export function spawnAppWorker(
   options: AppWorkerOptions,
   spawn: () => OwnedHostWorker<MainMessage, WorkerMessage> = () => appWorkers.create(),
@@ -869,7 +879,8 @@ export function spawnAppWorker(
     hide: () => void createdPromise.then(() => rpc("hide")),
     isVisible: () => options.apps.isAppWindowVisible(app),
     openFile: (entry) => createdPromise.then(() => rpc("openFile", [entry])),
-    openUrl: (url, params) => createdPromise.then(() => rpc("openUrl", [String(url), params])),
+    openUrl: (url, params) =>
+      createdPromise.then(() => rpc("openUrl", [String(url), cloneableUrlParams(params)])),
     onQuit: () => {
       if (death || !worker) return Promise.resolve();
       // Bounded: a hung worker never answers, and the sweep then terminates it.

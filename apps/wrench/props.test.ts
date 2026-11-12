@@ -780,7 +780,7 @@ describe("state look sections", () => {
     expect(parseStatePropertyKey("text")).toBeNull();
   });
 
-  test("a look adds a labelled section with the eight rows, before Events", () => {
+  test("a look adds a labelled section with its rows, before Events", () => {
     const d = withLook(doc(), ["c_a"]);
     const sections = sectionsOf(d, ["c_a"]);
     const ids = sections.map((s) => s.id);
@@ -794,6 +794,8 @@ describe("state look sections", () => {
         "background",
         "foreground",
         "border",
+        "outline",
+        "outlineStyle",
         "opacity",
         "weight",
         "underline",

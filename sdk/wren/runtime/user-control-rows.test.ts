@@ -66,6 +66,7 @@ describe("a Repeater inside a UserControl", () => {
       const texts = () => run.rows("c_part/c_rep").map((r) => run.get(r.itemText!, "text"));
       expect(texts()).toEqual(["a", "b"]);
       await run.vm.interpret('Forms.Form1.part.items.set(["x", "y", "z"])');
+      await run.settled();
       expect(run.vm.errors()).toEqual([]);
       expect(texts()).toEqual(["x", "y", "z"]);
       // Unload: its bound rows go with it. Its old cell, written after the
@@ -74,13 +75,16 @@ describe("a Repeater inside a UserControl", () => {
       await run.vm.interpret(
         'var oldItems = Forms.Form1.part.items\nForms.Form1.close()\noldItems.set(["late"])',
       );
+      await run.settled();
       expect(run.vm.errors()).toEqual([]);
       expect(run.vm.output()).not.toContain("row late");
       // Reload: the fresh copy's rows are its own Items.
       await run.vm.interpret("Forms.Form1.show()");
+      await run.settled();
       expect(run.vm.errors()).toEqual([]);
       expect(texts()).toEqual(["a", "b"]);
       await run.vm.interpret('Forms.Form1.part.items.set(["q"])');
+      await run.settled();
       expect(run.vm.errors()).toEqual([]);
       expect(texts()).toEqual(["q"]);
     } finally {
@@ -120,6 +124,7 @@ describe("a Share in a UserControl's tray", () => {
       try {
         expect(run.vm.errors()).toEqual([]);
         await run.vm.interpret("System.print(Forms.Form1.part.trayName_)", { library: true });
+        await run.settled();
         expect(run.vm.errors()).toEqual([]);
         expect(run.vm.output()).toContain(`${whole.userControls[0]!.doc.form.name}\n`);
       } finally {
@@ -137,6 +142,7 @@ describe("a Share in a UserControl's tray", () => {
         "System.print([Forms.Form1.takesLaunchInvite_, Forms.Form1.part.takesLaunchInvite_])",
         { library: true },
       );
+      await run.settled();
       expect(run.vm.output()).toContain("[true, false]\n");
     } finally {
       run.vm.dispose();
@@ -194,12 +200,14 @@ describe("a UserControl in a Repeater's row", () => {
       run.vm.reset();
       await run.vm.interpret('Forms.Form1.items.set(["a"])', { library: true });
       await run.settled();
+      await run.settled();
       expect(run.vm.errors()).toEqual([]);
       expect(run.vm.output()).toBe("unload\n");
       // Its form closing stops the rows' parts too: they do not wait for a
       // block the host fires while the form's lifetime is already over.
       run.vm.reset();
       await run.vm.interpret("Forms.Form1.close()", { library: true });
+      await run.settled();
       await run.settled();
       expect(run.vm.errors()).toEqual([]);
       expect(run.vm.output()).toBe("unload\n");
@@ -237,6 +245,7 @@ describe("a Repeater inside a library's UserControl", () => {
       const texts = () => run.rows("c_part/c_rep").map((r) => run.get(r.itemText!, "text"));
       expect(texts()).toEqual(["a", "b"]);
       await run.vm.interpret('Forms.Form1.part.items.set(["x"])');
+      await run.settled();
       expect(run.vm.errors()).toEqual([]);
       expect(texts()).toEqual(["x"]);
     } finally {

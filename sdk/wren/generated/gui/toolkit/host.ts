@@ -595,6 +595,7 @@ export const membersWidget = (o: M.Widget): ClassImpl<typeof D.Widget> => {
       opacity: (a, _c) => {
         o.opacity(a.value);
       },
+      getOpacity: (_a, _c) => o.getOpacity(),
       colorScheme: (a, _c) => {
         o.colorScheme(nul(a.mode));
       },
@@ -695,9 +696,10 @@ export const membersWidget = (o: M.Widget): ClassImpl<typeof D.Widget> => {
           typeof a.value === "string" ? literal(a.value, ["inherit"] as const) : a.value,
         );
       },
-      ellipsis: (_a, _c) => {
-        o.ellipsis();
+      ellipsis: (a, _c) => {
+        o.ellipsis(opt(a.on));
       },
+      isEllipsis: (_a, _c) => o.isEllipsis(),
       hover: (a, _c) => {
         o.hover(wrapStyle.unwrap(a.style));
       },
@@ -3425,6 +3427,10 @@ export const bindings: readonly ServiceBinding[] = [
       return r.map((x) => x);
     },
     resolveColorHex: (a, c) => M.resolveColorHex(revive(T_Color, a.color), c.environment),
+    slashCrumbs: (a, _c) => {
+      const r = M.slashCrumbs(a.path, opt(a.rootLabel));
+      return r.map((x) => x);
+    },
     openListbox: (a, c) => {
       const r = M.openListbox(
         ((r) => ({ ...compact(r), anchor: wrapWidget.unwrap(r.anchor) }))(a.options),

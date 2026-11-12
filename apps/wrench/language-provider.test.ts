@@ -102,14 +102,14 @@ describe("Address Book: Book (form), Card (form), Contacts (module)", () => {
   test("form → a method in the same file", () => {
     const c = cell(svc, p, "f_book", "    refresh_()", "refresh_");
     expect(c.definition).toEqual({ kind: "source", unit: "f_book", line: 13, col: 3 });
-    expect(c.hover?.text).toBe("Book.refresh_()");
+    expect(c.hover?.text).toBe("Book.refresh_() as Null");
     expect(c.hover?.detail).toContain("The list shows every contact's name");
   });
 
   test("form → a module's static method and the module class", () => {
     const load = cell(svc, p, "f_book", "Contacts.load()", "Contacts.load");
     expect(load.definition).toEqual({ kind: "source", unit: "m_contacts", line: 16, col: 10 });
-    expect(load.hover?.text).toBe("static Contacts.load()");
+    expect(load.hover?.text).toBe("static Contacts.load() as Null");
     const cls = cell(svc, p, "f_book", "Contacts.load()", "Contacts");
     expect(cls.definition).toEqual({ kind: "source", unit: "m_contacts", line: 6, col: 7 });
     expect(cls.hover?.text).toBe("class Contacts");
@@ -1021,4 +1021,40 @@ test("symbol search is a palette search", async () => {
   expect(items[book]!.icon).toBe("window-frame");
   paletteSearchPicked(search, items[book]!.id);
   expect(went).toEqual([svc.workspaceSymbols()[book]!.definition]);
+});
+
+test("a tray Signal of binding records takes a list of the same records from code", () => {
+  // The tray's type text names DocumentLayoutTab; code annotated with the
+  // record builds the list it sets. One name is one type either way.
+  const project = parseProject(`version: 13
+project:
+  name: Tabs
+forms:
+  - id: f_1
+    form:
+      name: Form1
+      text: Form1
+      width: 300
+      height: 200
+    controls: []
+    tray:
+      - id: t_tabs
+        kind: Signal
+        name: tabs
+        type: List(of DocumentLayoutTab)
+        value: "[]"
+    commands: []
+    code: |
+      import "gui/form" for Form
+
+      class Form1 is Form {
+        retitle(t as DocumentLayoutTab) as DocumentLayoutTab { {"id": t["id"], "title": "x"} }
+        rename() { tabs.set(tabs.value.map {|t as DocumentLayoutTab| retitle(t) }.toList) }
+      }
+`);
+  const found = serviceFor(project)
+    .diagnostics("f_1")
+    .filter((d) => d.code === "type-mismatch")
+    .map((d) => d.message);
+  expect(found).toEqual([]);
 });

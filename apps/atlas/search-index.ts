@@ -50,7 +50,7 @@ export interface SearchSource {
   highways?: HighwayRow[];
 }
 
-export type HitKind = "cities" | "highways" | "pins" | "coordinates";
+export type HitKind = "cities" | "highways" | "addresses" | "pins" | "coordinates";
 
 export interface Hit {
   id: string;

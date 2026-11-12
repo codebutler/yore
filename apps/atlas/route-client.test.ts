@@ -398,6 +398,51 @@ describe("route client: an edition's roads", () => {
     });
   });
 
+  test("newest address query wins", async () => {
+    const w = new FakeWorker();
+    const c = createRouteClient(() => w);
+    const first = c.address("base", "1 Main St, Clinton");
+    const second = c.address("base", "19 Main St, Clinton");
+    // Another lane (a stop field) and a plan are not superseded by Find's.
+    const stop = c.address("base", "5 Elm St, Clinton", "stop-1");
+    const plan = c.plan(REQ);
+    expect(isSuperseded((await first)!)).toBe(true);
+    expect(w.sent.map((m) => m.type)).toEqual(["address", "address", "address", "plan"]);
+    expect(w.sent[1]).toMatchObject({
+      edition: "base",
+      query: "19 Main St, Clinton",
+      lane: "find",
+    });
+    const third = c.address("base", "199 Main St, Clinton");
+    expect(isSuperseded((await second)!)).toBe(true);
+    w.reply(w.sent[2]!.id, { kind: "needTiger" });
+    w.reply(w.sent[3]!.id, { itinerary: {}, editionUsed: "base" });
+    w.reply(w.sent[4]!.id, { kind: "needTiger" });
+    expect(await stop).toEqual({ kind: "needTiger" });
+    expect(isSuperseded((await plan)!)).toBe(false);
+    expect(await third).toEqual({ kind: "needTiger" });
+    // A late answer for a superseded query is dropped.
+    w.reply(w.sent[0]!.id, { kind: "notFound", year: 1992 });
+  });
+
+  test("an address on a TIGER edition is sent after its files; Detailed's are never read for one", async () => {
+    const w = new FakeWorker();
+    const asked: string[] = [];
+    const c = createRouteClient(
+      () => w,
+      false,
+      async (e) => {
+        asked.push(e);
+        return null;
+      },
+    );
+    void c.address("atlas-data", "1 Main St, Clinton");
+    void c.address("atlas-1992", "1 Main St, Clinton", "x");
+    await flush();
+    expect(asked).toEqual(["atlas-1992"]);
+    expect(w.sent.map((m) => m.type)).toEqual(["address", "roads", "address"]);
+  });
+
   test("Detailed's index and Optimize are sent after its roads, with the edition", async () => {
     const w = new FakeWorker();
     const c = createRouteClient(

@@ -151,6 +151,7 @@ function atlasView(cx: ViewCx, deps: AtlasViewDeps): AtlasViewHandle {
     deps.spawnRouteWorker ?? spawnRouteWorker,
     storage.getBool("yore.atlas.routeDebug"),
     editionData,
+    storage.getBool("yore.atlas.addressDebug"),
   );
   // Whether the Detailed or TIGER disc on the map has routing roads (null:
   // not read, or another edition). Read again after Layers installs or updates a disc.

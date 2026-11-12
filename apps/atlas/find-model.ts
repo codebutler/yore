@@ -1,7 +1,13 @@
 // Find panel's pure half: flattens a search result into list rows (a header
 // row per group, then its hits), and moves the selection over them, skipping
 // headers. Headless (bun-tested); panels/find.ts is the view.
+//
+// A street address's answer (address-search.ts) arrives later, from the
+// routing worker: its hits are the Addresses group, listed first (an
+// address-shaped query means the address), and an answer with nothing to
+// list is one dim, unselectable row saying why.
 
+import { addressNote, type AddressAnswer } from "./address-answer.ts";
 import type { Hit, HitKind, SearchResult } from "./search-index.ts";
 
 export interface FindRow {
@@ -17,13 +23,33 @@ export interface FindRow {
 export const GROUP_TITLES: Readonly<Record<HitKind, string>> = {
   cities: "Cities",
   highways: "Highways",
+  addresses: "Addresses",
   pins: "Pins",
   coordinates: "Coordinates",
 };
 
-export function findRows(result: SearchResult): FindRow[] {
+/** The id of the dim row an address answer with nothing to list shows. */
+export const ADDRESS_NOTE_ID = "note:addresses";
+
+/** The groups with the address answer placed first (after a typed
+ *  coordinate): its hits as the Addresses group, or its note as one dim row. */
+export function findRows(result: SearchResult, address?: AddressAnswer | null): FindRow[] {
   const rows: FindRow[] = [];
-  for (const g of result.groups) {
+  const groups = result.groups.slice();
+  const at = groups[0]?.kind === "coordinates" ? 1 : 0;
+  if (address?.kind === "hits" && address.hits.length)
+    groups.splice(at, 0, { kind: "addresses", items: address.hits });
+  const note = address ? addressNote(address) : null;
+  groups.forEach((g, i) => {
+    if (note && i === at)
+      rows.push({
+        id: ADDRESS_NOTE_ID,
+        label: note,
+        detail: "",
+        marks: [],
+        header: true,
+        hit: null,
+      });
     rows.push({
       id: `hdr:${g.kind}`,
       label: GROUP_TITLES[g.kind],
@@ -41,8 +67,15 @@ export function findRows(result: SearchResult): FindRow[] {
         header: false,
         hit: h,
       });
-  }
+  });
+  if (note && groups.length <= at)
+    rows.push({ id: ADDRESS_NOTE_ID, label: note, detail: "", marks: [], header: true, hit: null });
   return rows;
+}
+
+/** Matches in the list: the search's and the address answer's hits. */
+export function findTotal(result: SearchResult, address?: AddressAnswer | null): number {
+  return result.total + (address?.kind === "hits" ? address.hits.length : 0);
 }
 
 /** The first selectable row's id, or null. */

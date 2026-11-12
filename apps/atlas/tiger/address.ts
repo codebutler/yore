@@ -25,6 +25,12 @@
 // type (the street the index files as Cow Hill Rd). `matchEntries` takes the
 // list and ranks the typed parse's matches first. A fraction after the house
 // number ("12 1/2 Main St") is kept out of the street and matched as 12.
+//
+// A numbered route is filed however its county spelled it ("STATE HWY 9",
+// "STATE HIGHWAY 8", "ST RTE 151", 1992's bare "ROUTE 34", "US HWY 1"), and
+// people type it any way ("US 1", "Route 9", "CT 9", "I-95"). A street that
+// names a route (`routeAliases`) is also parsed as each spelling of that
+// route the index may hold, after the parse as typed.
 
 import { haversineMeters } from "../network.ts";
 import { STATE_ABBR } from "../states.ts";
@@ -169,7 +175,94 @@ export function parseAddress(text: string): AddressParse {
     const core = `${parts.core} ${ordinalKey(typeWord) ?? typeWord}`;
     queries.push({ number: num.n, ...parts, core, type: "", ...locality });
   }
+  for (const q of queries.slice()) {
+    for (const alias of routeAliases(q.core)) {
+      if (queries.some((x) => x.core === alias)) continue;
+      queries.push({ ...q, core: alias, type: "" });
+    }
+  }
   return { kind: "query", queries };
+}
+
+type RouteKindGuess = "I" | "US" | "S" | "any";
+
+const ROUTE_NUMBER = String.raw`(\d+[A-Z]?)`;
+/** A folded street core that names a numbered route, and its kind when the words say. */
+const ROUTE_QUERY: readonly (readonly [RegExp, RouteKindGuess])[] = [
+  [new RegExp(String.raw`^I(?:-| |- )?${ROUTE_NUMBER}$`), "I"],
+  [new RegExp(String.raw`^INTERSTATE(?: HWY| HIGHWAY)? ${ROUTE_NUMBER}$`), "I"],
+  [
+    new RegExp(
+      String.raw`^(?:US|U S|UNITED STATES)(?:-| )(?:(?:HWY|HIGHWAY|RTE|RT|ROUTE) )?${ROUTE_NUMBER}$`,
+    ),
+    "US",
+  ],
+  [
+    new RegExp(
+      String.raw`^(?:STATE|ST)(?: (?:HWY|HIGHWAY|RTE|RT|ROUTE|RD|ROAD))? ${ROUTE_NUMBER}$`,
+    ),
+    "S",
+  ],
+  [new RegExp(String.raw`^(?:ROUTE|RTE|RT|HWY|HIGHWAY)(?:-| )${ROUTE_NUMBER}$`), "any"],
+];
+/** "CT 9", "CT-9": a state's postal code and a number is that state's route. */
+const POSTAL_ROUTE = new RegExp(String.raw`^([A-Z]{2})(?:-| )${ROUTE_NUMBER}$`);
+
+function routeSpellings(kind: "I" | "US" | "S", n: string): string[] {
+  switch (kind) {
+    case "I":
+      return [
+        `I-${n}`,
+        `I ${n}`,
+        `I- ${n}`,
+        `INTERSTATE ${n}`,
+        `INTERSTATE HWY ${n}`,
+        `INTERSTATE HIGHWAY ${n}`,
+      ];
+    case "US":
+      return ["US", "U S", "UNITED STATES"].flatMap((p) =>
+        ["HWY", "HIGHWAY", "RTE", "ROUTE"].map((w) => `${p} ${w} ${n}`),
+      );
+    case "S":
+      return [
+        ...["HWY", "HIGHWAY", "RTE", "ROUTE", "RD", "ROAD"].map((w) => `STATE ${w} ${n}`),
+        `ST RTE ${n}`,
+        `ST HWY ${n}`,
+        // 1992 files many state routes as a bare "Route 34".
+        `ROUTE ${n}`,
+        `RTE ${n}`,
+      ];
+  }
+}
+
+/**
+ * The cores a numbered route may be filed under, when `core` (folded, as
+ * `streetParts` gives it) names one: "US 1" is every spelling of US 1
+ * ("US HWY 1", "UNITED STATES HIGHWAY 1", …); "ROUTE 9" or "HWY 9", whose
+ * kind the words do not say, is every state and US spelling. Empty for any
+ * other street. `core` itself may be among them.
+ */
+export function routeAliases(core: string): string[] {
+  let kind: RouteKindGuess | null = null;
+  let n = "";
+  for (const [re, k] of ROUTE_QUERY) {
+    const m = re.exec(core);
+    if (m) {
+      kind = k;
+      n = m[1]!;
+      break;
+    }
+  }
+  if (!kind) {
+    const m = POSTAL_ROUTE.exec(core);
+    if (m && m[1] !== "US" && POSTAL.has(m[1]!)) {
+      kind = "S";
+      n = m[2]!;
+    }
+  }
+  if (!kind) return [];
+  if (kind !== "any") return routeSpellings(kind, n);
+  return [...routeSpellings("S", n), ...routeSpellings("US", n), `HWY ${n}`, `HIGHWAY ${n}`];
 }
 
 /**

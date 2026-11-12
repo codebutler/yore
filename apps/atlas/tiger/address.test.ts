@@ -9,6 +9,7 @@ import {
   looksLikeAddress,
   matchEntries,
   parseAddress,
+  routeAliases,
   type AddressQuery,
 } from "./address.ts";
 import type { AddressEntry } from "./format.ts";
@@ -325,5 +326,32 @@ describe("address", () => {
     expect(matchEntries(query("11 Main St, 06413"), [e], codes)).toEqual([]);
     // ZIP and town both given: both filter.
     expect(matchEntries(query("11 Main St, Middletown CT 06413"), [e], codes)).toEqual([]);
+  });
+
+  test("route names are canonicalised", () => {
+    // However it is typed, a numbered route is looked up under every spelling
+    // a county files it as, after the typed one.
+    const cores = (text: string) => queries(text).map((q) => q.core);
+    for (const typed of ["US 1", "US Hwy 1", "United States Highway 1", "U.S. Route 1", "US-1"])
+      expect(cores(`105 ${typed}, Clinton`)).toEqual(
+        expect.arrayContaining(["US HWY 1", "UNITED STATES HIGHWAY 1"]),
+      );
+    for (const typed of ["CT 9", "Route 9", "State Highway 9", "St Rte 9", "Rte 9"])
+      expect(cores(`5 ${typed}, Middletown`)).toEqual(
+        expect.arrayContaining(["STATE HWY 9", "STATE HIGHWAY 9", "ROUTE 9", "ST RTE 9"]),
+      );
+    expect(cores("5 I-95, Clinton")).toEqual(expect.arrayContaining(["I- 95", "INTERSTATE 95"]));
+    // The typed spelling first, never twice.
+    const q = cores("5 State Hwy 9, Middletown");
+    expect(q[0]).toBe("STATE HWY 9");
+    expect(new Set(q).size).toBe(q.length);
+    // "Route 9" names no kind: US spellings too. "CT 9" is the state's.
+    expect(cores("5 Route 9, Middletown")).toContain("US HWY 9");
+    expect(cores("5 CT 9, Middletown")).not.toContain("US HWY 9");
+    // Other streets are left alone.
+    expect(routeAliases("MAIN")).toEqual([]);
+    expect(routeAliases("OLD ROUTE 2")).toEqual([]);
+    expect(routeAliases("ELM CT")).toEqual([]);
+    expect(cores("12 Elm Ct, Clinton")).toEqual(["ELM", "ELM CT"]);
   });
 });

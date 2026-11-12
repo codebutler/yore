@@ -35,7 +35,7 @@ import {
   type PropertyValues,
   type TreeNode,
 } from "../../sdk/gui/toolkit.ts";
-import { COMMAND_BIND_KEYS } from "../../sdk/wren/runtime/form-model.ts";
+import { COMMAND_BIND_KEYS } from "../../sdk/wren/runtime/names.ts";
 import { ICON_NAMES } from "../../sdk/gui/icon-catalog.ts";
 import { openContextMenu } from "../../sdk/gui/menu.ts";
 import {

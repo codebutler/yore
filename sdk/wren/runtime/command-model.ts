@@ -21,7 +21,6 @@
 // ("Ctrl+S", "⌘S") and it is stored as its chord (command-shortcut.ts).
 
 import {
-  COMMAND_BIND_KEYS,
   DEFAULT_FORM_TOOLBAR,
   HANDLER_RE,
   RESERVED_COMMAND_NAMES,
@@ -32,6 +31,7 @@ import {
   type FormToolbarSpec,
   type PopupSpec,
 } from "./form-model.ts";
+import { COMMAND_BIND_KEYS } from "./names.ts";
 import { formatShortcut } from "../../gui/shortcuts.ts";
 import { checkShortcut, parseShortcut } from "./command-shortcut.ts";
 import { commandChildren, commandParents } from "./command-tree.ts";

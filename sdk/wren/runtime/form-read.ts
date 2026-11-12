@@ -21,7 +21,7 @@ import type {
   RaisedEvent,
   UserControlSlot,
 } from "./form-model.ts";
-import { COMMAND_BIND_KEYS } from "./form-model.ts";
+import { COMMAND_BIND_KEYS } from "./names.ts";
 import type { FlowProps } from "./layout.ts";
 import { flowDirection, flowOf } from "./layout.ts";
 import { CLASS_NAME_RE, CONTROL_NAME_RE, FormParseError, OBJECT_ID_RE } from "./names.ts";

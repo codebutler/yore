@@ -297,9 +297,6 @@ export interface CommandSpec {
   readonly binds?: Readonly<Record<string, BindSpec>>;
 }
 
-/** The rows of a command a formula may drive. */
-export const COMMAND_BIND_KEYS: readonly string[] = ["enabled", "checked", "text", "icon"];
-
 /** What a toolbar entry may be besides a command's name. */
 export const TOOLBAR_FILLERS: readonly string[] = ["separator", "space", "flexible-space"];
 

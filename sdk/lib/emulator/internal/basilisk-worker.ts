@@ -545,7 +545,7 @@ async function boot({
   // (it keeps the runtime alive), so this is the one place that sees it.
   void Promise.resolve(emulator(module)).then(
     () => engineStopped("main returned"),
-    (err: unknown) => engineStopped(`main threw: ${String(err)}`),
+    (err: unknown) => engineStopped(`the engine failed: ${String(err)}`, true),
   );
 }
 
@@ -553,7 +553,7 @@ let engineHasStopped = false;
 /** The engine's main() is over and idleWait will never run again: send the
  *  host the last PRAM and ExtFS state it would otherwise have pulled at
  *  destroy(), then say the machine is off. */
-function engineStopped(reason: string): void {
+function engineStopped(reason: string, failed = false): void {
   if (engineHasStopped) return;
   engineHasStopped = true;
   if (Atomics.load(control, INPUT.stopFlag) === 1) return; // host already stopping it
@@ -561,5 +561,5 @@ function engineStopped(reason: string): void {
   checkXpram();
   flushExtfs();
   Atomics.store(control, INPUT.running, 0);
-  postToHost({ type: "exit", reason });
+  postToHost({ type: "exit", reason, failed });
 }

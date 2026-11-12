@@ -140,11 +140,13 @@
 // failure. insertCd TAKES OWNERSHIP of the ArrayBuffer (it may be transferred to
 // a worker) — pass a buffer you won't reuse.
 //
-// onPowerOff(cb) is OPTIONAL: the backend calls cb once when the guest turns
-// the machine off by itself (a classic Mac's Special ▸ Shut Down) or the
-// engine stops on its own. The manager treats it as Power Off: final save,
-// teardown, window closed, VM shown as off. Not called for destroy().
-// Backends that cannot tell (or whose guests never power off) omit it.
+// onPowerOff(cb) is OPTIONAL: the backend calls cb once when the emulator
+// stops by itself. Normally the guest turned the machine off (a classic Mac's
+// Special ▸ Shut Down): the manager treats it as Power Off — final save,
+// teardown, window closed, VM shown as off. With `error` the emulator died
+// instead: the manager says so in the window and leaves it for the user to
+// close (which saves as usual). Not called for destroy(). Backends that cannot
+// tell (or whose guests never power off) omit it.
 //
 // devices is OPTIONAL descriptive metadata: the guest's virtual hardware
 // (disks, optical drive, NIC, …) listed as MachineDevice entries. The manager
@@ -319,7 +321,7 @@ export interface VmHandle {
   ejectCd?(): Promise<void>;
   /** optional: notified once when the guest powers the machine off by
    *  itself (see header) */
-  onPowerOff?(cb: (reason: string) => void): void;
+  onPowerOff?(cb: (stop: { reason: string; error?: boolean }) => void): void;
   /** optional: the guest's virtual hardware, shown as VirtualBox-style
    *  status-bar indicators (see header) */
   devices?: MachineDevice[];

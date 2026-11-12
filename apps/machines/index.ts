@@ -1050,8 +1050,12 @@ export function createMachines(context: AppFactoryContext) {
     if (!downloading) vmView.statusText.set(`${vm.name} — running`);
     // The guest turned the machine off itself (Special ▸ Shut Down): that is a
     // Power Off whose save and teardown the manager still owes.
-    handle?.onPowerOff?.((reason) => {
-      teardownDbg(id, "guest powered off:", reason);
+    handle?.onPowerOff?.(({ reason, error }) => {
+      teardownDbg(id, "guest powered off:", reason, error ? "(error)" : "");
+      if (error) {
+        vmView.statusText.set(`${vm.name} — stopped: ${reason}`);
+        return;
+      }
       vmView.statusText.set(`${vm.name} — shut down`);
       closeWindow(win);
     });

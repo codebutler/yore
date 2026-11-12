@@ -60,9 +60,10 @@ export interface BasiliskEngineHandle {
   /** Guest MAC announced via etherInit (may be null until boot). */
   getEthernetMac(): string | null;
   markAudioRunning(): void;
-  /** Called once when the engine stops by itself: the guest shut the machine
-   *  down, or the engine hit a fatal error. Not called for destroy(). */
-  onStopped(cb: (reason: string) => void): void;
+  /** Called once when the engine stops by itself: main() returned (the guest
+   *  shut the machine down, or the engine quit on its own), or it threw
+   *  (`failed`). Not called for destroy(). */
+  onStopped(cb: (stop: { reason: string; failed: boolean }) => void): void;
   /** Signals stop, waits for ExtFS flush, terminates the worker. */
   destroy(): Promise<BasiliskExtfsFile[]>;
 }
@@ -154,7 +155,7 @@ export async function startBasiliskEngine({
   let destruction: Promise<BasiliskExtfsFile[]> | null = null;
   /** Set when the engine stopped by itself; it sent its ExtFS files then. */
   let stoppedFiles: BasiliskExtfsFile[] | null = null;
-  const stoppedListeners: Array<(reason: string) => void> = [];
+  const stoppedListeners: Array<(stop: { reason: string; failed: boolean }) => void> = [];
 
   worker.onmessage = (e) => {
     const m = e.data;
@@ -168,8 +169,10 @@ export async function startBasiliskEngine({
       if (!alive) return;
       alive = false;
       stoppedFiles ??= [];
-      if (ENGINE_LOG) console.log("[basilisk-engine] stopped:", m.reason);
-      for (const cb of stoppedListeners.splice(0)) cb(String(m.reason ?? "stopped"));
+      const stop = { reason: String(m.reason ?? "stopped"), failed: m.failed === true };
+      if (stop.failed) console.error("[basilisk] engine stopped:", stop.reason);
+      else if (ENGINE_LOG) console.log("[basilisk-engine] stopped:", stop.reason);
+      for (const cb of stoppedListeners.splice(0)) cb(stop);
     } else if (m.type === "disk-activity") {
       onDiskActivity?.(m.kind, m.id);
     } else if (m.type === "net-send") {

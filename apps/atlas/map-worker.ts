@@ -87,12 +87,14 @@ canvas
           break;
         }
         case "line": {
-          const paint = stroke(INKS[step.ink], step.width);
-          for (const line of step.lines) {
-            const path = new Path();
-            polyline(path, line, false);
-            p.drawPath(path, paint);
-          }
+          // One path for the step's lines: one draw instead of one per line
+          // (thousands of river and road pieces each paid a native path
+          // build and a draw). A crossing of two pieces is now inked once,
+          // not twice: a translucent river network no longer piles up into
+          // a solid blot where its streams meet.
+          const path = new Path();
+          for (const line of step.lines) polyline(path, line, false);
+          p.drawPath(path, stroke(INKS[step.ink], step.width));
           break;
         }
         case "cities":

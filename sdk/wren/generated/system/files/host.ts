@@ -157,6 +157,10 @@ export const bindings: readonly ServiceBinding[] = [
       return await bytesOf(r);
     },
     readText: async (a, _c) => await M.readText(a.path),
+    readTexts: async (a, _c) => {
+      const r = await M.readTexts([...a.paths]);
+      return [...r];
+    },
     writeText: async (a, c) =>
       await M.writeText(a.path, a.text, {
         ...((r) => ({ ...compact(r) }))(a.opts),

@@ -305,6 +305,7 @@ export async function openFiler(
         path,
         parent: win,
         viewMode: view!.viewMode.get(),
+        iconSize: view!.iconSize.get(),
         multi: true,
         focusList,
         selection: new Set(tab.selectedPaths),
@@ -603,6 +604,10 @@ export async function openFiler(
   effect(() => {
     const mode = view!.viewMode.get();
     for (const tab of tabs.get()) tab.folderView?.setViewMode(mode);
+  });
+  effect(() => {
+    const px = view!.iconSize.get();
+    for (const tab of untrack(() => tabs.get())) tab.folderView?.setIconSize(px);
   });
   effect(() => {
     const query = view!.findQuery.get();

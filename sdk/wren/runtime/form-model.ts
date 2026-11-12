@@ -71,6 +71,8 @@ import { newDataTableSpec, type DataTableSpec } from "./datatable-model.ts";
 import { PRELUDE_CLASS_NAMES } from "./form-members.ts";
 import { anchoredRect, axisMode, effectiveAnchors } from "./layout.ts";
 import { CLASS_NAME_RE, CONTROL_NAME_RE, FormParseError } from "./names.ts";
+// The rows a command may bind, for the editors that list them.
+export { COMMAND_BIND_KEYS } from "./names.ts";
 import { type AppParam } from "./params.ts";
 import { writeYaml, type YamlRecord, type YamlValue } from "./project-yaml.ts";
 import {
@@ -292,6 +294,9 @@ export interface CommandSpec {
   readonly handler: string | null;
   /** Free text for code (a recent file's path, say). */
   readonly tag: string;
+  /** Its bound rows (F16 § 5): `enabled`, `checked`, `text` and `icon`
+   *  follow a formula, one way, as a control's rows do. */
+  readonly binds?: Readonly<Record<string, BindSpec>>;
 }
 
 /** What a toolbar entry may be besides a command's name. */
@@ -1623,6 +1628,15 @@ export function commandRecord(c: CommandSpec): YamlRecord {
     ...(c.enabled ? {} : { enabled: false }),
     ...(c.handler ? { handler: c.handler } : {}),
     ...(c.tag ? { tag: c.tag } : {}),
+    ...(c.binds && Object.keys(c.binds).length
+      ? {
+          binds: Object.fromEntries(
+            Object.entries(c.binds)
+              .sort()
+              .map(([k, b]) => [k, b.formula]),
+          ),
+        }
+      : {}),
   };
 }
 

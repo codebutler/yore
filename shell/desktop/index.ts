@@ -42,11 +42,8 @@ import {
   type FileIcon,
 } from "../../sdk/system/files.ts";
 import { openEntry as openFileEntry } from "../../sdk/system/files/internal/file-opener.ts";
-import {
-  glyphForEntry,
-  glyphForPath,
-  upgradeGlyphSpecWhenDetected,
-} from "../../sdk/system/icons.ts";
+import { glyphForEntry, glyphForPath } from "../../sdk/system/icons.ts";
+import { upgradeGlyph } from "../../sdk/system/icons/internal/thumbnails.ts";
 import { desktopIconSurface, type DesktopIconModel } from "./surface.ts";
 import { pushHandler, isTextInput } from "../../sdk/system/keyboard.ts";
 import { toggleHelp } from "../window-shortcuts.ts";
@@ -553,7 +550,8 @@ function createDesktop(services: DesktopBackgroundServices) {
               }
             : undefined,
           onGlyphUpgrade: spec.entry
-            ? (apply) => upgradeGlyphSpecWhenDetected(spec.entry!, apply)
+            ? // The desktop icon's 32px glyph box.
+              (apply) => upgradeGlyph(spec.entry!, apply, { thumbnail: 32 })
             : undefined,
         }),
       ),

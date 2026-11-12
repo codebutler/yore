@@ -139,3 +139,54 @@ test("a host without system fonts lays Page's body out in its bound bundled face
     bare.dispose();
   }
 });
+
+test("pasted margins in rem, % and auto lay out as the browser's (auto centres a table)", async () => {
+  const kit = await init({
+    locateFile: (name) =>
+      fileURLToPath(new URL(`../../../vendor/canvaskit/${name}`, import.meta.url)),
+  });
+  const read = async (path: string) =>
+    new Uint8Array(readFileSync(new URL(`../../../${path}`, import.meta.url))).buffer;
+  const fonts = new SkiaText(kit, await loadCoreFontAssets(read, { documentFamilies: true }));
+  const text = {
+    resolveFontFamily: (name: string) => fonts.resolveFontFamily(name),
+    fontFamilies: (role: Parameters<SkiaText["fontFamilies"]>[0]) => fonts.fontFamilies(role),
+    fontMetrics: (...args: Parameters<SkiaText["fontMetrics"]>) => fonts.fontMetrics(...args),
+    editingLayoutAsync: async (...args: Parameters<SkiaText["editingLayoutAsync"]>) =>
+      fonts.editingLayout(...(args.slice(0, 6) as Parameters<SkiaText["editingLayout"]>)),
+  };
+  const left = async (source: string, block = 0) => {
+    const doc = await prepareSkiaRichProfile(
+      text,
+      root(source),
+      400,
+      paint,
+      new AbortController().signal,
+    );
+    try {
+      return doc.caret({ block, offset: 0 }).left;
+    } finally {
+      doc.dispose();
+    }
+  };
+  try {
+    const base = await left("<p>x</p>");
+    expect(await left('<p style="margin-left: 2rem">x</p>')).toBeCloseTo(base + 32, 0);
+    expect(await left('<p style="margin: 0 auto">x</p>')).toBeCloseTo(base, 0);
+    // A percentage is of the containing block's width, Page's content box.
+    const pct = await left('<p style="margin-left: 10%">x</p>');
+    expect(pct).toBeGreaterThan(base + 20);
+    const plain = await left("<table><tbody><tr><td>x</td></tr></tbody></table>");
+    const centred = await left(
+      '<table style="margin: 0 auto"><tbody><tr><td>x</td></tr></tbody></table>',
+    );
+    const pushed = await left(
+      '<table style="margin-left: auto"><tbody><tr><td>x</td></tr></tbody></table>',
+    );
+    expect(centred).toBeGreaterThan(plain + 100);
+    expect(pushed - plain).toBeCloseTo(2 * (centred - plain), 0);
+  } finally {
+    await fonts.layoutsSettled();
+    fonts.dispose();
+  }
+});

@@ -86,6 +86,48 @@ System.print(made)
   ).toBe("[row 1]\n[row 2, row 1]\ngone 1\n[row 2]\n2\n");
 });
 
+test("mapArray matches values by value and repeated items in order, and objects across moves", async () => {
+  expect(
+    await run(`
+var a = {"n": "a"}
+var b = {"n": "b"}
+var list = Signal.new([1, "x", a, b, a, 2])
+var made = 0
+var rows = Signal.mapArray(Fn.new { list.value }) {|item, i|
+  made = made + 1
+  return "%(item is Map ? item["n"] : item)@%(i)"
+}
+System.print(rows.call())
+// Values found by value, the two a's in order, b moved to the front.
+list.value = [b, 2, a, "x", a, 1, 3]
+System.print(rows.call())
+System.print(made)
+`),
+  ).toBe("[1@0, x@1, a@2, b@3, a@4, 2@5]\n[b@3, 2@5, a@2, x@1, a@4, 1@0, 3@6]\n7\n");
+});
+
+test("mapArray stays linear as a list of objects grows and shrinks", async () => {
+  // It once looked every new item up in the whole old list: a list growing
+  // from 2,000 to 4,000 rows took seconds.
+  const ms = await run(`
+class Item {
+  construct new(n) { _n = n }
+}
+var list = Signal.new([])
+var rows = Signal.mapArray(Fn.new { list.value }) {|item| item }
+var items = (1..4000).map {|n| Item.new(n) }.toList
+list.value = items.take(2000).toList
+rows.call()
+var t = System.clock
+list.value = items
+rows.call()
+list.value = items.skip(1).toList
+rows.call()
+System.print(((System.clock - t) * 1000).round)
+`);
+  expect(Number(ms)).toBeLessThan(1000);
+});
+
 test("two-phase set: the diamond runs an effect once, against consistent computeds", async () => {
   expect(
     await run(`

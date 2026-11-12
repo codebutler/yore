@@ -21,6 +21,7 @@ import type {
   RaisedEvent,
   UserControlSlot,
 } from "./form-model.ts";
+import { COMMAND_BIND_KEYS } from "./names.ts";
 import type { FlowProps } from "./layout.ts";
 import { flowDirection, flowOf } from "./layout.ts";
 import { CLASS_NAME_RE, CONTROL_NAME_RE, FormParseError, OBJECT_ID_RE } from "./names.ts";
@@ -438,7 +439,22 @@ export function parseCommand(raw: unknown, at: string): CommandSpec {
     enabled: raw.enabled !== false,
     handler: handler || null,
     tag: text(raw.tag, `${at}.tag`),
+    ...commandBinds(raw.binds, `${at}.binds`),
   };
+}
+
+/** A command's `binds:`: one-way formulas for the rows COMMAND_BIND_KEYS
+ *  names (a command has no cell to write back to). */
+function commandBinds(raw: unknown, at: string): { binds?: Record<string, BindSpec> } {
+  const found = parseBinds(raw, at);
+  for (const [key, bind] of Object.entries(found.binds ?? {})) {
+    if (!COMMAND_BIND_KEYS.includes(key))
+      throw new FormParseError(
+        `${at}.${key}: a command binds only ${COMMAND_BIND_KEYS.join(", ")}.`,
+      );
+    if (bind.twoWay) throw new FormParseError(`${at}.${key}: a command's row binds one way only.`);
+  }
+  return found;
 }
 
 export function stringList(raw: unknown, at: string): string[] {

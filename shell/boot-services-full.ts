@@ -1,6 +1,7 @@
 import type { DesktopBootService, DesktopBootServices } from "./boot-services.ts";
 import { initNetwork } from "./tray/yorenet.ts";
 import { initInternetToast } from "./internet-toast.ts";
+import { initAppleTalkTrigger } from "./appletalk-trigger.ts";
 import { installAwareness } from "./awareness.ts";
 import { readLocalStorage } from "../sdk/platform/storage.ts";
 import type * as VirtualNetwork from "../sdk/system/vnet.ts";
@@ -15,6 +16,7 @@ function createNetworkBootService(): DesktopBootService {
       // TCP/IP starts disabled, so enabling it later still narrates the dial.
       own(initNetwork());
       own(initInternetToast());
+      own(initAppleTalkTrigger());
       if (readLocalStorage("yore.vnet.enabled") !== "0") {
         networkRestore = import("../sdk/system/vnet.ts")
           .then((vnet) => {

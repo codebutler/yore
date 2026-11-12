@@ -31,6 +31,9 @@ export const TOPIC_SHARED_PATHS = "yore.netfs.shared-paths";
 export const TOPIC_SHARING_ENABLED = "yore.netfs.enabled";
 export const sharedPathsProp = busProperty(TOPIC_SHARED_PATHS, [DEFAULT_SHARED]);
 export const sharingEnabledProp = busProperty(TOPIC_SHARING_ENABLED, true);
+export const TOPIC_HOSTNAME = "yore.netfs.hostname";
+/** The computer name, once the record has loaded ("" before). */
+export const hostnameProp = busProperty(TOPIC_HOSTNAME, "");
 
 export interface NetFsIdentity {
   pubkey: string;
@@ -49,6 +52,7 @@ function syncIdentityLifetime(): void {
   cached = null;
   sharedPathsProp.set([DEFAULT_SHARED]);
   sharingEnabledProp.set(true);
+  hostnameProp.set("");
 }
 
 async function readRecord(): Promise<NetFsIdentity | null> {
@@ -116,6 +120,7 @@ export async function getIdentity() {
   // the value already matches the (Object.is-equal) default.
   sharedPathsProp.set([...rec.sharedPaths]);
   sharingEnabledProp.set(rec.sharingEnabled !== false);
+  hostnameProp.set(rec.hostname);
   return cached;
 }
 
@@ -135,6 +140,7 @@ export async function setHostname(name: string) {
   const rec = cached ?? (await getIdentity());
   rec.hostname = name;
   await writeRecord(rec);
+  hostnameProp.set(name);
   return rec;
 }
 

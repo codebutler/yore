@@ -79,6 +79,15 @@ fix goes **into the fork**, not into pc's `patches/`:
   `SOURCE.md` is generated; edit its template in `build.sh`. The maintained
   `README.md` documents updating, toolchain changes, and validation.
 - **`vendor/linux-wasm/`** → built by the `nix-wasm` repo (see its `SOURCE.md`).
+- **`vendor/aftertalk/`** → Eric's AfterTalk repo (`codebutler/ClassicShare`,
+  private until it is renamed `codebutler/AfterTalk` and published, so the
+  build is local-only for now). `build.sh` pins `AFTERTALK_REPO` +
+  `AFTERTALK_REF` and runs the repo's own `Embed/build.sh` (swift.org Swift
+  6.4.2 + its wasm SDK, `wasm-opt -Oz`, the two-station proof); it copies one
+  artifact, `aftertalk.wasm`, a WASI reactor with no JavaScript glue
+  (`sdk/system/appletalk/internal/wasm.ts` loads it). Engine fixes go to that
+  repo first, then bump the ref and rebuild; no `patches/`. Full rule:
+  `.claude/rules/appletalk.md`.
 
 ## Upstream bug in a vendored dependency → FIX IT IN OUR REPO (don't file/track upstream)
 

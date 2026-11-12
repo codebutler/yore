@@ -277,7 +277,7 @@ function filerView(window: Window, opts: FilerViewOptions): FilerViewHandle {
     .tabularNums()
     .nowrap()
     .ellipsis()
-    .borderBottom(accentColor(0.15))
+    .borderBottom(accentColor(0.4))
     .bindText(findStatusText)
     .bindVisible(computed(() => findStatusText.get() !== ""));
   const findList = new ListView<string>()
@@ -291,7 +291,7 @@ function filerView(window: Window, opts: FilerViewOptions): FilerViewHandle {
       const [from, to] = item.match ?? [0, 0];
       row
         .padY(3)
-        .leading(new Icon(item.glyph, { box: 18, icon: 18, inside: 18 }).flexNone())
+        .leading(new Icon(item.glyph, { box: 14, icon: 14, inside: 14 }).flexNone())
         .nowrap();
       row.child(
         new Text(

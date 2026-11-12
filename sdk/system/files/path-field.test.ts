@@ -2,7 +2,7 @@ import { expect, test } from "bun:test";
 import { recordingEnvironment } from "../../gui/test-environment.ts";
 import type { WidgetNode } from "../../gui/widget-kernel.ts";
 import { installDesktopEnvironment } from "../environment/internal/ui-environment.ts";
-import { PathBar } from "./path-bar.ts";
+import { PathField } from "./path-field.ts";
 
 function find(root: WidgetNode, label: string): WidgetNode | null {
   if (root.state.semantics.label === label) return root;
@@ -13,7 +13,7 @@ function find(root: WidgetNode, label: string): WidgetNode | null {
   return null;
 }
 
-test("path completions remain a floating root and close with the path bar", async () => {
+test("path completions remain a floating root and close with the path field", async () => {
   const host = recordingEnvironment();
   const releaseDesktop = installDesktopEnvironment(host.environment);
   try {
@@ -31,7 +31,7 @@ test("path completions remain a floating root and close with the path bar", asyn
       mountedRoots.push(root);
       return mount(root, options);
     };
-    const bar = new PathBar({
+    const pathField = new PathField({
       path: "/",
       folders: {
         isFolder: async (path) => path === "/Home",
@@ -39,8 +39,8 @@ test("path completions remain a floating root and close with the path bar", asyn
       },
       onNavigate: () => {},
     });
-    host.environment.mount(bar);
-    const toggle = find(bar, "Type a path");
+    host.environment.mount(pathField);
+    const toggle = find(pathField, "Type a path");
     expect(toggle).not.toBeNull();
     host.renderer.emit({
       type: "press",
@@ -52,7 +52,7 @@ test("path completions remain a floating root and close with the path bar", asyn
       bounds: { left: 0, top: 0, right: 18, bottom: 18, width: 18, height: 18 },
       modifiers: { shift: false, alt: false, ctrl: false, meta: false },
     });
-    const field = find(bar, "Path");
+    const field = find(pathField, "Path");
     expect(field).not.toBeNull();
     host.renderer.emit({ type: "input", id: field!.id, value: "/Ho" });
     await Promise.resolve();
@@ -61,9 +61,9 @@ test("path completions remain a floating root and close with the path bar", asyn
     expect(host.environment.mountedRoots).toBe(2);
     expect(host.renderer.mounts.at(-1)?.root.kind).toBe("popover");
     expect(mountedRoots[1]?.parent).toBeNull();
-    expect(bar.childNodes.some((child) => child.kind === "popover")).toBe(false);
+    expect(pathField.childNodes.some((child) => child.kind === "popover")).toBe(false);
 
-    bar.dispose();
+    pathField.dispose();
     expect(mountedRoots[1]?.lifecycle).toBe("disposed");
     expect(host.environment.mountedRoots).toBe(0);
   } finally {

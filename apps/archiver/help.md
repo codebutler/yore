@@ -13,7 +13,7 @@ other file.
 - Each archive opens in its own window. To open another, choose **Open…**
   from the Command Palette (click the window title), or double-click one in Filer.
 - Folders inside the archive work like any other folder — double-click to
-  go in. The path bar shows where you are: click a part of it to go back
+  go in. The path field shows where you are: click a part of it to go back
   there, use **Back**, **Forward** and **Up**, or click the box at its end
   to type a path inside the archive.
 - **View** opens the selected file for a quick look without extracting it.

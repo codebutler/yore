@@ -40,11 +40,11 @@ test("Filer mounts one semantic window tree with replaceable content hosts", () 
 
   expect(renderer.mounts).toHaveLength(1);
   expect(view.root.lifecycle).toBe("mounted");
-  expect(view.pathBarBox.parent).not.toBeNull();
+  expect(view.pathFieldBox.parent).not.toBeNull();
   expect(view.documents.parent).not.toBeNull();
 
   const nodes = descendants(view.root);
-  // The path bar host sits in the window's toolbar strip, outside the content tree.
+  // The path field host sits in the window's toolbar strip, outside the content tree.
   expect(nodes).toContain(view.documents);
   expect(nodes.some((node) => node.state.semantics.role === "separator")).toBe(true);
   expect(view.tree.parent?.state.layout.padding).toBeUndefined();

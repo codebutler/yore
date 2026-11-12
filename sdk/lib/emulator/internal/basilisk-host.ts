@@ -21,6 +21,13 @@ import type { Canvas } from "../../../gui/toolkit.ts";
 import { blitCanvasPixels } from "../../../gui/canvas-surface.ts";
 import { widgetKernel } from "../../../gui/internal/widget-kernel-access.ts";
 import { workerHost } from "../../../platform/worker-host.ts";
+import { readLocalStorage } from "../../../platform/storage.ts";
+
+// localStorage["yore.machines.basiliskLog"]="1" forwards the engine's own
+// stdout/stderr (Basilisk's printf: PRAM changes, driver messages) to the
+// page console as `[basilisk-engine]` lines. The worker's console is otherwise
+// invisible to anything that only reads the page.
+const ENGINE_LOG = readLocalStorage("yore.machines.basiliskLog") === "1";
 
 export interface BasiliskDirtyBlock {
   index: number;
@@ -139,6 +146,8 @@ export async function startBasiliskEngine({
       onDiskActivity?.(m.kind, m.id);
     } else if (m.type === "net-send") {
       onNetSend?.(m.frame);
+    } else if (m.type === "engine-log") {
+      console.log("[basilisk-engine]", m.line);
     } else if (m.type === "ether-init") {
       etherMac = m.mac;
     } else if (m.type === "clip-out") {
@@ -199,6 +208,7 @@ export async function startBasiliskEngine({
       screenH: prefH,
       extraDisks: extraPayload,
       extfsSeed: seedPayload,
+      engineLog: ENGINE_LOG,
     },
     [audio.port],
   );

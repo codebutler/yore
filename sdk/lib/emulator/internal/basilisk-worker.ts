@@ -14,6 +14,7 @@ import { createEtherRingReader } from "./basilisk-ether-ring.ts";
 import { readClipboardText } from "./basilisk-clipboard.ts";
 import { CD_CTRL, CD_OP, CD_MAX_BYTES } from "./basilisk-cd-mailbox.ts";
 import { prepareEmscriptenWorker } from "./emscripten-worker-env.ts";
+import { createAudioPacer } from "./basilisk-audio-pacer.ts";
 
 const CDROM_NAME = "/cdrom0";
 
@@ -39,7 +40,6 @@ let dirtyBits: Uint8Array;
 let disks: DiskSlot[] = [];
 let lastDiskAct = 0;
 let audioPort: MessagePort | null = null;
-let audioQueued = 0;
 let etherRead: ((dest: Uint8Array) => number) | null = null;
 /** Max frames drained per EtherInterrupt burst — prevents a vnet flood from
  *  trapping the emul thread in ether_js.cpp's while(etherRead) loop. */
@@ -50,11 +50,12 @@ let cdImage: Uint8Array | null = null;
 let moduleFS: EmuFS | null = null;
 
 const ETHER_READ_BURST = 32;
-/** Pretend the JS audio buffer is full until the host marks the AudioContext
- *  running — otherwise AudioRefresh spams INTFLAG_AUDIO through Welcome-to-
- *  Macintosh and the boot progress bar freezes (Infinite Mac gates the same
- *  way via audioContextRunningFlagAddr). */
-const AUDIO_BUFFER_FULL = 1 << 20;
+/** Paces the guest's audio interrupts in real time. It replaced a gate that
+ *  reported the buffer full until a user gesture unlocked the AudioContext
+ *  (so AudioRefresh would not spam INTFLAG_AUDIO through Welcome to
+ *  Macintosh), and a queued estimate that never drained: both left a playing
+ *  sound waiting forever, which hung the improper-shutdown alert. */
+const audioPacer = createAudioPacer();
 
 interface EmuFS {
   mkdir: (path: string) => void;
@@ -198,6 +199,7 @@ async function boot({
   screenH,
   extraDisks,
   extfsSeed,
+  engineLog,
 }: {
   engineUrl: string;
   romBytes: ArrayBuffer;
@@ -217,6 +219,8 @@ async function boot({
   extraDisks?: Array<{ name: string; bytes: ArrayBuffer }>;
   /** Files to seed under /Shared at preRun. */
   extfsSeed?: Array<{ relPath: string; bytes: ArrayBuffer }>;
+  /** Forward the engine's stdout/stderr to the page (`yore.machines.basiliskLog`). */
+  engineLog?: boolean;
 }) {
   control = new Int32Array(controlSAB);
   frame = new Uint8Array(framebufferSAB);
@@ -287,6 +291,12 @@ async function boot({
       },
     ],
     onExit: () => postToHost({ type: "exit" }),
+    ...(engineLog
+      ? {
+          print: (line: string) => postToHost({ type: "engine-log", line }),
+          printErr: (line: string) => postToHost({ type: "engine-log", line, err: true }),
+        }
+      : {}),
   } as EmuModule;
 
   (self as unknown as { workerApi: unknown }).workerApi = {
@@ -418,25 +428,23 @@ async function boot({
     },
 
     didOpenAudio: (freq: number, format: number, channels: number) => {
+      audioPacer.open(freq, format, channels);
       audioPort?.postMessage({ type: "open", freq, format, channels });
       // Host sets audioContextRunningFlag after ensureAudio / user gesture.
     },
     enqueueAudio: (ptr: number, len: number) => {
-      // Match Infinite Mac: don't fill a buffer we can't play yet. Flooding
+      if (len <= 0) return 0;
+      // The guest's sound takes its real duration whether or not it can be
+      // heard yet (basilisk-audio-pacer.ts): an alert's beep must finish.
+      audioPacer.enqueue(len, performance.now());
+      // Match Infinite Mac: don't post a buffer we can't play yet. Flooding
       // postMessage here during Welcome-to-Macintosh starves extension load.
-      if (!Atomics.load(control, INPUT.audioContextRunningFlag)) return 0;
-      if (!audioPort || len <= 0) return 0;
+      if (!Atomics.load(control, INPUT.audioContextRunningFlag) || !audioPort) return len;
       const bytes = module.HEAPU8.slice(ptr, ptr + len);
       audioPort.postMessage({ type: "pcm", bytes }, [bytes.buffer as ArrayBuffer]);
-      audioQueued += len;
-      // Decay the queued estimate so audioBufferSize stays finite.
-      if (audioQueued > len * 8) audioQueued = len * 4;
       return len;
     },
-    audioBufferSize: () => {
-      if (!Atomics.load(control, INPUT.audioContextRunningFlag)) return AUDIO_BUFFER_FULL;
-      return audioQueued;
-    },
+    audioBufferSize: () => audioPacer.buffered(performance.now()),
 
     etherSeed: () => {
       const buf = new Uint32Array(1);

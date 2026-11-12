@@ -522,4 +522,10 @@ async function boot({
   // Do NOT await — emulator(module) starts the blocking main loop.
   module.wasmBinary = await prepareEmscriptenWorker(engineUrl, "BasiliskII.wasm");
   emulator(module);
+  // While the guest runs, its loop blocks this worker and idleWait does the
+  // XPRAM check. A guest Shut Down returns from main() (QuitEmulator, whose
+  // XPRAMExit writes the file a last time) without calling onExit (the glue
+  // keeps the runtime alive), and idleWait never runs again; this timer only
+  // gets a turn once that has happened.
+  setInterval(checkXpram, XPRAM_CHECK_MS);
 }

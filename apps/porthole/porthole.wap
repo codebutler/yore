@@ -52,19 +52,36 @@ forms:
           widthSizing: fill
           heightSizing: fill
       - id: c_hosts
-        type: ListView
+        type: Repeater
         name: hosts
         parent: c_dock
         slot: Desktops
         width: 200
         height: 370
         handlers:
-          Change: hostSelected
+          ItemActivate: desktopOpened
+        binds:
+          items: desktops
         props:
           empty: No desktops available
-          bordered: false
+          rowsSelectable: true
           widthSizing: fill
           heightSizing: fill
+      - id: c_hostName
+        type: Text
+        name: hostName
+        parent: c_hosts
+        x: 0
+        y: 0
+        width: 200
+        height: 22
+        binds:
+          text: item.name
+          tooltip: item.detail
+        props:
+          verticalAlignment: middle
+          padX: 8
+          widthSizing: fill
       - id: c_documents
         type: DocumentLayout
         name: documents
@@ -101,8 +118,9 @@ forms:
         parent: c_statusBar
         width: 400
         height: 20
-        props:
-          text: ''
+        binds:
+          text: "active.value == null ? globalStatus.value : active.value.status.value"
+        props: {}
       - id: c_statusSpacer
         type: Spacer
         name: statusSpacer
@@ -122,6 +140,27 @@ forms:
           iconName: sidebar
           text: ''
           tooltip: Panels
+    tray:
+      - id: t_desktops
+        kind: Signal
+        name: desktops
+        type: List(of RemoteDesktopHostItem)
+        value: "[]"
+      - id: t_tabs
+        kind: Signal
+        name: tabs
+        type: List(of DocumentLayoutTab)
+        value: "[]"
+      - id: t_active
+        kind: Signal
+        name: active
+        type: DesktopTab or Null
+        value: "null"
+      - id: t_globalStatus
+        kind: Signal
+        name: globalStatus
+        type: String
+        value: '""'
     commands:
       - id: m_connect
         name: connect
@@ -133,26 +172,34 @@ forms:
         text: Request control
         icon: cursor-minimal
         toggle: true
-        enabled: false
         handler: controlRun
+        binds:
+          checked: "active.value != null && active.value.controlling.value"
+          enabled: "active.value != null && active.value.hasFrame.value"
+          text: "active.value != null && active.value.controlling.value ? \"Release control\" : \"Request control\""
       - id: m_key
         name: sendKey
         text: Send key or shortcut
         icon: text-box
-        enabled: false
         handler: sendKeyRun
+        binds:
+          enabled: "active.value != null && active.value.controlling.value"
       - id: m_display
         name: remoteDisplay
         text: Show remote desktop at actual size
         icon: expand
-        enabled: false
         handler: remoteDisplayRun
+        binds:
+          enabled: "active.value != null && active.value.hasFrame.value"
+          icon: "(active.value == null || active.value.fitting.value) ? \"expand\" : \"monitor\""
+          text: "(active.value == null || active.value.fitting.value) ? \"Show remote desktop at actual size\" : \"Fit remote desktop to window\""
       - id: m_disconnect
         name: disconnect
         text: Disconnect
         icon: logout
-        enabled: false
         handler: disconnectRun
+        binds:
+          enabled: "active.value != null"
     toolbar:
       entries:
         - connect
@@ -166,159 +213,121 @@ forms:
     code: |
       import "gui/commands" for CommandRunEvent
       import "gui/form" for Form, FormLoadEvent, FormUnloadEvent
-      import "gui/lists" for ListView, ListViewChangeEvent
-      import "gui/tools" for DocumentLayout, DocumentLayoutActivateEvent, DocumentLayoutCloseEvent
-      import "net/remote-desktop-client" for RemoteDesktopClient, RemoteDesktopDiscovery, RemoteDesktopViewer
-      import "system/program" for Program
+      import "gui/lists" for Repeater, RepeaterItemActivateEvent
+      import "gui/tools" for DocumentLayout, DocumentLayoutActivateEvent, DocumentLayoutCloseEvent, DocumentLayoutPaneNeededEvent
+      import "net/remote-desktop-client" for RemoteDesktopClient, RemoteDesktopDiscovery, RemoteDesktopDiscoveryHostsEvent, RemoteDesktopHostItem
+      import "system/program" for Program, UrlEvent
 
+      // The window: desktops is a cell of the desktops YoreNet finds, shown by the
+      // Repeater in the Desktops panel; tabs and active are cells the document
+      // area, the status bar and the toolbar follow. Each tab is a DesktopTab whose
+      // status, frame, control and fit are cells, so the commands' rows and the
+      // status text are formulas. Only the handlers are code.
       class Porthole is Form {
-        _tabs as List(of DocumentLayoutTab)
-        _viewers as Map(of String, RemoteDesktopViewer)
-        _statuses as Map(of String, String)
-        _names as Map(of String, String)
-        _active as String or Null
-        _globalStatus as String
-        _discovery as RemoteDesktopDiscovery
+        _tabs as Map(of String, DesktopTab)
+        _discovery as RemoteDesktopDiscovery or Null
 
-        formLoad(e as FormLoadEvent) {
-          _tabs = []
-          _viewers = {}
-          _statuses = {}
-          _names = {}
-          _active = null
-          _globalStatus = ""
-
-          documents.onPaneNeeded {|request|
-            var viewer = _viewers[request.id]
-            if (viewer != null) documents.paneContent(request.id, viewer.widget())
+        formLoad(e as FormLoadEvent(of Porthole)) {
+          _tabs = {}
+          _discovery = null
+          documents.bindTabs(tabs)
+          documents.onPaneNeeded {|request as DocumentLayoutPaneNeededEvent|
+            var tab = _tabs[request.id]
+            if (tab != null) documents.paneContent(request.id, tab.viewer.widget())
           }
-          dock.configurePanel({"id": "Desktops", "title": "Desktops", "icon": "monitor",
-                               "minWidth": 170})
+          dock.configurePanel({"id": "Desktops", "title": "Desktops", "icon": "monitor", "minWidth": 170})
           dock.floating()
           panelsButton.menu(dock.viewMenu())
-          refresh_()
-
-          _discovery = RemoteDesktopDiscovery.new()
-          _discovery.onHosts {|event|
-            var rows = []
-            for (host in event.hosts) {
-              _names[host.key] = host.name
-              rows.add({"id": host.key, "label": host.name, "detail": host.detail})
-            }
-            hosts.rows = rows
-            for (tab in _tabs) {
-              var name = _names[tab["id"]]
-              if (name != null) tab["title"] = name
-            }
-            documents.tabs(_tabs)
-          }
+          Program.onUrl {|event as UrlEvent| openAddress_(event.url) }
           Fiber.new {
-            _globalStatus = "Connecting to YoreNet…"
-            refresh_()
-            _discovery.start()
-            _globalStatus = ""
-            refresh_()
+            globalStatus.set("Connecting to YoreNet…")
+            var discovery = RemoteDesktopDiscovery.new()
+            _discovery = discovery
+            discovery.onHosts {|event as RemoteDesktopDiscoveryHostsEvent|
+              desktops.set(event.hosts)
+              for (host in event.hosts) {
+                var tab = _tabs[host.key]
+                if (tab != null) tab.title = host.name
+              }
+              tabs.set(tabs.value.map {|t as DocumentLayoutTab| retitle_(t) }.toList)
+            }
+            discovery.start()
+            globalStatus.set("")
           }.try()
-          Program.onUrl {|event| openAddress_(event.url) }
         }
 
-        formUnload(e as FormUnloadEvent) {
-          _discovery.close()
-          for (key in _viewers.keys) _viewers[key].dispose()
+        formUnload(e as FormUnloadEvent(of Porthole)) {
+          if (_discovery != null) _discovery.close()
+          for (key in _tabs.keys) _tabs[key].viewer.dispose()
         }
 
-        connectRun(e as CommandRunEvent) { addHost_() }
+        connectRun(e as CommandRunEvent) {
+          var value as String or Null = Forms.ConnectHost.showDialog()
+          if (value != null) openAddress_(value)
+        }
         controlRun(e as CommandRunEvent) {
-          var viewer = activeViewer_()
-          if (viewer != null) viewer.requestOrReleaseControl()
+          var tab = active.value
+          if (tab != null) tab.viewer.requestOrReleaseControl()
         }
         sendKeyRun(e as CommandRunEvent) {
-          var viewer = activeViewer_()
-          if (viewer != null) viewer.sendKey()
+          var tab = active.value
+          if (tab != null) tab.viewer.sendKey()
         }
         remoteDisplayRun(e as CommandRunEvent) {
-          var viewer = activeViewer_()
-          if (viewer != null) viewer.toggleDisplay()
+          var tab = active.value
+          if (tab != null) tab.viewer.toggleDisplay()
         }
         disconnectRun(e as CommandRunEvent) {
-          var viewer = activeViewer_()
-          if (viewer != null) viewer.disconnect()
+          var tab = active.value
+          if (tab != null) tab.viewer.disconnect()
         }
-        hostSelected(e as ListViewChangeEvent(of ListView)) { openAddress_(e.id.toString) }
+        desktopOpened(e as RepeaterItemActivateEvent(of Repeater)) {
+          openAddress_(desktops.value[e.index].key)
+        }
         documentActivated(e as DocumentLayoutActivateEvent(of DocumentLayout)) {
-          _active = e.id
-          refresh_()
+          active.set(_tabs[e.id])
         }
         documentClosed(e as DocumentLayoutCloseEvent(of DocumentLayout)) { closeTab_(e.id) }
 
-        addHost_() {
-          var value = Forms.ConnectHost.showDialog()
-          if (value != null) openAddress_(value)
+        // A tab record with the name its desktop now advertises.
+        retitle_(t as DocumentLayoutTab) as DocumentLayoutTab {
+          var tab = _tabs[t["id"]]
+          if (tab == null) return t
+          return {"id": t["id"], "title": tab.title, "icon": "monitor", "closable": true}
         }
 
         openAddress_(value as String) {
           var address = RemoteDesktopClient.resolveRemoteDesktopAddress(value)
           if (address == null) {
-            _globalStatus = "Enter a valid npub, 64-digit host key, or Porthole invite link."
-            refresh_()
+            globalStatus.set("Enter a valid npub, 64-digit host key, or Porthole invite link.")
             return
           }
           var key = address.key
-          if (_viewers[key] != null) {
+          var existing = _tabs[key]
+          if (existing != null) {
             documents.activeTab(key)
-            _active = key
-            refresh_()
+            active.set(existing)
             return
           }
-          var viewer = RemoteDesktopViewer.new()
-          _viewers[key] = viewer
-          _statuses[key] = "Waiting for this desktop to advertise on YoreNet…"
-          viewer.onStatus {|event|
-            _statuses[key] = event.text
-            if (_active == key) refresh_()
-          }
-          viewer.onClose {|event| closeTab_(key) }
-          viewer.onChange {|event|
-            if (_active == key) refresh_()
-          }
-          var title = _names[key] == null ? "Key %(key[0..7])…" : _names[key]
-          _tabs.add({"id": key, "title": title, "icon": "monitor", "closable": true})
-          documents.tabs(_tabs)
+          var host = desktops.value.where {|h as RemoteDesktopHostItem| h.key == key }.toList
+          var tab = DesktopTab.new(key, host.isEmpty ? "Key %(key[0..7])…" : host[0].name)
+          _tabs[key] = tab
+          tab.viewer.onClose {|event| closeTab_(key) }
+          tabs.set(tabs.value + [{"id": key, "title": tab.title, "icon": "monitor", "closable": true}])
           documents.activeTab(key)
-          _active = key
-          viewer.open(value)
-          refresh_()
+          active.set(tab)
+          tab.viewer.open(value)
         }
 
         closeTab_(key as String) {
-          var viewer = _viewers[key]
-          if (viewer == null) return
-          _viewers.remove(key)
-          _statuses.remove(key)
-          viewer.dispose()
-          _tabs = _tabs.where {|tab| tab["id"] != key }.toList
-          documents.tabs(_tabs)
-          _active = documents.getActiveTab()
-          if (_tabs.count == 0) _globalStatus = ""
-          refresh_()
-        }
-
-        activeViewer_() as RemoteDesktopViewer or Null { _active == null ? null : _viewers[_active] }
-
-        refresh_() {
-          var viewer = activeViewer_()
-          var frame = viewer != null && viewer.hasFrame
-          var controlling = viewer != null && viewer.controlling
-          var fitting = viewer == null || viewer.fitting
-          control.enabled = frame
-          control.checked = controlling
-          control.label = controlling ? "Release control" : "Request control"
-          sendKey.enabled = controlling
-          remoteDisplay.enabled = frame
-          remoteDisplay.icon = fitting ? "expand" : "monitor"
-          remoteDisplay.label = fitting ? "Show remote desktop at actual size" : "Fit remote desktop to window"
-          disconnect.enabled = viewer != null
-          statusText.text = viewer == null ? _globalStatus : _statuses[_active]
+          var tab = _tabs[key]
+          if (tab == null) return
+          _tabs.remove(key)
+          tab.viewer.dispose()
+          tabs.set(tabs.value.where {|t as DocumentLayoutTab| t["id"] != key }.toList)
+          var shown = documents.getActiveTab()
+          active.set(shown == null ? null : _tabs[shown])
+          if (_tabs.isEmpty) globalStatus.set("")
         }
       }
   - id: f_connect
@@ -359,6 +368,7 @@ forms:
           Click: cancelClick
         props:
           text: Cancel
+          cancelButton: true
       - id: d_connect
         type: Button
         name: connectButton
@@ -385,5 +395,96 @@ forms:
             return
           }
           close(value)
+        }
+      }
+modules:
+  - id: m_tab
+    name: DesktopTabs
+    code: |
+      import "net/remote-desktop-client" for RemoteDesktopViewer, RemoteDesktopViewerStatusEvent, RemoteDesktopViewerChangeEvent
+      import "std/signal" for Signal
+
+      // One tab: a viewer of one desktop, and the cells the window follows — its
+      // status line, whether a frame has come, whether it has control, and
+      // whether the picture fits the pane.
+      class DesktopTab {
+        _key as String
+        _title as String
+        _viewer as RemoteDesktopViewer
+        _status as Signal(of String)
+        _hasFrame as Signal(of Bool)
+        _controlling as Signal(of Bool)
+        _fitting as Signal(of Bool)
+
+        construct new(key as String, title as String) {
+          _key = key
+          _title = title
+          _viewer = RemoteDesktopViewer.new()
+          _status = Signal.new("Waiting for this desktop to advertise on YoreNet…")
+          _hasFrame = Signal.new(false)
+          _controlling = Signal.new(false)
+          _fitting = Signal.new(true)
+          _viewer.onStatus {|event as RemoteDesktopViewerStatusEvent| _status.set(event.text) }
+          _viewer.onChange {|event as RemoteDesktopViewerChangeEvent| changed_() }
+        }
+
+        key { _key }
+        title { _title }
+        title=(value as String) { _title = value }
+        viewer { _viewer }
+        status { _status }
+        hasFrame { _hasFrame }
+        controlling { _controlling }
+        fitting { _fitting }
+
+        changed_() {
+          _hasFrame.set(_viewer.hasFrame)
+          _controlling.set(_viewer.controlling)
+          _fitting.set(_viewer.fitting)
+        }
+      }
+tests:
+  - id: t_1
+    name: PortholeTests
+    code: |
+      import "wren-testie/testie" for Testie, Expect
+      import "system/testing" for TestRun
+
+      Testie.test("Connect to desktop") {|it|
+        it.should("stay open until an address is entered") {
+          var form = TestRun.open("ConnectHost")
+          form.click("connectButton")
+          Expect.value(form.shown).toEqual(true)
+          form.type("address", "  ")
+          form.click("connectButton")
+          Expect.value(form.shown).toEqual(true)
+        }
+        it.should("close with the address entered") {
+          var form = TestRun.open("ConnectHost")
+          form.type("address", "npub1example")
+          form.click("connectButton")
+          Expect.value(form.shown).toEqual(false)
+        }
+        it.should("close with nothing on Cancel") {
+          var form = TestRun.open("ConnectHost")
+          form.click("cancelButton")
+          Expect.value(form.shown).toEqual(false)
+        }
+      }
+
+      Testie.test("The window") {|it|
+        it.should("open with no desktops and no tabs") {
+          var form = TestRun.open("Porthole")
+          Expect.value(form["hosts"].getRows().count).toEqual(0)
+          Expect.value(form["documents"].getActiveTab()).toEqual(null)
+        }
+        it.should("offer only Connect until a desktop is open") {
+          var form = TestRun.open("Porthole")
+          Expect.value(form.command("connect").isEnabled()).toEqual(true)
+          for (name in ["control", "sendKey", "remoteDisplay", "disconnect"]) {
+            Expect.value(form.command(name).isEnabled()).toEqual(false)
+          }
+          Expect.value(form.command("control").getLabel()).toEqual("Request control")
+          Expect.value(form.command("remoteDisplay").getIcon()).toEqual("expand")
         }
       }

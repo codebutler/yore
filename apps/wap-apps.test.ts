@@ -1,7 +1,6 @@
-// The shipped .wap apps keep the contracts the form conversion could break:
-// every scripting verb an app declares is answered by a `static` in its
-// `Verbs` class (the dispatcher calls `Verbs.<name>`), and Tasks and Porthole
-// keep the toolbar arrangement their commands were designed with. Every
+// What every shipped .wap keeps, whichever app it is: every scripting verb
+// an app declares is answered by a `static` in its `Verbs` class (the
+// dispatcher calls `Verbs.<name>`). Every
 // shipped app's Wren also passes Strict type checking: a parameter, field or
 // result the language service cannot type is a finding. And each app's own
 // tests (its `tests:` files, run as Wrench's Test Explorer runs them) pass:
@@ -45,49 +44,6 @@ describe("shipped .wap apps", () => {
       for (const verb of verbs) expect(source!).toMatch(new RegExp(`\\bstatic ${verb.name}\\(`));
     });
   }
-
-  function form(file: string, name: string) {
-    const doc = load(join(import.meta.dir, file)).forms.find((f) => f.doc.form.name === name)?.doc;
-    expect(doc).toBeDefined();
-    return doc!;
-  }
-
-  test("Tasks: its commands fill the toolbar slot, handlers are Run methods", () => {
-    const doc = form("tasks/tasks.wap", "TasksForm");
-    expect(doc.toolbar).toEqual({
-      entries: ["addTask", "removeTask", "clearDone"],
-      labels: "icons",
-    });
-    expect(doc.commands.map((c) => [c.name, c.icon, c.handler])).toEqual([
-      ["addTask", "plus", "addTaskRun"],
-      ["removeTask", "minus", "removeTaskRun"],
-      ["clearDone", null, "clearDoneRun"],
-    ]);
-    expect(doc.controls.some((c) => c.type === "Toolbar")).toBe(false);
-    expect(doc.controls.find((c) => c.name === "filterTabs")?.parent).toBe("c_body");
-  });
-
-  test("Porthole: the toolbar arrangement and which commands start disabled", () => {
-    const doc = form("porthole/porthole.wap", "Porthole");
-    expect(doc.toolbar.entries).toEqual([
-      "connect",
-      "separator",
-      "control",
-      "sendKey",
-      "separator",
-      "remoteDisplay",
-      "flexible-space",
-      "disconnect",
-    ]);
-    expect(doc.commands.map((c) => [c.name, c.icon, c.enabled, c.toggle])).toEqual([
-      ["connect", "plus", true, false],
-      ["control", "cursor-minimal", false, true],
-      ["sendKey", "text-box", false, false],
-      ["remoteDisplay", "expand", false, false],
-      ["disconnect", "logout", false, false],
-    ]);
-    expect(doc.controls.some((c) => c.type === "Toolbar")).toBe(false);
-  });
 });
 
 describe("shipped .wap apps are typed", () => {

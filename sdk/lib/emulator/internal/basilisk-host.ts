@@ -22,6 +22,7 @@ import { blitCanvasPixels } from "../../../gui/canvas-surface.ts";
 import { widgetKernel } from "../../../gui/internal/widget-kernel-access.ts";
 import { workerHost } from "../../../platform/worker-host.ts";
 import { readLocalStorage } from "../../../platform/storage.ts";
+import { isXpramImage } from "./basilisk-xpram.ts";
 
 // localStorage["yore.machines.basiliskLog"]="1" forwards the engine's own
 // stdout/stderr (Basilisk's printf: PRAM changes, driver messages) to the
@@ -46,6 +47,9 @@ export interface BasiliskEngineHandle {
   readDisk(index?: number): Promise<Uint8Array | null>;
   /** Dirty 4 KiB blocks since boot (host packs into CBHD). */
   readDirtyBlocks(): BasiliskDirtyBlock[];
+  /** The guest's parameter RAM as the engine last saved it (basilisk-xpram.ts),
+   *  or null when it has saved none and none was restored. */
+  readXpram(): Uint8Array | null;
   insertCd(image: ArrayBuffer): Promise<void>;
   ejectCd(): Promise<void>;
   /** Push browser/pc clipboard text into the guest SAB (call on user gesture). */
@@ -66,6 +70,7 @@ export async function startBasiliskEngine({
   diskBytes,
   extraDisks,
   extfsSeed,
+  xpram,
   ramsize,
   screenW: prefW = 640,
   screenH: prefH = 480,
@@ -84,6 +89,8 @@ export async function startBasiliskEngine({
   extraDisks?: Array<{ name: string; bytes: Uint8Array }>;
   /** Seed files for ExtFS /Shared (relative paths). */
   extfsSeed?: Array<{ relPath: string; bytes: Uint8Array }>;
+  /** Parameter RAM saved by an earlier session (ignored unless a whole, signed image). */
+  xpram?: Uint8Array | null;
   ramsize?: number;
   screenW?: number;
   screenH?: number;
@@ -130,6 +137,7 @@ export async function startBasiliskEngine({
   let alive = true;
   let paused = false;
   let etherMac: string | null = null;
+  let latestXpram: Uint8Array | null = isXpramImage(xpram) ? xpram.slice() : null;
   let extfsFlushResolve: ((files: BasiliskExtfsFile[]) => void) | null = null;
   let mediaResolve: ((ok: boolean) => void) | null = null;
   let destruction: Promise<BasiliskExtfsFile[]> | null = null;
@@ -146,6 +154,9 @@ export async function startBasiliskEngine({
       onDiskActivity?.(m.kind, m.id);
     } else if (m.type === "net-send") {
       onNetSend?.(m.frame);
+    } else if (m.type === "xpram") {
+      const bytes = new Uint8Array(m.bytes);
+      if (isXpramImage(bytes)) latestXpram = bytes;
     } else if (m.type === "engine-log") {
       console.log("[basilisk-engine]", m.line);
     } else if (m.type === "ether-init") {
@@ -208,6 +219,7 @@ export async function startBasiliskEngine({
       screenH: prefH,
       extraDisks: extraPayload,
       extfsSeed: seedPayload,
+      xpram: latestXpram ? latestXpram.slice().buffer : undefined,
       engineLog: ENGINE_LOG,
     },
     [audio.port],
@@ -425,6 +437,9 @@ export async function startBasiliskEngine({
     },
     readDirtyBlocks(): BasiliskDirtyBlock[] {
       return collectDirtyBlocks();
+    },
+    readXpram(): Uint8Array | null {
+      return latestXpram ? latestXpram.slice() : null;
     },
     async insertCd(image: ArrayBuffer) {
       if (image.byteLength > CD_MAX_BYTES) {

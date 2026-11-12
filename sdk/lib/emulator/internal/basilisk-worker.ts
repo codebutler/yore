@@ -15,6 +15,7 @@ import { readClipboardText } from "./basilisk-clipboard.ts";
 import { CD_CTRL, CD_OP, CD_MAX_BYTES } from "./basilisk-cd-mailbox.ts";
 import { prepareEmscriptenWorker } from "./emscripten-worker-env.ts";
 import { createAudioPacer } from "./basilisk-audio-pacer.ts";
+import { XPRAM_PATH, isXpramImage, sameBytes } from "./basilisk-xpram.ts";
 
 const CDROM_NAME = "/cdrom0";
 
@@ -48,6 +49,10 @@ let clipboardSAB: SharedArrayBuffer | null = null;
 let cdCtrl: Int32Array | null = null;
 let cdImage: Uint8Array | null = null;
 let moduleFS: EmuFS | null = null;
+/** Last XPRAM image posted to the host, and when the file was last checked. */
+let xpramPosted: Uint8Array | null = null;
+let xpramCheckedAt = 0;
+const XPRAM_CHECK_MS = 1000;
 
 const ETHER_READ_BURST = 32;
 /** Paces the guest's audio interrupts in real time. It replaced a gate that
@@ -132,6 +137,26 @@ function drainCdMailbox(): void {
   }
 }
 
+/** Post the engine's XPRAM file to the host when it changed (basilisk-xpram.ts).
+ *  The emulator thread never returns to onmessage, so the worker pushes. */
+function checkXpram(): void {
+  const fs = moduleFS;
+  const now = Date.now();
+  if (!fs || now - xpramCheckedAt < XPRAM_CHECK_MS) return;
+  xpramCheckedAt = now;
+  let bytes: Uint8Array;
+  try {
+    if (!fs.analyzePath(XPRAM_PATH).exists) return;
+    bytes = fs.readFile(XPRAM_PATH);
+  } catch {
+    return;
+  }
+  if (!isXpramImage(bytes) || sameBytes(bytes, xpramPosted)) return;
+  xpramPosted = bytes.slice();
+  const copy = bytes.slice();
+  postToHost({ type: "xpram", bytes: copy }, [copy.buffer as ArrayBuffer]);
+}
+
 function flushExtfs(): void {
   const fs = moduleFS;
   if (!fs) {
@@ -199,6 +224,7 @@ async function boot({
   screenH,
   extraDisks,
   extfsSeed,
+  xpram,
   engineLog,
 }: {
   engineUrl: string;
@@ -219,6 +245,8 @@ async function boot({
   extraDisks?: Array<{ name: string; bytes: ArrayBuffer }>;
   /** Files to seed under /Shared at preRun. */
   extfsSeed?: Array<{ relPath: string; bytes: ArrayBuffer }>;
+  /** The VM's saved parameter RAM, written where the engine loads it. */
+  xpram?: ArrayBuffer;
   /** Forward the engine's stdout/stderr to the page (`yore.machines.basiliskLog`). */
   engineLog?: boolean;
 }) {
@@ -286,6 +314,21 @@ async function boot({
             console.warn("[basilisk] extfs seed failed:", f.relPath, e);
           }
         }
+        const savedXpram = xpram ? new Uint8Array(xpram) : null;
+        if (isXpramImage(savedXpram)) {
+          const slash = XPRAM_PATH.lastIndexOf("/");
+          ensureDir(module.FS, XPRAM_PATH.slice(0, slash));
+          module.FS.createDataFile(
+            XPRAM_PATH.slice(0, slash),
+            XPRAM_PATH.slice(slash + 1),
+            savedXpram,
+            true,
+            true,
+            true,
+          );
+          // Already the host's copy: only post when the engine changes it.
+          xpramPosted = savedXpram.slice();
+        }
         module.FS.createDataFile("/", "rom", rom, true, false);
         module.FS.createDataFile("/", "prefs", new TextEncoder().encode(prefs), true, false);
       },
@@ -341,7 +384,10 @@ async function boot({
     idleWait: () => {
       try {
         drainCdMailbox();
+        checkXpram();
         if (Atomics.load(control, INPUT.stopFlag) === 1) {
+          xpramCheckedAt = 0;
+          checkXpram();
           flushExtfs();
           Atomics.store(control, INPUT.running, 0);
         }

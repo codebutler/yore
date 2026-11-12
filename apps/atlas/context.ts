@@ -12,6 +12,7 @@ import type { PlanResult } from "./route-plan.ts";
 import type { SearchIndex } from "./search-index.ts";
 import type { LayerSupport } from "./store.ts";
 import type { StopsModel, TripStore } from "./stops.ts";
+import type { ViewsModel } from "./views.ts";
 
 export interface AtlasContext {
   window: Window;
@@ -39,6 +40,8 @@ export interface AtlasContext {
   pins: ReadSignal<readonly { lon: number; lat: number; label: string }[]>;
   /** Which road switches mean something on the edition on the map. */
   layerSupport: ReadSignal<LayerSupport>;
+  /** The saved views (views.ts), saved under prefs "atlas"/"views". */
+  views: ViewsModel;
   dock: DockLayout;
   /** Bumped by the Find command (⌘F) after it brings the Find panel to the
    *  front: the panel puts the caret in its field when it changes. */

@@ -80,6 +80,9 @@ export type MapStep =
     }
   /** Text on a label plate: x, y is the text's left end and middle. */
   | { readonly op: "tags"; readonly tags: [number, number, string][] }
+  /** The scale bar and north arrow on a plate in the lower-left corner: a
+   *  bar `px` pixels long labelled `label`. */
+  | { readonly op: "scale"; readonly px: number; readonly label: string }
   /** A place's callout: a box near (x, y) with a title and a detail line,
    *  and a ring on the point. */
   | {

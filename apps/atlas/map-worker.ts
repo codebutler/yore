@@ -138,6 +138,37 @@ function callout(p: Painter, x: number, y: number, title: string, detail: string
   p.drawText(detail, bx + 8, middle(by + 27, LETTER), fill(faded(INKS.ink, 0.75)), LETTER);
 }
 
+/** The scale bar and a north arrow on a plate, lower-left: the bar with end
+ *  ticks and its label above, the arrow to its right. */
+function scaleBar(p: Painter, px: number, label: string): void {
+  const margin = 10;
+  const arrow = 22;
+  const w = Math.max(px, p.measureText(label, LETTER)) + 16 + arrow;
+  const h = 36;
+  const x = margin;
+  const y = p.height - margin - h;
+  p.drawRect(x, y, w, h, fill(INKS.plate));
+  p.drawRect(x + 0.5, y + 0.5, w - 1, h - 1, new Paint().stroke(1).color(INKS.plateBorder));
+  const ink = new Paint().stroke(1.5).color(INKS.ink);
+  const bx = x + 8;
+  const by = y + h - 9;
+  p.drawLine(bx, by, bx + px, by, ink);
+  p.drawLine(bx, by - 4, bx, by + 4, ink);
+  p.drawLine(bx + px, by - 4, bx + px, by + 4, ink);
+  p.drawText(label, bx, middle(y + 11, LETTER), fill(INKS.ink), LETTER);
+  // North: a pointer over an "N".
+  const ax = x + w - arrow / 2 - 3;
+  const tip = new Path()
+    .moveTo(ax, y + 5)
+    .lineTo(ax + 5, y + 18)
+    .lineTo(ax, y + 15)
+    .lineTo(ax - 5, y + 18)
+    .close();
+  p.drawPath(tip, fill(INKS.ink));
+  const nw = p.measureText("N", LETTER);
+  p.drawText("N", ax - nw / 2, middle(y + h - 9, LETTER), fill(INKS.ink), LETTER);
+}
+
 /** A drag's preview: dashed lines and flags, built fresh (a few points). */
 function drawOverlay(p: Painter): void {
   for (const step of overlay) {
@@ -148,8 +179,6 @@ function drawOverlay(p: Painter): void {
       if (step.dash) paint = paint.pathEffect(new Dash(step.dash));
       p.drawPath(path, paint);
     } else if (step.op === "flags") flags(p, step.flags);
-    else if (step.op === "dots")
-      for (const [x, y] of step.dots) p.drawCircle(x, y, step.radius, fill(INKS[step.ink]));
   }
 }
 
@@ -247,6 +276,13 @@ canvas
           break;
         case "tags":
           for (const [x, y, text] of step.tags) plateText(p, text, x, y);
+          break;
+        case "scale":
+          // Fixed to the corner: a pan's offset does not move it.
+          p.save();
+          p.translate(-offset[0], -offset[1]);
+          scaleBar(p, step.px, step.label);
+          p.restore();
           break;
         case "callout":
           callout(p, step.x, step.y, step.title, step.detail);

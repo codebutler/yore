@@ -44,6 +44,7 @@ import type { PlanResult } from "./route-plan.ts";
 import { hitStep, stepBoxes, type StepBox } from "./route-hit.ts";
 import { DEFAULT_LAYERS, townRankLimit, type LayerValues } from "./layers.ts";
 import { FERRY_DASH } from "./map-inks.ts";
+import { scaleBar, type ViewPlace } from "./views.ts";
 
 const PINS_PATH = "/Home/Documents/Atlas Pushpins.json";
 /** How far past the edges (a fraction of the size, each way) a build reaches,
@@ -210,6 +211,20 @@ export interface AtlasEngine {
   onHoverStep(fn: (step: number) => void): void;
   /** Fits the view to the plan's route; nothing without one. */
   fitRoute(): void;
+  /** Where the map is now: restore it exactly with `restoreView`. */
+  currentView(): ViewPlace;
+  /** Goes to a view `currentView` gave. */
+  restoreView(view: ViewPlace): void;
+  /** Renames the pushpin at this index of the pushpin list. */
+  renamePin(index: number, label: string): void;
+  /** Removes the pushpin at this index. */
+  removePin(index: number): void;
+  /** Removes every pushpin (the route stays). */
+  clearPins(): void;
+  /** Draws the whole map small on a canvas (the Overview panel) with a
+   *  rectangle for the view; a press or drag there moves the map. The
+   *  returned function stops it. */
+  mountOverview(canvas: Canvas): () => void;
   /** Removes every pushpin and the route drawing. */
   clearAll(): void;
   /** Switches the road edition (installs its disc on first pick). */
@@ -232,6 +247,8 @@ export interface AtlasEngine {
  */
 export function mountAtlasEngine(host: Box, state: AtlasState, window?: Window): AtlasEngine {
   const canvasEl = new Canvas().wFull().hFull().cursor("grab").ownsTouch();
+  // The map takes the keyboard on a press: arrows pan, + and - zoom.
+  canvasEl.takeFocusOnPress();
   host.child(canvasEl);
   // The map draws in its painter worker (map-worker.ts): each draw posts the
   // view as a list of steps in screen pixels. The canvas's laid-out size is
@@ -401,6 +418,9 @@ export function mountAtlasEngine(host: Box, state: AtlasState, window?: Window):
     // A zoom (or any view change but a pan) re-bases the callout's
     // pan-dismiss anchor: the pan is measured from where it is now.
     if (callout && trigger !== "pan") calloutAt = project(callout.lon, callout.lat);
+    // The preview line starts at a point that moves with the view.
+    if (measuring) measurePreview();
+    syncOverviews();
     const next = queue.ask(trigger, performance.now());
     if (next) drawNow(next.trigger, next.askedAt);
   }
@@ -646,6 +666,10 @@ export function mountAtlasEngine(host: Box, state: AtlasState, window?: Window):
           return [x, y, m.letter, m.tone];
         }),
       });
+    if (layers.scaleBar) {
+      const bar = scaleBar(view.scale);
+      if (bar) steps.push({ op: "scale", px: bar.px, label: bar.label });
+    }
     steps.push(...measureSteps());
     if (callout) {
       const [x, y] = project(callout.lon, callout.lat);
@@ -885,6 +909,9 @@ export function mountAtlasEngine(host: Box, state: AtlasState, window?: Window):
     }
   }
   function measureStart(lon: number, lat: number): void {
+    // An open path ends first (a lone point is dropped), so there is never a
+    // stray point or an empty path left behind.
+    if (measuring) measureFinish();
     measurePaths.push([[lon, lat]]);
     measuring = true;
     syncMeasureKeys();
@@ -969,11 +996,31 @@ export function mountAtlasEngine(host: Box, state: AtlasState, window?: Window):
     return nearest ? nearest(lon, lat, townMiles) : {};
   }
 
-  function addPin(lon: number, lat: number, label: string): void {
-    pins = [...pins, { lon, lat, label }];
+  function pinsChanged(): void {
     state.pins.set(pins.slice());
     void savePins();
     draw("other");
+  }
+  function addPin(lon: number, lat: number, label: string): void {
+    pins = [...pins, { lon, lat, label }];
+    pinsChanged();
+  }
+  function renamePin(index: number, label: string): void {
+    if (!pins[index]) return;
+    pins = pins.map((p, i) => (i === index ? { ...p, label } : p));
+    pinsChanged();
+  }
+  function removePin(index: number): void {
+    if (!pins[index]) return;
+    pins = pins.filter((_, i) => i !== index);
+    closeCallout();
+    pinsChanged();
+  }
+  function clearPins(): void {
+    if (!pins.length) return;
+    pins = [];
+    closeCallout();
+    pinsChanged();
   }
 
   function wirePointer(): void {
@@ -1139,6 +1186,37 @@ export function mountAtlasEngine(host: Box, state: AtlasState, window?: Window):
       contextMenu?.({ x: s.x, y: s.y, lon, lat });
     });
 
+    // Arrows pan an eighth of the view; + and - zoom (the keys the window's
+    // zoom commands have: a focused map answers them itself).
+    canvasEl.onKeyStroke((k) => {
+      if (k.kind !== "down" || k.ctrl || k.meta || k.alt || k.inText) return;
+      const { width: W, height: H } = size;
+      switch (k.key) {
+        case "ArrowLeft":
+          panBy(W / 8, 0);
+          break;
+        case "ArrowRight":
+          panBy(-W / 8, 0);
+          break;
+        case "ArrowUp":
+          panBy(0, H / 8);
+          break;
+        case "ArrowDown":
+          panBy(0, -H / 8);
+          break;
+        case "+":
+        case "=":
+          zoomAt(W / 2, H / 2, 1.4);
+          break;
+        case "-":
+          zoomAt(W / 2, H / 2, 1 / 1.4);
+          break;
+        default:
+          return;
+      }
+      return { type: "consume" };
+    });
+
     canvasEl.onWheel((s) => {
       const r = canvasEl.measure();
       zoomAt(s.clientX - r.left, s.clientY - r.top, s.deltaY < 0 ? 1.15 : 1 / 1.15);
@@ -1256,6 +1334,142 @@ export function mountAtlasEngine(host: Box, state: AtlasState, window?: Window):
     draw("zoom");
   }
 
+  function currentView(): ViewPlace {
+    return { cx: view.cx, cy: view.cy, scale: view.scale };
+  }
+  function restoreView(v: ViewPlace): void {
+    view.scale = Math.max(2, Math.min(60000, v.scale));
+    view.cx = v.cx;
+    view.cy = v.cy;
+    draw("zoom");
+  }
+
+  // ---- the overview ---------------------------------------------------------
+  // Each Overview canvas has a painter worker of its own (the same map
+  // worker): the page posts the whole built-in map once per size, then only
+  // the view's rectangle as the map moves. A press or drag there centres the
+  // map under it.
+  interface OverviewMount {
+    canvas: Canvas;
+    thread: ReturnType<typeof canvasPainterWorker>;
+    width: number;
+    height: number;
+    scale: number;
+    cx: number;
+    cy: number;
+    framed: boolean;
+    seq: number;
+  }
+  const overviews = new Set<OverviewMount>();
+  let baseMap: AtlasData | null = null;
+  void loadBase()
+    .then((b) => {
+      if (quitting) return;
+      baseMap = b as AtlasData;
+      for (const o of overviews) overviewFrame(o);
+    })
+    .catch(() => {});
+  const overviewProject = (o: OverviewMount, lon: number, lat: number): [number, number] => [
+    (worldX(lon) - o.cx) * o.scale + o.width / 2,
+    (worldY(lat) - o.cy) * o.scale + o.height / 2,
+  ];
+  function overviewFrame(o: OverviewMount): void {
+    if (!baseMap || !o.width || !o.height) return;
+    const [minLon, minLat, maxLon, maxLat] = baseMap.bbox;
+    const w = worldX(maxLon) - worldX(minLon);
+    const h = worldY(minLat) - worldY(maxLat);
+    o.scale = Math.min(o.width / w, o.height / h) * 0.94;
+    o.cx = (worldX(minLon) + worldX(maxLon)) / 2;
+    o.cy = (worldY(minLat) + worldY(maxLat)) / 2;
+    const flat = (ring: [number, number][]) =>
+      ring.flatMap(([lon, lat]) => overviewProject(o, lon, lat));
+    const overviewSteps: MapStep[] = [{ op: "fill", ink: "water" }];
+    overviewSteps.push({
+      op: "rings",
+      rings: baseMap.states.flatMap((st) => st.rings.map(flat)),
+      fill: "land",
+      width: 0.5,
+    });
+    overviewSteps.push({
+      op: "rings",
+      rings: baseMap.lakes.flatMap((lk) => lk.rings.map(flat)),
+      fill: "water",
+      width: 0.5,
+    });
+    o.thread.post({ seq: ++o.seq, steps: overviewSteps });
+    o.framed = true;
+    overviewRect(o);
+  }
+  // The view as a rectangle on the overview.
+  function overviewRect(o: OverviewMount): void {
+    if (!o.framed || !size.width || !size.height) return;
+    const [w, n] = unproject(0, 0);
+    const [e, s] = unproject(size.width, size.height);
+    const corners = [
+      overviewProject(o, w, n),
+      overviewProject(o, e, n),
+      overviewProject(o, e, s),
+      overviewProject(o, w, s),
+    ];
+    const ring = [...corners.flat(), ...corners[0]!];
+    o.thread.post({
+      overlay: [
+        { op: "line", lines: [ring], ink: "casing", width: 4 },
+        { op: "line", lines: [ring], ink: "measure", width: 2 },
+      ],
+    } satisfies MapOverlay);
+    o.canvas.refresh();
+  }
+  function syncOverviews(): void {
+    for (const o of overviews) overviewRect(o);
+  }
+  function mountOverview(canvas: Canvas): () => void {
+    const o: OverviewMount = {
+      canvas,
+      thread: canvasPainterWorker(canvas, new URL("./map-worker.ts", import.meta.url)),
+      width: 0,
+      height: 0,
+      scale: 1,
+      cx: 0,
+      cy: 0,
+      framed: false,
+      seq: 0,
+    };
+    overviews.add(o);
+    canvas.cursor("crosshair");
+    const centreAt = (clientX: number, clientY: number): void => {
+      if (!o.framed) return;
+      const r = canvas.measure();
+      const x = clientX - r.left;
+      const y = clientY - r.top;
+      view.cx = (x - o.width / 2) / o.scale + o.cx;
+      view.cy = (y - o.height / 2) / o.scale + o.cy;
+      draw("pan");
+    };
+    let pressed = false;
+    canvas.onPointer((p) => {
+      if (p.phase === "down") {
+        if (p.button !== 0) return;
+        pressed = true;
+        canvas.capturePointer(p.pointerId);
+        centreAt(p.clientX, p.clientY);
+      } else if (p.phase === "move") {
+        if (pressed) centreAt(p.clientX, p.clientY);
+      } else if (p.phase === "up" || p.phase === "cancel") {
+        pressed = false;
+      }
+    });
+    canvas.onResize(({ id, width, height }) => {
+      if (id !== canvas.id) return;
+      o.width = width;
+      o.height = height;
+      overviewFrame(o);
+    });
+    return () => {
+      overviews.delete(o);
+    };
+  }
+
   function clearAll(): void {
     pins = [];
     state.pins.set([]);
@@ -1326,6 +1540,12 @@ export function mountAtlasEngine(host: Box, state: AtlasState, window?: Window):
       hoverStep = fn;
     },
     fitRoute,
+    currentView,
+    restoreView,
+    renamePin,
+    removePin,
+    clearPins,
+    mountOverview,
     clearAll,
     selectEdition,
     toggleOverlay,

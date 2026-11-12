@@ -43,7 +43,8 @@ import { buildFindPanel } from "./panels/find.ts";
 import { buildDirectionsPanel, directionsMenu } from "./panels/directions.ts";
 import { createDirections } from "./directions-model.ts";
 import { now } from "../../sdk/std/time.ts";
-import { buildPinsPanel } from "./panels/pins.ts";
+import { buildPinsPanel, pinsMenu } from "./panels/pins.ts";
+import { createViews } from "./views.ts";
 import { buildLayersPanel } from "./panels/layers.ts";
 import { buildItineraryPanel } from "./panels/itinerary.ts";
 import { buildOverviewPanel } from "./panels/overview.ts";
@@ -90,7 +91,7 @@ const PANELS: {
     build: buildDirectionsPanel,
     menu: directionsMenu,
   },
-  { id: "pins", title: "Pins", icon: "map-pin", build: buildPinsPanel },
+  { id: "pins", title: "Pins", icon: "map-pin", build: buildPinsPanel, menu: pinsMenu },
   { id: "layers", title: "Layers", icon: "database", build: buildLayersPanel },
   { id: "itinerary", title: "Itinerary", icon: "list-box", build: buildItineraryPanel },
   { id: "overview", title: "Overview", icon: "map", build: buildOverviewPanel },
@@ -241,6 +242,10 @@ function atlasView(cx: ViewCx, deps: AtlasViewDeps): AtlasViewHandle {
     layers,
     pins: state.pins,
     layerSupport: state.layerSupport,
+    views: createViews({
+      get: () => getAppValue("atlas", "views"),
+      set: (v) => setAppValue("atlas", "views", v),
+    }),
     dock,
     findRequested: signal(0),
   };

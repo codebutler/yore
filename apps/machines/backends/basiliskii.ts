@@ -136,7 +136,10 @@ export const basiliskiiBackend: Backend = {
       const config = profile.config as unknown as BasiliskConfig;
       const [sw, sh] = config.screen ?? [640, 480];
 
-      const canvas = new Canvas().backing(sw, sh);
+      // A Tab stop, as v86 and QEMU's screens are: the host focuses the canvas
+      // on a press, and an unfocusable canvas left the keyboard on the page,
+      // so no key reached the guest.
+      const canvas = new Canvas().backing(sw, sh).tabIndex(0);
       const screen = mountGuestScreen(container, canvas, { width: sw, height: sh });
 
       const romBytes = await readCatalogAsset(config.rom);

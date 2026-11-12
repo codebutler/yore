@@ -219,6 +219,18 @@ class FakeFiles {
 
   // The paths directly inside folder, sorted.
   list(folder as String) as List(of String)
+
+  // Takes the file at path away, as another program deleting it would (no
+  // watch hears it).
+  remove(path as String)
+
+  // Runs `fn` while the program's next file call of this kind is in flight:
+  // what another program does meanwhile.
+  onNext(operation as "read" or "write" or "remove" or "uniqueName" or "list", fn as Fn())
+
+  // Makes the program's next file call of this kind fail with `message`, as a
+  // full disk or a vanished file would.
+  failNext(operation as "read" or "write" or "remove" or "uniqueName" or "list", message as String)
 }
 
 // The web of a test: what each URL answers, and which URLs the program asked

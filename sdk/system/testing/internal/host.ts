@@ -84,8 +84,11 @@ export interface FakeSet {
   readonly files: {
     read(path: string): string | null;
     write(path: string, text: string): void;
+    remove(path: string): void;
     exists(path: string): boolean;
     list(folder: string): readonly string[];
+    onNext(operation: "read" | "write" | "remove" | "uniqueName" | "list", run: () => void): void;
+    failNext(operation: "read" | "write" | "remove" | "uniqueName" | "list", message: string): void;
   };
   readonly dialogs: {
     answer(match: string, choice: string | boolean | null): void;

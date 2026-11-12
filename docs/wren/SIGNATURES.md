@@ -8022,6 +8022,9 @@ The files of a test: put files there before the program runs, read what it wrote
 - `read(_)` → `system/testing.FakeFiles.read` — `read(path as String) as String`. The text of the file at path; aborts with NOT_FOUND when there is none.
 - `exists(_)` → `system/testing.FakeFiles.exists` — `exists(path as String) as Bool`. Whether there is a file or folder at path.
 - `list(_)` → `system/testing.FakeFiles.list` — `list(folder as String) as List(of String)`. The paths directly inside folder, sorted.
+- `remove(_)` → `system/testing.FakeFiles.remove` — `remove(path as String)`. Takes the file at path away, as another program deleting it would (no watch hears it).
+- `onNext(_,_)` → `system/testing.FakeFiles.onNext` — `onNext(operation as "read" or "write" or "remove" or "uniqueName" or "list", fn as Fn())`. Runs `fn` while the program's next file call of this kind is in flight: what another program does meanwhile.
+- `failNext(_,_)` → `system/testing.FakeFiles.failNext` — `failNext(operation as "read" or "write" or "remove" or "uniqueName" or "list", message as String)`. Makes the program's next file call of this kind fail with `message`, as a full disk or a vanished file would.
 
 ## FakeHttp (class, import "system/testing")
 

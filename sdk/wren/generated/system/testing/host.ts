@@ -140,6 +140,18 @@ export const membersFakeFiles = (o: M.FakeFiles): ClassImpl<typeof D.FakeFiles> 
         const r = o.list(a.folder);
         return [...r];
       },
+      remove: (a, _c) => {
+        o.remove(a.path);
+      },
+      onNext: (a, _c) => {
+        o.onNext(a.operation, () => {
+          a.fn({});
+          a.fn.release();
+        });
+      },
+      failNext: (a, _c) => {
+        o.failNext(a.operation, a.message);
+      },
     },
     events: {},
   };

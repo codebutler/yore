@@ -51,6 +51,9 @@ import { createPerfRecorder, type DrawTrigger } from "./perf.ts";
 import { storage } from "../../sdk/system/prefs/app-state.ts";
 
 const PINS_PATH = "/Home/Documents/Atlas Pushpins.json";
+/** How far past the edges (a fraction of the size, each way) a build reaches,
+ *  so pans up to that far reuse it. */
+const MARGIN = 0.5;
 
 function requiredAt<T>(values: readonly T[], index: number, label: string): T {
   const value = values[index];
@@ -86,12 +89,14 @@ interface WorldLayer {
 interface TiledSource {
   refresh(w: number, h: number, unproject: (sx: number, sy: number) => [number, number]): void;
   onLoad?: () => void;
+  signature: string;
   roads: RoadFeature[];
   cities: CityFeature[];
 }
 interface OverlaySrc {
   refresh(w: number, h: number, unproject: (sx: number, sy: number) => [number, number]): void;
   onLoad?: () => void;
+  signature: string;
   land: RingFeature[];
   water: RingFeature[];
   rivers: LineFeature[];
@@ -295,11 +300,45 @@ export function mountAtlasEngine(host: Box, state: AtlasState, win: Window): Atl
     }
   }
 
+  // The view the worker's paths were built for. A pan that keeps the scale,
+  // the size and the loaded tiles, and stays within the margin the last
+  // build covered, posts only an offset: the worker moves the paths it
+  // already built instead of receiving and rebuilding every vertex.
+  let built: {
+    scale: number;
+    cx: number;
+    cy: number;
+    W: number;
+    H: number;
+    signature: string;
+    margin: number;
+  } | null = null;
+  // How far past the edges the current build reaches (a fraction of the
+  // size): a build for a pan covers MARGIN so the next pans reuse it; any
+  // other build (zoom, resize, data) only the screen, since a zoom rebuilds
+  // anyway and the first pan after it builds the margin.
+  let margin = 0;
+  function tileSignature(d: AtlasData): string {
+    return [
+      d.tiled?.signature ?? "",
+      ...(d.overlays ?? []).map((o) => `${o.id}:${o.src.signature}`),
+    ].join("|");
+  }
+  function post(
+    message: { seq: number; steps: MapStep[] } | { seq: number; offset: [number, number] },
+    asked: number,
+  ): void {
+    painter.post(message);
+    if (perfDebug) askedAt.set(posted, asked);
+    canvasEl.refresh();
+    if (stuck) clearTimeout(stuck);
+    stuck = setTimeout(() => painted(posted), 1000);
+  }
+
   function drawNow(trigger: DrawTrigger, asked: number): void {
     if (!data) return;
     const d = data;
     const { width: W, height: H } = size;
-    steps = [];
     const span = perf.begin(trigger);
 
     // Tiled editions (PMTiles): refresh the visible-tile set for this view —
@@ -330,6 +369,28 @@ export function mountAtlasEngine(host: Box, state: AtlasState, win: Window): Atl
     };
 
     span.mark("tiles");
+
+    const signature = tileSignature(d);
+    if (
+      trigger === "pan" &&
+      built &&
+      built.scale === view.scale &&
+      built.W === W &&
+      built.H === H &&
+      built.signature === signature
+    ) {
+      const dx = (built.cx - view.cx) * view.scale;
+      const dy = (built.cy - view.cy) * view.scale;
+      if (Math.abs(dx) < W * built.margin && Math.abs(dy) < H * built.margin) {
+        post({ seq: ++posted, offset: [dx, dy] }, asked);
+        span.mark("post");
+        span.end({ vertices: 0, bytes: 16 });
+        return;
+      }
+    }
+    margin = trigger === "pan" ? MARGIN : 0;
+    built = { scale: view.scale, cx: view.cx, cy: view.cy, W, H, signature, margin };
+    steps = [];
 
     // water backdrop
     steps.push({ op: "fill", ink: "water" });
@@ -419,11 +480,7 @@ export function mountAtlasEngine(host: Box, state: AtlasState, win: Window): Atl
     });
     steps.push({ op: "endpoints", points: routePts.map((p) => project(p.lon, p.lat)) });
     span.mark("steps");
-    painter.post({ seq: ++posted, steps });
-    if (perfDebug) askedAt.set(posted, asked);
-    canvasEl.refresh();
-    if (stuck) clearTimeout(stuck);
-    stuck = setTimeout(() => painted(posted), 1000);
+    post({ seq: ++posted, steps }, asked);
     span.mark("post");
     const extra = frameSize(steps);
     span.end(extra);
@@ -446,12 +503,15 @@ export function mountAtlasEngine(host: Box, state: AtlasState, win: Window): Atl
   }
 
   // A road as the pieces that are on (or near) the screen.
+  // The margin covers the pans a build serves (`margin` of the size each way).
   function roadPieces(points: [number, number][], W: number, H: number): number[][] {
+    const mx = W * margin + 50;
+    const my = H * margin + 50;
     const pieces: number[][] = [];
     let piece: number[] | null = null;
     for (const point of points) {
       const [x, y] = project(point[0], point[1]);
-      if (x < -50 || x > W + 50 || y < -50 || y > H + 50) {
+      if (x < -mx || x > W + mx || y < -my || y > H + my) {
         piece = null;
         continue;
       }
@@ -469,7 +529,8 @@ export function mountAtlasEngine(host: Box, state: AtlasState, win: Window): Atl
     const cities: [number, number, boolean, string][] = [];
     for (const c of data!.tiled ? data!.tiled!.cities : data!.cities) {
       const [sx, sy] = project(c.lon, c.lat);
-      if (sx < 0 || sx > W || sy < 0 || sy > H) continue;
+      if (sx < -W * margin || sx > W * (1 + margin) || sy < -H * margin || sy > H * (1 + margin))
+        continue;
       cities.push([sx, sy, !!c.cap, c.name]);
     }
     steps.push({ op: "cities", cities, budget: Math.min(90, Math.round(8 + view.scale / 18)) });

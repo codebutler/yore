@@ -43,6 +43,17 @@ export type MapStep =
  *  with the `seq` it drew. */
 export type MapFrame = { readonly seq: number; readonly steps: MapStep[] };
 
+/** A pan of the last `MapFrame`: the same steps moved by `offset` (x, y
+ *  screen pixels), drawn from the worker's built paths. */
+export type MapShift = { readonly seq: number; readonly offset: [number, number] };
+
+/** Whether a message is a `MapShift`. */
+export function isMapShift(data: JsonValue): data is MapShift {
+  if (typeof data !== "object" || data === null || Array.isArray(data)) return false;
+  const offset = (data as { readonly [key: string]: JsonValue })["offset"];
+  return Array.isArray(offset) && offset.length === 2 && offset.every((v) => typeof v === "number");
+}
+
 /** Whether a message is a `MapFrame`. */
 export function isMapFrame(data: JsonValue): data is MapFrame {
   if (typeof data !== "object" || data === null || !("steps" in data)) return false;

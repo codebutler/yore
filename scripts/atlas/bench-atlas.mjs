@@ -275,6 +275,23 @@ async function panSweep(cdp) {
   await mouse(cdp, "mouseReleased", x, y);
 }
 
+/** One drag of (+300, +140) in 20 moves: ends away from where it started,
+ *  so an --shot of its end shows a panned view (pairs with a full redraw). */
+async function panOffset(cdp) {
+  const r = await atlasRect(cdp);
+  let x = Math.round(r.x + r.w / 2);
+  let y = Math.round(r.y + r.h / 2);
+  await mouse(cdp, "mouseMoved", x, y);
+  await mouse(cdp, "mousePressed", x, y, { buttons: 1 });
+  for (let i = 0; i < 20; i++) {
+    x += 15;
+    y += 7;
+    await mouse(cdp, "mouseMoved", x, y, { buttons: 1 });
+    await sleep(16);
+  }
+  await mouse(cdp, "mouseReleased", x, y);
+}
+
 async function wheel(cdp, deltaY, count, gap = 120) {
   const r = await atlasRect(cdp);
   const x = Math.round(r.x + r.w / 2);
@@ -443,6 +460,15 @@ const SCENARIOS = [
       await wheel(cdp, -120, 4);
     },
   },
+  { name: "pan-offset-base", run: panOffset, endShot: true },
+  {
+    name: "pan-offset-detailed",
+    edition: "atlas-data",
+    needs: ["atlas-data"],
+    optional: "atlas-data",
+    run: panOffset,
+    endShot: true,
+  },
   {
     name: "route-open",
     skip: "not yet available (added after the Directions panel exists)",
@@ -518,6 +544,17 @@ async function runScenario(cdp, sc, paints, ctx) {
     })();
   })`);
   if (ATLAS_SIZE) {
+    // The map fits the view to its size once, when its data lands. Resize
+    // only after that, so every run fits the same (default) size and then
+    // grows, instead of racing the data.
+    await cdp.eval(`new Promise((res) => {
+      const t = Date.now();
+      (function poll() {
+        const p = window.yoreAtlasPerf;
+        if ((p && p.dump().draws > 0) || Date.now() - t > 30000) return res(true);
+        setTimeout(poll, 100);
+      })();
+    })`);
     const [aw, ah] = ATLAS_SIZE.split("x").map(Number);
     await cdp.eval(`(async () => {
       const w = (await import("/sdk/system/apps.ts")).appWindows("atlas")[0];
@@ -552,6 +589,15 @@ async function runScenario(cdp, sc, paints, ctx) {
     await sc.run(cdp);
     await sleep(800);
     result = await collect(cdp, w0, paints, recorder);
+    if (SHOT && sc.endShot) {
+      await sleep(1500);
+      const r = await atlasRect(cdp);
+      const shot = await cdp.send("Page.captureScreenshot", {
+        format: "png",
+        clip: { x: r.x, y: r.y, width: r.w, height: r.h, scale: 1 },
+      });
+      writeFileSync(`${SHOT}-${sc.name}-end.png`, Buffer.from(shot.data, "base64"));
+    }
     if (sc.check) await sc.check(cdp);
   }
   return { name: sc.name, noDraws: !!sc.noDraws, ...result };

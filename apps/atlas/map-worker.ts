@@ -10,11 +10,16 @@ import { workerCanvas } from "../../sdk/gui/drawing-worker.ts";
 import { Paint, Path, type Painter } from "../../sdk/gui/drawing.ts";
 import { Color } from "../../sdk/std/color.ts";
 import { Font } from "../../sdk/std/font.ts";
-import { boxesOverlap, isMapFrame, type MapFrame, type MapInk } from "./map-frame.ts";
+import { boxesOverlap, isMapFrame, isMapShift, type MapFrame, type MapInk } from "./map-frame.ts";
 
 // This worker is one map's instance state: it starts with the canvas and
 // ends with it, so its module scope is the instance (not app-wide state).
 let frame: MapFrame | null = null;
+// The frame's paths, built on its first paint and kept while pans move them.
+let paths: (Path | null)[] = [];
+// The latest draw the page sent (a frame or a pan of it), and the pan.
+let seq = 0;
+let offset: [number, number] = [0, 0];
 
 const INKS: Record<MapInk, Color> = {
   land: Color.window,
@@ -41,11 +46,20 @@ function polyline(path: Path, pts: readonly number[], close: boolean): void {
   if (close) path.close();
 }
 
-function cities(p: Painter, list: [number, number, boolean, string][], budget: number): void {
+function cities(
+  p: Painter,
+  list: [number, number, boolean, string][],
+  budget: number,
+  [ox, oy]: [number, number],
+): void {
   const ink = fill(INKS.ink);
   const occupied: [number, number, number, number][] = [];
   let labeled = 0;
-  for (const [x, y, cap, name] of list) {
+  for (const [cx, cy, cap, name] of list) {
+    // The list reaches past the edges for pans; only on-screen cities count.
+    const x = cx + ox;
+    const y = cy + oy;
+    if (x < 0 || x > p.width || y < 0 || y > p.height) continue;
     p.drawCircle(x, y, cap ? 3 : 2, ink);
     if (cap) p.drawCircle(x, y, 5, new Paint().stroke(1).color(INKS.ink));
     if (labeled >= budget) continue;
@@ -64,24 +78,36 @@ function cities(p: Painter, list: [number, number, boolean, string][], budget: n
 const canvas = workerCanvas();
 canvas
   .onMessage((data) => {
-    if (isMapFrame(data)) frame = data;
+    if (isMapFrame(data)) {
+      frame = data;
+      paths = [];
+      seq = data.seq;
+      offset = [0, 0];
+    } else if (isMapShift(data)) {
+      seq = data.seq;
+      offset = data.offset;
+    }
   })
   .onPaint(({ painter: p }) => {
     const started = performance.now();
     p.clear();
     if (!frame) return;
-    const seq = frame.seq;
     // Where the recording goes, per step kind (ms), for `[atlas-perf] paint`.
     const ops: Record<string, number> = {};
-    for (const step of frame.steps) {
+    p.save();
+    p.translate(offset[0], offset[1]);
+    frame.steps.forEach((step, i) => {
       const opStarted = performance.now();
       switch (step.op) {
         case "fill":
           p.drawPaint(fill(INKS[step.ink]));
           break;
         case "rings": {
-          const path = new Path().fillRule("evenOdd");
-          for (const ring of step.rings) polyline(path, ring, true);
+          let path = paths[i];
+          if (!path) {
+            path = paths[i] = new Path().fillRule("evenOdd");
+            for (const ring of step.rings) polyline(path, ring, true);
+          }
           if (step.fill) p.drawPath(path, fill(INKS[step.fill]));
           p.drawPath(path, new Paint().stroke(step.width).color(BORDER));
           break;
@@ -92,13 +118,19 @@ canvas
           // build and a draw). A crossing of two pieces is now inked once,
           // not twice: a translucent river network no longer piles up into
           // a solid blot where its streams meet.
-          const path = new Path();
-          for (const line of step.lines) polyline(path, line, false);
+          let path = paths[i];
+          if (!path) {
+            path = paths[i] = new Path();
+            for (const line of step.lines) polyline(path, line, false);
+          }
           p.drawPath(path, stroke(INKS[step.ink], step.width));
           break;
         }
         case "cities":
-          cities(p, step.cities, step.budget);
+          p.save();
+          p.translate(-offset[0], -offset[1]);
+          cities(p, step.cities, step.budget, offset);
+          p.restore();
           break;
         case "pins":
           for (const [x, y, label] of step.pins) {
@@ -127,7 +159,8 @@ canvas
           break;
       }
       ops[step.op] = (ops[step.op] ?? 0) + performance.now() - opStarted;
-    }
+    });
+    p.restore();
     // Recording the commands is what runs here; the flush follows the callback.
     canvas.post({ paintMs: performance.now() - started, ops, seq });
   });

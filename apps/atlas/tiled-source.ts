@@ -172,6 +172,9 @@ export class TiledSource {
   water: PolyFeature[];
   rivers: RiverFeature[];
   z: number;
+  /** Which loaded tiles the last refresh collected ("z/x/y" keys): the same
+   *  signature means the same features. */
+  signature: string;
 
   constructor(
     pm: PmTilesHandle,
@@ -188,6 +191,7 @@ export class TiledSource {
     this.water = [];
     this.rivers = [];
     this.z = minZoom;
+    this.signature = "";
   }
 
   // Pick the tile zoom whose resolution matches the screen, from the lon span.
@@ -223,6 +227,7 @@ export class TiledSource {
     const land: PolyFeature[] = [];
     const water: PolyFeature[] = [];
     const rivers: RiverFeature[] = [];
+    const done: string[] = [];
     for (let x = xmin; x <= xmax; x++) {
       for (let y = ymin; y <= ymax; y++) {
         const key = `${z}/${x}/${y}`;
@@ -233,6 +238,7 @@ export class TiledSource {
           this._load(z, x, y, key);
         }
         if (e.state === "done" && e.data) {
+          done.push(key);
           for (const r of e.data.roads) roads.push(r);
           for (const p of e.data.places) cities.push(p);
           for (const f of e.data.land) land.push(f);
@@ -246,6 +252,7 @@ export class TiledSource {
     this.land = land;
     this.water = water;
     this.rivers = rivers;
+    this.signature = done.join(" ");
   }
 
   async _load(z: number, x: number, y: number, key: string): Promise<void> {

@@ -94,12 +94,13 @@ forms:
       - id: c_digital
         type: Text
         name: digital
+        binds:
+          text: ClockText.time(now.value)
         width: 212
         height: 25
         tabIndex: 3
         parent: c_readout
         props:
-          text: "12:00:00 PM"
           font: default 22px
           foreground: accent@0.95
           textAlign: center
@@ -111,12 +112,13 @@ forms:
       - id: c_datetext
         type: Text
         name: dateText
+        binds:
+          text: ClockText.date(now.value)
         width: 212
         height: 17
         tabIndex: 4
         parent: c_readout
         props:
-          text: Oct 12, 2003
           foreground: foreground@0.7
           textAlign: center
           widthSizing: fill
@@ -169,12 +171,13 @@ forms:
       - id: c_monthtitle
         type: Text
         name: monthTitle
+        binds:
+          text: ClockText.monthTitle(year.value, month.value)
         width: 156
         height: 22
         tabIndex: 8
         parent: c_header
         props:
-          text: October 2003
           textAlign: center
           widthSizing: fill
         mobile:
@@ -326,9 +329,12 @@ forms:
         height: 16
         tabIndex: 18
         parent: c_calendargrid
+        binds:
+          background: "ClockCalendar.wash(days.value[0])"
+          foreground: "ClockCalendar.ink(days.value[0])"
+          text: "days.value[0][\"text\"]"
+          visible: "days.value[0][\"shown\"]"
         props:
-          text: "28"
-          foreground: foreground@0.3
           group: days
           textAlign: center
           widthSizing: fill
@@ -342,9 +348,12 @@ forms:
         height: 16
         tabIndex: 19
         parent: c_calendargrid
+        binds:
+          background: "ClockCalendar.wash(days.value[1])"
+          foreground: "ClockCalendar.ink(days.value[1])"
+          text: "days.value[1][\"text\"]"
+          visible: "days.value[1][\"shown\"]"
         props:
-          text: "29"
-          foreground: foreground@0.3
           group: days
           textAlign: center
           widthSizing: fill
@@ -358,9 +367,12 @@ forms:
         height: 16
         tabIndex: 20
         parent: c_calendargrid
+        binds:
+          background: "ClockCalendar.wash(days.value[2])"
+          foreground: "ClockCalendar.ink(days.value[2])"
+          text: "days.value[2][\"text\"]"
+          visible: "days.value[2][\"shown\"]"
         props:
-          text: "30"
-          foreground: foreground@0.3
           group: days
           textAlign: center
           widthSizing: fill
@@ -374,9 +386,12 @@ forms:
         height: 16
         tabIndex: 21
         parent: c_calendargrid
+        binds:
+          background: "ClockCalendar.wash(days.value[3])"
+          foreground: "ClockCalendar.ink(days.value[3])"
+          text: "days.value[3][\"text\"]"
+          visible: "days.value[3][\"shown\"]"
         props:
-          text: "1"
-          foreground: foreground@0.9
           group: days
           textAlign: center
           widthSizing: fill
@@ -390,9 +405,12 @@ forms:
         height: 16
         tabIndex: 22
         parent: c_calendargrid
+        binds:
+          background: "ClockCalendar.wash(days.value[4])"
+          foreground: "ClockCalendar.ink(days.value[4])"
+          text: "days.value[4][\"text\"]"
+          visible: "days.value[4][\"shown\"]"
         props:
-          text: "2"
-          foreground: foreground@0.9
           group: days
           textAlign: center
           widthSizing: fill
@@ -406,9 +424,12 @@ forms:
         height: 16
         tabIndex: 23
         parent: c_calendargrid
+        binds:
+          background: "ClockCalendar.wash(days.value[5])"
+          foreground: "ClockCalendar.ink(days.value[5])"
+          text: "days.value[5][\"text\"]"
+          visible: "days.value[5][\"shown\"]"
         props:
-          text: "3"
-          foreground: foreground@0.9
           group: days
           textAlign: center
           widthSizing: fill
@@ -422,9 +443,12 @@ forms:
         height: 16
         tabIndex: 24
         parent: c_calendargrid
+        binds:
+          background: "ClockCalendar.wash(days.value[6])"
+          foreground: "ClockCalendar.ink(days.value[6])"
+          text: "days.value[6][\"text\"]"
+          visible: "days.value[6][\"shown\"]"
         props:
-          text: "4"
-          foreground: foreground@0.9
           group: days
           textAlign: center
           widthSizing: fill
@@ -438,9 +462,12 @@ forms:
         height: 16
         tabIndex: 25
         parent: c_calendargrid
+        binds:
+          background: "ClockCalendar.wash(days.value[7])"
+          foreground: "ClockCalendar.ink(days.value[7])"
+          text: "days.value[7][\"text\"]"
+          visible: "days.value[7][\"shown\"]"
         props:
-          text: "5"
-          foreground: foreground@0.9
           group: days
           textAlign: center
           widthSizing: fill
@@ -454,9 +481,12 @@ forms:
         height: 16
         tabIndex: 26
         parent: c_calendargrid
+        binds:
+          background: "ClockCalendar.wash(days.value[8])"
+          foreground: "ClockCalendar.ink(days.value[8])"
+          text: "days.value[8][\"text\"]"
+          visible: "days.value[8][\"shown\"]"
         props:
-          text: "6"
-          foreground: foreground@0.9
           group: days
           textAlign: center
           widthSizing: fill
@@ -470,9 +500,12 @@ forms:
         height: 16
         tabIndex: 27
         parent: c_calendargrid
+        binds:
+          background: "ClockCalendar.wash(days.value[9])"
+          foreground: "ClockCalendar.ink(days.value[9])"
+          text: "days.value[9][\"text\"]"
+          visible: "days.value[9][\"shown\"]"
         props:
-          text: "7"
-          foreground: foreground@0.9
           group: days
           textAlign: center
           widthSizing: fill
@@ -486,9 +519,12 @@ forms:
         height: 16
         tabIndex: 28
         parent: c_calendargrid
+        binds:
+          background: "ClockCalendar.wash(days.value[10])"
+          foreground: "ClockCalendar.ink(days.value[10])"
+          text: "days.value[10][\"text\"]"
+          visible: "days.value[10][\"shown\"]"
         props:
-          text: "8"
-          foreground: foreground@0.9
           group: days
           textAlign: center
           widthSizing: fill
@@ -502,9 +538,12 @@ forms:
         height: 16
         tabIndex: 29
         parent: c_calendargrid
+        binds:
+          background: "ClockCalendar.wash(days.value[11])"
+          foreground: "ClockCalendar.ink(days.value[11])"
+          text: "days.value[11][\"text\"]"
+          visible: "days.value[11][\"shown\"]"
         props:
-          text: "9"
-          foreground: foreground@0.9
           group: days
           textAlign: center
           widthSizing: fill
@@ -518,9 +557,12 @@ forms:
         height: 16
         tabIndex: 30
         parent: c_calendargrid
+        binds:
+          background: "ClockCalendar.wash(days.value[12])"
+          foreground: "ClockCalendar.ink(days.value[12])"
+          text: "days.value[12][\"text\"]"
+          visible: "days.value[12][\"shown\"]"
         props:
-          text: "10"
-          foreground: foreground@0.9
           group: days
           textAlign: center
           widthSizing: fill
@@ -534,9 +576,12 @@ forms:
         height: 16
         tabIndex: 31
         parent: c_calendargrid
+        binds:
+          background: "ClockCalendar.wash(days.value[13])"
+          foreground: "ClockCalendar.ink(days.value[13])"
+          text: "days.value[13][\"text\"]"
+          visible: "days.value[13][\"shown\"]"
         props:
-          text: "11"
-          foreground: foreground@0.9
           group: days
           textAlign: center
           widthSizing: fill
@@ -550,9 +595,12 @@ forms:
         height: 16
         tabIndex: 32
         parent: c_calendargrid
+        binds:
+          background: "ClockCalendar.wash(days.value[14])"
+          foreground: "ClockCalendar.ink(days.value[14])"
+          text: "days.value[14][\"text\"]"
+          visible: "days.value[14][\"shown\"]"
         props:
-          text: "12"
-          foreground: accent
           background: accent@0.25
           group: days
           textAlign: center
@@ -567,9 +615,12 @@ forms:
         height: 16
         tabIndex: 33
         parent: c_calendargrid
+        binds:
+          background: "ClockCalendar.wash(days.value[15])"
+          foreground: "ClockCalendar.ink(days.value[15])"
+          text: "days.value[15][\"text\"]"
+          visible: "days.value[15][\"shown\"]"
         props:
-          text: "13"
-          foreground: foreground@0.9
           group: days
           textAlign: center
           widthSizing: fill
@@ -583,9 +634,12 @@ forms:
         height: 16
         tabIndex: 34
         parent: c_calendargrid
+        binds:
+          background: "ClockCalendar.wash(days.value[16])"
+          foreground: "ClockCalendar.ink(days.value[16])"
+          text: "days.value[16][\"text\"]"
+          visible: "days.value[16][\"shown\"]"
         props:
-          text: "14"
-          foreground: foreground@0.9
           group: days
           textAlign: center
           widthSizing: fill
@@ -599,9 +653,12 @@ forms:
         height: 16
         tabIndex: 35
         parent: c_calendargrid
+        binds:
+          background: "ClockCalendar.wash(days.value[17])"
+          foreground: "ClockCalendar.ink(days.value[17])"
+          text: "days.value[17][\"text\"]"
+          visible: "days.value[17][\"shown\"]"
         props:
-          text: "15"
-          foreground: foreground@0.9
           group: days
           textAlign: center
           widthSizing: fill
@@ -615,9 +672,12 @@ forms:
         height: 16
         tabIndex: 36
         parent: c_calendargrid
+        binds:
+          background: "ClockCalendar.wash(days.value[18])"
+          foreground: "ClockCalendar.ink(days.value[18])"
+          text: "days.value[18][\"text\"]"
+          visible: "days.value[18][\"shown\"]"
         props:
-          text: "16"
-          foreground: foreground@0.9
           group: days
           textAlign: center
           widthSizing: fill
@@ -631,9 +691,12 @@ forms:
         height: 16
         tabIndex: 37
         parent: c_calendargrid
+        binds:
+          background: "ClockCalendar.wash(days.value[19])"
+          foreground: "ClockCalendar.ink(days.value[19])"
+          text: "days.value[19][\"text\"]"
+          visible: "days.value[19][\"shown\"]"
         props:
-          text: "17"
-          foreground: foreground@0.9
           group: days
           textAlign: center
           widthSizing: fill
@@ -647,9 +710,12 @@ forms:
         height: 16
         tabIndex: 38
         parent: c_calendargrid
+        binds:
+          background: "ClockCalendar.wash(days.value[20])"
+          foreground: "ClockCalendar.ink(days.value[20])"
+          text: "days.value[20][\"text\"]"
+          visible: "days.value[20][\"shown\"]"
         props:
-          text: "18"
-          foreground: foreground@0.9
           group: days
           textAlign: center
           widthSizing: fill
@@ -663,9 +729,12 @@ forms:
         height: 16
         tabIndex: 39
         parent: c_calendargrid
+        binds:
+          background: "ClockCalendar.wash(days.value[21])"
+          foreground: "ClockCalendar.ink(days.value[21])"
+          text: "days.value[21][\"text\"]"
+          visible: "days.value[21][\"shown\"]"
         props:
-          text: "19"
-          foreground: foreground@0.9
           group: days
           textAlign: center
           widthSizing: fill
@@ -679,9 +748,12 @@ forms:
         height: 16
         tabIndex: 40
         parent: c_calendargrid
+        binds:
+          background: "ClockCalendar.wash(days.value[22])"
+          foreground: "ClockCalendar.ink(days.value[22])"
+          text: "days.value[22][\"text\"]"
+          visible: "days.value[22][\"shown\"]"
         props:
-          text: "20"
-          foreground: foreground@0.9
           group: days
           textAlign: center
           widthSizing: fill
@@ -695,9 +767,12 @@ forms:
         height: 16
         tabIndex: 41
         parent: c_calendargrid
+        binds:
+          background: "ClockCalendar.wash(days.value[23])"
+          foreground: "ClockCalendar.ink(days.value[23])"
+          text: "days.value[23][\"text\"]"
+          visible: "days.value[23][\"shown\"]"
         props:
-          text: "21"
-          foreground: foreground@0.9
           group: days
           textAlign: center
           widthSizing: fill
@@ -711,9 +786,12 @@ forms:
         height: 16
         tabIndex: 42
         parent: c_calendargrid
+        binds:
+          background: "ClockCalendar.wash(days.value[24])"
+          foreground: "ClockCalendar.ink(days.value[24])"
+          text: "days.value[24][\"text\"]"
+          visible: "days.value[24][\"shown\"]"
         props:
-          text: "22"
-          foreground: foreground@0.9
           group: days
           textAlign: center
           widthSizing: fill
@@ -727,9 +805,12 @@ forms:
         height: 16
         tabIndex: 43
         parent: c_calendargrid
+        binds:
+          background: "ClockCalendar.wash(days.value[25])"
+          foreground: "ClockCalendar.ink(days.value[25])"
+          text: "days.value[25][\"text\"]"
+          visible: "days.value[25][\"shown\"]"
         props:
-          text: "23"
-          foreground: foreground@0.9
           group: days
           textAlign: center
           widthSizing: fill
@@ -743,9 +824,12 @@ forms:
         height: 16
         tabIndex: 44
         parent: c_calendargrid
+        binds:
+          background: "ClockCalendar.wash(days.value[26])"
+          foreground: "ClockCalendar.ink(days.value[26])"
+          text: "days.value[26][\"text\"]"
+          visible: "days.value[26][\"shown\"]"
         props:
-          text: "24"
-          foreground: foreground@0.9
           group: days
           textAlign: center
           widthSizing: fill
@@ -759,9 +843,12 @@ forms:
         height: 16
         tabIndex: 45
         parent: c_calendargrid
+        binds:
+          background: "ClockCalendar.wash(days.value[27])"
+          foreground: "ClockCalendar.ink(days.value[27])"
+          text: "days.value[27][\"text\"]"
+          visible: "days.value[27][\"shown\"]"
         props:
-          text: "25"
-          foreground: foreground@0.9
           group: days
           textAlign: center
           widthSizing: fill
@@ -775,9 +862,12 @@ forms:
         height: 16
         tabIndex: 46
         parent: c_calendargrid
+        binds:
+          background: "ClockCalendar.wash(days.value[28])"
+          foreground: "ClockCalendar.ink(days.value[28])"
+          text: "days.value[28][\"text\"]"
+          visible: "days.value[28][\"shown\"]"
         props:
-          text: "26"
-          foreground: foreground@0.9
           group: days
           textAlign: center
           widthSizing: fill
@@ -791,9 +881,12 @@ forms:
         height: 16
         tabIndex: 47
         parent: c_calendargrid
+        binds:
+          background: "ClockCalendar.wash(days.value[29])"
+          foreground: "ClockCalendar.ink(days.value[29])"
+          text: "days.value[29][\"text\"]"
+          visible: "days.value[29][\"shown\"]"
         props:
-          text: "27"
-          foreground: foreground@0.9
           group: days
           textAlign: center
           widthSizing: fill
@@ -807,9 +900,12 @@ forms:
         height: 16
         tabIndex: 48
         parent: c_calendargrid
+        binds:
+          background: "ClockCalendar.wash(days.value[30])"
+          foreground: "ClockCalendar.ink(days.value[30])"
+          text: "days.value[30][\"text\"]"
+          visible: "days.value[30][\"shown\"]"
         props:
-          text: "28"
-          foreground: foreground@0.9
           group: days
           textAlign: center
           widthSizing: fill
@@ -823,9 +919,12 @@ forms:
         height: 16
         tabIndex: 49
         parent: c_calendargrid
+        binds:
+          background: "ClockCalendar.wash(days.value[31])"
+          foreground: "ClockCalendar.ink(days.value[31])"
+          text: "days.value[31][\"text\"]"
+          visible: "days.value[31][\"shown\"]"
         props:
-          text: "29"
-          foreground: foreground@0.9
           group: days
           textAlign: center
           widthSizing: fill
@@ -839,9 +938,12 @@ forms:
         height: 16
         tabIndex: 50
         parent: c_calendargrid
+        binds:
+          background: "ClockCalendar.wash(days.value[32])"
+          foreground: "ClockCalendar.ink(days.value[32])"
+          text: "days.value[32][\"text\"]"
+          visible: "days.value[32][\"shown\"]"
         props:
-          text: "30"
-          foreground: foreground@0.9
           group: days
           textAlign: center
           widthSizing: fill
@@ -855,9 +957,12 @@ forms:
         height: 16
         tabIndex: 51
         parent: c_calendargrid
+        binds:
+          background: "ClockCalendar.wash(days.value[33])"
+          foreground: "ClockCalendar.ink(days.value[33])"
+          text: "days.value[33][\"text\"]"
+          visible: "days.value[33][\"shown\"]"
         props:
-          text: "31"
-          foreground: foreground@0.9
           group: days
           textAlign: center
           widthSizing: fill
@@ -871,9 +976,12 @@ forms:
         height: 16
         tabIndex: 52
         parent: c_calendargrid
+        binds:
+          background: "ClockCalendar.wash(days.value[34])"
+          foreground: "ClockCalendar.ink(days.value[34])"
+          text: "days.value[34][\"text\"]"
+          visible: "days.value[34][\"shown\"]"
         props:
-          text: "1"
-          foreground: foreground@0.3
           group: days
           textAlign: center
           widthSizing: fill
@@ -887,9 +995,12 @@ forms:
         height: 16
         tabIndex: 53
         parent: c_calendargrid
+        binds:
+          background: "ClockCalendar.wash(days.value[35])"
+          foreground: "ClockCalendar.ink(days.value[35])"
+          text: "days.value[35][\"text\"]"
+          visible: "days.value[35][\"shown\"]"
         props:
-          text: "2"
-          foreground: foreground@0.3
           group: days
           textAlign: center
           widthSizing: fill
@@ -903,9 +1014,12 @@ forms:
         height: 16
         tabIndex: 54
         parent: c_calendargrid
+        binds:
+          background: "ClockCalendar.wash(days.value[36])"
+          foreground: "ClockCalendar.ink(days.value[36])"
+          text: "days.value[36][\"text\"]"
+          visible: "days.value[36][\"shown\"]"
         props:
-          text: "3"
-          foreground: foreground@0.3
           group: days
           textAlign: center
           widthSizing: fill
@@ -919,9 +1033,12 @@ forms:
         height: 16
         tabIndex: 55
         parent: c_calendargrid
+        binds:
+          background: "ClockCalendar.wash(days.value[37])"
+          foreground: "ClockCalendar.ink(days.value[37])"
+          text: "days.value[37][\"text\"]"
+          visible: "days.value[37][\"shown\"]"
         props:
-          text: "4"
-          foreground: foreground@0.3
           group: days
           textAlign: center
           widthSizing: fill
@@ -935,9 +1052,12 @@ forms:
         height: 16
         tabIndex: 56
         parent: c_calendargrid
+        binds:
+          background: "ClockCalendar.wash(days.value[38])"
+          foreground: "ClockCalendar.ink(days.value[38])"
+          text: "days.value[38][\"text\"]"
+          visible: "days.value[38][\"shown\"]"
         props:
-          text: "5"
-          foreground: foreground@0.3
           group: days
           textAlign: center
           widthSizing: fill
@@ -951,9 +1071,12 @@ forms:
         height: 16
         tabIndex: 57
         parent: c_calendargrid
+        binds:
+          background: "ClockCalendar.wash(days.value[39])"
+          foreground: "ClockCalendar.ink(days.value[39])"
+          text: "days.value[39][\"text\"]"
+          visible: "days.value[39][\"shown\"]"
         props:
-          text: "6"
-          foreground: foreground@0.3
           group: days
           textAlign: center
           widthSizing: fill
@@ -967,9 +1090,12 @@ forms:
         height: 16
         tabIndex: 58
         parent: c_calendargrid
+        binds:
+          background: "ClockCalendar.wash(days.value[40])"
+          foreground: "ClockCalendar.ink(days.value[40])"
+          text: "days.value[40][\"text\"]"
+          visible: "days.value[40][\"shown\"]"
         props:
-          text: "7"
-          foreground: foreground@0.3
           group: days
           textAlign: center
           widthSizing: fill
@@ -983,28 +1109,69 @@ forms:
         height: 16
         tabIndex: 59
         parent: c_calendargrid
+        binds:
+          background: "ClockCalendar.wash(days.value[41])"
+          foreground: "ClockCalendar.ink(days.value[41])"
+          text: "days.value[41][\"text\"]"
+          visible: "days.value[41][\"shown\"]"
         props:
-          text: "8"
-          foreground: foreground@0.3
           group: days
           textAlign: center
           widthSizing: fill
         mobile:
           height: 30
           width: 49
+    tray:
+      - id: t_now
+        kind: Signal
+        name: now
+        type: Date
+        value: Date.now()
+      - id: t_year
+        kind: Signal
+        name: year
+        type: Num
+        value: Date.now().year
+      - id: t_month
+        kind: Signal
+        name: month
+        type: Num
+        value: Date.now().month
+      - id: t_today
+        kind: Computed
+        name: today
+        type: Num
+        formula: ClockCalendar.dayKey(now.value)
+      - id: t_days
+        kind: Computed
+        name: days
+        type: List(of ClockDay)
+        formula: ClockCalendar.days(year.value, month.value, today.value)
+      - id: t_ticker
+        kind: Timer
+        name: ticker
+        props:
+          interval: 1000
+          enabled: true
+        handlers:
+          Tick: tickerTick
     commands: []
     code: |
       import "gui/form" for Form, FormLoadEvent, FormUnloadEvent
       import "gui/toolkit" for Button, KeySample, PressSample, Text
       import "gui/pictures" for Icon
       import "std/color" for Color
+      import "std/time" for Date
+      import "std/timers" for TimerTickEvent
       import "system/screen" for Screen
 
+      // now is a cell the ticker Timer sets each second; the digital time, the
+      // date, the month title and every day of the calendar are formulas over
+      // it and the shown year and month (the days Computed). Only the handlers
+      // and the looks no designer row has yet (letter spacing, margins, the
+      // calendar's rule, the arrows' glyphs) are code.
       class ClockForm is Form {
-        _model as ClockModel
-
         formLoad(e as FormLoadEvent) {
-          _model = ClockModel.new()
           var mobile = Screen.mobile()
           this.background = Color.window
           body.background(Color.window).foreground(Color.foreground.withOpacity(0.9))
@@ -1039,159 +1206,120 @@ forms:
             cell.padY(mobile ? 8 : 2)
             if (mobile) cell.size(16)
           }
-          _model.attach(digital, dateText, monthTitle, [day0, day1, day2, day3, day4, day5, day6, day7, day8, day9, day10, day11, day12, day13, day14, day15, day16, day17, day18, day19, day20, day21, day22, day23, day24, day25, day26, day27, day28, day29, day30, day31, day32, day33, day34, day35, day36, day37, day38, day39, day40, day41])
           this.onShowingChange {|event|
-            if (event.showing) {
-              _model.resync()
-              _model.resume()
-              face.resume()
-            } else {
-              _model.pause()
-              face.pause()
-            }
+            if (event.showing) resync_()
+            ticker.enabled = event.showing
+            if (event.showing) face.resume() else face.pause()
           }
           this.onSuspendedChange {|event|
-            if (event.suspended) {
-              _model.pause()
-              face.pause()
-            } else {
-              _model.resume()
-              face.resume()
-            }
+            ticker.enabled = !event.suspended
+            if (event.suspended) face.pause() else face.resume()
           }
         }
-        formUnload(e as FormUnloadEvent) {
-          _model.dispose()
-          face.pause()
-        }
+        formUnload(e as FormUnloadEvent) { face.pause() }
         formKeyDown(e as KeySample) {
-          if (e.key == "ArrowLeft") _model.navigate(-1)
-          if (e.key == "ArrowRight") _model.navigate(1)
+          if (e.key == "ArrowLeft") navigate_(-1)
+          if (e.key == "ArrowRight") navigate_(1)
         }
-        previousClick(e as PressSample(of Button)) { _model.navigate(-1) }
-        nextClick(e as PressSample(of Button)) { _model.navigate(1) }
+        previousClick(e as PressSample(of Button)) { navigate_(-1) }
+        nextClick(e as PressSample(of Button)) { navigate_(1) }
+        tickerTick(e as TimerTickEvent) { now.set(Date.now()) }
+
+        // Back to this month, as the clock is shown again.
+        resync_() {
+          var d = Date.now()
+          now.set(d)
+          year.set(d.year)
+          month.set(d.month)
+        }
+
+        navigate_(delta as Num) {
+          var next = ClockCalendar.step(year.value, month.value, delta)
+          year.set(next[0])
+          month.set(next[1])
+        }
       }
 modules:
   - id: m_clock
-    name: ClockModel
+    name: ClockData
     code: |
-      import "gui/toolkit" for Text
       import "std/color" for Color
       import "std/time" for Date
-      import "std/timers" for Timers, Timer
 
-      class ClockModel {
-        _year as Num
-        _month as Num
-        _digital as Text
-        _date as Text
-        _title as Text
-        _cells as List(of Text)
-        _timer as Timer or Null
-        _todayYear as Num
-        _todayMonth as Num
-        _todayDay as Num
+      // One day of the month view: its number, whether it shows (the grid
+      // has 42 places; a month needs five or six weeks of them), whether it
+      // belongs to the month before or after, and whether it is today.
+      record ClockDay { text as String, shown as Bool, adjacent as Bool, today as Bool }
 
-        construct new() {
-          var d = Date.now()
-          _year = d.year
-          _month = d.month
-          _timer = null
-          _todayYear = 0
-          _todayMonth = 0
-          _todayDay = 0
-        }
-        attach(digital as Text, date as Text, title as Text, cells as List(of Text)) {
-          _digital = digital
-          _date = date
-          _title = title
-          _cells = cells
-          resume()
-        }
-        dispose() {
-          pause()
-        }
-        pause() {
-          if (_timer != null) _timer.cancel()
-          _timer = null
-        }
-        resume() {
-          if (_timer != null) return
-          tick()
-          _timer = Timers.every(1000) { tick() }
-        }
-        resync() {
-          var d = Date.now()
-          _year = d.year
-          _month = d.month
-          tick()
-          calendar_()
-        }
-        navigate(delta as Num) {
-          _month = _month + delta
-          if (_month == 0) {
-            _month = 12
-            _year = _year - 1
-          }
-          if (_month == 13) {
-            _month = 1
-            _year = _year + 1
-          }
-          calendar_()
-        }
-        tick() {
-          var d = Date.now()
+      // The clock's words: what the readout and the calendar's title say.
+      class ClockText {
+        static time(d as Date) as String {
           var hour = d.hour % 12
           if (hour == 0) hour = 12
-          _digital.text = "%(hour):%(ClockModel.pad(d.minute)):%(ClockModel.pad(d.second)) %(d.hour >= 12 ? "PM" : "AM")"
-          _date.text = "%(ClockModel.monthName(d.month)[0..2]) %(d.day), %(d.year)"
-          if (d.year != _todayYear || d.month != _todayMonth || d.day != _todayDay) {
-            _todayYear = d.year
-            _todayMonth = d.month
-            _todayDay = d.day
-            calendar_()
-          }
+          return "%(hour):%(pad(d.minute)):%(pad(d.second)) %(d.hour >= 12 ? "PM" : "AM")"
         }
-        calendar_() {
-          _title.text = "%(ClockModel.monthName(_month)) %(_year)"
-          var first = weekday_(_year, _month, 1)
-          var days = days_(_year, _month)
-          var previous = _month == 1 ? days_(_year - 1, 12) : days_(_year, _month - 1)
-          var total = first + days
-          var count = total + (7 - total % 7) % 7
-          var today = Date.now()
-          for (i in 0...42) {
-            var cell = _cells[i]
-            if (i >= count) {
-              cell.display("none")
-              continue
-            }
-            cell.display("")
-            var day = i - first + 1
-            var adjacent = day < 1 || day > days
-            if (day < 1) day = previous + day
-            if (day > days) day = day - days
-            cell.text = day.toString
-            var selected = !adjacent && _year == today.year && _month == today.month && day == today.day
-            cell.foreground = selected ? Color.accent : (adjacent ? Color.foreground.withOpacity(0.3) : Color.foreground.withOpacity(0.9))
-            cell.background = selected ? Color.accent.withOpacity(0.25) : Color.transparent
-            cell.outline(selected ? Color.accent.withOpacity(0.6) : Color.transparent, 1, 0, "dashed")
-          }
-        }
-        days_(y as Num, m as Num) {
-          if (m == 2) return y % 4 == 0 && (y % 100 != 0 || y % 400 == 0) ? 29 : 28
-          if ([4, 6, 9, 11].contains(m)) return 30
-          return 31
-        }
-        weekday_(year as Num, month as Num, day as Num) {
-          var offsets = [0, 3, 2, 5, 0, 3, 5, 1, 4, 6, 2, 4]
-          var y = month < 3 ? year - 1 : year
-          return (y + (y / 4).floor - (y / 100).floor + (y / 400).floor + offsets[month - 1] + day) % 7
-        }
+        static date(d as Date) as String { "%(monthName(d.month)[0..2]) %(d.day), %(d.year)" }
+        static monthTitle(year as Num, month as Num) as String { "%(monthName(month)) %(year)" }
         static monthName(m as Num) as String {
           return ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"][m - 1]
         }
         static pad(n as Num) as String { n < 10 ? "0%(n)" : n.toString }
+      }
+
+      // The month view: which day each of the grid's 42 places shows, and how.
+      class ClockCalendar {
+        // A date as one number (20031012): the days follow it, not the second.
+        static dayKey(d as Date) as Num { d.year * 10000 + d.month * 100 + d.day }
+
+        static days(year as Num, month as Num, todayKey as Num) as List(of ClockDay) {
+          var first = weekday_(year, month, 1)
+          var count = days_(year, month)
+          var previous = month == 1 ? days_(year - 1, 12) : days_(year, month - 1)
+          var total = first + count
+          var places = total + (7 - total % 7) % 7
+          var out = []
+          for (i in 0...42) {
+            var day = i - first + 1
+            var adjacent = day < 1 || day > count
+            if (day < 1) day = previous + day
+            if (day > count) day = day - count
+            var today = !adjacent && year * 10000 + month * 100 + day == todayKey
+            out.add({"text": day.toString, "shown": i < places, "adjacent": adjacent, "today": today})
+          }
+          return out
+        }
+
+        static ink(day as ClockDay) as Color {
+          if (day["today"]) return Color.accent
+          return day["adjacent"] ? Color.foreground.withOpacity(0.3) : Color.foreground.withOpacity(0.9)
+        }
+        static wash(day as ClockDay) as Color { day["today"] ? Color.accent.withOpacity(0.25) : Color.transparent }
+
+        // The month `delta` months from year/month, as [year, month].
+        static step(year as Num, month as Num, delta as Num) as List(of Num) {
+          var m = month + delta
+          var y = year
+          while (m < 1) {
+            m = m + 12
+            y = y - 1
+          }
+          while (m > 12) {
+            m = m - 12
+            y = y + 1
+          }
+          return [y, m]
+        }
+
+        static days_(y as Num, m as Num) as Num {
+          if (m == 2) return y % 4 == 0 && (y % 100 != 0 || y % 400 == 0) ? 29 : 28
+          if ([4, 6, 9, 11].contains(m)) return 30
+          return 31
+        }
+        static weekday_(year as Num, month as Num, day as Num) as Num {
+          var offsets = [0, 3, 2, 5, 0, 3, 5, 1, 4, 6, 2, 4]
+          var y = month < 3 ? year - 1 : year
+          return (y + (y / 4).floor - (y / 100).floor + (y / 400).floor + offsets[month - 1] + day) % 7
+        }
       }
   - id: m_verbs
     name: Verbs
@@ -1204,7 +1332,7 @@ modules:
       class Verbs {
         static now(args as NoArgs) as ClockNow {
           var d = Date.now()
-          var iso = "%(d.year)-%(ClockModel.pad(d.month))-%(ClockModel.pad(d.day))T%(ClockModel.pad(d.hour)):%(ClockModel.pad(d.minute)):%(ClockModel.pad(d.second))"
+          var iso = "%(d.year)-%(ClockText.pad(d.month))-%(ClockText.pad(d.day))T%(ClockText.pad(d.hour)):%(ClockText.pad(d.minute)):%(ClockText.pad(d.second))"
           return {"iso": iso, "year": d.year, "month": d.month, "day": d.day,
             "hour": d.hour, "minute": d.minute, "second": d.second, "weekday": d.weekday}
         }
@@ -1232,36 +1360,44 @@ userControls:
         props:
           widthSizing: fill
           heightSizing: fill
+    tray:
+      - id: t_tick
+        kind: Timer
+        name: tick
+        props:
+          interval: 1000
+          enabled: false
+        handlers:
+          Tick: tickTick
     code: |
       import "gui/form" for FormLoadEvent, FormUnloadEvent
       import "gui/pictures" for Canvas, CanvasPaintEvent
       import "gui/drawing" for Paint, Painter
       import "std/color" for Color
       import "std/time" for Date
-      import "std/timers" for Timers, Timer
+      import "std/timers" for TimerTickEvent
 
       #previewCanvas = "face"
       #previewHour = 10
       #previewMinute = 8
       #previewSecond = 30
+      // The face redraws on its own tray Timer, which runs only while the
+      // clock is shown (and never in the designer).
       class AnalogClock is UserControl {
-        _timer as Timer or Null
-
         controlLoad(e as FormLoadEvent) {
-          _timer = null
           face.backing(140, 140).pixelated().ariaLabel("Analog clock face")
-          if (!DesignContext.isDesignMode) resume()
+          resume()
         }
         controlUnload(e as FormUnloadEvent) { pause() }
         pause() {
-          if (_timer != null) _timer.cancel()
-          _timer = null
+          tick.enabled = false
         }
         resume() {
-          if (_timer != null || DesignContext.isDesignMode) return
+          if (DesignContext.isDesignMode) return
           face.refresh()
-          _timer = Timers.every(1000) { face.refresh() }
+          tick.enabled = true
         }
+        tickTick(e as TimerTickEvent) { face.refresh() }
         facePaint(e as CanvasPaintEvent(of Canvas)) {
           var d = Date.now()
           AnalogClock.paintFace(e.painter, d.hour, d.minute, d.second)
@@ -1299,3 +1435,55 @@ resources:
       The analog face and digital display show the current desktop time. The calendar highlights today. Use the arrows to browse months, or press Left and Right.
 
       Scripts can use the `now` verb to read the current date and time.
+tests:
+  - id: t_1
+    name: ClockTests
+    code: |
+      import "wren-testie/testie" for Testie, Expect
+      import "system/testing" for Fake, TestRun
+      import "std/time" for Date
+
+      Testie.test("The month view") {|it|
+        it.should("start October 2003 on a Wednesday and show five weeks") {
+          var days = ClockCalendar.days(2003, 10, 20031012)
+          Expect.value(days.count).toEqual(42)
+          Expect.value(days.take(4).map {|d| d["text"] }.toList).toEqual(["28", "29", "30", "1"])
+          Expect.value(days[0]["adjacent"]).toEqual(true)
+          Expect.value(days.where {|d| d["shown"] }.count).toEqual(35)
+          Expect.value(days.where {|d| d["today"] }.map {|d| d["text"] }.toList).toEqual(["12"])
+        }
+        it.should("give February 2004 its leap day") {
+          var days = ClockCalendar.days(2004, 2, 0)
+          Expect.value(days.where {|d| !d["adjacent"] }.count).toEqual(29)
+        }
+        it.should("step across the year's ends") {
+          Expect.value(ClockCalendar.step(2003, 1, -1)).toEqual([2002, 12])
+          Expect.value(ClockCalendar.step(2003, 12, 1)).toEqual([2004, 1])
+        }
+      }
+
+      Testie.test("The clock") {|it|
+        it.should("show the desktop's time, and keep it as the clock ticks") {
+          var form = TestRun.open("ClockForm")
+          Expect.value(form["digital"].text).toEqual(ClockText.time(Date.now()))
+          Expect.value(form["dateText"].text).toEqual(ClockText.date(Date.now()))
+          form.advance(1000)
+          Expect.value(form["digital"].text).toEqual(ClockText.time(Date.now()))
+        }
+        it.should("browse months with the arrows") {
+          var form = TestRun.open("ClockForm")
+          var d = Date.now()
+          Expect.value(form["monthTitle"].text).toEqual(ClockText.monthTitle(d.year, d.month))
+          form.click("next")
+          var next = ClockCalendar.step(d.year, d.month, 1)
+          Expect.value(form["monthTitle"].text).toEqual(ClockText.monthTitle(next[0], next[1]))
+          form.click("previous")
+          form.click("previous")
+          var before = ClockCalendar.step(d.year, d.month, -1)
+          Expect.value(form["monthTitle"].text).toEqual(ClockText.monthTitle(before[0], before[1]))
+        }
+        it.should("answer the now verb") {
+          var d = Date.now()
+          Expect.value(Verbs.now({})["year"]).toEqual(d.year)
+        }
+      }

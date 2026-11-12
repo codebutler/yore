@@ -40,9 +40,9 @@ const REPO = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
 
 function arg(name, fallback) {
   const i = process.argv.indexOf(`--${name}`);
-  return i >= 0 && process.argv[i + 1] && !process.argv[i + 1].startsWith("--")
-    ? process.argv[i + 1]
-    : fallback;
+  const v = i >= 0 ? process.argv[i + 1] : undefined;
+  // --browser-args takes Chromium flags, which start with "--" themselves.
+  return v && (name === "browser-args" || !v.startsWith("--")) ? v : fallback;
 }
 const BASE = (arg("url", "") || "").replace(/\/$/, "");
 if (!BASE) {
@@ -53,6 +53,19 @@ const SESSION = arg("session", "atlas-bench");
 const OUT = arg("out", "");
 const ONLY = arg("only", "").split(",").filter(Boolean);
 const DETAILED_FIXTURE = process.argv.includes("--detailed-fixture");
+// Reproduction axes: Chromium launch args (e.g. "--force-device-scale-factor=2"
+// or "--enable-features=CanvasDrawElement" for the html-in-canvas compositor),
+// the page viewport, the Atlas window size, dark mode, and repeats.
+const BROWSER_ARGS = arg("browser-args", "");
+const VIEWPORT = arg("viewport", "");
+const ATLAS_SIZE = arg("atlas-size", "");
+const DARK = process.argv.includes("--dark");
+// --dpr N emulates the device scale through CDP (agent-browser's own viewport
+// override wins over Chromium's --force-device-scale-factor); with --viewport.
+const DPR = Number(arg("dpr", "0")) || 0;
+// --raw keeps every draw record and canvas frame in the JSON (for time series).
+const RAW = process.argv.includes("--raw");
+const REPEAT = Math.max(1, Number(arg("repeat", "1")) || 1);
 
 // agent-browser must run from the repo (an unpinned global one starts a second daemon).
 function ab(...args) {
@@ -137,6 +150,7 @@ function bootScript(scenario) {
       const set = (k, v) => localStorage.setItem(k, v);
       set("yore.atlas.perfDebug", "1");
       set("yore.canvas.clockDebug", "1");
+      set("yore.canvas.frameStats", "1");
       set("yore.boot.mobileWarningDismissed", "1");
       set("yore.atlas.edition", ${JSON.stringify(scenario.edition ?? "base")});
       for (const id of ["atlas-terrain", "atlas-hydro"])
@@ -315,7 +329,12 @@ async function collect(cdp, t0, paints, recorder) {
     const fc = window.yoreFrameClock;
     const frames = fc ? fc.frames.filter((f) => f >= t0) : [];
     const stalls = fc ? fc.stalls.filter((s) => s.at >= t0) : [];
-    return { recs, long, frames, stalls, now: performance.now() };
+    // The busiest painting canvas in the window is the map.
+    const cf = window.yoreCanvasFrames;
+    const canvases = cf ? cf.summary(t0) : [];
+    const canvas = canvases.sort((a, b) => b.frames - a.frames)[0] ?? null;
+    const frameRecs = ${RAW} && cf && canvas ? cf.records(t0).filter((f) => f.canvas === canvas.canvas) : null;
+    return { recs, long, frames, stalls, canvas, frameRecs, now: performance.now() };
   })()`);
   const gaps = raw.frames.slice(1).map((f, i) => f - raw.frames[i]);
   const main = raw.recs.map((r) => r.mainMs);
@@ -329,15 +348,52 @@ async function collect(cdp, t0, paints, recorder) {
     max: recorder ? round(main.length ? Math.max(...main) : null) : null,
     longestMain: recorder ? round(main.length ? Math.max(...main) : null) : null,
     paintP95: recorder ? round(pct(paints, 0.95)) : null,
+    vertices: recorder
+      ? pct(
+          raw.recs.map((r) => r.vertices),
+          0.5,
+        )
+      : null,
+    frameKB: recorder
+      ? round(
+          pct(
+            raw.recs.map((r) => r.bytes),
+            0.5,
+          ) / 1024,
+        )
+      : null,
+    // Mean worker recording ms per paint, by step kind.
+    paintOps: (() => {
+      const sum = {};
+      for (const o of paints.ops)
+        for (const [k, v] of Object.entries(o)) sum[k] = (sum[k] ?? 0) + v;
+      for (const k of Object.keys(sum)) sum[k] = round(sum[k] / Math.max(1, paints.ops.length));
+      return sum;
+    })(),
     paints: recorder ? paints.length : null,
     byTrigger: recorder ? byTrigger : null,
     longTasks: raw.long.length,
     longestTask: round(raw.long.length ? Math.max(...raw.long) : 0),
+    // Canvas frame stats (sdk/platform/drawing/frame-stats.ts): frames the
+    // map's painter worker finished, how many reached the surface per second
+    // ("flushed", not "presented": GPU execution is not timed), refreshes
+    // folded away, end-to-end latency (first wanted → idle), and the worker's
+    // own split: message handling, Paint (recording), flush.
+    fFrames: raw.canvas?.frames ?? null,
+    fps: raw.canvas?.flushedPerSecond ?? null,
+    folded: raw.canvas?.skipped ?? null,
+    latP50: raw.canvas?.latencyP50 ?? null,
+    latP95: raw.canvas?.latencyP95 ?? null,
+    msgP95: raw.canvas?.messageP95 ?? null,
+    runP95: raw.canvas?.runP95 ?? null,
+    flushP95: raw.canvas?.flushP95 ?? null,
+    displayPaced: raw.canvas?.displayPaced ?? null,
     rafFrames: raw.frames.length,
     rafGapP95: round(pct(gaps, 0.95)),
     rafGapMax: round(gaps.length ? Math.max(...gaps) : null),
     stalls250: raw.stalls.length,
     windowMs: round(raw.now - t0),
+    ...(RAW ? { rawDraws: raw.recs, rawFrames: raw.frameRecs, rawPaintOps: [...paints.ops] } : {}),
   };
 }
 
@@ -436,6 +492,7 @@ async function runScenario(cdp, sc, paints, ctx) {
     })();
   })`);
   paints.length = 0;
+  paints.ops.length = 0;
   const t0 = await cdp.eval("performance.now()");
   await cdp.eval(
     `(async () => (await import('/scripts/e2e/agent-open.ts')).agentOpen({app:'atlas'}))()`,
@@ -448,6 +505,14 @@ async function runScenario(cdp, sc, paints, ctx) {
       setTimeout(poll, 100);
     })();
   })`);
+  if (ATLAS_SIZE) {
+    const [aw, ah] = ATLAS_SIZE.split("x").map(Number);
+    await cdp.eval(`(async () => {
+      const w = (await import("/sdk/system/apps.ts")).appWindows("atlas")[0];
+      w.setGeometry({ left: 0, top: 0, width: ${aw}, height: ${ah} });
+    })()`);
+  }
+  if (DARK) await scheme(cdp, "dark");
   await sleep(1500);
   const recorder = !!(await cdp.eval("!!window.yoreAtlasPerf"));
   await waitSettled(cdp, recorder, sc.name);
@@ -461,6 +526,7 @@ async function runScenario(cdp, sc, paints, ctx) {
       await waitSettled(cdp, recorder, `${sc.name} warm-up`);
     }
     paints.length = 0;
+    paints.ops.length = 0;
     const w0 = await cdp.eval("performance.now()");
     await sc.run(cdp);
     await sleep(800);
@@ -487,17 +553,50 @@ async function environment(cdp) {
 }
 
 // --------------------------------------------------------------------- main
-ab("open", `${BASE}/?user=Bench&saver=0&welcome=0`);
+if (BROWSER_ARGS) ab("--args", BROWSER_ARGS, "open", `${BASE}/?user=Bench&saver=0&welcome=0`);
+else ab("open", `${BASE}/?user=Bench&saver=0&welcome=0`);
+if (VIEWPORT) ab("set", "viewport", ...VIEWPORT.split("x"));
 const cdp = await connect();
+if (DPR) {
+  const [vw, vh] = (VIEWPORT || "1280x577").split("x").map(Number);
+  await cdp.send("Emulation.setDeviceMetricsOverride", {
+    width: vw,
+    height: vh,
+    deviceScaleFactor: DPR,
+    mobile: false,
+  });
+}
 const paints = [];
+// Per-paint worker recording time by step kind (map-worker.ts).
+paints.ops = [];
 cdp.on((m) => {
   if (m.method !== "Runtime.consoleAPICalled") return;
   const text = (m.params.args ?? []).map((a) => a.value ?? "").join(" ");
-  const hit = /\[atlas-perf\] paint ([\d.]+) ms/.exec(text);
-  if (hit) paints.push(Number(hit[1]));
+  const hit = /\[atlas-perf\] paint ([\d.]+) ms ?(\{.*\})?/.exec(text);
+  if (hit) {
+    paints.push(Number(hit[1]));
+    if (hit[2]) {
+      try {
+        paints.ops.push(JSON.parse(hit[2]));
+      } catch {}
+    }
+  }
 });
 await sleep(1500);
-const env = { revisionUrl: BASE, ...(await environment(cdp)) };
+// The first scenario may install fixtures through the VFS: wait for the desktop.
+await cdp.eval(`new Promise((res) => {
+  (function poll() {
+    if (document.querySelector("#yore-taskbar")) return res(true);
+    setTimeout(poll, 250);
+  })();
+})`);
+const env = {
+  revisionUrl: BASE,
+  browserArgs: BROWSER_ARGS || null,
+  atlasSize: ATLAS_SIZE || null,
+  dark: DARK,
+  ...(await environment(cdp)),
+};
 const results = [];
 const ctx = {};
 for (const sc of SCENARIOS) {
@@ -506,10 +605,13 @@ for (const sc of SCENARIOS) {
     results.push({ name: sc.name, skipped: sc.skip });
     continue;
   }
-  try {
-    results.push(await runScenario(cdp, sc, paints, ctx));
-  } catch (err) {
-    results.push({ name: sc.name, error: String(err.message ?? err) });
+  for (let rep = 0; rep < REPEAT; rep++) {
+    const name = REPEAT > 1 ? `${sc.name}#${rep + 1}` : sc.name;
+    try {
+      results.push({ ...(await runScenario(cdp, sc, paints, ctx)), name });
+    } catch (err) {
+      results.push({ name, error: String(err.message ?? err) });
+    }
   }
 }
 cdp.close();
@@ -527,6 +629,14 @@ const cols = [
   ["paintP95", "paintP95"],
   ["longTasks", "longTasks"],
   ["longestTask", "longestTask"],
+  ["fFrames", "wFrames"],
+  ["fps", "flushed/s"],
+  ["folded", "folded"],
+  ["latP50", "latP50"],
+  ["latP95", "latP95"],
+  ["msgP95", "msgP95"],
+  ["runP95", "runP95"],
+  ["flushP95", "flushP95"],
   ["rafFrames", "rafFrames"],
   ["rafGapP95", "rafGapP95"],
   ["rafGapMax", "rafGapMax"],

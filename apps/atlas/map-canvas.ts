@@ -180,7 +180,10 @@ export function mountAtlasEngine(host: Box, state: AtlasState, win: Window): Atl
         : null;
     if (typeof ms !== "number") return;
     perf.paint(ms);
-    if (perfDebug) console.debug("[atlas-perf] paint", ms.toFixed(1), "ms");
+    if (perfDebug) {
+      const ops = (m as { readonly [key: string]: unknown })["ops"];
+      console.debug("[atlas-perf] paint", ms.toFixed(1), "ms", JSON.stringify(ops ?? {}));
+    }
   });
 
   let steps: MapStep[] = [];

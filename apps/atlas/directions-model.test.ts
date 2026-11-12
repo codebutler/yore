@@ -357,6 +357,44 @@ describe("createDirections", () => {
     expect(h.stops.stops.get().map(rowState)).toEqual(["empty", "empty"]);
   });
 
+  test("Add Stop's row goes before the destination, which keeps the last letter", () => {
+    const h = harness();
+    const [a, b] = h.stops.stops.get();
+    h.point(a!.id, 1);
+    h.point(b!.id, 2);
+    const added = h.stops.add();
+    const rows = h.stops.stops.get();
+    expect(rows.map((r) => r.id)).toEqual([a!.id, added, b!.id]);
+    expect(stopColor(rows.length - 1, rows.length).toString()).toBe(Color.danger.toString());
+    expect(rows.at(-1)!.resolved!.label).toBe("P2");
+  });
+
+  test("a plan superseded by someone else's leaves the controller idle", async () => {
+    const h = harness();
+    const [a, b] = h.stops.stops.get();
+    h.point(a!.id, 1);
+    h.point(b!.id, 2);
+    h.d.getDirections();
+    expect(h.d.busy.get()).toBe(true);
+    h.sent[0]!.resolve({ superseded: true });
+    await flush();
+    expect(h.d.busy.get()).toBe(false);
+  });
+
+  test("a change undone inside the debounce plans nothing", async () => {
+    const h = harness();
+    const [a, b] = h.stops.stops.get();
+    h.point(a!.id, 1);
+    h.point(b!.id, 2);
+    h.d.getDirections();
+    h.sent[0]!.resolve(result(1));
+    await flush();
+    h.d.avoidTolls.set(true);
+    h.d.avoidTolls.set(false);
+    h.fire();
+    expect(h.sent).toHaveLength(1);
+  });
+
   test("Optimize needs four stops and applies the worker's order", async () => {
     const h = harness();
     const [a, b] = h.stops.stops.get();

@@ -87,9 +87,8 @@ export function buildDirectionsPanel(ctx: AtlasContext): Widget {
     .flexRow()
     .gap(6)
     .children([
-      new Button("Add Stop").onClick(() =>
-        focusRequest.set(stops.add(untrack(stops.stops.get).length)),
-      ),
+      // A new stop goes before the destination, which keeps its red letter.
+      new Button("Add Stop").onClick(() => focusRequest.set(stops.add())),
       new Button("Reverse")
         .bindEnabled(computed(() => stops.stops.get().length >= 2))
         .onClick(() => stops.reverse()),

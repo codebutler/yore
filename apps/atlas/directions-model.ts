@@ -316,7 +316,13 @@ export function createDirections(deps: DirectionsDeps): Directions {
     dbg("plan", gen, r.letters.join(""));
     deps.routeClient.plan(r.req).then(
       (res) => {
-        if (gen !== generation || "superseded" in res) return;
+        if (gen !== generation) return;
+        // Replaced by a plan someone else sent: nothing of ours is on its way.
+        if ("superseded" in res) {
+          busy.set(false);
+          lastKey = null;
+          return;
+        }
         busy.set(false);
         error.set(null);
         failure.set(res.failedLeg === undefined ? null : failedLegText(res.failedLeg, r.letters));
@@ -347,8 +353,9 @@ export function createDirections(deps: DirectionsDeps): Directions {
         deps.plan.set(null);
         return;
       }
-      if (k === lastKey) return;
+      // A change and its undo inside the debounce: nothing left to plan.
       cancelTimer();
+      if (k === lastKey) return;
       timer = setTimer(run, REPLAN_DEBOUNCE_MS);
     });
   });

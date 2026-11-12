@@ -91,7 +91,7 @@ describe("Surf addresses", () => {
 describe("address crumbs", () => {
   test("a web address is its origin, then each part of its path", () => {
     expect(addressCrumbs("https://example.test/docs/guide.html?x=1#top")).toEqual([
-      { label: "https://example.test", address: "https://example.test/" },
+      { label: "https://example.test", address: "https://example.test/", pinned: true },
       { label: "docs", address: "https://example.test/docs/", joined: false },
       {
         label: "guide.html?x=1#top",
@@ -103,12 +103,12 @@ describe("address crumbs", () => {
 
   test("a YoreNet address keeps its friendly host", () => {
     expect(addressCrumbs("yore://neighbors/eric/Shared/")).toEqual([
-      { label: "yore://neighbors", address: "yore://neighbors/" },
+      { label: "yore://neighbors", address: "yore://neighbors/", pinned: true },
       { label: "eric", address: "yore://neighbors/eric/", joined: false },
       { label: "Shared", address: "yore://neighbors/eric/Shared/", joined: false },
     ]);
     expect(addressCrumbs("yore://alice/")).toEqual([
-      { label: "yore://alice", address: "yore://alice/" },
+      { label: "yore://alice", address: "yore://alice/", pinned: true },
     ]);
   });
 
@@ -120,9 +120,19 @@ describe("address crumbs", () => {
     });
   });
 
+  test("a decoded crumb never fakes structure or hides text", () => {
+    const crumbs = addressCrumbs("https://evil.test/bank.test%2Flogin%3Fx%23y%E2%80%AEtxt");
+    expect(crumbs.at(-1)!.label).toBe("bank.test%2Flogin%3Fx%23y%E2%80%AEtxt");
+    expect(crumbs[0]).toEqual({
+      label: "https://evil.test",
+      address: "https://evil.test/",
+      pinned: true,
+    });
+  });
+
   test("a file address reads like a path", () => {
     expect(addressCrumbs("file:///Home/Site/index.html")).toEqual([
-      { label: "file:///", address: "file:///" },
+      { label: "file:///", address: "file:///", pinned: true },
       { label: "Home", address: "file:///Home/", joined: true },
       { label: "Site", address: "file:///Home/Site/", joined: false },
       { label: "index.html", address: "file:///Home/Site/index.html", joined: false },
@@ -131,7 +141,7 @@ describe("address crumbs", () => {
 
   test("a query on the origin is its own crumb; odd addresses are one crumb", () => {
     expect(addressCrumbs("https://example.test?q=a")).toEqual([
-      { label: "https://example.test", address: "https://example.test/" },
+      { label: "https://example.test", address: "https://example.test/", pinned: true },
       { label: "?q=a", address: "https://example.test/?q=a" },
     ]);
     expect(addressCrumbs("view-source:https://a.test/")).toEqual([

@@ -111,15 +111,23 @@ export interface Crumb {
   readonly address: string | null;
   /** Drawn right after the one before, with no separator. */
   readonly joined?: boolean;
+  /** Always in view, however long the rest is (the origin). */
+  readonly pinned?: boolean;
 }
 
-/** A path segment as people read it (`Welcome%20to` → `Welcome to`). */
+/** A path segment as people read it (`Welcome%20to` → `Welcome to`),
+ *  except characters that would change what it appears to say: a decoded
+ *  `/`, `?` or `#` would read as structure (`evil.test/bank.test%2Flogin`
+ *  must not look like a second host), and control or bidi characters can
+ *  reorder or hide text. Those stay encoded. */
 function readable(segment: string): string {
+  let decoded: string;
   try {
-    return decodeURIComponent(segment);
+    decoded = decodeURIComponent(segment);
   } catch {
     return segment;
   }
+  return decoded.replace(/[/?#%\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/gu, (ch) => encodeURIComponent(ch));
 }
 
 /** The crumbs an address is shown as: its origin, then each part of its
@@ -148,7 +156,8 @@ export function addressCrumbs(address: string): Crumb[] {
     tail = match[3]!;
   }
   const segments = path.split("/").filter(Boolean);
-  const crumbs: Crumb[] = [{ label: origin, address: originAddress }];
+  // The origin never scrolls away: it is who you are talking to.
+  const crumbs: Crumb[] = [{ label: origin, address: originAddress, pinned: true }];
   let walked = file !== null ? "file://" : origin;
   segments.forEach((segment, index) => {
     walked += "/" + segment;

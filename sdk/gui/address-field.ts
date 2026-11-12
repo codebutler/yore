@@ -45,6 +45,10 @@ export interface AddressCrumb {
   /** Drawn right after the crumb before it, with no separator (the first
    *  folder after a "/" root). */
   readonly joined?: boolean;
+  /** Kept in view however long the rest is: it never scrolls away (a web
+   *  address's origin, so a long path cannot hide whose page it is). Only
+   *  leading crumbs may be pinned. */
+  readonly pinned?: boolean;
 }
 
 /** One row of the completion list. */
@@ -351,6 +355,10 @@ function initializeAddressField(
     });
   }
 
+  function separatorText(): Text {
+    return new Text("/").style("inline").flexNone().foreground(fg(0.45)).padX(1);
+  }
+
   function crumbButton(crumb: AddressCrumb, last: boolean): Button {
     const button = new Button()
       .look("ghost")
@@ -371,6 +379,20 @@ function initializeAddressField(
 
   function render(): void {
     disposeParts();
+
+    // Pinned leading crumbs sit before the scrolling strip.
+    const parts = !editMode && current ? crumbs(current) : [];
+    let pinnedCount = 0;
+    while (parts[pinnedCount]?.pinned) pinnedCount++;
+    if (pinnedCount > 0) {
+      const lead = new Box().flexRow().items("center").gap(2).flexNone();
+      parts.slice(0, pinnedCount).forEach((crumb, index) => {
+        if (index > 0 && !crumb.joined) lead.child(separatorText());
+        lead.child(crumbButton(crumb, pinnedCount === parts.length && index === pinnedCount - 1));
+      });
+      box.child(lead);
+      partWidgets.push(lead);
+    }
 
     const scroll = widgetKernel(new Box().growAuto().minW(0).flexRow().items("center").gap(2))
       .layout({ overflowX: "auto", overflowY: "hidden" })
@@ -428,15 +450,15 @@ function initializeAddressField(
 
     // A focused crumb wears its own ring.
     box.background(accent(0.06)).focusWithin(new Style().focusRing("none"));
-    const parts = current ? crumbs(current) : [];
     if (parts.length === 0 && placeholder) {
       const hint = new Text(placeholder).style("inline").nowrap().padX(4).foreground(fg(0.45));
       scroll.child(hint);
       partWidgets.push(hint);
     }
     parts.forEach((crumb, index) => {
+      if (index < pinnedCount) return;
       if (index > 0 && !crumb.joined) {
-        const separator = new Text("/").style("inline").flexNone().foreground(fg(0.45)).padX(1);
+        const separator = separatorText();
         scroll.child(separator);
         partWidgets.push(separator);
       }

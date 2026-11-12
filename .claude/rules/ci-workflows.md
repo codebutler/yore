@@ -153,6 +153,10 @@ Pinned to Node 22 (have ambient-node `run:` steps):
   put` caps single files at 300 MiB; rclone's S3 multipart carries any size (same
   R2 secrets as preview-base-sync). The Node pin remains for the `node -e` step.
   Manual only (`workflow_dispatch`): a merge to `main` never republishes it.
+  Inputs `states` (default `all`) and `publish` (default `false`): without
+  `publish`, the channel-version, rclone-install and R2-upload steps are
+  skipped and the run only builds and prints the disc's sizes. No GDAL; tippecanoe
+  is still built from source.
 
 No pin needed (no ambient-node step):
 - `ci.yml` (one bun-only `checks` job: format+lint+typecheck+test;

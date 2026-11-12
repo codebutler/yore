@@ -223,7 +223,11 @@ already dedicated, so the `/packages/<id>/…` URL maps to the bucket key `<id>/
   Available" on next `ensureDisc` once `latest.json` flips.
 - **Atlas discs** (`atlas-data`, `atlas-1992`/`2000`/`2006`): channel packages
   too, but their workflows (`atlas-data-disc.yml`, `atlas-vintage-disc.yml`) are
-  `workflow_dispatch` only — no merge to `main` republishes them. Publishing a
+  `workflow_dispatch` only — no merge to `main` republishes them. The vintage
+  workflow also needs `publish=true` to upload (default `false` builds and
+  reports sizes only); it has no GDAL (our own TIGER reader), and the runner
+  builds tippecanoe from `felt/tippecanoe` source since it is not packaged for
+  the ARM64 noble lima runner. Publishing a
   rebuilt Atlas disc changes every user's install, so it needs Eric's explicit
   go-ahead at the time. Build locally (`bun scripts/build-atlas-data-iso.mjs
   --source <dir> --out test-fixtures/atlas-data.iso`) to test it first.

@@ -15,8 +15,9 @@ import { nextFrame } from "../../sdk/gui/environment.ts";
 // data-source.js (checkJs:false) are typed structurally at the seam below.
 
 import * as vfs from "../../sdk/system/files.ts";
-import { Box, Canvas } from "../../sdk/gui/toolkit.ts";
-import { worldX, worldY, type AtlasState } from "./store.ts";
+import { Box, Canvas, type Window } from "../../sdk/gui/toolkit.ts";
+import { pushHandler } from "../../sdk/system/keyboard.ts";
+import { formatCoords, worldX, worldY, type AtlasState } from "./store.ts";
 import {
   loadActive,
   loadEdition,
@@ -28,9 +29,13 @@ import {
   installOverlay,
   disableOverlay,
   CancelError,
+  loadBase,
 } from "./data-source.ts";
 import { canvasPainterWorker } from "../../sdk/gui/canvas-surface.ts";
-import type { MapInk, MapStep } from "./map-frame.ts";
+import type { MapInk, MapOverlay, MapStep } from "./map-frame.ts";
+import { hitMarker, stopMarkers, type StopMarker } from "./map-marks.ts";
+import { createNearest, describePlace, type NearestPlace } from "./nearest.ts";
+import type { Hit } from "./search-index.ts";
 import { createPerfRecorder, type DrawTrigger } from "./perf.ts";
 import { canReuse, createDrawQueue, type BuiltView } from "./draw-queue.ts";
 import { storage } from "../../sdk/system/prefs/app-state.ts";
@@ -128,17 +133,55 @@ interface Pin {
   lat: number;
   label: string;
 }
-interface RoutePoint {
-  lon: number;
-  lat: number;
-}
 interface RoutePath {
   coords: [number, number][];
   miles?: number;
 }
 
+/** A right-click on the map: where (viewport pixels) and which map point. */
+export interface MapPress {
+  x: number;
+  y: number;
+  lon: number;
+  lat: number;
+}
+
+/** A stop flag dragged to a new point. */
+export interface FlagDrag {
+  marker: StopMarker;
+  lon: number;
+  lat: number;
+}
+
+/** The route line dragged off `step`'s stretch to a new point; `markers` are
+ *  the plan's flags, to place the new via stop among the stops. */
+export interface RouteDrag {
+  step: number;
+  markers: readonly StopMarker[];
+  lon: number;
+  lat: number;
+}
+
 export interface AtlasEngine {
   zoomAt(dir: "in" | "out"): void;
+  /** Moves the view by (dx, dy) screen pixels. */
+  panBy(dx: number, dy: number): void;
+  /** A place's callout near its point: a Find hit (name, population or road,
+   *  coordinates) or a bare point (its nearest road and town). Escape, a
+   *  click elsewhere or a pan of half the map closes it. */
+  showCallout(target: Hit | { lon: number; lat: number }): void;
+  /** Closes the callout; true when one was open. */
+  closeCallout(): boolean;
+  /** The nearest road and town to a point ({} until the built-in map loads). */
+  nearestRoadAndTown(lon: number, lat: number): NearestPlace;
+  /** Adds a pushpin and saves the pushpins. */
+  addPin(lon: number, lat: number, label: string): void;
+  /** Runs on a right-click on the map. */
+  onContextMenu(fn: (at: MapPress) => void): void;
+  /** Runs when a stop flag is dropped at a new point. */
+  onFlagDrag(fn: (drag: FlagDrag) => void): void;
+  /** Runs when the route line is dragged off and dropped at a point. */
+  onRouteDrag(fn: (drag: RouteDrag) => void): void;
   /** Centres the map on a point, zooming in to at least `minScale` px/degree. */
   centerOn(lon: number, lat: number, minScale?: number): void;
   /** Goes to a place: a point is centred at a zoom where about 100 km fits,
@@ -173,7 +216,7 @@ export interface AtlasEngine {
  * `state` (store.ts's AtlasState signals). Returns the plain-function handle
  * the chrome drives.
  */
-export function mountAtlasEngine(host: Box, state: AtlasState): AtlasEngine {
+export function mountAtlasEngine(host: Box, state: AtlasState, window?: Window): AtlasEngine {
   const canvasEl = new Canvas().wFull().hFull().cursor("grab").ownsTouch();
   host.child(canvasEl);
   // The map draws in its painter worker (map-worker.ts): each draw posts the
@@ -214,7 +257,8 @@ export function mountAtlasEngine(host: Box, state: AtlasState): AtlasEngine {
 
   const view = { scale: 1, cx: 0, cy: 0 }; // cx/cy = world coords at canvas center
   let pins: Pin[] = [];
-  let routePts: RoutePoint[] = []; // the plan's stops
+  // The plan's stop flags (none at overnight restarts).
+  let markers: StopMarker[] = [];
   let routePath: RoutePath | null = null;
   // The plan's steps, their boxes for the hover hit-test, and the selection.
   let planSteps: PlanResult["itinerary"]["steps"] = [];
@@ -224,6 +268,23 @@ export function mountAtlasEngine(host: Box, state: AtlasState): AtlasEngine {
   // Which layer groups draw (the Layers panel's switches).
   let layers: LayerValues = { ...DEFAULT_LAYERS };
   let towns: (CityFeature & { rank?: number })[] = [];
+  // The open callout, and where on screen it was when it opened (a pan of
+  // more than half the map from there closes it).
+  let callout: { lon: number; lat: number; title: string; detail: string } | null = null;
+  let calloutAt: [number, number] = [0, 0];
+  let calloutKeys: (() => void) | null = null;
+  // The nearest road and town (nearest.ts), over the built-in map's roads
+  // and towns whatever the edition: the status bar, the menu's header and
+  // the callout share it.
+  let nearest: ((lon: number, lat: number) => NearestPlace) | null = null;
+  void loadBase()
+    .then((b) => {
+      nearest = createNearest({ roads: b.roads ?? [], towns: b.towns ?? [] });
+    })
+    .catch(() => {});
+  let contextMenu: ((at: MapPress) => void) | null = null;
+  let flagDrag: ((drag: FlagDrag) => void) | null = null;
+  let routeDrag: ((drag: RouteDrag) => void) | null = null;
 
   // ---- projection <-> screen ------------------------------------------------
   function project(lon: number, lat: number): [number, number] {
@@ -353,7 +414,8 @@ export function mountAtlasEngine(host: Box, state: AtlasState): AtlasEngine {
       d.tiled?.signature ?? "",
       (d.overlays ?? []).map((o) => `${o.id}:${o.src.signature}`),
       pins,
-      routePts,
+      markers,
+      callout,
       routePath?.coords.length ?? 0,
       layers,
     ]);
@@ -528,8 +590,11 @@ export function mountAtlasEngine(host: Box, state: AtlasState): AtlasEngine {
       if (layers.interstates && interstates.length) strokeRoads(interstates, 1.5);
     }
 
-    if (routePath && layers.route)
-      steps.push({ op: "line", lines: [linePoints(routePath.coords)], ink: "route", width: 3.2 });
+    if (routePath && layers.route) {
+      const line = [linePoints(routePath.coords)];
+      steps.push({ op: "line", lines: line, ink: "casing", width: 5.6 });
+      steps.push({ op: "line", lines: line, ink: "route", width: 3.2 });
+    }
     // The selected step: a white core down the route's line (white at full
     // width would vanish into the light theme's land).
     const sel =
@@ -545,8 +610,19 @@ export function mountAtlasEngine(host: Box, state: AtlasState): AtlasEngine {
           return [x, y, p.label];
         }),
       });
-    if (layers.route)
-      steps.push({ op: "endpoints", points: routePts.map((p) => project(p.lon, p.lat)) });
+    if (layers.route && markers.length)
+      steps.push({
+        op: "flags",
+        // The start last, on top: a round trip's return A stands on it.
+        flags: [...markers.slice(1), markers[0]!].map((m) => {
+          const [x, y] = project(m.lon, m.lat);
+          return [x, y, m.letter, m.tone];
+        }),
+      });
+    if (callout) {
+      const [x, y] = project(callout.lon, callout.lat);
+      steps.push({ op: "callout", x, y, title: callout.title, detail: callout.detail });
+    }
     span.mark("steps");
     post({ seq: queue.posted(), steps }, asked);
     span.mark("post");
@@ -623,7 +699,13 @@ export function mountAtlasEngine(host: Box, state: AtlasState): AtlasEngine {
         add(t);
       }
     }
-    steps.push({ op: "cities", cities, budget: Math.min(90, Math.round(8 + view.scale / 18)) });
+    steps.push({
+      op: "cities",
+      cities,
+      budget: Math.min(90, Math.round(8 + view.scale / 18)),
+      plate: "plate",
+      plateBorder: "plateBorder",
+    });
   }
 
   // ---- the plan (routed in the worker by the chrome; painted here) --------
@@ -634,15 +716,10 @@ export function mountAtlasEngine(host: Box, state: AtlasState): AtlasEngine {
     selectedStep = null;
     if (!steps.length) {
       routePath = null;
-      routePts = [];
+      markers = [];
     } else {
       routePath = { coords: steps.flatMap((st) => st.path) };
-      routePts = [];
-      for (const st of steps) {
-        const at = st.kind === "arrive" ? st.path.at(-1) : st.path[0];
-        if ((st.kind === "depart" || st.kind === "stop" || st.kind === "arrive") && at)
-          routePts.push({ lon: at[0], lat: at[1] });
-      }
+      markers = stopMarkers(plan!.itinerary);
     }
     draw("route");
   }
@@ -710,9 +787,73 @@ export function mountAtlasEngine(host: Box, state: AtlasState): AtlasEngine {
     draw("resize");
   }
 
+  // ---- the callout ----------------------------------------------------------
+  function calloutFor(target: Hit | { lon: number; lat: number }): {
+    title: string;
+    detail: string;
+  } {
+    const { lon, lat } = target;
+    const place = nearestPlace(lon, lat);
+    const coords = formatCoords(lon, lat);
+    if (!("id" in target) || target.id.startsWith("coord:")) {
+      return {
+        title: describePlace(place) || "Map point",
+        detail: [roadKind(place.road), coords].filter(Boolean).join(" · "),
+      };
+    }
+    if (target.id.startsWith("city:")) {
+      // A city's detail is "CO · 587k".
+      const [abbr, pop] = target.detail.split(" · ");
+      return {
+        title: abbr ? `${target.label}, ${abbr}` : target.label,
+        detail: [pop ? `pop. ${pop}` : "", place.road ?? "", coords].filter(Boolean).join(" · "),
+      };
+    }
+    return {
+      title: target.label,
+      detail: [target.detail, coords].filter(Boolean).join(" · "),
+    };
+  }
+  function showCallout(target: Hit | { lon: number; lat: number }): void {
+    callout = { lon: target.lon, lat: target.lat, ...calloutFor(target) };
+    calloutAt = project(target.lon, target.lat);
+    // Escape closes it first, before anything else in the window hears the
+    // key, while this window is in front.
+    calloutKeys ??= pushHandler("atlas-callout", (e) => {
+      if (e.key !== "Escape" || (window && !window.isActive())) return false;
+      return closeCallout();
+    });
+    draw("other");
+  }
+  function closeCallout(): boolean {
+    calloutKeys?.();
+    calloutKeys = null;
+    if (!callout) return false;
+    callout = null;
+    draw("other");
+    return true;
+  }
+  function nearestPlace(lon: number, lat: number): NearestPlace {
+    return nearest ? nearest(lon, lat) : {};
+  }
+
+  function addPin(lon: number, lat: number, label: string): void {
+    pins = [...pins, { lon, lat, label }];
+    state.pins.set(pins.slice());
+    void savePins();
+    draw("other");
+  }
+
   function wirePointer(): void {
-    let dragging = false;
-    let moved = false;
+    // What a press is doing: panning the map, carrying a stop flag, or
+    // pulling the route line (a press on it that has not moved yet is
+    // "route-press"; it pans nothing either way).
+    type Gesture =
+      | { kind: "none" }
+      | { kind: "pan"; moved: boolean }
+      | { kind: "flag"; marker: number }
+      | { kind: "route-press" | "route"; step: number; startX: number; startY: number };
+    let gesture: Gesture = { kind: "none" };
     let lastX = 0;
     let lastY = 0;
     // Hovering the route: the latest pointer position, hit-tested once a frame.
@@ -720,47 +861,127 @@ export function mountAtlasEngine(host: Box, state: AtlasState): AtlasEngine {
     const hitTest = () => {
       const at = hoverAt;
       hoverAt = null;
-      if (!at || dragging || !planBoxes.length || !routePath || !layers.route) return;
+      if (!at || gesture.kind !== "none" || !planBoxes.length || !routePath || !layers.route)
+        return;
       const hit = hitStep(planBoxes, project, at[0], at[1], 6);
       if (hit !== null && hit !== selectedStep) hoverStep?.(hit);
+    };
+    const local = (clientX: number, clientY: number): [number, number] => {
+      const r = canvasEl.measure();
+      return [clientX - r.left, clientY - r.top];
+    };
+    const preview = (overlay: MapStep[]): void => {
+      painter.post({ overlay } satisfies MapOverlay);
+      canvasEl.refresh();
+    };
+    const dashed = (pts: [number, number][]): MapStep => ({
+      op: "line",
+      lines: [pts.flat()],
+      ink: "route",
+      width: 2,
+      dash: [6, 4],
+    });
+    // The stops on either side of a flag or of a step's stretch.
+    const around = (before: number, after: number): [number, number][] => {
+      const out: [number, number][] = [];
+      const prev = markers[before];
+      const next = markers[after];
+      if (prev) out.push(project(prev.lon, prev.lat));
+      return next ? [...out, project(next.lon, next.lat)] : out;
     };
 
     canvasEl.onPointer((p) => {
       if (p.phase === "down") {
+        // Only the primary button presses the map; a right-click is the menu.
+        if (p.button !== 0) return;
         canvasEl.capturePointer(p.pointerId);
-        dragging = true;
-        moved = false;
         lastX = p.clientX;
         lastY = p.clientY;
-        canvasEl.cursor("grabbing");
+        const [x, y] = local(p.clientX, p.clientY);
+        const flag = data && layers.route ? hitMarker(markers, project, x, y) : null;
+        const step =
+          flag === null && data && layers.route && routePath && planBoxes.length
+            ? hitStep(planBoxes, project, x, y, 6)
+            : null;
+        if (flag !== null) {
+          gesture = { kind: "flag", marker: flag };
+          canvasEl.cursor("grabbing");
+        } else if (step !== null) {
+          gesture = { kind: "route-press", step, startX: x, startY: y };
+        } else {
+          gesture = { kind: "pan", moved: false };
+          canvasEl.cursor("grabbing");
+        }
       } else if (p.phase === "move") {
         if (data) {
-          const r = canvasEl.measure();
-          const [lon, lat] = unproject(p.clientX - r.left, p.clientY - r.top);
+          const [x, y] = local(p.clientX, p.clientY);
+          const [lon, lat] = unproject(x, y);
           state.pointer.set({ lon, lat });
-          if (!dragging && planBoxes.length && routePath) {
+          if (gesture.kind === "none" && planBoxes.length && routePath) {
             if (!hoverAt) nextFrame(canvasEl, hitTest);
-            hoverAt = [p.clientX - r.left, p.clientY - r.top];
+            hoverAt = [x, y];
+          }
+          if (gesture.kind === "flag") {
+            const i = gesture.marker;
+            const m = markers[i]!;
+            const before = i - 1;
+            const after = i + 1;
+            preview([
+              dashed([...around(before, -1), [x, y], ...around(-1, after)]),
+              { op: "flags", flags: [[x, y, m.letter, m.tone]] },
+            ]);
+            return;
+          }
+          if (gesture.kind === "route-press" || gesture.kind === "route") {
+            if (
+              gesture.kind === "route-press" &&
+              Math.hypot(x - gesture.startX, y - gesture.startY) <= 3
+            )
+              return;
+            gesture = { ...gesture, kind: "route" };
+            const step = gesture.step;
+            const after = markers.findIndex((m) => m.step > step);
+            const before = after < 0 ? markers.length - 1 : after - 1;
+            preview([dashed([...around(before, -1), [x, y], ...around(-1, after)])]);
+            return;
           }
         }
-        if (!dragging) return;
+        if (gesture.kind !== "pan") return;
         // dx/dy are deltas between two clientX/clientY samples, so the
         // viewport-offset cancels — lastX/lastY stay in raw client space to
         // match, no conversion needed here.
         const dx = p.clientX - lastX;
         const dy = p.clientY - lastY;
-        if (Math.abs(dx) > 2 || Math.abs(dy) > 2) moved = true;
-        if (moved) {
-          view.cx -= dx / view.scale;
-          view.cy -= dy / view.scale;
+        if (Math.abs(dx) > 2 || Math.abs(dy) > 2) gesture.moved = true;
+        if (gesture.moved) {
           lastX = p.clientX;
           lastY = p.clientY;
-          draw("pan");
+          panBy(dx, dy);
         }
       } else if (p.phase === "up") {
-        dragging = false;
+        const g = gesture;
+        gesture = { kind: "none" };
         canvasEl.cursor("grab");
+        const [x, y] = local(p.clientX, p.clientY);
+        const [lon, lat] = unproject(x, y);
+        if (g.kind === "flag" || g.kind === "route") preview([]);
+        if (g.kind === "flag") {
+          const marker = markers[g.marker];
+          if (marker) flagDrag?.({ marker, lon, lat });
+        } else if (g.kind === "route") {
+          routeDrag?.({ step: g.step, markers, lon, lat });
+        } else if ((g.kind === "pan" && !g.moved) || g.kind === "route-press") {
+          // A click elsewhere closes the callout.
+          closeCallout();
+        }
       }
+    });
+
+    canvasEl.onRightClick((s) => {
+      if (!data) return;
+      const [x, y] = local(s.x, s.y);
+      const [lon, lat] = unproject(x, y);
+      contextMenu?.({ x: s.x, y: s.y, lon, lat });
     });
 
     canvasEl.onWheel((s) => {
@@ -768,6 +989,20 @@ export function mountAtlasEngine(host: Box, state: AtlasState): AtlasEngine {
       zoomAt(s.clientX - r.left, s.clientY - r.top, s.deltaY < 0 ? 1.15 : 1 / 1.15);
       return { type: "consume" };
     });
+  }
+
+  function panBy(dx: number, dy: number): void {
+    view.cx -= dx / view.scale;
+    view.cy -= dy / view.scale;
+    if (callout) {
+      const [x, y] = project(callout.lon, callout.lat);
+      const half = Math.min(size.width, size.height) / 2;
+      if (Math.hypot(x - calloutAt[0], y - calloutAt[1]) > half) {
+        closeCallout();
+        return;
+      }
+    }
+    draw("pan");
   }
 
   // ---- editions (the optional disc "shelf") ---------------------------------
@@ -869,7 +1104,7 @@ export function mountAtlasEngine(host: Box, state: AtlasState): AtlasEngine {
   function clearAll(): void {
     pins = [];
     state.pins.set([]);
-    routePts = [];
+    markers = [];
     routePath = null;
     savePins();
     state.message.set("Cleared.");
@@ -897,12 +1132,28 @@ export function mountAtlasEngine(host: Box, state: AtlasState): AtlasEngine {
 
   function onQuit(): void {
     if (stuck) clearTimeout(stuck);
+    calloutKeys?.();
+    calloutKeys = null;
     canvasEl.dispose();
   }
 
   return {
     zoomAt: (dir: "in" | "out") => {
       zoomAt(size.width / 2, size.height / 2, dir === "in" ? 1.4 : 1 / 1.4);
+    },
+    panBy,
+    showCallout,
+    closeCallout,
+    nearestRoadAndTown: nearestPlace,
+    addPin,
+    onContextMenu: (fn) => {
+      contextMenu = fn;
+    },
+    onFlagDrag: (fn) => {
+      flagDrag = fn;
+    },
+    onRouteDrag: (fn) => {
+      routeDrag = fn;
     },
     centerOn,
     goTo,
@@ -926,6 +1177,15 @@ export function mountAtlasEngine(host: Box, state: AtlasState): AtlasEngine {
   };
 }
 
+/** "Interstate", "U.S. Highway" or "Road", from a road's label ("I-80",
+ *  "US-30", "CO-470"); "" for none. */
+function roadKind(road: string | undefined): string {
+  if (!road) return "";
+  if (road.startsWith("I-")) return `${road} · Interstate`;
+  if (road.startsWith("US-")) return `${road} · U.S. Highway`;
+  return road;
+}
+
 /** Vertices (x, y pairs) and approximate bytes (8 per number) of a posted
  *  frame. Walks the step lists, not the vertices. */
 function frameSize(steps: readonly MapStep[]): { vertices: number; bytes: number } {
@@ -935,7 +1195,7 @@ function frameSize(steps: readonly MapStep[]): { vertices: number; bytes: number
     else if (st.op === "line") for (const l of st.lines) nums += l.length;
     else if (st.op === "cities") nums += st.cities.length * 3;
     else if (st.op === "pins") nums += st.pins.length * 3;
-    else if (st.op === "endpoints") nums += st.points.length * 2;
+    else if (st.op === "flags") nums += st.flags.length * 2;
   }
   return { vertices: nums / 2, bytes: nums * 8 };
 }

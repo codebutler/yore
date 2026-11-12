@@ -206,7 +206,6 @@ export function buildLayersPanel(ctx: AtlasContext): Widget {
       L.pins,
       swatch(PIN_FLAG, W.route),
     ),
-    // Task 18 turns the route amber on the map; the sample follows it then.
     switchRow("Route", L.route, swatch(INKS.route, W.route)),
     switchRow("Scale bar", L.scaleBar, swatch(INKS.ink, W.border)),
   ];

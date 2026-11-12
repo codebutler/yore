@@ -53,9 +53,10 @@ export function buildFindPanel(ctx: AtlasContext): Widget {
     return countLine(r.found?.total ?? 0);
   });
 
-  /** The one place Go To happens; Task 18 adds the place callout here. */
+  /** The one place Go To happens: the map goes there and shows the place's callout. */
   const goTo = (hit: Hit): void => {
     ctx.engine.goTo(hit);
+    ctx.engine.showCallout(hit);
   };
   const run = (): void => {
     const hit = goToTarget(rows.get(), selected.get());

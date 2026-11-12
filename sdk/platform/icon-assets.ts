@@ -222,6 +222,9 @@ export const ICON_ASSETS = {
   ghost: "img/icons/noun-project/ghost.svg",
   gamepad: "img/icons/pixelarticons/gamepad.svg",
   target: "img/icons/pixelarticons/target.svg",
+  // Atlas's map menu: Center Map Here and Measure From Here.
+  gps: "img/icons/pixelarticons/gps.svg",
+  "pencil-ruler": "img/icons/hackernoon/regular/pencil-ruler.svg",
   node: "img/icons/pixelarticons/git-commit.svg",
   scissors: "img/icons/pixelarticons/scissors.svg",
   alien: "img/icons/pixelarticons-pro/alien.picon",

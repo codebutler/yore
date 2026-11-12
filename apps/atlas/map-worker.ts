@@ -10,8 +10,17 @@ import { workerCanvas } from "../../sdk/gui/drawing-worker.ts";
 import { Dash, Paint, Path, type Painter } from "../../sdk/gui/drawing.ts";
 import { Color } from "../../sdk/std/color.ts";
 import { Font } from "../../sdk/std/font.ts";
-import { boxesOverlap, isMapFrame, isMapShift, type MapFrame } from "./map-frame.ts";
-import { BORDER, INKS, PIN_FLAG } from "./map-inks.ts";
+import {
+  boxesOverlap,
+  isMapFrame,
+  isMapOverlay,
+  isMapShift,
+  type FlagTone,
+  type MapFrame,
+  type MapStep,
+} from "./map-frame.ts";
+import { BORDER, FLAG_INKS, INKS, PIN_FLAG } from "./map-inks.ts";
+import { FLAG } from "./map-marks.ts";
 
 // This worker is one map's instance state: it starts with the canvas and
 // ends with it, so its module scope is the instance (not app-wide state).
@@ -29,6 +38,8 @@ const CELL = 128;
 // The latest draw the page sent (a frame or a pan of it), and the pan.
 let seq = 0;
 let offset: [number, number] = [0, 0];
+// A drag's preview, drawn over the frame (screen pixels).
+let overlay: MapStep[] = [];
 
 /** A colour faded by `alpha` (withOpacity replaces, so multiply first). */
 const faded = (c: Color, alpha: number | undefined) =>
@@ -50,6 +61,14 @@ function polyline(path: Path, pts: readonly number[], close: boolean): void {
   if (close) path.close();
 }
 
+/** A label: text on the label plate with its 1 px outline. */
+function plateText(p: Painter, text: string, lx: number, ly: number): void {
+  const tw = p.measureText(text, LABEL);
+  p.drawRect(lx - 2, ly - 7, tw + 4, 14, fill(INKS.plate));
+  p.drawRect(lx - 1.5, ly - 6.5, tw + 3, 13, new Paint().stroke(1).color(INKS.plateBorder));
+  p.drawText(text, lx, middle(ly, LABEL), fill(INKS.ink), LABEL);
+}
+
 function cities(
   p: Painter,
   list: [number, number, boolean, string][],
@@ -68,14 +87,67 @@ function cities(
     if (cap) p.drawCircle(x, y, 5, new Paint().stroke(1).color(INKS.ink));
     if (labeled >= budget) continue;
     const tw = p.measureText(name, LABEL);
-    const lx = x + 5;
-    const ly = y - 7;
-    const box: [number, number, number, number] = [lx, ly - 7, tw, 14];
+    const lx = x + 6;
+    const ly = y - 8;
+    const box: [number, number, number, number] = [lx - 2, ly - 7, tw + 4, 14];
     if (occupied.some((o) => boxesOverlap(o, box))) continue;
     occupied.push(box);
     labeled++;
-    p.drawRect(lx - 1, ly - 7, tw + 2, 14, fill(Color.rgb(255, 255, 255).withOpacity(0.72)));
-    p.drawText(name, lx, middle(ly, LABEL), ink, LABEL);
+    plateText(p, name, lx, ly);
+  }
+}
+
+/** Lettered flags on poles: (x, y) is the pole's foot, the stop's point. */
+function flags(p: Painter, list: readonly [number, number, string, FlagTone][]): void {
+  const pole = new Paint().stroke(1.5).color(INKS.casing);
+  const edge = new Paint().stroke(1).color(INKS.casing);
+  for (const [x, y, letter, tone] of list) {
+    const top = y - FLAG.pole;
+    const lw = p.measureText(letter, LETTER);
+    const w = Math.max(FLAG.width, lw + 6);
+    p.drawCircle(x, y, 2.5, fill(INKS.casing));
+    p.drawLine(x, y, x, top, pole);
+    p.drawRect(x, top, w, FLAG.height, fill(FLAG_INKS[tone]));
+    p.drawRect(x + 0.5, top + 0.5, w - 1, FLAG.height - 1, edge);
+    p.drawText(
+      letter,
+      x + (w - lw) / 2,
+      middle(top + FLAG.height / 2, LETTER),
+      fill(Color.white),
+      LETTER,
+    );
+  }
+}
+
+/** A place's callout: a ring on the point and a box beside it. */
+function callout(p: Painter, x: number, y: number, title: string, detail: string): void {
+  p.drawCircle(x, y, 6, new Paint().stroke(2).color(INKS.road));
+  p.drawCircle(x, y, 2, fill(INKS.ink));
+  const tw = Math.max(p.measureText(title, LABEL), p.measureText(detail, LETTER));
+  const w = tw + 16;
+  const h = 38;
+  // Beside the point, to the right and above; flipped where it would leave
+  // the map.
+  let bx = x + 14;
+  let by = y - h - 6;
+  if (bx + w > p.width - 4) bx = x - 14 - w;
+  if (by < 4) by = y + 10;
+  p.drawRect(bx, by, w, h, fill(INKS.plate));
+  p.drawRect(bx + 0.5, by + 0.5, w - 1, h - 1, new Paint().stroke(1).color(INKS.plateBorder));
+  p.drawText(title, bx + 8, middle(by + 12, LABEL), fill(INKS.ink), LABEL);
+  p.drawText(detail, bx + 8, middle(by + 27, LETTER), fill(faded(INKS.ink, 0.75)), LETTER);
+}
+
+/** A drag's preview: dashed lines and flags, built fresh (a few points). */
+function drawOverlay(p: Painter): void {
+  for (const step of overlay) {
+    if (step.op === "line") {
+      const path = new Path();
+      for (const line of step.lines) polyline(path, line, false);
+      let paint = stroke(faded(INKS[step.ink], step.alpha), step.width);
+      if (step.dash) paint = paint.pathEffect(new Dash(step.dash));
+      p.drawPath(path, paint);
+    } else if (step.op === "flags") flags(p, step.flags);
   }
 }
 
@@ -91,6 +163,8 @@ canvas
     } else if (isMapShift(data)) {
       seq = data.seq;
       offset = data.offset;
+    } else if (isMapOverlay(data)) {
+      overlay = data.overlay;
     }
   })
   .onPaint(({ painter: p }) => {
@@ -157,26 +231,20 @@ canvas
               .lineTo(x, y - 10)
               .close();
             p.drawPath(flag, fill(PIN_FLAG));
-            if (label) {
-              const tw = p.measureText(label, LABEL);
-              p.drawRect(x + 3, y - 2, tw + 2, 14, fill(Color.rgb(255, 255, 255).withOpacity(0.8)));
-              p.drawText(label, x + 4, middle(y + 5, LABEL), fill(INKS.ink), LABEL);
-            }
+            if (label) plateText(p, label, x + 5, y + 5);
           }
           break;
-        case "endpoints":
-          step.points.forEach(([x, y], i) => {
-            p.drawCircle(x, y, 6, fill(i === 0 ? Color.rgb(46, 158, 79) : Color.rgb(210, 59, 59)));
-            p.drawCircle(x, y, 6, new Paint().stroke(2).color(Color.rgb(255, 255, 255)));
-            const letter = i === 0 ? "A" : "B";
-            const w = p.measureText(letter, LETTER);
-            p.drawText(letter, x - w / 2, middle(y + 1, LETTER), fill(Color.white), LETTER);
-          });
+        case "flags":
+          flags(p, step.flags);
+          break;
+        case "callout":
+          callout(p, step.x, step.y, step.title, step.detail);
           break;
       }
       ops[step.op] = (ops[step.op] ?? 0) + performance.now() - opStarted;
     });
     p.restore();
+    drawOverlay(p);
     // Recording the commands is what runs here; the flush follows the callback.
     canvas.post({ paintMs: performance.now() - started, ops, seq });
   });

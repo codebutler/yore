@@ -4,19 +4,35 @@
 // repaint both. Pure (loads in a worker and headless).
 
 import { Color } from "../../sdk/std/color.ts";
-import type { MapInk } from "./map-frame.ts";
+import type { FlagTone, MapInk } from "./map-frame.ts";
 
 export const INKS: Readonly<Record<MapInk, Color>> = {
   land: Color.window,
   water: Color.accent.withOpacity(0.2),
   road: Color.accent.withOpacity(0.85),
   ink: Color.foreground,
-  route: Color.rgb(43, 108, 212),
+  // The route: amber over a dark casing, so it reads on land, water and
+  // roads alike in either theme.
+  route: Color.warning,
+  casing: Color.black.withOpacity(0.6),
   // The selected itinerary step, overdrawn down the route's line.
   highlight: Color.white,
   // Ferry routes cross water, so the water ink itself (the sea's colour)
   // would vanish: a stronger tint of it, dashed.
   ferry: Color.accent.withOpacity(0.6),
+  // A label's plate (city names, pushpin names, the callout): the window
+  // colour with a faint outline, under foreground text — readable in both
+  // themes. (A fixed white plate made dark mode's light text vanish.)
+  plate: Color.window,
+  plateBorder: Color.foreground.withOpacity(0.25),
+};
+
+/** The stop flags' colours, the Directions letters' tokens
+ *  (directions-model.ts stopColor). */
+export const FLAG_INKS: Readonly<Record<FlagTone, Color>> = {
+  start: Color.success,
+  mid: Color.warning,
+  end: Color.danger,
 };
 
 /** State and country borders (a ring's outline). */

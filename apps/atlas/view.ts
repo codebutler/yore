@@ -34,8 +34,9 @@ import { createRouteClient, type WorkerLike } from "./route-client.ts";
 import type { PlanResult } from "./route-plan.ts";
 import { candidates, type SearchIndex } from "./search-index.ts";
 import { createStops, type TripStore } from "./stops.ts";
-import { createNearest, describePlace, type NearestPlace } from "./nearest.ts";
-import { loadBase, ROAD_SOURCES } from "./data-source.ts";
+import { describePlace } from "./nearest.ts";
+import { ROAD_SOURCES } from "./data-source.ts";
+import { wireMapMenu } from "./map-menu.ts";
 import type { AtlasContext } from "./context.ts";
 import { createLayerVisibility, layerValues, persistLayers, type LayerStore } from "./layers.ts";
 import { buildFindPanel } from "./panels/find.ts";
@@ -128,7 +129,7 @@ function atlasView(cx: ViewCx, deps: AtlasViewDeps): AtlasViewHandle {
   const state = createAtlasState();
 
   const stage = new Box().grow().minH(0).minW(0).relative().clip();
-  const engine = mountAtlasEngine(stage, state);
+  const engine = mountAtlasEngine(stage, state, window);
 
   // The routing worker plans routes and builds Find's index; the index comes
   // back once as plain data and every query is answered here, synchronously.
@@ -251,6 +252,7 @@ function atlasView(cx: ViewCx, deps: AtlasViewDeps): AtlasViewHandle {
       minWidth: 150,
       ...(p.menu ? { menu: p.menu(context) } : {}),
     });
+  wireMapMenu(context);
   // Panels are built the first time they show.
   dock.onPanelNeeded((id) => {
     const p = PANELS.find((x) => x.id === id);
@@ -310,13 +312,6 @@ function atlasView(cx: ViewCx, deps: AtlasViewDeps): AtlasViewHandle {
     return p ? formatCoords(p.lon, p.lat) : "";
   });
   const nearestText = signal("");
-  let nearest: ((lon: number, lat: number) => NearestPlace) | null = null;
-  void loadBase()
-    .then((b) => {
-      if (quitting) return;
-      nearest = createNearest({ roads: b.roads ?? [], towns: b.towns ?? [] });
-    })
-    .catch(() => {});
   let nearestTimer: ReturnType<typeof setTimeout> | null = null;
   let nearestAt = 0;
   const nearestDebug = storage.getBool("yore.atlas.perfDebug");
@@ -324,9 +319,9 @@ function atlasView(cx: ViewCx, deps: AtlasViewDeps): AtlasViewHandle {
     nearestTimer = null;
     nearestAt = performance.now();
     const p = untrack(() => state.pointer.get());
-    if (!nearest || !p) return;
+    if (!p) return;
     const t0 = performance.now();
-    nearestText.set(describePlace(nearest(p.lon, p.lat)));
+    nearestText.set(describePlace(engine.nearestRoadAndTown(p.lon, p.lat)));
     if (nearestDebug)
       console.debug("[atlas-perf] nearest", (performance.now() - t0).toFixed(3), "ms");
   };

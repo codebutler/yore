@@ -43,4 +43,10 @@ export interface AtlasContext {
   /** Bumped by the Find command (⌘F) after it brings the Find panel to the
    *  front: the panel puts the caret in its field when it changes. */
   findRequested: Signal<number>;
+  /** Measure From Here and Draw Radius… (the map's right-click menu); the
+   *  menu rows show once this is set. */
+  measure?: {
+    start(lon: number, lat: number): void;
+    radius(lon: number, lat: number): void;
+  };
 }

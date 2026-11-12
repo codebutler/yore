@@ -1,0 +1,96 @@
+// The map's right-click menu and what dragging a stop flag or the route line
+// does to the stop list. The engine (map-canvas.ts) reports the press and the
+// drags; this turns them into stop-list edits through the AtlasContext, so
+// the Directions panel, the plan and the map all follow.
+
+import { Menu } from "../../sdk/gui/toolkit.ts";
+import { openContextMenu } from "../../sdk/gui/menu.ts";
+import { environmentOf } from "../../sdk/gui/environment.ts";
+import { promptDialog } from "../../sdk/system/dialog.ts";
+import { untrack } from "../../sdk/std/signal.ts";
+import type { AtlasContext } from "./context.ts";
+import type { MapPress } from "./map-canvas.ts";
+import { pointLabel, rowIdAt, viaInsertIndex } from "./map-marks.ts";
+import { describePlace } from "./nearest.ts";
+import { formatCoords } from "./store.ts";
+
+/** Wires the map's right-click menu and its flag and route drags. */
+export function wireMapMenu(ctx: AtlasContext): void {
+  const { engine, stops, directions } = ctx;
+
+  const pointSource = (lon: number, lat: number) => ({
+    kind: "point" as const,
+    lon,
+    lat,
+    label: pointLabel(engine.nearestRoadAndTown(lon, lat), lon, lat),
+  });
+  // A stop changed from the map: the Directions panel comes to the front,
+  // and the route is planned once there are two places.
+  const changed = (): void => {
+    ctx.dock.show("directions");
+    ctx.dock.activatePanel("directions");
+    if (!untrack(() => directions.started.get())) directions.getDirections();
+  };
+  const rows = () => untrack(() => stops.stops.get());
+
+  const routeFrom = (lon: number, lat: number): void => {
+    const first = rows()[0];
+    if (first) stops.setSource(first.id, pointSource(lon, lat));
+    changed();
+  };
+  const routeTo = (lon: number, lat: number): void => {
+    const last = rows().at(-1);
+    if (last) stops.setSource(last.id, pointSource(lon, lat));
+    changed();
+  };
+  const addStop = (lon: number, lat: number): void => {
+    // add() with no index goes before the last stop.
+    stops.setSource(stops.add(), pointSource(lon, lat));
+    changed();
+  };
+  const dropPin = async (lon: number, lat: number): Promise<void> => {
+    const place = engine.nearestRoadAndTown(lon, lat);
+    const name = await promptDialog("Name the pushpin:", {
+      title: "Drop Pushpin",
+      defaultValue: place.town ?? place.road ?? "",
+      okLabel: "Drop",
+      parent: ctx.window,
+    });
+    if (name !== null) engine.addPin(lon, lat, name.trim());
+  };
+
+  const open = ({ x, y, lon, lat }: MapPress): void => {
+    const header = describePlace(engine.nearestRoadAndTown(lon, lat)) || formatCoords(lon, lat);
+    const measure = ctx.measure;
+    const item = (label: string, icon: string, run: () => void) =>
+      new Menu(label).icon(icon).onClick(run);
+    const menu = new Menu().replaceItems([
+      new Menu(header).header(),
+      item("Route From Here", "flag", () => routeFrom(lon, lat)),
+      item("Route To Here", "target", () => routeTo(lon, lat)),
+      item("Add as Stop", "plus", () => addStop(lon, lat)),
+      new Menu().separator(),
+      item("Drop Pushpin…", "map-pin", () => void dropPin(lon, lat)),
+      item("What's Here?", "info-box", () => engine.showCallout({ lon, lat })),
+      // Measuring arrives with its own task; the rows show once it does.
+      item("Measure From Here", "pencil-ruler", () => measure?.start(lon, lat)).visible(!!measure),
+      item("Draw Radius…", "circle", () => measure?.radius(lon, lat)).visible(!!measure),
+      new Menu().separator(),
+      item("Center Map Here", "gps", () => engine.centerOn(lon, lat, 0)),
+    ]);
+    openContextMenu(x, y, menu, environmentOf(ctx.window));
+  };
+  engine.onContextMenu(open);
+
+  // A flag dropped somewhere new: that stop becomes the point.
+  engine.onFlagDrag(({ marker, lon, lat }) => {
+    const id = rowIdAt(rows(), marker.row);
+    if (id) stops.setSource(id, pointSource(lon, lat));
+  });
+  // The route pulled off a stretch: a via stop there, before the stop that
+  // ends the stretch.
+  engine.onRouteDrag(({ step, markers, lon, lat }) => {
+    const at = viaInsertIndex(rows(), markers, step);
+    stops.setSource(stops.add(at), pointSource(lon, lat));
+  });
+}

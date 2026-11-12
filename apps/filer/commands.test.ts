@@ -40,6 +40,8 @@ function build(calls: string[]) {
     onForward: () => calls.push("forward"),
     onUp: () => calls.push("up"),
     navState,
+    onFindReveal() {},
+    onFindOpen() {},
   });
   return { win, view, activeTab, navState };
 }

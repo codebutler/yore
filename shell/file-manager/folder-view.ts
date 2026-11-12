@@ -88,7 +88,6 @@ export interface FolderViewHandle {
   setViewMode: (mode: string) => void;
   getSelection: () => Set<string>;
   setSelection: (paths: Set<string> | Iterable<string>) => void;
-  setEntries: (entries: unknown[] | null) => void;
   /** The rendered entry for `path` (any column / the current listing). */
   getEntry: (path: string) => FolderEntry | undefined;
   /** The folder a save should land in. In column mode that is the focused
@@ -306,11 +305,8 @@ export function createFolderView(opts: {
   // consumer drive its own status bar without re-fetching the directory.
   const onListChange = opts.onListChange || (() => {});
   // Explicit entries override — when non-null, render these instead of
-  // calling vfsList(currentPath). Used by Filer's Find to show recursive
-  // search results. setEntries() swaps the override and re-renders;
-  // pass null to drop back to path-based listing.
-  /** @type {FolderEntry[] | null} */
-  let entriesOverride: FolderEntry[] | null = Array.isArray(opts.entries)
+  // calling vfsList(currentPath).
+  const entriesOverride: FolderEntry[] | null = Array.isArray(opts.entries)
     ? (opts.entries as FolderEntry[])
     : null;
 
@@ -1266,22 +1262,6 @@ export function createFolderView(opts: {
     render();
   }
 
-  // Swap the entries override (array of VFS entries) and re-render. Pass
-  // null to revert to the path-based listing. Used by Filer's Find to flip
-  // the view between recursive search results and the live folder.
-  function setEntries(next: unknown[] | null) {
-    // Reverting to the folder when it already shows the folder changes
-    // nothing — and must keep the selection: Filer's find settles this way
-    // as a window opens, which deselected the file a `file:` link revealed.
-    if (next === null && entriesOverride === null) return;
-    entriesOverride = Array.isArray(next) ? (next as FolderEntry[]) : null;
-    selectionSet.clear();
-    _anchor = null;
-    focus.set(null);
-    notifySelection();
-    render();
-  }
-
   function destroy() {
     if (destroyed) return;
     destroyed = true;
@@ -1306,7 +1286,6 @@ export function createFolderView(opts: {
     setViewMode,
     getSelection,
     setSelection,
-    setEntries,
     getEntry,
     browsedFolder,
     handleArrowKey,

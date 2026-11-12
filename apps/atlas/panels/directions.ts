@@ -20,9 +20,18 @@ import {
   foregroundColor,
   warningColor,
   dangerColor,
+  windowColor,
   type Widget,
 } from "../../../sdk/gui/toolkit.ts";
-import { computed, effect, signal, untrack } from "../../../sdk/std/signal.ts";
+import {
+  computed,
+  effect,
+  onCleanup,
+  signal,
+  untrack,
+  type ReadSignal,
+  type Signal,
+} from "../../../sdk/std/signal.ts";
 import type { AtlasContext } from "../context.ts";
 import {
   DATA_LIMITS_NE,
@@ -38,7 +47,10 @@ import { openTripSettings } from "./trip-settings.ts";
 
 /** Suggestions shown under a field, at most. */
 const SUGGESTIONS = 8;
-const SUGGESTION_ROW_PX = 20;
+const SUGGESTION_ROW_PX = 22;
+/** Where a row's lists start: under the field, past the grip and letter. */
+const INDENT_PX = 38;
+const DROPDOWN_TOP_PX = 30;
 
 /** The panel's ⋯ menu. */
 export function directionsMenu(ctx: AtlasContext): Menu {
@@ -59,8 +71,10 @@ export function buildDirectionsPanel(ctx: AtlasContext): Widget {
   const ids = computed(() => stops.stops.get().map((s) => s.id));
   /** A row added by Add Stop takes the caret. */
   const focusRequest = signal<string | null>(null);
+  /** Rows with typed text not yet settled. */
+  const pending = signal<ReadonlySet<string>>(new Set());
 
-  const stopList = each(ids, (id) => stopRow(ctx, id, focusRequest))
+  const stopList = each(ids, (id) => stopRow(ctx, id, focusRequest, pending))
     .flexCol()
     .gap(2)
     .reorderable({ axis: "y" })
@@ -104,8 +118,19 @@ export function buildDirectionsPanel(ctx: AtlasContext): Widget {
 
   const getDirections = new Button("Get Directions")
     .look("standard")
-    .bindVisible(computed(() => !d.started.get()))
-    .bindEnabled(computed(() => d.request.get().kind === "ready"))
+    // Back after a routing error, so there is a way to try again.
+    .bindVisible(computed(() => !d.started.get() || d.error.get() !== null))
+    .bindEnabled(
+      computed(() => {
+        const r = d.request.get();
+        if (r.kind === "ready") return true;
+        // Rows being typed in may settle into a plan when the press ends the typing.
+        const rows = stops.stops.get();
+        const counted = rows.filter((s) => s.resolved || pending.get().has(s.id)).length;
+        const typedOver = r.kind === "waiting" || r.rows.every((id) => pending.get().has(id));
+        return typedOver && counted >= 2;
+      }),
+    )
     .onClick(() => d.getDirections());
 
   return new Box()
@@ -133,7 +158,8 @@ function check(label: string, value: { get(): boolean; set(v: boolean): void }):
 function stopRow(
   ctx: AtlasContext,
   id: string,
-  focusRequest: { get(): string | null; set(v: string | null): void },
+  focusRequest: Signal<string | null>,
+  pending: Signal<ReadonlySet<string>>,
 ): Widget {
   const { stops } = ctx;
   const stop = computed(() => stops.stops.get().find((s) => s.id === id) ?? null);
@@ -163,26 +189,48 @@ function stopRow(
     });
   });
 
-  const suggestions = computed((): Candidate[] => {
-    const s = stop.get();
-    if (!s) return [];
-    if (!editing.get()) return state.get() === "choose" ? s.candidates : [];
+  // Two lists: what the typed text matches, a dropdown over the rows below
+  // while the field has the caret (out of the flow, so a press elsewhere
+  // that ends the typing moves nothing under the pointer); and the places an
+  // ambiguous row could be, in the row itself until one is chosen.
+  const typing = computed((): Candidate[] => {
+    if (!editing.get()) return [];
     const q = text.get().trim();
     const idx = ctx.index.get();
     return q && idx ? candidates(idx, q, SUGGESTIONS) : [];
   });
-  const open = computed(
-    () =>
-      !dismissed.get() &&
-      suggestions.get().length > 0 &&
-      (focused.get() || (!editing.get() && state.get() === "choose")),
+  const choices = computed((): Candidate[] => {
+    const s = stop.get();
+    return s && !editing.get() && state.get() === "choose" ? s.candidates : [];
+  });
+  const typingOpen = computed(() => focused.get() && !dismissed.get() && typing.get().length > 0);
+  const choicesOpen = computed(() => !dismissed.get() && choices.get().length > 0);
+  /** The list the arrows and Enter act on. */
+  const active = computed((): Candidate[] =>
+    typingOpen.get() ? typing.get() : choicesOpen.get() ? choices.get() : [],
   );
   effect(() => {
-    const list = suggestions.get();
+    const list = active.get();
     untrack(() => selected.set(list[0]?.id ?? null));
   });
   effect(() => {
     if (editing.get() && text.get().trim() && !ctx.index.get()) untrack(() => ctx.ensureIndex());
+  });
+  // Get Directions counts a row being typed in as a stop: pressing it ends
+  // the typing (the field loses the caret first), which settles the row.
+  effect(() => {
+    const on = editing.get() && text.get().trim() !== "";
+    untrack(() => {
+      const set = new Set(pending.get());
+      if (on === set.has(id)) return;
+      if (on) set.add(id);
+      else set.delete(id);
+      pending.set(set);
+    });
+  });
+  onCleanup(() => {
+    const set = new Set(untrack(pending.get));
+    if (set.delete(id)) pending.set(set);
   });
 
   const pick = (c: Candidate): void => {
@@ -192,12 +240,15 @@ function stopRow(
   const commit = (): void => {
     if (!untrack(editing.get)) return;
     const value = untrack(text.get);
+    const s = untrack(stop.get);
     editing.set(false);
+    dismissed.set(false);
+    // Typed and put back: the row stays as it was.
+    if (!s || value === committedText(s)) return;
     stops.setSource(id, { kind: "place", query: value });
   };
   const choose = (): void => {
-    const list = untrack(suggestions.get);
-    const c = untrack(open.get) ? list.find((x) => x.id === untrack(selected.get)) : undefined;
+    const c = untrack(active.get).find((x) => x.id === untrack(selected.get));
     if (c) pick(c);
     else commit();
   };
@@ -217,9 +268,9 @@ function stopRow(
     .onKeys((k) => {
       if (k.kind !== "down") return;
       const dir = k.key === "ArrowDown" ? 1 : k.key === "ArrowUp" ? -1 : 0;
-      if (!dir || !untrack(open.get)) return;
+      const list = untrack(active.get);
+      if (!dir || !list.length) return;
       k.preventDefault();
-      const list = untrack(suggestions.get);
       const at = list.findIndex((c) => c.id === untrack(selected.get));
       const next = Math.max(0, Math.min(list.length - 1, at + dir));
       selected.set(list[next]?.id ?? null);
@@ -268,27 +319,17 @@ function stopRow(
       computed(() => !editing.get() && (state.get() === "choose" || state.get() === "notFound")),
     );
 
-  const list = new ListView<string>()
-    .bordered(true)
-    .focusOnPress(false)
-    .noDrag()
-    .bindRows(
-      computed(() =>
-        suggestions.get().map((c) => ({ id: c.id, label: c.label, detail: c.detail || undefined })),
-      ),
-    )
-    .bindValue(selected)
-    .onChange((cid) => {
-      const c = untrack(suggestions.get).find((x) => x.id === cid);
-      if (c) pick(c);
-    })
-    .bindVisible(open);
-  list.own(
-    effect(() => {
-      const n = Math.min(suggestions.get().length, SUGGESTIONS);
-      untrack(() => list.h(n * SUGGESTION_ROW_PX + 4));
-    }),
-  );
+  const typingList = placeList(typing, selected, pick);
+  const choiceList = placeList(choices, selected, pick).bindVisible(choicesOpen);
+  const dropdown = new Box()
+    .absolute()
+    .top(DROPDOWN_TOP_PX)
+    .left(INDENT_PX)
+    .right(2)
+    .z(20)
+    .background(windowColor())
+    .child(typingList)
+    .bindVisible(typingOpen);
 
   const amber = computed(() => state.get() === "choose" || state.get() === "notFound");
   const line = new Box()
@@ -311,8 +352,13 @@ function stopRow(
     .padY(2)
     .padX(2)
     .rounded(2)
+    .relative()
     .reorderItem(id)
-    .children([line, new Box().flexCol().gap(2).padL(38).children([note, list])]);
+    .children([
+      line,
+      new Box().flexCol().gap(2).padL(INDENT_PX).children([note, choiceList]),
+      dropdown,
+    ]);
   row.own(
     effect(() => {
       const on = amber.get();
@@ -320,6 +366,36 @@ function stopRow(
     }),
   );
   return row;
+}
+
+/** A list of places to pick from, as tall as its rows (at most SUGGESTIONS). */
+function placeList(
+  places: ReadSignal<Candidate[]>,
+  selected: Signal<string | null>,
+  pick: (c: Candidate) => void,
+): ListView<string> {
+  const list = new ListView<string>()
+    .bordered(true)
+    // The field keeps the caret, and a press here is no row drag.
+    .focusOnPress(false)
+    .noDrag()
+    .bindRows(
+      computed(() =>
+        places.get().map((c) => ({ id: c.id, label: c.label, detail: c.detail || undefined })),
+      ),
+    )
+    .bindValue(selected)
+    .onChange((cid) => {
+      const c = untrack(places.get).find((x) => x.id === cid);
+      if (c) pick(c);
+    });
+  list.own(
+    effect(() => {
+      const n = Math.min(places.get().length, SUGGESTIONS);
+      untrack(() => list.h(n * SUGGESTION_ROW_PX + 4));
+    }),
+  );
+  return list;
 }
 
 /** The summary box: totals, arrival, fuel and states; a failed leg or a

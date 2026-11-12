@@ -386,3 +386,55 @@ describe("createDirections", () => {
     expect(h.sent.at(-1)!.req.trip.mpg).toBe(30);
   });
 });
+
+describe("createDirections edge cases", () => {
+  test("Get Directions with fewer than two places starts nothing", () => {
+    const stops = createStops({ lookup: () => [] });
+    let sent = 0;
+    const d = createDirections({
+      stops,
+      routeClient: {
+        plan: () => {
+          sent++;
+          return new Promise(() => {});
+        },
+        optimize: async () => [],
+      },
+      plan: signal(null),
+      tripStore: { get: () => null, set: () => {} },
+      edition: signal("base"),
+      now: () => 0,
+    });
+    d.getDirections();
+    expect(d.started.get()).toBe(false);
+    expect(sent).toBe(0);
+    d.dispose();
+  });
+
+  test("a failed Optimize reports the error", async () => {
+    const stops = createStops({ lookup: () => [] });
+    const d = createDirections({
+      stops,
+      routeClient: {
+        plan: () => new Promise(() => {}),
+        optimize: async () => {
+          throw new Error("atlas route worker died");
+        },
+      },
+      plan: signal(null),
+      tripStore: { get: () => null, set: () => {} },
+      edition: signal("base"),
+      now: () => 0,
+    });
+    const [a, b] = stops.stops.get();
+    stops.setSource(a!.id, { kind: "point", lon: 0, lat: 0, label: "P0" });
+    stops.setSource(b!.id, { kind: "point", lon: 3, lat: 0, label: "P3" });
+    for (const lon of [1, 2]) {
+      const id = stops.add();
+      stops.setSource(id, { kind: "point", lon, lat: 0, label: `P${lon}` });
+    }
+    await d.optimize();
+    expect(d.error.get()).toBe("atlas route worker died");
+    d.dispose();
+  });
+});

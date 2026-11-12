@@ -373,6 +373,8 @@ export function createDirections(deps: DirectionsDeps): Directions {
     busy,
     canOptimize,
     getDirections() {
+      // Fewer than two places: nothing to start yet.
+      if (untrack(() => request.get()).kind === "waiting") return;
       started.set(true);
       run();
     },
@@ -398,7 +400,13 @@ export function createDirections(deps: DirectionsDeps): Directions {
       const rows = untrack(() => stops.stops.get());
       if (!untrack(() => canOptimize.get())) return;
       const points = rows.filter((r) => r.resolved).map((r) => ({ ...r.resolved! }));
-      const order = await deps.routeClient.optimize(points);
+      let order: number[];
+      try {
+        order = await deps.routeClient.optimize(points);
+      } catch (err) {
+        error.set(err instanceof Error ? err.message : String(err));
+        return;
+      }
       // The rows changed while the worker thought: leave them be.
       if (untrack(() => stops.stops.get()) !== rows) return;
       optimizedIds(rows, order).forEach((id, i) => stops.move(id, i));

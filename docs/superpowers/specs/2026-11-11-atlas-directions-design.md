@@ -555,6 +555,57 @@ more often.
 that keep Shortest's ellipses within budget (0.025° put half the far
 Shortest legs over it) and a third of 0.1°'s window bytes.
 
+#### National builds (Task 18)
+
+`build-tiger-edition.mjs --states all --source dir:~/Library/Caches/pc/tiger-sources`
+(the local source mirror; every county archive checked against its sha256
+manifest), run locally on 2026-11-12/13: Apple M1 Pro (10 cores, 32 GB),
+macOS arm64, Bun 1.4.2, tippecanoe (Homebrew) and xorriso on PATH,
+`ATLAS_POOL=8`, `BUCKET_DEG` 0.5, max zoom 14, publish off. Every county of
+every state and DC (3,141 a year); none skipped. CI's lima runner built 1992
+too (run 43335368399, same ISO size and parts, peak RSS 3,740 MB in Bun on
+Linux, 65 min); its sha256 differs only by the Rock Ridge owner fields,
+which the ISO builder pins since.
+
+| | 1992 | 2000 | 2006 |
+|---|---|---|---|
+| ISO bytes | 4,354,932,736 | 4,488,953,856 | 5,920,587,776 |
+| sha256 | `c048cd80…06d4` | `bdacd442…c5c7` | `395b5f40…35eb` |
+| roads.pmtiles | 2,355,675,720 | 2,334,943,296 | 2,941,077,462 |
+| graph.bin / graph-geom.bin | 243,082,306 / 105,137,729 | 76,143,426 / 35,624,038 | 86,742,373 / 62,565,967 |
+| local.bin | 1,271,188,918 | 1,319,225,054 | 2,026,147,960 |
+| address (51 shards) | 377,056,860 | 720,121,259 | 801,051,094 |
+| places.json.gz / highways.json.gz | 1,476,116 / 798,879 | 1,560,130 / 826,151 | 1,624,546 / 841,249 |
+| road chains (A/P) | 29,544,698 | 31,973,658 | 39,192,282 |
+| by class A0 / A1 / A2 / A3 / A4 | 4,083,857 / 261,045 / 2,151,561 / 5,771,969 / 16,947,948 | — / 242,765 / 897,839 / 1,487,707 / 27,025,677 | — / 328,215 / 997,897 / 1,883,180 / 32,035,756 |
+| A5 / A6 / A7 / P (all) | 123,897 / 186,204 / 18,217 / — | 459,202 / 189,512 / 1,649,271 / 21,686 | 621,646 / 311,262 / 2,721,292 / 293,034 |
+| routable chains (merged) | 29,400,073 | 29,862,676 | 35,632,106 |
+| graph nodes / edges | 2,177,416 / 2,977,140 | 531,111 / 670,569 | 631,579 / 786,183 |
+| local tiles | 327,516 | 321,485 | 321,891 |
+| address entries | 18,903,554 | 37,097,426 | 42,904,577 |
+| a0xRouted | 59,517 | — | — |
+| skipped ranges / excluded sides | 71,183 / 0 | 430,264 / 0 | 755,767 / 71,195 |
+| boundary copies merged / resolved | 2,524 / 0 | 79 / 0 | 201,973 / 300 (91 P/A, 89 name case, 21 names, 47 ranges, 52 states) |
+| left out or renamed | 5 codes named twice (PA place 69336 in 67 counties) | 1 unknown CFCC (P83, MO) | — |
+| peak RSS: Bun / tippecanoe | 9,377 MB / 1,866 MB | 5,757 MB / 2,015 MB | 6,359 MB / 2,652 MB |
+| wall time | 2,386 s | 2,369 s | 3,112 s |
+
+Where the time goes (2006; 1992 and 2000 are alike in shape):
+tippecanoe 1,621 s (2.8 cores), the bucket passes 852 s (1.45 cores), the
+county pass 468 s (assembly 293 s, drawing and bucket filing 70 s; unzip
+overlapped), address shards 100 s, graph build 9 s, xorriso 7 s. A CPU
+profile of New Jersey's build puts half of the bucket pass in the forced
+full GC before every bucket (`collectGarbage`, 4,005 buckets nationally),
+then JSON parse/stringify of the bucket records and the spool writes.
+
+The route-like names the parser leaves unparsed (top patterns, all years):
+county and township highways ("County Hwy N", "Township Highway N"), bare
+"Highway N"/"Route N", forest and Indian routes, and some real state and US
+spellings, listed as follow-ups: "Illinois Route N", "Vt Rte N", South
+Carolina's secondary "State Hwy S-N-N", and the business, bypass and scenic
+forms ("US Hwy N (Bus)", "United States Highway N Byp", "US Hwy N Business",
+"State Highway N (Scenic)").
+
 ### Connectivity on the Natural Earth editions (decided 2026-11-11, revised 2026-11-12)
 
 Natural Earth lines are only partly noded (in the full file 17,634 of 55,511

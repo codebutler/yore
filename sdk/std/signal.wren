@@ -353,6 +353,9 @@ class Signal(of T) {
   // The live index of the row `render` is building now (a Signal of its
   // place, kept up to date while the row lives): read during render.
   static rowIndex_ { Rows_.building }
+  // How many lists follow a source with rows_ now (a test reads it to see
+  // that scopes release theirs).
+  static rowsCount_ { Rows_.live_ }
   // The item whose row is picked (null: none), of the rows rows_ keeps.
   static pick_(widget) { Rows_.of(widget).picked }
   // Picks the row holding an item (none when the list does not hold it).
@@ -535,19 +538,35 @@ class MapArray_ {
 
 // One widget's rows on request (Signal.rows_) and its pick by item
 // (Signal.pick_): the items, the key each one has, and the rows built now.
+// The state lives on the widget itself (`rowsState_`, a field of the
+// generated class), so it goes when the widget does: nothing here holds a
+// widget.
 class Rows_ {
   static of(widget) {
-    if (__all == null) __all = {}
-    var id = widget.id_
-    var state = __all[id]
+    var state = widget.rowsState_
     if (state == null) {
       state = Rows_.new_(widget)
-      __all[id] = state
+      widget.rowsState_ = state
     }
     return state
   }
   static building { __building }
   static building=(cell) { __building = cell }
+  // How many lists follow a source now (a test reads it to see that
+  // scopes release theirs).
+  static live_ { __live == null ? 0 : __live }
+  static live_=(n) { __live = n }
+  // A render that failed left the tracking state of the row it was
+  // building (it is called on the caller's own fiber, so the error keeps
+  // the render's line): the next build puts the state back first.
+  static settle_() {
+    if (__pending == null) return
+    Reactive_.observer = __pending[0]
+    Reactive_.owner = __pending[1]
+    __building = __pending[2]
+    __pending = null
+  }
+  static pending_=(state) { __pending = state }
   construct new_(widget) {
     _widget = widget
     _items = []
@@ -669,12 +688,16 @@ class Rows_ {
     for (key in candidates) if (Object.same(_byKey[key], item)) return key
     return null
   }
-  picked { _picked.value }
+  picked {
+    listen_()
+    return _picked.value
+  }
   // The widget's hooks are wired once, whatever follows it later: rows_
   // again on the same widget (its bindings made again) follows the new
   // source, and its rows are built by the new render.
   follow_(source, render) {
     var widget = _widget
+    listen_()
     if (!_wired) {
       _wired = true
       widget.onRowNeeded {|e| build_(e.key, e.row) }
@@ -687,7 +710,11 @@ class Rows_ {
         e.row.dispose()
       }
     }
-    if (_stopFollow != null) _stopFollow.call()
+    if (_stopFollow != null) {
+      _stopFollow.call()
+    } else {
+      Rows_.live_ = Rows_.live_ + 1
+    }
     _render = render
     var stop = Signal.effect {
       var list = Signal.list_(source, "items")
@@ -699,9 +726,10 @@ class Rows_ {
       if (!Object.same(_stopFollow, stop)) return
       stop.call()
       _stopFollow = null
+      Rows_.live_ = Rows_.live_ - 1
       _render = null
       for (key in _rows.keys.toList) _rows.remove(key)[1].call()
-      // Only the wired shell is kept (by the widget's id): the items go.
+      // Only the wired shell is kept (on the widget): the items go.
       _items = []
       _keys = []
       _byKey = {}
@@ -710,7 +738,7 @@ class Rows_ {
     }
   }
   update_(list) {
-    var pickedKey = keyOf_(_picked.value)
+    var pickedKey = _pickedKey
     key_(list)
     Signal.batch {
       for (key in _rows.keys) {
@@ -720,6 +748,7 @@ class Rows_ {
       // The picked item left: the pick and its cell let go of it (never
       // moved to the item now in its place).
       if (pickedKey != null && !_byKey.containsKey(pickedKey)) {
+        _pickedKey = null
         _picked.set(null)
         if (_cell != null) _cell.set(null)
       }
@@ -727,27 +756,31 @@ class Rows_ {
     }
     _widget.rowKeys(_keys)
   }
+  // A row's content is built in a scope of its own (a root), with render
+  // called on the caller's fiber: an error in it is reported at its line.
   build_(key, row) {
+    Rows_.settle_()
     var render = _render
     if (render == null) return
     var item = _byKey[key]
     if (item == null && !_byKey.containsKey(key)) return
     var index = _places[key]
     var cell = Signal.new(index)
-    Signal.root {|dispose|
-      var outer = Rows_.building
-      Rows_.building = cell
-      var fiber = Fiber.new {
-        return render.arity >= 2 ? render.call(item, index) : render.call(item)
-      }
-      var w = fiber.try()
-      Rows_.building = outer
-      if (fiber.error != null) Fiber.abort(fiber.error)
-      if (w == null) Fiber.abort("items' block must return a widget: end it with return, or write it on one line.")
-      Signal.onCleanup { w.dispose() }
-      row.child(w)
-      _rows[key] = [row, dispose, cell]
+    var owner = Owner_.new(null)
+    var outer = [Reactive_.observer, Reactive_.owner, Rows_.building]
+    Rows_.pending_ = outer
+    Reactive_.observer = null
+    Reactive_.owner = owner
+    Rows_.building = cell
+    var w = render.arity >= 2 ? render.call(item, index) : render.call(item)
+    Rows_.settle_()
+    if (w == null) {
+      owner.dispose_()
+      Fiber.abort("items' block must return a widget: end it with return, or write it on one line.")
     }
+    owner.onCleanup_(Fn.new { w.dispose() })
+    row.child(w)
+    _rows[key] = [row, Fn.new { owner.dispose_() }, cell]
   }
   // The widget's own pick writes the item (by the key the widget holds now,
   // never by an index that may name another row by the time it arrives).
@@ -756,14 +789,21 @@ class Rows_ {
     _listening = true
     _widget.onSelectionChange {|e|
       var key = _widget.getSelectedKey()
+      if (key != null && !_byKey.containsKey(key)) key = null
+      _pickedKey = key
       var item = key == null ? null : _byKey[key]
       _picked.set(item)
       if (_cell != null) _cell.set(item)
     }
   }
+  // Picks the row holding an item. The row picked now stays picked while it
+  // holds that item: of two equal items ("Ada" twice), the one the user
+  // picked is kept, never moved to the first.
   pick_(item) {
     listen_()
+    if (item != null && _pickedKey != null && _byKey.containsKey(_pickedKey) && Object.same(_byKey[_pickedKey], item)) return
     var key = keyOf_(item)
+    _pickedKey = key
     _widget.selectedKey(key)
     _picked.set(key == null ? null : item)
   }

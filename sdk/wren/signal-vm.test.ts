@@ -315,6 +315,8 @@ class FakeList {
     _change = []
   }
   id_ { _id }
+  rowsState_ { _rowsState }
+  rowsState_=(value) { _rowsState = value }
   rows { _keys.map {|k| _rows[k] }.toList }
   rowKeys(keys) {
     for (i in 0..._keys.count) {
@@ -325,6 +327,17 @@ class FakeList {
       }
     }
     _keys = keys.toList
+    if (!_deferred) realize()
+    if (_picked != null && !_keys.contains(_picked)) {
+      _picked = null
+      for (f in _change) f.call(null)
+    }
+    return this
+  }
+  // Realizes every key's row (at once, or when the test says: a list that
+  // builds its rows later, as the page does, outside the program's effects).
+  deferred { _deferred = true }
+  realize() {
     for (i in 0..._keys.count) {
       var k = _keys[i]
       if (!_rows.containsKey(k)) {
@@ -333,11 +346,6 @@ class FakeList {
         for (f in _needed) f.call(Req_.new(i, k, r))
       }
     }
-    if (_picked != null && !_keys.contains(_picked)) {
-      _picked = null
-      for (f in _change) f.call(null)
-    }
-    return this
   }
   selectedKey(k) {
     _picked = k
@@ -464,6 +472,87 @@ items.set([a, Thing_.new("b"), c])
 System.print([picked.value, list.selectedIndex, Signal.pick_(list)])
 `),
   ).toBe("b\n[null, null, null]\n");
+});
+
+test("selectedItem read alone sees the user's pick", async () => {
+  expect(
+    await run(`${FAKE_LIST}
+var items = Signal.new(["a", "b"])
+var list = FakeList.new("l6")
+Signal.rows_(list, items) {|item| Thing_.new(item) }
+list.userPicks(1)
+System.print(Signal.pick_(list))
+`),
+  ).toBe("b\n");
+});
+
+test("a linked pick of the second of two equal items stays on it", async () => {
+  expect(
+    await run(`${FAKE_LIST}
+var items = Signal.new(["Ada", "Ada"])
+var list = FakeList.new("l7")
+var picked = Signal.new(null)
+Signal.rows_(list, items) {|item| Thing_.new(item) }
+Signal.pickLink_(list, picked)
+list.userPicks(1)
+System.print([picked.value, list.selectedIndex])
+// A change that keeps both rows keeps the pick on the second.
+items.set(["Ada", "Ada", "Bo"])
+System.print([picked.value, list.selectedIndex])
+items.set(["Zed", "Ada", "Ada", "Bo"])
+System.print([picked.value, list.selectedIndex])
+`),
+  ).toBe("[Ada, 1]\n[Ada, 1]\n[Ada, 2]\n");
+});
+
+test("a render that fails is reported at its own line", async () => {
+  vm = await createTestVM({ stdlib: true });
+  await vm.interpret(`import "std/signal" for Signal, Computed
+${FAKE_LIST}
+var items = Signal.new(["ok"])
+var list = FakeList.new("l8")
+list.deferred
+Signal.rows_(list, items) {|item|
+  if (item == "bad") Fiber.abort("no row for %(item)")
+  return Thing_.new(item)
+}
+items.set(["ok", "bad"])
+list.realize()
+`);
+  const errors = vm.errors();
+  expect(errors.some((e) => e.message.includes("no row for bad"))).toBe(true);
+  // The trace names the render block's line in the program, not std/signal.
+  const lines = FAKE_LIST.split("\n").length;
+  const renderLine = 1 + lines + 4 + 1;
+  expect(errors.some((e) => e.type === 2 && e.module === "main" && e.line === renderLine)).toBe(
+    true,
+  );
+  // The next build starts from a clean tracking state.
+  vm.reset();
+  await vm.interpret(`items.set(["ok", "fine"])
+list.realize()
+System.print(list.rows.count)`);
+  expect(vm.errors()).toEqual([]);
+  expect(vm.output()).toBe("2\n");
+});
+
+test("a list's rows_ state goes with the scope that made it", async () => {
+  expect(
+    await run(`${FAKE_LIST}
+var before = Signal.rowsCount_
+var items = Signal.new(["a", "b"])
+var stops = []
+for (i in 1..20) {
+  stops.add(Signal.root {|dispose|
+    Signal.rows_(FakeList.new("n%(i)"), items) {|item| Thing_.new(item) }
+    return dispose
+  })
+}
+System.print(Signal.rowsCount_ - before)
+for (stop in stops) stop.call()
+System.print(Signal.rowsCount_ - before)
+`),
+  ).toBe("20\n0\n");
 });
 
 test("parity: every export of sdk/std/signal.ts has its Wren spelling", () => {

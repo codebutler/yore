@@ -478,6 +478,11 @@ function classFileCode(
       props.length ? `props: ${members(props, (p) => propCode(p, refs))},` : "",
       c.methods.length ? `methods: ${members(c.methods, (f) => methodCode(f, refs))},` : "",
       c.events.length ? `events: ${members(c.events, (e) => eventCode(e, refs))},` : "",
+      // A list with the on-request rows API keeps std/signal's rows_ state
+      // on itself (Rows_.of): it lives exactly as long as the widget.
+      c.methods.some((f) => f.vm?.kind === "items")
+        ? `wren: ${str("rowsState_ { _rowsState }\nrowsState_=(value) { _rowsState = value }")},`
+        : "",
       `});`,
     );
     if (refs.signal) {

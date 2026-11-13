@@ -72,8 +72,22 @@ describe("connectCandidates", () => {
 
   test("a list-shaped chip on a Repeater ranks Items first; Selected takes a cell", () => {
     const repeater: ConnectRow[] = [
-      { key: "items", label: "Items", kind: "formula", linkable: false, type: null },
-      { key: "selected", label: "Selected", kind: "formula", linkable: true, type: null },
+      {
+        key: "items",
+        label: "Items",
+        kind: "formula",
+        linkable: false,
+        expects: "list",
+        type: null,
+      },
+      {
+        key: "selected",
+        label: "Selected",
+        kind: "formula",
+        linkable: true,
+        expects: "cell",
+        type: null,
+      },
       { key: "visible", label: "Visible", kind: "boolean", linkable: false, type: BOOL },
     ];
     const list = connectCandidates("todos", [{ name: "", type: cls("Signal", "List") }], repeater);

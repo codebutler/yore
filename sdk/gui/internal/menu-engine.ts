@@ -70,6 +70,9 @@ export interface MenuItem {
   items?: MenuSource;
   current?: boolean;
   disabled?: boolean;
+  /** Drawn dimmed but still chosen like any row (what a list does not
+   *  suggest, as against `disabled`, which cannot be chosen). */
+  muted?: boolean;
   separator?: boolean;
   header?: string;
   /** Right-aligned indicator glyph. `current` marks the on state. */
@@ -898,7 +901,9 @@ function buildRow(
     .padX(10)
     .padY(6)
     .cursor(it.disabled ? "default" : "pointer")
-    .foreground(it.disabled ? foregroundColor(0.35) : foregroundColor(0.85));
+    .foreground(
+      it.disabled ? foregroundColor(0.35) : it.muted ? foregroundColor(0.5) : foregroundColor(0.85),
+    );
   const hasSub = !!it.items;
   if (it.disabled) row.noPointer();
 

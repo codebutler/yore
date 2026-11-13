@@ -142,6 +142,7 @@ const TEMPLATE: readonly WrenchRow[] = [
       key: REPEATER_ITEMS_KEY,
       label: "Items",
       kind: "formula",
+      expects: "list",
       description:
         "A formula giving the items, one row each: a List, or a Signal, Computed or Fn holding one (a tray Store, or a Signal of List(of Todo)). Rows are kept by item identity, so a changed field never rebuilds its row. With no row template, a list that has a default row shows each item's text.",
     },
@@ -153,6 +154,7 @@ const TEMPLATE: readonly WrenchRow[] = [
       label: "Selected",
       kind: "formula",
       linkable: true,
+      expects: "cell",
       description:
         "A cell (a tray Signal, or a Store's selection) holding the item whose row is picked, two ways: picking a row sets it, setting it picks the row. A list whose rows are not picked (a Repeater that is not Selectable) never sets it.",
     },
@@ -180,6 +182,7 @@ const DATA_TABLE: readonly WrenchRow[] = [
       key: "items",
       label: "Items",
       kind: "formula",
+      expects: "list",
       description: "A Store, Query, Signal or List of records to show when Source is Items.",
     },
     default: "",
@@ -190,6 +193,7 @@ const DATA_TABLE: readonly WrenchRow[] = [
       label: "Selected",
       kind: "formula",
       linkable: true,
+      expects: "cell",
       description: "A cell holding the selected record, linked two ways to the highlighted row.",
     },
     default: "",

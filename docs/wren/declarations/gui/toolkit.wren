@@ -4141,6 +4141,10 @@ class SelectEntry {
   // An icon shown after the label.
   trailingIcon as String or Null
 
+  // Shown dimmed: still picked like any other, but not what the list suggests
+  // (a binding source that does not fit its row).
+  muted as Bool or Null
+
   // A header's text (a row that cannot be picked).
   header as String or Null
 }

@@ -3,6 +3,7 @@ import { test, expect } from "bun:test";
 import type { KeyInput } from "../../platform/keyboard.ts";
 import { ManualUiScheduler } from "../../platform/ui-scheduler.ts";
 import { recordingEnvironment } from "../test-environment.ts";
+import { RetainedScene } from "../../platform/renderer/retained-scene.ts";
 import {
   placeRootMenu,
   placeFlyoutMenu,
@@ -367,4 +368,63 @@ test("an item action that throws is caught — the pattern used by buildRow's ac
     }),
   ).not.toThrow();
   expect(errors.length).toBe(1);
+});
+
+test("a muted row is drawn dim and still chosen, unlike a disabled one", async () => {
+  const host = recordingEnvironment(500, false);
+  let chosen = "";
+  try {
+    openMenu(
+      {
+        x: 10,
+        y: 10,
+        items: [
+          { label: "Fits", action: () => (chosen = "fits") },
+          { label: "Other", muted: true, action: () => (chosen = "other") },
+        ],
+      },
+      host.environment,
+    );
+    await settleMenu();
+    host.scheduler.flush();
+    const scene = new RetainedScene(host.renderer.mounts.at(-1)!.root);
+    for (const batch of host.renderer.batches) scene.apply(batch);
+    // Each label's row: the nearest ancestor that sets an ink.
+    const row = (label: string) => {
+      let id: string | null = null;
+      scene.walk((node) => {
+        if (node.state.content.text === label) id = node.id;
+      });
+      for (let at = id; at !== null; at = scene.get(at).parent) {
+        const node = scene.get(at);
+        if (node.state.paint.foreground) return node;
+      }
+      throw new Error(`no row for ${label}`);
+    };
+    expect(row("Fits").state.paint.foreground).toMatchObject({ opacity: 0.85 });
+    expect(row("Other").state.paint.foreground).toMatchObject({ opacity: 0.5 });
+    // Still a row that takes the pointer and is chosen.
+    expect(row("Other").state.paint.pointerEvents).not.toBe("none");
+    const bounds = { left: 0, top: 0, right: 80, bottom: 20, width: 80, height: 20 };
+    host.renderer.emit({
+      type: "pointer",
+      id: row("Other").id,
+      phase: "down",
+      pointerId: 1,
+      pointerType: "mouse",
+      primary: true,
+      button: 0,
+      buttons: 1,
+      clientX: 5,
+      clientY: 5,
+      movementX: 0,
+      movementY: 0,
+      pressure: 0.5,
+      bounds,
+      modifiers: { shift: false, alt: false, ctrl: false, meta: false },
+    });
+    expect(chosen).toBe("other");
+  } finally {
+    host.environment.dispose();
+  }
 });

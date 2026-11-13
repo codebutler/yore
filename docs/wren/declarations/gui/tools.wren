@@ -86,6 +86,7 @@ record PropertyOption {
   value as String
   label as String
   trailingIcon as String or Null
+  muted as Bool or Null
 }
 
 record PropertySection {
@@ -122,6 +123,7 @@ record SelectOption {
   value as String
   label as String
   trailingIcon as String or Null
+  muted as Bool or Null
 }
 
 record ToolPaletteGroup {

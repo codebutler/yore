@@ -479,6 +479,7 @@ export class Select extends Widget {
           ? {
               label: entry.label,
               trailingIconName: entry.trailingIcon?.replace(/^px-/, ""),
+              muted: entry.muted,
               current:
                 this.#popupStyle === "select" ? entry.value === this.#value.get() : undefined,
               action: () => this.#pick(entry.value),

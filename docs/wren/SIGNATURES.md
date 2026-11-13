@@ -4285,6 +4285,7 @@ One entry of a drop-down list: an option (a value and its label) or a header.
 - `value` — `value as String or Null`. The value the option stands for.
 - `label` — `label as String or Null`. The text the option shows.
 - `trailingIcon` — `trailingIcon as String or Null`. An icon shown after the label.
+- `muted` — `muted as Bool or Null`. Shown dimmed: still picked like any other, but not what the list suggests (a binding source that does not fit its row).
 - `header` — `header as String or Null`. A header's text (a row that cannot be picked).
 
 ## WordSample (value, import "gui/toolkit")

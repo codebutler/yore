@@ -130,7 +130,8 @@ import {
 } from "../../sdk/wren/runtime/form-model.ts";
 import { TRAY_KINDS_ALL, trayKind } from "../../sdk/wren/runtime/tray-model.ts";
 import { buildBindingEditor } from "./binding-editor.ts";
-import { bindingSources } from "./binding-selector.ts";
+import { bindingSources, type BindingContext } from "./binding-selector.ts";
+import { rowExpectation, type BindingExpectation } from "./binding-fit.ts";
 import { buildBindingsPanel } from "./bindings-view.ts";
 import { bindingCycles, formulaUnitId } from "./formula-units.ts";
 import { printType } from "../../sdk/wren/language/types.ts";
@@ -1293,6 +1294,8 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
     readonly was: { readonly formula: string; readonly twoWay?: boolean } | null;
     /** The row can link a cell two ways. */
     readonly linkable: boolean;
+    /** What the row takes, so the picker offers what fits first. */
+    readonly expected?: BindingExpectation | null;
     /** Store the formula; the message to show when it is refused. */
     commit(formula: string, twoWay: boolean): string | null;
     unbind(): string | null;
@@ -1326,12 +1329,26 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
         name = cls.superclass;
       }
     }
+    // What the row takes: a formula row's spec says (a list, a cell of the
+    // item its list row holds); any other row its declared type.
+    const props = types.get().has(control.type) ? types.get().type(control.type).props : [];
+    const listKey = props.find((p) => p.kind === "formula" && p.expects === "list")?.key;
+    const items =
+      listKey && listKey !== key && control.binds?.[listKey]
+        ? language.expressionType(formulaUnitId({ formId, objectId: control.id, key: listKey }))
+        : null;
+    const expected = rowExpectation(
+      props.find((p) => p.key === key),
+      rowType(types.get(), control, key),
+      items,
+    );
     openFormulaEditor({
       request,
       unit,
       title: `${control.name}.${spec.label}`,
       was,
       linkable,
+      expected,
       commit: (formula, twoWay) => store.bindFormula(key, formula, twoWay),
       unbind: () => store.unbind(key),
     });
@@ -1357,7 +1374,6 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
     formulaPopover?.close();
     const { request, unit, was, linkable } = target;
     const draft = signal(request.typed === "=" ? "" : (request.typed ?? was?.formula ?? ""));
-    const twoWay = signal(was?.twoWay === true);
     const setDraft = (text: string) => {
       formulaDraft = { id: unit, source: text };
       draft.set(text);
@@ -1381,19 +1397,29 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
       .minW(0)
       .onSubmit(() => commit());
     scratchLanguage(editor, unit);
+    const context: BindingContext = {
+      doc: store.doc.get(),
+      scope: language.completionScope(unit),
+      typeOf: (expression) => language.resolve(unit, expression, { line: 1, col: 1 })?.type ?? null,
+      expected: target.expected ?? null,
+      records: new Set(project.records.get().map((r) => r.name)),
+      link: linkable,
+    };
     const bindingEditor = buildBindingEditor({
       initial: draft.get(),
       preferCustom: request.preferCustom,
-      sources: bindingSources(store.doc.get(), language.completionScope(unit)),
+      sources: bindingSources(context),
+      context,
       customEditor: editor,
+      linkable,
+      // A new binding of a row that writes back starts linked.
+      twoWay: was ? was.twoWay === true : target.expected?.kind === "cell",
+      cell: computed(() => {
+        const t = typeOf.get();
+        return t?.kind === "class" && t.name === "Signal";
+      }),
       onFormula: setDraft,
       submit: () => commit(),
-    });
-    const canLink = computed(() => {
-      const t = typeOf.get();
-      return (
-        bindingEditor.canWriteBack.get() && linkable && t?.kind === "class" && t.name === "Signal"
-      );
     });
     editor.onKeyStroke((k) => {
       if (k.kind === "down" && k.key === "Escape" && !k.composing) {
@@ -1409,7 +1435,7 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
     };
     const commit = () => {
       if (!bindingEditor.ready.get()) return;
-      const refusal = target.commit(draft.get(), twoWay.get() && canLink.get());
+      const refusal = target.commit(draft.get(), bindingEditor.twoWay.get());
       if (refusal) {
         opts.onRejected(refusal);
         return;
@@ -1417,14 +1443,6 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
       close();
     };
     const heading = new Text(target.title).weight("bold").ellipsis().minW(0);
-    const link = new Button()
-      .look("tool")
-      .icon("arrows-horizontal")
-      .tooltip("Two-way: the row writes back to the cell")
-      .ariaLabel("Two-way")
-      .bindPressed(computed(() => twoWay.get() && canLink.get()))
-      .bindEnabled(canLink)
-      .onClick(() => twoWay.set(!twoWay.get()));
     const status = new Text()
       .size(12)
       .ellipsis()
@@ -1467,12 +1485,7 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
       .border(accent(0.55))
       .shadow(accent(0.2), 2, 2, 0)
       .background(bgWindow())
-      .children([
-        new Box().flexRow().items("center").gap(6).children([heading, new Spacer(), link]),
-        bindingEditor.root,
-        status,
-        buttons,
-      ]);
+      .children([heading, bindingEditor.root, status, buttons]);
     formulaPopover = openPopover(
       { anchor: request.bounds, content: body, matchWidth: false },
       environment(),
@@ -2961,6 +2974,7 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
             label: spec.label,
             kind: spec.kind,
             linkable: spec.kind === "formula" ? spec.linkable === true : linkable(spec.key),
+            ...(spec.kind === "formula" && spec.expects ? { expects: spec.expects } : {}),
             type: rowType(types.get(), control, spec.key),
           }),
         );

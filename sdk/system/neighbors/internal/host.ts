@@ -24,6 +24,7 @@ import {
   KIND_STAT,
   KIND_READ,
   KIND_WRITE,
+  KIND_UNWATCH,
   MAX_BYTES,
   PROTOCOL_VERSION,
   EVT_DEBOUNCE_MS,
@@ -138,7 +139,7 @@ async function handleRequest(payload: ReqPayload, peerId: string | typeof SELF) 
       // the peer's UI sees a definitive error instead of timing out.
       return respond({ ok: false, error: "EOFFLINE" });
     }
-    if (typeof peerId === "string") {
+    if (typeof peerId === "string" && payload.kind !== KIND_UNWATCH) {
       const known = getRoster().find((peer) => peer.peerId === peerId);
       noteSharingRequest("files", peerId, known?.hostname ?? "", known?.pubkey ?? "");
     }
@@ -159,6 +160,12 @@ async function handleRequest(payload: ReqPayload, peerId: string | typeof SELF) 
         return respond(await doRead(remotePath, shared));
       case KIND_WRITE:
         return respond(await doWrite(remotePath, payload.payload, shared));
+      case KIND_UNWATCH:
+        // The peer unmounted a share (or disconnected, "/"): stop pushing
+        // its changes. A peer that never sends this keeps its watches until
+        // it leaves the room, as before.
+        watches.unwatch(peerKey(peerId), remotePath);
+        return respond({ ok: true, data: null });
       default:
         return respond({ ok: false, error: "EINVAL" });
     }

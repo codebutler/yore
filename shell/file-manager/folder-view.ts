@@ -356,6 +356,26 @@ export function createFolderView(opts: {
     openEntry(entry);
   };
 
+  // A single click in column view drills, and drilling into a host or a
+  // share is opening it (Finder connects a server the same way): connect or
+  // mount, then re-list the columns once it answers.
+  function openForDrill(entry: FolderEntry) {
+    const host = hostAt(entry.path);
+    if (!host) return;
+    const opening =
+      host.path === entry.path
+        ? host.state !== "connected" && host.state !== "connecting"
+        : entry.volume === true && entry.mounted === false;
+    if (!opening) return;
+    const run =
+      host.path === entry.path
+        ? connectNeighbor(entry.path, { parent: sheetParent() })
+        : mountNeighborVolume(entry.path, { parent: sheetParent() });
+    void run.then(() => {
+      if (!destroyed && showingColumns()) render();
+    });
+  }
+
   function connectAndRender(path: string) {
     void connectNeighbor(path, { parent: sheetParent() }).then(() => {
       if (!destroyed && (currentPath === path || isUnder(currentPath, path))) render();
@@ -535,10 +555,10 @@ export function createFolderView(opts: {
   function neighborPanel(empty: boolean): Widget | null {
     const host = hostAt(currentPath);
     if (!host) return null;
-    // A session host that is not connected explains itself wherever you are
-    // in it (a path opened from recents or a link lands here, not on an
-    // empty folder); an always-usable host only at its own folder.
-    if (host.path === currentPath || (host.sessions && host.state !== "connected")) {
+    // A host that is not connected explains itself wherever you are in it
+    // (a path opened from recents or a link lands here, not on an empty
+    // folder); a connected one only at its own folder, when it is empty.
+    if (host.path === currentPath || host.state !== "connected") {
       const spec = neighborPanelSpec(host, {
         empty: empty && host.path === currentPath,
         connect: () => {
@@ -1089,7 +1109,10 @@ export function createFolderView(opts: {
         const entry = column?.entries.find((e) => e.path === press.id);
         if (!column || !entry) return;
         if (press.clickCount > 1) onOpen(entry);
-        else clickColumnEntry(entry, column, press);
+        else {
+          clickColumnEntry(entry, column, press);
+          openForDrill(entry);
+        }
       })
       // Clicking a column's empty space backs the focus out to that column's
       // folder (Finder's behavior).

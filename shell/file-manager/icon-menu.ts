@@ -306,12 +306,14 @@ export async function openIconMenu(
   // "Eject" — mounted removable volumes. The volume root folder is the
   // ejectable thing; entries inside it are not. The mounter catalog
   // routes to whichever mount service owns the volume.
-  // A neighbor host with sessions: Connect / Sign In As… / Disconnect. Its
-  // volumes: Mount when not mounted; Eject (below) when mounted. Read from
-  // the Neighbors service and the record, never from the path's depth.
+  // A neighbor host: Connect / Sign In As… / Disconnect. Its volumes: Mount
+  // when not mounted; Eject (below) when mounted. A permanent host (this
+  // desktop's own entry) has none of these. Read from the Neighbors service
+  // and the record, never from the path's depth.
   const neighbor = hostAt(entry.path);
-  const sessionHost = neighbor?.sessions && neighbor.path === entry.path ? neighbor : null;
-  const sessionVolume = !!neighbor?.sessions && entry.volume === true;
+  const sessionHost =
+    neighbor && !neighbor.permanent && neighbor.path === entry.path ? neighbor : null;
+  const sessionVolume = !!neighbor && !neighbor.permanent && entry.volume === true;
   const neighborItems: Menu[] = [];
   if (sessionHost) {
     const connected = sessionHost.state === "connected";

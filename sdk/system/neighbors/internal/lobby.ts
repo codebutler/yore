@@ -26,10 +26,10 @@ import {
   HEARTBEAT_MS,
   STALE_MS,
   PROTOCOL_VERSION,
+  TOPIC_ROSTER_CHANGED,
 } from "./protocol.ts";
 
-// Bus topic for roster changes. Subscribers re-query getRoster().
-export const TOPIC_ROSTER_CHANGED = "yore.netfs.roster-changed";
+export { TOPIC_ROSTER_CHANGED };
 
 // A send target: a specific peer id, the loopback SELF sentinel (see
 // network/index.js), or omitted for a room-wide broadcast.

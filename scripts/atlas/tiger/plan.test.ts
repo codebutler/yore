@@ -13,7 +13,12 @@ import { bearingDeg, TOWARD_DEGREES, type Step } from "../../../apps/atlas/itine
 import type { PlanRequest } from "../../../apps/atlas/route-plan.ts";
 import { DEFAULT_TRIP } from "../../../apps/atlas/trip.ts";
 import { matchEntries, parseAddress } from "../../../apps/atlas/tiger/address.ts";
-import { addressShardReader, type TigerGraph } from "../../../apps/atlas/tiger/format.ts";
+import {
+  addressShardReader,
+  type PlacesFile,
+  type TigerGraph,
+} from "../../../apps/atlas/tiger/format.ts";
+import { buildSearchIndex, candidates } from "../../../apps/atlas/search-index.ts";
 import { byteBudget } from "../../../apps/atlas/tiger/graph-router.ts";
 import {
   addressCandidates,
@@ -374,4 +379,23 @@ test("tigerTowns weighs each town by its roads (Find's ranking)", () => {
     ["Quincy", 3_000],
     ["Old", undefined],
   ]);
+});
+
+test("Find ranks real national towns by size: Boston, Springfield, Portland", () => {
+  // Every Boston, Springfield and Portland locality of the national 2006 disc
+  // (places.json, Task 18b build), with their counties.
+  const places = JSON.parse(
+    readFileSync(
+      join(import.meta.dir, "../../../test-fixtures/tiger/towns-2006-national.json"),
+      "utf8",
+    ),
+  ) as PlacesFile;
+  const index = buildSearchIndex({ cities: tigerTowns(places), roads: [], pins: [] });
+  const top = (q: string, n: number) => candidates(index, q, n).map((c) => c.label);
+  expect(top("Boston", 1)).toEqual(["Boston, MA"]);
+  expect(top("Springfield", 3)).toEqual(["Springfield, MO", "Springfield, MA", "Springfield, IL"]);
+  expect(top("Portland", 2)).toEqual(["Portland, OR", "Portland, ME"]);
+  // Deterministic: the same order every build of the index.
+  const again = buildSearchIndex({ cities: tigerTowns(places), roads: [], pins: [] });
+  expect(candidates(again, "Boston", 50)).toEqual(candidates(index, "Boston", 50));
 });

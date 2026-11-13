@@ -27,9 +27,17 @@
 // server keeps Finder flags only as `finderFlags` and never hides a record;
 // a file a Mac makes invisible over AFP stays visible in Filer.)
 //
-// Not kept: a file's icon position and extended Finder info (FXInfo), and
-// folders' Finder info. A seeded file has kHasBeenInited clear and no
-// position, so the Finder places it as new.
+// A folder the Mac marks invisible keeps that flag (`finderFlags` on its
+// record in the hidden folder, a DInfo helper at seed), so what is inside it
+// stays the Mac's across boots. Not kept: a file's icon position and
+// extended Finder info (FXInfo), and visible folders' Finder info (window
+// positions). A seeded item has kHasBeenInited clear and no position, so the
+// Finder places it as new.
+//
+// A file is seeded whole or not at all: one whose data fork or resource fork
+// is over the per-file cap (the worker's flush skips anything bigger), or
+// whose fork cannot be read, is left out, so a flush can never write it back
+// without its fork.
 
 import {
   FINFO_SIZE,
@@ -52,7 +60,8 @@ export interface ExtfsSeedOpts {
   maxTotalBytes?: number;
   /** Max directory depth. Default 8. */
   maxDepth?: number;
-  /** A file's resource fork, or null when it has none. */
+  /** A file's resource fork, or null when it has none. Throwing leaves the
+   *  file out of the seed. */
   readRsrc?: (path: string) => Promise<Uint8Array | null>;
   /** Paths under the root not to walk (the hidden folder, seeded separately). */
   skip?: (path: string) => boolean;
@@ -99,6 +108,17 @@ export function finfHelperBytes(info: MacFinderInfo): Uint8Array<ArrayBuffer> {
   return out;
 }
 
+/** A folder's flags → its 32-byte helper (DInfo then DXInfo): no window
+ *  rectangle, flags at the same offset as a file's, no position. */
+export function folderFinfHelperBytes(finderFlags: number): Uint8Array<ArrayBuffer> {
+  const out = new Uint8Array(FINF_BYTES);
+  const flags = finderFlags & ~FINDER_HAS_BEEN_INITED;
+  out[8] = (flags >> 8) & 0xff;
+  out[9] = flags & 0xff;
+  out.fill(0xff, 10, 14); // frLocation (-1, -1)
+  return out;
+}
+
 /**
  * Walk a synthetic tree (or a vfs-shaped list callback result) into seed
  * files: each file's data, plus the `.finf`/`.rsrc` helpers its Mac fields
@@ -131,6 +151,12 @@ export async function collectExtfsSeed(
       const name = e.name ?? e.path.split("/").pop() ?? "file";
       const relPath = prefix ? `${prefix}/${name}` : name;
       if (e.type === "folder") {
+        const flags = (e.finder?.finderFlags ?? 0) & ~FINDER_HAS_BEEN_INITED;
+        if (flags)
+          made.push({
+            relPath: sidecarPathsFor(relPath).finf,
+            bytes: folderFinfHelperBytes(flags),
+          });
         await walk(e.path, relPath, depth + 1);
         continue;
       }
@@ -139,6 +165,7 @@ export async function collectExtfsSeed(
         const bytes = e.bytes ?? (await read(e.path));
         if (!bytes || bytes.byteLength > maxFile) continue;
         const rsrc = opts.readRsrc ? await opts.readRsrc(e.path) : null;
+        if (rsrc && rsrc.byteLength > maxFile) continue;
         const size = bytes.byteLength + (rsrc?.byteLength ?? 0);
         if (total + size > maxTotal) return;
         total += size;
@@ -153,7 +180,7 @@ export async function collectExtfsSeed(
           made.push({ relPath: helpers.finf, bytes: finfHelperBytes(finder) });
         if (rsrc && rsrc.byteLength) made.push({ relPath: helpers.rsrc, bytes: rsrc });
       } catch {
-        /* skip unreadable */
+        /* skip unreadable (a fork that cannot be read included) */
       }
     }
   }
@@ -217,6 +244,56 @@ export interface ExtfsDocument {
  * "Desktop" arrived as a loose helper with no owner).
  */
 export function foldExtfsFiles(files: ExtfsSeedFile[], dirs: string[]): ExtfsDocument[] {
+  const tree = parseExtfs(files, dirs);
+  // Every ExtFS file is a host file, a resource-only one an empty host file;
+  // a helper with no host file beside it is an orphan and goes.
+  const out: ExtfsDocument[] = [];
+  for (const rel of [...tree.data.keys()].sort()) {
+    if (insideHelper(rel)) continue;
+    const info = tree.finf.has(rel) ? decodeFInfo(tree.finf.get(rel)!) : null;
+    const fork = tree.rsrc.get(rel);
+    out.push({
+      relPath: rel,
+      data: tree.data.get(rel) ?? new Uint8Array(0),
+      rsrc: fork && fork.byteLength ? fork : null,
+      finder: info,
+      invisible: !!(info && info.finderFlags & FINDER_INVISIBLE) || tree.inHiddenFolder(rel),
+    });
+  }
+  return out;
+}
+
+/** A folder of the volume's hidden part and the Finder flags it keeps. */
+export interface ExtfsHiddenFolder {
+  relPath: string;
+  finderFlags: number;
+}
+
+/**
+ * The folders whose Finder flags the hidden folder keeps: every folder the
+ * Mac marks invisible or that is inside one, with flags beyond
+ * kHasBeenInited. Seeded back as DInfo helpers, they keep what is inside
+ * them the Mac's.
+ */
+export function foldExtfsFolders(files: ExtfsSeedFile[], dirs: string[]): ExtfsHiddenFolder[] {
+  const tree = parseExtfs(files, dirs);
+  const out: ExtfsHiddenFolder[] = [];
+  for (const rel of [...dirs].sort()) {
+    if (insideHelper(rel)) continue;
+    const flags = tree.flagsOf(rel) & ~FINDER_HAS_BEEN_INITED;
+    if (flags && (flags & FINDER_INVISIBLE || tree.inHiddenFolder(rel)))
+      out.push({ relPath: rel, finderFlags: flags });
+  }
+  return out;
+}
+
+/** Anything inside a helper directory (`.rsrc/x/y` included) is the engine's. */
+function insideHelper(rel: string): boolean {
+  return rel.split("/").some((part) => part === ".rsrc" || part === ".finf");
+}
+
+/** The engine's /Shared split into data files and helpers by owner. */
+function parseExtfs(files: ExtfsSeedFile[], dirs: string[]) {
   const folders = new Set(dirs);
   const data = new Map<string, Uint8Array>();
   const rsrc = new Map<string, Uint8Array>();
@@ -227,15 +304,12 @@ export function foldExtfsFiles(files: ExtfsSeedFile[], dirs: string[]): ExtfsDoc
     else if (owner.kind === "rsrc") rsrc.set(owner.owner, f.bytes);
     else if (owner.kind === "finf") finf.set(owner.owner, f.bytes);
   }
-  // Anything inside a helper directory that is not a helper of a direct
-  // child (`.rsrc/x/y`) is the engine's too: never a document.
-  const insideHelper = (rel: string) =>
-    rel.split("/").some((part) => part === ".rsrc" || part === ".finf");
   const flagsOf = (rel: string) => {
     const bytes = finf.get(rel);
     return bytes && bytes.length >= FINFO_SIZE ? (decodeFInfo(bytes)?.finderFlags ?? 0) : 0;
   };
-  const hiddenFolder = (rel: string) => {
+  /** An ancestor folder of `rel` is invisible. */
+  const inHiddenFolder = (rel: string) => {
     const parts = rel.split("/");
     for (let i = 1; i < parts.length; i++) {
       const dir = parts.slice(0, i).join("/");
@@ -243,23 +317,7 @@ export function foldExtfsFiles(files: ExtfsSeedFile[], dirs: string[]): ExtfsDoc
     }
     return false;
   };
-
-  // Every ExtFS file is a host file, a resource-only one an empty host file;
-  // a helper with no host file beside it is an orphan and goes.
-  const out: ExtfsDocument[] = [];
-  for (const rel of [...data.keys()].sort()) {
-    if (insideHelper(rel)) continue;
-    const info = finf.has(rel) ? decodeFInfo(finf.get(rel)!) : null;
-    const fork = rsrc.get(rel);
-    out.push({
-      relPath: rel,
-      data: data.get(rel) ?? new Uint8Array(0),
-      rsrc: fork && fork.byteLength ? fork : null,
-      finder: info,
-      invisible: !!(info && info.finderFlags & FINDER_INVISIBLE) || hiddenFolder(rel),
-    });
-  }
-  return out;
+  return { data, rsrc, finf, flagsOf, inHiddenFolder };
 }
 
 /** The record fields a document's Finder info becomes: blank codes are left

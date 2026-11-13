@@ -7,6 +7,7 @@ import {
   finfHelperBytes,
   keepsFinderInfo,
   foldExtfsFiles,
+  foldExtfsFolders,
   mergeExtfsSeeds,
 } from "./basilisk-extfs-seed.ts";
 
@@ -279,6 +280,71 @@ test("round trip: what the seed writes, the flush folds back unchanged", async (
     macCreator: "ttxt",
     finderFlags: 0x0400,
   });
+});
+
+describe("a file is seeded whole or not at all", () => {
+  const tree = { "/D": [{ path: "/D/F", type: "file", name: "F" }] };
+  test("a resource fork over the cap leaves the file out", async () => {
+    const out = await collectExtfsSeed(
+      "/D",
+      async (p) => tree[p] ?? [],
+      async () => enc("data"),
+      { maxFileBytes: 8, readRsrc: async () => new Uint8Array(9) },
+    );
+    expect(out).toEqual([]);
+  });
+  test("a fork that cannot be read leaves the file out", async () => {
+    const out = await collectExtfsSeed(
+      "/D",
+      async (p) => tree[p] ?? [],
+      async () => enc("data"),
+      {
+        readRsrc: async () => {
+          throw new Error("io");
+        },
+      },
+    );
+    expect(out).toEqual([]);
+  });
+});
+
+test("an invisible folder stays invisible across flush → records → seed → flush", async () => {
+  // Boot 1: the Mac has an invisible folder with a file in it.
+  const first = [
+    { relPath: "Trash/old", bytes: enc("o") },
+    { relPath: ".finf/Trash", bytes: finf("\0\0\0\0", "\0\0\0\0", 0x4100) },
+    { relPath: "Note", bytes: enc("n") },
+  ];
+  const dirs1 = [".finf", "Trash"];
+  const docs1 = foldExtfsFiles(first, dirs1);
+  expect(docs1.find((d) => d.relPath === "Trash/old").invisible).toBe(true);
+  const folders1 = foldExtfsFolders(first, dirs1);
+  expect(folders1).toEqual([{ relPath: "Trash", finderFlags: 0x4000 }]);
+
+  // What the flush stores in the hidden folder, as records the seed walks.
+  const hiddenTree = {
+    "/H": [
+      {
+        path: "/H/Trash",
+        type: "folder",
+        name: "Trash",
+        finder: { macType: "", macCreator: "", finderFlags: 0x4000 },
+      },
+    ],
+    "/H/Trash": [{ path: "/H/Trash/old", type: "file", name: "old" }],
+  };
+  const seed = await collectExtfsSeed(
+    "/H",
+    async (p) => hiddenTree[p] ?? [],
+    async () => enc("o"),
+  );
+  const helper = seed.find((f) => f.relPath === ".finf/Trash");
+  expect(helper).toBeDefined();
+  expect((helper.bytes[8] << 8) | helper.bytes[9]).toBe(0x4000);
+
+  // Boot 2: the engine hands back what it was seeded; the file is still the Mac's.
+  const docs2 = foldExtfsFiles(seed, ["Trash", ".finf"]);
+  expect(docs2.find((d) => d.relPath === "Trash/old").invisible).toBe(true);
 });
 
 describe("merging the hidden folder into the seed", () => {

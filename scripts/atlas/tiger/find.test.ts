@@ -48,6 +48,7 @@ test("variant routes and SC secondary roads get rows of their own", () => {
   const { graph, geom } = graphOf([
     road("US1", "1", "US"),
     road("US1BUS", "1 Bus", "US"),
+    road("US1SCENIC", "1 Scenic", "US"),
     road("US1BYP", "1 Byp", "US"),
     road("S9SCENIC", "9 Scenic", "S"),
     road("S17ALT", "17 Alt", "S"),
@@ -57,6 +58,7 @@ test("variant routes and SC secondary roads get rows of their own", () => {
     "US 1",
     "US 1 Bus",
     "US 1 Byp",
+    "US 1 Scenic",
     "SC 9 Scenic",
     "SC 17 Alt",
     "SC S-10-123",

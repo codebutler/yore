@@ -12,7 +12,8 @@
 //       a state's name or postal code before the word ("Illinois Route 4",
 //       "IL Route 4", "Vt Rte 9", "Kansas State Highway 96"; never "Co",
 //       which TIGER uses for County), and South Carolina's secondary roads
-//       ("State Hwy S-10-123", numbered S-county-road).
+//       ("State Hwy S-10-123", numbered S-county-road; only for a chain in
+//       South Carolina, `RouteContext.sc`).
 // A trailing variant — "(Alt)" (2000/2006 "State Highway 17 (Alt)"), "Alt",
 // "(Bus)", "Business", "Byp", "(Bypass)", "(Scenic)", "Truck", "Spur", "Loop",
 // "Link" — keeps the route as a road of its own: identity S17ALT or
@@ -44,23 +45,27 @@ export interface Route {
   variant?: RouteVariant;
 }
 
-/** How a variant is filed (lower case) → as shown. */
-export const VARIANTS: Readonly<Record<string, RouteVariant>> = {
-  alt: "Alt",
-  alternate: "Alt",
-  bus: "Bus",
-  business: "Bus",
-  "bus rte": "Bus",
-  "business route": "Bus",
-  byp: "Byp",
-  bypass: "Byp",
-  scenic: "Scenic",
-  truck: "Truck",
-  trk: "Truck",
-  spur: "Spur",
-  loop: "Loop",
-  link: "Link",
-};
+/** How a variant is filed → as shown. Keys are lower case without spaces ("bus rte" is "busrte"). */
+const VARIANT_PHRASES: readonly (readonly [string, RouteVariant])[] = [
+  ["alt", "Alt"],
+  ["alternate", "Alt"],
+  ["bus", "Bus"],
+  ["business", "Bus"],
+  ["bus rte", "Bus"],
+  ["business route", "Bus"],
+  ["byp", "Byp"],
+  ["bypass", "Byp"],
+  ["scenic", "Scenic"],
+  ["truck", "Truck"],
+  ["trk", "Truck"],
+  ["spur", "Spur"],
+  ["loop", "Loop"],
+  ["link", "Link"],
+];
+const variantKey = (s: string): string => s.toLowerCase().replace(/\s+/g, "");
+export const VARIANTS: Readonly<Record<string, RouteVariant>> = Object.fromEntries(
+  VARIANT_PHRASES.map(([w, v]) => [variantKey(w), v]),
+);
 /** A variant spoken in full ("17 Alt" is read "17 Alternate"). */
 export const VARIANT_SPOKEN: Readonly<Record<RouteVariant, string>> = {
   Alt: "Alternate",
@@ -73,33 +78,41 @@ export const VARIANT_SPOKEN: Readonly<Record<RouteVariant, string>> = {
   Link: "Link",
 };
 
-const VARIANT_WORDS = Object.keys(VARIANTS)
+const VARIANT_WORDS = VARIANT_PHRASES.map(([w]) => w)
   .sort((a, b) => b.length - a.length)
   .map((w) => w.replace(" ", " ?"))
   .join("|");
 const VARIANT = String.raw`(?: ?\((${VARIANT_WORDS})\)| (${VARIANT_WORDS}))?`;
 const NUM = String.raw`(\d+[A-Z]?)${VARIANT}`;
-/** A state route's number: also South Carolina's secondary "S-10-123". */
-const STATE_NUM = String.raw`(\d+[A-Z]?|S-\d+(?:-\d+)?)${VARIANT}`;
+/** A state route's number; in South Carolina also its secondary roads' "S-10-123". */
+const STATE_NUM = String.raw`(\d+[A-Z]?)${VARIANT}`;
+const SC_NUM = String.raw`(\d+[A-Z]?|S-\d+(?:-\d+)?)${VARIANT}`;
 /** A state's name or postal code ("Co" is County's abbreviation in TIGER, never Colorado's). */
 const STATE_WORD = [...Object.keys(STATE_ABBR), ...Object.values(STATE_ABBR)]
   .filter((w) => w !== "CO")
   .sort((a, b) => b.length - a.length)
   .join("|");
-const ROUTE_PATTERNS: readonly (readonly [RegExp, Route["kind"]])[] = [
-  [new RegExp(String.raw`^I-? ?${NUM}$`, "i"), "I"],
-  [new RegExp(String.raw`^Interstate (?:Hwy |Highway )?${NUM}$`, "i"), "I"],
-  [new RegExp(String.raw`^(?:US|U S|United States) (?:Hwy|Highway|Rte|Route) ${NUM}$`, "i"), "US"],
-  [new RegExp(String.raw`^State (?:Hwy|Highway|Rte|Route|Rd|Road) ${STATE_NUM}$`, "i"), "S"],
-  [new RegExp(String.raw`^St (?:Rte|Hwy) ${STATE_NUM}$`, "i"), "S"],
-  [
-    new RegExp(
-      String.raw`^(?:${STATE_WORD}) (?:State )?(?:Hwy|Highway|Rte|Route) ${STATE_NUM}$`,
-      "i",
-    ),
-    "S",
-  ],
-];
+function routePatterns(stateNum: string): readonly (readonly [RegExp, Route["kind"]])[] {
+  return [
+    [new RegExp(String.raw`^I-? ?${NUM}$`, "i"), "I"],
+    [new RegExp(String.raw`^Interstate (?:Hwy |Highway )?${NUM}$`, "i"), "I"],
+    [
+      new RegExp(String.raw`^(?:US|U S|United States) (?:Hwy|Highway|Rte|Route) ${NUM}$`, "i"),
+      "US",
+    ],
+    [new RegExp(String.raw`^State (?:Hwy|Highway|Rte|Route|Rd|Road) ${stateNum}$`, "i"), "S"],
+    [new RegExp(String.raw`^St (?:Rte|Hwy) ${stateNum}$`, "i"), "S"],
+    [
+      new RegExp(
+        String.raw`^(?:${STATE_WORD}) (?:State )?(?:Hwy|Highway|Rte|Route) ${stateNum}$`,
+        "i",
+      ),
+      "S",
+    ],
+  ];
+}
+const ROUTE_PATTERNS = routePatterns(STATE_NUM);
+const SC_PATTERNS = routePatterns(SC_NUM);
 
 const KIND_RANK: Readonly<Record<Route["kind"], number>> = { I: 0, US: 1, S: 2 };
 
@@ -107,30 +120,60 @@ function collapse(s: string): string {
   return s.replace(/\s+/g, " ").trim();
 }
 
+/**
+ * Where a chain lies, for the spellings only one state uses: `sc` reads
+ * South Carolina's secondary roads ("State Hwy S-10-123"). The build sets it
+ * for a chain wholly in South Carolina (a border chain, with no single
+ * state, does not get it).
+ */
+export interface RouteContext {
+  sc?: boolean;
+}
+
 /** The numbered route a name designates, or null. */
-export function parseRoute(f: Feature): Route | null {
+export function parseRoute(f: Feature, ctx: RouteContext = {}): Route | null {
   const s = collapse(`${f.name} ${f.type}`);
-  for (const [re, kind] of ROUTE_PATTERNS) {
+  for (const [re, kind] of ctx.sc ? SC_PATTERNS : ROUTE_PATTERNS) {
     const m = re.exec(s);
     if (m) {
       const r: Route = { kind, number: m[1]!.toUpperCase() };
       const v = m[2] ?? m[3];
-      if (v) r.variant = VARIANTS[v.toLowerCase().replace(/\s+/g, " ")]!;
+      if (v) r.variant = VARIANTS[variantKey(v)]!;
       return r;
     }
   }
   return null;
 }
 
-/** A chain's route: the primary's, else the best alternate's (I > US > S, ties to the first in RT4 order). */
-export function chainRoute(primary: Feature | null, alts: Feature[]): Route | null {
-  const own = primary ? parseRoute(primary) : null;
-  if (own) return own;
+/** Plain routes first, then variants, Scenic last (a scenic designation rides a route it does not name). */
+function tier(r: Route): number {
+  return !r.variant ? 0 : r.variant === "Scenic" ? 2 : 1;
+}
+
+/**
+ * A chain's route: the best of its names' routes — a plain route over any
+ * variant, Scenic last (`tier`); within a tier the primary's, else the best
+ * alternate's (I > US > S, ties to the first in RT4 order). Rhode Island
+ * files RI 1A's chains under "State Hwy 1 Alt" and "US Hwy 1 (Scenic)": they
+ * are RI 1 Alt, not US 1 Scenic.
+ */
+export function chainRoute(
+  primary: Feature | null,
+  alts: Feature[],
+  ctx: RouteContext = {},
+): Route | null {
   let best: Route | null = null;
-  for (const a of alts) {
-    const r = parseRoute(a);
-    if (r && (!best || KIND_RANK[r.kind] < KIND_RANK[best.kind])) best = r;
-  }
+  let bestKey = Infinity;
+  const consider = (r: Route | null, isPrimary: boolean) => {
+    if (!r) return;
+    const key = tier(r) * 10 + (isPrimary ? 0 : 1 + KIND_RANK[r.kind]);
+    if (key < bestKey) {
+      best = r;
+      bestKey = key;
+    }
+  };
+  if (primary) consider(parseRoute(primary, ctx), true);
+  for (const a of alts) consider(parseRoute(a, ctx), false);
   return best;
 }
 
@@ -155,8 +198,8 @@ function canonicalRoute(r: Route): string {
  * or re-cased — except that a route designation is written one way
  * ("I- 95" → "I-95", "State Highway 9" → "State Hwy 9").
  */
-export function displayName(f: Feature): string {
-  const r = parseRoute(f);
+export function displayName(f: Feature, ctx: RouteContext = {}): string {
+  const r = parseRoute(f, ctx);
   const middle = r ? canonicalRoute(r) : `${f.name} ${f.type}`;
   return collapse(`${f.dirp} ${middle} ${f.dirs}`);
 }
@@ -208,8 +251,12 @@ export function streetParts(f: Feature): {
  * else the best alternate's — `chainRoute`. A ferry keeps it too (a ferry
  * filed as State Hwy 148 is CT 148 across the river).
  */
-export function shownRoute(primary: Feature | null, alts: Feature[]): Route | null {
-  return chainRoute(primary, alts);
+export function shownRoute(
+  primary: Feature | null,
+  alts: Feature[],
+  ctx: RouteContext = {},
+): Route | null {
+  return chainRoute(primary, alts, ctx);
 }
 
 /**
@@ -222,10 +269,11 @@ export function netRoadNaming(
   primary: Feature | null,
   alts: Feature[],
   cls: TigerClass,
+  ctx: RouteContext = {},
 ): { name: string; alt?: string; lvl: RouteKind } {
-  const own = primary ? parseRoute(primary) : null;
-  const route = shownRoute(primary, alts);
-  const named = primary ? displayName(primary) : "";
+  const own = primary ? parseRoute(primary, ctx) : null;
+  const route = shownRoute(primary, alts, ctx);
+  const named = primary ? displayName(primary, ctx) : "";
   let out: { name: string; alt?: string; lvl: RouteKind };
   if (route && (own || !named)) out = { name: routeLabel(route), lvl: route.kind };
   else if (route) out = { name: named, alt: routeLabel(route), lvl: route.kind };
@@ -251,10 +299,14 @@ export function routeKey(r: Route): string {
  * wildcard: it shares with every A1 chain, so it neither ends a freeway nor
  * is ended by one.
  */
-export function routeIdentities(primary: Feature | null, alts: Feature[]): string[] {
+export function routeIdentities(
+  primary: Feature | null,
+  alts: Feature[],
+  ctx: RouteContext = {},
+): string[] {
   const out: string[] = [];
   for (const f of primary ? [primary, ...alts] : alts) {
-    const r = parseRoute(f);
+    const r = parseRoute(f, ctx);
     if (r && !out.includes(routeKey(r))) out.push(routeKey(r));
   }
   if (out.length > 0) return out;

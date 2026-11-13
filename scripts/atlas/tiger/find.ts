@@ -41,6 +41,9 @@ function parseIdentity(
     : null;
 }
 
+/** A route before its variants, Scenic last (names.ts `chainRoute`'s tiers). */
+const variantRank = (v: string): number => (v === "" ? 0 : v === "Scenic" ? 2 : 1);
+
 export function highwayRows(graph: TigerGraph, geom: Uint8Array): HighwayRow[] {
   interface Acc {
     row: HighwayRow;
@@ -125,6 +128,7 @@ export function highwayRows(graph: TigerGraph, geom: Uint8Array): HighwayRow[] {
       KIND_RANK[a.kind]! - KIND_RANK[b.kind]! ||
       num(a.number) - num(b.number) ||
       (a.number < b.number ? -1 : a.number > b.number ? 1 : 0) ||
+      variantRank(a.variant) - variantRank(b.variant) ||
       (a.variant < b.variant ? -1 : a.variant > b.variant ? 1 : 0) ||
       (a.abbr < b.abbr ? -1 : a.abbr > b.abbr ? 1 : 0),
   );

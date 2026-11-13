@@ -254,9 +254,11 @@ export function assembleCounty(
     nameConflicts: {},
     undocumentedFlags: {},
   };
+  // South Carolina's secondary road numbers ("State Hwy S-10-123") are its own.
+  const routeCtx = { sc: state === "45" };
   const noteRouteLike = (f: Feature): void => {
     const s = `${f.dirp} ${f.name} ${f.type} ${f.dirs}`.replace(/\s+/g, " ").trim();
-    if (/\d/.test(s) && ROUTE_WORD.test(s) && parseRoute(f) === null) {
+    if (/\d/.test(s) && ROUTE_WORD.test(s) && parseRoute(f, routeCtx) === null) {
       stats.unparsedRouteLike[s] = (stats.unparsedRouteLike[s] ?? 0) + 1;
     }
   };
@@ -276,7 +278,7 @@ export function assembleCounty(
         alts.push(f);
       }
     }
-    const route = chainRoute(primary, alts);
+    const route = chainRoute(primary, alts, routeCtx);
     let cls: TigerClass | null;
     try {
       cls = effectiveClass(r.cfcc, route); // throws on an unknown code
@@ -647,7 +649,10 @@ export function mergeDuplicate(a: TigerChain, bIn: TigerChain, ctx?: MergeContex
   return {
     tlid: a.tlid,
     cfcc,
-    cls: effectiveClass(cfcc, chainRoute(primary, alts)),
+    cls: effectiveClass(
+      cfcc,
+      chainRoute(primary, alts, { sc: a.stateL === "45" && a.stateR === "45" }),
+    ),
     primary,
     alts,
     pts: a.pts,

@@ -69,8 +69,20 @@ describe("parseRoute", () => {
       expect(r(n)).toEqual({ kind: "S", number: "4" });
     expect(r("Vt Rte 9")).toEqual({ kind: "S", number: "9" });
     expect(r("New Jersey Route 17")).toEqual({ kind: "S", number: "17" });
-    expect(r("State Hwy S-10-123")).toEqual({ kind: "S", number: "S-10-123" });
-    expect(r("St Hwy S-4-21")).toEqual({ kind: "S", number: "S-4-21" });
+    // South Carolina's secondary roads, only on a chain in South Carolina.
+    const sc = (n: string) => parseRoute(feat(n), { sc: true });
+    expect(sc("State Hwy S-10-123")).toEqual({ kind: "S", number: "S-10-123" });
+    expect(sc("St Hwy S-4-21")).toEqual({ kind: "S", number: "S-4-21" });
+    expect(r("State Hwy S-10-123")).toBeNull();
+    expect(sc("State Hwy 9")).toEqual({ kind: "S", number: "9" });
+    // Multi-word variants however they are spaced.
+    for (const n of [
+      "I- 35 Bus Rte",
+      "I- 35 BusRte",
+      "I- 35 (Business Route)",
+      "I- 35 BusinessRoute",
+    ])
+      expect(r(n)).toEqual({ kind: "I", number: "35", variant: "Bus" });
     for (const n of [
       "US Hwy 1 Bus",
       "US Hwy 1 (Bus)",
@@ -87,7 +99,7 @@ describe("parseRoute", () => {
     expect(routeKey(bus)).toBe("US1BUS");
     expect(routeLabel(bus)).toBe("1 Bus");
     expect(displayName(feat("United States Highway 1 (Bus)"))).toBe("US Hwy 1 Bus");
-    expect(routeKey(parseRoute(feat("State Hwy S-10-123"))!)).toBe("SS-10-123");
+    expect(routeKey(parseRoute(feat("State Hwy S-10-123"), { sc: true })!)).toBe("SS-10-123");
     // Not state routes: "Co" is County, "Indian" is not Indiana.
     for (const n of ["Co Rte 12", "Co Hwy 5", "Indian Route 12", "County Route 9"])
       expect(r(n)).toBeNull();
@@ -102,6 +114,48 @@ describe("parseRoute", () => {
 });
 
 describe("chainRoute", () => {
+  test("a plain route beats a variant, Scenic last (Rhode Island's RI 1A filings)", () => {
+    // Real 2006 filings, Washington County, RI (TGR44009): Boston Neck Rd and
+    // Old Post Rd carry "State Hwy 1 Alt" and "US Hwy 1 (Scenic)" in either
+    // order; Post Rd carries "US Hwy 1" and "US Hwy 1 (Scenic)".
+    const alt = feat("State Hwy 1 Alt");
+    const scenic = feat("US Hwy 1 (Scenic)");
+    for (const alts of [
+      [alt, scenic],
+      [scenic, alt],
+    ]) {
+      expect(chainRoute(feat("Boston Neck", "Rd"), alts)).toEqual({
+        kind: "S",
+        number: "1",
+        variant: "Alt",
+      });
+      expect(netRoadNaming(feat("Old Post", "Rd"), alts, "A3")).toEqual({
+        name: "Old Post Rd",
+        alt: "1 Alt",
+        lvl: "S",
+      });
+    }
+    expect(chainRoute(scenic, [alt, feat("Post", "Rd")])).toEqual({
+      kind: "S",
+      number: "1",
+      variant: "Alt",
+    });
+    expect(chainRoute(feat("Post", "Rd"), [feat("US Hwy 1"), scenic])).toEqual({
+      kind: "US",
+      number: "1",
+    });
+    expect(chainRoute(feat("US Hwy 1 Bus"), [feat("State Hwy 9")])).toEqual({
+      kind: "S",
+      number: "9",
+    });
+    // Within a tier the primary still wins.
+    expect(chainRoute(feat("State Hwy 9 Bus"), [feat("US Hwy 1 Byp")])).toEqual({
+      kind: "S",
+      number: "9",
+      variant: "Bus",
+    });
+  });
+
   test("the primary's route wins", () => {
     expect(chainRoute(feat("I-95"), [feat("US Hwy 1")])).toEqual({ kind: "I", number: "95" });
     expect(chainRoute(feat("State Hwy 9"), [feat("I-95")])).toEqual({ kind: "S", number: "9" });

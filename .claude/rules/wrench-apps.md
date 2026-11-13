@@ -124,6 +124,9 @@ CI. Do not add an `apps/<id>/*.test.ts` for a `.wap`'s behaviour.
   nothing listens on refuses, as the real network does.
 - A control in a list's row template is named by the list and the row,
   from 0: `form["taskList[1].doneBox"]`, `form.click("favoriteList[0].star")`.
+- A dialog form the program shows (`Forms.X.showDialog()`) is answered
+  with `form.nextDialog("X").type("titleInput", "Milk").click("okButton")`
+  given before the action that opens it: the steps run while it waits.
 - What happens during a file wait is `Fake.files.onNext("read" | "write" |
   "remove" | "uniqueName" | "list") { … }` (the block runs while that call
   is in flight) and `Fake.files.failNext(operation, message)`.

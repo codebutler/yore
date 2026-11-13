@@ -1090,6 +1090,23 @@ tests:
           Expect.value(form["taskList"].selectedIndex).toEqual(null)
           Expect.value(form.command("removeTask").isEnabled()).toEqual(false)
         }
+        it.should("keep the pick on an edited task's changed copy") {
+          Fake.files.write("/Home/Library/Tasks/Milk", "{\"id\":\"a\",\"text\":\"Milk\",\"done\":false,\"createdAt\":1}")
+          Fake.files.write("/Home/Library/Tasks/Eggs", "{\"id\":\"b\",\"text\":\"Eggs\",\"done\":false,\"createdAt\":2}")
+          Fake.files.write("/Home/Library/Tasks/Bread", "{\"id\":\"c\",\"text\":\"Bread\",\"done\":false,\"createdAt\":3}")
+          var form = TestRun.open("TasksForm")
+          form.click("taskList")
+          form.press("ArrowDown")
+          form.press("ArrowDown")
+          Expect.value(form["taskList[1].taskText"].text).toEqual("Eggs")
+          // Double-clicking the picked task edits it in the Add Task dialog.
+          form.nextDialog("AddTask").type("titleInput", "A dozen eggs").click("confirmButton")
+          form.doubleClick("taskList")
+          Expect.value(form["taskList"].rowCount).toEqual(3)
+          Expect.value(form["taskList"].selectedIndex).toEqual(1)
+          Expect.value(form["taskList[1].taskText"].text).toEqual("A dozen eggs")
+          Expect.value(form.command("removeTask").isEnabled()).toEqual(true)
+        }
         it.should("say what each filter shows when it is empty") {
           var form = TestRun.open("TasksForm")
           form.select("filterTabs", "Done")

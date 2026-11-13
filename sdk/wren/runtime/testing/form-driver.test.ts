@@ -5,7 +5,7 @@
 import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { addControl, setCode } from "../form-model.ts";
-import { blankProject, parseProject, replaceForm } from "../project-model.ts";
+import { addForm, blankProject, parseProject, replaceForm } from "../project-model.ts";
 import { wireByName } from "../test-wiring.ts";
 import { startProgramHost } from "./program-host.ts";
 import { createFakes } from "./fakes.ts";
@@ -48,7 +48,61 @@ const sample = (file: string) =>
     readFileSync(new URL(`../../../../apps/wrench/samples/${file}`, import.meta.url), "utf8"),
   );
 
+// Form1's button shows Form2 as a dialog and writes its answer into a Text;
+// Form2 answers its Input's text from its OK button.
+function askProject() {
+  let p = addForm(blankProject(), "f_2").project;
+  let one = addControl(p.forms[0]!.doc, "Button", {
+    rect: { x: 10, y: 10 },
+    id: "c_ask",
+    name: "ask",
+  }).doc;
+  one = addControl(one, "Text", {
+    rect: { x: 10, y: 50, width: 200, height: 20 },
+    id: "c_answer",
+    name: "answer",
+  }).doc;
+  one = setCode(
+    one,
+    `import "gui/form" for Form
+class Form1 is Form {
+  ask_Click() { answer.text = "%(Forms.Form2.showDialog())" }
+}
+`,
+  );
+  p = replaceForm(p, "f_1", one);
+  let two = addControl(p.forms[1]!.doc, "Input", {
+    rect: { x: 10, y: 10 },
+    id: "c_name",
+    name: "nameInput",
+  }).doc;
+  two = addControl(two, "Button", { rect: { x: 10, y: 50 }, id: "c_ok", name: "okButton" }).doc;
+  two = setCode(
+    two,
+    `import "gui/form" for Form
+class Form2 is Form {
+  okButton_Click() { close(nameInput.value) }
+}
+`,
+  );
+  return wireByName(replaceForm(p, "f_2", two));
+}
+
 describe("FormDriver", () => {
+  test("dialog steps run in order while the next dialog waits; then a dialog with none closes", async () => {
+    const host = await startProgramHost(askProject(), { fakes: createFakes() });
+    const form = createFormDriver(host, "Form1", raster);
+    form.dialogStep("Form2", { kind: "type", name: "nameInput", text: "Ada" });
+    form.dialogStep("Form2", { kind: "click", name: "okButton" });
+    await form.click("ask");
+    expect(host.get("answer", "text")).toBe("Ada");
+    // The steps were used up: the next dialog has none, and closes with no answer.
+    await form.click("ask");
+    expect(host.get("answer", "text")).toBe("null");
+    expect(host.vm.errors()).toEqual([]);
+    await host.dispose();
+  });
+
   test("clicks play a game; lookup() is the live widget; missing and hidden controls refuse", async () => {
     const host = await startProgramHost(sample("tic-tac-toe.wrench"), { fakes: createFakes() });
     const form = createFormDriver(host, "Match", raster);

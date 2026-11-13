@@ -4,6 +4,7 @@
 import { classRef, defineClass, method, prop } from "../../../bindings/define.ts";
 import { t } from "../../../bindings/types.ts";
 import { Command } from "../../gui/commands/Command.ts";
+import { TestDialog } from "./TestDialog.ts";
 import { TestFrame } from "./TestFrame.ts";
 import { Widget } from "../../gui/toolkit/Widget.ts";
 
@@ -97,6 +98,14 @@ export const TestForm = defineClass("TestForm", {
       "Drags the control named `from` onto the control named `to`.",
       {
         docs: '```wren\nimport "system/testing" for TestRun\nif (false) TestRun.start().drag("card", "pile")\n```',
+      },
+    ),
+    nextDialog: method(
+      { form: t.string },
+      t.handle(TestDialog),
+      "What the user will do in the dialog form `form` the program shows next, while its `showDialog()` waits.",
+      {
+        docs: 'Give the steps (`type`, `click`, `press`), then do what opens the\ndialog: the steps run, in order, while the dialog waits, and the action\nthat opened it waits until it has closed and everything after it has\nrun. A dialog with no step left closes with no answer (null).\n\n```wren\nimport "system/testing" for TestRun\nif (false) {\n  var form = TestRun.start()\n  form.nextDialog("Rename").type("nameInput", "Milk").click("okButton")\n  form.click("renameButton")\n}\n```',
       },
     ),
     pointer: method(

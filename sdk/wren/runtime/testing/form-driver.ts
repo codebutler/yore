@@ -17,7 +17,7 @@
 // and KeyUp to the focused control's (or the form's) handler route only, so
 // Enter or Space on a focused Button or Checkbox does not click it.
 
-import type { FormDriver, FrameData } from "../../../system/testing/internal/host.ts";
+import type { DialogStep, FormDriver, FrameData } from "../../../system/testing/internal/host.ts";
 import type { DriverModifiers } from "../../../system/testing.ts";
 import type { Command } from "../../../gui/commands.ts";
 import type { Window } from "../../../gui/toolkit.ts";
@@ -125,6 +125,39 @@ function advanceOn(host: ProgramHost, ms: number): Promise<void> {
   return actOn(host, `advance ${ms}`, async () => {
     await host.fakes.clock.advance(ms);
     return 0;
+  });
+}
+
+/** Queue one step for the dialog form `form` shows next: the program host
+ *  runs it while that dialog's `showDialog()` waits (`modalDo`), with the
+ *  other queued steps in order. The dialog is the live form of that name
+ *  then; its controls are found on it. A step's own settle is the waiting
+ *  call's: the test's action that opened the dialog settles them all. */
+function queueDialogStep(host: ProgramHost, form: string, step: DialogStep): void {
+  host.modalDo(() => {
+    const target = host.formTarget(form);
+    const control = (name: string): string => {
+      const id = host.controlId(name, target.id);
+      if (id === null) throw new Error(`${form} has no control "${name}"`);
+      return id;
+    };
+    const later = (settle: Promise<number>) => void settle.catch(() => {});
+    switch (step.kind) {
+      case "type":
+        later(host.input(control(step.name), step.text));
+        return;
+      case "click":
+        later(host.click(control(step.name)));
+        return;
+      case "press": {
+        const focused = host.focusedControl();
+        const on = (focused !== null && host.controlId(focused, target.id)) || "Form";
+        const data = { key: step.key };
+        later(host.fire(on, "KeyDown", data, target.id));
+        later(host.fire(on, "KeyUp", data, target.id));
+        return;
+      }
+    }
   });
 }
 
@@ -300,6 +333,7 @@ function makeDriver(host: ProgramHost, target: ProgramFormTarget, raster: Raster
       await act(`open ${form}`, () => host.showForm(form));
       return createFormDriver(host, form, raster);
     },
+    dialogStep: (form, step) => queueDialogStep(host, form, step),
   };
   return driver;
 }
@@ -380,5 +414,6 @@ function makeWindowDriver(host: ProgramHost, index: number, raster: Rasterizer):
       await actOn(host, `open ${form}`, () => host.showForm(form));
       return createFormDriver(host, form, raster);
     },
+    dialogStep: (form, step) => queueDialogStep(host, form, step),
   };
 }

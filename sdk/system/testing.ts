@@ -68,6 +68,7 @@ export interface DriverModifiers {
 let makeTestForm: (driver: FormDriver) => TestForm;
 let makeTestFrame: (frame: FrameData) => TestFrame;
 let makeTestApp: (driver: FormDriver) => TestApp;
+let makeTestDialog: (driver: FormDriver, form: string) => TestDialog;
 let makeSnapshotMatch: (cx: TestingContext, picture: () => Promise<FrameData>) => SnapshotMatch;
 
 /** Each TestForm's driver and each TestFrame's frame, for `Snapshot.of`. */
@@ -364,6 +365,28 @@ export class TestForm {
    */
   drag(from: string, to: string): Promise<void> {
     return this.driver.drag(from, to);
+  }
+
+  /**
+   * What the user will do in the dialog form `form` the program shows next, while its `showDialog()` waits.
+   *
+   * Give the steps (`type`, `click`, `press`), then do what opens the
+   * dialog: the steps run, in order, while the dialog waits, and the action
+   * that opened it waits until it has closed and everything after it has
+   * run. A dialog with no step left closes with no answer (null).
+   *
+   * @example
+   * ```wren
+   * import "system/testing" for TestRun
+   * if (false) {
+   *   var form = TestRun.start()
+   *   form.nextDialog("Rename").type("nameInput", "Milk").click("okButton")
+   *   form.click("renameButton")
+   * }
+   * ```
+   */
+  nextDialog(form: string): TestDialog {
+    return makeTestDialog(this.driver, form);
   }
 
   /**
@@ -870,6 +893,81 @@ export class TestApp {
    */
   async open(form: string): Promise<TestForm> {
     return makeTestForm(await this.driver.open(form));
+  }
+}
+
+/**
+ * The steps a test gives for a dialog form the program will show (`TestForm.nextDialog`).
+ *
+ * Each step is queued when it is given and runs while the dialog's
+ * `showDialog()` waits, in the order given; a control is named as on the
+ * dialog's own form.
+ *
+ * @example
+ * ```wren
+ * import "system/testing" for TestRun
+ * if (false) {
+ *   var form = TestRun.start()
+ *   form.nextDialog("Rename").type("nameInput", "Milk").press("Enter")
+ *   form.click("renameButton")
+ * }
+ * ```
+ *
+ * @wren-handle
+ */
+export class TestDialog {
+  static {
+    makeTestDialog = (driver, form) => new TestDialog(driver, form);
+  }
+
+  private readonly driver: FormDriver;
+  private readonly form: string;
+
+  private constructor(driver: FormDriver, form: string) {
+    this.driver = driver;
+    this.form = form;
+  }
+
+  /**
+   * Types text into the dialog's named control, replacing what it held, as pasting it would.
+   *
+   * @example
+   * ```wren
+   * import "system/testing" for TestRun
+   * if (false) TestRun.start().nextDialog("Rename").type("nameInput", "Milk")
+   * ```
+   */
+  type(name: string, text: string): this {
+    this.driver.dialogStep(this.form, { kind: "type", name, text });
+    return this;
+  }
+
+  /**
+   * Clicks the dialog's named control.
+   *
+   * @example
+   * ```wren
+   * import "system/testing" for TestRun
+   * if (false) TestRun.start().nextDialog("Rename").click("okButton")
+   * ```
+   */
+  click(name: string): this {
+    this.driver.dialogStep(this.form, { kind: "click", name });
+    return this;
+  }
+
+  /**
+   * Presses a key on the dialog (on the control a step last touched there).
+   *
+   * @example
+   * ```wren
+   * import "system/testing" for TestRun
+   * if (false) TestRun.start().nextDialog("Rename").press("Escape")
+   * ```
+   */
+  press(key: string): this {
+    this.driver.dialogStep(this.form, { kind: "press", key });
+    return this;
   }
 }
 

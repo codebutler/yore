@@ -8061,6 +8061,7 @@ One form of the running program, as a test reads and drives it.
 - `press(_,_)` → `system/testing.TestForm.press` — `press(key as String, modifiers as DriverModifiers)`. Presses a key on the form, with the modifier keys given held down.
 - `select(_,_)` → `system/testing.TestForm.select` — `select(name as String, value as String)`. Picks the item `value` in the named list or drop-down.
 - `drag(_,_)` → `system/testing.TestForm.drag` — `drag(from as String, to as String)`. Drags the control named `from` onto the control named `to`.
+- `nextDialog(_)` → `system/testing.TestForm.nextDialog` — `nextDialog(form as String) as TestDialog`. What the user will do in the dialog form `form` the program shows next, while its `showDialog()` waits.
 - `pointer(_,_,_,_)` → `system/testing.TestForm.pointer` — `pointer(name as String, phase as "down" or "up" or "move", x as Num, y as Num)`. Sends one pointer event ("down", "move" or "up") at x, y inside the named control.
 - `pointer(_,_,_,_,_)` → `system/testing.TestForm.pointer` — `pointer(name as String, phase as "down" or "up" or "move", x as Num, y as Num, button as "left" or "middle" or "right")`. Sends one pointer event ("down", "move" or "up") at x, y inside the named control.
 - `paint(_)` → `system/testing.TestForm.paint` — `paint(name as String) as TestFrame`. Runs the named Canvas's Paint handler once, at the canvas's size, and answers what it drew.
@@ -8101,6 +8102,14 @@ A picture a test compares with a stored snapshot (`Snapshot.of`).
 The running program a form belongs to.
 
 - `open(_)` → `system/testing.TestApp.open` — `open(form as String) as TestForm`. Shows the form named `form` in the running program and answers it.
+
+## TestDialog (class, import "system/testing")
+
+The steps a test gives for a dialog form the program will show (`TestForm.nextDialog`).
+
+- `type(_,_)` → `system/testing.TestDialog.type` — `type(name as String, text as String)`. Types text into the dialog's named control, replacing what it held, as pasting it would.
+- `click(_)` → `system/testing.TestDialog.click` — `click(name as String)`. Clicks the dialog's named control.
+- `press(_)` → `system/testing.TestDialog.press` — `press(key as String)`. Presses a key on the dialog (on the control a step last touched there).
 
 ## Fake (value, import "system/testing")
 

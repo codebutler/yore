@@ -78,6 +78,10 @@ class TestForm {
   // Drags the control named `from` onto the control named `to`.
   drag(from as String, to as String)
 
+  // What the user will do in the dialog form `form` the program shows next,
+  // while its `showDialog()` waits.
+  nextDialog(form as String) as TestDialog
+
   // Sends one pointer event ("down", "move" or "up") at x, y inside the named
   // control.
   pointer(name as String, phase as "down" or "up" or "move", x as Num, y as Num)
@@ -160,6 +164,20 @@ class SnapshotMatch {
 class TestApp {
   // Shows the form named `form` in the running program and answers it.
   open(form as String) as TestForm
+}
+
+// The steps a test gives for a dialog form the program will show
+// (`TestForm.nextDialog`).
+class TestDialog {
+  // Types text into the dialog's named control, replacing what it held, as
+  // pasting it would.
+  type(name as String, text as String) as TestDialog
+
+  // Clicks the dialog's named control.
+  click(name as String) as TestDialog
+
+  // Presses a key on the dialog (on the control a step last touched there).
+  press(key as String) as TestDialog
 }
 
 // The fake desktop the program under test talks to: arrange it before, read

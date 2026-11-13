@@ -120,7 +120,10 @@ export function createPickerBrowseView(opts: PickerBrowseOptions): PickerBrowseV
   // Places rail = the shared "Locations" tree (same store Filer drives).
   // navigateTo is hoisted; the store's async rebuild fires onChange after
   // this synchronous setup, so `tree` is always assigned by then.
-  const treeStore = createTreeStore({ onChange: () => syncTree() });
+  const treeStore = createTreeStore({
+    onChange: () => syncTree(),
+    ...(opts.dialogParent ? { sheetParent: () => opts.dialogParent?.() ?? null } : {}),
+  });
   const tree = new Tree()
     .grow()
     .minH(0)
@@ -208,6 +211,7 @@ export function createPickerBrowseView(opts: PickerBrowseOptions): PickerBrowseV
     selectableTypes: opts.selectableTypes ? [...opts.selectableTypes] : null,
     acceptFolders: opts.acceptFolders,
     fileAccept: opts.fileAccept,
+    ...(opts.dialogParent ? { dialogParent: () => opts.dialogParent?.() ?? null } : {}),
     onOpen: (entry: { type: string; path: string }) => {
       if (entry.type === "folder") {
         navigateTo(entry.path);

@@ -195,6 +195,56 @@ test("upload source dispatches mounted range reads without asking for a full Blo
   }
 });
 
+test("a backend's readsBytes keeps record bytes for the paths it does not serve", async () => {
+  // The Neighbors composite streams one source's files and not another's:
+  // the paths it does not serve must read exactly as they would from a
+  // backend with no readBlob (YoreNet's body-in-record reads, data: URLs).
+  const rootDirectory = mkdtempSync(join(tmpdir(), "yore-vfs-reads-bytes-"));
+  const vfs = createNativeVfs({ rootDirectory, catalog });
+  const served: string[] = [];
+  const backend: BackendFs = {
+    async list() {
+      return [];
+    },
+    async stat(sub) {
+      if (sub === "/body.txt")
+        return { id: "b", type: "note", name: "body.txt", path: sub, body: "inline" };
+      if (sub === "/pic.png")
+        return {
+          id: "p",
+          type: "image",
+          name: "pic.png",
+          path: sub,
+          body: "data:image/png;base64,AA==",
+        };
+      return { id: "s", type: "file", name: "stream.bin", path: sub, size: 3 };
+    },
+    readsBytes: (sub) => sub === "/stream.bin",
+    async readBlob(sub) {
+      served.push(sub);
+      return new Blob(["abc"]);
+    },
+    async openReadSource(sub) {
+      served.push("range " + sub);
+      return { size: 3, read: async () => Uint8Array.of(97), close: async () => {} };
+    },
+  };
+  try {
+    await vfs.init();
+    vfs.mount("/Mixed", backend);
+    expect(await (await vfs.readBlob("/Mixed/body.txt")).text()).toBe("inline");
+    expect(await vfs.readURL("/Mixed/pic.png")).toBe("data:image/png;base64,AA==");
+    expect(await vfs.openReadSource("/Mixed/body.txt")).toBeInstanceOf(Blob);
+    expect(served).toEqual([]);
+    expect(await (await vfs.readBlob("/Mixed/stream.bin")).text()).toBe("abc");
+    const source = await vfs.openReadSource("/Mixed/stream.bin");
+    expect(source instanceof Blob).toBe(false);
+    expect(served).toEqual(["/stream.bin", "range /stream.bin"]);
+  } finally {
+    await vfs.dispose();
+  }
+});
+
 test("Apps presents installed Wap copies read only while Home holds their editable source", async () => {
   const rootDirectory = mkdtempSync(join(tmpdir(), "yore-apps-readonly-"));
   const vfs = createNativeVfs({ rootDirectory, catalog });

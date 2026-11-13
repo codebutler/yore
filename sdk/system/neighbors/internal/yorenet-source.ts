@@ -98,11 +98,43 @@ function kickNetworkForBrowse() {
     .catch((e) => console.warn("[net-fs] ensureNetworkForBrowse failed:", e));
 }
 
+// A peer whose last listing of its own folder failed: pubkey → why. A
+// YoreNet peer is always usable (no session), so this is not a session
+// state; it is the answer to "what happened when I opened it", reported as
+// the host's "error" state so Filer shows "could not be reached" instead of
+// an empty folder. The next successful listing clears it. Only the host's
+// root listing sets it: a failure deeper in stays an empty folder.
+const unreachable = new Map<string, string>();
+const changeListeners = new Set<(host?: string) => void>();
+
+function unreachableMessage(e: unknown): string {
+  const code = (e as { code?: unknown } | null)?.code;
+  if (code === "ETIMEDOUT") return "It did not answer in time.";
+  if (code === "EOFFLINE") return "It is not online right now.";
+  return e instanceof Error && e.message ? e.message : "It did not answer.";
+}
+
+function setUnreachable(pubkey: string, message: string | null) {
+  const had = unreachable.get(pubkey) ?? null;
+  if (had === message) return;
+  if (message === null) unreachable.delete(pubkey);
+  else unreachable.set(pubkey, message);
+  for (const fn of changeListeners) fn(pubkey);
+}
+
+function hostFor(pubkey: string, name: string): NeighborHost {
+  const message = unreachable.get(pubkey);
+  return message === undefined
+    ? { id: pubkey, name }
+    : { id: pubkey, name, state: "error", message };
+}
+
 export const yoreNetSource: NeighborSource = {
   id: "yorenet",
   idPrefix: "netfs:",
   idFor,
   parseId,
+  answersUnlisted: true,
 
   // Self (when sharing is on) first, then online peers. Synchronous: the
   // roster is always current, so lookups never wait.
@@ -113,14 +145,14 @@ export const yoreNetSource: NeighborSource = {
     if (me) {
       for (const [name, peer] of idx) {
         if (peer.pubkey === me.pubkey) {
-          out.push({ id: peer.pubkey, name });
+          out.push(hostFor(peer.pubkey, name));
           break;
         }
       }
     }
     for (const [name, peer] of idx) {
       if (me && peer.pubkey === me.pubkey) continue;
-      out.push({ id: peer.pubkey, name });
+      out.push(hostFor(peer.pubkey, name));
     }
     return out;
   },
@@ -128,16 +160,22 @@ export const yoreNetSource: NeighborSource = {
   browse: kickNetworkForBrowse,
 
   // Roster changes reach /Neighbors through bootstrap.ts, which invalidates
-  // it directly; the source has nothing more to announce.
+  // it directly; the source announces only a peer becoming (un)reachable.
+  onChange(listener) {
+    changeListeners.add(listener);
+    return () => changeListeners.delete(listener);
+  },
 
   fs: {
     async list(pubkey: string, remote: string) {
       let entries: unknown[];
       try {
         entries = await client.list(pubkey, remote);
-      } catch {
+      } catch (e) {
+        if (remote === "/") setUnreachable(pubkey, unreachableMessage(e));
         return [];
       }
+      if (remote === "/") setUnreachable(pubkey, null);
       return entries.map((e) => shapeRemoteEntry(e as RemoteEntry, pubkey));
     },
 

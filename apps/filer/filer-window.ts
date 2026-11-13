@@ -656,7 +656,9 @@ export async function openFiler(
         tab.lastEntries.find((entry) => entry.path === selectedPath))
       : undefined;
     if (key.key === "Enter" && !key.meta && !key.ctrl && !key.alt && !key.shift && selectedEntry) {
-      void openEntryTile(tab, selectedEntry);
+      if (tab.folderView)
+        tab.folderView.open({ ...selectedEntry, type: selectedEntry.type ?? "file" });
+      else void openEntryTile(tab, selectedEntry);
       key.consume();
       return;
     }

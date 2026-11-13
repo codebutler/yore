@@ -1037,6 +1037,7 @@ export function createMachines(context: AppFactoryContext) {
         onProgress,
         diskOverlay,
         nvram,
+        vm.id,
       )) as VmHandle;
     } catch (err) {
       console.error("[machines] boot failed", err);

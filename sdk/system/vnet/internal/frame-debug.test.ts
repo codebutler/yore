@@ -27,6 +27,24 @@ test("plain 802.2 LLC names the SAPs", () => {
   expect(describeFrame(f)).toBe("b2:11:22:33:44:01 → 09:00:07:ff:ff:ff 802.3 llc 42/42 len 60");
 });
 
+test("an AARP probe names its function and both addresses", () => {
+  const snap = [0xaa, 0xaa, 0x03, 0x00, 0x00, 0x00, 0x80, 0xf3];
+  const aarp = [0x00, 0x01, 0x80, 0x9b, 6, 4, 0x00, 0x03];
+  const probed = [0x00, 0xff, 0x01, 0x2a]; // net 65281, node 42
+  const f = frame(
+    [...DST, ...SRC, 0, 36, ...snap, ...aarp, ...SRC, ...probed, 0, 0, 0, 0, 0, 0, ...probed],
+    60,
+  );
+  expect(describeFrame(f)).toBe(
+    "b2:11:22:33:44:01 → 09:00:07:ff:ff:ff 802.3 snap 000000/0x80f3 aarp probe b2:11:22:33:44:01 65281.42 → 00:00:00:00:00:00 65281.42 len 60",
+  );
+});
+
+test("a truncated AARP frame is named, not read past its end", () => {
+  const f = frame([...DST, ...SRC, 0, 10, 0xaa, 0xaa, 0x03, 0x00, 0x00, 0x00, 0x80, 0xf3], 30);
+  expect(describeFrame(f)).toContain("aarp (short)");
+});
+
 test("a runt is named, not read past its end", () => {
   expect(describeFrame(new Uint8Array(10))).toBe("runt len 10");
 });

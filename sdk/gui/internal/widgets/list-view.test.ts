@@ -383,3 +383,20 @@ test("Enter is a list key only while someone hears the double-click", () => {
   list.picking(false);
   expect(list.state.interactions.localKeys).toEqual([]);
 });
+
+test("a size the program gave the list stays when its rows become the program's or the default's", () => {
+  const list = new ListView<string>().size(14);
+  list
+    .onRowNeeded(({ row }) => row.child(list.defaultRow("Ada")))
+    .rows([{ id: "a", label: "Ada" }]);
+  expect(list.state.paint.typography?.size).toBe(14);
+  // A list the program never sized keeps the faces it switches between.
+  const plain = new ListView<string>();
+  expect(plain.state.paint.typography?.size).toBe(16);
+  plain.onRowNeeded(({ row }) => row.child(new Text("own")));
+  expect(plain.state.paint.typography?.size).toBe("inherit");
+  plain
+    .onRowNeeded(({ row }) => row.child(plain.defaultRow("Ada")))
+    .rows([{ id: "a", label: "Ada" }]);
+  expect(plain.state.paint.typography?.size).toBe(16);
+});

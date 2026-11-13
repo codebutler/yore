@@ -290,6 +290,9 @@ export class ListView<K extends ListKey = ListKey> extends Repeater {
   #selectOnPress = false;
   /** The list took the window's size for a program's rows. */
   #programFace = false;
+  /** The text size the list last gave itself (its face). A size the program
+   *  set since is the program's, and a change of face leaves it alone. */
+  #faceSize: number | "inherit" = 16;
   #picking = true;
   /** Someone hears the double-click, so Enter is the list's key too. */
   #activating = false;
@@ -305,7 +308,7 @@ export class ListView<K extends ListKey = ListKey> extends Repeater {
   /** Makes a list of those items. */
   constructor(items: readonly ListViewItem<K>[] = []) {
     super();
-    this.p(0).border(foregroundColor(0.35)).size(16).relative().rowsSelectable(true);
+    this.p(0).border(foregroundColor(0.35)).size(this.#faceSize).relative().rowsSelectable(true);
     this.#claimKeys();
     super.onRowNeeded((request) => this.#fill(request));
     this.onSelectionChange(() => this.#picked());
@@ -372,7 +375,7 @@ export class ListView<K extends ListKey = ListKey> extends Repeater {
     this.#rowNeeded = handler;
     // The 16px list-box face is the default row's; a program's rows read
     // the size their window gives them, as the standalone rows they replaced did.
-    this.size("inherit");
+    this.#face("inherit");
     this.#programFace = true;
     // Every row is built again, as the program's.
     this.refreshRows(new Set(this.#built.keys()));
@@ -416,7 +419,14 @@ export class ListView<K extends ListKey = ListKey> extends Repeater {
   #defaultFace(): void {
     if (!this.#programFace) return;
     this.#programFace = false;
-    this.size(16);
+    this.#face(16);
+  }
+
+  /** Changes the list's face size, unless the program set a size of its
+   *  own (a Wrench form's Font row): that one stays. */
+  #face(size: number | "inherit"): void {
+    if (this.state.paint.typography?.size === this.#faceSize) this.size(size);
+    this.#faceSize = size;
   }
 
   #setItems(items: readonly ListViewItem<K>[]): void {

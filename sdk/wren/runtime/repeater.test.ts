@@ -552,3 +552,42 @@ class ${other} is Form {
     }
   });
 });
+
+describe("a row's index follows the row", () => {
+  test("a kept row's index formula and its handler's index follow an insert above", async () => {
+    let p = todoForm();
+    const doc = p.forms[0]!.doc;
+    p = replaceForm(
+      p,
+      "f_1",
+      setCode(
+        setBind(doc, "c_done", "text", { formula: '"%(index + 1). %(item.text.value)"' }),
+        doc.code.replace(
+          "removeClick(e as PressSample(of Button), item as Todo) {",
+          'removeClick(e as PressSample(of Button), item as Todo, index) {\n    System.print("index %(index)")\n    return',
+        ),
+      ),
+    );
+    const run = await startTestRun(p);
+    try {
+      await run.vm.interpret('Forms.TodoForm.todos.set([Todo.new("a"), Todo.new("b")])');
+      await run.settled();
+      expect(run.vm.errors()).toEqual([]);
+      const before = run.rows("list");
+      expect(before.map((r) => run.get(r.doneBox!, "text"))).toEqual(["1. a", "2. b"]);
+      await run.vm.interpret(
+        'Forms.TodoForm.todos.set([Todo.new("z")] + Forms.TodoForm.todos.value)',
+      );
+      await run.settled();
+      expect(run.vm.errors()).toEqual([]);
+      const after = run.rows("list");
+      expect(after.map((r) => run.get(r.doneBox!, "text"))).toEqual(["1. z", "2. a", "3. b"]);
+      // b's row was kept (same control), and now reads its new place.
+      expect(after[2]!.doneBox).toBe(before[1]!.doneBox!);
+      expect(await run.fire(after[2]!.removeButton!, "Click")).toBe(0);
+      expect(run.vm.output()).toContain("index 2\n");
+    } finally {
+      run.vm.dispose();
+    }
+  });
+});

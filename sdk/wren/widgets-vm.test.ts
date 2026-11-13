@@ -975,9 +975,10 @@ field.onKeyDown {|e|
     expect(vm!.errors()).toEqual([]);
   });
 
-test("a Repeater's items(source) keeps a row per item and selectedItem picks by item", async () => {
-  await boot();
-  const r = await run(`
+for (const thread of ["main", "worker"] as const)
+  test(`a Repeater's items(source) keeps a row per item and selectedItem picks by item (${thread})`, async () => {
+    await boot(thread);
+    const r = await run(`
 import "gui/lists" for Repeater
 import "gui/toolkit" for Text
 import "std/signal" for Signal
@@ -989,30 +990,57 @@ Probe.keep(list)
 list.items("center")
 System.print(list.items)
 `);
-  expect(r.errors).toEqual([]);
-  expect(r.out).toBe("center\n");
-  const list = kept[0] as unknown as WidgetNode & {
-    getRows(): readonly WidgetNode[];
-    getSelectedIndex(): number | null;
-  };
-  const renderer = new RecordingRenderer();
-  const mounted = list.mount(renderer, "items-vm");
-  renderer.emit({ type: "resize", id: list.id, width: 320, height: 200 });
-  const texts = () =>
-    list
-      .getRows()
-      .map((row) => (row.childNodes[0] as unknown as { getText?(): string })?.getText?.() ?? "");
-  await until(() => texts().join() === "Ada,Grace");
-  expect(texts()).toEqual(["Ada", "Grace"]);
-  const ada = list.getRows()[0];
-  await run(`names.value = ["Hedy"] + names.value`);
-  await until(() => texts().join() === "Hedy,Ada,Grace");
-  expect(texts()).toEqual(["Hedy", "Ada", "Grace"]);
-  // Ada's row moved down one; it was not built again.
-  expect(list.getRows()[1]).toBe(ada);
-  const picked = await run(`list.selectedItem = "Grace"\nSystem.print(list.selectedItem)`);
-  expect(picked.errors).toEqual([]);
-  expect(picked.out).toBe("Grace\n");
-  expect(list.getSelectedIndex()).toBe(2);
-  mounted.dispose();
-});
+    expect(r.errors).toEqual([]);
+    expect(r.out).toBe("center\n");
+    const list = kept[0] as unknown as WidgetNode & {
+      getRows(): readonly WidgetNode[];
+      getSelectedIndex(): number | null;
+    };
+    const renderer = new RecordingRenderer();
+    const mounted = list.mount(renderer, "items-vm");
+    renderer.emit({ type: "resize", id: list.id, width: 320, height: 200 });
+    const texts = () =>
+      list
+        .getRows()
+        .map((row) => (row.childNodes[0] as unknown as { getText?(): string })?.getText?.() ?? "");
+    await until(() => texts().join() === "Ada,Grace");
+    expect(texts()).toEqual(["Ada", "Grace"]);
+    const ada = list.getRows()[0];
+    await run(`names.value = ["Hedy"] + names.value`);
+    await until(() => texts().join() === "Hedy,Ada,Grace");
+    expect(texts()).toEqual(["Hedy", "Ada", "Grace"]);
+    // Ada's row moved down one; it was not built again.
+    expect(list.getRows()[1]).toBe(ada);
+    const picked = await run(`list.selectedItem = "Grace"\nSystem.print(list.selectedItem)`);
+    expect(picked.errors).toEqual([]);
+    expect(picked.out).toBe("Grace\n");
+    await until(() => list.getSelectedIndex() === 2);
+    expect(list.getSelectedIndex()).toBe(2);
+    // The user's own pick (a press on Hedy's row) reaches selectedItem
+    // through the key the list holds, not the index the event carries.
+    const hedy = list.getRows()[0] as WidgetNode;
+    renderer.emit({
+      type: "pointer",
+      id: hedy.id,
+      phase: "down",
+      pointerId: 1,
+      pointerType: "mouse",
+      primary: true,
+      button: 0,
+      buttons: 1,
+      clientX: 1,
+      clientY: 1,
+      pressure: 0.5,
+      bounds: { left: 0, top: 0, right: 320, bottom: 24, width: 320, height: 24 },
+      modifiers: { shift: false, ctrl: false, alt: false, meta: false },
+    });
+    await until(() => list.getSelectedIndex() === 0);
+    expect(list.getSelectedIndex()).toBe(0);
+    let shown = "";
+    for (let i = 0; i < 20 && shown !== "Hedy\n"; i++) {
+      shown = (await run(`System.print(list.selectedItem)`)).out;
+      await tick();
+    }
+    expect(shown).toBe("Hedy\n");
+    mounted.dispose();
+  });

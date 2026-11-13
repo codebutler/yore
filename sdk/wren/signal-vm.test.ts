@@ -386,6 +386,25 @@ System.print([cells["c"].value, cells["a"].value])
   ).toBe("4\ntrue\nfalse\n[1, 3]\n4\ntrue\n[0, 1]\n");
 });
 
+test("rows_ again on the same widget follows the new source once", async () => {
+  expect(
+    await run(`${FAKE_LIST}
+var list = FakeList.new("l5")
+var first = Signal.new(["a"])
+var second = Signal.new(["b", "c"])
+var stop = Signal.root {|dispose|
+  Signal.rows_(list, first) {|item| Thing_.new("old " + item) }
+  return dispose
+}
+stop.call()
+Signal.rows_(list, second) {|item| Thing_.new("new " + item) }
+System.print(list.rows.map {|r| r.kids.map {|k| k.name }.toList }.toList)
+first.set(["z"])
+System.print(list.rows.count)
+`),
+  ).toBe("[[new b], [new c]]\n2\n");
+});
+
 test("two equal strings are two rows", async () => {
   expect(
     await run(`${FAKE_LIST}

@@ -564,9 +564,10 @@ class Rows_ {
   // (the same place first, then the old places with its hash, in order);
   // anything else gets a new one. Linear in the two lists.
   key_(next) {
+    if (splice_(next)) return
     var old = _items
-    var oldKeys = _keys
     var count = old.count
+    var oldKeys = _keys
     var taken = List.filled(count, false)
     var items = []
     var keys = []
@@ -604,14 +605,61 @@ class Rows_ {
     _byKey = {}
     _places = {}
     _byHash = {}
-    for (i in 0...items.count) {
-      var key = keys[i]
-      _byKey[key] = items[i]
-      _places[key] = i
-      var h = Object.hash(items[i])
-      if (_byHash[h] == null) _byHash[h] = []
-      _byHash[h].add(key)
+    for (i in 0...items.count) index_(keys[i], items[i], i)
+  }
+  // The common changes, items inserted in one place or removed from one
+  // place (an append, a removal, an insert above): the items before and
+  // after keep their keys, and only the ones that came or went are
+  // indexed again. Anything else is false (key_ matches every item).
+  splice_(next) {
+    var old = _items
+    var oc = old.count
+    var nc = next.count
+    var least = oc < nc ? oc : nc
+    var head = 0
+    while (head < least && Object.same(old[head], next[head])) head = head + 1
+    var tail = 0
+    while (tail < least - head && Object.same(old[oc - 1 - tail], next[nc - 1 - tail])) tail = tail + 1
+    // Only one side may have a middle: an insertion or a removal.
+    if (head + tail != least) return false
+    var keys = _keys[0...head]
+    if (oc > nc) {
+      for (i in head...(oc - tail)) unindex_(_keys[i], old[i])
+    } else {
+      for (i in head...(nc - tail)) {
+        _serial = _serial + 1
+        index_(_serial, next[i], i)
+        keys.add(_serial)
+      }
     }
+    var shift = nc - oc
+    for (i in (oc - tail)...oc) {
+      var key = _keys[i]
+      if (shift != 0) _places[key] = i + shift
+      keys.add(key)
+    }
+    _items = next.toList
+    _keys = keys
+    return true
+  }
+  unindex_(key, item) {
+    _byKey.remove(key)
+    _places.remove(key)
+    var bucket = _byHash[Object.hash(item)]
+    if (bucket == null) return
+    var at = bucket.indexOf(key)
+    if (at >= 0) bucket.removeAt(at)
+  }
+  index_(key, item, place) {
+    _byKey[key] = item
+    _places[key] = place
+    var h = Object.hash(item)
+    var bucket = _byHash[h]
+    if (bucket == null) {
+      bucket = []
+      _byHash[h] = bucket
+    }
+    bucket.add(key)
   }
   // The key of the first row that holds an item (null: none does).
   keyOf_(item) {
@@ -653,6 +701,12 @@ class Rows_ {
       _stopFollow = null
       _render = null
       for (key in _rows.keys.toList) _rows.remove(key)[1].call()
+      // Only the wired shell is kept (by the widget's id): the items go.
+      _items = []
+      _keys = []
+      _byKey = {}
+      _places = {}
+      _byHash = {}
     }
   }
   update_(list) {

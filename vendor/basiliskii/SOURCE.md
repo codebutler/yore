@@ -9,7 +9,7 @@ backend. The engine runs **off the main thread** in a Web Worker via
 | File | What | Provenance |
 |---|---|---|
 | `BasiliskII.mjs` | Emscripten glue — ES6 module, `export default emulator()`, `ENVIRONMENT=worker` | Imported from `mihaip/infinite-mac` @ `e5e749e7a5c20a02d2abf3746a13391ea855ab27` → `src/emulator/worker/emscripten/BasiliskII.js` |
-| `BasiliskII.wasm` | Built engine (sha256 `569e9e2a445398ecac70b4c849ede6224b14b4c2dee65fc5a0ed90561ebed07c`, ~1.7 MB) | Rebuilt from macemu pin + `patches/0001-ether-forward-all-destinations.patch` |
+| `BasiliskII.wasm` | Built engine (sha256 `edc5fbb8801c4727f3bd316a279fcd04417ebe4cbd54ae934cf0245dd63115f0`, ~1.7 MB) | Rebuilt from macemu pin + `patches/0001-ether-forward-all-destinations.patch` + `patches/0002-extfs-empty-fork-physical-length.patch` (see "The ExtFS physical-length patch") |
 | `Quadra-650.rom` | Quadra 650 ROM, 1048576 B (sha256 `05ad753fb594e656cf078023ec189e09e2a7655a780de993b75b8c51ed6b09ca`) | Infinite Mac `src/Data/Quadra-650.rom` |
 | `System-7.5.HD.dsk` | Bootable System 7.5 HD, 41943040 B (sha256 `b0bf55891e10c0c31c7457bcb7127582572a12f9800a7d31b4c9037e93828c0e`) | Infinite Mac `Images/System 7.5 HD.dsk`, unchanged |
 | `System-7.5.HD.appletalk-layer.cbhd` | First-boot layer: the 42 4 KiB blocks one session with AppleTalk set Active changed, 172216 B (sha256 `2aefd8d061da24639b4c9ef8e6b14f3f39223fd7e784b07384308a9ed2ceef76`). Stock + layer = the prepared image, sha256 `cf0ebd3434516e847c766fc48a3925547842115fbe558722165e3614625c2690` | Ours; see "The AppleTalk layer" |
@@ -101,6 +101,28 @@ with a control (a new VM that only booted and shut down):
 To prepare it again, boot stock + this layer, repeat the steps with whatever
 else is wanted, and rebuild the layer from stock and the new prepared image.
 Machines that already have a saved disk keep theirs.
+
+## The ExtFS physical-length patch
+
+`patches/0002-extfs-empty-fork-physical-length.patch` (2026-11-12). ExtFS
+reported a fork's physical length as `(size | (AL_BLK_SIZE-1)) + 1`, so an
+empty fork claimed one whole 16 KB allocation block. The B-tree Manager sizes
+a new tree to the physical length it is given: System 7's File Sharing creates
+an empty "AppleShare PDS" on every writable volume, built a 32-node tree in
+space the host file never held, read it back as invalid, deleted and
+recreated it three times and gave up with "File sharing could not be
+enabled". The patch reports whole blocks and none for an empty fork; the
+B-tree Manager then calls Allocate and SetEOF and the host file grows to the
+tree's size. Measured with an engine trace of every ExtFS call (the guest's
+own calls, results and the PDS bytes), and A/B'd on a build of the pin plus
+0001 plus this patch alone (ExtFS mounted, no other extra volume: Start fails
+without it, File Sharing is on with it).
+
+The rebuild used emsdk 4.0.22 in an Ubuntu 24.04 container (Infinite Mac's
+Dockerfile minus Rust). Rebuilding the pin plus 0001 alone there gives a glue
+byte-identical to `BasiliskII.mjs` but a wasm whose sha256 differs from the
+one previously recorded here (`1361b0b5…` against `569e9e2a…`, same size
+within a few bytes); the difference is toolchain build variance, not source.
 
 ## ROM / disk redistribution
 

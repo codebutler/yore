@@ -381,6 +381,8 @@ export class Select extends Widget {
     const before = this.#keys === null ? null : this.#keyIndex;
     if (before === null) {
       this.#close();
+      // Rows by key replace the entries.
+      this.#entries.set([]);
       this.#faceHost ??= new Box().flexRow().growAuto().minW(0).clip().noPointer();
       this.replaceChildren([this.#faceHost, this.#caret]);
     }

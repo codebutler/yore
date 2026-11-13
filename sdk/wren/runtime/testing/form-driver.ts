@@ -39,6 +39,12 @@ function rowKeyCount(widget: WidgetNode): number {
   return typeof keyed.getRowKeys === "function" ? keyed.getRowKeys().length : 0;
 }
 
+/** Whether a control is filled by entries (values with labels) now. */
+function hasEntries(widget: WidgetNode): boolean {
+  const filled = widget as WidgetNode & { getEntries?(): readonly unknown[] };
+  return typeof filled.getEntries === "function" && filled.getEntries().length > 0;
+}
+
 /** The text a row shows: its first piece of text, depth first. */
 function rowText(node: WidgetNode): string | null {
   const text = (node as WidgetNode & { getText?(): string }).getText?.();
@@ -284,7 +290,9 @@ function makeDriver(host: ProgramHost, target: ProgramFormTarget, raster: Raster
       if (listRows(host.widget(id)) && !shownRow() && rowKeyCount(host.widget(id)) > 0)
         await act(`select ${name}`, () => host.click(id));
       const rows = listRows(host.widget(id));
-      if (rows && (rows.length > 0 || rowKeyCount(host.widget(id)) > 0)) {
+      // A list (even an empty one) is driven by its rows; only a control
+      // filled by entries (values with labels) takes the value directly.
+      if (rows && !hasEntries(host.widget(id))) {
         const row = shownRow();
         if (!row) throw new Error(`${name} shows no row "${value}"`);
         await act(`select ${name}`, () => host.click(row, true));

@@ -111,6 +111,12 @@ tests:
           Expect.value(form["contactPick"].selectedIndex).toEqual(1)
           Expect.value(form["people"].selectedIndex).toEqual(1)
           Expect.value(form["nameInput"].value).toEqual("Grace")
+          // The open list's rows went back when it closed: editing the
+          // picked record reaches only the rows still shown.
+          form.type("nameInput", "Grace Hopper")
+          Expect.value(form["people"].selectedIndex).toEqual(1)
+          form.select("contactPick", "Ada")
+          Expect.value(form["people"].selectedIndex).toEqual(0)
         }
         it.should("pick in the list and the Select follows") {
           var form = TestRun.open("PickForm")

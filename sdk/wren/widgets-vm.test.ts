@@ -1269,6 +1269,35 @@ System.print([size.selectedItem, size.selectedIndex])
   });
 
 for (const thread of ["main", "worker"] as const)
+  test(`a Select's open list gives its rows back to the program when it closes (${thread})`, async () => {
+    await boot(thread);
+    const r = await run(`
+import "gui/lists" for Select
+import "gui/toolkit" for Text
+import "std/signal" for Signal
+var built = 0
+var ended = 0
+var pick = Select.new().items(["a", "b", "c"]) {|item|
+  built = built + 1
+  Signal.onCleanup { ended = ended + 1 }
+  return Text.new(item)
+}
+Probe.keep(pick)
+`);
+    expect(r.errors).toEqual([]);
+    const [select] = kept as unknown as [SelectNode];
+    await pickInSelect(select, 1);
+    // Built: the three open rows and the new face; ended: the open rows.
+    let shown = "";
+    for (let i = 0; i < 40 && shown !== "4 3 b\n"; i++) {
+      shown = (await run(`System.print("%(built) %(ended) %(pick.selectedItem)")`)).out;
+      await tick();
+    }
+    expect(shown).toBe("4 3 b\n");
+    expect(vm!.errors()).toEqual([]);
+  });
+
+for (const thread of ["main", "worker"] as const)
   test(`two equal strings are two entries (${thread})`, async () => {
     await boot(thread);
     const r = await run(`

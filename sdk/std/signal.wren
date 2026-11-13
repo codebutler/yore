@@ -713,10 +713,15 @@ class Rows_ {
       _wired = true
       widget.onRowNeeded {|e| build_(e.key, e.row) }
       widget.onRowReleased {|e|
-        var entry = _rows[e.key]
-        if (entry != null && Object.same(entry[0], e.row)) {
-          _rows.remove(e.key)
-          entry[1].call()
+        var entries = _rows[e.key]
+        if (entries != null) {
+          for (i in 0...entries.count) {
+            if (Object.same(entries[i][0], e.row)) {
+              entries.removeAt(i)[1].call()
+              break
+            }
+          }
+          if (entries.isEmpty) _rows.remove(e.key)
         }
         e.row.dispose()
       }
@@ -739,7 +744,9 @@ class Rows_ {
       _stopFollow = null
       Rows_.live_ = Rows_.live_ - 1
       _render = null
-      for (key in _rows.keys.toList) _rows.remove(key)[1].call()
+      for (key in _rows.keys.toList) {
+        for (entry in _rows.remove(key)) entry[1].call()
+      }
       // Only the wired shell is kept (on the widget): the items go.
       _items = []
       _keys = []
@@ -754,7 +761,9 @@ class Rows_ {
     Signal.batch {
       for (key in _rows.keys) {
         var place = _places[key]
-        if (place != null) _rows[key][2].set(place)
+        if (place != null) {
+          for (entry in _rows[key]) entry[2].set(place)
+        }
       }
       // The picked item left: the pick and its cell let go of it (never
       // moved to the item now in its place).
@@ -792,7 +801,10 @@ class Rows_ {
     }
     owner.onCleanup_(Fn.new { w.dispose() })
     row.child(w)
-    _rows[key] = [row, Fn.new { owner.dispose_() }, cell]
+    // A key may have more than one row live at once (a drop-down's face
+    // and its open popup both show the picked item): each keeps its own.
+    if (!_rows.containsKey(key)) _rows[key] = []
+    _rows[key].add([row, Fn.new { owner.dispose_() }, cell])
   }
   // The widget's own pick writes the item (by the key the widget holds now,
   // never by an index that may name another row by the time it arrives).

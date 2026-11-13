@@ -360,6 +360,16 @@ class FakeList {
     _picked = _keys[i]
     for (f in _change) f.call(i)
   }
+  // A second row for the key at i, live beside the first (a drop-down's
+  // face and its open popup show the picked item at once).
+  extraRow(i) {
+    var r = Row_.new()
+    for (f in _needed) f.call(Req_.new(i, _keys[i], r))
+    return r
+  }
+  dropExtra(i, r) {
+    for (f in _released) f.call(Req_.new(i, _keys[i], r))
+  }
 }
 `;
 
@@ -534,6 +544,33 @@ list.realize()
 System.print(list.rows.count)`);
   expect(vm.errors()).toEqual([]);
   expect(vm.output()).toBe("2\n");
+});
+
+test("two live rows of one item each keep their own scope and place", async () => {
+  expect(
+    await run(`${FAKE_LIST}
+var items = Signal.new(["a", "b"])
+var list = FakeList.new("l9")
+var ended = []
+var places = []
+Signal.rows_(list, items) {|item|
+  var at = Signal.rowIndex_
+  Signal.onCleanup { ended.add(item) }
+  places.add(at)
+  return Thing_.new(item)
+}
+var extra = list.extraRow(1)
+System.print(extra.kids.map {|k| k.name }.toList)
+// Both rows of "b" follow it when it moves.
+items.set(["z", "a", "b"])
+System.print(places.map {|c| c.value }.toList)
+list.dropExtra(2, extra)
+System.print(ended)
+// The first row of "b" is still live: it ends when "b" leaves.
+items.set(["z", "a"])
+System.print(ended)
+`),
+  ).toBe("[b]\n[1, 2, 2, 0]\n[b]\n[b, b]\n");
 });
 
 test("a list's rows_ state goes with the scope that made it", async () => {

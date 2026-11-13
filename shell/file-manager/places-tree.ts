@@ -100,15 +100,16 @@ export function probesForChildren(path: string): boolean {
   return path !== NEIGHBORS_MOUNT && !path.startsWith(NEIGHBORS_MOUNT + "/");
 }
 
-/** Whether an explicit open of `path` should connect or mount first: a
- *  host's own folder in any state but "connected" (or already connecting),
- *  or a volume's own folder that is not mounted. */
+/** Whether an explicit open of `path` should go through the Neighbors
+ *  service first: a host's own folder in any state but "connected" (or
+ *  already connecting), or a volume's own folder — mounting one that is
+ *  already mounted sends nothing but adds the user's hold. */
 function needsOpening(path: string): boolean {
   const host = hostAt(path);
   if (!host) return false;
   if (host.path === path) return host.state !== "connected" && host.state !== "connecting";
   const volume = volumeAt(path);
-  return !!volume && !volume.mounted && host.path + (volume.root ?? "/" + volume.name) === path;
+  return !!volume && host.path + (volume.root ?? "/" + volume.name) === path;
 }
 
 function parentOf(path: string): string {
@@ -431,7 +432,12 @@ export function createTreeStore(opts: {
       }
     }
     const volumePath = neighborVolumePathOf(id);
-    if (volumePath) return volumePath;
+    if (volumePath) {
+      // A sidebar volume row is mounted already; choosing it adds the
+      // user's hold (no request) in case only a program held it.
+      void ensureMounted(volumePath, { parent: connectParent() });
+      return volumePath;
+    }
     // Choosing a neighbor host or share in the sidebar opens it: connect or
     // mount (the folder view shows "Connecting…" meanwhile). Reveal and
     // rebuild never do.

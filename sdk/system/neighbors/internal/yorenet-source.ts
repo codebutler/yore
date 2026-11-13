@@ -268,7 +268,9 @@ export const yoreNetSource: NeighborSource = {
   async disconnect(pubkey: string) {
     if (isSelf(pubkey) || !connections.has(pubkey)) return;
     connections.delete(pubkey);
-    await client.watchClose(pubkey, "/");
+    // Best effort and not awaited: a peer that stopped answering must not
+    // hold an Eject or a Disconnect for the request's timeout.
+    void client.watchClose(pubkey, "/");
     client.evictForPubkey(pubkey);
   },
 
@@ -302,7 +304,7 @@ export const yoreNetSource: NeighborSource = {
     if (isSelf(pubkey)) return;
     const conn = connections.get(pubkey);
     if (!conn?.mounted.delete(root)) return;
-    await client.watchClose(pubkey, root);
+    void client.watchClose(pubkey, root);
   },
 
   fs: {

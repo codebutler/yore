@@ -342,9 +342,11 @@ export function createFolderView(opts: {
     const host = hostAt(entry.path);
     if (host && host.path === entry.path && host.state !== "connected") {
       if (host.state !== "connecting") connectAndRender(entry.path);
-    } else if (host && entry.volume === true && entry.mounted === false) {
-      // Opening a volume that is not mounted mounts it (asking for its
-      // password if it has one), then goes in.
+    } else if (host && entry.volume === true) {
+      // Opening a volume mounts it (asking for its password if it has one),
+      // then goes in. One already mounted (a program's, say) costs no
+      // request, but the open adds the user's hold, so the program letting
+      // go later does not unmount it under this window.
       void mountNeighborVolume(entry.path, { parent: sheetParent() }).then((result) => {
         if (destroyed) return;
         if ("ok" in result) openEntry(entry);
@@ -365,7 +367,7 @@ export function createFolderView(opts: {
     const opening =
       host.path === entry.path
         ? host.state !== "connected" && host.state !== "connecting"
-        : entry.volume === true && entry.mounted === false;
+        : entry.volume === true;
     if (!opening) return;
     const run =
       host.path === entry.path

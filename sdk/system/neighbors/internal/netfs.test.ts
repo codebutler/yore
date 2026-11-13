@@ -351,6 +351,15 @@ describe("explicit actions mount; nothing else does", () => {
     expect(mountedVolumes.get().map((v) => v.holders)).toEqual([["calendar", "user"]]);
     await unmountVolume("/Neighbors/Bob/Shared", { holder: "calendar" });
     expect(mountedVolumes.get().map((v) => v.holders)).toEqual([["user"]]);
+    // A program's mount first, then the user opens it: the user's hold
+    // survives the program letting go, with no request for the open.
+    await unmountVolume("/Neighbors/Bob/Shared");
+    await mountVolume("/Neighbors/Bob/Shared/cal.ics", { holder: "calendar" });
+    calls.length = 0;
+    expect(await mountVolume("/Neighbors/Bob/Shared")).toMatchObject({ ok: true });
+    expect(calls).toEqual([]);
+    await unmountVolume("/Neighbors/Bob/Shared", { holder: "calendar" });
+    expect(mountedVolumes.get().map((v) => v.holders)).toEqual([["user"]]);
     // Eject ends every hold.
     await mountVolume("/Neighbors/Bob/Shared", { holder: "calendar" });
     await unmountVolume("/Neighbors/Bob/Shared");

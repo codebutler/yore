@@ -617,20 +617,22 @@ spellings give 823,053 graph edges (786,183), 34,038 highway rows (21,636)
 and 859,948 unparsed route-like names (1,001,770); places.json.gz carries
 each town's `roads` (1,796,448 bytes), which Find ranks by.
 
-The routing worker on that disc's predecessor (2006, Task 18; `planTiger`
-in a Chromium module worker, peak committed V8 heap with resident data):
+The routing worker (`planTiger` in a Chromium module worker with Find's
+index built beside it, over the rebuilt disc's files; peak committed V8
+heap with resident data / the same plus typed-array backing stores):
 
-| Trip | Before | After |
+| Trip | Before (25c07fc0) | After |
 |---|---|---|
-| Hartford → Boston (by main roads) | 300–337 MB, 1.4 s | 205–215 MB, 0.5 s |
-| Seattle → Miami (by main roads) | 376 MB, 21.6 s | 205–213 MB, 1.5 s |
-| Hartford → New Haven (exact, 4.4 MB ellipse) | 305 MB | 222 MB |
-| Boston City Hall (an island piece) → Hartford | 1,130 MB | 189 MB |
-| Baltimore → Towson (exact, 5.0 MB, budget raised to measure) | — | 242 MB |
+| Hartford → Boston (by main roads) | 387 / 551 MB | 242 / 414 MB |
+| Seattle → Miami (by main roads) | 382 / 512 MB, 21.6 s | 228 / 397 MB, 1.4 s |
+| Hartford → New Haven (exact, 4.4 MB ellipse) | 305 MB (no index) | 248 / 429 MB |
+| Boston City Hall (an island piece) → Hartford | 1,130 MB (no index) | 189 MB (no index) |
+| Baltimore centre → neighbourhoods (exact, 4.0–4.1 MB) | — | 239–253 MB |
+| Baltimore → Towson (exact, 5.0 MB, budget raised to measure) | — | 234–256 MB |
 
-`ROUTE_BYTE_BUDGET` is 4.5 MB (was 5 MB). Typed arrays are outside those
-figures (the graph's buffer and cost tables: ~105 MB resident, ~165 MB at a
-plan's peak).
+`ROUTE_BYTE_BUDGET` is 4 MB (was 5 MB); repeats of one leg differ by up to
+20 MB with GC timing. Typed arrays (the graph's buffer and cost tables, the
+search state) are ~105 MB resident and 145–180 MB at a plan's peak.
 
 ### Connectivity on the Natural Earth editions (decided 2026-11-11, revised 2026-11-12)
 

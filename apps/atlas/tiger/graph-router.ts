@@ -650,25 +650,26 @@ export const ROUTE_TILE_BUDGET = 600;
  * tiles, since most tiles of a big ellipse are empty or small.
  *
  * Measured (Task 18b) on the national 2006 disc: `planTiger` in a Chromium
- * 156 module worker over the disc's routing files, its V8 heap sampled over
- * CDP (`Runtime.getHeapUsage`, every ~10 ms), a forced GC before each plan.
- * The heap is ~27 MB after opening the disc and 43–63 MB after a plan (the
- * graph's cost tables and the tile cache). Peak committed heap, resident
- * data included: long trips with no ellipse 205 MB (Hartford → Boston,
- * Seattle → Miami); exact legs 222 MB at a 4.4 MB ellipse (Hartford → New
- * Haven), 224–231 MB at 3.1–4.1 MB ellipses between dense city centres
- * (Baltimore, Philadelphia, Manhattan), 242 MB at 5.0 MB (Baltimore →
- * Towson). The route worker itself holds Find's index too (5–15 MB more
- * after GC than this harness), so 4.5 MB keeps a leg under 256 MB with a
- * city centre's windows at both ends. Typed arrays (the graph's buffer, its
- * cost tables, the search state) are outside the V8 heap and outside this
- * figure: ~100 MB resident on the national disc, ~165 MB at a plan's peak.
+ * 156 module worker over the disc's routing files, with Find's index built
+ * beside it as the route worker keeps it, the V8 heap sampled over CDP
+ * (`Runtime.getHeapUsage`, every ~10 ms), a forced GC before each plan. The
+ * heap is ~47 MB after opening the disc and its index, 64–83 MB after a
+ * plan (the graph's cost tables and the tile cache). Peak committed heap,
+ * resident data included: long trips with no ellipse 228–242 MB (Hartford →
+ * Boston, Seattle → Miami); exact legs 219–224 MB at a 3.1 MB ellipse
+ * (Philadelphia), 239–253 MB at 4.0–4.1 MB between Baltimore's centre and
+ * its neighbourhoods, 248 MB at 4.4 MB (Hartford → New Haven), 234–256 MB at
+ * 5.0 MB (Baltimore → Towson). Repeats of one leg differ by up to 20 MB (GC
+ * timing), so 4 MB keeps the measured dense-city legs at or under 253 MB.
+ * Typed arrays (the graph's buffer, its cost tables, the search state) are
+ * outside this figure: ~105 MB resident on the national disc, 145–180 MB at
+ * a plan's peak.
  *
  * Before Task 18b the CT 1992 measurements of Task 12 set 5 MB; on the
- * national disc a long trip with no ellipse then peaked at 300–376 MB and a
+ * national disc a long trip with no ellipse then peaked at 380–390 MB and a
  * stop on an island piece at 1.1 GB, so the budget was not the peak's cause.
  */
-export const ROUTE_BYTE_BUDGET = 4_500_000;
+export const ROUTE_BYTE_BUDGET = 4_000_000;
 
 /**
  * What visiting a tile costs on top of its bytes: an empty tile (the sea, a

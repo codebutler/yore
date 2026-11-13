@@ -251,15 +251,12 @@ export function appleTalkLine(status: AppleTalkStatus): string {
   }
 }
 
-/** The status line's tooltip: each connected Mac's AppleTalk address and
- *  when it connected (a Mac sends no name of its own). */
-export function appleTalkMacsTip(status: AppleTalkStatus, timeOf: (ms: number) => string): string {
-  if (status.state !== "serving") return "";
-  if (!status.macs.length) return "No Mac is connected.";
-  return [
-    "Connected Macs (AppleTalk address):",
-    ...status.macs.map((m) => `${m.address} — since ${timeOf(m.since)}`),
-  ].join("\n");
+/** The line under it while Macs are connected: each one's AppleTalk
+ *  address and when it connected (a Mac sends no name of its own); "" when
+ *  none is. */
+export function appleTalkMacsLine(status: AppleTalkStatus, timeOf: (ms: number) => string): string {
+  if (status.state !== "serving" || !status.macs.length) return "";
+  return `Connected: ${status.macs.map((m) => `${m.address} (since ${timeOf(m.since)})`).join(", ")}`;
 }
 
 const hint = (text: string): Text =>
@@ -518,24 +515,29 @@ export function buildSharingTabs(): SharingTabsHandle {
   // folders to classic Macs in Machines; its state, one line.
   const appleTalk = signal(appleTalkStatus.get());
   onCleanup(appleTalkStatus.on((next) => appleTalk.set(next)));
+  const macsLine = computed(() =>
+    appleTalkMacsLine(appleTalk.get(), (ms) =>
+      new Date(ms).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }),
+    ),
+  );
   const appleTalkRow = new Box()
     .flexNone()
     .flexRow()
     .gap(6)
     .padX(14)
     .padB(10)
-    .bindTooltip(
-      computed(() =>
-        appleTalkMacsTip(appleTalk.get(), (ms) =>
-          new Date(ms).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }),
-        ),
-      ),
-    )
     .child(new Icon("server").flexNone().foreground(fg(0.55)))
     .child(
-      hint("")
+      new Box()
+        .flexCol()
         .grow()
-        .bindText(computed(() => appleTalkLine(appleTalk.get()))),
+        .minW(0)
+        .child(hint("").bindText(computed(() => appleTalkLine(appleTalk.get()))))
+        .child(
+          hint("")
+            .bindText(macsLine)
+            .bindVisible(computed(() => macsLine.get() !== "")),
+        ),
     );
 
   const fileSharingWidget = new Box()

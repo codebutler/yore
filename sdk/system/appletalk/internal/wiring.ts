@@ -3,6 +3,7 @@
 // startAppleTalk() (sdk/system/appletalk.ts) — never at boot.
 
 import { on as busOn } from "../../bus.ts";
+import { notify } from "../../notify.ts";
 import * as files from "../../files.ts";
 import {
   getIdentity,
@@ -49,7 +50,9 @@ const vfs: VolumeVfs = {
 };
 
 /** Builds the service over the real desktop and starts it. */
-export async function wireAppleTalk(setStatus: (status: AppleTalkStatus) => void): Promise<void> {
+export async function wireAppleTalk(
+  setStatus: (status: AppleTalkStatus) => void,
+): Promise<AppleTalkService> {
   let lan: ServiceDeps["lan"] = null;
   try {
     const vnet = await import("../../vnet.ts");
@@ -88,7 +91,9 @@ export async function wireAppleTalk(setStatus: (status: AppleTalkStatus) => void
     vfs,
     spawn: (handlers) => createStationClient(handlers),
     setStatus,
+    notify: (text) => notify(text, { title: "AppleShare", timeout: 8000 }),
   });
   installDump(() => service.status);
   service.start();
+  return service;
 }

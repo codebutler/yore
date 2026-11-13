@@ -57,6 +57,19 @@ async function open(mac: readonly number[], logLevel: number): Promise<void> {
         reason === 1 ? "the server closed it" : reason === 2 ? "timed out" : `reason ${reason}`;
       send({ t: "log", level: 1, text: `sessionLost: client session ${handle} (${why})` });
     },
+    serverSessionOpened(session) {
+      send({ t: "sessionOpened", session });
+    },
+    serverSessionClosed(id, reason) {
+      send({ t: "sessionClosed", id, reason });
+    },
+    clientAttention(handle, code) {
+      send({
+        t: "log",
+        level: 1,
+        text: `clientAttention: client session ${handle}, code 0x${code.toString(16)}`,
+      });
+    },
   });
   station.open(Uint8Array.from(mac), logLevel);
   pump = station;

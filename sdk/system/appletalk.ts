@@ -23,7 +23,10 @@
 // the engine. A host without a virtual network (the native desktop) reports
 // "unavailable", with the reason, and logs it.
 //
-// Not reported: which Macs are connected (the engine does not say yet).
+// CONNECTED MACS: the status lists each AFP session (the engine's session
+// events). A change that ends them warns the Macs (the AFP shutdown alert,
+// with why) and tells the user in a notice; Settings asks first, through
+// confirmMacWritesStop(), only when a Mac is copying a file here.
 //
 // Debug: localStorage["yore.appletalk.debug"]="1" → `[appletalk]` lines for
 // the whole pipeline and `yoreAppleTalk.dump()`.
@@ -39,7 +42,7 @@ export const appleTalkStatus: BusProperty<AppleTalkStatus> = property<AppleTalkS
   OFF,
 );
 
-let started: Promise<void> | null = null;
+let started: Promise<{ readonly filesBeingWritten: number }> | null = null;
 
 /**
  * Starts following the LAN and sharing, serving whenever they allow it.
@@ -47,8 +50,39 @@ let started: Promise<void> | null = null;
  * Idempotent. The shell calls it once a guest first joins the LAN; the
  * engine, its worker and the virtual network module load only then.
  */
-export function startAppleTalk(): Promise<void> {
-  return (started ??= import("./appletalk/internal/wiring.ts").then(({ wireAppleTalk }) =>
+export async function startAppleTalk(): Promise<void> {
+  await (started ??= import("./appletalk/internal/wiring.ts").then(({ wireAppleTalk }) =>
     wireAppleTalk((status) => appleTalkStatus.set(status)),
   ));
+}
+
+/**
+ * Asks before a change that would cut off a Mac's copy in progress.
+ *
+ * Turning File Sharing off, changing the shared folders, renaming the
+ * computer and turning the virtual network off all end every Mac's session
+ * (the server restarts or stops; connected Macs are warned and the user gets
+ * a notice either way). Only an unfinished write is lost by that, so only
+ * then is the user asked: true when nothing is being written to this
+ * computer or the user chose to go ahead. Call it BEFORE making the change.
+ *
+ * @example
+ * ```ts
+ * import { confirmMacWritesStop } from "../../sdk/system/appletalk.ts";
+ * if (await confirmMacWritesStop("Turn File Sharing Off")) {
+ *   // …turn it off
+ * }
+ * ```
+ */
+export async function confirmMacWritesStop(action: string): Promise<boolean> {
+  const status = appleTalkStatus.get();
+  if (!started || status.state !== "serving" || !status.macs.length) return true;
+  const writing = (await started).filesBeingWritten;
+  if (writing === 0) return true;
+  const { confirmDialog } = await import("./dialog.ts");
+  const what = writing === 1 ? "a file" : `${writing} files`;
+  return confirmDialog(
+    `A Mac is copying ${what} to “${status.serverName}”. If you go on, the copy stops and the unfinished file is removed.`,
+    { title: action, okLabel: action, cancelLabel: "Cancel" },
+  );
 }

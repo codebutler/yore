@@ -1206,21 +1206,28 @@ async function pickInSelect(select: SelectNode, index: number): Promise<string[]
   );
   const shown = select.getRowWidgets().map((row) => firstText(row) ?? "");
   const row = select.getRowWidgets()[index]!;
+  // As a browser reports a click: the pointer goes down on the row, and the
+  // press names the list (its press target).
   renderer.emit({
     type: "pointer",
     id: row.id,
     phase: "down",
+    pointerId: 1,
+    pointerType: "mouse",
     primary: true,
     button: 0,
     buttons: 1,
     clientX: 5,
     clientY: 5,
-    pointerType: "mouse",
+    movementX: 0,
+    movementY: 0,
+    pressure: 0.5,
+    bounds,
     modifiers,
-  } as never);
+  });
   renderer.emit({
     type: "press",
-    id: row.id,
+    id: row.parent!.id,
     button: 0,
     clientX: 5,
     clientY: 5,

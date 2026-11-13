@@ -128,6 +128,9 @@ export class Select extends Widget {
     this.own(() => {
       this.#close();
       this.#releaseFace();
+      // The face it is not showing now is not a child, so it goes here.
+      for (const face of [this.#label, this.#faceHost])
+        if (face && face.lifecycle !== "disposed") face.dispose();
     });
   }
 
@@ -370,7 +373,7 @@ export class Select extends Widget {
       this.#keys = null;
       this.#keyIndex = new Map();
       this.#picked.set(null);
-      this.children([this.#label, this.#caret]);
+      this.replaceChildren([this.#label, this.#caret]);
       return;
     }
     // Checked before anything changes: a key given twice is the caller's bug.
@@ -379,7 +382,7 @@ export class Select extends Widget {
     if (before === null) {
       this.#close();
       this.#faceHost ??= new Box().flexRow().growAuto().minW(0).clip().noPointer();
-      this.children([this.#faceHost, this.#caret]);
+      this.replaceChildren([this.#faceHost, this.#caret]);
     }
     this.#keys = keys;
     this.#keyIndex = index;
@@ -538,10 +541,17 @@ export class Select extends Widget {
         giveBack(this.#keyIndex.get(key) ?? 0, key, row as RepeaterRow);
     });
     list.rowKeys(keys).selectedKey(this.#picked.get());
-    // A click on a row picks it, the one already picked included (the
-    // list reports only a change of its own pick).
-    list.onClick((event) => {
-      if (!list.getRowWidgets().some((row) => contains(row, event.id))) return;
+    // A click on a row picks it, the one already picked included (the list
+    // reports only a change of its own pick). The press names the list (its
+    // press target); the pointer going down names the row under it.
+    let onRow = false;
+    list.onPointer((event) => {
+      if (event.phase === "down" && event.primary)
+        onRow = list.getRowWidgets().some((row) => contains(row, event.id));
+    });
+    list.onClick(() => {
+      if (!onRow) return;
+      onRow = false;
       const key = list.getSelectedKey();
       if (key !== null) this.#choose(key);
     });

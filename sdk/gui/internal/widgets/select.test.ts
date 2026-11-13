@@ -187,6 +187,8 @@ test("rows by key: the closed face is the picked key's row, given back when the 
   select.selectedKey("b");
   expect(needed.map((r) => [r.key, r.index])).toEqual([["b", 1]]);
   expect(firstText(select)).toBe("Bo");
+  // The face replaced the entries' label: the Select holds it and the caret.
+  expect(select.childNodes).toHaveLength(2);
   select.selectedKey("a");
   expect(released.map((r) => r.key)).toEqual(["b"]);
   expect(released[0]!.row).toBe(needed[0]!.row);
@@ -195,6 +197,7 @@ test("rows by key: the closed face is the picked key's row, given back when the 
   select.entries([{ value: "x", label: "Ex" }]);
   expect(released.map((r) => r.key)).toEqual(["b", "a"]);
   expect(firstText(select)).toBe("Ex");
+  expect(select.childNodes).toHaveLength(2);
   expect(select.getRowKeys()).toEqual([]);
 });
 
@@ -243,10 +246,29 @@ test("rows by key: the open list is a ListView of the program's rows; a click pi
   environment.services.keyboard.dispatch(key("ArrowDown"));
   expect(select.getSelectedKey()).toBe("a");
   expect(changes).toEqual([]);
-  // A click on the last row picks it and closes the list.
+  // A click on the last row picks it and closes the list. As a browser
+  // reports it: the pointer goes down on the row; the press names the list
+  // (its press target).
+  renderer.emit({
+    type: "pointer",
+    id: rows[2]!.id,
+    phase: "down",
+    pointerId: 1,
+    pointerType: "mouse",
+    primary: true,
+    button: 0,
+    buttons: 1,
+    clientX: 5,
+    clientY: 5,
+    movementX: 0,
+    movementY: 0,
+    pressure: 0.5,
+    bounds,
+    modifiers,
+  });
   renderer.emit({
     type: "press",
-    id: rows[2]!.id,
+    id: rows[2]!.parent!.id,
     button: 0,
     clientX: 5,
     clientY: 5,

@@ -50,7 +50,7 @@ forms:
         type: Text
         name: accentName
         parent: c_accent
-        x: 0
+        x: 6
         y: 0
         width: 120
         height: 24

@@ -33,9 +33,7 @@ async function open(mac: readonly number[], logLevel: number): Promise<void> {
     sendFrame: (frame) => inbox.frames.push(frame),
     event: (record) => inbox.events.push(record),
     volumeCall: (record) => inbox.volumeCalls.push(record),
-    log: (level, text) => {
-      send({ t: "log", level, text });
-    },
+    log: (level, text) => send({ t: "log", level, text }),
   });
   const station = new StationPump(wasm, inbox, {
     frame(frame) {
@@ -52,16 +50,9 @@ async function open(mac: readonly number[], logLevel: number): Promise<void> {
     problem(text) {
       send({ t: "log", level: 3, text });
     },
-    // Yore opens no client sessions (it is a server only), so this is
-    // trace-level news: a debug log line, never a console warning.
+    // The Neighbors source's AFP sessions (neighbors-source.ts).
     sessionLost(handle, reason) {
-      const why =
-        reason === 1
-          ? "the server closed it"
-          : reason === 2
-            ? "timed out"
-            : `reason ${String(reason)}`;
-      send({ t: "log", level: 1, text: `sessionLost: client session ${String(handle)} (${why})` });
+      send({ t: "clientLost", handle, reason });
     },
     serverSessionOpened(session) {
       send({ t: "sessionOpened", session });
@@ -69,12 +60,8 @@ async function open(mac: readonly number[], logLevel: number): Promise<void> {
     serverSessionClosed(id, reason) {
       send({ t: "sessionClosed", id, reason });
     },
-    clientAttention(handle, code) {
-      send({
-        t: "log",
-        level: 1,
-        text: `clientAttention: client session ${String(handle)}, code 0x${code.toString(16)}`,
-      });
+    clientAttention(handle, code, minutes, flags) {
+      send({ t: "clientAttention", handle, code, minutes, flags });
     },
   });
   station.open(Uint8Array.from(mac), logLevel);
@@ -120,9 +107,7 @@ function handle(message: ToStation): void {
           const payload = ownBuffer(response.payload);
           send({ t: "response", rid, status: response.status, payload }, [payload]);
         },
-        () => {
-          send({ t: "response", rid, status: -3, payload: new ArrayBuffer(0) });
-        },
+        () => send({ t: "response", rid, status: -3, payload: new ArrayBuffer(0) }),
       );
       return;
     }

@@ -274,6 +274,11 @@ describe("a guest session", () => {
     expect(String.fromCharCode(...host.find(1, "Note.txt")!.finderInfo.subarray(0, 4))).toBe(
       "TEXT",
     );
+    // An editor saving in place (Text's patchById) and a rename by id.
+    const id = (made as { id: string }).id;
+    await fs.patchById(id, { body: "edited in Text" });
+    expect(new TextDecoder().decode(host.find(1, "Note.txt")!.data)).toBe("edited in Text");
+    await fs.write(`${at}/Note.txt`, { type: "file", blob: new Blob(["shorter"]) });
     await fs.mkdir(`${at}/Projects`);
     expect(host.find(1, "Projects")?.dir).toBe(true);
     await fs.move(`${at}/Note.txt`, `${at}/Notes.txt`);

@@ -481,7 +481,9 @@ function renderDetectionCard(entry: QlEntry, det: QlDetection, tk: Engine) {
     const glyph = new Icon(det.icon, { box: 40, icon: 40, accent: 1 });
     wrap.child(glyph);
   }
-  const desc = new Box().size(18).foreground(fg(0.9)).maxW("60ch");
+  // 60 characters of the 18px face: the toolkit takes pixel lengths only
+  // ("60ch" threw, and every classic Mac file's card failed with it).
+  const desc = new Box().size(18).foreground(fg(0.9)).maxW(540);
   desc.wordBreak("break-word");
   desc.text(det.description);
   wrap.child(desc);

@@ -36,6 +36,17 @@ export function engineLogLevel(): number {
   return debugOn() ? 1 : 3;
 }
 
+/** Testing only: list this desktop's own AppleShare server in Neighbors
+ *  (localStorage["yore.appletalk.listSelf"]="1"), so the client path can be
+ *  driven in a browser with no Mac. A loopback, not a Mac. */
+export function listSelf(): boolean {
+  try {
+    return readLocalStorage("yore.appletalk.listSelf") === "1";
+  } catch {
+    return false;
+  }
+}
+
 /** One trace line, when the trace is on. */
 export function dbg(...parts: unknown[]): void {
   if (!debugOn()) return;

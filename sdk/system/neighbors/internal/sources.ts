@@ -243,6 +243,11 @@ export interface NeighborHostFs {
    *  record while reshaping a listing), asked only inside a mounted,
    *  writable volume. Absent: nothing of the source's is writable. */
   isWritablePath?(remote: string, host: string): boolean;
+  /** Edits by id (an editor saving the file it opened, a rename by id) go
+   *  to this source's path calls, at the path the id names now, with the
+   *  same checks. Absent: id-keyed changes are refused (YoreNet's drop box
+   *  takes new files only). */
+  readonly writesById?: boolean;
 }
 
 /** A ranged reader over one file. */
@@ -1292,6 +1297,16 @@ export function createNeighborsFs(options: NeighborsFsOptions): NeighborsFs {
     return segment ? { segment, remote: parsed.remote } : null;
   }
 
+  // The path an id names now, for an id-keyed change: only for a source
+  // that takes them (writesById); every other id stays read-only.
+  async function byIdTarget(id: string): Promise<string> {
+    const state = stateForId(id);
+    if (!state?.source.fs.writesById) throwErofs("id " + id);
+    const t = await idTarget(id);
+    if (!t) throw new YoreError(`No file with id ${id}`, "ENOENT");
+    return localPath(t.segment, t.remote);
+  }
+
   async function statById(id: string): Promise<object | null> {
     if (id === NEIGHBORS_ROOT_ID || id === "netfs") return rootEntry();
     const t = await idTarget(id);
@@ -1389,17 +1404,25 @@ export function createNeighborsFs(options: NeighborsFsOptions): NeighborsFs {
       return r;
     },
 
-    async writeById(id: string) {
-      throwErofs("id " + id);
+    async writeById(id: string, record?: object) {
+      const sub = await byIdTarget(id);
+      return this.write(sub, record ?? {});
     },
-    async patchById(id: string) {
-      throwErofs("id " + id);
+    async patchById(id: string, partial?: object) {
+      const sub = await byIdTarget(id);
+      return this.patch(sub, partial);
     },
     async removeById(id: string) {
-      throwErofs("id " + id);
+      await this.remove(await byIdTarget(id));
     },
-    async renameById(id: string) {
-      throwErofs("id " + id);
+    async renameById(id: string, opts?: object) {
+      const sub = await byIdTarget(id);
+      const o = (opts ?? {}) as { name?: unknown; parentId?: unknown };
+      // A rename in place only: a move by id names a parent this composite
+      // would have to resolve too, and nothing asks for it yet.
+      if (typeof o.name !== "string" || !o.name || o.name.includes("/") || o.parentId != null)
+        throwErofs("id " + id);
+      return this.move(sub, sub.slice(0, sub.lastIndexOf("/") + 1) + o.name);
     },
 
     async pathFor(id: string) {

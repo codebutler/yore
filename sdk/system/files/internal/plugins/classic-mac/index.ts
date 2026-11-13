@@ -133,8 +133,10 @@ export async function inspect(entry: VfsEntryish, io: InspectIo): Promise<Inspec
       const forkBytes = new Uint8Array(await rsrc.arrayBuffer());
       icon = (await forkIconGlyph(forkBytes, entry)) ?? icon;
     }
+    // A Mac text file is text: previewed as such.
+    const text = entry.macType === "TEXT" || entry.macType === "ttro";
     return {
-      mime: "application/octet-stream",
+      mime: text ? "text/plain" : "application/octet-stream",
       description: describeMac(entry.macType, entry.macCreator),
       icon,
       openWith: "executor",

@@ -238,6 +238,13 @@ function docsOpt(docs: string, extra: string[] = []): string {
   return parts.length ? `, { ${parts.join(", ")} }` : "";
 }
 
+/** The block that renders an item given no row of its own. The label
+ *  follows the item: a Record's fields are cells, so a changed field
+ *  changes its row's text without building the row again. */
+function defaultRender(render: string): string {
+  return `Fn.new {|item, index| ${render}(item.toString).bindText(Fn.new { item.toString }) }`;
+}
+
 /** A VM member's Wren body (std/signal's machinery, no host call). */
 function vmBody(fn: MethodIR): string | null {
   if (fn.vm?.kind === "bind") {
@@ -245,11 +252,16 @@ function vmBody(fn: MethodIR): string | null {
     return `Signal.bind_(this, ${JSON.stringify(fn.vm.setter)}, signal) {|v| this.${fn.vm.setter}(${v}) }\nreturn this`;
   }
   if (fn.vm?.kind === "each") return "return Signal.each_(this, items, render)";
-  if (fn.vm?.kind === "items") return "return Signal.rows_(this, source, render)";
+  if (fn.vm?.kind === "items") {
+    const fallback = fn.vm.default;
+    if (!fallback) return "return Signal.rows_(this, source, render)";
+    const rows = `return Signal.rows_(this, source, render == null ? ${defaultRender(fallback.render)} : render)`;
+    return fallback.alignment
+      ? `if (source is String && render == null) return super.items(source)\n${rows}`
+      : rows;
+  }
   if (fn.vm?.kind === "itemsDefault") {
-    // The label follows the item: a Record's fields are cells, so a changed
-    // field changes its row's text without building the row again.
-    const rows = `return Signal.rows_(this, source, Fn.new {|item, index| ${fn.vm.render}(item.toString).bindText(Fn.new { item.toString }) })`;
+    const rows = `return Signal.rows_(this, source, ${defaultRender(fn.vm.render)})`;
     return fn.vm.alignment ? `if (source is String) return super.items(source)\n${rows}` : rows;
   }
   if (fn.vm?.kind === "selectedItem")

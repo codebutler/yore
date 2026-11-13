@@ -222,8 +222,7 @@ selected control — or on the form itself when nothing is selected.
   merge over the looks you designed here. Uncheck the look in **State Looks**,
   or right-click one of its rows and choose **Remove … Look**, to take it away.
 - **Font** sets the face, size, bold, italic and underline together: press
-  the button at the end of the row. **Options** (Select) opens a
-  box where you type one option per line. **Picture** (Image)
+  the button at the end of the row. **Picture** (Image)
   takes a file path — type one, or press the button beside it to browse.
   These pop-ups show your change as you make it; **OK** keeps it and
   **Cancel** or `Escape` puts it back.
@@ -327,8 +326,8 @@ reads and writes.
 - **Checkbox** — an on/off option (`checkbox1`, …).
 - **Radio** — one of a set of choices (VB's OptionButton; `radio1`, …).
   The Radios in one container are one set.
-- **Select** — a drop-down list (`select1`, …): its **Options**, one per
-  line, or entries with values set from code.
+- **Select** — a drop-down list (`select1`, …): its **Items** bound to a
+  list, as a ListView's are (see Select below).
 - **ListView** — a list to pick one of (`listView1`, …): its **Items**
   bound to a list (see ListView below).
 - **Slider** — a thumb between Min and Max with a Value (VB's scroll bars;
@@ -642,13 +641,8 @@ called anything.
   change, so set `names.value = names.value + ["c"]` rather than adding to
   the list in place. `selectedItem` is the picked item and `selectedIndex`
   its place — both **`null`** when nothing is picked.
-- **Options.** A Select's `options` is its List of texts
-  (assign a whole list: `select1.options = ["a", "b"]`); `addOption(text)`,
-  `insertOption(index, text)`, `setOption(index, text)`,
-  `removeOptionAt(index)`, `clearOptions()`, `getOption(index)`,
-  `getOptionCount()` and `indexOfOption(text)` change or read one.
-  `selectedIndex` is the selected option's index and `selectedOption` its
-  text — both **`null`** when nothing is selected.
+- **A Select** is filled the same way: `select1.items(["Small", "Medium"])`,
+  with `selectedItem` and `selectedIndex` as a ListView's.
 - [Help's API Reference](help://ref:gui/toolkit) has every control's page:
   every property, method and event, with examples.
 - **The desktop library is imported.** Each desktop class comes from the
@@ -2164,6 +2158,18 @@ for anything else). Drop controls into it to make the row template, exactly as i
 Repeater below: each row is drawn as you placed it, with the list's hover
 and pick. **ItemDoubleClick** comes with a double-click or Enter on the
 picked row; read the Selected cell for its item. None of this needs code.
+
+### Select
+
+A **Select** (Toolbox ▸ Lists) is a drop-down list filled exactly as a
+ListView is: bind its **Items** to a list, a cell holding one or a Store
+(a fixed list is a list literal, `["Small", "Medium", "Large"]`), and link
+**Selected** two ways to a cell. With nothing inside it, each row of the
+open list shows its item's text; drop controls into it to make the row
+template (a Text bound to `item.name`, say). Closed, it shows the picked
+item's row — its text, or the template as you placed it — and nothing
+while no item is picked. **Change** comes when the user picks a row; read
+`selectedItem`, or the Selected cell, for its item. None of this needs code.
 
 ### Repeater
 

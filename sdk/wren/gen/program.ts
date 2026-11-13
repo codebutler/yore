@@ -2599,6 +2599,24 @@ export function readProgram(
       const alignment = chain.some((k) =>
         k.methods.some((m) => m.name === "items" && !m.vm && wrenParamCount(m) === 1),
       );
+      // A class that declares the rows API itself already has `items(source,
+      // render)`: a descriptor holds one member per name, so its block
+      // becomes optional and that one member renders the default row.
+      const own = c.methods.findIndex((m) => m.vm?.kind === "items");
+      if (own >= 0) {
+        const rows = c.methods[own]!;
+        const [source, block] = rows.params as [ParamIR, ParamIR];
+        c.methods[own] = {
+          ...rows,
+          params: [source, { ...block, type: { ...block.type, optional: true } }],
+          vm: { kind: "items", default: { render, alignment } },
+          description: `Keeps one row per item of a List (or a Signal, Computed or Fn holding one): render makes an item's row, built only while the list shows it, and an item kept by identity keeps its row wherever it moves. With no block each row is the one ${render} makes from the item's text.`,
+          docs: alignment
+            ? `${rows.docs}\n\nA String with no block is still the alignment of the children (\`items("center")\`).`
+            : rows.docs,
+        };
+        continue;
+      }
       c.methods.push({
         name: "items",
         tsName: "items",

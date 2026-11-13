@@ -117,3 +117,155 @@ test("a narrow Select still shrinks its label to fit", () => {
   const root = new Box().flexCol().w(400).child(select);
   expect(labelWidth(select, root)).toBeLessThan(100);
 });
+
+// ── Rows by key (the list engine's keyed API, as a ListView has it) ────────
+
+import { recordingEnvironment } from "../../test-environment.ts";
+import type { RepeaterRowRequest } from "./repeater.ts";
+import type { WidgetNode } from "../../widget-kernel.ts";
+
+/** The first text under a widget, depth first. */
+function firstText(node: WidgetNode): string | null {
+  const text = node.state.content.text;
+  if (typeof text === "string" && text !== "") return text;
+  for (const child of node.childNodes) {
+    const found = firstText(child);
+    if (found !== null) return found;
+  }
+  return null;
+}
+
+/** A Select whose rows a program fills with each key's name, and the
+ *  requests it was given and gave back. */
+function keyedSelect(names: Record<string, string>) {
+  const needed: RepeaterRowRequest[] = [];
+  const released: RepeaterRowRequest[] = [];
+  const changes: (number | null)[] = [];
+  const select = new Select()
+    .onRowNeeded((request) => {
+      needed.push(request);
+      request.row.child(new Select().defaultRow(names[String(request.key)] ?? "?"));
+    })
+    .onRowReleased((request) => {
+      released.push(request);
+      request.row.dispose();
+    })
+    .onSelectionChange((index) => changes.push(index));
+  return { select, needed, released, changes };
+}
+
+test("rows by key: a key given twice throws, a pending pick waits, a code pick is not reported", () => {
+  const { select, changes } = keyedSelect({ a: "Ada", b: "Bo" });
+  expect(() => select.rowKeys(["a", "a"])).toThrow(/Select\.rowKeys: the key "a" is given twice/);
+  select.selectedKey("b");
+  expect(select.getSelectedKey()).toBe("b");
+  expect(select.getSelectedIndex()).toBe(null);
+  select.rowKeys(["a", "b"]);
+  expect(select.getSelectedIndex()).toBe(1);
+  select.selectedIndex(0);
+  expect(select.getSelectedKey()).toBe("a");
+  expect(changes).toEqual([]);
+});
+
+test("rows by key: a picked key that leaves gives null and is reported; a pending one is not", () => {
+  const { select, changes } = keyedSelect({ a: "Ada", b: "Bo" });
+  select.selectedKey("z").rowKeys(["a", "b"]);
+  expect(select.getSelectedKey()).toBe(null);
+  expect(changes).toEqual([]);
+  select.selectedKey("b").rowKeys(["a"]);
+  expect(select.getSelectedKey()).toBe(null);
+  expect(changes).toEqual([null]);
+  // Never moved to the item now in its place.
+  expect(select.getSelectedIndex()).toBe(null);
+});
+
+test("rows by key: the closed face is the picked key's row, given back when the pick moves", () => {
+  const { select, needed, released } = keyedSelect({ a: "Ada", b: "Bo" });
+  select.rowKeys(["a", "b"]);
+  expect(needed).toEqual([]);
+  expect(firstText(select)).toBe(null);
+  select.selectedKey("b");
+  expect(needed.map((r) => [r.key, r.index])).toEqual([["b", 1]]);
+  expect(firstText(select)).toBe("Bo");
+  select.selectedKey("a");
+  expect(released.map((r) => r.key)).toEqual(["b"]);
+  expect(released[0]!.row).toBe(needed[0]!.row);
+  expect(firstText(select)).toBe("Ada");
+  // Back to entries: the face's row goes back and the label shows.
+  select.entries([{ value: "x", label: "Ex" }]);
+  expect(released.map((r) => r.key)).toEqual(["b", "a"]);
+  expect(firstText(select)).toBe("Ex");
+  expect(select.getRowKeys()).toEqual([]);
+});
+
+test("rows by key: the open list is a ListView of the program's rows; a click picks and closes it", () => {
+  const { select, needed, released, changes } = keyedSelect({ a: "Ada", b: "Bo", c: "Cy" });
+  const values: string[] = [];
+  select.onChange((value) => values.push(value));
+  const { environment, renderer } = recordingEnvironment(400);
+  environment.mount(select);
+  select.rowKeys(["a", "b", "c"]).selectedKey("a");
+  const bounds = { left: 0, top: 0, right: 120, bottom: 26, width: 120, height: 26 };
+  const modifiers = { shift: false, alt: false, ctrl: false, meta: false };
+  renderer.commandResults.push({ type: "rect", rect: { ...bounds, bottom: 90, height: 90 } });
+  renderer.emit({
+    type: "press",
+    id: select.id,
+    button: 0,
+    clientX: 5,
+    clientY: 5,
+    clickCount: 1,
+    bounds,
+    modifiers,
+  });
+  expect(select.snapshot().state.semantics.expanded).toBe(true);
+  const rows = select.getRowWidgets();
+  expect(rows.map((row) => firstText(row))).toEqual(["Ada", "Bo", "Cy"]);
+  // The face and the open list each have a row of "a".
+  expect(needed.filter((r) => r.key === "a")).toHaveLength(2);
+  // Arrow keys move the highlight only; Enter would pick it.
+  const key = (k: string) => ({
+    kind: "down" as const,
+    key: k,
+    code: k,
+    keyCode: 0,
+    location: 0,
+    repeat: false,
+    shift: false,
+    alt: false,
+    ctrl: false,
+    meta: false,
+    inText: false,
+    composing: false,
+    preventDefault: () => {},
+    consume: () => {},
+  });
+  environment.services.keyboard.dispatch(key("ArrowDown"));
+  expect(select.getSelectedKey()).toBe("a");
+  expect(changes).toEqual([]);
+  // A click on the last row picks it and closes the list.
+  renderer.emit({
+    type: "press",
+    id: rows[2]!.id,
+    button: 0,
+    clientX: 5,
+    clientY: 5,
+    clickCount: 1,
+    bounds,
+    modifiers,
+  });
+  expect(select.getSelectedKey()).toBe("c");
+  expect(changes).toEqual([2]);
+  expect(values).toEqual(["c"]);
+  expect(select.snapshot().state.semantics.expanded).toBe(false);
+  expect(select.getRowWidgets()).toEqual([]);
+  // Every popup row went back to the program (reduced motion: at once).
+  const popupRows = new Set(needed.slice(1, 4).map((r) => r.row));
+  expect(released.filter((r) => popupRows.has(r.row))).toHaveLength(3);
+  expect(firstText(select)).toBe("Cy");
+});
+
+test("rows by key alone (no program rows) show each key's text", () => {
+  const select = new Select().rowKeys(["north", "south"]).selectedKey("south");
+  expect(firstText(select)).toBe("south");
+});

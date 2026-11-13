@@ -27,11 +27,11 @@ import { DataTableBackgroundContextMenuInfo } from "./DataTableBackgroundContext
 import { IconGridTileContext } from "./IconGridTileContext.ts";
 import { IconGridPoint } from "./IconGridPoint.ts";
 import { ListViewItem } from "./ListViewItem.ts";
+import { RepeaterRowRequest } from "./RepeaterRowRequest.ts";
 import { TreeSelection } from "./TreeSelection.ts";
 import { TreeContext } from "./TreeContext.ts";
 import { TreeKey } from "./TreeKey.ts";
 import { TreeReorder } from "./TreeReorder.ts";
-import { RepeaterRowRequest } from "./RepeaterRowRequest.ts";
 import { IndexRange } from "./IndexRange.ts";
 import { SidebarItemContext } from "./SidebarItemContext.ts";
 import { ColumnBrowserItem } from "./ColumnBrowserItem.ts";
@@ -49,6 +49,7 @@ import { IconGridOpenEvent } from "./IconGridOpenEvent.ts";
 import { ListViewChangeEvent } from "./ListViewChangeEvent.ts";
 import { ListViewItemDoubleClickEvent } from "./ListViewItemDoubleClickEvent.ts";
 import { SelectChangeEvent } from "./SelectChangeEvent.ts";
+import { SelectSelectionChangeEvent } from "./SelectSelectionChangeEvent.ts";
 import { TreeSelectEvent } from "./TreeSelectEvent.ts";
 import { TreeToggleEvent } from "./TreeToggleEvent.ts";
 import { TreeMoveEvent } from "./TreeMoveEvent.ts";
@@ -86,11 +87,11 @@ export {
   IconGridTileContext,
   IconGridPoint,
   ListViewItem,
+  RepeaterRowRequest,
   TreeSelection,
   TreeContext,
   TreeKey,
   TreeReorder,
-  RepeaterRowRequest,
   IndexRange,
   SidebarItemContext,
   ColumnBrowserItem,
@@ -108,6 +109,7 @@ export {
   ListViewChangeEvent,
   ListViewItemDoubleClickEvent,
   SelectChangeEvent,
+  SelectSelectionChangeEvent,
   TreeSelectEvent,
   TreeToggleEvent,
   TreeMoveEvent,
@@ -121,7 +123,7 @@ export {
   SidebarChangeEvent,
 };
 
-/** `import "gui/lists" for Lists, ColumnBrowser, DataTable, FileTile, FileList, FolderList, IconGrid, ListView, ListViewRow, Select, Tree, Repeater, RepeaterRow, TileGrid, Sidebar, ColumnBrowserColumn, ColumnBrowserRowRequest, ColumnBrowserItemPress, ColumnBrowserContext, DataTableRowClick, DataTableRowContext, DataTableBackgroundContextMenuInfo, IconGridTileContext, IconGridPoint, ListViewItem, TreeSelection, TreeContext, TreeKey, TreeReorder, RepeaterRowRequest, IndexRange, SidebarItemContext, ColumnBrowserItem, ColumnBrowserColumnPressEvent, ColumnBrowserFocusRequestEvent, DataTableRowDblClickEvent, DataTableRowBuiltEvent, FileListChangeEvent, FileListItemDoubleClickEvent, FileListLoadEvent, FolderListChangeEvent, IconGridTileNeededEvent, IconGridSelectionChangeEvent, IconGridOpenEvent, ListViewChangeEvent, ListViewItemDoubleClickEvent, SelectChangeEvent, TreeSelectEvent, TreeToggleEvent, TreeMoveEvent, TreeActivateEvent, TreeRenameEvent, TreeRowToggleEvent, RepeaterContentHeightChangeEvent, RepeaterSelectionChangeEvent, RepeaterItemActivateEvent, TileGridTileNeededEvent, SidebarChangeEvent` */
+/** `import "gui/lists" for Lists, ColumnBrowser, DataTable, FileTile, FileList, FolderList, IconGrid, ListView, ListViewRow, Select, Tree, Repeater, RepeaterRow, TileGrid, Sidebar, ColumnBrowserColumn, ColumnBrowserRowRequest, ColumnBrowserItemPress, ColumnBrowserContext, DataTableRowClick, DataTableRowContext, DataTableBackgroundContextMenuInfo, IconGridTileContext, IconGridPoint, ListViewItem, RepeaterRowRequest, TreeSelection, TreeContext, TreeKey, TreeReorder, IndexRange, SidebarItemContext, ColumnBrowserItem, ColumnBrowserColumnPressEvent, ColumnBrowserFocusRequestEvent, DataTableRowDblClickEvent, DataTableRowBuiltEvent, FileListChangeEvent, FileListItemDoubleClickEvent, FileListLoadEvent, FolderListChangeEvent, IconGridTileNeededEvent, IconGridSelectionChangeEvent, IconGridOpenEvent, ListViewChangeEvent, ListViewItemDoubleClickEvent, SelectChangeEvent, SelectSelectionChangeEvent, TreeSelectEvent, TreeToggleEvent, TreeMoveEvent, TreeActivateEvent, TreeRenameEvent, TreeRowToggleEvent, RepeaterContentHeightChangeEvent, RepeaterSelectionChangeEvent, RepeaterItemActivateEvent, TileGridTileNeededEvent, SidebarChangeEvent` */
 export const MODULE = {
   path: "gui/lists",
   file: "sdk/gui/lists.ts",
@@ -151,11 +153,11 @@ export const MODULE = {
     IconGridTileContext,
     IconGridPoint,
     ListViewItem,
+    RepeaterRowRequest,
     TreeSelection,
     TreeContext,
     TreeKey,
     TreeReorder,
-    RepeaterRowRequest,
     IndexRange,
     SidebarItemContext,
     ColumnBrowserItem,
@@ -173,6 +175,7 @@ export const MODULE = {
     ListViewChangeEvent,
     ListViewItemDoubleClickEvent,
     SelectChangeEvent,
+    SelectSelectionChangeEvent,
     TreeSelectEvent,
     TreeToggleEvent,
     TreeMoveEvent,

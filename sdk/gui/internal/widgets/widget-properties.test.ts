@@ -76,26 +76,26 @@ test("Slider and Progress ranges", () => {
   expect(p.state.control).toMatchObject({ progress: 5, max: 10 });
 });
 
-test("Select keeps the string list", () => {
-  const combo = new Select().options(["S", "M", "L"]).selectedIndex(2);
-  expect(combo.getSelectedOption()).toBe("L");
-  expect(combo.removeOptionAt(2).getSelectedIndex()).toBeNull();
+test("Select keeps its pick by key", () => {
+  const combo = new Select().rowKeys(["S", "M", "L"]).selectedIndex(2);
+  expect(combo.getSelectedKey()).toBe("L");
+  expect(combo.rowKeys(["S", "M"]).getSelectedIndex()).toBeNull();
 });
 
-test("a string list's setters inside an effect do not subscribe it to their own write", () => {
+test("a Select's setters inside an effect do not subscribe it to their own write", () => {
   // Wrench's designer pushes every stored property in an effect; a setter
   // that read its state tracked re-ran that effect forever.
-  const list = new Select().options(["a"]);
+  const list = new Select().rowKeys(["a"]);
   let runs = 0;
   const dispose = root((done) => {
     effect(() => {
       runs++;
-      list.options(["a", "b"]).addOption("c").selectedIndex(0).sorted(false);
+      list.rowKeys(["a", "b", "c"]).selectedIndex(0).selectedKey("b");
     });
     return done;
   });
   expect(runs).toBe(1);
-  expect(list.getOptions()).toEqual(["a", "b", "c"]);
+  expect(list.getRowKeys()).toEqual(["a", "b", "c"]);
   dispose();
 });
 

@@ -728,35 +728,21 @@ export const membersSelect = (o: M.Select): ClassImpl<typeof D.Select> => {
         o.value(a.value);
       },
       getValue: (_a, _c) => o.getValue(),
-      options: (a, _c) => {
-        o.options([...a.options]);
+      rowKeys: (a, _c) => {
+        o.rowKeys([...a.keys]);
       },
-      getOptions: (_a, _c) => {
-        const r = o.getOptions();
+      getRowKeys: (_a, _c) => {
+        const r = o.getRowKeys();
         return [...r];
       },
-      getOptionCount: (_a, _c) => o.getOptionCount(),
-      getOption: (a, _c) => o.getOption(a.index),
-      indexOfOption: (a, _c) => o.indexOfOption(a.option),
-      addOption: (a, _c) => {
-        o.addOption(a.option);
+      getRowCount: (_a, _c) => o.getRowCount(),
+      selectedKey: (a, _c) => {
+        o.selectedKey(nul(a.key));
       },
-      insertOption: (a, _c) => {
-        o.insertOption(a.index, a.option);
+      getSelectedKey: (_a, _c) => {
+        const r = o.getSelectedKey();
+        return nul(r);
       },
-      setOption: (a, _c) => {
-        o.setOption(a.index, a.option);
-      },
-      removeOptionAt: (a, _c) => {
-        o.removeOptionAt(a.index);
-      },
-      clearOptions: (_a, _c) => {
-        o.clearOptions();
-      },
-      sorted: (a, _c) => {
-        o.sorted(opt(a.value));
-      },
-      isSorted: (_a, _c) => o.isSorted(),
       selectedIndex: (a, _c) => {
         o.selectedIndex(nul(a.index));
       },
@@ -764,12 +750,17 @@ export const membersSelect = (o: M.Select): ClassImpl<typeof D.Select> => {
         const r = o.getSelectedIndex();
         return nul(r);
       },
-      selectedOption: (a, _c) => {
-        o.selectedOption(nul(a.option));
+      estimatedRowSize: (a, _c) => {
+        o.estimatedRowSize(a.size);
       },
-      getSelectedOption: (_a, _c) => {
-        const r = o.getSelectedOption();
-        return nul(r);
+      getEstimatedRowSize: (_a, _c) => o.getEstimatedRowSize(),
+      getRowWidgets: (_a, _c) => {
+        const r = o.getRowWidgets();
+        return r.map((x) => wrapWidgetNode.wrap(x));
+      },
+      defaultRow: (a, _c) => {
+        const r = o.defaultRow(a.label);
+        return wrapWidget.wrap(r);
       },
     },
     events: {
@@ -784,6 +775,55 @@ export const membersSelect = (o: M.Select): ClassImpl<typeof D.Select> => {
               })(p0),
             },
           });
+        });
+      },
+      RowNeeded: (fire) => {
+        o.onRowNeeded((p0) => {
+          fire({
+            e: {
+              index: ((value) => {
+                if (value === undefined) throw new Error("Missing index in onRowNeeded event");
+                return value;
+              })(p0.index),
+              key: ((value) => {
+                if (value === undefined) throw new Error("Missing key in onRowNeeded event");
+                return value;
+              })(p0.key),
+              row: wrapRepeaterRow.wrap(
+                ((value) => {
+                  if (value === undefined) throw new Error("Missing row in onRowNeeded event");
+                  return value;
+                })(p0.row),
+              ),
+            },
+          });
+        });
+      },
+      RowReleased: (fire) => {
+        o.onRowReleased((p0) => {
+          fire({
+            e: {
+              index: ((value) => {
+                if (value === undefined) throw new Error("Missing index in onRowReleased event");
+                return value;
+              })(p0.index),
+              key: ((value) => {
+                if (value === undefined) throw new Error("Missing key in onRowReleased event");
+                return value;
+              })(p0.key),
+              row: wrapRepeaterRow.wrap(
+                ((value) => {
+                  if (value === undefined) throw new Error("Missing row in onRowReleased event");
+                  return value;
+                })(p0.row),
+              ),
+            },
+          });
+        });
+      },
+      SelectionChange: (fire) => {
+        o.onSelectionChange((p0) => {
+          fire({ e: { selectedIndex: nul(p0) } });
         });
       },
     },

@@ -134,8 +134,14 @@ export interface MethodIR extends FunctionIR {
     | { readonly kind: "each" }
     /** `items(source) {|item, index| … }`: a list with the on-request rows
      *  API keeps one row per item of a list, kept by identity (std/signal's
-     *  `rows_`). */
-    | { readonly kind: "items" }
+     *  `rows_`). With `default` (a class that declares the rows API and its
+     *  own `@wren-template default=<render>`) the block is optional: one
+     *  member with no block renders each item's text, as `itemsDefault`
+     *  does. */
+    | {
+        readonly kind: "items";
+        readonly default?: { readonly render: string; readonly alignment: boolean };
+      }
     /** `items(source)` with no block: the rows a `@wren-template
      *  default=<render>` class shows for an item given no row of its own
      *  (`render(item.toString)`). With `alignment`, an ancestor's own

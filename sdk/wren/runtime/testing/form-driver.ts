@@ -33,6 +33,12 @@ function listRows(widget: WidgetNode): readonly WidgetNode[] | null {
   return typeof rows.getRowWidgets === "function" ? rows.getRowWidgets() : null;
 }
 
+/** How many keyed rows a list has (0: none, or not a list of keyed rows). */
+function rowKeyCount(widget: WidgetNode): number {
+  const keyed = widget as WidgetNode & { getRowKeys?(): readonly unknown[] };
+  return typeof keyed.getRowKeys === "function" ? keyed.getRowKeys().length : 0;
+}
+
 /** The text a row shows: its first piece of text, depth first. */
 function rowText(node: WidgetNode): string | null {
   const text = (node as WidgetNode & { getText?(): string }).getText?.();
@@ -272,33 +278,23 @@ function makeDriver(host: ProgramHost, target: ProgramFormTarget, raster: Raster
       // A list of rows (a list filled by its Items): the user clicks the
       // row that shows the text (the button going down, then the press), as
       // a click picks it whether the list picks on press or on release.
+      // A drop-down shows its rows once it is open: the user clicks it
+      // first (it has keyed rows, and none of them is shown yet).
+      const shownRow = () => listRows(host.widget(id))?.find((r) => rowText(r) === value);
+      if (listRows(host.widget(id)) && !shownRow() && rowKeyCount(host.widget(id)) > 0)
+        await act(`select ${name}`, () => host.click(id));
       const rows = listRows(host.widget(id));
-      if (rows) {
-        const row = rows.find((r) => rowText(r) === value);
+      if (rows && (rows.length > 0 || rowKeyCount(host.widget(id)) > 0)) {
+        const row = shownRow();
         if (!row) throw new Error(`${name} shows no row "${value}"`);
         await act(`select ${name}`, () => host.click(row, true));
         return;
       }
       await act(`select ${name}`, () => {
-        const options = host.get(id, "options");
-        const rows = Array.isArray(options)
-          ? options
-          : typeof options === "string"
-            ? options === ""
-              ? []
-              : options.split("\n")
-            : null;
-        if (rows) {
-          const index = rows.indexOf(value);
-          if (index < 0) throw new Error(`${name} has no option "${value}"`);
-          host.type(id, "selectedIndex", index);
-        } else {
-          host.type(id, "value", value);
-          // A value control's Change carries the value picked (a Segmented's,
-          // a Select's): its handler reads e.value.
-          return host.fire(id, "Change", { value });
-        }
-        return host.fire(id, "Change");
+        host.type(id, "value", value);
+        // A value control's Change carries the value picked (a Segmented's,
+        // a Select's entries): its handler reads e.value.
+        return host.fire(id, "Change", { value });
       });
     },
     async drag(from, to) {

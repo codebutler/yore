@@ -675,14 +675,24 @@ export async function startProgramHost(
   let startupTarget: ProgramFormTarget | null = null;
   const fidOf = new WeakMap<Window, string>();
   const dialogDrivers = new WeakMap<Window, () => void>();
-  const sandbox = runSandbox(fakes.files, (shown) => {
+  const sandboxRun = runSandbox(fakes.files, (shown) => {
     const fid = fidOf.get(shown.window);
     if (fid !== undefined) {
       formRenderers.set(fid, shown.renderer);
       trees.set(fid, shown.renderer.mounts.at(-1)!);
       queueMicrotask(() => dialogDrivers.get(shown.window)?.());
     } else windows.push(shown);
-  }).environment;
+  });
+  const sandbox = sandboxRun.environment;
+  /** The sandbox's own renderer, when a floating surface it opened (a
+   *  popover, an open drop-down's list) holds the widget: it is on screen
+   *  there, outside every window and form. */
+  const floatingWith = (widget: WidgetNode): RecordingRenderer["mounts"][number] | null => {
+    let top = widget;
+    while (top.parent) top = top.parent;
+    if (widget.lifecycle !== "mounted") return null;
+    return sandboxRun.renderer.mounts.find((tree) => tree.root.id === top.id) ?? null;
+  };
   /** Observe the controls where the real Form built them. Never reparent
    *  them into a stand-in: their Window, input routing and disposal are
    *  the same ones a shipped program uses. Only a design preview mounts a
@@ -2189,15 +2199,22 @@ export async function startProgramHost(
       const onForm = shown
         ? null
         : [...formHosts].find(([id, root]) => trees.has(id) && contains(root, widget.id));
-      if (!shown && !onForm) throw new Error(`no shown window or form holds widget ${widget.id}`);
+      // Or a floating surface the sandbox opened (an open drop-down's row).
+      const floating = shown || onForm ? null : floatingWith(widget);
+      if (!shown && !onForm && !floating)
+        throw new Error(`no shown window or form holds widget ${widget.id}`);
       const emit = (event: WidgetEvent) =>
         shown
           ? shown.renderer.emit(event)
-          : formRenderers.get(onForm![0])!.emit(event, trees.get(onForm![0])!);
+          : floating
+            ? sandboxRun.renderer.emit(event, floating)
+            : formRenderers.get(onForm![0])!.emit(event, trees.get(onForm![0])!);
       const bounds = { left: 0, top: 0, right: 8, bottom: 8, width: 8, height: 8 };
       const modifiers = { shift: false, alt: false, ctrl: false, meta: false };
       if (widget.kind === "checkbox" || widget.kind === "radio") {
-        const inputs = shown ? shown.renderer.mounts.at(-1)!.inputs : trees.get(onForm![0])!.inputs;
+        const inputs = shown
+          ? shown.renderer.mounts.at(-1)!.inputs
+          : (floating ?? trees.get(onForm![0])!).inputs;
         const operation = inputs.beginCheckOperation(widget.id, "pointer");
         const sample = {
           pointerId: 1,

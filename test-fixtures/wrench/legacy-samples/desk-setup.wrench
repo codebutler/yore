@@ -43,7 +43,22 @@ forms:
         tabIndex: 1
         handlers:
           Change: accentChange
+        binds:
+          items: swatches
         props: {}
+      - id: c_accentName
+        type: Text
+        name: accentName
+        parent: c_accent
+        x: 0
+        y: 0
+        width: 120
+        height: 24
+        tabIndex: 12
+        binds:
+          text: item.label
+        props:
+          verticalAlignment: middle
       - id: c_wobbly
         type: Checkbox
         name: wobbly
@@ -112,6 +127,8 @@ forms:
         tabIndex: 7
         handlers:
           Change: saverWaitChange
+        binds:
+          items: '["1 minute", "5 minutes", "15 minutes", "Never"]'
         props: {}
       - id: c_lock
         type: Button
@@ -159,6 +176,12 @@ forms:
         tabIndex: 11
         props:
           text: ""
+    tray:
+      - id: t_swatches
+        kind: Signal
+        name: swatches
+        type: List(of AccentSwatch)
+        value: Appearance.accentSwatches()
     commands: []
     code: |
       import "gui/form" for Form, FormLoadEvent
@@ -174,19 +197,15 @@ forms:
       // Each change applies at once and is remembered; Settings shows the
       // same values, so change one there and reopen this to see it.
       class DeskSetup is Form {
-        _swatches as List(of AccentSwatch)
         _waits as List(of Num or Null)
 
         formLoad(e as FormLoadEvent) {
-          _swatches = Appearance.accentSwatches()
-          accent.options = _swatches.map {|s as AccentSwatch| s.label }.toList
-          accent.selectedIndex = _swatches.map {|s as AccentSwatch| s.id }.toList.indexOf(Appearance.accentId())
+          accent.selectedIndex = swatches.value.map {|s as AccentSwatch| s.id }.toList.indexOf(Appearance.accentId())
           wobbly.checked = Appearance.fxEnabled("wobbly")
           genie.checked = Appearance.fxEnabled("genie")
           uiSounds.checked = Appearance.fxEnabled("uiSounds")
           snap.checked = Appearance.snapEnabled()
           _waits = [60, 300, 900, null]
-          saverWait.options = ["1 minute", "5 minutes", "15 minutes", "Never"]
           var wait = _waits.indexOf(Screensaver.getConfig().timeoutSec)
           saverWait.selectedIndex = wait < 0 ? 1 : wait
           speakAlerts.checked = Speech.alertPrefs().textOn
@@ -194,7 +213,7 @@ forms:
         }
 
         accentChange(e as SelectChangeEvent(of Select)) {
-          Appearance.setAccent(_swatches[accent.selectedIndex].id)
+          Appearance.setAccent(swatches.value[accent.selectedIndex].id)
         }
 
         // Every effect checkbox shares this handler.

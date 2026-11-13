@@ -15,6 +15,7 @@ import { t } from "./bindings/types.ts";
 import { Widget as WidgetDesc } from "./generated/gui/toolkit/index.ts";
 import { wrapWidget } from "./generated/gui/toolkit/host.ts";
 import { createTestVM, tick, type TestVM } from "./test-vm.ts";
+import { recordingEnvironment } from "../gui/test-environment.ts";
 
 const Probe = defineService("Probe", {
   description: "Test hooks.",
@@ -1160,6 +1161,128 @@ System.print(list.selectedItem)
     expect(list.getSelectedIndex()).toBe(2);
     expect(vm!.errors()).toEqual([]);
     mounted.dispose();
+  });
+
+/** A Select's open list and closed face, as the host has them. */
+type SelectNode = WidgetNode & {
+  getRowWidgets(): readonly WidgetNode[];
+  getSelectedIndex(): number | null;
+};
+
+/** The first text under a widget, depth first (what a row or face shows). */
+function firstText(node: WidgetNode): string | null {
+  const text = (node as unknown as { getText?(): string }).getText?.();
+  if (typeof text === "string" && text !== "") return text;
+  for (const child of node.childNodes) {
+    const found = firstText(child);
+    if (found !== null) return found;
+  }
+  return null;
+}
+
+/** Mounts a Select on a desktop, opens it with a click, and plays a user's
+ *  click on the row at `index` of its open list. */
+async function pickInSelect(select: SelectNode, index: number): Promise<string[]> {
+  const { environment, renderer } = recordingEnvironment(400);
+  environment.mount(select);
+  const bounds = { left: 0, top: 0, right: 120, bottom: 26, width: 120, height: 26 };
+  const modifiers = { shift: false, alt: false, ctrl: false, meta: false };
+  // The size the open list measures at (the recording renderer lays nothing out).
+  renderer.commandResults.push({ type: "rect", rect: { ...bounds, bottom: 90, height: 90 } });
+  renderer.emit({
+    type: "press",
+    id: select.id,
+    button: 0,
+    clientX: 5,
+    clientY: 5,
+    clickCount: 1,
+    bounds,
+    modifiers,
+  });
+  await until(
+    () =>
+      select.getRowWidgets().length > 0 &&
+      select.getRowWidgets().every((r) => firstText(r) !== null),
+  );
+  const shown = select.getRowWidgets().map((row) => firstText(row) ?? "");
+  const row = select.getRowWidgets()[index]!;
+  renderer.emit({
+    type: "pointer",
+    id: row.id,
+    phase: "down",
+    primary: true,
+    button: 0,
+    buttons: 1,
+    clientX: 5,
+    clientY: 5,
+    pointerType: "mouse",
+    modifiers,
+  } as never);
+  renderer.emit({
+    type: "press",
+    id: row.id,
+    button: 0,
+    clientX: 5,
+    clientY: 5,
+    clickCount: 1,
+    bounds,
+    modifiers,
+  });
+  return shown;
+}
+
+for (const thread of ["main", "worker"] as const)
+  test(`a Select filled by items shows the picked item's label and picks by item (${thread})`, async () => {
+    await boot(thread);
+    const r = await run(`
+import "gui/lists" for Select
+var size = Select.new().items(["Small", "Medium", "Large"])
+Probe.keep(size)
+size.selectedItem = "Large"
+System.print([size.selectedItem, size.selectedIndex])
+`);
+    expect(r.errors).toEqual([]);
+    expect(r.out).toBe("[Large, 2]\n");
+    const [select] = kept as unknown as [SelectNode];
+    // The closed list shows the picked item's row: its text.
+    await until(() => firstText(select) === "Large");
+    expect(firstText(select)).toBe("Large");
+    // The user opens it and picks Small: the program sees the item.
+    expect(await pickInSelect(select, 0)).toEqual(["Small", "Medium", "Large"]);
+    let shown = "";
+    for (let i = 0; i < 40 && shown !== "Small 0\n"; i++) {
+      shown = (await run(`System.print("%(size.selectedItem) %(size.selectedIndex)")`)).out;
+      await tick();
+    }
+    expect(shown).toBe("Small 0\n");
+    await until(() => firstText(select) === "Small");
+    expect(firstText(select)).toBe("Small");
+    expect(select.getRowWidgets()).toEqual([]);
+    expect(vm!.errors()).toEqual([]);
+  });
+
+for (const thread of ["main", "worker"] as const)
+  test(`two equal strings are two entries (${thread})`, async () => {
+    await boot(thread);
+    const r = await run(`
+import "gui/lists" for Select
+var who = Select.new().items(["Ada", "Grace", "Ada"])
+Probe.keep(who)
+System.print(who.rowKeys.count)
+`);
+    expect(r.errors).toEqual([]);
+    expect(r.out).toBe("3\n");
+    const [select] = kept as unknown as [SelectNode];
+    // The second "Ada" is an entry of its own: the user's click picks it.
+    expect(await pickInSelect(select, 2)).toEqual(["Ada", "Grace", "Ada"]);
+    let shown = "";
+    for (let i = 0; i < 40 && shown !== "Ada 2\n"; i++) {
+      shown = (await run(`System.print("%(who.selectedItem) %(who.selectedIndex)")`)).out;
+      await tick();
+    }
+    expect(shown).toBe("Ada 2\n");
+    expect(select.getSelectedIndex()).toBe(2);
+    expect(vm!.errors()).toEqual([]);
   });
 
 for (const thread of ["main", "worker"] as const)

@@ -31,11 +31,12 @@ forms:
         width: 230
         height: 28
         tabIndex: 0
-        props:
-          options: |-
-            Buzz chat service
-            YoreNet channel
-          selectedIndex: 0
+        binds:
+          items: '["Buzz chat service", "YoreNet channel"]'
+          selected:
+            formula: transportPick
+            twoWay: true
+        props: {}
       - id: c_connect
         type: Button
         name: connectButton
@@ -109,6 +110,11 @@ forms:
         name: lines
         type: List(of String)
         value: "[]"
+      - id: t_transportPick
+        kind: Signal
+        name: transportPick
+        type: String or Null
+        value: '"Buzz chat service"'
     commands: []
     code: |
       import "gui/form" for Form, FormLoadEvent
@@ -156,7 +162,7 @@ forms:
           _room = null
           if (previous != null) previous.leave()
           lines.value = []
-          _raw = transport.selectedIndex == 1
+          _raw = transportPick.value == "YoreNet channel"
           if (_raw) {
             _name = Identity.me().screenName
             if (_name == null) _name = "Someone"

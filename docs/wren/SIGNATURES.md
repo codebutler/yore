@@ -1882,24 +1882,26 @@ A ListView's row around a program's content: `leading`/`trailing` widgets, a `ru
 
 ## Select (class is Widget, import "gui/lists")
 
-A drop-down list: the user picks one of its entries. Its entries are values with labels (`entries`), or one-line texts through the classic options face (`options`, `addOption`, `sorted`, `selectedIndex`, …), whose values are their indexes.
+A drop-down list: the user picks one of its items. In Wren it is filled from any items with `items(source)`, as a ListView is: each row shows the item's text (or is the row a block makes), the picked item is `selectedItem`, and the closed list shows the picked item's row. A TypeScript caller may give it entries instead (`entries`: values with labels, and headers), whose pick is `value`.
 
-- `static new()` (Wren) — `new()`. Makes a drop-down list of options.
-- `static new(_)` (Wren) — `new(entries as List(of SelectEntry))`. Makes a drop-down list of options.
+- `static new()` (Wren) — `new()`. Makes a drop-down list of entries.
+- `static new(_)` (Wren) — `new(entries as List(of SelectEntry))`. Makes a drop-down list of entries.
+- `selectedItem` (Wren) — `selectedItem as Any`. The item whose row is picked (null: none), of the rows `items` keeps; setting it picks the row holding that item.
+- `selectedItem=(_)` (Wren) — `selectedItem=(value as Any or Signal(of Any) or Computed(of Any) or (Fn() as Any))`. The item whose row is picked (null: none), of the rows `items` keeps; setting it picks the row holding that item.
 - `caretVisible` (Wren) — `caretVisible as Bool`. Shows the disclosure chevron (true, the default) or hides it. A dense inspector (PropertyGrid) shows it on the row the user is on and nowhere else.
 - `caretVisible=(_)` (Wren) — `caretVisible=(value as Bool or Signal(of Bool) or Computed(of Bool) or (Fn() as Bool))`. Shows the disclosure chevron (true, the default) or hides it. A dense inspector (PropertyGrid) shows it on the row the user is on and nowhere else.
 - `entries` (Wren) — `entries as List(of SelectEntry)`. Sets the entries the list offers: options (a value and its label) and headers.
 - `entries=(_)` (Wren) — `entries=(value as List(of SelectEntry) or Signal(of List(of SelectEntry)) or Computed(of List(of SelectEntry)) or (Fn() as List(of SelectEntry)))`. Sets the entries the list offers: options (a value and its label) and headers.
-- `value` (Wren) — `value as String`. Picks the option with this value.
-- `value=(_)` (Wren) — `value=(value as String or Signal(of String) or Computed(of String) or (Fn() as String))`. Picks the option with this value.
-- `options` (Wren) — `options as List(of String)`. Replaces the options with one-line texts (the selection is cleared); an option's value is its index.
-- `options=(_)` (Wren) — `options=(value as List(of String))`. Replaces the options with one-line texts (the selection is cleared); an option's value is its index.
-- `sorted` (Wren) — `sorted as Bool`. Shows the options in alphabetical order.
-- `sorted=(_)` (Wren) — `sorted=(value as Bool)`. Shows the options in alphabetical order.
-- `selectedIndex` (Wren) — `selectedIndex as Num or Null`. Selects the option at an index (null for none).
-- `selectedIndex=(_)` (Wren) — `selectedIndex=(value as Num or Null)`. Selects the option at an index (null for none).
-- `selectedOption` (Wren) — `selectedOption as String or Null`. Selects an option by its text (null for none).
-- `selectedOption=(_)` (Wren) — `selectedOption=(value as String or Null)`. Selects an option by its text (null for none).
+- `value` (Wren) — `value as String`. Picks the entry with this value.
+- `value=(_)` (Wren) — `value=(value as String or Signal(of String) or Computed(of String) or (Fn() as String))`. Picks the entry with this value.
+- `rowKeys` (Wren) — `rowKeys as List(of String or Num)`. Fills the list with one row per key, as a ListView's rows on request: the program fills each row it is asked for (`onRowNeeded`), the closed list shows the picked key's row, and the pick follows its key and clears when the key leaves. Each key appears once.
+- `rowKeys=(_)` (Wren) — `rowKeys=(value as List(of String or Num))`. Fills the list with one row per key, as a ListView's rows on request: the program fills each row it is asked for (`onRowNeeded`), the closed list shows the picked key's row, and the pick follows its key and clears when the key leaves. Each key appears once.
+- `selectedKey` (Wren) — `selectedKey as String or Num or Null`. Picks the row with that key (null: none). A key no row has yet waits for it, and a change of keys without it clears it silently. A pick made in code is not reported.
+- `selectedKey=(_)` (Wren) — `selectedKey=(value as String or Num or Null)`. Picks the row with that key (null: none). A key no row has yet waits for it, and a change of keys without it clears it silently. A pick made in code is not reported.
+- `selectedIndex` (Wren) — `selectedIndex as Num or Null`. Picks the row at that index (null: none). A pick made in code is not reported.
+- `selectedIndex=(_)` (Wren) — `selectedIndex=(value as Num or Null)`. Picks the row at that index (null: none). A pick made in code is not reported.
+- `estimatedRowSize` (Wren) — `estimatedRowSize as Num`. The height of a row of the open list not yet shown, in pixels: a long list shows only the rows near the view, and measures those. 24 by default.
+- `estimatedRowSize=(_)` (Wren) — `estimatedRowSize=(value as Num)`. The height of a row of the open list not yet shown, in pixels: a long list shows only the rows near the view, and measures those. 24 by default.
 - `subtleCaret()` → `gui/lists.Select.subtleCaret` — `subtleCaret()`. Open 11px disclosure chevron used by low-emphasis form selectors.
 - `caretVisible(_)` → `gui/lists.Select.caretVisible` — `caretVisible(on as Bool)`. Shows the disclosure chevron (true, the default) or hides it. A dense inspector (PropertyGrid) shows it on the row the user is on and nowhere else.
 - `isCaretVisible()` → `gui/lists.Select.isCaretVisible` — `isCaretVisible() as Bool`. Whether the disclosure chevron shows.
@@ -1908,30 +1910,31 @@ A drop-down list: the user picks one of its entries. Its entries are values with
 - `entries(_)` → `gui/lists.Select.entries` — `entries(entries as List(of SelectEntry))`. Sets the entries the list offers: options (a value and its label) and headers.
 - `getEntries()` → `gui/lists.Select.getEntries` — `getEntries() as List(of SelectEntry)`. The entries the list offers.
 - `bindEntries(_)` (Wren) — `bindEntries(signal as Signal(of List(of SelectEntry)) or Computed(of List(of SelectEntry)) or (Fn() as List(of SelectEntry)))`. Follows a signal with the entries the list offers.
-- `value(_)` → `gui/lists.Select.value` — `value(value as String)`. Picks the option with this value.
-- `bindValue(_)` (Wren) — `bindValue(signal as Signal(of String) or Computed(of String) or (Fn() as String))`. Follows a signal with the picked option.
-- `getValue()` → `gui/lists.Select.getValue` — `getValue() as String`. The picked option's value.
-- `options(_)` → `gui/lists.Select.options` — `options(options as List(of String))`. Replaces the options with one-line texts (the selection is cleared); an option's value is its index.
-- `getOptions()` → `gui/lists.Select.getOptions` — `getOptions() as List(of String)`. The options, in the order shown.
-- `getOptionCount()` → `gui/lists.Select.getOptionCount` — `getOptionCount() as Num`. How many options there are.
-- `getOption(_)` → `gui/lists.Select.getOption` — `getOption(index as Num) as String`. The option at an index.
-- `indexOfOption(_)` → `gui/lists.Select.indexOfOption` — `indexOfOption(option as String) as Num`. The index of an option, or -1.
-- `addOption(_)` → `gui/lists.Select.addOption` — `addOption(option as String)`. Adds an option at the end (in order, when sorted).
-- `insertOption(_,_)` → `gui/lists.Select.insertOption` — `insertOption(index as Num, option as String)`. Adds an option at an index.
-- `setOption(_,_)` → `gui/lists.Select.setOption` — `setOption(index as Num, option as String)`. Changes the option at an index.
-- `removeOptionAt(_)` → `gui/lists.Select.removeOptionAt` — `removeOptionAt(index as Num)`. Removes the option at an index.
-- `clearOptions()` → `gui/lists.Select.clearOptions` — `clearOptions()`. Removes every option.
-- `sorted()` → `gui/lists.Select.sorted` — `sorted()`. Shows the options in alphabetical order.
-- `sorted(_)` → `gui/lists.Select.sorted` — `sorted(value as Bool)`. Shows the options in alphabetical order.
-- `isSorted()` → `gui/lists.Select.isSorted` — `isSorted() as Bool`. Whether the options are shown sorted.
-- `selectedIndex()` → `gui/lists.Select.selectedIndex` — `selectedIndex()`. Selects the option at an index (null for none).
-- `selectedIndex(_)` → `gui/lists.Select.selectedIndex` — `selectedIndex(index as Num)`. Selects the option at an index (null for none).
-- `getSelectedIndex()` → `gui/lists.Select.getSelectedIndex` — `getSelectedIndex() as Num or Null`. The selected option's index, or null.
-- `selectedOption()` → `gui/lists.Select.selectedOption` — `selectedOption()`. Selects an option by its text (null for none).
-- `selectedOption(_)` → `gui/lists.Select.selectedOption` — `selectedOption(option as String)`. Selects an option by its text (null for none).
-- `getSelectedOption()` → `gui/lists.Select.getSelectedOption` — `getSelectedOption() as String or Null`. The selected option's text, or null.
+- `value(_)` → `gui/lists.Select.value` — `value(value as String)`. Picks the entry with this value.
+- `bindValue(_)` (Wren) — `bindValue(signal as Signal(of String) or Computed(of String) or (Fn() as String))`. Follows a signal with the picked entry.
+- `getValue()` → `gui/lists.Select.getValue` — `getValue() as String`. The picked entry's value.
+- `rowKeys(_)` → `gui/lists.Select.rowKeys` — `rowKeys(keys as List(of String or Num))`. Fills the list with one row per key, as a ListView's rows on request: the program fills each row it is asked for (`onRowNeeded`), the closed list shows the picked key's row, and the pick follows its key and clears when the key leaves. Each key appears once.
+- `getRowKeys()` → `gui/lists.Select.getRowKeys` — `getRowKeys() as List(of String or Num)`. The key of each row, in order (none while it is filled by entries).
+- `getRowCount()` → `gui/lists.Select.getRowCount` — `getRowCount() as Num`. How many rows it has.
+- `selectedKey()` → `gui/lists.Select.selectedKey` — `selectedKey()`. Picks the row with that key (null: none). A key no row has yet waits for it, and a change of keys without it clears it silently. A pick made in code is not reported.
+- `selectedKey(_)` → `gui/lists.Select.selectedKey` — `selectedKey(key as String or Num)`. Picks the row with that key (null: none). A key no row has yet waits for it, and a change of keys without it clears it silently. A pick made in code is not reported.
+- `getSelectedKey()` → `gui/lists.Select.getSelectedKey` — `getSelectedKey() as String or Num or Null`. The key of the picked row (or of a pick waiting for its row), or null.
+- `selectedIndex()` → `gui/lists.Select.selectedIndex` — `selectedIndex()`. Picks the row at that index (null: none). A pick made in code is not reported.
+- `selectedIndex(_)` → `gui/lists.Select.selectedIndex` — `selectedIndex(index as Num)`. Picks the row at that index (null: none). A pick made in code is not reported.
+- `getSelectedIndex()` → `gui/lists.Select.getSelectedIndex` — `getSelectedIndex() as Num or Null`. The index of the picked row, or null.
+- `estimatedRowSize(_)` → `gui/lists.Select.estimatedRowSize` — `estimatedRowSize(size as Num)`. The height of a row of the open list not yet shown, in pixels: a long list shows only the rows near the view, and measures those. 24 by default.
+- `getEstimatedRowSize()` → `gui/lists.Select.getEstimatedRowSize` — `getEstimatedRowSize() as Num`. The height of a row of the open list not yet shown.
+- `getRowWidgets()` → `gui/lists.Select.getRowWidgets` — `getRowWidgets() as List(of WidgetNode)`. The rows the open list shows now (none while it is closed).
+- `defaultRow(_)` → `gui/lists.Select.defaultRow` — `defaultRow(label as String) as Widget`. The row a list shows for an item when it is given no row of its own: the item's text, as a ListView's default row draws a label.
+- `items(_)` (Wren) — `items(of T)(source as Signal(of List(of T)) or Computed(of List(of T)) or (Fn() as List(of T)))`. Keeps one row per item of a List (or a Signal, Computed or Fn holding one): render makes an item's row, built only while the list shows it, and an item kept by identity keeps its row wherever it moves. With no block each row is the one defaultRow makes from the item's text.
+- `items(_,_)` (Wren) — `items(of T)(source as Signal(of List(of T)) or Computed(of List(of T)) or (Fn() as List(of T)), render as Fn(T, Num))`. Keeps one row per item of a List (or a Signal, Computed or Fn holding one): render makes an item's row, built only while the list shows it, and an item kept by identity keeps its row wherever it moves. With no block each row is the one defaultRow makes from the item's text.
+- `linkSelectedItem(_)` (Wren) — `linkSelectedItem(cell as Signal(of Any))`. Links selectedItem both ways to a cell (a Signal): the cell picks the row holding its item, a pick writes the row's item, and an item that leaves the list clears the cell.
+- `bindSelectedItem(_)` (Wren) — `bindSelectedItem(source as Signal(of Any) or Computed(of Any) or (Fn() as Any))`. Follows a Signal, Computed or Fn with the picked item: the row holding it is picked (none when the list does not hold it).
 - `linkValue(_)` (Wren) — `linkValue(cell as Signal(of String))`. Links value both ways to a cell (a Signal): the cell drives it, and its Change writes the cell.
-- `onChange(_)` → `gui/lists.Select.onChange` — `onChange(fn as Fn(SelectChangeEvent))`. The user picked an option: its value.
+- `onChange(_)` → `gui/lists.Select.onChange` — `onChange(fn as Fn(SelectChangeEvent))`. The user picked an item: an entry's value, or (rows by key) the picked key's text.
+- `onRowNeeded(_)` → `gui/lists.Select.onRowNeeded` — `onRowNeeded(fn as Fn(RepeaterRowRequest))`. A row is needed: the closed list's face for the picked key, or a row of the open list. Put its content in `e.row`; the row is the program's until `onRowReleased` gives it back.
+- `onRowReleased(_)` → `gui/lists.Select.onRowReleased` — `onRowReleased(fn as Fn(RepeaterRowRequest))`. A row the program filled is no longer shown: the program disposes it.
+- `onSelectionChange(_)` → `gui/lists.Select.onSelectionChange` — `onSelectionChange(fn as Fn(SelectSelectionChangeEvent))`. The user picked a row (or the picked row's key left): its index, or null.
 
 ## Tree (class is Widget, import "gui/lists")
 
@@ -2171,6 +2174,15 @@ An item: a row's key, and what the default row draws — a label, with a glyph b
 - `shortcut` — `shortcut as String or Null`. A key hint after the detail.
 - `marks` — `marks as List(of Num) or Null`. The label's matched characters, bolded (a filter's hits).
 
+## RepeaterRowRequest (value, import "gui/lists")
+
+A row a Repeater asks its program to fill (`onRowNeeded`), or gives back (`onRowReleased`).
+
+- `index` — `index as Num`. Where the row is in the list.
+- `key` — `key as String or Num`. The key of the item the row stands for (its index when the list has only a count).
+- `row` — `row as RepeaterRow`. The row: an empty box the program puts the row's content in (`child`).
+- `source` — `source as T or Null`. The object the event happened to: the one whose handler or block it is.
+
 ## TreeSelection (value, import "gui/lists")
 
 A multi-select tree's proposed selection (`multiSelect()`). `values` keeps the order the rows were picked in: rows already selected stay where they were and new ones are appended (a range runs from the anchor toward the focus). `focus` is the row the gesture acted on; `anchor` is where the next Shift range starts. The tree shows what `values()` says, so an app that refuses or rewrites a proposal simply writes back something else.
@@ -2206,15 +2218,6 @@ Where a sibling reorder drop lands: under `parent` (null = the top level) at `in
 - `ids` — `ids as List(of String)`. Every row that moves, in tree order.
 - `parent` — `parent as String or Null`. The new parent's id; null for the top level.
 - `index` — `index as Num`. The place among that parent's children, once the moving rows are out.
-- `source` — `source as T or Null`. The object the event happened to: the one whose handler or block it is.
-
-## RepeaterRowRequest (value, import "gui/lists")
-
-A row a Repeater asks its program to fill (`onRowNeeded`), or gives back (`onRowReleased`).
-
-- `index` — `index as Num`. Where the row is in the list.
-- `key` — `key as String or Num`. The key of the item the row stands for (its index when the list has only a count).
-- `row` — `row as RepeaterRow`. The row: an empty box the program puts the row's content in (`child`).
 - `source` — `source as T or Null`. The object the event happened to: the one whose handler or block it is.
 
 ## IndexRange (value, import "gui/lists")
@@ -2339,7 +2342,14 @@ What a ListView's ItemDoubleClick event carries.
 
 What a Select's Change event carries.
 
-- `value` — `value as String`. The user picked an option: its value.
+- `value` — `value as String`. The user picked an item: an entry's value, or (rows by key) the picked key's text.
+- `source` — `source as T or Null`. The object the event happened to: the one whose handler or block it is.
+
+## SelectSelectionChangeEvent (value, import "gui/lists")
+
+What a Select's SelectionChange event carries.
+
+- `selectedIndex` — `selectedIndex as Num or Null`. The user picked a row (or the picked row's key left): its index, or null.
 - `source` — `source as T or Null`. The object the event happened to: the one whose handler or block it is.
 
 ## TreeSelectEvent (value, import "gui/lists")

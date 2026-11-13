@@ -1139,9 +1139,14 @@ elsewhere, "⌃⇧F8" and "⇧⌘Z" on a Mac, where Redo is ⇧⌘Z (Ctrl+Y else
   `inverted` flag yet — add one with a caller that needs top-is-min. Wrench's
   VSlider is the first vertical consumer),
   `Progress` (+ `.chunky()`),
-  `Select` (entries with values, or the classic options face —
-  `options`/`addOption`/`sorted`/`selectedIndex` — whose values are indexes;
-  it replaced ComboBox), `TextArea`, `Link`, `Image` (`lazy()` loads it near
+  `Select` (it replaced ComboBox; two ways to fill it, no options face:
+  `entries` — values with labels, headers and trailing icons, for
+  TypeScript callers, whose popup is `openMenu` — or rows by key like a
+  ListView's: `rowKeys`/`selectedKey`/`onRowNeeded`/`onRowReleased`/
+  `onSelectionChange`, so Wren's `items(source)`/`selectedItem` and Wrench's
+  Items/Selected rows and row template come by shape; its popup is then a
+  ListView in a menu-band Popover and its closed face the picked key's row),
+  `TextArea`, `Link`, `Image` (`lazy()` loads it near
   the view; `pixelated()` keeps pixel art crisp), `Icon`, `Glyph` (a host-painted glyph
   whose constructor requires explicit `{ box, icon }` metrics), `Input`,
   `MediaPlayer`/`AudioPlayer`/`VideoPlayer` (controls-less playback surfaces),

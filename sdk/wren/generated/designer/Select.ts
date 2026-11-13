@@ -17,7 +17,7 @@ export const SelectDesign: DesignerControl = {
     width: 40,
     height: 20,
   },
-  container: null,
+  container: "place",
   flow: null,
   slots: [],
   rows: [
@@ -118,25 +118,6 @@ export const SelectDesign: DesignerControl = {
       default: null,
     },
     {
-      key: "options",
-      label: "Options",
-      description:
-        "Replaces the options with one-line texts (the selection is cleared); an option's value is its index.",
-      kind: "list",
-      setter: "options",
-      reader: "getOptions",
-      default: "",
-    },
-    {
-      key: "sorted",
-      label: "Sorted",
-      description: "Shows the options in alphabetical order.",
-      kind: "boolean",
-      setter: "sorted",
-      reader: "isSorted",
-      default: false,
-    },
-    {
       key: "tag",
       label: "Tag",
       description: "Keeps a value of your own with the widget (the toolkit never reads it).",
@@ -167,7 +148,8 @@ export const SelectDesign: DesignerControl = {
   events: [
     {
       name: "Change",
-      description: "The user picked an option: its value.",
+      description:
+        "The user picked an item: an entry's value, or (rows by key) the picked key's text.",
       sample: "SelectChangeEvent",
     },
     {
@@ -240,4 +222,9 @@ export const SelectDesign: DesignerControl = {
       sample: "WidgetBlurEvent",
     },
   ],
+  template: {
+    items: "items",
+    selected: "selectedItem",
+    default: "defaultRow",
+  },
 };

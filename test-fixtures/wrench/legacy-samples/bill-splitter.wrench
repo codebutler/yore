@@ -215,6 +215,8 @@ forms:
         parent: c_itemrow
         handlers:
           Change: splitModeChange
+        binds:
+          items: '["One person", "Everyone evenly", "By shares", "Fixed amounts"]'
         props:
           tooltip: Who pays for it
       - id: c_splitparts
@@ -289,6 +291,8 @@ forms:
         parent: c_taxrow
         handlers:
           Change: settingsChanged
+        binds:
+          items: '["\%", "$"]'
         props: {}
       - id: c_tiplabel
         type: Text
@@ -475,9 +479,7 @@ forms:
         _bill as Bill
 
         formLoad(e as FormLoadEvent) {
-          splitMode.options = ["One person", "Everyone evenly", "By shares", "Fixed amounts"]
           splitMode.selectedIndex = 1
-          taxMode.options = ["\%", "$"]
           taxMode.selectedIndex = 0
           // Something to look at: three friends and a dinner.
           _bill = Bill.new()

@@ -10,12 +10,12 @@ export const RepeaterRowRequest = defineValue("RepeaterRowRequest", {
   description:
     "A row a Repeater asks its program to fill (`onRowNeeded`), or gives back (`onRowReleased`).",
   docs: "",
-  typeParams: [{ name: "T", bound: "Repeater" }],
+  typeParams: [{ name: "T", bound: "Widget" }],
   fields: {
     index: t.num,
     key: t.oneOf(t.string, t.num),
     row: t.handle(classRef("RepeaterRow")),
-    source: t.typeParam("T", t.optional(t.handle(classRef("Repeater")))),
+    source: t.typeParam("T", t.optional(t.handle(classRef("Widget")))),
   },
   fieldDocs: {
     index: "Where the row is in the list.",

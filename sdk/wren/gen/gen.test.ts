@@ -888,12 +888,23 @@ export class Story extends Feed {}
     );
     const cls = ir.modules[0]!.classes.find((c) => c.name === "Feed")!;
     expect(cls.template).toEqual({ default: "defaultRow" });
-    // default= gives items(source) with no block, rendering the item's text.
-    expect(cls.methods.find((m) => m.name === "items" && m.params.length === 1)?.vm).toEqual({
-      kind: "itemsDefault",
-      render: "defaultRow",
-      alignment: false,
+    // default= gives items(source) with no block, rendering the item's text:
+    // on a class that declares the rows API itself, as one member whose
+    // block is optional (a descriptor holds one member per name).
+    const items = cls.methods.filter((m) => m.name === "items");
+    expect(items).toHaveLength(1);
+    expect(items[0]!.vm).toEqual({
+      kind: "items",
+      default: { render: "defaultRow", alignment: false },
     });
+    expect(items[0]!.params.map((p) => [p.name, p.type.optional ?? false])).toEqual([
+      ["source", false],
+      ["render", true],
+    ]);
+    // The shipped Select is such a class: one items, with or without a block.
+    const select = readFileSync(join(REPO, "sdk/wren/generated/gui/lists/Select.ts"), "utf8");
+    expect(select.match(/^    items: method\(/gm)).toHaveLength(1);
+    expect(select).toContain("render == null ? Fn.new {|item, index| defaultRow(item.toString)");
     // A default= naming nothing that makes a row is an error.
     expect(problems(feed("\n   *\n   * @wren-template default=defaultRow"))).toEqual([
       expect.stringContaining("default=defaultRow names no method"),

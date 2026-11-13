@@ -59,11 +59,14 @@ export interface IndexRange {
 }
 
 /** Each key's place; throws on a key given twice. */
-function keyPlaces(keys: readonly RepeaterKey[] | null): Map<RepeaterKey, number> {
+export function keyPlaces(
+  keys: readonly RepeaterKey[] | null,
+  owner = "Repeater",
+): Map<RepeaterKey, number> {
   const places = new Map<RepeaterKey, number>();
   keys?.forEach((key, at) => {
     if (places.has(key))
-      throw new Error(`Repeater.rowKeys: the key ${JSON.stringify(key)} is given twice`);
+      throw new Error(`${owner}.rowKeys: the key ${JSON.stringify(key)} is given twice`);
     places.set(key, at);
   });
   return places;

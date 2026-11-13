@@ -14,9 +14,20 @@ import type { Box } from "../../../sdk/gui/toolkit.ts";
 import { Canvas } from "../../../sdk/gui/toolkit.ts";
 import { BASILISKII_PROFILES } from "./basiliskii-catalog.ts";
 import { mountGuestScreen } from "./screen.ts";
-import { startBasiliskEngine } from "../../../sdk/lib/emulator/internal/basilisk-host.ts";
+import {
+  startBasiliskEngine,
+  type BasiliskExtfsFile,
+} from "../../../sdk/lib/emulator/internal/basilisk-host.ts";
 import { DISK_BLOCK_SIZE } from "../../../sdk/lib/emulator/internal/basilisk-protocol.ts";
-import { collectExtfsSeed } from "../../../sdk/lib/emulator/internal/basilisk-extfs-seed.ts";
+import {
+  EXTFS_HIDDEN_FOLDER,
+  collectExtfsSeed,
+  finderFields,
+  foldExtfsFiles,
+  keepsFinderInfo,
+  mergeExtfsSeeds,
+  type MacFinderInfo,
+} from "../../../sdk/lib/emulator/internal/basilisk-extfs-seed.ts";
 import { acquireSlot, releaseSlot } from "../../../sdk/lib/emscripten.ts";
 import { createActivityEmitter } from "./device-activity.ts";
 import { bootDiskImage, packDiskOverlay } from "../../../sdk/lib/emulator/disk-overlay.ts";
@@ -25,10 +36,16 @@ import { createV86NetworkStream } from "../../../vendor/tcpip/tcpip.mjs";
 import * as vnet from "../../../sdk/system/vnet.ts";
 import { registerVmName } from "../../../sdk/system/vnet/internal/vm-names.ts";
 import {
+  exists as vfsExists,
   list as vfsList,
-  readBlob,
-  write as vfsWrite,
   mkdir as vfsMkdir,
+  patch as vfsPatch,
+  readBlob,
+  readFork,
+  remove as vfsRemove,
+  stat as vfsStat,
+  write as vfsWrite,
+  type FileRecord,
 } from "../../../sdk/system/files.ts";
 import { ensureAudio } from "../../../sdk/platform/audio.ts";
 import {
@@ -53,68 +70,141 @@ interface BasiliskConfig {
   screen: [number, number];
 }
 
-async function seedExtfsFromHome(): Promise<Array<{ relPath: string; bytes: Uint8Array }>> {
-  try {
-    return await collectExtfsSeed(
-      EXTFS_ROOT,
-      async (path) => {
-        const entries = await vfsList(path);
-        return entries.flatMap((e) => {
-          if (!e.path) return [];
-          return [
-            {
-              path: e.path,
-              type: e.type === "folder" ? ("folder" as const) : ("file" as const),
-              name: e.name ?? e.path.split("/").pop(),
-            },
-          ];
-        });
-      },
-      async (path) => {
+/** Where the Mac's invisible files are kept between boots (a hidden folder:
+ *  out of Filer's and AppleShare's listings). basilisk-extfs-seed.ts. */
+const EXTFS_HIDDEN_ROOT = `${EXTFS_ROOT}/${EXTFS_HIDDEN_FOLDER}`;
+
+/** The Mac fields a listed record carries (FileEntry does not type them). */
+interface MacFields {
+  macType?: unknown;
+  macCreator?: unknown;
+  finderFlags?: unknown;
+}
+
+function finderOf(entry: MacFields): MacFinderInfo | null {
+  const { macType, macCreator, finderFlags } = entry;
+  if (typeof macType !== "string" && typeof finderFlags !== "number") return null;
+  return {
+    macType: typeof macType === "string" ? macType : "",
+    macCreator: typeof macCreator === "string" ? macCreator : "",
+    finderFlags: typeof finderFlags === "number" ? finderFlags : 0,
+  };
+}
+
+async function bytesOf(blob: Blob | null | undefined): Promise<Uint8Array | null> {
+  return blob instanceof Blob ? new Uint8Array(await blob.arrayBuffer()) : null;
+}
+
+async function collectExtfsTree(root: string, skip?: (path: string) => boolean) {
+  return collectExtfsSeed(
+    root,
+    async (path) => {
+      const entries = await vfsList(path);
+      return entries.flatMap((e) => {
+        if (!e.path) return [];
+        return [
+          {
+            path: e.path,
+            type: e.type === "folder" ? ("folder" as const) : ("file" as const),
+            name: e.name ?? e.path.split("/").pop(),
+            finder: finderOf(e as MacFields),
+          },
+        ];
+      });
+    },
+    async (path) => {
+      try {
+        return await bytesOf(await readBlob(path));
+      } catch {
+        return null;
+      }
+    },
+    {
+      skip,
+      readRsrc: async (path) => {
         try {
-          const blob = await readBlob(path);
-          return new Uint8Array(await blob.arrayBuffer());
+          return await bytesOf((await readFork(path, "rsrc")) as Blob | null);
         } catch {
           return null;
         }
       },
-    );
+    },
+  );
+}
+
+/** The volume's documents plus the Mac's invisible files, each back where
+ *  the Mac had it, with the .finf/.rsrc helpers the engine reads. */
+async function seedExtfsFromHome(): Promise<Array<{ relPath: string; bytes: Uint8Array }>> {
+  try {
+    const visible = await collectExtfsTree(EXTFS_ROOT, (path) => path === EXTFS_HIDDEN_ROOT);
+    const hidden = (await vfsExists(EXTFS_HIDDEN_ROOT))
+      ? await collectExtfsTree(EXTFS_HIDDEN_ROOT)
+      : [];
+    return mergeExtfsSeeds(visible, hidden);
   } catch (e) {
     console.warn("[machines] basiliskii ExtFS seed skipped:", e);
     return [];
   }
 }
 
-async function flushExtfsToHome(
-  files: Array<{ relPath: string; bytes: Uint8Array }>,
-): Promise<void> {
-  for (const f of files) {
-    const parts = f.relPath.split("/").filter(Boolean);
-    if (!parts.length) continue;
-    let dir = EXTFS_ROOT;
-    for (let i = 0; i < parts.length - 1; i++) {
-      dir = `${dir}/${parts[i]}`;
-      try {
-        await vfsMkdir(dir);
-      } catch {
-        /* exists */
-      }
+async function mkdirs(root: string, parts: string[]): Promise<void> {
+  let dir = root;
+  for (const part of parts) {
+    dir = `${dir}/${part}`;
+    try {
+      await vfsMkdir(dir);
+    } catch {
+      /* exists */
     }
-    const path = `${EXTFS_ROOT}/${f.relPath}`;
-    const copy = f.bytes.buffer.slice(
-      f.bytes.byteOffset,
-      f.bytes.byteOffset + f.bytes.byteLength,
-    ) as ArrayBuffer;
-    const blob = new Blob([copy]);
+  }
+}
+
+/** Folds what the engine left in /Shared into records: one per Mac file,
+ *  its forks and Finder info on the record, the Mac's invisible files in the
+ *  hidden folder. Nothing is deleted from the user's Documents. */
+async function flushExtfsToHome(files: BasiliskExtfsFile[]): Promise<void> {
+  const docs = foldExtfsFiles(
+    files.filter((f) => !f.dir),
+    files.filter((f) => f.dir).map((f) => f.relPath),
+  );
+  if (docs.some((d) => d.invisible)) {
+    try {
+      if (!(await vfsExists(EXTFS_HIDDEN_ROOT))) await vfsMkdir(EXTFS_HIDDEN_ROOT);
+      await vfsPatch(EXTFS_HIDDEN_ROOT, { hidden: true });
+    } catch (e) {
+      console.warn("[machines] basiliskii ExtFS hidden folder:", e);
+      return;
+    }
+  }
+  for (const doc of docs) {
+    const parts = doc.relPath.split("/").filter(Boolean);
+    if (!parts.length) continue;
+    const root = doc.invisible ? EXTFS_HIDDEN_ROOT : EXTFS_ROOT;
+    await mkdirs(root, parts.slice(0, -1));
+    const path = `${root}/${doc.relPath}`;
+    const blob = new Blob([doc.data.slice()]);
+    const current = await vfsStat(path).catch(() => null);
+    const keepMac = keepsFinderInfo(doc, {
+      exists: !!current,
+      macFields: typeof (current as MacFields | null)?.macType === "string",
+    });
     try {
       await vfsWrite(path, {
         type: "file",
         blob,
-        mime: "application/octet-stream",
+        mime: current?.mime ?? "application/octet-stream",
         size: blob.size,
         origName: parts[parts.length - 1],
         versioning: false,
-      });
+        forks: doc.rsrc ? { rsrc: new Blob([doc.rsrc.slice()]) } : null,
+        ...(keepMac ? finderFields(doc.finder) : {}),
+      } as FileRecord);
+      // A file the Mac made visible again leaves the hidden folder (the
+      // hidden folder is ours; a visible file is never removed).
+      if (!doc.invisible) {
+        const stale = `${EXTFS_HIDDEN_ROOT}/${doc.relPath}`;
+        if (await vfsExists(stale)) await vfsRemove(stale);
+      }
     } catch (e) {
       console.warn("[machines] basiliskii ExtFS flush failed:", path, e);
     }

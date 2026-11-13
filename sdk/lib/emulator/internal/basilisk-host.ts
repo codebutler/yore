@@ -45,6 +45,9 @@ export interface BasiliskDirtyBlock {
 export interface BasiliskExtfsFile {
   relPath: string;
   bytes: Uint8Array;
+  /** A directory (no bytes): lets the caller tell a folder's Finder info
+   *  helper from a file's. */
+  dir?: boolean;
 }
 
 export interface BasiliskEngineHandle {
@@ -206,6 +209,8 @@ export async function startBasiliskEngine({
           bytes: new Uint8Array(f.bytes),
         }),
       );
+      for (const relPath of (m.dirs ?? []) as string[])
+        files.push({ relPath, bytes: new Uint8Array(0), dir: true });
       if (extfsFlushResolve) extfsFlushResolve(files);
       else stoppedFiles = files; // sent unasked: the engine is stopping itself
       extfsFlushResolve = null;

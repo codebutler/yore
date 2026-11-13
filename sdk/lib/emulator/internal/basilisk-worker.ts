@@ -183,13 +183,19 @@ function checkXpram(): void {
   postToHost({ type: "xpram", bytes: copy }, [copy.buffer as ArrayBuffer]);
 }
 
+/** Hands the host everything ExtFS left in /Shared: every regular file,
+ *  empty ones and the engine's .finf/.rsrc helpers included (a resource-only
+ *  file is an empty data file plus its .rsrc helper), and every directory,
+ *  so the host can tell a folder's Finder info from a file's
+ *  (basilisk-extfs-seed.ts foldExtfsFiles). */
 function flushExtfs(): void {
   const fs = moduleFS;
   if (!fs) {
-    postToHost({ type: "extfs-flush", files: [] });
+    postToHost({ type: "extfs-flush", files: [], dirs: [] });
     return;
   }
   const files: Array<{ relPath: string; bytes: ArrayBuffer }> = [];
+  const dirs: string[] = [];
   const walk = (dir: string, prefix: string) => {
     let names: string[];
     try {
@@ -208,8 +214,9 @@ function flushExtfs(): void {
       }
       const rel = prefix ? `${prefix}/${name}` : name;
       if (fs.isDir(st.mode)) {
+        dirs.push(rel);
         walk(path, rel);
-      } else if (fs.isFile(st.mode) && st.size > 0 && st.size <= 2 * 1024 * 1024) {
+      } else if (fs.isFile(st.mode) && st.size <= 2 * 1024 * 1024) {
         try {
           const data = fs.readFile(path);
           const copy = data.buffer.slice(
@@ -225,7 +232,7 @@ function flushExtfs(): void {
   };
   walk("/Shared", "");
   const transfer = files.map((f) => f.bytes);
-  postToHost({ type: "extfs-flush", files }, transfer);
+  postToHost({ type: "extfs-flush", files, dirs }, transfer);
 }
 
 self.onmessage = (e) => {

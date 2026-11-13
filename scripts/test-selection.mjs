@@ -7,7 +7,6 @@ const migrationFixtures = new Set([
   "scripts/migrate-text-widgets.test.js",
   "scripts/migrate-button-widgets.test.js",
   "scripts/migrate-box-widgets.test.js",
-  "scripts/migrate-list-widgets.test.js",
   "scripts/migrate-rest-widgets.test.js",
 ]);
 

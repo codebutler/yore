@@ -82,3 +82,63 @@ sheet; sign in from Filer first.
 Calendar keeps the shares of your subscriptions mounted while it runs (they
 show in the sidebar), and lets go when it quits. Ejecting one stops its
 updates until you open Calendar or choose **Refresh** again.
+
+## Sharing files with a classic Mac
+
+A Mac running in Machines (System 7.5 on Basilisk II) and this desktop share
+files over AppleTalk on the Yore LAN, both ways.
+
+### The Mac in Neighbors
+
+While a Mac is running, it appears in **Neighbors** by its Macintosh Name,
+with a classic Mac icon. Open it to connect: as a guest when the Mac lets
+guests in, otherwise the sign-in sheet asks for a name and password (choose
+**Sign In As…** from its right-click menu to sign in as someone else). Its
+shared folders and disks are its volumes; open one to mount it. A Mac that
+sends passwords unencrypted says so on the sheet.
+
+Turn File Sharing on in the Mac first:
+
+1. **Apple menu ▸ Control Panels ▸ Sharing Setup**: fill in the owner name,
+   password and Macintosh Name, then click **Start** under File Sharing.
+2. **Control Panels ▸ Users & Groups**: open **<Guest>** and turn on
+   **Allow guests to connect**, or make a user with a password.
+3. Select a folder or disk and choose **File ▸ Sharing…**, then turn on
+   **Share this item and its contents** and choose who may see and change it.
+
+A Mac with File Sharing off is still listed; its folder says so and repeats
+these steps.
+
+What comes across: names (a "/" in a Mac name shows as ":"), sizes, dates
+(corrected for the Mac's clock), the Mac's file type and creator, and the
+resource fork. Copying a Mac application out of a share and back keeps it
+working. Files you put on the Mac get a type and creator from their
+extension (a `.txt` opens in SimpleText). Folders you can see but not change
+on the Mac are read-only here too. Line endings and text encodings are not
+converted, except that plain text written from Yore uses the Mac's own
+character set when it can. A file you replace is rewritten in place: if the
+Mac goes away in the middle, it is left part-written. A file is at most
+2 GB.
+
+A file opened from a Mac in Text, Viewer or Quick Look reads straight from
+the Mac. Editors cannot yet save back to a Mac in place; save to Home and
+copy the file onto the Mac in Filer.
+
+A link of the form `afp://Quadra%20650/Apple%20Extras/Read%20Me` opens that
+file's folder in Filer, connecting and mounting first.
+
+When a Mac shuts down or turns File Sharing off, you get a notice with its
+warning, its volumes leave the sidebar, and it goes back to being
+available, or disappears once its machine is off.
+
+**Known limit (November 2026):** the AppleTalk engine currently cannot finish
+opening a session with a real System 7.5 Mac (the Mac's reply is valid; the
+engine waits for a flag the Mac does not send). The Mac is listed and its
+sign-in options shown, but connecting fails with "did not answer" until the
+engine update lands.
+
+### This desktop in the Mac's Chooser
+
+With **Settings ▸ YoreNet ▸ Sharing** File Sharing on, the Mac sees this
+computer in **Chooser ▸ AppleShare** and mounts its shared folders as a
+guest. See Settings ▸ YoreNet's help for what a Mac may do there.

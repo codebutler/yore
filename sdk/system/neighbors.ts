@@ -66,3 +66,22 @@ export function yfpPath(host: string, rest = ""): string {
   if (owner !== null && owner !== yoreNetSource.id) return "/Neighbors";
   return `/Neighbors/${host}${rest}`;
 }
+
+/** The /Neighbors path an `afp://<host>/<volume>/<path>` link names: the
+ *  classic Mac whose name is `host` (as Neighbors lists it, without case),
+ *  and the path inside it. Each URL segment is one name; a "/" inside a
+ *  Mac name (%2F) is the ":" Neighbors shows for it. No such Mac listed
+ *  now: /Neighbors itself. Opening the path is the explicit action that
+ *  connects and mounts (ensureMounted). */
+export function afpPath(host: string, segments: readonly string[] = []): string {
+  const wanted = host.trim().toLowerCase();
+  const mac = netFS
+    .hostStatuses()
+    .find((h) => h.sourceId === "appletalk" && h.name.toLowerCase() === wanted);
+  if (!mac) return "/Neighbors";
+  const rest = segments
+    .filter(Boolean)
+    .map((s) => "/" + s.split("/").join(":"))
+    .join("");
+  return mac.path + rest;
+}

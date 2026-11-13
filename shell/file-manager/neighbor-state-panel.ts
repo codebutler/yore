@@ -19,6 +19,8 @@ export interface NeighborPanelSpec {
   readonly action: { readonly label: string; readonly run: () => void } | null;
   /** Dims the glyph (a host that is not there). */
   readonly dim: boolean;
+  /** What the user can do, in order (the source's steps): a numbered list. */
+  readonly steps?: readonly string[];
 }
 
 /** The panel for a host's status, or null when the host has a listing to
@@ -27,6 +29,17 @@ export function neighborPanelSpec(
   host: NeighborHostStatus,
   opts: { empty: boolean; connect: () => void },
 ): NeighborPanelSpec | null {
+  // A source that explains a state itself (a Mac with File Sharing off:
+  // what it is and how to turn it on) says so in its own words; the action
+  // is to look again.
+  if (host.headline && host.state !== "connecting" && host.state !== "connected")
+    return {
+      title: host.headline,
+      message: host.message,
+      action: { label: "Try Again", run: opts.connect },
+      dim: true,
+      steps: host.steps,
+    };
   switch (host.state) {
     case "connecting":
       return { title: `Connecting to ${host.name}…`, message: null, action: null, dim: false };
@@ -95,6 +108,13 @@ export function neighborStatePanel(host: NeighborHostStatus, spec: NeighborPanel
     panel.child(
       new Text(spec.message).style("caption").foreground(foregroundColor(0.6)).textAlign("center"),
     );
+  }
+  if (spec.steps?.length) {
+    const list = new Box().flexCol().gap(4).mT(4).maxW(420);
+    spec.steps.forEach((step, i) =>
+      list.child(new Text(`${i + 1}. ${step}`).style("caption").foreground(foregroundColor(0.75))),
+    );
+    panel.child(list);
   }
   if (spec.action) {
     const { run } = spec.action;

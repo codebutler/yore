@@ -54,9 +54,10 @@ add new files directly inside a shared folder; the peer keeps what it has.
 A mounted volume also appears in the sidebar beside your other volumes.
 That row is a shortcut to the same place under Neighbors, not a copy.
 
-Following a `yfp://` link, or opening an alias, a recent item or a startup
+Following a `yfp://` link, or opening an alias, a desktop icon or a startup
 item that points into Neighbors, connects and mounts what it needs on its
-own. If the computer cannot be reached, Filer opens its folder instead, which
+own. Recent documents on a share are listed only while it is mounted, like
+those on a disc. If the computer cannot be reached, Filer opens its folder instead, which
 says why. A program that reads Neighbors without you asking (a script, a
 guest computer, the Terminal's `ls`) sees an unmounted volume as empty and
 never contacts the computer.

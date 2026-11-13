@@ -19,7 +19,7 @@ need a knock. A host has a state. You connect to it, it lists volumes, and
 you mount the ones you open. YoreNet peers were let in through a side door.
 They had no state ("absent means connected"), their shared folders were plain
 folders, and any read of `/Neighbors/<peer>/…` went straight to the peer.
-Five fallbacks in the shared layer kept that door open. This session closed
+Six fallbacks in the shared layer kept that door open. This session closed
 it.
 
 ## Audit first, because "implicitly readable" had callers
@@ -27,10 +27,11 @@ it.
 The brief said to find everything that relied on a roster peer being readable
 without anyone opening it, and to stop if one of those callers had no sensible
 answer. A read-only sweep of `apps/`, `shell/` and `sdk/` returned a long
-table. Most rows were harmless or became better. A desktop alias to a peer's
-file used to be resolved, which meant a full read of the file, every time the
-desktop redrew. A Linux guest's 9P mount of the whole VFS could walk into a
-neighbor's share. `ls /Neighbors/...` from a remote shell did the same. Under
+table. Most rows were harmless or became better. Reading the code, a desktop
+alias to a peer's file is resolved by a stat whenever the desktop redraws, and
+a stat of a YoreNet file was a full read. (A quick check on the old build did
+not catch that request, so this one stays an inference.) A Linux guest's 9P
+mount of the whole VFS could walk into a neighbor's share. `ls /Neighbors/...` from a remote shell did the same. Under
 explicit mount, all of these see an unmounted share as empty and send nothing.
 
 One row was the case the stop clause described. **Calendar subscriptions**
@@ -53,7 +54,14 @@ the user just ejected? Both had clean answers, so the work went ahead:
   stays ejected until you do something.
 
 Neither rule mentions Calendar or YoreNet in the shared layer. A holder is
-just a string.
+just a string. The first review also caught a hole: double-clicking a share
+that only Calendar held added no hold for the user, so Calendar quitting would
+have ejected it from under an open Filer window. Every open of a volume now
+adds the user's hold, which costs no request when it is already mounted.
+
+One caller does not fit perfectly. A recent document on an unmounted share
+is hidden from Recents until the share is mounted, as recents on an ejected
+disc already were.
 
 ## The contract became required
 

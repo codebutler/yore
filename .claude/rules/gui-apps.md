@@ -1145,7 +1145,13 @@ elsewhere, "⌃⇧F8" and "⇧⌘Z" on a Mac, where Redo is ⇧⌘Z (Ctrl+Y else
   ListView's: `rowKeys`/`selectedKey`/`onRowNeeded`/`onRowReleased`/
   `onSelectionChange`, so Wren's `items(source)`/`selectedItem` and Wrench's
   Items/Selected rows and row template come by shape; its popup is then a
-  ListView in a menu-band Popover and its closed face the picked key's row),
+  ListView in a menu-band Popover, framed by the menu's own `menuFrame()`,
+  whose keys the list engine moves by (`Repeater.moveByKey`: the shared
+  list policy and typing, not reported as a pick), and its closed face the
+  picked key's row. Every list whose rows may be picked (a selectable
+  Repeater, a ListView) finds a row by typing — the next row whose text
+  starts with what was typed, reset after a pause: a ListView's item
+  label, else the row's accessible name or first text of a row built now),
   `TextArea`, `Link`, `Image` (`lazy()` loads it near
   the view; `pixelated()` keeps pixel art crisp), `Icon`, `Glyph` (a host-painted glyph
   whose constructor requires explicit `{ box, icon }` metrics), `Input`,

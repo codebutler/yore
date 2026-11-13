@@ -5,46 +5,46 @@
 # kanjitalk755/macemu). Recipe mirrors Infinite Mac's Docker flow:
 #   cd BasiliskII/src/Unix && ./_embootstrap.sh && ./_emconfigure.sh && make
 #
-# Requires Docker. Rebuild, never hand-edit, the output. The committed binary
-# was imported from mihaip/infinite-mac's emscripten/ tree (see SOURCE.md);
-# this script regenerates from macemu source.
+# Requires Docker. The toolchain image is ./Dockerfile (Ubuntu 24.04 +
+# emsdk 4.0.22 + the gmp/mpfr the engine links, i.e. Infinite Mac's
+# Dockerfile minus Rust), tagged pc-macemu-emsdk:4.0.22 and built once.
+# Rebuild, never hand-edit, the output.
+#
+#   bash vendor/basiliskii/build.sh            # build into vendor/basiliskii
+#   MACEMU_SRC=/path/to/macemu bash build.sh   # use a local clone at the pin
 set -euo pipefail
 PIN=b8f4eb889d507551b57090c48f41c8de1db73ed8
+IMAGE=pc-macemu-emsdk:4.0.22
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 WORK="$(mktemp -d)"
 trap 'rm -rf "$WORK"' EXIT
 
-git clone https://github.com/mihaip/macemu.git "$WORK/macemu"
-git -C "$WORK/macemu" checkout "$PIN"
-
-# Machines patches: 0001 forwards all unicast destinations to JS/vnet; 0002
-# reports an empty ExtFS fork's physical length as 0 (SOURCE.md).
-PATCH_DIR="$HERE/patches"
-if [[ -d "$PATCH_DIR" ]]; then
-  for p in "$PATCH_DIR"/*.patch; do
-    [[ -f "$p" ]] || continue
-    echo "Applying $(basename "$p")" >&2
-    git -C "$WORK/macemu" apply "$p"
-  done
-fi
-
-# Infinite Mac builds inside a Docker image that has emsdk + deps. Prefer that
-# when available; fall back to a host emscripten toolchain (emsdk 4.0.22 matches
-# Infinite Mac's Dockerfile; also needs `_em_build_mpfr.sh` → /emlibs).
-if command -v docker >/dev/null 2>&1; then
-  # Clone Infinite Mac just for the Dockerfile (pinned loosely — only the
-  # container toolchain matters; the engine source is macemu above).
-  git clone --depth 1 https://github.com/mihaip/infinite-mac.git "$WORK/infinite-mac"
-  docker build -t macemu_emsdk "$WORK/infinite-mac"
-  docker run --rm -v "$WORK/macemu:/macemu" -w /macemu/BasiliskII/src/Unix \
-    macemu_emsdk bash -lc './_embootstrap.sh && ./_emconfigure.sh && make -j$(nproc)'
+if [[ -n "${MACEMU_SRC:-}" ]]; then
+  git clone --quiet "$MACEMU_SRC" "$WORK/macemu"
 else
-  echo "docker not found; using host emscripten (emmake on PATH)" >&2
-  cd "$WORK/macemu/BasiliskII/src/Unix"
-  ./_embootstrap.sh
-  ./_emconfigure.sh
-  emmake make -j"$(nproc)"
+  git clone --quiet https://github.com/mihaip/macemu.git "$WORK/macemu"
 fi
+git -C "$WORK/macemu" -c advice.detachedHead=false checkout --quiet "$PIN"
+
+# Machines patches (SOURCE.md): 0001 forwards all unicast destinations to
+# JS/vnet; 0002 reports an empty ExtFS fork's physical length as 0; 0003 lets
+# the host supply the machine's Ethernet address.
+for p in "$HERE"/patches/*.patch; do
+  [[ -f "$p" ]] || continue
+  echo "Applying $(basename "$p")" >&2
+  git -C "$WORK/macemu" apply "$p"
+done
+
+if ! docker image inspect "$IMAGE" >/dev/null 2>&1; then
+  ctx="$WORK/docker"
+  mkdir -p "$ctx"
+  cp "$HERE/Dockerfile" "$ctx/Dockerfile"
+  cp "$WORK/macemu/BasiliskII/src/Unix/_em_build_mpfr.sh" "$ctx/_em_build_mpfr.sh"
+  docker build -t "$IMAGE" "$ctx"
+fi
+
+docker run --rm -v "$WORK/macemu:/macemu" -w /macemu/BasiliskII/src/Unix "$IMAGE" \
+  bash -c 'source /emsdk/emsdk_env.sh >/dev/null && ./_embootstrap.sh && ./_emconfigure.sh && make -j"$(nproc)"'
 
 # The link step names the glue `BasiliskII` (no extension) beside
 # BasiliskII.wasm; older trees emitted BasiliskII.js.
@@ -57,4 +57,5 @@ if [[ -z "$out_js" || -z "$out_wasm" ]]; then
 fi
 cp "$out_js" "$HERE/BasiliskII.mjs"
 cp "$out_wasm" "$HERE/BasiliskII.wasm"
+shasum -a 256 "$HERE/BasiliskII.mjs" "$HERE/BasiliskII.wasm"
 echo "Built: $HERE/BasiliskII.mjs + BasiliskII.wasm"

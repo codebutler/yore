@@ -49,6 +49,17 @@ test("the factory image is the engine's defaults with AppleTalk on port B", () =
   expect(factoryXpram()[0x13]).toBe(0x21);
 });
 
+test("the factory image carries a node hint at 0x12, only in the user range", () => {
+  expect(factoryXpram({ nodeHint: 42 })[0x12]).toBe(42);
+  expect(factoryXpram({ nodeHint: 253 })[0x12]).toBe(253);
+  for (const bad of [0, 254, 255, -1, 1.5, 300])
+    expect(factoryXpram({ nodeHint: bad })[0x12]).toBe(1);
+  // Nothing else moves.
+  const a = factoryXpram();
+  const b = factoryXpram({ nodeHint: 42 });
+  for (let i = 0; i < a.length; i++) if (i !== 0x12) expect(b[i]).toBe(a[i]!);
+});
+
 test("sameBytes tells a rewrite with new contents from the same bytes", () => {
   const a = signed();
   const b = signed();

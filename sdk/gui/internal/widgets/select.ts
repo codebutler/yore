@@ -54,6 +54,7 @@ import { SELECT_DEFAULTS } from "../../../platform/renderer/widget-defaults.ts";
  * @wren-control icon=chevron-down size=120x26 min=40x20 event=Change
  * @wren-category Lists
  * @wren-container
+ * @wren-placed minW=0
  */
 export class Select extends Widget {
   readonly #entries = signal<readonly SelectEntry[]>([]);

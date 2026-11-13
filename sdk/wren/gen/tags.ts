@@ -120,7 +120,20 @@ export interface Tags {
    *  through the fluent one-string `setter`, one set per form and
    *  container. A subclass inherits it. */
   readonly exclusiveGroup?: string;
+  /** `@wren-placed <call> …` (a control class): the fluent calls a designer
+   *  makes on the control when it sits in a fixed box on a form, in order
+   *  (`minW=0 overflow=hidden nowrap`: `name` with no arguments, or
+   *  `name=arg[,arg…]`, a number when it reads as one). A subclass
+   *  inherits them; its own list replaces them. */
+  readonly placed?: readonly PlacedCall[];
+  /** `@wren-design-outline <reader>` (a control class): the reader whose
+   *  falsy answer means the control shows nothing of itself, so a designer
+   *  outlines it. A subclass inherits it. */
+  readonly designOutline?: string;
 }
+
+/** One `@wren-placed` call: a fluent member and its arguments. */
+export type PlacedCall = readonly [string, ...(string | number)[]];
 
 interface TagSpec {
   readonly sites: readonly TagSite[];
@@ -160,6 +173,8 @@ export const TAG_VOCABULARY: Readonly<Record<string, TagSpec>> = {
   "wren-operator": { sites: ["member"], arg: "text" },
   "wren-template": { sites: ["member"], arg: "text" },
   "wren-exclusive-group": { sites: ["class"], arg: "word" },
+  "wren-placed": { sites: ["class"], arg: "text" },
+  "wren-design-outline": { sites: ["class"], arg: "word" },
 };
 
 /** Tags a subscript operator cannot carry, and why: each would make it
@@ -322,9 +337,25 @@ export function readTags(
         else t.template = given ? { default: given[1]! } : {};
         break;
       }
-      case "wren-exclusive-group": {
+      case "wren-exclusive-group":
+      case "wren-design-outline": {
         const w = word();
-        if (w) t.exclusiveGroup = w;
+        if (w) t[name === "wren-exclusive-group" ? "exclusiveGroup" : "designOutline"] = w;
+        break;
+      }
+      case "wren-placed": {
+        const calls: PlacedCall[] = [];
+        for (const w of words) {
+          const m = /^([A-Za-z_]\w*)(?:=([^=,\s]+(?:,[^=,\s]+)*))?$/.exec(w);
+          if (!m) {
+            fail(`takes fluent calls, each name or name=arg[,arg…], got "${w}".`);
+            break;
+          }
+          const args = m[2] === undefined ? [] : m[2].split(",");
+          calls.push([m[1]!, ...args.map((a) => (/^-?\d+(?:\.\d+)?$/.test(a) ? Number(a) : a))]);
+        }
+        if (!words.length) fail(`needs at least one fluent call.`);
+        t.placed = calls;
         break;
       }
       case "wren-event": {

@@ -1213,6 +1213,8 @@ export function readProgram(
       ...(control ? { control } : {}),
       ...(tags.tray !== undefined ? { tray: { spec: tags.tray.trim() } } : {}),
       ...(tags.exclusiveGroup !== undefined ? { exclusiveGroup: tags.exclusiveGroup } : {}),
+      ...(tags.placed !== undefined ? { placed: tags.placed } : {}),
+      ...(tags.designOutline !== undefined ? { designOutline: tags.designOutline } : {}),
       name: tags.name ?? tsName,
       tsName,
       kind,
@@ -2642,7 +2644,8 @@ export function readProgram(
 
   // The designer capabilities a control class declares name members of its
   // lineage, checked here as `default=` is: `@wren-exclusive-group` a
-  // fluent method of one String parameter.
+  // fluent method of one String parameter, each `@wren-placed` call a fluent
+  // method taking that many arguments, `@wren-design-outline` a reader.
   {
     const byName = new Map([...classes.values()].map((c) => [c.name, c]));
     const lineageMethods = (c: ClassBuilder): MethodIR[] => {
@@ -2669,6 +2672,35 @@ export function readProgram(
       if (!fits)
         problems.push(
           `${c.file}: ${c.name}: @wren-exclusive-group ${setter} names no fluent method of one String (the set's name).`,
+        );
+    }
+    for (const c of byName.values())
+      for (const [member, ...args] of c.placed ?? []) {
+        const takes = (m: MethodIR) => {
+          const params = m.params.filter((p) => !p.context && !p.hidden);
+          const required = params.filter((p) => !p.type.optional).length;
+          return args.length >= required && args.length <= params.length;
+        };
+        if (!lineageMethods(c).some((m) => m.name === member && m.fluent && !m.vm && takes(m)))
+          problems.push(
+            `${c.file}: ${c.name}: @wren-placed ${member} names no fluent method taking ${args.length} argument${args.length === 1 ? "" : "s"}.`,
+          );
+      }
+    for (const c of byName.values()) {
+      const reader = c.designOutline;
+      if (reader === undefined) continue;
+      let found = false;
+      for (
+        let at: ClassBuilder | undefined = c;
+        at && !found;
+        at = at.extends ? byName.get(at.extends) : undefined
+      )
+        found =
+          at.props.some((p) => p.sugar?.get === reader || (p.viaMethod && p.tsName === reader)) ||
+          at.methods.some((m) => m.name === reader && !m.fluent && wrenParamCount(m) === 0);
+      if (!found)
+        problems.push(
+          `${c.file}: ${c.name}: @wren-design-outline ${reader} names no reader (a method of no arguments).`,
         );
     }
   }

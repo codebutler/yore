@@ -296,6 +296,12 @@ export interface ClassIR extends DocIR {
    *  names the set of exclusive options a control is in. A subclass
    *  inherits it. */
   readonly exclusiveGroup?: string;
+  /** `@wren-placed`: the fluent calls a control gets in a fixed box on a
+   *  form, in order. A subclass inherits them (its own list replaces them). */
+  readonly placed?: readonly (readonly [string, ...(string | number)[]])[];
+  /** `@wren-design-outline <reader>`: falsy means the control shows nothing
+   *  of itself, and a designer outlines it. A subclass inherits it. */
+  readonly designOutline?: string;
   /** `@wren-tray`: a non-visual class Wrench's component tray holds an
    *  instance of (F16 § 4); the tag's text names its glyph (`icon=clock`). */
   readonly tray?: { readonly spec: string };

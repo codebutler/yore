@@ -140,4 +140,13 @@ export interface DesignerControl {
    *  designer gives every such control on a form one set per container, and
    *  each one in the designer a set of its own. */
   readonly exclusiveGroup?: string;
+  /** `@wren-placed` (its own or inherited): the fluent calls a designer
+   *  makes on the control in a fixed box on a form (a Button's dialog
+   *  min-width undone, a caption kept on one line), in order. */
+  readonly placed?: readonly (readonly [string, ...(string | number)[]])[];
+  /** `@wren-design-outline` (its own or inherited): the reader whose falsy
+   *  answer means the control shows nothing of itself (a Box with no border,
+   *  an Image with no picture), so the designer outlines it. Without one,
+   *  a control is outlined when it paints nothing at all. */
+  readonly designOutline?: string;
 }

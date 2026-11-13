@@ -8,6 +8,7 @@ import { CheckControl } from "./check-control.ts";
  * @wren-control icon=wrench-radio size=120x24 min=16x16 rows=text,verticalAlignment event=Click
  * @wren-category Common
  * @wren-exclusive-group group
+ * @wren-placed overflow=hidden nowrap
  */
 export class Radio extends CheckControl {
   /** Makes a radio, on or off. */

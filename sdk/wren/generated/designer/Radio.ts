@@ -268,4 +268,5 @@ export const RadioDesign: DesignerControl = {
     },
   ],
   exclusiveGroup: "group",
+  placed: [["overflow", "hidden"], ["nowrap"]],
 };

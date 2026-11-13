@@ -8,6 +8,7 @@ import type { KeyInput } from "../../../platform/keyboard.ts";
  *
  * @wren-control icon=wrench-textarea size=160x80 min=20x18 rows=textAlign:Alignment,value::multiline event=Input
  * @wren-category Common
+ * @wren-placed minH=0 resizable=none
  */
 export class TextArea extends TextControl {
   override _keyDefault(sample: KeyInput): "replay" | "native" | "none" {

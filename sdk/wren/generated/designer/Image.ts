@@ -230,4 +230,5 @@ export const ImageDesign: DesignerControl = {
       sample: "MouseSample",
     },
   ],
+  designOutline: "getFile",
 };

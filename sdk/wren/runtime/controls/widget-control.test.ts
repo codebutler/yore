@@ -12,7 +12,7 @@ import { CONTROL_TYPES } from "./registry.ts";
 import { GENERATED_MODULES } from "../../generated/index.ts";
 import { DESIGNER_CONTROLS } from "../../generated/designer/index.ts";
 import { colorThemeValue } from "../../../platform/renderer/color-value.ts";
-import { Checkbox, Color, Text, type Widget } from "../../../gui/toolkit.ts";
+import { Checkbox, Color, Spacer, Text, type Widget } from "../../../gui/toolkit.ts";
 import { iconAsset } from "../../../platform/renderer/icon-assets.ts";
 import { widgetDesignMode } from "../../../gui/internal/widgets/widget.ts";
 import { widgetKernel } from "../../../gui/internal/widget-kernel-access.ts";
@@ -799,5 +799,94 @@ describe("designer capabilities come from the declaration, not the widget's name
     const radio = BUILTIN_CONTROLS.type("Radio").build("run", {}, { group: "wrench-Form1-form" });
     expect(radio.widget.state.control.group).toBe("wrench-Form1-form");
     for (const c of [run, a, b, plain, radio]) c.dispose();
+  });
+
+  /** Empty space under another name, with a light of its own. */
+  class Lamp extends Spacer {
+    #lit = false;
+    light(on: boolean): this {
+      this.#lit = on;
+      return this;
+    }
+    isLit(): boolean {
+      return this.#lit;
+    }
+  }
+  const dashed = (w: Widget) => {
+    const outline = widgetKernel(w).state.paint.outline;
+    return typeof outline === "object" && outline.pattern === "dashed";
+  };
+
+  test("a control that declares placed calls gets them in its box, in the designer, at run time and in its Wren", () => {
+    const declared = {
+      ...designOf("Spacer"),
+      widget: "Lamp",
+      placed: [["minW", 0], ["overflow", "hidden"], ["nowrap"]] as const,
+    };
+    const type = widgetControlType(declared, Lamp, descOf("Spacer"));
+    for (const mode of ["design", "run"] as const) {
+      const c = type.build(mode, {});
+      const layout = widgetKernel(c.widget).state.layout;
+      expect(layout.minWidth).toEqual({ unit: "px", value: 0 });
+      expect(layout.overflowX).toBe("hidden");
+      c.dispose();
+    }
+    expect(type.sourceCalls!({}, { color: "C", font: "F" })).toEqual([
+      ".minW(0)",
+      '.overflow("hidden")',
+      ".nowrap()",
+    ]);
+    // Without the declaration it gets none.
+    const plain = widgetControlType(
+      { ...designOf("Spacer"), widget: "Lamp" },
+      Lamp,
+      descOf("Spacer"),
+    );
+    expect(plain.sourceCalls!({}, { color: "C", font: "F" })).toEqual([]);
+    // The toolkit's own are their declarations: a Button's dialog min-width is undone.
+    expect(BUILTIN_CONTROLS.type("Button").sourceCalls!({}, { color: "C", font: "F" })).toEqual(
+      expect.arrayContaining([".minW(0)", ".minH(0)", '.overflow("hidden")', ".nowrap()"]),
+    );
+  });
+
+  test("a control that declares a design outline is outlined while its reader is falsy", () => {
+    const declared = { ...designOf("Spacer"), widget: "Lamp", designOutline: "isLit" };
+    const type = widgetControlType(declared, Lamp, descOf("Spacer"));
+    const dark = type.build("design", {});
+    expect(dashed(dark.widget)).toBe(true);
+    (dark.widget as Lamp).light(true);
+    dark.set("tag", "lit");
+    expect(dashed(dark.widget)).toBe(false);
+    // Never at run time.
+    const running = type.build("run", {});
+    expect(dashed(running.widget)).toBe(false);
+    for (const c of [dark, running]) c.dispose();
+  });
+
+  test("the toolkit's Box and Image are outlined by their declarations; other controls when they paint nothing", () => {
+    const outlined = (type: string, props: Record<string, PropValue>, child = false) => {
+      const c = BUILTIN_CONTROLS.type(type).build("design", props);
+      if (child) {
+        c.widget.child(new Text("inside"));
+        c.set("tag", "again");
+      }
+      const out = dashed(c.widget);
+      c.dispose();
+      return out;
+    };
+    // A Box shows itself by its border, laid out freely or in a row, with
+    // children or a background or not.
+    expect(outlined("Box", {})).toBe(true);
+    expect(outlined("Box", { bordered: true })).toBe(false);
+    expect(outlined("Box", { background: "accent" })).toBe(true);
+    expect(outlined("Box", {}, true)).toBe(true);
+    expect(outlined("Box", { flow: "row" }, true)).toBe(true);
+    expect(outlined("Box", { flow: "row", bordered: true }, true)).toBe(false);
+    // An Image by its picture.
+    expect(outlined("Image", {})).toBe(true);
+    expect(outlined("Image", { file: "/System/Pictures/x.png" })).toBe(false);
+    // Anything else when it paints nothing at all.
+    expect(outlined("Spacer", {})).toBe(true);
+    expect(outlined("Text", { text: "Hello" })).toBe(false);
   });
 });

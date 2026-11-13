@@ -83,6 +83,7 @@ function typographyOf(style: TextStyle): TypographyState {
  *
  * @wren-control icon=wrench-label size=100x20 min=10x10 rows=text::multiline,style:Style,textAlign:Alignment,verticalAlignment,rounded:Corner_Radius,padX:Horizontal_Padding,padY:Vertical_Padding,nowrap:No_Wrap,ellipsis:Ellipsis,selected:Selected omit=KeyDown,KeyUp,Focus,Blur event=Click
  * @wren-category Common
+ * @wren-placed overflow=hidden preWrap lineHeight=1.2
  */
 export class Text extends Widget {
   #caption: StyledContent = "";

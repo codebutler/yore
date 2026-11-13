@@ -7,6 +7,7 @@ import { CheckControl } from "./check-control.ts";
  *
  * @wren-control icon=checkbox-on size=120x24 min=16x16 rows=text,verticalAlignment event=Click
  * @wren-category Common
+ * @wren-placed overflow=hidden nowrap
  */
 export class Checkbox extends CheckControl {
   /** Makes a checkbox with a caption, ticked or not. */

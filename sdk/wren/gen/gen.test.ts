@@ -1059,6 +1059,65 @@ export class Crate extends Widget {
       "Radio",
     ]);
   });
+
+  test("@wren-placed lists the fluent calls a control gets in a fixed box; a subclass inherits them", async () => {
+    const of = facts(kit("@wren-placed overflow=hidden minW=0 nowrap count=1.5"));
+    const calls = [["overflow", "hidden"], ["minW", 0], ["nowrap"], ["count", 1.5]];
+    expect(of("Choice").placed).toEqual(calls);
+    expect(of("Fancy").placed).toEqual(calls);
+    expect(of("Crate").placed).toBeUndefined();
+    // A subclass's own list replaces its ancestor's.
+    const files = kit("@wren-placed overflow=hidden");
+    files["sdk/kit/internal/widgets.ts"] = files["sdk/kit/internal/widgets.ts"]!.replace(
+      "/** A fancy choice, with nothing of its own. */",
+      "/**\n * A fancy choice.\n *\n * @wren-placed nowrap\n */",
+    );
+    expect(facts(files)("Fancy").placed).toEqual([["nowrap"]]);
+    // Each call names a fluent method of the lineage.
+    expect(problems(kit("@wren-placed overflow=hidden glow"))).toEqual([
+      expect.stringContaining("@wren-placed glow names no fluent method"),
+    ]);
+    expect(readTags([{ name: "wren-placed", text: "a=b=c" }], "class", "x").errors).toEqual([
+      expect.stringContaining("@wren-placed"),
+    ]);
+    // The toolkit's own: a Button, the check controls, a Text, the fields;
+    // the Buttons and the Text under other names inherit theirs.
+    const { DESIGNER_CONTROLS } = await import("../generated/designer/index.ts");
+    const placed = (w: string) => DESIGNER_CONTROLS.find((d) => d.widget === w)!.placed;
+    const button = [["minW", 0], ["minH", 0], ["overflow", "hidden"], ["nowrap"]];
+    const text = [["overflow", "hidden"], ["preWrap"], ["lineHeight", 1.2]];
+    expect(placed("Button")).toEqual(button);
+    expect(placed("ColorPicker")).toEqual(button);
+    expect(placed("StatusToggle")).toEqual(button);
+    expect(placed("Checkbox")).toEqual([["overflow", "hidden"], ["nowrap"]]);
+    expect(placed("Radio")).toEqual([["overflow", "hidden"], ["nowrap"]]);
+    expect(placed("Text")).toEqual(text);
+    expect(placed("EmptyState")).toEqual(text);
+    expect(placed("Select")).toEqual([["minW", 0]]);
+    expect(placed("Input")).toEqual([["minW", 0]]);
+    expect(placed("TextArea")).toEqual([
+      ["minH", 0],
+      ["resizable", "none"],
+    ]);
+    expect(DESIGNER_CONTROLS.filter((d) => d.placed).length).toBe(10);
+  });
+
+  test("@wren-design-outline names the reader that says a control shows itself; a subclass inherits it", async () => {
+    const of = facts(kit("@wren-design-outline isLit"));
+    expect(of("Choice").designOutline).toBe("isLit");
+    expect(of("Fancy").designOutline).toBe("isLit");
+    expect(of("Crate").designOutline).toBeUndefined();
+    expect(problems(kit("@wren-design-outline lit"))).toEqual([
+      expect.stringContaining("@wren-design-outline lit names no reader"),
+    ]);
+    const { DESIGNER_CONTROLS } = await import("../generated/designer/index.ts");
+    expect(
+      DESIGNER_CONTROLS.filter((d) => d.designOutline).map((d) => [d.widget, d.designOutline]),
+    ).toEqual([
+      ["Box", "isBordered"],
+      ["Image", "getFile"],
+    ]);
+  });
 });
 
 describe("a union of handle classes", () => {

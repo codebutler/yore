@@ -113,6 +113,7 @@ const same = (a: unknown, b: unknown): boolean =>
  *
  * @wren-control icon=wrench-button size=100x30 min=20x20 heightSizing=hug rows=text,look:Look,iconName:Icon,verticalAlignment,rounded:Corner_Radius,padX:Horizontal_Padding,padY:Vertical_Padding,selected:Selected,focusOnPress:Focus_On_Press event=Click
  * @wren-category Common
+ * @wren-placed minW=0 minH=0 overflow=hidden nowrap
  */
 export class Button extends Widget {
   override _keyDefault(sample: KeyInput): "replay" | "none" {

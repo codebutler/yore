@@ -284,4 +284,8 @@ export const TextAreaDesign: DesignerControl = {
       sample: "WidgetBlurEvent",
     },
   ],
+  placed: [
+    ["minH", 0],
+    ["resizable", "none"],
+  ],
 };

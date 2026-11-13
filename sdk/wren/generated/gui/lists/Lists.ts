@@ -11,7 +11,10 @@ export const Lists = defineService("Lists", {
     "Lists, pickers and trees: `ListView`, `Select`, `Sidebar`, `FileList`… — the Toolbox's Lists group.",
   docs: 'They are widgets like any other (`gui/toolkit`\'s `Widget` is their base);\nthis module only groups them.\n\n```wren\nimport "gui/lists" for ListView\nvar names = ListView.new().options(["Ada", "Grace"])\n```',
   constants: {
-    AUTO_VIRTUAL_ROWS: constant(400, "Above this many rows a list of default rows windows itself."),
+    AUTO_VIRTUAL_ROWS: constant(
+      400,
+      "Above this many rows a list windows itself: only the rows near the view are built (below it every row is, laid out in flow).",
+    ),
   },
   methods: {
     treeBranchIds: method(

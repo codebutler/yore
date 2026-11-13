@@ -15,6 +15,7 @@ import {
 } from "../list-navigation.ts";
 import { effect, signal, untrack, type ReadSignal } from "../../../std/signal.ts";
 import type { WidgetNode } from "../../widget-kernel.ts";
+import type { WidgetKind } from "../../../platform/renderer/types.ts";
 import { Box } from "./box.ts";
 import { EmptyNote } from "./empty-note.ts";
 import { Widget } from "./widget.ts";
@@ -39,6 +40,24 @@ export interface RepeaterRowRequest {
   readonly row: RepeaterRow;
 }
 
+/** How a long list is windowed (`virtual`). */
+export interface ListVirtualOptions {
+  /** A row's height, for the rows not yet shown. */
+  readonly estimateSize: number;
+  /** Rows kept ready above and below the viewport. */
+  readonly overscan?: number;
+  /** Measure each row's real height (rows of varying height). */
+  readonly measureRows?: boolean;
+}
+
+/** The rows that exist now: from `start` up to (not including) `end`. */
+export interface IndexRange {
+  /** The first row's index. */
+  readonly start: number;
+  /** One past the last row's index. */
+  readonly end: number;
+}
+
 /** Each key's place; throws on a key given twice. */
 function keyPlaces(keys: readonly RepeaterKey[] | null): Map<RepeaterKey, number> {
   const places = new Map<RepeaterKey, number>();
@@ -51,7 +70,8 @@ function keyPlaces(keys: readonly RepeaterKey[] | null): Map<RepeaterKey, number
 }
 
 interface RepeaterFrame {
-  frame: Box;
+  /** The positioned box a windowed row sits in (null: a row in flow). */
+  frame: Box | null;
   row: WidgetNode;
   /** Its place now: a keyed row moves when its key does. */
   index: number;
@@ -96,6 +116,8 @@ interface RepeaterFrame {
  * @wren-container
  */
 export class Repeater extends Widget {
+  /** The widget kind a list draws as (a subclass's own: ListView's "list"). */
+  protected static readonly widgetKind: WidgetKind = "box";
   #virtual = false;
   #allRows: WidgetNode[] = [];
   #lazyItems: readonly unknown[] | null = null;
@@ -123,6 +145,20 @@ export class Repeater extends Widget {
   #scrollLeft = 0;
   #viewportWidth = 0;
   #rowEstimate = 24;
+  /** Rows kept ready beyond each edge of the view. */
+  #overscan = 4;
+  /** Whether rows shown are measured (else each is the estimated size). */
+  #measureRows = true;
+  /** Rows on request laid out in flow, every one built (a short list a
+   *  subclass keeps unwindowed, `inFlowRows`), instead of windowed. */
+  #inFlow = false;
+  /** The row kept under the top edge while rows above it are measured
+   *  (`restoreTop`, a width change), until the reader scrolls. */
+  #pinnedIndex: number | null = null;
+  #contentSize = -1;
+  readonly #sizeHandlers: ((size: number) => void)[] = [];
+  #range: IndexRange = { start: 0, end: 0 };
+  #cancelReveal: (() => void) | null = null;
   /** Measured row sizes by row key (by index outside keyed rows), so a
    *  moved row keeps its size; the Fenwick tree below is by place. */
   #measured = new Map<RepeaterKey, number>();
@@ -157,13 +193,19 @@ export class Repeater extends Widget {
     },
     (note) => {
       this.relative();
-      super.append(note);
+      // The note is no row: it goes in whatever the rows are.
+      this.#replacing = true;
+      try {
+        super.append(note);
+      } finally {
+        this.#replacing = false;
+      }
     },
   );
 
   /** Makes an empty list. */
   constructor() {
-    super("box");
+    super((new.target as typeof Repeater).widgetKind);
     // It scrolls its own rows (a long list draws only those near the view,
     // as it scrolls), so in a column it takes the room it is given.
     this.flexCol().scrollY();
@@ -175,13 +217,16 @@ export class Repeater extends Widget {
       flagLog("yore.repeater.pressDebug", "repeater", "down", event.id, "row", index);
       if (index < 0) return;
       this.focus();
-      this.#pick(index);
+      // A list that picks on release picks when the press comes.
+      if (this.pickOnPress()) this.#pick(index);
     });
     // The list's own press handler makes the LIST the press target, so a
     // press names the list, not a row: the row is the one the pointer went
     // down on (the pointer event names the widget under it).
     this.onPressEvent((event) => {
-      if (!this.#selectable.get() || event.clickCount <= 1) return;
+      if (!this.#selectable.get()) return;
+      const onRelease = !this.pickOnPress();
+      if (event.clickCount <= 1 && !onRelease) return;
       const own = this.#rowOf(event.id);
       const pressed = this.#pressedKey === null ? -1 : this.#indexOfKey(this.#pressedKey);
       const index = own >= 0 ? own : pressed;
@@ -195,26 +240,50 @@ export class Repeater extends Widget {
         "row",
         index,
       );
-      if (index >= 0 && index < this.#rowCount()) this.#fireActivate(index);
+      if (index < 0 || index >= this.#rowCount()) return;
+      if (onRelease) this.#pick(index);
+      if (event.clickCount > 1) this.#fireActivate(index);
     });
     this.onScrollEvent((event) => {
       if (!this.#virtual || event.id !== this.id) return;
+      const horizontal = this.#direction.get() === "row";
+      if ((horizontal ? event.left : event.top) !== this.#position()) this.#pinnedIndex = null;
       this.#scrollTop = Math.max(0, event.top);
       this.#scrollLeft = Math.max(0, event.left);
       this.#renderWindow();
     });
     this.onResize((event) => {
       if (!this.#virtual || event.id !== this.id) return;
-      this.#viewportHeight = event.height;
-      this.#viewportWidth = event.width;
+      // Measured rows across a new width wrap again: their sizes go, and
+      // the row at the top stays there while they are measured anew.
+      const horizontal = this.#direction.get() === "row";
+      const across = horizontal ? event.height : event.width;
+      const before = horizontal ? this.#viewportHeight : this.#viewportWidth;
+      if (this.#measureRows && this.#lazyItems && across !== before && before > 0) {
+        const anchor = this.#indexAt(this.#position());
+        this.#viewportHeight = event.height;
+        this.#viewportWidth = event.width;
+        this.#resetMeasurements();
+        this.#sizeSpacer();
+        if (anchor > 0) {
+          this.#pinnedIndex = anchor;
+          this.#setPosition(this.#offset(anchor));
+          this.#scrollToPosition();
+        }
+      }
+      this.#viewportHeight = Math.max(0, event.height);
+      this.#viewportWidth = Math.max(0, event.width);
+      this.#clampScroll(this.#pinnedIndex !== null);
       this.#renderWindow();
     });
     this.onKeyEvent((event) => {
       if (!this.#selectable.get() || event.kind !== "down" || event.composing) return;
       const rows = this.#rows.get();
-      const current = this.getSelectedIndex() ?? -1;
+      const current = this.#selectedIndexNow() ?? -1;
       if (event.key === "Enter" && !event.modifiers.shift && !event.modifiers.ctrl) {
-        if (current < 0) return;
+        // Enter is the list's only when someone hears the activation:
+        // otherwise it goes on (a dialog's default button).
+        if (current < 0 || this.#activate.length === 0) return;
         this.#fireActivate(current);
         return { type: "consume" };
       }
@@ -230,8 +299,7 @@ export class Repeater extends Widget {
       const next = listNavigationIndex(key, current, this.#rowCount(), page);
       if (next < 0) return { type: "consume" };
       this.#pick(next);
-      if (this.#virtual) this.#revealVirtual(next);
-      else rows[next]?.scrollIntoView();
+      this.#reveal(next);
       return { type: "consume" };
     });
     // The selected wash follows the pick: the picked row is marked selected,
@@ -252,6 +320,7 @@ export class Repeater extends Widget {
       }),
     );
     this.own(() => {
+      this.#cancelReveal?.();
       this.#releaseFrames();
       for (const row of this.#handedBack) if (row.lifecycle !== "disposed") row.dispose();
       this.#handedBack.clear();
@@ -262,14 +331,30 @@ export class Repeater extends Widget {
 
   #releaseFrames(): void {
     for (const { frame, row, index, key } of this.#frames) {
-      if (frame.lifecycle !== "disposed") {
-        frame.remove(row);
-        frame.dispose();
-      }
+      this.#detach(frame, row);
       this.#releaseRow(row, index, key);
     }
     this.#frames = [];
     this.#visibleRows = [];
+  }
+
+  /** Takes a row out of the list: out of its frame (which goes), or out of
+   *  the list itself when it was in flow. */
+  #detach(frame: Box | null, row: WidgetNode): void {
+    if (frame) {
+      if (frame.lifecycle !== "disposed") {
+        frame.remove(row);
+        frame.dispose();
+      }
+      return;
+    }
+    if (row.parent !== this) return;
+    this.#replacing = true;
+    try {
+      super.remove(row);
+    } finally {
+      this.#replacing = false;
+    }
   }
 
   /** A data row leaving the window is disposed; a row on request goes back
@@ -290,6 +375,7 @@ export class Repeater extends Widget {
     const now = this.#keys ? this.#indexOfKey(key) : -1;
     const request = { index: now >= 0 ? now : index, key, row: row as RepeaterRow };
     for (const fn of this.#rowReleased) fn(request);
+    this.rowReleased(request, this.#rowReleased.length > 0);
   }
 
   #rowCount(): number {
@@ -333,17 +419,24 @@ export class Repeater extends Widget {
     this.#renderWindow();
   }
 
-  #renderWindow(): void {
+  /** Draws the rows in view (or, in flow, every row); a row whose key is
+   *  in `rebuild` is given back and asked for again. */
+  #renderWindow(rebuild?: ReadonlySet<RepeaterKey>): void {
+    if (this.#inFlow) {
+      this.#renderInFlow(rebuild);
+      return;
+    }
     const spacer = this.#spacer;
     if (!spacer) return;
     const horizontal = this.#direction.get() === "row";
-    const position = horizontal ? this.#scrollLeft : this.#scrollTop;
+    const position = this.#position();
     const viewport = horizontal ? this.#viewportWidth : this.#viewportHeight;
     const first = this.#indexAt(position);
     const last = this.#indexAt(position + (viewport || 12 * this.#rowEstimate));
-    const start = Math.max(0, first - 4);
-    const end = Math.min(this.#rowCount(), last + 5);
+    const start = Math.max(0, first - this.#overscan);
+    const end = Math.min(this.#rowCount(), last + this.#overscan + 1);
     this.#windowEnd = end;
+    this.#range = { start, end };
     // A frame is kept by what it stands for: a row on request by its key,
     // wherever that key is now (it moves with it), a held row by its place.
     const retained = new Map<RepeaterKey, RepeaterFrame>();
@@ -351,19 +444,18 @@ export class Repeater extends Widget {
       const { frame, row, key } = entry;
       const index = this.#lazyItems !== null ? this.#indexOfKey(key) : entry.index;
       if (
+        frame &&
         frame.lifecycle !== "disposed" &&
         index >= start &&
         index < end &&
+        !rebuild?.has(key) &&
         (this.#lazyItems !== null || row === this.#allRows[index])
       ) {
         entry.index = index;
         retained.set(key, entry);
         continue;
       }
-      if (frame.lifecycle !== "disposed") {
-        frame.remove(row);
-        frame.dispose();
-      }
+      this.#detach(frame, row);
       this.#releaseRow(row, entry.index, key);
     }
     this.#frames = [];
@@ -371,35 +463,145 @@ export class Repeater extends Widget {
     for (let index = start; index < end; index++) {
       const key = this.#keyAt(index);
       const existing = retained.get(key);
-      if (existing) {
+      if (existing?.frame) {
         if (horizontal) existing.frame.left(this.#offset(index));
         else existing.frame.top(this.#offset(index));
+        if (!this.#measureRows) this.#fixSize(existing.frame, horizontal);
         this.#frames.push(existing);
         this.#visibleRows.push(existing.row);
         continue;
       }
-      const row = this.#onRequest
-        ? this.#requestRow(index, key)
-        : this.#lazyItems
-          ? this.#makeRow!(this.#lazyItems[index], index)
-          : this.#allRows[index]!;
+      const row = this.#buildRow(index, key);
       const frame = horizontal
         ? new Box().absolute().left(this.#offset(index)).top(0)
         : new Box().absolute().left(0).right(0).top(this.#offset(index));
-      frame.onResize((event) => {
-        const size = horizontal ? event.width : event.height;
-        if (event.id !== frame.id || size <= 0) return;
-        this.#measureRow(key, size);
-      });
+      if (this.#measureRows)
+        frame.onResize((event) => {
+          const size = horizontal ? event.width : event.height;
+          if (event.id !== frame.id || size <= 0) return;
+          this.#measureRow(key, size);
+        });
+      else this.#fixSize(frame, horizontal);
       frame.child(row);
       spacer.child(frame);
       this.#frames.push({ frame, row, index, key });
       this.#visibleRows.push(row);
-      if (this.#selectable.get() && row instanceof Widget)
-        row.selected(
-          this.#lazyItems ? key === this.#selectedLazyKey.get() : row === this.#selectedRow.get(),
-        );
+      this.#markRow(row, key);
     }
+  }
+
+  /** Every row on request, laid out in flow: a short list with no window. */
+  #renderInFlow(rebuild?: ReadonlySet<RepeaterKey>): void {
+    const count = this.#rowCount();
+    const retained = new Map<RepeaterKey, RepeaterFrame>();
+    for (const entry of this.#frames) {
+      const index = this.#indexOfKey(entry.key);
+      if (
+        index >= 0 &&
+        entry.row.lifecycle !== "disposed" &&
+        !entry.frame &&
+        !rebuild?.has(entry.key)
+      ) {
+        entry.index = index;
+        retained.set(entry.key, entry);
+        continue;
+      }
+      this.#detach(entry.frame, entry.row);
+      this.#releaseRow(entry.row, entry.index, entry.key);
+    }
+    this.#frames = [];
+    this.#visibleRows = [];
+    const fresh: WidgetNode[] = [];
+    for (let index = 0; index < count; index++) {
+      const key = this.#keyAt(index);
+      const kept = retained.get(key);
+      const row = kept?.row ?? this.#buildRow(index, key);
+      if (!kept) fresh.push(row);
+      this.#frames.push(kept ?? { frame: null, row, index, key });
+      this.#visibleRows.push(row);
+    }
+    this.#windowEnd = count;
+    this.#range = { start: 0, end: count };
+    const note = this.#emptyNote.children[0];
+    this.#replacing = true;
+    try {
+      super.replaceChildren(note ? [...this.#visibleRows, note] : this.#visibleRows);
+    } finally {
+      this.#replacing = false;
+    }
+    this.#rows.set([...this.#visibleRows]);
+    for (const row of fresh) this.#markRow(row, this.#frames.find((f) => f.row === row)!.key);
+  }
+
+  /** A new row on request, from data (`data`), or a held row. */
+  #buildRow(index: number, key: RepeaterKey): WidgetNode {
+    return this.#onRequest
+      ? this.#requestRow(index, key)
+      : this.#lazyItems
+        ? this.#makeRow!(this.#lazyItems[index], index)
+        : this.#allRows[index]!;
+  }
+
+  /** A new row's pick look, while the list is picking. */
+  #markRow(row: WidgetNode, key: RepeaterKey): void {
+    if (this.#selectable.get() && row instanceof Widget)
+      row.selected(
+        this.#lazyItems ? key === this.#selectedLazyKey.get() : row === this.#selectedRow.get(),
+      );
+  }
+
+  /** A frame of a row whose size is not measured is the estimated size. */
+  #fixSize(frame: Box, horizontal: boolean): void {
+    if (horizontal) frame.w(this.#rowEstimate);
+    else frame.h(this.#rowEstimate);
+  }
+
+  /** The scroll position along the rows' axis. */
+  #position(): number {
+    return this.#direction.get() === "row" ? this.#scrollLeft : this.#scrollTop;
+  }
+
+  #setPosition(value: number): void {
+    if (this.#direction.get() === "row") this.#scrollLeft = value;
+    else this.#scrollTop = value;
+  }
+
+  /** Tells the renderer the scroll position the list keeps now. */
+  #scrollToPosition(): void {
+    if (this.lifecycle === "mounted") super.scrollTo(this.#scrollLeft, this.#scrollTop);
+  }
+
+  /** Keeps the position inside the rows (a list that got shorter). */
+  #clampScroll(keepAnchor = false): void {
+    const horizontal = this.#direction.get() === "row";
+    const viewport = horizontal ? this.#viewportWidth : this.#viewportHeight;
+    const total = this.#offset(this.#rowCount());
+    const next = Math.min(this.#position(), Math.max(0, total - viewport));
+    if (next === this.#position()) return;
+    this.#setPosition(next);
+    if (!keepAnchor) this.#pinnedIndex = null;
+    this.#scrollToPosition();
+  }
+
+  /** Scrolls a row into view on the owning clock, so a run of key repeats
+   *  scrolls once; dropped when the list unmounts first. A list with no
+   *  owning environment yet reveals at once. */
+  #reveal(index: number): void {
+    const show = () => {
+      if (this.#virtual) this.#revealVirtual(index);
+      else this.#rows.get()[index]?.scrollIntoView();
+    };
+    const environment = this.environment;
+    if (!environment) {
+      show();
+      return;
+    }
+    this.#cancelReveal?.();
+    this.#cancelReveal = environment.services.scheduler.microtask(() => {
+      this.#cancelReveal = null;
+      if (this.environment !== environment || this.lifecycle !== "mounted") return;
+      show();
+    });
   }
 
   #revealVirtual(index: number): void {
@@ -427,6 +629,10 @@ export class Repeater extends Widget {
     );
     if (this.#direction.get() === "row") this.#spacer?.w(total).h("100%");
     else this.#spacer?.h(total).w("100%");
+    if (this.#spacer && total !== this.#contentSize) {
+      this.#contentSize = total;
+      for (const handler of this.#sizeHandlers) handler(total);
+    }
   }
 
   #scheduleSpacerSize(): void {
@@ -505,6 +711,15 @@ export class Repeater extends Widget {
     if (index < 0) return;
     this.#storeMeasurement(key, index, height);
     this.#sizeSpacer();
+    // The row kept under the top edge stays there as rows above it grow.
+    if (this.#pinnedIndex !== null) {
+      const top = this.#offset(this.#pinnedIndex);
+      if (top !== this.#position()) {
+        this.#setPosition(top);
+        this.#scrollToPosition();
+      }
+    }
+    this.#clampScroll(this.#pinnedIndex !== null);
     this.#renderWindow();
   }
 
@@ -547,7 +762,7 @@ export class Repeater extends Widget {
 
   #fireChange(): void {
     untrack(() => {
-      const index = this.getSelectedIndex();
+      const index = this.#selectedIndexNow();
       for (const fn of this.#change) fn(index);
     });
   }
@@ -584,6 +799,7 @@ export class Repeater extends Widget {
       for (const row of this.#allRows) if (row.lifecycle !== "disposed") row.dispose();
       this.#lazyItems = null;
       this.#onRequest = false;
+      this.#inFlow = false;
       this.#setKeys(null);
       this.#startVirtual([]);
       this.#lazyItems = items;
@@ -681,12 +897,13 @@ export class Repeater extends Widget {
     // A pick waiting for its key leaves without a report: it was no row.
     const pickedShown =
       picked !== null && this.#lazyItems !== null && this.#indexOfKey(picked) >= 0;
-    if (!this.#onRequest) {
+    const starting = !this.#onRequest;
+    if (starting) {
       this.#releaseFrames();
       for (const row of this.#allRows) if (row.lifecycle !== "disposed") row.dispose();
+      this.#allRows = [];
       this.#lazyItems = null;
       this.#setKeys(null);
-      this.#startVirtual([]);
       this.#onRequest = true;
       this.#makeRow = null;
       this.#selectedRow.set(null);
@@ -700,11 +917,38 @@ export class Repeater extends Widget {
       if (pickedShown) this.#fireChange();
     }
     this.#lazyCount.set(count);
+    // In flow or windowed, as the list asks for this many rows.
+    const inFlow = this.inFlowRows(count);
+    if (starting || inFlow !== this.#inFlow) this.#useLayout(inFlow);
     // Keyed rows move: their sizes go to their new places.
     if (keys || wasKeyed) this.#rebuildMeasurements();
     else this.#ensureMeasureCapacity();
     this.#sizeSpacer();
     this.#renderWindow();
+  }
+
+  /** Lays the rows on request out in flow (every row built) or windowed
+   *  (a spacer the rows in view sit in). The rows built so far go back. */
+  #useLayout(inFlow: boolean): void {
+    this.#releaseFrames();
+    this.#inFlow = inFlow;
+    if (!inFlow) {
+      this.#startVirtual([]);
+      return;
+    }
+    const spacer = this.#spacer;
+    this.#spacer = null;
+    this.#virtual = false;
+    this.#contentSize = -1;
+    const note = this.#emptyNote.children[0];
+    this.#replacing = true;
+    try {
+      super.replaceChildren(note ? [note] : []);
+    } finally {
+      this.#replacing = false;
+    }
+    spacer?.dispose();
+    this.#rows.set([]);
   }
 
   /** Sets (or clears) the keys of the rows on request. */
@@ -756,9 +1000,160 @@ export class Repeater extends Widget {
     return this.#rowEstimate;
   }
 
+  /**
+   * Windows the rows: only the ones near the view exist. `estimateSize` is
+   * a row's size until it is shown; with `measureRows` each row shown is
+   * measured (rows of varying size), else every row is that size.
+   * `overscan` rows are kept ready beyond each edge of the view (8 by
+   * default).
+   *
+   * @example
+   * ```wren
+   * import "gui/lists" for Repeater
+   * import "gui/toolkit" for Text
+   * var list = Repeater.new().virtual({"estimateSize": 20})
+   * list.onRowNeeded {|e| e.row.child(Text.new("Row %(e.index)")) }
+   * list.onRowReleased {|e| e.row.dispose() }
+   * list.rowCount = 1000
+   * System.print(list.estimatedRowSize) //> 20
+   * ```
+   */
+  virtual(options: ListVirtualOptions): this {
+    return untrack(() => {
+      this.#rowEstimate = Math.max(1, options.estimateSize);
+      this.#overscan = Math.max(0, Math.floor(options.overscan ?? 8));
+      this.#measureRows = options.measureRows ?? false;
+      this.#resetMeasurements();
+      if (this.#onRequest) {
+        const inFlow = this.inFlowRows(this.#rowCount());
+        if (inFlow !== this.#inFlow) this.#useLayout(inFlow);
+        else this.#releaseFrames();
+      } else if (!this.#virtual && !this.#lazyItems && this.#rows.get().length)
+        this.#startVirtual([...this.#rows.get()]);
+      else this.#releaseFrames();
+      this.#sizeSpacer();
+      this.#clampScroll();
+      this.#renderWindow();
+      return this;
+    });
+  }
+
+  /** Scrolls so the row at `index` is at the top (as far as the rows go);
+   *  true when the list moved. */
+  scrollToIndex(index: number): boolean {
+    return untrack(() => {
+      const count = this.#rowCount();
+      if (!count) return false;
+      const target = Math.max(0, Math.min(count - 1, Math.floor(index)));
+      if (!this.#virtual) {
+        this.#rows.get()[target]?.scrollIntoView();
+        return true;
+      }
+      const horizontal = this.#direction.get() === "row";
+      const viewport = horizontal ? this.#viewportWidth : this.#viewportHeight;
+      this.#pinnedIndex = null;
+      this.#setPosition(
+        Math.min(this.#offset(target), Math.max(0, this.#offset(count) - viewport)),
+      );
+      this.#renderWindow();
+      const result = this.invokeRenderer({
+        type: "scroll-to",
+        id: this.id,
+        left: this.#scrollLeft,
+        top: this.#scrollTop,
+      });
+      return result.type === "scrolled" && result.moved;
+    });
+  }
+
+  /** Puts the row at `index` under the top edge again, with the sizes the
+   *  rows had (`sizes`, by index), after the list was built anew: a
+   *  transcript that keeps its place. The row stays there while rows above
+   *  it are measured, until the reader scrolls. */
+  restoreTop(index: number, sizes: readonly number[]): void {
+    untrack(() => {
+      const count = this.#rowCount();
+      if (!count || !this.#virtual) return;
+      if (this.#measureRows && this.#lazyItems) {
+        for (let i = 0; i < count; i++) {
+          const size = sizes[i] ?? 0;
+          if (size > 0) this.#storeMeasurement(this.#keyAt(i), i, size);
+        }
+        this.#sizeSpacer();
+      }
+      this.scrollToIndex(index);
+      this.#pinnedIndex = Math.max(0, Math.min(count - 1, Math.floor(index)));
+    });
+  }
+
+  /** The rows' total size changed (a windowed list): its height in a
+   *  column, its width in a row. */
+  onContentHeightChange(handler: (height: number) => void): this {
+    this.#sizeHandlers.push(handler);
+    return this;
+  }
+
+  /** The rows that exist now (a windowed list; every row otherwise). */
+  visibleRange(): IndexRange {
+    return this.#virtual ? { ...this.#range } : { start: 0, end: this.#rowCount() };
+  }
+
+  override scrollTo(left: number, top: number): this {
+    if (!this.#virtual) return super.scrollTo(left, top);
+    const position = this.#direction.get() === "row" ? left : top;
+    const next = Math.max(0, position);
+    if (next !== this.#position()) {
+      this.#setPosition(next);
+      this.#renderWindow();
+    }
+    return super.scrollTo(this.#scrollLeft, this.#scrollTop);
+  }
+
+  /** The row a row on request is built in: a subclass's own kind of row. */
+  protected makeRow(_index: number, _key: RepeaterKey): RepeaterRow {
+    return makeRepeaterRow();
+  }
+
+  /** Gives a row the pick looks while the rows may be picked (or takes
+   *  them off): a subclass whose rows carry their own looks leaves them. */
+  protected dressRow(row: RepeaterRow, picking: boolean): void {
+    dressRepeaterRow(row, picking);
+  }
+
+  /** Whether that many rows on request are laid out in flow, every one
+   *  built, instead of windowed (never, here: a subclass keeps a short list
+   *  unwindowed). Asked whenever the rows change. */
+  protected inFlowRows(_count: number): boolean {
+    return false;
+  }
+
+  /** A row on request went back (`onRowReleased` has been told): `taken`
+   *  when someone listens, and so disposes it. A subclass that builds its
+   *  own rows disposes those nobody took. */
+  protected rowReleased(_request: RepeaterRowRequest, _taken: boolean): void {}
+
+  /** Whether a press picks its row as the button goes down (here), or as
+   *  the press completes. */
+  protected pickOnPress(): boolean {
+    return true;
+  }
+
+  /** The rows built now with those keys are given back and asked for
+   *  again: their items changed. */
+  protected refreshRows(keys: ReadonlySet<RepeaterKey>): void {
+    if (!keys.size || !this.#onRequest) return;
+    if (!this.#frames.some((entry) => keys.has(entry.key))) return;
+    untrack(() => this.#renderWindow(keys));
+  }
+
+  /** The key of the row at a place (its index, for a list with only a count). */
+  protected rowKeyAt(index: number): RepeaterKey {
+    return this.#keyAt(index);
+  }
+
   #requestRow(index: number, key: RepeaterKey): RepeaterRow {
-    const row = makeRepeaterRow();
-    dressRepeaterRow(row, this.#selectable.get());
+    const row = this.makeRow(index, key);
+    this.dressRow(row, this.#selectable.get());
     const request = { index, key, row };
     for (const fn of this.#rowNeeded) fn(request);
     return row;
@@ -772,11 +1167,14 @@ export class Repeater extends Widget {
         this.#releaseFrames();
         this.#lazyItems = null;
         this.#onRequest = false;
+        this.#inFlow = false;
         this.#setKeys(null);
         this.#makeRow = null;
         this.#lazyCount.set(0);
-        this.#selectedLazyKey.set(null);
       }
+      // Rows of its own are picked by row: a pick that was waiting for a
+      // key (`selectedKey` before any rows) does not outlive them.
+      this.#selectedLazyKey.set(null);
       if (this.#virtual || children.length > 100) {
         this.#releaseFrames();
         const keep = new Set(children);
@@ -810,7 +1208,7 @@ export class Repeater extends Widget {
         if (this.#allRows.length <= this.#windowEnd + 1) this.#renderWindow();
         return this;
       }
-      if (this.#rows.get().length >= 100) {
+      if (!this.#replacing && this.#rows.get().length >= 100) {
         this.#startVirtual([...this.#rows.get(), child]);
         return this;
       }
@@ -835,8 +1233,9 @@ export class Repeater extends Widget {
         this.#renderWindow();
         return this;
       }
+      // A row goes before the empty note; a replacement places the note itself.
       const note = this.#emptyNote.children[0];
-      const at = note ? Math.min(index, this.childNodes.indexOf(note)) : index;
+      const at = note && !this.#replacing ? Math.min(index, this.childNodes.indexOf(note)) : index;
       super.insert(child, at);
       if (!this.#replacing) this.#syncRows();
       return this;
@@ -929,7 +1328,7 @@ export class Repeater extends Widget {
       this.semantics({ role: value ? "listbox" : "list", focusable: value });
       if (this.#onRequest)
         for (const { row } of this.#frames)
-          if (row instanceof RepeaterRow) dressRepeaterRow(row, value);
+          if (row instanceof RepeaterRow) this.dressRow(row, value);
       if (value) this.paintState("focus", new Style().focusRing());
       else {
         this.paintState("focus", new Style());
@@ -959,30 +1358,38 @@ export class Repeater extends Widget {
   selectedIndex(index: number | null): this {
     // A change, not a read: a caller building rows inside its own effect
     // must not come to depend on them.
-    return untrack(() => {
-      if (this.#lazyItems) {
-        this.#selectedLazyKey.set(
-          index !== null && index >= 0 && index < this.#rowCount() ? this.#keyAt(index) : null,
-        );
-        return this;
-      }
-      const row = index === null ? null : (this.#rows.get()[index] ?? null);
-      this.#selectedRow.set(row);
-      this.#selectedLazyKey.set(null);
-      return this;
-    });
+    untrack(() => this.#selectIndex(index));
+    return this;
   }
 
-  /** Its rows, in order: every one it holds, whether or not it is drawn
-   *  now (a long list draws only the rows near the view). Rows on request
-   *  (`rowCount`) are only the ones built now, near the view. */
-  getRows(): readonly WidgetNode[] {
+  // The engine's own pick reads and writes: a subclass's public selectedIndex
+  // (ListView's options face) never stands in for them.
+  #selectIndex(index: number | null): void {
+    if (this.#lazyItems) {
+      this.#selectedLazyKey.set(
+        index !== null && index >= 0 && index < this.#rowCount() ? this.#keyAt(index) : null,
+      );
+      return;
+    }
+    const row = index === null ? null : (this.#rows.get()[index] ?? null);
+    this.#selectedRow.set(row);
+    this.#selectedLazyKey.set(null);
+  }
+
+  /** Its row widgets, in order: every one it holds, whether or not it is
+   *  drawn now (a long list draws only the rows near the view). Rows on
+   *  request (`rowCount`) are only the ones built now, near the view. */
+  getRowWidgets(): readonly WidgetNode[] {
     if (this.#onRequest) return [...this.#visibleRows];
     return this.#virtual ? [...this.#allRows] : this.#rows.get();
   }
 
   /** The index of the picked row, or null. */
   getSelectedIndex(): number | null {
+    return this.#selectedIndexNow();
+  }
+
+  #selectedIndexNow(): number | null {
     if (this.#lazyItems) {
       const key = this.#selectedLazyKey.get();
       if (key === null) return null;
@@ -1007,8 +1414,10 @@ export class Repeater extends Widget {
     // must not come to depend on them.
     return untrack(() => {
       // Rows of its own are keyed by index, and their pick is the row.
-      if (!this.#lazyItems && this.#rowCount() > 0)
-        return this.selectedIndex(typeof key === "number" ? key : null);
+      if (!this.#lazyItems && this.#rowCount() > 0) {
+        this.#selectIndex(typeof key === "number" ? key : null);
+        return this;
+      }
       // Kept even while no row has it: the pick waits for its key (a pick
       // made before the rows arrive).
       this.#selectedLazyKey.set(key);
@@ -1019,7 +1428,7 @@ export class Repeater extends Widget {
   /** The key of the picked row (or of a pick waiting for its row), or null. */
   getSelectedKey(): RepeaterKey | null {
     if (this.#lazyItems || this.#rowCount() === 0) return this.#selectedLazyKey.get();
-    return this.getSelectedIndex();
+    return this.#selectedIndexNow();
   }
 
   /** Follows a signal with the picked row's index. */

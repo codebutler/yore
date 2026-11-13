@@ -285,7 +285,7 @@ test("changing the rows inside an effect does not make the effect depend on them
   list.append(new Box());
   list.replaceChildren([new Box(), new Box()]);
   list.selectedIndex(1);
-  list.remove(list.getRows()[1]!);
+  list.remove(list.getRowWidgets()[1]!);
   stop();
   expect(runs).toBe(1);
 });
@@ -375,7 +375,7 @@ test("rowKeys moves a realized row to its new place instead of rebuilding it", (
   expect(released).toEqual([]);
   expect(list.getRowCount()).toBe(6);
   expect(list.getRowKeys()).toEqual(["x", "a", "b", "c", "d", "e"]);
-  const rows = list.getRows();
+  const rows = list.getRowWidgets();
   expect(rows[1]).toBe(rowA);
   expect(rowA.lifecycle).toBe("mounted");
   // Its frame moved down one row.
@@ -411,8 +411,8 @@ test("the pick follows its key and drops when the key leaves", () => {
   expect(list.getSelectedIndex()).toBe(0);
   expect(list.getSelectedKey()).toBe("c");
   // The picked row is the one marked selected, at its new place.
-  const marked = list.getRows().filter((row) => row.state.semantics.selected === true);
-  expect(marked).toEqual([list.getRows()[0]!]);
+  const marked = list.getRowWidgets().filter((row) => row.state.semantics.selected === true);
+  expect(marked).toEqual([list.getRowWidgets()[0]!]);
   list.rowKeys(["a"]);
   expect(list.getSelectedKey()).toBe(null);
   expect(list.getSelectedIndex()).toBe(null);
@@ -435,7 +435,7 @@ test("a pick whose key no row has yet waits for it", () => {
   expect(list.getSelectedIndex()).toBe(null);
   list.rowKeys(["a", "b"]);
   expect(list.getSelectedIndex()).toBe(1);
-  expect(list.getRows()[1]!.state.semantics.selected).toBe(true);
+  expect(list.getRowWidgets()[1]!.state.semantics.selected).toBe(true);
   // Picked before its row arrives; keys without it clear it, unreported.
   list.selectedKey("z");
   expect(list.getSelectedIndex()).toBe(null);
@@ -511,7 +511,7 @@ test("a pick outside the window follows its key", () => {
   for (const r of released) live.delete(r.row);
   const liveKeys = needed.filter((n) => live.has(n.row)).map((n) => n.key);
   expect(liveKeys).not.toContain("k4000");
-  expect(list.getRows().length).toBeLessThan(30);
+  expect(list.getRowWidgets().length).toBeLessThan(30);
   mounted.dispose();
 });
 
@@ -520,7 +520,7 @@ test("a moved row keeps its measured size", () => {
   const renderer = new RecordingRenderer();
   const mounted = list.mount(renderer, "keyed-measure");
   list.rowKeys(["a", "b", "c"]);
-  const frameOf = (index: number) => list.getRows()[index]!.parent!;
+  const frameOf = (index: number) => list.getRowWidgets()[index]!.parent!;
   renderer.emit({ type: "resize", id: frameOf(0).id, width: 200, height: 40 });
   expect(frameOf(1).state.layout.top).toEqual({ unit: "px", value: 40 });
   list.rowKeys(["x", "a", "b", "c"]);
@@ -545,5 +545,85 @@ test("a row that leaves the view after its key moved is released where its key i
   list.rowKeys([...keys].reverse());
   const k0 = released.find((r) => r.key === "k0");
   expect(k0?.index).toBe(999);
+  mounted.dispose();
+});
+
+// The engine's windowing seam (moved here from ListView): a windowed list's
+// visible range, its content height, a jump to a row, and a transcript that
+// puts a row back under its top edge.
+
+test("a waiting pick does not survive rows of the program's own", () => {
+  const list = new Repeater().rowsSelectable(true);
+  list.selectedKey("b");
+  expect(list.getSelectedKey()).toBe("b");
+  list.replaceChildren([new Box(), new Box()]);
+  expect(list.getSelectedIndex()).toBeNull();
+  list.onRowNeeded(({ row }) => row.child(new Box().h(24)));
+  list.rowKeys(["a", "b"]);
+  expect(list.getSelectedKey()).toBeNull();
+  expect(list.getSelectedIndex()).toBeNull();
+});
+
+test("virtual windows rows of a fixed size, with an overscan, and reports the range", () => {
+  const list = new Repeater().virtual({ estimateSize: 20, overscan: 2 });
+  list.onRowNeeded(({ row }) => row.child(new Box()));
+  list.onRowReleased(({ row }) => row.dispose());
+  const heights: number[] = [];
+  list.onContentHeightChange((height) => heights.push(height));
+  list.rowCount(1000);
+  expect(heights.at(-1)).toBe(20000);
+  const renderer = new RecordingRenderer();
+  const mounted = list.mount(renderer, "virtual-repeater");
+  renderer.emit({ type: "resize", id: list.id, width: 200, height: 100 });
+  expect(list.visibleRange()).toEqual({ start: 0, end: 8 });
+  // A fixed-size row's frame is that size: it is not measured.
+  const frame = list.getRowWidgets()[0]!.parent!;
+  expect(frame.state.layout.height).toEqual({ unit: "px", value: 20 });
+  expect(list.scrollToIndex(500)).toBe(false);
+  expect(list.visibleRange()).toEqual({ start: 498, end: 508 });
+  mounted.dispose();
+});
+
+test("restoreTop puts a row back under the top edge with the sizes it had", () => {
+  const list = new Repeater().virtual({ estimateSize: 10, measureRows: true });
+  list.onRowNeeded(({ row }) => row.child(new Box()));
+  list.onRowReleased(({ row }) => row.dispose());
+  list.rowCount(100);
+  const renderer = new RecordingRenderer();
+  const mounted = list.mount(renderer, "restore-repeater");
+  renderer.emit({ type: "resize", id: list.id, width: 200, height: 50 });
+  renderer.commands.length = 0;
+  list.restoreTop(
+    20,
+    Array.from({ length: 100 }, () => 30),
+  );
+  const placed = renderer.commands.filter((command) => command.type === "scroll-to");
+  expect(placed.at(-1)).toMatchObject({ top: 600 });
+  mounted.dispose();
+});
+
+test("Enter is the list's only when someone hears the activation", () => {
+  const list = new Repeater().rowsSelectable(true);
+  list.replaceChildren([new Box(), new Box()]);
+  list.selectedIndex(0);
+  const renderer = new RecordingRenderer();
+  const mounted = list.mount(renderer, "enter-repeater");
+  const enter = () =>
+    renderer.emit({
+      type: "key",
+      id: list.id,
+      kind: "down",
+      key: "Enter",
+      code: "Enter",
+      repeat: false,
+      composing: false,
+      modifiers: { shift: false, ctrl: false, alt: false, meta: false },
+    });
+  // Nobody activates: Enter goes on (a dialog's default button).
+  expect(enter()).toEqual({ type: "ignored" });
+  const activated: number[] = [];
+  list.onItemActivate((index) => activated.push(index));
+  expect(enter()).toEqual({ type: "consume" });
+  expect(activated).toEqual([0]);
   mounted.dispose();
 });

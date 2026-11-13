@@ -246,6 +246,10 @@ function vmBody(fn: MethodIR): string | null {
   }
   if (fn.vm?.kind === "each") return "return Signal.each_(this, items, render)";
   if (fn.vm?.kind === "items") return "return Signal.rows_(this, source, render)";
+  if (fn.vm?.kind === "itemsDefault") {
+    const rows = `return Signal.rows_(this, source, Fn.new {|item, index| ${fn.vm.render}(item.toString) })`;
+    return fn.vm.alignment ? `if (source is String) return super.items(source)\n${rows}` : rows;
+  }
   if (fn.vm?.kind === "selectedItem")
     return fn.vm.mode === "link"
       ? "Signal.pickLink_(this, cell)\nreturn this"

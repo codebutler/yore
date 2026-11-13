@@ -1366,6 +1366,13 @@ export function readProgram(
           ) {
             // Its design tags still refine the row on this class.
             const t = tagsOf(m, "member", `${sources[i]!.file}: ${ir.name}.${n}`);
+            // So does `@wren-template` (a subclass's own default row, on
+            // the hook it overrides).
+            if (t.template) {
+              if (ir.template)
+                problems.push(`${sources[i]!.file}: @wren-template is given twice in ${ir.name}.`);
+              else ir.template = t.template;
+            }
             if (t.design !== undefined || t.default !== undefined) {
               const overrides = new Map(ir.designOverrides ?? []);
               overrides.set(n, {
@@ -1698,10 +1705,6 @@ export function readProgram(
         ir.events.some((e) => e.name === n),
       );
     if (rowsApi) pushRowsMembers(ir);
-    if (ir.template && !rowsApi)
-      problems.push(
-        `${ir.file}: ${owner}: @wren-template needs the on-request rows API (fluent rowKeys and selectedKey, onRowNeeded, onRowReleased, onSelectionChange).`,
-      );
     // A one-parameter fluent method with a reader (`text()`, `isText()`,
     // `getText()`) is also a property: `w.text = "OK"` and `w.text` are
     // sugar over the two methods, so Wrench's assignments and a chain are
@@ -2555,6 +2558,69 @@ export function readProgram(
     }
   }
 
+  // `@wren-template` needs the on-request rows API, on the class or an
+  // ancestor (a subclass inherits `items`). `default=<member>` names a
+  // member of the lineage that makes an item's row from its text, and the
+  // class gets `items(source)` with no block, rendering each item with it.
+  {
+    const byName = new Map([...classes.values()].map((c) => [c.name, c]));
+    const lineageOf = (c: ClassBuilder): ClassBuilder[] => {
+      const out: ClassBuilder[] = [];
+      for (
+        let at: ClassBuilder | undefined = c;
+        at;
+        at = at.extends ? byName.get(at.extends) : undefined
+      )
+        out.push(at);
+      return out;
+    };
+    for (const c of byName.values()) {
+      if (!c.template) continue;
+      const chain = lineageOf(c);
+      if (!chain.some((k) => k.methods.some((m) => m.vm?.kind === "items"))) {
+        problems.push(
+          `${c.file}: ${c.name}: @wren-template needs the on-request rows API (fluent rowKeys and selectedKey, onRowNeeded, onRowReleased, onSelectionChange).`,
+        );
+        continue;
+      }
+      const render = c.template.default;
+      if (render === undefined) continue;
+      const maker = chain
+        .flatMap((k) => k.methods)
+        .find((m) => m.name === render && !m.vm && wrenParamCount(m) === 1);
+      if (!maker) {
+        problems.push(
+          `${c.file}: ${c.name}: @wren-template default=${render} names no method of one parameter (an item's text) that makes its row.`,
+        );
+        continue;
+      }
+      // An ancestor's own one-argument `items` (Widget's alignment setter)
+      // keeps taking a String; anything else is the rows' source.
+      const alignment = chain.some((k) =>
+        k.methods.some((m) => m.name === "items" && !m.vm && wrenParamCount(m) === 1),
+      );
+      c.methods.push({
+        name: "items",
+        tsName: "items",
+        params: [
+          {
+            name: "source",
+            tsName: "source",
+            type: { k: "any", follows: { k: "list", of: { k: "any" } } },
+          },
+        ],
+        returns: { k: "void" },
+        async: false,
+        fluent: true,
+        vm: { kind: "itemsDefault", render, alignment },
+        description: `Keeps one row per item of a List (or a Signal, Computed or Fn holding one), each the row ${render} makes from the item's text: items with a block gives the rows of your own.`,
+        docs: alignment
+          ? 'A String is still the alignment of the children (`items("center")`).'
+          : "",
+      });
+    }
+  }
+
   // `@wren-local <field>.<member>`: the field is the value's (its own or the
   // `source` every event sample carries), a handle, and its class (or an
   // ancestor) has that member callable with no arguments.
@@ -2757,6 +2823,11 @@ export function readProgram(
   return {
     modules: [...out.values()].sort((a, b) => a.module.localeCompare(b.module)),
   };
+}
+
+/** How many parameters a method takes from a Wren caller. */
+function wrenParamCount(m: MethodIR): number {
+  return m.params.filter((p) => !p.context && !p.hidden).length;
 }
 
 /** The VM members a list with the on-request rows API gets (the shape

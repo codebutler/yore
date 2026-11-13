@@ -15,7 +15,7 @@ export const ListViewItemDoubleClickEvent = defineValue("ListViewItemDoubleClick
     source: t.typeParam("T", t.optional(t.handle(classRef("ListView")))),
   },
   fieldDocs: {
-    value: "The user double-clicked a row: its key.",
+    value: "The user double-clicked a row, or pressed Enter on the picked one: its key.",
     source: "The object the event happened to: the one whose handler or block it is.",
   },
 });

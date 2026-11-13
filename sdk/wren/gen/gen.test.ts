@@ -872,12 +872,32 @@ export class Story extends Feed {}
     expect(generated).toContain("Signal.pickLink_(this, cell)");
   });
 
+  /** The feed with a member that makes a row from an item's text. */
+  const withDefaultRow = (files: Record<string, string>) => ({
+    ...files,
+    "sdk/feed/internal/feed.ts": files["sdk/feed/internal/feed.ts"]!.replace(
+      "  /** A row went back. */",
+      "  /** The row an item gets with no row of its own. */\n  defaultRow(label: string): Slot {\n    void label;\n    return new Slot();\n  }\n  /** A row went back. */",
+    ),
+  });
+
   test("@wren-template records the template in designer metadata", async () => {
-    const ir = readProgram(fixture(feed("\n   *\n   * @wren-template default=defaultRow")), [
-      "sdk/feed.ts",
-    ]);
+    const ir = readProgram(
+      fixture(withDefaultRow(feed("\n   *\n   * @wren-template default=defaultRow"))),
+      ["sdk/feed.ts"],
+    );
     const cls = ir.modules[0]!.classes.find((c) => c.name === "Feed")!;
     expect(cls.template).toEqual({ default: "defaultRow" });
+    // default= gives items(source) with no block, rendering the item's text.
+    expect(cls.methods.find((m) => m.name === "items" && m.params.length === 1)?.vm).toEqual({
+      kind: "itemsDefault",
+      render: "defaultRow",
+      alignment: false,
+    });
+    // A default= naming nothing that makes a row is an error.
+    expect(problems(feed("\n   *\n   * @wren-template default=defaultRow"))).toEqual([
+      expect.stringContaining("default=defaultRow names no method"),
+    ]);
     const { RepeaterDesign } = await import("../generated/designer/Repeater.ts");
     expect(RepeaterDesign.template).toEqual({ items: "items", selected: "selectedItem" });
     // On a class without the rows API it is an error.
@@ -892,6 +912,28 @@ export class Story extends Feed {}
           .replace(/  \/\*\* Gives the rows their keys\. \*\/\n  rowKeys[^}]*}\n/, ""),
       }),
     ).toEqual([expect.stringContaining("@wren-template")]);
+  });
+
+  test("a subclass declares its own default row on the hook it overrides", () => {
+    const files = withDefaultRow(feed(""));
+    files["sdk/feed/internal/feed.ts"] = files["sdk/feed/internal/feed.ts"]!.replace(
+      "/** A feed of stories, with no members of its own. */\nexport class Story extends Feed {}",
+      "/** A feed of stories, with a default row. */\nexport class Story extends Feed {\n  /**\n   * A row is needed.\n   *\n   * @wren-template default=defaultRow\n   */\n  override onRowNeeded(handler: (request: SlotRequest) => void): this {\n    return super.onRowNeeded(handler);\n  }\n}",
+    );
+    const ir = readProgram(fixture(files), ["sdk/feed.ts"]);
+    const story = ir.modules[0]!.classes.find((c) => c.name === "Story")!;
+    expect(story.template).toEqual({ default: "defaultRow" });
+    expect(story.methods.map((m) => m.name)).toEqual(["items"]);
+    expect(story.methods[0]!.vm).toEqual({
+      kind: "itemsDefault",
+      render: "defaultRow",
+      alignment: false,
+    });
+    // The shipped ListView renders an item's text by default, and still
+    // takes Widget's alignment as a String.
+    const generated = readFileSync(join(REPO, "sdk/wren/generated/gui/lists/ListView.ts"), "utf8");
+    expect(generated).toContain("if (source is String) return super.items(source)");
+    expect(generated).toContain("defaultRow(item.toString)");
   });
 });
 

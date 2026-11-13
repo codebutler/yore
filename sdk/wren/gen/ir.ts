@@ -136,6 +136,11 @@ export interface MethodIR extends FunctionIR {
      *  API keeps one row per item of a list, kept by identity (std/signal's
      *  `rows_`). */
     | { readonly kind: "items" }
+    /** `items(source)` with no block: the rows a `@wren-template
+     *  default=<render>` class shows for an item given no row of its own
+     *  (`render(item.toString)`). With `alignment`, an ancestor's own
+     *  one-argument `items` (Widget's alignment) still takes a String. */
+    | { readonly kind: "itemsDefault"; readonly render: string; readonly alignment: boolean }
     /** `linkSelectedItem(cell)` / `bindSelectedItem(source)`: the picked
      *  row's item, through std/signal's `pick_`. */
     | { readonly kind: "selectedItem"; readonly mode: "link" | "bind" }

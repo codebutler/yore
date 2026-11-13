@@ -127,7 +127,8 @@ record TreeSortOptions {
 // Lists, pickers and trees: `ListView`, `Select`, `Sidebar`, `FileList`… —
 // the Toolbox's Lists group.
 class Lists {
-  // Above this many rows a list of default rows windows itself.
+  // Above this many rows a list windows itself: only the rows near the view
+  // are built (below it every row is, laid out in flow).
   static AUTO_VIRTUAL_ROWS = 400
 
   // The ids of every node with children, at any depth (for a tree opened all
@@ -530,13 +531,14 @@ class IconGrid is Widget {
 // given, a glyph, a dim detail, a key hint and marked characters), a plain
 // string, or a row the program fills itself (`onRowNeeded`). One row is the
 // `value` (its key), moved by click or the arrow keys and reported by
-// `onChange`; `onItemDoubleClick` reports a double-click. A long list windows
-// its rows (`virtual`, or by itself past `AUTO_VIRTUAL_ROWS` rows) and keeps
-// `scrollToIndex`, `visibleRange` and `restoreTop` for a transcript that
-// follows its tail. The string-options members (`options`, `addOption`,
+// `onChange`; `onItemDoubleClick` reports a double-click or Enter. It is a
+// Repeater with the ListViewItem row: rows are kept by key, and a long list
+// windows its rows (`virtual`, or by itself past `AUTO_VIRTUAL_ROWS` rows)
+// and keeps `scrollToIndex`, `visibleRange` and `restoreTop` for a transcript
+// that follows its tail. The string-options members (`options`, `addOption`,
 // `sorted`, `selectedIndex`, …) are the classic list-box face over string
 // items, whose keys are their indexes.
-class ListView is Widget {
+class ListView is Repeater {
   // Makes a list of those items (ListViewItems; strings go in with
   // `options`).
   construct new()
@@ -565,12 +567,6 @@ class ListView is Widget {
   // framed pane or when using the list to lay out a transcript.
   bordered=(value as Bool)
 
-  // The text shown when there are no items.
-  empty as String
-
-  // The text shown when there are no items.
-  empty=(value as String or Signal(of String) or Computed(of String) or (Fn() as String))
-
   // Replaces the options (the selection is cleared).
   options as List(of String)
 
@@ -582,12 +578,6 @@ class ListView is Widget {
 
   // Shows the options in alphabetical order.
   sorted=(value as Bool)
-
-  // Selects the option at an index (null for none).
-  selectedIndex as Num or Null
-
-  // Selects the option at an index (null for none).
-  selectedIndex=(value as Num or Null)
 
   // Selects an option by its text (null for none).
   selectedOption as String or Null
@@ -617,6 +607,10 @@ class ListView is Widget {
 
   // `rows()` that follows a signal.
   bindRows(signal as Signal(of List(of ListViewItem)) or Computed(of List(of ListViewItem)) or (Fn() as List(of ListViewItem))) as ListView
+
+  // The row a list shows for an item when it is given no row of its own: the
+  // item's text, as the default row draws a label.
+  defaultRow(label as String) as Widget
 
   // The key of the item at `index`.
   keyAt(index as Num) as String or Num or Null
@@ -655,15 +649,6 @@ class ListView is Widget {
 
   // Whether the list draws its border.
   isBordered() as Bool
-
-  // The text shown when there are no items.
-  empty(text as String) as ListView
-
-  // The text shown when there are no items.
-  getEmpty() as String
-
-  // `empty()` that follows a signal.
-  bindEmpty(signal as Signal(of String) or Computed(of String) or (Fn() as String)) as ListView
 
   // Replaces the options (the selection is cleared).
   options(options as List(of String)) as ListView
@@ -704,15 +689,6 @@ class ListView is Widget {
   // Whether the options are shown sorted.
   isSorted() as Bool
 
-  // Selects the option at an index (null for none).
-  selectedIndex() as ListView
-
-  // Selects the option at an index (null for none).
-  selectedIndex(index as Num) as ListView
-
-  // The selected option's index, or null.
-  getSelectedIndex() as Num or Null
-
   // Selects an option by its text (null for none).
   selectedOption() as ListView
 
@@ -722,44 +698,27 @@ class ListView is Widget {
   // The selected option's text, or null.
   getSelectedOption() as String or Null
 
-  // Windows the rows: only the ones near the viewport exist.
-  virtual(opts as ListVirtualOptions) as ListView
-
-  // Scrolls so the row at `index` is at the top; true when it moved.
-  scrollToIndex(index as Num) as Bool
-
-  // Puts the row at `index` under the top edge again, with the heights the
-  // rows had, after the list was rebuilt (a transcript that keeps its place).
-  restoreTop(index as Num, heights as List(of Num))
-
-  // The rows that exist now (a windowed list; every row otherwise).
-  visibleRange() as IndexRange
-
   // Links value both ways to a cell (a Signal): the cell drives it, and its
   // Change writes the cell.
   linkValue(cell as Signal(of String or Num)) as ListView
 
-  // Draws the rows as the program's own: for each row it shows, the list
-  // hands the program a `ListViewRow` to fill (`e.row`, with the row's `key`
-  // and `index`), and keeps it while the row's item says the same. A long
-  // list asks only for the rows in view (`virtual`). A row whose item changes
-  // — another label, detail, key hint, mark or glyph — is asked for again;
-  // content that follows the program's own data can bind to it.
-  onRowNeeded(fn as Fn(ListViewRowRequest))
+  // Keeps one row per item of a List (or a Signal, Computed or Fn holding
+  // one), each the row defaultRow makes from the item's text: items with a
+  // block gives the rows of your own.
+  items(source as Signal(of List(of Any)) or Computed(of List(of Any)) or (Fn() as List(of Any))) as ListView
 
   // The user picked a row: its key (an options list's index).
   onChange(fn as Fn(ListViewChangeEvent))
 
-  // The user double-clicked a row: its key.
+  // The user double-clicked a row, or pressed Enter on the picked one: its
+  // key.
   onItemDoubleClick(fn as Fn(ListViewItemDoubleClickEvent))
-
-  // Reports the rows' total height when it changes (a windowed list).
-  onContentHeightChange(fn as Fn(ListViewContentHeightChangeEvent))
 }
 
 // A ListView's row around a program's content: `leading`/`trailing` widgets,
-// a `rule` under it, the hover and selected wash.
-class ListViewRow is Widget {
+// a `rule` under it, the hover and selected wash. It is a Repeater's row of
+// ListView's own kind.
+class ListViewRow is RepeaterRow {
   // A widget at the row's start (a glyph, a checkbox).
   leading() as ListViewRow
 
@@ -1228,6 +1187,25 @@ class Repeater is Widget {
   // The size of a row not yet shown.
   getEstimatedRowSize() as Num
 
+  // Windows the rows: only the ones near the view exist. `estimateSize` is a
+  // row's size until it is shown; with `measureRows` each row shown is
+  // measured (rows of varying size), else every row is that size. `overscan`
+  // rows are kept ready beyond each edge of the view (8 by default).
+  virtual(options as ListVirtualOptions) as Repeater
+
+  // Scrolls so the row at `index` is at the top (as far as the rows go); true
+  // when the list moved.
+  scrollToIndex(index as Num) as Bool
+
+  // Puts the row at `index` under the top edge again, with the sizes the rows
+  // had (`sizes`, by index), after the list was built anew: a transcript that
+  // keeps its place. The row stays there while rows above it are measured,
+  // until the reader scrolls.
+  restoreTop(index as Num, sizes as List(of Num))
+
+  // The rows that exist now (a windowed list; every row otherwise).
+  visibleRange() as IndexRange
+
   // Which way the rows stack: top to bottom ("column") or left to right
   // ("row").
   direction(value as "column" or "row") as Repeater
@@ -1275,10 +1253,10 @@ class Repeater is Widget {
   // and a program whose items move sets it again.
   selectedIndex(index as Num) as Repeater
 
-  // Its rows, in order: every one it holds, whether or not it is drawn now (a
-  // long list draws only the rows near the view). Rows on request
+  // Its row widgets, in order: every one it holds, whether or not it is drawn
+  // now (a long list draws only the rows near the view). Rows on request
   // (`rowCount`) are only the ones built now, near the view.
-  getRows() as List(of WidgetNode)
+  getRowWidgets() as List(of WidgetNode)
 
   // The index of the picked row, or null.
   getSelectedIndex() as Num or Null
@@ -1328,6 +1306,10 @@ class Repeater is Widget {
   // dispose with whatever it built for it.
   onRowReleased(fn as Fn(RepeaterRowRequest))
 
+  // The rows' total size changed (a windowed list): its height in a column,
+  // its width in a row.
+  onContentHeightChange(fn as Fn(RepeaterContentHeightChangeEvent))
+
   // The user picked a row (a click, or a navigation key), or the picked row
   // left: its index, or null.
   onSelectionChange(fn as Fn(RepeaterSelectionChangeEvent))
@@ -1339,7 +1321,8 @@ class Repeater is Widget {
 // One row of a Repeater whose rows are built as they come into view
 // (`rowCount` with `onRowNeeded`): an empty box the program fills. While the
 // list's rows may be picked it wears the desktop's hover and selected washes,
-// as a ListView's rows do.
+// as a ListView's rows do (a ListView's rows are RepeaterRows of their own
+// kind, `ListViewRow`).
 class RepeaterRow is Widget {
 }
 
@@ -1623,31 +1606,6 @@ class ListViewItem {
   marks as List(of Num) or Null
 }
 
-// A row a list asks its program to fill (`onRowNeeded`).
-class ListViewRowRequest(of T as ListView) {
-  // The row's key: its item's `id`.
-  key as String or Num
-
-  // Where the row is in the list when it is asked for.
-  index as Num
-
-  // The row to fill: its content goes in with `child`, and it has
-  // `leading`/`trailing` slots and a `rule`.
-  row as ListViewRow
-
-  // The object the event happened to: the one whose handler or block it is.
-  source as T or Null
-}
-
-// The rows that exist now: from `start` up to (not including) `end`.
-class IndexRange {
-  // The first row's index.
-  start as Num
-
-  // One past the last row's index.
-  end as Num
-}
-
 // A multi-select tree's proposed selection (`multiSelect()`). `values` keeps
 // the order the rows were picked in: rows already selected stay where they
 // were and new ones are appended (a range runs from the anchor toward the
@@ -1735,6 +1693,15 @@ class RepeaterRowRequest(of T as Repeater) {
 
   // The object the event happened to: the one whose handler or block it is.
   source as T or Null
+}
+
+// The rows that exist now: from `start` up to (not including) `end`.
+class IndexRange {
+  // The first row's index.
+  start as Num
+
+  // One past the last row's index.
+  end as Num
 }
 
 // Where a sidebar row was right-clicked: its id and the pointer's position.
@@ -1887,17 +1854,9 @@ class ListViewChangeEvent(of T as ListView) {
 
 // What a ListView's ItemDoubleClick event carries.
 class ListViewItemDoubleClickEvent(of T as ListView) {
-  // The user double-clicked a row: its key.
+  // The user double-clicked a row, or pressed Enter on the picked one: its
+  // key.
   value as String or Num
-
-  // The object the event happened to: the one whose handler or block it is.
-  source as T or Null
-}
-
-// What a ListView's ContentHeightChange event carries.
-class ListViewContentHeightChangeEvent(of T as ListView) {
-  // Reports the rows' total height when it changes (a windowed list).
-  height as Num
 
   // The object the event happened to: the one whose handler or block it is.
   source as T or Null
@@ -2008,6 +1967,16 @@ class TreeRowToggleEvent(of T as Tree) {
 
   // A row toggle was pressed: `on` is the state it asks for.
   on as Bool
+
+  // The object the event happened to: the one whose handler or block it is.
+  source as T or Null
+}
+
+// What a Repeater's ContentHeightChange event carries.
+class RepeaterContentHeightChangeEvent(of T as Repeater) {
+  // The rows' total size changed (a windowed list): its height in a column,
+  // its width in a row.
+  height as Num
 
   // The object the event happened to: the one whose handler or block it is.
   source as T or Null

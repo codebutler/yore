@@ -598,7 +598,7 @@ export const membersIconGrid = (o: M.IconGrid): ClassImpl<typeof D.IconGrid> => 
 };
 export const wrapIconGrid = handleClass(D.IconGrid, M.IconGrid, membersIconGrid);
 export const membersListView = (o: M.ListView): ClassImpl<typeof D.ListView> => {
-  const base = membersWidget(o);
+  const base = membersRepeater(o);
   return {
     props: { ...base.props },
     methods: {
@@ -619,6 +619,10 @@ export const membersListView = (o: M.ListView): ClassImpl<typeof D.ListView> => 
       getRows: (_a, _c) => {
         const r = o.getRows();
         return r.map((x) => (x == null ? x : out_ListViewItem(x)) as never);
+      },
+      defaultRow: (a, _c) => {
+        const r = o.defaultRow(a.label);
+        return wrapWidget.wrap(r);
       },
       keyAt: (a, _c) => {
         const r = o.keyAt(a.index);
@@ -642,10 +646,6 @@ export const membersListView = (o: M.ListView): ClassImpl<typeof D.ListView> => 
         o.bordered(a.value);
       },
       isBordered: (_a, _c) => o.isBordered(),
-      empty: (a, _c) => {
-        o.empty(a.text);
-      },
-      getEmpty: (_a, _c) => o.getEmpty(),
       options: (a, _c) => {
         o.options([...a.options]);
       },
@@ -675,13 +675,6 @@ export const membersListView = (o: M.ListView): ClassImpl<typeof D.ListView> => 
         o.sorted(opt(a.value));
       },
       isSorted: (_a, _c) => o.isSorted(),
-      selectedIndex: (a, _c) => {
-        o.selectedIndex(nul(a.index));
-      },
-      getSelectedIndex: (_a, _c) => {
-        const r = o.getSelectedIndex();
-        return nul(r);
-      },
       selectedOption: (a, _c) => {
         o.selectedOption(nul(a.option));
       },
@@ -689,39 +682,9 @@ export const membersListView = (o: M.ListView): ClassImpl<typeof D.ListView> => 
         const r = o.getSelectedOption();
         return nul(r);
       },
-      virtual: (a, _c) => {
-        o.virtual(((r) => ({ ...compact(r) }))(a.opts));
-      },
-      scrollToIndex: (a, _c) => o.scrollToIndex(a.index),
-      restoreTop: (a, _c) => {
-        o.restoreTop(a.index, [...a.heights]);
-      },
-      visibleRange: (_a, _c) => o.visibleRange(),
     },
     events: {
       ...base.events,
-      RowNeeded: (fire) => {
-        o.onRowNeeded((p0) => {
-          fire({
-            e: {
-              key: ((value) => {
-                if (value === undefined) throw new Error("Missing key in onRowNeeded event");
-                return value;
-              })(p0.key),
-              index: ((value) => {
-                if (value === undefined) throw new Error("Missing index in onRowNeeded event");
-                return value;
-              })(p0.index),
-              row: wrapListViewRow.wrap(
-                ((value) => {
-                  if (value === undefined) throw new Error("Missing row in onRowNeeded event");
-                  return value;
-                })(p0.row),
-              ),
-            },
-          });
-        });
-      },
       Change: (fire) => {
         o.onChange((p0) => {
           fire({
@@ -747,25 +710,12 @@ export const membersListView = (o: M.ListView): ClassImpl<typeof D.ListView> => 
           });
         });
       },
-      ContentHeightChange: (fire) => {
-        o.onContentHeightChange((p0) => {
-          fire({
-            e: {
-              height: ((value) => {
-                if (value === undefined)
-                  throw new Error("Missing height in onContentHeightChange event");
-                return value;
-              })(p0),
-            },
-          });
-        });
-      },
     },
   };
 };
 export const wrapListView = handleClass(D.ListView, M.ListView, membersListView);
 export const membersListViewRow = (o: M.ListViewRow): ClassImpl<typeof D.ListViewRow> => {
-  const base = membersWidget(o);
+  const base = membersRepeaterRow(o);
   return {
     props: { ...base.props },
     methods: {
@@ -1135,6 +1085,14 @@ export const membersRepeater = (o: M.Repeater): ClassImpl<typeof D.Repeater> => 
         o.estimatedRowSize(a.size);
       },
       getEstimatedRowSize: (_a, _c) => o.getEstimatedRowSize(),
+      virtual: (a, _c) => {
+        o.virtual(((r) => ({ ...compact(r) }))(a.options));
+      },
+      scrollToIndex: (a, _c) => o.scrollToIndex(a.index),
+      restoreTop: (a, _c) => {
+        o.restoreTop(a.index, [...a.sizes]);
+      },
+      visibleRange: (_a, _c) => o.visibleRange(),
       direction: (a, _c) => {
         o.direction(a.value);
       },
@@ -1150,8 +1108,8 @@ export const membersRepeater = (o: M.Repeater): ClassImpl<typeof D.Repeater> => 
       selectedIndex: (a, _c) => {
         o.selectedIndex(nul(a.index));
       },
-      getRows: (_a, _c) => {
-        const r = o.getRows();
+      getRowWidgets: (_a, _c) => {
+        const r = o.getRowWidgets();
         return r.map((x) => wrapWidgetNode.wrap(x));
       },
       getSelectedIndex: (_a, _c) => {
@@ -1208,6 +1166,19 @@ export const membersRepeater = (o: M.Repeater): ClassImpl<typeof D.Repeater> => 
                   return value;
                 })(p0.row),
               ),
+            },
+          });
+        });
+      },
+      ContentHeightChange: (fire) => {
+        o.onContentHeightChange((p0) => {
+          fire({
+            e: {
+              height: ((value) => {
+                if (value === undefined)
+                  throw new Error("Missing height in onContentHeightChange event");
+                return value;
+              })(p0),
             },
           });
         });

@@ -272,8 +272,8 @@ describe("rows on request", () => {
       expect(after[0]!.doneBox).toBe(before[0]!.doneBox!);
       expect(after[1]!.doneBox).not.toBe(before[1]!.doneBox!);
       const shell = (
-        run.widget("list") as unknown as { getRows(): { childNodes: unknown[] }[] }
-      ).getRows()[1]!;
+        run.widget("list") as unknown as { getRowWidgets(): { childNodes: unknown[] }[] }
+      ).getRowWidgets()[1]!;
       expect(shell.childNodes.length).toBe(1);
     } finally {
       run.vm.dispose();

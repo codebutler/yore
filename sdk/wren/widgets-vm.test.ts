@@ -993,7 +993,7 @@ System.print(list.items)
     expect(r.errors).toEqual([]);
     expect(r.out).toBe("center\n");
     const list = kept[0] as unknown as WidgetNode & {
-      getRows(): readonly WidgetNode[];
+      getRowWidgets(): readonly WidgetNode[];
       getSelectedIndex(): number | null;
     };
     const renderer = new RecordingRenderer();
@@ -1001,16 +1001,16 @@ System.print(list.items)
     renderer.emit({ type: "resize", id: list.id, width: 320, height: 200 });
     const texts = () =>
       list
-        .getRows()
+        .getRowWidgets()
         .map((row) => (row.childNodes[0] as unknown as { getText?(): string })?.getText?.() ?? "");
     await until(() => texts().join() === "Ada,Grace");
     expect(texts()).toEqual(["Ada", "Grace"]);
-    const ada = list.getRows()[0];
+    const ada = list.getRowWidgets()[0];
     await run(`names.value = ["Hedy"] + names.value`);
     await until(() => texts().join() === "Hedy,Ada,Grace");
     expect(texts()).toEqual(["Hedy", "Ada", "Grace"]);
     // Ada's row moved down one; it was not built again.
-    expect(list.getRows()[1]).toBe(ada);
+    expect(list.getRowWidgets()[1]).toBe(ada);
     const picked = await run(`list.selectedItem = "Grace"\nSystem.print(list.selectedItem)`);
     expect(picked.errors).toEqual([]);
     expect(picked.out).toBe("Grace\n");
@@ -1018,7 +1018,7 @@ System.print(list.items)
     expect(list.getSelectedIndex()).toBe(2);
     // The user's own pick (a press on Hedy's row) reaches selectedItem
     // through the key the list holds, not the index the event carries.
-    const hedy = list.getRows()[0] as WidgetNode;
+    const hedy = list.getRowWidgets()[0] as WidgetNode;
     renderer.emit({
       type: "pointer",
       id: hedy.id,
@@ -1043,4 +1043,71 @@ System.print(list.items)
     }
     expect(shown).toBe("Hedy\n");
     mounted.dispose();
+  });
+
+for (const thread of ["main", "worker"] as const)
+  test(`a ListView's items(source) shows the default row, or the block's, and picks by item (${thread})`, async () => {
+    await boot(thread);
+    const r = await run(`
+import "gui/lists" for ListView
+import "gui/toolkit" for Text
+import "std/signal" for Signal
+var names = Signal.new(["Ada", "Grace"])
+var plain = ListView.new().items(names)
+var custom = ListView.new().items(names) {|name| Text.new("<%(name)>") }
+var many = ListView.new().items(Signal.new((0...1000).toList))
+Probe.keep(plain)
+Probe.keep(custom)
+Probe.keep(many)
+// Widget's own items(value) (the cross alignment) still takes a String.
+plain.items("center")
+System.print(plain.items)
+`);
+    expect(r.errors).toEqual([]);
+    expect(r.out).toBe("center\n");
+    type Rows = WidgetNode & {
+      getRowWidgets(): readonly WidgetNode[];
+      getSelectedIndex(): number | null;
+      getValue(): unknown;
+    };
+    const [plain, custom, many] = kept as unknown as [Rows, Rows, Rows];
+    const renderer = new RecordingRenderer();
+    const mounted = [plain, custom, many].map((list, i) => {
+      const m = list.mount(renderer, `listview-vm-${i}`);
+      renderer.emit({ type: "resize", id: list.id, width: 320, height: 200 });
+      return m;
+    });
+    const texts = (list: Rows) =>
+      list
+        .getRowWidgets()
+        .map((row) => (row.childNodes[0] as unknown as { getText?(): string })?.getText?.() ?? "");
+    await until(
+      () => texts(plain).join() === "Ada,Grace" && texts(custom).join() === "<Ada>,<Grace>",
+    );
+    expect(texts(plain)).toEqual(["Ada", "Grace"]);
+    expect(texts(custom)).toEqual(["<Ada>", "<Grace>"]);
+    const picked = await run(`plain.selectedItem = "Grace"\nSystem.print(plain.selectedItem)`);
+    expect(picked.errors).toEqual([]);
+    expect(picked.out).toBe("Grace\n");
+    await until(() => plain.getSelectedIndex() === 1);
+    expect(plain.getSelectedIndex()).toBe(1);
+    // A long list windows its rows: scrolling hands rows back to the
+    // program, which builds others, with no error.
+    await until(() => texts(many).length > 0);
+    expect(texts(many)[0]).toBe("0");
+    for (let i = 1; i <= 5; i++) {
+      renderer.emit({
+        type: "scroll",
+        id: many.id,
+        left: 0,
+        top: i * 4000,
+        width: 320,
+        height: 200,
+      });
+      await tick();
+    }
+    await until(() => texts(many).includes("800") || texts(many).includes("820"));
+    expect(texts(many)).not.toContain("0");
+    expect(vm!.errors()).toEqual([]);
+    for (const m of mounted) m.dispose();
   });

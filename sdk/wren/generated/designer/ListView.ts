@@ -99,8 +99,8 @@ export const ListViewDesign: DesignerControl = {
     },
     {
       key: "empty",
-      label: "Empty",
-      description: "The text shown when there are no items.",
+      label: "Empty Text",
+      description: "Sets the note shown while there are no rows.",
       kind: "text",
       setter: "empty",
       reader: "getEmpty",
@@ -190,7 +190,7 @@ export const ListViewDesign: DesignerControl = {
     },
     {
       name: "ItemDoubleClick",
-      description: "The user double-clicked a row: its key.",
+      description: "The user double-clicked a row, or pressed Enter on the picked one: its key.",
       sample: "ListViewItemDoubleClickEvent",
     },
     {
@@ -263,4 +263,9 @@ export const ListViewDesign: DesignerControl = {
       sample: "WidgetBlurEvent",
     },
   ],
+  template: {
+    items: "items",
+    selected: "selectedItem",
+    default: "defaultRow",
+  },
 };

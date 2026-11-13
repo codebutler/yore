@@ -3,6 +3,9 @@ import { RecordingRenderer } from "../../widget-kernel.ts";
 import { ListView, AUTO_VIRTUAL_ROWS } from "./list-view.ts";
 import { computed, effect, signal } from "../../../std/signal.ts";
 import { Text } from "./text.ts";
+import { Repeater } from "./repeater.ts";
+import { RepeaterRow } from "./repeater-row.ts";
+import { ListViewRow } from "./list-view-row.ts";
 
 test("lists have a border by default and embedded lists can remove and restore it", () => {
   const list = new ListView().options(["One", "Two"]);
@@ -132,7 +135,7 @@ test("a program fills its rows: a ListViewRow with slots and a rule", () => {
   expect(asked).toEqual(["ada"]);
 });
 
-test("an empty list shows its note; a long list windows its rows", () => {
+test("an empty list shows its note; a long list windows its rows, a program's rows too", () => {
   const empty = new ListView([]).empty("Nothing here");
   expect(empty.childNodes).toHaveLength(1);
   expect(empty.childNodes[0]!.state.content.text).toBe("Nothing here");
@@ -145,7 +148,9 @@ test("an empty list shows its note; a long list windows its rows", () => {
     .onRowNeeded(({ key, row }) => row.child(new Text(String(key))))
     .rows(Array.from({ length: AUTO_VIRTUAL_ROWS + 1 }, (_, i) => ({ id: i, label: String(i) })));
   templated.mount(renderer, "root");
-  expect(templated.visibleRange()).toEqual({ start: 0, end: AUTO_VIRTUAL_ROWS + 1 });
+  // A program's rows window too: the engine measures each row it shows.
+  expect(templated.visibleRange().start).toBe(0);
+  expect(templated.visibleRange().end).toBeLessThan(AUTO_VIRTUAL_ROWS);
   const explicit = new ListView().options(["a", "b", "c"]).virtual({ estimateSize: 20 });
   explicit.mount(renderer, "root");
   expect(explicit.visibleRange()).toEqual({ start: 0, end: 3 });
@@ -221,4 +226,130 @@ test("building a list of a program's rows inside an effect leaves that effect al
   });
   items.set([{ id: "a" }, { id: "b" }]);
   expect(runs).toBe(1);
+});
+
+// ListView is the engine (Repeater) plus the ListViewItem row: the pick,
+// the keys, Enter and the double-click are the engine's.
+
+const BOUNDS = { left: 0, top: 0, right: 200, bottom: 24, width: 200, height: 24 };
+const NO_MODIFIERS = { ctrl: false, meta: false, shift: false, alt: false };
+
+test("ListView is a Repeater", () => {
+  expect(new ListView() instanceof Repeater).toBe(true);
+});
+
+test("Enter on the picked row reports onItemDoubleClick", () => {
+  const opened: (string | number)[] = [];
+  const list = new ListView<string>([
+    { id: "a", label: "Apple" },
+    { id: "b", label: "Banana" },
+  ]).onItemDoubleClick((key) => opened.push(key));
+  const renderer = new RecordingRenderer();
+  const mounted = list.mount(renderer, "enter-list");
+  list.value("b");
+  renderer.emit({
+    type: "key",
+    id: list.id,
+    kind: "down",
+    key: "Enter",
+    code: "Enter",
+    repeat: false,
+    composing: false,
+    modifiers: NO_MODIFIERS,
+  });
+  expect(opened).toEqual(["b"]);
+  mounted.dispose();
+});
+
+test("a double-click reports the pressed row though the press names the list", () => {
+  const opened: (string | number)[] = [];
+  const picked: (string | number)[] = [];
+  const list = new ListView<string>([
+    { id: "a", label: "Apple" },
+    { id: "b", label: "Banana" },
+    { id: "c", label: "Cherry" },
+  ])
+    .onChange((key) => picked.push(key))
+    .onItemDoubleClick((key) => opened.push(key));
+  const renderer = new RecordingRenderer();
+  const mounted = list.mount(renderer, "double-list");
+  const row = list.getRowWidgets()[1]!;
+  const click = (clickCount: number) => {
+    for (const phase of ["down", "up"] as const)
+      renderer.emit({
+        type: "pointer",
+        id: row.id,
+        phase,
+        pointerId: 1,
+        pointerType: "mouse",
+        primary: true,
+        button: 0,
+        buttons: phase === "down" ? 1 : 0,
+        clientX: 10,
+        clientY: 30,
+        pressure: 0.5,
+        bounds: BOUNDS,
+        modifiers: NO_MODIFIERS,
+      });
+    renderer.emit({
+      type: "press",
+      id: list.id,
+      button: 0,
+      clientX: 10,
+      clientY: 30,
+      clickCount,
+      bounds: BOUNDS,
+      modifiers: NO_MODIFIERS,
+    });
+  };
+  click(1);
+  expect(picked).toEqual(["b"]);
+  expect(opened).toEqual([]);
+  click(2);
+  expect(opened).toEqual(["b"]);
+  mounted.dispose();
+});
+
+test("the value stays while its key leaves the rows and comes back with it", () => {
+  const list = new ListView<string>([
+    { id: "a", label: "Apple" },
+    { id: "b", label: "Banana" },
+  ]);
+  list.value("b");
+  list.rows([{ id: "a", label: "Apple" }]);
+  expect(list.getValue()).toBe("b");
+  list.rows([
+    { id: "a", label: "Apple" },
+    { id: "b", label: "Banana" },
+  ]);
+  expect(list.getSelectedKey()).toBe("b");
+  expect(list.getRowWidgets()[1]!.state.semantics.selected).toBe(true);
+});
+
+test("a ListView's rows are ListView rows of the engine: no second row around them", () => {
+  const list = new ListView<string>()
+    .onRowNeeded(({ row }) => row.child(new Text("x")))
+    .rows([{ id: "a", label: "A" }]);
+  const row = list.getRowWidgets()[0]!;
+  expect(row).toBeInstanceOf(ListViewRow);
+  expect(row).toBeInstanceOf(RepeaterRow);
+  expect(row.state.semantics.role).toBe("option");
+});
+
+test("a long list disposes the rows it scrolls past, and a program's scope with them", () => {
+  let ended = 0;
+  const list = new ListView<number>().onRowNeeded(({ key, row }) => {
+    row.child(new Text(String(key)));
+    row.own(() => ended++);
+  });
+  list.rows(Array.from({ length: 1000 }, (_, i) => ({ id: i, label: String(i) })));
+  const renderer = new RecordingRenderer();
+  const mounted = list.mount(renderer, "long-list");
+  renderer.emit({ type: "resize", id: list.id, width: 200, height: 100 });
+  const first = list.getRowWidgets()[0]!;
+  renderer.emit({ type: "scroll", id: list.id, left: 0, top: 12000, width: 200, height: 24000 });
+  expect(first.lifecycle).toBe("disposed");
+  expect(ended).toBeGreaterThan(0);
+  expect(list.getRowWidgets().length).toBeLessThan(40);
+  mounted.dispose();
 });

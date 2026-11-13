@@ -3,6 +3,8 @@
 
 import { ctor, defineClass, event, method, prop } from "../../../bindings/define.ts";
 import { t } from "../../../bindings/types.ts";
+import { IndexRange } from "./IndexRange.ts";
+import { RepeaterContentHeightChangeEvent } from "./RepeaterContentHeightChangeEvent.ts";
 import { RepeaterItemActivateEvent } from "./RepeaterItemActivateEvent.ts";
 import { RepeaterRowRequest } from "./RepeaterRowRequest.ts";
 import { RepeaterSelectionChangeEvent } from "./RepeaterSelectionChangeEvent.ts";
@@ -118,6 +120,36 @@ export const Repeater = defineClass("Repeater", {
       { fluent: true, nowait: true },
     ),
     getEstimatedRowSize: method({}, t.num, "The size of a row not yet shown."),
+    virtual: method(
+      {
+        options: t.record(
+          { estimateSize: t.num, overscan: t.optional(t.num), measureRows: t.optional(t.bool) },
+          "ListVirtualOptions",
+        ),
+      },
+      t.void,
+      "Windows the rows: only the ones near the view exist. `estimateSize` is a row's size until it is shown; with `measureRows` each row shown is measured (rows of varying size), else every row is that size. `overscan` rows are kept ready beyond each edge of the view (8 by default).",
+      {
+        fluent: true,
+        nowait: true,
+        docs: '```wren\nimport "gui/lists" for Repeater\nimport "gui/toolkit" for Text\nvar list = Repeater.new().virtual({"estimateSize": 20})\nlist.onRowNeeded {|e| e.row.child(Text.new("Row %(e.index)")) }\nlist.onRowReleased {|e| e.row.dispose() }\nlist.rowCount = 1000\nSystem.print(list.estimatedRowSize) //> 20\n```',
+      },
+    ),
+    scrollToIndex: method(
+      { index: t.num },
+      t.bool,
+      "Scrolls so the row at `index` is at the top (as far as the rows go); true when the list moved.",
+    ),
+    restoreTop: method(
+      { index: t.num, sizes: t.list(t.num) },
+      t.void,
+      "Puts the row at `index` under the top edge again, with the sizes the rows had (`sizes`, by index), after the list was built anew: a transcript that keeps its place. The row stays there while rows above it are measured, until the reader scrolls.",
+    ),
+    visibleRange: method(
+      {},
+      t.value(IndexRange),
+      "The rows that exist now (a windowed list; every row otherwise).",
+    ),
     direction: method(
       { value: t.enum(["column", "row"]) },
       t.void,
@@ -170,10 +202,10 @@ export const Repeater = defineClass("Repeater", {
       "Picks the row at that index (null: none). The pick stays on the row when the rows reorder, and clears when the row leaves. With keyed rows (`rowKeys`) the pick is the key at that index and follows it; with only a count (`rowCount`) the pick is a place: it clears only past a new count, and a program whose items move sets it again.",
       { fluent: true, nowait: true },
     ),
-    getRows: method(
+    getRowWidgets: method(
       {},
       t.list(t.handle(WidgetNode)),
-      "Its rows, in order: every one it holds, whether or not it is drawn now (a long list draws only the rows near the view). Rows on request (`rowCount`) are only the ones built now, near the view.",
+      "Its row widgets, in order: every one it holds, whether or not it is drawn now (a long list draws only the rows near the view). Rows on request (`rowCount`) are only the ones built now, near the view.",
     ),
     getSelectedIndex: method({}, t.optional(t.num), "The index of the picked row, or null."),
     selectedKey: method(
@@ -240,6 +272,10 @@ export const Repeater = defineClass("Repeater", {
     RowReleased: event(
       { e: t.value(RepeaterRowRequest) },
       "A row left the view (or the list): `e.row` is the program's again, to dispose with whatever it built for it.",
+    ),
+    ContentHeightChange: event(
+      { e: t.value(RepeaterContentHeightChangeEvent) },
+      "The rows' total size changed (a windowed list): its height in a column, its width in a row.",
     ),
     SelectionChange: event(
       { e: t.value(RepeaterSelectionChangeEvent) },

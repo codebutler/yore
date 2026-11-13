@@ -29,7 +29,13 @@ import {
 } from "../string-list.ts";
 import type { WidgetNode } from "../../widget-kernel.ts";
 import type { WidgetKind } from "../../../platform/renderer/types.ts";
-import { ListViewRow, makeListViewRow } from "./list-view-row.ts";
+import {
+  ListViewRow,
+  defaultRowLabel,
+  makeListViewRow,
+  rowLabel,
+  whenDefaultRow,
+} from "./list-view-row.ts";
 import {
   Repeater,
   type ListVirtualOptions,
@@ -93,9 +99,9 @@ function labelRuns(label: string, marks: readonly number[]): { text: string; mar
 }
 
 /** The default row: a compact one-line row for a ListViewItem or a string. */
-class ItemRow<K extends ListKey> extends RepeaterRow {
+class ItemRow<K extends ListKey> extends ListViewRow {
   readonly #item = signal<ListViewItem<K>>({ id: "" as K, label: "" });
-  readonly #label = new Text().style("inline").ellipsis().minW(0);
+  readonly #label = rowLabel();
   #leading: WidgetNode | null = null;
   #detail: Text | null = null;
   #shortcut: Text | null = null;
@@ -104,20 +110,7 @@ class ItemRow<K extends ListKey> extends RepeaterRow {
   constructor(item: ListViewItem<K>) {
     super();
     this.#item.set(item);
-    this.flexRow()
-      .flexNone()
-      .gap(6)
-      .padX(10)
-      .padY(3)
-      .cursor("pointer")
-      .paintForeground(foregroundColor(0.85))
-      .ellipsis()
-      .paintState("hover", new Style().background(accentColor(0.1)))
-      .paintState(
-        "selected",
-        new Style().background(accentColor(0.28)).foreground(foregroundColor()),
-      )
-      .child(this.#label);
+    this.itemLook().child(this.#label);
     // In a root of its own, ended with the row: the row is built inside
     // whatever effect changed the list's rows, whose next run must not
     // dispose this one.
@@ -312,6 +305,8 @@ export class ListView<K extends ListKey = ListKey> extends Repeater {
   #value: K | null = null;
   #rowNeeded: ((request: ListViewRowRequest<K>) => void) | null = null;
   #selectOnPress = false;
+  /** The list took the window's size for a program's rows. */
+  #programFace = false;
   #picking = true;
   /** Someone hears the double-click, so Enter is the list's key too. */
   #activating = false;
@@ -398,6 +393,7 @@ export class ListView<K extends ListKey = ListKey> extends Repeater {
     // The 16px list-box face is the default row's; a program's rows read
     // the size their window gives them, as the standalone rows they replaced did.
     this.size("inherit");
+    this.#programFace = true;
     // Every row is built again, as the program's.
     this.refreshRows(new Set(this.#built.keys()));
     return this;
@@ -415,7 +411,7 @@ export class ListView<K extends ListKey = ListKey> extends Repeater {
    * ```
    */
   defaultRow(label: string): Widget {
-    return new Text(label).style("inline").ellipsis().minW(0);
+    return defaultRowLabel(label);
   }
 
   /** The key of the item at `index`. */
@@ -434,6 +430,14 @@ export class ListView<K extends ListKey = ListKey> extends Repeater {
   #itemAt(index: number, key: RepeaterKey): unknown {
     const item = this.#items[index];
     return item !== undefined && keyOf<K>(item, index) === key ? item : undefined;
+  }
+
+  /** The list-box face the default rows are drawn at, back after a
+   *  program's rows took the window's size (`onRowNeeded`). */
+  #defaultFace(): void {
+    if (!this.#programFace) return;
+    this.#programFace = false;
+    this.size(16);
   }
 
   #setItems(items: readonly unknown[]): void {
@@ -474,7 +478,13 @@ export class ListView<K extends ListKey = ListKey> extends Repeater {
   }
 
   protected override makeRow(index: number, key: RepeaterKey): RepeaterRow {
-    if (this.#rowNeeded) return makeListViewRow();
+    if (this.#rowNeeded) {
+      const row = makeListViewRow();
+      // A program that fills its rows with the default row (`defaultRow`,
+      // Wren's items with no block) gets the default rows' face back.
+      whenDefaultRow(row, () => this.#defaultFace());
+      return row;
+    }
     return new ItemRow<K>(asItem<K>(this.#itemAt(index, key), key));
   }
 

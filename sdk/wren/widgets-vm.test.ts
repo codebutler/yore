@@ -1111,3 +1111,56 @@ System.print(plain.items)
     expect(vm!.errors()).toEqual([]);
     for (const m of mounted) m.dispose();
   });
+
+for (const thread of ["main", "worker"] as const)
+  test(`a ListView's items(source) rows look exactly like its options rows (${thread})`, async () => {
+    await boot(thread);
+    const r = await run(`
+import "gui/lists" for ListView
+import "std/signal" for Signal
+var fromItems = ListView.new().items(Signal.new(["Ada", "Grace"]))
+var fromOptions = ListView.new().options(["Ada", "Grace"])
+Probe.keep(fromItems)
+Probe.keep(fromOptions)
+fromItems.selectedItem = "Grace"
+fromOptions.selectedIndex = 1
+`);
+    expect(r.errors).toEqual([]);
+    type Rows = WidgetNode & { getRowWidgets(): readonly WidgetNode[] };
+    const [fromItems, fromOptions] = kept as unknown as [Rows, Rows];
+    const renderer = new RecordingRenderer();
+    const mounted = [fromItems, fromOptions].map((list, i) => {
+      const m = list.mount(renderer, `looks-${i}`);
+      renderer.emit({ type: "resize", id: list.id, width: 320, height: 200 });
+      return m;
+    });
+    const label = (list: Rows, i: number) =>
+      (list.getRowWidgets()[i]?.childNodes[0] as unknown as { getText?(): string })?.getText?.();
+    await until(
+      () =>
+        label(fromItems, 1) === "Grace" &&
+        fromItems.getRowWidgets()[1]!.state.semantics.selected === true,
+    );
+    // What a renderer draws: the list's type, each row's box and paint
+    // (padding, foreground, the hover and selected washes), its label's.
+    const look = (list: Rows) => ({
+      list: list.state.typography,
+      rows: list.getRowWidgets().map((row) => ({
+        recipe: row.recipe,
+        layout: row.state.layout,
+        paint: row.state.paint,
+        selected: row.state.semantics.selected,
+        role: row.state.semantics.role,
+        label: {
+          layout: row.childNodes[0]!.state.layout,
+          paint: row.childNodes[0]!.state.paint,
+          typography: row.childNodes[0]!.state.typography,
+          text: row.childNodes[0]!.state.content.text,
+        },
+      })),
+    });
+    expect(look(fromItems)).toEqual(look(fromOptions));
+    expect(look(fromItems).rows[1]!.selected).toBe(true);
+    expect(vm!.errors()).toEqual([]);
+    for (const m of mounted) m.dispose();
+  });

@@ -1898,6 +1898,7 @@ A list of rows, one per item: a `ListViewItem` (an id, a label and, when given, 
 - `scrollToIndex(_)` → `gui/lists.ListView.scrollToIndex` — `scrollToIndex(index as Num) as Bool`. Scrolls so the row at `index` is at the top; true when it moved.
 - `restoreTop(_,_)` → `gui/lists.ListView.restoreTop` — `restoreTop(index as Num, heights as List(of Num))`. Puts the row at `index` under the top edge again, with the heights the rows had, after the list was rebuilt (a transcript that keeps its place).
 - `visibleRange()` → `gui/lists.ListView.visibleRange` — `visibleRange() as IndexRange`. The rows that exist now (a windowed list; every row otherwise).
+- `linkValue(_)` (Wren) — `linkValue(cell as Signal(of String or Num))`. Links value both ways to a cell (a Signal): the cell drives it, and its Change writes the cell.
 - `onRowNeeded(_)` → `gui/lists.ListView.onRowNeeded` — `onRowNeeded(fn as Fn(ListViewRowRequest))`. Draws the rows as the program's own: for each row it shows, the list hands the program a `ListViewRow` to fill (`e.row`, with the row's `key` and `index`), and keeps it while the row's item says the same. A long list asks only for the rows in view (`virtual`). A row whose item changes — another label, detail, key hint, mark or glyph — is asked for again; content that follows the program's own data can bind to it.
 - `onChange(_)` → `gui/lists.ListView.onChange` — `onChange(fn as Fn(ListViewChangeEvent))`. The user picked a row: its key (an options list's index).
 - `onItemDoubleClick(_)` → `gui/lists.ListView.onItemDoubleClick` — `onItemDoubleClick(fn as Fn(ListViewItemDoubleClickEvent))`. The user double-clicked a row: its key.
@@ -2006,6 +2007,8 @@ A tree of rows: branches open and close, one row (or, with `multiSelect`, severa
 A list of rows the program builds itself: one child per item, laid out top to bottom (or left to right), with an empty note while there are none. `each` keeps one row per item of a Signal; `rowsSelectable` adds the desktop's list selection — a click picks a row, the list is one Tab stop, Up/Down/Home/End/PageUp/PageDown move the pick and Enter (or a double-click) activates it. The pick is reported by index; the list never changes an item.
 
 - `static new()` (Wren) — `new()`. Makes an empty list.
+- `selectedItem` (Wren) — `selectedItem as Any`. The item whose row is picked (null: none), of the rows `items` keeps; setting it picks the row holding that item.
+- `selectedItem=(_)` (Wren) — `selectedItem=(value as Any or Signal(of Any) or Computed(of Any) or (Fn() as Any))`. The item whose row is picked (null: none), of the rows `items` keeps; setting it picks the row holding that item.
 - `rowCount` (Wren) — `rowCount as Num`. Builds its rows as they come into view: the list has `count` rows, and for each one it shows it hands the program an empty row to fill (`onRowNeeded`), which it gives back when the row leaves the view (`onRowReleased`). A long list costs only the rows on screen. A new count keeps the rows already shown below it; the program refills a row whose item changed. Picking, the keys and the empty note work as for any rows.
 - `rowCount=(_)` (Wren) — `rowCount=(value as Num)`. Builds its rows as they come into view: the list has `count` rows, and for each one it shows it hands the program an empty row to fill (`onRowNeeded`), which it gives back when the row leaves the view (`onRowReleased`). A long list costs only the rows on screen. A new count keeps the rows already shown below it; the program refills a row whose item changed. Picking, the keys and the empty note work as for any rows.
 - `rowKeys` (Wren) — `rowKeys as List(of String or Num)`. Builds its rows as they come into view, one for each key (`rowCount` with a key per row): the program keys its items, and a row stands for its key, not its place. When the keys change, a row whose key is still there moves with it and is not asked for again; a row whose key left goes back to the program (`onRowReleased`). The pick follows its key, and clears when the key leaves. Each key appears once.
@@ -2046,6 +2049,9 @@ A list of rows the program builds itself: one child per item, laid out top to bo
 - `selectedKey(_)` → `gui/lists.Repeater.selectedKey` — `selectedKey(key as String or Num)`. Picks the row with that key (`rowKeys`; null: none). The pick stays on the key when the rows move, and clears when the key leaves. A key no row has yet waits for it: the index is null until a row with that key arrives, and a change of keys without it clears it silently. A list with only a count, or rows of its own, keys each row by its index.
 - `getSelectedKey()` → `gui/lists.Repeater.getSelectedKey` — `getSelectedKey() as String or Num or Null`. The key of the picked row (or of a pick waiting for its row), or null.
 - `bindSelectedIndex(_)` (Wren) — `bindSelectedIndex(signal as Signal(of Num) or Computed(of Num) or (Fn() as Num))`. Follows a signal with the picked row's index.
+- `items(_,_)` (Wren) — `items(of T)(source as Signal(of List(of T)) or Computed(of List(of T)) or (Fn() as List(of T)), render as Fn(T, Num))`. Keeps one row per item of a List (or a Signal, Computed or Fn holding one): render makes an item's row, built only while the list shows it, and an item kept by identity keeps its row wherever it moves.
+- `linkSelectedItem(_)` (Wren) — `linkSelectedItem(cell as Signal(of Any))`. Links selectedItem both ways to a cell (a Signal): the cell picks the row holding its item, a pick writes the row's item, and an item that leaves the list clears the cell.
+- `bindSelectedItem(_)` (Wren) — `bindSelectedItem(source as Signal(of Any) or Computed(of Any) or (Fn() as Any))`. Follows a Signal, Computed or Fn with the picked item: the row holding it is picked (none when the list does not hold it).
 - `linkSelectedIndex(_)` (Wren) — `linkSelectedIndex(cell as Signal(of Num))`. Links selectedIndex both ways to a cell (a Signal): the cell drives it, and its SelectionChange writes the cell.
 - `onRowNeeded(_)` → `gui/lists.Repeater.onRowNeeded` — `onRowNeeded(fn as Fn(RepeaterRowRequest))`. A row is coming into view (`rowCount`): put its content in `e.row`.
 - `onRowReleased(_)` → `gui/lists.Repeater.onRowReleased` — `onRowReleased(fn as Fn(RepeaterRowRequest))`. A row left the view (or the list): `e.row` is the program's again, to dispose with whatever it built for it.
@@ -2358,14 +2364,14 @@ What a IconGrid's Open event carries.
 
 What a ListView's Change event carries.
 
-- `id` — `id as String or Num`. The user picked a row: its key (an options list's index).
+- `value` — `value as String or Num`. The user picked a row: its key (an options list's index).
 - `source` — `source as T or Null`. The object the event happened to: the one whose handler or block it is.
 
 ## ListViewItemDoubleClickEvent (value, import "gui/lists")
 
 What a ListView's ItemDoubleClick event carries.
 
-- `id` — `id as String or Num`. The user double-clicked a row: its key.
+- `value` — `value as String or Num`. The user double-clicked a row: its key.
 - `source` — `source as T or Null`. The object the event happened to: the one whose handler or block it is.
 
 ## ListViewContentHeightChangeEvent (value, import "gui/lists")

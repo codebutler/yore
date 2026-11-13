@@ -974,3 +974,45 @@ field.onKeyDown {|e|
     expect(field.getValue()).toBe("a");
     expect(vm!.errors()).toEqual([]);
   });
+
+test("a Repeater's items(source) keeps a row per item and selectedItem picks by item", async () => {
+  await boot();
+  const r = await run(`
+import "gui/lists" for Repeater
+import "gui/toolkit" for Text
+import "std/signal" for Signal
+var names = Signal.new(["Ada", "Grace"])
+var list = Repeater.new().items(names) {|name, index| Text.new(name) }
+list.rowsSelectable = true
+Probe.keep(list)
+// The widget's own items(value) (its children's cross alignment) is still there.
+list.items("center")
+System.print(list.items)
+`);
+  expect(r.errors).toEqual([]);
+  expect(r.out).toBe("center\n");
+  const list = kept[0] as unknown as WidgetNode & {
+    getRows(): readonly WidgetNode[];
+    getSelectedIndex(): number | null;
+  };
+  const renderer = new RecordingRenderer();
+  const mounted = list.mount(renderer, "items-vm");
+  renderer.emit({ type: "resize", id: list.id, width: 320, height: 200 });
+  const texts = () =>
+    list
+      .getRows()
+      .map((row) => (row.childNodes[0] as unknown as { getText?(): string })?.getText?.() ?? "");
+  await until(() => texts().join() === "Ada,Grace");
+  expect(texts()).toEqual(["Ada", "Grace"]);
+  const ada = list.getRows()[0];
+  await run(`names.value = ["Hedy"] + names.value`);
+  await until(() => texts().join() === "Hedy,Ada,Grace");
+  expect(texts()).toEqual(["Hedy", "Ada", "Grace"]);
+  // Ada's row moved down one; it was not built again.
+  expect(list.getRows()[1]).toBe(ada);
+  const picked = await run(`list.selectedItem = "Grace"\nSystem.print(list.selectedItem)`);
+  expect(picked.errors).toEqual([]);
+  expect(picked.out).toBe("Grace\n");
+  expect(list.getSelectedIndex()).toBe(2);
+  mounted.dispose();
+});

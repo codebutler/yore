@@ -565,7 +565,7 @@ export class ListView<K extends ListKey = ListKey> extends Widget {
    *
    * @wren-design
    */
-  onChange(handler: (id: K) => void): this {
+  onChange(handler: (value: K) => void): this {
     this.#change.push(handler);
     return this;
   }
@@ -575,7 +575,7 @@ export class ListView<K extends ListKey = ListKey> extends Widget {
    *
    * @wren-design
    */
-  onItemDoubleClick(handler: (id: K) => void): this {
+  onItemDoubleClick(handler: (value: K) => void): this {
     this.#doubleClick.push(handler);
     return this;
   }

@@ -94,6 +94,16 @@ export interface DesignFlowKind {
   readonly own: boolean;
 }
 
+/** `@wren-template`: a designer's row template fills the control's rows.
+ *  `items` and `selected` name the generated members the run drives (one
+ *  row per item; the picked row's item), `default` the member whose rows
+ *  show when no template is given. A subclass inherits it. */
+export interface DesignTemplate {
+  readonly items: string;
+  readonly selected: string;
+  readonly default?: string;
+}
+
 export interface DesignerControl {
   /** The widget class (`Button`) and its Wren module. */
   readonly widget: string;
@@ -123,4 +133,6 @@ export interface DesignerControl {
    *  no surface, no size; its rows are the item's Properties and its
    *  constructor takes them as a map. */
   readonly tray?: true;
+  /** `@wren-template` (its own or inherited): its rows come from a row template. */
+  readonly template?: DesignTemplate;
 }

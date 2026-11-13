@@ -18,6 +18,8 @@ import { startTestRun } from "./test-run.ts";
 import { wireByName } from "./test-wiring.ts";
 import { templateExtent, templateMap } from "./repeater-model.ts";
 import { buildClassSource, ownControls, rowControls } from "./control-source.ts";
+import { controlMetadata } from "./controls/metadata.ts";
+import { RepeaterDesign } from "../generated/designer/Repeater.ts";
 import { bootFormParts, formBaseSource, formObjects, formRepeaters } from "./prelude.ts";
 
 const SAMPLES = new URL("../../../test-fixtures/wrench/", import.meta.url);
@@ -54,6 +56,31 @@ describe("the model", () => {
   });
 });
 
+describe("a row template is a declaration, not a name", () => {
+  test("a row template on a control that declares @wren-template but is not named Repeater", () => {
+    // A toolkit subclass under another name inherits the declaration: its
+    // designer metadata carries the template, and that alone makes it hold
+    // a row template (no type name is consulted).
+    const feed = { ...RepeaterDesign, widget: "Feed" };
+    const meta = controlMetadata(feed);
+    expect(meta.repeats).toBe(true);
+    expect(meta.props.map((p) => p.label)).toEqual(expect.arrayContaining(["Items", "Selected"]));
+    const { template: _, ...plain } = RepeaterDesign;
+    expect(controlMetadata(plain).repeats).toBeUndefined();
+    expect(controlMetadata(plain).props.map((p) => p.label)).not.toContain("Items");
+    const doc = todoForm().forms[0]!.doc;
+    const controls = doc.controls.map((c) => (c.id === "c_list" ? { ...c, type: "Feed" } : c));
+    const isTemplate = (type: string) => type === "Feed";
+    expect([...templateMap(controls, isTemplate)]).toEqual([
+      ["c_done", "c_list"],
+      ["c_remove", "c_list"],
+    ]);
+    // By default the generated metadata decides: a "Feed" no widget declares
+    // holds no template, and the Repeater does.
+    expect([...templateMap(controls)]).toEqual([]);
+  });
+});
+
 describe("the generated base class", () => {
   test("template controls are no getters; bindings_ drives the rows; rowBindings_ binds a row's controls over item", () => {
     const doc = todoForm().forms[0]!.doc;
@@ -63,6 +90,7 @@ describe("the generated base class", () => {
       {
         id: "c_list",
         name: "list",
+        members: { items: "items", selected: "selectedItem" },
         items: "todos",
         selected: null,
         rows: [
@@ -96,14 +124,16 @@ describe("the generated base class", () => {
       handlers: [],
       ...bootFormParts(doc),
     });
-    // The rows follow Items, each built by the form's controls class
+    // The rows follow Items through the generated `items` member (the
+    // widget's @wren-template), each built by the form's controls class
     // (control-source.ts) as the Repeater shows it; 24 is the template's
     // row height.
+    expect(source).toContain("this.list.estimatedRowSize(24)");
     expect(source).toContain(
-      'WrenchRepeat_.rows_(this, "c_list", this.list, "list.Items", Fn.new { todos }, Fn.new {|item, index| TodoForm__Build_.row_c__list_(this, item, index) }, 24)',
+      'this.list.items(Fn.new { WrenchBind_.rows_(Fn.new { todos }, "list.Items", "c_list") }) {|item, index| TodoForm__Build_.row_c__list_(this, item, index) }',
     );
     expect(source).not.toContain("wrench.rows");
-    expect(source).toContain("rowBindings_(id, row, item, index) {");
+    expect(source).toContain("rowBindings_(id, row, item, rowAt_) {");
     expect(source).toContain(
       'WrenchBind_.link_(row["doneBox"], "checked", "list.doneBox.Checked", Fn.new { item.done }, Fn.new {|w, cell| w.linkChecked(cell) }, Fn.new {|w| w.checked = false }, fid_, ["c_done", "checked"])',
     );

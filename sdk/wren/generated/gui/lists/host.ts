@@ -726,8 +726,8 @@ export const membersListView = (o: M.ListView): ClassImpl<typeof D.ListView> => 
         o.onChange((p0) => {
           fire({
             e: {
-              id: ((value) => {
-                if (value === undefined) throw new Error("Missing id in onChange event");
+              value: ((value) => {
+                if (value === undefined) throw new Error("Missing value in onChange event");
                 return value;
               })(p0),
             },
@@ -738,8 +738,9 @@ export const membersListView = (o: M.ListView): ClassImpl<typeof D.ListView> => 
         o.onItemDoubleClick((p0) => {
           fire({
             e: {
-              id: ((value) => {
-                if (value === undefined) throw new Error("Missing id in onItemDoubleClick event");
+              value: ((value) => {
+                if (value === undefined)
+                  throw new Error("Missing value in onItemDoubleClick event");
                 return value;
               })(p0),
             },

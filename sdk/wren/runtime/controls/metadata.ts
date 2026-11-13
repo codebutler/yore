@@ -5,7 +5,6 @@ import {
   REPEATER_ITEMS_KEY,
   REPEATER_ROWS_KEY,
   REPEATER_SELECTED_KEY,
-  REPEATER_TYPE,
 } from "../repeater-model.ts";
 import type { ControlType, PropSpec, PropValue } from "./types.ts";
 
@@ -133,9 +132,11 @@ const INTERACTIVE: readonly WrenchRow[] = [
  *  not make a control one the user works with the keyboard. */
 const DRAG_EVENTS: ReadonlySet<string> = new Set(["DragStart", "DragOver", "Drop", "DragEnd"]);
 
-/** A Repeater's own rows (F16 § 6.1): what its template repeats over, the
- *  item the picked row stands for, and how many rows the designer sketches. */
-const REPEATER: readonly WrenchRow[] = [
+/** The rows of a control whose rows come from a row template (its widget
+ *  declares `@wren-template`, F16 § 6.1): what the template repeats over,
+ *  the item the picked row stands for, and how many rows the designer
+ *  sketches. */
+const TEMPLATE: readonly WrenchRow[] = [
   {
     spec: {
       key: REPEATER_ITEMS_KEY,
@@ -208,7 +209,7 @@ export function wrenchRows(design: DesignerControl): readonly WrenchRow[] {
     }),
     // Every widget can be dragged; one with other events takes the focus.
     ...(design.events.some((e) => !DRAG_EVENTS.has(e.name)) ? INTERACTIVE : []),
-    ...(design.widget === REPEATER_TYPE ? REPEATER : []),
+    ...(design.template ? TEMPLATE : []),
     ...(design.widget === "DataTable" ? DATA_TABLE : []),
   ];
 }
@@ -296,7 +297,7 @@ export function controlMetadata(design: DesignerControl): ControlMetadata {
         }
       : {}),
     ...(keyedVia ? { slotList: keyedVia.list } : {}),
-    ...(design.widget === REPEATER_TYPE ? { repeats: true as const } : {}),
+    ...(design.template ? { repeats: true as const } : {}),
     defaultProps,
   };
 }

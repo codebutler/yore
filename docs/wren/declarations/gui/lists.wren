@@ -735,6 +735,10 @@ class ListView is Widget {
   // The rows that exist now (a windowed list; every row otherwise).
   visibleRange() as IndexRange
 
+  // Links value both ways to a cell (a Signal): the cell drives it, and its
+  // Change writes the cell.
+  linkValue(cell as Signal(of String or Num)) as ListView
+
   // Draws the rows as the program's own: for each row it shows, the list
   // hands the program a `ListViewRow` to fill (`e.row`, with the row's `key`
   // and `index`), and keeps it while the row's item says the same. A long
@@ -1097,6 +1101,14 @@ class Repeater is Widget {
   // Makes an empty list.
   construct new()
 
+  // The item whose row is picked (null: none), of the rows `items` keeps;
+  // setting it picks the row holding that item.
+  selectedItem as Any
+
+  // The item whose row is picked (null: none), of the rows `items` keeps;
+  // setting it picks the row holding that item.
+  selectedItem=(value as Any or Signal(of Any) or Computed(of Any) or (Fn() as Any))
+
   // Builds its rows as they come into view: the list has `count` rows, and
   // for each one it shows it hands the program an empty row to fill
   // (`onRowNeeded`), which it gives back when the row leaves the view
@@ -1290,6 +1302,20 @@ class Repeater is Widget {
 
   // Follows a signal with the picked row's index.
   bindSelectedIndex(signal as Signal(of Num) or Computed(of Num) or (Fn() as Num)) as Repeater
+
+  // Keeps one row per item of a List (or a Signal, Computed or Fn holding
+  // one): render makes an item's row, built only while the list shows it, and
+  // an item kept by identity keeps its row wherever it moves.
+  items(of T)(source as Signal(of List(of T)) or Computed(of List(of T)) or (Fn() as List(of T)), render as Fn(T, Num)) as Repeater
+
+  // Links selectedItem both ways to a cell (a Signal): the cell picks the row
+  // holding its item, a pick writes the row's item, and an item that leaves
+  // the list clears the cell.
+  linkSelectedItem(cell as Signal(of Any)) as Repeater
+
+  // Follows a Signal, Computed or Fn with the picked item: the row holding it
+  // is picked (none when the list does not hold it).
+  bindSelectedItem(source as Signal(of Any) or Computed(of Any) or (Fn() as Any)) as Repeater
 
   // Links selectedIndex both ways to a cell (a Signal): the cell drives it,
   // and its SelectionChange writes the cell.
@@ -1853,7 +1879,7 @@ class IconGridOpenEvent(of T as IconGrid) {
 // What a ListView's Change event carries.
 class ListViewChangeEvent(of T as ListView) {
   // The user picked a row: its key (an options list's index).
-  id as String or Num
+  value as String or Num
 
   // The object the event happened to: the one whose handler or block it is.
   source as T or Null
@@ -1862,7 +1888,7 @@ class ListViewChangeEvent(of T as ListView) {
 // What a ListView's ItemDoubleClick event carries.
 class ListViewItemDoubleClickEvent(of T as ListView) {
   // The user double-clicked a row: its key.
-  id as String or Num
+  value as String or Num
 
   // The object the event happened to: the one whose handler or block it is.
   source as T or Null

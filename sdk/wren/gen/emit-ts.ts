@@ -245,6 +245,11 @@ function vmBody(fn: MethodIR): string | null {
     return `Signal.bind_(this, ${JSON.stringify(fn.vm.setter)}, signal) {|v| this.${fn.vm.setter}(${v}) }\nreturn this`;
   }
   if (fn.vm?.kind === "each") return "return Signal.each_(this, items, render)";
+  if (fn.vm?.kind === "items") return "return Signal.rows_(this, source, render)";
+  if (fn.vm?.kind === "selectedItem")
+    return fn.vm.mode === "link"
+      ? "Signal.pickLink_(this, cell)\nreturn this"
+      : "Signal.pickBind_(this, source)\nreturn this";
   if (fn.vm?.kind === "link")
     return `Signal.link_(this, ${JSON.stringify(fn.vm.setter)}, cell, Fn.new {|v| this.${fn.vm.setter}(v) }, Fn.new { this.${fn.vm.getter}() }) {|fn| this.on${fn.vm.live}(fn) }\nreturn this`;
   return null;
@@ -264,6 +269,15 @@ function methodCode(fn: MethodIR, refs: Refs): string {
 
 function propCode(p: PropIR, refs: Refs): string {
   const extra = p.readOnly ? ["readOnly: true"] : [];
+  // The picked item of a list's rows: std/signal's pick_, a Signal,
+  // Computed or Fn assigned to it binds.
+  if (p.vm?.kind === "selectedItem") {
+    refs.signal = true;
+    extra.push(
+      `wren: { get: ${str("return Signal.pick_(this)")}, set: ${str("Signal.pick_(this, value)")} }`,
+      `bind: ${str("bindSelectedItem")}`,
+    );
+  }
   // Sugar over the class's own methods: answered in the VM.
   if (p.sugar) {
     // A live property registers the read with std/signal first, so a
@@ -1155,7 +1169,7 @@ function hostFile(m: ModuleIR, classes: Map<string, ClassIR>): [string, string] 
           (f) => `${str(f.name)}: { get: () => ${toHost(`o.${f.tsName}`, f.type, cx)} }`,
         ),
         ...c.props
-          .filter((p) => !p.sugar)
+          .filter((p) => !p.sugar && !p.vm)
           .map((p) =>
             p.readOnly
               ? `${str(p.name)}: { get: () => ${toHost(p.viaMethod ? `o.${p.tsName}()` : `o.${p.tsName}`, p.type, cx)} }`
@@ -1202,13 +1216,17 @@ function hostFile(m: ModuleIR, classes: Map<string, ClassIR>): [string, string] 
         ...c.fields.map(
           (f) => `${str(f.name)}: { get: () => ${toHost(`o.${f.tsName}`, f.type, cx)} }`,
         ),
-        ...c.props.map((p) =>
-          p.readOnly
-            ? `${str(p.name)}: { get: () => ${toHost(p.viaMethod ? `o.${p.tsName}()` : `o.${p.tsName}`, p.type, cx)} }`
-            : `${str(p.name)}: { get: () => ${toHost(`o.${p.tsName}`, p.type, cx)}, set: (v) => { o.${p.tsName} = ${toTs("v", p.type, cx)}; } }`,
-        ),
+        ...c.props
+          .filter((p) => !p.vm)
+          .map((p) =>
+            p.readOnly
+              ? `${str(p.name)}: { get: () => ${toHost(p.viaMethod ? `o.${p.tsName}()` : `o.${p.tsName}`, p.type, cx)} }`
+              : `${str(p.name)}: { get: () => ${toHost(`o.${p.tsName}`, p.type, cx)}, set: (v) => { o.${p.tsName} = ${toTs("v", p.type, cx)}; } }`,
+          ),
       ];
-      const methods = c.methods.map((f) => `${str(f.name)}: ${implFn(f, `o.${f.tsName}`, cx)}`);
+      const methods = c.methods
+        .filter((f) => !f.vm)
+        .map((f) => `${str(f.name)}: ${implFn(f, `o.${f.tsName}`, cx)}`);
       wrappers.push(
         `export const ${wrapperName(c.name)} = handleWrapper(D.${c.name}, (o: M.${c.tsName}) => ({ props: { ${props.join(",\n")} }, methods: { ${methods.join(",\n")} } }));`,
       );

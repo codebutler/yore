@@ -110,6 +110,11 @@ export interface Tags {
    *  host's call target. The program walk (program.ts) checks the rest of
    *  its shape: one required index, a result. */
   readonly operator?: "[]";
+  /** `@wren-template [default=<member>]` (the hook that asks for rows,
+   *  `onRowNeeded`): a designer's row template fills the class's rows on
+   *  request. `default` names a public member whose rows the class shows
+   *  when no template is given. */
+  readonly template?: { readonly default?: string };
 }
 
 interface TagSpec {
@@ -148,6 +153,7 @@ export const TAG_VOCABULARY: Readonly<Record<string, TagSpec>> = {
   "wren-default": { sites: ["member"], arg: "text" },
   "wren-tray": { sites: ["class"], arg: "text" },
   "wren-operator": { sites: ["member"], arg: "text" },
+  "wren-template": { sites: ["member"], arg: "text" },
 };
 
 /** Tags a subscript operator cannot carry, and why: each would make it
@@ -301,6 +307,15 @@ export function readTags(
             `takes "[]" (the subscript, object[index]), got "${text}"; no other operator is generated.`,
           );
         break;
+      case "wren-template": {
+        const given = /^default=([A-Za-z_]\w*)$/.exec(words[0] ?? "");
+        if (words.length > 1 || (words.length === 1 && !given))
+          fail(
+            `takes nothing, or default=<member> (the rows shown with no template), got "${text}".`,
+          );
+        else t.template = given ? { default: given[1]! } : {};
+        break;
+      }
       case "wren-event": {
         const w = word();
         if (w) t.event = w;
@@ -413,6 +428,7 @@ export function readTags(
       local: t.local ?? false,
       ...(t.localThen !== undefined ? { localThen: t.localThen } : {}),
       ...(t.tray !== undefined ? { tray: t.tray } : {}),
+      ...(t.template !== undefined ? { template: t.template } : {}),
     },
     errors,
   };

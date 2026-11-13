@@ -329,6 +329,47 @@ class Signal(of T) {
     return container
   }
 
+  // The items a list source gives now: a List, or a Signal, Computed or Fn
+  // holding one (read where it is called, so a computation follows it).
+  static list_(v, label) {
+    if (v is Signal || v is Computed) return list_(v.value, label)
+    if (v is Fn) return list_(v.call(), label)
+    if (v == null) return []
+    if (v is List) return v
+    if (v is Sequence) return v.toList
+    Fiber.abort("%(label): items must be a List (or a Signal, Computed or Fn holding one), not %(v.type).")
+  }
+
+  // A list's rows on request, one per item: `list.items(todos) {|t, i| … }`
+  // on a widget with the on-request rows API (rowKeys, onRowNeeded,
+  // onRowReleased). Each item gets a key that follows it by identity, so a
+  // row moves with its item and is built once, while the list shows it; a
+  // row whose item left goes back and its scope is disposed. Two equal
+  // values (two "Ada" strings) are two rows, matched in order.
+  static rows_(widget, source, render) {
+    Rows_.of(widget).follow_(source, render)
+    return widget
+  }
+  // The live index of the row `render` is building now (a Signal of its
+  // place, kept up to date while the row lives): read during render.
+  static rowIndex_ { Rows_.building }
+  // The item whose row is picked (null: none), of the rows rows_ keeps.
+  static pick_(widget) { Rows_.of(widget).picked }
+  // Picks the row holding an item (none when the list does not hold it).
+  static pick_(widget, item) { Rows_.of(widget).pick_(item) }
+  // The picked item linked two ways to a cell: the cell picks, a pick
+  // writes the cell, and an item that leaves the list clears it.
+  static pickLink_(widget, cell) {
+    if (!(cell is Signal)) Fiber.abort("linkSelectedItem takes a Signal (a cell that can be set); a Computed or a Fn cannot be written back.")
+    Rows_.of(widget).link_(cell)
+    return widget
+  }
+  // The picked item following a Signal, Computed or Fn.
+  static pickBind_(widget, source) {
+    Rows_.of(widget).bind_(source)
+    return widget
+  }
+
   // A widget property's value, tracked: `subscribe` wires the widget's own
   // event the first time a computation reads it.
   static live_(widget, key, subscribe) {
@@ -489,5 +530,207 @@ class MapArray_ {
       i = i + 1
     }
     return index
+  }
+}
+
+// One widget's rows on request (Signal.rows_) and its pick by item
+// (Signal.pick_): the items, the key each one has, and the rows built now.
+class Rows_ {
+  static of(widget) {
+    if (__all == null) __all = {}
+    var id = widget.id_
+    var state = __all[id]
+    if (state == null) {
+      state = Rows_.new_(widget)
+      __all[id] = state
+    }
+    return state
+  }
+  static building { __building }
+  static building=(cell) { __building = cell }
+  construct new_(widget) {
+    _widget = widget
+    _items = []
+    _keys = []
+    _byKey = {}
+    _places = {}
+    _byHash = {}
+    _rows = {}
+    _serial = 0
+    _version = Signal.new(0)
+    _picked = Signal.new(null)
+  }
+  // Keys of the items, by identity: an item already shown keeps its key
+  // (the same place first, then the old places with its hash, in order);
+  // anything else gets a new one. Linear in the two lists.
+  key_(next) {
+    var old = _items
+    var oldKeys = _keys
+    var count = old.count
+    var taken = List.filled(count, false)
+    var items = []
+    var keys = []
+    var index = 0
+    for (item in next) {
+      var at = -1
+      if (index < count && !taken[index] && Object.same(old[index], item)) {
+        at = index
+      } else if (count > 0) {
+        var candidates = _byHash[Object.hash(item)]
+        if (candidates != null) {
+          for (key in candidates) {
+            var i = _places[key]
+            if (!taken[i] && Object.same(old[i], item)) {
+              at = i
+              break
+            }
+          }
+        }
+      }
+      var key = null
+      if (at >= 0) {
+        taken[at] = true
+        key = oldKeys[at]
+      } else {
+        _serial = _serial + 1
+        key = _serial
+      }
+      items.add(item)
+      keys.add(key)
+      index = index + 1
+    }
+    _items = items
+    _keys = keys
+    _byKey = {}
+    _places = {}
+    _byHash = {}
+    for (i in 0...items.count) {
+      var key = keys[i]
+      _byKey[key] = items[i]
+      _places[key] = i
+      var h = Object.hash(items[i])
+      if (_byHash[h] == null) _byHash[h] = []
+      _byHash[h].add(key)
+    }
+  }
+  // The key of the first row that holds an item (null: none does).
+  keyOf_(item) {
+    if (item == null) return null
+    var candidates = _byHash[Object.hash(item)]
+    if (candidates == null) return null
+    for (key in candidates) if (Object.same(_byKey[key], item)) return key
+    return null
+  }
+  picked { _picked.value }
+  // The widget's hooks are wired once, whatever follows it later: rows_
+  // again on the same widget (its bindings made again) follows the new
+  // source, and its rows are built by the new render.
+  follow_(source, render) {
+    var widget = _widget
+    if (!_wired) {
+      _wired = true
+      widget.onRowNeeded {|e| build_(e.key, e.row) }
+      widget.onRowReleased {|e|
+        var entry = _rows[e.key]
+        if (entry != null && Object.same(entry[0], e.row)) {
+          _rows.remove(e.key)
+          entry[1].call()
+        }
+        e.row.dispose()
+      }
+    }
+    if (_stopFollow != null) _stopFollow.call()
+    _render = render
+    var stop = Signal.effect {
+      var list = Signal.list_(source, "items")
+      Signal.untrack { update_(list) }
+    }
+    _stopFollow = stop
+    // The rows built when the scope that asked for them goes go with it.
+    Signal.onCleanup {
+      if (!Object.same(_stopFollow, stop)) return
+      stop.call()
+      _stopFollow = null
+      _render = null
+      for (key in _rows.keys.toList) _rows.remove(key)[1].call()
+    }
+  }
+  update_(list) {
+    var pickedKey = keyOf_(_picked.value)
+    key_(list)
+    Signal.batch {
+      for (key in _rows.keys) {
+        var place = _places[key]
+        if (place != null) _rows[key][2].set(place)
+      }
+      // The picked item left: the pick and its cell let go of it (never
+      // moved to the item now in its place).
+      if (pickedKey != null && !_byKey.containsKey(pickedKey)) {
+        _picked.set(null)
+        if (_cell != null) _cell.set(null)
+      }
+      _version.set(_version.value + 1)
+    }
+    _widget.rowKeys(_keys)
+  }
+  build_(key, row) {
+    var render = _render
+    if (render == null) return
+    var item = _byKey[key]
+    if (item == null && !_byKey.containsKey(key)) return
+    var index = _places[key]
+    var cell = Signal.new(index)
+    Signal.root {|dispose|
+      var outer = Rows_.building
+      Rows_.building = cell
+      var fiber = Fiber.new {
+        return render.arity >= 2 ? render.call(item, index) : render.call(item)
+      }
+      var w = fiber.try()
+      Rows_.building = outer
+      if (fiber.error != null) Fiber.abort(fiber.error)
+      if (w == null) Fiber.abort("items' block must return a widget: end it with return, or write it on one line.")
+      Signal.onCleanup { w.dispose() }
+      row.child(w)
+      _rows[key] = [row, dispose, cell]
+    }
+  }
+  // The widget's own pick writes the item (by the key the widget holds now,
+  // never by an index that may name another row by the time it arrives).
+  listen_() {
+    if (_listening) return
+    _listening = true
+    _widget.onSelectionChange {|e|
+      var key = _widget.getSelectedKey()
+      var item = key == null ? null : _byKey[key]
+      _picked.set(item)
+      if (_cell != null) _cell.set(item)
+    }
+  }
+  pick_(item) {
+    listen_()
+    var key = keyOf_(item)
+    _widget.selectedKey(key)
+    _picked.set(key == null ? null : item)
+  }
+  link_(cell) {
+    listen_()
+    if (_stop != null) _stop.call()
+    _cell = cell
+    _stop = Signal.effect {
+      var item = cell.value
+      _version.value
+      Signal.untrack { pick_(item) }
+    }
+  }
+  bind_(source) {
+    listen_()
+    if (_stop != null) _stop.call()
+    _cell = null
+    _stop = Signal.effect {
+      var item = source is Fn ? source.call() : source.value
+      _version.value
+      Signal.untrack { pick_(item) }
+    }
   }
 }

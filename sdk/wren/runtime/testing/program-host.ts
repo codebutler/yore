@@ -75,7 +75,8 @@ import {
   type FormDoc,
   type OutlineEntry,
 } from "../form-model.ts";
-import { Canvas, Repeater, Widget } from "../../../gui/toolkit.ts";
+import { Canvas, Widget } from "../../../gui/toolkit.ts";
+import { eventOf } from "../../bindings/define.ts";
 import { canvasPainting } from "../../../gui/internal/widgets/canvas.ts";
 import {
   registerSurface,
@@ -801,9 +802,9 @@ export async function startProgramHost(
       props: {},
     };
   }
-  /** A widget's children, a Repeater's every row (drawn now or not). */
-  const childrenOf = (node: WidgetNode): readonly WidgetNode[] =>
-    node instanceof Repeater ? node.getRows() : node.childNodes;
+  /** A widget's children: the mounted tree (a list's rows on request are
+   *  in it while they are built, inside the list's own boxes). */
+  const childrenOf = (node: WidgetNode): readonly WidgetNode[] => node.childNodes;
   /** Row controls (a Repeater row's) and a UserControl's own controls. */
   const rowControls = new Set<string>();
   const partControls = new Set<string>();
@@ -1395,6 +1396,35 @@ export async function startProgramHost(
   const BOUNDS = { left: 0, top: 0, right: 100, bottom: 30, width: 100, height: 30 };
   /** Send what the user would do into a control's widget; false when the
    *  event has no input (a Change the test raises directly). */
+  /** A value event's sample, as the widget would report it: each field the
+   *  test did not give (its generated sample's, from the control's event
+   *  descriptor) is the widget's own reading of it now (`get<Field>()` or
+   *  `is<Field>()`): a Select's or a list's Change carries the value picked. */
+  function fillSample(control: TestControl, event: string, sample: Record<string, unknown>): void {
+    const kind = builtinControlType(control.spec.type);
+    const arg = kind ? Object.values(eventOf(kind.desc, event)?.args ?? {})[0] : undefined;
+    const widget = control.instance.widget as unknown as Record<string, unknown>;
+    for (const field of Object.keys(arg?.fields ?? {})) {
+      if (field === "source" || field in sample) continue;
+      const stem = field[0]!.toUpperCase() + field.slice(1);
+      const read = widget[`get${stem}`] ?? widget[`is${stem}`];
+      if (typeof read === "function") sample[field] = (read as () => unknown).call(widget);
+    }
+  }
+  /** The widget a double-click lands on: the picked row inside the control
+   *  (the first selected widget within it, as a list marks its row), or the
+   *  control itself. */
+  function doubleClickTarget(w: Widget): Widget {
+    const walk = (node: WidgetNode): Widget | null => {
+      for (const child of node.childNodes) {
+        if (child instanceof Widget && child.isSelected()) return child;
+        const inner = walk(child);
+        if (inner) return inner;
+      }
+      return null;
+    };
+    return walk(w) ?? w;
+  }
   function synthesize(
     w: Widget,
     formId: string,
@@ -1416,7 +1446,7 @@ export async function startProgramHost(
         renderer.emit(
           {
             type: "press",
-            id: w.id,
+            id: event === "Click" ? w.id : doubleClickTarget(w).id,
             button: 0,
             clientX: Number(data.x ?? 0),
             clientY: Number(data.y ?? 0),
@@ -1958,20 +1988,7 @@ export async function startProgramHost(
       return;
     }
     if (control) {
-      if (event === "Change" && control.spec.type === "Select")
-        sample.value = (control.instance.widget as Widget & { getValue(): string }).getValue();
-      if (event === "Change" && control.spec.type === "ListView")
-        sample.id = (
-          control.instance.widget as Widget & {
-            getValue(): string | number | null;
-          }
-        ).getValue();
-      if (event === "ItemDoubleClick" && control.spec.type === "ListView")
-        sample.id = (
-          control.instance.widget as Widget & {
-            getValue(): string | number | null;
-          }
-        ).getValue();
+      fillSample(control, event, sample);
       if (event === "VectorPointer") {
         sample.pointerId ??= 1;
         sample.pointerType ??= "mouse";
@@ -2219,18 +2236,36 @@ export async function startProgramHost(
     rows(repeater) {
       const widget = all.get(idOf(repeater))?.instance.widget;
       if (!widget) return [];
-      // Each row is one child of the Repeater (its each), its controls
-      // inside it.
-      return childrenOf(widget).map((row) => {
-        const out: Record<string, string> = {};
-        const walk = (node: WidgetNode) => {
-          const c = node instanceof Widget ? byWidget.get(node) : undefined;
-          if (c && c.spec.name) out[c.spec.name] = c.spec.id;
-          for (const child of childrenOf(node)) walk(child);
-        };
-        walk(row);
-        return out;
-      });
+      // A row's controls carry its build in their ids (`<id>@<row>`): the
+      // controls under the list are grouped by it, and the rows ordered by
+      // where they sit in the list (a row keeps its build as it moves).
+      const rows = new Map<string, { out: Record<string, string>; at: number[] }>();
+      const offset = (node: WidgetNode): number[] => {
+        let top = 0;
+        let left = 0;
+        for (let up = node.parent; up && up !== widget; up = up.parent)
+          if (up instanceof Widget) {
+            top += up.getTop();
+            left += up.getLeft();
+          }
+        return [top, left];
+      };
+      const walk = (node: WidgetNode) => {
+        const c = node instanceof Widget ? byWidget.get(node) : undefined;
+        const build = c?.spec.name ? /@(\d+)/.exec(c.spec.id)?.[1] : undefined;
+        if (c && build !== undefined) {
+          let row = rows.get(build);
+          if (!row) rows.set(build, (row = { out: {}, at: offset(node) }));
+          row.out[c.spec.name] = c.spec.id;
+          const at = offset(node);
+          if (at[0]! < row.at[0]! || (at[0] === row.at[0] && at[1]! < row.at[1]!)) row.at = at;
+        }
+        for (const child of childrenOf(node)) walk(child);
+      };
+      walk(widget);
+      return [...rows.values()]
+        .sort((a, b) => a.at[0]! - b.at[0]! || a.at[1]! - b.at[1]!)
+        .map((r) => r.out);
     },
     get(name, key) {
       const c = all.get(idOf(name))!;

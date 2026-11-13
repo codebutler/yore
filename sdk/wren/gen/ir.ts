@@ -132,6 +132,13 @@ export interface MethodIR extends FunctionIR {
   readonly vm?:
     | { readonly kind: "bind"; readonly setter: string; readonly negate?: boolean }
     | { readonly kind: "each" }
+    /** `items(source) {|item, index| … }`: a list with the on-request rows
+     *  API keeps one row per item of a list, kept by identity (std/signal's
+     *  `rows_`). */
+    | { readonly kind: "items" }
+    /** `linkSelectedItem(cell)` / `bindSelectedItem(source)`: the picked
+     *  row's item, through std/signal's `pick_`. */
+    | { readonly kind: "selectedItem"; readonly mode: "link" | "bind" }
     | {
         readonly kind: "link";
         readonly setter: string;
@@ -153,6 +160,9 @@ export interface PropIR extends DocIR {
   readonly readOnly: boolean;
   /** A zero-argument TypeScript method read as a Wren getter (`toString()`). */
   readonly viaMethod?: boolean;
+  /** Answered in the VM over std/signal (`selectedItem`: the item whose
+   *  row is picked, through `pick_`); nothing of the host's backs it. */
+  readonly vm?: { readonly kind: "selectedItem" };
   /** Sugar over the class's own methods, answered in the VM: the getter
    *  calls `get` (a reader: `text()`, `isDisabled()`), the setter calls the
    *  one-parameter fluent method `set` (`text(value)`). Nothing extra
@@ -267,6 +277,10 @@ export interface ClassIR extends DocIR {
     /** `@wren-slot`s: named child containers, in declaration order. */
     readonly slots?: readonly SlotIR[];
   };
+  /** `@wren-template` on the hook that asks for rows: a designer's row
+   *  template fills the rows (`default`: the member whose rows show with no
+   *  template). A subclass inherits it. */
+  readonly template?: { readonly default?: string };
   /** `@wren-tray`: a non-visual class Wrench's component tray holds an
    *  instance of (F16 § 4); the tag's text names its glyph (`icon=clock`). */
   readonly tray?: { readonly spec: string };

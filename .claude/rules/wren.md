@@ -950,7 +950,19 @@ property, released with the scope that made it), where TypeScript's
 `Widget.bind*` stacks a second effect (only `Command.bindEnabled`/
 `bindChecked` replace there); a class with a fluent
 `children(list)` gets `each(signal) {|item| … }` (keyed by identity,
-`replaceChildren` on the host, a removed row disposed); and a
+`replaceChildren` on the host, a removed row disposed); a class with the
+on-request rows API (fluent `rowKeys(list)` and `selectedKey(key)`, and the
+RowNeeded, RowReleased and SelectionChange events — Repeater, and every
+subclass) gets `items(source) {|item, index| … }` (`Signal.rows_`: one
+row per item, keyed by identity — two equal strings are two rows — built
+only while the list shows it, moved and never rebuilt when its item moves,
+its scope disposed when it is released; `Signal.rowIndex_` is the live index
+cell of the row being built) and `selectedItem` with `linkSelectedItem` /
+`bindSelectedItem` (`Signal.pick_`: the pick by item, read back through
+`getSelectedKey()`, cleared — never moved to a neighbour — when its item
+leaves); a class's own member of an inherited member's name decides that
+name in the descriptor types (`items(source, render)` over the widget's
+`items(value)`, which still answers its own wire); and a
 reader-backed property that an event of its class reports (`Slider.value`
 by `onInput`, `checked` by `onChange`) is LIVE — a computed that reads it
 subscribes to that event and runs again. Every host-fired block runs in its own
@@ -1033,6 +1045,7 @@ sees. An error with a string `.code` reads `CODE: message`.
 | `@wren-local [field.member]` | a value's no-argument method (an event sample's `preventDefault()`/`consume()`) | Answered in the VM: the call is recorded as `<name>Called_`; a held key also posts its answer immediately through `__wren.answer` (a worker VM cannot reply to an event synchronously). With `field.member` the VM body also calls that member of the value's field (`DragStartSample.preventDefault` is `@wren-local source.cancelDrag`: a block that calls it stops the drag itself). It leaves an interface a value. |
 | `@wren-control`, `@wren-category`, `@wren-container`, `@wren-slot`, `@wren-design`, `@wren-default` | widget class / member | Designer metadata on `sdk/gui` classes (G1, plan § 5.5). Every placeable public widget is a control whether tagged or not (G1.5); `@wren-control` carries its glyph and size, `@wren-category` its Toolbox group. `@wren-container` (placed) / `@wren-container flow row\|column` (a Row/Column: its rows lay children out) / `… own` (the widget lays them out itself: Toolbar, StatusBar). `@wren-slot <param> <name> [Label]` on a constructor's Widget parameter or a one-widget fluent setter (SplitView's `a`/`b`, ListDetail's `list`/`detail`, Artboard's `surface`): a named child container the designer fills with a fresh Box; a form control's `slot` names it (`ControlSpec.slot`, its container's first by default), and the instance answers `slot(name)` (G2). A KEYED slot, `@wren-slot <widgetParam> <keyParam>=<listRow> [Label]` on a method of a key and a widget (TabbedPane's `pane(value, widget)`, `@wren-slot widget value=tabLabels Page`), is one slot per value of that list row: `slotNames(spec)` reads them, and the instance makes each page the first time it is asked for. |
 | `@wren-tray` | class | A non-visual class Wrench shows in its **component tray**: dropped on a form, its public properties edited in Properties, its events handled as `name_Event` like a control's (F15/F16 build it; reverses M1's "no invisible form controls" for the tray only). |
+| `@wren-template [default=<member>]` | the hook that asks for rows (`onRowNeeded`) of a class with the on-request rows API | A designer's row template fills the class's rows (Wrench's template controls). The generator writes `template: { items: "items", selected: "selectedItem" }` (plus `default`, the member whose rows show with no template) into the class's `generated/designer/<Widget>.ts`, found through the lineage so a subclass inherits it; Wrench derives the Items, Selected and Rows rows and `repeats` from that field alone, never from a type name. On a class without the rows API it is a generation error. |
 | `@wren-operator []` | a handle class's public instance method | Wren calls it as `object[index]` instead of by its TypeScript name: `/** The control named name. @wren-operator [] */ lookup(name: string): Widget` is `form["ok"]`. Canonical signature `[_]`, display `[name]`, typed head `[name as String] as Widget`; the host wire is `<module>.<Class>.[]` and the adapter still calls `o.lookup(a.name)`. Exactly one required index (no optional, defaulted, rest, hidden or context parameter) and a result (not void, not fluent). Refused anywhere else — a field, accessor, constructor, static, interface member, module function or value class — and with `@wren-name` (on the member; `@wren-name key name` still renames the index), `@wren-static`, `@wren-instance`, `@wren-nowait`, `@wren-local`, `@wren-hidden`, `@wren-reads`, `@wren-event`, `@wren-callback`, `@wren-slot`, `@wren-design` or `@wren-default`. One subscript per class; `[]=` and other operators are not generated. `@wren-name` takes identifiers only: it is no operator escape hatch. |
 
 **Hand-written Wren that stays:** the bootstrap (`sdk/wren/stdlib/{json-parser,

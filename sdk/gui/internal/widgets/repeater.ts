@@ -284,7 +284,11 @@ export class Repeater extends Widget {
       this.#handedBack.add(row);
       row.own(() => this.#handedBack.delete(row));
     }
-    const request = { index, key, row: row as RepeaterRow };
+    // A row whose key is still in the list (it left the view, not the
+    // list) is reported where its key is now: it may have moved since it
+    // was shown.
+    const now = this.#keys ? this.#indexOfKey(key) : -1;
+    const request = { index: now >= 0 ? now : index, key, row: row as RepeaterRow };
     for (const fn of this.#rowReleased) fn(request);
   }
 
@@ -716,6 +720,8 @@ export class Repeater extends Widget {
 
   /**
    * A row is coming into view (`rowCount`): put its content in `e.row`.
+   *
+   * @wren-template
    */
   onRowNeeded(handler: (request: RepeaterRowRequest) => void): this {
     this.#rowNeeded.push(handler);

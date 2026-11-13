@@ -65,7 +65,13 @@ export const ListView = defineClass("ListView", {
     value: prop(
       t.optional(t.oneOf(t.string, t.num)),
       "Selects the row with key `id` (null for none).",
-      { wren: { get: "return this.getValue()", set: "this.value(value)" }, bind: "bindValue" },
+      {
+        wren: {
+          get: 'Signal.live_(this, "value") {|fn| this.onChange(fn) }\nreturn this.getValue()',
+          set: "this.value(value)",
+        },
+        bind: "bindValue",
+      },
     ),
     bordered: prop(
       t.bool,
@@ -278,6 +284,15 @@ export const ListView = defineClass("ListView", {
       {},
       t.value(IndexRange),
       "The rows that exist now (a windowed list; every row otherwise).",
+    ),
+    linkValue: method(
+      { cell: t.cell(t.oneOf(t.string, t.num)) },
+      t.void,
+      "Links value both ways to a cell (a Signal): the cell drives it, and its Change writes the cell.",
+      {
+        wren: 'Signal.link_(this, "value", cell, Fn.new {|v| this.value(v) }, Fn.new { this.getValue() }) {|fn| this.onChange(fn) }\nreturn this',
+        fluent: true,
+      },
     ),
   },
   events: {

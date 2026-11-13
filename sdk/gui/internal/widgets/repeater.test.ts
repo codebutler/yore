@@ -534,3 +534,16 @@ test("rowKeys refuses a key given twice", () => {
   const { list } = keyedList();
   expect(() => list.rowKeys(["a", "b", "a"])).toThrow(/"a"/);
 });
+
+test("a row that leaves the view after its key moved is released where its key is now", () => {
+  const { list, released } = keyedList(200);
+  const renderer = new RecordingRenderer();
+  const mounted = list.mount(renderer, "keyed-release-index");
+  const keys = Array.from({ length: 1000 }, (_, i) => `k${i}`);
+  list.rowKeys(keys);
+  renderer.emit({ type: "resize", id: list.id, width: 320, height: 200 });
+  list.rowKeys([...keys].reverse());
+  const k0 = released.find((r) => r.key === "k0");
+  expect(k0?.index).toBe(999);
+  mounted.dispose();
+});

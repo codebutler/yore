@@ -756,10 +756,14 @@ type AllProps<C, D extends number = 8> = [D] extends [never]
   : C extends ClassDesc & { readonly props: infer P }
     ? (Parent<C> extends ClassDesc ? AllProps<Parent<C>, Depth[D]> : {}) & P
     : {};
+// A class's own member of an inherited member's name decides that name's
+// kind (a VM `items(source, render)` over a widget's host `items(value)`):
+// the inherited host member's implementation still serves its own wire,
+// through the superclass's members a subclass's spread.
 type AllMethods<C, D extends number = 8> = [D] extends [never]
   ? {}
   : C extends ClassDesc & { readonly methods: infer M }
-    ? (Parent<C> extends ClassDesc ? AllMethods<Parent<C>, Depth[D]> : {}) & M
+    ? (Parent<C> extends ClassDesc ? Omit<AllMethods<Parent<C>, Depth[D]>, keyof M> : {}) & M
     : {};
 type AllEvents<C, D extends number = 8> = [D] extends [never]
   ? {}

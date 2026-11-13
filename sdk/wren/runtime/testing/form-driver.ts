@@ -19,7 +19,6 @@
 
 import type { FormDriver, FrameData } from "../../../system/testing/internal/host.ts";
 import type { DriverModifiers } from "../../../system/testing.ts";
-import { ListView } from "../../../gui/lists.ts";
 import type { Command } from "../../../gui/commands.ts";
 import type { Window } from "../../../gui/toolkit.ts";
 import type { RasterImage, Rasterizer } from "../../../platform/drawing/raster.ts";
@@ -195,9 +194,9 @@ function makeDriver(host: ProgramHost, target: ProgramFormTarget, raster: Raster
     },
     async doubleClick(name) {
       const id = reachable(name);
-      await act(`doubleClick ${name}`, () =>
-        host.fire(id, host.widget(id) instanceof ListView ? "ItemDoubleClick" : "DoubleClick"),
-      );
+      // A real double-click: on a list it lands on the picked row, which
+      // raises the list's own activation event.
+      await act(`doubleClick ${name}`, () => host.fire(id, "DoubleClick"));
     },
     async type(name, text) {
       const id = reachable(name);

@@ -18,6 +18,14 @@ export const Repeater = defineClass("Repeater", {
   extends: Widget,
   constructors: { new: ctor({}, "Makes an empty list.", { host: true }) },
   props: {
+    selectedItem: prop(
+      t.optional(t.any),
+      "The item whose row is picked (null: none), of the rows `items` keeps; setting it picks the row holding that item.",
+      {
+        wren: { get: "return Signal.pick_(this)", set: "Signal.pick_(this, value)" },
+        bind: "bindSelectedItem",
+      },
+    ),
     rowCount: prop(
       t.num,
       "Builds its rows as they come into view: the list has `count` rows, and for each one it shows it hands the program an empty row to fill (`onRowNeeded`), which it gives back when the row leaves the view (`onRowReleased`). A long list costs only the rows on screen. A new count keeps the rows already shown below it; the program refills a row whose item changed. Picking, the keys and the empty note work as for any rows.",
@@ -187,6 +195,32 @@ export const Repeater = defineClass("Repeater", {
         wren: 'Signal.bind_(this, "selectedIndex", signal) {|v| this.selectedIndex(v) }\nreturn this',
         fluent: true,
       },
+    ),
+    items: method(
+      {
+        source: t.follows(t.list(t.typeParam("T", t.any))),
+        render: t.fn({ item: t.typeParam("T", t.any), index: t.num }),
+      },
+      t.void,
+      "Keeps one row per item of a List (or a Signal, Computed or Fn holding one): render makes an item's row, built only while the list shows it, and an item kept by identity keeps its row wherever it moves.",
+      {
+        wren: "return Signal.rows_(this, source, render)",
+        fluent: true,
+        typeParams: [{ name: "T" }],
+        docs: '```wren\nimport "gui/lists" for Repeater\nimport "gui/toolkit" for Text\nimport "std/signal" for Signal\nvar names = Signal.new(["Ada", "Grace"])\nvar list = Repeater.new().items(names) {|name, index| Text.new("%(index + 1). %(name)") }\nnames.value = ["Hedy"] + names.value\n```',
+      },
+    ),
+    linkSelectedItem: method(
+      { cell: t.cell(t.any) },
+      t.void,
+      "Links selectedItem both ways to a cell (a Signal): the cell picks the row holding its item, a pick writes the row's item, and an item that leaves the list clears the cell.",
+      { wren: "Signal.pickLink_(this, cell)\nreturn this", fluent: true },
+    ),
+    bindSelectedItem: method(
+      { source: t.follows(t.any) },
+      t.void,
+      "Follows a Signal, Computed or Fn with the picked item: the row holding it is picked (none when the list does not hold it).",
+      { wren: "Signal.pickBind_(this, source)\nreturn this", fluent: true },
     ),
     linkSelectedIndex: method(
       { cell: t.cell(t.num) },

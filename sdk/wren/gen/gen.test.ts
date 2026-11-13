@@ -775,6 +775,126 @@ export class Base {
   });
 });
 
+describe("on-request lists: items and selectedItem by shape, @wren-template", () => {
+  /** A list class (not named Repeater) with the on-request rows API. */
+  const feed = (template: string) => ({
+    "sdk/feed.ts": `/**
+ * A fixture list.
+ *
+ * @wren-service
+ */
+export { Feed, Story, Slot, type SlotRequest } from "./feed/internal/feed.ts";
+`,
+    "sdk/feed/internal/feed.ts": `/** A row the program fills. */
+export class Slot {
+  protected constructor() {}
+  /** Puts a child in. */
+  child(w: Slot): this {
+    void w;
+    return this;
+  }
+}
+/** A row request. */
+export interface SlotRequest {
+  /** Where. */
+  readonly index: number;
+  /** Its key. */
+  readonly key: string | number;
+  /** The row. */
+  readonly row: Slot;
+}
+/** A list of rows on request. */
+export class Feed {
+  /** Makes one. */
+  constructor() {}
+  /** Gives the rows their keys. */
+  rowKeys(keys: readonly (string | number)[]): this {
+    void keys;
+    return this;
+  }
+  /** Picks the row with that key. */
+  selectedKey(key: string | number | null): this {
+    void key;
+    return this;
+  }
+  /** The picked key. */
+  getSelectedKey(): string | number | null {
+    return null;
+  }
+  /**
+   * A row is needed.${template}
+   */
+  onRowNeeded(handler: (request: SlotRequest) => void): this {
+    void handler;
+    return this;
+  }
+  /** A row went back. */
+  onRowReleased(handler: (request: SlotRequest) => void): this {
+    void handler;
+    return this;
+  }
+  /** The pick changed. */
+  onSelectionChange(handler: (selectedIndex: number | null) => void): this {
+    void handler;
+    return this;
+  }
+}
+/** A feed of stories, with no members of its own. */
+export class Story extends Feed {}
+`,
+  });
+
+  test("a class with the on-request rows API gets items and selectedItem by shape", () => {
+    const ir = readProgram(fixture(feed("")), ["sdk/feed.ts"]);
+    const cls = ir.modules[0]!.classes.find((c) => c.name === "Feed")!;
+    expect(cls.methods.find((m) => m.name === "items")?.vm).toEqual({ kind: "items" });
+    expect(cls.methods.find((m) => m.name === "items")?.fluent).toBe(true);
+    expect(cls.props.find((p) => p.name === "selectedItem")?.vm).toEqual({
+      kind: "selectedItem",
+    });
+    expect(cls.methods.find((m) => m.name === "linkSelectedItem")?.vm).toEqual({
+      kind: "selectedItem",
+      mode: "link",
+    });
+    expect(cls.methods.find((m) => m.name === "bindSelectedItem")?.vm).toEqual({
+      kind: "selectedItem",
+      mode: "bind",
+    });
+    // A subclass inherits them through Wren's own inheritance.
+    const story = ir.modules[0]!.classes.find((c) => c.name === "Story")!;
+    expect(story.extends).toBe("Feed");
+    expect(story.methods.map((m) => m.name)).not.toContain("items");
+    // Without @wren-template the class declares no row template.
+    expect(cls.template).toBeUndefined();
+    // And the Repeater the toolkit ships has them too.
+    const generated = readFileSync(join(REPO, "sdk/wren/generated/gui/lists/Repeater.ts"), "utf8");
+    expect(generated).toContain("return Signal.rows_(this, source, render)");
+    expect(generated).toContain("Signal.pickLink_(this, cell)");
+  });
+
+  test("@wren-template records the template in designer metadata", async () => {
+    const ir = readProgram(fixture(feed("\n   *\n   * @wren-template default=defaultRow")), [
+      "sdk/feed.ts",
+    ]);
+    const cls = ir.modules[0]!.classes.find((c) => c.name === "Feed")!;
+    expect(cls.template).toEqual({ default: "defaultRow" });
+    const { RepeaterDesign } = await import("../generated/designer/Repeater.ts");
+    expect(RepeaterDesign.template).toEqual({ items: "items", selected: "selectedItem" });
+    // On a class without the rows API it is an error.
+    expect(
+      problems({
+        ...feed(""),
+        "sdk/feed/internal/feed.ts": feed("")
+          ["sdk/feed/internal/feed.ts"]!.replace(
+            "  /** A row went back. */",
+            "  /**\n   * Something.\n   *\n   * @wren-template\n   */\n  onOther(handler: () => void): this {\n    void handler;\n    return this;\n  }\n  /** A row went back. */",
+          )
+          .replace(/  \/\*\* Gives the rows their keys\. \*\/\n  rowKeys[^}]*}\n/, ""),
+      }),
+    ).toEqual([expect.stringContaining("@wren-template")]);
+  });
+});
+
 describe("a union of handle classes", () => {
   test("each is told by its wrapper, a subclass before the class it extends", () => {
     const root = fixture({

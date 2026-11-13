@@ -218,7 +218,7 @@ export function libraryBaseSource(project: ProjectDoc, path: string): string | n
   if (!project.userControls.length) return null;
   const units = preludeForms(libraryControls(project, path));
   return [
-    'import "main" for WrenchForms_, WrenchParts_, WrenchHost_, WrenchRepeat_, WrenchPlace_, WrenchBind_, WrenchTable_, WrenchTray_, Refs_',
+    'import "main" for WrenchForms_, WrenchParts_, WrenchHost_, WrenchPlace_, WrenchBind_, WrenchTable_, WrenchTray_, WrenchRowsDebug_, Refs_',
     // A tray Timer is std/timers' Timer (F16 § 4.4).
     ...(units.some((u) => u.tray?.some((t) => t.kind === "Timer"))
       ? ['import "std/timers" for Timer']

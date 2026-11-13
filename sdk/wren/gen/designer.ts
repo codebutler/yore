@@ -14,6 +14,7 @@ import type {
   DesignRowKind,
   DesignValue,
   DesignerControl,
+  DesignTemplate,
 } from "../bindings/designer.ts";
 
 type Row = Omit<DesignRow, "default" | "derived"> & { readonly defaultTag?: string };
@@ -89,6 +90,24 @@ function lineage(c: ClassIR, classes: ReadonlyMap<string, ClassIR>): ClassIR[] {
   for (let at: ClassIR | undefined = c; at; at = at.extends ? classes.get(at.extends) : undefined)
     chain.push(at);
   return chain;
+}
+
+/** `@wren-template`, from the class or the nearest ancestor that declares
+ *  it: the generated members a designer's row template drives (the shape
+ *  rule's `items` and `selectedItem`), and the default row's member. */
+function templateOf(
+  c: ClassIR,
+  classes: ReadonlyMap<string, ClassIR>,
+): { template?: DesignTemplate } {
+  const declared = lineage(c, classes).find((k) => k.template)?.template;
+  if (!declared) return {};
+  return {
+    template: {
+      items: "items",
+      selected: "selectedItem",
+      ...(declared.default !== undefined ? { default: declared.default } : {}),
+    },
+  };
 }
 
 /** A control's Properties rows (alphabetical by label, as the window lists them). */
@@ -297,6 +316,7 @@ export async function probeDesigner(
         slots: c.control.slots ?? [],
         rows: withDefaults,
         events,
+        ...templateOf(c, classes),
       });
     }
   // Component-tray kinds (`@wren-tray`, F16 § 4): every settable property

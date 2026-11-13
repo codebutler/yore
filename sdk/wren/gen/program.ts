@@ -1508,6 +1508,13 @@ export function readProgram(
         continue;
       }
       if (ts.isMethodDeclaration(m)) addSlots(m, tags, where, tsName);
+      // `@wren-template` declares that a designer's row template fills the
+      // class's rows; whether the class has the rows API is checked once
+      // every member is read.
+      if (tags.template) {
+        if (ir.template) problems.push(`${where}: @wren-template is given twice in ${owner}.`);
+        else ir.template = tags.template;
+      }
       const hook =
         ts.isMethodDeclaration(m) && !isStatic && ir.kind === "handle" && /^on[A-Z]/.test(tsName);
       if (tags.borrowed && !hook) {
@@ -1679,6 +1686,22 @@ export function readProgram(
           "Keeps one child per item of a Signal (or a Fn) holding a List: render makes an item's widget, and an item kept by identity keeps it.",
         docs: '```wren\nimport "gui/toolkit" for Box, Text\nimport "std/signal" for Signal\nvar names = Signal.new(["Ada", "Grace"])\nvar list = Box.new().flow("column").each(names) {|n| Text.new(n) }\nnames.value = names.value + ["Hedy"]\n```',
       });
+    // A list with the on-request rows API (fluent `rowKeys(list)` and
+    // `selectedKey(key)`, and the RowNeeded, RowReleased and SelectionChange
+    // events) follows a list with `items(source) {|item, index| … }`, one
+    // row per item kept by identity, and picks by item with `selectedItem`.
+    // By the API's shape, never by a class name: a subclass inherits both.
+    const rowsApi =
+      ir.kind === "handle" &&
+      ["rowKeys", "selectedKey"].every((n) => ir.methods.some((m) => m.name === n && m.fluent)) &&
+      ["RowNeeded", "RowReleased", "SelectionChange"].every((n) =>
+        ir.events.some((e) => e.name === n),
+      );
+    if (rowsApi) pushRowsMembers(ir);
+    if (ir.template && !rowsApi)
+      problems.push(
+        `${ir.file}: ${owner}: @wren-template needs the on-request rows API (fluent rowKeys and selectedKey, onRowNeeded, onRowReleased, onSelectionChange).`,
+      );
     // A one-parameter fluent method with a reader (`text()`, `isText()`,
     // `getText()`) is also a property: `w.text = "OK"` and `w.text` are
     // sugar over the two methods, so Wrench's assignments and a chain are
@@ -2734,4 +2757,77 @@ export function readProgram(
   return {
     modules: [...out.values()].sort((a, b) => a.module.localeCompare(b.module)),
   };
+}
+
+/** The VM members a list with the on-request rows API gets (the shape
+ *  rule in the class walk): `items`, and `selectedItem` with its link and
+ *  bind. */
+function pushRowsMembers(ir: ClassBuilder): void {
+  const item = { k: "any", param: "T" } as const;
+  ir.methods.push(
+    {
+      name: "items",
+      tsName: "items",
+      params: [
+        {
+          name: "source",
+          tsName: "source",
+          type: { k: "any", follows: { k: "list", of: item } },
+        },
+        {
+          name: "render",
+          tsName: "render",
+          type: {
+            k: "fn",
+            params: [
+              { name: "item", tsName: "item", type: item },
+              { name: "index", tsName: "index", type: { k: "num" } },
+            ],
+          },
+        },
+      ],
+      returns: { k: "void" },
+      async: false,
+      fluent: true,
+      vm: { kind: "items" },
+      typeParams: [{ name: "T" }],
+      description:
+        "Keeps one row per item of a List (or a Signal, Computed or Fn holding one): render makes an item's row, built only while the list shows it, and an item kept by identity keeps its row wherever it moves.",
+      docs: '```wren\nimport "gui/lists" for Repeater\nimport "gui/toolkit" for Text\nimport "std/signal" for Signal\nvar names = Signal.new(["Ada", "Grace"])\nvar list = Repeater.new().items(names) {|name, index| Text.new("%(index + 1). %(name)") }\nnames.value = ["Hedy"] + names.value\n```',
+    },
+    {
+      name: "linkSelectedItem",
+      tsName: "linkSelectedItem",
+      params: [{ name: "cell", tsName: "cell", type: { k: "any", cell: { k: "any" } } }],
+      returns: { k: "void" },
+      async: false,
+      fluent: true,
+      vm: { kind: "selectedItem", mode: "link" },
+      description:
+        "Links selectedItem both ways to a cell (a Signal): the cell picks the row holding its item, a pick writes the row's item, and an item that leaves the list clears the cell.",
+      docs: "",
+    },
+    {
+      name: "bindSelectedItem",
+      tsName: "bindSelectedItem",
+      params: [{ name: "source", tsName: "source", type: { k: "any", follows: { k: "any" } } }],
+      returns: { k: "void" },
+      async: false,
+      fluent: true,
+      vm: { kind: "selectedItem", mode: "bind" },
+      description:
+        "Follows a Signal, Computed or Fn with the picked item: the row holding it is picked (none when the list does not hold it).",
+      docs: "",
+    },
+  );
+  ir.props.push({
+    name: "selectedItem",
+    tsName: "selectedItem",
+    type: { k: "any", optional: true },
+    readOnly: false,
+    vm: { kind: "selectedItem" },
+    description:
+      "The item whose row is picked (null: none), of the rows `items` keeps; setting it picks the row holding that item.",
+    docs: "",
+  });
 }

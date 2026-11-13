@@ -11,11 +11,11 @@ export const ListViewChangeEvent = defineValue("ListViewChangeEvent", {
   docs: "",
   typeParams: [{ name: "T", bound: "ListView" }],
   fields: {
-    id: t.oneOf(t.string, t.num),
+    value: t.oneOf(t.string, t.num),
     source: t.typeParam("T", t.optional(t.handle(classRef("ListView")))),
   },
   fieldDocs: {
-    id: "The user picked a row: its key (an options list's index).",
+    value: "The user picked a row: its key (an options list's index).",
     source: "The object the event happened to: the one whose handler or block it is.",
   },
 });

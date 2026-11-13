@@ -278,6 +278,175 @@ System.print(g.error)
   );
 });
 
+/** A Wren stand-in for a list with the on-request rows API (Repeater's
+ *  shape): every key's row is realized, a key that leaves is released, and
+ *  a pick whose key leaves is cleared with a null change. */
+const FAKE_LIST = `
+class Row_ {
+  construct new() { _kids = [] }
+  child(w) { _kids.add(w) }
+  kids { _kids }
+  dispose() { _gone = true }
+  gone { _gone == true }
+}
+class Req_ {
+  construct new(index, key, row) {
+    _index = index
+    _key = key
+    _row = row
+  }
+  index { _index }
+  key { _key }
+  row { _row }
+}
+class Thing_ {
+  construct new(name) { _name = name }
+  name { _name }
+  dispose() {}
+  toString { _name }
+}
+class FakeList {
+  construct new(id) {
+    _id = id
+    _keys = []
+    _rows = {}
+    _needed = []
+    _released = []
+    _change = []
+  }
+  id_ { _id }
+  rows { _keys.map {|k| _rows[k] }.toList }
+  rowKeys(keys) {
+    for (i in 0..._keys.count) {
+      var k = _keys[i]
+      if (!keys.contains(k)) {
+        var r = _rows.remove(k)
+        for (f in _released) f.call(Req_.new(i, k, r))
+      }
+    }
+    _keys = keys.toList
+    for (i in 0..._keys.count) {
+      var k = _keys[i]
+      if (!_rows.containsKey(k)) {
+        var r = Row_.new()
+        _rows[k] = r
+        for (f in _needed) f.call(Req_.new(i, k, r))
+      }
+    }
+    if (_picked != null && !_keys.contains(_picked)) {
+      _picked = null
+      for (f in _change) f.call(null)
+    }
+    return this
+  }
+  selectedKey(k) {
+    _picked = k
+    return this
+  }
+  getSelectedKey() { _picked }
+  selectedIndex { _picked == null ? null : _keys.indexOf(_picked) }
+  onRowNeeded(f) { _needed.add(f) }
+  onRowReleased(f) { _released.add(f) }
+  onSelectionChange(f) { _change.add(f) }
+  userPicks(i) {
+    _picked = _keys[i]
+    for (f in _change) f.call(i)
+  }
+}
+`;
+
+test("rows_ keeps a row per item by identity", async () => {
+  expect(
+    await run(`${FAKE_LIST}
+var a = Thing_.new("a")
+var b = Thing_.new("b")
+var c = Thing_.new("c")
+var items = Signal.new([a, b, c])
+var list = FakeList.new("l1")
+var builds = 0
+var cells = {}
+Signal.rows_(list, items) {|item, index|
+  builds = builds + 1
+  cells[item.name] = Signal.rowIndex_
+  return Thing_.new("row %(item.name) %(index)")
+}
+var before = list.rows
+items.set([Thing_.new("x"), a, b, c])
+var after = list.rows
+System.print(builds)
+System.print(Object.same(before[0], after[1]) && Object.same(before[2], after[3]))
+System.print(before.any {|r| r.gone })
+// A moved row's index is live.
+System.print([cells["a"].value, cells["c"].value])
+items.set([c, a])
+System.print(builds)
+System.print(before[1].gone)
+System.print([cells["c"].value, cells["a"].value])
+`),
+  ).toBe("4\ntrue\nfalse\n[1, 3]\n4\ntrue\n[0, 1]\n");
+});
+
+test("two equal strings are two rows", async () => {
+  expect(
+    await run(`${FAKE_LIST}
+var items = Signal.new(["Ada", "Ada"])
+var list = FakeList.new("l2")
+var builds = 0
+Signal.rows_(list, items) {|item|
+  builds = builds + 1
+  return Thing_.new(item)
+}
+var before = list.rows
+System.print(before.count)
+items.set(["Ada", "Ada", "Bo"])
+var after = list.rows
+System.print([after.count, builds])
+System.print(Object.same(before[0], after[0]) && Object.same(before[1], after[1]))
+`),
+  ).toBe("2\n[3, 3]\ntrue\n");
+});
+
+test("a pick follows its item and leaves with it", async () => {
+  expect(
+    await run(`${FAKE_LIST}
+var a = Thing_.new("a")
+var b = Thing_.new("b")
+var items = Signal.new([a, b])
+var list = FakeList.new("l3")
+var picked = Signal.new(null)
+Signal.rows_(list, items) {|item| Thing_.new(item.name) }
+Signal.pickLink_(list, picked)
+picked.set(b)
+System.print(list.selectedIndex)
+items.set([Thing_.new("z"), a, b])
+System.print([list.selectedIndex, Signal.pick_(list)])
+list.userPicks(1)
+System.print([picked.value, Signal.pick_(list)])
+items.set([b])
+System.print([picked.value, list.selectedIndex])
+`),
+  ).toBe("1\n[2, b]\n[a, a]\n[null, null]\n");
+});
+
+test("a changed copy drops the pick, never moves it to a neighbour", async () => {
+  expect(
+    await run(`${FAKE_LIST}
+var a = Thing_.new("a")
+var b = Thing_.new("b")
+var c = Thing_.new("c")
+var items = Signal.new([a, b, c])
+var list = FakeList.new("l4")
+var picked = Signal.new(null)
+Signal.rows_(list, items) {|item| Thing_.new(item.name) }
+Signal.pickLink_(list, picked)
+list.userPicks(1)
+System.print(picked.value)
+items.set([a, Thing_.new("b"), c])
+System.print([picked.value, list.selectedIndex, Signal.pick_(list)])
+`),
+  ).toBe("b\n[null, null, null]\n");
+});
+
 test("parity: every export of sdk/std/signal.ts has its Wren spelling", () => {
   const root = join(import.meta.dir, "../..");
   const file = join(root, "sdk/std/signal.ts");

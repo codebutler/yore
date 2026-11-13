@@ -108,11 +108,11 @@ import {
   REPEATER_GHOST_ROWS,
   REPEATER_ITEMS_KEY,
   REPEATER_SELECTED_KEY,
-  REPEATER_TYPE,
   ROW_INDEX,
   ROW_ITEM,
   repeaterItemType,
   templateMap,
+  templateOf,
 } from "./repeater-model.ts";
 import { trayKind, trayMakerSource, type TrayItemSpec } from "./tray-model.ts";
 import { wrenLiteral, wrenString } from "./wren-literal.ts";
@@ -405,13 +405,16 @@ function bindingsOf(
   return out;
 }
 
-/** One Repeater as the form's base class drives it (F16 § 6): its Items
- *  formula, its Selected cell, and the bound rows of its template controls
- *  (`rowBindings_` runs them once per row). */
+/** One template container as the form's base class drives it (F16 § 6): its
+ *  Items formula, its Selected cell, and the bound rows of its template
+ *  controls (`rowBindings_` runs them once per row). */
 export interface BootRepeater {
   /** The control's id (what the host knows the rows by) and its name (the form's getter). */
   readonly id: string;
   readonly name: string;
+  /** The generated members its rows and its pick go through (its widget's
+   *  `@wren-template`: `items`, `selectedItem`). */
+  readonly members: { readonly items: string; readonly selected: string };
   /** The Items formula; null when unbound (no rows are ever built). */
   readonly items: string | null;
   /** The Selected formula (a cell, linked two ways); null when unbound. */
@@ -423,22 +426,27 @@ export interface BootRepeater {
   readonly rowSize: number;
 }
 
-/** A form's Repeaters, from its controls. */
+/** A form's template containers, from its controls. */
 export function formRepeaters(controls: readonly PreludeControl[]): BootRepeater[] {
   const under = templateMap(controls);
-  return controls
-    .filter((c) => c.type === REPEATER_TYPE)
-    .map((r) => ({
-      id: r.id,
-      name: r.name,
-      items: r.binds?.[REPEATER_ITEMS_KEY]?.formula ?? null,
-      selected: r.binds?.[REPEATER_SELECTED_KEY]?.formula ?? null,
-      rows: bindingsOf(
-        controls.filter((c) => under.get(c.id) === r.id),
-        (c) => c.name,
-      ).map((b) => ({ ...b, label: `${r.name}.${b.label}` })),
-      rowSize: rowSizeOf(controls, r),
-    }));
+  return controls.flatMap((r) => {
+    const template = templateOf(r.type);
+    if (!template) return [];
+    return [
+      {
+        id: r.id,
+        name: r.name,
+        members: { items: template.items, selected: template.selected },
+        items: r.binds?.[REPEATER_ITEMS_KEY]?.formula ?? null,
+        selected: r.binds?.[REPEATER_SELECTED_KEY]?.formula ?? null,
+        rows: bindingsOf(
+          controls.filter((c) => under.get(c.id) === r.id),
+          (c) => c.name,
+        ).map((b) => ({ ...b, label: `${r.name}.${b.label}` })),
+        rowSize: rowSizeOf(controls, r),
+      },
+    ];
+  });
 }
 
 /** A Repeater's row size along its list: the template's extent (its
@@ -611,15 +619,16 @@ const HOST_SOURCE = `class WrenchHost_ {
     if (arity == 3) subscribe.call(Fn.new {|a0, a1, a2| form.raise_(method, [a0]) })
   }
   // A row control's event reaches the handler with the row's item and its
-  // place now (the row goes, events and all, with its item).
-  static wireRow_(form, rid, item, object, event, method, subscribe, arity) {
-    if (arity == 0) subscribe.call(Fn.new { form.raise_(method, [null, item, WrenchRepeat_.index_(form, rid, item)]) })
-    if (arity == 1) subscribe.call(Fn.new {|a0| rowWired_(form, rid, item, method, a0) })
-    if (arity == 2) subscribe.call(Fn.new {|a0, a1| rowWired_(form, rid, item, method, a0) })
-    if (arity == 3) subscribe.call(Fn.new {|a0, a1, a2| rowWired_(form, rid, item, method, a0) })
+  // place now (at, the row's index cell std/signal's rows_ keeps; the row
+  // goes, events and all, with its item).
+  static wireRow_(form, at, item, object, event, method, subscribe, arity) {
+    if (arity == 0) subscribe.call(Fn.new { form.raise_(method, [null, item, at.value]) })
+    if (arity == 1) subscribe.call(Fn.new {|a0| rowWired_(form, at, item, method, a0) })
+    if (arity == 2) subscribe.call(Fn.new {|a0, a1| rowWired_(form, at, item, method, a0) })
+    if (arity == 3) subscribe.call(Fn.new {|a0, a1, a2| rowWired_(form, at, item, method, a0) })
   }
-  static rowWired_(form, rid, item, method, e) {
-    form.raise_(method, [e, item, WrenchRepeat_.index_(form, rid, item)])
+  static rowWired_(form, at, item, method, e) {
+    form.raise_(method, [e, item, at.value])
   }
 
 }
@@ -833,7 +842,7 @@ class WrenchForms_ {
   // formula leaves the others.
   static preview_(form) {
     WrenchBind_.isolate_ = true
-    WrenchRepeat_.limit_ = ${REPEATER_GHOST_ROWS}
+    WrenchBind_.limit_ = ${REPEATER_GHOST_ROWS}
     form.loaded_ = true
     form.commands_()
     form.build_()
@@ -918,6 +927,11 @@ class WrenchForms_ {
 // (its type's when it has none), anchored to the frame's top-left, in front
 // of everything there, after every designed control in Tab order.
 class WrenchPlace_ {
+  // A new row's id suffix, for its controls' ids.
+  static next_() {
+    __serial = (__serial == null ? 0 : __serial) + 1
+    return __serial
+  }
   static made_() { {"c": {}, "list": [], "groups": {}, "parts": [], "slots": [], "containers": []} }
   static group_(made, name, control) {
     if (!made["groups"].containsKey(name)) made["groups"][name] = []
@@ -1136,6 +1150,31 @@ class WrenchBind_ {
     if (message.startsWith("Null does not implement '")) return null
     Fiber.abort(fiber.error)
   }
+  // The items an Items row gives now: a Store or Query's items, or what
+  // std/signal reads as a list (a List, or a Signal, Computed or Fn holding
+  // one), read inside the effect that calls it, so the rows follow it.
+  static items_(v, label) {
+    var held = WrenchStore_.items_(v)
+    if (held != null) return items_(held, label)
+    if (v is Fn) return items_(v.call(), label)
+    if (v is Signal || v is Computed) return items_(v.value, label)
+    return Signal.list_(v, label)
+  }
+  // A design-time preview builds only the rows the designer itself shows
+  // (its ghost rows): a row per item would cost time growing with the data.
+  static limit_=(n) { __limit = n }
+  // A template container's Items (F16 § 6): the list its rows follow, cut
+  // to the ghost rows in a preview; yore.wrench.rowsDebug times each read.
+  static rows_(formula, label, id) {
+    var start = System.clock
+    var list = items_(formula.call(), label)
+    if (__limit != null && list.count > __limit) list = list.take(__limit).toList
+    if (WrenchRowsDebug_.on) {
+      var ms = ((System.clock - start) * 10000).round / 10
+      System.print("[wrench-rows] %(id): %(list.count) rows, read in %(ms) ms")
+    }
+    return list
+  }
   // A design preview isolates its bindings: a formula that fails is
   // reported with its error and shows its default, and the form's other
   // bound rows still read (one bad formula must not blank them all).
@@ -1227,7 +1266,7 @@ class WrenchTable_ {
       })
     }
     Signal.effect(Fn.new {
-      var list = WrenchRepeat_.list_(source, "%(label).Items")
+      var list = WrenchBind_.items_(source, "%(label).Items")
       var selected = selectedSource == null ? null : WrenchBind_.cell_(selectedSource.call(), "%(label).Selected").value
       var oldItems = state["items"]
       var oldKeys = state["keys"]
@@ -1266,156 +1305,6 @@ class WrenchTable_ {
     var gone = []
     for (key in __tableStates.keys) if (key.startsWith(prefix)) gone.add(key)
     for (key in gone) __tableStates.remove(key)
-  }
-}
-// A Repeater's rows (F16 § 6, § 10.2): its rows are the generated
-// Widget.each over its Items — an item kept by identity keeps its row, a
-// new one gets a row the form's row_<id>_(item) builds, a removed one's row
-// (its controls, bindings and wiring) is disposed. A row's event reaches
-// the handler with its item and its place in the list now.
-class WrenchRepeat_ {
-  static items_(form) {
-    if (form.repeatItems_ == null) form.repeatItems_ = {}
-    return form.repeatItems_
-  }
-  // The items a source gives now: a List, or a Signal, Computed or Fn
-  // holding one (read inside the effect, so the rows follow it).
-  static list_(v, label) {
-    var held = WrenchStore_.items_(v)
-    if (held != null) return list_(held, label)
-    if (v is Signal || v is Computed) return list_(v.value, label)
-    if (v is Fn) return list_(v.call(), label)
-    if (v == null) return []
-    if (v is List) return v
-    if (v is Sequence) return v.toList
-    Fiber.abort("%(label): Items must be a List (or a Signal, Computed or Fn holding one), not %(v.type).")
-  }
-  // A design-time preview builds only the rows the designer itself shows
-  // (its ghost rows): a row per item would cost time growing with the data.
-  static limit_=(n) { __limit = n }
-  // The rows are each's over Items. The list each made them from is kept
-  // (a Signal per Repeater): a row's handler finds its item's place in it,
-  // and Selected follows it, without running the Items formula again.
-  static rows_(form, id, repeater, label, source, render, rowSize) {
-    var current = Signal.new([])
-    items_(form)[id] = current
-    // The rows built now, by index: [item, row, dispose]. A row is built
-    // only while the list shows it (the Repeater asks, and gives it back
-    // as it leaves), so a list of thousands costs the rows on screen.
-    var shown = {}
-    var build = Fn.new {|index, row|
-      var list = Signal.untrack { current.value }
-      if (index >= list.count) return
-      var item = list[index]
-      var c = System.clock
-      Signal.root {|dispose|
-        var w = render.call(item, index)
-        // The row's content goes with its scope (rebuilt for another item,
-        // or given back), as each's rows do.
-        Signal.onCleanup { w.dispose() }
-        row.child(w)
-        shown[index] = [item, row, dispose]
-      }
-      if (WrenchRowsDebug_.on) System.print("[wrench-rows] %(id): row %(index) built in %(((System.clock - c) * 10000).round / 10) ms")
-    }
-    var drop = Fn.new {|index|
-      var entry = shown.remove(index)
-      if (entry != null) entry[2].call()
-    }
-    repeater.estimatedRowSize = rowSize
-    repeater.onRowNeeded {|e| build.call(e.index, e.row) }
-    repeater.onRowReleased {|e|
-      var entry = shown[e.index]
-      if (entry != null && Object.same(entry[1], e.row)) drop.call(e.index)
-      e.row.dispose()
-    }
-    Signal.effect(Fn.new {
-      var start = System.clock
-      var list = list_(source.call(), label)
-      if (__limit != null && list.count > __limit) list = list.take(__limit).toList
-      Signal.untrack {
-        // The pick is a place to the Repeater; it belongs to an item. The
-        // item picked before the change is looked for in the new list, and
-        // the pick moves with it (or goes, when the item has).
-        var before = current.value
-        var at = repeater.selectedIndex
-        var picked = at != null && at < before.count ? before[at] : null
-        var now = picked == null ? null : indexOf_(list, picked)
-        // Moved first, where the old count allows: a shorter list would
-        // otherwise drop a pick past its end, and report it.
-        if (picked != null && now != at && (now == null || now < before.count)) {
-          repeater.selectedIndex = now
-        }
-        current.set(list)
-        repeater.rowCount = list.count
-        if (now != null && now != at) repeater.selectedIndex = now
-        // A row still shown whose place now holds another item is built
-        // again for it (its index and item are what its formulas read).
-        for (index in shown.keys.toList) {
-          var entry = shown[index]
-          if (index < list.count && !Object.same(entry[0], list[index])) {
-            var row = entry[1]
-            drop.call(index)
-            build.call(index, row)
-          }
-        }
-      }
-      if (WrenchRowsDebug_.on) {
-        var ms = ((System.clock - start) * 10000).round / 10
-        System.print("[wrench-rows] %(id): %(list.count) rows, %(shown.count) shown, update %(ms) ms")
-      }
-    }, label)
-    // The rows built when the form goes go with it.
-    Signal.onCleanup {
-      for (index in shown.keys.toList) drop.call(index)
-    }
-  }
-  // Where an item is in a list, by identity (null: not there).
-  static indexOf_(list, item) {
-    var i = 0
-    for (other in list) {
-      if (Object.same(other, item)) return i
-      i = i + 1
-    }
-    return null
-  }
-  // Where an item's row is now (null once it has gone).
-  static index_(form, id, item) {
-    var current = items_(form)[id]
-    if (current == null) return null
-    var i = 0
-    for (other in Signal.untrack { current.value }) {
-      if (Object.same(other, item)) return i
-      i = i + 1
-    }
-    return null
-  }
-  // A new row's id suffix, for its controls' ids.
-  static next_() {
-    __serial = (__serial == null ? 0 : __serial) + 1
-    return __serial
-  }
-  // Selected (two-way): the cell picks the row holding its item; a pick
-  // writes the row's item to the cell (null: no row).
-  static selected_(form, id, widget, cell, label) {
-    var current = items_(form)[id]
-    var previous = []
-    Signal.effect(Fn.new {
-      var item = cell.value
-      // The rows' list, tracked: a pick follows the rows as they change.
-      var list = current == null ? [] : current.value
-      var at = item == null ? null : indexOf_(list, item)
-      // The picked item left the list: the cell lets go of it too.
-      var left = at == null && item != null && indexOf_(previous, item) != null
-      previous = list
-      widget.selectedIndex = at
-      if (left) Signal.untrack { cell.set(null) }
-    }, label)
-    widget.onSelectionChange(Fn.new {|e|
-      var i = e.selectedIndex
-      var list = current == null ? [] : Signal.untrack { current.value }
-      cell.set(i == null || i >= list.count ? null : list[i])
-    })
   }
 }
 class WrenchParts_ {
@@ -1854,6 +1743,22 @@ export function bootFormParts(doc: {
   };
 }
 
+/** The name of a row's index cell in rowWire_ / rowBindings_ (std/signal's
+ *  `Signal.rowIndex_`, which the row builder passes on). */
+const ROW_AT = "rowAt_";
+
+/** A row control's bound row whose formula reads `index`: it reads the
+ *  row's index cell, so it follows the row as rows_ moves it. */
+function rowFormula(b: BootBinding): BootBinding {
+  if (!new RegExp(`\\b${ROW_INDEX}\\b`).test(b.formula)) return b;
+  return { ...b, formula: `Fn.new {|${ROW_INDEX}| ${b.formula} }.call(${ROW_AT}.value)` };
+}
+
+/** `selectedItem` → `SelectedItem` (a generated `link<Stem>` member). */
+function capital(name: string): string {
+  return name[0]!.toUpperCase() + name.slice(1);
+}
+
 /** One bound row's line in bindings_() / rowBindings_(): a one-way row is
  *  a computed over the formula (a cell or computed the formula gives is
  *  read through); a two-way row links the cell. */
@@ -1915,7 +1820,7 @@ function wireLine(
 ): string {
   const label = [
     form,
-    ...(!row ? [] : [wrenString(row.rid), row.key]),
+    ...(!row ? [] : [ROW_AT, row.key]),
     wrenString(object),
     wrenString(event),
     wrenString(method),
@@ -2105,7 +2010,7 @@ function boundRowsLines(
   opts: { readonly window: boolean },
 ): string[] {
   return [
-    "  rowWire_(id, row, item) {",
+    `  rowWire_(id, row, item, ${ROW_AT}) {`,
     ...(unit.repeaters ?? []).flatMap((r) => [
       `    if (id == ${wrenString(r.id)}) {`,
       ...controlWires(unit, { rid: r.id, key: "item" }).map((line) => `      ${line}`),
@@ -2153,24 +2058,26 @@ function boundRowsLines(
     ...(unit.repeaters ?? []).flatMap((r) => [
       ...(r.items !== null
         ? [
-            `      WrenchRepeat_.rows_(this, ${wrenString(r.id)}, this.${r.name}, ${wrenString(`${r.name}.Items`)}, Fn.new { ${r.items} }, Fn.new {|item, index| ${buildClassName(unit.name)}.${rowBuilderName(r.id)}(this, item, index) }, ${r.rowSize})`,
+            `      this.${r.name}.estimatedRowSize(${r.rowSize})`,
+            `      this.${r.name}.${r.members.items}(Fn.new { WrenchBind_.rows_(Fn.new { ${r.items} }, ${wrenString(`${r.name}.Items`)}, ${wrenString(r.id)}) }) {|item, index| ${buildClassName(unit.name)}.${rowBuilderName(r.id)}(this, item, index) }`,
           ]
         : []),
       ...(r.selected !== null
         ? [
-            `      WrenchRepeat_.selected_(this, ${wrenString(r.id)}, this.${r.name}, WrenchBind_.cell_(${r.selected}, ${wrenString(`${r.name}.Selected`)}), ${wrenString(`${r.name}.Selected`)})`,
+            `      this.${r.name}.link${capital(r.members.selected)}(WrenchBind_.cell_(${r.selected}, ${wrenString(`${r.name}.Selected`)}))`,
           ]
         : []),
     ]),
     "    })",
     "  }",
     // One row's bindings: `row` is the row's controls by name, `item` the
-    // item it stands for and `index` its place when it was made (a handler
-    // gets the live index). The formulas read `item`/`index` as names.
-    `  rowBindings_(id, row, ${ROW_ITEM}, ${ROW_INDEX}) {`,
+    // item it stands for and `at` its place, a cell kept as the row moves.
+    // The formulas read `item`/`index` as names: one that reads `index`
+    // reads the cell, so it follows the row.
+    `  rowBindings_(id, row, ${ROW_ITEM}, ${ROW_AT}) {`,
     ...(unit.repeaters ?? []).flatMap((r) => [
       `    if (id == ${wrenString(r.id)}) {`,
-      ...r.rows.map((b) => `      ${bindingLine(`row[${wrenString(b.control)}]`, b)}`),
+      ...r.rows.map((b) => `      ${bindingLine(`row[${wrenString(b.control)}]`, rowFormula(b))}`),
       "    }",
     ]),
     "  }",

@@ -32,7 +32,7 @@ import {
   realizedModes,
   type FlowProps,
 } from "./layout.ts";
-import { REPEATER_TYPE, templateControls, templateExtent, templateMap } from "./repeater-model.ts";
+import { holdsTemplate, templateControls, templateExtent, templateMap } from "./repeater-model.ts";
 import { STATE_NAMES, lowerStateLook, stateField } from "./state-looks.ts";
 import type { PropValue } from "./controls/types.ts";
 import { wrenLiteral, wrenString } from "./wren-literal.ts";
@@ -316,9 +316,9 @@ export function scopeSource(scope: ControlScope): string[] {
       ...stateCalls(spec),
       ...placement,
       ...(own && !shape.ownFlow ? [flowCalls(own)] : []),
-      // A container clips what is placed in it; a Repeater places nothing
-      // (its template is its rows' pattern) and scrolls its own rows.
-      ...(shape.container && spec.type !== REPEATER_TYPE ? ['.overflow("hidden")'] : []),
+      // A container clips what is placed in it; a template container places
+      // nothing (its template is its rows' pattern) and scrolls its own rows.
+      ...(shape.container && !holdsTemplate(spec.type) ? ['.overflow("hidden")'] : []),
       `.controlId(${scope.controlId(spec.id)})`,
     ];
     lines.push(
@@ -529,7 +529,7 @@ export function buildClassSource(unit: BuildUnit): string {
     }),
     "  }",
   ];
-  for (const repeater of unit.controls.filter((c) => c.type === REPEATER_TYPE)) {
+  for (const repeater of unit.controls.filter((c) => holdsTemplate(c.type))) {
     const row = rowControls(unit.controls, repeater);
     const { width, height } = row.size;
     const across = repeater.props.direction === "row";
@@ -542,7 +542,11 @@ export function buildClassSource(unit: BuildUnit): string {
         : "";
     lines.push(
       `  static ${rowBuilderName(repeater.id)}(${self}, item, index) {`,
-      "    var key = WrenchRepeat_.next_()",
+      "    var built = System.clock",
+      // The row's place now (std/signal's rows_ keeps it as its row moves):
+      // its handlers and the formulas that read `index` follow it.
+      "    var at = Signal.rowIndex_",
+      "    var key = WrenchPlace_.next_()",
       "    var made = WrenchPlace_.made_()",
       // The row is one box its controls sit on as on a form (a host call per
       // setting, so the fewer the better: a long list makes a row per item).
@@ -567,8 +571,9 @@ export function buildClassSource(unit: BuildUnit): string {
       // it starts before the row's own wiring and bindings, as a form's
       // parts start before the form's.
       `    WrenchParts_.row_(${self}.fid_, made, root)`,
-      `    ${self}.rowWire_(${wrenString(repeater.id)}, named, item)`,
-      `    ${self}.rowBindings_(${wrenString(repeater.id)}, named, item, index)`,
+      `    ${self}.rowWire_(${wrenString(repeater.id)}, named, item, at)`,
+      `    ${self}.rowBindings_(${wrenString(repeater.id)}, named, item, at)`,
+      `    if (WrenchRowsDebug_.on) System.print("[wrench-rows] %(${wrenString(repeater.id)}): row %(index) built in %(((System.clock - built) * 10000).round / 10) ms")`,
       "    return root",
       "  }",
     );

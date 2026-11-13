@@ -72,6 +72,8 @@ import {
   type ListViewRow,
 } from "../../sdk/gui/toolkit.ts";
 import { widgetKernel } from "../../sdk/gui/internal/widget-kernel-access.ts";
+import { connect as connectNeighbor, hostAt } from "../../sdk/system/neighbors.ts";
+import { neighborPanelSpec, neighborStatePanel } from "./neighbor-state-panel.ts";
 
 interface FolderViewHost {
   child: (widget: Widget) => unknown;
@@ -304,7 +306,24 @@ export function createFolderView(opts: {
   const acceptFolders = opts.acceptFolders !== false;
   const readOnly = !!opts.readOnly;
   let iconSize = opts.iconSize ?? DEFAULT_ICON_SIZE;
-  const onOpen = opts.onOpen || (() => {});
+  const openEntry = opts.onOpen || (() => {});
+  // Opening a neighbor host (double-click, Enter, the menu's Open) is the
+  // explicit action that connects to it; listing, column drills and
+  // refreshes never do. The view re-renders when the connect settles, so the
+  // "Connecting…" panel gives way to the host's folder (the picker has no
+  // folder watch of its own to do it).
+  const onOpen = (entry: FolderEntry) => {
+    const host = hostAt(entry.path);
+    if (host && host.path === entry.path && host.state !== "connected") {
+      if (host.state !== "connecting") {
+        void connectNeighbor(entry.path).then(() => {
+          if (!destroyed && (currentPath === entry.path || isUnder(currentPath, entry.path)))
+            render();
+        });
+      }
+    }
+    openEntry(entry);
+  };
   const onSelectionChange = opts.onSelectionChange || (() => {});
   // Called after each listing fetch+sort with the entries — lets a
   // consumer drive its own status bar without re-fetching the directory.
@@ -435,6 +454,18 @@ export function createFolderView(opts: {
     lastEntries = entries;
     onListChange(entries);
     if (destroyed || generation !== renderGeneration) return;
+    // A neighbor host with nothing to list says why instead of showing an
+    // empty folder: read after the listing, which is what sets an always-
+    // usable host's "could not be reached".
+    const panel = entriesOverride ? null : neighborPanel(entries.length === 0 && !listErr);
+    if (panel) {
+      iconGrid = null;
+      resetColumns();
+      body?.dispose();
+      body = panel;
+      root.replaceChildren([body]);
+      return;
+    }
     if (showingColumns()) {
       if (!columnStrip) {
         columnStrip = buildColumnStrip();
@@ -452,6 +483,27 @@ export function createFolderView(opts: {
     }
     root.replaceChildren([body]);
     focusRebuiltList();
+  }
+
+  // The state panel for the current folder when it is a neighbor host's own
+  // folder that is not connected, or connected with nothing in it; null to
+  // show the listing.
+  function neighborPanel(empty: boolean): Widget | null {
+    const host = hostAt(currentPath);
+    if (!host || host.path !== currentPath) return null;
+    const spec = neighborPanelSpec(host, {
+      empty,
+      connect: () => {
+        const path = host.path;
+        const done = connectNeighbor(path).then(() => {
+          if (!destroyed && currentPath === path) render();
+        });
+        // Show "Connecting…" at once, then the outcome.
+        render();
+        void done;
+      },
+    });
+    return spec ? neighborStatePanel(host, spec) : null;
   }
 
   function focusRebuiltList() {

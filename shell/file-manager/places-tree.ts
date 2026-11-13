@@ -35,6 +35,7 @@ import {
 import { Menu } from "../../sdk/gui/toolkit.ts";
 import type { DialogParent } from "../../sdk/system/dialog.ts";
 import { readLocalStorage } from "../../sdk/platform/storage.ts";
+import { connect as connectNeighbor, hostAt } from "../../sdk/system/neighbors.ts";
 
 // localStorage["yore.files.placesDebug"]="1" traces every load, reveal,
 // rebuild and change the Locations tree store makes ([places-tree]).
@@ -58,6 +59,23 @@ export const HOST_SLOT_ID = "places:host";
 
 export function isHostSlotId(id: string): boolean {
   return id === HOST_SLOT_ID;
+}
+
+/** Whether the tree may list a folder's subfolders to decide its disclosure
+ *  triangle. Never below /Neighbors: listing a host or a remote folder is a
+ *  network request per row (expanding Neighbors used to ask every host for
+ *  its shares, and again on every roster change), and for a host that needs
+ *  a session it is a listing that cannot answer. Folders there always show a
+ *  triangle; expanding one lists it. */
+export function probesForChildren(path: string): boolean {
+  return path !== NEIGHBORS_MOUNT && !path.startsWith(NEIGHBORS_MOUNT + "/");
+}
+
+/** A host under /Neighbors that an explicit open should connect first: its
+ *  own folder, in any state but "connected" (or already connecting). */
+function hostNeedingConnect(path: string): boolean {
+  const host = hostAt(path);
+  return !!host && host.path === path && host.state !== "connected" && host.state !== "connecting";
 }
 
 function parentOf(path: string): string {
@@ -201,6 +219,14 @@ export function createTreeStore(opts: {
     const folders = items
       .filter((e) => e.type === "folder" && !isPromotedFromRoot(e.path as string))
       .sort((a, b) => (a.name || "").localeCompare(b.name || ""));
+    if (!probesForChildren(path)) {
+      return folders.map((e) => ({
+        id: e.path as string,
+        label: e.name || pathLeaf(e.path as string),
+        ...iconFields(folderIcon(e)),
+        children: [],
+      }));
+    }
     return Promise.all(
       folders.map(async (e) => {
         const node: TreeNodeData = {
@@ -271,6 +297,9 @@ export function createTreeStore(opts: {
   async function toggle(path: string, expand: boolean): Promise<void> {
     if (expand) {
       expanded.add(path);
+      // Expanding a host is opening it: connect. Its state change relists
+      // the tree (the watch below), which loads it once it answers.
+      if (hostNeedingConnect(path)) void connectNeighbor(path);
       await ensureLoaded(path);
     } else expanded.delete(path);
     if (!destroyed) opts.onChange();
@@ -355,6 +384,9 @@ export function createTreeStore(opts: {
         return null;
       }
     }
+    // Choosing a neighbor host in the sidebar opens it: connect (the folder
+    // view shows "Connecting…" meanwhile). Reveal and rebuild never do.
+    if (hostNeedingConnect(id)) void connectNeighbor(id);
     return id;
   }
 

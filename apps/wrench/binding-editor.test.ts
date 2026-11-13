@@ -236,3 +236,25 @@ test("a drilled binding reopens on its levels; a Selected row hides Transform", 
     s.dispose();
   }
 });
+
+test("a level's own value is offered plain: no chevron, dimmed when it does not fit", () => {
+  const context = listsContext(
+    "c_nameInput/value",
+    { kind: "value", type: { kind: "class", name: "String" } },
+    true,
+  );
+  const s = setup("", false, { sources: bindingSources(context), context, linkable: true });
+  try {
+    s.change("Source object", "contacts");
+    const property = (s.find("Property") as Select).getEntries();
+    expect(property).toContainEqual({
+      value: "contacts.selection",
+      label: "selection",
+      trailingIcon: "chevron-right",
+    });
+    const itself = (s.find("Field") as Select).getEntries()[0];
+    expect(itself).toEqual({ value: "contacts.selection", label: "(itself)", muted: true });
+  } finally {
+    s.dispose();
+  }
+});

@@ -1405,10 +1405,23 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
       records: new Set(project.records.get().map((r) => r.name)),
       link: linkable,
     };
+    const sources = bindingSources(context);
+    // localStorage["yore.wrench.pickerDebug"]="1": what the binding picker
+    // was given and offers ([wrench-picker]).
+    if (storage.get("yore.wrench.pickerDebug") === "1") {
+      const self = context.scope.symbols.find((s) => s.name === "this");
+      console.debug("[wrench-picker]", unit, {
+        expected: context.expected,
+        self: self?.type ?? null,
+        selfMembers: (context.scope.types ?? []).find((t) => t.name === self?.type)?.members.length,
+        symbols: context.scope.symbols.length,
+        sources: sources.map((s) => `${s.expression}${s.fits ? "" : " (dim)"}`),
+      });
+    }
     const bindingEditor = buildBindingEditor({
       initial: draft.get(),
       preferCustom: request.preferCustom,
-      sources: bindingSources(context),
+      sources,
       context,
       customEditor: editor,
       linkable,

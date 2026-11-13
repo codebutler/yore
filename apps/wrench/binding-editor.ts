@@ -106,11 +106,13 @@ export function buildBindingEditor(opts: {
   const custom = signal(opts.initial);
   opts.customEditor.onChange((text) => custom.set(text));
   const expression = computed(() => (mode.get() === "source" ? formula.get() : custom.get()));
-  const option = (s: BindingSource, label = s.property): SelectEntry => ({
+  /** A source as a choice: dimmed when it does not fit, a chevron when a
+   *  fit is a level below it (not on the level's own value, `itself`). */
+  const option = (s: BindingSource, label = s.property, itself = false): SelectEntry => ({
     value: s.expression,
     label,
-    ...(s.drill && s.leads ? { trailingIcon: "chevron-right" } : {}),
-    ...(!s.fits && !s.leads ? { muted: true } : {}),
+    ...(s.drill && s.leads && !itself ? { trailingIcon: "chevron-right" } : {}),
+    ...(!s.fits && (itself || !s.leads) ? { muted: true } : {}),
   });
   const objects = [...new Set(opts.sources.map((s) => s.object))];
   const objectPicker = new Select()
@@ -147,10 +149,10 @@ export function buildBindingEditor(opts: {
         computed((): SelectEntry[] => {
           const own = parent.get();
           const rest = choices.get().map((s) => option(s));
-          if (depth > 1) return own ? [option(own, "(itself)"), ...rest] : rest;
+          if (depth > 1) return own ? [option(own, "(itself)", true), ...rest] : rest;
           return [
             { value: "", label: "Choose a property…" },
-            ...(own ? [option(own)] : []),
+            ...(own ? [option(own, own.property, true)] : []),
             ...rest,
           ];
         }),

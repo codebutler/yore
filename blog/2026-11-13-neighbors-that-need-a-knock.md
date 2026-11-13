@@ -118,6 +118,13 @@ twenty seconds.
   was not connected did not stat, so nothing opened. Such a path now stats as
   an unmounted volume and lands on the host's panel. It never prompts.
 
+One more came from a test rather than the browser. The native scriptc slice
+runs without a network, and its build-graph test forbids the YoreNet fabric.
+The places tree started asking `sdk/system/neighbors.ts` for host state, and
+that module registers YoreNet, so the fabric arrived with it. The service now
+lives in `neighbors/internal/service.ts`, which imports no source, and the
+file chrome and the mounter catalog read it from there.
+
 A review pass before the last commit found a few more: a sidebar click (select
 plus expand) could open two sheets; Sign In As… disconnected before asking, so
 Cancel left you signed out; and the sidebar stayed empty after a connect until

@@ -606,6 +606,32 @@ Carolina's secondary "State Hwy S-N-N", and the business, bypass and scenic
 forms ("US Hwy N (Bus)", "United States Highway N Byp", "US Hwy N Business",
 "State Highway N (Scenic)").
 
+#### National follow-ups (Task 18b)
+
+A 2006 rebuild with Task 18b's changes (same machine and mirror, tippecanoe
+2.79.0 pinned, xorriso 1.5.8.pl02; 2026-11-13): 5,927,141,376 bytes,
+sha256 `b4cad2f6…bdc8`, wall 2,940 s. The bucket passes took 614 s (852 s
+before; CPU 632 s instead of 1,231 s): they force a full collection only
+once Bun's heap has grown 512 MB, not before every bucket. The new route
+spellings give 823,053 graph edges (786,183), 34,038 highway rows (21,636)
+and 859,948 unparsed route-like names (1,001,770); places.json.gz carries
+each town's `roads` (1,796,448 bytes), which Find ranks by.
+
+The routing worker on that disc's predecessor (2006, Task 18; `planTiger`
+in a Chromium module worker, peak committed V8 heap with resident data):
+
+| Trip | Before | After |
+|---|---|---|
+| Hartford → Boston (by main roads) | 300–337 MB, 1.4 s | 205–215 MB, 0.5 s |
+| Seattle → Miami (by main roads) | 376 MB, 21.6 s | 205–213 MB, 1.5 s |
+| Hartford → New Haven (exact, 4.4 MB ellipse) | 305 MB | 222 MB |
+| Boston City Hall (an island piece) → Hartford | 1,130 MB | 189 MB |
+| Baltimore → Towson (exact, 5.0 MB, budget raised to measure) | — | 242 MB |
+
+`ROUTE_BYTE_BUDGET` is 4.5 MB (was 5 MB). Typed arrays are outside those
+figures (the graph's buffer and cost tables: ~105 MB resident, ~165 MB at a
+plan's peak).
+
 ### Connectivity on the Natural Earth editions (decided 2026-11-11, revised 2026-11-12)
 
 Natural Earth lines are only partly noded (in the full file 17,634 of 55,511

@@ -30,6 +30,12 @@ import { factoryXpram, isXpramImage } from "./basilisk-xpram.ts";
 // page console as `[basilisk-engine]` lines. The worker's console is otherwise
 // invisible to anything that only reads the page.
 const ENGINE_LOG = readLocalStorage("yore.machines.basiliskLog") === "1";
+// localStorage["yore.machines.basiliskDiskDebug"]="1" logs every write the
+// guest makes to a disk other than the boot disk, and every write the worker
+// refuses, as `[basilisk-disk]` lines (it implies basiliskLog's forwarding).
+// A volume the guest believes writable but whose writes the host drops is
+// the failure it exists to show.
+const DISK_DEBUG = readLocalStorage("yore.machines.basiliskDiskDebug") === "1";
 
 export interface BasiliskDirtyBlock {
   index: number;
@@ -244,7 +250,8 @@ export async function startBasiliskEngine({
       extraDisks: extraPayload,
       extfsSeed: seedPayload,
       xpram: latestXpram.slice().buffer,
-      engineLog: ENGINE_LOG,
+      engineLog: ENGINE_LOG || DISK_DEBUG,
+      diskDebug: DISK_DEBUG,
     },
     [audio.port],
   );

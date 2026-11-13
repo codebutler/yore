@@ -14,6 +14,7 @@
 import { Color } from "../../sdk/std/color.ts";
 import { badge, type Run } from "../../sdk/gui/styled-text.ts";
 import type { RoadRef } from "./itinerary.ts";
+import { VARIANT_SPOKEN, type RouteVariant } from "./tiger/names.ts";
 
 /** Sign blue: the Interstate shield's body. */
 export const INTERSTATE_BLUE = Color.adaptive("#1d4f9c", "#3a6fc4");
@@ -24,8 +25,11 @@ export const SIGN_WHITE = Color.hex("#ffffff");
  *  road shown by its name. */
 export function shieldSpec(road: RoadRef): { icon: string; label: string; spoken: string } | null {
   if (!road.number) return null;
-  // "17 Alt" (a TIGER alternate route) is read "17 Alternate".
-  const said = road.number.replace(/ Alt$/, " Alternate");
+  // "17 Alt" (a TIGER variant route) is read "17 Alternate", "1 Bus" "1 Business".
+  const said = road.number.replace(
+    / (\w+)$/,
+    (_all, v: string) => ` ${VARIANT_SPOKEN[v as RouteVariant] ?? v}`,
+  );
   switch (road.kind) {
     case "I":
       return { icon: "shield-interstate", label: road.number, spoken: `Interstate ${said}` };

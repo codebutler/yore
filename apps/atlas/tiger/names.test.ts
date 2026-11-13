@@ -6,6 +6,8 @@ import {
   netRoadNaming,
   parseRoute,
   routeIdentities,
+  routeKey,
+  routeLabel,
   streetParts,
 } from "./names.ts";
 import { directionalKey, ordinalKey, streetTypeKey, TYPES_1992, TYPES_2006 } from "./vocab.ts";
@@ -45,7 +47,7 @@ describe("parseRoute", () => {
     expect(parseRoute(feat("State Highway 17 (Alt)"))).toEqual({
       kind: "S",
       number: "17",
-      alt: true,
+      variant: "Alt",
     });
     expect(parseRoute(feat("Route 80"))).toBeNull();
     expect(parseRoute(feat("St Rd 5"))).toBeNull();
@@ -59,6 +61,36 @@ describe("parseRoute", () => {
       alt: "17 Alt",
       lvl: "S",
     });
+  });
+
+  test("national spellings (Task 18b)", () => {
+    const r = (n: string) => parseRoute(feat(n));
+    for (const n of ["Illinois Route 4", "IL Route 4", "Il Route 4", "Kansas State Highway 4"])
+      expect(r(n)).toEqual({ kind: "S", number: "4" });
+    expect(r("Vt Rte 9")).toEqual({ kind: "S", number: "9" });
+    expect(r("New Jersey Route 17")).toEqual({ kind: "S", number: "17" });
+    expect(r("State Hwy S-10-123")).toEqual({ kind: "S", number: "S-10-123" });
+    expect(r("St Hwy S-4-21")).toEqual({ kind: "S", number: "S-4-21" });
+    for (const n of [
+      "US Hwy 1 Bus",
+      "US Hwy 1 (Bus)",
+      "United States Highway 1(Bus)",
+      "US Hwy 1 Business",
+      "US Hwy 1 (Business)",
+    ])
+      expect(r(n)).toEqual({ kind: "US", number: "1", variant: "Bus" });
+    expect(r("United States Highway 30 Byp")).toEqual({ kind: "US", number: "30", variant: "Byp" });
+    expect(r("US Hwy 30 (Bypass)")).toEqual({ kind: "US", number: "30", variant: "Byp" });
+    expect(r("State Highway 9 (Scenic)")).toEqual({ kind: "S", number: "9", variant: "Scenic" });
+    expect(r("I- 35 Business Route")).toEqual({ kind: "I", number: "35", variant: "Bus" });
+    const bus = parseRoute(feat("US Hwy 1 (Bus)"))!;
+    expect(routeKey(bus)).toBe("US1BUS");
+    expect(routeLabel(bus)).toBe("1 Bus");
+    expect(displayName(feat("United States Highway 1 (Bus)"))).toBe("US Hwy 1 Bus");
+    expect(routeKey(parseRoute(feat("State Hwy S-10-123"))!)).toBe("SS-10-123");
+    // Not state routes: "Co" is County, "Indian" is not Indiana.
+    for (const n of ["Co Rte 12", "Co Hwy 5", "Indian Route 12", "County Route 9"])
+      expect(r(n)).toBeNull();
   });
 
   test("not routes", () => {

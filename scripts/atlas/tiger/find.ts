@@ -6,10 +6,12 @@
 // whose road shows that route (`GraphRoad.identity`, the route the chain is
 // shown as): label "I-95" / "US 1" / "CT 9" ("CT 17 Alt" for an alternate
 // route), detail "CT · 58 mi" (the edges' length, rounded, at least 1), the
-// edges' extent, and a point on the route nearest the extent's centre. An
+// edges' extent, and a point on the route nearest the extent's centre ("US 1
+// Bus" for a business route, as names.ts shows a variant). An
 // edge on a state line (no single state) is left out of every row.
 
 import { STATE_ABBR } from "../../../apps/atlas/states.ts";
+import { VARIANTS, type RouteVariant } from "../../../apps/atlas/tiger/names.ts";
 import {
   decodeLine,
   type HighwayRow,
@@ -21,12 +23,22 @@ import {
 const CM_PER_MILE = 160_934.4;
 const KIND_RANK: Readonly<Record<string, number>> = { I: 0, US: 1, S: 2 };
 
-/** A route identity's kind, number and alternate flag; null for a named road or none. */
+/** Identity suffix ("BUS") → the variant as shown ("Bus"). */
+const VARIANT_OF: ReadonlyMap<string, RouteVariant> = new Map(
+  Object.values(VARIANTS).map((v) => [v.toUpperCase(), v]),
+);
+const IDENTITY = new RegExp(
+  String.raw`^(US|I|S)(\d+[A-Z]?|S-\d+(?:-\d+)?)(${[...VARIANT_OF.keys()].join("|")})?$`,
+);
+
+/** A route identity's kind, number and variant ("" for none); null for a named road or none. */
 function parseIdentity(
   id: string,
-): { kind: "I" | "US" | "S"; number: string; alt: boolean } | null {
-  const m = /^(US|I|S)(\d+[A-Z]?)(ALT)?$/.exec(id);
-  return m ? { kind: m[1] as "I" | "US" | "S", number: m[2]!, alt: m[3] !== undefined } : null;
+): { kind: "I" | "US" | "S"; number: string; variant: string } | null {
+  const m = IDENTITY.exec(id);
+  return m
+    ? { kind: m[1] as "I" | "US" | "S", number: m[2]!, variant: m[3] ? VARIANT_OF.get(m[3])! : "" }
+    : null;
 }
 
 export function highwayRows(graph: TigerGraph, geom: Uint8Array): HighwayRow[] {
@@ -34,7 +46,7 @@ export function highwayRows(graph: TigerGraph, geom: Uint8Array): HighwayRow[] {
     row: HighwayRow;
     kind: string;
     number: string;
-    alt: boolean;
+    variant: string;
     abbr: string;
     cm: number;
     best: number;
@@ -63,7 +75,7 @@ export function highwayRows(graph: TigerGraph, geom: Uint8Array): HighwayRow[] {
       acc = {
         row: {
           id,
-          label: r.alt ? `${base} Alt` : base,
+          label: r.variant ? `${base} ${r.variant}` : base,
           detail: "",
           lon: 0,
           lat: 0,
@@ -71,7 +83,7 @@ export function highwayRows(graph: TigerGraph, geom: Uint8Array): HighwayRow[] {
         },
         kind: r.kind,
         number: r.number,
-        alt: r.alt,
+        variant: r.variant,
         abbr,
         cm: 0,
         best: Infinity,
@@ -106,13 +118,14 @@ export function highwayRows(graph: TigerGraph, geom: Uint8Array): HighwayRow[] {
   const out: Acc[] = [...rows.values()];
   for (const a of out)
     a.row.detail = `${a.abbr} · ${Math.max(1, Math.round(a.cm / CM_PER_MILE))} mi`;
-  const num = (s: string): number => parseInt(s, 10);
+  // An SC secondary road ("S-10-123") sorts after every plain number.
+  const num = (s: string): number => (/^\d/.test(s) ? parseInt(s, 10) : Infinity);
   out.sort(
     (a, b) =>
       KIND_RANK[a.kind]! - KIND_RANK[b.kind]! ||
       num(a.number) - num(b.number) ||
       (a.number < b.number ? -1 : a.number > b.number ? 1 : 0) ||
-      Number(a.alt) - Number(b.alt) ||
+      (a.variant < b.variant ? -1 : a.variant > b.variant ? 1 : 0) ||
       (a.abbr < b.abbr ? -1 : a.abbr > b.abbr ? 1 : 0),
   );
   return out.map((a) => a.row);

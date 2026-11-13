@@ -8,13 +8,21 @@
 // never routes:
 //   I:  "I-95", "I- 95", "I 95", "Interstate [Hwy|Highway] 95"
 //   US: "(US|U S|United States) (Hwy|Highway|Rte|Route) 1"
-//   S:  "State (Hwy|Highway|Rte|Route|Rd|Road) 9A", "St (Rte|Hwy) 151"
-// A trailing "(Alt)" (2000/2006 "State Highway 17 (Alt)") or "Alt" keeps the
-// route as an alternate route of its own: identity S17ALT, shown "17 Alt".
+//   S:  "State (Hwy|Highway|Rte|Route|Rd|Road) 9A", "St (Rte|Hwy) 151",
+//       a state's name or postal code before the word ("Illinois Route 4",
+//       "IL Route 4", "Vt Rte 9", "Kansas State Highway 96"; never "Co",
+//       which TIGER uses for County), and South Carolina's secondary roads
+//       ("State Hwy S-10-123", numbered S-county-road).
+// A trailing variant — "(Alt)" (2000/2006 "State Highway 17 (Alt)"), "Alt",
+// "(Bus)", "Business", "Byp", "(Bypass)", "(Scenic)", "Truck", "Spur", "Loop",
+// "Link" — keeps the route as a road of its own: identity S17ALT or
+// US1BUS, shown "17 Alt", "1 Bus" (`VARIANTS`). A connector ("I-95
+// Connector") is a road of its own name, not a variant of the route.
 // A bare "Route 80" (1992) names no kind and stays unmatched.
 // Pure and headless.
 
 import type { RouteKind } from "../network.ts";
+import { STATE_ABBR } from "../states.ts";
 import type { TigerClass } from "./classes.ts";
 import { directionalKey, foldWord, ordinalKey, streetTypeKey } from "./vocab.ts";
 
@@ -25,20 +33,72 @@ export interface Feature {
   dirs: string;
 }
 
+/** A route's variant as shown ("17 Alt", "1 Bus"); its identity suffix is the upper case. */
+export type RouteVariant = "Alt" | "Bus" | "Byp" | "Scenic" | "Truck" | "Spur" | "Loop" | "Link";
+
 export interface Route {
   kind: "I" | "US" | "S";
+  /** "9", "9A", or a South Carolina secondary road's "S-10-123". */
   number: string;
-  /** An alternate route ("17 (Alt)"): a road of its own, not route 17. */
-  alt?: true;
+  /** A variant route ("17 (Alt)", "1 (Bus)"): a road of its own, not route 17. */
+  variant?: RouteVariant;
 }
 
-const NUM = String.raw`(\d+[A-Z]?)(?: ?\((Alt)\)| (Alt))?`;
+/** How a variant is filed (lower case) → as shown. */
+export const VARIANTS: Readonly<Record<string, RouteVariant>> = {
+  alt: "Alt",
+  alternate: "Alt",
+  bus: "Bus",
+  business: "Bus",
+  "bus rte": "Bus",
+  "business route": "Bus",
+  byp: "Byp",
+  bypass: "Byp",
+  scenic: "Scenic",
+  truck: "Truck",
+  trk: "Truck",
+  spur: "Spur",
+  loop: "Loop",
+  link: "Link",
+};
+/** A variant spoken in full ("17 Alt" is read "17 Alternate"). */
+export const VARIANT_SPOKEN: Readonly<Record<RouteVariant, string>> = {
+  Alt: "Alternate",
+  Bus: "Business",
+  Byp: "Bypass",
+  Scenic: "Scenic",
+  Truck: "Truck",
+  Spur: "Spur",
+  Loop: "Loop",
+  Link: "Link",
+};
+
+const VARIANT_WORDS = Object.keys(VARIANTS)
+  .sort((a, b) => b.length - a.length)
+  .map((w) => w.replace(" ", " ?"))
+  .join("|");
+const VARIANT = String.raw`(?: ?\((${VARIANT_WORDS})\)| (${VARIANT_WORDS}))?`;
+const NUM = String.raw`(\d+[A-Z]?)${VARIANT}`;
+/** A state route's number: also South Carolina's secondary "S-10-123". */
+const STATE_NUM = String.raw`(\d+[A-Z]?|S-\d+(?:-\d+)?)${VARIANT}`;
+/** A state's name or postal code ("Co" is County's abbreviation in TIGER, never Colorado's). */
+const STATE_WORD = [...Object.keys(STATE_ABBR), ...Object.values(STATE_ABBR)]
+  .filter((w) => w !== "CO")
+  .sort((a, b) => b.length - a.length)
+  .join("|");
 const ROUTE_PATTERNS: readonly (readonly [RegExp, Route["kind"]])[] = [
   [new RegExp(String.raw`^I-? ?${NUM}$`, "i"), "I"],
   [new RegExp(String.raw`^Interstate (?:Hwy |Highway )?${NUM}$`, "i"), "I"],
   [new RegExp(String.raw`^(?:US|U S|United States) (?:Hwy|Highway|Rte|Route) ${NUM}$`, "i"), "US"],
-  [new RegExp(String.raw`^State (?:Hwy|Highway|Rte|Route|Rd|Road) ${NUM}$`, "i"), "S"],
-  [new RegExp(String.raw`^St (?:Rte|Hwy) ${NUM}$`, "i"), "S"],
+  [new RegExp(String.raw`^State (?:Hwy|Highway|Rte|Route|Rd|Road) ${STATE_NUM}$`, "i"), "S"],
+  [new RegExp(String.raw`^St (?:Rte|Hwy) ${STATE_NUM}$`, "i"), "S"],
+  [
+    new RegExp(
+      String.raw`^(?:${STATE_WORD}) (?:State )?(?:Hwy|Highway|Rte|Route) ${STATE_NUM}$`,
+      "i",
+    ),
+    "S",
+  ],
 ];
 
 const KIND_RANK: Readonly<Record<Route["kind"], number>> = { I: 0, US: 1, S: 2 };
@@ -54,7 +114,8 @@ export function parseRoute(f: Feature): Route | null {
     const m = re.exec(s);
     if (m) {
       const r: Route = { kind, number: m[1]!.toUpperCase() };
-      if (m[2] || m[3]) r.alt = true;
+      const v = m[2] ?? m[3];
+      if (v) r.variant = VARIANTS[v.toLowerCase().replace(/\s+/g, " ")]!;
       return r;
     }
   }
@@ -73,9 +134,9 @@ export function chainRoute(primary: Feature | null, alts: Feature[]): Route | nu
   return best;
 }
 
-/** A route's number as shown: "17", "17 Alt". */
+/** A route's number as shown: "17", "17 Alt", "1 Bus". */
 export function routeLabel(r: Route): string {
-  return r.alt ? `${r.number} Alt` : r.number;
+  return r.variant ? `${r.number} ${r.variant}` : r.number;
 }
 
 function canonicalRoute(r: Route): string {
@@ -173,9 +234,9 @@ export function netRoadNaming(
   return out;
 }
 
-/** One route's identity: "S9", "I95", "US1", "S17ALT". */
+/** One route's identity: "S9", "I95", "US1", "S17ALT", "US1BUS". */
 export function routeKey(r: Route): string {
-  return `${r.kind}${r.number}${r.alt ? "ALT" : ""}`;
+  return `${r.kind}${r.number}${r.variant ? r.variant.toUpperCase() : ""}`;
 }
 
 /**

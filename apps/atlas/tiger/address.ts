@@ -175,13 +175,15 @@ export function parseAddress(text: string): AddressParse {
     const core = `${parts.core} ${ordinalKey(typeWord) ?? typeWord}`;
     queries.push({ number: num.n, ...parts, core, type: "", ...locality });
   }
-  // Only an untyped parse: a typed one's type word ("Route 14 Alt"'s ALT)
-  // is part of the untyped parse's core, which the aliases keep.
+  // An untyped parse's core keeps a variant word ("ROUTE 14 ALT"), whose
+  // aliases are filed with it in the name. A typed parse whose type is a
+  // variant word ("US 1" + BYP: "US Hwy 1" filed with type "Byp") is the
+  // route's spellings with that type.
   for (const q of queries.slice()) {
-    if (q.type) continue;
-    for (const alias of routeAliases(q.core)) {
-      if (queries.some((x) => x.core === alias)) continue;
-      queries.push({ ...q, core: alias, type: "" });
+    if (q.type && !VARIANT_TYPES.has(q.type)) continue;
+    for (const alias of routeAliases(q.core, state)) {
+      if (queries.some((x) => x.core === alias && x.type === q.type)) continue;
+      queries.push({ ...q, core: alias });
     }
   }
   return { kind: "query", queries };
@@ -189,7 +191,10 @@ export function parseAddress(text: string): AddressParse {
 
 type RouteKindGuess = "I" | "US" | "S" | "any";
 
-const ROUTE_NUMBER = String.raw`(\d+[A-Z]?)`;
+/** Street-type keys that are also route variants ("US Hwy 1" + "Byp"). */
+const VARIANT_TYPES: ReadonlySet<string> = new Set(["ALT", "BUS", "BYP", "SPR", "LP"]);
+
+const ROUTE_NUMBER = String.raw`(\d+[A-Z]?|S-\d+(?:-\d+)?)`;
 /** A folded street core that names a numbered route, and its kind when the words say. */
 const ROUTE_QUERY: readonly (readonly [RegExp, RouteKindGuess])[] = [
   [new RegExp(String.raw`^I(?:-| |- )?${ROUTE_NUMBER}$`), "I"],
@@ -208,10 +213,21 @@ const ROUTE_QUERY: readonly (readonly [RegExp, RouteKindGuess])[] = [
   ],
   [new RegExp(String.raw`^(?:ROUTE|RTE|RT|HWY|HIGHWAY)(?:-| )?${ROUTE_NUMBER}$`), "any"],
 ];
-/** "CT 9", "CT-9": a state's postal code and a number is that state's route. */
-const POSTAL_ROUTE = new RegExp(String.raw`^([A-Z]{2})(?:-| )${ROUTE_NUMBER}$`);
+/** "CT 9", "CT-9", "IL Route 4": a state's postal code and a number is that state's route. */
+const POSTAL_ROUTE = new RegExp(
+  String.raw`^([A-Z]{2})(?:-| )((?:ROUTE|RTE|HWY|HIGHWAY) )?${ROUTE_NUMBER}$`,
+);
 
-function routeSpellings(kind: "I" | "US" | "S", n: string): string[] {
+/** A state's route as its own name or code files it: "ILLINOIS ROUTE 4", "VT RTE 9". */
+function stateNamed(state: string | undefined, n: string): string[] {
+  if (!state || !POSTAL.has(state)) return [];
+  const names = [...STATE_BY_NAME].filter(([, abbr]) => abbr === state).map(([name]) => name);
+  return [...names, state].flatMap((p) =>
+    ["ROUTE", "RTE", "HWY", "HIGHWAY", "STATE HIGHWAY", "STATE HWY"].map((w) => `${p} ${w} ${n}`),
+  );
+}
+
+function routeSpellings(kind: "I" | "US" | "S", n: string, state?: string): string[] {
   switch (kind) {
     case "I":
       return [
@@ -234,26 +250,49 @@ function routeSpellings(kind: "I" | "US" | "S", n: string): string[] {
         // 1992 files many state routes as a bare "Route 34".
         `ROUTE ${n}`,
         `RTE ${n}`,
+        ...stateNamed(state, n),
       ];
   }
 }
+
+/** A variant word as typed or filed, folded → every way a county files it. */
+const VARIANT_FORMS: Readonly<Record<string, string[]>> = (() => {
+  const groups = [
+    ["ALT", "ALTERNATE"],
+    ["BUS", "BUSINESS", "BUS RTE", "BUSINESS ROUTE"],
+    ["BYP", "BYPASS"],
+    ["SCENIC"],
+    ["TRUCK", "TRK"],
+    ["SPUR"],
+    ["LOOP"],
+    ["LINK"],
+  ];
+  const out: Record<string, string[]> = {};
+  for (const g of groups) for (const w of g) out[w] = g;
+  return out;
+})();
+const VARIANT_SUFFIX = new RegExp(
+  String.raw` ?(?:\((${Object.keys(VARIANT_FORMS).join("|")})\)|(${Object.keys(VARIANT_FORMS).join("|")}))$`,
+);
 
 /**
  * The cores a numbered route may be filed under, when `typed` (a folded
  * core, as `streetParts` gives it) names one: "US 1" is every spelling of
  * US 1 ("US HWY 1", "UNITED STATES HIGHWAY 1", "US HWY1", …); "ROUTE 9" or
- * "HWY 9", whose kind the words do not say, is every state and US spelling.
- * A trailing "ALT" or "(ALT)" asks for the alternate route's filed names
- * ("STATE HIGHWAY 14 (ALT)"). Empty for any other street. `typed` itself
- * may be among them.
+ * "HWY 9", whose kind the words do not say, is every state and US spelling;
+ * a state route is also filed under its state's name or code ("ILLINOIS
+ * ROUTE 4") when `state` (the query's postal code) says which. A trailing
+ * variant word ("ALT", "(BUS)", "BYPASS", …) asks for the variant route's
+ * filed names in every form ("STATE HIGHWAY 14 (ALT)", "US HWY 1 BUSINESS").
+ * Empty for any other street. `typed` itself may be among them.
  */
-export function routeAliases(typed: string): string[] {
-  // "14 ALT", "14 (ALT)": an alternate route, filed as "STATE HIGHWAY 14 (ALT)".
-  const altMatch = / ?(?:\(ALT\)|ALT)$/.exec(typed);
-  const core = altMatch ? typed.slice(0, altMatch.index) : typed;
-  const out = baseAliases(core);
-  if (!altMatch || out.length === 0) return out;
-  return out.flatMap((c) => [`${c} (ALT)`, `${c} ALT`]);
+export function routeAliases(typed: string, state?: string): string[] {
+  const v = VARIANT_SUFFIX.exec(typed);
+  const core = v ? typed.slice(0, v.index) : typed;
+  const out = baseAliases(core, state);
+  if (!v || out.length === 0) return out;
+  const forms = VARIANT_FORMS[v[1] ?? v[2]!]!;
+  return out.flatMap((c) => forms.flatMap((w) => [`${c} (${w})`, `${c} ${w}`]));
 }
 
 /**
@@ -267,7 +306,7 @@ function withNoSpace(spellings: string[]): string[] {
   });
 }
 
-function baseAliases(core: string): string[] {
+function baseAliases(core: string, state?: string): string[] {
   let kind: RouteKindGuess | null = null;
   let n = "";
   for (const [re, k] of ROUTE_QUERY) {
@@ -280,16 +319,18 @@ function baseAliases(core: string): string[] {
   }
   if (!kind) {
     const m = POSTAL_ROUTE.exec(core);
-    if (m && m[1] !== "US" && POSTAL.has(m[1]!)) {
+    // "CO HWY 5" is a county highway (TIGER's "Co"), not Colorado's.
+    if (m && m[1] !== "US" && POSTAL.has(m[1]!) && !(m[2] && m[1] === "CO")) {
       kind = "S";
-      n = m[2]!;
+      n = m[3]!;
+      state = m[1]!;
     }
   }
   if (!kind) return [];
   if (kind === "I") return routeSpellings("I", n);
-  if (kind !== "any") return withNoSpace(routeSpellings(kind, n));
+  if (kind !== "any") return withNoSpace(routeSpellings(kind, n, state));
   return withNoSpace([
-    ...routeSpellings("S", n),
+    ...routeSpellings("S", n, state),
     ...routeSpellings("US", n),
     `HWY ${n}`,
     `HIGHWAY ${n}`,

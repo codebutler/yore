@@ -66,3 +66,32 @@ test("an alternate route keeps its own shield: CT 17 Alt", () => {
   });
   expect(roadLabel(road)).toBe("SR 17 Alt");
 });
+
+test("business, bypass and secondary routes keep their own shields", () => {
+  const net = (name: string, lvl: "US" | "S", identity: string) =>
+    buildTigerNetwork([
+      {
+        tlid: 1,
+        cls: "A3",
+        identities: [identity],
+        pts: [
+          [-72_600_000, 41_500_000],
+          [-72_590_000, 41_500_000],
+        ],
+        ends: [0, 0],
+        road: { name, lvl, identity },
+      },
+    ]).net;
+  const bus = roadRef(net("1 Bus", "US", "US1BUS"), 0);
+  expect(bus).toEqual({ kind: "US", number: "1 Bus", name: "1 Bus" });
+  expect(shieldSpec(bus)).toEqual({
+    icon: "shield-us",
+    label: "1 Bus",
+    spoken: "US Route 1 Business",
+  });
+  expect(roadLabel(bus)).toBe("US 1 Bus");
+  expect(shieldSpec(roadRef(net("30 Byp", "US", "US30BYP"), 0))!.spoken).toBe("US Route 30 Bypass");
+  const sc = roadRef(net("S-10-123", "S", "SS-10-123"), 0);
+  expect(sc).toEqual({ kind: "S", number: "S-10-123", name: "S-10-123" });
+  expect(shieldSpec(sc)!.label).toBe("S-10-123");
+});

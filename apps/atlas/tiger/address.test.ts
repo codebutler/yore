@@ -354,7 +354,33 @@ describe("address", () => {
     );
     expect(cores("5 Route 14 Alt, Clinton")).toContain("STATE HIGHWAY 14 (ALT)");
     expect(cores("5 State Highway 14 (Alt), Clinton")).toContain("STATE HWY 14 (ALT)");
-    expect(cores("5 Route 14 Alt, Clinton")).not.toContain("STATE HIGHWAY 14");
+    // The route's own spellings only with the ALT type kept (filed "State Hwy
+    // 14" + type "Alt"), never as the route itself.
+    const altQs = queries("5 Route 14 Alt, Clinton").filter((x) => x.core === "STATE HIGHWAY 14");
+    expect(altQs.length).toBeGreaterThan(0);
+    for (const x of altQs) expect(x.type).toBe("ALT");
+    // Business, bypass and scenic routes: every filed form of the variant.
+    expect(cores("5 US 1 Bus, Clinton")).toEqual(
+      expect.arrayContaining(["US HWY 1 (BUS)", "UNITED STATES HIGHWAY 1 BUSINESS"]),
+    );
+    expect(cores("5 US 30 Bypass, Clinton")).toEqual(
+      expect.arrayContaining(["US HWY 30 BYP", "US HWY 30 (BYPASS)"]),
+    );
+    expect(cores("5 CT 9 Scenic, Clinton")).toContain("STATE HIGHWAY 9 (SCENIC)");
+    expect(
+      queries("5 US 30 Byp, Clinton").some((x) => x.core === "US HWY 30" && x.type === "BYP"),
+    ).toBe(true);
+    // A state route filed under its state's name or code ("Illinois Route 4").
+    expect(cores("5 IL 4, Springfield")).toEqual(
+      expect.arrayContaining(["ILLINOIS ROUTE 4", "IL ROUTE 4"]),
+    );
+    expect(cores("5 Route 4, Springfield, IL")).toContain("ILLINOIS ROUTE 4");
+    expect(cores("5 IL Route 4, Springfield")).toContain("STATE HWY 4");
+    expect(cores("5 Vt Rte 9, Bennington")).toContain("VERMONT ROUTE 9");
+    expect(cores("5 Co Hwy 5, Clinton")).not.toContain("STATE HWY 5");
+    // South Carolina's secondary roads.
+    expect(cores("5 SC S-10-123, Columbia")).toContain("STATE HWY S-10-123");
+    expect(cores("5 State Hwy S-10-123, Columbia")).toContain("ST HWY S-10-123");
     // Filed (or typed) without the space before the number.
     expect(cores("5 St Hwy106, Clinton")).toEqual(
       expect.arrayContaining(["STATE HWY 106", "ST HWY106"]),

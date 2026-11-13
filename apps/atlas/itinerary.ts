@@ -98,6 +98,7 @@ import {
 } from "./network.ts";
 import { pathPieces, snap, type PathPiece, type PathResult, type Snap } from "./router.ts";
 import type { ResolvedStop, TripSettings } from "./trip.ts";
+import { VARIANT_SPOKEN } from "./tiger/names.ts";
 
 export type StepKind =
   | "depart"
@@ -608,10 +609,15 @@ function stretchesOf(net: Network, pieces: PathPiece[], hop: number): Stretch[] 
   return out;
 }
 
+const ROUTE_NUMBER = new RegExp(
+  String.raw`^(?:\d+[A-Z]?|S-\d+(?:-\d+)?)(?: (?:${Object.keys(VARIANT_SPOKEN).join("|")}))?$`,
+);
+
 export function roadRef(net: Network, road: number): RoadRef {
   const r = net.roads[road]!;
-  // A TIGER alternate route keeps its own number: "17 Alt" (names.ts routeLabel).
-  const numeric = (s: string | undefined) => (s && /^\d+[A-Z]?( Alt)?$/.test(s) ? s : undefined);
+  // A TIGER variant route keeps its own number: "17 Alt", "1 Bus" (names.ts
+  // routeLabel); South Carolina's secondary roads are "S-10-123".
+  const numeric = (s: string | undefined) => (s && ROUTE_NUMBER.test(s) ? s : undefined);
   const number = numeric(r.name) ?? numeric(r.alt);
   return number ? { kind: r.lvl, number, name: r.name } : { kind: r.lvl, name: r.name };
 }

@@ -299,13 +299,41 @@ first 30 s after a new station MAC appears, then every 30 s. It exposes
 machine, address }`. A station that misses three lookups and whose port is gone is
 dropped. The module is public but not a `@wren-service` in v1.
 
-**Neighbors source seam.** `sdk/system/neighbors/internal/sources.ts`:
-`registerNeighborSource({ id, hosts(): Host[], fs: BackendFs })`. `netFS` becomes a
-composite: `/` lists YoreNet peers then every other source's hosts, deeper paths
-route by host to the owning source. The YoreNet client becomes the first source,
-unchanged in behaviour. Ids stay namespaced (`netfs:` for YoreNet,
-`atalk:<station>:<volume>:<cnid>` for AFP) and `ownsId` routes by prefix. Name
-collisions between sources get a suffix from the later source.
+**Neighbors source seam (built: connect → volumes → mounted volume).**
+`sdk/system/neighbors/internal/sources.ts` is a composite over registered
+sources (`registerNeighborSource`); YoreNet is the first, always-usable source
+and its records, ids and paths are unchanged. What a session source like AFP
+implements:
+
+- **Host state.** `hosts()` reports each host's `state`
+  (`available | needs-sign-in | connected | error`, plus `message`) and
+  `signIn` (`guest`, `password`). The composite adds `connecting`. Read it with
+  `hostAt(path)`; it is never stamped on records.
+- **Explicit connect only.** `connect(host, credentials?)` →
+  `{ ok } | { needs: "sign-in", methods, message?, refused? } | { error }`, and
+  `disconnect(host)`. Only `NeighborsFs.connect` calls it: listing, stat,
+  reads, id lookups and the places tree never do. A host that is not
+  connected lists an empty folder.
+- **Volumes.** `volumes(host)` → `{ id, name, readOnly?, needsPassword?,
+  mounted }`. `/Neighbors/<host>` lists them as records marked `volume: true`
+  with `mounted`/`readOnly`; a volume's files are reachable only while it is
+  mounted. `mountVolume(host, volume, password?)` →
+  `{ ok } | { needs: "password", refused? } | { error }`, and
+  `unmountVolume`. One canonical path per file: `/Neighbors/<host>/<volume>/…`.
+- **Mounts are not VFS mounts.** Mounted session volumes live in the composite
+  (one mechanism for every source); the public `mountedVolumes` signal feeds
+  Filer's sidebar rows (entry points to the canonical path, with Eject), and a
+  `neighbor` entry in the mounter catalog routes Eject, `umount` and `mount`'s
+  list. Unmounting a host's last volume disconnects it. A session the source
+  drops (`onChange`) unmounts its volumes with one notice per host.
+- **Streamed reads.** `fs.readBlob` / `fs.openReadSource` (ranged) are
+  forwarded per path; the VFS asks the composite's `readsBytes(sub)` first, so
+  a source without them (YoreNet) keeps body-in-record reads.
+- **Writability** comes from what the source holds (`isWritablePath(remote,
+  host)`, a volume's `readOnly`); an unlisted segment is writable only through
+  a source that sets `answersUnlisted` (YoreNet's offline peers).
+- A demo source (`neighbors/internal/demo-source.ts`, `?neighborsDemo=1`)
+  models AFP-like hosts for driving the UI before this source exists.
 
 **AFP source (`appletalk-source.ts`).**
 - `/Neighbors/<Mac name>` lists volumes; `/<volume>/…` is the tree.
@@ -320,12 +348,18 @@ collisions between sources get a suffix from the later source.
   instead of a hard-coded path.
 - 5 s listing cache per directory, invalidated on our own writes; `vfsInvalidate`
   on station changes, as the roster does today.
-- **Sign-in.** Try guest (No User Authent) first. If the server refuses or offers
-  no guest volumes, opening the host raises the Dialog service's prompt
-  ("Connect to <Mac> as: Guest / Registered User", name, password), parented to
-  the Filer window. Credentials live in memory for the session; nothing is stored.
-  Clear-text UAM is used only when the server offers nothing better, and the
-  dialog says so.
+- **Sign-in.** The source reports what the server offers in `signIn`
+  (No User Authent → `guest`, a UAM → `password`) and answers `connect` with
+  `needs: "sign-in"` (and `refused` after a bad password). The composite does
+  the rest: guest first, silently, when offered and nothing was given (kept
+  only if it shows a volume or no password is offered); otherwise the shell's
+  sign-in sheet (`shell/neighbors/sign-in-sheet.ts`, a sheet on the window that
+  opened the host) asks. Credentials live in memory for the session only,
+  are never logged, and go on disconnect. When only Clear-text UAM is offered,
+  the source passes `message: "<Mac> sends passwords unencrypted."` and the
+  sheet shows it.
+- Names may not contain "/" (a Neighbors path segment): map them the way
+  Mac OS X does (`/` ↔ `:`).
 - One AFP session per station, opened on first use, closed after 5 min idle and
   when the station goes away. ASP tickles keep it alive while open.
 

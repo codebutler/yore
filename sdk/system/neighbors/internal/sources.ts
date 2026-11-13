@@ -26,12 +26,32 @@
 // window opened. A source that wants a browse of the root to bring its network
 // up says so with `browse()`, which only a listing of the root calls.
 //
+// Host state. A host has a state (NeighborHostState): a source that is always
+// usable (YoreNet) reports none, which means "connected"; a source with
+// sessions implements `connect` and reports "available", "needs-sign-in",
+// "connected" or "error". The composite adds "connecting" while a connect it
+// started runs. A host that needs a session lists an empty folder until it is
+// connected, and only NeighborsFs.connect — an explicit user action — ever
+// starts one: no listing, stat, read, id lookup or tree probe does. Callers
+// read the state with hostAt(); it is never stamped on a record, so YoreNet's
+// records stay exactly what they were.
+//
 // Pure: no browser, network or storage API, so the composite is tested
 // headless with in-memory sources (sources.test.ts).
 
 import { YoreError } from "../../../std/errors.ts";
 import type { BackendFs } from "../../files/internal/mount-table.ts";
 import type { WriteCtx } from "../../files/internal/file-records.ts";
+
+/** Where a host stands. "connected" means its folder lists what it offers;
+ *  every other state lists an empty folder and says why through the host's
+ *  status (NeighborsFs.hostAt), never by throwing from `list`. */
+export type NeighborHostState =
+  | "available"
+  | "connecting"
+  | "needs-sign-in"
+  | "connected"
+  | "error";
 
 /** One host a source lists: a folder at /Neighbors/<segment>. */
 export interface NeighborHost {
@@ -41,6 +61,124 @@ export interface NeighborHost {
   readonly name: string;
   /** The host folder's glyph (`px-…`); "px-computer" when absent. */
   readonly icon?: string;
+  /** Absent: "connected" — a host that is always usable (a YoreNet peer). */
+  readonly state?: NeighborHostState;
+  /** Why the host is in its state ("It did not answer in time."). */
+  readonly message?: string;
+  /** How the host lets you in, for a source with sessions: as a guest, with
+   *  a name and password, or both. Absent or empty: no sign-in. */
+  readonly signIn?: readonly NeighborSignIn[];
+}
+
+/** A way into a host. */
+export type NeighborSignIn = "guest" | "password";
+
+/** What a connect is given. Kept in memory for the session only, by the
+ *  composite, and never logged. */
+export interface NeighborCredentials {
+  readonly method: NeighborSignIn;
+  readonly user?: string;
+  readonly password?: string;
+}
+
+/** One volume a connected host offers: a folder at /Neighbors/<host>/<name>
+ *  whose files are reachable only while it is mounted. */
+export interface NeighborVolume {
+  /** Stable within the host. */
+  readonly id: string;
+  /** Display name and path segment; unique within the host, no "/". */
+  readonly name: string;
+  readonly readOnly?: boolean;
+  /** Mounting asks for the volume's own password. */
+  readonly needsPassword?: boolean;
+  readonly icon?: string;
+  readonly mounted: boolean;
+}
+
+/** A sign-in the composite asks its caller for: the host, the ways it
+ *  offers, the source's notice ("passwords are sent unencrypted"), and why
+ *  the last try was refused. A volume password asks with `volume` set and
+ *  only "password" offered. Answer null to cancel. */
+export interface NeighborSignInRequest {
+  readonly host: NeighborHostStatus;
+  readonly volume: string | null;
+  readonly methods: readonly NeighborSignIn[];
+  readonly notice: string | null;
+  readonly refused: string | null;
+  /** The name last tried, to keep in the field. */
+  readonly user: string | null;
+}
+
+/** Per-call options of a connect or mount: credentials to try, and how to
+ *  ask for more. Without `ask` a needed sign-in comes back as a result. */
+export interface NeighborConnectOptions {
+  readonly credentials?: NeighborCredentials;
+  readonly ask?: (request: NeighborSignInRequest) => Promise<NeighborCredentials | null>;
+  /** Sign in afresh (Sign In As…): skip guest and the session's saved
+   *  credentials, and end a session already open. */
+  readonly signInAs?: boolean;
+}
+
+/** A host's status as the composite reports it: the host, where it is, and
+ *  its state (with "connecting" while a connect the composite started runs). */
+export interface NeighborHostStatus {
+  /** Its folder name under /Neighbors. */
+  readonly segment: string;
+  /** "/Neighbors/<segment>". */
+  readonly path: string;
+  readonly sourceId: string;
+  readonly hostId: string;
+  readonly name: string;
+  readonly icon: string;
+  readonly state: NeighborHostState;
+  readonly message: string | null;
+  readonly signIn: readonly NeighborSignIn[];
+  /** Its volumes are mounted per session (Eject applies), as opposed to an
+   *  always-usable host whose folders are simply there. */
+  readonly sessions: boolean;
+}
+
+/** What a connect came to. */
+export type NeighborConnectOutcome =
+  | { readonly ok: true }
+  | { readonly needs: "sign-in"; readonly methods: readonly NeighborSignIn[] }
+  | { readonly cancelled: true }
+  | { readonly error: string };
+
+/** What a source's connect answers: a sign-in it wants (with the source's
+ *  notice, and why the credentials it was given were refused), or a result. */
+export type NeighborSourceConnect =
+  | { readonly ok: true }
+  | {
+      readonly needs: "sign-in";
+      readonly methods: readonly NeighborSignIn[];
+      readonly message?: string;
+      readonly refused?: string;
+    }
+  | { readonly error: string };
+
+/** What mounting a volume came to. */
+export type NeighborMountOutcome =
+  | { readonly ok: true; readonly path: string }
+  | { readonly needs: "sign-in" | "password" }
+  | { readonly cancelled: true }
+  | { readonly error: string };
+
+/** What a source's mountVolume answers. */
+export type NeighborSourceMount =
+  | { readonly ok: true }
+  | { readonly needs: "password"; readonly refused?: string; readonly message?: string }
+  | { readonly error: string };
+
+/** A mounted session volume, as the sidebar shows it. */
+export interface NeighborMountedVolume {
+  /** Its one canonical path: /Neighbors/<host>/<volume>. */
+  readonly path: string;
+  readonly name: string;
+  readonly hostPath: string;
+  readonly hostName: string;
+  readonly icon: string;
+  readonly readOnly: boolean;
 }
 
 /** A record a source returns: its `path` is relative to the host ("/" for the
@@ -62,13 +200,27 @@ export interface NeighborHostFs {
     ctx?: WriteCtx,
   ): Promise<NeighborRecord | null>;
   remove?(host: string, remote: string): Promise<void>;
+  /** A file's bytes, for a source that streams them instead of carrying a
+   *  body in its records (a classic Mac's data fork). With it the VFS reads
+   *  through the source; without it, through the record, as for YoreNet. */
+  readBlob?(host: string, remote: string): Promise<Blob>;
+  /** Ranged reads of a large file (Quick Look, uploads); readBlob is the
+   *  fallback when absent. */
+  openReadSource?(host: string, remote: string): Promise<NeighborReadSource>;
   /** Within one host only; a move between hosts is refused before this. */
   move?(host: string, srcRemote: string, dstRemote: string): Promise<NeighborRecord | null>;
-  /** Synchronous, by shape (the VFS asks per record while reshaping a
-   *  listing). Absent: nothing of the source's is writable. The first source
-   *  also answers for a segment no source lists (a YoreNet peer that went
-   *  offline keeps its write affordances, and its write fails EOFFLINE). */
-  isWritablePath?(remote: string): boolean;
+  /** Synchronous, from what the source already holds (the VFS asks per
+   *  record while reshaping a listing). Absent: nothing of the source's is
+   *  writable. `host` is null for a segment no source lists, asked only of a
+   *  source that sets `answersUnlisted`. */
+  isWritablePath?(remote: string, host: string | null): boolean;
+}
+
+/** A ranged reader over one file. */
+export interface NeighborReadSource {
+  readonly size: number;
+  read(offset: number, length: number): Promise<Uint8Array>;
+  close(): Promise<void>;
 }
 
 /** A provider of /Neighbors hosts. */
@@ -87,8 +239,29 @@ export interface NeighborSource {
   hosts(): readonly NeighborHost[] | Promise<readonly NeighborHost[]>;
   /** A listing of the /Neighbors root (an actual browse) is happening. */
   browse?(): void;
-  /** Hosts or a host's contents changed; `host` narrows it to one host. */
+  /** Hosts, a host's state or a host's contents changed; `host` narrows it
+   *  to one host. */
   onChange?(listener: (host?: string) => void): () => void;
+  /** Writability of a segment no source lists is this source's to answer
+   *  (YoreNet: a peer that went offline keeps its write affordances, and the
+   *  write fails EOFFLINE). Without one such source, an unlisted segment is
+   *  not writable. */
+  readonly answersUnlisted?: boolean;
+  /** Brings a host to "connected". Called only by an explicit connect
+   *  (NeighborsFs.connect), never by a listing, stat, read or id lookup.
+   *  Absent: the host is always usable, and a connect re-lists its folder
+   *  (which clears an error state the listing set). */
+  connect?(host: string, credentials?: NeighborCredentials): Promise<NeighborSourceConnect>;
+  /** Ends a host's session; its volumes unmount with it. */
+  disconnect?(host: string): Promise<void>;
+  /** A connected host's volumes. With this, /Neighbors/<host> lists volumes
+   *  (records marked `volume: true`), and a volume's files are reachable only
+   *  while it is mounted. Without it the host's folder is the source's own
+   *  root listing (YoreNet's shared folders, always there). */
+  volumes?(host: string): Promise<readonly NeighborVolume[]>;
+  /** Mounts a volume for the session (a volume password if it has one). */
+  mountVolume?(host: string, volume: string, password?: string): Promise<NeighborSourceMount>;
+  unmountVolume?(host: string, volume: string): Promise<void>;
   readonly fs: NeighborHostFs;
 }
 
@@ -171,6 +344,11 @@ export interface NeighborsFsOptions {
   hostsTimeoutMs?: number;
   /** Where a failing source is reported, once until it recovers. */
   warn?(message: string, error: unknown): void;
+  /** Tells the user something they did not ask for (a host dropped its
+   *  session and its volumes went). Non-blocking. */
+  notice?(text: string): void;
+  /** Hears every change to the mounted session volumes. */
+  onMountedChange?(volumes: NeighborMountedVolume[]): void;
 }
 
 /** The /Neighbors backend over the registry's sources: a BackendFs with every
@@ -197,6 +375,39 @@ export type NeighborsFs = BackendFs & {
   /** The id of the source whose host has this segment now, or null. Never
    *  waits: an asynchronous source answers from its last hosts. */
   sourceOf(segment: string): string | null;
+  /** Whether the VFS reads this path through readBlob/openReadSource: only
+   *  a file of a source that streams (and, with volumes, a mounted one).
+   *  Every other path keeps the record's own bytes, so YoreNet's reads are
+   *  exactly what they were. Never waits. */
+  readsBytes(sub: string): boolean;
+  readBlob(sub: string): Promise<Blob>;
+  openReadSource(sub: string): Promise<NeighborReadSource>;
+  /** The status of the host whose folder is `segment`, or null. Never
+   *  waits and never dials. */
+  hostAt(segment: string): NeighborHostStatus | null;
+  /** Every listed host's status, in /Neighbors order. Never waits. */
+  hostStatuses(): NeighborHostStatus[];
+  /** Brings the host at `segment` to "connected": the source's connect, or
+   *  for an always-usable source a fresh listing of its folder. The one call
+   *  that may open a connection. */
+  connect(segment: string, opts?: NeighborConnectOptions): Promise<NeighborConnectOutcome>;
+  /** Ends the host's session: its volumes unmount, its credentials go. */
+  disconnect(segment: string): Promise<void>;
+  /** A connected host's volumes (an always-usable host's folders, all
+   *  mounted). Never connects: empty for a host that is not connected. */
+  volumes(segment: string): Promise<readonly NeighborVolume[]>;
+  /** The volume at /Neighbors/<segment>/<name> as last seen, or null. */
+  volumeAt(segment: string, name: string): NeighborVolume | null;
+  /** Mounts a volume, connecting its host first when needed. */
+  mountVolume(
+    segment: string,
+    name: string,
+    opts?: NeighborConnectOptions,
+  ): Promise<NeighborMountOutcome>;
+  /** Unmounts a volume; the host's last one disconnects it as well. */
+  unmountVolume(segment: string, name: string): Promise<void>;
+  /** Every mounted session volume, in /Neighbors order. */
+  mountedVolumes(): NeighborMountedVolume[];
 };
 
 interface SourceState {
@@ -307,6 +518,7 @@ export function createNeighborsFs(options: NeighborsFsOptions): NeighborsFs {
         }
         invalidateRoot();
         if (segment) invalidate("/Neighbors/" + segment);
+        void reconcile(state, host);
       });
     }
     states.push(state);
@@ -534,31 +746,458 @@ export function createNeighborsFs(options: NeighborsFsOptions): NeighborsFs {
     return place((state) => lists.get(state) ?? null).map(hostEntry);
   }
 
+  // ── Sessions, volumes and sign-in ────────────────────────────────────
+
+  const keyOf = (placed: Placed) => placed.state.source.id + "\0" + placed.host.id;
+  const isConnected = (placed: Placed) => (placed.host.state ?? "connected") === "connected";
+  const hasVolumes = (placed: Placed) => !!placed.state.source.volumes;
+
+  // A connected session host's volumes as last answered: "<source>\0<host>".
+  const volumeCache = new Map<string, readonly NeighborVolume[]>();
+  // The credentials a host accepted, for this session only: never persisted,
+  // never logged, gone on disconnect or when the host leaves the listing.
+  const credentials = new Map<string, NeighborCredentials>();
+  // Host keys and volume paths going away because the user asked: their
+  // volumes vanishing is not news.
+  const quiet = new Set<string>();
+  let lastMounted: (NeighborMountedVolume & { key: string })[] = [];
+
+  function volumeEntry(placed: Placed, v: NeighborVolume) {
+    const base = v.icon ?? "px-hdd";
+    return {
+      id: placed.state.source.idFor(placed.host.id, "/" + v.name),
+      name: v.name,
+      type: "folder",
+      path: localPath(placed.segment, "/" + v.name),
+      icon: base,
+      volume: true,
+      mounted: v.mounted,
+      readOnly: !!v.readOnly,
+    };
+  }
+
+  function mountedNow(): (NeighborMountedVolume & { key: string })[] {
+    const out: (NeighborMountedVolume & { key: string })[] = [];
+    for (const placed of place(hostsNow)) {
+      if (!placed.state.source.mountVolume || !isConnected(placed)) continue;
+      for (const v of volumeCache.get(keyOf(placed)) ?? []) {
+        if (!v.mounted) continue;
+        out.push({
+          key: keyOf(placed),
+          path: "/Neighbors/" + placed.segment + "/" + v.name,
+          name: v.name,
+          hostPath: "/Neighbors/" + placed.segment,
+          hostName: placed.host.name,
+          icon: v.icon ?? "px-hdd",
+          readOnly: !!v.readOnly,
+        });
+      }
+    }
+    return out;
+  }
+
+  // Recomputes the mounted volumes; tells the user about any that went
+  // without being asked to (a dropped session), one notice per host.
+  function publishMounted() {
+    const next = mountedNow();
+    const still = new Set(next.map((v) => v.path));
+    const lost = lastMounted.filter(
+      (v) => !still.has(v.path) && !quiet.has(v.path) && !quiet.has(v.key),
+    );
+    const changed =
+      next.length !== lastMounted.length || next.some((v, i) => v.path !== lastMounted[i]!.path);
+    lastMounted = next;
+    const byHost = new Map<string, string[]>();
+    for (const v of lost) byHost.set(v.hostName, [...(byHost.get(v.hostName) ?? []), v.name]);
+    for (const [host, names] of byHost) {
+      const list =
+        names.length === 1 ? names[0] : names.slice(0, -1).join(", ") + " and " + names.at(-1);
+      options.notice?.(
+        `${host} closed the connection. ${list} ${names.length === 1 ? "is" : "are"} no longer available.`,
+      );
+    }
+    if (changed) options.onMountedChange?.(next.map(({ key: _key, ...v }) => v));
+  }
+
+  // What a source's host change means for its volumes: a host that is no
+  // longer connected (or no longer listed) has none, a connected one is
+  // asked again. Credentials leave with a host that leaves the listing.
+  async function reconcile(state: SourceState, hostId: string | undefined) {
+    const listed = new Map(
+      place(hostsNow)
+        .filter((p) => p.state === state)
+        .map((p) => [p.host.id, p]),
+    );
+    const prefix = state.source.id + "\0";
+    for (const key of [...volumeCache.keys(), ...credentials.keys()]) {
+      if (!key.startsWith(prefix)) continue;
+      const id = key.slice(prefix.length);
+      if (hostId !== undefined && id !== hostId) continue;
+      const placed = listed.get(id);
+      if (!placed) credentials.delete(key);
+      if (!placed || !isConnected(placed)) volumeCache.delete(key);
+    }
+    if (hostId !== undefined && state.source.volumes) {
+      const placed = listed.get(hostId);
+      if (placed && isConnected(placed) && volumeCache.has(keyOf(placed))) {
+        try {
+          volumeCache.set(keyOf(placed), await state.source.volumes(hostId));
+        } catch {
+          volumeCache.delete(keyOf(placed));
+        }
+      }
+    }
+    publishMounted();
+  }
+
+  // A connected host's volumes, asked fresh. An always-usable host's are
+  // its root folders, all mounted. Never connects.
+  async function loadVolumes(placed: Placed): Promise<readonly NeighborVolume[]> {
+    const source = placed.state.source;
+    if (!source.volumes) {
+      const records = await source.fs.list(placed.host.id, "/");
+      return records
+        .filter((r) => r.type === "folder")
+        .map((r) => ({
+          id: r.path,
+          name: typeof r.name === "string" ? r.name : r.path.slice(1),
+          mounted: true,
+        }));
+    }
+    if (!isConnected(placed)) {
+      volumeCache.delete(keyOf(placed));
+      publishMounted();
+      return [];
+    }
+    const vols = await source.volumes(placed.host.id);
+    volumeCache.set(keyOf(placed), vols);
+    publishMounted();
+    return vols;
+  }
+
+  // The volume a host-relative path is in (its first segment), from the
+  // cache, asking once when nothing is cached yet.
+  async function volumeOf(placed: Placed, remote: string): Promise<NeighborVolume | null> {
+    const name = remote.split("/")[1];
+    if (!name || !isConnected(placed)) return null;
+    let vols = volumeCache.get(keyOf(placed));
+    if (!vols) vols = await loadVolumes(placed).catch(() => []);
+    return vols.find((v) => v.name === name) ?? null;
+  }
+
   async function stat(sub: string): Promise<object | null> {
     const { segment, remote } = splitSub(sub);
     if (segment === null) return rootEntry();
     const placed = await settled(() => resolve(segment));
     if (!placed) return null;
     if (remote === "/") return hostEntry(placed);
+    if (hasVolumes(placed)) {
+      const name = remote.split("/")[1]!;
+      // A host that is not connected cannot say what it offers; a link,
+      // alias or recent item naming one of its volumes still opens, as an
+      // unmounted volume, and lands on the host's state (never a prompt).
+      if (!isConnected(placed) && remote === "/" + name)
+        return volumeEntry(placed, { id: name, name, mounted: false });
+      const vol = await volumeOf(placed, remote);
+      if (!vol) return null;
+      if (remote === "/" + vol.name) return volumeEntry(placed, vol);
+      if (!vol.mounted) return null;
+    }
     const rec = await placed.state.source.fs.stat(placed.host.id, remote);
     return rec ? stamp(segment, rec) : null;
   }
 
-  // Synchronous: the VFS asks it per record while reshaping a listing.
+  // Synchronous: the VFS asks it per record while reshaping a listing. A
+  // segment nobody lists is not writable unless a source answers for
+  // unlisted segments (YoreNet's offline peers); it no longer borrows
+  // whichever source happens to be first.
   function isWritablePath(sub: string): boolean {
     const { segment, remote } = splitSub(sub);
     if (segment === null) return false;
     const placed = resolve(segment);
-    const fs = placed ? placed.state.source.fs : states[0]?.source.fs;
-    return fs?.isWritablePath ? fs.isWritablePath(remote) : false;
+    if (placed) {
+      if (hasVolumes(placed)) {
+        const name = remote.split("/")[1];
+        const vol = volumeCache.get(keyOf(placed))?.find((v) => v.name === name);
+        if (!isConnected(placed) || !vol?.mounted || vol.readOnly) return false;
+      }
+      const fs = placed.state.source.fs;
+      return fs.isWritablePath ? fs.isWritablePath(remote, placed.host.id) : false;
+    }
+    const answering = states.find((s) => s.source.answersUnlisted)?.source.fs;
+    return answering?.isWritablePath ? answering.isWritablePath(remote, null) : false;
   }
 
-  // The host and source for a mutation below a host folder.
+  // Hosts with a connect the composite started and has not seen finish:
+  // "<source>\0<host>". Reported as "connecting" whatever the source says.
+  const connecting = new Set<string>();
+
+  function statusOf(placed: Placed): NeighborHostStatus {
+    return {
+      segment: placed.segment,
+      path: "/Neighbors/" + placed.segment,
+      sourceId: placed.state.source.id,
+      hostId: placed.host.id,
+      name: placed.host.name,
+      icon: placed.host.icon ?? "px-computer",
+      state: connecting.has(keyOf(placed)) ? "connecting" : (placed.host.state ?? "connected"),
+      message: placed.host.message ?? null,
+      signIn: placed.host.signIn ?? [],
+      sessions: !!placed.state.source.mountVolume,
+    };
+  }
+
+  function announce(placed: Placed) {
+    invalidateRoot();
+    invalidate("/Neighbors/" + placed.segment);
+  }
+
+  // The host as listed now (its state moves while a connect runs).
+  function current(placed: Placed): Placed {
+    const now = resolve(placed.segment);
+    return now && now.state === placed.state && now.host.id === placed.host.id ? now : placed;
+  }
+
+  // One connect per host at a time, the sign-in sheet included: a second
+  // open of the same host (a sidebar click is a select and an expand) joins
+  // the first instead of asking twice.
+  const inflightConnects = new Map<string, Promise<NeighborConnectOutcome>>();
+
+  async function connect(
+    segment: string,
+    opts: NeighborConnectOptions = {},
+  ): Promise<NeighborConnectOutcome> {
+    const placed = await settled(() => resolve(segment));
+    if (!placed) return { error: "It is no longer on the network." };
+    const key = keyOf(placed);
+    const running = inflightConnects.get(key);
+    if (running) return running;
+    const run = connectHost(placed, opts);
+    inflightConnects.set(key, run);
+    try {
+      return await run;
+    } finally {
+      inflightConnects.delete(key);
+    }
+  }
+
+  async function connectHost(
+    placed: Placed,
+    opts: NeighborConnectOptions,
+  ): Promise<NeighborConnectOutcome> {
+    const key = keyOf(placed);
+    const source = placed.state.source;
+    const begin = () => {
+      connecting.add(key);
+      announce(placed);
+    };
+    const pause = () => {
+      connecting.delete(key);
+      announce(placed);
+    };
+    // Sign In As… ends the session it replaces only once new credentials
+    // are in hand: cancelling it leaves the old session as it was.
+    let replacing = !!opts.signInAs && isConnected(current(placed));
+    const endReplaced = async () => {
+      if (!replacing) return;
+      replacing = false;
+      quiet.add(key);
+      try {
+        await source.disconnect?.(placed.host.id);
+        volumeCache.delete(key);
+        publishMounted();
+      } finally {
+        quiet.delete(key);
+      }
+    };
+    // A session that opened: its volumes are known at once, so the sidebar
+    // and `mount` list them without waiting for a listing.
+    const connected = async (
+      creds: NeighborCredentials | null,
+    ): Promise<NeighborConnectOutcome> => {
+      if (creds) credentials.set(key, creds);
+      await loadVolumes(current(placed)).catch(() => []);
+      return { ok: true };
+    };
+    begin();
+    try {
+      if (!source.connect) {
+        // An always-usable host: a fresh listing is the connect. The source
+        // reports a failure through the host's state, so read it back.
+        await source.fs.list(placed.host.id, "/");
+        const host = current(placed).host;
+        return host.state === "error"
+          ? { error: host.message ?? "It could not be reached." }
+          : { ok: true };
+      }
+      if (!opts.signInAs && isConnected(current(placed))) return { ok: true };
+      const offered = placed.host.signIn ?? [];
+      let creds: NeighborCredentials | null =
+        opts.credentials ?? (opts.signInAs ? null : (credentials.get(key) ?? null));
+      let answer: NeighborSourceConnect;
+      if (opts.signInAs && !opts.credentials) {
+        answer = { needs: "sign-in", methods: offered.length ? offered : ["password"] };
+      } else if (!creds && offered.includes("guest")) {
+        // Guest first, silently, when the host offers it and nothing was
+        // given. A guest session that shows no volumes is kept only when
+        // the host offers no other way in; otherwise it is closed and the
+        // user is asked to sign in.
+        answer = await source.connect(placed.host.id, { method: "guest" });
+        if ("ok" in answer) {
+          const vols = source.volumes ? await source.volumes(placed.host.id) : [];
+          if (vols.length > 0 || !offered.includes("password"))
+            return await connected({ method: "guest" });
+          quiet.add(key);
+          try {
+            await source.disconnect?.(placed.host.id);
+          } finally {
+            quiet.delete(key);
+          }
+          answer = {
+            needs: "sign-in",
+            methods: offered,
+            message: `A guest can see nothing on ${placed.host.name}.`,
+          };
+        }
+      } else {
+        await endReplaced();
+        answer = await source.connect(placed.host.id, creds ?? undefined);
+      }
+      let user = creds?.user ?? null;
+      while ("needs" in answer) {
+        if (!opts.ask) return { needs: "sign-in", methods: answer.methods };
+        pause();
+        const given = await opts.ask({
+          host: statusOf(current(placed)),
+          volume: null,
+          methods: answer.methods,
+          notice: answer.message ?? null,
+          refused: answer.refused ?? null,
+          user,
+        });
+        if (!given) return { cancelled: true };
+        begin();
+        await endReplaced();
+        creds = given;
+        user = given.user ?? null;
+        answer = await source.connect(placed.host.id, given);
+      }
+      if ("error" in answer) return answer;
+      return await connected(creds);
+    } catch (e) {
+      return { error: e instanceof Error ? e.message : String(e) };
+    } finally {
+      connecting.delete(key);
+      announce(placed);
+    }
+  }
+
+  async function disconnect(segment: string): Promise<void> {
+    const placed = resolve(segment);
+    if (!placed) return;
+    const key = keyOf(placed);
+    quiet.add(key);
+    try {
+      await placed.state.source.disconnect?.(placed.host.id);
+      credentials.delete(key);
+      volumeCache.delete(key);
+      publishMounted();
+    } finally {
+      quiet.delete(key);
+      announce(placed);
+    }
+  }
+
+  async function mountVolume(
+    segment: string,
+    name: string,
+    opts: NeighborConnectOptions = {},
+  ): Promise<NeighborMountOutcome> {
+    let placed = await settled(() => resolve(segment));
+    if (!placed) return { error: "It is no longer on the network." };
+    const path = "/Neighbors/" + placed.segment + "/" + name;
+    const source = placed.state.source;
+    if (!source.mountVolume) return { ok: true, path };
+    if (!isConnected(placed)) {
+      const c = await connect(segment, opts);
+      if (!("ok" in c)) return "needs" in c ? { needs: "sign-in" } : c;
+      placed = current(placed);
+    }
+    let vol: NeighborVolume | null = null;
+    try {
+      vol = (await loadVolumes(placed)).find((v) => v.name === name) ?? null;
+    } catch (e) {
+      return { error: e instanceof Error ? e.message : String(e) };
+    }
+    if (!vol) return { error: `${placed.host.name} has no volume named ${name}.` };
+    if (vol.mounted) return { ok: true, path };
+    let answer = await source.mountVolume(placed.host.id, vol.id);
+    while ("needs" in answer) {
+      if (!opts.ask) return { needs: "password" };
+      const given = await opts.ask({
+        host: statusOf(current(placed)),
+        volume: name,
+        methods: ["password"],
+        notice: answer.message ?? null,
+        refused: answer.refused ?? null,
+        user: null,
+      });
+      if (!given) return { cancelled: true };
+      answer = await source.mountVolume(placed.host.id, vol.id, given.password);
+    }
+    if ("error" in answer) return answer;
+    await loadVolumes(placed).catch(() => []);
+    announce(placed);
+    invalidate(path);
+    return { ok: true, path };
+  }
+
+  // Unmounting the host's last mounted volume disconnects the host too: a
+  // session with nothing mounted is only a connection held open.
+  async function unmountVolume(segment: string, name: string): Promise<void> {
+    const placed = resolve(segment);
+    if (!placed?.state.source.unmountVolume) return;
+    const vol = volumeCache.get(keyOf(placed))?.find((v) => v.name === name);
+    if (!vol?.mounted) return;
+    const path = "/Neighbors/" + placed.segment + "/" + name;
+    quiet.add(path);
+    try {
+      await placed.state.source.unmountVolume(placed.host.id, vol.id);
+      const vols = await loadVolumes(current(placed)).catch(() => []);
+      if (!vols.some((v) => v.mounted)) await disconnect(segment);
+    } finally {
+      quiet.delete(path);
+      announce(placed);
+      invalidate(path);
+    }
+  }
+
+  // The host and source for a mutation below a host folder (inside a
+  // mounted volume, for a source with volumes).
   async function target(sub: string): Promise<Placed & { remote: string }> {
     const { segment, remote } = splitSub(sub);
     if (segment === null || remote === "/") throwErofs(sub);
     const placed = await settled(() => resolve(segment));
     if (!placed) throwErofs(sub);
+    if (hasVolumes(placed)) {
+      const vol = await volumeOf(placed, remote);
+      if (!vol?.mounted || remote === "/" + vol.name) throwErofs(sub);
+    }
+    return { ...placed, remote };
+  }
+
+  // The host and source for a streamed read: a file of a source that
+  // streams, inside a mounted volume when the source has volumes. Never
+  // connects or mounts: a read of anything else is ENOENT.
+  async function readTarget(sub: string): Promise<Placed & { remote: string }> {
+    const { segment, remote } = splitSub(sub);
+    const placed = segment === null ? null : await settled(() => resolve(segment));
+    const missing = () => new YoreError(`No such file: ${sub}`, "ENOENT");
+    if (!placed || remote === "/" || !placed.state.source.fs.readBlob) throw missing();
+    if (hasVolumes(placed)) {
+      const vol = await volumeOf(placed, remote);
+      if (!vol?.mounted || remote === "/" + vol.name) throw missing();
+    }
     return { ...placed, remote };
   }
 
@@ -590,6 +1229,18 @@ export function createNeighborsFs(options: NeighborsFsOptions): NeighborsFs {
       if (segment === null) return listRoot();
       const placed = await settled(() => resolve(segment));
       if (!placed) return [];
+      // A host that needs a connection lists nothing until it has one:
+      // listing never connects. (An always-usable host lists on; its listing
+      // is what clears an error state.)
+      if (placed.state.source.connect && !isConnected(placed)) return [];
+      // A host with volumes lists them; a volume's files show only while
+      // it is mounted (an unmounted volume is an empty folder, never a
+      // prompt).
+      if (hasVolumes(placed)) {
+        if (remote === "/") return (await loadVolumes(placed)).map((v) => volumeEntry(placed, v));
+        const vol = await volumeOf(placed, remote);
+        if (!vol?.mounted) return [];
+      }
       const records = await placed.state.source.fs.list(placed.host.id, remote);
       return records.map((r) => stamp(segment, r));
     },
@@ -678,8 +1329,71 @@ export function createNeighborsFs(options: NeighborsFsOptions): NeighborsFs {
       return t ? localPath(t.segment, t.remote) : null;
     },
 
+    readsBytes(sub: string) {
+      const { segment, remote } = splitSub(sub);
+      if (segment === null || remote === "/") return false;
+      const placed = resolve(segment);
+      if (!placed?.state.source.fs.readBlob) return false;
+      if (!hasVolumes(placed)) return true;
+      const name = remote.split("/")[1];
+      const vol = volumeCache.get(keyOf(placed))?.find((v) => v.name === name);
+      return isConnected(placed) && !!vol?.mounted && remote !== "/" + name;
+    },
+
+    async readBlob(sub: string) {
+      const t = await readTarget(sub);
+      return t.state.source.fs.readBlob!(t.host.id, t.remote);
+    },
+
+    async openReadSource(sub: string) {
+      const t = await readTarget(sub);
+      const fs = t.state.source.fs;
+      if (fs.openReadSource) return fs.openReadSource(t.host.id, t.remote);
+      // A source with readBlob only: the whole file, read from in ranges.
+      const blob = await fs.readBlob!(t.host.id, t.remote);
+      return {
+        size: blob.size,
+        async read(offset: number, length: number) {
+          return new Uint8Array(await blob.slice(offset, offset + length).arrayBuffer());
+        },
+        async close() {},
+      };
+    },
+
     sourceOf(segment: string) {
       return resolve(segment)?.state.source.id ?? null;
+    },
+
+    hostAt(segment: string) {
+      const placed = resolve(segment);
+      return placed ? statusOf(placed) : null;
+    },
+
+    hostStatuses() {
+      return place(hostsNow).map(statusOf);
+    },
+
+    connect,
+    disconnect,
+
+    async volumes(segment: string) {
+      const placed = await settled(() => resolve(segment));
+      if (!placed || !isConnected(placed)) return [];
+      return loadVolumes(placed).catch(() => []);
+    },
+
+    volumeAt(segment: string, name: string) {
+      const placed = resolve(segment);
+      if (!placed) return null;
+      if (!hasVolumes(placed)) return null;
+      return volumeCache.get(keyOf(placed))?.find((v) => v.name === name) ?? null;
+    },
+
+    mountVolume,
+    unmountVolume,
+
+    mountedVolumes() {
+      return lastMounted.map(({ key: _key, ...v }) => v);
     },
   };
 }

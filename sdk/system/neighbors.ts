@@ -4,6 +4,11 @@
 // the source that listed it. Addressing, collisions and the source contract
 // are documented in sources.ts.
 //
+// The backend, host state, sessions and volumes live in
+// neighbors/internal/service.ts, which imports no source (the file chrome
+// imports it directly, so a slice without YoreNet does not load the network
+// stack); this module re-exports them.
+//
 // YoreNet is the first source and registers here, when this module loads
 // (sdk/system/files/internal/browser-file-operations.ts imports it to build
 // the filesystem), so its peers keep their names, paths and ids
@@ -15,29 +20,38 @@
 //   '/<host>'                        → that host's top level
 //   '/<host>/Shared/foo.md'          → host-relative '/Shared/foo.md'
 
-import {
-  createNeighborsFs,
-  neighborSources,
-  registerNeighborSource,
-} from "./neighbors/internal/sources.ts";
+import { registerNeighborSource } from "./neighbors/internal/sources.ts";
 import { yoreNetSource } from "./neighbors/internal/yorenet-source.ts";
-import { invalidate as vfsInvalidate } from "./files/internal/changes.ts";
+import { netFS } from "./neighbors/internal/service.ts";
 
 export { folderNameForPubkey } from "./neighbors/internal/yorenet-source.ts";
+export {
+  bindNeighborPrompts,
+  connect,
+  disconnect,
+  hostAt,
+  hosts,
+  mountedVolumes,
+  mountVolume,
+  netFS,
+  unmountVolume,
+  volumeAt,
+  volumes,
+  type NeighborActionOptions,
+} from "./neighbors/internal/service.ts";
+export type {
+  NeighborConnectOutcome,
+  NeighborCredentials,
+  NeighborHostState,
+  NeighborHostStatus,
+  NeighborMountedVolume,
+  NeighborMountOutcome,
+  NeighborSignIn,
+  NeighborSignInRequest,
+  NeighborVolume,
+} from "./neighbors/internal/sources.ts";
 
 registerNeighborSource(yoreNetSource);
-
-export const netFS = createNeighborsFs({
-  registry: neighborSources,
-  invalidate(path) {
-    try {
-      vfsInvalidate(path);
-    } catch {
-      // No filesystem bound yet (boot, or a headless test): nothing is
-      // watching /Neighbors to hear it.
-    }
-  },
-});
 
 /** The /Neighbors path a `yfp://<host>/<rest>` link names. yfp:// is YoreNet's
  *  (the Yore File Protocol): when another source's host holds that folder

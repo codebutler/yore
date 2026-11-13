@@ -30,6 +30,8 @@ export interface VfsFileLike {
   type?: string;
   name?: string;
   origName?: string;
+  /** A neighbor's volume record (the Neighbors backend marks them). */
+  volume?: boolean;
   path: string;
 }
 
@@ -42,6 +44,24 @@ interface Mounter {
   mountEntry?: (entry: VfsFileLike) => Promise<string>;
   mountDevice?: () => Promise<string | null>;
   eject: (path: string) => Promise<boolean>;
+  /** Volumes this type has mounted outside the VFS mount table (a
+   *  neighbor's session volumes live inside /Neighbors). */
+  mounted?: () => Promise<MountedVolumeRow[]>;
+}
+
+/** A mounted volume as `mount` lists it. */
+export interface MountedVolumeRow {
+  path: string;
+  backend: string;
+  writable: "yes" | "partial" | "no";
+  removable: boolean;
+}
+
+/** Volumes the mounters hold outside the mount table, for `mount`'s list. */
+export async function listMounterVolumes(): Promise<MountedVolumeRow[]> {
+  const rows: MountedVolumeRow[] = [];
+  for (const m of MOUNTERS) if (m.available() && m.mounted) rows.push(...(await m.mounted()));
+  return rows;
 }
 
 const MOUNTERS: Mounter[] = [
@@ -54,6 +74,38 @@ const MOUNTERS: Mounter[] = [
       entry?.type === "file" && /\.iso$/i.test(entry.origName || entry.name || ""),
     mountEntry: async (entry: VfsFileLike) => (await import("./iso-mount.ts")).mountIso(entry),
     eject: async (path: string) => (await import("./iso-mount.ts")).ejectIso(path),
+  },
+  {
+    // A neighbor's session volume (/Neighbors/<host>/<volume>). Mounting
+    // here never shows the sign-in sheet: a host that needs one is opened in
+    // Filer first.
+    type: "neighbor",
+    argForm: "/Neighbors/<host>/<volume>",
+    summary: "mount a neighbor's shared volume",
+    available: () => true,
+    matchesEntry: (entry: VfsFileLike) => entry?.volume === true,
+    mountEntry: async (entry: VfsFileLike) => {
+      const { mountVolume } = await import("../../neighbors/internal/service.ts");
+      const result = await mountVolume(entry.path, { prompt: false });
+      if ("ok" in result) return result.path;
+      if ("error" in result) throw new Error(`${entry.path}: ${result.error}`);
+      throw new Error(`${entry.path}: needs a sign-in; open it in Filer first`);
+    },
+    eject: async (path: string) => {
+      const { mountedVolumes, unmountVolume } = await import("../../neighbors/internal/service.ts");
+      if (!mountedVolumes.get().some((v) => v.path === path)) return false;
+      await unmountVolume(path);
+      return true;
+    },
+    mounted: async () => {
+      const { mountedVolumes } = await import("../../neighbors/internal/service.ts");
+      return mountedVolumes.get().map((v) => ({
+        path: v.path,
+        backend: "neighbors",
+        writable: v.readOnly ? ("no" as const) : ("yes" as const),
+        removable: true,
+      }));
+    },
   },
   {
     type: "host",

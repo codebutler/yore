@@ -110,6 +110,18 @@ export function buildIsoFromDir({
       "-map",
       dir,
       "/",
+      // Rock Ridge records each file's owner; pin it, or the image depends on
+      // who built it and the group of the directory it was laid out in (the
+      // national Atlas discs differed between a sandboxed and a plain shell
+      // by nothing else).
+      "-chown_r",
+      "0",
+      "/",
+      "--",
+      "-chgrp_r",
+      "0",
+      "/",
+      "--",
     ],
     { stdio: ["ignore", "ignore", "ignore"] },
   );

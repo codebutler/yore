@@ -29,6 +29,8 @@ declare const process: {
   readonly env: Record<string, string | undefined>;
   readonly argv: string[];
   memoryUsage(): { rss: number; heapUsed: number };
+  /** Microseconds of CPU this process has used. */
+  cpuUsage(): { user: number; system: number };
   exit(code?: number): never;
 };
 

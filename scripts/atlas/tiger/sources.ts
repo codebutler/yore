@@ -1,15 +1,15 @@
 // scripts/atlas/tiger/sources.ts
 // Where a TIGER build reads its county archives: the Census archive itself
-// (www2.census.gov, throttled), the private mirror (the R2 bucket
-// `pc-sources`, never served publicly), or a local directory laid out like
-// the mirror. Headless and dependency-free; the shell-outs (curl, rclone)
-// live in archive.mjs.
+// (www2.census.gov, throttled, with an edge cache that keeps rejection pages
+// for hours) or a local source mirror (`dir:<path>`, filled once by
+// mirror.mjs; on this Mac `~/Library/Caches/pc/tiger-sources`). Headless and
+// dependency-free; the shell-outs (curl, unzip) live in archive.mjs.
 //
 // The mirror keeps each file under the path it has on the Census archive,
-// below `tiger/<year>/`, beside `tiger/<year>/manifest.json`, which lists
-// every file with its bytes, sha256, source URL and the date it was
-// fetched. A build from the mirror lists counties from the manifest and
-// checks every file's sha256 against it.
+// below `<year>/`, beside `<year>/manifest.json`, which lists every file
+// with its bytes, sha256, source URL and the date it was fetched. A build
+// from the mirror lists counties from the manifest and checks every file's
+// sha256 against it; a missing or different file fails the build.
 
 import { parseCounties } from "./retry.ts";
 import { stateAbbr } from "./states.ts";
@@ -18,9 +18,6 @@ export type SourceYear = 1992 | 2000 | 2006;
 
 /** The Census archive's TIGER root. */
 export const CENSUS_TIGER = "https://www2.census.gov/geo/tiger/";
-
-/** The mirror: an rclone remote path (`ATLAS_MIRROR` overrides it). */
-export const MIRROR_REMOTE = "r2:pc-sources";
 
 /**
  * Each year's archive paths, relative to `CENSUS_TIGER`:
@@ -59,13 +56,13 @@ export function censusUrl(path: string): string {
   return CENSUS_TIGER + path;
 }
 
-/** A file's key in the mirror, below the remote. */
+/** A file's place in the mirror, below its root. */
 export function mirrorKey(year: SourceYear, path: string): string {
-  return `tiger/${year}/${path}`;
+  return `${year}/${path}`;
 }
 
 export function manifestKey(year: SourceYear): string {
-  return `tiger/${year}/manifest.json`;
+  return `${year}/manifest.json`;
 }
 
 export interface ManifestFile {
@@ -73,8 +70,12 @@ export interface ManifestFile {
   path: string;
   bytes: number;
   sha256: string;
-  /** The URL it was fetched from. */
-  source: string;
+  /** Where the bytes came from: the Census archive, or a Wayback Machine capture of it. */
+  source: "census" | "wayback";
+  /** The URL fetched. */
+  url: string;
+  /** The Wayback capture's timestamp (YYYYMMDDhhmmss), for `source: "wayback"`. */
+  capture?: string;
   /** When it was fetched (ISO date). */
   fetched: string;
 }
@@ -108,7 +109,9 @@ export function parseManifest(text: string, year: SourceYear): SourceManifest {
     if (
       typeof f.path !== "string" ||
       typeof f.bytes !== "number" ||
-      !/^[0-9a-f]{64}$/.test(f.sha256)
+      !/^[0-9a-f]{64}$/.test(f.sha256) ||
+      (f.source !== "census" && f.source !== "wayback") ||
+      (f.source === "wayback" && !/^\d{14}$/.test(f.capture ?? ""))
     )
       throw new Error(`manifest entry ${JSON.stringify(f)} is malformed`);
   return m;
@@ -136,15 +139,92 @@ export function checkAgainst(f: ManifestFile, bytes: number, sha256: string): vo
     );
 }
 
-export type Source =
-  | { kind: "census" }
-  | { kind: "mirror"; remote: string }
-  | { kind: "dir"; path: string };
+export type Source = { kind: "census" } | { kind: "dir"; path: string };
 
-/** `--source census|mirror|dir:<path>` (the mirror's remote from `ATLAS_MIRROR`, else `MIRROR_REMOTE`). */
-export function parseSource(arg: string, mirrorRemote = MIRROR_REMOTE): Source {
+/** `--source census|dir:<path>` (a leading `~/` in the path is `home`). */
+export function parseSource(arg: string, home = ""): Source {
   if (arg === "census") return { kind: "census" };
-  if (arg === "mirror") return { kind: "mirror", remote: mirrorRemote };
-  if (arg.startsWith("dir:") && arg.length > 4) return { kind: "dir", path: arg.slice(4) };
-  throw new Error(`--source must be census, mirror or dir:<path>, not ${JSON.stringify(arg)}`);
+  if (arg.startsWith("dir:") && arg.length > 4) {
+    const path = arg.slice(4);
+    return { kind: "dir", path: home && path.startsWith("~/") ? home + path.slice(1) : path };
+  }
+  throw new Error(`--source must be census or dir:<path>, not ${JSON.stringify(arg)}`);
+}
+
+// ------------------------------------------------------------ Wayback fallback
+
+/** The Wayback CDX query for every 200 capture of a URL. */
+export function cdxUrl(url: string): string {
+  return `https://web.archive.org/cdx/search/cdx?url=${encodeURIComponent(url)}&filter=statuscode:200&fl=timestamp,length`;
+}
+
+/** A capture's original bytes (`id_`, not the replay page). */
+export function captureUrl(timestamp: string, url: string): string {
+  return `https://web.archive.org/web/${timestamp}id_/${url}`;
+}
+
+/** The CDX answer's capture timestamps, newest first. */
+export function parseCdx(text: string): string[] {
+  const out: string[] = [];
+  for (const line of text.split("\n")) {
+    const ts = line.trim().split(/\s+/)[0] ?? "";
+    if (/^\d{14}$/.test(ts)) out.push(ts);
+  }
+  return [...new Set(out)].sort().reverse();
+}
+
+export interface FallbackFetch {
+  /** Fetches from Census into the file, with its own retries; throws when they run out. */
+  census(): Promise<void>;
+  /** The text at a URL (the CDX query). */
+  text(url: string): Promise<string>;
+  /** Fetches a URL into the file. */
+  file(url: string): Promise<void>;
+  /** Whether the file holds what it must (a zip with its RT1 or NAM). */
+  valid(): Promise<boolean>;
+  /** Removes the file. */
+  drop(): void;
+  log?(msg: string): void;
+}
+
+/**
+ * Census first; when its retries run out, the newest Wayback capture whose
+ * bytes are valid, older ones in turn. Throws when nothing valid is found.
+ */
+export async function fetchWithFallback(
+  url: string,
+  f: FallbackFetch,
+): Promise<
+  { source: "census"; url: string } | { source: "wayback"; url: string; capture: string }
+> {
+  let censusError: unknown;
+  try {
+    await f.census();
+    if (await f.valid()) return { source: "census", url };
+    f.drop();
+    censusError = new Error("not a valid archive");
+  } catch (e) {
+    censusError = e;
+    f.drop();
+  }
+  const captures = parseCdx(await f.text(cdxUrl(url)));
+  for (const ts of captures) {
+    const at = captureUrl(ts, url);
+    try {
+      await f.file(at);
+      if (await f.valid()) {
+        f.log?.(`${url}: from the Wayback capture ${ts}`);
+        return { source: "wayback", url: at, capture: ts };
+      }
+      f.log?.(`${url}: Wayback capture ${ts} is not a valid archive; trying an older one`);
+    } catch (e) {
+      f.log?.(
+        `${url}: Wayback capture ${ts} failed (${String((e as Error).message).slice(0, 120)})`,
+      );
+    }
+    f.drop();
+  }
+  throw new Error(
+    `${url}: Census failed (${String((censusError as Error)?.message ?? censusError).slice(0, 200)}) and no Wayback capture of ${captures.length} is valid`,
+  );
 }

@@ -1,14 +1,11 @@
 // scripts/atlas/tiger/archive.mjs
-// Getting TIGER county archives onto local disk from one of three sources
-// (sources.ts): the Census archive (curl, with retries past its edge cache),
-// the private mirror (rclone from `pc-sources`, every file checked against
-// the mirror's manifest) or a local directory in the mirror's layout (read
-// in place, checked the same way). Shared by build-tiger-edition.mjs and
-// mirror-upload.mjs.
+// Getting TIGER county archives onto local disk from one of two sources
+// (sources.ts): the Census archive (curl, with retries past its edge cache)
+// or a local source mirror (read in place, every file checked against the
+// mirror's manifest). Shared by build-tiger-edition.mjs and mirror.mjs.
 
-// @ts-nocheck — build-time shell-outs (curl / rclone / unzip); the typed
+// @ts-nocheck — build-time shell-outs (curl / unzip); the typed
 // rules live in sources.ts and retry.ts.
-import { execFile } from "node:child_process";
 import { createHash } from "node:crypto";
 import {
   closeSync,
@@ -22,7 +19,6 @@ import {
   statSync,
 } from "node:fs";
 import { dirname, join } from "node:path";
-import { promisify } from "node:util";
 import { fetchChecked, listCounties, retryUrl } from "./retry.ts";
 import {
   ARCHIVES,
@@ -34,8 +30,6 @@ import {
   mirrorKey,
   parseManifest,
 } from "./sources.ts";
-
-const execFileP = promisify(execFile);
 
 // Retry the throttle symptoms (timeouts, 5xx, 429, refused).
 const CURL = [
@@ -82,23 +76,50 @@ export function sha256File(path) {
   return h.digest("hex");
 }
 
+/** Where child processes' times go (a disc.ts `StageClock`), or null. */
+let clock = null;
+export function setStageClock(c) {
+  clock = c;
+}
+
+/**
+ * Runs a child process; its wall time, CPU time and peak RSS go to the stage
+ * clock under `stage`. Resolves `{ code, stdout }` (latin-1 text), and
+ * rejects on a nonzero exit unless `ok` accepts the code.
+ */
+export async function run(stage, cmd, args, { cwd, ok = (code) => code === 0 } = {}) {
+  const w = performance.now();
+  const p = Bun.spawn([cmd, ...args], { cwd, stdout: "pipe", stderr: "pipe" });
+  const [out, err, code] = await Promise.all([
+    new Response(p.stdout).arrayBuffer(),
+    new Response(p.stderr).text(),
+    p.exited,
+  ]);
+  const u = p.resourceUsage();
+  if (clock) {
+    clock.add(stage, performance.now() - w, 0, u ? Number(u.cpuTime.total) / 1000 : 0);
+    const peak = u ? Math.round(u.maxRSS / 1048576) : 0;
+    const t = clock.stages[stage];
+    t.childPeakRssMb = Math.max(t.childPeakRssMb ?? 0, peak);
+  }
+  if (!ok(code))
+    throw new Error(`${cmd} ${args.join(" ").slice(0, 200)} exited ${code}: ${err.slice(0, 500)}`);
+  return { code, stdout: new TextDecoder("latin1").decode(out) };
+}
+
 /** One zip member as latin-1 text, or undefined when the zip has none (unzip exit 11). */
 export async function member(zip, name) {
-  try {
-    const { stdout } = await execFileP("unzip", ["-p", "-C", zip, name], {
-      encoding: "latin1",
-      maxBuffer: 1 << 30,
-    });
-    return stdout.length ? stdout : undefined;
-  } catch (e) {
-    if (e.code === 11) return undefined;
+  const r = await run("unzip", "unzip", ["-p", "-C", zip, name], {
+    ok: (code) => code === 0 || code === 11,
+  }).catch((e) => {
     throw new Error(`unzip ${zip} ${name}: ${e.message}`);
-  }
+  });
+  return r.code === 11 || !r.stdout.length ? undefined : r.stdout;
 }
 
 /**
  * The archive of one year from one source.
- *   source  { kind: "census" } | { kind: "mirror", remote } | { kind: "dir", path }
+ *   source  { kind: "census" } | { kind: "dir", path }
  *   year    1992 | 2000 | 2006
  *   net     a semaphore for network calls
  *   log     progress lines
@@ -112,17 +133,7 @@ export function openArchive({ source, year, net, log }) {
 
   async function loadManifest() {
     if (source.kind === "census" || manifest) return manifest;
-    const text =
-      source.kind === "dir"
-        ? readFileSync(join(source.path, manifestKey(year)), "utf8")
-        : (
-            await net(() =>
-              execFileP("rclone", ["cat", `${source.remote}/${manifestKey(year)}`], {
-                maxBuffer: 1 << 28,
-              }),
-            )
-          ).stdout;
-    manifest = parseManifest(text, year);
+    manifest = parseManifest(readFileSync(join(source.path, manifestKey(year)), "utf8"), year);
     return manifest;
   }
 
@@ -132,11 +143,7 @@ export function openArchive({ source, year, net, log }) {
     const url = censusUrl(ARCHIVES[year].dir(st));
     return listCounties(
       async (attempt) =>
-        (
-          await net(() =>
-            execFileP("curl", [...CURL, retryUrl(url, attempt)], { maxBuffer: 1 << 24 }),
-          )
-        ).stdout,
+        (await net(() => run("download", "curl", [...CURL, retryUrl(url, attempt)]))).stdout,
       st,
       `${year} ${st} at ${url}`,
       { onRetry: retryLog(`${year} ${st} listing`) },
@@ -146,43 +153,33 @@ export function openArchive({ source, year, net, log }) {
   async function download(path, file, attempt) {
     if (existsSync(file)) return file;
     mkdirSync(dirname(file), { recursive: true });
-    if (source.kind === "census")
-      await net(() =>
-        execFileP("curl", [...CURL, "-o", `${file}.part`, retryUrl(censusUrl(path), attempt)]),
-      );
-    else
-      await net(() =>
-        execFileP("rclone", [
-          "copyto",
-          `${source.remote}/${mirrorKey(year, path)}`,
-          `${file}.part`,
-          "--s3-no-check-bucket",
-        ]),
-      );
+    await net(() =>
+      run("download", "curl", [...CURL, "-o", `${file}.part`, retryUrl(censusUrl(path), attempt)]),
+    );
     renameSync(`${file}.part`, file);
     return file;
   }
 
   /**
-   * A local copy (kept at `file`) of archive file `path` that passes `check` (and, from the
-   * mirror or a directory, matches the manifest's sha256). A copy that fails
-   * is dropped and fetched again; after the tries the error names the file.
-   * A directory's file is read in place and never dropped.
+   * A local copy (kept at `file`) of archive file `path` that passes
+   * `check`. From Census a copy that fails is dropped and fetched again;
+   * after the tries the error names the file. From a mirror the file is
+   * read in place, and a file missing or different from the manifest fails.
    */
   async function get(path, file, check) {
     if (source.kind === "dir") {
       const at = join(source.path, mirrorKey(year, path));
-      checkAgainst(manifestEntry(await loadManifest(), path), statSync(at).size, sha256File(at));
+      if (!existsSync(at)) throw new Error(`${at} is missing from the source mirror`);
+      const entry = manifestEntry(await loadManifest(), path);
+      const verify = () => checkAgainst(entry, statSync(at).size, sha256File(at));
+      if (clock) clock.time("mirror read (sha256 verify)", verify);
+      else verify();
       await check(at);
       return at;
     }
-    const entry = source.kind === "mirror" ? manifestEntry(await loadManifest(), path) : null;
     return fetchChecked(
       (attempt) => download(path, file, attempt),
-      async (got) => {
-        if (entry) checkAgainst(entry, statSync(got).size, sha256File(got));
-        await check(got);
-      },
+      check,
       (got) => rmSync(got, { force: true }),
       { tries: 6, onRetry: retryLog(`${year} ${path}`) },
     ).catch((e) => {

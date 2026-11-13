@@ -1,7 +1,11 @@
 import { describe, expect, test } from "bun:test";
 import {
   ARCHIVES,
+  captureUrl,
+  cdxUrl,
   censusUrl,
+  fetchWithFallback,
+  parseCdx,
   checkAgainst,
   manifestCounties,
   manifestEntry,
@@ -19,7 +23,8 @@ const file = (path: string, s = "a"): ManifestFile => ({
   path,
   bytes: 10,
   sha256: sha(s),
-  source: censusUrl(path),
+  source: "census",
+  url: censusUrl(path),
   fetched: "2026-11-13",
 });
 
@@ -32,10 +37,8 @@ describe("TIGER sources", () => {
     expect(censusUrl(ARCHIVES[2006].county("36", "36029"))).toBe(
       "https://www2.census.gov/geo/tiger/tiger2006se/NY/TGR36029.ZIP",
     );
-    expect(mirrorKey(2006, "tiger2006se/NY/TGR36029.ZIP")).toBe(
-      "tiger/2006/tiger2006se/NY/TGR36029.ZIP",
-    );
-    expect(manifestKey(1992)).toBe("tiger/1992/manifest.json");
+    expect(mirrorKey(2006, "tiger2006se/NY/TGR36029.ZIP")).toBe("2006/tiger2006se/NY/TGR36029.ZIP");
+    expect(manifestKey(1992)).toBe("1992/manifest.json");
   });
 
   test("manifests merge by path, sorted, the newer entry winning", () => {
@@ -82,13 +85,73 @@ describe("TIGER sources", () => {
 
   test("--source", () => {
     expect(parseSource("census")).toEqual({ kind: "census" });
-    expect(parseSource("mirror")).toEqual({ kind: "mirror", remote: "r2:pc-sources" });
-    expect(parseSource("mirror", "local:/tmp/m")).toEqual({
-      kind: "mirror",
-      remote: "local:/tmp/m",
-    });
     expect(parseSource("dir:/tmp/m")).toEqual({ kind: "dir", path: "/tmp/m" });
+    expect(parseSource("dir:~/Library/Caches/pc/tiger-sources", "/Users/x")).toEqual({
+      kind: "dir",
+      path: "/Users/x/Library/Caches/pc/tiger-sources",
+    });
     expect(() => parseSource("dir:")).toThrow();
-    expect(() => parseSource("ftp")).toThrow(/census, mirror/);
+    expect(() => parseSource("mirror")).toThrow(/census or dir/);
+  });
+
+  test("Wayback fallback: Census fails → newest valid capture, older when corrupt", async () => {
+    const url = censusUrl("TIGER1992/09/09007.zip");
+    expect(cdxUrl(url)).toBe(
+      "https://web.archive.org/cdx/search/cdx?url=https%3A%2F%2Fwww2.census.gov%2Fgeo%2Ftiger%2FTIGER1992%2F09%2F09007.zip&filter=statuscode:200&fl=timestamp,length",
+    );
+    expect(captureUrl("20210101000000", url)).toBe(
+      `https://web.archive.org/web/20210101000000id_/${url}`,
+    );
+    expect(parseCdx("20200101000000 10\n20250101000000 10\n20210101000000 9\n\n")).toEqual([
+      "20250101000000",
+      "20210101000000",
+      "20200101000000",
+    ]);
+
+    const make = (opts: { census: "ok" | "fail" | "bad"; good: string[] }) => {
+      let held = "";
+      const calls: string[] = [];
+      return {
+        calls,
+        f: {
+          census: async () => {
+            calls.push("census");
+            if (opts.census === "fail") throw new Error("Request Rejected");
+            held = opts.census === "ok" ? "zip" : "html";
+          },
+          text: async () => "20200101000000 10\n20250101000000 10\n20210101000000 10\n",
+          file: async (u: string) => {
+            calls.push(u.replace(/^.*web\/(\d+)id_.*$/, "$1"));
+            held = opts.good.some((g) => u.includes(g)) ? "zip" : "html";
+          },
+          valid: async () => held === "zip",
+          drop: () => {
+            held = "";
+          },
+        },
+      };
+    };
+    const ok = make({ census: "ok", good: [] });
+    expect(await fetchWithFallback(url, ok.f)).toEqual({ source: "census", url });
+    expect(ok.calls).toEqual(["census"]);
+
+    const fell = make({ census: "fail", good: ["20250101000000"] });
+    expect(await fetchWithFallback(url, fell.f)).toEqual({
+      source: "wayback",
+      url: captureUrl("20250101000000", url),
+      capture: "20250101000000",
+    });
+    expect(fell.calls).toEqual(["census", "20250101000000"]);
+
+    // The newest capture is corrupt (a replay page): the next older one is used.
+    const older = make({ census: "bad", good: ["20210101000000"] });
+    expect((await fetchWithFallback(url, older.f)) as { capture: string }).toMatchObject({
+      source: "wayback",
+      capture: "20210101000000",
+    });
+    expect(older.calls).toEqual(["census", "20250101000000", "20210101000000"]);
+
+    const none = make({ census: "fail", good: [] });
+    await expect(fetchWithFallback(url, none.f)).rejects.toThrow(/no Wayback capture of 3/);
   });
 });

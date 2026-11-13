@@ -192,33 +192,33 @@ already dedicated, so the `/packages/<id>/…` URL maps to the bucket key `<id>/
 (The heavy nars/narinfos are NOT in R2 at all — they proxy Cachix; only the tiny
 `pkgs.nix`/`paths.nix` index files live in `pc-packages` under `linux/<v>/nix-cache/`.)
 
-### The private source mirror: `pc-sources` (NOT bound to the Worker)
+### TIGER source mirror (local for now; R2 is the planned follow-up)
 
-A third R2 bucket, **`pc-sources`**, holds the raw inputs a disc build
-downloads, so no build depends on an upstream host again. It is deliberately
-**not** bound to the preview Worker: `pc-packages` is served publicly at
-`/packages/*`, while source archives are only ever read by builds. Never add a
-binding or route for it.
+The vintage Atlas builds read about 3,200 county archives per year from the
+Census archive, whose FTP throttles and whose edge caches a "Request
+Rejected" page (HTTP 200) for hours. So the archives are mirrored once to
+local disk and local builds read the mirror:
 
-- **TIGER** (the vintage Atlas editions): `tiger/<year>/<path as on the Census
-  archive>` (`tiger/2006/tiger2006se/CT/TGR09007.ZIP`) plus
-  `tiger/<year>/manifest.json` — every file's `path`, `bytes`, `sha256`,
-  `source` URL and `fetched` date. The Census FTP throttles and its edge
-  caches a "Request Rejected" page (HTTP 200) for hours, which is why it exists.
-- **Filling it:** `tiger-source-mirror.yml` (manual; inputs `year`, `states`)
-  fetches from Census once and uploads with
-  `scripts/atlas/tiger/mirror-upload.mjs --fetch`; the same script uploads an
-  already-downloaded local cache (`--cache <dir>`, the build's `--cache`
-  layout) when R2 credentials exist locally, or writes the layout to a local
-  directory (`--dir <path>`). Uploads merge into the existing manifest and
-  skip files whose sha256 is already there; the manifest goes last.
-- **Reading it:** `build-tiger-edition.mjs --source census|mirror|dir:<path>`.
-  `mirror` (rclone, remote `r2:pc-sources`, `ATLAS_MIRROR` overrides) and
-  `dir:` list counties from the manifest and fail on any file whose bytes or
-  sha256 differ from it. `atlas-vintage-disc.yml` defaults to `source=mirror`;
-  until the mirror holds a year, dispatch that year with `source=census`.
-- The bucket itself may need account-level rights to create (the workflow's
-  `rclone mkdir r2:pc-sources` succeeds only if the token may).
+- **Where:** `~/Library/Caches/pc/tiger-sources/<year>/<path as on the
+  Census archive>` (`2006/tiger2006se/CT/TGR09007.ZIP`) plus
+  `<year>/manifest.json` — every file's `path`, `bytes`, `sha256`, `source`
+  (`census` or `wayback`), `url`, Wayback `capture` timestamp and `fetched`
+  date. Persistent (not `$TMPDIR`); writing there needs an unsandboxed shell.
+- **Filling it:** `bun scripts/atlas/tiger/mirror.mjs --year <Y> [--states …]
+  [--seed <a build's --cache dir>]`. Resumable: listed files are verified by
+  sha256 and never fetched again; present-but-unlisted ones are checked and
+  listed; only missing ones are fetched (at most `ATLAS_NET` connections). A
+  file Census still fails after its retries comes from the newest valid
+  Wayback Machine capture of the same URL (`id_` raw bytes, at most two
+  requests to archive.org at a time); the manifest records it.
+- **Reading it:** `build-tiger-edition.mjs --source
+  dir:~/Library/Caches/pc/tiger-sources` lists counties from the manifest and
+  fails on a missing file or one whose bytes or sha256 differ. `--source
+  census` (the default, and what `atlas-vintage-disc.yml` uses) reads the
+  Census archive directly.
+- **Planned follow-up:** the same layout in a private R2 bucket (not bound to
+  the preview Worker — `pc-packages` is served publicly) so CI builds stop
+  depending on Census too.
 
 ## Adding a new package
 

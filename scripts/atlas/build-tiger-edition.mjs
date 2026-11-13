@@ -32,6 +32,12 @@
 //
 //   --states all     every state and DC (≈3,200 counties; the CI path)
 //   --max-zoom N     the drawing tiles' deepest zoom (default 14)
+//   --source census|dir:<path>
+//                    where the county archives come from: the Census archive
+//                    (default; CI) or a local source mirror filled by
+//                    tiger/mirror.mjs (on this Mac
+//                    dir:~/Library/Caches/pc/tiger-sources), every file
+//                    checked against its manifest
 //   --cache <dir>    keep downloaded zips at <dir>/<year>/<ss>/ and reuse them
 //                    (the layout measure.mjs uses)
 //   --keep-work      leave the intermediate files (NDJSON, buckets, spools)
@@ -51,19 +57,22 @@ import { VOLUME_LABEL } from "../build-atlas-data-iso.mjs";
 import { buildIsoFromDir } from "../../sdk/system/files/internal/iso-builder.ts";
 import { TILE_DEG } from "../../apps/atlas/tiger/format.ts";
 import { BUCKET_DEG } from "./tiger/buckets.ts";
-import { TigerDiscBuild, discMeta, gzip, peakRssMb, sampleRss } from "./tiger/disc.ts";
+import { TigerDiscBuild, cpuMs, discMeta, gzip, peakRssMb, sampleRss } from "./tiger/disc.ts";
 import { recordFileName } from "./tiger/reader.ts";
 import { ALL_STATES, stateName } from "./tiger/states.ts";
-import { execFile } from "node:child_process";
 import { appendFileSync, mkdirSync, mkdtempSync, rmSync, statSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { homedir, tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { member, openArchive, semaphore, sha256File } from "./tiger/archive.mjs";
+import {
+  member,
+  openArchive,
+  run,
+  semaphore,
+  setStageClock,
+  sha256File,
+} from "./tiger/archive.mjs";
 import { ARCHIVES, isSourceYear, namArchive, parseSource } from "./tiger/sources.ts";
-import { promisify } from "node:util";
-
-const execFileP = promisify(execFile);
 
 // Counties in flight, and concurrent connections to the Census archive (it
 // throttles a single IP on sustained volume).
@@ -168,7 +177,7 @@ async function tippecanoe({ work, roads, places, out, maxZoom, name }) {
   ];
   // tippecanoe refuses an empty layer file.
   if (statSync(places).size > 0) args.push("-L", `places:${rel(places)}`);
-  await execFileP("tippecanoe", args, { cwd: work, maxBuffer: 1 << 28 });
+  await run("tippecanoe", "tippecanoe", args, { cwd: work });
 }
 
 async function main() {
@@ -181,7 +190,7 @@ async function main() {
   const statesArg = arg("--states", "");
   if (!isSourceYear(year) || !statesArg) {
     console.error(
-      "usage: bun scripts/atlas/build-tiger-edition.mjs --year 1992|2000|2006 --states <fips,fips|all> [--source census|mirror|dir:<path>] [--out <path>] [--max-zoom 14] [--keep-work] [--cache <dir>] [--work <dir>]",
+      "usage: bun scripts/atlas/build-tiger-edition.mjs --year 1992|2000|2006 --states <fips,fips|all> [--source census|dir:<path>] [--out <path>] [--max-zoom 14] [--keep-work] [--cache <dir>] [--work <dir>]",
     );
     process.exit(2);
   }
@@ -196,30 +205,11 @@ async function main() {
   );
   const work = resolve(arg("--work", "") || mkdtempSync(join(tmpdir(), `tiger-${year}-`)));
   const zipDir = (st) => (cache ? join(cache, String(year), st) : join(work, "zips", st));
-  const source = parseSource(arg("--source", "census"), process.env.ATLAS_MIRROR || undefined);
+  const source = parseSource(arg("--source", "census"), homedir());
   const archive = openArchive({ source, year, net, log: logp });
   logp(
     `[${year}] work ${work}; states ${states.join(",")}; source ${arg("--source", "census")}; pool ${POOL}, net ${NET}`,
   );
-
-  // List every county, and for 1992 read every state's NAM, before any county.
-  const tasks = [];
-  const nam = {};
-  await pool(states, POOL, async (st) => {
-    if (year === 1992)
-      await archive
-        .get(namArchive(st), join(zipDir(st), "OtherFiles.zip"), async (z) => {
-          nam[st] = await member(z, `TGR92S${st}.NAM`);
-          if (nam[st] === undefined) throw new Error(`OtherFiles.zip has no TGR92S${st}.NAM`);
-        })
-        .catch((e) => {
-          throw new Error(`1992 ${st}: ${e.message}`);
-        });
-    const counties = await archive.counties(st);
-    for (const c of counties) tasks.push({ st, c });
-    logp(`[${year}] state ${st}: ${counties.length} counties`);
-  });
-  tasks.sort((a, b) => (a.c < b.c ? -1 : 1));
 
   const tileDeg = TILE_DEG;
   const build = new TigerDiscBuild({
@@ -227,33 +217,68 @@ async function main() {
     work: join(work, "stages"),
     bucketDeg: BUCKET_DEG,
     tileDeg,
+    keepStages: keepWork,
   });
+  // Per-stage wall/CPU/peak RSS (<iso>.json's `stages`); children report theirs too.
+  const clock = build.clock;
+  setStageClock(clock);
+  const elapsed = async (name, fn) => {
+    const w = performance.now();
+    const c = cpuMs();
+    const r = await fn();
+    clock.add(`${name} (elapsed)`, performance.now() - w, cpuMs() - c);
+    return r;
+  };
+
+  // List every county, and for 1992 read every state's NAM, before any county.
+  const tasks = [];
+  const nam = {};
+  await elapsed("listing", () =>
+    pool(states, POOL, async (st) => {
+      if (year === 1992)
+        await archive
+          .get(namArchive(st), join(zipDir(st), "OtherFiles.zip"), async (z) => {
+            nam[st] = await member(z, `TGR92S${st}.NAM`);
+            if (nam[st] === undefined) throw new Error(`OtherFiles.zip has no TGR92S${st}.NAM`);
+          })
+          .catch((e) => {
+            throw new Error(`1992 ${st}: ${e.message}`);
+          });
+      const counties = await archive.counties(st);
+      for (const c of counties) tasks.push({ st, c });
+      logp(`[${year}] state ${st}: ${counties.length} counties`);
+    }),
+  );
+  tasks.sort((a, b) => (a.c < b.c ? -1 : 1));
+
   let done = 0;
-  await pool(tasks, POOL, async ({ st, c }) => {
-    // A rejection page or a truncated body (HTTP 200) is no zip with an RT1:
-    // drop it and fetch again past the edge cache. A county still without
-    // one after the tries fails the build here, naming it.
-    const rt1 = recordFileName("1", year, st, c.slice(2));
-    const zip = await archive.get(
-      ARCHIVES[year].county(st, c),
-      join(zipDir(st), `${c}.zip`),
-      async (z) => {
-        if ((await member(z, rt1)) === undefined) throw new Error(`zip has no ${rt1}`);
-      },
-    );
-    const files = {};
-    for (const t of TYPES[year]) {
-      const text = await member(zip, recordFileName(t, year, st, c.slice(2)));
-      if (text !== undefined) files[t] = text;
-      else if (t !== "1" && t !== "C")
-        logp(`[${year}]   ${c}: no ${recordFileName(t, year, st, c.slice(2))} (0 records)`);
-    }
-    if (year === 1992) files.NAM = nam[st];
-    build.addCounty(st, c.slice(2), files);
-    if (!cache && !archive.inPlace) rmSync(zip, { force: true });
-    if (++done % LOG_EVERY === 0 || done === tasks.length)
-      logp(`[${year}]   ${done}/${tasks.length} counties; rss ${mb(sampleRss())}`);
-  });
+  await elapsed("county pass", () =>
+    pool(tasks, POOL, async ({ st, c }) => {
+      // A rejection page or a truncated body (HTTP 200) is no zip with an RT1:
+      // drop it and fetch again past the edge cache. A county still without
+      // one after the tries fails the build here, naming it.
+      const rt1 = recordFileName("1", year, st, c.slice(2));
+      const zip = await archive.get(
+        ARCHIVES[year].county(st, c),
+        join(zipDir(st), `${c}.zip`),
+        async (z) => {
+          if ((await member(z, rt1)) === undefined) throw new Error(`zip has no ${rt1}`);
+        },
+      );
+      const files = {};
+      for (const t of TYPES[year]) {
+        const text = await member(zip, recordFileName(t, year, st, c.slice(2)));
+        if (text !== undefined) files[t] = text;
+        else if (t !== "1" && t !== "C")
+          logp(`[${year}]   ${c}: no ${recordFileName(t, year, st, c.slice(2))} (0 records)`);
+      }
+      if (year === 1992) files.NAM = nam[st];
+      build.addCounty(st, c.slice(2), files);
+      if (!cache && !archive.inPlace) rmSync(zip, { force: true });
+      if (++done % LOG_EVERY === 0 || done === tasks.length)
+        logp(`[${year}]   ${done}/${tasks.length} counties; rss ${mb(sampleRss())}`);
+    }),
+  );
   const unknownCfcc = build.endCounties();
   for (const [code, n] of Object.entries(unknownCfcc))
     logp(`[${year}] unknown CFCC ${code}: ${n} chains left out`);
@@ -262,7 +287,7 @@ async function main() {
   rmSync(disc, { recursive: true, force: true });
   mkdirSync(disc, { recursive: true });
   logp(`[${year}] routing data…`);
-  const routing = build.buildRouting(disc, states, logp);
+  const routing = await elapsed("routing data", () => build.buildRouting(disc, states, logp));
   logp(
     `[${year}] routing: ${routing.tiles} tiles, local.bin ${mb(routing.parts.local)}, graph.bin ${mb(routing.parts.graph)}, address ${mb(routing.parts.address)}; rss ${mb(sampleRss())}`,
   );
@@ -270,7 +295,7 @@ async function main() {
     logp(`[${year}]   ${n} address entries in state ${st} left out (not on this disc)`);
 
   logp(`[${year}] tippecanoe (max zoom ${maxZoom})…`);
-  const draw = build.drawingInputs();
+  const draw = clock.time("drawing NDJSON join", () => build.drawingInputs());
   await tippecanoe({
     work,
     ...draw,
@@ -291,9 +316,10 @@ async function main() {
   writeFileSync(join(disc, "meta.json"), gzip(new TextEncoder().encode(JSON.stringify(meta))));
 
   mkdirSync(dirname(out), { recursive: true });
-  buildIsoFromDir({ volumeLabel, dir: disc, out });
+  // xorriso runs synchronously: its CPU is not this process's, so only wall time.
+  clock.time("xorriso (ISO)", () => buildIsoFromDir({ volumeLabel, dir: disc, out }));
   const bytes = statSync(out).size;
-  const sha256 = sha256File(out);
+  const sha256 = clock.time("sha256", () => sha256File(out));
   const record = {
     year,
     bytes,
@@ -323,6 +349,8 @@ async function main() {
       highways: routing.highways,
     }),
     peakRssMb: peakRssMb(),
+    stages: clock.report(),
+    pool: POOL,
   };
   writeFileSync(`${out}.json`, JSON.stringify(record, null, 2) + "\n");
   logp(`[${year}] WROTE ${out} ${mb(bytes)} sha256 ${sha256}; peak rss ${record.peakRssMb} MB`);

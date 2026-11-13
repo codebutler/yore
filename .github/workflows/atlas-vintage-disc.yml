@@ -23,11 +23,7 @@
 # level-of-detail lever (interstates nationwide, local streets only once you
 # zoom into a city).
 #
-# The county archives come from the private mirror (the R2 bucket pc-sources,
-# filled once by tiger-source-mirror.yml; every file checked against its
-# manifest) unless source=census asks the Census archive itself.
-#
-# Secrets (with source=mirror or publish=true): R2_ACCESS_KEY_ID and
+# Secrets are needed only with publish=true: R2_ACCESS_KEY_ID and
 # R2_SECRET_ACCESS_KEY (the R2 S3 keys rclone uses) and CLOUDFLARE_ACCOUNT_ID.
 
 name: Rebuild Atlas vintage editions
@@ -48,11 +44,6 @@ on:
         description: 'Which states to build: "all", or comma-separated FIPS codes (e.g. "09")'
         type: string
         default: "all"
-      source:
-        description: "Where the county archives come from: the private mirror (pc-sources, filled by tiger-source-mirror.yml) or the Census archive itself"
-        type: choice
-        options: ["mirror", "census"]
-        default: "mirror"
       publish:
         description: "Upload to R2 and flip the channel pointer (needs an explicit go-ahead)"
         type: boolean
@@ -114,6 +105,23 @@ jobs:
           echo "version=$VERSION" >> "$GITHUB_OUTPUT"
           echo "publishing atlas-${{ matrix.year }} v$VERSION"
 
+      - name: Build edition disc (states=all is heavy — ~3,200 counties)
+        env:
+          STATES: ${{ inputs.states }}
+        run: |
+          start=$(date +%s)
+          bun scripts/atlas/build-tiger-edition.mjs --year ${{ matrix.year }} --states "$STATES"
+          echo "$(( $(date +%s) - start ))" > "$RUNNER_TEMP/build-seconds"
+
+      - name: Report digest
+        run: |
+          echo "### Atlas USA ${{ matrix.year }} disc built (states ${{ inputs.states }}, publish=${{ inputs.publish }}) — wall time $(cat "$RUNNER_TEMP/build-seconds")s" >> "$GITHUB_STEP_SUMMARY"
+          echo '```json' >> "$GITHUB_STEP_SUMMARY"
+          cat data/atlas/_dist/atlas-${{ matrix.year }}.iso.json >> "$GITHUB_STEP_SUMMARY"
+          echo '```' >> "$GITHUB_STEP_SUMMARY"
+          # Also in the log, where `gh run view --log` can read it.
+          cat data/atlas/_dist/atlas-${{ matrix.year }}.iso.json
+
       # The national disc is multi-GB (1992 ≈ 2.2 GiB), which `wrangler r2 object
       # put` CANNOT upload — it has a hard 300 MiB single-file cap and does no
       # multipart. rclone talks R2's S3 API with multipart, so it carries any
@@ -121,36 +129,11 @@ jobs:
       # (preview-base-sync / pr-preview push to pc-previews; discs go to the
       # dedicated pc-packages bucket). The apt rclone is too
       # old for R2 (501s), so install the upstream build.
-      # A mirror build reads the county archives from pc-sources with it too.
       - name: Install rclone (S3 multipart → R2)
-        if: inputs.publish || inputs.source == 'mirror'
+        if: inputs.publish
         run: |
           curl -fsSL https://rclone.org/install.sh | sudo bash
           rclone version
-
-      - name: Build edition disc (states=all is heavy — ~3,200 counties)
-        env:
-          STATES: ${{ inputs.states }}
-          SOURCE: ${{ inputs.source }}
-          # pc-sources (private; read only by builds) with the same R2 S3 keys.
-          RCLONE_CONFIG_R2_TYPE: s3
-          RCLONE_CONFIG_R2_PROVIDER: Cloudflare
-          RCLONE_CONFIG_R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
-          RCLONE_CONFIG_R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
-          RCLONE_CONFIG_R2_ENDPOINT: https://${{ secrets.CLOUDFLARE_ACCOUNT_ID }}.r2.cloudflarestorage.com
-        run: |
-          start=$(date +%s)
-          bun scripts/atlas/build-tiger-edition.mjs --year ${{ matrix.year }} --states "$STATES" --source "$SOURCE"
-          echo "$(( $(date +%s) - start ))" > "$RUNNER_TEMP/build-seconds"
-
-      - name: Report digest
-        run: |
-          echo "### Atlas USA ${{ matrix.year }} disc built (states ${{ inputs.states }}, source ${{ inputs.source }}, publish=${{ inputs.publish }}) — wall time $(cat "$RUNNER_TEMP/build-seconds")s" >> "$GITHUB_STEP_SUMMARY"
-          echo '```json' >> "$GITHUB_STEP_SUMMARY"
-          cat data/atlas/_dist/atlas-${{ matrix.year }}.iso.json >> "$GITHUB_STEP_SUMMARY"
-          echo '```' >> "$GITHUB_STEP_SUMMARY"
-          # Also in the log, where `gh run view --log` can read it.
-          cat data/atlas/_dist/atlas-${{ matrix.year }}.iso.json
 
       - name: Upload to R2 + publish channel pointer
         if: inputs.publish

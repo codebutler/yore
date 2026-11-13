@@ -101,6 +101,63 @@ export function peakRssMb(): number {
   return Math.round(peakRss / 1048576);
 }
 
+/**
+ * Wall and CPU time per build stage, for `<iso>.json`'s `stages`. `cpuMs`
+ * is this process's own CPU (a stage run as a child, such as tippecanoe,
+ * adds `childCpuMs`); `cores` = (cpu + child cpu) / wall. Inside the county
+ * pass the sub-steps run concurrently, so their wall times are summed busy
+ * time (`calls` of them), not elapsed time.
+ */
+export interface StageTime {
+  wallMs: number;
+  cpuMs: number;
+  childCpuMs: number;
+  calls: number;
+  /** The largest peak RSS of a child run in this stage (archive.mjs `run`). */
+  childPeakRssMb?: number;
+}
+export class StageClock {
+  readonly stages: Record<string, StageTime> = {};
+  add(name: string, wallMs: number, cpuMs: number, childCpuMs = 0): void {
+    const t = (this.stages[name] ??= { wallMs: 0, cpuMs: 0, childCpuMs: 0, calls: 0 });
+    t.wallMs += wallMs;
+    t.cpuMs += cpuMs;
+    t.childCpuMs += childCpuMs;
+    t.calls++;
+  }
+  /** Times a synchronous step (its CPU is exactly this process's). */
+  time<T>(name: string, fn: () => T): T {
+    const w = performance.now();
+    const c = cpuMs();
+    try {
+      return fn();
+    } finally {
+      this.add(name, performance.now() - w, cpuMs() - c);
+    }
+  }
+  /** The stages with cores used, rounded for the record. */
+  report(): Record<string, StageTime & { cores: number }> {
+    const r = (n: number): number => Math.round(n);
+    return Object.fromEntries(
+      Object.entries(this.stages).map(([k, t]) => [
+        k,
+        {
+          wallMs: r(t.wallMs),
+          cpuMs: r(t.cpuMs),
+          childCpuMs: r(t.childCpuMs),
+          calls: t.calls,
+          ...(t.childPeakRssMb !== undefined ? { childPeakRssMb: t.childPeakRssMb } : {}),
+          cores: t.wallMs > 0 ? Math.round(((t.cpuMs + t.childCpuMs) / t.wallMs) * 100) / 100 : 0,
+        },
+      ]),
+    );
+  }
+}
+export function cpuMs(): number {
+  const u = process.cpuUsage();
+  return (u.user + u.system) / 1000;
+}
+
 /** Totals of the counties' `CountyStats`. */
 export type StatTotals = Omit<CountyStats, "unnamedCodes"> & {
   unnamedCodes: Record<string, number>;
@@ -301,6 +358,9 @@ export interface RoutingResult {
 export class TigerDiscBuild {
   readonly #year: Vintage;
   readonly #work: string;
+  readonly #keepStages: boolean;
+  /** Per-stage times (`StageClock`); the caller adds its own stages to it. */
+  readonly clock = new StageClock();
   readonly #o: BucketOptions;
   readonly #unknown: Record<string, number> = {};
   readonly #localities: Locality[] = [];
@@ -322,9 +382,17 @@ export class TigerDiscBuild {
     unnamedCodes: {},
   };
 
-  constructor(o: { year: Vintage; work: string } & BucketOptions) {
+  /**
+   * `keepStages`: leave each stage's files when the next stage has read them
+   * (`--keep-work`). By default the bucket files go once the bucket pass has
+   * run, the spools and address files once read, and each county's drawing
+   * files once joined: a national build's stages would otherwise sit on
+   * disk together (about 42 GB for 2006).
+   */
+  constructor(o: { year: Vintage; work: string; keepStages?: boolean } & BucketOptions) {
     this.#year = o.year;
     this.#work = o.work;
+    this.#keepStages = o.keepStages ?? false;
     this.#o = { bucketDeg: o.bucketDeg, tileDeg: o.tileDeg };
     // Appends must start from nothing: clear what an earlier run left.
     for (const d of ["draw", "buckets", "address"]) {
@@ -346,8 +414,12 @@ export class TigerDiscBuild {
   addCounty(state: string, county: string, files: Partial<Record<RecordType, string>>): void {
     const fips = state + county;
     if (this.#countyFips.includes(fips)) throw new Error(`county ${fips} added twice`);
-    const a = assembleCounty(files, this.#year, state, county, { unknownCfcc: this.#unknown });
-    const p = countyPass(a, state, county, this.#o);
+    const a = this.clock.time("county assembly (parse + assemble + datum)", () =>
+      assembleCounty(files, this.#year, state, county, { unknownCfcc: this.#unknown }),
+    );
+    const p = this.clock.time("county pass (drawing + bucket filing)", () =>
+      countyPass(a, state, county, this.#o),
+    );
     writeFileSync(join(this.#work, "draw", `${fips}.roads.ndjson`), p.roads);
     writeFileSync(join(this.#work, "draw", `${fips}.places.ndjson`), p.places);
     for (const [k, text] of p.buckets)
@@ -425,30 +497,37 @@ export class TigerDiscBuild {
       pending.clear();
       held = 0;
     };
-    const buckets = runBuckets(fileBuckets(join(this.#work, "buckets")), this.#o, {
-      tile: (tx, ty, chains) => tiles.add(tx, ty, chains),
-      graphChain: (c) => spool.add(c),
-      address: (st, entry) => {
-        const list = pending.get(st);
-        if (list) list.push(JSON.stringify(entry));
-        else pending.set(st, [JSON.stringify(entry)]);
-        if (++held >= 50_000) flush();
-      },
-    });
+    const buckets = this.clock.time("bucket passes (merge + layer + tiles)", () =>
+      runBuckets(fileBuckets(join(this.#work, "buckets")), this.#o, {
+        tile: (tx, ty, chains) => tiles.add(tx, ty, chains),
+        graphChain: (c) => spool.add(c),
+        address: (st, entry) => {
+          const list = pending.get(st);
+          if (list) list.push(JSON.stringify(entry));
+          else pending.set(st, [JSON.stringify(entry)]);
+          if (++held >= 50_000) flush();
+        },
+      }),
+    );
     flush();
     collectGarbage();
+    this.#drop(join(this.#work, "buckets"));
     log(
       `buckets: ${buckets.buckets} (${buckets.chains} chains, ${buckets.duplicates} duplicates merged, ${buckets.provisionalMerged} P/A merged, disagreements resolved ${JSON.stringify(buckets.mergeResolved)}, ${buckets.spanning} spanning); rss ${Math.round(sampleRss() / 1048576)} MB`,
     );
-    const local = tiles.finish(join(disc, "routing", "local.bin"));
+    const local = this.clock.time("local.bin encode", () =>
+      tiles.finish(join(disc, "routing", "local.bin")),
+    );
+    this.#drop(join(this.#work, "tile-blocks.bin"));
     const src = spool.source();
     let built: ReturnType<typeof buildGraphFrom>;
     try {
-      built = buildGraphFrom(src);
+      built = this.clock.time("graph build", () => buildGraphFrom(src));
     } finally {
       src.close();
     }
-    const graphBin = encodeGraph(built.graph);
+    this.#drop(join(this.#work, "graph-lines.bin"));
+    const graphBin = this.clock.time("graph encode", () => encodeGraph(built.graph));
     writeFileSync(join(disc, "routing", "graph.bin"), graphBin);
     writeFileSync(join(disc, "routing", "graph-geom.bin"), built.geom);
     collectGarbage();
@@ -479,19 +558,22 @@ export class TigerDiscBuild {
         for (const l of readFileSync(path, "utf8").split("\n"))
           if (l) entries.push(JSON.parse(l) as AddressEntry);
       sampleRss();
-      const shard = encodeAddressShard(entries, gzip);
+      const shard = this.clock.time("address shards", () => encodeAddressShard(entries, gzip));
       writeFileSync(join(disc, "address", `${st}.bin`), shard);
       addressEntries[st] = entries.length;
       address += shard.length;
       collectGarbage();
     }
 
-    const places = gzip(
-      utf8.encode(JSON.stringify(placesFile(this.#localities, this.#counties, this.#zips))),
+    this.#drop(addrDir);
+    const places = this.clock.time("places + highways", () =>
+      gzip(utf8.encode(JSON.stringify(placesFile(this.#localities, this.#counties, this.#zips)))),
     );
     writeFileSync(join(disc, "places.json.gz"), places);
-    const rows = highwayRows(built.graph, built.geom);
-    const highways = gzip(utf8.encode(JSON.stringify(rows)));
+    const rows = this.clock.time("places + highways", () => highwayRows(built.graph, built.geom));
+    const highways = this.clock.time("places + highways", () =>
+      gzip(utf8.encode(JSON.stringify(rows))),
+    );
     writeFileSync(join(disc, "find", "highways.json.gz"), highways);
     return {
       buckets,
@@ -523,10 +605,18 @@ export class TigerDiscBuild {
     };
     for (const [layer, path] of Object.entries(out)) {
       writeFileSync(path, "");
-      for (const fips of this.counties)
-        appendFileSync(path, readFileSync(join(this.#work, "draw", `${fips}.${layer}.ndjson`)));
+      for (const fips of this.counties) {
+        const file = join(this.#work, "draw", `${fips}.${layer}.ndjson`);
+        appendFileSync(path, readFileSync(file));
+        this.#drop(file);
+      }
     }
     return out;
+  }
+
+  /** Removes a stage's file or directory once read, unless stages are kept. */
+  #drop(path: string): void {
+    if (!this.#keepStages) rmSync(path, { recursive: true, force: true });
   }
 
   /** Removes the work directory's intermediate files. */

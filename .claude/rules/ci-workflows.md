@@ -155,17 +155,10 @@ Pinned to Node 22 (have ambient-node `run:` steps):
   carries any size (same R2 S3 keys as preview-base-sync). The Node pin remains for
   the `node -e` step.
   Manual only (`workflow_dispatch`): a merge to `main` never republishes it.
-  Inputs `states` (default `all`), `source` (default `mirror`: the private
-  `pc-sources` bucket; `census` fetches from the Census archive) and `publish`
-  (default `false`): without `publish`, the channel-version and R2-upload
-  steps are skipped and the run only builds and prints the disc's sizes and
-  `<iso>.json` (rclone is installed when `source=mirror`). No GDAL; tippecanoe
+  Inputs `states` (default `all`) and `publish` (default `false`): without
+  `publish`, the channel-version, rclone-install and R2-upload steps are
+  skipped and the run only builds and prints the disc's sizes. No GDAL; tippecanoe
   is still built from source.
-- `tiger-source-mirror.yml` — manual only (inputs `year`, `states`); fetches
-  the TIGER county archives from Census once and uploads them, with a
-  sha256 manifest, to the private `pc-sources` bucket via rclone
-  (`--no-check-dest`, `rclone mkdir` first). Node 22 pinned for its `node -e`
-  summary step. Shares the `atlas-vintage-disc` concurrency group.
 
 No pin needed (no ambient-node step):
 - `ci.yml` (one bun-only `checks` job: format+lint+typecheck+test;

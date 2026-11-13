@@ -53,26 +53,14 @@ import { TILE_DEG } from "../../apps/atlas/tiger/format.ts";
 import { BUCKET_DEG } from "./tiger/buckets.ts";
 import { TigerDiscBuild, discMeta, gzip, peakRssMb, sampleRss } from "./tiger/disc.ts";
 import { recordFileName } from "./tiger/reader.ts";
-import { ALL_STATES, stateAbbr, stateName } from "./tiger/states.ts";
+import { ALL_STATES, stateName } from "./tiger/states.ts";
 import { execFile } from "node:child_process";
-import { createHash } from "node:crypto";
-import {
-  appendFileSync,
-  closeSync,
-  existsSync,
-  mkdirSync,
-  mkdtempSync,
-  openSync,
-  readSync,
-  renameSync,
-  rmSync,
-  statSync,
-  writeFileSync,
-} from "node:fs";
+import { appendFileSync, mkdirSync, mkdtempSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { fetchChecked, listCounties, retryUrl } from "./tiger/retry.ts";
+import { member, openArchive, semaphore, sha256File } from "./tiger/archive.mjs";
+import { ARCHIVES, isSourceYear, namArchive, parseSource } from "./tiger/sources.ts";
 import { promisify } from "node:util";
 
 const execFileP = promisify(execFile);
@@ -91,20 +79,6 @@ async function pool(items, limit, worker) {
   await Promise.all(Array.from({ length: Math.min(limit, items.length) }, run));
 }
 
-function semaphore(n) {
-  let active = 0;
-  const waiters = [];
-  return async function withSlot(fn) {
-    if (active >= n) await new Promise((r) => waiters.push(r));
-    active++;
-    try {
-      return await fn();
-    } finally {
-      active--;
-      waiters.shift()?.();
-    }
-  };
-}
 const net = semaphore(NET);
 
 // Progress written synchronously to ATLAS_PROGRESS: bun block-buffers stdout
@@ -116,88 +90,11 @@ function logp(msg) {
 }
 const mb = (n) => `${Math.round(n / 1048576)} MB`;
 
-// The archives per year:
-//   1992 → TIGER1992/<ss>/<ssccc>.zip, plus <ss>/OtherFiles.zip (TGR92S<ss>.NAM)
-//   2000 → tiger2k/<abbr>/tgr<ssccc>.zip
-//   2006 → tiger2006se/<ABBR>/TGR<ssccc>.ZIP
-const ARCHIVES = {
-  1992: {
-    dir: (st) => `https://www2.census.gov/geo/tiger/TIGER1992/${st}/`,
-    county: (st, c) => `https://www2.census.gov/geo/tiger/TIGER1992/${st}/${c}.zip`,
-  },
-  2000: {
-    dir: (st) => `https://www2.census.gov/geo/tiger/tiger2k/${stateAbbr(st).toLowerCase()}/`,
-    county: (st, c) =>
-      `https://www2.census.gov/geo/tiger/tiger2k/${stateAbbr(st).toLowerCase()}/tgr${c}.zip`,
-  },
-  2006: {
-    dir: (st) => `https://www2.census.gov/geo/tiger/tiger2006se/${stateAbbr(st)}/`,
-    county: (st, c) => `https://www2.census.gov/geo/tiger/tiger2006se/${stateAbbr(st)}/TGR${c}.ZIP`,
-  },
-};
-
 const TYPES = {
   1992: ["1", "2", "4", "5", "6", "7"],
   2000: ["1", "2", "4", "5", "6", "7", "C"],
   2006: ["1", "2", "4", "5", "6", "7", "C"],
 };
-
-// Retry the throttle symptoms (timeouts, 5xx, 429, refused); a county the
-// listing names that still cannot be fetched fails the build.
-const CURL = [
-  "-fsS",
-  "--max-time",
-  "120",
-  "--retry",
-  "12",
-  "--retry-delay",
-  "4",
-  "--retry-connrefused",
-];
-
-/** Every county of a state the archive lists (5-digit FIPS); retries a soft-empty answer. */
-async function countiesOf(year, st) {
-  const url = ARCHIVES[year].dir(st);
-  return listCounties(
-    async (attempt) =>
-      (
-        await net(() =>
-          execFileP("curl", [...CURL, retryUrl(url, attempt)], { maxBuffer: 1 << 24 }),
-        )
-      ).stdout,
-    st,
-    `${year} ${st} at ${url}`,
-    { onRetry: retryLog(`${year} ${st} listing`) },
-  );
-}
-
-const retryLog = (what) => (attempt, wait, e) =>
-  logp(
-    `retry: ${what} attempt ${attempt} failed (${e.message.slice(0, 200)}); waiting ${wait / 1000}s`,
-  );
-
-/** A file fetched once into `dir` (the cache or the work directory). */
-async function fetchTo(url, file) {
-  if (existsSync(file)) return file;
-  mkdirSync(dirname(file), { recursive: true });
-  await net(() => execFileP("curl", [...CURL, "-o", `${file}.part`, url]));
-  renameSync(`${file}.part`, file);
-  return file;
-}
-
-/** One zip member as latin-1 text, or undefined when the zip has none (unzip exit 11). */
-async function member(zip, name) {
-  try {
-    const { stdout } = await execFileP("unzip", ["-p", "-C", zip, name], {
-      encoding: "latin1",
-      maxBuffer: 1 << 30,
-    });
-    return stdout.length ? stdout : undefined;
-  } catch (e) {
-    if (e.code === 11) return undefined;
-    throw new Error(`unzip ${zip} ${name}: ${e.message}`);
-  }
-}
 
 /** A value with every object's keys sorted, so `<iso>.json` does not depend on county order. */
 function sortKeys(v) {
@@ -209,23 +106,6 @@ function sortKeys(v) {
         .map((k) => [k, sortKeys(v[k])]),
     );
   return v;
-}
-
-function sha256File(path) {
-  const h = createHash("sha256");
-  const fd = openSync(path, "r");
-  const buf = new Uint8Array(1 << 22);
-  try {
-    for (let pos = 0; ; ) {
-      const n = readSync(fd, buf, 0, buf.length, pos);
-      if (n === 0) break;
-      h.update(buf.subarray(0, n));
-      pos += n;
-    }
-  } finally {
-    closeSync(fd);
-  }
-  return h.digest("hex");
 }
 
 // Level of detail: the zoom each draw class first appears at — interstates
@@ -299,9 +179,9 @@ async function main() {
   };
   const year = Number(arg("--year"));
   const statesArg = arg("--states", "");
-  if (!ARCHIVES[year] || !statesArg) {
+  if (!isSourceYear(year) || !statesArg) {
     console.error(
-      "usage: bun scripts/atlas/build-tiger-edition.mjs --year 1992|2000|2006 --states <fips,fips|all> [--out <path>] [--max-zoom 14] [--keep-work] [--cache <dir>] [--work <dir>]",
+      "usage: bun scripts/atlas/build-tiger-edition.mjs --year 1992|2000|2006 --states <fips,fips|all> [--source census|mirror|dir:<path>] [--out <path>] [--max-zoom 14] [--keep-work] [--cache <dir>] [--work <dir>]",
     );
     process.exit(2);
   }
@@ -316,30 +196,26 @@ async function main() {
   );
   const work = resolve(arg("--work", "") || mkdtempSync(join(tmpdir(), `tiger-${year}-`)));
   const zipDir = (st) => (cache ? join(cache, String(year), st) : join(work, "zips", st));
-  logp(`[${year}] work ${work}; states ${states.join(",")}; pool ${POOL}, net ${NET}`);
+  const source = parseSource(arg("--source", "census"), process.env.ATLAS_MIRROR || undefined);
+  const archive = openArchive({ source, year, net, log: logp });
+  logp(
+    `[${year}] work ${work}; states ${states.join(",")}; source ${arg("--source", "census")}; pool ${POOL}, net ${NET}`,
+  );
 
   // List every county, and for 1992 read every state's NAM, before any county.
   const tasks = [];
   const nam = {};
   await pool(states, POOL, async (st) => {
-    if (year === 1992) {
-      await fetchChecked(
-        (attempt) =>
-          fetchTo(
-            retryUrl(`https://www2.census.gov/geo/tiger/TIGER1992/${st}/OtherFiles.zip`, attempt),
-            join(zipDir(st), "OtherFiles.zip"),
-          ),
-        async (z) => {
+    if (year === 1992)
+      await archive
+        .get(namArchive(st), join(zipDir(st), "OtherFiles.zip"), async (z) => {
           nam[st] = await member(z, `TGR92S${st}.NAM`);
           if (nam[st] === undefined) throw new Error(`OtherFiles.zip has no TGR92S${st}.NAM`);
-        },
-        (z) => rmSync(z, { force: true }),
-        { tries: 6, onRetry: retryLog(`1992 ${st} OtherFiles.zip`) },
-      ).catch((e) => {
-        throw new Error(`1992 ${st}: ${e.message}`);
-      });
-    }
-    const counties = await countiesOf(year, st);
+        })
+        .catch((e) => {
+          throw new Error(`1992 ${st}: ${e.message}`);
+        });
+    const counties = await archive.counties(st);
     for (const c of counties) tasks.push({ st, c });
     logp(`[${year}] state ${st}: ${counties.length} counties`);
   });
@@ -358,17 +234,13 @@ async function main() {
     // drop it and fetch again past the edge cache. A county still without
     // one after the tries fails the build here, naming it.
     const rt1 = recordFileName("1", year, st, c.slice(2));
-    const zip = await fetchChecked(
-      (attempt) =>
-        fetchTo(retryUrl(ARCHIVES[year].county(st, c), attempt), join(zipDir(st), `${c}.zip`)),
+    const zip = await archive.get(
+      ARCHIVES[year].county(st, c),
+      join(zipDir(st), `${c}.zip`),
       async (z) => {
         if ((await member(z, rt1)) === undefined) throw new Error(`zip has no ${rt1}`);
       },
-      (z) => rmSync(z, { force: true }),
-      { tries: 6, onRetry: retryLog(`${year} ${c} zip`) },
-    ).catch((e) => {
-      throw new Error(`${year} ${c}: no readable ${rt1} after 6 tries: ${e.message}`);
-    });
+    );
     const files = {};
     for (const t of TYPES[year]) {
       const text = await member(zip, recordFileName(t, year, st, c.slice(2)));
@@ -378,7 +250,7 @@ async function main() {
     }
     if (year === 1992) files.NAM = nam[st];
     build.addCounty(st, c.slice(2), files);
-    if (!cache) rmSync(zip, { force: true });
+    if (!cache && !archive.inPlace) rmSync(zip, { force: true });
     if (++done % LOG_EVERY === 0 || done === tasks.length)
       logp(`[${year}]   ${done}/${tasks.length} counties; rss ${mb(sampleRss())}`);
   });

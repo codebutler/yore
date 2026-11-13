@@ -1,0 +1,77 @@
+# Manually-triggered fill of the private TIGER source mirror: the R2 bucket
+# pc-sources, which is NOT bound to the preview Worker (nothing serves it
+# publicly; only builds read it). Fetches each county archive from the Census
+# archive once — its FTP throttles, and its edge caches rejection pages — and
+# uploads it under tiger/<year>/<path as on the archive>, with
+# tiger/<year>/manifest.json (every file's path, bytes, sha256, source URL and
+# fetch date), merged with the manifest already there. atlas-vintage-disc.yml
+# then builds from the mirror (source=mirror), checking every file against
+# the manifest. See scripts/atlas/tiger/mirror-upload.mjs and
+# .claude/rules/disc-packages.md.
+#
+# Secrets: R2_ACCESS_KEY_ID and R2_SECRET_ACCESS_KEY (the R2 S3 keys rclone
+# uses) and CLOUDFLARE_ACCOUNT_ID. The bucket must exist; `rclone mkdir` makes
+# it when the token may.
+
+name: Mirror TIGER sources
+
+on:
+  workflow_dispatch:
+    inputs:
+      year:
+        description: "Which vintage year to mirror"
+        type: choice
+        options: ["1992", "2000", "2006", "all"]
+        default: "all"
+      states:
+        description: 'Which states: "all", or comma-separated FIPS codes (e.g. "09")'
+        type: string
+        default: "all"
+
+# Shares the vintage builds' group: both talk to the Census archive.
+concurrency: atlas-vintage-disc
+
+jobs:
+  mirror:
+    runs-on: [self-hosted, linux, ARM64, lima]
+    timeout-minutes: 720
+    strategy:
+      fail-fast: false
+      max-parallel: 1
+      matrix:
+        year: ${{ fromJSON(inputs.year == 'all' && '["1992","2000","2006"]' || format('["{0}"]', inputs.year)) }}
+    steps:
+      - uses: actions/checkout@v4.2.2
+      # Ambient node is v20; pin 22 for anything that reaches for node.
+      # See .claude/rules/ci-workflows.md.
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.2
+      - run: bun install --frozen-lockfile
+      - name: Install unzip + rclone (the apt rclone is too old for R2)
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y unzip curl
+          curl -fsSL https://rclone.org/install.sh | sudo bash
+          rclone version
+      - name: Fetch from Census and upload to pc-sources
+        env:
+          RCLONE_CONFIG_R2_TYPE: s3
+          RCLONE_CONFIG_R2_PROVIDER: Cloudflare
+          RCLONE_CONFIG_R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          RCLONE_CONFIG_R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+          RCLONE_CONFIG_R2_ENDPOINT: https://${{ secrets.CLOUDFLARE_ACCOUNT_ID }}.r2.cloudflarestorage.com
+          RCLONE_CONFIG_R2_ACL: private
+          STATES: ${{ inputs.states }}
+        run: |
+          # --s3-no-check-bucket elsewhere skips the bucket HEAD; mkdir makes
+          # the bucket on a first run (fails harmlessly when it exists).
+          rclone mkdir r2:pc-sources || true
+          bun scripts/atlas/tiger/mirror-upload.mjs --year ${{ matrix.year }} --states "$STATES" \
+            --fetch --cache "$RUNNER_TEMP/tiger-cache" --remote r2:pc-sources
+          rclone cat "r2:pc-sources/tiger/${{ matrix.year }}/manifest.json" | node -e '
+            const m = JSON.parse(require("fs").readFileSync(0, "utf8"));
+            console.log(`manifest: ${m.files.length} files, ${(m.files.reduce((a, f) => a + f.bytes, 0) / 2 ** 30).toFixed(2)} GiB`);'

@@ -192,6 +192,34 @@ already dedicated, so the `/packages/<id>/…` URL maps to the bucket key `<id>/
 (The heavy nars/narinfos are NOT in R2 at all — they proxy Cachix; only the tiny
 `pkgs.nix`/`paths.nix` index files live in `pc-packages` under `linux/<v>/nix-cache/`.)
 
+### The private source mirror: `pc-sources` (NOT bound to the Worker)
+
+A third R2 bucket, **`pc-sources`**, holds the raw inputs a disc build
+downloads, so no build depends on an upstream host again. It is deliberately
+**not** bound to the preview Worker: `pc-packages` is served publicly at
+`/packages/*`, while source archives are only ever read by builds. Never add a
+binding or route for it.
+
+- **TIGER** (the vintage Atlas editions): `tiger/<year>/<path as on the Census
+  archive>` (`tiger/2006/tiger2006se/CT/TGR09007.ZIP`) plus
+  `tiger/<year>/manifest.json` — every file's `path`, `bytes`, `sha256`,
+  `source` URL and `fetched` date. The Census FTP throttles and its edge
+  caches a "Request Rejected" page (HTTP 200) for hours, which is why it exists.
+- **Filling it:** `tiger-source-mirror.yml` (manual; inputs `year`, `states`)
+  fetches from Census once and uploads with
+  `scripts/atlas/tiger/mirror-upload.mjs --fetch`; the same script uploads an
+  already-downloaded local cache (`--cache <dir>`, the build's `--cache`
+  layout) when R2 credentials exist locally, or writes the layout to a local
+  directory (`--dir <path>`). Uploads merge into the existing manifest and
+  skip files whose sha256 is already there; the manifest goes last.
+- **Reading it:** `build-tiger-edition.mjs --source census|mirror|dir:<path>`.
+  `mirror` (rclone, remote `r2:pc-sources`, `ATLAS_MIRROR` overrides) and
+  `dir:` list counties from the manifest and fail on any file whose bytes or
+  sha256 differ from it. `atlas-vintage-disc.yml` defaults to `source=mirror`;
+  until the mirror holds a year, dispatch that year with `source=census`.
+- The bucket itself may need account-level rights to create (the workflow's
+  `rclone mkdir r2:pc-sources` succeeds only if the token may).
+
 ## Adding a new package
 
 1. **Build a deterministic `.iso`.** Write `scripts/build-<pkg>-iso-package.mjs`

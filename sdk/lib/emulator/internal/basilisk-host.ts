@@ -86,6 +86,7 @@ export async function startBasiliskEngine({
   extraDisks,
   extfsSeed,
   xpram,
+  factoryNodeHint,
   etherAddress,
   ramsize,
   screenW: prefW = 640,
@@ -110,6 +111,9 @@ export async function startBasiliskEngine({
   /** Parameter RAM saved by an earlier session; anything but a whole, signed
    *  image boots from factoryXpram() instead. */
   xpram?: Uint8Array | null;
+  /** The AppleTalk node a machine with no saved PRAM tries first (its
+   *  factory image's hint, basilisk-xpram.ts). A saved image keeps its own. */
+  factoryNodeHint?: number;
   /** The machine's Ethernet address (6 bytes, unicast). The engine (patch
    *  0003) uses it instead of drawing a random one each boot. */
   etherAddress?: Uint8Array | null;
@@ -162,7 +166,9 @@ export async function startBasiliskEngine({
   let paused = false;
   let etherMac: string | null = null;
   // A machine with no saved parameter RAM boots from the factory image.
-  let latestXpram: Uint8Array = isXpramImage(xpram) ? xpram.slice() : factoryXpram();
+  let latestXpram: Uint8Array = isXpramImage(xpram)
+    ? xpram.slice()
+    : factoryXpram({ nodeHint: factoryNodeHint });
   let extfsFlushResolve: ((files: BasiliskExtfsFile[]) => void) | null = null;
   let mediaResolve: ((ok: boolean) => void) | null = null;
   let destruction: Promise<BasiliskExtfsFile[]> | null = null;

@@ -56,6 +56,20 @@ export function isReservedEthernetAddress(mac: string): boolean {
 }
 
 /**
+ * The AppleTalk node a new machine with this VM id tries first: its factory
+ * parameter RAM's node hint. EtherTalk Phase 2 user nodes are 1–253 (0 is
+ * "unknown", 254 reserved, 255 broadcast). Without it every new machine,
+ * being a clone, starts at node 1; then shutting one Mac down and starting
+ * another puts a second hardware address on the same AppleTalk address, which
+ * a station that bound the address to the first one refuses for minutes. Two
+ * machines whose hints match still sort it out the usual way: AARP probes
+ * and the holder answers.
+ */
+export function machineAppleTalkNodeHint(vmId: string): number {
+  return (hash32(`yore-machines-atalk-node/${vmId}`, 0x811c9dc5) % 253) + 1;
+}
+
+/**
  * The Ethernet address of the machine with this VM id: unicast, locally
  * administered, outside RESERVED_ETHERNET_PREFIXES, and the same every time
  * it is asked for the same id.

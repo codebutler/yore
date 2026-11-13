@@ -40,11 +40,24 @@ each: `be:c3:91:27:ed:30` and `26:1a:a3:32:b9:a9`, both settling on node
 A Mac that had the Yore volume mounted shut down, started again and
 reconnected through the Chooser straight away.
 
-That trace also shows what is still open. Both Macs choose 65280.1, because
+That trace also showed a second problem. Both Macs chose 65280.1, because
 Basilisk runs one at a time and each one's PRAM started from the same
-factory image. Switching from one VM to the other inside the binding's
-ageing window is the same refusal case, moved from "the same Mac" to "the
-other Mac".
+factory image. Real Macs avoid this because each one's saved hint drifts
+with use. Ours are clones. Shutting down Mac A and starting Mac B would put
+a new hardware address on A's AppleTalk address, which is the refusal case
+again, just moved to a different machine.
+
+The hint's location was found by testing, not assumed. One VM's PRAM
+before and after a session showed no byte for the node changing. So I gave
+a fresh VM's factory image `0x2a` at XPRAM `0x12`, the classic "port B node
+hint" byte. Its first AARP probe asked for 65280.42. The engine's default
+`0x01` there produces 65280.1. Because port B is set to AppleTalk, EtherTalk
+reads that byte and writes the node it ends up with back to it. Each saved
+image later held its own node. So only the factory image needs a
+per-machine value: a node in 1–253, hashed from the VM id with a different
+label than the MAC. Two new VMs started one after the other probed 167 and
+43, and each kept its node through a restart. A VM with saved PRAM is
+untouched.
 
 ## Housekeeping on the doorstep
 

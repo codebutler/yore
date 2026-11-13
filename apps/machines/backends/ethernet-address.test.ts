@@ -3,6 +3,7 @@ import {
   RESERVED_ETHERNET_PREFIXES,
   formatEthernetAddress,
   isReservedEthernetAddress,
+  machineAppleTalkNodeHint,
   machineEthernetAddress,
   parseEthernetAddress,
 } from "./ethernet-address.ts";
@@ -40,6 +41,43 @@ describe("machineEthernetAddress", () => {
       expect(isReservedEthernetAddress(mac)).toBe(false);
       expect(VNET_RESERVED).not.toContain(mac);
     }
+  });
+});
+
+describe("machineAppleTalkNodeHint", () => {
+  test("is a user node, the same for the same id", () => {
+    expect(machineAppleTalkNodeHint("vm-a")).toBe(machineAppleTalkNodeHint("vm-a"));
+    // Pinned: a change here moves every new machine's first node.
+    expect(machineAppleTalkNodeHint("vm-a")).toBe(50);
+    for (let i = 0; i < 20000; i++) {
+      const n = machineAppleTalkNodeHint(crypto.randomUUID());
+      expect(Number.isInteger(n) && n >= 1 && n <= 253).toBe(true);
+    }
+  });
+
+  test("spreads across the range", () => {
+    const counts: number[] = Array.from({ length: 254 }, () => 0);
+    const N = 253 * 200;
+    for (let i = 0; i < N; i++) counts[machineAppleTalkNodeHint(`vm-${i}`)]++;
+    expect(counts[0]).toBe(0);
+    const used = counts.slice(1);
+    // Every node is reached, none more than twice its share.
+    expect(Math.min(...used)).toBeGreaterThan(100);
+    expect(Math.max(...used)).toBeLessThan(400);
+    // Two random ids rarely share a node (≈ 1/253).
+    let same = 0;
+    for (let i = 0; i < 10000; i++)
+      if (machineAppleTalkNodeHint(`a${i}`) === machineAppleTalkNodeHint(`b${i}`)) same++;
+    expect(same).toBeLessThan(100);
+  });
+
+  test("is not the MAC's hash", () => {
+    let differ = 0;
+    for (let i = 0; i < 100; i++) {
+      const mac = parseEthernetAddress(machineEthernetAddress(`vm-${i}`))!;
+      if (machineAppleTalkNodeHint(`vm-${i}`) !== mac[5]) differ++;
+    }
+    expect(differ).toBeGreaterThan(90);
   });
 });
 

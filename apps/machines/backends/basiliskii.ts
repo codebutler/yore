@@ -55,7 +55,11 @@ import {
 } from "../../../sdk/system/clipboard.ts";
 import type { Backend, MachineDevice, Profile, VmHandle } from "./backend-types.ts";
 import { readCatalogAsset } from "./catalog-asset.ts";
-import { machineEthernetAddress, parseEthernetAddress } from "./ethernet-address.ts";
+import {
+  machineAppleTalkNodeHint,
+  machineEthernetAddress,
+  parseEthernetAddress,
+} from "./ethernet-address.ts";
 
 const ENGINE_URL = new URL("../../../vendor/basiliskii/BasiliskII.mjs", import.meta.url).href;
 const EXTFS_ROOT = "/Home/Documents";
@@ -286,7 +290,8 @@ export const basiliskiiBackend: Backend = {
       // (ethernet-address.ts). It is both what the guest transmits from and
       // the vnet port's label, so status, the reach policy and the guest's
       // frames all name one address. A caller with no VM id gets a fresh one.
-      const etherMac = machineEthernetAddress(vmId ?? crypto.randomUUID());
+      const machineId = vmId ?? crypto.randomUUID();
+      const etherMac = machineEthernetAddress(machineId);
 
       // vnet: guest→host frames arrive as onNetSend; host→guest goes into the
       // ether SAB ring via receiveEthernet (createNetBridge's postMessage RX
@@ -313,6 +318,9 @@ export const basiliskiiBackend: Backend = {
         extraDisks,
         extfsSeed,
         xpram,
+        // A machine with no saved PRAM starts AppleTalk at a node of its own
+        // rather than every clone's node 1 (ethernet-address.ts).
+        factoryNodeHint: machineAppleTalkNodeHint(machineId),
         etherAddress: parseEthernetAddress(etherMac),
         ramsize: config.ramsize,
         screenW: sw,

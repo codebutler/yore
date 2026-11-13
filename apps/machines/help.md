@@ -181,7 +181,16 @@ Two 68k Macintosh engines sit next to the x86/RISC-V machines:
     **Special ▸ Shut Down** so the Mac saves it, and start the machine again.
     The volume is not mounted again by itself after the Mac restarts; to
     have it come back, tick its box in the Chooser's volume list ("Checked
-    items will be opened at system startup time").
+    items will be opened at system startup time"), or pick it from **Apple
+    menu ▸ Recent Servers**.
+    The server checks each Mac's network hardware address when it
+    connects (about a third of a second, once per connection). Each machine
+    keeps its own address, so a Mac that restarts reconnects at once.
+    When the desktop stops serving (File Sharing turned off, a shared
+    folder added or removed, the computer renamed), each connected Mac
+    shows "The file server is closing down" with the reason, then "The file
+    server's connection has unexpectedly closed down" a few seconds later.
+    Connect again from the Chooser.
   - **CD-ROM** — use the status-bar CD indicator to Insert / Eject an `.iso`
     (up to 32 MB).
   - **Audio** — Mac system beeps and sound play through the desktop mixer.

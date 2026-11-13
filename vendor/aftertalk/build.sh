@@ -7,7 +7,8 @@
 # The source of record is Eric's repository (see .claude/rules/appletalk.md).
 # Engine fixes land there first; this script only builds an exact commit.
 # The source's own Embed/build.sh does the build, `wasm-opt -Oz` and its
-# two-station proof; this script pins the commit and copies the result.
+# station proofs (two-station, four-station, server ops, client ops); this
+# script pins the commit and copies the result.
 #
 # NOTE: the source repository is PRIVATE until it is renamed
 # (codebutler/ClassicShare → codebutler/AfterTalk) and published, so this
@@ -32,13 +33,13 @@ cd "$VENDOR_DIR"
 
 # Private pending the rename to codebutler/AfterTalk (see above).
 AFTERTALK_REPO="${AFTERTALK_REPO:-https://github.com/codebutler/ClassicShare.git}"
-AFTERTALK_REF="${AFTERTALK_REF:-068eb942cc9db65bc02ef0b1a0d99648c9dde5e8}"
+AFTERTALK_REF="${AFTERTALK_REF:-35fc66c5d84a0046f8363f1659418284c98176cf}"
 
 log() { printf '\033[1;36m[build-aftertalk]\033[0m %s\n' "$*"; }
 die() { printf '\033[1;31m[build-aftertalk]\033[0m %s\n' "$*" >&2; exit 1; }
 
 command -v swift >/dev/null || die "swift not on PATH (swift.org Swift 6.4.2 toolchain)"
-command -v node >/dev/null || die "node not on PATH (Node 22+ runs the two-station proof)"
+command -v node >/dev/null || die "node not on PATH (Node 22+ runs the station proofs)"
 
 if [[ -n "${AFTERTALK_SRC:-}" ]]; then
   [[ -d "$AFTERTALK_SRC" ]] || die "AFTERTALK_SRC=$AFTERTALK_SRC does not exist"

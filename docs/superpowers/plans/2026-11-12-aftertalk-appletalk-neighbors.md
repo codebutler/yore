@@ -2,6 +2,34 @@
 
 **Status:** plan, nothing built. Three spikes (§3) decide whether it goes ahead as written.
 
+> **Status as of the engine-server-features PR (2026-11-13; this block is
+> current, the sections below are history).**
+>
+> Done:
+> - Phase 2 (Yore in the Chooser) ships: the AFP server runs on the
+>   vendored engine at `35fc66c` (`vendor/aftertalk/SOURCE.md`).
+> - Sessions are bound to a verified hardware address. Measured against
+>   System 7.5 in Machines: the Mac answers the server's AARP Request in
+>   13–16 ms; OpenSess is answered ~305–316 ms after it arrives (the
+>   engine's 300 ms window). Stable per-VM MACs and node hints (#2419)
+>   make restart-and-reconnect and a second VM connect at once.
+> - The Finder's desktop database is kept by the engine (Yore declines
+>   the dt host calls), so no `Desktop` file is made in a share.
+> - Connected Macs are reported (session events) in Settings; a stop with
+>   Macs connected sends the AFP shutdown attention with the reason and a
+>   2 s grace, and the user gets a notice; Settings asks first only when a
+>   Mac is copying a file in. A copy the stop cuts off is removed whole.
+> - Two Basilisk II VMs run at once and both mount the share.
+>
+> Remains:
+> - Phase 1 (the Mac in Neighbors, the AFP client) — not started; the
+>   engine's client ABI (0x20–0x3F) is now complete for it.
+> - Engine reports from this PR: names with `/` refused (a Yore `:`);
+>   `HostVolume` ignores a failed `volumeInfo` reply's status; an
+>   in-progress command's reply is lost when a stop closes its session.
+> - Persistent desktop database (host dt calls keyed by VFS record id) if
+>   Mac users need icons/comments to outlive a server run.
+
 **Goal.** Boot a classic Mac in Machines and it appears in Filer ▸ Neighbors, like
 a YoreNet peer. Open it, see its shared volumes, copy files out (later: in). Second
 half: the Yore desktop appears in the Mac's Chooser as an AppleShare server.

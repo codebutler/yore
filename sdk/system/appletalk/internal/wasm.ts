@@ -75,10 +75,12 @@ export const AFTERTALK_IMPORTS: readonly string[] = [
   "wasi_snapshot_preview1.random_get",
 ];
 
-/** Every export the loader binds. */
+/** Every export the module has. The loader binds all but `at_close` (a
+ *  station closes by its worker ending, after serverStop has run). */
 export const AFTERTALK_EXPORTS: readonly string[] = [
   "_initialize",
   "at_alloc",
+  "at_close",
   "at_free",
   "at_open",
   "at_poll",
@@ -95,8 +97,9 @@ export interface AfterTalkCallbacks {
   sendFrame(frame: Uint8Array): void;
   /** One log line: 0 trace, 1 debug, 2 info, 3 warning, 4 error. */
   log(level: number, text: string): void;
-  /** One event record: `responseReady` (0x80) or `sessionLost` (0x81);
-   *  the reader switches on its op. */
+  /** One event record (`responseReady` 0x80, `sessionLost` 0x81,
+   *  `serverSessionOpened` 0x82, `serverSessionClosed` 0x83,
+   *  `clientAttention` 0x84); the reader switches on its op. */
   event(record: Uint8Array): void;
   /** One volume call record; answer it later with `volumeReply`. */
   volumeCall(record: Uint8Array): void;

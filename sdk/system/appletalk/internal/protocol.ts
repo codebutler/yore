@@ -2,6 +2,8 @@
 // (./worker.ts). Bytes cross as ArrayBuffers and are transferred, never
 // copied; records keep the ABI's own encoding (./records.ts).
 
+import type { ServerSession } from "./records.ts";
+
 /** Page → worker. */
 export type ToStation =
   /** Load the module and open the station. */
@@ -34,6 +36,10 @@ export type FromStation =
     }
   | { readonly t: "volumeCall"; readonly record: ArrayBuffer }
   | { readonly t: "log"; readonly level: number; readonly text: string }
+  /** A Mac opened a session with the server. */
+  | { readonly t: "sessionOpened"; readonly session: ServerSession }
+  /** A server session ended (records.ts SESSION_CLOSED). */
+  | { readonly t: "sessionClosed"; readonly id: number; readonly reason: number }
   /** One turn's numbers (only while the trace is on). */
   | {
       readonly t: "turn";

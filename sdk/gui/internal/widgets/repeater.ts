@@ -13,9 +13,11 @@ import {
   listViewportHeight,
   type ListNavigationKey,
 } from "../list-navigation.ts";
+import { ListTypeAhead } from "../list-typeahead.ts";
 import { effect, signal, untrack, type ReadSignal } from "../../../std/signal.ts";
 import type { WidgetNode } from "../../widget-kernel.ts";
 import type { WidgetKind } from "../../../platform/renderer/types.ts";
+import { widgetKernel } from "../widget-kernel-access.ts";
 import { Box } from "./box.ts";
 import { EmptyNote } from "./empty-note.ts";
 import { Widget } from "./widget.ts";
@@ -38,6 +40,21 @@ export interface RepeaterRowRequest {
   readonly key: RepeaterKey;
   /** The row: an empty box the program puts the row's content in (`child`). */
   readonly row: RepeaterRow;
+}
+
+/** A key a list may move its pick by (`moveByKey`): its value and the
+ *  modifiers held. */
+export interface RepeaterKeySample {
+  /** The key's value ("ArrowDown", "PageUp", "g"). */
+  readonly key: string;
+  /** Whether Shift was held. */
+  readonly shift: boolean;
+  /** Whether Alt (Option) was held. */
+  readonly alt: boolean;
+  /** Whether Control was held. */
+  readonly ctrl: boolean;
+  /** Whether Meta (Command) was held. */
+  readonly meta: boolean;
 }
 
 /** How a long list is windowed (`virtual`). */
@@ -70,6 +87,18 @@ export function keyPlaces(
     places.set(key, at);
   });
   return places;
+}
+
+/** The text a row shows: its accessible name, else its first text, depth first. */
+function rowText(node: WidgetNode): string | null {
+  const { semantics, content } = widgetKernel(node).state;
+  const own = semantics.label ?? content.text;
+  if (typeof own === "string" && own !== "") return own;
+  for (const child of node.childNodes) {
+    const found = rowText(child);
+    if (found !== null) return found;
+  }
+  return null;
 }
 
 interface RepeaterFrame {
@@ -185,6 +214,8 @@ export class Repeater extends Widget {
   /** The key of the row the last primary press went down on (null: none):
    *  what a double-click activates, wherever that row has moved since. */
   #pressedKey: RepeaterKey | null = null;
+  /** Typed characters find the next row whose text starts with them. */
+  readonly #typeAhead = new ListTypeAhead();
   /** "No items" while it has no rows. */
   readonly #emptyNote = new EmptyNote(
     () => {
@@ -281,7 +312,6 @@ export class Repeater extends Widget {
     });
     this.onKeyEvent((event) => {
       if (!this.#selectable.get() || event.kind !== "down" || event.composing) return;
-      const rows = this.#rows.get();
       const current = this.#selectedIndexNow() ?? -1;
       if (event.key === "Enter" && !event.modifiers.shift && !event.modifiers.ctrl) {
         // Enter is the list's only when someone hears the activation:
@@ -290,16 +320,10 @@ export class Repeater extends Widget {
         this.#fireActivate(current);
         return { type: "consume" };
       }
-      const key = this.#navigationKey(event);
-      if (!key) return;
-      const page =
-        key === "PageUp" || key === "PageDown"
-          ? listPageSize(
-              listViewportHeight(this),
-              this.#virtual ? this.#rowEstimate : (rows[0]?.measure().height ?? 0),
-            )
-          : 1;
-      const next = listNavigationIndex(key, current, this.#rowCount(), page);
+      // Typing finds a row only where it is not text being typed (a field
+      // in a row hears its own keys).
+      const next = this.#keyTarget({ key: event.key, ...event.modifiers }, !event.inText);
+      if (next === null) return;
       if (next < 0) return { type: "consume" };
       this.#pick(next);
       this.#reveal(next);
@@ -733,6 +757,87 @@ export class Repeater extends Widget {
       node.id === target || node.childNodes.some(within);
     if (this.#virtual) return this.#frames.find(({ row }) => within(row))?.index ?? -1;
     return this.#rows.get().findIndex(within);
+  }
+
+  /**
+   * The row a key moves the pick to: a navigation key's (a page is the rows
+   * that fit in view), or, with `typing`, the next row whose text starts
+   * with the characters typed so far (`rowLabel`). -1: the list's key, with
+   * nowhere to go; null: not the list's key (a chord, or a character no row
+   * starts with).
+   */
+  #keyTarget(sample: RepeaterKeySample, typing: boolean): number | null {
+    const { shift, alt, ctrl, meta } = sample;
+    const current = this.#selectedIndexNow() ?? -1;
+    const count = this.#rowCount();
+    const key = this.#navigationKey({ key: sample.key, modifiers: { shift, alt, ctrl, meta } });
+    if (key) {
+      const page =
+        key === "PageUp" || key === "PageDown"
+          ? listPageSize(listViewportHeight(this), this.#pageRowSize())
+          : 1;
+      return listNavigationIndex(key, current, count, page);
+    }
+    if (!typing || alt || ctrl || meta || sample.key.length !== 1 || !/\S/.test(sample.key))
+      return null;
+    const places = Array.from({ length: count }, (_, index) => index);
+    const found = this.#typeAhead.find(
+      sample.key,
+      places,
+      current,
+      (index) => this.rowLabel(index, this.#keyAt(index)) ?? "",
+    );
+    return found < 0 ? null : found;
+  }
+
+  /** One row's size along the rows, for a page: the estimate in a windowed
+   *  list, else the first row's measured size. */
+  #pageRowSize(): number {
+    if (this.#virtual) return this.#rowEstimate;
+    const first = this.#lazyItems ? this.#frames[0]?.row : this.#rows.get()[0];
+    if (!first || first.lifecycle !== "mounted") return 0;
+    const size = first.measure();
+    return this.#direction.get() === "row" ? size.width : size.height;
+  }
+
+  /** The row built now at a place, or null (a windowed row out of view). */
+  #builtRowAt(index: number): WidgetNode | null {
+    if (this.#lazyItems) {
+      const key = this.#keyAt(index);
+      return this.#frames.find((frame) => frame.key === key)?.row ?? null;
+    }
+    return (this.#virtual ? this.#allRows : this.#rows.get())[index] ?? null;
+  }
+
+  /**
+   * Moves the pick as the list's own keys would — Up/Down/Home/End/PageUp/
+   * PageDown (a page is the rows in view), or characters typed (the next
+   * row whose text starts with them) — and scrolls the row into view, as a
+   * pick made in code: it is not reported. For a list another control drives
+   * (a drop-down's open list follows the keys its button holds). A chord is
+   * not the list's. True when the key is the list's.
+   */
+  moveByKey(sample: RepeaterKeySample): boolean {
+    return untrack(() => {
+      const next = this.#keyTarget(sample, true);
+      if (next === null) return false;
+      if (next >= 0) {
+        this.#selectIndex(next);
+        this.#reveal(next);
+      }
+      return true;
+    });
+  }
+
+  /**
+   * The text typing matches a row by: the row's accessible name, else its
+   * first text, depth first — of a row built now (a windowed list's rows out
+   * of view have none). A list whose rows stand for items with labels (a
+   * ListView's) answers from the item, built or not.
+   */
+  protected rowLabel(index: number, _key: RepeaterKey): string | null {
+    const row = this.#builtRowAt(index);
+    return row ? rowText(row) : null;
   }
 
   /** A navigation key, with Left/Right standing for Up/Down in a row of rows. */

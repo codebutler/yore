@@ -72,6 +72,14 @@ record ListVirtualOptions {
   measureRows as Bool or Null
 }
 
+record RepeaterKeySample {
+  key as String
+  shift as Bool
+  alt as Bool
+  ctrl as Bool
+  meta as Bool
+}
+
 record SidebarGroup {
   header as String or Null
   items as List(of SidebarItemSpec)
@@ -1139,6 +1147,14 @@ class Repeater is Widget {
   // arrives, and a change of keys without it clears it silently. A list with
   // only a count, or rows of its own, keys each row by its index.
   selectedKey=(value as String or Num or Null)
+
+  // Moves the pick as the list's own keys would — Up/Down/Home/End/PageUp/
+  // PageDown (a page is the rows in view), or characters typed (the next row
+  // whose text starts with them) — and scrolls the row into view, as a pick
+  // made in code: it is not reported. For a list another control drives (a
+  // drop-down's open list follows the keys its button holds). A chord is not
+  // the list's. True when the key is the list's.
+  moveByKey(sample as RepeaterKeySample) as Bool
 
   // Builds its rows as they come into view: the list has `count` rows, and
   // for each one it shows it hands the program an empty row to fill

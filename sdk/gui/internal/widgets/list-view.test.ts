@@ -400,3 +400,28 @@ test("a size the program gave the list stays when its rows become the program's 
     .rows([{ id: "a", label: "Ada" }]);
   expect(plain.state.paint.typography?.size).toBe(16);
 });
+
+test("typing finds a row by its item's label, even one a long list has not built", () => {
+  const items = Array.from({ length: 1000 }, (_, i) => ({
+    id: `r${i}`,
+    label: i === 900 ? "Zebra" : `Row ${i}`,
+  }));
+  const picked: string[] = [];
+  const list = new ListView<string>(items).h(200).onChange((id) => picked.push(id));
+  const renderer = new RecordingRenderer();
+  const mounted = list.mount(renderer, "typeahead-list");
+  expect(list.getRowWidgets().length).toBeLessThan(100);
+  renderer.emit({
+    type: "key",
+    id: list.id,
+    kind: "down",
+    key: "z",
+    code: "KeyZ",
+    repeat: false,
+    composing: false,
+    modifiers: NO_MODIFIERS,
+  });
+  expect(list.getSelectedIndex()).toBe(900);
+  expect(picked).toEqual(["r900"]);
+  mounted.dispose();
+});

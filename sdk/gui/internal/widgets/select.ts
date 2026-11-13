@@ -8,9 +8,9 @@
 import { Style } from "../style.ts";
 import type { MenuHandle, MenuItem } from "../menu-engine.ts";
 import { effect, signal, untrack, type ReadSignal } from "../../../std/signal.ts";
-import { Color } from "../../../std/color.ts";
 import type { Bounds } from "../floating-layer.ts";
 import { Box } from "./box.ts";
+import { menuFrame } from "../menu-frame.ts";
 import { Icon } from "./icon.ts";
 import { ListView } from "./list-view.ts";
 import { defaultRowLabel } from "./list-view-row.ts";
@@ -21,9 +21,6 @@ import { Text } from "./text.ts";
 import { isSelectOption, type SelectEntry } from "./select-types.ts";
 import type { WidgetNode } from "../../widget-kernel.ts";
 import { Widget, accentColor, foregroundColor } from "./widget.ts";
-
-/** How far one PageUp/PageDown moves the popup's highlight. */
-const PAGE_ROWS = 10;
 
 /**
  * A drop-down list: the user picks one of its items. In Wren it is filled
@@ -557,33 +554,9 @@ export class Select extends Widget {
       const key = list.getSelectedKey();
       if (key !== null) this.#choose(key);
     });
-    const move = (to: (now: number, count: number) => number) => {
-      const count = list.getRowCount();
-      const next = Math.max(0, Math.min(count - 1, to(list.getSelectedIndex() ?? -1, count)));
-      list.selectedIndex(next);
-      list.revealIndex(next);
-    };
     const offKeys = environment.services.keyboard.push("select", (e) => {
       if (e.kind !== "down" || e.composing) return false;
       switch (e.key) {
-        case "ArrowDown":
-          move((now) => now + 1);
-          return true;
-        case "ArrowUp":
-          move((now) => (now < 0 ? 0 : now - 1));
-          return true;
-        case "PageDown":
-          move((now) => now + PAGE_ROWS);
-          return true;
-        case "PageUp":
-          move((now) => now - PAGE_ROWS);
-          return true;
-        case "Home":
-          move(() => 0);
-          return true;
-        case "End":
-          move((_, count) => count - 1);
-          return true;
         case "Enter":
         case " ": {
           const key = list.getSelectedKey();
@@ -595,19 +568,12 @@ export class Select extends Widget {
           this.#close();
           return false;
         default:
-          return false;
+          // Navigation and typing are the list engine's: it moves its
+          // highlight as its own keys would, without reporting a pick.
+          return list.moveByKey(e);
       }
     });
-    const frame = new Box()
-      .flexCol()
-      .boxBorder()
-      .border(accentColor(0.55))
-      .background(Color.window)
-      .shadow(accentColor(0.2), 2, 2, 0)
-      .font("'VT323', monospace")
-      .size(14)
-      .padY(2)
-      .child(list);
+    const frame = menuFrame().child(list);
     this.#open.set(true);
     this.semantics({ expanded: true });
     this.#list = list;

@@ -1074,6 +1074,7 @@ export const membersRepeater = (o: M.Repeater): ClassImpl<typeof D.Repeater> => 
     props: { ...base.props },
     methods: {
       ...base.methods,
+      moveByKey: (a, _c) => o.moveByKey(compact(a.sample)),
       rowCount: (a, _c) => {
         o.rowCount(a.count);
       },

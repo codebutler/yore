@@ -291,3 +291,97 @@ test("rows by key alone (no program rows) show each key's text", () => {
   const select = new Select().rowKeys(["north", "south"]).selectedKey("south");
   expect(firstText(select)).toBe("south");
 });
+
+// The open list's keys are the list engine's (moveByKey): the shared list
+// policy and typing, not a copy of them in Select.
+
+/** A key the desktop's key stack hands the open list. */
+const stackKey = (key: string, shift = false) => ({
+  kind: "down" as const,
+  key,
+  code: key,
+  keyCode: 0,
+  location: 0,
+  repeat: false,
+  shift,
+  alt: false,
+  ctrl: false,
+  meta: false,
+  inText: false,
+  composing: false,
+  preventDefault: () => {},
+  consume: () => {},
+});
+
+/** A Select of `names` open on a recording desktop whose open list shows 96px
+ *  of 24px rows (four to a page). */
+function openNamed(names: readonly string[]) {
+  const select = new Select()
+    .onRowNeeded((request) => {
+      request.row.child(new Select().defaultRow(names[request.index] ?? "?"));
+    })
+    .onRowReleased((request) => request.row.dispose());
+  const { environment, renderer } = recordingEnvironment(400);
+  environment.mount(select);
+  select.rowKeys(names.map((_, i) => `k${i}`));
+  const rect = (height: number) => ({
+    type: "rect" as const,
+    rect: { left: 0, top: 0, right: 120, bottom: height, width: 120, height },
+  });
+  const command = renderer.command.bind(renderer);
+  renderer.command = (tree, request) => {
+    if (request.type !== "measure") return command(tree, request);
+    const rows = select.getRowWidgets();
+    if (rows.some((row) => row.id === request.id)) return rect(24);
+    if (rows[0]?.parent?.id === request.id) return rect(96);
+    return rect(300);
+  };
+  const bounds = { left: 0, top: 0, right: 120, bottom: 26, width: 120, height: 26 };
+  renderer.emit({
+    type: "press",
+    id: select.id,
+    button: 0,
+    clientX: 5,
+    clientY: 5,
+    clickCount: 1,
+    bounds,
+    modifiers: { shift: false, alt: false, ctrl: false, meta: false },
+  });
+  const press = (key: string, shift = false) =>
+    environment.services.keyboard.dispatch(stackKey(key, shift));
+  const highlighted = () =>
+    select.getRowWidgets().findIndex((row) => row.state.semantics.selected === true);
+  return { select, press, highlighted };
+}
+
+test("the open list's PageDown moves by the rows in view", () => {
+  const { select, press, highlighted } = openNamed(
+    Array.from({ length: 20 }, (_, i) => `Row ${i}`),
+  );
+  press("PageDown");
+  expect(highlighted()).toBe(0);
+  press("PageDown");
+  expect(highlighted()).toBe(4);
+  expect(select.getSelectedKey()).toBe(null);
+});
+
+test("the open list's ArrowUp with nothing highlighted goes to the last row", () => {
+  const { press, highlighted } = openNamed(["a", "b", "c"]);
+  press("ArrowUp");
+  expect(highlighted()).toBe(2);
+});
+
+test("Shift+ArrowDown is not the open list's", () => {
+  const { press, highlighted } = openNamed(["a", "b", "c"]);
+  const result = press("ArrowDown", true);
+  expect(result.propagation).toBe("continue");
+  expect(highlighted()).toBe(-1);
+});
+
+test("typing in the open list highlights the row it starts, and Enter picks it", () => {
+  const { select, press, highlighted } = openNamed(["Apple", "Banana", "Cherry"]);
+  press("c");
+  expect(highlighted()).toBe(2);
+  press("Enter");
+  expect(select.getSelectedKey()).toBe("k2");
+});

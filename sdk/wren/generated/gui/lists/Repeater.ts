@@ -87,6 +87,16 @@ export const Repeater = defineClass("Repeater", {
     ),
   },
   methods: {
+    moveByKey: method(
+      {
+        sample: t.record(
+          { key: t.string, shift: t.bool, alt: t.bool, ctrl: t.bool, meta: t.bool },
+          "RepeaterKeySample",
+        ),
+      },
+      t.bool,
+      "Moves the pick as the list's own keys would — Up/Down/Home/End/PageUp/ PageDown (a page is the rows in view), or characters typed (the next row whose text starts with them) — and scrolls the row into view, as a pick made in code: it is not reported. For a list another control drives (a drop-down's open list follows the keys its button holds). A chord is not the list's. True when the key is the list's.",
+    ),
     rowCount: method(
       { count: t.num },
       t.void,

@@ -477,6 +477,13 @@ export class ListView<K extends ListKey = ListKey> extends Repeater {
     return new ItemRow<K>(asItem<K>(this.#itemAt(index, key), key));
   }
 
+  /** Typing matches the default row's label, built or not (a windowed list
+   *  finds a row out of view); a program's rows match what they show. */
+  protected override rowLabel(index: number, key: RepeaterKey): string | null {
+    if (!this.#rowNeeded) return asItem<K>(this.#itemAt(index, key), key).label;
+    return super.rowLabel(index, key);
+  }
+
   /** ListView's rows carry their own hover and selected looks. */
   protected override dressRow(_row: RepeaterRow, _picking: boolean): void {}
 

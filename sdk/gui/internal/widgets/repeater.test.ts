@@ -6,8 +6,8 @@
 // before the row was mounted (Wrench's Rolodex: a Store row added at run
 // time crashed the desktop).
 
-import { expect, test } from "bun:test";
-import { Box } from "../../toolkit.ts";
+import { expect, setSystemTime, test } from "bun:test";
+import { Box, Text } from "../../toolkit.ts";
 import { Repeater, type RepeaterRow } from "./repeater.ts";
 import { RecordingRenderer } from "../../widget-kernel.ts";
 import { effect, root } from "../../../std/signal.ts";
@@ -625,5 +625,76 @@ test("Enter is the list's only when someone hears the activation", () => {
   list.onItemActivate((index) => activated.push(index));
   expect(enter()).toEqual({ type: "consume" });
   expect(activated).toEqual([0]);
+  mounted.dispose();
+});
+
+// Keys a list moves its pick by: navigation (the shared list policy) and
+// typing (the next row whose text starts with what was typed).
+
+const MOD = { shift: false, alt: false, ctrl: false, meta: false };
+const keyDown = (id: number, key: string, modifiers = MOD) =>
+  ({
+    type: "key",
+    id,
+    kind: "down",
+    key,
+    code: key,
+    repeat: false,
+    composing: false,
+    modifiers,
+  }) as const;
+
+function namedList(names: readonly string[]) {
+  const list = new Repeater().h(200).scrollY().rowsSelectable(true);
+  list.onRowNeeded((request) => {
+    request.row.child(new Text(names[request.index] ?? "?"));
+  });
+  list.onRowReleased((request) => request.row.dispose());
+  list.rowKeys(names.map((_, i) => `k${i}`));
+  return list;
+}
+
+test("typing picks the next row whose text starts with it, and a pause starts again", () => {
+  let clock = Date.UTC(2026, 0, 1);
+  setSystemTime(clock);
+  try {
+    const list = namedList(["Apple", "Banana", "Blueberry", "Cherry"]);
+    const renderer = new RecordingRenderer();
+    const mounted = list.mount(renderer, "typeahead");
+    const changes: (number | null)[] = [];
+    list.onSelectionChange((index) => changes.push(index));
+    renderer.emit(keyDown(list.id, "b"));
+    expect(list.getSelectedIndex()).toBe(1);
+    setSystemTime((clock += 100));
+    renderer.emit(keyDown(list.id, "l"));
+    expect(list.getSelectedIndex()).toBe(2);
+    setSystemTime((clock += 2000));
+    renderer.emit(keyDown(list.id, "c"));
+    expect(list.getSelectedIndex()).toBe(3);
+    // The user's typing is a user pick: reported.
+    expect(changes).toEqual([1, 2, 3]);
+    // A character no row starts with is not the list's.
+    setSystemTime((clock += 2000));
+    expect(list.moveByKey({ key: "z", ...MOD })).toBe(false);
+    mounted.dispose();
+  } finally {
+    setSystemTime();
+  }
+});
+
+test("moveByKey moves the pick as the list's keys would, without reporting it", () => {
+  const list = namedList(["a", "b", "c", "d"]);
+  const mounted = list.mount(new RecordingRenderer(), "move-by-key");
+  const changes: (number | null)[] = [];
+  list.onSelectionChange((index) => changes.push(index));
+  // With nothing picked, Up starts at the last row (the shared policy).
+  expect(list.moveByKey({ key: "ArrowUp", ...MOD })).toBe(true);
+  expect(list.getSelectedIndex()).toBe(3);
+  expect(list.moveByKey({ key: "Home", ...MOD })).toBe(true);
+  expect(list.getSelectedIndex()).toBe(0);
+  // A chord belongs to the window.
+  expect(list.moveByKey({ key: "ArrowDown", ...MOD, shift: true })).toBe(false);
+  expect(list.getSelectedIndex()).toBe(0);
+  expect(changes).toEqual([]);
   mounted.dispose();
 });

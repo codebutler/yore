@@ -38,6 +38,7 @@ import { MenuRow } from "./widgets/menu-row.ts";
 import { shortcutContent } from "./shortcut-glyphs.ts";
 import { Menu, menuOpening, menuRows, watchMenu } from "./menu-tree.ts";
 import { MenuSurface } from "./widgets/menu-surface.ts";
+import { menuFrame } from "./menu-frame.ts";
 import {
   EDGE_MARGIN,
   SLIDE_MS,
@@ -655,16 +656,7 @@ function mountLevel(opts: MountOpts): void {
   surface.band(opts.band ?? "menu");
   surface.transformOrigin("left", "top").visibility("hidden");
 
-  const container = new Box()
-    .flexCol()
-    .minW(120)
-    .boxBorder()
-    .border(accentColor(0.55))
-    .background(Color.window)
-    .shadow(accentColor(0.2), 2, 2, 0)
-    .font("'VT323', monospace")
-    .size(14)
-    .padY(2);
+  const container = menuFrame().minW(120);
   surface.child(container).open(opts.environment);
 
   const ctrl: LevelCtrl = {

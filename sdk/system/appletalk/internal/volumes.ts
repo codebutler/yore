@@ -849,7 +849,10 @@ export class VolumeHost {
       } catch (error) {
         // The record left the share (hidden, moved, deleted, unshared):
         // the handle is closed and its buffer dropped, nothing committed.
+        // A write cut off this way is unfinished: at the stop, the half
+        // copy is removed like one the engine closed (#removeUnfinished).
         this.#forks.delete(handle);
+        if (fork.write) this.#unfinished.push(fork);
         fork.buffer = null;
         fork.blob = null;
         throw error;
@@ -1104,6 +1107,10 @@ export class VolumeHost {
         fail(AFP.miscErr, `${path}: the data was not kept (${kept.size} B stored)`);
     }
     fork.dirty = false;
+    // Written whole since: no longer an unfinished copy of this file.
+    for (let i = this.#unfinished.length - 1; i >= 0; i--)
+      if (this.#unfinished[i]!.node === fork.node && this.#unfinished[i]!.rsrc === fork.rsrc)
+        this.#unfinished.splice(i, 1);
     fork.volume.invalidate(fork.node.parent);
     fork.volume.adjustUsed(bytes.length - before);
     this.#log(`commit ${path}${fork.rsrc ? " [rsrc]" : ""} ${bytes.length} B`);

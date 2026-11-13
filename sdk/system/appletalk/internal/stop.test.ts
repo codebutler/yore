@@ -140,7 +140,7 @@ async function realVfs(delayMs: number) {
   return { files, vfs, commits };
 }
 
-async function serve(vfs: VolumeVfs) {
+async function serve(vfs: VolumeVfs, isShared?: (path: string) => boolean) {
   const { station } = await segment();
   const log: string[] = [];
   const warnings: string[] = [];
@@ -150,6 +150,7 @@ async function serve(vfs: VolumeVfs) {
     volumes,
     log: (line) => log.push(line),
     warn: (line) => warnings.push(line),
+    isShared,
   });
   const server = await station([0x02, 0x79, 0x6f, 0x72, 0x65, 0x01], (call, s) => {
     void host.handle(call).then((reply) => s.pump.volumeReply(reply));
@@ -308,4 +309,60 @@ test("a stop with a grace period warns the Mac first, and a copy it finishes in 
   expect(warnings).toEqual([]);
   await until(() => mac.lost.length > 0);
   expect(mac.lost).toEqual([[mac.session, 1]]);
+}, 30_000);
+
+test("File Sharing off mid-copy: the refused fork and the fork written before go, the half copy is removed", async () => {
+  // Measured on System 7.5: the Finder copies the data fork, closes it
+  // (committed), then the resource fork. Sharing goes off during the
+  // resource fork: its next write is refused (the share is gone at once),
+  // which drops the fork. Nothing of the copy may stay in the folder.
+  const { files, vfs } = await realVfs(0);
+  let shared = true;
+  const { host, server, mac, warnings } = await serve(vfs, () => shared);
+  ok(
+    await clientOp(
+      mac,
+      OP.clientWrite,
+      new RecordWriter().str("Half").bytes(bytes(5000, 3)).done(),
+    ),
+    "data fork",
+  );
+  const fork = await writeFork(mac, "Half", bytes(4096, 5), false);
+  shared = false;
+  const refused = await clientOp(
+    mac,
+    OP.clientWriteFork,
+    new RecordWriter().u16(fork).u32(4096).bytes(bytes(4096, 7)).done(),
+  );
+  expect(refused.status).not.toBe(0);
+  expect((await stop(server, host, 1000, 1))?.status).toBe(0);
+  expect(await files.stat("/Home/Shared/Half")).toBeNull();
+  expect(warnings).toEqual([
+    "the server stopped while a Mac was copying /Home/Shared/Half: the unfinished file was removed",
+  ]);
+}, 30_000);
+
+test("a write refused once and then finished whole is kept", async () => {
+  // The guard on the above: a fork dropped by the use-time check, then the
+  // same file written again and closed, is a finished file.
+  const { files, vfs } = await realVfs(0);
+  let shared = true;
+  const { host, server, mac, warnings } = await serve(vfs, () => shared);
+  await create(mac, "Again");
+  const fork = await writeFork(mac, "Again", bytes(4096, 5), false);
+  shared = false;
+  expect(
+    (
+      await clientOp(
+        mac,
+        OP.clientWriteFork,
+        new RecordWriter().u16(fork).u32(4096).bytes(bytes(10, 7)).done(),
+      )
+    ).status,
+  ).not.toBe(0);
+  shared = true;
+  await writeFork(mac, "Again", bytes(3000, 9), true);
+  expect((await stop(server, host, 1000))?.status).toBe(0);
+  expect((await files.readFork("/Home/Shared/Again", "rsrc"))?.size).toBe(3000);
+  expect(warnings.filter((w) => w.includes("removed"))).toEqual([]);
 }, 30_000);

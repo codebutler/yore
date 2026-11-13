@@ -137,8 +137,13 @@ const FLUSH_QUIET_MS = 150;
 const FLUSH_MAX_MS = 1000;
 /** A stop with Macs connected warns them first: the AFP shutdown attention
  *  (with a server message), then this many seconds before the sessions
- *  close. */
-export const STOP_GRACE_S = 5;
+ *  close. Its point is the message: a System 7.5 Mac shows "The file server
+ *  is closing down in 1 minute(s)" (AFP counts whole minutes) and the
+ *  reason at once, then "The file server's connection has unexpectedly
+ *  closed down" when the session ends. Kept short: when the change unshared
+ *  the folder, the Mac's calls in the grace are refused (the share is gone
+ *  at once), and each refusal is an access-privileges alert on the Mac. */
+export const STOP_GRACE_S = 2;
 /** After the worker dies: retry after this long, at most this many times. */
 const RETRY_MS = 5000;
 const RETRIES = 3;

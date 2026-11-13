@@ -866,6 +866,22 @@ export function createVfsInstance(options: VfsInstanceOptions) {
       payload.blob = blob;
       delete payload.file;
     }
+    // Forks such a backend only measures (`forkLengths`): fetch them too, so
+    // a classic Mac application copied out keeps its resource fork.
+    const lengths = payload.forkLengths as Record<string, unknown> | undefined;
+    if (lengths && typeof lengths === "object") {
+      const forks: Record<string, Blob> = {};
+      for (const [name, blob] of Object.entries((payload.forks as object | undefined) ?? {}))
+        if (blob instanceof Blob) forks[name] = blob;
+      for (const [name, length] of Object.entries(lengths)) {
+        if (forks[name] || typeof length !== "number" || length <= 0) continue;
+        const fork = await readFork(srcPath, name);
+        if (!fork) throw new YoreError(`Cannot read the ${name} fork of ${srcPath}`, "EIO");
+        forks[name] = fork;
+      }
+      delete payload.forkLengths;
+      if (Object.keys(forks).length) payload.forks = forks;
+    }
     return write(dstPath, payload);
   }
 
@@ -1035,8 +1051,15 @@ export function createVfsInstance(options: VfsInstanceOptions) {
   // forks.rsrc). Returns the Blob, or null when the record has no such
   // fork. Generic: the VFS knows only "named byte streams"; what a given
   // fork name means is a VFS plugin's business (sdk/system/files/internal/plugins.ts).
+  //
+  // A backend that streams bytes (a classic Mac in Neighbors) says a fork's
+  // length on the record (`forkLengths`) and serves its bytes on request.
   async function readFork(path: string, name: string) {
-    const rec = await stat(normalize(path));
+    path = normalize(path);
+    const backend = backendFor(path);
+    if (backend?.fs.readFork && backendReadsBytes(backend, path))
+      return backend.fs.readFork(subPathFor(backend, path), name);
+    const rec = await stat(path);
     const forks = rec?.forks as Record<string, unknown> | undefined;
     const fork = forks?.[name];
     return fork instanceof Blob ? fork : null;

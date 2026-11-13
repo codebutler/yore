@@ -60,6 +60,7 @@ interface VfsEntryish {
   macCreator?: string;
   finderFlags?: number;
   forks?: Record<string, Blob | undefined>;
+  forkLengths?: Record<string, number | undefined>;
 }
 
 function entryName(entry: VfsEntryish): string {
@@ -122,6 +123,9 @@ export async function inspect(entry: VfsEntryish, io: InspectIo): Promise<Inspec
     const rsrc = entry.forks?.rsrc;
     if (rsrc && typeof rsrc.size === "number") {
       fields["Resource Fork"] = formatBytes(rsrc.size);
+    } else if (typeof entry.forkLengths?.rsrc === "number" && entry.forkLengths.rsrc > 0) {
+      // A file on a Mac in Neighbors: its resource fork measured, not read.
+      fields["Resource Fork"] = formatBytes(entry.forkLengths.rsrc);
     }
     flagFields(entry.finderFlags, fields);
     let icon: Inspection["icon"] = entry.macType === "APPL" ? "px-apple" : null;
@@ -137,7 +141,7 @@ export async function inspect(entry: VfsEntryish, io: InspectIo): Promise<Inspec
       section: {
         title: "Classic Mac",
         fields,
-        covers: ["macType", "macCreator", "finderFlags"],
+        covers: ["macType", "macCreator", "finderFlags", "forkLengths"],
       },
     };
   }

@@ -45,6 +45,10 @@ export type BackendFs = {
     read(offset: number, length: number): Promise<Uint8Array>;
     close(): Promise<void>;
   }>;
+  /** A named fork whose bytes the record does not carry (it says only
+   *  `forkLengths`): asked only where readsBytes says the backend serves
+   *  bytes. Null when there is no such fork. */
+  readFork?(sub: string, name: string): Promise<Blob | null>;
   write?(sub: string, record: object, ctx?: WriteCtx): Promise<object | null>;
   mkdir?(sub: string, opts?: object): Promise<object | null>;
   patch?(sub: string, partial: object, ctx?: WriteCtx): Promise<object | null>;

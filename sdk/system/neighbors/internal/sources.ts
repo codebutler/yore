@@ -80,6 +80,12 @@ export interface NeighborHost {
   /** Always connected, its volumes always mounted and not ejectable (this
    *  desktop's own entry). */
   readonly permanent?: boolean;
+  /** The state panel's line instead of the state's own ("File Sharing is
+   *  off on Quadra 650."), for a host whose state needs explaining. */
+  readonly headline?: string;
+  /** What the user can do about it, in order (shown as a numbered list
+   *  under the headline). At most a few short lines. */
+  readonly steps?: readonly string[];
 }
 
 /** A way into a host. */
@@ -151,6 +157,9 @@ export interface NeighborHostStatus {
   readonly signIn: readonly NeighborSignIn[];
   /** Always connected, volumes always mounted; nothing to connect or eject. */
   readonly permanent: boolean;
+  /** The source's own line for the state panel, and its steps. */
+  readonly headline: string | null;
+  readonly steps: readonly string[];
 }
 
 /** What a connect came to. */
@@ -224,6 +233,10 @@ export interface NeighborHostFs {
   /** Ranged reads of a large file (Quick Look, uploads); readBlob is the
    *  fallback when absent. */
   openReadSource?(host: string, remote: string): Promise<NeighborReadSource>;
+  /** A named fork of a file whose records say its length but do not carry
+   *  its bytes (`forkLengths`): a classic Mac's resource fork. Null when
+   *  the file has no such fork. */
+  readFork?(host: string, remote: string, name: string): Promise<Blob | null>;
   /** Within one host only; a move between hosts is refused before this. */
   move?(host: string, srcRemote: string, dstRemote: string): Promise<NeighborRecord | null>;
   /** Synchronous, from what the source already holds (the VFS asks per
@@ -258,6 +271,10 @@ export interface NeighborSource {
   /** Hosts, a host's state or a host's contents changed; `host` narrows it
    *  to one host. */
   onChange?(listener: (host?: string) => void): () => void;
+  /** Things the user should hear that nobody asked for (a Mac's file
+   *  server shutting down in 5 minutes). The composite passes them to the
+   *  desktop's notice. */
+  onNotice?(listener: (text: string) => void): () => void;
   /** Brings a host to "connected". Called only by an explicit connect
    *  (NeighborsFs.connect), never by a listing, stat, read or id lookup. */
   connect(host: string, credentials?: NeighborCredentials): Promise<NeighborSourceConnect>;
@@ -403,6 +420,8 @@ export type NeighborsFs = BackendFs & {
   readsBytes(sub: string): boolean;
   readBlob(sub: string): Promise<Blob>;
   openReadSource(sub: string): Promise<NeighborReadSource>;
+  /** A named fork through a source that streams forks (null: none). */
+  readFork(sub: string, name: string): Promise<Blob | null>;
   /** The status of the host whose folder is `segment`, or null. Never
    *  waits and never dials. */
   hostAt(segment: string): NeighborHostStatus | null;
@@ -458,6 +477,7 @@ interface SourceState {
   generation: number;
   warned: boolean;
   unsubscribe: (() => void) | null;
+  unnotice: (() => void) | null;
 }
 
 interface Placed {
@@ -538,7 +558,13 @@ export function createNeighborsFs(options: NeighborsFsOptions): NeighborsFs {
       generation: 0,
       warned: false,
       unsubscribe: null,
+      unnotice: null,
     };
+    if (source.onNotice) {
+      state.unnotice = source.onNotice((text) => {
+        if (states.includes(state)) options.notice?.(text);
+      });
+    }
     if (source.onChange) {
       state.unsubscribe = source.onChange((host) => {
         if (!states.includes(state)) return;
@@ -567,6 +593,7 @@ export function createNeighborsFs(options: NeighborsFsOptions): NeighborsFs {
       .filter((p) => p.state === state)
       .map((p) => p.segment);
     state.unsubscribe?.();
+    state.unnotice?.();
     states.splice(states.indexOf(state), 1);
     for (const key of sticky.keys()) if (key.startsWith(source.id + "\0")) sticky.delete(key);
     return segments;
@@ -987,6 +1014,8 @@ export function createNeighborsFs(options: NeighborsFsOptions): NeighborsFs {
       message: placed.host.message ?? null,
       signIn: placed.host.signIn ?? [],
       permanent: !!placed.host.permanent,
+      headline: placed.host.headline ?? null,
+      steps: placed.host.steps ?? [],
     };
   }
 
@@ -1406,6 +1435,12 @@ export function createNeighborsFs(options: NeighborsFsOptions): NeighborsFs {
         },
         async close() {},
       };
+    },
+
+    async readFork(sub: string, name: string) {
+      const t = await readTarget(sub);
+      const fs = t.state.source.fs;
+      return fs.readFork ? fs.readFork(t.host.id, t.remote, name) : null;
     },
 
     sourceOf(segment: string) {

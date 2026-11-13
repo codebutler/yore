@@ -134,6 +134,32 @@ describe("TIGER/Line reader over Middlesex County, CT", () => {
     });
   });
 
+  test("records the national surveys met", () => {
+    // An RTC row of another census year is read for its year only (NE 2000
+    // TGR31161.RTC line 47 is a 1990 row with 0xFF bytes in its codes).
+    const rtc = ctRecords(2000, "C").split("\r\n")[0] as string;
+    const bad = rtc.slice(0, 10) + "1990" + "\xff".repeat(5) + rtc.slice(19);
+    const [row] = readRecords(`${bad}\r\n`, "C", 2000, "X.RTC");
+    expect(row).toMatchObject({ kind: null, dataYear: "1990", code: "" });
+    expect(() =>
+      readRecords(
+        `${rtc.slice(0, 10)}2000${"\xff".repeat(5)}${rtc.slice(19)}\r\n`,
+        "C",
+        2000,
+        "X.RTC",
+      ),
+    ).toThrow(/FIPS/);
+    // A one-character line holds no record (WI 1992's NAM opens with "c").
+    const nam = ctRecords(1992, "NAM");
+    expect(readRecords(`c\r\n${nam}`, "NAM", 1992, "X.NAM")).toEqual(
+      readRecords(nam, "NAM", 1992, "X.NAM"),
+    );
+    // A blank RTSQ on an RT4 is read as NaN (FL 1992 TGR12039.F54).
+    const rt4 = ctRecords(1992, "4").split("\r\n")[0] as string;
+    const [r4] = readRecords(`${rt4.slice(0, 15)}   ${rt4.slice(18)}\r\n`, "4", 1992, "X.F54");
+    expect(Number.isNaN((r4 as RT4).seq)).toBe(true);
+  });
+
   test("strict", () => {
     const line = ctRecords(2006, "1").split("\r\n")[0] as string;
     expect(line.length).toBe(228);

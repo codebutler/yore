@@ -27,7 +27,7 @@ describe("disc build stages", () => {
     const disc = join(root, "disc");
     const b = new TigerDiscBuild({ year: 2006, work, ...OPTS });
     b.addCounty("09", "007", ctFiles(2006));
-    b.endCounties();
+    expect(b.endCounties()).toEqual({});
     const r = b.buildRouting(disc, ["09"]);
 
     const p = countyPass(assembleCounty(ctFiles(2006), 2006, "09", "007"), "09", "007", OPTS);

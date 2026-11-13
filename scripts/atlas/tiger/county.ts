@@ -43,6 +43,7 @@ import { datumFor, nad27ToNad83 } from "./datum.ts";
 import {
   readRecords,
   recordFileName,
+  rtcYearUsed,
   type EntityName,
   type RangeRaw,
   type RecordType,
@@ -380,7 +381,7 @@ function entityNames(
   const years = new Map<string, string>();
   for (const r of rows) {
     if (r.kind === null || r.state !== state) continue;
-    if (vintage !== 1992 && r.dataYear !== "2000" && r.dataYear !== "") continue;
+    if (vintage !== 1992 && !rtcYearUsed(r.dataYear)) continue;
     const name = vintage === 1992 && r.kind !== "county" ? stripLsad(r.name) : r.name;
     let key: string;
     if (r.kind === "county") key = `C${r.county}`;

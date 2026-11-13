@@ -38,9 +38,10 @@
 //
 // Strict: a county the archive lists but that cannot be fetched, a missing
 // required record file (RT1; RTC in 2000/2006; the state's NAM in 1992,
-// checked for every state before any county is fetched), a malformed record
-// or any unknown CFCC (all listed once, after every county is read) fails
-// the build. Nothing is skipped silently. Progress lines go to stdout and,
+// checked for every state before any county is fetched) or a malformed
+// record fails the build. A chain with an unknown CFCC is left out, and
+// every such code is listed and recorded in `<iso>.json`. Nothing is
+// skipped silently. Progress lines go to stdout and,
 // synchronously, to the file named by ATLAS_PROGRESS (with resident memory
 // every 150 counties). Never uploads anything.
 
@@ -381,7 +382,9 @@ async function main() {
     if (++done % LOG_EVERY === 0 || done === tasks.length)
       logp(`[${year}]   ${done}/${tasks.length} counties; rss ${mb(sampleRss())}`);
   });
-  build.endCounties();
+  const unknownCfcc = build.endCounties();
+  for (const [code, n] of Object.entries(unknownCfcc))
+    logp(`[${year}] unknown CFCC ${code}: ${n} chains left out`);
 
   const disc = join(work, "disc");
   rmSync(disc, { recursive: true, force: true });
@@ -438,6 +441,7 @@ async function main() {
       routableChains: routing.buckets.chains,
       duplicatesMerged: routing.buckets.duplicates,
       provisionalMerged: routing.buckets.provisionalMerged,
+      unknownCfcc,
       mergeResolved: routing.buckets.mergeResolved,
       graphNodes: routing.graph.nodes,
       graphEdges: routing.graph.edges,

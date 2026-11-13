@@ -254,6 +254,12 @@ function parseLine(type: RecordType, s: Row, n: Num): unknown {
     }
     case "C": {
       const entity = s("ENTITY");
+      const dataYear = s("DATAYR");
+      // A row for another census year is never named from (`rtcYearUsed`), so
+      // only its year is read: NE 2000 TGR31161.RTC line 47, a 1990 row, has
+      // 0xFF bytes in its codes.
+      if (!rtcYearUsed(dataYear))
+        return { kind: null, entity, state: "", code: "", name: "", dataYear } satisfies EntityName;
       const county = s("COUNTY");
       const rec: EntityName = {
         kind: RTC_KINDS[entity] ?? null,
@@ -261,7 +267,7 @@ function parseLine(type: RecordType, s: Row, n: Num): unknown {
         state: s("STATE"),
         code: s("FIPS"),
         name: s("NAME"),
-        dataYear: s("DATAYR"),
+        dataYear,
       };
       if (county !== "") rec.county = county;
       return rec;
@@ -281,6 +287,11 @@ function parseLine(type: RecordType, s: Row, n: Num): unknown {
       return rec;
     }
   }
+}
+
+/** Whether an RTC row's DATAYR is one Atlas names from: 2000's codes, or blank (current, 2006). */
+export function rtcYearUsed(dataYear: string): boolean {
+  return dataYear === "2000" || dataYear === "";
 }
 
 export function readRecords(text: string, type: "1", vintage: Vintage, file: string): RT1[];

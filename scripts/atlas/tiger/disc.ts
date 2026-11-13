@@ -389,14 +389,15 @@ export class TigerDiscBuild {
     else sampleRss();
   }
 
-  /** After every county: fails the build, listing every unknown CFCC. */
-  endCounties(): void {
-    const codes = Object.entries(this.#unknown).sort((a, b) => (a[0] < b[0] ? -1 : 1));
-    if (codes.length)
-      throw new Error(
-        `unknown CFCC codes (code: chains): ${codes.map(([c, n]) => `${c}: ${n}`).join(", ")}`,
-      );
+  /**
+   * After every county: every CFCC no edition documents (code → chains).
+   * Those chains were left out (neither drawn nor routed, no class guessed);
+   * the caller lists them and records them in `<iso>.json`. (2000 files one
+   * unnamed P83 chain, in MO 29175; there is no A83.)
+   */
+  endCounties(): Record<string, number> {
     collectGarbage();
+    return Object.fromEntries(Object.entries(this.#unknown).sort((a, b) => (a[0] < b[0] ? -1 : 1)));
   }
 
   /**

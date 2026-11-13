@@ -947,11 +947,21 @@ export function createVfsInstance(options: VfsInstanceOptions) {
   // rather than returning stored bytes. The default path
   // below (record → blob/file/body) is unchanged for storage backends, none of
   // which implement fs.readBlob.
+  // Whether the backend materializes this path's bytes itself (readBlob,
+  // openReadSource) rather than through the record. A backend that serves
+  // some paths and not others (the Neighbors composite: a source with
+  // streaming reads beside one whose records carry their bodies) answers
+  // per path with readsBytes; without it, having readBlob means all paths.
+  function backendReadsBytes(backend: Mount | null, path: string): backend is Mount {
+    if (!backend || typeof backend.fs.readBlob !== "function") return false;
+    return backend.fs.readsBytes ? backend.fs.readsBytes(subPathFor(backend, path)) : true;
+  }
+
   async function readBlob(path: string): Promise<Blob> {
     path = normalize(path);
     const backend = backendFor(path);
-    if (backend && typeof backend.fs.readBlob === "function") {
-      return backend.fs.readBlob(subPathFor(backend, path));
+    if (backendReadsBytes(backend, path)) {
+      return backend.fs.readBlob!(subPathFor(backend, path));
     }
     return entryBlob(await read(path));
   }
@@ -979,7 +989,7 @@ export function createVfsInstance(options: VfsInstanceOptions) {
     paths.forEach((raw, index) => {
       const path = normalize(raw);
       const backend = backendFor(path);
-      if (backend && backend.fs.statMany && !backend.fs.readBlob) {
+      if (backend && backend.fs.statMany && !backendReadsBytes(backend, path)) {
         let batch = batches.get(backend);
         if (!batch) batches.set(backend, (batch = []));
         batch.push({ index, sub: subPathFor(backend, path) });
@@ -1015,7 +1025,8 @@ export function createVfsInstance(options: VfsInstanceOptions) {
   async function openReadSource(path: string) {
     path = normalize(path);
     const backend = backendFor(path);
-    if (backend?.fs.openReadSource) return backend.fs.openReadSource(subPathFor(backend, path));
+    if (backend?.fs.openReadSource && (!backend.fs.readsBytes || backendReadsBytes(backend, path)))
+      return backend.fs.openReadSource(subPathFor(backend, path));
     return readBlob(path);
   }
 
@@ -1067,7 +1078,7 @@ export function createVfsInstance(options: VfsInstanceOptions) {
     // images) have no blob/body/file on the record — mint the object URL
     // from their readBlob().
     const backend = backendFor(path);
-    if (backend && typeof backend.fs.readBlob === "function") {
+    if (backendReadsBytes(backend, path)) {
       const id = rec.id || path;
       const cachedDev = liveUrls.get(id);
       if (cachedDev) {

@@ -22,6 +22,7 @@ import {
   mountByType,
   mountEntry,
   ejectVolume,
+  listMounterVolumes,
   type VfsFileLike,
 } from "../../../../system/files/internal/mounters.ts";
 
@@ -50,7 +51,11 @@ export const desktop = {
   // services still load lazily (the catalog holds import thunks).
 
   async listMounts() {
-    return listMounts().map((m) => ({ ...m, removable: isEjectable(m.path) }));
+    return [
+      ...listMounts().map((m) => ({ ...m, removable: isEjectable(m.path) })),
+      // Volumes a mounter holds outside the mount table (a neighbor's).
+      ...(await listMounterVolumes()),
+    ];
   },
 
   // Available volume types (usage metadata for the mount command).
@@ -69,7 +74,9 @@ export const desktop = {
   async mountPath(absPath: string) {
     const entry = await stat(absPath);
     if (!entry) throw new Error(`${absPath}: no such file`);
-    if (entry.type === "folder") throw new Error(`${absPath}: is a folder`);
+    // A folder mounts only when it is a volume (a neighbor's).
+    if (entry.type === "folder" && entry.volume !== true)
+      throw new Error(`${absPath}: is a folder`);
     // stat(absPath) resolved a concrete file, so `path` is present — the loose
     // FileEntry types it optional; narrow to the mounter's VfsFileLike.
     return mountEntry(entry as VfsFileLike);

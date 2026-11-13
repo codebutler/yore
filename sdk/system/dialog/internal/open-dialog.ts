@@ -204,6 +204,7 @@ export function openDialog({
   // Closes the dialog as if cancelled, for a caller whose question has
   // answered itself (a "not responding" script that finished on its own).
   let dismiss = () => {};
+  let mountedWin: Window | null = null;
   const promise = new Promise((resolve, reject) => {
     // The owner is already gone: nothing opens and nothing answers.
     if (signal?.aborted) return;
@@ -426,6 +427,7 @@ export function openDialog({
     void mounting
       .then((w) => {
         win = w;
+        mountedWin = w;
         if (owner && floating && !settled) w.owner(owner);
         if (readLocalStorage("yore.window.presentationDebug") === "1")
           console.debug("[window-presentation] dialog mounted", {
@@ -510,13 +512,26 @@ export function openDialog({
   const dialogPromise = promise as Promise<unknown> & {
     primary: typeof primaryControl;
     dismiss(): void;
+    dialogWindow(): Window | null;
   };
   dialogPromise.primary = primaryControl;
   dialogPromise.dismiss = () => dismiss();
+  // The dialog's own window once it is mounted: what a dialog opened from
+  // inside this one hangs from as a sheet (only one screen modal shows at a
+  // time, so a second parentless one would replace this one).
+  dialogPromise.dialogWindow = () => mountedWin;
   return dialogPromise;
 }
 
 let makeCustomDialog: (opened: ReturnType<typeof openDialog>) => CustomDialog;
+let windowOfDialog: (dialog: CustomDialog) => Window | null;
+
+/** A custom dialog's own window once it is mounted (null before, or for a
+ *  dialog that never opened): the parent for a sheet opened from inside it.
+ *  System-internal; not part of the Dialog service. */
+export function customDialogWindow(dialog: CustomDialog): Window | null {
+  return windowOfDialog(dialog);
+}
 
 /** A dialog around a widget tree: its title, body, buttons and owner. */
 export interface CustomDialogOptions {
@@ -566,6 +581,7 @@ export interface CustomDialogOptions {
 export class CustomDialog {
   static {
     makeCustomDialog = (opened) => new CustomDialog(opened);
+    windowOfDialog = (dialog) => dialog.#opened.dialogWindow();
   }
   readonly #opened: ReturnType<typeof openDialog>;
 

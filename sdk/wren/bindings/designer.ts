@@ -135,4 +135,9 @@ export interface DesignerControl {
   readonly tray?: true;
   /** `@wren-template` (its own or inherited): its rows come from a row template. */
   readonly template?: DesignTemplate;
+  /** `@wren-exclusive-group` (its own or inherited): the control is one of
+   *  a set of exclusive options, and this fluent member names its set. A
+   *  designer gives every such control on a form one set per container, and
+   *  each one in the designer a set of its own. */
+  readonly exclusiveGroup?: string;
 }

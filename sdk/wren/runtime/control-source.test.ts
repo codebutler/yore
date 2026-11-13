@@ -25,7 +25,13 @@ import {
   serializeProject,
 } from "./project-model.ts";
 import { startTestRun } from "./test-run.ts";
-import { buildClassSource, ownControls, scopeSource } from "./control-source.ts";
+import {
+  buildClassSource,
+  exclusiveGroupCalls,
+  ownControls,
+  scopeSource,
+} from "./control-source.ts";
+import { DESIGNER_CONTROLS } from "../generated/designer/index.ts";
 import type { Widget } from "../../gui/toolkit.ts";
 import { RetainedScene } from "../../platform/renderer/retained-scene.ts";
 import { SceneLayout, type SceneLayoutEnvironment } from "../../platform/renderer/scene-layout.ts";
@@ -162,6 +168,27 @@ describe("on the VM", () => {
     }
   });
 
+  test("a Radio's set is its container's: two in a Frame are one set, one outside another", async () => {
+    let doc = blankForm();
+    doc = addControl(doc, "Frame", {
+      rect: { x: 10, y: 10, width: 200, height: 120 },
+      id: "c_frame",
+    }).doc;
+    doc = addControl(doc, "Radio", { rect: { x: 10, y: 20 }, id: "c_r1", parent: "c_frame" }).doc;
+    doc = addControl(doc, "Radio", { rect: { x: 10, y: 50 }, id: "c_r2", parent: "c_frame" }).doc;
+    doc = addControl(doc, "Radio", { rect: { x: 10, y: 150 }, id: "c_r3" }).doc;
+    const sample = await run(doc);
+    try {
+      expect(sample.vm.errors()).toEqual([]);
+      const group = (id: string) => sample.widget(id).state.control.group;
+      expect(group("c_r1")).toBe("wrench-Form1-c_frame");
+      expect(group("c_r2")).toBe(group("c_r1"));
+      expect(group("c_r3")).toBe("wrench-Form1-form");
+    } finally {
+      sample.vm.dispose();
+    }
+  });
+
   test("a Fill control in a slot keeps its designed width until the slot has a size, then fills it inside its inset", async () => {
     const sample = await run(slotFillForm());
     try {
@@ -190,6 +217,18 @@ describe("on the VM", () => {
     } finally {
       sample.vm.dispose();
     }
+  });
+});
+
+describe("a set of exclusive options is a declaration", () => {
+  test("a control under another name that declares @wren-exclusive-group is put in its set", () => {
+    const radio = DESIGNER_CONTROLS.find((d) => d.widget === "Radio")!;
+    const choice = { ...radio, widget: "Choice", exclusiveGroup: "join" };
+    expect(exclusiveGroupCalls(choice, "wrench-Form1-c_frame")).toEqual([
+      '.join("wrench-Form1-c_frame")',
+    ]);
+    const { exclusiveGroup: _, ...plain } = radio;
+    expect(exclusiveGroupCalls(plain, "wrench-Form1-form")).toEqual([]);
   });
 });
 

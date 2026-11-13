@@ -110,6 +110,18 @@ function templateOf(
   };
 }
 
+/** What a control class declares for the designer beyond its rows (its
+ *  own declaration, or the nearest ancestor's): the member that names its
+ *  set of exclusive options. Written only when declared. */
+export function designerFacts(
+  c: ClassIR,
+  classes: ReadonlyMap<string, ClassIR>,
+): Pick<DesignerControl, "exclusiveGroup"> {
+  const chain = lineage(c, classes);
+  const exclusiveGroup = chain.find((k) => k.exclusiveGroup !== undefined)?.exclusiveGroup;
+  return exclusiveGroup !== undefined ? { exclusiveGroup } : {};
+}
+
 /** A control's Properties rows (alphabetical by label, as the window lists them). */
 export function designRows(
   c: ClassIR,
@@ -317,6 +329,7 @@ export async function probeDesigner(
         rows: withDefaults,
         events,
         ...templateOf(c, classes),
+        ...designerFacts(c, classes),
       });
     }
   // Component-tray kinds (`@wren-tray`, F16 § 4): every settable property

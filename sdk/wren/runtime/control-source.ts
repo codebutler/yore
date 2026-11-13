@@ -50,6 +50,15 @@ export const FONT_CLASS = "WrenchFont_";
 export const STYLE_CLASS = "WrenchStyle_";
 export const BOX_CLASS = widgetClass("Box");
 
+/** The call that puts a control of a set of exclusive options
+ *  (`@wren-exclusive-group`, a Radio) in its set, `name` (one per form and
+ *  container); none for any other control. */
+export function exclusiveGroupCalls(design: DesignerControl, name: string): string[] {
+  return design.exclusiveGroup !== undefined
+    ? [`.${design.exclusiveGroup}(${wrenString(name)})`]
+    : [];
+}
+
 /** The name a widget class is imported under (`WrenchWButton_`). */
 export function widgetClass(widget: string): string {
   return `WrenchW${widget}_`;
@@ -311,10 +320,10 @@ export function scopeSource(scope: ControlScope): string[] {
       }
     const kind = builtinControlType(spec.type)!;
     const calls = kind.sourceCalls!(spec.props, { color: COLOR_CLASS, font: FONT_CLASS });
-    const radio = spec.type === "Radio" || design.widget === "Radio";
-    const group = radio
-      ? [`.group(${wrenString(`wrench-${scope.formName}-${parents.get(spec.id) ?? "form"}`)})`]
-      : [];
+    const group = exclusiveGroupCalls(
+      design,
+      `wrench-${scope.formName}-${parents.get(spec.id) ?? "form"}`,
+    );
     const own = ownFlowOf(spec);
     const tail = [
       ...calls,

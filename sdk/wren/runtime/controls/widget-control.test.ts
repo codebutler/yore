@@ -6,12 +6,13 @@
 
 import { describe, expect, spyOn, test } from "bun:test";
 import { BUILTIN_CONTROLS } from "./registry.ts";
-import { designTypeOf } from "./widget-control.ts";
+import { designTypeOf, widgetControlType } from "./widget-control.ts";
+import type { ClassDesc } from "../../bindings/define.ts";
 import { CONTROL_TYPES } from "./registry.ts";
 import { GENERATED_MODULES } from "../../generated/index.ts";
 import { DESIGNER_CONTROLS } from "../../generated/designer/index.ts";
 import { colorThemeValue } from "../../../platform/renderer/color-value.ts";
-import { Color, Text, type Widget } from "../../../gui/toolkit.ts";
+import { Checkbox, Color, Text, type Widget } from "../../../gui/toolkit.ts";
 import { iconAsset } from "../../../platform/renderer/icon-assets.ts";
 import { widgetDesignMode } from "../../../gui/internal/widgets/widget.ts";
 import { widgetKernel } from "../../../gui/internal/widget-kernel-access.ts";
@@ -757,4 +758,46 @@ test("a designer sketches rows in a list control through its instance, by declar
   visit(list.widget);
   expect(texts).toEqual(["Item 1", "Item 2"]);
   list.dispose();
+});
+
+describe("designer capabilities come from the declaration, not the widget's name", () => {
+  /** A generated class's descriptor, by name. */
+  const descOf = (name: string) =>
+    GENERATED_MODULES.flatMap((m) => m.descriptors).find(
+      (d) => d.kind !== "topic" && d.name === name,
+    ) as ClassDesc;
+  const designOf = (name: string) => DESIGNER_CONTROLS.find((d) => d.widget === name)!;
+
+  test("a control that declares an exclusive group joins its form's set, and one of its own in the designer", () => {
+    /** A check control under another name, with a set of its own. */
+    class Choice extends Checkbox {
+      #set = "";
+      join(name: string): this {
+        this.#set = name;
+        return this;
+      }
+      joined(): string {
+        return this.#set;
+      }
+    }
+    const declared = { ...designOf("Checkbox"), widget: "Choice", exclusiveGroup: "join" };
+    const type = widgetControlType(declared, Choice, descOf("Checkbox"));
+    const run = type.build("run", {}, { group: "wrench-Form1-c_frame" });
+    expect((run.widget as Choice).joined()).toBe("wrench-Form1-c_frame");
+    const a = type.build("design", {});
+    const b = type.build("design", {});
+    expect((a.widget as Choice).joined()).toMatch(/^wrench-design-/);
+    expect((a.widget as Choice).joined()).not.toBe((b.widget as Choice).joined());
+    // Without the declaration it joins nothing.
+    const plain = widgetControlType(
+      { ...designOf("Checkbox"), widget: "Choice" },
+      Choice,
+      descOf("Checkbox"),
+    ).build("run", {}, { group: "x" });
+    expect((plain.widget as Choice).joined()).toBe("");
+    // The toolkit's Radio is grouped the same way, by its declaration.
+    const radio = BUILTIN_CONTROLS.type("Radio").build("run", {}, { group: "wrench-Form1-form" });
+    expect(radio.widget.state.control.group).toBe("wrench-Form1-form");
+    for (const c of [run, a, b, plain, radio]) c.dispose();
+  });
 });

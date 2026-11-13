@@ -27,6 +27,7 @@ import { bindingLangClass, loadWrenLibrary } from "../language/library.ts";
 import { createWrenLanguageService } from "../language/service.ts";
 import { createTestVM } from "../test-vm.ts";
 import { wrenModulePath, wrenServiceName } from "./module-path.ts";
+import { designerFacts } from "./designer.ts";
 import { emitProgram } from "./emit-ts.ts";
 import { GenerationError, findTaggedModules, readProgram } from "./program.ts";
 import { readTags } from "./tags.ts";
@@ -945,6 +946,118 @@ export class Story extends Feed {}
     const generated = readFileSync(join(REPO, "sdk/wren/generated/gui/lists/ListView.ts"), "utf8");
     expect(generated).toContain("if (source is String) return super.items(source)");
     expect(generated).toContain("defaultRow(item.toString).bindText(Fn.new { item.toString })");
+  });
+});
+
+describe("designer capabilities are declarations, not names", () => {
+  /** A fixture toolkit whose controls are named like none of the toolkit's:
+   *  `Choice` (tagged with `choiceTags`), `Fancy` (a Choice with nothing of
+   *  its own) and `Crate` (tagged with `crateTags`). */
+  const kit = (choiceTags: string, crateTags = "") => ({
+    "sdk/kit.ts": `/**
+ * A fixture toolkit.
+ *
+ * @wren-service
+ */
+export { Widget, Choice, Fancy, Crate } from "./kit/internal/widgets.ts";
+`,
+    "sdk/kit/internal/widgets.ts": `/** The root. */
+export class Widget {
+  protected constructor() {}
+  /** Clips what overflows. */
+  overflow(value: string): this {
+    void value;
+    return this;
+  }
+  /** The least width. */
+  minW(value: number): this {
+    void value;
+    return this;
+  }
+  /** Keeps the text on one line. */
+  nowrap(): this {
+    return this;
+  }
+}
+/**
+ * One of a set of choices.
+ *
+ * @wren-control icon=square size=10x10
+ * ${choiceTags}
+ */
+export class Choice extends Widget {
+  #lit = false;
+  /** Makes one. */
+  constructor() {
+    super();
+  }
+  /** Names its set. */
+  join(name: string): this {
+    void name;
+    return this;
+  }
+  /** How many. */
+  count(n: number): this {
+    void n;
+    return this;
+  }
+  /** Lights it. */
+  lit(value: boolean): this {
+    this.#lit = value;
+    return this;
+  }
+  /** Whether it is lit. */
+  isLit(): boolean {
+    return this.#lit;
+  }
+}
+/** A fancy choice, with nothing of its own. */
+export class Fancy extends Choice {
+  /** Makes one. */
+  constructor() {
+    super();
+  }
+}
+/**
+ * A crate.
+ *
+ * @wren-control icon=square size=10x10
+ * @wren-container
+ * ${crateTags}
+ */
+export class Crate extends Widget {
+  /** Makes one. */
+  constructor() {
+    super();
+  }
+}
+`,
+  });
+  const facts = (files: Record<string, string>) => {
+    const ir = readProgram(fixture(files), ["sdk/kit.ts"]);
+    const classes = new Map(ir.modules.flatMap((m) => m.classes.map((c) => [c.name, c] as const)));
+    return (name: string) => designerFacts(classes.get(name)!, classes);
+  };
+
+  test("@wren-exclusive-group names the member that sets a control's set; a subclass inherits it", async () => {
+    const of = facts(kit("@wren-exclusive-group join"));
+    expect(of("Choice").exclusiveGroup).toBe("join");
+    expect(of("Fancy").exclusiveGroup).toBe("join");
+    expect(of("Crate").exclusiveGroup).toBeUndefined();
+    // The member must be a fluent method of one String.
+    expect(problems(kit("@wren-exclusive-group count"))).toEqual([
+      expect.stringContaining("@wren-exclusive-group count names no fluent method of one String"),
+    ]);
+    expect(problems(kit("@wren-exclusive-group nothing"))).toEqual([
+      expect.stringContaining("@wren-exclusive-group nothing"),
+    ]);
+    // The toolkit's Radio declares it; nothing else does.
+    const { RadioDesign } = await import("../generated/designer/Radio.ts");
+    expect(RadioDesign.exclusiveGroup).toBe("group");
+    const { DESIGNER_CONTROLS } = await import("../generated/designer/index.ts");
+    expect(DESIGNER_CONTROLS.filter((d) => d.exclusiveGroup).map((d) => d.widget)).toEqual([
+      "Radio",
+    ]);
   });
 });
 

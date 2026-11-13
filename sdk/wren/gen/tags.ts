@@ -115,6 +115,11 @@ export interface Tags {
    *  request. `default` names a public member whose rows the class shows
    *  when no template is given. */
   readonly template?: { readonly default?: string };
+  /** `@wren-exclusive-group <setter>` (a control class): the control is one
+   *  of a set of exclusive options (a Radio). A designer names each set
+   *  through the fluent one-string `setter`, one set per form and
+   *  container. A subclass inherits it. */
+  readonly exclusiveGroup?: string;
 }
 
 interface TagSpec {
@@ -154,6 +159,7 @@ export const TAG_VOCABULARY: Readonly<Record<string, TagSpec>> = {
   "wren-tray": { sites: ["class"], arg: "text" },
   "wren-operator": { sites: ["member"], arg: "text" },
   "wren-template": { sites: ["member"], arg: "text" },
+  "wren-exclusive-group": { sites: ["class"], arg: "word" },
 };
 
 /** Tags a subscript operator cannot carry, and why: each would make it
@@ -314,6 +320,11 @@ export function readTags(
             `takes nothing, or default=<member> (the rows shown with no template), got "${text}".`,
           );
         else t.template = given ? { default: given[1]! } : {};
+        break;
+      }
+      case "wren-exclusive-group": {
+        const w = word();
+        if (w) t.exclusiveGroup = w;
         break;
       }
       case "wren-event": {

@@ -184,11 +184,15 @@ function warnRefused(type: string, key: string, value: PropValue, error: unknown
     console.debug("[wrench-props]", `${said} refused:`, error);
 }
 
-/** A control type for one widget's designer metadata. */
-export function widgetControlType(design: DesignerControl): ControlType {
-  const Cls = WIDGETS[design.widget];
+/** A control type for one widget's designer metadata. Its widget class and
+ *  generated class are found by the design's name; a test hands in a
+ *  fixture class under another name to show nothing here reads the name. */
+export function widgetControlType(
+  design: DesignerControl,
+  Cls: (new () => Widget) | undefined = WIDGETS[design.widget],
+  desc: ClassDesc | undefined = GENERATED_CLASSES.get(design.widget) as ClassDesc | undefined,
+): ControlType {
   if (!Cls) throw new Error(`Wrench: no widget class ${design.widget}.`);
-  const desc = GENERATED_CLASSES.get(design.widget) as ClassDesc | undefined;
   if (!desc) throw new Error(`Wrench: no generated class for ${design.widget}.`);
   const own = wrenchRows(design);
   /** A keyed slot's making (a TabbedPane's pages), if it has one. */
@@ -244,8 +248,11 @@ export function widgetControlType(design: DesignerControl): ControlType {
   ): AnyControlInstance => {
     if (mode === "design") setWidgetDesignMode(widget, true);
     placed(widget);
-    if (widget instanceof Radio)
-      widget.group(
+    // One of a set of exclusive options (`@wren-exclusive-group`): its
+    // form's set at run time; in the designer a set of its own, so placing
+    // one never turns another off.
+    if (design.exclusiveGroup !== undefined)
+      (widget as unknown as Record<string, (name: string) => unknown>)[design.exclusiveGroup]!(
         mode === "run"
           ? (context?.group ?? "wrench-form")
           : `wrench-design-${Math.random().toString(36).slice(2, 10)}`,

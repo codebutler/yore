@@ -1212,6 +1212,7 @@ export function readProgram(
     const ir: ClassBuilder = {
       ...(control ? { control } : {}),
       ...(tags.tray !== undefined ? { tray: { spec: tags.tray.trim() } } : {}),
+      ...(tags.exclusiveGroup !== undefined ? { exclusiveGroup: tags.exclusiveGroup } : {}),
       name: tags.name ?? tsName,
       tsName,
       kind,
@@ -2636,6 +2637,39 @@ export function readProgram(
           ? 'A String is still the alignment of the children (`items("center")`).'
           : "",
       });
+    }
+  }
+
+  // The designer capabilities a control class declares name members of its
+  // lineage, checked here as `default=` is: `@wren-exclusive-group` a
+  // fluent method of one String parameter.
+  {
+    const byName = new Map([...classes.values()].map((c) => [c.name, c]));
+    const lineageMethods = (c: ClassBuilder): MethodIR[] => {
+      const out: MethodIR[] = [];
+      for (
+        let at: ClassBuilder | undefined = c;
+        at;
+        at = at.extends ? byName.get(at.extends) : undefined
+      )
+        out.push(...at.methods);
+      return out;
+    };
+    for (const c of byName.values()) {
+      const setter = c.exclusiveGroup;
+      if (setter === undefined) continue;
+      const fits = lineageMethods(c).some(
+        (m) =>
+          m.name === setter &&
+          m.fluent &&
+          !m.vm &&
+          wrenParamCount(m) === 1 &&
+          m.params.find((p) => !p.context && !p.hidden)!.type.k === "string",
+      );
+      if (!fits)
+        problems.push(
+          `${c.file}: ${c.name}: @wren-exclusive-group ${setter} names no fluent method of one String (the set's name).`,
+        );
     }
   }
 

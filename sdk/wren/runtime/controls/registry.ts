@@ -30,7 +30,9 @@ export const MENU_DESCRIPTION = Menu.description;
 /** What a command is (a form's commands are toolkit Commands): its hover text. */
 export const COMMAND_DESCRIPTION = Command.description;
 
-const BUILTIN_TYPES: readonly ControlType[] = BUILTIN_DESIGNS.map(widgetControlType);
+const BUILTIN_TYPES: readonly ControlType[] = BUILTIN_DESIGNS.map((design) =>
+  widgetControlType(design),
+);
 
 /** The controls offered for new placement in Wrench. */
 export const CONTROL_TYPES: readonly ControlType[] = BUILTIN_TYPES.filter(

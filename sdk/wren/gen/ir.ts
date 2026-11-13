@@ -292,6 +292,10 @@ export interface ClassIR extends DocIR {
    *  template fills the rows (`default`: the member whose rows show with no
    *  template). A subclass inherits it. */
   readonly template?: { readonly default?: string };
+  /** `@wren-exclusive-group <setter>`: the fluent one-string member that
+   *  names the set of exclusive options a control is in. A subclass
+   *  inherits it. */
+  readonly exclusiveGroup?: string;
   /** `@wren-tray`: a non-visual class Wrench's component tray holds an
    *  instance of (F16 § 4); the tag's text names its glyph (`icon=clock`). */
   readonly tray?: { readonly spec: string };

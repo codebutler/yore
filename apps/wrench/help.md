@@ -641,7 +641,9 @@ called anything.
   `items(names)`) fills it the same way; a new list in the cell is a
   change, so set `names.value = names.value + ["c"]` rather than adding to
   the list in place. `selectedItem` is the picked item and `selectedIndex`
-  its place — both **`null`** when nothing is picked.
+  its place — both **`null`** when nothing is picked. Pick from code with
+  `selectedItem = item`: setting `selectedIndex` moves the pick, but
+  `selectedItem` only follows the user's picks and its own setter.
 - **Options.** A Select's `options` is its List of texts
   (assign a whole list: `select1.options = ["a", "b"]`); `addOption(text)`,
   `insertOption(index, text)`, `setOption(index, text)`,

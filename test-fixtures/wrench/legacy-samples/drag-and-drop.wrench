@@ -260,3 +260,22 @@ forms:
         }
       }
 modules: []
+tests:
+  - id: t_1
+    name: BehaviorTests
+    code: |
+      import "wren-testie/testie" for Testie, Expect
+      import "system/testing" for TestRun
+
+      // The text each row of a list shows.
+      var listed = Fn.new {|list| list.getRowWidgets().map {|row| row.childNodes[0].text }.toList }
+
+      Testie.test("Drag and Drop") {|it|
+        it.should("show the fruit from its Items, and pick one in a list that picks on press") {
+          var form = TestRun.start()
+          Expect.value(listed.call(form["fruit"])).toEqual(["Apple", "Banana", "Cherry", "Grape", "Mango", "Pear"])
+          Expect.value(form["basket"].rowCount).toEqual(0)
+          form.select("fruit", "Cherry")
+          Expect.value(form["fruit"].selectedIndex).toEqual(2)
+        }
+      }

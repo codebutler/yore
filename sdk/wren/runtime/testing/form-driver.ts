@@ -269,13 +269,14 @@ function makeDriver(host: ProgramHost, target: ProgramFormTarget, raster: Raster
     },
     async select(name, value) {
       const id = reachable(name);
-      // A list of rows (a list filled by its Items): the user presses the
-      // row that shows the text, which picks it as a click does.
+      // A list of rows (a list filled by its Items): the user clicks the
+      // row that shows the text (the button going down, then the press), as
+      // a click picks it whether the list picks on press or on release.
       const rows = listRows(host.widget(id));
       if (rows) {
         const row = rows.find((r) => rowText(r) === value);
         if (!row) throw new Error(`${name} shows no row "${value}"`);
-        await act(`select ${name}`, () => host.click(row));
+        await act(`select ${name}`, () => host.click(row, true));
         return;
       }
       await act(`select ${name}`, () => {

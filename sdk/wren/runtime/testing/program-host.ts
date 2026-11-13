@@ -263,8 +263,10 @@ export interface TestRun {
   emit(event: WidgetEvent): Promise<number>;
   /** A mouse click on a widget in a shown window, or on a loaded form's
    *  control (by name or id) — a checkbox's through the shared check
-   *  executor, as a real click — then the blocks and handlers it fired. */
-  click(widget: WidgetNode | string): Promise<number>;
+   *  executor, as a real click — then the blocks and handlers it fired.
+   *  `withPointer` sends the primary button's pointer-down first, as a real
+   *  mouse does (a list that picks on press picks then). */
+  click(widget: WidgetNode | string, withPointer?: boolean): Promise<number>;
   /** The ids of a form's controls in Tab order — its Group `group`, or all
    *  of them (`this.group` / `this.controls`), those code made included. */
   controls(form: string, group?: string): string[];
@@ -2178,7 +2180,7 @@ export async function startProgramHost(
       else formRenderers.get(onForm![0])!.emit(event, trees.get(onForm![0])!);
       return settled();
     },
-    async click(target) {
+    async click(target, withPointer = false) {
       const widget = typeof target === "string" ? all.get(idOf(target))!.instance.widget : target;
       touch(byWidget.get(widget as Widget));
       const shown = windows.find((w) => contains(w.window, widget.id));
@@ -2225,7 +2227,25 @@ export async function startProgramHost(
             inside: true,
             sample: phase === "up" ? { ...sample, buttons: 0, pressure: 0 } : sample,
           });
-      } else
+      } else {
+        if (withPointer)
+          emit({
+            type: "pointer",
+            id: widget.id,
+            phase: "down",
+            pointerId: 1,
+            pointerType: "mouse",
+            primary: true,
+            button: 0,
+            buttons: 1,
+            clientX: 1,
+            clientY: 1,
+            movementX: 0,
+            movementY: 0,
+            pressure: 0.5,
+            bounds,
+            modifiers,
+          });
         emit({
           type: "press",
           id: widget.id,
@@ -2236,6 +2256,7 @@ export async function startProgramHost(
           bounds,
           modifiers,
         });
+      }
       return settled();
     },
     // Live views: enabled and ms follow the program's changes.

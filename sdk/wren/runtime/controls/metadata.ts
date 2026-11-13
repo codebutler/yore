@@ -168,7 +168,7 @@ const TEMPLATE: readonly WrenchRow[] = [
       min: 1,
       max: 20,
       description:
-        "Design time only: how many rows the designer draws (the template, then faded copies) so the layout is judged with several.",
+        "Design time only: how many rows the designer draws so the layout is judged with several: the template, then faded copies, or with no template the list's own rows (Item 1, Item 2…).",
     },
     default: REPEATER_GHOST_ROWS,
   },

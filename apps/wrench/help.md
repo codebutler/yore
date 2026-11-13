@@ -2073,19 +2073,29 @@ the row takes a Wren expression in the form's scope — `left.value < todos.valu
 program runs the row re-reads its formula whenever anything it read
 changes (a cell, a Store, another bound row); nothing in the handlers
 pushes values around. A row whose control can write back (an Input's
-Value, a Checkbox's Checked, a Slider's Value) can be **two-way** (`↔`,
-the popover's second button): typing or ticking writes the cell the
-formula names. Every row but (Name), Tab Index and the design-only flags
+Value, a Checkbox's Checked, a Slider's Value) can be **two-way** (tick
+**Link (two-way)** in the popover; the row then shows `↔`): typing or
+ticking writes the cell the formula names. Every row but (Name), Tab Index and the design-only flags
 binds. A formula is checked as code is: a name the form does not have, a
 type the row cannot take, and a cycle (`a` reads `b` reads `a`) show in
 Problems before you run.
 
 The binding editor offers **Source and transform**: choose a **Source
-object** and **Property** from the form's controls, components or current
-repeater item. A Signal or Computed offers its **Value**. Turn on
-**Transform value** to apply an expression such as `value * 2` or
-`"%(value) items"`; `value` is the selected source's current value.
-Transforms are one-way; direct bindings to writable signals can be two-way.
+object** from the form's controls, components or current repeater item,
+then what it holds. A component can be the source itself — a Store for a
+list's Items, a Signal for its value — and a level below it, a **Field**,
+steps through a cell into a record's fields, so a detail field bound to the
+picked contact's name is `contacts` ▸ `selection` ▸ `name`
+(`contacts.selection.value.name`), picked rather than typed. The picker
+knows what the row takes: an **Items** row a list, a **Selected** row a
+writable cell holding the list's item, any other row its own type. What
+fits comes first and is what an object's pick starts on; the rest is
+dimmed but can still be chosen (a transform may make it fit), and `›`
+marks a choice with a fit below it. Turn on **Transform value** to apply
+an expression such as `value * 2` or `"%(value) items"`; `value` is the
+selected source's current value. Transforms are one-way; a direct binding
+to a writable cell can be two-way (**Link (two-way)**; a Selected row
+starts linked and offers no transform).
 
 Choose **Custom expression** for a formula involving several sources or
 other Wren code. Existing custom expressions open in that mode unchanged.

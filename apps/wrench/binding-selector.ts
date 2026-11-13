@@ -8,6 +8,7 @@
 import type { WrenLanguageService } from "../../sdk/wren/language/service.ts";
 import type { Type } from "../../sdk/wren/language/types.ts";
 import type { FormDoc } from "../../sdk/wren/runtime/form-model.ts";
+import { templateMap } from "../../sdk/wren/runtime/repeater-model.ts";
 import { fitsExpectation, isCell, isReadCell, type BindingExpectation } from "./binding-fit.ts";
 
 export type { BindingExpectation } from "./binding-fit.ts";
@@ -165,7 +166,10 @@ export function bindingSources(ctx: BindingContext): BindingSource[] {
   const walk: Walk = { ctx, types };
   const self = scope.symbols.find((s) => s.name === "this");
   const members = self?.type ? (types.get(self.type) ?? []) : (self?.members ?? []);
-  const controls = new Set(doc.controls.map((o) => o.name));
+  // A template's controls exist once per row, not on the form (a row's
+  // formulas reach its item instead).
+  const rowControls = templateMap(doc.controls);
+  const controls = new Set(doc.controls.filter((o) => !rowControls.has(o.id)).map((o) => o.name));
   const names = new Set([...controls, ...(doc.tray ?? []).map((o) => o.name)]);
   const roots = [
     ...members.filter((m) => m.kind === "property" && names.has(m.name)),

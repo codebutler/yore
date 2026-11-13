@@ -264,3 +264,13 @@ test("a row's expectation comes from its spec: Items a list, Selected a cell of 
   expect(rowExpectation(undefined, bool, null)).toEqual({ kind: "value", type: bool });
   expect(rowExpectation(undefined, null, null)).toBeNull();
 });
+
+test("a template's controls are a row's, not the form's: never offered as objects", () => {
+  // checklist's doneBox and nameText exist once per row, not on the form.
+  const objects = new Set(
+    bindingSources(listContext("c_nameInput/value", null)).map((s) => s.object),
+  );
+  expect(objects.has("doneBox")).toBe(false);
+  expect(objects.has("nameText")).toBe(false);
+  expect(objects.has("checklist")).toBe(true);
+});

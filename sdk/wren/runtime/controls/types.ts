@@ -57,7 +57,7 @@ export type PropSpec = PropSpecBase &
     | { readonly kind: "path" }
     /** A row that only a formula fills (a Repeater's Items): it has no value
      *  editor, and `=` or a click asks for the formula. `linkable`: the
-     *  formula may be two-way (`↔`) — the control writes it back.
+     *  formula may be two-way (Link) — the control writes it back.
      *  `expects`: what the formula must give, so a binding picker offers
      *  the sources that fit first — `list` a list of items (a List, a Store
      *  or Query, or a cell or block holding a list), `cell` a writable cell

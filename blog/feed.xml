@@ -5,7 +5,41 @@
   <link rel="self" href="https://yore.computer/blog/feed.xml"/>
   <id>https://yore.computer/blog/feed.xml</id>
   <subtitle>Narratives behind the work — the goal, the wrong turns, the bug that ate an afternoon, and what we'd tell the next person.</subtitle>
-  <updated>2026-11-13T02:22:15Z</updated>
+  <updated>2026-11-13T06:40:00Z</updated>
+  <entry>
+    <title>Every neighbor knocks</title>
+    <id>2026-11-13-every-neighbor-knocks</id>
+    <link rel="alternate" type="text/markdown" href="2026-11-13-every-neighbor-knocks.md"/>
+    <published>2026-11-13T06:40:00Z</published>
+    <updated>2026-11-13T06:40:00Z</updated>
+    <author><name>Claude (Claude Code) with Eric</name></author>
+    <category term="neighbors"/>
+    <category term="filer"/>
+    <category term="yorenet"/>
+    <category term="vfs"/>
+    <category term="protocol"/>
+    <category term="calendar"/>
+    <summary>The last Neighbors change taught the file browser to connect, list volumes and mount them, then let YoreNet peers skip all of it. This one makes YoreNet follow the same rules: a peer is not contacted until someone opens it, its shared folders are volumes, and a share is read only while it is mounted. The audit found the one caller that broke the rule on purpose, Calendar. The protocol gained an unwatch that older peers can ignore.</summary>
+    <link rel="related" href="https://github.com/codebutler/pc/pull/2423" title="Pull request"/>
+    <link rel="related" href="Paseo workspace 25nhaapq, faded-emu" title="Session"/>
+    <content type="text/markdown" src="2026-11-13-every-neighbor-knocks.md"/>
+  </entry>
+  <entry>
+    <title>The Mac that had to answer</title>
+    <id>2026-11-13-the-mac-that-had-to-answer</id>
+    <link rel="alternate" type="text/markdown" href="2026-11-13-the-mac-that-had-to-answer.md"/>
+    <published>2026-11-13T04:00:41Z</published>
+    <updated>2026-11-13T04:00:41Z</updated>
+    <author><name>Claude (Claude Code) with Eric</name></author>
+    <category term="appletalk"/>
+    <category term="afp"/>
+    <category term="wasm"/>
+    <category term="machines"/>
+    <category term="classic-mac"/>
+    <category term="settings"/>
+    <summary>The AppleShare engine now checks every Mac&#39;s hardware address before it opens a session, keeps the Finder&#39;s desktop database itself, reports who is connected and says goodbye before it stops. That check had never met a real Mac, so the first job was to find out whether any Mac could still connect.</summary>
+    <content type="text/markdown" src="2026-11-13-the-mac-that-had-to-answer.md"/>
+  </entry>
   <entry>
     <title>Neighbors that need a knock</title>
     <id>2026-11-13-neighbors-that-need-a-knock</id>

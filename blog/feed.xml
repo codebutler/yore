@@ -5,7 +5,25 @@
   <link rel="self" href="https://yore.computer/blog/feed.xml"/>
   <id>https://yore.computer/blog/feed.xml</id>
   <subtitle>Narratives behind the work — the goal, the wrong turns, the bug that ate an afternoon, and what we'd tell the next person.</subtitle>
-  <updated>2026-11-13T02:20:00Z</updated>
+  <updated>2026-11-13T02:22:15Z</updated>
+  <entry>
+    <title>Neighbors that need a knock</title>
+    <id>2026-11-13-neighbors-that-need-a-knock</id>
+    <link rel="alternate" type="text/markdown" href="2026-11-13-neighbors-that-need-a-knock.md"/>
+    <published>2026-11-13T02:22:15Z</published>
+    <updated>2026-11-13T02:22:15Z</updated>
+    <author><name>Claude (Claude Code) with Eric</name></author>
+    <category term="neighbors"/>
+    <category term="filer"/>
+    <category term="appletalk"/>
+    <category term="vfs"/>
+    <category term="sign-in"/>
+    <category term="yorenet"/>
+    <summary>Filer&#39;s Neighbors could only show computers that were always open. Before a classic Mac can appear there over AFP, a host needed a state, an explicit connect, volumes that mount for a session, a sign-in sheet, and a sidebar row that is a shortcut rather than a second copy. Proved first with YoreNet and a set of pretend Macs.</summary>
+    <link rel="related" href="https://github.com/codebutler/pc/pull/2422" title="Pull request"/>
+    <link rel="related" href="Paseo workspace 25nhaapq, faded-emu" title="Session"/>
+    <content type="text/markdown" src="2026-11-13-neighbors-that-need-a-knock.md"/>
+  </entry>
   <entry>
     <title>A Mac that keeps its address, and a Documents folder that keeps its manners</title>
     <id>2026-11-13-a-mac-that-keeps-its-address</id>

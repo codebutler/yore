@@ -35,6 +35,10 @@ export type BackendFs = {
   statMany?(subs: readonly string[]): Promise<Array<object | null>>;
   read?(sub: string): Promise<object>;
   readBlob?(sub: string): Promise<Blob>;
+  /** Whether readBlob/openReadSource serve this path; absent, they serve
+   *  every path. False: the VFS reads the record's own bytes, exactly as for
+   *  a backend without readBlob. */
+  readsBytes?(sub: string): boolean;
   /** Range reader for mounted files whose readBlob would materialize all bytes. */
   openReadSource?(sub: string): Promise<{
     readonly size: number;

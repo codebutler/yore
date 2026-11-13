@@ -200,6 +200,13 @@ export interface NeighborHostFs {
     ctx?: WriteCtx,
   ): Promise<NeighborRecord | null>;
   remove?(host: string, remote: string): Promise<void>;
+  /** A file's bytes, for a source that streams them instead of carrying a
+   *  body in its records (a classic Mac's data fork). With it the VFS reads
+   *  through the source; without it, through the record, as for YoreNet. */
+  readBlob?(host: string, remote: string): Promise<Blob>;
+  /** Ranged reads of a large file (Quick Look, uploads); readBlob is the
+   *  fallback when absent. */
+  openReadSource?(host: string, remote: string): Promise<NeighborReadSource>;
   /** Within one host only; a move between hosts is refused before this. */
   move?(host: string, srcRemote: string, dstRemote: string): Promise<NeighborRecord | null>;
   /** Synchronous, from what the source already holds (the VFS asks per
@@ -207,6 +214,13 @@ export interface NeighborHostFs {
    *  writable. `host` is null for a segment no source lists, asked only of a
    *  source that sets `answersUnlisted`. */
   isWritablePath?(remote: string, host: string | null): boolean;
+}
+
+/** A ranged reader over one file. */
+export interface NeighborReadSource {
+  readonly size: number;
+  read(offset: number, length: number): Promise<Uint8Array>;
+  close(): Promise<void>;
 }
 
 /** A provider of /Neighbors hosts. */
@@ -361,6 +375,13 @@ export type NeighborsFs = BackendFs & {
   /** The id of the source whose host has this segment now, or null. Never
    *  waits: an asynchronous source answers from its last hosts. */
   sourceOf(segment: string): string | null;
+  /** Whether the VFS reads this path through readBlob/openReadSource: only
+   *  a file of a source that streams (and, with volumes, a mounted one).
+   *  Every other path keeps the record's own bytes, so YoreNet's reads are
+   *  exactly what they were. Never waits. */
+  readsBytes(sub: string): boolean;
+  readBlob(sub: string): Promise<Blob>;
+  openReadSource(sub: string): Promise<NeighborReadSource>;
   /** The status of the host whose folder is `segment`, or null. Never
    *  waits and never dials. */
   hostAt(segment: string): NeighborHostStatus | null;
@@ -1165,6 +1186,21 @@ export function createNeighborsFs(options: NeighborsFsOptions): NeighborsFs {
     return { ...placed, remote };
   }
 
+  // The host and source for a streamed read: a file of a source that
+  // streams, inside a mounted volume when the source has volumes. Never
+  // connects or mounts: a read of anything else is ENOENT.
+  async function readTarget(sub: string): Promise<Placed & { remote: string }> {
+    const { segment, remote } = splitSub(sub);
+    const placed = segment === null ? null : await settled(() => resolve(segment));
+    const missing = () => new YoreError(`No such file: ${sub}`, "ENOENT");
+    if (!placed || remote === "/" || !placed.state.source.fs.readBlob) throw missing();
+    if (hasVolumes(placed)) {
+      const vol = await volumeOf(placed, remote);
+      if (!vol?.mounted || remote === "/" + vol.name) throw missing();
+    }
+    return { ...placed, remote };
+  }
+
   async function idTarget(id: string): Promise<{ segment: string; remote: string } | null> {
     const state = stateForId(id);
     const parsed = state?.source.parseId(id);
@@ -1291,6 +1327,37 @@ export function createNeighborsFs(options: NeighborsFsOptions): NeighborsFs {
       if (id === NEIGHBORS_ROOT_ID || id === "netfs") return "/";
       const t = await idTarget(id);
       return t ? localPath(t.segment, t.remote) : null;
+    },
+
+    readsBytes(sub: string) {
+      const { segment, remote } = splitSub(sub);
+      if (segment === null || remote === "/") return false;
+      const placed = resolve(segment);
+      if (!placed?.state.source.fs.readBlob) return false;
+      if (!hasVolumes(placed)) return true;
+      const name = remote.split("/")[1];
+      const vol = volumeCache.get(keyOf(placed))?.find((v) => v.name === name);
+      return isConnected(placed) && !!vol?.mounted && remote !== "/" + name;
+    },
+
+    async readBlob(sub: string) {
+      const t = await readTarget(sub);
+      return t.state.source.fs.readBlob!(t.host.id, t.remote);
+    },
+
+    async openReadSource(sub: string) {
+      const t = await readTarget(sub);
+      const fs = t.state.source.fs;
+      if (fs.openReadSource) return fs.openReadSource(t.host.id, t.remote);
+      // A source with readBlob only: the whole file, read from in ranges.
+      const blob = await fs.readBlob!(t.host.id, t.remote);
+      return {
+        size: blob.size,
+        async read(offset: number, length: number) {
+          return new Uint8Array(await blob.slice(offset, offset + length).arrayBuffer());
+        },
+        async close() {},
+      };
     },
 
     sourceOf(segment: string) {

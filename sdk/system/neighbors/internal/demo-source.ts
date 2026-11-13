@@ -37,6 +37,20 @@ interface DemoVolume {
   readonly for: "guest" | "user" | "both";
   /** Host-relative paths ("/Projects/Notes.txt") to text, "" for a folder. */
   readonly files: Map<string, string>;
+  /** Large generated files, path → size: read only in ranges. */
+  readonly streams?: Record<string, number>;
+}
+
+/** The byte at `offset` of a generated stream (deterministic, so a ranged
+ *  read can be checked against it). */
+export function demoStreamByte(offset: number): number {
+  return (offset * 31 + 7) & 255;
+}
+
+function streamBytes(offset: number, length: number): Uint8Array<ArrayBuffer> {
+  const out = new Uint8Array(length);
+  for (let i = 0; i < length; i++) out[i] = demoStreamByte(offset + i);
+  return out;
 }
 
 interface DemoHost {
@@ -89,6 +103,7 @@ function makeHosts(opts: DemoSourceOptions): DemoHost[] {
             "/Front Desk/Badges": "",
             "/Front Desk/Badges/Template.txt": "NAME:\nHOST:\n",
           }),
+          streams: { "/Front Desk/Lobby Tour.mov": 3 * 1024 * 1024 },
         },
         {
           id: "forms",
@@ -231,6 +246,17 @@ export function createDemoSource(opts: DemoSourceOptions = {}): NeighborSource {
         };
   }
 
+  function streamRecord(id: string, remote: string, size: number): NeighborRecord {
+    return {
+      id: prefix + id + ":" + remote,
+      name: remote.slice(remote.lastIndexOf("/") + 1),
+      type: "file",
+      path: remote,
+      size,
+      mime: "video/quicktime",
+    };
+  }
+
   function checkOnline(h: DemoHost | null): asserts h is DemoHost {
     if (!h || h.state !== "connected") throw new YoreError("Not connected", "EOFFLINE");
   }
@@ -363,14 +389,55 @@ export function createDemoSource(opts: DemoSourceOptions = {}): NeighborSource {
           if (!path.startsWith(dir) || path.slice(dir.length).includes("/")) continue;
           out.push(record(id, path, text));
         }
+        for (const [path, size] of Object.entries(v.streams ?? {})) {
+          if (!path.startsWith(dir) || path.slice(dir.length).includes("/")) continue;
+          out.push(streamRecord(id, path, size));
+        }
         return out;
       },
       async stat(id: string, remote: string) {
         const h = find(id);
         if (!h || h.state !== "connected") return null;
         const v = volumeFor(h, remote);
+        const size = v?.streams?.[remote];
+        if (size !== undefined) return streamRecord(id, remote, size);
         const text = v?.files.get(remote);
         return text === undefined ? null : record(id, remote, text);
+      },
+      async readBlob(id: string, remote: string) {
+        const h = find(id);
+        checkOnline(h);
+        const v = volumeFor(h, remote);
+        const size = v?.streams?.[remote];
+        if (size !== undefined)
+          return new Blob([streamBytes(0, size)], { type: "video/quicktime" });
+        const text = v?.files.get(remote);
+        if (text === undefined || text === "")
+          throw new YoreError(`No such file: ${remote}`, "ENOENT");
+        return new Blob([text], { type: "text/plain" });
+      },
+      async openReadSource(id: string, remote: string) {
+        const h = find(id);
+        checkOnline(h);
+        const v = volumeFor(h, remote);
+        const size = v?.streams?.[remote];
+        if (size === undefined) {
+          const text = v?.files.get(remote) ?? "";
+          const bytes = new TextEncoder().encode(text);
+          return {
+            size: bytes.length,
+            read: async (offset: number, length: number) => bytes.slice(offset, offset + length),
+            close: async () => {},
+          };
+        }
+        return {
+          size,
+          async read(offset: number, length: number) {
+            await wait();
+            return streamBytes(offset, Math.max(0, Math.min(length, size - offset)));
+          },
+          async close() {},
+        };
       },
       async write(id: string, remote: string, rec: object) {
         const h = find(id);

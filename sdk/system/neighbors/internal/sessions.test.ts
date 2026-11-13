@@ -3,7 +3,7 @@
 // connect ever opens one. Driven with the demo source (sign-in hosts with
 // volumes) at zero latency.
 import { afterEach, describe, expect, spyOn, test } from "bun:test";
-import { createDemoSource } from "./demo-source.ts";
+import { createDemoSource, demoStreamByte } from "./demo-source.ts";
 import {
   createNeighborSourceRegistry,
   createNeighborsFs,
@@ -118,7 +118,7 @@ describe("connecting", () => {
     ]);
     expect(
       (await fs.list("/Front Desk SE30/Front Desk")).map((r) => (r as { name: string }).name),
-    ).toEqual(["Visitors.txt", "Badges"]);
+    ).toEqual(["Visitors.txt", "Badges", "Lobby Tour.mov"]);
     expect(fs.isWritablePath("/Front Desk SE30/Front Desk/new.txt")).toBe(true);
     expect(fs.isWritablePath("/Front Desk SE30/Forms/new.txt")).toBe(false);
   });
@@ -231,6 +231,51 @@ describe("connecting", () => {
     expect(again.asked).toHaveLength(1);
     const logged = JSON.stringify(spies.flatMap((s) => s.mock.calls));
     expect(logged).not.toContain("yore");
+  });
+});
+
+describe("streamed reads", () => {
+  test("a streaming source's files read in ranges, only while mounted, never connecting", async () => {
+    const { fs, calls } = setup();
+    const movie = "/Front Desk SE30/Front Desk/Lobby Tour.mov";
+    // Not connected: nothing reads, nothing connects.
+    expect(fs.readsBytes(movie)).toBe(false);
+    await expect(fs.readBlob(movie)).rejects.toMatchObject({ code: "ENOENT" });
+    await expect(fs.openReadSource(movie)).rejects.toMatchObject({ code: "ENOENT" });
+    expect(calls).toEqual([]);
+    await fs.connect("Front Desk SE30", asker([]));
+    expect(fs.readsBytes(movie)).toBe(true);
+    // The volume and host folders are not files.
+    expect(fs.readsBytes("/Front Desk SE30/Front Desk")).toBe(false);
+    expect(fs.readsBytes("/Front Desk SE30")).toBe(false);
+    expect(await fs.stat(movie)).toMatchObject({ size: 3 * 1024 * 1024, type: "file" });
+    const source = await fs.openReadSource(movie);
+    expect(source.size).toBe(3 * 1024 * 1024);
+    const at = 2 * 1024 * 1024 + 5;
+    expect(Array.from(await source.read(at, 4))).toEqual(
+      [0, 1, 2, 3].map((i) => demoStreamByte(at + i)),
+    );
+    await source.close();
+    expect(await (await fs.readBlob("/Front Desk SE30/Front Desk/Visitors.txt")).text()).toBe(
+      "Sign in at the front desk.\n",
+    );
+    await fs.unmountVolume("Front Desk SE30", "Front Desk");
+    expect(fs.readsBytes(movie)).toBe(false);
+  });
+
+  test("an always-usable source without readBlob keeps its records' bytes", async () => {
+    const registry = createNeighborSourceRegistry();
+    registry.register({
+      id: "yorenet",
+      idPrefix: "netfs:",
+      idFor: (h, r) => `netfs:${h}:${r}`,
+      parseId: () => null,
+      hosts: () => [{ id: "b", name: "Bob" }],
+      fs: { list: async () => [], stat: async () => null },
+    });
+    const fs = createNeighborsFs({ registry, invalidate: () => {} });
+    expect(fs.readsBytes("/Bob/Shared/a.txt")).toBe(false);
+    expect(fs.readsBytes("/Nobody/Shared/a.txt")).toBe(false);
   });
 });
 

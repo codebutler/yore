@@ -107,6 +107,10 @@ export function engineLogShown(level: number, text: string): boolean {
  *  forks; it gives up after this long with no volume call, or STOP_MAX_MS. */
 const STOP_IDLE_MS = 2000;
 const STOP_MAX_MS = 60_000;
+/** After serverStop: the port stays up until the station has been quiet this
+ *  long (its CloseSess frames on their way to the LAN), at most FLUSH_MAX_MS. */
+const FLUSH_QUIET_MS = 150;
+const FLUSH_MAX_MS = 1000;
 /** After the worker dies: retry after this long, at most this many times. */
 const RETRY_MS = 5000;
 const RETRIES = 3;
@@ -115,9 +119,15 @@ interface Running {
   readonly key: string;
   readonly client: StationClient;
   readonly host: VolumeHost;
-  readonly port: { detach(): void } | null;
+  port: { detach(): void } | null;
   readonly frames: ReadableStreamDefaultController<Uint8Array>;
+  /** Stopping or stopped: a worker death is no longer news. */
   dead: boolean;
+  /** The port is gone: frames are dropped. Set only after a stop's last
+   *  frames (CloseSess to each Mac) have left. */
+  detached: boolean;
+  /** When the station last sent a frame (for the stop's flush). */
+  lastFrameAt: number;
 }
 
 export class AppleTalkService {
@@ -236,7 +246,9 @@ export class AppleTalkService {
     try {
       client = this.#deps.spawn({
         frame: (bytes) => {
-          if (running && !running.dead) running.frames.enqueue(bytes);
+          if (!running || running.detached) return;
+          running.lastFrameAt = Date.now();
+          running.frames.enqueue(bytes);
         },
         volumeCall: (record) => {
           void host.handle(decodeRecord(record)).then((reply) => client.volumeReply(reply));
@@ -258,7 +270,16 @@ export class AppleTalkService {
       console.warn("[appletalk] unavailable:", reason);
       return;
     }
-    running = { key, client, host, port: null, frames, dead: false };
+    running = {
+      key,
+      client,
+      host,
+      port: null,
+      frames,
+      dead: false,
+      detached: false,
+      lastFrameAt: 0,
+    };
     this.#running = running;
     try {
       dbg("worker", "open", STATION_MAC);
@@ -273,8 +294,7 @@ export class AppleTalkService {
         },
         STATION_MAC,
       );
-      running = { ...running, port };
-      this.#running = running;
+      running.port = port;
       const payload = VolumeHost.encodeVolumes(new RecordWriter().str(name), volumes).done();
       dbg(
         "request",
@@ -321,13 +341,17 @@ export class AppleTalkService {
         );
         dbg("request", "serverStop", answer ? answer.status : "no answer");
       }
-      // In order: the engine has ended its sessions (closing their forks
-      // through validated commits) or ran out of time; now the volumes
-      // finish every call already handed in — answering the still-running
-      // station — and release the rest; only then does the station go.
-      // So a Mac's last write is stored before the stop completes, or the
-      // failure is a console warning. (Not an error on the Mac: `dead` is set
-      // and the port detached, so nothing more reaches the wire.)
+      // In order: the engine has ended its sessions — sending each Mac a
+      // CloseSess, so it disconnects at once instead of waiting out its
+      // session timer — and closed their forks through validated commits,
+      // or ran out of time. The port stays attached until those frames have
+      // left (a bounded flush); then the volumes finish every call already
+      // handed in — answering the still-running station — and release the
+      // rest; only then does the station go. So a Mac's last write is
+      // stored before the stop completes, or the failure is a console
+      // warning, and nothing after the detach reaches the wire.
+      if (running.port) await this.#flushFrames(running);
+      running.detached = true;
       running.port?.detach();
       try {
         running.frames.close();
@@ -339,6 +363,26 @@ export class AppleTalkService {
       dbg("worker", "closed");
     }
     this.#set({ ...OFF, state, reason });
+  }
+
+  /** Waits until the station's frames have been read from the port's
+   *  stream and it has sent nothing for FLUSH_QUIET_MS, at most FLUSH_MAX_MS. */
+  async #flushFrames(running: Running): Promise<void> {
+    const end = Date.now() + FLUSH_MAX_MS;
+    for (;;) {
+      const now = Date.now();
+      const drained = (running.frames.desiredSize ?? 1) >= 1;
+      const quietFor = now - running.lastFrameAt;
+      if ((drained && quietFor >= FLUSH_QUIET_MS) || now >= end) break;
+      const wait = Math.max(10, Math.min(FLUSH_QUIET_MS - quietFor, end - now));
+      await new Promise((resolve) => setTimeout(resolve, wait));
+    }
+    dbg(
+      "worker",
+      "flushed",
+      running.frames.desiredSize,
+      `${Date.now() - running.lastFrameAt} ms quiet`,
+    );
   }
 
   #died(running: Running | null, error: Error): void {

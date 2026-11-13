@@ -5,7 +5,7 @@
 // host's status (sdk/system/neighbors.ts hostAt); the one action a state
 // offers (Connect, Sign In…, Try Again) is the caller's to run.
 
-import type { NeighborHostStatus } from "../../sdk/system/neighbors.ts";
+import type { NeighborHostStatus } from "../../sdk/system/neighbors/internal/sources.ts";
 import { Box, Button, Icon, Text, foregroundColor, type Widget } from "../../sdk/gui/toolkit.ts";
 
 /** A panel's words and its one action. */

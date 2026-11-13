@@ -35,7 +35,7 @@ import {
 import { Menu } from "../../sdk/gui/toolkit.ts";
 import type { DialogParent } from "../../sdk/system/dialog.ts";
 import { readLocalStorage } from "../../sdk/platform/storage.ts";
-import { connect as connectNeighbor, hostAt } from "../../sdk/system/neighbors.ts";
+import { connect as connectNeighbor, hostAt } from "../../sdk/system/neighbors/internal/service.ts";
 
 // localStorage["yore.files.placesDebug"]="1" traces every load, reveal,
 // rebuild and change the Locations tree store makes ([places-tree]).

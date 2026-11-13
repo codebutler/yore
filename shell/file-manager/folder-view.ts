@@ -72,7 +72,7 @@ import {
   type ListViewRow,
 } from "../../sdk/gui/toolkit.ts";
 import { widgetKernel } from "../../sdk/gui/internal/widget-kernel-access.ts";
-import { connect as connectNeighbor, hostAt } from "../../sdk/system/neighbors.ts";
+import { connect as connectNeighbor, hostAt } from "../../sdk/system/neighbors/internal/service.ts";
 import { neighborPanelSpec, neighborStatePanel } from "./neighbor-state-panel.ts";
 
 interface FolderViewHost {

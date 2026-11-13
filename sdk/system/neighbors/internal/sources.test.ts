@@ -107,6 +107,8 @@ function setup(timeout = 50) {
   return { registry, fs, invalidated, warnings };
 }
 
+const settleAll = () => new Promise((r) => setTimeout(r, 0));
+
 const names = async (fs: { list(sub: string): Promise<object[]> }) =>
   (await fs.list("/")).map((e) => (e as { name: string }).name);
 
@@ -347,15 +349,111 @@ describe("the neighbors composite", () => {
     expect(mac.state.hostsCalls).toBe(0);
   });
 
-  test("a segment nobody lists is answered by the first source", () => {
+  test("a segment nobody lists is writable only where a source answers for it", () => {
     const { registry, fs } = setup();
     const yore = memorySource("yorenet", { prefix: "netfs:", writable: true });
     registry.register(yore.source);
     registry.register(memorySource("mac", { hosts: [{ id: "q", name: "Quadra" }] }).source);
     const { isWritablePath } = fs;
-    expect(isWritablePath("/Gone/Shared/a")).toBe(true);
+    // The first source no longer lends its rule to an unknown segment.
+    expect(isWritablePath("/Gone/Shared/a")).toBe(false);
     expect(isWritablePath("/Quadra/HD/a")).toBe(false);
     expect(isWritablePath("/")).toBe(false);
+    // A source that answers for unlisted segments (YoreNet) does.
+    const answering = setup();
+    const peers = memorySource("yorenet", { prefix: "netfs:", writable: true });
+    answering.registry.register({ ...peers.source, answersUnlisted: true });
+    expect(answering.fs.isWritablePath("/Gone/Shared/a")).toBe(true);
+  });
+
+  test("a host's status: state, message and a connecting overlay", async () => {
+    const { registry, fs, invalidated } = setup();
+    const yore = memorySource("yorenet", { prefix: "netfs:", hosts: [{ id: "bob", name: "Bob" }] });
+    let release = () => {};
+    const mac = memorySource("mac", {
+      hosts: [{ id: "q", name: "Quadra", state: "available", icon: "px-mac" }],
+    });
+    const connects: string[] = [];
+    registry.register(yore.source);
+    registry.register({
+      ...mac.source,
+      connect(host) {
+        connects.push(host);
+        return new Promise((resolve) => {
+          release = () => {
+            mac.state.hosts = [{ id: "q", name: "Quadra", state: "connected", icon: "px-mac" }];
+            resolve({ ok: true });
+          };
+        });
+      },
+    });
+    expect(fs.hostAt("Bob")).toMatchObject({ state: "connected", sourceId: "yorenet" });
+    expect(fs.hostAt("Quadra")).toMatchObject({
+      state: "available",
+      path: "/Neighbors/Quadra",
+      icon: "px-mac",
+      message: null,
+    });
+    expect(fs.hostAt("Nobody")).toBeNull();
+    expect(fs.hostStatuses().map((h) => h.segment)).toEqual(["Bob", "Quadra"]);
+    const done = fs.connect("Quadra");
+    await settleAll();
+    expect(fs.hostAt("Quadra")!.state).toBe("connecting");
+    expect(invalidated).toContain("/Neighbors/Quadra");
+    release();
+    expect(await done).toEqual({ ok: true });
+    expect(fs.hostAt("Quadra")!.state).toBe("connected");
+    expect(connects).toEqual(["q"]);
+  });
+
+  test("a host that needs a connection lists nothing until connected, and nothing connects it", async () => {
+    const { registry, fs } = setup();
+    const mac = memorySource("mac", { hosts: [{ id: "q", name: "Quadra", state: "available" }] });
+    mac.state.files.set("q", new Map([["/HD", undefined as unknown as string]]));
+    let connects = 0;
+    registry.register({
+      ...mac.source,
+      async connect() {
+        connects++;
+        return { ok: true };
+      },
+    });
+    expect(await fs.list("/Quadra")).toEqual([]);
+    await fs.stat("/Quadra");
+    await fs.stat("/Quadra/HD");
+    await fs.list("/");
+    await fs.pathFor("mac:q:/HD");
+    await fs.statById("mac:q:/HD");
+    fs.isWritablePath("/Quadra/HD/a");
+    expect(connects).toBe(0);
+  });
+
+  test("connecting an always-usable host re-lists it and reads its state back", async () => {
+    const { registry, fs } = setup();
+    const yore = memorySource("yorenet", { prefix: "netfs:", hosts: [{ id: "bob", name: "Bob" }] });
+    let fail = true;
+    registry.register({
+      ...yore.source,
+      fs: {
+        ...yore.source.fs,
+        async list(host, remote) {
+          yore.state.hosts = fail
+            ? [{ id: "bob", name: "Bob", state: "error", message: "It did not answer in time." }]
+            : [{ id: "bob", name: "Bob" }];
+          return yore.source.fs.list(host, remote);
+        },
+      },
+    });
+    expect(await fs.connect("Bob")).toEqual({ error: "It did not answer in time." });
+    expect(fs.hostAt("Bob")).toMatchObject({
+      state: "error",
+      message: "It did not answer in time.",
+    });
+    // An always-usable host keeps listing in its error state: that is what clears it.
+    fail = false;
+    await fs.list("/Bob");
+    expect(fs.hostAt("Bob")!.state).toBe("connected");
+    expect(await fs.connect("Nobody")).toEqual({ error: "It is no longer on the network." });
   });
 
   test("the registry refuses clashing ids and prefixes", () => {

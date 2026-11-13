@@ -15,8 +15,12 @@ mock.module("../identity.ts", () => ({
   getSharingEnabledSync: () => true,
 }));
 mock.module("./bootstrap.ts", () => ({ ensureNetworkForBrowse: () => {} }));
+let listFails: { code: string } | null = null;
 mock.module("./client.ts", () => ({
-  list: async () => [{ name: "Shared", type: "folder", path: "/Shared" }],
+  list: async () => {
+    if (listFails) throw Object.assign(new Error("Unable to list"), listFails);
+    return [{ name: "Shared", type: "folder", path: "/Shared" }];
+  },
   read: async () => null,
   write: async () => {},
 }));
@@ -43,6 +47,7 @@ const macs: NeighborSource = {
 let unregister: () => void = () => {};
 beforeEach(() => {
   roster = [{ hostname: "Bob", pubkey: BOB, peerId: "p-b" }];
+  listFails = null;
 });
 afterEach(() => unregister());
 
@@ -75,4 +80,23 @@ test("yfp:// links name YoreNet peers only", () => {
   // A Mac's folder is not a YoreNet peer's.
   expect(yfpPath("Quadra")).toBe("/Neighbors");
   expect(yfpPath("")).toBe("/Neighbors");
+});
+
+test("a peer that does not answer is reported unreachable, not empty", async () => {
+  const before = await netFS.list("/");
+  listFails = { code: "ETIMEDOUT" };
+  expect(await netFS.list("/Bob")).toEqual([]);
+  expect(netFS.hostAt("Bob")).toMatchObject({
+    state: "error",
+    message: "It did not answer in time.",
+  });
+  // The host's record and the root listing are unchanged by the state.
+  expect(await netFS.list("/")).toEqual(before);
+  listFails = null;
+  expect(await netFS.connect("Bob")).toEqual({ ok: true });
+  expect(netFS.hostAt("Bob")!.state).toBe("connected");
+  // A failure deeper in is only an empty folder.
+  listFails = { code: "EOFFLINE" };
+  expect(await netFS.list("/Bob/Shared")).toEqual([]);
+  expect(netFS.hostAt("Bob")!.state).toBe("connected");
 });

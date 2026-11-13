@@ -26,12 +26,32 @@
 // window opened. A source that wants a browse of the root to bring its network
 // up says so with `browse()`, which only a listing of the root calls.
 //
+// Host state. A host has a state (NeighborHostState): a source that is always
+// usable (YoreNet) reports none, which means "connected"; a source with
+// sessions implements `connect` and reports "available", "needs-sign-in",
+// "connected" or "error". The composite adds "connecting" while a connect it
+// started runs. A host that needs a session lists an empty folder until it is
+// connected, and only NeighborsFs.connect — an explicit user action — ever
+// starts one: no listing, stat, read, id lookup or tree probe does. Callers
+// read the state with hostAt(); it is never stamped on a record, so YoreNet's
+// records stay exactly what they were.
+//
 // Pure: no browser, network or storage API, so the composite is tested
 // headless with in-memory sources (sources.test.ts).
 
 import { YoreError } from "../../../std/errors.ts";
 import type { BackendFs } from "../../files/internal/mount-table.ts";
 import type { WriteCtx } from "../../files/internal/file-records.ts";
+
+/** Where a host stands. "connected" means its folder lists what it offers;
+ *  every other state lists an empty folder and says why through the host's
+ *  status (NeighborsFs.hostAt), never by throwing from `list`. */
+export type NeighborHostState =
+  | "available"
+  | "connecting"
+  | "needs-sign-in"
+  | "connected"
+  | "error";
 
 /** One host a source lists: a folder at /Neighbors/<segment>. */
 export interface NeighborHost {
@@ -41,7 +61,29 @@ export interface NeighborHost {
   readonly name: string;
   /** The host folder's glyph (`px-…`); "px-computer" when absent. */
   readonly icon?: string;
+  /** Absent: "connected" — a host that is always usable (a YoreNet peer). */
+  readonly state?: NeighborHostState;
+  /** Why the host is in its state ("It did not answer in time."). */
+  readonly message?: string;
 }
+
+/** A host's status as the composite reports it: the host, where it is, and
+ *  its state (with "connecting" while a connect the composite started runs). */
+export interface NeighborHostStatus {
+  /** Its folder name under /Neighbors. */
+  readonly segment: string;
+  /** "/Neighbors/<segment>". */
+  readonly path: string;
+  readonly sourceId: string;
+  readonly hostId: string;
+  readonly name: string;
+  readonly icon: string;
+  readonly state: NeighborHostState;
+  readonly message: string | null;
+}
+
+/** What a connect came to. */
+export type NeighborConnectOutcome = { readonly ok: true } | { readonly error: string };
 
 /** A record a source returns: its `path` is relative to the host ("/" for the
  *  host itself, "/Shared/a.txt" inside it), its `id` the source's own. The
@@ -64,11 +106,11 @@ export interface NeighborHostFs {
   remove?(host: string, remote: string): Promise<void>;
   /** Within one host only; a move between hosts is refused before this. */
   move?(host: string, srcRemote: string, dstRemote: string): Promise<NeighborRecord | null>;
-  /** Synchronous, by shape (the VFS asks per record while reshaping a
-   *  listing). Absent: nothing of the source's is writable. The first source
-   *  also answers for a segment no source lists (a YoreNet peer that went
-   *  offline keeps its write affordances, and its write fails EOFFLINE). */
-  isWritablePath?(remote: string): boolean;
+  /** Synchronous, from what the source already holds (the VFS asks per
+   *  record while reshaping a listing). Absent: nothing of the source's is
+   *  writable. `host` is null for a segment no source lists, asked only of a
+   *  source that sets `answersUnlisted`. */
+  isWritablePath?(remote: string, host: string | null): boolean;
 }
 
 /** A provider of /Neighbors hosts. */
@@ -87,8 +129,19 @@ export interface NeighborSource {
   hosts(): readonly NeighborHost[] | Promise<readonly NeighborHost[]>;
   /** A listing of the /Neighbors root (an actual browse) is happening. */
   browse?(): void;
-  /** Hosts or a host's contents changed; `host` narrows it to one host. */
+  /** Hosts, a host's state or a host's contents changed; `host` narrows it
+   *  to one host. */
   onChange?(listener: (host?: string) => void): () => void;
+  /** Writability of a segment no source lists is this source's to answer
+   *  (YoreNet: a peer that went offline keeps its write affordances, and the
+   *  write fails EOFFLINE). Without one such source, an unlisted segment is
+   *  not writable. */
+  readonly answersUnlisted?: boolean;
+  /** Brings a host to "connected". Called only by an explicit connect
+   *  (NeighborsFs.connect), never by a listing, stat, read or id lookup.
+   *  Absent: the host is always usable, and a connect re-lists its folder
+   *  (which clears an error state the listing set). */
+  connect?(host: string): Promise<NeighborConnectOutcome>;
   readonly fs: NeighborHostFs;
 }
 
@@ -197,6 +250,15 @@ export type NeighborsFs = BackendFs & {
   /** The id of the source whose host has this segment now, or null. Never
    *  waits: an asynchronous source answers from its last hosts. */
   sourceOf(segment: string): string | null;
+  /** The status of the host whose folder is `segment`, or null. Never
+   *  waits and never dials. */
+  hostAt(segment: string): NeighborHostStatus | null;
+  /** Every listed host's status, in /Neighbors order. Never waits. */
+  hostStatuses(): NeighborHostStatus[];
+  /** Brings the host at `segment` to "connected": the source's connect, or
+   *  for an always-usable source a fresh listing of its folder. The one call
+   *  that may open a connection. */
+  connect(segment: string): Promise<NeighborConnectOutcome>;
 };
 
 interface SourceState {
@@ -544,13 +606,69 @@ export function createNeighborsFs(options: NeighborsFsOptions): NeighborsFs {
     return rec ? stamp(segment, rec) : null;
   }
 
-  // Synchronous: the VFS asks it per record while reshaping a listing.
+  // Synchronous: the VFS asks it per record while reshaping a listing. A
+  // segment nobody lists is not writable unless a source answers for
+  // unlisted segments (YoreNet's offline peers); it no longer borrows
+  // whichever source happens to be first.
   function isWritablePath(sub: string): boolean {
     const { segment, remote } = splitSub(sub);
     if (segment === null) return false;
     const placed = resolve(segment);
-    const fs = placed ? placed.state.source.fs : states[0]?.source.fs;
-    return fs?.isWritablePath ? fs.isWritablePath(remote) : false;
+    if (placed) {
+      const fs = placed.state.source.fs;
+      return fs.isWritablePath ? fs.isWritablePath(remote, placed.host.id) : false;
+    }
+    const answering = states.find((s) => s.source.answersUnlisted)?.source.fs;
+    return answering?.isWritablePath ? answering.isWritablePath(remote, null) : false;
+  }
+
+  // Hosts with a connect the composite started and has not seen finish:
+  // "<source>\0<host>". Reported as "connecting" whatever the source says.
+  const connecting = new Set<string>();
+
+  function statusOf(placed: Placed): NeighborHostStatus {
+    const key = placed.state.source.id + "\0" + placed.host.id;
+    return {
+      segment: placed.segment,
+      path: "/Neighbors/" + placed.segment,
+      sourceId: placed.state.source.id,
+      hostId: placed.host.id,
+      name: placed.host.name,
+      icon: placed.host.icon ?? "px-computer",
+      state: connecting.has(key) ? "connecting" : (placed.host.state ?? "connected"),
+      message: placed.host.message ?? null,
+    };
+  }
+
+  function announce(placed: Placed) {
+    invalidateRoot();
+    invalidate("/Neighbors/" + placed.segment);
+  }
+
+  async function connect(segment: string): Promise<NeighborConnectOutcome> {
+    const placed = await settled(() => resolve(segment));
+    if (!placed) return { error: "It is no longer on the network." };
+    const key = placed.state.source.id + "\0" + placed.host.id;
+    if (connecting.has(key)) return { error: "A connection is already being made." };
+    connecting.add(key);
+    announce(placed);
+    try {
+      const source = placed.state.source;
+      if (source.connect) return await source.connect(placed.host.id);
+      // An always-usable host: a fresh listing is the connect. The source
+      // reports a failure through the host's state, so read it back.
+      await source.fs.list(placed.host.id, "/");
+      const after = resolve(segment);
+      const host = after && after.host.id === placed.host.id ? after.host : placed.host;
+      return host.state === "error"
+        ? { error: host.message ?? "It could not be reached." }
+        : { ok: true };
+    } catch (e) {
+      return { error: e instanceof Error ? e.message : String(e) };
+    } finally {
+      connecting.delete(key);
+      announce(placed);
+    }
   }
 
   // The host and source for a mutation below a host folder.
@@ -590,6 +708,11 @@ export function createNeighborsFs(options: NeighborsFsOptions): NeighborsFs {
       if (segment === null) return listRoot();
       const placed = await settled(() => resolve(segment));
       if (!placed) return [];
+      // A host that needs a connection lists nothing until it has one:
+      // listing never connects. (An always-usable host lists on; its listing
+      // is what clears an error state.)
+      if (placed.state.source.connect && (placed.host.state ?? "connected") !== "connected")
+        return [];
       const records = await placed.state.source.fs.list(placed.host.id, remote);
       return records.map((r) => stamp(segment, r));
     },
@@ -681,5 +804,16 @@ export function createNeighborsFs(options: NeighborsFsOptions): NeighborsFs {
     sourceOf(segment: string) {
       return resolve(segment)?.state.source.id ?? null;
     },
+
+    hostAt(segment: string) {
+      const placed = resolve(segment);
+      return placed ? statusOf(placed) : null;
+    },
+
+    hostStatuses() {
+      return place(hostsNow).map(statusOf);
+    },
+
+    connect,
   };
 }

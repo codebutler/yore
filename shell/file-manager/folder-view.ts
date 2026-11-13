@@ -101,6 +101,10 @@ export interface FolderViewHandle {
    *  column's listing returns. Otherwise the navigated folder. */
   browsedFolder: () => string;
   handleArrowKey: (e: IconGridKeyInput) => boolean;
+  /** Opens an entry as a double-click does (a neighbor host connects, an
+   *  unmounted volume mounts, then the caller's onOpen runs): for a
+   *  consumer's own Enter key. */
+  open: (entry: FolderEntry) => void;
   /** Whether the list view's table holds the keyboard focus. */
   listHasFocus: () => boolean;
   destroy: () => void;
@@ -1424,6 +1428,7 @@ export function createFolderView(opts: {
     browsedFolder,
     handleArrowKey,
     listHasFocus: () => listFocused,
+    open: (entry: FolderEntry) => onOpen(entry),
     destroy,
   };
 }

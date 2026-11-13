@@ -72,8 +72,13 @@ import {
   type ListViewRow,
 } from "../../sdk/gui/toolkit.ts";
 import { widgetKernel } from "../../sdk/gui/internal/widget-kernel-access.ts";
-import { connect as connectNeighbor, hostAt } from "../../sdk/system/neighbors/internal/service.ts";
-import { neighborPanelSpec, neighborStatePanel } from "./neighbor-state-panel.ts";
+import {
+  connect as connectNeighbor,
+  hostAt,
+  mountVolume as mountNeighborVolume,
+  volumeAt,
+} from "../../sdk/system/neighbors/internal/service.ts";
+import { neighborPanelSpec, neighborStatePanel, volumePanelSpec } from "./neighbor-state-panel.ts";
 
 interface FolderViewHost {
   child: (widget: Widget) => unknown;
@@ -224,6 +229,18 @@ function menuEntry(entry: FolderEntry) {
   };
 }
 
+/** A neighbor's volume that is not mounted: drawn dimmed, and opening it
+ *  mounts it. Read from the record (`volume`, `mounted`), never from depth. */
+function unmountedVolume(entry: FolderEntry): boolean {
+  return entry.volume === true && entry.mounted === false;
+}
+
+/** A read-only volume wears a lock in its corner. */
+function volumeGlyph(entry: FolderEntry, glyph: GlyphSpec | null): GlyphSpec | null {
+  if (entry.volume !== true || entry.readOnly !== true || glyph === null) return glyph;
+  return typeof glyph === "string" ? { base: glyph, overlay: "px-lock" } : glyph;
+}
+
 function sortEntries(entries: FolderEntry[]) {
   return entries.slice().sort((a: FolderEntry, b: FolderEntry) => {
     const af = a.type === "folder";
@@ -291,6 +308,10 @@ export function createFolderView(opts: {
    *  dialogs (delete confirm, version history) open as sheets on that window
    *  instead of desktop-wide modals. The desktop passes nothing. */
   parent?: DialogParent;
+  /** The window a sheet the view opens itself hangs from when it is not
+   *  `parent`, read when needed (the file picker's own dialog window, which
+   *  exists only once the picker is open). */
+  dialogParent?: () => DialogParent;
 }): FolderViewHandle {
   let currentPath = opts.path;
   let mode: FolderViewMode =
@@ -307,6 +328,7 @@ export function createFolderView(opts: {
   const readOnly = !!opts.readOnly;
   let iconSize = opts.iconSize ?? DEFAULT_ICON_SIZE;
   const openEntry = opts.onOpen || (() => {});
+  const sheetParent = (): DialogParent => opts.dialogParent?.() ?? opts.parent ?? null;
   // Opening a neighbor host (double-click, Enter, the menu's Open) is the
   // explicit action that connects to it; listing, column drills and
   // refreshes never do. The view re-renders when the connect settles, so the
@@ -315,15 +337,33 @@ export function createFolderView(opts: {
   const onOpen = (entry: FolderEntry) => {
     const host = hostAt(entry.path);
     if (host && host.path === entry.path && host.state !== "connected") {
-      if (host.state !== "connecting") {
-        void connectNeighbor(entry.path).then(() => {
-          if (!destroyed && (currentPath === entry.path || isUnder(currentPath, entry.path)))
-            render();
-        });
-      }
+      if (host.state !== "connecting") connectAndRender(entry.path);
+    } else if (host && entry.volume === true && entry.mounted === false) {
+      // Opening a volume that is not mounted mounts it (asking for its
+      // password if it has one), then goes in.
+      void mountNeighborVolume(entry.path, { parent: sheetParent() }).then((result) => {
+        if (destroyed) return;
+        if ("ok" in result) openEntry(entry);
+        else if ("error" in result) void showMountError(entry, result.error);
+        else render();
+      });
+      return;
     }
     openEntry(entry);
   };
+
+  function connectAndRender(path: string) {
+    void connectNeighbor(path, { parent: sheetParent() }).then(() => {
+      if (!destroyed && (currentPath === path || isUnder(currentPath, path))) render();
+    });
+  }
+
+  async function showMountError(entry: FolderEntry, error: string) {
+    const { alertDialog } = await import("../../sdk/system/dialog.ts");
+    await alertDialog(`“${entry.name ?? entry.path}” could not be mounted. ${error}`, {
+      parent: sheetParent(),
+    });
+  }
   const onSelectionChange = opts.onSelectionChange || (() => {});
   // Called after each listing fetch+sort with the entries — lets a
   // consumer drive its own status bar without re-fetching the directory.
@@ -490,20 +530,33 @@ export function createFolderView(opts: {
   // show the listing.
   function neighborPanel(empty: boolean): Widget | null {
     const host = hostAt(currentPath);
-    if (!host || host.path !== currentPath) return null;
-    const spec = neighborPanelSpec(host, {
-      empty,
-      connect: () => {
-        const path = host.path;
-        const done = connectNeighbor(path).then(() => {
-          if (!destroyed && currentPath === path) render();
+    if (!host) return null;
+    // A session host that is not connected explains itself wherever you are
+    // in it (a path opened from recents or a link lands here, not on an
+    // empty folder); an always-usable host only at its own folder.
+    if (host.path === currentPath || (host.sessions && host.state !== "connected")) {
+      const spec = neighborPanelSpec(host, {
+        empty: empty && host.path === currentPath,
+        connect: () => {
+          connectAndRender(host.path);
+          // Show "Connecting…" at once, then the outcome.
+          render();
+        },
+      });
+      return spec ? neighborStatePanel(host, spec) : null;
+    }
+    const volume = volumeAt(currentPath);
+    if (!volume || volume.mounted) return null;
+    const volumePath = host.path + "/" + volume.name;
+    const spec = volumePanelSpec(host, volume, {
+      mount: () => {
+        void mountNeighborVolume(volumePath, { parent: sheetParent() }).then(() => {
+          if (!destroyed && (currentPath === volumePath || isUnder(currentPath, volumePath)))
+            render();
         });
-        // Show "Connecting…" at once, then the outcome.
-        render();
-        void done;
       },
     });
-    return spec ? neighborStatePanel(host, spec) : null;
+    return neighborStatePanel({ ...host, icon: "px-hdd" }, spec);
   }
 
   function focusRebuiltList() {
@@ -564,7 +617,7 @@ export function createFolderView(opts: {
       })),
       (id, item) => {
         const entry = entriesByPath.get(id)!;
-        if (item.glyph === undefined) item.glyph = glyphForEntry(entry);
+        if (item.glyph === undefined) item.glyph = volumeGlyph(entry, glyphForEntry(entry));
         const tile = makeFileTile(item.title, item.glyph, {
           ...item,
           syncing: tileSync(getSyncStatus(id)),
@@ -658,6 +711,9 @@ export function createFolderView(opts: {
   }
 
   function configureGridTile(entry: FolderEntry, tile: Widget, grid: IconGrid): void {
+    // Dimmed, not disabled: opening it is how it mounts.
+    if (unmountedVolume(entry)) tile.opacity(0.5).tooltip("Not mounted. Double-click to mount it.");
+    else if (entry.volume === true && entry.readOnly === true) tile.tooltip("Read only");
     let draggingPaths: readonly string[] = [];
     let releaseHold: (() => void) | null = null;
     const priorOpacity = new Map<string, number | undefined>();
@@ -812,7 +868,7 @@ export function createFolderView(opts: {
           r.modifiedAt || 0,
         ],
         selected: sel.has(r.path),
-        muted: r.type !== "folder" && !isGridEntrySelectable(r),
+        muted: unmountedVolume(r) || (r.type !== "folder" && !isGridEntrySelectable(r)),
       }));
 
     function commitSelection() {
@@ -1148,7 +1204,7 @@ export function createFolderView(opts: {
                 label: (entry.label || entry.name || "") as string,
                 branch: entry.type === "folder",
                 landable: selectable || entry.type === "folder",
-                muted: !selectable && entry.type !== "folder",
+                muted: unmountedVolume(entry) || (!selectable && entry.type !== "folder"),
               };
             }),
       };

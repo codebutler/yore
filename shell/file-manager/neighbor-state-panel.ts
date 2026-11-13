@@ -5,7 +5,7 @@
 // host's status (sdk/system/neighbors.ts hostAt); the one action a state
 // offers (Connect, Sign In…, Try Again) is the caller's to run.
 
-import type { NeighborHostStatus } from "../../sdk/system/neighbors/internal/sources.ts";
+import type { NeighborHostStatus, NeighborVolume } from "../../sdk/system/neighbors/internal/sources.ts";
 import { Box, Button, Icon, Text, foregroundColor, type Widget } from "../../sdk/gui/toolkit.ts";
 
 /** A panel's words and its one action. */
@@ -58,6 +58,20 @@ export function neighborPanelSpec(
           }
         : null;
   }
+}
+
+/** The panel for a session volume that is not mounted. */
+export function volumePanelSpec(
+  host: NeighborHostStatus,
+  volume: NeighborVolume,
+  opts: { mount: () => void },
+): NeighborPanelSpec {
+  return {
+    title: `“${volume.name}” on ${host.name} is not mounted.`,
+    message: volume.needsPassword ? "It has a password of its own." : null,
+    action: { label: "Mount", run: opts.mount },
+    dim: true,
+  };
 }
 
 /** The panel itself: the host's glyph, a line, an optional reason, a button. */

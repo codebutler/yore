@@ -43,6 +43,12 @@ import {
 } from "../taskbar/quick-launch.ts";
 import { isUserWritableEntry } from "../../sdk/system/files/internal/user-write-policy.ts";
 import { Menu } from "../../sdk/gui/toolkit.ts";
+import {
+  connect as connectNeighbor,
+  disconnect as disconnectNeighbor,
+  hostAt,
+  mountVolume as mountNeighborVolume,
+} from "../../sdk/system/neighbors/internal/service.ts";
 
 function openContextMenu(x: number, y: number, items: Menu[]) {
   const menu = new Menu().replaceItems(items);
@@ -67,6 +73,9 @@ export type IconEntry = {
   launchable?: boolean;
   appError?: string;
   creator?: string;
+  /** A neighbor's volume (the Neighbors backend marks its records). */
+  volume?: boolean;
+  mounted?: boolean;
 };
 
 const TRASH_PREFIX = "/Home/Trash/";
@@ -297,13 +306,42 @@ export async function openIconMenu(
   // "Eject" — mounted removable volumes. The volume root folder is the
   // ejectable thing; entries inside it are not. The mounter catalog
   // routes to whichever mount service owns the volume.
-  const ejectItem = isVolumeRoot
-    ? new Menu("Eject").icon("eject").onClick(() => {
-        void import("../../sdk/system/files/internal/mounters.ts").then(({ ejectVolume }) =>
-          ejectVolume(entry.path),
-        );
-      })
-    : null;
+  // A neighbor host with sessions: Connect / Sign In As… / Disconnect. Its
+  // volumes: Mount when not mounted; Eject (below) when mounted. Read from
+  // the Neighbors service and the record, never from the path's depth.
+  const neighbor = hostAt(entry.path);
+  const sessionHost = neighbor?.sessions && neighbor.path === entry.path ? neighbor : null;
+  const sessionVolume = !!neighbor?.sessions && entry.volume === true;
+  const neighborItems: Menu[] = [];
+  if (sessionHost) {
+    const connected = sessionHost.state === "connected";
+    if (!connected)
+      neighborItems.push(
+        new Menu("Connect").onClick(() => void connectNeighbor(entry.path, { parent })),
+      );
+    if (sessionHost.signIn.includes("password"))
+      neighborItems.push(
+        new Menu("Sign In As…").onClick(
+          () => void connectNeighbor(entry.path, { parent, signInAs: true }),
+        ),
+      );
+    if (connected)
+      neighborItems.push(new Menu("Disconnect").onClick(() => void disconnectNeighbor(entry.path)));
+  }
+  if (sessionVolume && entry.mounted === false) {
+    neighborItems.push(
+      new Menu("Mount").onClick(() => void mountNeighborVolume(entry.path, { parent })),
+    );
+  }
+
+  const ejectItem =
+    isVolumeRoot || (sessionVolume && entry.mounted === true)
+      ? new Menu("Eject").icon("eject").onClick(() => {
+          void import("../../sdk/system/files/internal/mounters.ts").then(({ ejectVolume }) =>
+            ejectVolume(entry.path),
+          );
+        })
+      : null;
 
   const items: Menu[] = [
     new Menu(entry.launchable ? "Launch App" : "Open").onClick(() => void onOpen?.(entry)),
@@ -314,6 +352,7 @@ export async function openIconMenu(
           ),
         ]
       : []),
+    ...neighborItems,
     ...(runItem ? [runItem] : []),
     ...appItems.map((item) =>
       new Menu(item.label).icon(item.icon ?? null).onClick(() => void item.action()),

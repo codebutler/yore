@@ -35,7 +35,13 @@ import {
 import { Menu } from "../../sdk/gui/toolkit.ts";
 import type { DialogParent } from "../../sdk/system/dialog.ts";
 import { readLocalStorage } from "../../sdk/platform/storage.ts";
-import { connect as connectNeighbor, hostAt } from "../../sdk/system/neighbors/internal/service.ts";
+import {
+  connect as connectNeighbor,
+  hostAt,
+  mountedVolumes,
+  type NeighborMountedVolume,
+} from "../../sdk/system/neighbors/internal/service.ts";
+import { effect } from "../../sdk/std/signal.ts";
 
 // localStorage["yore.files.placesDebug"]="1" traces every load, reveal,
 // rebuild and change the Locations tree store makes ([places-tree]).
@@ -59,6 +65,28 @@ export const HOST_SLOT_ID = "places:host";
 
 export function isHostSlotId(id: string): boolean {
   return id === HOST_SLOT_ID;
+}
+
+/** A mounted neighbor volume's row among the sidebar's volumes. It is an
+ *  entry point, not a second place: choosing it goes to the volume's one
+ *  path, /Neighbors/<host>/<volume>, where the same files are. */
+const NEIGHBOR_VOLUME_PREFIX = "places:neighbor-volume:";
+
+/** The canonical path a sidebar volume row stands for, or null. */
+export function neighborVolumePathOf(id: string): string | null {
+  return id.startsWith(NEIGHBOR_VOLUME_PREFIX) ? id.slice(NEIGHBOR_VOLUME_PREFIX.length) : null;
+}
+
+function glyphName(icon: string): `px-${string}` {
+  return icon.startsWith("px-") ? (icon as `px-${string}`) : "px-hdd";
+}
+
+function neighborVolumeNode(v: NeighborMountedVolume): TreeNodeData {
+  return {
+    id: NEIGHBOR_VOLUME_PREFIX + v.path,
+    label: v.name,
+    ...iconFields(v.readOnly ? { base: glyphName(v.icon), overlay: "px-lock" } : glyphName(v.icon)),
+  };
 }
 
 /** Whether the tree may list a folder's subfolders to decide its disclosure
@@ -342,6 +370,13 @@ export function createTreeStore(opts: {
       nodesById.set(p, node);
       roots.push(node);
     }
+    // Mounted neighbor volumes sit with the other volumes, as entry points
+    // to their place under Neighbors.
+    for (const v of mountedVolumes.get()) {
+      const node = neighborVolumeNode(v);
+      nodesById.set(node.id, node);
+      roots.push(node);
+    }
     if (supportsHostMounts()) {
       if (hostMount) {
         const node = await buildMountRoot(hostMount, "Host");
@@ -384,9 +419,11 @@ export function createTreeStore(opts: {
         return null;
       }
     }
+    const volumePath = neighborVolumePathOf(id);
+    if (volumePath) return volumePath;
     // Choosing a neighbor host in the sidebar opens it: connect (the folder
     // view shows "Connecting…" meanwhile). Reveal and rebuild never do.
-    if (hostNeedingConnect(id)) void connectNeighbor(id);
+    if (hostNeedingConnect(id)) void connectNeighbor(id, { parent: opts.parent?.() ?? null });
     return id;
   }
 
@@ -416,7 +453,7 @@ export function createTreeStore(opts: {
     }
     let entry: unknown = null;
     try {
-      entry = await vfsStat(id);
+      entry = await vfsStat(neighborVolumePathOf(id) ?? id);
     } catch {
       /* ignore */
     }
@@ -468,8 +505,18 @@ export function createTreeStore(opts: {
     }
   });
 
+  // The mounted neighbor volumes are rows of their own: a mount or an eject
+  // rebuilds the forest, like a disc's.
+  let seenMounted = false;
+  const stopMountedWatch = effect(() => {
+    mountedVolumes.get();
+    if (seenMounted) scheduleReload();
+    seenMounted = true;
+  });
+
   function destroy(): void {
     destroyed = true;
+    stopMountedWatch();
     if (reloadTimer) {
       clearTimeout(reloadTimer);
       reloadTimer = null;

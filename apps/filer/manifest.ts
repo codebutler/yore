@@ -13,7 +13,8 @@ export const manifest = {
   // Yore File Protocol — peer Neighbors shares (UI path stays /Neighbors/…);
   // `file:///Home/…` shows that file, selected, in its folder (a file dropped
   // on Page links to it); a link never runs what it names.
-  schemes: ["yfp", "file"],
+  // afp://<Mac>/<volume>/<path> — a classic Mac's file in Neighbors.
+  schemes: ["yfp", "file", "afp"],
   creates: [
     {
       label: "Folder",

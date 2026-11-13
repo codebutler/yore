@@ -18,7 +18,9 @@ import {
   engineLogShown,
   STATION_MAC,
   type AppleTalkStatus,
+  type ClientRole,
   type LanState,
+  type ServiceDeps,
   type SharingState,
 } from "./service.ts";
 
@@ -50,7 +52,7 @@ const mac = (id: number, node: number, since: number): ServerSession => ({
   since,
 });
 
-function harness() {
+function harness(extra: Partial<ServiceDeps> = {}) {
   let lan: LanState = { enabled: true, guests: 0 };
   let sharing: SharingState = { on: true, folders: ["/Shared"], name: "Loft" };
   const lanFns = new Set<() => void>();
@@ -142,6 +144,7 @@ function harness() {
       setTimeout: (fn) => (timers.push(fn), timers.length),
       clearTimeout: () => {},
     },
+    ...extra,
   });
   return {
     service,
@@ -407,4 +410,66 @@ test("the network off with Macs connected: stopped at once (nothing would reach 
   expect(h.notices).toEqual([
     "1 Mac is connected to “Loft” and was disconnected. The virtual network is off.",
   ]);
+});
+
+/** A client role that records what it hears. */
+function role() {
+  const heard: string[] = [];
+  const r: ClientRole = {
+    up: () => void heard.push("up"),
+    stopping: async (lanUp) => void heard.push(`stopping ${lanUp}`),
+    down: () => void heard.push("down"),
+    sessionLost: (h, reason) => void heard.push(`lost ${h} ${reason}`),
+    attention: (h, a) => void heard.push(`attention ${h} ${a.minutes} ${a.flags}`),
+    lanChanged: (lan) => void heard.push(`lan ${lan.guests}`),
+  };
+  return { r, heard };
+}
+
+test("the client role hears the station come up, its events, and go (sessions closed first)", async () => {
+  const h = harness();
+  const { r, heard } = role();
+  h.service.setClientRole(r);
+  h.service.start();
+  await h.setLan({ enabled: true, guests: 1 });
+  expect(heard).toEqual(["lan 1", "up"]);
+  h.clients[0]!.handlers.clientLost!(3, 1);
+  h.clients[0]!.handlers.clientAttention!(3, { code: 0x8005, minutes: 5, flags: 1 });
+  // File Sharing off stops the server only: the role keeps its station.
+  await h.setSharing({ on: false });
+  expect(heard).toEqual(["lan 1", "up", "lost 3 1", "attention 3 5 1"]);
+  await h.setLan({ enabled: false, guests: 1 });
+  expect(heard.slice(4)).toEqual(["lan 1", "stopping false", "down"]);
+  expect(h.clients[0]!.closed).toBe(true);
+});
+
+test("the last guest leaving keeps the station for the linger, then stops it", async () => {
+  const h = harness({ stationLingerMs: 40 });
+  const { r, heard } = role();
+  h.service.setClientRole(r);
+  h.service.start();
+  await h.setLan({ enabled: true, guests: 1 });
+  await h.setLan({ enabled: true, guests: 0 });
+  // The server stops at once (no Mac to serve); the station lingers.
+  expect(h.state.reason).toContain("No virtual machine");
+  expect(h.clients[0]!.closed).toBe(false);
+  await new Promise((resolve) => setTimeout(resolve, 60));
+  h.timers.at(-1)!(); // the linger's reconcile
+  await h.service.reconcile();
+  expect(h.clients[0]!.closed).toBe(true);
+  expect(heard).toContain("down");
+});
+
+test("a dead worker takes the client role's sessions with it", async () => {
+  const h = harness();
+  const { r, heard } = role();
+  h.service.setClientRole(r);
+  h.service.start();
+  await h.setLan({ enabled: true, guests: 1 });
+  h.clients[0]!.handlers.died(new Error("wasm trap"));
+  await h.service.reconcile();
+  expect(heard).toContain("down");
+  h.timers.at(-1)!(); // the retry
+  await h.service.reconcile();
+  expect(heard.filter((x) => x === "up")).toHaveLength(2);
 });

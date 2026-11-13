@@ -143,7 +143,7 @@ const TEMPLATE: readonly WrenchRow[] = [
       label: "Items",
       kind: "formula",
       description:
-        "A formula giving the items, one row each: a List, or a Signal, Computed or Fn holding one (a tray Signal of List(of Todo)). Rows are kept by item identity, so a changed field never rebuilds its row.",
+        "A formula giving the items, one row each: a List, or a Signal, Computed or Fn holding one (a tray Store, or a Signal of List(of Todo)). Rows are kept by item identity, so a changed field never rebuilds its row. With no row template, a list that has a default row shows each item's text.",
     },
     default: "",
   },
@@ -154,7 +154,7 @@ const TEMPLATE: readonly WrenchRow[] = [
       kind: "formula",
       linkable: true,
       description:
-        "A cell (a tray Signal) holding the item whose row is picked, two ways: picking a row sets it, setting it picks the row. Needs Selectable.",
+        "A cell (a tray Signal, or a Store's selection) holding the item whose row is picked, two ways: picking a row sets it, setting it picks the row. A list whose rows are not picked (a Repeater that is not Selectable) never sets it.",
     },
     default: "",
   },

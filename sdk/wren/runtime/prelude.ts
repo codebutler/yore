@@ -424,6 +424,10 @@ export interface BootRepeater {
   /** A row's size along the list (its height; its width when the rows run
    *  across), from the template: what a row not yet built is taken to be. */
   readonly rowSize: number;
+  /** No template controls, and the widget declares a default row (its
+   *  `@wren-template default=`): the rows are that default row, through the
+   *  block-less `items(source)`, and there is no row builder. */
+  readonly defaultRow: boolean;
 }
 
 /** A form's template containers, from its controls. */
@@ -432,6 +436,7 @@ export function formRepeaters(controls: readonly PreludeControl[]): BootRepeater
   return controls.flatMap((r) => {
     const template = templateOf(r.type);
     if (!template) return [];
+    const templated = controls.some((c) => under.get(c.id) === r.id);
     return [
       {
         id: r.id,
@@ -444,6 +449,7 @@ export function formRepeaters(controls: readonly PreludeControl[]): BootRepeater
           (c) => c.name,
         ).map((b) => ({ ...b, label: `${r.name}.${b.label}` })),
         rowSize: rowSizeOf(controls, r),
+        defaultRow: !templated && template.default !== undefined,
       },
     ];
   });
@@ -2052,11 +2058,17 @@ function boundRowsLines(
     "    WrenchBind_.start_(this, Fn.new {",
     ...(unit.bindings ?? []).map((b) => `      ${bindingLine(`this.${b.control}`, b)}`),
     ...(unit.tables ?? []).flatMap(tableLines),
-    // Each Repeater (F16 § 6): its rows follow its Items (the host builds a
-    // template copy per item and this class runs rowBindings_ on it), and
-    // its Selected cell is linked to the picked row.
+    // Each template container (F16 § 6): its rows follow its Items (the
+    // host builds a template copy per item and this class runs rowBindings_
+    // on it; with no template, a widget's own default row, when it declares
+    // one), and its Selected cell is linked to the picked row.
     ...(unit.repeaters ?? []).flatMap((r) => [
-      ...(r.items !== null
+      ...(r.items !== null && r.defaultRow
+        ? [
+            `      this.${r.name}.${r.members.items}(Fn.new { WrenchBind_.rows_(Fn.new { ${r.items} }, ${wrenString(`${r.name}.Items`)}, ${wrenString(r.id)}) })`,
+          ]
+        : []),
+      ...(r.items !== null && !r.defaultRow
         ? [
             `      this.${r.name}.estimatedRowSize(${r.rowSize})`,
             `      this.${r.name}.${r.members.items}(Fn.new { WrenchBind_.rows_(Fn.new { ${r.items} }, ${wrenString(`${r.name}.Items`)}, ${wrenString(r.id)}) }) {|item, index| ${buildClassName(unit.name)}.${rowBuilderName(r.id)}(this, item, index) }`,

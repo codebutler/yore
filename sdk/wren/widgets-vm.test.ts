@@ -1113,6 +1113,45 @@ System.print(plain.items)
   });
 
 for (const thread of ["main", "worker"] as const)
+  test(`a ListView's default row follows its item's cells without being built again (${thread})`, async () => {
+    await boot(thread);
+    const r = await run(`
+import "gui/lists" for ListView
+import "std/signal" for Signal
+class Person {
+  construct new(name) { _name = Signal.new(name) }
+  name { _name }
+  toString { _name.value }
+}
+var ada = Person.new("Ada")
+var people = Signal.new([ada, Person.new("Grace")])
+var list = ListView.new().items(people)
+Probe.keep(list)
+`);
+    expect(r.errors).toEqual([]);
+    type Rows = WidgetNode & { getRowWidgets(): readonly WidgetNode[] };
+    const [list] = kept as unknown as [Rows];
+    const renderer = new RecordingRenderer();
+    const mounted = list.mount(renderer, "listview-vm-follow");
+    renderer.emit({ type: "resize", id: list.id, width: 320, height: 200 });
+    const texts = () =>
+      list
+        .getRowWidgets()
+        .map((row) => (row.childNodes[0] as unknown as { getText?(): string })?.getText?.() ?? "");
+    await until(() => texts().join() === "Ada,Grace");
+    const before = list.getRowWidgets();
+    const renamed = await run(`ada.name.set("Augusta")`);
+    expect(renamed.errors).toEqual([]);
+    await until(() => texts().join() === "Augusta,Grace");
+    expect(texts()).toEqual(["Augusta", "Grace"]);
+    // The same rows: the label followed the cell.
+    expect(list.getRowWidgets()).toEqual(before);
+    expect(list.getRowWidgets()[0]).toBe(before[0]!);
+    expect(vm!.errors()).toEqual([]);
+    mounted.dispose();
+  });
+
+for (const thread of ["main", "worker"] as const)
   test(`a ListView's items(source) rows look exactly like its options rows (${thread})`, async () => {
     await boot(thread);
     const r = await run(`

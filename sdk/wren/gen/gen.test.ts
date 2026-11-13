@@ -933,7 +933,7 @@ export class Story extends Feed {}
     // takes Widget's alignment as a String.
     const generated = readFileSync(join(REPO, "sdk/wren/generated/gui/lists/ListView.ts"), "utf8");
     expect(generated).toContain("if (source is String) return super.items(source)");
-    expect(generated).toContain("defaultRow(item.toString)");
+    expect(generated).toContain("defaultRow(item.toString).bindText(Fn.new { item.toString })");
   });
 });
 

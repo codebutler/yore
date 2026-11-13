@@ -17,7 +17,7 @@ export const ListViewDesign: DesignerControl = {
     width: 30,
     height: 24,
   },
-  container: null,
+  container: "place",
   flow: null,
   slots: [],
   rows: [

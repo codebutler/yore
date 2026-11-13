@@ -4,7 +4,7 @@ A `.wap` is a Wrench project shipped as an app (`apps/<id>/<id>.wap`, listed
 in `shell/bundled-wap-catalog.ts`); a `.wrench` is the same YAML as a sample or
 fixture. Both are written as a Wrench user would write them in Wrench: forms
 designed in rows, state in the component tray, properties bound to formulas,
-lists repeated from templates, tests inside the project. Hand-written Wren
+lists bound to their items, tests inside the project. Hand-written Wren
 that pushes values into widgets is the exception, not the shape.
 
 The five shipped apps were audited in Nov 2026: only Calc used bindings, and
@@ -23,17 +23,21 @@ Before writing code, ask which of these the behaviour is. The F16 design is
 `docs/superpowers/plans/2026-10-01-f16-reactive-binding-design.md`; the
 reference projects are `test-fixtures/wrench/todo-form.wrench` (tray Signal,
 Computed, Repeater, two-way binding), `test-fixtures/wrench/rolodex.wrench`
-(Store, selection, Record rules), `apps/calc/calc.wap` (bound rows, looks as
-rows, verbs), `apps/telnet/telnet.wap` (a persisted Store of Records in a
-Repeater, objects whose state is cells, bound commands) and
-`apps/porthole/porthole.wap` (bound command Text/Icon/Checked).
+(Store, selection, Record rules), `test-fixtures/wrench/no-code-lists.wrench`
+(a ListView and a Repeater over one Store, picked together and edited in
+place, with a form class that has no members), `apps/calc/calc.wap` (bound
+rows, looks as rows, verbs), `apps/telnet/telnet.wap` (the reference list: a
+persisted Store of Records in a ListView with a row template, objects whose
+state is cells, bound commands) and `apps/porthole/porthole.wap` (bound
+command Text/Icon/Checked).
 
 | You need | Use | Not |
 |---|---|---|
 | A value that changes and that widgets show | a tray **Signal** (`kind: Signal`, `type`, `value`) | a `_field` plus a `refresh_()` that copies it into widgets |
 | A value derived from others (a count, a filtered list, a label) | a tray **Computed** (`formula:`), or a bound property's formula | recomputing it in every handler |
 | A widget property that follows state | a **binding**: `binds: { text: "left.value == 1 ? …" }` on the control (`twoWay: true` to write back); in code `label.text = live { … }` | `label.text = …` after each change |
-| A list of rows, of any length | a **Repeater** whose children are the row template (a flow Box for a row of controls), `binds: { items: …, selected: … }`, `item`/`index` in the row's formulas, handlers taking `(e, item, index)` (a Repeater's own ItemActivate gives `e.index`). It builds only the rows in view and scrolls itself: Tasks shows 5,000 | creating widgets in a loop; a ListView filled by hand in `onRowNeeded` |
+| A list of rows, of any length | a **ListView** with `binds: { items: …, selected: { formula: store.selection, twoWay: true } }`. With no children each row is the item's text (`item.toString`, so a list of Records wants a template); when the row is more than text, its children are the row template (a flow Box for a row of controls), with `item`/`index` in their formulas and handlers taking `(e, item, index)`. The template is drawn as placed (the list's row adds no padding, keeps its washes). ItemDoubleClick (a double-click, or Enter) opens the picked item: read the Selected cell. Rows are kept by item identity and only the rows in view are built | creating widgets in a loop; a ListView filled by hand in `onRowNeeded` |
+| A stack of controls repeated per item that is not a list (a row of cards, a column of editors) | a **Repeater** with the same Items/Selected rows and template (Selectable when its rows are picked; its ItemActivate gives `e.index`). Tasks' 5,000-row list is still one (it predates ListView as the list) | the same, by hand |
 | A structured value with fields | a project **Record** (`records:`): its fields are cells, so a two-way Checkbox edits `item.done` in place; `rules:` validate it | a Map, or a type-only `record` when the value is edited or shown |
 | A collection kept in a file, with undo | a tray **Store** (`of:` a Record, `persist:` a path, `initial:` default data); `selection`, `where`, `sortBy` are live | hand-written JSON load/save/watch |
 | Something on a schedule | a tray **Timer** (`interval`, `enabled`, a `Tick` handler); bind `enabled` to pause it | `Timers.every` plus pause/resume plumbing |
@@ -59,12 +63,11 @@ the goal; Load mostly wires what rows cannot say.
   recognise your own save coming back (Tasks keeps each file's text): a
   watch that re-reads the folder on every change made Tasks take 4 s per
   tick at 5,000 tasks.
-- **A Repeater row is built again when its place holds another item.** Rows
-  are kept by place, not by item: an item inserted above the view rebuilds
-  the rows below it that are shown (a screenful, a few milliseconds). A
-  Selected cell follows its item by identity, so an app whose items are
-  replaced by changed copies moves the pick to the copy itself (Tasks'
-  `keepPick_`).
+- **A changed copy is a new item.** Rows and the pick are kept by item
+  identity, so an app that replaces an item by a changed copy (Tasks: each
+  task is an immutable Map) gets a new row for it, and the old item's pick
+  lets go — it never moves to a neighbour. To keep the pick on the copy,
+  set the Selected cell to it while the list shows it (Tasks' `edit_`).
 - **A row binds only where the widget follows a signal.** A one-way bind
   sets the property to a Computed, which works when the toolkit has a
   `bind<Name>` for it (`bindText`, `bindOpacity`, `bindAriaLabel`); a row
@@ -119,6 +122,8 @@ CI. Do not add an `apps/<id>/*.test.ts` for a `.wap`'s behaviour.
 - The program's network is `FakeNet.sockets.listen(port)`: a server the test
   plays (`received()`, `send(text)`, `sendBytes([…])`, `close()`); a port
   nothing listens on refuses, as the real network does.
+- A control in a list's row template is named by the list and the row,
+  from 0: `form["taskList[1].doneBox"]`, `form.click("favoriteList[0].star")`.
 - What happens during a file wait is `Fake.files.onNext("read" | "write" |
   "remove" | "uniqueName" | "list") { … }` (the block runs while that call
   is in flight) and `Fake.files.failNext(operation, message)`.
@@ -148,9 +153,9 @@ CI. Do not add an `apps/<id>/*.test.ts` for a `.wap`'s behaviour.
 
 ## Checklist before calling a Wrench app done
 
-1. Every value a widget shows comes from a binding, a Repeater, or a
-   command's `live` formula; no `refresh_()`/`update_()` copies state into
-   widgets.
+1. Every value a widget shows comes from a binding, a list bound to its
+   items (ListView, Repeater), or a command's `live` formula; no
+   `refresh_()`/`update_()` copies state into widgets.
 2. State is in the tray (Signals, Computeds, Stores, Timers); structured
    data is a project Record.
 3. Looks are designer rows (`props`, `states`, `mobile`), not Load code.

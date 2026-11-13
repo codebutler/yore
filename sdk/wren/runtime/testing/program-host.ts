@@ -556,6 +556,9 @@ interface TestControl {
  *  running (`attachTerminal`): what it waits for could only run after. */
 class WaitingForInputError extends Error {}
 
+/** A control in a list's row, as a test names it: `list[index].control`. */
+const ROW_CONTROL = /^(.+)\[(\d+)\]\.(.+)$/;
+
 /** Compile the project, boot every form, run the startup object (or the
  *  form `opts.startup` names). */
 export async function startProgramHost(
@@ -1411,6 +1414,44 @@ export async function startProgramHost(
       if (typeof read === "function") sample[field] = (read as () => unknown).call(widget);
     }
   }
+  /** The form control (not in a row, not inside a user control) with the
+   *  id or name `name` on run form `formId`. */
+  function namedControlId(name: string, formId: string): string | null {
+    const exact = all.get(name);
+    if (exact && !rowControls.has(exact.spec.id) && exact.formId === formId) return exact.spec.id;
+    for (const c of all.values())
+      if (
+        c.formId === formId &&
+        c.spec.name === name &&
+        !rowControls.has(c.spec.id) &&
+        !partControls.has(c.spec.id)
+      )
+        return c.spec.id;
+    return null;
+  }
+  /** The control named (or with the designer id) `name` in row `index`
+   *  (from 0) of the list control `list` repeats it in: `list[1].doneBox`.
+   *  The row is the list's own (its row widgets, from the first shown);
+   *  null when the list, the row or the control is not there. */
+  function rowControlId(list: string, index: number, name: string, formId: string): string | null {
+    const listId = namedControlId(list, formId);
+    const widget = listId === null ? null : all.get(listId)?.instance.widget;
+    if (!widget) return null;
+    const rows = widget as unknown as {
+      getRowWidgets?(): readonly WidgetNode[];
+      visibleRange?(): { readonly start: number; readonly end: number };
+    };
+    if (typeof rows.getRowWidgets !== "function") return null;
+    const start = rows.visibleRange?.().start ?? 0;
+    const row = rows.getRowWidgets()[index - start];
+    if (!row) return null;
+    for (const c of all.values()) {
+      if (c.formId !== formId || !rowControls.has(c.spec.id)) continue;
+      if (c.spec.name !== name && c.spec.id.replace(/@.*$/, "") !== name) continue;
+      if (contains(row, c.instance.widget.id)) return c.spec.id;
+    }
+    return null;
+  }
   /** The widget a double-click lands on: the picked row inside the control
    *  (the first selected widget within it, as a list marks its row), or the
    *  control itself. */
@@ -2024,17 +2065,9 @@ export async function startProgramHost(
       return startupTarget;
     },
     controlId(name, formId) {
-      const exact = all.get(name);
-      if (exact && !rowControls.has(exact.spec.id) && exact.formId === formId) return exact.spec.id;
-      for (const c of all.values())
-        if (
-          c.formId === formId &&
-          c.spec.name === name &&
-          !rowControls.has(c.spec.id) &&
-          !partControls.has(c.spec.id)
-        )
-          return c.spec.id;
-      return null;
+      const inRow = ROW_CONTROL.exec(name);
+      if (inRow) return rowControlId(inRow[1]!, Number(inRow[2]), inRow[3]!, formId);
+      return namedControlId(name, formId);
     },
     parentOf(id) {
       const child = all.get(idOf(id));

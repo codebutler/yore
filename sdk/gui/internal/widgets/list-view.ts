@@ -295,6 +295,7 @@ const LIST_VIEW_KEYS: readonly string[] = [
  *
  * @wren-control icon=list-box size=120x90 min=30x24 rows=options,sorted,empty,bordered omit=direction,rowsSelectable,SelectionChange,ItemActivate event=Change
  * @wren-category Lists
+ * @wren-container
  */
 export class ListView<K extends ListKey = ListKey> extends Repeater {
   protected static override readonly widgetKind: WidgetKind = "list";

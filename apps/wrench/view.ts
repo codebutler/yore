@@ -257,6 +257,7 @@ import {
   REPEATER_ROWS_KEY,
   templateControls,
   templateExtent,
+  templateOf,
 } from "../../sdk/wren/runtime/repeater-model.ts";
 import { absoluteRect, hitItem } from "../../sdk/gui/design-surface-geom.ts";
 import { canvasPainterWorker } from "../../sdk/gui/canvas-surface.ts";
@@ -2031,6 +2032,15 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
         // A preview that lands redraws the rows (their templates' bound rows).
         previewed.get();
         untrack(() => {
+          const templates = templateControls(doc.controls, control.id);
+          // A list with no template draws its own default rows (a ListView's
+          // options, or its items' text): there is nothing to sketch.
+          if (!templates.length && templateOf(control.type)?.default !== undefined) {
+            if (ghosts.length) widget.replaceChildren([]);
+            for (const ghost of ghosts) ghost.dispose();
+            ghosts = [];
+            return;
+          }
           for (const ghost of ghosts) ghost.dispose();
           const count = Math.max(
             1,
@@ -2041,7 +2051,6 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
           const size = across
             ? { width: extent.width, height: control.height }
             : { width: control.width, height: extent.height };
-          const templates = templateControls(doc.controls, control.id);
           const row = () => new Box().relative().flexNone().w(size.width).h(size.height).clip();
           // The template's own slot: the surface draws the real controls over it.
           ghosts = [row()];
@@ -2184,10 +2193,10 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
         } else surface.itemContent(item.id, instance.widget);
         placed = true;
         registerSlots(item.control);
-        // A Repeater sketches its rows (F16 § 6.1): the template sits in the
-        // first row's slot (the surface draws the template controls there),
-        // and Rows − 1 faded, inert copies of it follow, so the layout is
-        // judged with several rows without a VM. Rebuilt on every change
+        // A template container sketches its rows (F16 § 6.1): the template
+        // sits in the first row's slot (the surface draws the template
+        // controls there), and Rows − 1 faded, inert copies of it follow, so
+        // the layout is judged with several rows without a VM. Rebuilt on every change
         // to the form (a template control moved, a Rows edit).
         if (kind.repeats) ghostRows(item.id, instance.widget);
       })

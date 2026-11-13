@@ -353,6 +353,9 @@ class Signal(of T) {
   // The live index of the row `render` is building now (a Signal of its
   // place, kept up to date while the row lives): read during render.
   static rowIndex_ { Rows_.building }
+  // The row `render` is building now (the widget's own row the result goes
+  // in): read during render.
+  static row_ { Rows_.buildingRow }
   // How many lists follow a source with rows_ now (a test reads it to see
   // that scopes release theirs).
   static rowsCount_ { Rows_.live_ }
@@ -552,6 +555,8 @@ class Rows_ {
   }
   static building { __building }
   static building=(cell) { __building = cell }
+  static buildingRow { __buildingRow }
+  static buildingRow=(row) { __buildingRow = row }
   // How many lists follow a source now (a test reads it to see that
   // scopes release theirs).
   static live_ { __live == null ? 0 : __live }
@@ -564,6 +569,7 @@ class Rows_ {
     Reactive_.observer = __pending[0]
     Reactive_.owner = __pending[1]
     __building = __pending[2]
+    __buildingRow = __pending[3]
     __pending = null
   }
   static pending_=(state) { __pending = state }
@@ -767,11 +773,12 @@ class Rows_ {
     var index = _places[key]
     var cell = Signal.new(index)
     var owner = Owner_.new(null)
-    var outer = [Reactive_.observer, Reactive_.owner, Rows_.building]
+    var outer = [Reactive_.observer, Reactive_.owner, Rows_.building, Rows_.buildingRow]
     Rows_.pending_ = outer
     Reactive_.observer = null
     Reactive_.owner = owner
     Rows_.building = cell
+    Rows_.buildingRow = row
     var w = render.arity >= 2 ? render.call(item, index) : render.call(item)
     Rows_.settle_()
     if (w == null) {

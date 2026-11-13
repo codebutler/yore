@@ -256,7 +256,7 @@ export const ListView = defineClass("ListView", {
       t.void,
       "Keeps one row per item of a List (or a Signal, Computed or Fn holding one), each the row defaultRow makes from the item's text: items with a block gives the rows of your own.",
       {
-        wren: "if (source is String) return super.items(source)\nreturn Signal.rows_(this, source, Fn.new {|item, index| defaultRow(item.toString) })",
+        wren: "if (source is String) return super.items(source)\nreturn Signal.rows_(this, source, Fn.new {|item, index| defaultRow(item.toString).bindText(Fn.new { item.toString }) })",
         fluent: true,
         docs: 'A String is still the alignment of the children (`items("center")`).',
       },

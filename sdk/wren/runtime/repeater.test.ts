@@ -116,6 +116,7 @@ describe("the generated base class", () => {
           },
         ],
         rowSize: 24,
+        defaultRow: false,
       },
     ]);
     const source = formBaseSource({

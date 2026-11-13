@@ -245,6 +245,11 @@ export class TestForm {
   }
 
   /** Reads a named control, or a qualified id for one inside a user control, as its live widget; aborts when absent.
+   *
+   * A control in a list's row template is named by the list and the row
+   * (from 0): `form["taskList[1].doneBox"]`. Every method that takes a
+   * control's name (`click`, `type`, …) takes that name too.
+   *
    * @wren-operator []
    * @example
    * ```wren
@@ -252,6 +257,7 @@ export class TestForm {
    * if (false) {
    *   var form = TestRun.start()
    *   System.print(form["entry"].visible)
+   *   form.click("list[0].doneBox")
    * }
    * ```
    */

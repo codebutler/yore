@@ -329,7 +329,8 @@ reads and writes.
   The Radios in one container are one set.
 - **Select** — a drop-down list (`select1`, …): its **Options**, one per
   line, or entries with values set from code.
-- **ListView** — a list of options to pick one of (`listView1`, …).
+- **ListView** — a list to pick one of (`listView1`, …): its **Options**, or
+  its **Items** bound to a list (see ListView below).
 - **Slider** — a thumb between Min and Max with a Value (VB's scroll bars;
   `slider1`, …). **Orientation** stands it up: Min is then at the bottom
   and Max at the top, like a volume fader, and the Up and Right arrow keys
@@ -446,7 +447,7 @@ called anything.
   (`"left"`, `"right"`, `"middle"`), `e.buttons` (the ones held down),
   `e.x`/`e.y` in pixels from the control's corner, and the same four
   modifiers. A value change carries the new value: an Input's **Input**
-  has `e.value`, a ListView's **Change** `e.id`, a Checkbox's
+  has `e.value`, a ListView's **Change** `e.value` (the picked row's key), a Checkbox's
   `e.checked`. The form's own events are the same values its window
   reports — a KeySample, a MouseSample, a PressSample for a Click, a
   **WidgetResizeEvent** for Resize; its **Load** is a **FormLoadEvent**,
@@ -2142,6 +2143,18 @@ project generates: `Contact` with fields `name as String` and
 fields, `data` the plain shape and `Contact.from(data)` back, and
 **rules** — `when ⇒ message` lines such as `email.value.contains("@") ⇒ An email needs an @.` —
 that `problems` lists and `valid` sums up.
+
+### ListView
+
+A **ListView** (Toolbox ▸ Lists) is the list to reach for. Bind its
+**Items** to a list, a cell holding one or a Store, and link **Selected**
+two ways to a cell (a Store's `selection`): picking a row writes the cell,
+setting the cell picks the row. With nothing inside it, each row shows its
+item's text (a Record's is its fields; give it a row template for anything
+else). Drop controls into it to make the row template, exactly as in a
+Repeater below: each row is drawn as you placed it, with the list's hover
+and pick. **ItemDoubleClick** comes with a double-click or Enter on the
+picked row; read the Selected cell for its item. None of this needs code.
 
 ### Repeater
 

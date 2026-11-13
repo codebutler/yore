@@ -32,7 +32,13 @@ import {
   realizedModes,
   type FlowProps,
 } from "./layout.ts";
-import { holdsTemplate, templateControls, templateExtent, templateMap } from "./repeater-model.ts";
+import {
+  holdsTemplate,
+  templateControls,
+  templateExtent,
+  templateMap,
+  templateOf,
+} from "./repeater-model.ts";
 import { STATE_NAMES, lowerStateLook, stateField } from "./state-looks.ts";
 import type { PropValue } from "./controls/types.ts";
 import { wrenLiteral, wrenString } from "./wren-literal.ts";
@@ -531,6 +537,9 @@ export function buildClassSource(unit: BuildUnit): string {
   ];
   for (const repeater of unit.controls.filter((c) => holdsTemplate(c.type))) {
     const row = rowControls(unit.controls, repeater);
+    // No template: the widget draws its own default row (prelude.ts's
+    // block-less `items`), so there is no row to build.
+    if (!row.controls.length && templateOf(repeater.type)?.default !== undefined) continue;
     const { width, height } = row.size;
     const across = repeater.props.direction === "row";
     // A list whose rows may be picked shows the pick and the pointer the
@@ -554,6 +563,10 @@ export function buildClassSource(unit: BuildUnit): string {
       // so the pick's wash is too) and paints nothing of its own: the list
       // shows through, whatever it sits on.
       `    var root = ${BOX_CLASS}.new().relative().flexNone()${across ? `.width(${width})` : `.widthSizing("fill")`}.height(${height}).minW(0).minH(0).clip().z(0).foreground(${COLOR_CLASS}.foreground)${picking}`,
+      // The row is drawn as it was designed: the list's own row around it
+      // (a ListView's, which pads its content) adds no padding, and keeps
+      // its hover and pick washes.
+      "    Signal.row_.padX(0).padY(0)",
       ...scopeSource({
         controls: row.controls,
         frame: row.size,

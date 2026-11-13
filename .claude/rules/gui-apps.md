@@ -1372,7 +1372,7 @@ elsewhere, "⌃⇧F8" and "⇧⌘Z" on a Mac, where Redo is ⇧⌘Z (Ctrl+Y else
   (`sdk/gui/desktop.ts`: desktop icons, Filer's list and column rows). Filer's icon mode draws it — use it for any file grid instead of re-spelling the
   glyph-over-label recipe),
   `SearchField` (the toolbar/rail search input — atlas/filer; it keeps its
-  own text: `value`/`bindValue` + `onInput`), `ListView` (the one list of rows — a `ListViewItem` row by default (label,
+  own text: `value`/`bindValue` + `onInput`), `ListView` (the one list of rows — a Repeater with the ListViewItem row: a `ListViewItem` row by default (label,
   glyph, dim detail, key hint, marked characters), a plain string through the
   classic options face (`options`/`addOption`/`sorted`/`selectedIndex`, the
   Wrench list box), or the program's own rows: `onRowNeeded(({ key, index,
@@ -1384,7 +1384,7 @@ elsewhere, "⌃⇧F8" and "⇧⌘Z" on a Mac, where Redo is ⇧⌘Z (Ctrl+Y else
   only when its item says something new (label, detail, key hint, marks,
   glyph, muted), so items rebuilt as new objects keep their rows;
   `picking(false)` for rows that are not choices; cards, terminal's remote
-  picker, Tasks, Beacon, Filer's columns; one Tab
+  picker, Beacon, Filer's columns, Wrench apps' lists (Telnet's Favorites); one Tab
   stop whose rows never take focus: a click focuses the list, and the same
   navigation keys as `Tree` move the selection through `onChange`; an item's
   `detail` is dim text at the row's right and `marks` bolds the label's

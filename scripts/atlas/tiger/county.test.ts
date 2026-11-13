@@ -374,6 +374,30 @@ describe("assembleCounty over Middlesex County, CT", () => {
     expect(() => mergeDuplicate(a, differs)).toThrow(/113880137.*L/);
   });
 
+  test("1992 records the national build met: stray line, blank RTSQ, a code named twice", () => {
+    const base = files(1992);
+    const pad = (l: string, n: number): string => l.padEnd(n, " ") + "\r";
+    // TGR92S55.NAM opens with a one-character line; it holds no record.
+    const stray = assembleCounty({ ...base, NAM: "c\r\n" + base.NAM }, 1992, "09", "007");
+    expect(stray.chains).toEqual(county(1992).chains);
+    // A continuation RT4 with a blank RTSQ (FL TGR12039.F54) comes after the TLID's others.
+    const line4 = (seq: string, feat: number): string =>
+      pad(`40005 113875860${seq}${String(feat).padStart(8)}`, 58);
+    const rt4 = base["4"]!.replace(/\n$/, "") + "\n" + line4("   ", 14) + "\n";
+    const blank = assembleCounty({ ...base, "4": rt4 }, 1992, "09", "007");
+    expect(blank.chains.find((c) => c.tlid === 113875860)!.alts).toEqual([
+      { dirp: "", name: "State Hwy 9", type: "", dirs: "" },
+      { dirp: "", name: "Boulder", type: "Dr", dirs: "" },
+    ]);
+    // A place code filed under a second name (PA 1992 place 69336): the first
+    // filed name stays and the conflict is counted.
+    const twice =
+      base.NAM!.replace(/\n$/, "") + "\n" + pad("0509   01150Other Name city", 80) + "\n";
+    const named = assembleCounty({ ...base, NAM: twice }, 1992, "09", "007");
+    expect(named.stats.nameConflicts).toEqual({ 'place 09:01150 "Ansonia" / "Other Name"': 1 });
+    expect(named.localities).toEqual(county(1992).localities);
+  });
+
   test("disagreeing boundary copies resolve by kind when the counties are known", () => {
     const a = chain(2000, 113880137);
     const seen: string[] = [];

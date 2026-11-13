@@ -72,6 +72,7 @@ export interface RT2 {
 }
 export interface RT4 {
   tlid: number;
+  /** NaN when blank: the record comes after the TLID's earlier ones. */
   seq: number;
   feats: number[];
 }
@@ -315,6 +316,9 @@ export function readRecords(
   for (let i = 0; i < lines.length; i++) {
     let line = lines[i] as string;
     if (line.endsWith("\r")) line = line.slice(0, -1);
+    // A line of one character holds no record (WI 1992's TGR92S55.NAM opens
+    // with a stray "c"); every record is at least 52 characters.
+    if (line.length <= 1) continue;
     reader.lineNo = i + 1;
     reader.text = line;
     if (line.length !== layout.length) {

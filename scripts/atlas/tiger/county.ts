@@ -100,6 +100,8 @@ export interface CountyStats {
   undocumentedFlags: Record<string, number>;
   /** "place 09:47500" → chain sides in this county filed with a code no name record names. */
   unnamedCodes: Record<string, number>;
+  /** A code filed under two names in the name records → counties that read it (the first name is kept). */
+  nameConflicts: Record<string, number>;
 }
 
 const LSAD = [
@@ -221,7 +223,14 @@ export function assembleCounty(
       if (list) list.push(r);
       else m.set(r.tlid, [r]);
     }
-    for (const list of m.values()) list.sort((a, b) => a.seq - b.seq);
+    // A blank sequence (NaN) takes the place after the one filed before it.
+    for (const list of m.values()) {
+      let last = 0;
+      const seqs = list.map((r) => (Number.isNaN(r.seq) ? (last += 1e-3) : (last = r.seq)));
+      const order = list.map((_, i) => i).sort((a, b) => seqs[a]! - seqs[b]! || a - b);
+      const sorted = order.map((i) => list[i]!);
+      list.splice(0, list.length, ...sorted);
+    }
     return m;
   };
   const shapes = linked<RT2>(rt2, "2");
@@ -240,6 +249,7 @@ export function assembleCounty(
     skippedRanges: 0,
     excludedSides: 0,
     unnamedCodes: {},
+    nameConflicts: {},
     undocumentedFlags: {},
   };
   const noteRouteLike = (f: Feature): void => {
@@ -340,7 +350,8 @@ export function assembleCounty(
     return { ...l, lon, lat };
   });
 
-  const { places, cousubs, counties } = entityNames(names, vintage, state, county);
+  const { places, cousubs, counties, conflicts } = entityNames(names, vintage, state, county);
+  for (const c of conflicts) stats.nameConflicts[c] = (stats.nameConflicts[c] ?? 0) + 1;
   const localities = placeLocalities(chains, byTlid, places, cousubs, state, county, stats);
   return { chains, landmarks, localities, counties, stats };
 }
@@ -356,7 +367,13 @@ function entityNames(
   vintage: Vintage,
   state: string,
   county: string,
-): { places: Map<string, string>; cousubs: Map<string, string>; counties: Record<string, string> } {
+): {
+  places: Map<string, string>;
+  cousubs: Map<string, string>;
+  counties: Record<string, string>;
+  conflicts: string[];
+} {
+  const conflicts: string[] = [];
   const places = new Map<string, string>();
   const cousubs = new Map<string, string>();
   const counties: Record<string, string> = {};
@@ -376,9 +393,11 @@ function entityNames(
     const have = map ? map.get(r.code) : counties[r.county ?? ""];
     if (prior !== undefined) {
       if (prior === r.dataYear) {
-        if (have !== name) {
-          throw new Error(`${r.kind} ${state}:${key.slice(1)} is named "${have}" and "${name}"`);
-        }
+        // One code filed under two names in one year (PA 1992: place 69336 is
+        // "Seven Springs" three times and "Three Springs" once): the first
+        // filed name stays, and the conflict is counted.
+        if (have !== name)
+          conflicts.push(`${r.kind} ${state}:${key.slice(1)} "${have}" / "${name}"`);
         continue;
       }
       if (r.dataYear !== "") continue; // the blank (current) row is kept
@@ -387,7 +406,7 @@ function entityNames(
     if (map) map.set(r.code, name);
     else counties[r.county ?? ""] = name;
   }
-  return { places, cousubs, counties };
+  return { places, cousubs, counties, conflicts };
 }
 
 /** A real code: not blank and not all zeros ("00000" files a side in no entity). */

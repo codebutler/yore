@@ -318,6 +318,7 @@ export class TigerDiscBuild {
     skippedRanges: 0,
     excludedSides: 0,
     undocumentedFlags: {},
+    nameConflicts: {},
     unnamedCodes: {},
   };
 
@@ -382,6 +383,7 @@ export class TigerDiscBuild {
     addCounts(t.unparsedRouteLike, s.unparsedRouteLike);
     addCounts(t.undocumentedFlags, s.undocumentedFlags);
     addCounts(t.unnamedCodes, s.unnamedCodes, `${fips} `);
+    addCounts(t.nameConflicts, s.nameConflicts);
     this.#countyFips.push(fips);
     if (this.#countyFips.length % 25 === 0) collectGarbage();
     else sampleRss();

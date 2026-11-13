@@ -98,7 +98,9 @@ const RT4: Layout = {
   tag: "4",
   fields: {
     TLID: f(6, 15, "int"),
-    RTSQ: f(16, 18, "int"),
+    // Blank in a few 1992 continuation records (FL 1992 TGR12039.F54 line 562,
+    // eleven counties nationally): read as filed after the TLID's others.
+    RTSQ: f(16, 18, "int?"),
     FEAT1: f(19, 26, "int?"),
     FEAT2: f(27, 34, "int?"),
     FEAT3: f(35, 42, "int?"),

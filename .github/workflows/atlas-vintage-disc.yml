@@ -119,6 +119,8 @@ jobs:
           echo '```json' >> "$GITHUB_STEP_SUMMARY"
           cat data/atlas/_dist/atlas-${{ matrix.year }}.iso.json >> "$GITHUB_STEP_SUMMARY"
           echo '```' >> "$GITHUB_STEP_SUMMARY"
+          # Also in the log, where `gh run view --log` can read it.
+          cat data/atlas/_dist/atlas-${{ matrix.year }}.iso.json
 
       # The national disc is multi-GB (1992 ≈ 2.2 GiB), which `wrangler r2 object
       # put` CANNOT upload — it has a hard 300 MiB single-file cap and does no

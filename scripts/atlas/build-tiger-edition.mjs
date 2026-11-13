@@ -41,6 +41,8 @@
 //   --cache <dir>    keep downloaded zips at <dir>/<year>/<ss>/ and reuse them
 //                    (the layout measure.mjs uses)
 //   --keep-work      leave the intermediate files (NDJSON, buckets, spools)
+//   --any-tippecanoe build with a tippecanoe other than the pinned one
+//                    (scripts/atlas/tippecanoe.ref); its digest will differ
 //
 // Strict: a county the archive lists but that cannot be fetched, a missing
 // required record file (RT1; RTC in 2000/2006; the state's NAM in 1992,
@@ -60,7 +62,16 @@ import { BUCKET_DEG } from "./tiger/buckets.ts";
 import { TigerDiscBuild, cpuMs, discMeta, gzip, peakRssMb, sampleRss } from "./tiger/disc.ts";
 import { recordFileName } from "./tiger/reader.ts";
 import { ALL_STATES, stateName } from "./tiger/states.ts";
-import { appendFileSync, mkdirSync, mkdtempSync, rmSync, statSync, writeFileSync } from "node:fs";
+import {
+  appendFileSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  statSync,
+  writeFileSync,
+} from "node:fs";
+import { spawnSync } from "node:child_process";
 import { homedir, tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -145,6 +156,26 @@ function roadPlaceFilter() {
 // the output's name into the archive's metadata, so it runs inside `work`
 // with paths relative to it and a fixed name: the same data gives the same
 // bytes wherever the work directory is.
+/** The pinned tippecanoe: `<version> <commit>` in scripts/atlas/tippecanoe.ref. */
+const TIPPECANOE_PIN = (() => {
+  const [version, commit] = readFileSync(new URL("./tippecanoe.ref", import.meta.url), "utf8")
+    .trim()
+    .split(/\s+/);
+  return { version, commit };
+})();
+
+/** The installed tippecanoe's and xorriso's versions ("2.79.0", "1.5.8.pl02"), for `<iso>.json`. */
+function toolVersions() {
+  const out = (cmd, args) => {
+    const r = spawnSync(cmd, args, { encoding: "utf8" });
+    return `${r.stdout ?? ""}${r.stderr ?? ""}`;
+  };
+  return {
+    tippecanoe: /v?(\d+\.\d+\.\d+)/.exec(out("tippecanoe", ["--version"]))?.[1] ?? "missing",
+    xorriso: /xorriso (\S+)/.exec(out("xorriso", ["-version"]))?.[1] ?? "missing",
+  };
+}
+
 async function tippecanoe({ work, roads, places, out, maxZoom, name }) {
   const rel = (p) => {
     if (!p.startsWith(work + "/")) throw new Error(`${p} is not under ${work}`);
@@ -191,6 +222,17 @@ async function main() {
   if (!isSourceYear(year) || !statesArg) {
     console.error(
       "usage: bun scripts/atlas/build-tiger-edition.mjs --year 1992|2000|2006 --states <fips,fips|all> [--source census|dir:<path>] [--out <path>] [--max-zoom 14] [--keep-work] [--cache <dir>] [--work <dir>]",
+    );
+    process.exit(2);
+  }
+  // The drawing tiles are tippecanoe's bytes, so a disc's sha256 is only
+  // reproducible with the pinned tippecanoe (scripts/atlas/tippecanoe.ref:
+  // the version, and the felt/tippecanoe commit CI builds). Checked before
+  // any county is read; --any-tippecanoe builds with another (recorded).
+  const tools = toolVersions();
+  if (tools.tippecanoe !== TIPPECANOE_PIN.version && !argv.includes("--any-tippecanoe")) {
+    console.error(
+      `tippecanoe ${tools.tippecanoe} is not the pinned ${TIPPECANOE_PIN.version} (scripts/atlas/tippecanoe.ref); install it, or pass --any-tippecanoe (the disc's digest will differ)`,
     );
     process.exit(2);
   }
@@ -349,6 +391,7 @@ async function main() {
       highways: routing.highways,
     }),
     peakRssMb: peakRssMb(),
+    tools,
     stages: clock.report(),
     pool: POOL,
   };

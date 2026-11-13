@@ -255,7 +255,13 @@ local disk and local builds read the mirror:
   workflow also needs `publish=true` to upload (default `false` builds and
   reports sizes only); it has no GDAL (our own TIGER reader), and the runner
   builds tippecanoe from `felt/tippecanoe` source since it is not packaged for
-  the ARM64 noble lima runner. Publishing a
+  the ARM64 noble lima runner — at the commit pinned in
+  `scripts/atlas/tippecanoe.ref` (`<version> <commit>`, today 2.79.0, the
+  version Homebrew installs locally). `build-tiger-edition.mjs` refuses any
+  other tippecanoe version unless given `--any-tippecanoe`, and records both
+  tools' versions in `<iso>.json` (`tools`): a TIGER disc's sha256 only
+  repeats with the same tippecanoe (and xorriso). Bump the pin file to move
+  every workflow and local build together. Publishing a
   rebuilt Atlas disc changes every user's install, so it needs Eric's explicit
   go-ahead at the time. Build locally (`bun scripts/build-atlas-data-iso.mjs
   --source <dir> --out test-fixtures/atlas-data.iso`) to test it first.
@@ -269,7 +275,7 @@ local disk and local builds read the mirror:
   (every routable chain by 0.05° tile), `/address/<ss>.bin` (one address shard
   per state), `/places.json.gz` and `/find/highways.json.gz`. Formats are
   `apps/atlas/tiger/format.ts`. A disc without `meta.routing` draws only. The
-  build runs in bounded memory (1° buckets on disk, `scripts/atlas/tiger/
+  build runs in bounded memory (0.5° buckets on disk, `scripts/atlas/tiger/
   buckets.ts`/`disc.ts`) and writes `<iso>.json` beside the ISO (size, sha256,
   each part's bytes, stats totals, peak RSS). The committed CT fixture
   (`test-fixtures/atlas-1992-ct.iso`) is a statewide build at `--max-zoom 12`.

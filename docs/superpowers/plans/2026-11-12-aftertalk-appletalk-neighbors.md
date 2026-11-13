@@ -2,8 +2,38 @@
 
 **Status:** plan, nothing built. Three spikes (§3) decide whether it goes ahead as written.
 
-> **Status as of the engine-server-features PR (2026-11-13; this block is
-> current, the sections below are history).**
+> **Status as of the Neighbors-source PR (2026-11-13; this block is
+> current, the ones below and the sections after them are history).**
+>
+> Built (Phase 1, pc side complete):
+> - One station, two roles: the station runs while a guest is on the LAN
+>   (30 s linger); the AppleShare server starts and stops on it with File
+>   Sharing; the client role (`appletalk/internal/neighbors-source.ts`)
+>   discovers Macs (NBP AFPServer + Workstation), lists them in Filer ▸
+>   Neighbors with a classic-Mac glyph, connects (guest; 2-Way Randnum,
+>   Randnum, clear text), mounts volumes (volume passwords), lists, reads
+>   (ranged, resource forks), writes (truncate-and-rewrite, forks, Finder
+>   info), mkdir/rename/move/delete, by (volume, dir id, name) only.
+>   A Mac with File Sharing off is listed with how to turn it on. `afp://`
+>   links, Help, debug, headless tests against the engine's own server.
+> - Measured against a real System 7.5 Mac: discovery, server info, the
+>   File-Sharing-off panel, the sign-in sheet, drop after shutdown, reload.
+> - Loopback (Yore's own server through the client path, a debug flag):
+>   mount, list, Text, Quick Look, a 5 MiB copy out (8.4 s, no long task),
+>   a write, Eject (session released).
+>
+> Blocked on the engine (client side, reported with traces):
+> - **clientConnect to a real System 7.5 Mac times out**: its OpenSessReply
+>   has no EOM and the ATP assembler waits for EOM. Nothing past
+>   discovery works against a real Mac until it is fixed and re-vendored;
+>   the fix is in progress on the engine repo.
+> - clientVolumes' HasPassword is read from bit 0 (should be bit 7).
+>
+> Remains: re-run the real-Mac steps (connect, volumes, reads, writes,
+> forks round trip, both directions at once, shutdown attention) once the
+> engine fix is vendored.
+
+> **Status as of the engine-server-features PR (2026-11-13).**
 >
 > Done:
 > - Phase 2 (Yore in the Chooser) ships: the AFP server runs on the

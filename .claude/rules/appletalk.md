@@ -10,7 +10,9 @@ paths:
 
 The desktop is an AppleShare file server on the Yore LAN: a classic Mac in
 Machines (System 7.5 on Basilisk II) sees it in **Chooser ▸ AppleShare** and
-mounts the shared folders. The protocol engine is **AfterTalk** (AppleTalk +
+mounts the shared folders. The other way round, a Mac with File Sharing on
+appears in **Filer ▸ Neighbors** (the station's client role,
+`internal/neighbors-source.ts`). The protocol engine is **AfterTalk** (AppleTalk +
 AFP in Swift), built to WebAssembly and vendored as `vendor/aftertalk/aftertalk.wasm`.
 The plan is `docs/superpowers/plans/2026-11-12-aftertalk-appletalk-neighbors.md`.
 
@@ -51,8 +53,53 @@ The plan is `docs/superpowers/plans/2026-11-12-aftertalk-appletalk-neighbors.md`
 | Run loop | `…/internal/station.ts` | Turns: hand in input, `at_poll`, take responses, schedule by `at_poll`'s answer. Never calls into the module from an import. Shared by the worker and the tests. |
 | Thread | `…/internal/worker.ts`, `client.ts`, `protocol.ts` | Module worker owns the instance; page client with death handling. |
 | Volumes | `…/internal/volumes.ts`, `names.ts`, `types.ts` | Page-side answers to volume calls from the VFS. |
-| Service | `…/internal/service.ts`, `wiring.ts`, public `sdk/system/appletalk.ts` | When to run; `appleTalkStatus` bus property. |
+| Service | `…/internal/service.ts`, `wiring.ts`, public `sdk/system/appletalk.ts` | One station, two roles: when the station and the server run; `appleTalkStatus` bus property. |
+| AFP client | `…/internal/afp.ts` | Typed client ops over one `request`; per-session queue; traces sizes, never payloads. |
+| Neighbors source | `…/internal/neighbors-source.ts` | Discovery, hosts, sessions, volumes, files. Registered by `wiring.ts`. |
 | UI | `apps/settings-yorenet/sharing-view.ts` | One status line; Help in `apps/settings-yorenet/help.md`, `apps/machines/help.md`. |
+
+## One station, two roles
+
+- **The station** (worker + LAN port) runs while the network is on and a
+  guest is attached, and `STATION_LINGER_MS` after the last guest leaves.
+- **The server** starts and stops ON the station with File Sharing; a
+  restart (rename, folders) never takes the station down, so a Mac mounted
+  in Neighbors stays mounted.
+- **The client role** (`ClientRole`) hears `up`, `stopping(lanUp)` (it logs
+  out of every Mac first, bounded), `down`, session loss, server attention
+  and LAN port changes. A station stop: server stop (ordered, below), then
+  the client role, then a bounded frame flush, then the port and worker.
+
+## Rules of the Mac client (the Neighbors source)
+
+- **Only `connect` opens a session.** Discovery is NBP lookups and
+  FPGetSrvrInfo; listing, stat, reads, id lookups and the places tree never
+  connect. A connect that fails never leaves a handle open.
+- **Everything by (volume, directory id, one name)** — the 0x2F–0x3F ops,
+  never the path ops (0x24–0x28 split on `/`). A Mac name with `/` is the
+  Neighbors segment with `:` (`names.ts` `segmentForMacName` /
+  `macNameForSegment`, the server's swap inverted).
+- **A Mac is keyed by its AppleTalk address `net.node`** (Machines pins a
+  VM's MAC and node hint); the engine reports no hardware address. Two Macs
+  NBP lists with one name are told apart by ` (net.node)`. A Mac missing
+  three rounds is dropped once a LAN port it was seen with is gone.
+- **Rights come from the parent directory's user-access byte** (the high
+  byte of the access rights); unknown is not writable; a read-only volume
+  never is.
+- **Dates are corrected by the server's clock** (FPGetSrvrParms' time,
+  read at mount, against the desktop's clock `std/time` `now()`).
+- **Bounded:** listings `MAX_LISTING`, `MAX_OPEN_FORKS` read forks closed
+  after `FORK_IDLE_MS`, `SESSION_INFLIGHT`/`SESSION_QUEUE` per session,
+  transfers ≤ `MAX_TRANSFER`, writes in `WRITE_CHUNK`, files ≤ 2 GB, a
+  folder delete ≤ `MAX_DELETE` items.
+- **Writes** truncate and rewrite the data fork in place (AFP 2.x has no
+  atomic swap: a write cut off leaves the file part-written; a NEW file that
+  fails is deleted), then the resource fork, then the Finder info (the
+  record's type/creator, else `types.ts` by extension). A save of unchanged
+  bytes is not sent.
+- **Forks:** records carry `forkLengths.rsrc`; `vfs.readFork` and
+  `vfs.copy` fetch it through the source, so a Mac application copied out
+  and back keeps its resource fork.
 
 ## Rules of the volume host
 
@@ -114,8 +161,15 @@ The plan is `docs/superpowers/plans/2026-11-12-aftertalk-appletalk-neighbors.md`
 
 `localStorage["yore.appletalk.debug"]="1"` → `[appletalk]` lines across the
 pipeline (state, worker, requests, every volume call with op/path/status/
-bytes/ms, the engine's log at debug level, per-turn poll timing) and
-`yoreAppleTalk.dump()`. Frames on the wire: `yore.vnet.frameDebug`.
+bytes/ms, the engine's log at debug level, per-turn poll timing; the client
+path: discovery rounds, server info, `afp <op> <handle> <bytes> <status>
+<ms>`, connects (method only), mounts, fork opens, cache hits, session loss)
+and `yoreAppleTalk.dump()` (server status, station, Macs with sessions,
+mounts, open forks; `yoreAppleTalk.request(op, payload)` for a raw op).
+`yore.appletalk.engineTrace="1"` opens the next station at engine log level
+0 (every ATP header). `yore.appletalk.listSelf="1"` lists this desktop's
+own server in Neighbors — a loopback for driving the client path with no
+Mac, never evidence about a Mac. Frames on the wire: `yore.vnet.frameDebug`.
 
 With it off, the console shows only faults: engine lines at warning or
 error level except echoes of a volume reply (`AFPVolumeError(resultCode:`)
@@ -142,6 +196,13 @@ is 300 ms). A station back at the same AppleTalk address with another MAC
 is refused for 5 minutes — which is why Machines gives each VM a stable MAC
 and node hint. pc sees nothing of a refusal (the engine answers the Mac).
 
+Known engine gaps on the CLIENT side (reported, not worked around):
+**clientConnect to a real System 7.5 Mac times out (-5)** — its
+OpenSessReply comes without EOM and the engine's ATP assembler waits for
+EOM (request bitmap 0xFF); every client op against a real Mac is blocked on
+it. `clientVolumes` reads HasPassword from bit 0 (the spec and Macs use bit
+7), so a volume password is learned when mounting is refused.
+
 Known engine gaps (reported, not worked around): a name containing `/`
 (a Yore `:`) is listed but refused; a failed `volumeInfo` reply is answered
 to the Mac as success with zeros; an in-progress command's reply is lost
@@ -163,7 +224,14 @@ turned off mid-copy. The in-memory fixture cannot catch a VFS that drops a
 write. `service.test.ts` covers the session events, the notice and the
 stop payloads; `server.test.ts` checks that only "No User Authent" is
 advertised.
-`concurrent.test.ts` runs the server with two client stations in session
+`neighbors-source.test.ts` runs the Neighbors source against the engine's
+own server (users, guests, a volume password, a Mac-like permissive volume
+host `mac-volume.fixture.ts`) through the real composite: discovery,
+guest and password logins (each UAM), paging, ranged reads, forks,
+writes, rename/move/delete, read-only volumes, shutdown attention, session
+loss, no credentials in any log. `afp.test.ts` covers the pure parts and a
+hostile server double (counts that lie, endless pages, a skewed clock, `/`
+names, a full queue). `concurrent.test.ts` runs the server with two client stations in session
 at once and forged AARP probes for one client's address (a second Mac
 booting from the same disk state): both sessions keep working and nothing
 for the probed node goes to the prober's MAC.

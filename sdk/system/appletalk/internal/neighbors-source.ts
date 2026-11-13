@@ -120,6 +120,8 @@ export const MAX_FILE = 0x7fffffff;
 export const MAX_RSRC = 16 * 1024 * 1024;
 /** Most items a folder delete removes (its contents first). */
 export const MAX_DELETE = 2000;
+/** A save of unchanged data is detected up to this size. */
+const SAME_DATA_MAX = 4 * 1024 * 1024;
 /** How long a closing session may take before it is dropped anyway. */
 const CLOSE_MS = 2000;
 
@@ -1272,6 +1274,21 @@ export class AppleTalkNeighbors implements ClientRole {
     return after;
   }
 
+  /** Whether a patch's data is what the file already holds (compared only
+   *  up to SAME_DATA_MAX bytes; larger is assumed changed). */
+  async #sameData(
+    id: string,
+    remote: string,
+    current: NeighborRecord,
+    partial: Record<string, unknown>,
+  ): Promise<boolean> {
+    const next = await recordBytes(partial);
+    if (next.size !== current.size || next.size > SAME_DATA_MAX) return false;
+    const had = new Uint8Array(await (await this.readBlob(id, remote)).arrayBuffer());
+    const now = new Uint8Array(await next.arrayBuffer());
+    return had.length === now.length && had.every((b, i) => b === now[i]);
+  }
+
   async mkdir(id: string, remote: string): Promise<NeighborRecord | null> {
     const { session, mount, rel } = this.#where(id, remote);
     const parent = await this.#dir(session, mount, parentOf(rel));
@@ -1290,6 +1307,12 @@ export class AppleTalkNeighbors implements ClientRole {
     if (p.blob instanceof Blob || Array.isArray(p.blobs) || typeof p.body === "string" || p.forks) {
       const current = await this.stat(id, remote);
       if (!current) throw new YoreError(`No such file: ${remote}`, "ENOENT");
+      // An editor saves on close whether or not anything changed (Text
+      // does): the same bytes are not sent to the Mac again.
+      if (!p.forks && (await this.#sameData(id, remote, current, p))) {
+        dbg("mac", id, "unchanged, not rewritten", remote);
+        return current;
+      }
       return this.write(id, remote, { ...current, ...p });
     }
     const { session, mount, rel } = this.#where(id, remote);

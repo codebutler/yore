@@ -278,6 +278,10 @@ describe("a guest session", () => {
     const id = (made as { id: string }).id;
     await fs.patchById(id, { body: "edited in Text" });
     expect(new TextDecoder().decode(host.find(1, "Note.txt")!.data)).toBe("edited in Text");
+    // Saving the same text again (Text saves on close) sends nothing.
+    const writes = ops.filter((op) => op === OP.clientForkWrite).length;
+    await fs.patchById(id, { body: "edited in Text" });
+    expect(ops.filter((op) => op === OP.clientForkWrite).length).toBe(writes);
     await fs.write(`${at}/Note.txt`, { type: "file", blob: new Blob(["shorter"]) });
     await fs.mkdir(`${at}/Projects`);
     expect(host.find(1, "Projects")?.dir).toBe(true);

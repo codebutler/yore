@@ -85,7 +85,7 @@ import {
   type ServerInfo,
   type ServerVolume,
 } from "./afp.ts";
-import { dbg } from "./debug.ts";
+import { dbg, listSelf } from "./debug.ts";
 import { macNameForSegment, macRomanBytes, segmentForMacName } from "./names.ts";
 import { STATUS } from "./records.ts";
 import type { ClientAttention, ClientRole, LanState, StationAccess } from "./service.ts";
@@ -480,7 +480,10 @@ export class AppleTalkNeighbors implements ClientRole {
     let fresh = false;
     const take = (e: NbpEntity, kind: "afp" | "workstation") => {
       const key = `${e.net}.${e.node}`;
-      if (key === own) return;
+      // This desktop's own server, unless the loopback test flag asks for
+      // it (localStorage["yore.appletalk.listSelf"]="1": exercise the
+      // client path without a Mac — never evidence about a Mac).
+      if (key === own && !listSelf()) return;
       let mac = this.#macs.get(key);
       if (!mac) {
         if (this.#macs.size >= MAX_MACS) return;
@@ -1489,6 +1492,9 @@ export class AppleTalkNeighbors implements ClientRole {
         move: (host, src, dst) => this.move(host, src, dst),
         remove: (host, remote) => this.remove(host, remote),
         isWritablePath: (remote, host) => this.isWritablePath(remote, host),
+        // An editor saving a Mac's file in place, a rename by id: the path
+        // the id names now (the id index), with the path calls' checks.
+        writesById: true,
       },
     };
   }

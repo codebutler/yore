@@ -40,6 +40,21 @@ let frame: Uint8Array;
 let dirtyBits: Uint8Array;
 let disks: DiskSlot[] = [];
 let lastDiskAct = 0;
+let diskDebug = false;
+const diskWriteCounts = new Map<string, { ok: number; refused: number }>();
+function traceDiskWrite(id: number, start: number, count: number, n: number): void {
+  if (!diskDebug) return;
+  const name = disks[id]?.name ?? `#${id}`;
+  const c = diskWriteCounts.get(name) ?? { ok: 0, refused: 0 };
+  if (n === count) c.ok++;
+  else c.refused++;
+  diskWriteCounts.set(name, c);
+  if (n !== count || id !== 0)
+    postToHost({
+      type: "engine-log",
+      line: `[basilisk-disk] write ${name} @${start} +${count} -> ${n} (ok ${c.ok}, refused ${c.refused})`,
+    });
+}
 let audioPort: MessagePort | null = null;
 let etherRead: ((dest: Uint8Array) => number) | null = null;
 /** Max frames drained per EtherInterrupt burst — prevents a vnet flood from
@@ -237,6 +252,7 @@ async function boot({
   extfsSeed,
   xpram,
   engineLog,
+  diskDebug: diskDbg,
 }: {
   engineUrl: string;
   romBytes: ArrayBuffer;
@@ -260,7 +276,10 @@ async function boot({
   xpram?: ArrayBuffer;
   /** Forward the engine's stdout/stderr to the page (`yore.machines.basiliskLog`). */
   engineLog?: boolean;
+  /** Log non-boot-disk and refused writes (`yore.machines.basiliskDiskDebug`). */
+  diskDebug?: boolean;
 }) {
+  diskDebug = diskDbg === true;
   control = new Int32Array(controlSAB);
   frame = new Uint8Array(framebufferSAB);
   dirtyBits = new Uint8Array(dirtyBitmapSAB);
@@ -278,6 +297,12 @@ async function boot({
   }
   // Empty removable CD slot — Basilisk opens it at boot via prefs `cdrom`.
   disks.push({ name: CDROM_NAME, bytes: new Uint8Array(0), removable: true });
+  if (diskDebug)
+    for (const [id, d] of disks.entries())
+      postToHost({
+        type: "engine-log",
+        line: `[basilisk-disk] disk ${id} ${d.name} ${d.bytes.length} B ${id === 0 ? "writable" : "writes refused"}`,
+      });
 
   Atomics.store(control, INPUT.running, 1);
   Atomics.store(control, INPUT.mouseButtonState, -1);
@@ -477,8 +502,12 @@ async function boot({
       write: (id: number, ptr: number, start: number, count: number) => {
         if (!disks[id]) return 0;
         // Only the boot disk (id 0) is writable / dirty-tracked.
-        if (id !== 0) return 0;
+        if (id !== 0) {
+          traceDiskWrite(id, start, count, 0);
+          return 0;
+        }
         const n = Math.min(count, disks[id].bytes.length - start);
+        traceDiskWrite(id, start, count, Math.max(0, n));
         if (n <= 0) return 0;
         disks[id].bytes.set(module.HEAPU8.subarray(ptr, ptr + n), start);
         markDirty(start, n);

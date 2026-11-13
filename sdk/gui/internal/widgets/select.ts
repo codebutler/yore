@@ -409,7 +409,18 @@ export class Select extends Widget {
     const index = this.#keyIndex.get(key)!;
     this.#faceInset(this.#rowNeeded.length > 0);
     if (this.#rowNeeded.length) {
-      const row = makeRepeaterRow().flexRow().growAuto().minW(0);
+      // The face cancels the Select's padding and the row puts it back: a
+      // default row's text sits where an entry's label does, and a program
+      // that lays its row from the edge, as the open list's are, zeroes it
+      // (Wrench's templates).
+      const pad = SELECT_DEFAULTS.layout.padding;
+      const row = makeRepeaterRow()
+        .flexRow()
+        .growAuto()
+        .minW(0)
+        .padL(pad.left)
+        .padT(pad.top)
+        .padB(pad.bottom);
       this.#face = { key, row, widget: row };
       this.#faceHost.child(row);
       const request = { index, key, row };
@@ -422,10 +433,11 @@ export class Select extends Widget {
     }
   }
 
-  /** A program's row (a template's) is laid from the Select's own edge, as
-   *  the open list's rows are, so a row reads the same closed and open (and
-   *  in a designer, which places the template on the Select's box); the
-   *  key's text sits at the Select's padding, like an entry's label. */
+  /** A program's row is laid from the Select's own edge, as the open
+   *  list's rows are, so a row reads the same closed and open (and in a
+   *  designer, which places the template on the Select's box); the row
+   *  carries the padding back unless its program zeroes it. The key's text
+   *  sits at the Select's padding, like an entry's label. */
   #faceInset(fromEdge: boolean): void {
     const pad = SELECT_DEFAULTS.layout.padding;
     this.#faceHost

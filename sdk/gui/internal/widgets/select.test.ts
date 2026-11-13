@@ -424,3 +424,13 @@ test("a program's row in the face starts at the Select's edge, as in the open li
     bottom: -4,
   });
 });
+
+test("a program's face row carries the Select's padding, so its default row's text stays put", () => {
+  const { select } = keyedSelect({ a: "Ada" });
+  select.rowKeys(["a"]).selectedKey("a");
+  const row = select.childNodes[0]!.childNodes[0]!;
+  // The face cancels the Select's padding and the row puts it back: a
+  // default row's text sits where an entry's label does; a program that
+  // lays its row from the edge (Wrench's templates) zeroes it.
+  expect(row.state.layout).toMatchObject({ paddingLeft: 6, paddingTop: 4, paddingBottom: 4 });
+});

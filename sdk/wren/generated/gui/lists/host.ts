@@ -1089,6 +1089,9 @@ export const membersRepeater = (o: M.Repeater): ClassImpl<typeof D.Repeater> => 
         o.virtual(((r) => ({ ...compact(r) }))(a.options));
       },
       scrollToIndex: (a, _c) => o.scrollToIndex(a.index),
+      revealIndex: (a, _c) => {
+        o.revealIndex(a.index);
+      },
       restoreTop: (a, _c) => {
         o.restoreTop(a.index, [...a.sizes]);
       },

@@ -353,3 +353,38 @@ test("a long list disposes the rows it scrolls past, and a program's scope with 
   expect(list.getRowWidgets().length).toBeLessThan(40);
   mounted.dispose();
 });
+
+test("revealIndex brings a row into view, in flow or windowed", () => {
+  const renderer = new RecordingRenderer();
+  const short = new ListView<number>()
+    .onRowNeeded(({ key, row }) => row.child(new Text(String(key))))
+    .rows(Array.from({ length: 3 }, (_, i) => ({ id: i, label: String(i) })));
+  short.mount(renderer, "short");
+  renderer.commands.length = 0;
+  short.revealIndex(2);
+  expect(renderer.commands.at(-1)).toMatchObject({
+    type: "scroll-into-view",
+    id: short.getRowWidgets()[2]!.id,
+  });
+  // Past AUTO_VIRTUAL_ROWS a program's rows window: the row is scrolled to,
+  // not looked for among children the list does not have.
+  const long = new ListView<number>()
+    .onRowNeeded(({ key, row }) => row.child(new Text(String(key))))
+    .rows(Array.from({ length: AUTO_VIRTUAL_ROWS + 1 }, (_, i) => ({ id: i, label: String(i) })));
+  const mounted = long.mount(renderer, "long");
+  renderer.emit({ type: "resize", id: long.id, width: 200, height: 100 });
+  renderer.commands.length = 0;
+  long.revealIndex(300);
+  expect(long.visibleRange().start).toBeGreaterThan(250);
+  expect(renderer.commands.some((command) => command.type === "scroll-to")).toBe(true);
+  mounted.dispose();
+});
+
+test("Enter is a list key only while someone hears the double-click", () => {
+  const list = new ListView<string>([{ id: "a", label: "A" }]);
+  expect(list.state.interactions.localKeys).not.toContain("Enter");
+  list.onItemDoubleClick(() => {});
+  expect(list.state.interactions.localKeys).toContain("Enter");
+  list.picking(false);
+  expect(list.state.interactions.localKeys).toEqual([]);
+});

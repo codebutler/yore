@@ -402,8 +402,7 @@ export class HistoryPanel extends Widget {
         const id = currentStep.get();
         const index = steps.get().findIndex((row) => row.id === id);
         queueMicrotask(() => {
-          if (this.lifecycle === "mounted" && index >= 0)
-            stepList.childNodes[index]?.scrollIntoView();
+          if (this.lifecycle === "mounted" && index >= 0) stepList.revealIndex(index);
         });
       }),
     );

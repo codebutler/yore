@@ -241,7 +241,8 @@ function asItem<K extends ListKey>(item: unknown, key: RepeaterKey): ListViewIte
 }
 
 /** The keys a focused list acts on itself (only while its rows are
- *  choices): every other plain key reaches the window's commands. */
+ *  choices; Enter too while someone hears the double-click): every other
+ *  plain key reaches the window's commands. */
 const LIST_VIEW_KEYS: readonly string[] = [
   "ArrowUp",
   "ArrowDown",
@@ -249,7 +250,6 @@ const LIST_VIEW_KEYS: readonly string[] = [
   "End",
   "PageUp",
   "PageDown",
-  "Enter",
 ];
 
 /**
@@ -312,6 +312,9 @@ export class ListView<K extends ListKey = ListKey> extends Repeater {
   #value: K | null = null;
   #rowNeeded: ((request: ListViewRowRequest<K>) => void) | null = null;
   #selectOnPress = false;
+  #picking = true;
+  /** Someone hears the double-click, so Enter is the list's key too. */
+  #activating = false;
   readonly #change: ((value: K) => void)[] = [];
   readonly #built = new Map<RepeaterKey, BuiltRow>();
   /** Set while the list changes its own rows: a pick whose key leaves
@@ -328,7 +331,7 @@ export class ListView<K extends ListKey = ListKey> extends Repeater {
   constructor(items: readonly ListViewItem<K>[] = []) {
     super();
     this.p(0).border(foregroundColor(0.35)).size(16).relative().rowsSelectable(true);
-    this.localKeys(LIST_VIEW_KEYS);
+    this.#claimKeys();
     super.onRowNeeded((request) => this.#fill(request));
     this.onSelectionChange(() => this.#picked());
     this.#setItems(items);
@@ -564,13 +567,20 @@ export class ListView<K extends ListKey = ListKey> extends Repeater {
    *  rows that are not choices — a settings list of checkbox rows — turns it
    *  off and keeps the hover wash. */
   picking(on: boolean): this {
+    this.#picking = on;
     this.rowsSelectable(on);
     // Still one Tab stop with its focus ring, whether or not it picks.
     this.semantics({ role: "listbox", focusable: true })
       .focusStop()
       .paintState("focus", new Style().focusRing());
-    this.localKeys(on ? LIST_VIEW_KEYS : []);
+    this.#claimKeys();
     return this;
+  }
+
+  #claimKeys(): void {
+    this.localKeys(
+      !this.#picking ? [] : this.#activating ? [...LIST_VIEW_KEYS, "Enter"] : LIST_VIEW_KEYS,
+    );
   }
 
   /** Picks a row when the button goes down on it, as desktop list boxes do.
@@ -610,6 +620,10 @@ export class ListView<K extends ListKey = ListKey> extends Repeater {
    * @wren-design
    */
   onItemDoubleClick(handler: (value: K) => void): this {
+    if (!this.#activating) {
+      this.#activating = true;
+      this.#claimKeys();
+    }
     return this.onItemActivate((index) => handler(this.rowKeyAt(index) as K));
   }
 

@@ -1066,6 +1066,19 @@ export class Repeater extends Widget {
     });
   }
 
+  /** Scrolls the row at `index` into view by the nearest edge (no scroll
+   *  when it is in view already), whether or not it is built now: a
+   *  program's keyboard choice (a palette's arrow keys) follows it. */
+  revealIndex(index: number): void {
+    untrack(() => {
+      const count = this.#rowCount();
+      if (!count) return;
+      const target = Math.max(0, Math.min(count - 1, Math.floor(index)));
+      if (this.#virtual) this.#revealVirtual(target);
+      else this.#rows.get()[target]?.scrollIntoView();
+    });
+  }
+
   /** Puts the row at `index` under the top edge again, with the sizes the
    *  rows had (`sizes`, by index), after the list was built anew: a
    *  transcript that keeps its place. The row stays there while rows above

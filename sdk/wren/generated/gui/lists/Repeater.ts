@@ -140,6 +140,11 @@ export const Repeater = defineClass("Repeater", {
       t.bool,
       "Scrolls so the row at `index` is at the top (as far as the rows go); true when the list moved.",
     ),
+    revealIndex: method(
+      { index: t.num },
+      t.void,
+      "Scrolls the row at `index` into view by the nearest edge (no scroll when it is in view already), whether or not it is built now: a program's keyboard choice (a palette's arrow keys) follows it.",
+    ),
     restoreTop: method(
       { index: t.num, sizes: t.list(t.num) },
       t.void,

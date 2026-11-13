@@ -24,6 +24,18 @@ export function debugOn(): boolean {
   }
 }
 
+/** The engine's log level for a station opened now: trace (0) with
+ *  localStorage["yore.appletalk.engineTrace"]="1" (every ATP header, very
+ *  loud), debug (1) with the debug flag, else warnings (3). */
+export function engineLogLevel(): number {
+  try {
+    if (readLocalStorage("yore.appletalk.engineTrace") === "1") return 0;
+  } catch {
+    /* no storage */
+  }
+  return debugOn() ? 1 : 3;
+}
+
 /** One trace line, when the trace is on. */
 export function dbg(...parts: unknown[]): void {
   if (!debugOn()) return;
@@ -34,10 +46,16 @@ export function dbg(...parts: unknown[]): void {
 }
 
 /** Installs `yoreAppleTalk.dump()` while the trace is on. */
-export function installDump(read: () => unknown): void {
+export function installDump(
+  read: () => unknown,
+  request?: (op: number, payload: Uint8Array) => Promise<{ status: number; payload: Uint8Array }>,
+): void {
   state = read;
   if (!debugOn()) return;
   Object.assign(globalThis, {
-    yoreAppleTalk: { dump: () => ({ state: state(), log: [...ring] }) },
+    yoreAppleTalk: {
+      dump: () => ({ state: state(), log: [...ring] }),
+      ...(request ? { request } : {}),
+    },
   });
 }

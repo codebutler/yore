@@ -201,36 +201,56 @@ test("off until a guest joins; then serves under the computer's name", async () 
   expect(h.statuses.map((s) => s.state)).toEqual(["off", "starting", "serving"]);
 });
 
-test("a new name or folder list restarts the server; sharing off stops it", async () => {
+test("a new name or folder list restarts the server on the same station; sharing off stops only the server", async () => {
   const h = harness();
   h.service.start();
   await h.setLan({ enabled: true, guests: 1 });
   await h.setSharing({ name: "Studio" });
-  expect(h.clients[0]!.closed).toBe(true);
+  // The station stays up through a server restart (a Mac mounted in
+  // Neighbors is not dropped because a Yore folder was shared).
+  expect(h.clients).toHaveLength(1);
+  expect(h.clients[0]!.closed).toBe(false);
   expect(h.clients[0]!.requests.map((r) => r.op)).toEqual([
     OP.serverStart,
     OP.serverSessions,
     OP.serverStop,
+    OP.serverStart,
   ]);
   // Nobody connected: stopped at once, and no notice.
   expect(h.stops).toEqual(["at once"]);
   expect(h.notices).toEqual([]);
-  expect(h.attached[0]!.detached).toBe(true);
+  expect(h.attached[0]!.detached).toBe(false);
   expect(h.state).toMatchObject({ state: "serving", serverName: "Studio" });
   await h.setSharing({ folders: ["/Shared", "/Photos"] });
   expect(h.state.volumes).toEqual(["Shared", "Photos"]);
   await h.setSharing({ on: false });
   expect(h.state).toMatchObject({ state: "off", reason: "File Sharing is off." });
-  expect(h.clients.at(-1)!.closed).toBe(true);
-  expect(h.attached.every((p) => p.detached)).toBe(true);
+  expect(h.clients.at(-1)!.requests.at(-1)!.op).toBe(OP.serverStop);
+  expect(h.clients.at(-1)!.closed).toBe(false);
+  expect(h.attached.every((p) => !p.detached)).toBe(true);
   // Unchanged settings do not restart.
   await h.setSharing({ on: true });
-  const count = h.clients.length;
+  const count = h.clients[0]!.requests.length;
   await h.service.reconcile();
-  expect(h.clients.length).toBe(count);
+  expect(h.clients[0]!.requests.length).toBe(count);
+  // The network off stops the station too.
+  await h.setLan({ enabled: false, guests: 1 });
+  expect(h.clients[0]!.closed).toBe(true);
+  expect(h.attached[0]!.detached).toBe(true);
 });
 
-test("a stop answers the engine's last volume calls before the station closes", async () => {
+test("the station runs with no server: a guest attached and File Sharing off", async () => {
+  const h = harness();
+  await h.setSharing({ on: false });
+  h.service.start();
+  await h.setLan({ enabled: true, guests: 1 });
+  expect(h.clients).toHaveLength(1);
+  expect(h.clients[0]!.requests).toEqual([]);
+  expect(h.attached).toEqual([{ mac: STATION_MAC, detached: false }]);
+  expect(h.state).toMatchObject({ state: "off", reason: "File Sharing is off." });
+});
+
+test("a stop answers the engine's last volume calls before the volumes close", async () => {
   const h = harness();
   h.service.start();
   await h.setLan({ enabled: true, guests: 1 });
@@ -248,7 +268,7 @@ test("a stop answers the engine's last volume calls before the station closes", 
       payload: new RecordWriter().u16(1).done(),
     }),
   );
-  await h.setSharing({ on: false });
+  await h.setLan({ enabled: false, guests: 1 });
   expect(h.events.at(-1)).toBe("close");
   expect(h.events.slice(0, -1).toSorted()).toEqual([
     `reply ${OP.volumeInfo} -5014`,
@@ -256,13 +276,13 @@ test("a stop answers the engine's last volume calls before the station closes", 
   ]);
 });
 
-test("a stop's last frames (the engine's CloseSess to each Mac) reach the LAN before the port goes", async () => {
+test("a station stop's last frames (the engine's CloseSess to each Mac) reach the LAN before the port goes", async () => {
   const h = harness();
   h.service.start();
   await h.setLan({ enabled: true, guests: 1 });
   h.frameAtStop(Uint8Array.of(1, 2, 3));
   h.frameAtStop(Uint8Array.of(4, 5, 6));
-  await h.setSharing({ on: false });
+  await h.setLan({ enabled: false, guests: 1 });
   expect(h.attached[0]!.detached).toBe(true);
   expect(h.wire).toEqual([
     { bytes: [1, 2, 3], detached: false },

@@ -58,8 +58,10 @@ export interface PumpOutput {
    *  server stopped (records.ts SESSION_CLOSED). */
   serverSessionClosed?(id: number, reason: number): void;
   /** An ASP Attention from a server one of this station's client sessions
-   *  is in: its handle and the raw AFP attention code. */
-  clientAttention?(handle: number, code: number): void;
+   *  is in: its handle, the raw AFP attention code, the minutes (its low 12
+   *  bits) and the module's flags (bit 0 shutdown, 1 crash, 2 a server
+   *  message, 3 disconnect). */
+  clientAttention?(handle: number, code: number, minutes: number, flags: number): void;
 }
 
 export interface TurnStats {
@@ -233,7 +235,13 @@ export class StationPump {
       }
       case OP.clientAttention: {
         const r = new RecordReader(event.payload);
-        this.#out.clientAttention?.(r.u32(), r.u16());
+        const handle = r.u32();
+        const code = r.u16();
+        // The minutes and flags arrived with 35fc66c; an older record ends
+        // after the code.
+        const minutes = r.remaining >= 2 ? r.u16() : code & 0xfff;
+        const flags = r.remaining >= 1 ? r.u8() : 0;
+        this.#out.clientAttention?.(handle, code, minutes, flags);
         return;
       }
       default:

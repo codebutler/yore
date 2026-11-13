@@ -50,12 +50,9 @@ async function open(mac: readonly number[], logLevel: number): Promise<void> {
     problem(text) {
       send({ t: "log", level: 3, text });
     },
-    // Yore opens no client sessions (it is a server only), so this is
-    // trace-level news: a debug log line, never a console warning.
+    // The Neighbors source's AFP sessions (neighbors-source.ts).
     sessionLost(handle, reason) {
-      const why =
-        reason === 1 ? "the server closed it" : reason === 2 ? "timed out" : `reason ${reason}`;
-      send({ t: "log", level: 1, text: `sessionLost: client session ${handle} (${why})` });
+      send({ t: "clientLost", handle, reason });
     },
     serverSessionOpened(session) {
       send({ t: "sessionOpened", session });
@@ -63,12 +60,8 @@ async function open(mac: readonly number[], logLevel: number): Promise<void> {
     serverSessionClosed(id, reason) {
       send({ t: "sessionClosed", id, reason });
     },
-    clientAttention(handle, code) {
-      send({
-        t: "log",
-        level: 1,
-        text: `clientAttention: client session ${handle}, code 0x${code.toString(16)}`,
-      });
+    clientAttention(handle, code, minutes, flags) {
+      send({ t: "clientAttention", handle, code, minutes, flags });
     },
   });
   station.open(Uint8Array.from(mac), logLevel);

@@ -40,6 +40,16 @@ export type FromStation =
   | { readonly t: "sessionOpened"; readonly session: ServerSession }
   /** A server session ended (records.ts SESSION_CLOSED). */
   | { readonly t: "sessionClosed"; readonly id: number; readonly reason: number }
+  /** A client session was lost: 1 its server closed it, 2 timed out. */
+  | { readonly t: "clientLost"; readonly handle: number; readonly reason: number }
+  /** An ASP Attention from a client session's server. */
+  | {
+      readonly t: "clientAttention";
+      readonly handle: number;
+      readonly code: number;
+      readonly minutes: number;
+      readonly flags: number;
+    }
   /** One turn's numbers (only while the trace is on). */
   | {
       readonly t: "turn";

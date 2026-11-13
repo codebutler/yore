@@ -56,6 +56,13 @@ export interface StationHandlers {
   sessionOpened?(session: ServerSession): void;
   /** A server session ended (records.ts SESSION_CLOSED). */
   sessionClosed?(id: number, reason: number): void;
+  /** A client session was lost (records.ts sessionLost). */
+  clientLost?(handle: number, reason: number): void;
+  /** An ASP Attention from a client session's server. */
+  clientAttention?(
+    handle: number,
+    attention: { code: number; minutes: number; flags: number },
+  ): void;
   /** The worker died; nothing more will arrive from it. */
   died(error: Error): void;
 }
@@ -129,6 +136,16 @@ export function createStationClient(
         return;
       case "sessionClosed":
         handlers.sessionClosed?.(message.id, message.reason);
+        return;
+      case "clientLost":
+        handlers.clientLost?.(message.handle, message.reason);
+        return;
+      case "clientAttention":
+        handlers.clientAttention?.(message.handle, {
+          code: message.code,
+          minutes: message.minutes,
+          flags: message.flags,
+        });
         return;
       case "response": {
         const p = pending.get(message.rid);

@@ -1,0 +1,45 @@
+--- a/BasiliskII/src/Unix/JS/ether_js.cpp
++++ b/BasiliskII/src/Unix/JS/ether_js.cpp
+@@ -82,17 +82,31 @@
+ #endif
+ 
+ bool ether_init(void) {
+-  // Construct random Ethernet address. JS has access to a better random
+-  // number generator, use that to seed.
+-  int seed = EM_ASM_INT({ return workerApi.etherSeed(); });
+-  D(bug("ether_init seeded with  %d\n", seed));
+-  srand(seed);
+-  ether_addr[0] = GENERATED_ETHER_ADDR_PREFIX;
+-  ether_addr[1] = rand() % 0xff;
+-  ether_addr[2] = rand() % 0xff;
+-  ether_addr[3] = rand() % 0xff;
+-  ether_addr[4] = rand() % 0xff;
+-  ether_addr[5] = rand() % 0xff;
++  // A host that gives the machine a hardware address of its own writes its
++  // 6 bytes here and returns 1; a real machine keeps its address across
++  // boots, and anything keyed on it (AppleTalk's address binding, DHCP
++  // leases) depends on that. The host must hand out a unicast address.
++  int have_addr = EM_ASM_INT(
++      {
++        if (typeof workerApi.etherAddress !== "function") return 0;
++        return workerApi.etherAddress($0) ? 1 : 0;
++      },
++      ether_addr);
++  if (have_addr && (ether_addr[0] & 1) == 0) {
++    D(bug("ether_init with host-supplied address\n"));
++  } else {
++    // Construct random Ethernet address. JS has access to a better random
++    // number generator, use that to seed.
++    int seed = EM_ASM_INT({ return workerApi.etherSeed(); });
++    D(bug("ether_init seeded with  %d\n", seed));
++    srand(seed);
++    ether_addr[0] = GENERATED_ETHER_ADDR_PREFIX;
++    ether_addr[1] = rand() % 0xff;
++    ether_addr[2] = rand() % 0xff;
++    ether_addr[3] = rand() % 0xff;
++    ether_addr[4] = rand() % 0xff;
++    ether_addr[5] = rand() % 0xff;
++  }
+ 
+   char ether_addr_str[18];
+   ether_addr_to_str(ether_addr, ether_addr_str);

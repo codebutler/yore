@@ -69,8 +69,12 @@ The plan is `docs/superpowers/plans/2026-11-12-aftertalk-appletalk-neighbors.md`
   before the station closes): take nothing new but fork calls; send
   serverStop and wait while volume calls are still running — the engine
   ends each session by closing its forks one at a time, awaiting each
-  commit, so a fixed deadline cuts writes off; drain what was handed in;
-  release the rest (a dropped dirty write is a console warning). The
+  commit, so a fixed deadline cuts writes off; keep the port attached until
+  the station's last frames have left (the engine sends each Mac a CloseSess
+  as it stops: a bounded flush, `FLUSH_QUIET_MS`/`FLUSH_MAX_MS`), so a Mac
+  disconnects at once instead of after its 2-minute session timer; drain
+  what was handed in; release the rest (a dropped dirty write is a console
+  warning). The
   engine closes each still-open fork twice at a stop; the second close of
   a released handle is answered as done.
 - **A guest is untrusted input.** Every Mac name becomes a path only through
@@ -108,6 +112,15 @@ and "Unsupported AFP command" (`engineLogShown`), and the volume host's own
 ordinary refusals (not found, the drop box's access denied, exists) are
 the protocol working and stay in the trace.
 
+## Client ops and events
+
+Yore runs only the server role, but the module is one AppleTalk node that
+can also hold client sessions (the headless tests use them as the Mac).
+Every client op after `clientConnect` starts with the u32 session handle
+`clientConnect` answered. `host_event` carries `responseReady` (0x80) and
+`sessionLost` (0x81): the pump switches on the op; a `sessionLost` is a
+debug log line, since Yore opens no sessions of its own.
+
 ## Tests
 
 `bun test sdk/system/appletalk` — loader pin and records, the volume host
@@ -119,3 +132,7 @@ and a read-only volume. `stop.test.ts` runs the same pair over the REAL VFS
 (native SQLite store), so the VFS's own write path is under test: a fork
 left open at a server stop, written over an earlier one, and slow commits
 in a row. The in-memory fixture cannot catch a VFS that drops a write.
+`concurrent.test.ts` runs the server with two client stations in session
+at once and forged AARP probes for one client's address (a second Mac
+booting from the same disk state): both sessions keep working and nothing
+for the probed node goes to the prober's MAC.

@@ -41,15 +41,27 @@ export function isXpramImage(bytes: Uint8Array | null | undefined): bytes is Uin
  * with 0x20 the guest probed over EtherTalk at boot, then marked the port
  * asynchronous (0x22) and the Chooser showed Inactive; clicking Active writes
  * 0x21, port B "AppleTalk", which is what this image carries.
+ *
+ * `nodeHint` is the AppleTalk node the guest tries first (XPRAM 0x12). With
+ * port B set to AppleTalk and EtherTalk selected, System 7.5 starts its AARP
+ * probes from this byte and writes the node it ends up with back there:
+ * measured with the frame trace, a fresh machine with 0x2a here probed
+ * 65280.42 first, one with 0x01 probed 65280.1, and a saved image held the
+ * node it had used. The network hint (0xde) is left alone. Machines that are
+ * clones all start at node 1 otherwise, while a real Mac's saved hint drifts
+ * apart with use. Anything outside the user node range 1–253 (0 is "unknown",
+ * 254 reserved, 255 broadcast) falls back to 1.
  */
-export function factoryXpram(): Uint8Array {
+export function factoryXpram(opts: { nodeHint?: number } = {}): Uint8Array {
   const x = new Uint8Array(XPRAM_BYTES);
   const set = (at: number, ...bytes: number[]) => x.set(bytes, at);
   set(0x01, 0x80); // InternalWaitFlags = DynWait (don't wait for SCSI at boot)
   set(0x08, 0x13, 0x88, 0x00, 0xcc);
   set(0x0c, 0x4e, 0x75, 0x4d, 0x63); // "NuMc" signature
   set(0x10, 0xa8, 0x00); // standard PRAM values
-  set(0x12, 0x01); // AppleTalk node ID hint (printer port)
+  const hint = opts.nodeHint;
+  const node = Number.isInteger(hint) && hint! >= 1 && hint! <= 253 ? hint! : 1;
+  set(0x12, node); // AppleTalk node ID hint (port B: EtherTalk here)
   set(0x13, 0x21); // SPConfig: port A async, port B AppleTalk
   set(0x14, 0xcc, 0x0a, 0xcc, 0x0a);
   set(0x1c, 0x00, 0x02, 0x63, 0x00);

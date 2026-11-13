@@ -30,6 +30,12 @@ import { factoryXpram, isXpramImage } from "./basilisk-xpram.ts";
 // page console as `[basilisk-engine]` lines. The worker's console is otherwise
 // invisible to anything that only reads the page.
 const ENGINE_LOG = readLocalStorage("yore.machines.basiliskLog") === "1";
+// localStorage["yore.machines.basiliskDiskDebug"]="1" logs every write the
+// guest makes to a disk other than the boot disk, and every write the worker
+// refuses, as `[basilisk-disk]` lines (it implies basiliskLog's forwarding).
+// A volume the guest believes writable but whose writes the host drops is
+// the failure it exists to show.
+const DISK_DEBUG = readLocalStorage("yore.machines.basiliskDiskDebug") === "1";
 
 export interface BasiliskDirtyBlock {
   index: number;
@@ -39,6 +45,9 @@ export interface BasiliskDirtyBlock {
 export interface BasiliskExtfsFile {
   relPath: string;
   bytes: Uint8Array;
+  /** A directory (no bytes): lets the caller tell a folder's Finder info
+   *  helper from a file's. */
+  dir?: boolean;
 }
 
 export interface BasiliskEngineHandle {
@@ -77,6 +86,8 @@ export async function startBasiliskEngine({
   extraDisks,
   extfsSeed,
   xpram,
+  factoryNodeHint,
+  etherAddress,
   ramsize,
   screenW: prefW = 640,
   screenH: prefH = 480,
@@ -100,6 +111,12 @@ export async function startBasiliskEngine({
   /** Parameter RAM saved by an earlier session; anything but a whole, signed
    *  image boots from factoryXpram() instead. */
   xpram?: Uint8Array | null;
+  /** The AppleTalk node a machine with no saved PRAM tries first (its
+   *  factory image's hint, basilisk-xpram.ts). A saved image keeps its own. */
+  factoryNodeHint?: number;
+  /** The machine's Ethernet address (6 bytes, unicast). The engine (patch
+   *  0003) uses it instead of drawing a random one each boot. */
+  etherAddress?: Uint8Array | null;
   ramsize?: number;
   screenW?: number;
   screenH?: number;
@@ -149,7 +166,9 @@ export async function startBasiliskEngine({
   let paused = false;
   let etherMac: string | null = null;
   // A machine with no saved parameter RAM boots from the factory image.
-  let latestXpram: Uint8Array = isXpramImage(xpram) ? xpram.slice() : factoryXpram();
+  let latestXpram: Uint8Array = isXpramImage(xpram)
+    ? xpram.slice()
+    : factoryXpram({ nodeHint: factoryNodeHint });
   let extfsFlushResolve: ((files: BasiliskExtfsFile[]) => void) | null = null;
   let mediaResolve: ((ok: boolean) => void) | null = null;
   let destruction: Promise<BasiliskExtfsFile[]> | null = null;
@@ -196,6 +215,8 @@ export async function startBasiliskEngine({
           bytes: new Uint8Array(f.bytes),
         }),
       );
+      for (const relPath of (m.dirs ?? []) as string[])
+        files.push({ relPath, bytes: new Uint8Array(0), dir: true });
       if (extfsFlushResolve) extfsFlushResolve(files);
       else stoppedFiles = files; // sent unasked: the engine is stopping itself
       extfsFlushResolve = null;
@@ -244,7 +265,9 @@ export async function startBasiliskEngine({
       extraDisks: extraPayload,
       extfsSeed: seedPayload,
       xpram: latestXpram.slice().buffer,
-      engineLog: ENGINE_LOG,
+      etherAddress: etherAddress ? Array.from(etherAddress) : null,
+      engineLog: ENGINE_LOG || DISK_DEBUG,
+      diskDebug: DISK_DEBUG,
     },
     [audio.port],
   );

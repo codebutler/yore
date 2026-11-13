@@ -181,9 +181,9 @@ forms:
         pick_(e as DragStartSample(of ListView)) {
           var list = e.source
           if (list == null) return
-          var index = list.selectedIndex
-          if (index == null) return e.preventDefault()
-          list.dragData = itemsOf_(list).value[index]
+          var picked = list.selectedItem
+          if (picked == null) return e.preventDefault()
+          list.dragData = picked
           _moved = false
         }
 

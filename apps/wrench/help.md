@@ -641,9 +641,7 @@ called anything.
   `items(names)`) fills it the same way; a new list in the cell is a
   change, so set `names.value = names.value + ["c"]` rather than adding to
   the list in place. `selectedItem` is the picked item and `selectedIndex`
-  its place — both **`null`** when nothing is picked. Pick from code with
-  `selectedItem = item`: setting `selectedIndex` moves the pick, but
-  `selectedItem` only follows the user's picks and its own setter.
+  its place — both **`null`** when nothing is picked.
 - **Options.** A Select's `options` is its List of texts
   (assign a whole list: `select1.options = ["a", "b"]`); `addOption(text)`,
   `insertOption(index, text)`, `setOption(index, text)`,
@@ -947,7 +945,7 @@ Click to `addButtonClick`, Card's Load to `formLoad`, and so on.
   class Main is Form {
     saveButtonClick(e as PressSample(of Button)) {
       status.text = "Saved"                    // this form's control
-      Forms.Log.entries.addOption("saved")     // another form's
+      Forms.Log.lastSaved.text = "Saved"       // another form's
     }
   }
   ```
@@ -2260,30 +2258,34 @@ Three properties turn it on: **Draggable** — the user can drag the control
 too) — and **Drop Filter**, what it takes: **Any**, **Widgets** (a dragged
 control) or **Files** (from Filer). A drag carries the dragged control's
 **dragData** (null unless code sets it); the target sees the control itself
-as `e.dragSource`. With two ListViews, and `fruit`'s DragStart and
-DragEnd and `basket`'s Drop wired in their Events:
+as `e.dragSource`. With two ListViews whose **Items** are the tray Signals
+`fruitItems` and `basketItems`, and `fruit`'s DragStart and DragEnd and
+`basket`'s Drop wired in their Events:
 
 ```wren
 import "gui/toolkit" for DragStartSample, DropSample, DragEndSample
 import "gui/lists" for ListView
 
 fruitDragStart(e as DragStartSample(of ListView)) {
-  if (fruit.selectedOption == null) return e.preventDefault()
-  fruit.dragData = fruit.selectedOption
+  if (fruit.selectedItem == null) return e.preventDefault()
+  fruit.dragData = fruit.selectedItem
 }
 basketDrop(e as DropSample(of ListView)) {
-  if (e.data is String) basket.addOption(e.data)
+  if (e.data is String) basketItems.value = basketItems.value + [e.data]
 }
 fruitDragEnd(e as DragEndSample(of ListView)) {
-  if (e.dropped) fruit.removeOptionAt(fruit.selectedIndex)
+  if (!e.dropped) return
+  var rest = fruitItems.value.toList
+  rest.removeAt(fruit.selectedIndex)
+  fruitItems.value = rest
 }
 ```
 
 - A press on a Draggable control drags once it moves a few pixels, so a
   plain click stays a click. A dashed outline of the control follows the
   pointer: accent while it is over something that takes it, dim otherwise.
-  Mouse events stop while it drags. (A ListView picks the row you press, so
-  the row a drag starts on is `selectedIndex` in DragStart.)
+  Mouse events stop while it drags. (A Draggable ListView picks the row you
+  press, so the item a drag starts on is `selectedItem` in DragStart.)
 - The **target** is the innermost control under the pointer whose Allow
   Drop is on and whose Drop Filter takes the drag, else the form if its own
   AllowDrop is on. The properties decide it at once — no code is asked — so
@@ -2310,13 +2312,14 @@ fruitDragEnd(e as DragEndSample(of ListView)) {
 **Files from Filer.** Drag files from Filer onto a control or form that
 takes files while the program runs and it gets **Drop(e)** with `e.paths`,
 the list of their full paths (empty for a control's drag, and `e.dragSource`
-null for files). Wired to the form's Drop:
+null for files). Wired to the form's Drop, with the `dropped` list's
+**Items** the tray Signal `droppedPaths`:
 
 ```wren
 import "gui/toolkit" for DropSample
 
 formDrop(e as DropSample) {
-  for (path in e.paths) dropped.addOption(path)
+  droppedPaths.value = droppedPaths.value + e.paths
 }
 ```
 

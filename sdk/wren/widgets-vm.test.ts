@@ -1163,6 +1163,24 @@ System.print(list.selectedItem)
   });
 
 for (const thread of ["main", "worker"] as const)
+  test(`a pick made in code with selectedIndex is the selectedItem at once (${thread})`, async () => {
+    await boot(thread);
+    const r = await run(`
+import "gui/lists" for ListView
+import "std/signal" for Signal
+var list = ListView.new().items(["a", "b", "c"])
+var picked = Signal.computed { list.selectedItem }
+System.print(list.selectedItem)
+list.selectedIndex = 1
+System.print([list.selectedIndex, list.selectedItem, picked.value])
+list.selectedIndex = null
+System.print(list.selectedItem)
+`);
+    expect(r.errors).toEqual([]);
+    expect(r.out).toBe("null\n[1, b, b]\nnull\n");
+  });
+
+for (const thread of ["main", "worker"] as const)
   test(`a ListView's default row follows its item's cells without being built again (${thread})`, async () => {
     await boot(thread);
     const r = await run(`

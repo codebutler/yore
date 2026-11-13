@@ -694,9 +694,14 @@ class Rows_ {
     for (key in candidates) if (Object.same(_byKey[key], item)) return key
     return null
   }
+  // The item of the row the widget has picked now: a pick made in code
+  // (selectedIndex) included, which no event reports. The cell is still
+  // read, so a computation follows the user's picks; nothing is written.
   picked {
     listen_()
-    return _picked.value
+    _picked.value
+    var key = _widget.getSelectedKey()
+    return key != null && _byKey.containsKey(key) ? _byKey[key] : null
   }
   // The widget's hooks are wired once, whatever follows it later: rows_
   // again on the same widget (its bindings made again) follows the new

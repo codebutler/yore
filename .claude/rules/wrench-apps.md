@@ -68,13 +68,6 @@ the goal; Load mostly wires what rows cannot say.
   task is an immutable Map) gets a new row for it, and the old item's pick
   lets go — it never moves to a neighbour. To keep the pick on the copy,
   set the Selected cell to it while the list shows it (Tasks' `edit_`).
-- **`selectedItem` does not see a pick made through `selectedIndex`.**
-  A list's picked item is kept in the VM and follows the user's picks and
-  `selectedItem =` (or a linked Selected cell); `list.selectedIndex = 1`
-  moves the row's pick on the host but `selectedItem` still reads the old
-  item until the user picks. Pick from code by item; a sample that restores
-  a pick by index after replacing its items reads `selectedIndex` back
-  (Flashcards, Shelf, Drag and Drop).
 - **A row binds only where the widget follows a signal.** A one-way bind
   sets the property to a Computed, which works when the toolkit has a
   `bind<Name>` for it (`bindText`, `bindOpacity`, `bindAriaLabel`); a row

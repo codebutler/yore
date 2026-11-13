@@ -25,10 +25,12 @@ import { yoreNetSource } from "./neighbors/internal/yorenet-source.ts";
 import { netFS } from "./neighbors/internal/service.ts";
 
 export { folderNameForPubkey } from "./neighbors/internal/yorenet-source.ts";
+export { USER_HOLDER } from "./neighbors/internal/sources.ts";
 export {
   bindNeighborPrompts,
   connect,
   disconnect,
+  ensureMounted,
   hostAt,
   hosts,
   mountedVolumes,
@@ -38,6 +40,7 @@ export {
   volumeAt,
   volumes,
   type NeighborActionOptions,
+  type NeighborEnsureOutcome,
 } from "./neighbors/internal/service.ts";
 export type {
   NeighborConnectOutcome,

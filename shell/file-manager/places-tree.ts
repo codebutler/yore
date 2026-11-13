@@ -36,9 +36,10 @@ import { Menu } from "../../sdk/gui/toolkit.ts";
 import type { DialogParent } from "../../sdk/system/dialog.ts";
 import { readLocalStorage } from "../../sdk/platform/storage.ts";
 import {
-  connect as connectNeighbor,
+  ensureMounted,
   hostAt,
   mountedVolumes,
+  volumeAt,
   type NeighborMountedVolume,
 } from "../../sdk/system/neighbors/internal/service.ts";
 import { effect } from "../../sdk/std/signal.ts";
@@ -99,11 +100,16 @@ export function probesForChildren(path: string): boolean {
   return path !== NEIGHBORS_MOUNT && !path.startsWith(NEIGHBORS_MOUNT + "/");
 }
 
-/** A host under /Neighbors that an explicit open should connect first: its
- *  own folder, in any state but "connected" (or already connecting). */
-function hostNeedingConnect(path: string): boolean {
+/** Whether an explicit open of `path` should go through the Neighbors
+ *  service first: a host's own folder in any state but "connected" (or
+ *  already connecting), or a volume's own folder — mounting one that is
+ *  already mounted sends nothing but adds the user's hold. */
+function needsOpening(path: string): boolean {
   const host = hostAt(path);
-  return !!host && host.path === path && host.state !== "connected" && host.state !== "connecting";
+  if (!host) return false;
+  if (host.path === path) return host.state !== "connected" && host.state !== "connecting";
+  const volume = volumeAt(path);
+  return !!volume && host.path + (volume.root ?? "/" + volume.name) === path;
 }
 
 function parentOf(path: string): string {
@@ -331,9 +337,9 @@ export function createTreeStore(opts: {
   async function toggle(path: string, expand: boolean): Promise<void> {
     if (expand) {
       expanded.add(path);
-      // Expanding a host is opening it: connect. Its state change relists
-      // the tree (the watch below), which loads it once it answers.
-      if (hostNeedingConnect(path)) void connectNeighbor(path, { parent: connectParent() });
+      // Expanding a host or a share is opening it: connect or mount. The
+      // change relists the tree (the watch below), which loads it then.
+      if (needsOpening(path)) void ensureMounted(path, { parent: connectParent() });
       await ensureLoaded(path);
     } else expanded.delete(path);
     if (!destroyed) opts.onChange();
@@ -426,10 +432,16 @@ export function createTreeStore(opts: {
       }
     }
     const volumePath = neighborVolumePathOf(id);
-    if (volumePath) return volumePath;
-    // Choosing a neighbor host in the sidebar opens it: connect (the folder
-    // view shows "Connecting…" meanwhile). Reveal and rebuild never do.
-    if (hostNeedingConnect(id)) void connectNeighbor(id, { parent: connectParent() });
+    if (volumePath) {
+      // A sidebar volume row is mounted already; choosing it adds the
+      // user's hold (no request) in case only a program held it.
+      void ensureMounted(volumePath, { parent: connectParent() });
+      return volumePath;
+    }
+    // Choosing a neighbor host or share in the sidebar opens it: connect or
+    // mount (the folder view shows "Connecting…" meanwhile). Reveal and
+    // rebuild never do.
+    if (needsOpening(id)) void ensureMounted(id, { parent: connectParent() });
     return id;
   }
 

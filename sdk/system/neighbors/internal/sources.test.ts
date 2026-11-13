@@ -7,19 +7,24 @@ import {
   type NeighborSource,
 } from "./sources.ts";
 
+// A host as a test writes it: its state defaults to "connected".
+type TestHost = Omit<NeighborHost, "state"> & { state?: NeighborHost["state"] };
+
 // An in-memory source: hosts are folders of files kept in a Map per host.
+// Each top-level folder of a host is a volume, mounted unless unmounted.
 function memorySource(
   id: string,
   opts: {
     prefix?: string;
-    hosts?: NeighborHost[];
+    hosts?: TestHost[];
     async?: boolean;
     writable?: boolean;
   } = {},
 ) {
   const files = new Map<string, Map<string, string>>();
   const state = {
-    hosts: opts.hosts ?? [],
+    hosts: opts.hosts ?? ([] as TestHost[]),
+    unmounted: new Set<string>(),
     hostsCalls: 0,
     browses: 0,
     fail: null as unknown,
@@ -35,6 +40,7 @@ function memorySource(
     ...(body === undefined ? {} : { body }),
     path: remote,
   });
+  const withState = (h: TestHost): NeighborHost => ({ ...h, state: h.state ?? "connected" });
   const source: NeighborSource = {
     id,
     idPrefix: prefix,
@@ -53,7 +59,28 @@ function memorySource(
         throw state.fail;
       }
       if (state.hang) return new Promise(() => {});
-      return opts.async ? Promise.resolve([...state.hosts]) : [...state.hosts];
+      const hosts = state.hosts.map(withState);
+      return opts.async ? Promise.resolve(hosts) : hosts;
+    },
+    async connect() {
+      return { ok: true };
+    },
+    async disconnect() {},
+    async volumes(host) {
+      const tops = new Set<string>();
+      for (const path of files.get(host)?.keys() ?? []) tops.add(path.split("/")[1]!);
+      return [...tops].map((name) => ({
+        id: name,
+        name,
+        mounted: !state.unmounted.has(host + "/" + name),
+      }));
+    },
+    async mountVolume(host, volume) {
+      state.unmounted.delete(host + "/" + volume);
+      return { ok: true };
+    },
+    async unmountVolume(host, volume) {
+      state.unmounted.add(host + "/" + volume);
     },
     browse() {
       state.browses++;
@@ -349,21 +376,26 @@ describe("the neighbors composite", () => {
     expect(mac.state.hostsCalls).toBe(0);
   });
 
-  test("a segment nobody lists is writable only where a source answers for it", () => {
+  test("only a mounted, writable volume of a listed host is writable", async () => {
     const { registry, fs } = setup();
-    const yore = memorySource("yorenet", { prefix: "netfs:", writable: true });
-    registry.register(yore.source);
-    registry.register(memorySource("mac", { hosts: [{ id: "q", name: "Quadra" }] }).source);
+    const mac = memorySource("mac", { writable: true, hosts: [{ id: "q", name: "Quadra" }] });
+    mac.state.files.set("q", new Map([["/HD/a", "x"]]));
+    registry.register(mac.source);
     const { isWritablePath } = fs;
-    // The first source no longer lends its rule to an unknown segment.
-    expect(isWritablePath("/Gone/Shared/a")).toBe(false);
-    expect(isWritablePath("/Quadra/HD/a")).toBe(false);
+    // Nothing is cached before the host's volumes have been asked for.
+    expect(isWritablePath("/Quadra/HD/new")).toBe(false);
+    await fs.list("/Quadra");
+    expect(isWritablePath("/Quadra/HD/new")).toBe(true);
+    // Never a volume's own folder, a host, the root or a segment nobody lists.
+    expect(isWritablePath("/Quadra/HD")).toBe(false);
+    expect(isWritablePath("/Quadra")).toBe(false);
     expect(isWritablePath("/")).toBe(false);
-    // A source that answers for unlisted segments (YoreNet) does.
-    const answering = setup();
-    const peers = memorySource("yorenet", { prefix: "netfs:", writable: true });
-    answering.registry.register({ ...peers.source, answersUnlisted: true });
-    expect(answering.fs.isWritablePath("/Gone/Shared/a")).toBe(true);
+    expect(isWritablePath("/Gone/Shared/a")).toBe(false);
+    // An unlisted host is offline; an unmounted volume is read-only.
+    await expect(fs.write("/Gone/Shared/a", {})).rejects.toMatchObject({ code: "EOFFLINE" });
+    await fs.unmountVolume("Quadra", "/HD");
+    expect(isWritablePath("/Quadra/HD/new")).toBe(false);
+    await expect(fs.write("/Quadra/HD/new", {})).rejects.toMatchObject({ code: "EROFS" });
   });
 
   test("a host's status: state, message and a connecting overlay", async () => {
@@ -428,34 +460,6 @@ describe("the neighbors composite", () => {
     expect(connects).toBe(0);
   });
 
-  test("connecting an always-usable host re-lists it and reads its state back", async () => {
-    const { registry, fs } = setup();
-    const yore = memorySource("yorenet", { prefix: "netfs:", hosts: [{ id: "bob", name: "Bob" }] });
-    let fail = true;
-    registry.register({
-      ...yore.source,
-      fs: {
-        ...yore.source.fs,
-        async list(host, remote) {
-          yore.state.hosts = fail
-            ? [{ id: "bob", name: "Bob", state: "error", message: "It did not answer in time." }]
-            : [{ id: "bob", name: "Bob" }];
-          return yore.source.fs.list(host, remote);
-        },
-      },
-    });
-    expect(await fs.connect("Bob")).toEqual({ error: "It did not answer in time." });
-    expect(fs.hostAt("Bob")).toMatchObject({
-      state: "error",
-      message: "It did not answer in time.",
-    });
-    // An always-usable host keeps listing in its error state: that is what clears it.
-    fail = false;
-    await fs.list("/Bob");
-    expect(fs.hostAt("Bob")!.state).toBe("connected");
-    expect(await fs.connect("Nobody")).toEqual({ error: "It is no longer on the network." });
-  });
-
   test("the registry refuses clashing ids and prefixes", () => {
     const registry = createNeighborSourceRegistry();
     registry.register(memorySource("yorenet", { prefix: "netfs:" }).source);
@@ -468,5 +472,17 @@ describe("the neighbors composite", () => {
     off();
     off();
     expect(registry.sources().map((s) => s.id)).toEqual(["yorenet"]);
+  });
+
+  test("a source without the whole contract is refused", () => {
+    const registry = createNeighborSourceRegistry();
+    for (const member of ["connect", "disconnect", "volumes", "mountVolume", "unmountVolume"]) {
+      const { source } = memorySource("half", { prefix: "half:" });
+      const partial = { ...source, [member]: undefined } as unknown as NeighborSource;
+      expect(() => registry.register(partial)).toThrow(
+        "Neighbor source half needs " + member + "()",
+      );
+    }
+    expect(registry.sources()).toEqual([]);
   });
 });

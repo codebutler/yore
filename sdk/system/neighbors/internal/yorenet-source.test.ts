@@ -13,6 +13,7 @@ mock.module("./lobby.ts", () => ({ getRoster: () => roster }));
 mock.module("../identity.ts", () => ({
   getIdentitySync: () => ({ pubkey: SELF, hostname: "Me" }),
   getSharingEnabledSync: () => true,
+  getSharedPathsSync: () => ["/Shared"],
 }));
 mock.module("./bootstrap.ts", () => ({ ensureNetworkForBrowse: () => {} }));
 let listFails: { code: string } | null = null;
@@ -23,6 +24,10 @@ mock.module("./client.ts", () => ({
   },
   read: async () => null,
   write: async () => {},
+  watchOpen: () => {},
+  watchClose: async () => {},
+  evictForPubkey: () => {},
+  onShareListChange: () => () => {},
 }));
 
 const { netFS, yfpPath } = await import("../../neighbors.ts");
@@ -34,10 +39,15 @@ const macs: NeighborSource = {
   idFor: (host, remote) => `atalk:${host}:${remote}`,
   parseId: () => null,
   hosts: () => [
-    { id: "1", name: "Quadra", icon: "px-mac" },
-    { id: "2", name: "Bob" },
-    { id: "3", name: "Robert" },
+    { id: "1", name: "Quadra", icon: "px-mac", state: "connected" },
+    { id: "2", name: "Bob", state: "connected" },
+    { id: "3", name: "Robert", state: "connected" },
   ],
+  connect: async () => ({ ok: true }),
+  disconnect: async () => {},
+  volumes: async () => [{ id: "HD", name: "HD", mounted: true }],
+  mountVolume: async () => ({ ok: true }),
+  unmountVolume: async () => {},
   fs: {
     list: async () => [{ name: "HD", type: "folder", path: "/HD" }],
     stat: async () => null,
@@ -65,10 +75,14 @@ test("a second source appends its hosts; YoreNet's records are unchanged", async
     { id: "atalk:2:/", name: "Bob·mac", type: "folder", path: "/Bob·mac", icon: "px-computer" },
     { id: "atalk:3:/", name: "Robert", type: "folder", path: "/Robert", icon: "px-computer" },
   ]);
-  expect(await netFS.list("/Bob")).toEqual([
-    { name: "Shared", type: "folder", path: "/Bob/Shared", id: `netfs:${BOB}:/Shared` },
+  expect(await netFS.connect("Bob")).toEqual({ ok: true });
+  expect(await netFS.list("/Bob")).toMatchObject([
+    { name: "Shared", path: "/Bob/Shared", id: `netfs:${BOB}:/Shared`, volume: true },
   ]);
-  expect(await netFS.list("/Quadra")).toEqual([{ name: "HD", type: "folder", path: "/Quadra/HD" }]);
+  expect(await netFS.list("/Quadra")).toMatchObject([
+    { name: "HD", path: "/Quadra/HD", id: "atalk:1:/HD", volume: true, mounted: true },
+  ]);
+  await netFS.disconnect("Bob");
 });
 
 test("yfp:// links name YoreNet peers only", () => {
@@ -85,6 +99,7 @@ test("yfp:// links name YoreNet peers only", () => {
 test("a peer that does not answer is reported unreachable, not empty", async () => {
   const before = await netFS.list("/");
   listFails = { code: "ETIMEDOUT" };
+  expect(await netFS.connect("Bob")).toEqual({ error: "It did not answer in time." });
   expect(await netFS.list("/Bob")).toEqual([]);
   expect(netFS.hostAt("Bob")).toMatchObject({
     state: "error",
@@ -95,8 +110,6 @@ test("a peer that does not answer is reported unreachable, not empty", async () 
   listFails = null;
   expect(await netFS.connect("Bob")).toEqual({ ok: true });
   expect(netFS.hostAt("Bob")!.state).toBe("connected");
-  // A failure deeper in is only an empty folder.
-  listFails = { code: "EOFFLINE" };
-  expect(await netFS.list("/Bob/Shared")).toEqual([]);
-  expect(netFS.hostAt("Bob")!.state).toBe("connected");
+  await netFS.disconnect("Bob");
+  expect(netFS.hostAt("Bob")!.state).toBe("available");
 });

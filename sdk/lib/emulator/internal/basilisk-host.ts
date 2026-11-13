@@ -83,6 +83,7 @@ export async function startBasiliskEngine({
   extraDisks,
   extfsSeed,
   xpram,
+  etherAddress,
   ramsize,
   screenW: prefW = 640,
   screenH: prefH = 480,
@@ -106,6 +107,9 @@ export async function startBasiliskEngine({
   /** Parameter RAM saved by an earlier session; anything but a whole, signed
    *  image boots from factoryXpram() instead. */
   xpram?: Uint8Array | null;
+  /** The machine's Ethernet address (6 bytes, unicast). The engine (patch
+   *  0003) uses it instead of drawing a random one each boot. */
+  etherAddress?: Uint8Array | null;
   ramsize?: number;
   screenW?: number;
   screenH?: number;
@@ -250,6 +254,7 @@ export async function startBasiliskEngine({
       extraDisks: extraPayload,
       extfsSeed: seedPayload,
       xpram: latestXpram.slice().buffer,
+      etherAddress: etherAddress ? Array.from(etherAddress) : null,
       engineLog: ENGINE_LOG || DISK_DEBUG,
       diskDebug: DISK_DEBUG,
     },

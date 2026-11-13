@@ -251,6 +251,7 @@ async function boot({
   extraDisks,
   extfsSeed,
   xpram,
+  etherAddress,
   engineLog,
   diskDebug: diskDbg,
 }: {
@@ -274,6 +275,8 @@ async function boot({
   extfsSeed?: Array<{ relPath: string; bytes: ArrayBuffer }>;
   /** The VM's saved parameter RAM, written where the engine loads it. */
   xpram?: ArrayBuffer;
+  /** The machine's Ethernet address, 6 bytes; null draws a random one. */
+  etherAddress?: number[] | null;
   /** Forward the engine's stdout/stderr to the page (`yore.machines.basiliskLog`). */
   engineLog?: boolean;
   /** Log non-boot-disk and refused writes (`yore.machines.basiliskDiskDebug`). */
@@ -537,6 +540,13 @@ async function boot({
     },
     audioBufferSize: () => audioPacer.buffered(performance.now()),
 
+    // Patch 0003: the engine asks for the machine's own address first and
+    // falls back to etherSeed's random one when this answers 0.
+    etherAddress: (ptr: number) => {
+      if (!etherAddress || etherAddress.length !== 6) return 0;
+      module.HEAPU8.set(etherAddress, ptr);
+      return 1;
+    },
     etherSeed: () => {
       const buf = new Uint32Array(1);
       crypto.getRandomValues(buf);

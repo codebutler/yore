@@ -37,16 +37,10 @@ import {
 } from "../../../sdk/system/clipboard.ts";
 import type { Backend, MachineDevice, Profile, VmHandle } from "./backend-types.ts";
 import { readCatalogAsset } from "./catalog-asset.ts";
+import { machineEthernetAddress, parseEthernetAddress } from "./ethernet-address.ts";
 
 const ENGINE_URL = new URL("../../../vendor/basiliskii/BasiliskII.mjs", import.meta.url).href;
 const EXTFS_ROOT = "/Home/Documents";
-
-// Distinct tap-port MAC per booted Basilisk guest (52:54:00:cb:b2:NN).
-let nextMacByte = 0xb0;
-function nextPortMac(): string {
-  const n = nextMacByte++ & 0xff;
-  return `52:54:00:cb:b2:${n.toString(16).padStart(2, "0")}`;
-}
 
 interface BasiliskConfig {
   rom: string;
@@ -141,6 +135,7 @@ export const basiliskiiBackend: Backend = {
     _onProgress,
     diskOverlay,
     nvram,
+    vmId,
   ): Promise<VmHandle> {
     acquireSlot("basiliskii", "Basilisk II");
     try {
@@ -187,6 +182,11 @@ export const basiliskiiBackend: Backend = {
       // is not a whole, signed XPRAM image (basilisk-xpram.ts).
       const xpram = nvram && nvram.size > 0 ? new Uint8Array(await nvram.arrayBuffer()) : null;
       const activity = createActivityEmitter();
+      // The machine's own Ethernet address, the same every boot
+      // (ethernet-address.ts). It is both what the guest transmits from and
+      // the vnet port's label, so status, the reach policy and the guest's
+      // frames all name one address. A caller with no VM id gets a fresh one.
+      const etherMac = machineEthernetAddress(vmId ?? crypto.randomUUID());
 
       // vnet: guest→host frames arrive as onNetSend; host→guest goes into the
       // ether SAB ring via receiveEthernet (createNetBridge's postMessage RX
@@ -213,6 +213,7 @@ export const basiliskiiBackend: Backend = {
         extraDisks,
         extfsSeed,
         xpram,
+        etherAddress: parseEthernetAddress(etherMac),
         ramsize: config.ramsize,
         screenW: sw,
         screenH: sh,
@@ -230,7 +231,7 @@ export const basiliskiiBackend: Backend = {
       try {
         const stream = createV86NetworkStream(netBridge.netShim);
         if (!vnet.isEnabled()) await vnet.enable({ persist: false });
-        netMac = nextPortMac();
+        netMac = etherMac;
         netPort = vnet.addPort(stream, { mac: netMac });
         // VM DNS label (plan L6): <label>.<host>-<key>.<zone> resolves to this
         // guest's learned address; unregistered at destroy().

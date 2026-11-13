@@ -2067,7 +2067,9 @@ Open the sample, press `Ctrl/⌘-;`, and all three pass.
 ## Data binding
 
 A property can follow a value instead of holding one. Select a control,
-click a row's value in Properties and type `=`, or pick **Edit Formula…**:
+right-click a row in Properties and pick **Bind to…** to choose what it
+follows by clicking (the binding editor below), or type `=` in the row's
+value, or pick **Set Expression…** (**Edit Expression…** once it is bound):
 the row takes a Wren expression in the form's scope — `left.value < todos.value.count`,
 `rolodex.selection.value.name` — and shows it as `← formula`. While the
 program runs the row re-reads its formula whenever anything it read

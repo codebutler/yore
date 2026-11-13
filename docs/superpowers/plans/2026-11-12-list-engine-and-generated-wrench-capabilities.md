@@ -165,6 +165,78 @@ Tray kinds are in scope too (Eric, 2026-11-12: annotation-driven where possible)
 - [ ] **Step 5: No-code acceptance.** Add `test-fixtures/wrench/no-code-lists.wrench`, a project whose form class has **no members**. It has a tray Store of `Contact` records, a ListView (default row) and a Repeater (template: a Checkbox linked to `item.done` and a Text bound to `item.name`), both bound to the Store with Selected linked to `store.selection`, and a detail Input linked two ways to `store.selection.value.name`. A new `sdk/wren/runtime/no-code-lists.test.ts` loads it and runs its own `tests:` through the program host (as `repeater.test.ts` loads `todo-form.wrench`); they assert: both lists show every record; picking in one list picks in the other; typing in the detail field updates both rows without rebuilding them; ticking a row's Checkbox writes the Record. Then build the same form in the real Wrench designer with agent-browser (drop each control from the Toolbox, set Items/Selected in Properties, drop the template controls into the Repeater, Start) and screenshot the running form. Run: `bun test ./sdk/wren/runtime/no-code-lists.test.ts` and expect PASS.
 - [ ] **Step 6: Commit**: `refactor(wrench): ListView is the list; Telnet and Tasks use it`.
 
+### Task 4b: ListView loses its options face — Items is the one way to fill a list
+
+Eric, 2026-11-12: delete Options; Items only. No TypeScript uses the options face; its users are Wren samples and `tasks.wap`.
+
+**Files:**
+- Modify: `sdk/gui/internal/widgets/list-view.ts`. Delete `options`, `getOptions`, `getOptionCount`, `getOption`, `indexOfOption`, `addOption`, `insertOption`, `setOption`, `removeOptionAt`, `clearOptions`, `sorted`/`isSorted`, `selectedOption`/`getSelectedOption`, and the string-item path that keys option rows by index. The `@wren-control` rows lose `options,sorted`, keeping `empty,bordered`. `selectedIndex`/`getSelectedIndex` stay: they are Repeater's engine API, not the options face.
+- Modify: `apps/tasks/tasks.wap`: its task list becomes a ListView with its row template. Under the new rule a list of rows is a ListView, and Task 4 left Tasks on Repeater.
+- Modify: `apps/wrench/help.md`: the ListView Options wording Task 4 added.
+- Modify: every `.wrench`/`.wap` using the face (`grep -rlE "\.options *=|options\(|addOption|insertOption|setOption|removeOptionAt|clearOptions|selectedOption|sorted" test-fixtures/wrench apps/*/*.wap`). A static list becomes an Items formula holding a list literal. Code that rebuilt `options` from data becomes an Items formula over the tray Signal or Store, deleting the code. `selectedOption`/`selectedIndex` reads become `selectedItem` or a linked Selected cell. Each project's own `tests:` keep passing, rewritten where they asserted on options.
+- Modify: Help pages and docs that teach the options face (`grep -rn "addOption\|options(" docs/wren apps/help`), and the ListView doc example in `list-view.ts`.
+- Regenerate bindings.
+- Test: `list-view.test.ts`. Delete the options-face tests, and add `"a ListView filled from a list literal of strings shows each, picks by value, and keeps two equal strings as two rows"` (Wren, through `items`). Also run `./apps/wap-apps.test.ts` and every fixture's own tests (`./sdk/wren/runtime/repeater.test.ts`, `./sdk/wren/runtime/design-preview.test.ts`, and the sample runner the fixtures use).
+
+**Interfaces:**
+- Consumes: Task 2's `items`/`selectedItem`, and Task 3's default row (`item.toString`).
+- Produces: a ListView with one way to fill it. In Wren that is `items(source)`, with or without a block. In TypeScript it is `rows`/`bindRows`/`keys`.
+
+- [ ] **Step 1:** Write the new test; run it; expect PASS if Tasks 2–3 hold. It pins the replacement before the deletion.
+- [ ] **Step 2:** Delete the face and its tests. Run `bun run typecheck` and `bun run build:wren-bindings`. Expect failures only in the samples that use it.
+- [ ] **Step 3:** Rewrite each sample. Run `bun test ./apps/wap-apps.test.ts` and the fixture tests; expect PASS.
+- [ ] **Step 4:** In agent-browser (Skia), open two rewritten samples in Wrench and Start them. Their lists must show and pick as before.
+- [ ] **Step 5:** Commit: `refactor(gui): ListView has one way to fill it — Items`.
+
+### Task 4c: Select matches — Items, Selected, no options face
+
+Eric, 2026-11-12: Select (the dropdown) must match ListView.
+
+**Files:**
+- Modify: `sdk/gui/internal/widgets/select.ts` (find it by `grep -rn "class Select\b" sdk/gui`). Select gets the same keyed items API as the list engine, so the Task 2 shape rule gives it `items(source)`/`selectedItem` by shape:
+  - `rowKeys`, `selectedKey`, and the RowNeeded/RowReleased/SelectionChange events.
+  - Its popup rows are the default `ListViewItem` look, or a `@wren-template` template if one is given.
+  - Its closed face shows the selected item's label (`toString`, or the template's first Text).
+
+  Delete Select's options face (`options`, `addOption`, `sorted`, `selectedOption`, the index-valued `entries` used as options), keeping `entries` with values only if a TypeScript caller needs it. Check `grep -rn "new Select\|Select()" apps shell sdk` and migrate those callers to `rows`/`items`.
+- Modify: every `.wrench`/`.wap`, Help page and doc using Select's options face, rewritten the same way as Task 4b.
+- Regenerate bindings. Nothing in `sdk/wren/runtime|gen|bindings` or `apps/wrench` may name Select. Delete the Select sample branch in `program-host.ts` if Task 2 left one.
+- Test: `select.test.ts`:
+  - `"a Select filled by items shows the picked item's label and picks by item"`
+  - `"two equal strings are two entries"`
+  - `"Selected links two ways to a Store's selection"` (Wren)
+
+  Also run the `skia` and `dom` renderer tests that cover Select's popup, and `./apps/wap-apps.test.ts`.
+
+- [ ] **Step 1:** Write the three tests; run them; expect FAIL.
+- [ ] **Step 2:** Implement the keyed items API on Select, then regenerate. The three tests pass.
+- [ ] **Step 3:** Delete the options face, migrate the callers and samples, and run the covering tests.
+- [ ] **Step 4:** In agent-browser on Skia and DOM, against the `origin/main` reference: Settings panels that use Select, a Wrench form with a Select bound to a Store, and the popup open, picked and closed. Read each PNG.
+- [ ] **Step 5:** Commit: `refactor(gui): Select fills from Items like ListView`.
+
+### Task 4d: Bind Items and Selected visually, without typing a formula
+
+Eric, 2026-11-12: there must be a way to set a binding visually, with no formula knowledge. The binding editor's Source mode (`apps/wrench/binding-editor.ts`, sources from `apps/wrench/binding-selector.ts` `bindingSources`) already does Object → Property → Link. For lists it has two gaps, to be confirmed by Task 4's designer report:
+- **Sources are not filtered by the row's type.** Items lists every property of every object. Rows that bind need an expected type: Items wants a list-like value (a List, a Signal/Computed of a List, or a Store/Query), and Selected wants a writable cell of the item type. The picker shows the matching sources first and greys out the rest. The types come from the declared member types (the generated `items` parameter type and the `selectedItem` type) and the language service's completion scope. Nothing is keyed on a widget name.
+- **An object itself is never a source.** A tray Store, Query or Signal must be offered as the source itself (`favorites`), not only through its members (`favorites.items`). The samples bind the Store itself.
+- **More gaps reported by Task 4's designer run:**
+  - The picker defaults to `items` even for Selected and Bool rows; the default must be the first source that matches the row's type.
+  - It goes only one level deep. `contacts.selection.value.name` (a detail field bound to the picked record's field) had to be typed. The picker needs a path drill-down through cells, records and fields, with a `.value` step inserted where a cell is crossed.
+  - Two-way is an unlabelled ↔ button. Give it a label (the toolkit's `.tooltip` is not enough on its own).
+
+  Add tests for all three.
+
+**Files:** `apps/wrench/binding-selector.ts` (`bindingSources(doc, scope, expected?)`), `apps/wrench/binding-editor.ts` (pass the row's expected type; order and grey the sources), `apps/wrench/props.ts:671` (formula rows carry their expected type from the designer metadata), tests `apps/wrench/binding-selector.test.ts`.
+
+- [ ] **Step 1: Write failing tests:**
+  - `"Items offers a tray Store itself, first"`
+  - `"Items lists list-typed sources before others and greys non-list properties"`
+  - `"Selected offers only writable cells, with Link available"`
+  - `"a binding picked for Items round-trips through selectedBinding"`
+- [ ] **Step 2:** Implement, then run `bun test ./apps/wrench/binding-selector.test.ts ./apps/wrench/binding-editor.test.ts` (if the second exists); expect PASS.
+- [ ] **Step 3:** In agent-browser, in the real designer, bind a ListView's Items to a Store and its Selected to the Store's selection by clicking only. Start the form and confirm the list shows and the pick follows. Screenshot the picker and the running form.
+- [ ] **Step 4:** Commit: `feat(wrench): bind Items and Selected by picking, typed to the row`.
+
 ---
 
 ## Part B — the remaining runtime special cases

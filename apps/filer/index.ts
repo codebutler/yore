@@ -61,8 +61,9 @@ export async function openUrl(url: URL | string): Promise<void> {
   let rest = decodeURIComponent(u.pathname || "/");
   if (!rest.startsWith("/")) rest = "/" + rest;
   if (rest === "/") rest = "";
-  const path = host ? `/Neighbors/${host}${rest}` : "/Neighbors";
-  void openFiler(path);
+  // Loaded here, not at the top: Filer itself never needs the YoreNet stack.
+  const { yfpPath } = await import("../../sdk/system/neighbors.ts");
+  void openFiler(yfpPath(host, rest));
 }
 
 // "Filer.showDesktop()" verb — minimise every visible window so the

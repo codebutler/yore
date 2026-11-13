@@ -257,17 +257,14 @@ function localityCities(src: TigerSource): City[] {
 }
 
 /** Stops' windows, one per place (a round trip's last stop is its first). */
-function windowCache(
-  src: TigerSource,
-  budget: RouteBudget,
-): (s: { lon: number; lat: number }) => Promise<StopWindow> {
+function windowCache(src: TigerSource): (s: { lon: number; lat: number }) => Promise<StopWindow> {
   const windows = new Map<string, Promise<StopWindow>>();
   const load = (tx: number, ty: number) => src.tiles.tile(tx, ty);
   return (s) => {
     const k = `${s.lon},${s.lat}`;
     let w = windows.get(k);
     if (!w) {
-      w = stopWindow(src.graph, s.lon, s.lat, load, TILE_DEG, budget);
+      w = stopWindow(src.graph, s.lon, s.lat, load, TILE_DEG);
       windows.set(k, w);
     }
     return w;
@@ -291,7 +288,7 @@ export async function planTiger(
   if (req.roundTrip && stops.length >= 2) stops.push(stops[0]!);
   const budget = opts.budget ?? byteBudget((tx, ty) => src.tiles.bytes(tx, ty));
   const load = (tx: number, ty: number) => src.tiles.tile(tx, ty);
-  const windowOf = windowCache(src, budget);
+  const windowOf = windowCache(src);
   const before = { ...src.counters };
   const stats: SearchStats = { settled: 0 };
   const t0 = performance.now();

@@ -154,7 +154,7 @@ export async function runOracle(fx: RoutingFixture, opts: OracleOptions): Promis
     w = await stopWindow(fx.graph, mids[i]![0], mids[i]![1], fx.load, fx.deg);
     windows.set(i, w);
     t.radii.set(w.radius, (t.radii.get(w.radius) ?? 0) + 1);
-    if (!w.snap || !reachesGraph(fx.graph, w.local, w.snap)) t.unreached++;
+    if (!w.snap || !reachesGraph(fx.graph, w.makeLocal(), w.snap)) t.unreached++;
     let bytes = 0;
     for (const [x, y] of windowTiles(tiles[i]![0], tiles[i]![1], w.radius))
       bytes += fx.blockBytes.get(tileKey(x, y)) ?? 0;
@@ -182,8 +182,8 @@ export async function runOracle(fx: RoutingFixture, opts: OracleOptions): Promis
       const wa = await window(i);
       const wb = await window(j);
       if (!wa.snap || !wb.snap) throw new Error(`pair ${id}: a stop did not snap`);
-      const xa = moveSnap(wa.local.net, wa.snap, fx.exact.net)!;
-      const xb = moveSnap(wb.local.net, wb.snap, fx.exact.net)!;
+      const xa = moveSnap(wa.makeLocal().net, wa.snap, fx.exact.net)!;
+      const xb = moveSnap(wb.makeLocal().net, wb.snap, fx.exact.net)!;
       let routable = false;
       let unroutable = false;
       for (const o of [QUICK, SHORT]) {

@@ -27,6 +27,7 @@ import {
   isRoute,
   localNet,
   makeWindow,
+  MAX_WINDOW_RADIUS,
   reachesGraph,
   routeLeg,
   StateTable,
@@ -74,10 +75,10 @@ async function pair(from: TileChain, to: TileChain): Promise<Pair> {
   const local = pairNet(wa, wb);
   return {
     local,
-    a: moveSnap(wa.local.net, wa.snap!, local.net)!,
-    b: moveSnap(wb.local.net, wb.snap!, local.net)!,
-    xa: moveSnap(wa.local.net, wa.snap!, fx.exact.net)!,
-    xb: moveSnap(wb.local.net, wb.snap!, fx.exact.net)!,
+    a: moveSnap(wa.makeLocal().net, wa.snap!, local.net)!,
+    b: moveSnap(wb.makeLocal().net, wb.snap!, local.net)!,
+    xa: moveSnap(wa.makeLocal().net, wa.snap!, fx.exact.net)!,
+    xb: moveSnap(wb.makeLocal().net, wb.snap!, fx.exact.net)!,
   };
 }
 
@@ -126,11 +127,12 @@ describe("composite router, 2006 Middlesex", () => {
       for (const fb of [0.1, 0.9]) {
         const wa = await stopWindow(fx.graph, ...along(l1, fa), fx.load);
         const wb = await stopWindow(fx.graph, ...along(l2, fb), fx.load);
-        const roadOf = (w: typeof wa) => w.local.net.roads[w.local.net.edges[w.snap!.edge]!.road]!;
+        const roadOf = (w: typeof wa) =>
+          w.makeLocal().net.roads[w.makeLocal().net.edges[w.snap!.edge]!.road]!;
         expect(roadOf(wa).tlid).toBe(l1.tlid);
         expect(roadOf(wb).tlid).toBe(l2.tlid);
-        const xa = moveSnap(wa.local.net, wa.snap!, fx.exact.net)!;
-        const xb = moveSnap(wb.local.net, wb.snap!, fx.exact.net)!;
+        const xa = moveSnap(wa.makeLocal().net, wa.snap!, fx.exact.net)!;
+        const xb = moveSnap(wb.makeLocal().net, wb.snap!, fx.exact.net)!;
         for (const o of [QUICK, SHORT]) {
           const x = route(fx.exact.net, xa, xb, o)!;
           const xp = pathPieces(fx.exact.net, xa, xb, x);
@@ -160,8 +162,8 @@ describe("composite router, 2006 Middlesex", () => {
     const to = streets.find((c) => haversineMeters(...mid(from), ...mid(c)) > 10_000)!;
     const wa = await stopWindow(fx.graph, ...mid(from), fx.load);
     const wb = await stopWindow(fx.graph, ...mid(to), fx.load);
-    const xa = moveSnap(wa.local.net, wa.snap!, fx.exact.net)!;
-    const xb = moveSnap(wb.local.net, wb.snap!, fx.exact.net)!;
+    const xa = moveSnap(wa.makeLocal().net, wa.snap!, fx.exact.net)!;
+    const xb = moveSnap(wb.makeLocal().net, wb.snap!, fx.exact.net)!;
     for (const o of [SHORT, QUICK]) {
       const cost = (p: { meters: number; seconds: number }) => (o === SHORT ? p.meters : p.seconds);
       const over = legOf(await routeLeg(fx.graph, wa, wb, o, fx.load, 1));
@@ -193,16 +195,16 @@ describe("composite router, 2006 Middlesex", () => {
       const to = streets.find((c) => haversineMeters(...mid(from), ...mid(c)) > 8_000)!;
       const [a, b] = [lone(from), lone(to)];
       const local = pairNet(a, b);
-      const sa = moveSnap(a.local.net, a.snap!, local.net)!;
-      const sb = moveSnap(b.local.net, b.snap!, local.net)!;
-      const xa = moveSnap(a.local.net, a.snap!, fx.exact.net)!;
-      const xb = moveSnap(b.local.net, b.snap!, fx.exact.net)!;
+      const sa = moveSnap(a.makeLocal().net, a.snap!, local.net)!;
+      const sb = moveSnap(b.makeLocal().net, b.snap!, local.net)!;
+      const xa = moveSnap(a.makeLocal().net, a.snap!, fx.exact.net)!;
+      const xb = moveSnap(b.makeLocal().net, b.snap!, fx.exact.net)!;
       if (!routeComposite(fx.graph, local, sa, sb, QUICK) && route(fx.exact.net, xa, xb, QUICK))
         [wa, wb] = [a, b];
     }
     expect(wa).not.toBeNull();
-    const xa = moveSnap(wa!.local.net, wa!.snap!, fx.exact.net)!;
-    const xb = moveSnap(wb!.local.net, wb!.snap!, fx.exact.net)!;
+    const xa = moveSnap(wa!.makeLocal().net, wa!.snap!, fx.exact.net)!;
+    const xb = moveSnap(wb!.makeLocal().net, wb!.snap!, fx.exact.net)!;
     for (const o of [SHORT, QUICK]) {
       const x = route(fx.exact.net, xa, xb, o)!;
       const leg = legOf(await routeLeg(fx.graph, wa!, wb!, o, fx.load));
@@ -241,7 +243,7 @@ describe("composite router, 2006 Middlesex", () => {
       island = await stopWindow(fx.graph, ...mid(c), fx.load);
     }
     expect(island).not.toBeNull();
-    expect(reachesGraph(fx.graph, island!.local, island!.snap!)).toBe(false);
+    expect(reachesGraph(fx.graph, island!.makeLocal(), island!.snap!)).toBe(false);
     expect(await routeLeg(fx.graph, island!, wa!, QUICK, fx.load)).toEqual({
       noRoute: "unroutable",
     });
@@ -298,8 +300,8 @@ describe("composite router, 2006 Middlesex", () => {
     const wb = window(c(4) + 20_000, 0);
     expect(tileOf(wa.snap!.lon, wa.snap!.lat)[0]).toBe(wa.tile[0] + 1);
     const exact = localNet(chains);
-    const xa = moveSnap(wa.local.net, wa.snap!, exact.net)!;
-    const xb = moveSnap(wb.local.net, wb.snap!, exact.net)!;
+    const xa = moveSnap(wa.makeLocal().net, wa.snap!, exact.net)!;
+    const xb = moveSnap(wb.makeLocal().net, wb.snap!, exact.net)!;
     const x = route(exact.net, xa, xb, QUICK)!;
     const leg = legOf(await routeLeg(fx.graph, wa, wb, QUICK, load));
     expect(Math.abs(leg.path.seconds - x.seconds)).toBeLessThanOrEqual(1e-6 * x.seconds);
@@ -482,25 +484,26 @@ describe("memory on long national trips (Task 18b)", () => {
           }
   });
 
-  test("a stop window grows only within half the budget", async () => {
+  test("a stop window stops growing once its piece is wholly inside it", async () => {
     const island = islandChain();
-    const free = await stopWindow(fx.graph, ...mid(island), fx.load);
-    expect(free.radius).toBeGreaterThan(3);
-    // Tiles cost 1 each: half of 2 × 7² allows radius 3 (49 tiles), not 4.
-    const capped = await stopWindow(fx.graph, ...mid(island), fx.load, TILE_DEG, tileBudget(98));
-    expect(capped.radius).toBe(3);
-    expect(windowTiles(0, 0, 3).length).toBe(49);
+    const w = await stopWindow(fx.graph, ...mid(island), fx.load);
+    // The island never reaches the graph, but it is complete long before
+    // MAX_WINDOW_RADIUS: growing further could join it to nothing.
+    expect(w.radius).toBeLessThan(MAX_WINDOW_RADIUS);
+    const local = w.makeLocal();
+    expect(reachesGraph(fx.graph, local, w.snap!)).toBe(false);
     // The window's network is made again from its chains, with its snap on it.
-    const e = capped.local.net.edges[capped.snap!.edge]!;
-    expect(capped.local.net.roads[e.road]!.tlid).toBe(capped.snapChain!.tlid);
+    const e = local.net.edges[w.snap!.edge]!;
+    expect(local.net.roads[e.road]!.tlid).toBe(w.snapChain!.tlid);
+    expect(windowTiles(0, 0, 3).length).toBe(49);
   });
 
   test("leaving the graph out changes nothing when a stop's piece cannot reach it", async () => {
     const wa = await stopWindow(fx.graph, ...mid(islandChain()), fx.load);
     const wb = await stopWindow(fx.graph, ...mid(fx.all[0]!), fx.load);
     const local = pairNet(wa, wb);
-    const a = moveSnap(wa.local.net, wa.snap!, local.net)!;
-    const b = moveSnap(wb.local.net, wb.snap!, local.net)!;
+    const a = moveSnap(wa.makeLocal().net, wa.snap!, local.net)!;
+    const b = moveSnap(wb.makeLocal().net, wb.snap!, local.net)!;
     expect(reachesGraph(fx.graph, local, a)).toBe(false);
     for (const o of [QUICK, SHORT]) {
       const all = { settled: 0 };

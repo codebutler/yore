@@ -288,9 +288,8 @@ describe("planTiger on the CT 1992 disc", () => {
       { budget: byteBudget((tx, ty) => src.tiles.bytes(tx, ty), 1) },
     );
     expect(r.failedLeg).toBe(0);
-    // A window grows only within the budget, so both stay at WINDOW_RADIUS
-    // (2 tiles): 2.5 × 0.05° ≈ 9 mi.
-    expect(r.failure).toEqual({ reason: "budget", miles: 9 });
+    // The windows grew to MAX_WINDOW_RADIUS (8 tiles): 8.5 × 0.05° ≈ 29 mi.
+    expect(r.failure).toEqual({ reason: "budget", miles: 29 });
     expect(r.itinerary.steps).toEqual([]);
   }, 60_000);
 

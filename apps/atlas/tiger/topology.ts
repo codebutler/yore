@@ -104,10 +104,12 @@ export function topoInput(
   },
   state?: string,
 ): Omit<TopoChain, "ends"> {
-  const road: TopoChain["road"] = netRoadNaming(c.primary, c.alts, c.cls);
+  // South Carolina's secondary road numbers are read only on a chain wholly in it.
+  const ctx = { sc: state === "South Carolina" };
+  const road: TopoChain["road"] = netRoadNaming(c.primary, c.alts, c.cls, ctx);
   if (state !== undefined) road.state = state;
-  const identities = routeIdentities(c.primary, c.alts);
-  const identity = roadIdentity(shownRoute(c.primary, c.alts), identities);
+  const identities = routeIdentities(c.primary, c.alts, ctx);
+  const identity = roadIdentity(shownRoute(c.primary, c.alts, ctx), identities);
   if (identity !== undefined) road.identity = identity;
   return {
     tlid: c.tlid,
@@ -170,8 +172,10 @@ export function roadIdentity(route: Route | null, identities: string[]): string 
 // An edge's `seg` is never written, so edges share one tuple per chain length.
 const along: [number, number][] = [];
 const against: [number, number][] = [];
-const segAlong = (last: number): [number, number] => (along[last] ??= [0, last]);
-const segAgainst = (last: number): [number, number] => (against[last] ??= [last, 0]);
+const segAlong = (last: number): [number, number] =>
+  (along[last] ??= Object.freeze([0, last]) as [number, number]);
+const segAgainst = (last: number): [number, number] =>
+  (against[last] ??= Object.freeze([last, 0]) as [number, number]);
 
 /** A chain's road and length, made once per chain object (see `buildTigerNetwork`). */
 const roadsOf = new WeakMap<TopoChain, { road: NetRoad; meters: number }>();

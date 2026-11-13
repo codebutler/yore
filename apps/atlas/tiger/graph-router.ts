@@ -501,8 +501,8 @@ export function windowTiles(tx: number, ty: number, r: number): [number, number]
 }
 
 /**
- * A stop's window: its chains, local network, snap and radius. `local` is
- * made again from `chains` each time it is read (the same network, so `snap`
+ * A stop's window: its chains, local network, snap and radius. The network
+ * is made again from `chains` by `makeLocal()` (the same network, so `snap`
  * is on it): a window is kept for a whole plan, and keeping its network and
  * snap index too held a city window's ~25 MB through the route (Task 18b).
  * Routing places the snap on other networks by its chain (`placeSnap`).
@@ -512,7 +512,8 @@ export interface StopWindow {
   tile: [number, number];
   radius: number;
   chains: TileChain[];
-  readonly local: LocalNet;
+  /** The window's network, made again from `chains` (the same one `snap` is on). */
+  makeLocal(): LocalNet;
   snap: Snap | null;
   /** The snap's chain and direction (along its line), or null with no snap. */
   snapChain: { tlid: number; forward: boolean } | null;
@@ -535,9 +536,7 @@ export function makeWindow(
     tile,
     radius,
     chains,
-    get local() {
-      return localNet(chains);
-    },
+    makeLocal: () => localNet(chains),
     snap: s,
     snapChain,
   };
@@ -558,12 +557,11 @@ export function placeSnap(w: StopWindow, to: Network): Snap | null {
 /**
  * The window around a stop at (lon, lat), degrees: radius `WINDOW_RADIUS`,
  * grown one ring at a time while the stop's piece reaches no graph node, up
- * to `MAX_WINDOW_RADIUS`, and only while the window's tiles cost no more
- * than half of `budget` (when given; a leg has two windows): a city
- * centre's radius-8 window was 13 MB of compressed tiles, nearly 3× a
- * route's budget and over 1 GB of heap (Task 18b). A stop left short of the graph is the ring search's
- * (`routeLeg`), which grows under the route budget. `load` gives a tile's
- * chains (empty when absent); `deg` is the size of the tiles it reads.
+ * to `MAX_WINDOW_RADIUS` — and no further once the piece lies wholly inside
+ * the window (`cutOff`: an island, a plaza's loop; growing cannot join it to
+ * anything, and Boston City Hall's island piece grew to radius 8, 13 MB of
+ * city tiles and 1.1 GB of heap, Task 18b). `load` gives a tile's chains
+ * (empty when absent); `deg` is the size of the tiles it reads.
  */
 export async function stopWindow(
   g: TigerGraph,
@@ -571,17 +569,11 @@ export async function stopWindow(
   lat: number,
   load: (tx: number, ty: number) => Promise<TileChain[]> | TileChain[],
   deg: number = TILE_DEG,
-  budget?: RouteBudget,
 ): Promise<StopWindow> {
   const [tx, ty] = tileOf(lon, lat, deg);
   let w: StopWindow | null = null;
   for (let r = WINDOW_RADIUS; r <= MAX_WINDOW_RADIUS; r++) {
     const tiles = windowTiles(tx, ty, r);
-    if (w && budget) {
-      let cost = 0;
-      for (const [x, y] of tiles) cost += budget.cost(x, y);
-      if (cost > budget.limit / 2) break;
-    }
     const lists = await Promise.all(tiles.map(([x, y]) => load(x, y)));
     const chains = uniqueChains(lists);
     const local = localNet(chains);
@@ -589,7 +581,9 @@ export async function stopWindow(
     // stop is snapped by one scan rather than through a snap grid.
     const s = chains.length > 0 ? snapLinear(local.net, lon, lat) : null;
     w = makeWindow([tx, ty], r, chains, local.net, s);
-    if (s && reachesGraph(g, local, s)) break;
+    if (!s || reachesGraph(g, local, s)) break;
+    const loaded = new Set(tiles.map(([x, y]) => tileKey(x, y)));
+    if (cutOff(g, local, s, null, chains, loaded, deg)) break;
   }
   return w!;
 }
@@ -997,7 +991,7 @@ function cutOff(
   g: TigerGraph,
   local: LocalNet,
   s: Snap,
-  other: Snap,
+  other: Snap | null,
   chains: TileChain[],
   loaded: Set<string>,
   deg: number,
@@ -1006,13 +1000,13 @@ function cutOff(
   const byTlid = new Map(chains.map((c) => [c.tlid, c]));
   const seen = new Uint8Array(net.nodes.length / 2);
   const e = net.edges[s.edge]!;
-  const o = net.edges[other.edge]!;
+  const o = other ? net.edges[other.edge]! : null;
   const stack = [e.from, e.to];
   seen[e.from] = 1;
   seen[e.to] = 1;
   while (stack.length > 0) {
     const v = stack.pop()!;
-    if (v === o.from || v === o.to) return false;
+    if (o && (v === o.from || v === o.to)) return false;
     if (findNode(g, keys.lon[v]!, keys.lat[v]!, keys.layer[v] as 0 | 1) >= 0) return false;
     for (let i = net.out[v]!; i < net.out[v + 1]!; i++) {
       const f = net.edges[i]!;

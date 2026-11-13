@@ -442,6 +442,25 @@ function cityEvents(
 ): CityEvent[] {
   const events: CityEvent[] = [];
   const pad = toward / 111_000 + 0.01;
+  // Segments by grid cell (their bounding boxes): a city looks only at the
+  // segments in the cells its padded box covers, in order. Every other
+  // segment fails the box test below, which only ends a pass (`close`), so
+  // a gap in the candidates ends one too. A national route against every
+  // town was ~12 s (Task 18b).
+  const CELL = 0.5;
+  const cell = (x: number) => Math.floor(x / CELL);
+  const grid = new Map<number, number[]>();
+  const cellKey = (cx: number, cy: number) => cx * 4096 + cy;
+  for (let k = 1; k < line.length; k++) {
+    const a = line[k - 1]!;
+    const b = line[k]!;
+    for (let cx = cell(Math.min(a[0], b[0])); cx <= cell(Math.max(a[0], b[0])); cx++)
+      for (let cy = cell(Math.min(a[1], b[1])); cy <= cell(Math.max(a[1], b[1])); cy++) {
+        const list = grid.get(cellKey(cx, cy));
+        if (list) list.push(k);
+        else grid.set(cellKey(cx, cy), [k]);
+      }
+  }
   for (const c of cities) {
     const kx = Math.cos(c.lat * RAD);
     let best = Infinity;
@@ -458,7 +477,16 @@ function cityEvents(
         });
       best = Infinity;
     };
-    for (let k = 1; k < line.length; k++) {
+    const near = new Set<number>();
+    const px = pad / kx;
+    for (let cx = cell(c.lon - px); cx <= cell(c.lon + px); cx++)
+      for (let cy = cell(c.lat - pad); cy <= cell(c.lat + pad); cy++)
+        for (const k of grid.get(cellKey(cx, cy)) ?? []) near.add(k);
+    if (near.size === 0) continue;
+    let last = -1;
+    for (const k of [...near].sort((x, y) => x - y)) {
+      if (k !== last + 1) close();
+      last = k;
       const a = line[k - 1]!;
       const b = line[k]!;
       if (

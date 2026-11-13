@@ -33,7 +33,7 @@ import {
   Heap,
   reverseOf,
   sameEdgeT,
-  snap,
+  snapLinear,
   type PathResult,
   type RouteOptions,
   type Snap,
@@ -101,7 +101,7 @@ interface Costs {
   len: Float64Array;
   time: Float64Array;
   ferry: Uint8Array;
-  /** Penalty key per edge ("id:<identity>", or kind + name); null for a ramp. */
+  /** Penalty key per ROAD ("id:<identity>", or kind + name); null for a ramp. */
   key: (string | null)[];
 }
 
@@ -120,7 +120,6 @@ function localTables(net: Network): Costs {
   const len = new Float64Array(m);
   const time = new Float64Array(m);
   const ferry = new Uint8Array(m);
-  const key: (string | null)[] = [];
   for (let i = 0; i < m; i++) {
     const e = net.edges[i]!;
     const r = net.roads[e.road]!;
@@ -129,8 +128,8 @@ function localTables(net: Network): Costs {
     len[i] = r.cm / 100;
     time[i] = driveSeconds(len[i]!, TIGER_MPH[r.cls]);
     ferry[i] = r.cls === "ferry" ? 1 : 0;
-    key.push(roadKey(r));
   }
+  const key = net.roads.map(roadKey);
   const c = { len, time, ferry, key };
   localCosts.set(net, c);
   return c;
@@ -143,14 +142,13 @@ function graphTables(g: TigerGraph): Costs {
   const len = new Float64Array(m);
   const time = new Float64Array(m);
   const ferry = new Uint8Array(m);
-  const key: (string | null)[] = [];
   for (let e = 0; e < m; e++) {
     const r = g.roads[g.edgeRoad[e]!]!;
     len[e] = g.edgeCm[e]! / 100;
     time[e] = driveSeconds(len[e]!, TIGER_MPH[r.cls]);
     ferry[e] = r.cls === "ferry" ? 1 : 0;
-    key.push(r.cls === "ramp" ? null : `id:${r.identity}`);
   }
+  const key = g.roads.map((r) => (r.cls === "ramp" ? null : `id:${r.identity}`));
   const c = { len, time, ferry, key };
   graphCosts.set(g, c);
   return c;
@@ -158,11 +156,96 @@ function graphTables(g: TigerGraph): Costs {
 
 const GOAL = -1;
 
+/**
+ * A search's states, as typed arrays: entry i is a state id (`keys`), its
+ * best cost (`g`), the entry it was reached from (`prev`, -1 at the start)
+ * and the step code that reached it (`step`). Entries never move (the heap
+ * holds entry numbers); an open-addressed index over the ids finds them.
+ * Replaced three Maps keyed by state id, which cost about six times as much
+ * per state on a long national search (Task 18b).
+ */
+export class StateTable {
+  keys: Float64Array = new Float64Array(1024);
+  g: Float64Array = new Float64Array(1024);
+  prev: Int32Array = new Int32Array(1024);
+  step: Int32Array = new Int32Array(1024);
+  size = 0;
+  private index = new Int32Array(2048).fill(-1);
+
+  private static hash(key: number): number {
+    const lo = key >>> 0;
+    const hi = Math.floor(key / 4294967296);
+    let h = Math.imul(lo ^ Math.imul(hi, 0x85ebca6b), 0x9e3779b1);
+    h ^= h >>> 15;
+    return h;
+  }
+
+  /** The entry of state `key`, or -1. */
+  find(key: number): number {
+    const mask = this.index.length - 1;
+    for (let i = StateTable.hash(key) & mask; ; i = (i + 1) & mask) {
+      const e = this.index[i]!;
+      if (e < 0 || this.keys[e] === key) return e;
+    }
+  }
+
+  /** The entry of state `key`, added (cost Infinity) when new. */
+  add(key: number): number {
+    const mask = this.index.length - 1;
+    let i = StateTable.hash(key) & mask;
+    for (; ; i = (i + 1) & mask) {
+      const e = this.index[i]!;
+      if (e < 0) break;
+      if (this.keys[e] === key) return e;
+    }
+    const e = this.size++;
+    if (e === this.keys.length) this.grow();
+    this.keys[e] = key;
+    this.g[e] = Infinity;
+    this.index[i] = e;
+    if (2 * this.size > this.index.length) this.reindex();
+    return e;
+  }
+
+  private grow(): void {
+    const n = this.keys.length * 2;
+    const f = (a: Float64Array): Float64Array => {
+      const b = new Float64Array(n);
+      b.set(a);
+      return b;
+    };
+    const i = (a: Int32Array): Int32Array => {
+      const b = new Int32Array(n);
+      b.set(a);
+      return b;
+    };
+    this.keys = f(this.keys);
+    this.g = f(this.g);
+    this.prev = i(this.prev);
+    this.step = i(this.step);
+  }
+
+  private reindex(): void {
+    const index = new Int32Array(this.index.length * 2).fill(-1);
+    const mask = index.length - 1;
+    for (let e = 0; e < this.size; e++) {
+      let i = StateTable.hash(this.keys[e]!) & mask;
+      while (index[i]! >= 0) i = (i + 1) & mask;
+      index[i] = e;
+    }
+    this.index = index;
+  }
+}
+
 // ---------------------------------------------------------------- routing
 
 /**
  * The best route from snap `a` to snap `b` (both on `local.net`) over the
- * local network and the graph, or null when none exists.
+ * local network and the graph, or null when none exists. `useGraph` false
+ * leaves the graph's edges out: a caller passes it when a stop's piece of
+ * `local` reaches no graph node, since no route can then use the graph (it
+ * would have to reach a graph node from that piece), and without it a stop
+ * with no route searched the whole national graph first (1.2 GB, Task 18b).
  */
 export function routeComposite(
   g: TigerGraph,
@@ -171,6 +254,7 @@ export function routeComposite(
   b: Snap,
   o: RouteOptions,
   stats?: SearchStats,
+  useGraph = true,
 ): CompositePath | null {
   const { net, keys } = local;
   const lc = localTables(net);
@@ -188,8 +272,10 @@ export function routeComposite(
     if (id === undefined) ids.set(k, (id = ids.size));
     return id;
   };
-  const lName = Int32Array.from(lc.key, intern);
-  const gName = Int32Array.from(gc.key, intern);
+  const lRoadName = Int32Array.from(lc.key, intern);
+  const lName = Int32Array.from(net.edges, (e) => lRoadName[e.road]!);
+  const gRoadName = Int32Array.from(gc.key, intern);
+  const gName = (e: number): number => gRoadName[g.edgeRoad[e]!]!;
   const NONE = ids.size;
   const K = quick ? ids.size + 1 : 1;
   const nameOf = (n: number): number => (quick ? (n < 0 ? NONE : n) : 0);
@@ -220,11 +306,9 @@ export function routeComposite(
   const bTo = canon[eb.to]!;
 
   // Step codes: local edge i → 2i; graph edge e driven A → B → 4e + 1, B → A → 4e + 3.
-  const g0 = new Map<number, number>();
-  const prevState = new Map<number, number>();
-  const prevStep = new Map<number, number>();
+  const st = new StateTable();
   let goalG = Infinity;
-  let goalPrev = -2;
+  let goalPrev = -2; // the entry the route reaches b from; -2 when it stays on a's edge
   let goalEdge = -1; // the local directed edge the route ends on
   const heap = new Heap();
 
@@ -234,11 +318,12 @@ export function routeComposite(
     heap.push(goalG, GOAL);
   }
   const relax = (state: number, c: number, d: number, from: number, step: number): void => {
-    if (d >= (g0.get(state) ?? Infinity)) return;
-    g0.set(state, d);
-    prevState.set(state, from);
-    prevStep.set(state, step);
-    heap.push(d + h(c), state);
+    const e = st.add(state);
+    if (d >= st.g[e]!) return;
+    st.g[e] = d;
+    st.prev[e] = from;
+    st.step[e] = step;
+    heap.push(d + h(c), e);
   };
   const aCost = lCost[a.edge]!;
   // The start state's step says which way the route leaves the snap (a loop
@@ -247,10 +332,11 @@ export function routeComposite(
   relax(canon[ea.from]! * K + aName, canon[ea.from]!, a.t * aCost, -1, 2 * reverseOf(net, a.edge));
   const bRev = reverseOf(net, b.edge);
 
-  const enter = (nm: number, en: number, c: number): [number, number] => {
-    if (quick && en >= 0) return [en, en !== nm && nm !== NONE ? c + penalty : c];
-    return [nm, c];
-  };
+  // Entering an edge named `en` from the state named `nm`: the new state's
+  // name, and the penalty on top of the edge's cost.
+  const nextName = (nm: number, en: number): number => (quick && en >= 0 ? en : nm);
+  const change = (nm: number, en: number): number =>
+    quick && en >= 0 && en !== nm && nm !== NONE ? penalty : 0;
 
   while (heap.size > 0) {
     const f = heap.topKey();
@@ -259,25 +345,23 @@ export function routeComposite(
       if (f > goalG) continue;
       break;
     }
-    const c = Math.floor(s / K);
-    const nm = s - c * K;
-    const d = g0.get(s)!;
+    const state = st.keys[s]!;
+    const c = Math.floor(state / K);
+    const nm = state - c * K;
+    const d = st.g[s]!;
     if (f > d + h(c) + 1e-9 * (1 + f)) continue; // stale entry
     if (d >= goalG) continue;
     if (stats) stats.settled++;
     const pen = nm !== bName && nm !== NONE && bName !== NONE ? penalty : 0;
     // Arrive along b's edge at its `from` end, or against it at its `to`
     // end (a loop chain's one node is both: each is tried).
-    for (const [end, part, edge] of [
-      [bFrom, b.t * bCost, b.edge],
-      [bTo, (1 - b.t) * bCost, bRev],
-    ] as const) {
-      if (c !== end) continue;
-      const total = d + part + pen;
+    for (let k = 0; k < 2; k++) {
+      if (c !== (k === 0 ? bFrom : bTo)) continue;
+      const total = d + (k === 0 ? b.t : 1 - b.t) * bCost + pen;
       if (total < goalG) {
         goalG = total;
         goalPrev = s;
-        goalEdge = edge;
+        goalEdge = k === 0 ? b.edge : bRev;
         heap.push(total, GOAL);
       }
     }
@@ -286,15 +370,17 @@ export function routeComposite(
       for (let i = net.out[v]!; i < net.out[v + 1]!; i++) {
         if (o.avoidFerries && lc.ferry[i]) continue;
         const to = canon[net.edges[i]!.to]!;
-        const [next, cost] = enter(nm, lName[i]!, lCost[i]!);
-        relax(to * K + next, to, d + cost, s, 2 * i);
+        const en = lName[i]!;
+        relax(to * K + nextName(nm, en), to, d + (lCost[i]! + change(nm, en)), s, 2 * i);
       }
-    if (c >= nL) {
+    if (useGraph && c >= nL) {
       const gv = c - nL;
       for (let k = g.first[gv]!; k < g.first[gv + 1]!; k++) {
         const e = g.adjEdge[k]!;
         if (o.avoidFerries && gc.ferry[e]) continue;
-        const [next, cost] = enter(nm, gName[e]!, gCost[e]!);
+        const en = gName(e);
+        const next = nextName(nm, en);
+        const cost = gCost[e]! + change(nm, en);
         // A loop is listed twice at its node, consecutively: A → B, then B → A.
         const loopAgain = g.edgeB[e] === gv && k > g.first[gv]! && g.adjEdge[k - 1] === e;
         const fwd = g.edgeA[e] === gv && !loopAgain;
@@ -322,12 +408,12 @@ export function routeComposite(
   }
   const mid: number[] = [];
   let s = goalPrev;
-  for (let from = prevState.get(s)!; from !== -1; from = prevState.get(s)!) {
-    mid.push(prevStep.get(s)!);
+  for (let from = st.prev[s]!; from !== -1; from = st.prev[s]!) {
+    mid.push(st.step[s]!);
     s = from;
   }
   mid.reverse();
-  const startEdge = prevStep.get(s)! / 2;
+  const startEdge = st.step[s]! / 2;
   const startFrac = startEdge === a.edge ? 1 - a.t : a.t;
   const endEdge = goalEdge;
   const endFrac = endEdge === b.edge ? b.t : 1 - b.t;
@@ -349,7 +435,7 @@ export function routeComposite(
       steps.push({ graph: true, edge: e, forward: code % 4 === 1 });
       meters += gc.len[e]!;
       seconds += gc.time[e]!;
-      n = gName[e]!;
+      n = gName(e);
     }
     if (n >= 0) {
       if (last >= 0 && n !== last) seconds += CHANGE_PENALTY_S;
@@ -414,21 +500,70 @@ export function windowTiles(tx: number, ty: number, r: number): [number, number]
   return out;
 }
 
-/** A stop's window: its chains, local network, snap and radius. */
+/**
+ * A stop's window: its chains, local network, snap and radius. `local` is
+ * made again from `chains` each time it is read (the same network, so `snap`
+ * is on it): a window is kept for a whole plan, and keeping its network and
+ * snap index too held a city window's ~25 MB through the route (Task 18b).
+ * Routing places the snap on other networks by its chain (`placeSnap`).
+ */
 export interface StopWindow {
   /** The tile the window is centred on: the stop's (not its snap's, which may lie across a tile edge). */
   tile: [number, number];
   radius: number;
   chains: TileChain[];
-  local: LocalNet;
+  readonly local: LocalNet;
   snap: Snap | null;
+  /** The snap's chain and direction (along its line), or null with no snap. */
+  snapChain: { tlid: number; forward: boolean } | null;
+}
+
+/** A window over `chains`, with `s` its snap on `net` (`localNet(chains).net`). */
+export function makeWindow(
+  tile: [number, number],
+  radius: number,
+  chains: TileChain[],
+  net: Network,
+  s: Snap | null,
+): StopWindow {
+  let snapChain: StopWindow["snapChain"] = null;
+  if (s) {
+    const e = net.edges[s.edge]!;
+    snapChain = { tlid: net.roads[e.road]!.tlid!, forward: e.seg[0] < e.seg[1] };
+  }
+  return {
+    tile,
+    radius,
+    chains,
+    get local() {
+      return localNet(chains);
+    },
+    snap: s,
+    snapChain,
+  };
+}
+
+/** A window's snap on another network holding its chain (null when it lacks it). */
+export function placeSnap(w: StopWindow, to: Network): Snap | null {
+  if (!w.snap || !w.snapChain) return null;
+  const { tlid, forward } = w.snapChain;
+  for (let i = 0; i < to.edges.length; i++) {
+    const f = to.edges[i]!;
+    if (to.roads[f.road]!.tlid === tlid && f.seg[0] < f.seg[1] === forward)
+      return { ...w.snap, edge: i };
+  }
+  return null;
 }
 
 /**
  * The window around a stop at (lon, lat), degrees: radius `WINDOW_RADIUS`,
  * grown one ring at a time while the stop's piece reaches no graph node, up
- * to `MAX_WINDOW_RADIUS`. `load` gives a tile's chains (empty when absent);
- * `deg` is the size of the tiles it reads.
+ * to `MAX_WINDOW_RADIUS`, and only while the window's tiles cost no more
+ * than half of `budget` (when given; a leg has two windows): a city
+ * centre's radius-8 window was 13 MB of compressed tiles, nearly 3× a
+ * route's budget and over 1 GB of heap (Task 18b). A stop left short of the graph is the ring search's
+ * (`routeLeg`), which grows under the route budget. `load` gives a tile's
+ * chains (empty when absent); `deg` is the size of the tiles it reads.
  */
 export async function stopWindow(
   g: TigerGraph,
@@ -436,15 +571,24 @@ export async function stopWindow(
   lat: number,
   load: (tx: number, ty: number) => Promise<TileChain[]> | TileChain[],
   deg: number = TILE_DEG,
+  budget?: RouteBudget,
 ): Promise<StopWindow> {
   const [tx, ty] = tileOf(lon, lat, deg);
   let w: StopWindow | null = null;
   for (let r = WINDOW_RADIUS; r <= MAX_WINDOW_RADIUS; r++) {
-    const lists = await Promise.all(windowTiles(tx, ty, r).map(([x, y]) => load(x, y)));
+    const tiles = windowTiles(tx, ty, r);
+    if (w && budget) {
+      let cost = 0;
+      for (const [x, y] of tiles) cost += budget.cost(x, y);
+      if (cost > budget.limit / 2) break;
+    }
+    const lists = await Promise.all(tiles.map(([x, y]) => load(x, y)));
     const chains = uniqueChains(lists);
     const local = localNet(chains);
-    const s = chains.length > 0 ? snap(local.net, lon, lat) : null;
-    w = { tile: [tx, ty], radius: r, chains, local, snap: s };
+    // A window's network is let go once it is made (`StopWindow`), so its
+    // stop is snapped by one scan rather than through a snap grid.
+    const s = chains.length > 0 ? snapLinear(local.net, lon, lat) : null;
+    w = makeWindow([tx, ty], r, chains, local.net, s);
     if (s && reachesGraph(g, local, s)) break;
   }
   return w!;
@@ -505,22 +649,26 @@ export const ROUTE_TILE_BUDGET = 600;
  * bytes (plus `TILE_VISIT_BYTES` a tile). The ruling counts bytes, not
  * tiles, since most tiles of a big ellipse are empty or small.
  *
- * Measured (Task 12 fix round): the real route worker in Chromium 156 on
- * the CT 1992 disc, with the worker's V8 heap sampled over CDP
- * (`Runtime.getHeapUsage`, every ~10 ms during the search). Peak committed
- * heap was 165 MB at a 2.4 MB ellipse, 235 MB at 3.7 MB, 236 MB at 5.4 MB,
- * 259 MB at 5.6 MB and 281 MB at 7.4 MB (peak used heap 116–239 MB); the
- * search took at most 1 s. Five MB keeps every measured leg's peak, resident
- * data included, at or under 236 MB.
+ * Measured (Task 18b) on the national 2006 disc: `planTiger` in a Chromium
+ * 156 module worker over the disc's routing files, its V8 heap sampled over
+ * CDP (`Runtime.getHeapUsage`, every ~10 ms), a forced GC before each plan.
+ * The heap is ~27 MB after opening the disc and 43–63 MB after a plan (the
+ * graph's cost tables and the tile cache). Peak committed heap, resident
+ * data included: long trips with no ellipse 205 MB (Hartford → Boston,
+ * Seattle → Miami); exact legs 222 MB at a 4.4 MB ellipse (Hartford → New
+ * Haven), 224–231 MB at 3.1–4.1 MB ellipses between dense city centres
+ * (Baltimore, Philadelphia, Manhattan), 242 MB at 5.0 MB (Baltimore →
+ * Towson). The route worker itself holds Find's index too (5–15 MB more
+ * after GC than this harness), so 4.5 MB keeps a leg under 256 MB with a
+ * city centre's windows at both ends. Typed arrays (the graph's buffer, its
+ * cost tables, the search state) are outside the V8 heap and outside this
+ * figure: ~100 MB resident on the national disc, ~165 MB at a plan's peak.
  *
- * Resident data counts against the same 256 MB: on the CT disc the decoded
- * graph, the 64-tile cache, places and highways come to 8–15 MB after GC.
- * The national graph is far larger and stays resident while a TIGER
- * edition is shown; Task 18 measures it on the national discs and lowers
- * this budget by what it adds (about 25 MB of resident heap per MB of
- * budget), so a leg's peak stays at or under 256 MB there too.
+ * Before Task 18b the CT 1992 measurements of Task 12 set 5 MB; on the
+ * national disc a long trip with no ellipse then peaked at 300–376 MB and a
+ * stop on an island piece at 1.1 GB, so the budget was not the peak's cause.
  */
-export const ROUTE_BYTE_BUDGET = 5_000_000;
+export const ROUTE_BYTE_BUDGET = 4_500_000;
 
 /**
  * What visiting a tile costs on top of its bytes: an empty tile (the sea, a
@@ -577,6 +725,13 @@ function boxDistanceLow(
  * (a and b in degrees): a tile is left out only when even the lower bound
  * of d(a, tile) + d(tile, b) exceeds it. Returns null as soon as the tiles'
  * cost passes `budget` (a number is that many tiles).
+ *
+ * Longitudes are searched within ±180° (no tile lies past them). Before the
+ * box is scanned, the tiles under the straight line from a to b are costed:
+ * each passes the same test (or is skipped), so they are part of the answer,
+ * and when they alone pass the budget the answer is null without scanning
+ * the box. A cross-country leg's box was ~300 million tiles: 20 s and 13 GB
+ * of allocation per plan before this (Task 18b).
  */
 export function ellipseTiles(
   a: { lon: number; lat: number },
@@ -587,22 +742,51 @@ export function ellipseTiles(
 ): [number, number][] | null {
   const { limit, cost } = asBudget(budget);
   const u = meters + ELLIPSE_SLACK_M;
+  const step = Math.round(deg * 1e6) / 1e6;
+  const meets = (tx: number, ty: number): boolean => {
+    const w = tx * step;
+    const s = ty * step;
+    return (
+      boxDistanceLow(a.lon, a.lat, w, s, w + step, s + step) +
+        boxDistanceLow(b.lon, b.lat, w, s, w + step, s + step) <=
+      u
+    );
+  };
+  const [ax, ay] = tileOf(a.lon, a.lat, deg);
+  const [bx, by] = tileOf(b.lon, b.lat, deg);
+  const n = Math.max(Math.abs(bx - ax), Math.abs(by - ay)) * 2 + 1;
+  const onLine = new Set<string>();
+  let lineCost = 0;
+  for (let k = 0; k <= n; k++) {
+    const [tx, ty] = tileOf(
+      a.lon + ((b.lon - a.lon) * k) / n,
+      a.lat + ((b.lat - a.lat) * k) / n,
+      deg,
+    );
+    const key = tileKey(tx, ty);
+    if (onLine.has(key) || !meets(tx, ty)) continue;
+    onLine.add(key);
+    lineCost += cost(tx, ty);
+    if (lineCost > limit) return null;
+  }
   const dLat = (u / R_M / RAD) * 1.001;
   const top = Math.min(89, Math.max(Math.abs(a.lat), Math.abs(b.lat)) + dLat + 1);
   const dLon = dLat / Math.cos(top * RAD);
-  const [x0, y0] = tileOf(Math.min(a.lon, b.lon) - dLon, Math.min(a.lat, b.lat) - dLat, deg);
-  const [x1, y1] = tileOf(Math.max(a.lon, b.lon) + dLon, Math.max(a.lat, b.lat) + dLat, deg);
-  const step = Math.round(deg * 1e6) / 1e6;
+  const [x0, y0] = tileOf(
+    Math.max(-180, Math.min(a.lon, b.lon) - dLon),
+    Math.min(a.lat, b.lat) - dLat,
+    deg,
+  );
+  const [x1, y1] = tileOf(
+    Math.min(180, Math.max(a.lon, b.lon) + dLon),
+    Math.max(a.lat, b.lat) + dLat,
+    deg,
+  );
   const out: [number, number][] = [];
   let spent = 0;
   for (let tx = x0; tx <= x1; tx++)
     for (let ty = y0; ty <= y1; ty++) {
-      const w = tx * step;
-      const s = ty * step;
-      const low =
-        boxDistanceLow(a.lon, a.lat, w, s, w + step, s + step) +
-        boxDistanceLow(b.lon, b.lat, w, s, w + step, s + step);
-      if (low > u) continue;
+      if (!meets(tx, ty)) continue;
       out.push([tx, ty]);
       spent += cost(tx, ty);
       if (spent > limit) return null;
@@ -656,23 +840,54 @@ export async function routeLeg(
 ): Promise<LegRoute | NoRoute> {
   if (!wa.snap || !wb.snap) return { noRoute: "unroutable" };
   const b$ = asBudget(budget);
-  const local = pairNet(wa, wb);
-  const a = moveSnap(wa.local.net, wa.snap, local.net)!;
-  const b = moveSnap(wb.local.net, wb.snap, local.net)!;
-  const path = routeComposite(g, local, a, b, o, stats);
-  const found = path
-    ? { path, local, a, b }
-    : await ringSearch(g, wa, wb, o, load, b$, deg, local, a, b, stats);
+  const found = await windowsRoute(g, wa, wb, o, load, b$, deg, stats);
   if ("noRoute" in found) return found;
   const u = o.objective === "shortest" ? found.path.meters : reachMeters(found.path.seconds);
   const tiles = ellipseTiles(found.a, found.b, u, b$, deg);
   if (!tiles) return { ...found, approximate: true, tiles: 0, cost: 0 };
+  // The windows' route is let go before the ellipse's network is built: on a
+  // dense pair it was ~30 MB of the exact search's peak (Task 18b).
+  return exactLeg(g, wa, wb, o, load, b$, tiles, stats);
+}
+
+/** The composite route over the two windows, or the rings' (`ringSearch`). */
+async function windowsRoute(
+  g: TigerGraph,
+  wa: StopWindow,
+  wb: StopWindow,
+  o: RouteOptions,
+  load: Load,
+  budget: RouteBudget,
+  deg: number,
+  stats?: SearchStats,
+): Promise<{ path: CompositePath; local: LocalNet; a: Snap; b: Snap } | NoRoute> {
+  const local = pairNet(wa, wb);
+  const a = placeSnap(wa, local.net)!;
+  const b = placeSnap(wb, local.net)!;
+  const viaGraph = reachesGraph(g, local, a) && reachesGraph(g, local, b);
+  const path = routeComposite(g, local, a, b, o, stats, viaGraph);
+  return path
+    ? { path, local, a, b }
+    : ringSearch(g, wa, wb, o, load, budget, deg, local, a, b, stats);
+}
+
+/** The exact route over the windows and the ellipse's `tiles`. */
+async function exactLeg(
+  g: TigerGraph,
+  wa: StopWindow,
+  wb: StopWindow,
+  o: RouteOptions,
+  load: Load,
+  budget: RouteBudget,
+  tiles: [number, number][],
+  stats?: SearchStats,
+): Promise<LegRoute> {
   let cost = 0;
-  for (const [x, y] of tiles) cost += b$.cost(x, y);
+  for (const [x, y] of tiles) cost += budget.cost(x, y);
   const lists = await Promise.all(tiles.map(([x, y]) => load(x, y)));
   const big = localNet(uniqueChains([wa.chains, wb.chains, ...lists]));
-  const ea = moveSnap(wa.local.net, wa.snap, big.net)!;
-  const eb = moveSnap(wb.local.net, wb.snap, big.net)!;
+  const ea = placeSnap(wa, big.net)!;
+  const eb = placeSnap(wb, big.net)!;
   const exact = routeComposite(g, big, ea, eb, o, stats)!;
   return { path: exact, local: big, a: ea, b: eb, approximate: false, tiles: tiles.length, cost };
 }
@@ -725,9 +940,17 @@ async function ringSearch(
       return { noRoute: "budget", searchedMeters: (was + 0.5) * deg * RAD * R_M };
     chains = uniqueChains(await Promise.all([...tiles.values()].map(([x, y]) => load(x, y))));
     local = localNet(chains);
-    a = moveSnap(wa.local.net, wa.snap!, local.net)!;
-    b = moveSnap(wb.local.net, wb.snap!, local.net)!;
-    const path = routeComposite(g, local, a, b, o, stats);
+    a = placeSnap(wa, local.net)!;
+    b = placeSnap(wb, local.net)!;
+    const path = routeComposite(
+      g,
+      local,
+      a,
+      b,
+      o,
+      stats,
+      reachesGraph(g, local, a) && reachesGraph(g, local, b),
+    );
     if (path) return { path, local, a, b };
   }
 }
@@ -742,13 +965,13 @@ export function trimLeg(leg: LegRoute, keep: TileChain[][]): LegRoute {
   const { net, chains } = leg.local;
   const used = leg.path.steps.filter((s) => !s.graph).map((s) => chains[net.edges[s.edge]!.road]!);
   const local = localNet(uniqueChains([...keep, used]));
-  const edgeOf = new Map<string, number>();
+  const edgeOf = new Map<number, number>(); // 2 × TLID + 1 along its line
   local.net.edges.forEach((e, i) =>
-    edgeOf.set(`${local.net.roads[e.road]!.tlid},${e.seg[0] < e.seg[1] ? 1 : 0}`, i),
+    edgeOf.set(2 * local.net.roads[e.road]!.tlid! + (e.seg[0] < e.seg[1] ? 1 : 0), i),
   );
   const move = (i: number): number => {
     const e = net.edges[i]!;
-    const k = edgeOf.get(`${net.roads[e.road]!.tlid},${e.seg[0] < e.seg[1] ? 1 : 0}`);
+    const k = edgeOf.get(2 * net.roads[e.road]!.tlid! + (e.seg[0] < e.seg[1] ? 1 : 0));
     if (k === undefined) throw new Error("atlas graph router: a trimmed leg lost a chain");
     return k;
   };
@@ -829,28 +1052,13 @@ export function materialize(
   const inputs: (TopoChain & { cm: number })[] = [];
   const byTlid = new Map<number, number>();
   const byGraph = new Map<number, number>();
-  const micro = (x: number): number => Math.round(x * 1e6);
-  for (const { net, keys } of locals)
-    for (const e of net.edges) {
-      if (e.seg[0] > e.seg[1]) continue;
-      const r = net.roads[e.road]!;
-      if (r.tlid === undefined || byTlid.has(r.tlid)) continue;
-      byTlid.set(r.tlid, inputs.length);
-      inputs.push({
-        tlid: r.tlid,
-        cls: r.cls!,
-        identities: [],
-        pts: r.pts.map((p): [number, number] => [micro(p[0]), micro(p[1])]),
-        ends: [keys.layer[e.from] as 0 | 1, keys.layer[e.to] as 0 | 1],
-        road: {
-          name: r.name,
-          ...(r.alt !== undefined ? { alt: r.alt } : {}),
-          lvl: r.lvl,
-          ...(r.state !== undefined ? { state: r.state } : {}),
-          ...(r.identity !== undefined ? { identity: r.identity } : {}),
-        },
-        cm: r.cm!,
-      });
+  // A local road is its window chain itself (road r of a LocalNet is chain
+  // r), so the network shares the chain's road and points (`buildTigerNetwork`).
+  for (const { chains } of locals)
+    for (const c of chains) {
+      if (byTlid.has(c.tlid)) continue;
+      byTlid.set(c.tlid, inputs.length);
+      inputs.push(c);
     }
   for (const leg of legs)
     for (const s of leg.path.steps) {

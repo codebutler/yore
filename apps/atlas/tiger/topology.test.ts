@@ -118,6 +118,18 @@ describe("buildTigerNetwork", () => {
   ]);
   const { net, keys, chainOfRoad } = buildTigerNetwork(chains);
 
+  test("networks over the same chain objects share their roads (Task 18b)", () => {
+    const again = buildTigerNetwork([chains[2]!, chains[0]!]);
+    expect(again.net.roads[0]).toBe(net.roads[2]!);
+    expect(again.net.roads[1]).toBe(net.roads[0]!);
+    // Nodes are numbered afresh; each road's ends still match its chain.
+    for (const e of again.net.edges) {
+      const c = [chains[2]!, chains[0]!][again.chainOfRoad[e.road]!]!;
+      const end = e.seg[0] === 0 ? c.pts[0]! : c.pts[c.pts.length - 1]!;
+      expect([again.keys.lon[e.from], again.keys.lat[e.from]]).toEqual(end);
+    }
+  });
+
   test("two nodes at the overpass coordinate, one per layer", () => {
     const at = [...keys.lon.keys()].filter((v) => keys.lon[v] === 0 && keys.lat[v] === 0);
     expect(at.map((v) => keys.layer[v]).sort()).toEqual([0, 1]);

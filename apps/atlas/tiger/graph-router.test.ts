@@ -26,9 +26,14 @@ import {
   routeComposite,
   isRoute,
   localNet,
+  makeWindow,
   reachesGraph,
   routeLeg,
+  StateTable,
   stopWindow,
+  ellipseTiles,
+  tileBudget,
+  windowTiles,
   type CompositePath,
   type LegRoute,
   type NoRoute,
@@ -178,7 +183,7 @@ describe("composite router, 2006 Middlesex", () => {
       const [tx, ty] = tileOf(...mid(c));
       const chains = fx.load(tx, ty);
       const local = localNet(chains);
-      return { tile: [tx, ty], radius: 0, chains, local, snap: snap(local.net, ...mid(c))! };
+      return makeWindow([tx, ty], 0, chains, local.net, snap(local.net, ...mid(c))!);
     };
     const streets = fx.all.filter((c) => c.cls === "A4" && c.road.name !== "");
     let wa: StopWindow | null = null;
@@ -287,7 +292,7 @@ describe("composite router, 2006 Middlesex", () => {
         ),
       );
       const local = localNet(read);
-      return { tile, radius: r, chains: read, local, snap: snap(local.net, lon / 1e6, y / 1e6)! };
+      return makeWindow(tile, r, read, local.net, snap(local.net, lon / 1e6, y / 1e6)!);
     };
     const wa = window(c(1) - 10, 1);
     const wb = window(c(4) + 20_000, 0);
@@ -398,3 +403,112 @@ function checkMaterialized(p: Pair, c: CompositePath): void {
   const first = pieces[0]!.line[0]!;
   expect(haversineMeters(first[0], first[1], a.lon, a.lat)).toBeLessThan(0.01);
 }
+
+/** A chain on a piece of the county that reaches no graph node. */
+function islandChain(): TileChain {
+  const { net, keys } = fx.exact;
+  const seen = new Uint8Array(net.nodes.length / 2);
+  for (let e = 0; e < net.edges.length; e++) {
+    const start = net.edges[e]!.from;
+    if (seen[start]) continue;
+    const stack = [start];
+    seen[start] = 1;
+    let onGraph = false;
+    while (stack.length > 0) {
+      const v = stack.pop()!;
+      if (findNode(fx.graph, keys.lon[v]!, keys.lat[v]!, keys.layer[v] as 0 | 1) >= 0)
+        onGraph = true;
+      for (let i = net.out[v]!; i < net.out[v + 1]!; i++)
+        if (!seen[net.edges[i]!.to]) {
+          seen[net.edges[i]!.to] = 1;
+          stack.push(net.edges[i]!.to);
+        }
+    }
+    if (!onGraph) return byTlid.get(net.roads[net.edges[e]!.road]!.tlid!)!;
+  }
+  throw new Error("no island in the fixture");
+}
+
+describe("memory on long national trips (Task 18b)", () => {
+  test("StateTable finds what it added, past growth, for state ids beyond 2^32", () => {
+    const t = new StateTable();
+    const ref = new Map<number, number>();
+    let x = 12345;
+    for (let i = 0; i < 20_000; i++) {
+      x = (x * 1103515245 + 12345) % 2147483648;
+      const key = i % 3 === 0 ? x * 70_001 + (i % 97) : x;
+      const e = t.add(key);
+      if (!ref.has(key)) {
+        expect(e).toBe(ref.size);
+        ref.set(key, e);
+        t.g[e] = i;
+      } else expect(e).toBe(ref.get(key)!);
+    }
+    expect(t.size).toBe(ref.size);
+    for (const [key, e] of ref) {
+      expect(t.find(key)).toBe(e);
+      expect(t.keys[e]).toBe(key);
+    }
+    expect(t.find(-5)).toBe(-1);
+    expect(t.find(2 ** 40 + 1)).toBe(-1);
+  });
+
+  test("the ellipse's line pre-check never changes the answer", () => {
+    // The box scan alone (the pre-Task-18b ellipseTiles), as the reference.
+    const scan = (
+      a: { lon: number; lat: number },
+      b: { lon: number; lat: number },
+      meters: number,
+      limit: number,
+    ): [number, number][] | null => {
+      const big = ellipseTiles(a, b, meters, 1e9);
+      if (!big) throw new Error("unbounded");
+      return big.length > limit ? null : big;
+    };
+    const pts = [
+      { lon: -72.65, lat: 41.56 },
+      { lon: -72.38, lat: 41.29 },
+      { lon: -72.9, lat: 41.31 },
+      { lon: -71.06, lat: 42.36 },
+    ];
+    for (const a of pts)
+      for (const b of pts)
+        for (const extra of [1.0, 1.2, 1.6])
+          for (const limit of [50, 400, 3000]) {
+            const meters = haversineMeters(a.lon, a.lat, b.lon, b.lat) * extra + 2_000;
+            expect(ellipseTiles(a, b, meters, tileBudget(limit))).toEqual(
+              scan(a, b, meters, limit),
+            );
+          }
+  });
+
+  test("a stop window grows only within half the budget", async () => {
+    const island = islandChain();
+    const free = await stopWindow(fx.graph, ...mid(island), fx.load);
+    expect(free.radius).toBeGreaterThan(3);
+    // Tiles cost 1 each: half of 2 × 7² allows radius 3 (49 tiles), not 4.
+    const capped = await stopWindow(fx.graph, ...mid(island), fx.load, TILE_DEG, tileBudget(98));
+    expect(capped.radius).toBe(3);
+    expect(windowTiles(0, 0, 3).length).toBe(49);
+    // The window's network is made again from its chains, with its snap on it.
+    const e = capped.local.net.edges[capped.snap!.edge]!;
+    expect(capped.local.net.roads[e.road]!.tlid).toBe(capped.snapChain!.tlid);
+  });
+
+  test("leaving the graph out changes nothing when a stop's piece cannot reach it", async () => {
+    const wa = await stopWindow(fx.graph, ...mid(islandChain()), fx.load);
+    const wb = await stopWindow(fx.graph, ...mid(fx.all[0]!), fx.load);
+    const local = pairNet(wa, wb);
+    const a = moveSnap(wa.local.net, wa.snap!, local.net)!;
+    const b = moveSnap(wb.local.net, wb.snap!, local.net)!;
+    expect(reachesGraph(fx.graph, local, a)).toBe(false);
+    for (const o of [QUICK, SHORT]) {
+      const all = { settled: 0 };
+      const local$ = { settled: 0 };
+      const withGraph = routeComposite(fx.graph, local, a, b, o, all);
+      const without = routeComposite(fx.graph, local, a, b, o, local$, false);
+      expect(without).toEqual(withGraph);
+      expect(local$.settled).toBeLessThanOrEqual(all.settled);
+    }
+  });
+});

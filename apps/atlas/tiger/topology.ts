@@ -167,6 +167,43 @@ export function roadIdentity(route: Route | null, identities: string[]): string 
   return route ? routeKey(route) : identities[0];
 }
 
+// An edge's `seg` is never written, so edges share one tuple per chain length.
+const along: [number, number][] = [];
+const against: [number, number][] = [];
+const segAlong = (last: number): [number, number] => (along[last] ??= [0, last]);
+const segAgainst = (last: number): [number, number] => (against[last] ??= [last, 0]);
+
+/** A chain's road and length, made once per chain object (see `buildTigerNetwork`). */
+const roadsOf = new WeakMap<TopoChain, { road: NetRoad; meters: number }>();
+
+function roadOf(c: TopoChain & { cm?: number }): { road: NetRoad; meters: number } {
+  const have = roadsOf.get(c);
+  if (have) return have;
+  const pts = c.pts.map((p): [number, number] => [p[0] / 1e6, p[1] / 1e6]);
+  const identity = c.road.identity;
+  const road: NetRoad = {
+    pts,
+    name: c.road.name,
+    type: "",
+    lvl: c.road.lvl,
+    toll: false,
+    expressway: false,
+    ...(c.road.alt !== undefined ? { alt: c.road.alt } : {}),
+    cls: c.cls,
+    ...(c.cls === "ramp" ? { ramp: true as const } : {}),
+    ...(c.road.state !== undefined ? { state: c.road.state } : {}),
+    tlid: c.tlid,
+    ...(identity !== undefined ? { identity } : {}),
+    ...(c.cm !== undefined ? { cm: c.cm } : {}),
+  };
+  let meters = 0;
+  for (let k = 1; k < pts.length; k++)
+    meters += haversineMeters(pts[k - 1]![0], pts[k - 1]![1], pts[k]![0], pts[k]![1]);
+  const out = { road, meters };
+  roadsOf.set(c, out);
+  return out;
+}
+
 /**
  * The routable network over layered chains: one NetRoad per chain (points in
  * degrees) and one edge each way; nodes are the exact (lon, lat, layer)
@@ -174,62 +211,61 @@ export function roadIdentity(route: Route | null, identities: string[]): string 
  * at its one node). `chainOfRoad[r]` is road r's index in `chains`. A chain
  * read from a local tile carries its `cm`, which the road keeps (the router's
  * length for it).
+ *
+ * A chain's NetRoad (its points in degrees) is made once per chain object and
+ * shared by every network built over that object: a route's window, pair,
+ * ellipse and itinerary networks are mostly the same tile chains, and their
+ * geometry was most of each network's memory (Task 18b: a Boston window's
+ * network was 47 MB, half of it points). Roads are never written after this.
  */
 export function buildTigerNetwork(chains: (TopoChain & { cm?: number })[]): {
   net: Network;
   keys: NodeKeys;
   chainOfRoad: Int32Array;
 } {
-  const nodeOf = new Map<string, number>();
-  const lon: number[] = [];
-  const lat: number[] = [];
-  const lay: number[] = [];
+  // Nodes by their exact (lon, lat, layer), open-addressed over typed arrays
+  // (string keys were most of a big network's garbage).
+  const most = 2 * chains.length;
+  const lon = new Int32Array(most);
+  const lat = new Int32Array(most);
+  const lay = new Uint8Array(most);
+  let n = 0;
+  let cap = 16;
+  while (cap < 2 * most) cap *= 2;
+  const index = new Int32Array(cap).fill(-1);
+  const mask = cap - 1;
   const node = (p: [number, number], layer: 0 | 1): number => {
-    const k = `${p[0]},${p[1]},${layer}`;
-    let v = nodeOf.get(k);
-    if (v === undefined) {
-      v = lon.length;
-      nodeOf.set(k, v);
-      lon.push(p[0]);
-      lat.push(p[1]);
-      lay.push(layer);
+    const x = p[0];
+    const y = p[1];
+    let i = (Math.imul(x, 0x9e3779b1) ^ Math.imul(y ^ (layer << 30), 0x85ebca6b)) >>> 0;
+    i = (i ^ (i >>> 15)) & mask;
+    for (; ; i = (i + 1) & mask) {
+      const v = index[i]!;
+      if (v < 0) break;
+      if (lon[v] === x && lat[v] === y && lay[v] === layer) return v;
     }
+    const v = n++;
+    index[i] = v;
+    lon[v] = x;
+    lat[v] = y;
+    lay[v] = layer;
     return v;
   };
   const roads: NetRoad[] = [];
   const edges: Edge[] = [];
   const chainOfRoad = new Int32Array(chains.length);
   chains.forEach((c, i) => {
-    const pts = c.pts.map((p): [number, number] => [p[0] / 1e6, p[1] / 1e6]);
     const r = roads.length;
     chainOfRoad[r] = i;
-    const identity = c.road.identity;
-    roads.push({
-      pts,
-      name: c.road.name,
-      type: "",
-      lvl: c.road.lvl,
-      toll: false,
-      expressway: false,
-      ...(c.road.alt !== undefined ? { alt: c.road.alt } : {}),
-      cls: c.cls,
-      ...(c.cls === "ramp" ? { ramp: true as const } : {}),
-      ...(c.road.state !== undefined ? { state: c.road.state } : {}),
-      tlid: c.tlid,
-      ...(identity !== undefined ? { identity } : {}),
-      ...(c.cm !== undefined ? { cm: c.cm } : {}),
-    });
+    const { road, meters } = roadOf(c);
+    roads.push(road);
     const a = node(c.pts[0]!, c.ends[0]);
     const b = node(c.pts[c.pts.length - 1]!, c.ends[1]);
-    let meters = 0;
-    for (let k = 1; k < pts.length; k++)
-      meters += haversineMeters(pts[k - 1]![0], pts[k - 1]![1], pts[k]![0], pts[k]![1]);
-    const last = pts.length - 1;
-    edges.push({ from: a, to: b, meters, road: r, seg: [0, last] });
-    edges.push({ from: b, to: a, meters, road: r, seg: [last, 0] });
+    const last = c.pts.length - 1;
+    edges.push({ from: a, to: b, meters, road: r, seg: segAlong(last) });
+    edges.push({ from: b, to: a, meters, road: r, seg: segAgainst(last) });
   });
 
-  const n = lon.length;
   const out = new Uint32Array(n + 1);
   for (const e of edges) out[e.from + 1]!++;
   for (let v = 0; v < n; v++) out[v + 1]! += out[v]!;
@@ -259,7 +295,7 @@ export function buildTigerNetwork(chains: (TopoChain & { cm?: number })[]): {
         danglingEnds: 0,
       },
     },
-    keys: { lon: Int32Array.from(lon), lat: Int32Array.from(lat), layer: Uint8Array.from(lay) },
+    keys: { lon: lon.slice(0, n), lat: lat.slice(0, n), layer: lay.slice(0, n) },
     chainOfRoad,
   };
 }

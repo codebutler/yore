@@ -64,6 +64,13 @@ import {
 /** Local tiles kept decoded, most recently used last. */
 export const TILE_CACHE = 64;
 
+/**
+ * And at most this many compressed bytes of them: a decoded tile (its
+ * chains, then their roads) is ~30× its compressed size in the heap, and 64
+ * city tiles were ~100 MB kept after a plan on the national disc (Task 18b).
+ */
+export const TILE_CACHE_BYTES = 1_500_000;
+
 const METERS_PER_MILE = 1609.344;
 
 /** Counters a TIGER source keeps, for the worker's `[atlas-route]` lines. */
@@ -90,9 +97,38 @@ export interface TigerSource {
   decodeMs: number;
 }
 
-/** A tile reader that keeps the last `size` tiles decoded, counting misses. */
-function cachedTiles(reader: TileReader, size: number, counters: SourceCounters): TileReader {
-  const cache = new Map<string, Promise<TileChain[]>>();
+/**
+ * A tile reader that keeps the last `size` tiles decoded, and no more than
+ * `maxBytes` of their compressed bytes (the newest tile always), counting
+ * misses. A tile dropped from the cache but still held elsewhere (a stop's
+ * window, a leg's network) is found again through a weak reference instead
+ * of being read and decoded a second time: two overlapping city windows held
+ * two copies of their shared tiles, and an ellipse a third (Task 18b).
+ */
+function cachedTiles(
+  reader: TileReader,
+  size: number,
+  counters: SourceCounters,
+  maxBytes: number = TILE_CACHE_BYTES,
+): TileReader {
+  const cache = new Map<string, { p: Promise<TileChain[]>; bytes: number }>();
+  const held = new Map<string, WeakRef<TileChain[]>>();
+  const gone = new FinalizationRegistry<string>((k) => {
+    if (held.get(k)?.deref() === undefined) held.delete(k);
+  });
+  let bytesHeld = 0;
+  const drop = (k: string) => {
+    const e = cache.get(k);
+    if (!e) return;
+    cache.delete(k);
+    bytesHeld -= e.bytes;
+  };
+  const keep = (k: string, entry: { p: Promise<TileChain[]>; bytes: number }) => {
+    cache.set(k, entry);
+    bytesHeld += entry.bytes;
+    while (cache.size > 1 && (cache.size > size || bytesHeld > maxBytes))
+      drop(cache.keys().next().value!);
+  };
   return {
     bytes: (tx, ty) => reader.bytes(tx, ty),
     tile(tx, ty) {
@@ -101,17 +137,30 @@ function cachedTiles(reader: TileReader, size: number, counters: SourceCounters)
       if (have) {
         cache.delete(k);
         cache.set(k, have);
-        return have;
+        return have.p;
+      }
+      const bytes = reader.bytes(tx, ty);
+      const live = held.get(k)?.deref();
+      if (live) {
+        const entry = { p: Promise.resolve(live), bytes };
+        keep(k, entry);
+        return entry.p;
       }
       counters.tilesRead++;
-      counters.bytesRead += reader.bytes(tx, ty);
+      counters.bytesRead += bytes;
       const p = reader.tile(tx, ty);
-      // A failed read is forgotten, unless a newer read of the tile replaced it.
-      p.catch(() => {
-        if (cache.get(k) === p) cache.delete(k);
-      });
-      cache.set(k, p);
-      while (cache.size > size) cache.delete(cache.keys().next().value!);
+      const entry = { p, bytes };
+      p.then(
+        (list) => {
+          held.set(k, new WeakRef(list));
+          gone.register(list, k);
+        },
+        // A failed read is forgotten, unless a newer read of the tile replaced it.
+        () => {
+          if (cache.get(k) === entry) drop(k);
+        },
+      );
+      keep(k, entry);
       return p;
     },
   };
@@ -208,14 +257,17 @@ function localityCities(src: TigerSource): City[] {
 }
 
 /** Stops' windows, one per place (a round trip's last stop is its first). */
-function windowCache(src: TigerSource): (s: { lon: number; lat: number }) => Promise<StopWindow> {
+function windowCache(
+  src: TigerSource,
+  budget: RouteBudget,
+): (s: { lon: number; lat: number }) => Promise<StopWindow> {
   const windows = new Map<string, Promise<StopWindow>>();
   const load = (tx: number, ty: number) => src.tiles.tile(tx, ty);
   return (s) => {
     const k = `${s.lon},${s.lat}`;
     let w = windows.get(k);
     if (!w) {
-      w = stopWindow(src.graph, s.lon, s.lat, load, TILE_DEG);
+      w = stopWindow(src.graph, s.lon, s.lat, load, TILE_DEG, budget);
       windows.set(k, w);
     }
     return w;
@@ -239,7 +291,7 @@ export async function planTiger(
   if (req.roundTrip && stops.length >= 2) stops.push(stops[0]!);
   const budget = opts.budget ?? byteBudget((tx, ty) => src.tiles.bytes(tx, ty));
   const load = (tx: number, ty: number) => src.tiles.tile(tx, ty);
-  const windowOf = windowCache(src);
+  const windowOf = windowCache(src, budget);
   const before = { ...src.counters };
   const stats: SearchStats = { settled: 0 };
   const t0 = performance.now();
@@ -328,7 +380,10 @@ export async function tigerTimeMatrix(
 ): Promise<Float64Array> {
   const n = stops.length;
   const m = new Float64Array(n * n);
-  const windowOf = windowCache(src);
+  const windowOf = windowCache(
+    src,
+    byteBudget((tx, ty) => src.tiles.bytes(tx, ty)),
+  );
   const load = (tx: number, ty: number) => src.tiles.tile(tx, ty);
   const none: RouteBudget = { limit: 0, cost: () => 1 };
   const o: RouteOptions = { objective: "quickest", ...avoid };

@@ -369,7 +369,11 @@ function buildGrid(net: Network, p: Prep): SegGrid {
   };
 }
 
-/** The linear-scan snap the grid replaced; kept as the oracle for tests. */
+/**
+ * The linear-scan snap the grid replaced: the same answer (the oracle for
+ * tests), without building a grid, for a network snapped once and dropped
+ * (a TIGER stop window).
+ */
 export function snapLinear(net: Network, lon: number, lat: number): Snap | null {
   const p = prep(net);
   const RAD = Math.PI / 180;

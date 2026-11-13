@@ -389,13 +389,15 @@ test("typing in the open list highlights the row it starts, and Enter picks it",
 
 // ── A designer's sketch (setWidgetDesignRows) ─────────────────────────────
 
-test("a designer's template row sits in the face, the caret kept", () => {
+test("a designer's template leaves the face empty, the caret kept", () => {
   const select = new Select();
+  // The designer's rows are a list's, sized to the control: the closed face
+  // holds none of them (the template's controls are drawn over it), so the
+  // caret keeps its place inside the box.
   const slot = new Box().w(120).h(24);
   setWidgetDesignRows(select, { kind: "template", rows: [slot, new Box()] });
-  // The face (holding the template's slot) and the caret.
   expect(select.childNodes).toHaveLength(2);
-  expect(select.childNodes[0]!.childNodes).toEqual([slot]);
+  expect(select.childNodes[0]!.childNodes).toEqual([]);
   expect(select.childNodes[1]!.state.content.icon).toBe("chevron-down-2");
   // A template row is laid from the Select's edge, as the open list's rows are.
   expect(select.childNodes[0]!.state.layout.margin).toMatchObject({ left: -6 });

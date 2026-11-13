@@ -434,8 +434,10 @@ export class Select extends Widget {
       .mB(fromEdge ? -pad.bottom : 0);
   }
 
-  /** A designer's sketch: a template's slot in the face, or the first of
-   *  the default rows picked; the caret stays either way. */
+  /** A designer's sketch: the first of the default rows picked, or for a
+   *  template an empty face laid from the Select's edge (the designer draws
+   *  the template's controls over it; its rows, sized for a list, are not
+   *  the closed face's); the caret stays either way. */
   protected override designRowsChanged(rows: DesignRows | null): void {
     if (rows?.kind === "default") {
       this.rowKeys(rows.labels).selectedKey(rows.labels[0] ?? null);
@@ -448,7 +450,6 @@ export class Select extends Widget {
       return;
     }
     this.#faceHost ??= new Box().flexRow().growAuto().minW(0).clip().noPointer();
-    this.#faceHost.replaceChildren(rows.rows[0] ? [rows.rows[0]] : []);
     this.#faceInset(true);
     this.replaceChildren([this.#faceHost, this.#caret]);
   }

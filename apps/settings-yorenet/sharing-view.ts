@@ -43,7 +43,11 @@ import {
   unshareFolder as removeSharedFolder,
 } from "../../sdk/system/sharing.ts";
 import { openFolderDialog } from "../../sdk/system/dialog.ts";
-import { appleTalkStatus, type AppleTalkStatus } from "../../sdk/system/appletalk.ts";
+import {
+  appleTalkStatus,
+  confirmMacWritesStop,
+  type AppleTalkStatus,
+} from "../../sdk/system/appletalk.ts";
 import {
   remoteDesktopEnabled,
   setRemoteDesktopEnabled,
@@ -230,7 +234,9 @@ export function appleTalkLine(status: AppleTalkStatus): string {
   switch (status.state) {
     case "serving": {
       const n = status.volumes.length;
-      return `Also visible to Macs on the Yore LAN as ${name} — serving ${n} ${n === 1 ? "volume" : "volumes"}.`;
+      const macs = status.macs.length;
+      const to = macs ? ` to ${macs} ${macs === 1 ? "Mac" : "Macs"}` : "";
+      return `Also visible to Macs on the Yore LAN as ${name} — serving ${n} ${n === 1 ? "volume" : "volumes"}${to}.`;
     }
     case "starting":
       return `Also visible to Macs on the Yore LAN as ${name} — starting…`;
@@ -243,6 +249,17 @@ export function appleTalkLine(status: AppleTalkStatus): string {
         ? `Macs on the Yore LAN: off — ${status.reason}`
         : "Macs on the Yore LAN: off — starts when a virtual machine joins the Yore LAN.";
   }
+}
+
+/** The status line's tooltip: each connected Mac's AppleTalk address and
+ *  when it connected (a Mac sends no name of its own). */
+export function appleTalkMacsTip(status: AppleTalkStatus, timeOf: (ms: number) => string): string {
+  if (status.state !== "serving") return "";
+  if (!status.macs.length) return "No Mac is connected.";
+  return [
+    "Connected Macs (AppleTalk address):",
+    ...status.macs.map((m) => `${m.address} — since ${timeOf(m.since)}`),
+  ].join("\n");
 }
 
 const hint = (text: string): Text =>
@@ -335,6 +352,13 @@ export function buildSharingTabs(): SharingTabsHandle {
   // ── actions ──
 
   async function toggleSharing(on: boolean): Promise<void> {
+    if (!on && !(await confirmMacWritesStop("Turn File Sharing Off"))) {
+      // Cancelled: put the header's checkbox back (it follows `enabled`,
+      // which never changed, so nudge it through a change and back).
+      enabled.set(false);
+      enabled.set(true);
+      return;
+    }
     await setSharingEnabled(on);
     // `enabled` updates via the sharingEnabledProp subscription above.
     notify(on ? "File sharing on." : "File sharing off.");
@@ -415,6 +439,9 @@ export function buildSharingTabs(): SharingTabsHandle {
       okLabel: "Share",
     });
     if (!picked) return;
+    // A new folder restarts the AppleShare server (Macs see the new volume
+    // list only then): ask first if a Mac is copying a file here.
+    if (!(await confirmMacWritesStop("Share Folder"))) return;
     const result = await addSharedFolder(picked);
     if (result === "reserved") {
       notify("Can't share " + picked + ".");
@@ -429,6 +456,7 @@ export function buildSharingTabs(): SharingTabsHandle {
   }
 
   async function removeFolder(path: string): Promise<void> {
+    if (!(await confirmMacWritesStop("Stop Sharing"))) return;
     await removeSharedFolder(path);
     await refreshFolders();
     notify("Removed " + path + ".");
@@ -496,6 +524,13 @@ export function buildSharingTabs(): SharingTabsHandle {
     .gap(6)
     .padX(14)
     .padB(10)
+    .bindTooltip(
+      computed(() =>
+        appleTalkMacsTip(appleTalk.get(), (ms) =>
+          new Date(ms).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }),
+        ),
+      ),
+    )
     .child(new Icon("server").flexNone().foreground(fg(0.55)))
     .child(
       hint("")

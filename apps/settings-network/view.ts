@@ -35,6 +35,7 @@ import {
   Frame,
 } from "../../sdk/gui/toolkit.ts";
 import { mountView, onCleanup, type ViewCx } from "../../sdk/gui/view.ts";
+import { confirmMacWritesStop } from "../../sdk/system/appletalk.ts";
 import { on } from "../../sdk/system/bus.ts";
 import { TOPIC_VNET_STATE } from "../../sdk/system/vnet.ts";
 import { GATEWAY_CIDR6_AUTO } from "../../sdk/system/vnet/internal/config.ts";
@@ -340,6 +341,12 @@ function networkView(cx: ViewCx, hooks: Hooks): { root: Window } & Omit<NetworkV
   // ── event handlers ──
 
   async function onToggleEnabled(next: boolean): Promise<void> {
+    // The network off ends every Mac's AppleShare session: ask first if a
+    // Mac is copying a file to this computer.
+    if (!next && !(await confirmMacWritesStop("Turn Network Off"))) {
+      enableCheck.checked(true);
+      return;
+    }
     const err = await setEnabled(next);
     if (err) {
       enableCheck.checked(!next);

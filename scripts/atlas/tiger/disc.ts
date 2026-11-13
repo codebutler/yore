@@ -107,8 +107,11 @@ export const BUCKET_GC_GROWTH = 512 * 1048576;
 let heapAfterGc = 0;
 
 /** A full collection, only when the heap has grown `BUCKET_GC_GROWTH` since the last. */
-export function collectGarbageIfGrown(growth: number = BUCKET_GC_GROWTH): boolean {
-  if (process.memoryUsage().heapUsed - heapAfterGc < growth) return false;
+export function collectGarbageIfGrown(
+  growth: number = BUCKET_GC_GROWTH,
+  heapUsed: () => number = () => process.memoryUsage().heapUsed,
+): boolean {
+  if (heapUsed() - heapAfterGc < growth) return false;
   collectGarbage();
   return true;
 }

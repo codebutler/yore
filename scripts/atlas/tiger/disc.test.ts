@@ -119,15 +119,13 @@ describe("disc build stages", () => {
 });
 
 test("the bucket pass collects only once the heap has grown (Task 18b)", () => {
-  collectGarbage();
-  // Right after a collection the heap has not grown by the budget.
-  expect(collectGarbageIfGrown()).toBe(false);
   expect(BUCKET_GC_GROWTH).toBe(512 * 1048576);
-  let keep: { i: number; s: string }[] = [];
-  for (let i = 0; i < 200_000; i++) keep.push({ i, s: `chain ${i}` });
-  // ~20 MB of new objects passes a 1 MB budget; the collection resets the baseline.
-  expect(collectGarbageIfGrown(1048576)).toBe(true);
-  expect(collectGarbageIfGrown(1048576)).toBe(false);
-  keep = [];
-  expect(keep).toEqual([]);
+  collectGarbage();
+  const base = process.memoryUsage().heapUsed;
+  // Under the budget past the last collection: nothing; past it: a collection.
+  expect(collectGarbageIfGrown(1048576, () => base + 512 * 1024)).toBe(false);
+  expect(collectGarbageIfGrown(1048576, () => base + 2 * 1048576)).toBe(true);
+  // The collection reset the baseline to the heap after it.
+  const after = process.memoryUsage().heapUsed;
+  expect(collectGarbageIfGrown(1048576, () => after)).toBe(false);
 });

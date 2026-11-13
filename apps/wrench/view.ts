@@ -2035,8 +2035,10 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
         showPreviewState(id, instance);
       });
     };
-    /** A Repeater's design-time rows, inside its widget (above). */
-    const ghostRows = (id: string, widget: Widget) => {
+    /** A list's design-time rows, inside its widget (above): the template's
+     *  rows, or with no template the list's own default rows (when its
+     *  widget declares one), as many as its Rows row says. */
+    const ghostRows = (id: string, instance: AnyControlInstance) => {
       let ghosts: Widget[] = [];
       effect(() => {
         const doc = visibleDoc.get();
@@ -2046,19 +2048,22 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
         previewed.get();
         untrack(() => {
           const templates = templateControls(doc.controls, control.id);
-          // A list with no template draws its own default rows (its items'
-          // text, once it runs): there is nothing to sketch.
-          if (!templates.length && templateOf(control.type)?.default !== undefined) {
-            if (ghosts.length) widget.replaceChildren([]);
-            for (const ghost of ghosts) ghost.dispose();
-            ghosts = [];
-            return;
-          }
-          for (const ghost of ghosts) ghost.dispose();
           const count = Math.max(
             1,
             Number(control.props[REPEATER_ROWS_KEY] ?? REPEATER_GHOST_ROWS),
           );
+          // A list with no template draws its own default rows (each item's
+          // text once it runs): sketched with placeholder labels.
+          if (!templates.length && templateOf(control.type)?.default !== undefined) {
+            for (const ghost of ghosts) ghost.dispose();
+            ghosts = [];
+            instance.designRows?.({
+              kind: "default",
+              labels: Array.from({ length: count }, (_, i) => `Item ${i + 1}`),
+            });
+            return;
+          }
+          for (const ghost of ghosts) ghost.dispose();
           const extent = templateExtent(doc.controls, control);
           const across = control.props.direction === "row";
           const size = across
@@ -2081,7 +2086,7 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
               );
             ghosts.push(ghost);
           }
-          widget.replaceChildren(ghosts);
+          instance.designRows?.({ kind: "template", rows: ghosts });
         });
       });
     };
@@ -2211,7 +2216,7 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
         // controls there), and Rows − 1 faded, inert copies of it follow, so
         // the layout is judged with several rows without a VM. Rebuilt on every change
         // to the form (a template control moved, a Rows edit).
-        if (kind.repeats) ghostRows(item.id, instance.widget);
+        if (kind.repeats) ghostRows(item.id, instance);
       })
       .bindDesignItems(visibleItems)
       .onChange((change) => {

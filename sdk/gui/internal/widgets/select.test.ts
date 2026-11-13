@@ -2,6 +2,7 @@ import { expect, test } from "bun:test";
 import { signal } from "../../../std/signal.ts";
 import { Select } from "./select.ts";
 import { Box } from "./box.ts";
+import { setWidgetDesignRows } from "./widget.ts";
 import { RetainedScene } from "../../../platform/renderer/retained-scene.ts";
 import {
   SceneLayout,
@@ -384,4 +385,40 @@ test("typing in the open list highlights the row it starts, and Enter picks it",
   expect(highlighted()).toBe(2);
   press("Enter");
   expect(select.getSelectedKey()).toBe("k2");
+});
+
+// ── A designer's sketch (setWidgetDesignRows) ─────────────────────────────
+
+test("a designer's template row sits in the face, the caret kept", () => {
+  const select = new Select();
+  const slot = new Box().w(120).h(24);
+  setWidgetDesignRows(select, { kind: "template", rows: [slot, new Box()] });
+  // The face (holding the template's slot) and the caret.
+  expect(select.childNodes).toHaveLength(2);
+  expect(select.childNodes[0]!.childNodes).toEqual([slot]);
+  expect(select.childNodes[1]!.state.content.icon).toBe("chevron-down-2");
+  // A template row is laid from the Select's edge, as the open list's rows are.
+  expect(select.childNodes[0]!.state.layout.margin).toMatchObject({ left: -6 });
+  setWidgetDesignRows(select, null);
+  expect(select.childNodes).toHaveLength(2);
+  expect(select.childNodes[1]!.state.content.icon).toBe("chevron-down-2");
+});
+
+test("a designer's default rows show the first label in the face, the caret kept", () => {
+  const select = new Select();
+  setWidgetDesignRows(select, { kind: "default", labels: ["Item 1", "Item 2", "Item 3"] });
+  expect(firstText(select)).toBe("Item 1");
+  expect(select.childNodes[1]!.state.content.icon).toBe("chevron-down-2");
+  // A default row is text at the Select's own padding, like an entry's label.
+  expect(select.childNodes[0]!.state.layout.margin?.left ?? 0).toBe(0);
+});
+
+test("a program's row in the face starts at the Select's edge, as in the open list", () => {
+  const { select } = keyedSelect({ a: "Ada" });
+  select.rowKeys(["a"]).selectedKey("a");
+  expect(select.childNodes[0]!.state.layout.margin).toMatchObject({
+    left: -6,
+    top: -4,
+    bottom: -4,
+  });
 });

@@ -20,7 +20,7 @@ import type { WidgetKind } from "../../../platform/renderer/types.ts";
 import { widgetKernel } from "../widget-kernel-access.ts";
 import { Box } from "./box.ts";
 import { EmptyNote } from "./empty-note.ts";
-import { Widget } from "./widget.ts";
+import { Widget, type DesignRows } from "./widget.ts";
 import { RepeaterRow, dressRepeaterRow, makeRepeaterRow } from "./repeater-row.ts";
 
 /** Which way a Repeater stacks its rows. */
@@ -1278,6 +1278,13 @@ export class Repeater extends Widget {
     const request = { index, key, row };
     for (const fn of this.#rowNeeded) fn(request);
     return row;
+  }
+
+  /** A designer's default rows are rows by key: each shows its label (a
+   *  ListView's default row draws the key's text). */
+  protected override designRowsChanged(rows: DesignRows | null): void {
+    if (rows?.kind === "default") this.rowKeys(rows.labels);
+    else super.designRowsChanged(rows);
   }
 
   override replaceChildren(children: readonly WidgetNode[]): this {

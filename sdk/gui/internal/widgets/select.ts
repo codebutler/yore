@@ -20,7 +20,8 @@ import { makeRepeaterRow, type RepeaterRow } from "./repeater-row.ts";
 import { Text } from "./text.ts";
 import { isSelectOption, type SelectEntry } from "./select-types.ts";
 import type { WidgetNode } from "../../widget-kernel.ts";
-import { Widget, accentColor, foregroundColor } from "./widget.ts";
+import { Widget, accentColor, foregroundColor, type DesignRows } from "./widget.ts";
+import { SELECT_DEFAULTS } from "../../../platform/renderer/widget-defaults.ts";
 
 /**
  * A drop-down list: the user picks one of its items. In Wren it is filled
@@ -406,6 +407,7 @@ export class Select extends Widget {
     this.#releaseFace();
     if (key === null) return;
     const index = this.#keyIndex.get(key)!;
+    this.#faceInset(this.#rowNeeded.length > 0);
     if (this.#rowNeeded.length) {
       const row = makeRepeaterRow().flexRow().growAuto().minW(0);
       this.#face = { key, row, widget: row };
@@ -418,6 +420,37 @@ export class Select extends Widget {
       this.#face = { key, row: null, widget };
       this.#faceHost.child(widget);
     }
+  }
+
+  /** A program's row (a template's) is laid from the Select's own edge, as
+   *  the open list's rows are, so a row reads the same closed and open (and
+   *  in a designer, which places the template on the Select's box); the
+   *  key's text sits at the Select's padding, like an entry's label. */
+  #faceInset(fromEdge: boolean): void {
+    const pad = SELECT_DEFAULTS.layout.padding;
+    this.#faceHost
+      ?.mL(fromEdge ? -pad.left : 0)
+      .mT(fromEdge ? -pad.top : 0)
+      .mB(fromEdge ? -pad.bottom : 0);
+  }
+
+  /** A designer's sketch: a template's slot in the face, or the first of
+   *  the default rows picked; the caret stays either way. */
+  protected override designRowsChanged(rows: DesignRows | null): void {
+    if (rows?.kind === "default") {
+      this.rowKeys(rows.labels).selectedKey(rows.labels[0] ?? null);
+      return;
+    }
+    untrack(() => this.#useKeys(null));
+    this.#faceHost?.replaceChildren([]);
+    if (rows?.kind !== "template") {
+      this.replaceChildren([this.#label, this.#caret]);
+      return;
+    }
+    this.#faceHost ??= new Box().flexRow().growAuto().minW(0).clip().noPointer();
+    this.#faceHost.replaceChildren(rows.rows[0] ? [rows.rows[0]] : []);
+    this.#faceInset(true);
+    this.replaceChildren([this.#faceHost, this.#caret]);
   }
 
   /** Gives the face's row back to the program (or drops the key's text). */

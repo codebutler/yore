@@ -7,6 +7,7 @@
 // the widget's generated class. `build` is the one generic build
 // (widget-control.ts).
 
+import type { DesignRows } from "../../../gui/internal/widgets/widget.ts";
 import type { DrawingThread } from "../../../platform/drawing/thread.ts";
 import type { Widget } from "../../../gui/toolkit.ts";
 import type { DesignerControl } from "../../bindings/designer.ts";
@@ -121,6 +122,10 @@ export interface AnyControlInstance {
   /** The container widget of its slot `name` (its children go in it), or
    *  null when it has no such slot. */
   slot?(name: string): Widget | null;
+  /** In a designer, sketches rows inside a control whose rows a row
+   *  template fills: the template's rows, or its own default rows with
+   *  these labels (null: none). */
+  designRows?(rows: DesignRows | null): void;
   dispose(): void;
 }
 

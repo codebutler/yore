@@ -10,7 +10,7 @@ import { controlMetadata, wrenchRows } from "./metadata.ts";
 // (run-bridge's M1.7).
 
 import { widgetKernel } from "../../../gui/internal/widget-kernel-access.ts";
-import { setWidgetDesignMode } from "../../../gui/internal/widgets/widget.ts";
+import { setWidgetDesignMode, setWidgetDesignRows } from "../../../gui/internal/widgets/widget.ts";
 import * as Toolkit from "../../../gui/toolkit.ts";
 import {
   Box,
@@ -336,6 +336,9 @@ export function widgetControlType(design: DesignerControl): ControlType {
       press: () => {
         if (widget.isEnabled()) widget.activate();
       },
+      ...(mode === "design" && design.template
+        ? { designRows: (rows) => setWidgetDesignRows(widget, rows) }
+        : {}),
       dispose: () => widget.dispose(),
     };
   };

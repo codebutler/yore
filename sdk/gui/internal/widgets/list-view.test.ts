@@ -3,6 +3,7 @@ import { RecordingRenderer } from "../../widget-kernel.ts";
 import { ListView, AUTO_VIRTUAL_ROWS } from "./list-view.ts";
 import { computed, effect, signal } from "../../../std/signal.ts";
 import { Text } from "./text.ts";
+import { setWidgetDesignRows } from "./widget.ts";
 import { Repeater } from "./repeater.ts";
 import { RepeaterRow } from "./repeater-row.ts";
 import { ListViewRow } from "./list-view-row.ts";
@@ -424,4 +425,15 @@ test("typing finds a row by its item's label, even one a long list has not built
   expect(list.getSelectedIndex()).toBe(900);
   expect(picked).toEqual(["r900"]);
   mounted.dispose();
+});
+
+test("a designer's default rows are the list's own default rows, its template rows its children", () => {
+  const list = new ListView();
+  setWidgetDesignRows(list, { kind: "default", labels: ["Item 1", "Item 2"] });
+  expect(list.getRowKeys()).toEqual(["Item 1", "Item 2"]);
+  const slot = new Text("slot");
+  setWidgetDesignRows(list, { kind: "template", rows: [slot] });
+  expect(list.childNodes).toEqual([slot]);
+  setWidgetDesignRows(list, null);
+  expect(list.childNodes).toEqual([]);
 });

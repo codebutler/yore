@@ -735,3 +735,26 @@ describe("state looks on a control's widget", () => {
     control.dispose();
   });
 });
+
+test("a designer sketches rows in a list control through its instance, by declared template only", () => {
+  for (const d of DESIGNER_CONTROLS) {
+    if (!BUILTIN_CONTROLS.has(d.widget)) continue;
+    const design = BUILTIN_CONTROLS.type(d.widget).build("design", {});
+    const run = BUILTIN_CONTROLS.type(d.widget).build("run", {});
+    expect(typeof design.designRows === "function").toBe(d.template !== undefined);
+    expect(run.designRows).toBeUndefined();
+    design.dispose();
+    run.dispose();
+  }
+  const list = BUILTIN_CONTROLS.type("ListView").build("design", {});
+  list.designRows!({ kind: "default", labels: ["Item 1", "Item 2"] });
+  const texts: string[] = [];
+  const visit = (w: Widget) => {
+    if (typeof w.state.content.text === "string" && w.state.content.text)
+      texts.push(w.state.content.text);
+    for (const c of w.childNodes) visit(c as Widget);
+  };
+  visit(list.widget);
+  expect(texts).toEqual(["Item 1", "Item 2"]);
+  list.dispose();
+});

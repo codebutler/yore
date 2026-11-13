@@ -10,8 +10,9 @@ export interface BasiliskPrefsOpts {
    *  disk the guest believes writable answers each refused write with
    *  writErr. System 7's File Sharing builds a database on every writable
    *  volume when it starts, and that error stopped it ("File sharing could
-   *  not be enabled"). Declared locked, the volume mounts with the lock the
-   *  Finder shows, the guest sends it no writes, and File Sharing starts. */
+   *  not be enabled"). Declared locked (disk.cpp answers its writes
+   *  with wPrErr before asking the worker), the volume mounts with the lock
+   *  the Finder shows and File Sharing starts. */
   extraDisks?: string[];
   /** Removable CD-ROM path opened at boot (empty media until insertCd). */
   cdromPath?: string;

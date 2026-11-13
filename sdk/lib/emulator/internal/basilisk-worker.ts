@@ -297,6 +297,12 @@ async function boot({
   }
   // Empty removable CD slot — Basilisk opens it at boot via prefs `cdrom`.
   disks.push({ name: CDROM_NAME, bytes: new Uint8Array(0), removable: true });
+  if (diskDebug)
+    for (const [id, d] of disks.entries())
+      postToHost({
+        type: "engine-log",
+        line: `[basilisk-disk] disk ${id} ${d.name} ${d.bytes.length} B ${id === 0 ? "writable" : "writes refused"}`,
+      });
 
   Atomics.store(control, INPUT.running, 1);
   Atomics.store(control, INPUT.mouseButtonState, -1);

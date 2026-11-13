@@ -120,9 +120,11 @@ without it, File Sharing is on with it).
 
 The rebuild used emsdk 4.0.22 in an Ubuntu 24.04 container (Infinite Mac's
 Dockerfile minus Rust). Rebuilding the pin plus 0001 alone there gives a glue
-byte-identical to `BasiliskII.mjs` but a wasm whose sha256 differs from the
-one previously recorded here (`1361b0b5…` against `569e9e2a…`, same size
-within a few bytes); the difference is toolchain build variance, not source.
+byte-identical to `BasiliskII.mjs` and a wasm that differs from the one
+previously recorded here (`1361b0b5…` against `569e9e2a…`) in five bytes, all
+in the string `__DATE__` compiles in (`Jul 27 2026` against `Nov 12 2026`).
+The shipped engine therefore differs from the previous one by 0002 and its
+build date only.
 
 ## ROM / disk redistribution
 

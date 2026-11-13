@@ -113,8 +113,8 @@ twice).
 ## A tool that dropped lines
 
 Midway through, one trace run showed nothing at all. The cause was the
-capture, not the engine: `agent-browser console` silently keeps only about
-400 lines, and the trace produced more. Hooking `console.log` in the page and
+capture, not the engine: `agent-browser console` silently dropped lines
+once the trace produced a few hundred of them. Hooking `console.log` in the page and
 reading the array back afterwards recovered all of it. It also meant the
 earlier "the guest made only one write to Infinite HD" reading was based on a
 truncated log, so it was not reported as a finding.
@@ -122,11 +122,21 @@ truncated log, so it was not reported as a finding.
 ## What the Mac now says on the wire
 
 With File Sharing on, the Mac checks that its names are unique with NBP
-lookups (three per name) from node 1 on the startup network `0xff00`:
-`quadra:Workstation@*`, `quadra:Macintosh@*` and **`quadra:AFPServer@*`**.
+lookups (three per name) from node 1 on the startup network `0xff00`. One is
+for `<Unnamed>:  Macintosh@*` (the type has two leading spaces) and then
+`quadra:Workstation@*`, `quadra:  Macintosh@*` and **`quadra:AFPServer@*`**.
 That last name is what an AFP client will look up. The setting survives
 Special ▸ Shut Down and Start: the second boot comes up with File Sharing
-already on. The AFP login probe itself was not done in this session.
+already on. Users & Groups ▸ Guest ▸ "Allow guests to connect" now saves
+without the Finder hang an earlier attempt ran into, and so does sharing
+Macintosh HD from File ▸ Sharing…. The AFP login probe itself was not done in
+this session.
+
+One side effect is worth knowing about. The ExtFS volume is
+`/Home/Documents`, so the database File Sharing keeps there, an invisible
+16 KB `AppleShare PDS` with its `.rsrc` and `.finf` companions, is copied back
+into Yore's Documents folder at shutdown, next to the Finder's own `Desktop`
+file.
 
 ## Lessons
 

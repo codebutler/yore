@@ -187,6 +187,8 @@ export async function calendarMenu(
   x: number,
   y: number,
   changed?: () => void,
+  /** How Refresh runs (Calendar's mounts the subscription's share first). */
+  refresh: (id: string) => Promise<void> = refreshSubscription,
 ): Promise<void> {
   const folder = calendar(id);
   if (!folder) return;
@@ -213,7 +215,7 @@ export async function calendarMenu(
         ? [
             new Menu("Refresh").onClick(
               () =>
-                void refreshSubscription(id).catch((error: unknown) =>
+                void refresh(id).catch((error: unknown) =>
                   console.error("[calendar] refresh failed:", error),
                 ),
             ),

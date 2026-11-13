@@ -23,6 +23,7 @@ import {
   type FileWatch,
 } from "../../sdk/system/files.ts";
 import { fileSharing, sharedFolders } from "../../sdk/system/sharing.ts";
+import { mountVolume, unmountVolume } from "../../sdk/system/neighbors.ts";
 
 import {
   loadAll,
@@ -128,6 +129,15 @@ export function create(context: AppFactoryContext) {
   let republishTimer: ReturnType<typeof setTimeout> | null = null;
   let refreshTimer: ReturnType<typeof setInterval> | null = null;
   const sourceWatches = new Map<string, FileWatch>();
+  // The Neighbors shares Calendar holds mounted for its subscriptions. A
+  // share has to be mounted to be read; Calendar mounts each one, under its
+  // own name, when you open Calendar or choose Refresh, and lets go when it
+  // quits. The 15-minute check also tries a subscription whose share it has
+  // not reached yet this run (a neighbor not online when Calendar opened);
+  // once reached, it reads only what is still mounted, so an Eject is never
+  // undone behind your back: that holds until you open Calendar or Refresh.
+  const heldShares = new Set<string>();
+  const reached = new Set<string>();
   let syncUnsub: (() => void) | null = null;
   const syncingPaths = new Set<string>();
   let storeWired = false;
@@ -202,7 +212,11 @@ export function create(context: AppFactoryContext) {
           void shareCalendar(id).catch((error: unknown) =>
             console.error("[calendar] share failed:", error),
           ),
-        onCalendarMenu: (id, x, y) => void calendarMenu(id, x, y, updateSidebar),
+        onCalendarMenu: (id, x, y) =>
+          void calendarMenu(id, x, y, updateSidebar, async (subscription) => {
+            await holdShares([subscription]);
+            await refreshSubscription(subscription);
+          }),
         onCalendarVisibility: (id, visible) => {
           if (visible) hiddenCalendars.delete(id);
           else hiddenCalendars.add(id);
@@ -238,7 +252,14 @@ export function create(context: AppFactoryContext) {
     sharedUnsub = sharedFolders.on(updateSidebar);
     fileSharingUnsub = fileSharing.on(updateSidebar);
     refreshTimer = setInterval(
-      () => void refreshSubscriptions().catch((error) => traceRefreshFailure("poll", error)),
+      () =>
+        void holdShares(
+          listCalendars()
+            .filter((folder) => folder.subscription && !reached.has(folder.id))
+            .map((folder) => folder.id),
+        )
+          .then(() => refreshSubscriptions())
+          .catch((error) => traceRefreshFailure("poll", error)),
       15 * 60_000,
     );
     syncUnsub = subscribeSyncStatus((path, state) => {
@@ -264,7 +285,9 @@ export function create(context: AppFactoryContext) {
     await loadAll();
     wireStoreOnce();
     await republishAll(listCalendars());
-    void refreshSubscriptions().catch((error) => traceRefreshFailure("show", error));
+    void holdShares()
+      .then(() => refreshSubscriptions())
+      .catch((error) => traceRefreshFailure("show", error));
     updateSidebar();
     renderCurrentView();
   }
@@ -321,6 +344,21 @@ export function create(context: AppFactoryContext) {
 
   function traceRefreshFailure(id: string, error: unknown): void {
     traceCalendar("subscription refresh failed", { calendar: id, cause: String(error) });
+  }
+
+  // Mounts the shares the given subscriptions (all, by default) read from,
+  // held for Calendar. YoreNet asks no sign-in, so nothing prompts; a share
+  // that cannot be mounted just stays unread (the refresh says so).
+  async function holdShares(ids?: string[]): Promise<void> {
+    for (const folder of listCalendars()) {
+      const source = folder.subscription?.source;
+      if (!source || (ids && !ids.includes(folder.id))) continue;
+      const result = await mountVolume(source, { holder: "calendar", prompt: false });
+      if ("ok" in result) {
+        heldShares.add(result.path);
+        reached.add(folder.id);
+      } else traceCalendar("subscription share not mounted", { source, result });
+    }
   }
 
   async function refreshSubscriptions(): Promise<void> {
@@ -802,6 +840,8 @@ export function create(context: AppFactoryContext) {
     if (refreshTimer) clearInterval(refreshTimer);
     for (const watch of sourceWatches.values()) watch.cancel();
     sourceWatches.clear();
+    for (const path of heldShares) void unmountVolume(path, { holder: "calendar" });
+    heldShares.clear();
     syncUnsub?.();
     tray.dispose();
     app.onQuit();

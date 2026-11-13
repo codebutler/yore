@@ -237,6 +237,17 @@ Eric, 2026-11-12: there must be a way to set a binding visually, with no formula
 - [ ] **Step 3:** In agent-browser, in the real designer, bind a ListView's Items to a Store and its Selected to the Store's selection by clicking only. Start the form and confirm the list shows and the pick follows. Screenshot the picker and the running form.
 - [ ] **Step 4:** Commit: `feat(wrench): bind Items and Selected by picking, typed to the row`.
 
+### Task 4e: A visible way to bind any property
+
+Bind to… (Task 4d) is reachable only from a Properties row's right-click menu, and a user who does not know formulas will not look there. Ruling (2026-11-13, from the owner's goal that bindings are set visually): every bindable PropertyGrid row shows a visible bind affordance.
+
+**Files:** `sdk/gui/internal/widgets/property-grid.ts` adds a generic per-row trailing action: a row spec may declare `bind?: { bound: boolean, onBind(key) }`, which draws a small link glyph button on the selected or hovered row, filled when bound. `apps/wrench/props.ts` and `view.ts` supply it for every widget row and formula row. Unbound opens Bind to… in Source mode; bound opens the editor on the current binding, whose own mode rule applies. Test in `property-grid.test.ts`; a Wrench test that the affordance opens Source mode; tooltip "Bind to…" or "Edit binding"; one icon only (`link`, or a `img/icons/yore/` glyph if `link` is taken in that grid).
+
+- [ ] **Step 1:** Write the failing tests: the grid renders the affordance and reports `onBind`, and Wrench opens Source mode for an unbound row.
+- [ ] **Step 2:** Implement, then run `bun test ./sdk/gui/internal/widgets/property-grid.test.ts ./apps/wrench/binding-editor.test.ts ./apps/wrench/props.test.ts`; expect PASS.
+- [ ] **Step 3:** In agent-browser on Skia and DOM, check that the affordance is visible on a selected row and that one click opens the picker. Compare the grid against `origin/main` with nothing selected: no change at rest beyond the affordance.
+- [ ] **Step 4:** Commit: `feat(gui): a property row shows how to bind it`.
+
 ---
 
 ## Part B — the remaining runtime special cases

@@ -85,20 +85,20 @@ const MOUNTERS: Mounter[] = [
     available: () => true,
     matchesEntry: (entry: VfsFileLike) => entry?.volume === true,
     mountEntry: async (entry: VfsFileLike) => {
-      const { mountVolume } = await import("../../neighbors.ts");
+      const { mountVolume } = await import("../../neighbors/internal/service.ts");
       const result = await mountVolume(entry.path, { prompt: false });
       if ("ok" in result) return result.path;
       if ("error" in result) throw new Error(`${entry.path}: ${result.error}`);
       throw new Error(`${entry.path}: needs a sign-in; open it in Filer first`);
     },
     eject: async (path: string) => {
-      const { mountedVolumes, unmountVolume } = await import("../../neighbors.ts");
+      const { mountedVolumes, unmountVolume } = await import("../../neighbors/internal/service.ts");
       if (!mountedVolumes.get().some((v) => v.path === path)) return false;
       await unmountVolume(path);
       return true;
     },
     mounted: async () => {
-      const { mountedVolumes } = await import("../../neighbors.ts");
+      const { mountedVolumes } = await import("../../neighbors/internal/service.ts");
       return mountedVolumes.get().map((v) => ({
         path: v.path,
         backend: "neighbors",

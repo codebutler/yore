@@ -20,7 +20,6 @@
 //   '/<host>'                        → that host's top level
 //   '/<host>/Shared/foo.md'          → host-relative '/Shared/foo.md'
 
-
 import { registerNeighborSource } from "./neighbors/internal/sources.ts";
 import { yoreNetSource } from "./neighbors/internal/yorenet-source.ts";
 import { netFS } from "./neighbors/internal/service.ts";

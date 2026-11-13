@@ -7,6 +7,13 @@
 // Requests addressed to our own pubkey route via the network layer's
 // SELF target (same pattern as net-web/client.ts) so browsing
 // /Neighbors/<me> exercises the full host path without a special case.
+//
+// What this desktop has open on each peer — "/" while connected (its share
+// list) and each mounted share's root — is tracked here (watchOpen /
+// watchClose): a peer's change event for anything else is dropped, and
+// closing tells the peer to stop sending them (KIND_UNWATCH). A peer that
+// predates KIND_UNWATCH answers it EINVAL and keeps sending until we leave;
+// dropping those events here is what keeps that pairing correct.
 
 import { getActions, findPeerByPubkey, getRoster } from "./lobby.ts";
 import { getIdentitySync } from "../identity.ts";
@@ -17,10 +24,12 @@ import {
   KIND_STAT,
   KIND_READ,
   KIND_WRITE,
+  KIND_UNWATCH,
   PROTOCOL_VERSION,
   REQ_TIMEOUT_MS,
   newReqId,
 } from "./protocol.ts";
+import { OpenFolders } from "./watch-table.ts";
 
 const LIST_TTL_MS = 5000;
 const STAT_TTL_MS = 5000;
@@ -44,6 +53,11 @@ const listCache = new Map<string, { data: unknown[]; ts: number }>();
 const statCache = new Map<string, { data: unknown; ts: number }>();
 // LRU. Map preserves insertion order; we delete-and-set on hit.
 const readCache = new Map<string, { data: unknown; ts: number }>();
+
+// Host-relative folders open on each peer ("/" and share roots).
+const open = new OpenFolders();
+// Hears a connected peer's share list changing (an event for "/").
+const shareListListeners = new Set<(pubkey: string) => void>();
 
 let started = false;
 
@@ -70,6 +84,7 @@ export function stop() {
     entry.resolve({ ok: false, error: "ECANCELLED" });
   }
   pending.clear();
+  open.clear();
   listCache.clear();
   statCache.clear();
   readCache.clear();
@@ -123,6 +138,28 @@ function sendAndWait(
 }
 
 // ── Public API ──────────────────────────────────────────────────────
+
+/** Marks a folder of a peer open ("/" when connecting, a share's root when
+ *  mounting): its change events are let through from now on. */
+export function watchOpen(pubkey: string, path: string) {
+  open.add(pubkey, path);
+}
+
+/** Closes what watchOpen opened, and everything below it ("/": all of the
+ *  peer), tells the peer to stop pushing it, and drops what is cached for it.
+ *  Best effort: a peer that is gone or predates KIND_UNWATCH is not asked
+ *  again. */
+export async function watchClose(pubkey: string, path: string) {
+  open.remove(pubkey, path);
+  evictPath(pubkey, path);
+  await sendAndWait(pubkey, { kind: KIND_UNWATCH, path });
+}
+
+/** Hears a connected peer telling us its share list changed. */
+export function onShareListChange(fn: (pubkey: string) => void): () => void {
+  shareListListeners.add(fn);
+  return () => shareListListeners.delete(fn);
+}
 
 export async function list(pubkey: string, remotePath: string) {
   const key = pubkey + "|" + remotePath;
@@ -243,7 +280,11 @@ async function handleEvent(payload: unknown, peerId: string | typeof SELF) {
       ? identity && { pubkey: identity.pubkey, hostname: identity.hostname }
       : getRoster().find((entry) => entry.peerId === peerId);
   if (!sender) return;
+  // Only what is open here: a share that is not mounted (or a peer we are
+  // not connected to) is not ours to hear about, whatever the peer sends.
+  if (!open.hears(sender.pubkey, event.dir)) return;
   evictPath(sender.pubkey, event.dir);
+  if (event.dir === "/") for (const fn of shareListListeners) fn(sender.pubkey);
   const { folderNameForPubkey } = await import("../../neighbors.ts");
   const folderName = folderNameForPubkey(sender.pubkey);
   if (!folderName) return;

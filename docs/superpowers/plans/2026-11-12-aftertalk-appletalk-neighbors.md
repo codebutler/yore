@@ -301,9 +301,18 @@ dropped. The module is public but not a `@wren-service` in v1.
 
 **Neighbors source seam (built: connect → volumes → mounted volume).**
 `sdk/system/neighbors/internal/sources.ts` is a composite over registered
-sources (`registerNeighborSource`); YoreNet is the first, always-usable source
-and its records, ids and paths are unchanged. What a session source like AFP
-implements:
+sources (`registerNeighborSource`); YoreNet is the first. Every source,
+YoreNet included, implements the whole contract below (registration refuses a
+source missing `connect`, `disconnect`, `volumes`, `mountVolume` or
+`unmountVolume`); there is no "always usable" source any more. YoreNet's ids
+and paths are unchanged: a peer is `available` until opened, `connect` is one
+list of its top level, its shared folders are volumes (a nested one keeps its
+path as the volume's `root`), and mounting a share lists it once and starts
+the peer's change pushes; unmounting sends the Yore File Protocol's
+`KIND_UNWATCH` (added inside version 2; an older host answers EINVAL and the
+client drops its pushes for anything not open). This desktop's own entry is a
+`permanent` host: always connected, its shares always mounted, never
+ejected. What every source implements:
 
 - **Host state.** `hosts()` reports each host's `state`
   (`available | needs-sign-in | connected | error`, plus `message`) and
@@ -320,18 +329,30 @@ implements:
   mounted. `mountVolume(host, volume, password?)` →
   `{ ok } | { needs: "password", refused? } | { error }`, and
   `unmountVolume`. One canonical path per file: `/Neighbors/<host>/<volume>/…`.
-- **Mounts are not VFS mounts.** Mounted session volumes live in the composite
-  (one mechanism for every source); the public `mountedVolumes` signal feeds
+- **Mounts are not VFS mounts.** Mounted volumes live in the composite (one
+  mechanism for every source); the public `mountedVolumes` signal feeds
   Filer's sidebar rows (entry points to the canonical path, with Eject), and a
   `neighbor` entry in the mounter catalog routes Eject, `umount` and `mount`'s
   list. Unmounting a host's last volume disconnects it. A session the source
   drops (`onChange`) unmounts its volumes with one notice per host.
+- **Holders.** A mount is held by whoever asked: `"user"` for one opened by
+  hand, a program's name for one it keeps while it reads (Calendar's
+  subscriptions). A volume unmounts when its last holder lets go
+  (`unmountVolume(path, { holder })`); an Eject ends every hold.
+- **Explicit actions mount; nothing else does.** `ensureMounted(path)`
+  (`sdk/system/neighbors.ts`) is the one helper an explicit action calls —
+  a `yfp://` link, an alias, shortcut, recent or startup item, a desktop icon,
+  the places tree, column view. A program's read of an unmounted path lists
+  empty, stats null, writes EROFS, and never contacts the host. Mounts are
+  session-scoped: nothing is mounted after a reload.
 - **Streamed reads.** `fs.readBlob` / `fs.openReadSource` (ranged) are
   forwarded per path; the VFS asks the composite's `readsBytes(sub)` first, so
-  a source without them (YoreNet) keeps body-in-record reads.
+  a source without them (YoreNet) keeps body-in-record reads, inside a mounted
+  volume only.
 - **Writability** comes from what the source holds (`isWritablePath(remote,
-  host)`, a volume's `readOnly`); an unlisted segment is writable only through
-  a source that sets `answersUnlisted` (YoreNet's offline peers).
+  host)`, asked only inside a mounted volume; a volume's `readOnly`). A host
+  nobody lists is not writable; a write there fails EOFFLINE, and one into an
+  unmounted volume EROFS.
 - A demo source (`neighbors/internal/demo-source.ts`, `?neighborsDemo=1`)
   models AFP-like hosts for driving the UI before this source exists.
 

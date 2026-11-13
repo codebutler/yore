@@ -41,6 +41,30 @@ function setup(opts: { dropAfterMs?: number } = {}) {
   return { fs, notices, mountedChanges, calls };
 }
 
+// A source with one connected host ("Bob") whose one volume is "/Shared",
+// mounted from the start; `permanent` makes Bob this desktop's own entry.
+function shareSource(opts: { permanent?: boolean } = {}): NeighborSource {
+  let mounted = true;
+  return {
+    id: "yorenet",
+    idPrefix: "netfs:",
+    idFor: (h, r) => `netfs:${h}:${r}`,
+    parseId: () => null,
+    hosts: () => [{ id: "b", name: "Bob", state: "connected", permanent: opts.permanent }],
+    connect: async () => ({ ok: true }),
+    disconnect: async () => {},
+    volumes: async () => [{ id: "/Shared", name: "Shared", root: "/Shared", mounted }],
+    mountVolume: async () => {
+      mounted = true;
+      return { ok: true };
+    },
+    unmountVolume: async () => {
+      mounted = false;
+    },
+    fs: { list: async () => [], stat: async () => null },
+  };
+}
+
 const settle = (ms = 5) => new Promise((r) => setTimeout(r, ms));
 
 function asker(answers: (NeighborCredentials | null)[]) {
@@ -77,13 +101,13 @@ describe("connecting", () => {
     await fs.pathFor("demo:q650:/Projects");
     await fs.statById("demo:q650:/Projects/Newsletter.txt");
     await fs.volumes("Quadra 650");
-    expect(fs.volumeAt("Quadra 650", "Projects")).toBeNull();
+    expect(fs.volumeAt("Quadra 650", "/Projects")).toBeNull();
     expect(calls).toEqual([]);
     expect(await fs.list("/Quadra 650")).toEqual([]);
     expect(fs.hostAt("Quadra 650")).toMatchObject({
       state: "available",
       signIn: ["password"],
-      sessions: true,
+      permanent: false,
       icon: "px-retro-pc",
     });
   });
@@ -259,21 +283,15 @@ describe("streamed reads", () => {
     expect(await (await fs.readBlob("/Front Desk SE30/Front Desk/Visitors.txt")).text()).toBe(
       "Sign in at the front desk.\n",
     );
-    await fs.unmountVolume("Front Desk SE30", "Front Desk");
+    await fs.unmountVolume("Front Desk SE30", "/Front Desk");
     expect(fs.readsBytes(movie)).toBe(false);
   });
 
-  test("an always-usable source without readBlob keeps its records' bytes", async () => {
+  test("a source without readBlob keeps its records' bytes", async () => {
     const registry = createNeighborSourceRegistry();
-    registry.register({
-      id: "yorenet",
-      idPrefix: "netfs:",
-      idFor: (h, r) => `netfs:${h}:${r}`,
-      parseId: () => null,
-      hosts: () => [{ id: "b", name: "Bob" }],
-      fs: { list: async () => [], stat: async () => null },
-    });
+    registry.register(shareSource());
     const fs = createNeighborsFs({ registry, invalidate: () => {} });
+    await fs.volumes("Bob");
     expect(fs.readsBytes("/Bob/Shared/a.txt")).toBe(false);
     expect(fs.readsBytes("/Nobody/Shared/a.txt")).toBe(false);
   });
@@ -293,7 +311,7 @@ describe("volumes", () => {
       { method: "password", password: "nope" },
       { method: "password", password: "ledger" },
     ]);
-    expect(await fs.mountVolume("Quadra 650", "Payroll", { ask })).toEqual({
+    expect(await fs.mountVolume("Quadra 650", "/Payroll", { ask })).toEqual({
       ok: true,
       path: "/Neighbors/Quadra 650/Payroll",
     });
@@ -308,7 +326,7 @@ describe("volumes", () => {
 
   test("mounting a volume on a host that is not connected connects it first", async () => {
     const { fs, mountedChanges } = setup();
-    expect(await fs.mountVolume("Front Desk SE30", "Forms", asker([]))).toEqual({
+    expect(await fs.mountVolume("Front Desk SE30", "/Forms", asker([]))).toEqual({
       ok: true,
       path: "/Neighbors/Front Desk SE30/Forms",
     });
@@ -323,10 +341,10 @@ describe("volumes", () => {
     const { fs, notices } = setup();
     await fs.connect("Front Desk SE30", asker([]));
     await fs.volumes("Front Desk SE30");
-    await fs.unmountVolume("Front Desk SE30", "Forms");
+    await fs.unmountVolume("Front Desk SE30", "/Forms");
     expect(fs.hostAt("Front Desk SE30")!.state).toBe("connected");
-    expect(fs.volumeAt("Front Desk SE30", "Forms")).toMatchObject({ mounted: false });
-    await fs.unmountVolume("Front Desk SE30", "Front Desk");
+    expect(fs.volumeAt("Front Desk SE30", "/Forms")).toMatchObject({ mounted: false });
+    await fs.unmountVolume("Front Desk SE30", "/Front Desk");
     expect(fs.hostAt("Front Desk SE30")!.state).toBe("available");
     expect(fs.mountedVolumes()).toEqual([]);
     expect(notices).toEqual([]);
@@ -349,26 +367,48 @@ describe("volumes", () => {
     expect(await fs.list("/Classroom Classic/Classroom")).toEqual([]);
   });
 
-  test("an always-usable source's volumes are its folders, all mounted", async () => {
+  test("a mount is held by whoever asked; Eject ends every hold", async () => {
     const registry = createNeighborSourceRegistry();
-    registry.register({
-      id: "yorenet",
-      idPrefix: "netfs:",
-      idFor: (h, r) => `netfs:${h}:${r}`,
-      parseId: () => null,
-      hosts: () => [{ id: "b", name: "Bob" }],
-      fs: {
-        list: async () => [{ name: "Shared", type: "folder", path: "/Shared" }],
-        stat: async () => null,
-      },
-    });
+    registry.register(shareSource());
     const fs = createNeighborsFs({ registry, invalidate: () => {} });
-    expect(await fs.volumes("Bob")).toEqual([{ id: "/Shared", name: "Shared", mounted: true }]);
-    expect(fs.hostAt("Bob")!.sessions).toBe(false);
-    expect(await fs.mountVolume("Bob", "Shared")).toEqual({
+    await fs.volumes("Bob");
+    // Already mounted: each mount only adds its holder.
+    await fs.mountVolume("Bob", "/Shared/cal.ics", { holder: "calendar" });
+    await fs.mountVolume("Bob", "/Shared");
+    expect(fs.mountedVolumes()).toEqual([
+      {
+        path: "/Neighbors/Bob/Shared",
+        name: "Shared",
+        hostPath: "/Neighbors/Bob",
+        hostName: "Bob",
+        icon: "px-hdd",
+        readOnly: false,
+        holders: ["calendar", "user"],
+      },
+    ]);
+    // A program letting go leaves the user's mount alone.
+    await fs.unmountVolume("Bob", "/Shared", "calendar");
+    expect(fs.mountedVolumes().map((v) => v.holders)).toEqual([["user"]]);
+    // The user's Eject ends every hold, a program's included.
+    await fs.mountVolume("Bob", "/Shared", { holder: "calendar" });
+    await fs.unmountVolume("Bob", "/Shared");
+    expect(fs.mountedVolumes()).toEqual([]);
+    expect(fs.volumeAt("Bob", "/Shared")).toBeNull();
+  });
+
+  test("a permanent host is connected, mounted, and never ejected", async () => {
+    const registry = createNeighborSourceRegistry();
+    registry.register(shareSource({ permanent: true }));
+    const fs = createNeighborsFs({ registry, invalidate: () => {} });
+    expect(fs.hostAt("Bob")).toMatchObject({ state: "connected", permanent: true });
+    expect(await fs.mountVolume("Bob", "/Shared")).toEqual({
       ok: true,
       path: "/Neighbors/Bob/Shared",
     });
+    await fs.unmountVolume("Bob", "/Shared");
+    await fs.disconnect("Bob");
+    expect(fs.volumeAt("Bob", "/Shared")).toMatchObject({ mounted: true });
+    // Not listed with the mounted volumes: it is not something you mounted.
     expect(fs.mountedVolumes()).toEqual([]);
   });
 });

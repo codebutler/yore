@@ -8,11 +8,11 @@
 import {
   createNeighborsFs,
   neighborSources,
-  type NeighborConnectOptions,
   type NeighborConnectOutcome,
   type NeighborCredentials,
   type NeighborHostStatus,
   type NeighborMountedVolume,
+  type NeighborMountOptions,
   type NeighborMountOutcome,
   type NeighborSignInRequest,
   type NeighborVolume,
@@ -76,8 +76,9 @@ export type {
   NeighborVolume,
 } from "./sources.ts";
 
-/** The session volumes mounted now, live: where Filer's sidebar lists
- *  them. Each is reached at its one path, /Neighbors/<host>/<volume>. */
+/** The volumes mounted now, live: where Filer's sidebar lists them (a
+ *  permanent host's, this desktop's own shares, are not among them). Each is
+ *  reached at its one path, /Neighbors/<host>/<volume root>. */
 export const mountedVolumes: ReadSignal<readonly NeighborMountedVolume[]> = mounted;
 
 /** The host folder segment a /Neighbors path names, or null. */
@@ -86,10 +87,11 @@ function segmentOf(path: string): string | null {
   return path.slice("/Neighbors/".length).split("/")[0] || null;
 }
 
-/** The volume segment a /Neighbors path names (its second), or null. */
-function volumeNameOf(path: string): string | null {
-  if (!path.startsWith("/Neighbors/")) return null;
-  return path.slice("/Neighbors/".length).split("/")[1] || null;
+/** The host-relative rest of a /Neighbors path ("/" for the host itself). */
+function remoteOf(path: string): string {
+  const rest = path.slice("/Neighbors/".length);
+  const slash = rest.indexOf("/");
+  return slash < 0 ? "/" : rest.slice(slash) || "/";
 }
 
 /** The status of the host a /Neighbors path is in (the host's own folder or
@@ -100,12 +102,12 @@ export function hostAt(path: string): NeighborHostStatus | null {
   return segment === null ? null : netFS.hostAt(segment);
 }
 
-/** The session volume a /Neighbors path is in, as last seen (null for an
- *  always-usable host's folders, or when unknown). Never waits. */
+/** The volume a /Neighbors path is at or inside, as last seen (null when the
+ *  host is not connected or the volume unknown). Never waits. */
 export function volumeAt(path: string): NeighborVolume | null {
   const segment = segmentOf(path);
-  const name = volumeNameOf(path);
-  return segment === null || name === null ? null : netFS.volumeAt(segment, name);
+  const remote = remoteOf(path);
+  return segment === null || remote === "/" ? null : netFS.volumeAt(segment, remote);
 }
 
 /** Every host /Neighbors lists now, with its state. */
@@ -124,14 +126,19 @@ export interface NeighborActionOptions {
   readonly prompt?: boolean;
   /** Sign in afresh (Sign In As…), ending a session already open. */
   readonly signInAs?: boolean;
+  /** Who holds a mount: "user" (the default, a mount opened by hand) or a
+   *  program's name, for a mount it keeps while it reads and releases with
+   *  unmountVolume(path, { holder }). */
+  readonly holder?: string;
 }
 
-function connectOptions(opts: NeighborActionOptions): NeighborConnectOptions {
+function connectOptions(opts: NeighborActionOptions): NeighborMountOptions {
   const bound = prompts;
   const parent = opts.parent ?? null;
   return {
     ...(opts.credentials ? { credentials: opts.credentials } : {}),
     ...(opts.signInAs ? { signInAs: true } : {}),
+    ...(opts.holder ? { holder: opts.holder } : {}),
     ...(bound && opts.prompt !== false
       ? { ask: (request: NeighborSignInRequest) => bound.signIn(request, parent) }
       : {}),
@@ -158,29 +165,70 @@ export function disconnect(path: string): Promise<void> {
   return segment === null ? Promise.resolve() : netFS.disconnect(segment);
 }
 
-/** A connected host's volumes (an always-usable host's folders, all
- *  mounted); empty for a host that is not connected. Never connects. */
+/** A connected host's volumes; empty for a host that is not connected.
+ *  Never connects. */
 export function volumes(path: string): Promise<readonly NeighborVolume[]> {
   const segment = segmentOf(path);
   return segment === null ? Promise.resolve([]) : netFS.volumes(segment);
 }
 
-/** Mounts the volume at /Neighbors/<host>/<volume> for this session,
+/** Mounts the volume a /Neighbors path is at or inside for this session,
  *  connecting (and signing in) first when needed. */
 export function mountVolume(
   path: string,
   opts: NeighborActionOptions = {},
 ): Promise<NeighborMountOutcome> {
   const segment = segmentOf(path);
-  const name = volumeNameOf(path);
-  if (segment === null || name === null) return Promise.resolve({ error: "Not a volume." });
-  return netFS.mountVolume(segment, name, connectOptions(opts));
+  const remote = remoteOf(path);
+  if (segment === null || remote === "/") return Promise.resolve({ error: "Not a volume." });
+  return netFS.mountVolume(segment, remote, connectOptions(opts));
 }
 
-/** Unmounts the volume at /Neighbors/<host>/<volume>. Unmounting a host's
- *  last mounted volume also disconnects the host. */
-export function unmountVolume(path: string): Promise<void> {
+/** Lets go of the volume a /Neighbors path is at or inside: `holder`'s hold
+ *  only, or with no holder (Eject, `umount`) every hold. It unmounts once
+ *  nothing holds it, and a host's last mounted volume disconnects the host. */
+export function unmountVolume(path: string, opts: { holder?: string } = {}): Promise<void> {
   const segment = segmentOf(path);
-  const name = volumeNameOf(path);
-  return segment === null || name === null ? Promise.resolve() : netFS.unmountVolume(segment, name);
+  const remote = remoteOf(path);
+  return segment === null || remote === "/"
+    ? Promise.resolve()
+    : netFS.unmountVolume(segment, remote, opts.holder);
+}
+
+/** What an explicit action needs before it can use a /Neighbors path. */
+export type NeighborEnsureOutcome =
+  | { readonly ok: true }
+  | { readonly needs: "sign-in" | "password" }
+  | { readonly cancelled: true }
+  /** `hostPath`: where to show the host's state (its reason) instead. */
+  | { readonly error: string; readonly hostPath: string | null };
+
+/** Readies a /Neighbors path for something the user explicitly asked for —
+ *  following a yfp:// link, opening an alias, recent item or desktop icon
+ *  that points into Neighbors, dropping onto a share, saving into one: the
+ *  host is connected (the sign-in sheet if it needs one) and the volume the
+ *  path is in mounted for the user. A path outside /Neighbors, the Neighbors
+ *  folder itself, or one already usable is ready at once and costs nothing.
+ *  Never call it for a read nobody asked for: programmatic access to an
+ *  unmounted path lists empty and reads nothing, and never contacts a host. */
+export async function ensureMounted(
+  path: string,
+  opts: NeighborActionOptions = {},
+): Promise<NeighborEnsureOutcome> {
+  const segment = segmentOf(path);
+  if (segment === null) return { ok: true };
+  const host = netFS.hostAt(segment);
+  if (!host) return { error: "It is not on the network right now.", hostPath: null };
+  const fail = (error: string): NeighborEnsureOutcome => ({ error, hostPath: host.path });
+  const remote = remoteOf(path);
+  if (remote === "/") {
+    if (host.state === "connected") return { ok: true };
+    const c = await connect(path, opts);
+    return "error" in c ? fail(c.error) : "needs" in c ? { needs: "sign-in" } : c;
+  }
+  // Already mounted: this adds the user's hold (no request), so a program
+  // letting go later does not unmount it under them.
+  const m = await mountVolume(path, opts);
+  if ("ok" in m) return { ok: true };
+  return "error" in m ? fail(m.error) : m;
 }

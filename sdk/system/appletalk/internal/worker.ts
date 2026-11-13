@@ -50,6 +50,13 @@ async function open(mac: readonly number[], logLevel: number): Promise<void> {
     problem(text) {
       send({ t: "log", level: 3, text });
     },
+    // Yore opens no client sessions (it is a server only), so this is
+    // trace-level news: a debug log line, never a console warning.
+    sessionLost(handle, reason) {
+      const why =
+        reason === 1 ? "the server closed it" : reason === 2 ? "timed out" : `reason ${reason}`;
+      send({ t: "log", level: 1, text: `sessionLost: client session ${handle} (${why})` });
+    },
   });
   station.open(Uint8Array.from(mac), logLevel);
   pump = station;

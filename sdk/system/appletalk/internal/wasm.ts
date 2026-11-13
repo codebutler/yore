@@ -95,7 +95,8 @@ export interface AfterTalkCallbacks {
   sendFrame(frame: Uint8Array): void;
   /** One log line: 0 trace, 1 debug, 2 info, 3 warning, 4 error. */
   log(level: number, text: string): void;
-  /** One event record (`responseReady`). */
+  /** One event record: `responseReady` (0x80) or `sessionLost` (0x81);
+   *  the reader switches on its op. */
   event(record: Uint8Array): void;
   /** One volume call record; answer it later with `volumeReply`. */
   volumeCall(record: Uint8Array): void;

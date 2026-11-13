@@ -32,7 +32,7 @@ cd "$VENDOR_DIR"
 
 # Private pending the rename to codebutler/AfterTalk (see above).
 AFTERTALK_REPO="${AFTERTALK_REPO:-https://github.com/codebutler/ClassicShare.git}"
-AFTERTALK_REF="${AFTERTALK_REF:-63f3bad68aaab81cf147039f62d1806757f4b03d}"
+AFTERTALK_REF="${AFTERTALK_REF:-068eb942cc9db65bc02ef0b1a0d99648c9dde5e8}"
 
 log() { printf '\033[1;36m[build-aftertalk]\033[0m %s\n' "$*"; }
 die() { printf '\033[1;31m[build-aftertalk]\033[0m %s\n' "$*" >&2; exit 1; }

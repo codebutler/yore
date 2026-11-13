@@ -21,6 +21,8 @@ function harness() {
   const sharingFns = new Set<() => void>();
   const statuses: AppleTalkStatus[] = [];
   const attached: { mac: string; detached: boolean }[] = [];
+  /** Frames the station put on the port, and what had happened by then. */
+  const wire: { bytes: number[]; detached: boolean }[] = [];
   const clients: {
     requests: { op: number; name?: string }[];
     closed: boolean;
@@ -32,14 +34,21 @@ function harness() {
   /** Volume calls the fake engine makes while it stops (as the real one
    *  closes its sessions' forks). */
   let callsAtStop: Uint8Array[] = [];
+  /** Frames the fake engine sends as it stops (the real one: CloseSess). */
+  let framesAtStop: Uint8Array[] = [];
   let spawnFails = false;
   const service = new AppleTalkService({
     lan: {
       state: () => lan,
       onChange: (fn) => (lanFns.add(fn), () => lanFns.delete(fn)),
-      attach: (_stream, mac) => {
+      attach: (stream, mac) => {
         const port = { mac, detached: false };
         attached.push(port);
+        void stream.readable.pipeTo(
+          new WritableStream({
+            write: (frame) => void wire.push({ bytes: [...frame], detached: port.detached }),
+          }),
+        );
         return { detach: () => void (port.detached = true) };
       },
     },
@@ -64,7 +73,10 @@ function harness() {
         async request(op, payload = new Uint8Array(0)) {
           const name = op === OP.serverStart ? new RecordReader(payload).str() : undefined;
           record.requests.push({ op, name });
-          if (op === OP.serverStop) for (const call of callsAtStop) handlers.volumeCall(call);
+          if (op === OP.serverStop) {
+            for (const frame of framesAtStop) handlers.frame(frame);
+            for (const call of callsAtStop) handlers.volumeCall(call);
+          }
           const reply =
             op === OP.serverStart ? new RecordWriter().u16(65280).u8(42).done() : new Uint8Array(0);
           return { status: 0, payload: reply };
@@ -90,6 +102,10 @@ function harness() {
     clients,
     timers,
     events,
+    wire,
+    frameAtStop(frame: Uint8Array) {
+      framesAtStop = [...framesAtStop, frame];
+    },
     callAtStop(call: Uint8Array) {
       callsAtStop = [...callsAtStop, call];
     },
@@ -176,6 +192,20 @@ test("a stop answers the engine's last volume calls before the station closes", 
   expect(h.events.slice(0, -1).toSorted()).toEqual([
     `reply ${OP.volumeInfo} -5014`,
     `reply ${OP.forkClose} -5019`,
+  ]);
+});
+
+test("a stop's last frames (the engine's CloseSess to each Mac) reach the LAN before the port goes", async () => {
+  const h = harness();
+  h.service.start();
+  await h.setLan({ enabled: true, guests: 1 });
+  h.frameAtStop(Uint8Array.of(1, 2, 3));
+  h.frameAtStop(Uint8Array.of(4, 5, 6));
+  await h.setSharing({ on: false });
+  expect(h.attached[0]!.detached).toBe(true);
+  expect(h.wire).toEqual([
+    { bytes: [1, 2, 3], detached: false },
+    { bytes: [4, 5, 6], detached: false },
   ]);
 });
 

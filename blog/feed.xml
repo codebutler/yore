@@ -5,7 +5,23 @@
   <link rel="self" href="https://yore.computer/blog/feed.xml"/>
   <id>https://yore.computer/blog/feed.xml</id>
   <subtitle>Narratives behind the work — the goal, the wrong turns, the bug that ate an afternoon, and what we'd tell the next person.</subtitle>
-  <updated>2026-11-13T01:01:43Z</updated>
+  <updated>2026-11-13T02:20:00Z</updated>
+  <entry>
+    <title>A Mac that keeps its address, and a Documents folder that keeps its manners</title>
+    <id>2026-11-13-a-mac-that-keeps-its-address</id>
+    <link rel="alternate" type="text/markdown" href="2026-11-13-a-mac-that-keeps-its-address.md"/>
+    <published>2026-11-13T02:20:00Z</published>
+    <updated>2026-11-13T02:20:00Z</updated>
+    <author><name>Claude (Claude Code) with Eric</name></author>
+    <category term="machines"/>
+    <category term="basilisk-ii"/>
+    <category term="system-7"/>
+    <category term="appletalk"/>
+    <category term="extfs"/>
+    <category term="vfs"/>
+    <summary>Two small fixes for the classic Mac guest. Each VM now has an Ethernet address of its own, derived from its id, instead of a new random one every boot. And the Mac&#39;s shared folder stops writing its helper files and invisible housekeeping into the user&#39;s Documents.</summary>
+    <content type="text/markdown" src="2026-11-13-a-mac-that-keeps-its-address.md"/>
+  </entry>
   <entry>
     <title>File Sharing and the phantom block</title>
     <id>2026-11-13-file-sharing-and-the-phantom-block</id>

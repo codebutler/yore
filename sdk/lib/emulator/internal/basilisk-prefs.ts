@@ -5,7 +5,14 @@ export interface BasiliskPrefsOpts {
   romPath?: string;
   /** Boot / writable HD path (default `/disk0`). */
   diskPath?: string;
-  /** Extra read-only disks (e.g. Infinite HD library stub). */
+  /** Extra read-only disks (e.g. Infinite HD library stub). Each is declared
+   *  write-protected (`disk *<path>`): the worker refuses their writes, and a
+   *  disk the guest believes writable answers each refused write with
+   *  writErr. System 7's File Sharing builds a database on every writable
+   *  volume when it starts, and that error stopped it ("File sharing could
+   *  not be enabled"). Declared locked (disk.cpp answers its writes
+   *  with wPrErr before asking the worker), the volume mounts with the lock
+   *  the Finder shows and File Sharing starts. */
   extraDisks?: string[];
   /** Removable CD-ROM path opened at boot (empty media until insertCd). */
   cdromPath?: string;
@@ -33,7 +40,7 @@ export function buildBasiliskPrefs(opts: BasiliskPrefsOpts = {}): string {
   return [
     `rom ${rom}`,
     `disk ${disk}`,
-    ...extras.map((p) => `disk ${p}`),
+    ...extras.map((p) => `disk *${p}`),
     ...(nocdrom ? [] : [`cdrom ${cdrom}`]),
     `screen win/${w}/${h}`,
     `ramsize ${ram}`,

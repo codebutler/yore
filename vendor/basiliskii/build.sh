@@ -17,7 +17,8 @@ trap 'rm -rf "$WORK"' EXIT
 git clone https://github.com/mihaip/macemu.git "$WORK/macemu"
 git -C "$WORK/macemu" checkout "$PIN"
 
-# Machines patches (ethernet: forward all unicast destinations to JS/vnet).
+# Machines patches: 0001 forwards all unicast destinations to JS/vnet; 0002
+# reports an empty ExtFS fork's physical length as 0 (SOURCE.md).
 PATCH_DIR="$HERE/patches"
 if [[ -d "$PATCH_DIR" ]]; then
   for p in "$PATCH_DIR"/*.patch; do
@@ -45,8 +46,11 @@ else
   emmake make -j"$(nproc)"
 fi
 
-out_js=$(find "$WORK/macemu/BasiliskII/src/Unix" -name 'BasiliskII.js' | head -1)
-out_wasm=$(find "$WORK/macemu/BasiliskII/src/Unix" -name 'BasiliskII.wasm' | head -1)
+# The link step names the glue `BasiliskII` (no extension) beside
+# BasiliskII.wasm; older trees emitted BasiliskII.js.
+unix="$WORK/macemu/BasiliskII/src/Unix"
+out_js=$(find "$unix" -maxdepth 1 -type f \( -name 'BasiliskII' -o -name 'BasiliskII.js' \) | head -1)
+out_wasm=$(find "$unix" -maxdepth 1 -type f -name 'BasiliskII.wasm' | head -1)
 if [[ -z "$out_js" || -z "$out_wasm" ]]; then
   echo "build produced no BasiliskII.{js,wasm}" >&2
   exit 1

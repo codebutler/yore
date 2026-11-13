@@ -1,6 +1,6 @@
 // The properties G1.3c-1 added so each is a Wren property (a setter with a
 // reader): visible, background/foreground, font, the readers on tooltip,
-// text alignment and gap, Slider/Progress ranges, ListView/Select, and a
+// text alignment and gap, Slider/Progress ranges, Select, and a
 // Window's frame placement before it is shown.
 
 import { expect, test } from "bun:test";
@@ -14,7 +14,6 @@ import { Button } from "./button.ts";
 import { Select } from "./select.ts";
 import { Input } from "./input.ts";
 import { Text } from "./text.ts";
-import { ListView } from "./list-view.ts";
 import { Progress } from "./progress.ts";
 import { Slider } from "./slider.ts";
 import { Window } from "./window.ts";
@@ -77,12 +76,7 @@ test("Slider and Progress ranges", () => {
   expect(p.state.control).toMatchObject({ progress: 5, max: 10 });
 });
 
-test("ListView and Select share the string list", () => {
-  const list = new ListView().options(["pear", "apple"]).sorted().addOption("fig");
-  list.selectedOption("fig");
-  expect([list.getOptions(), list.getSelectedIndex()]).toEqual([["apple", "fig", "pear"], 1]);
-  expect(list.getOption(2)).toBe("pear");
-  expect(() => list.getOption(3)).toThrow(/ListView.getOption/);
+test("Select keeps the string list", () => {
   const combo = new Select().options(["S", "M", "L"]).selectedIndex(2);
   expect(combo.getSelectedOption()).toBe("L");
   expect(combo.removeOptionAt(2).getSelectedIndex()).toBeNull();
@@ -91,7 +85,7 @@ test("ListView and Select share the string list", () => {
 test("a string list's setters inside an effect do not subscribe it to their own write", () => {
   // Wrench's designer pushes every stored property in an effect; a setter
   // that read its state tracked re-ran that effect forever.
-  const list = new ListView().options(["a"]);
+  const list = new Select().options(["a"]);
   let runs = 0;
   const dispose = root((done) => {
     effect(() => {

@@ -31,6 +31,8 @@ forms:
         width: 360
         height: 190
         tabIndex: 0
+        binds:
+          items: lines
         props:
           font: default 14px
       - id: c_subject
@@ -88,10 +90,16 @@ forms:
           Click: forgetButtonClick
         props:
           text: "&Forget Permission"
+    tray:
+      - id: t_lines
+        kind: Signal
+        name: lines
+        type: List(of String)
+        value: "[]"
     commands: []
     code: |
       import "gui/form" for Form, FormLoadEvent
-      import "system/mail" for Mail, MailChange
+      import "system/mail" for Mail, MailChange, MailItem
       import "system/identity" for Identity
       import "gui/toolkit" for PressSample, Button
       import "system/security" for Security, ProgramGrant
@@ -151,13 +159,12 @@ forms:
           }
         }
 
+        // The Inbox list shows the lines cell (its Items).
         showInbox_() {
-          var lines = []
-          for (m in Mail.list("Inbox")) {
+          lines.value = Mail.list("Inbox").map {|m as MailItem|
             var from = m.envelope.fromName == "" ? Mail.shortPub(m.envelope.from) : m.envelope.fromName
-            lines.add("%(from): %(m.envelope.subject)")
-          }
-          inbox.options = lines
+            return "%(from): %(m.envelope.subject)"
+          }.toList
         }
       }
 modules: []
@@ -168,18 +175,21 @@ tests:
       import "wren-testie/testie" for Testie, Expect
       import "system/testing" for TestRun, Fake
 
+      // The text each row of a list shows.
+      var listed = Fn.new {|list| list.getRowWidgets().map {|row| row.childNodes[0].text }.toList }
+
       Testie.test("Note to Self") {|it|
         it.should("receive, send, and clear a note") {
           Fake.mail.receive({"fromName": "Yore", "subject": "Welcome to Yore Mail"})
           var form = TestRun.start()
-          Expect.value(form["inbox"].options).toEqual(["Yore: Welcome to Yore Mail"])
+          Expect.value(listed.call(form["inbox"])).toEqual(["Yore: Welcome to Yore Mail"])
           form.click("sendButton")
           Expect.value(form["status"].text).toEqual("Give it a subject.")
           form.type("subject", "Buy milk")
           form.type("body", "and bread")
           form.click("sendButton")
           Expect.value(form["status"].text).toEqual("Arrived: Buy milk")
-          Expect.value(form["inbox"].options).toEqual(["Ada: Buy milk", "Yore: Welcome to Yore Mail"])
+          Expect.value(listed.call(form["inbox"])).toEqual(["Ada: Buy milk", "Yore: Welcome to Yore Mail"])
           Expect.value(Fake.mail.list("Inbox")[0].envelope.body).toEqual("and bread")
           Expect.value(form["subject"].value).toEqual("")
           form.click("forgetButton")

@@ -11,13 +11,16 @@
  * @example
  * ```wren
  * import "gui/lists" for ListView
- * var names = ListView.new().options(["Ada", "Grace"])
+ * var names = ListView.new().items(["Ada", "Grace"])
  * ```
  *
  * @example
  * ```ts
  * import { ListView } from "../../sdk/gui/toolkit.ts";
- * const names = new ListView().options(["Ada", "Grace"]);
+ * const names = new ListView([
+ *   { id: "ada", label: "Ada" },
+ *   { id: "grace", label: "Grace" },
+ * ]);
  * ```
  *
  * @wren-service

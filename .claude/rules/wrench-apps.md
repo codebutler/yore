@@ -11,8 +11,8 @@ The five shipped apps were audited in Nov 2026: only Calc used bindings, and
 none used the tray, Records, Repeater or a Store. Each had a `refresh_()` or
 `tick()` that copied state into widgets by hand. All five were rebuilt on
 the tray and bindings (Telnet and Porthole are the references for a
-dock-panel app with document tabs, Tasks for a large list, Clock for a
-ticking display). Do not add another `refresh_()`.
+dock-panel app with document tabs, Tasks for a large list — a ListView
+with a row template over 5,000 tasks — Clock for a ticking display). Do not add another `refresh_()`.
 
 Read `.claude/rules/wren.md` (the language, typing, bindings) and
 `.claude/rules/gui-apps.md` (the toolkit the controls are) alongside this.
@@ -36,8 +36,8 @@ command Text/Icon/Checked).
 | A value that changes and that widgets show | a tray **Signal** (`kind: Signal`, `type`, `value`) | a `_field` plus a `refresh_()` that copies it into widgets |
 | A value derived from others (a count, a filtered list, a label) | a tray **Computed** (`formula:`), or a bound property's formula | recomputing it in every handler |
 | A widget property that follows state | a **binding**: `binds: { text: "left.value == 1 ? …" }` on the control (`twoWay: true` to write back); in code `label.text = live { … }` | `label.text = …` after each change |
-| A list of rows, of any length | a **ListView** with `binds: { items: …, selected: { formula: store.selection, twoWay: true } }`. With no children each row is the item's text (`item.toString`, so a list of Records wants a template); when the row is more than text, its children are the row template (a flow Box for a row of controls), with `item`/`index` in their formulas and handlers taking `(e, item, index)`. The template is drawn as placed (the list's row adds no padding, keeps its washes). ItemDoubleClick (a double-click, or Enter) opens the picked item: read the Selected cell. Rows are kept by item identity and only the rows in view are built | creating widgets in a loop; a ListView filled by hand in `onRowNeeded` |
-| A stack of controls repeated per item that is not a list (a row of cards, a column of editors) | a **Repeater** with the same Items/Selected rows and template (Selectable when its rows are picked; its ItemActivate gives `e.index`). Tasks' 5,000-row list is still one (it predates ListView as the list) | the same, by hand |
+| A list of rows, of any length | a **ListView** with `binds: { items: …, selected: { formula: store.selection, twoWay: true } }`. Items is the only way to fill one (there is no options face): a fixed list is a formula holding a list literal, a list the code changes is a tray Signal set to a new list (`lines.value = lines.value + [text]`), and two equal strings are two rows. With no children each row is the item's text (`item.toString`, so a list of Records wants a template); when the row is more than text, its children are the row template (a flow Box for a row of controls), with `item`/`index` in their formulas and handlers taking `(e, item, index)`. The template is drawn as placed (the list's row adds no padding, keeps its washes). ItemDoubleClick (a double-click, or Enter) opens the picked item: read the Selected cell. Rows are kept by item identity and only the rows in view are built (Tasks shows 5,000) | creating widgets in a loop; a ListView filled by hand in `onRowNeeded`; code that rebuilds the list's contents after each change |
+| A stack of controls repeated per item that is not a list (a row of cards, a column of editors) | a **Repeater** with the same Items/Selected rows and template (Selectable when its rows are picked; its ItemActivate gives `e.index`) | the same, by hand |
 | A structured value with fields | a project **Record** (`records:`): its fields are cells, so a two-way Checkbox edits `item.done` in place; `rules:` validate it | a Map, or a type-only `record` when the value is edited or shown |
 | A collection kept in a file, with undo | a tray **Store** (`of:` a Record, `persist:` a path, `initial:` default data); `selection`, `where`, `sortBy` are live | hand-written JSON load/save/watch |
 | Something on a schedule | a tray **Timer** (`interval`, `enabled`, a `Tick` handler); bind `enabled` to pause it | `Timers.every` plus pause/resume plumbing |

@@ -1375,8 +1375,8 @@ export class Repeater extends Widget {
     return this;
   }
 
-  // The engine's own pick reads and writes: a subclass's public selectedIndex
-  // (ListView's options face) never stands in for them.
+  // The engine's own pick reads and writes: a subclass that overrides the
+  // public selectedIndex never stands in for them.
   #selectIndex(index: number | null): void {
     if (this.#lazyItems) {
       this.#selectedLazyKey.set(

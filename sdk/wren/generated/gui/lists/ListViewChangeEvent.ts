@@ -15,7 +15,7 @@ export const ListViewChangeEvent = defineValue("ListViewChangeEvent", {
     source: t.typeParam("T", t.optional(t.handle(classRef("ListView")))),
   },
   fieldDocs: {
-    value: "The user picked a row: its key (an options list's index).",
+    value: "The user picked a row: its key.",
     source: "The object the event happened to: the one whose handler or block it is.",
   },
 });

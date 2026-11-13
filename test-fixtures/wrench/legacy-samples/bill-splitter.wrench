@@ -132,6 +132,8 @@ forms:
         height: 100
         tabIndex: 9
         parent: c_left
+        binds:
+          items: totalLines
         props:
           font: default 14px
           heightSizing: fill
@@ -166,6 +168,8 @@ forms:
         height: 100
         tabIndex: 12
         parent: c_right
+        binds:
+          items: itemLines
         props:
           font: default 14px
           heightSizing: fill
@@ -442,6 +446,17 @@ forms:
           Click: copyButtonClick
         props:
           text: "&Copy Summary"
+    tray:
+      - id: t_totalLines
+        kind: Signal
+        name: totalLines
+        type: List(of String)
+        value: "[]"
+      - id: t_itemLines
+        kind: Signal
+        name: itemLines
+        type: List(of String)
+        value: "[]"
     commands: []
     code: |
       import "gui/form" for Form, FormLoadEvent
@@ -634,9 +649,10 @@ forms:
           var shares = []
           if (!_bill.people.isEmpty) shares = _bill.split()
           var at = totals.selectedIndex
-          totals.options = shares.map {|s as Map(of String, Any)| "%(s["name"]): %(Bill.money(s["total"]))" }.toList
+          // The two lists show the totalLines and itemLines cells (their Items).
+          totalLines.value = shares.map {|s as Map(of String, Any)| "%(s["name"]): %(Bill.money(s["total"]))" }.toList
           if (at != null && at < shares.count) totals.selectedIndex = at
-          itemList.options = _bill.items.map {|item as Map(of String, Any)| describe_(item) }.toList
+          itemLines.value = _bill.items.map {|item as Map(of String, Any)| describe_(item) }.toList
           summary.text = "Items %(Bill.money(_bill.subtotal))  ·  Tax %(Bill.money(_bill.taxCents))  ·  Tip %(Bill.money(_bill.tipCents))  ·  Total %(Bill.money(_bill.total))"
           say_(_bill.people.isEmpty ? "Add the people who are paying." : "")
         }
@@ -926,6 +942,9 @@ tests:
       import "wren-testie/testie" for Testie, Expect
       import "system/testing" for TestRun, Fake
 
+      // The text each row of a list shows.
+      var listed = Fn.new {|list| list.getRowWidgets().map {|row| row.childNodes[0].text }.toList }
+
       // The bill fixture used throughout: three people, mixed split modes, tax and tip.
       var dinner = Fn.new {
         var b = Bill.new()
@@ -1078,18 +1097,18 @@ tests:
         Fake.dialogs.answer("Start a new bill", "New Bill")
         Fake.dialogs.answer("", path)
         var form = TestRun.start()
-        Expect.value(form["totals"].options).toEqual(["Ada: $30.45", "Grace: $30.45", "Linus: $24.74"])
+        Expect.value(listed.call(form["totals"])).toEqual(["Ada: $30.45", "Grace: $30.45", "Linus: $24.74"])
         Expect.value(form["summary"].text).toEqual("Items $67.50  ·  Tax $5.99  ·  Tip $12.15  ·  Total $85.64")
 
         form.type("personName", "Katherine")
         form.press("Enter")
-        Expect.value(form["totals"].options.count).toEqual(4)
+        Expect.value(form["totals"].rowCount).toEqual(4)
         Expect.value(form["personName"].value).toEqual("")
 
         form.type("itemName", "Cake")
         form.type("itemAmount", "12")
         form.click("addItemButton")
-        Expect.value(form["itemList"].options[-1]).toEqual("Cake — $12.00 — everyone")
+        Expect.value(listed.call(form["itemList"])[-1]).toEqual("Cake — $12.00 — everyone")
         form.type("itemName", "Cab")
         form.type("itemAmount", "20")
         form.select("splitMode", "Fixed amounts")
@@ -1107,14 +1126,14 @@ tests:
         Expect.value(form["summary"].text.contains("Tip $21.67")).toEqual(true)
         form.click("copyButton")
         Expect.value(Fake.clipboard.read().contains("Total $")).toEqual(true)
-        var before = form["totals"].options
+        var before = listed.call(form["totals"])
         form.click("saveButton")
         Expect.value(Fake.files.read(path).contains("Katherine")).toEqual(true)
         form.click("newButton")
-        Expect.value(form["totals"].options).toEqual([])
+        Expect.value(listed.call(form["totals"])).toEqual([])
         Expect.value(form["status"].text).toEqual("Add the people who are paying.")
         form.click("openButton")
-        Expect.value(form["totals"].options).toEqual(before)
+        Expect.value(listed.call(form["totals"])).toEqual(before)
         Expect.value(form["tip20"].checked).toEqual(true)
         Expect.value(form["tipAfterTax"].checked).toEqual(true)
         Expect.value(form["status"].text).toEqual("Opened %(path).")

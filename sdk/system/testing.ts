@@ -342,7 +342,8 @@ export class TestForm {
   }
 
   /**
-   * Picks the item `value` in the named list or drop-down.
+   * Picks the item `value` in the named list (pressing the row that shows
+   * that text, as its user would) or drop-down.
    *
    * @example
    * ```wren

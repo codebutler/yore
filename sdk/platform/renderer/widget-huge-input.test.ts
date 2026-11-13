@@ -165,7 +165,8 @@ const rowAdapters: Record<string, (widget: Toolkit.Widget, labels: string[]) => 
       rows: {},
       images: [],
     }),
-  ListView: (widget, labels) => (widget as Toolkit.ListView).options(labels),
+  ListView: (widget, labels) =>
+    (widget as Toolkit.ListView).rows(labels.map((s, i) => ({ id: i, label: s }))),
   DataTable: (widget, labels) =>
     (widget as Toolkit.DataTable)
       .columns([{ id: "name", header: "Name" }])

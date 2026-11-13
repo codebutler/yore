@@ -227,11 +227,11 @@ describe("a file's values are values, never source", () => {
     onTestFinished(() => warn.mockRestore());
     let doc = blankForm();
     doc = addControl(doc, "Button", { rect: { x: 10, y: 10 }, id: "c_k" }).doc;
-    doc = addControl(doc, "ListView", {
+    doc = addControl(doc, "Segmented", {
       rect: { x: 10, y: 50, width: 120, height: 80 },
       id: "c_list",
     }).doc;
-    doc = setProp(doc, "c_list", "options", HOSTILE.join("\n"));
+    doc = setProp(doc, "c_list", "segmentLabels", HOSTILE.join("\n"));
     const [quote, interpolation, brace] = HOSTILE as [string, string, string];
     // What a hand-edited file may hold, past what the editor writes.
     doc = {
@@ -261,7 +261,7 @@ describe("a file's values are values, never source", () => {
       expect(sample.vm.errors()).toEqual([]);
       expect(sample.vm.output()).toBe("");
       expect(sample.widget("c_k").getControlId()).toBe("f_1/c_k");
-      expect(sample.get("c_list", "options")).toBe(HOSTILE.join("\n"));
+      expect(sample.get("c_list", "segmentLabels")).toBe(HOSTILE.join("\n"));
     } finally {
       sample.vm.dispose();
     }

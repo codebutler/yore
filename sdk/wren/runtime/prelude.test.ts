@@ -243,7 +243,7 @@ class Form1 is Form {
     run.vm.dispose();
   });
 
-  test("a ListBox's options and selection; null for none; tag holds any value", async () => {
+  test("a ListView's items and selection; null for none; tag holds any value", async () => {
     const run = await startTestRun(
       project(`import "gui/form" for Form
 class Form1 is Form {}`),
@@ -251,35 +251,23 @@ class Form1 is Form {}`),
     run.type("listView1", "tag", "start");
     expect(
       await run.vm.interpret(`var list = Forms.Form1.listView1
-System.print([list.getOptionCount(), list.selectedIndex, list.selectedOption])
-list.options = ["pear", "fig"]
-list.addOption("apple")
-list.insertOption(0, "kiwi")
-System.print([list.getOptionCount(), list.getOption(0), list.indexOfOption("fig")])
-list.selectedOption = "fig"
-System.print([list.selectedIndex, list.selectedOption])
-list.removeOptionAt(0)
-System.print([list.selectedIndex, list.options])
-list.selectedIndex = null
-System.print(list.selectedOption)
+System.print([list.rowCount, list.selectedIndex, list.selectedItem])
+list.items(["kiwi", "pear", "fig", "apple"])
+System.print(list.rowCount)
+list.selectedItem = "fig"
+System.print([list.selectedIndex, list.selectedItem])
+list.items(["pear", "fig", "apple"])
+System.print([list.selectedIndex, list.selectedItem])
+list.selectedItem = null
+System.print([list.selectedIndex, list.selectedItem])
 System.print(list.tag)
 list.tag = {"row": 2}
 System.print(list.tag["row"])`),
     ).toBe(0);
     expect(run.vm.errors()).toEqual([]);
     expect(run.vm.output()).toBe(
-      [
-        "[0, null, null]",
-        "[4, kiwi, 2]",
-        "[2, fig]",
-        "[1, [pear, fig, apple]]",
-        "null",
-        "start",
-        "2",
-        "",
-      ].join("\n"),
+      ["[0, null, null]", "4", "[2, fig]", "[1, fig]", "[null, null]", "start", "2", ""].join("\n"),
     );
-    expect(run.get("listView1", "options")).toBe("pear\nfig\napple");
     run.vm.dispose();
   });
 

@@ -21,9 +21,28 @@ import type { DialogStep, FormDriver, FrameData } from "../../../system/testing/
 import type { DriverModifiers } from "../../../system/testing.ts";
 import type { Command } from "../../../gui/commands.ts";
 import type { Window } from "../../../gui/toolkit.ts";
+import type { WidgetNode } from "../../../gui/widget-kernel.ts";
 import type { RasterImage, Rasterizer } from "../../../platform/drawing/raster.ts";
 import type { PaintedFrame, ProgramHost, ProgramFormTarget } from "./program-host.ts";
 import { ProgramFailure } from "./program-failure.ts";
+
+/** The rows a list widget shows now, found by its API's shape (a list of
+ *  rows answers `getRowWidgets`), or null for any other control. */
+function listRows(widget: WidgetNode): readonly WidgetNode[] | null {
+  const rows = widget as WidgetNode & { getRowWidgets?(): readonly WidgetNode[] };
+  return typeof rows.getRowWidgets === "function" ? rows.getRowWidgets() : null;
+}
+
+/** The text a row shows: its first piece of text, depth first. */
+function rowText(node: WidgetNode): string | null {
+  const text = (node as WidgetNode & { getText?(): string }).getText?.();
+  if (typeof text === "string" && text !== "") return text;
+  for (const child of node.childNodes) {
+    const found = rowText(child);
+    if (found !== null) return found;
+  }
+  return null;
+}
 
 /** One driver per adopted Form instance. A reused run id cannot retarget
  *  the driver of a closed window to its replacement. */
@@ -250,6 +269,15 @@ function makeDriver(host: ProgramHost, target: ProgramFormTarget, raster: Raster
     },
     async select(name, value) {
       const id = reachable(name);
+      // A list of rows (a list filled by its Items): the user presses the
+      // row that shows the text, which picks it as a click does.
+      const rows = listRows(host.widget(id));
+      if (rows) {
+        const row = rows.find((r) => rowText(r) === value);
+        if (!row) throw new Error(`${name} shows no row "${value}"`);
+        await act(`select ${name}`, () => host.click(row));
+        return;
+      }
       await act(`select ${name}`, () => {
         const options = host.get(id, "options");
         const rows = Array.isArray(options)

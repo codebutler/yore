@@ -72,7 +72,8 @@ class TestForm {
   // Presses a key on the form, with the modifier keys given held down.
   press(key as String, modifiers as DriverModifiers)
 
-  // Picks the item `value` in the named list or drop-down.
+  // Picks the item `value` in the named list (pressing the row that shows
+  // that text, as its user would) or drop-down.
   select(name as String, value as String)
 
   // Drags the control named `from` onto the control named `to`.

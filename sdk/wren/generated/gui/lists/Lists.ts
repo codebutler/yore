@@ -9,7 +9,7 @@ export const Lists = defineService("Lists", {
   wire: "gui/lists.Lists",
   description:
     "Lists, pickers and trees: `ListView`, `Select`, `Sidebar`, `FileList`… — the Toolbox's Lists group.",
-  docs: 'They are widgets like any other (`gui/toolkit`\'s `Widget` is their base);\nthis module only groups them.\n\n```wren\nimport "gui/lists" for ListView\nvar names = ListView.new().options(["Ada", "Grace"])\n```',
+  docs: 'They are widgets like any other (`gui/toolkit`\'s `Widget` is their base);\nthis module only groups them.\n\n```wren\nimport "gui/lists" for ListView\nvar names = ListView.new().items(["Ada", "Grace"])\n```',
   constants: {
     AUTO_VIRTUAL_ROWS: constant(
       400,

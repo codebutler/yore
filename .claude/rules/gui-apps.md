@@ -1373,9 +1373,9 @@ elsewhere, "⌃⇧F8" and "⇧⌘Z" on a Mac, where Redo is ⇧⌘Z (Ctrl+Y else
   glyph-over-label recipe),
   `SearchField` (the toolbar/rail search input — atlas/filer; it keeps its
   own text: `value`/`bindValue` + `onInput`), `ListView` (the one list of rows — a Repeater with the ListViewItem row: a `ListViewItem` row by default (label,
-  glyph, dim detail, key hint, marked characters), a plain string through the
-  classic options face (`options`/`addOption`/`sorted`/`selectedIndex`, the
-  Wrench list box), or the program's own rows: `onRowNeeded(({ key, index,
+  glyph, dim detail, key hint, marked characters) — in Wren any items through
+  `items(source)`, each row the item's text (there is no string-options face:
+  Items is the one way to fill a list) — or the program's own rows: `onRowNeeded(({ key, index,
   row }) => …)` hands it a `ListViewRow` (`leading`/`trailing` slots, a
   `rule`) to fill for each row it shows — the toolkit's on-request idiom
   (`onPaneNeeded`, `onItemNeeded`), so a windowed list builds only the rows

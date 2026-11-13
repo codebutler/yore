@@ -528,23 +528,21 @@ class IconGrid is Widget {
 }
 
 // A list of rows, one per item: a `ListViewItem` (an id, a label and, when
-// given, a glyph, a dim detail, a key hint and marked characters), a plain
-// string, or a row the program fills itself (`onRowNeeded`). One row is the
-// `value` (its key), moved by click or the arrow keys and reported by
-// `onChange`; `onItemDoubleClick` reports a double-click or Enter. It is a
-// Repeater with the ListViewItem row: rows are kept by key, and a long list
-// windows its rows (`virtual`, or by itself past `AUTO_VIRTUAL_ROWS` rows)
-// and keeps `scrollToIndex`, `visibleRange` and `restoreTop` for a transcript
-// that follows its tail. The string-options members (`options`, `addOption`,
-// `sorted`, `selectedIndex`, …) are the classic list-box face over string
-// items, whose keys are their indexes.
+// given, a glyph, a dim detail, a key hint and marked characters) that the
+// default row draws, or a row the program fills itself (`onRowNeeded`). In
+// Wren a list is filled from any items with `items(source)`: each row shows
+// the item's text, or is the row a block makes. One row is the `value` (its
+// key), moved by click or the arrow keys and reported by `onChange`;
+// `onItemDoubleClick` reports a double-click or Enter. It is a Repeater with
+// the ListViewItem row: rows are kept by key, and a long list windows its
+// rows (`virtual`, or by itself past `AUTO_VIRTUAL_ROWS` rows) and keeps
+// `scrollToIndex`, `visibleRange` and `restoreTop` for a transcript that
+// follows its tail.
 class ListView is Repeater {
-  // Makes a list of those items (ListViewItems; strings go in with
-  // `options`).
+  // Makes a list of those items.
   construct new()
 
-  // Makes a list of those items (ListViewItems; strings go in with
-  // `options`).
+  // Makes a list of those items.
   construct new(items as List(of ListViewItem))
 
   // Replaces the rows: items the default row draws.
@@ -566,24 +564,6 @@ class ListView is Repeater {
   // Shows the list's border (the default). Turn it off inside an already
   // framed pane or when using the list to lay out a transcript.
   bordered=(value as Bool)
-
-  // Replaces the options (the selection is cleared).
-  options as List(of String)
-
-  // Replaces the options (the selection is cleared).
-  options=(value as List(of String))
-
-  // Shows the options in alphabetical order.
-  sorted as Bool
-
-  // Shows the options in alphabetical order.
-  sorted=(value as Bool)
-
-  // Selects an option by its text (null for none).
-  selectedOption as String or Null
-
-  // Selects an option by its text (null for none).
-  selectedOption=(value as String or Null)
 
   // Replaces the rows: items the default row draws.
   rows(value as List(of ListViewItem)) as ListView
@@ -650,54 +630,6 @@ class ListView is Repeater {
   // Whether the list draws its border.
   isBordered() as Bool
 
-  // Replaces the options (the selection is cleared).
-  options(options as List(of String)) as ListView
-
-  // The options, in the order shown.
-  getOptions() as List(of String)
-
-  // How many options there are.
-  getOptionCount() as Num
-
-  // The option at an index.
-  getOption(index as Num) as String
-
-  // The index of an option, or -1.
-  indexOfOption(option as String) as Num
-
-  // Adds an option at the end (in order, when sorted).
-  addOption(option as String) as ListView
-
-  // Adds an option at an index.
-  insertOption(index as Num, option as String) as ListView
-
-  // Changes the option at an index.
-  setOption(index as Num, option as String) as ListView
-
-  // Removes the option at an index.
-  removeOptionAt(index as Num) as ListView
-
-  // Removes every option.
-  clearOptions() as ListView
-
-  // Shows the options in alphabetical order.
-  sorted() as ListView
-
-  // Shows the options in alphabetical order.
-  sorted(value as Bool) as ListView
-
-  // Whether the options are shown sorted.
-  isSorted() as Bool
-
-  // Selects an option by its text (null for none).
-  selectedOption() as ListView
-
-  // Selects an option by its text (null for none).
-  selectedOption(option as String) as ListView
-
-  // The selected option's text, or null.
-  getSelectedOption() as String or Null
-
   // Links value both ways to a cell (a Signal): the cell drives it, and its
   // Change writes the cell.
   linkValue(cell as Signal(of String or Num)) as ListView
@@ -707,7 +639,7 @@ class ListView is Repeater {
   // block gives the rows of your own.
   items(source as Signal(of List(of Any)) or Computed(of List(of Any)) or (Fn() as List(of Any))) as ListView
 
-  // The user picked a row: its key (an options list's index).
+  // The user picked a row: its key.
   onChange(fn as Fn(ListViewChangeEvent))
 
   // The user double-clicked a row, or pressed Enter on the picked one: its
@@ -1850,7 +1782,7 @@ class IconGridOpenEvent(of T as IconGrid) {
 
 // What a ListView's Change event carries.
 class ListViewChangeEvent(of T as ListView) {
-  // The user picked a row: its key (an options list's index).
+  // The user picked a row: its key.
   value as String or Num
 
   // The object the event happened to: the one whose handler or block it is.

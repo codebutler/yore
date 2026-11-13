@@ -8,7 +8,10 @@ import { RepeaterRow } from "./repeater-row.ts";
 import { ListViewRow } from "./list-view-row.ts";
 
 test("lists have a border by default and embedded lists can remove and restore it", () => {
-  const list = new ListView().options(["One", "Two"]);
+  const list = new ListView([
+    { id: 1, label: "One" },
+    { id: 2, label: "Two" },
+  ]);
   expect(list.isBordered()).toBe(true);
   list.bordered(false);
   expect(list.state.paint.border?.width).toBe(0);
@@ -40,11 +43,12 @@ test("a draggable list picks on press while a plain list still picks on click", 
   const dragRenderer = new RecordingRenderer();
   const plainRenderer = new RecordingRenderer();
   let dragChanges = 0;
-  const draggable = new ListView()
-    .options(["Apple", "Banana"])
-    .draggable()
-    .onChange(() => dragChanges++);
-  const plain = new ListView().options(["Apple", "Banana"]);
+  const fruit = [
+    { id: 0, label: "Apple" },
+    { id: 1, label: "Banana" },
+  ];
+  const draggable = new ListView(fruit).draggable().onChange(() => dragChanges++);
+  const plain = new ListView(fruit);
   draggable.mount(dragRenderer, "drag-root");
   plain.mount(plainRenderer, "plain-root");
   const down = (renderer: RecordingRenderer, id: string) =>
@@ -103,19 +107,6 @@ test("marked label stays one text node with bold accent ranges", () => {
   expect(list.childNodes[0]!.childNodes[0]!.state.content.styledText).toBeUndefined();
 });
 
-test("string items are keyed by index; the options face is the classic list box", () => {
-  const list = new ListView().options(["pear", "apple"]).sorted(true).addOption("fig");
-  expect(list.getOptions()).toEqual(["apple", "fig", "pear"]);
-  list.selectedOption("fig");
-  expect(list.getSelectedIndex()).toBe(1);
-  expect(list.getValue()).toBe(1);
-  expect(list.getRows()).toEqual(["apple", "fig", "pear"]);
-  list.removeOptionAt(0);
-  expect(list.getOptions()).toEqual(["fig", "pear"]);
-  expect(list.getSelectedIndex()).toBe(0);
-  expect(new ListView().options(["x", "y"]).keyAt(1)).toBe(1);
-});
-
 test("a program fills its rows: a ListViewRow with slots and a rule", () => {
   const asked: (string | number)[] = [];
   const list = new ListView<string>()
@@ -140,7 +131,9 @@ test("an empty list shows its note; a long list windows its rows, a program's ro
   expect(empty.childNodes).toHaveLength(1);
   expect(empty.childNodes[0]!.state.content.text).toBe("Nothing here");
   const renderer = new RecordingRenderer();
-  const long = new ListView(Array.from({ length: AUTO_VIRTUAL_ROWS + 1 }, (_, i) => `row ${i}`));
+  const long = new ListView(
+    Array.from({ length: AUTO_VIRTUAL_ROWS + 1 }, (_, i) => ({ id: i, label: `row ${i}` })),
+  );
   long.mount(renderer, "root");
   expect(long.visibleRange().end).toBeLessThan(AUTO_VIRTUAL_ROWS);
   expect(long.visibleRange().end).toBeGreaterThan(0);
@@ -151,7 +144,9 @@ test("an empty list shows its note; a long list windows its rows, a program's ro
   // A program's rows window too: the engine measures each row it shows.
   expect(templated.visibleRange().start).toBe(0);
   expect(templated.visibleRange().end).toBeLessThan(AUTO_VIRTUAL_ROWS);
-  const explicit = new ListView().options(["a", "b", "c"]).virtual({ estimateSize: 20 });
+  const explicit = new ListView(["a", "b", "c"].map((label) => ({ id: label, label }))).virtual({
+    estimateSize: 20,
+  });
   explicit.mount(renderer, "root");
   expect(explicit.visibleRange()).toEqual({ start: 0, end: 3 });
 });

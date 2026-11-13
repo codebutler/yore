@@ -386,6 +386,7 @@ describe("F3 property kinds", () => {
     d = addControl(d, "Radio", { rect: { x: 200, y: 0 }, id: "r1" }).doc;
     d = addControl(d, "Radio", { rect: { x: 200, y: 40 }, id: "r2" }).doc;
     d = addControl(d, "Input", { rect: { x: 200, y: 100 }, id: "t" }).doc;
+    d = addControl(d, "Segmented", { rect: { x: 200, y: 160 }, id: "s" }).doc;
     return d;
   };
 
@@ -410,8 +411,8 @@ describe("F3 property kinds", () => {
   test("list and path rows store their scalar text; the path is trimmed", () => {
     const d = withKinds();
     expect(
-      controlById(applyPropertyEdit(BUILTIN_CONTROLS, d, ["l"], "options", "b\na"), "l")!.props
-        .options,
+      controlById(applyPropertyEdit(BUILTIN_CONTROLS, d, ["s"], "segmentLabels", "b\na"), "s")!
+        .props.segmentLabels,
     ).toBe("b\na");
     expect(
       controlById(applyPropertyEdit(BUILTIN_CONTROLS, d, ["i"], "file", " /Home/cat.png "), "i")!

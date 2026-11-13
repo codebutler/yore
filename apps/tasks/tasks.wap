@@ -94,14 +94,14 @@ forms:
             Done
           variant: pill-xs
       - id: c_tasklist
-        type: Repeater
+        type: ListView
         name: taskList
         parent: c_body
         width: 420
         height: 357
         tabIndex: 2
         handlers:
-          ItemActivate: taskActivated
+          ItemDoubleClick: taskActivated
         binds:
           empty: "TaskView.emptyText(filter.value)"
           items: shown
@@ -109,7 +109,7 @@ forms:
             formula: picked
             twoWay: true
         props:
-          rowsSelectable: true
+          bordered: false
           heightSizing: fill
           widthSizing: fill
       - id: c_taskrow
@@ -256,14 +256,14 @@ forms:
       import "gui/commands" for CommandRunEvent
       import "gui/toolkit" for CheckControlChangeEvent
       import "gui/bars" for SegmentedChangeEvent
-      import "gui/lists" for RepeaterItemActivateEvent
+      import "gui/lists" for ListView, ListViewItemDoubleClickEvent
       import "std/color" for Color
       import "std/signal" for Signal
       import "std/timers" for TimerTickEvent
       import "system/tray" for Tray
       import "system/awareness-publish" for Awareness
 
-      // The list is a Repeater over the shown Computed (the store's tasks,
+      // The list is a ListView over the shown Computed (the store's tasks,
       // filtered by the filter cell and sorted, as of the today cell): its
       // row is designed, and it builds only the rows in view, so thousands
       // of tasks stay quick. The status, the due summary, the empty note and
@@ -315,7 +315,7 @@ forms:
         doneChanged(e as CheckControlChangeEvent, item as Task, index as Num) {
           _store.setDone(item["id"], e.checked)
         }
-        taskActivated(e as RepeaterItemActivateEvent) {
+        taskActivated(e as ListViewItemDoubleClickEvent(of ListView)) {
           var task = picked.value
           if (task != null) edit_(task["id"])
         }

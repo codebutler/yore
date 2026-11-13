@@ -89,9 +89,9 @@ describe("Address Book", () => {
   test("a control is an object; Forms and a form's class; an imported binding", async () => {
     const { p, svc } = await open("address-book.wrench", true);
     const book = p.forms.find((f) => f.id === "f_book")!.doc.code;
-    expect(tokensOn(svc, "f_book", book, "names.options = Contacts.all")).toEqual([
+    expect(tokensOn(svc, "f_book", book, "names.items(Contacts.all")).toEqual([
       "names object",
-      "options property library binding",
+      "items property library binding",
       "Contacts class",
       "all property static",
       "map method library",

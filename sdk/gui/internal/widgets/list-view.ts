@@ -3,7 +3,7 @@
 // the list engine (Repeater: rows kept by key, windowing, measuring, the
 // pick, the keys, Enter and the double-click) with the ListViewItem row on
 // top: items in, rows out (the default row, or a program's own row asked
-// for on request), and the classic string-options face.
+// for on request).
 
 import { Style } from "../style.ts";
 import { run } from "../../styled-text.ts";
@@ -15,18 +15,6 @@ import {
   untrack,
   type ReadSignal,
 } from "../../../std/signal.ts";
-import {
-  EMPTY_STRING_LIST,
-  addItem,
-  insertItem,
-  removeItemAt,
-  replaceItems,
-  selectIndex,
-  selectItem,
-  setItem,
-  setSorted,
-  type StringListState,
-} from "../string-list.ts";
 import type { WidgetNode } from "../../widget-kernel.ts";
 import type { WidgetKind } from "../../../platform/renderer/types.ts";
 import {
@@ -195,18 +183,13 @@ class ItemRow<K extends ListKey> extends ListViewRow {
 /** A row built now: what its item said, and the end of a program's scope. */
 type BuiltRow = { row: RepeaterRow; signature: string; end: (() => void) | null };
 
-/** An item's key: a ListViewItem's id, a string option's index. */
-function keyOf<K extends ListKey>(item: unknown, index: number): K {
-  return (isListItem(item) ? item.id : index) as K;
-}
-
 // A program's row shows what its item says, so a changed item asks for a
 // new one. The item is compared by what it says, not by object: a Wren
 // program's items cross as new objects every time it sets them.
 const leadingIds = new WeakMap<WidgetNode, number>();
 let nextLeading = 1;
-function itemSignature(item: unknown): string {
-  if (!isListItem(item)) return String(item);
+function itemSignature(item: ListViewItem | undefined): string {
+  if (!item) return "";
   let leading = 0;
   if (item.leading) {
     leading = leadingIds.get(item.leading) ?? nextLeading++;
@@ -222,15 +205,12 @@ function itemSignature(item: unknown): string {
   ]);
 }
 
-function isListItem(value: unknown): value is ListViewItem {
-  return typeof value === "object" && value !== null && "id" in value && "label" in value;
-}
-
-/** An item as the default row draws it (a string option is its label). */
-function asItem<K extends ListKey>(item: unknown, key: RepeaterKey): ListViewItem<K> {
-  return isListItem(item)
-    ? (item as ListViewItem<K>)
-    : { id: key as K, label: String(item ?? key) };
+/** An item as the default row draws it (a row given by key alone shows its key). */
+function asItem<K extends ListKey>(
+  item: ListViewItem<K> | undefined,
+  key: RepeaterKey,
+): ListViewItem<K> {
+  return item ?? { id: key as K, label: String(key) };
 }
 
 /** The keys a focused list acts on itself (only while its rows are
@@ -247,24 +227,26 @@ const LIST_VIEW_KEYS: readonly string[] = [
 
 /**
  * A list of rows, one per item: a `ListViewItem` (an id, a label and, when
- * given, a glyph, a dim detail, a key hint and marked characters), a plain
- * string, or a row the program fills itself (`onRowNeeded`). One row is the `value`
+ * given, a glyph, a dim detail, a key hint and marked characters) that the
+ * default row draws, or a row the program fills itself (`onRowNeeded`).
+ * In Wren a list is filled from any items with `items(source)`: each row
+ * shows the item's text, or is the row a block makes. One row is the `value`
  * (its key), moved by click or the arrow keys and reported by `onChange`;
  * `onItemDoubleClick` reports a double-click or Enter. It is a Repeater
  * with the ListViewItem row: rows are kept by key, and a long list windows
  * its rows (`virtual`, or by itself past `AUTO_VIRTUAL_ROWS` rows) and keeps
  * `scrollToIndex`, `visibleRange` and `restoreTop` for a transcript that
- * follows its tail. The string-options members (`options`, `addOption`,
- * `sorted`, `selectedIndex`, …) are the classic list-box face over string
- * items, whose keys are their indexes.
+ * follows its tail.
  *
  * @example
  * ```wren
  * import "gui/lists" for ListView
- * var fruit = ListView.new().options(["pear", "apple"]).sorted(true).addOption("fig")
- * fruit.selectedOption = "fig"
- * System.print(fruit.options) //> [apple, fig, pear]
- * System.print(fruit.selectedIndex) //> 1
+ * import "std/signal" for Signal
+ * var fruit = Signal.new(["pear", "apple", "fig"])
+ * var list = ListView.new().items(fruit)
+ * list.selectedItem = "fig"
+ * System.print(list.selectedItem) //> fig
+ * System.print(list.selectedIndex) //> 2
  * ```
  *
  * @example
@@ -293,14 +275,14 @@ const LIST_VIEW_KEYS: readonly string[] = [
  * list.onRowNeeded {|e| e.row.rule().child(Text.new(people[e.key])) }
  * ```
  *
- * @wren-control icon=list-box size=120x90 min=30x24 rows=options,sorted,empty,bordered omit=direction,rowsSelectable,SelectionChange,ItemActivate event=Change
+ * @wren-control icon=list-box size=120x90 min=30x24 rows=empty,bordered omit=direction,rowsSelectable,SelectionChange,ItemActivate event=Change
  * @wren-category Lists
  * @wren-container
  */
 export class ListView<K extends ListKey = ListKey> extends Repeater {
   protected static override readonly widgetKind: WidgetKind = "list";
-  // The items behind the rows: ListViewItems, or strings (the options face).
-  #items: readonly unknown[] = [];
+  // The items behind the rows.
+  #items: readonly ListViewItem<K>[] = [];
   /** The picked key, kept while its key is out of the rows (it is picked
    *  again when it comes back). */
   #value: K | null = null;
@@ -319,11 +301,8 @@ export class ListView<K extends ListKey = ListKey> extends Repeater {
   /** Windowed because the program asked (`virtual`) or the list grew past
    *  AUTO_VIRTUAL_ROWS (it stays windowed). */
   #windowed = false;
-  // The classic string-options face, when used.
-  readonly #options = signal<StringListState>(EMPTY_STRING_LIST);
-  #optionsWired = false;
 
-  /** Makes a list of those items (ListViewItems; strings go in with `options`). */
+  /** Makes a list of those items. */
   constructor(items: readonly ListViewItem<K>[] = []) {
     super();
     this.p(0).border(foregroundColor(0.35)).size(16).relative().rowsSelectable(true);
@@ -363,7 +342,7 @@ export class ListView<K extends ListKey = ListKey> extends Repeater {
 
   /** The rows' items. */
   getRows(): readonly ListViewItem<K>[] {
-    return this.#items as readonly ListViewItem<K>[];
+    return this.#items;
   }
 
   /** `rows()` that follows a signal. */
@@ -417,20 +396,19 @@ export class ListView<K extends ListKey = ListKey> extends Repeater {
 
   /** The key of the item at `index`. */
   keyAt(index: number): K | null {
-    const item = this.#items[index];
-    return item === undefined ? null : keyOf<K>(item, index);
+    return this.#items[index]?.id ?? null;
   }
 
   /** The index of the item with key `id`, or -1. */
   indexOfKey(id: K): number {
-    return this.#items.findIndex((item, i) => keyOf<K>(item, i) === id);
+    return this.#items.findIndex((item) => item.id === id);
   }
 
   /** The item at a row's place, when it is the row's (rows given by key
    *  alone, `rowKeys`, have none). */
-  #itemAt(index: number, key: RepeaterKey): unknown {
+  #itemAt(index: number, key: RepeaterKey): ListViewItem<K> | undefined {
     const item = this.#items[index];
-    return item !== undefined && keyOf<K>(item, index) === key ? item : undefined;
+    return item?.id === key ? item : undefined;
   }
 
   /** The list-box face the default rows are drawn at, back after a
@@ -441,7 +419,7 @@ export class ListView<K extends ListKey = ListKey> extends Repeater {
     this.size(16);
   }
 
-  #setItems(items: readonly unknown[]): void {
+  #setItems(items: readonly ListViewItem<K>[]): void {
     if (items === this.#items) return;
     this.#items = items;
     untrack(() => this.#applyItems());
@@ -452,7 +430,7 @@ export class ListView<K extends ListKey = ListKey> extends Repeater {
    *  the rows already built up to date with their items. */
   #applyItems(): void {
     const items = this.#items;
-    const keys = items.map((item, i) => keyOf<K>(item, i));
+    const keys = items.map((item) => item.id);
     this.#ownUpdate = true;
     try {
       this.rowKeys(keys);
@@ -564,12 +542,6 @@ export class ListView<K extends ListKey = ListKey> extends Repeater {
       if (!this.#ownUpdate) this.#value = null;
       return;
     }
-    if (this.#optionsWired) {
-      const index = typeof key === "number" ? key : Number(key);
-      this.#options.set(
-        selectIndex(this.#optionsNow(), Number.isNaN(index) ? null : index, "ListView.onChange"),
-      );
-    }
     this.#value = key;
     for (const fn of this.#change) fn(key);
   }
@@ -616,7 +588,7 @@ export class ListView<K extends ListKey = ListKey> extends Repeater {
   }
 
   /**
-   * The user picked a row: its key (an options list's index).
+   * The user picked a row: its key.
    *
    * @wren-design
    */
@@ -636,137 +608,6 @@ export class ListView<K extends ListKey = ListKey> extends Repeater {
       this.#claimKeys();
     }
     return this.onItemActivate((index) => handler(this.rowKeyAt(index) as K));
-  }
-
-  // ── The classic string-options face ──────────────────────────────────────
-
-  /** The options face starts from the string rows the list already has. */
-  #optionsNow(): StringListState {
-    // Untracked: a setter inside an effect must not subscribe it to its own write.
-    return untrack(() => this.#optionsState());
-  }
-
-  #optionsState(): StringListState {
-    if (this.#optionsWired) return this.#options.get();
-    const rows = this.#items;
-    const strings = rows.every((item) => typeof item === "string");
-    const seeded = strings
-      ? replaceItems(EMPTY_STRING_LIST, rows as readonly string[], "ListView.options")
-      : EMPTY_STRING_LIST;
-    const current = this.#value;
-    return typeof current === "number" && strings
-      ? selectIndex(seeded, current, "ListView.options")
-      : seeded;
-  }
-
-  #wireOptions(): void {
-    if (this.#optionsWired) return;
-    this.#options.set(this.#optionsNow());
-    this.#optionsWired = true;
-    this.own(
-      effect(() => {
-        const state = this.#options.get();
-        untrack(() => {
-          this.#setItems(state.items);
-          this.value((state.selectedIndex ?? null) as K | null);
-        });
-      }),
-    );
-  }
-
-  #applyOptions(next: StringListState): this {
-    this.#wireOptions();
-    this.#options.set(next);
-    return this;
-  }
-
-  /**
-   * Replaces the options (the selection is cleared).
-   *
-   * @wren-design row=list
-   */
-  options(options: string[]): this {
-    return this.#applyOptions(replaceItems(this.#optionsNow(), options, "ListView.options"));
-  }
-
-  /** The options, in the order shown. */
-  getOptions(): string[] {
-    return [...this.#optionsNow().items];
-  }
-
-  /** How many options there are. */
-  getOptionCount(): number {
-    return this.#optionsNow().items.length;
-  }
-
-  /** The option at an index. */
-  getOption(index: number): string {
-    const items = this.#optionsNow().items;
-    if (!Number.isInteger(index) || index < 0 || index >= items.length)
-      throw new RangeError(`ListView.getOption: no option at ${index}.`);
-    return items[index]!;
-  }
-
-  /** The index of an option, or -1. */
-  indexOfOption(option: string): number {
-    return this.#optionsNow().items.indexOf(option);
-  }
-
-  /** Adds an option at the end (in order, when sorted). */
-  addOption(option: string): this {
-    return this.#applyOptions(addItem(this.#optionsNow(), option, "ListView.addOption"));
-  }
-
-  /** Adds an option at an index. */
-  insertOption(index: number, option: string): this {
-    return this.#applyOptions(
-      insertItem(this.#optionsNow(), index, option, "ListView.insertOption"),
-    );
-  }
-
-  /** Changes the option at an index. */
-  setOption(index: number, option: string): this {
-    return this.#applyOptions(setItem(this.#optionsNow(), index, option, "ListView.setOption"));
-  }
-
-  /** Removes the option at an index. */
-  removeOptionAt(index: number): this {
-    return this.#applyOptions(removeItemAt(this.#optionsNow(), index, "ListView.removeOptionAt"));
-  }
-
-  /** Removes every option. */
-  clearOptions(): this {
-    return this.#applyOptions(replaceItems(this.#optionsNow(), [], "ListView.clearOptions"));
-  }
-
-  /**
-   * Shows the options in alphabetical order.
-   *
-   * @wren-design
-   */
-  sorted(value = true): this {
-    return this.#applyOptions(setSorted(this.#optionsNow(), value));
-  }
-
-  /** Whether the options are shown sorted. */
-  isSorted(): boolean {
-    return this.#optionsNow().sorted;
-  }
-
-  /** Selects the option at an index (null for none). */
-  override selectedIndex(index: number | null): this {
-    return this.#applyOptions(selectIndex(this.#optionsNow(), index, "ListView.selectedIndex"));
-  }
-
-  /** Selects an option by its text (null for none). */
-  selectedOption(option: string | null): this {
-    return this.#applyOptions(selectItem(this.#optionsNow(), option, "ListView.selectedOption"));
-  }
-
-  /** The selected option's text, or null. */
-  getSelectedOption(): string | null {
-    const state = this.#optionsNow();
-    return state.selectedIndex === null ? null : (state.items[state.selectedIndex] ?? null);
   }
 
   // ── Windowing ────────────────────────────────────────────────────────────

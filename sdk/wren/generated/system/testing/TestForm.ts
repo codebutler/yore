@@ -87,7 +87,7 @@ export const TestForm = defineClass("TestForm", {
     select: method(
       { name: t.string, value: t.string },
       t.void,
-      "Picks the item `value` in the named list or drop-down.",
+      "Picks the item `value` in the named list (pressing the row that shows that text, as its user would) or drop-down.",
       {
         docs: '```wren\nimport "system/testing" for TestRun\nif (false) TestRun.start().select("size", "Large")\n```',
       },

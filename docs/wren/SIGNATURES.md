@@ -1836,22 +1836,16 @@ A grid of icon tiles: selection (click, marquee, arrow keys), open and right-cli
 
 ## ListView (class is Repeater, import "gui/lists")
 
-A list of rows, one per item: a `ListViewItem` (an id, a label and, when given, a glyph, a dim detail, a key hint and marked characters), a plain string, or a row the program fills itself (`onRowNeeded`). One row is the `value` (its key), moved by click or the arrow keys and reported by `onChange`; `onItemDoubleClick` reports a double-click or Enter. It is a Repeater with the ListViewItem row: rows are kept by key, and a long list windows its rows (`virtual`, or by itself past `AUTO_VIRTUAL_ROWS` rows) and keeps `scrollToIndex`, `visibleRange` and `restoreTop` for a transcript that follows its tail. The string-options members (`options`, `addOption`, `sorted`, `selectedIndex`, …) are the classic list-box face over string items, whose keys are their indexes.
+A list of rows, one per item: a `ListViewItem` (an id, a label and, when given, a glyph, a dim detail, a key hint and marked characters) that the default row draws, or a row the program fills itself (`onRowNeeded`). In Wren a list is filled from any items with `items(source)`: each row shows the item's text, or is the row a block makes. One row is the `value` (its key), moved by click or the arrow keys and reported by `onChange`; `onItemDoubleClick` reports a double-click or Enter. It is a Repeater with the ListViewItem row: rows are kept by key, and a long list windows its rows (`virtual`, or by itself past `AUTO_VIRTUAL_ROWS` rows) and keeps `scrollToIndex`, `visibleRange` and `restoreTop` for a transcript that follows its tail.
 
-- `static new()` (Wren) — `new()`. Makes a list of those items (ListViewItems; strings go in with `options`).
-- `static new(_)` (Wren) — `new(items as List(of ListViewItem))`. Makes a list of those items (ListViewItems; strings go in with `options`).
+- `static new()` (Wren) — `new()`. Makes a list of those items.
+- `static new(_)` (Wren) — `new(items as List(of ListViewItem))`. Makes a list of those items.
 - `rows` (Wren) — `rows as List(of ListViewItem)`. Replaces the rows: items the default row draws.
 - `rows=(_)` (Wren) — `rows=(value as List(of ListViewItem) or Signal(of List(of ListViewItem)) or Computed(of List(of ListViewItem)) or (Fn() as List(of ListViewItem)))`. Replaces the rows: items the default row draws.
 - `value` (Wren) — `value as String or Num or Null`. Selects the row with key `id` (null for none).
 - `value=(_)` (Wren) — `value=(value as String or Num or Null or Signal(of String or Num or Null) or Computed(of String or Num or Null) or (Fn() as String or Num or Null))`. Selects the row with key `id` (null for none).
 - `bordered` (Wren) — `bordered as Bool`. Shows the list's border (the default). Turn it off inside an already framed pane or when using the list to lay out a transcript.
 - `bordered=(_)` (Wren) — `bordered=(value as Bool)`. Shows the list's border (the default). Turn it off inside an already framed pane or when using the list to lay out a transcript.
-- `options` (Wren) — `options as List(of String)`. Replaces the options (the selection is cleared).
-- `options=(_)` (Wren) — `options=(value as List(of String))`. Replaces the options (the selection is cleared).
-- `sorted` (Wren) — `sorted as Bool`. Shows the options in alphabetical order.
-- `sorted=(_)` (Wren) — `sorted=(value as Bool)`. Shows the options in alphabetical order.
-- `selectedOption` (Wren) — `selectedOption as String or Null`. Selects an option by its text (null for none).
-- `selectedOption=(_)` (Wren) — `selectedOption=(value as String or Null)`. Selects an option by its text (null for none).
 - `rows(_)` → `gui/lists.ListView.rows` — `rows(value as List(of ListViewItem))`. Replaces the rows: items the default row draws.
 - `keys(_)` → `gui/lists.ListView.keys` — `keys(values as List(of String))`. Replaces the list by string keys for a program that fills visible rows with `onRowNeeded`. A parallel version string changes when the program's data for a row changes, so that row is requested again. The two string lists cross a scripting bridge in one call instead of one item map per row.
 - `keys(_,_)` → `gui/lists.ListView.keys` — `keys(values as List(of String), versions as List(of String))`. Replaces the list by string keys for a program that fills visible rows with `onRowNeeded`. A parallel version string changes when the program's data for a row changes, so that row is requested again. The two string lists cross a scripting bridge in one call instead of one item map per row.
@@ -1869,25 +1863,9 @@ A list of rows, one per item: a `ListViewItem` (an id, a label and, when given, 
 - `selectOnPress(_)` → `gui/lists.ListView.selectOnPress` — `selectOnPress(value as Bool)`. Picks a row when the button goes down on it, as desktop list boxes do. Draggable lists also pick on press so DragStart can read the row.
 - `bordered(_)` → `gui/lists.ListView.bordered` — `bordered(value as Bool)`. Shows the list's border (the default). Turn it off inside an already framed pane or when using the list to lay out a transcript.
 - `isBordered()` → `gui/lists.ListView.isBordered` — `isBordered() as Bool`. Whether the list draws its border.
-- `options(_)` → `gui/lists.ListView.options` — `options(options as List(of String))`. Replaces the options (the selection is cleared).
-- `getOptions()` → `gui/lists.ListView.getOptions` — `getOptions() as List(of String)`. The options, in the order shown.
-- `getOptionCount()` → `gui/lists.ListView.getOptionCount` — `getOptionCount() as Num`. How many options there are.
-- `getOption(_)` → `gui/lists.ListView.getOption` — `getOption(index as Num) as String`. The option at an index.
-- `indexOfOption(_)` → `gui/lists.ListView.indexOfOption` — `indexOfOption(option as String) as Num`. The index of an option, or -1.
-- `addOption(_)` → `gui/lists.ListView.addOption` — `addOption(option as String)`. Adds an option at the end (in order, when sorted).
-- `insertOption(_,_)` → `gui/lists.ListView.insertOption` — `insertOption(index as Num, option as String)`. Adds an option at an index.
-- `setOption(_,_)` → `gui/lists.ListView.setOption` — `setOption(index as Num, option as String)`. Changes the option at an index.
-- `removeOptionAt(_)` → `gui/lists.ListView.removeOptionAt` — `removeOptionAt(index as Num)`. Removes the option at an index.
-- `clearOptions()` → `gui/lists.ListView.clearOptions` — `clearOptions()`. Removes every option.
-- `sorted()` → `gui/lists.ListView.sorted` — `sorted()`. Shows the options in alphabetical order.
-- `sorted(_)` → `gui/lists.ListView.sorted` — `sorted(value as Bool)`. Shows the options in alphabetical order.
-- `isSorted()` → `gui/lists.ListView.isSorted` — `isSorted() as Bool`. Whether the options are shown sorted.
-- `selectedOption()` → `gui/lists.ListView.selectedOption` — `selectedOption()`. Selects an option by its text (null for none).
-- `selectedOption(_)` → `gui/lists.ListView.selectedOption` — `selectedOption(option as String)`. Selects an option by its text (null for none).
-- `getSelectedOption()` → `gui/lists.ListView.getSelectedOption` — `getSelectedOption() as String or Null`. The selected option's text, or null.
 - `linkValue(_)` (Wren) — `linkValue(cell as Signal(of String or Num))`. Links value both ways to a cell (a Signal): the cell drives it, and its Change writes the cell.
 - `items(_)` (Wren) — `items(source as Signal(of List(of Any)) or Computed(of List(of Any)) or (Fn() as List(of Any)))`. Keeps one row per item of a List (or a Signal, Computed or Fn holding one), each the row defaultRow makes from the item's text: items with a block gives the rows of your own.
-- `onChange(_)` → `gui/lists.ListView.onChange` — `onChange(fn as Fn(ListViewChangeEvent))`. The user picked a row: its key (an options list's index).
+- `onChange(_)` → `gui/lists.ListView.onChange` — `onChange(fn as Fn(ListViewChangeEvent))`. The user picked a row: its key.
 - `onItemDoubleClick(_)` → `gui/lists.ListView.onItemDoubleClick` — `onItemDoubleClick(fn as Fn(ListViewItemDoubleClickEvent))`. The user double-clicked a row, or pressed Enter on the picked one: its key.
 
 ## ListViewRow (class is RepeaterRow, import "gui/lists")
@@ -2347,7 +2325,7 @@ What a IconGrid's Open event carries.
 
 What a ListView's Change event carries.
 
-- `value` — `value as String or Num`. The user picked a row: its key (an options list's index).
+- `value` — `value as String or Num`. The user picked a row: its key.
 - `source` — `source as T or Null`. The object the event happened to: the one whose handler or block it is.
 
 ## ListViewItemDoubleClickEvent (value, import "gui/lists")
@@ -8059,7 +8037,7 @@ One form of the running program, as a test reads and drives it.
 - `type(_,_)` → `system/testing.TestForm.type` — `type(name as String, text as String)`. Sets the named control's text to text and raises its input event once, as pasting it would.
 - `press(_)` → `system/testing.TestForm.press` — `press(key as String)`. Presses a key on the form, with the modifier keys given held down.
 - `press(_,_)` → `system/testing.TestForm.press` — `press(key as String, modifiers as DriverModifiers)`. Presses a key on the form, with the modifier keys given held down.
-- `select(_,_)` → `system/testing.TestForm.select` — `select(name as String, value as String)`. Picks the item `value` in the named list or drop-down.
+- `select(_,_)` → `system/testing.TestForm.select` — `select(name as String, value as String)`. Picks the item `value` in the named list (pressing the row that shows that text, as its user would) or drop-down.
 - `drag(_,_)` → `system/testing.TestForm.drag` — `drag(from as String, to as String)`. Drags the control named `from` onto the control named `to`.
 - `nextDialog(_)` → `system/testing.TestForm.nextDialog` — `nextDialog(form as String) as TestDialog`. What the user will do in the dialog form `form` the program shows next, while its `showDialog()` waits.
 - `pointer(_,_,_,_)` → `system/testing.TestForm.pointer` — `pointer(name as String, phase as "down" or "up" or "move", x as Num, y as Num)`. Sends one pointer event ("down", "move" or "up") at x, y inside the named control.

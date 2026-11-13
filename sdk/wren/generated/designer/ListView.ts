@@ -137,24 +137,6 @@ export const ListViewDesign: DesignerControl = {
       default: null,
     },
     {
-      key: "options",
-      label: "Options",
-      description: "Replaces the options (the selection is cleared).",
-      kind: "list",
-      setter: "options",
-      reader: "getOptions",
-      default: "",
-    },
-    {
-      key: "sorted",
-      label: "Sorted",
-      description: "Shows the options in alphabetical order.",
-      kind: "boolean",
-      setter: "sorted",
-      reader: "isSorted",
-      default: false,
-    },
-    {
       key: "tag",
       label: "Tag",
       description: "Keeps a value of your own with the widget (the toolkit never reads it).",
@@ -185,7 +167,7 @@ export const ListViewDesign: DesignerControl = {
   events: [
     {
       name: "Change",
-      description: "The user picked a row: its key (an options list's index).",
+      description: "The user picked a row: its key.",
       sample: "ListViewChangeEvent",
     },
     {

@@ -646,42 +646,6 @@ export const membersListView = (o: M.ListView): ClassImpl<typeof D.ListView> => 
         o.bordered(a.value);
       },
       isBordered: (_a, _c) => o.isBordered(),
-      options: (a, _c) => {
-        o.options([...a.options]);
-      },
-      getOptions: (_a, _c) => {
-        const r = o.getOptions();
-        return [...r];
-      },
-      getOptionCount: (_a, _c) => o.getOptionCount(),
-      getOption: (a, _c) => o.getOption(a.index),
-      indexOfOption: (a, _c) => o.indexOfOption(a.option),
-      addOption: (a, _c) => {
-        o.addOption(a.option);
-      },
-      insertOption: (a, _c) => {
-        o.insertOption(a.index, a.option);
-      },
-      setOption: (a, _c) => {
-        o.setOption(a.index, a.option);
-      },
-      removeOptionAt: (a, _c) => {
-        o.removeOptionAt(a.index);
-      },
-      clearOptions: (_a, _c) => {
-        o.clearOptions();
-      },
-      sorted: (a, _c) => {
-        o.sorted(opt(a.value));
-      },
-      isSorted: (_a, _c) => o.isSorted(),
-      selectedOption: (a, _c) => {
-        o.selectedOption(nul(a.option));
-      },
-      getSelectedOption: (_a, _c) => {
-        const r = o.getSelectedOption();
-        return nul(r);
-      },
     },
     events: {
       ...base.events,

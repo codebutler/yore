@@ -95,22 +95,22 @@ describe("Address Book", () => {
   });
 
   test("a control: its code uses; renaming it leaves its handlers' names alone", () => {
-    const refs = svc.references("f_book", at(p, "f_book", "names.options =", "names"))!;
+    const refs = svc.references("f_book", at(p, "f_book", "names.items(", "names"))!;
     expect(refs.symbol).toMatchObject({
       kind: "object",
       owner: "Book",
       definition: { kind: "provider", ref: "control:f_book:c_names" },
     });
     expect(places([...refs.references])).toEqual(["f_book:14", "f_book:35", "f_book:47"]);
-    const plan = svc.rename("f_book", at(p, "f_book", "names.options =", "names"), "people");
+    const plan = svc.rename("f_book", at(p, "f_book", "names.items(", "names"), "people");
     const code = after(plan, "f_book");
-    expect(code).toContain("people.options = Contacts.all");
+    expect(code).toContain("people.items(Contacts.all");
     expect(code).toContain("namesItemDoubleClick(e as ListViewItemDoubleClickEvent(of ListView))");
     expect(code).not.toMatch(/\bnames\b/);
   });
 
   test("M2's rules: unique on its form, lowercase, not a member", () => {
-    const pos = at(p, "f_book", "names.options =", "names");
+    const pos = at(p, "f_book", "names.items(", "names");
     expect(svc.rename("f_book", pos, "status")).toMatchObject({
       ok: false,
       error: "There is already a control named status on Book.",
@@ -194,8 +194,10 @@ describe("Address Book", () => {
     expect(svc.prepareRename("f_book", show)).toEqual({
       error: "showDialog belongs to Form (Desktop library), so it can't be renamed.",
     });
-    const options = at(p, "f_book", "names.options =", "options");
-    expect(svc.references("f_book", options)!.symbol.owner).toBe("ListView");
+    // ListView's items(source) overrides Widget's items(value): one symbol,
+    // owned by the class that declares it first.
+    const items = at(p, "f_book", "names.items(", "items");
+    expect(svc.references("f_book", items)!.symbol.owner).toBe("Widget");
   });
 });
 

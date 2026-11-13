@@ -5,6 +5,7 @@ import { Rooms } from "../generated/net/rooms/Rooms.ts";
 import { Nostr } from "../generated/system/nostr/Nostr.ts";
 import { Mail } from "../generated/system/mail/Mail.ts";
 import type { ServiceBinding } from "../bindings/define.ts";
+import type { ListView } from "../../gui/lists.ts";
 import { parseProject } from "./project-model.ts";
 import { createFakes } from "./testing/fakes.ts";
 import { startProgramHost } from "./testing/program-host.ts";
@@ -129,7 +130,10 @@ test("Hashtag Wall ignores a second Post while Nostr.publish waits", async () =>
     waiting.release();
     await Promise.all([first, second]);
     expect(run.get("postButton", "enabled")).toBe(true);
-    expect(String(run.get("wall", "options"))).toContain("hello #yore");
+    const wall = run.widget("wall") as ListView;
+    expect(wall.getRowWidgets().map((row) => row.childNodes[0]?.state.content.text)).toEqual([
+      expect.stringContaining("hello #yore"),
+    ]);
     fail = true;
     run.type("message", "value", "again");
     await run.fire("postButton", "Click");

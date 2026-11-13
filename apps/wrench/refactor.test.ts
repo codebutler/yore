@@ -88,7 +88,7 @@ describe("the designer's renames go through the engine", () => {
     const before = codeOf("f_book");
     expect(book.renameObject("c_names", "people")).toBeNull();
     expect(book.doc.get().controls.find((c) => c.id === "c_names")!.name).toBe("people");
-    expect(codeOf("f_book")).toContain("people.options = Contacts.all");
+    expect(codeOf("f_book")).toContain("people.items(Contacts.all");
     expect(codeOf("f_book")).toContain("namesItemDoubleClick(e as");
     expect(codeOf("f_book")).not.toMatch(/\bnames\b/);
     expect(book.history.timeline().steps.at(-1)?.label).toBe("Rename names → people");
@@ -98,7 +98,7 @@ describe("the designer's renames go through the engine", () => {
     expect(book.doc.get().controls.find((c) => c.id === "c_names")!.name).toBe("names");
     expect(codeOf("f_book")).toBe(before);
     undo.redo();
-    expect(codeOf("f_book")).toContain("people.options = Contacts.all");
+    expect(codeOf("f_book")).toContain("people.items(Contacts.all");
     // M2's rules still refuse, and nothing changes.
     expect(book.renameObject("c_names", "status")).toBe(
       "There is already a control named status on Book.",
@@ -289,7 +289,7 @@ describe("two peers (YoreLink)", () => {
         .doc.get()
         .controls.find((c) => c.id === "c_names")!.name,
     ).toBe("people");
-    expect(peerCode("f_book")).toContain("people.options");
+    expect(peerCode("f_book")).toContain("people.items(");
 
     host.linked.wrap(book.history).undo();
     expect(
@@ -299,7 +299,7 @@ describe("two peers (YoreLink)", () => {
         .controls.find((c) => c.id === "c_names")!.name,
     ).toBe("names");
     expect(peerCode("f_book")).toBe(host.codeOf("f_book"));
-    expect(peerCode("f_book")).toContain("names.options");
+    expect(peerCode("f_book")).toContain("names.items(");
     expect(peer.serialize()).toBe(host.project.serialize());
   });
 });

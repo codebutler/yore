@@ -2033,8 +2033,8 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
         previewed.get();
         untrack(() => {
           const templates = templateControls(doc.controls, control.id);
-          // A list with no template draws its own default rows (a ListView's
-          // options, or its items' text): there is nothing to sketch.
+          // A list with no template draws its own default rows (its items'
+          // text, once it runs): there is nothing to sketch.
           if (!templates.length && templateOf(control.type)?.default !== undefined) {
             if (ghosts.length) widget.replaceChildren([]);
             for (const ghost of ghosts) ghost.dispose();

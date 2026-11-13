@@ -155,7 +155,7 @@ draws them in.
 - **Rename** with `F2` or a double-click on a row, then `Enter` (or click
   away) to keep it or `Escape` to cancel. Renaming goes through the same
   rules as **(Name)** in Properties: a refused name says why, and every
-  reference in code follows — `names.options` in its form, and
+  reference in code follows — `names.items(…)` in its form, and
   `Forms.Book.names` in other forms and modules (see **Rename Symbol** under
   Code). Its event handlers keep their names: a handler is a method like any
   other, wired to the control in **Events**.
@@ -222,7 +222,7 @@ selected control — or on the form itself when nothing is selected.
   merge over the looks you designed here. Uncheck the look in **State Looks**,
   or right-click one of its rows and choose **Remove … Look**, to take it away.
 - **Font** sets the face, size, bold, italic and underline together: press
-  the button at the end of the row. **Options** (ListView, Select) opens a
+  the button at the end of the row. **Options** (Select) opens a
   box where you type one option per line. **Picture** (Image)
   takes a file path — type one, or press the button beside it to browse.
   These pop-ups show your change as you make it; **OK** keeps it and
@@ -329,8 +329,8 @@ reads and writes.
   The Radios in one container are one set.
 - **Select** — a drop-down list (`select1`, …): its **Options**, one per
   line, or entries with values set from code.
-- **ListView** — a list to pick one of (`listView1`, …): its **Options**, or
-  its **Items** bound to a list (see ListView below).
+- **ListView** — a list to pick one of (`listView1`, …): its **Items**
+  bound to a list (see ListView below).
 - **Slider** — a thumb between Min and Max with a Value (VB's scroll bars;
   `slider1`, …). **Orientation** stands it up: Min is then at the bottom
   and Max at the top, like a volume fader, and the Up and Right arrow keys
@@ -635,8 +635,15 @@ called anything.
   chain: `label1.text("Done").tooltip("Finished at %(time)")`.
 - Methods: `input1.focus()`, `button1.move(left, top)` (or with width and
   height), `button1.bringToFront()` and `sendToBack()`.
-- **Options.** A ListView's or Select's `options` is its List of texts
-  (assign a whole list: `listBox1.options = ["a", "b"]`); `addOption(text)`,
+- **Items.** A ListView shows its **Items**: bind the row to a list or a
+  cell holding one (`Items ← names`, with `names` a tray Signal), and the
+  list follows the cell. In code, `listView1.items(["a", "b"])` (or
+  `items(names)`) fills it the same way; a new list in the cell is a
+  change, so set `names.value = names.value + ["c"]` rather than adding to
+  the list in place. `selectedItem` is the picked item and `selectedIndex`
+  its place — both **`null`** when nothing is picked.
+- **Options.** A Select's `options` is its List of texts
+  (assign a whole list: `select1.options = ["a", "b"]`); `addOption(text)`,
   `insertOption(index, text)`, `setOption(index, text)`,
   `removeOptionAt(index)`, `clearOptions()`, `getOption(index)`,
   `getOptionCount()` and `indexOfOption(text)` change or read one.
@@ -1343,7 +1350,7 @@ right-click.
 - `System.print` writes to the **Immediate** window. Its command line runs a
   line of Wren inside the running program, between events:
   `Forms.Form1.input1.value = "hi"` changes the live form, and a bare
-  expression (`Forms.Form1.listBox1.options.count`) prints its value. It runs at
+  expression (`Forms.Form1.listView1.rowCount`) prints its value. It runs at
   the program's top level: `this` means nothing there, so reach a form as
   `Forms.Form1` and its controls through it. In break mode it runs in the
   stopped method, where the form's controls are members again. The command
@@ -2149,9 +2156,11 @@ that `problems` lists and `valid` sums up.
 A **ListView** (Toolbox ▸ Lists) is the list to reach for. Bind its
 **Items** to a list, a cell holding one or a Store, and link **Selected**
 two ways to a cell (a Store's `selection`): picking a row writes the cell,
-setting the cell picks the row. With nothing inside it, each row shows its
-item's text (a Record's is its fields; give it a row template for anything
-else). Drop controls into it to make the row template, exactly as in a
+setting the cell picks the row. Items is the only way to fill one: a
+fixed list is a formula holding a list literal (`["Small", "Medium",
+"Large"]`), and two equal texts are two rows. With nothing inside it, each
+row shows its item's text (a Record's is its fields; give it a row template
+for anything else). Drop controls into it to make the row template, exactly as in a
 Repeater below: each row is drawn as you placed it, with the list's hover
 and pick. **ItemDoubleClick** comes with a double-click or Enter on the
 picked row; read the Selected cell for its item. None of this needs code.

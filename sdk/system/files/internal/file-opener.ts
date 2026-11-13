@@ -316,6 +316,10 @@ export async function openEntry(
     return openEntry(resolved, parent);
   }
 
+  // A file or folder in Neighbors opened from anywhere (a desktop icon, a
+  // recent item, a droplet) is an explicit open too.
+  if (typeof entry.path === "string" && !(await readyNeighborTarget(entry.path, parent))) return;
+
   // 2-4. App-like entries — launch semantics, not file-open.
   if (entry.type === "app" || entry.type === "game") {
     if (entry.appId) openApp(entry.appId);

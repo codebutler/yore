@@ -1985,21 +1985,39 @@ export function createWrenLanguageService(opts: LanguageServiceOptions): WrenLan
    *  program has not changed). */
   const rowCache = new Map<
     string,
-    { lineage: readonly LangClass[]; generation: number; rows: CodeEditorCompletionType }
+    {
+      lineage: readonly LangClass[];
+      generation: number;
+      added: string;
+      rows: CodeEditorCompletionType;
+    }
   >();
+  /** What the provider adds to a program's classes in a lineage (a
+   *  designer's controls and tray items), as a signature: a control dropped
+   *  on a form changes no source, and its rows must still be built again. */
+  function providerAdded(chain: readonly LangClass[]): string {
+    let out = "";
+    for (const c of chain)
+      if (c.origin === "user")
+        for (const m of provider.classMembers?.(c.name) ?? [])
+          out += `${c.name}.${m.name}:${m.kind}:${m.returns ? key(m.returns) : ""};`;
+    return out;
+  }
   function cachedRows(type: Type): CodeEditorCompletionType {
     const chain = (receiverClasses(type) ?? []).flatMap((c) => lineage(c.name));
     const generation = chain.some(fromSource) ? userGeneration : -1;
+    const added = providerAdded(chain);
     const hit = rowCache.get(key(type));
     if (
       hit &&
       hit.generation === generation &&
+      hit.added === added &&
       hit.lineage.length === chain.length &&
       hit.lineage.every((c, i) => c === chain[i])
     )
       return hit.rows;
     const rows = typeRows(type);
-    rowCache.set(key(type), { lineage: chain, generation, rows });
+    rowCache.set(key(type), { lineage: chain, generation, added, rows });
     return rows;
   }
 

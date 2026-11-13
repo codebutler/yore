@@ -441,3 +441,33 @@ describe("what a constructor makes", () => {
     expect(completionMembersAt(scope, ["Book", "new"])?.map((m) => m.name)).toContain("title");
   });
 });
+
+describe("members a provider adds", () => {
+  test("a member the provider adds later reaches the class's completion rows", () => {
+    const added: string[] = ["button1"];
+    const provider: LanguageProvider = {
+      units: () => [{ id: "f", source: "class Form1 {\n  construct new() {}\n}\n" }],
+      receiver: () => "Form1",
+      classMembers: (name) =>
+        name === "Form1"
+          ? added.map((member) => ({
+              name: member,
+              kind: "getter" as const,
+              isStatic: false,
+              display: member,
+              returns: { kind: "class" as const, name: "Button" },
+            }))
+          : [],
+    };
+    const service = createWrenLanguageService({ library: () => library, provider });
+    const rows = () => {
+      const scope = service.completionScope("f");
+      const self = scope.symbols.find((s) => s.name === "this" && !s.lines)!;
+      return (scope.types ?? []).find((t) => t.name === self.type)!.members.map((m) => m.name);
+    };
+    expect(rows()).toContain("button1");
+    // A control dropped in a designer: no source changed.
+    added.push("store1");
+    expect(rows()).toContain("store1");
+  });
+});

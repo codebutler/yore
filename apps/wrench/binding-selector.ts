@@ -206,22 +206,33 @@ export function bindingChildren(source: BindingSource, ctx: BindingContext): Bin
   return arrange(ctx, childrenOf({ ctx, types: typeTable(ctx.scope) }, source, true));
 }
 
-/** What picking `object` binds: its first source that fits, walking down
- *  through one that leads to a fit; null when nothing under it fits. */
+/** Where a pick of `source` lands: itself when it fits (on a two-way row,
+ *  unless a writable cell under it fits instead), else the best under it,
+ *  walking down; null when nothing there fits. One walk for an object's
+ *  pick (`defaultSource`) and a level's (the editor). `children` may cache
+ *  the levels below. */
+export function settleSource(
+  source: BindingSource | null,
+  ctx: BindingContext,
+  children: (s: BindingSource) => readonly BindingSource[] = (s) => bindingChildren(s, ctx),
+): BindingSource | null {
+  let at = source;
+  for (let depth = 0; at && depth <= MAX_DEPTH; depth++) {
+    if (!at.fits && !at.leads) return null;
+    if (at.fits && !(ctx.link && !at.writable && at.leadsToCell)) return at;
+    // Arranged already: the first is the best there is a level down.
+    at = children(at)[0] ?? null;
+  }
+  return null;
+}
+
+/** What picking `object` binds: its best source (arranged first), settled. */
 export function defaultSource(
   sources: readonly BindingSource[],
   object: string,
   ctx: BindingContext,
 ): BindingSource | null {
-  // Arranged already: the first is the best there is at this level.
-  let level = sources.filter((s) => s.object === object && s.path.length <= 1);
-  for (let depth = 0; depth <= MAX_DEPTH; depth++) {
-    const best = level[0];
-    if (!best || (!best.fits && !best.leads)) return null;
-    if (best.fits && !(ctx.link && !best.writable && best.leadsToCell)) return best;
-    level = bindingChildren(best, ctx);
-  }
-  return null;
+  return settleSource(sources.find((s) => s.object === object && s.path.length <= 1) ?? null, ctx);
 }
 
 /** A lexical parameter avoids textual substitution (including inside strings). */

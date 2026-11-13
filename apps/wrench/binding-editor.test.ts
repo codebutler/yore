@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { CodeEditor, Select, type Widget } from "../../sdk/gui/toolkit.ts";
 import { recordingEnvironment } from "../../sdk/gui/test-environment.ts";
 import { root } from "../../sdk/std/signal.ts";
-import { buildBindingEditor } from "./binding-editor.ts";
+import { bindingMenuEntries, buildBindingEditor } from "./binding-editor.ts";
 import { bindingSources, type BindingContext, type BindingSource } from "./binding-selector.ts";
 import { createWrenLanguageService } from "../../sdk/wren/language/service.ts";
 import { loadWrenLibrary } from "../../sdk/wren/language/library.ts";
@@ -254,6 +254,58 @@ test("a level's own value is offered plain: no chevron, dimmed when it does not 
     });
     const itself = (s.find("Field") as Select).getEntries()[0];
     expect(itself).toEqual({ value: "contacts.selection", label: "(itself)", muted: true });
+  } finally {
+    s.dispose();
+  }
+});
+
+test("an unbound row offers Bind to… (the picker) before Set Expression…; a bound row Edit Expression…", () => {
+  expect(bindingMenuEntries(false)).toEqual([
+    { label: "Bind to…", icon: "link", preferCustom: false },
+    { label: "Set Expression…", icon: "script", preferCustom: true },
+  ]);
+  expect(bindingMenuEntries(true)).toEqual([
+    { label: "Edit Expression…", icon: "script", preferCustom: true },
+  ]);
+});
+
+test("Bind to… opens an unbound widget row in Source mode, ready to pick", () => {
+  const [bindTo] = bindingMenuEntries(false);
+  const s = setup("", bindTo!.preferCustom);
+  try {
+    expect(s.mode.getValue()).toBe("source");
+    s.change("Source object", "count");
+    expect(s.editor.expression.get()).toBe("count");
+  } finally {
+    s.dispose();
+  }
+});
+
+test("Edit Expression… on a bound row keeps Custom, even for a formula the picker reads", () => {
+  const [edit] = bindingMenuEntries(true);
+  const s = setup("count", edit!.preferCustom);
+  try {
+    expect(s.mode.getValue()).toBe("custom");
+    expect(s.editor.expression.get()).toBe("count");
+  } finally {
+    s.dispose();
+  }
+});
+
+test("picking a level and picking its object end on the same binding on a linkable row", () => {
+  const context = listsContext(
+    "c_nameInput/value",
+    { kind: "value", type: { kind: "class", name: "String" } },
+    true,
+  );
+  const s = setup("", false, { sources: bindingSources(context), context, linkable: true });
+  try {
+    s.change("Source object", "contacts");
+    const byObject = s.editor.expression.get();
+    // Pick a different property, then the one the object pick chose.
+    s.change("Property", "contacts.items");
+    s.change("Property", "contacts.selection");
+    expect(s.editor.expression.get()).toBe(byObject);
   } finally {
     s.dispose();
   }

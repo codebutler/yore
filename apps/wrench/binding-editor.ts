@@ -15,6 +15,7 @@ import {
   bindingChildren,
   defaultSource,
   selectedBinding,
+  settleSource,
   transformedBinding,
   type BindingContext,
   type BindingSource,
@@ -22,6 +23,20 @@ import {
 
 /** How many levels below the object the picker shows (Property, then Field…). */
 const LEVELS = 4;
+
+/** The right-click entries that open a row's binding editor. An unbound
+ *  row offers Bind to… (the picker, by clicking) before Set Expression…
+ *  (code); a bound row offers Edit Expression…, its formula as written. */
+export function bindingMenuEntries(
+  bound: boolean,
+): readonly { readonly label: string; readonly icon: string; readonly preferCustom: boolean }[] {
+  return bound
+    ? [{ label: "Edit Expression…", icon: "script", preferCustom: true }]
+    : [
+        { label: "Bind to…", icon: "link", preferCustom: false },
+        { label: "Set Expression…", icon: "script", preferCustom: true },
+      ];
+}
 
 /** The picker and custom expression edit the same persisted Wren formula. */
 export function buildBindingEditor(opts: {
@@ -83,15 +98,9 @@ export function buildBindingEditor(opts: {
     return out;
   };
   /** What a pick of `s` binds: `s` when it fits, else the fit under it. */
-  const settle = (s: BindingSource): BindingSource => {
-    let at = s;
-    for (let depth = 0; depth < LEVELS && !at.fits && at.leads; depth++) {
-      const next = children(at)[0];
-      if (!next || (!next.fits && !next.leads)) break;
-      at = next;
-    }
-    return at;
-  };
+  /** What a pick of `s` binds: the selector's walk (an object's pick
+   *  takes the same one), or `s` itself when nothing under it fits. */
+  const settle = (s: BindingSource): BindingSource => (ctx && settleSource(s, ctx, children)) || s;
   const pickObject = (name: string): BindingSource | null => {
     if (!name) return null;
     if (ctx) return defaultSource(opts.sources, name, ctx);

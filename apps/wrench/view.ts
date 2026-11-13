@@ -129,7 +129,7 @@ import {
   type OutlineEntry,
 } from "../../sdk/wren/runtime/form-model.ts";
 import { TRAY_KINDS_ALL, trayKind } from "../../sdk/wren/runtime/tray-model.ts";
-import { buildBindingEditor } from "./binding-editor.ts";
+import { bindingMenuEntries, buildBindingEditor } from "./binding-editor.ts";
 import { bindingSources, type BindingContext } from "./binding-selector.ts";
 import { rowExpectation, type BindingExpectation } from "./binding-fit.ts";
 import { buildBindingsPanel } from "./bindings-view.ts";
@@ -1227,11 +1227,12 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
       const bound = store.bound.get().some((binding) => binding.key === baseKey);
       const items: Menu[] = [];
       if (!mobileRow && store.selected.get().length === 1)
-        items.push(
-          new Menu(bound ? "Edit Expression…" : "Set Expression…")
-            .icon("script")
-            .onClick(() => grid.editFormula(baseKey, undefined, true)),
-        );
+        for (const entry of bindingMenuEntries(bound))
+          items.push(
+            new Menu(entry.label)
+              .icon(entry.icon)
+              .onClick(() => grid.editFormula(baseKey, undefined, entry.preferCustom)),
+          );
       if (canOverrideOnMobile(spec) && !bound) {
         const enabled = store.hasMobileOverride(baseKey);
         items.push(

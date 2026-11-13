@@ -12,22 +12,39 @@ Engine fixes go to the source repository first; there is no `patches/`.
 - Repository: https://github.com/codebutler/ClassicShare — **private** until it
   is renamed `codebutler/AfterTalk` and published, so the build is local-only
   for now (`AFTERTALK_REPO` in `build.sh` changes with the rename).
-- Commit:  `63f3bad68aaab81cf147039f62d1806757f4b03d` — branch
-  `feature/wasm-embed-set-info` (codebutler/ClassicShare PR #27, on top of
-  PR #26's `feature/wasm-embed` at `1485e04`; neither merged when vendored).
-  Two fixes found against a real System 7.5 client: Finder info set with
-  FPSetFileParms/SetDirParms/SetFileDirParms reaches the host (the new
-  `volumeSetInfo` volume call, 0x4D), and FPWrite gathers a whole
-  multi-packet WriteContinue and releases it (writes had stalled 30 s per
-  578 bytes).
+- Commit:  `068eb942cc9db65bc02ef0b1a0d99648c9dde5e8` — `main`, the merge of
+  codebutler/ClassicShare PR #28 (`feature/embed-concurrent-roles`), which
+  sits on PRs #26 and #27 (the embed and `volumeSetInfo`, vendored before at
+  `63f3bad`). What moved:
+  - **One station, every role at once.** A station is one AppleTalk node
+    demultiplexing by DDP socket: the AFP server, any number of discoveries
+    and up to 32 client sessions run together.
+  - **AARP table corrected.** A Probe never creates, updates or displaces a
+    mapping, and the station defends its own node against one; entries are
+    trusted 5 minutes after their last confirmation and verified with an
+    AARP Request when suspect; NBP LkUp-Replies and AEP echoes go to the MAC
+    the request came from. This is the fix for a second Mac VM's boot-time
+    probes rebinding the first Mac's address, which sent the first Mac's
+    replies to the second Mac and emptied its Chooser.
+  - **ASP session checks.** A server honours a session's commands, Tickle
+    and CloseSess only from the node that opened it; a stopping server sends
+    CloseSess to every session's workstation socket.
+  - **ABI change (client ops only).** `clientConnect` (0x20) answers a u32
+    session handle, and every other client op (0x21–0x2C) starts with one;
+    new `clientSessions` (0x2D) and `clientServerInfo` (0x2E); a new event,
+    `sessionLost` (0x81), arrives through `host_event` beside
+    `responseReady` (0x80), so a host switches on the event's op; new
+    statuses -6 (no session) and -7 (session lost). `discover`,
+    `serverStart`, `serverStop`, the volume calls 0x40–0x4D, the imports,
+    the exports and the record header are unchanged.
 - Built: 2026-11-12, swift.org Swift 6.4.2 + `swift-6.4.2-RELEASE_wasm` SDK,
   `wasm32-unknown-wasip1`, release, then binaryen `wasm-opt -Oz
-  --strip-debug --strip-producers` (the repo's `Embed/build.sh`, whose
-  two-station proof passed 24/24).
+  --strip-debug --strip-producers` (the repo's `Embed/build.sh`: the
+  two-station proof passed 24/24, the four-station proof 16/16).
 
 Artifact:
-- `aftertalk.wasm` — 8,767,144 bytes (2.28 MB brotli),
-  sha256 `a6f294a667e23c0ab0111ea7f955b4bc135d74f8b4d2e697149d6929cd0f865e`.
+- `aftertalk.wasm` — 8,863,874 bytes (2.30 MB brotli),
+  sha256 `adbf5d0771a0b92ce5e822e667ad5d5528d0555ede98f8ffa52e26a2d31c14cc`.
 
 There is no JavaScript glue. `sdk/system/appletalk/internal/wasm.ts` loads the
 module through the realm's wasm host (`sdk/platform/wasm.ts`) and implements

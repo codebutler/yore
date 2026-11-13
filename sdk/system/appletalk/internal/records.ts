@@ -19,6 +19,8 @@ export const OP = {
   discover: 0x01,
   serverStart: 0x10,
   serverStop: 0x11,
+  // Client ops: clientConnect answers a u32 session handle (never 0); every
+  // other client op's payload starts with one (Embed/README.md).
   clientConnect: 0x20,
   clientLoginGuest: 0x21,
   clientVolumes: 0x22,
@@ -32,6 +34,8 @@ export const OP = {
   clientOpenFork: 0x2a,
   clientWriteFork: 0x2b,
   clientCloseFork: 0x2c,
+  clientSessions: 0x2d,
+  clientServerInfo: 0x2e,
   volumeInfo: 0x40,
   volumeEnumerate: 0x41,
   volumeGetInfo: 0x42,
@@ -46,7 +50,9 @@ export const OP = {
   forkSetLength: 0x4b,
   forkClose: 0x4c,
   volumeSetInfo: 0x4d,
+  /** Events (host_event): switch on the op. */
   responseReady: 0x80,
+  sessionLost: 0x81,
 } as const;
 
 /** The name of an op code, for logs ("forkRead"), or its hex. */
@@ -76,6 +82,10 @@ export const STATUS = {
   badState: -3,
   failed: -4,
   timedOut: -5,
+  /** A client op named an unknown or released session handle. */
+  noSession: -6,
+  /** The client session was lost (CloseSess from its server, or silence). */
+  sessionLost: -7,
 } as const;
 
 const HEADER = 16;

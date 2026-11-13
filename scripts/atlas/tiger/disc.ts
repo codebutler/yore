@@ -86,7 +86,31 @@ export const DISC_PATHS = {
  */
 export function collectGarbage(): void {
   Bun.gc(true);
+  heapAfterGc = process.memoryUsage().heapUsed;
   sampleRss();
+}
+
+/**
+ * How much the JS heap may grow past its size after the last full
+ * collection before the bucket pass forces another. The pass used to force
+ * one before every bucket (4,005 nationally), which was half its time
+ * (Task 18b profile of NJ 2006: 9.9 s of 19.1 s). Bun's own collector still
+ * runs in between; this only bounds how much garbage a slow one can leave.
+ * The heap is Bun's `heapUsed`, which counts JS objects and strings, not
+ * array storage. Measured on national 2006 (M1 Pro): the bucket passes took
+ * 614 s instead of 852 s (CPU 632 s instead of 1,231 s), their peak RSS
+ * 5.12 GB instead of 4.68 GB, the build's peak (graph and address stages)
+ * unchanged in kind.
+ */
+export const BUCKET_GC_GROWTH = 512 * 1048576;
+
+let heapAfterGc = 0;
+
+/** A full collection, only when the heap has grown `BUCKET_GC_GROWTH` since the last. */
+export function collectGarbageIfGrown(growth: number = BUCKET_GC_GROWTH): boolean {
+  if (process.memoryUsage().heapUsed - heapAfterGc < growth) return false;
+  collectGarbage();
+  return true;
 }
 
 /** Peak resident memory seen so far, bytes (sampled at every stage step). */
@@ -327,7 +351,7 @@ function fileBuckets(dir: string): BucketSource {
             .map((f) => f.slice(0, -".ndjson".length))
         : [],
     read: (k) => {
-      collectGarbage(); // the previous bucket's chains are garbage now
+      collectGarbageIfGrown(); // the earlier buckets' chains are garbage now
       return parseRecords(readFileSync(join(dir, `${k}.ndjson`), "utf8"));
     },
   };

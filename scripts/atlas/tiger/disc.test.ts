@@ -13,7 +13,7 @@ import {
 import { layerChains } from "../../../apps/atlas/tiger/topology.ts";
 import { countyPass, memoryBuckets, mergeRecords, topoOf } from "./buckets.ts";
 import { assembleCounty } from "./county.ts";
-import { TigerDiscBuild } from "./disc.ts";
+import { BUCKET_GC_GROWTH, collectGarbage, collectGarbageIfGrown, TigerDiscBuild } from "./disc.ts";
 import { ctFiles } from "./fixture.ts";
 import { buildGraph } from "./graph-build.ts";
 
@@ -116,4 +116,18 @@ describe("disc build stages", () => {
     // A state with no entries still gets a (valid, empty) shard.
     expect(a.get("address/44.bin")!.length).toBe(16);
   }, 120_000);
+});
+
+test("the bucket pass collects only once the heap has grown (Task 18b)", () => {
+  collectGarbage();
+  // Right after a collection the heap has not grown by the budget.
+  expect(collectGarbageIfGrown()).toBe(false);
+  expect(BUCKET_GC_GROWTH).toBe(512 * 1048576);
+  let keep: { i: number; s: string }[] = [];
+  for (let i = 0; i < 200_000; i++) keep.push({ i, s: `chain ${i}` });
+  // ~20 MB of new objects passes a 1 MB budget; the collection resets the baseline.
+  expect(collectGarbageIfGrown(1048576)).toBe(true);
+  expect(collectGarbageIfGrown(1048576)).toBe(false);
+  keep = [];
+  expect(keep).toEqual([]);
 });

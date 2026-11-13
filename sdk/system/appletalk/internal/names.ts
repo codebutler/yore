@@ -136,6 +136,43 @@ export function macNamesFor(names: readonly string[], max = MAC_NAME_MAX): strin
   return out;
 }
 
+// ── The other direction: a Mac's own names, read by Yore (the Neighbors
+// source, a Mac's volumes in /Neighbors). The same ':'/'/' swap, inverted:
+// a Mac name with '/' ("Notes 1/2") is the Yore segment "Notes 1:2", and
+// back. Nothing is mangled this way: a Mac name always has a Yore name.
+
+/** The Yore path segment for a name a Mac lists (its '/' becomes ':'). */
+export function segmentForMacName(name: string): string {
+  return fromMacName(name);
+}
+
+/** The Mac name a Yore path segment names on a Mac ("Notes 1:2" →
+ *  "Notes 1/2"), or null when a Mac cannot have that name (a character
+ *  MacRoman lacks, more than `max` bytes, a control character). */
+export function macNameForSegment(segment: string, max = MAC_NAME_MAX): string | null {
+  const mac = swapSeparators(segment.normalize("NFC"), ":", "/");
+  const chars = [...mac];
+  if (!chars.length || chars.length > max) return null;
+  if (!chars.every((c) => inMacRoman(c.codePointAt(0)!))) return null;
+  return mac;
+}
+
+/** A string's MacRoman bytes (a password as a Mac stores it), or null when
+ *  MacRoman cannot hold it. */
+export function macRomanBytes(text: string): Uint8Array | null {
+  const out: number[] = [];
+  for (const c of text.normalize("NFC")) {
+    const cp = c.codePointAt(0)!;
+    if (cp < 0x80) out.push(cp);
+    else {
+      const at = HIGH.indexOf(cp);
+      if (at < 0) return null;
+      out.push(0x80 + at);
+    }
+  }
+  return Uint8Array.from(out);
+}
+
 /** Whether a name a Mac sent may name a Yore file. */
 export function isValidMacName(name: string): boolean {
   if (!name || name === "." || name === "..") return false;

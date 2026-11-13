@@ -13,6 +13,8 @@ import {
 } from "../../neighbors/identity.ts";
 import { createStationClient } from "./client.ts";
 import { installDump } from "./debug.ts";
+import { registerNeighborSource } from "../../neighbors/internal/sources.ts";
+import { AppleTalkNeighbors } from "./neighbors-source.ts";
 import { AppleTalkService, type AppleTalkStatus, type ServiceDeps } from "./service.ts";
 import type { VolumeVfs } from "./volumes.ts";
 
@@ -59,7 +61,12 @@ export async function wireAppleTalk(
     lan = {
       state() {
         const status = vnet.getStatus();
-        return { enabled: status.enabled, guests: status.ports.filter((p) => p.attached).length };
+        const attached = status.ports.filter((p) => p.attached);
+        return {
+          enabled: status.enabled,
+          guests: attached.length,
+          ports: attached.map((p) => String(p.id)),
+        };
       },
       onChange: (fn) => busOn(vnet.TOPIC_VNET_STATE, fn),
       attach: (stream, mac) => vnet.addHostPort(stream, { mac }),
@@ -93,7 +100,16 @@ export async function wireAppleTalk(
     setStatus,
     notify: (text) => notify(text, { title: "AppleShare", timeout: 8000 }),
   });
-  installDump(() => service.status);
+  // The client role: classic Macs in Filer ▸ Neighbors. Registered here,
+  // when the service first starts (a guest attached), so a desktop that
+  // never runs a VM never loads any of it.
+  const macs = new AppleTalkNeighbors({ lan: () => lan?.state() ?? null });
+  service.setClientRole(macs);
+  registerNeighborSource(macs.source);
+  installDump(
+    () => ({ server: service.status, station: service.stationRunning, macs: macs.dump() }),
+    (op, payload) => service.debugRequest(op, payload),
+  );
   service.start();
   return service;
 }

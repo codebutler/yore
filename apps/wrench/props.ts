@@ -731,9 +731,20 @@ export function sectionsFor(
   specs: readonly PropSpec[],
   mobileKeys: ReadonlySet<string> = new Set(),
   states: readonly StateName[] = [],
+  /** The rows a formula can drive show the grid's Bind to… button (a
+   *  single form or control; never a tray item, whose rows are not bound). */
+  bindable = false,
 ): PropertySection[] {
   const keys = new Set(specs.map((s) => s.key));
-  const grid = (spec: PropSpec) => gridSpec(spec, keys);
+  const grid = (spec: PropSpec): GridSpec => {
+    const row = gridSpec(spec, keys);
+    return bindable &&
+      spec.kind !== "readonly" &&
+      spec.key !== "name" &&
+      eventOfKey(spec.key) === null
+      ? { ...row, bindable: true }
+      : row;
+  };
   const props = specs.filter(
     (s) =>
       eventOfKey(s.key) === null &&
@@ -756,6 +767,7 @@ export function sectionsFor(
                 label: "Mobile",
                 ariaLabel: `Mobile ${spec.label}`,
                 indent: true,
+                bindable: false,
               }
             : {
                 ...base,
@@ -763,6 +775,7 @@ export function sectionsFor(
                 label: "Mobile",
                 ariaLabel: `Mobile ${spec.label}`,
                 indent: true,
+                bindable: false,
               };
         return [base, child];
       }),

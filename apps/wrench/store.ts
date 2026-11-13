@@ -1182,6 +1182,7 @@ export function createWrenchStore(initial: FormDoc, options: WrenchStoreOptions 
           : specsFor(types(), doc.get(), ids),
         item ? undefined : mobileKeysFor(doc.get(), ids),
         item ? undefined : sharedStates(doc.get(), ids),
+        !item && ids.length === 1,
       );
       sectionCache.set(key, built);
     }

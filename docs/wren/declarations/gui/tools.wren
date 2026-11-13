@@ -107,6 +107,7 @@ record PropertySpec {
   description as String or Null
   ariaLabel as String or Null
   indent as Bool or Null
+  bindable as Bool or Null
   modeKey as String or Null
   modes as List(of SelectOption) or Null
   fixedMode as String or Null

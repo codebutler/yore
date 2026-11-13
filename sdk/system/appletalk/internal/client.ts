@@ -6,6 +6,7 @@
 
 import { workerHost } from "../../../platform/worker-host.ts";
 import { ownBuffer, type FromStation, type ToStation } from "./protocol.ts";
+import type { ServerSession } from "./records.ts";
 
 /** A thread carrying the protocol (the real worker, or a test double). */
 export interface StationTransport {
@@ -51,6 +52,10 @@ export interface StationHandlers {
   volumeCall(record: Uint8Array): void;
   log(level: number, text: string): void;
   turn?(stats: Extract<FromStation, { t: "turn" }>): void;
+  /** A Mac opened a session with the server. */
+  sessionOpened?(session: ServerSession): void;
+  /** A server session ended (records.ts SESSION_CLOSED). */
+  sessionClosed?(id: number, reason: number): void;
   /** The worker died; nothing more will arrive from it. */
   died(error: Error): void;
 }
@@ -118,6 +123,12 @@ export function createStationClient(
         return;
       case "turn":
         handlers.turn?.(message);
+        return;
+      case "sessionOpened":
+        handlers.sessionOpened?.(message.session);
+        return;
+      case "sessionClosed":
+        handlers.sessionClosed?.(message.id, message.reason);
         return;
       case "response": {
         const p = pending.get(message.rid);

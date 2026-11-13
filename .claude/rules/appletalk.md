@@ -19,7 +19,7 @@ The plan is `docs/superpowers/plans/2026-11-12-aftertalk-appletalk-neighbors.md`
 - **Source of record: `codebutler/ClassicShare`** (private; to be renamed
   `codebutler/AfterTalk` and made public). `vendor/aftertalk/build.sh` pins
   `AFTERTALK_REPO` + `AFTERTALK_REF` and runs the repo's own `Embed/build.sh`
-  (build, `wasm-opt -Oz`, its two-station proof). The embedder ABI —
+  (build, `wasm-opt -Oz`, its four station proofs). The embedder ABI —
   imports, exports, records, ops — is that repo's `Embed/README.md`.
 - **Fork-first.** AppleTalk/AFP behaviour, the record format and new volume
   calls are fixed in that repo (a branch and a PR there, with a test), then
@@ -66,17 +66,29 @@ The plan is `docs/superpowers/plans/2026-11-12-aftertalk-appletalk-neighbors.md`
   may now name another record, and it says "commit" only when what the VFS
   answered has the size written (else the close fails, miscErr).
 - **A stop is ordered** (`VolumeHost.stopping()` then `close()`, both
-  before the station closes): take nothing new but fork calls; send
-  serverStop and wait while volume calls are still running — the engine
-  ends each session by closing its forks one at a time, awaiting each
-  commit, so a fixed deadline cuts writes off; keep the port attached until
-  the station's last frames have left (the engine sends each Mac a CloseSess
-  as it stops: a bounded flush, `FLUSH_QUIET_MS`/`FLUSH_MAX_MS`), so a Mac
-  disconnects at once instead of after its 2-minute session timer; drain
-  what was handed in; release the rest (a dropped dirty write is a console
-  warning). The
-  engine closes each still-open fork twice at a stop; the second close of
-  a released handle is answered as done.
+  before the station closes): with Macs connected and the LAN up, send
+  serverStop with a grace (`STOP_GRACE_S`) and the reason as the server
+  message — the Mac shows the AppleShare shutdown alert with it — and
+  notify the user; otherwise stop at once. During the grace the host keeps
+  serving; after it, take nothing new but fork calls. serverStop completes
+  only once every volume call is answered (the engine closes each
+  session's forks once, in order, after any command in progress), so wait
+  while calls run and count the idle window only after the grace. A write
+  the engine closes at a stop is NOT committed, and a file the Mac was
+  still writing (or whose write the use-time check cut off) is removed by
+  id at `close()` — nothing half-copied stays in the share. Keep the port
+  attached until the station's last frames (CloseSess to each Mac) have
+  left: a bounded flush, `FLUSH_QUIET_MS`/`FLUSH_MAX_MS`.
+- **Ask before cutting a copy off, nowhere else.** Settings calls
+  `confirmMacWritesStop()` before turning File Sharing or the network off,
+  changing the folders or renaming; it asks only when a Mac has a file open
+  for writing (`VolumeHost.filesBeingWritten`). The notice and the Mac's
+  alert happen in the service's stop, so every trigger gets them.
+- **serverStart says everything**: guests on (deliberately — sharing has no
+  users), no users, every volume guest-open, the engine's session timing.
+  Volume flags ask for neither the dt calls (the engine keeps the Desktop
+  database, so no `Desktop` file appears in a share) nor `volumeMove` (the
+  drop box has nothing a Mac may move).
 - **A guest is untrusted input.** Every Mac name becomes a path only through
   `childPath()` (valid Mac name, one plain segment, no leading '.');
   existence before a create or rename is asked of the VFS (`stat` + a fresh
@@ -117,9 +129,23 @@ the protocol working and stay in the trace.
 Yore runs only the server role, but the module is one AppleTalk node that
 can also hold client sessions (the headless tests use them as the Mac).
 Every client op after `clientConnect` starts with the u32 session handle
-`clientConnect` answered. `host_event` carries `responseReady` (0x80) and
-`sessionLost` (0x81): the pump switches on the op; a `sessionLost` is a
-debug log line, since Yore opens no sessions of its own.
+`clientConnect` answered. `host_event` carries `responseReady` (0x80),
+`sessionLost` (0x81), `serverSessionOpened` (0x82), `serverSessionClosed`
+(0x83) and `clientAttention` (0x84): the pump switches on the op (an
+unknown or malformed one is a problem line). The server events feed the
+status's `macs`; `sessionLost` and `clientAttention` are debug lines, since
+Yore opens no client sessions of its own.
+
+Every session is bound to a hardware address the server verifies with an
+AARP Request at OpenSess (a System 7.5 guest answers in ~15 ms; the window
+is 300 ms). A station back at the same AppleTalk address with another MAC
+is refused for 5 minutes — which is why Machines gives each VM a stable MAC
+and node hint. pc sees nothing of a refusal (the engine answers the Mac).
+
+Known engine gaps (reported, not worked around): a name containing `/`
+(a Yore `:`) is listed but refused; a failed `volumeInfo` reply is answered
+to the Mac as success with zeros; an in-progress command's reply is lost
+when a stop closes its session.
 
 ## Tests
 
@@ -129,9 +155,14 @@ and `server.test.ts`: the real wasm twice on a simulated segment (server with
 the volume host; the module's client ops as the Mac) — discover, guest login,
 volumes, enumerate, ranged read, write with a resource fork, rename, delete,
 and a read-only volume. `stop.test.ts` runs the same pair over the REAL VFS
-(native SQLite store), so the VFS's own write path is under test: a fork
-left open at a server stop, written over an earlier one, and slow commits
-in a row. The in-memory fixture cannot catch a VFS that drops a write.
+(native SQLite store), so the VFS's own write path is under test: a copy
+left unfinished at a stop (removed whole), a slow commit running when
+serverStop is sent (kept; no deadlock), a grace-period stop (the Mac gets
+attention 0xA001 and a copy finished in the grace is kept), and sharing
+turned off mid-copy. The in-memory fixture cannot catch a VFS that drops a
+write. `service.test.ts` covers the session events, the notice and the
+stop payloads; `server.test.ts` checks that only "No User Authent" is
+advertised.
 `concurrent.test.ts` runs the server with two client stations in session
 at once and forged AARP probes for one client's address (a second Mac
 booting from the same disk state): both sessions keep working and nothing

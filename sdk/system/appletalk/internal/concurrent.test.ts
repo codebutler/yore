@@ -134,10 +134,7 @@ beforeAll(async () => {
     void host.handle(call).then((reply) => s.pump.volumeReply(reply));
   });
   ok(
-    await server.pump.request(
-      OP.serverStart,
-      VolumeHost.encodeVolumes(new RecordWriter().str("Yore Test"), volumes).done(),
-    ),
+    await server.pump.request(OP.serverStart, VolumeHost.encodeServerStart("Yore Test", volumes)),
     "serverStart",
   );
   a = await station([0x02, 0x00, 0x00, 0x00, 0x00, 0x0a]);

@@ -12,10 +12,33 @@ Engine fixes go to the source repository first; there is no `patches/`.
 - Repository: https://github.com/codebutler/ClassicShare — **private** until it
   is renamed `codebutler/AfterTalk` and published, so the build is local-only
   for now (`AFTERTALK_REPO` in `build.sh` changes with the rename).
-- Commit:  `068eb942cc9db65bc02ef0b1a0d99648c9dde5e8` — `main`, the merge of
-  codebutler/ClassicShare PR #28 (`feature/embed-concurrent-roles`), which
-  sits on PRs #26 and #27 (the embed and `volumeSetInfo`, vendored before at
-  `63f3bad`). What moved:
+- Commit:  `35fc66c5d84a0046f8363f1659418284c98176cf` — `main`, the merge of
+  codebutler/ClassicShare PR #30 (`feature/client-abi`), on PR #29
+  (`feature/server-polish-client-abi`). What moved since `068eb94`:
+  - **Sessions bound to a verified hardware address.** After a Mac's
+    OpenSess the server sends an AARP Request for the Mac's address and
+    collects answers for 300 ms; the session opens only if they all name
+    the MAC the OpenSess came from (else aspServerBusy). A station back at
+    the same address with another MAC is refused until the old binding has
+    been silent 5 minutes. Measured against System 7.5 in Machines: the Mac
+    answers in 13 ms; the 300 ms window is the delay a user feels, once.
+  - **Desktop database** (FPOpenDT … FPGetComment): kept by the module per
+    volume while the server runs, or by the host (volume flag bit 1, ops
+    0x50–0x57; Yore declines). A Finder no longer makes a "Desktop" file.
+  - **serverStop(grace, message)**: the AFP 2.1 shutdown attention (and
+    FPGetSrvrMsg) first; completes only once every volume call is
+    answered; each session's forks close once, in order.
+  - **Session reporting**: `serverSessions` (0x12), `serverMessage`
+    (0x13), events `serverSessionOpened` (0x82) / `serverSessionClosed`
+    (0x83); the server tickles every session and expires silent ones.
+  - **Logins and access in serverStart** (guest on/off, users, per-volume
+    access, session timing); FPMoveAndRename (`volumeMove` 0x4E, flag bit
+    2; Yore declines), FPCopyFile, FPSetVolParms, FPMapID/MapName.
+  - Every name the host receives is one validated element (no `/`); volume
+    sizes clamp to 2^31−1; new export `at_close`; the client ABI is
+    complete (0x2F–0x3F, event `clientAttention` 0x84).
+
+  Before that, `068eb94` (PR #28, on #26 and #27):
   - **One station, every role at once.** A station is one AppleTalk node
     demultiplexing by DDP socket: the AFP server, any number of discoveries
     and up to 32 client sessions run together.
@@ -37,14 +60,16 @@ Engine fixes go to the source repository first; there is no `patches/`.
     statuses -6 (no session) and -7 (session lost). `discover`,
     `serverStart`, `serverStop`, the volume calls 0x40–0x4D, the imports,
     the exports and the record header are unchanged.
-- Built: 2026-11-12, swift.org Swift 6.4.2 + `swift-6.4.2-RELEASE_wasm` SDK,
+- Built: 2026-11-13, swift.org Swift 6.4.2 + `swift-6.4.2-RELEASE_wasm` SDK,
   `wasm32-unknown-wasip1`, release, then binaryen `wasm-opt -Oz
   --strip-debug --strip-producers` (the repo's `Embed/build.sh`: the
-  two-station proof passed 24/24, the four-station proof 16/16).
+  two-station proof passed 24/24, four-station 17/17, server ops 6/6,
+  client ops 14/14).
 
 Artifact:
-- `aftertalk.wasm` — 8,863,874 bytes (2.30 MB brotli),
-  sha256 `adbf5d0771a0b92ce5e822e667ad5d5528d0555ede98f8ffa52e26a2d31c14cc`.
+- `aftertalk.wasm` — 9,178,152 bytes (2.38 MB brotli; 24,495,737 raw before
+  `wasm-opt`), sha256
+  `a3d6e32e3931dd4eabf35b8795e62280bdcf4433e338560c819bd5c90721c624`.
 
 There is no JavaScript glue. `sdk/system/appletalk/internal/wasm.ts` loads the
 module through the realm's wasm host (`sdk/platform/wasm.ts`) and implements

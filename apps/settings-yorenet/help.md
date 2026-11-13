@@ -81,18 +81,26 @@ file copied in from a Mac and back again is unchanged.
   shortened, with a short code before the extension that keeps it apart
   from its neighbors: `This is a very long fi#443F.txt`,
   `rocket _#BCA5.txt`. Accented letters a Mac lacks lose their accent, and
-  other characters it cannot show become `_`. A `:` in a name shows as `/`.
-- **The Desktop file:** the Mac's Finder keeps an invisible file named
-  **Desktop** on every volume it mounts. You will see it in the shared
-  folder; it is the Mac's, and deleting it only makes the Finder build it
-  again.
-- **Changes drop the Macs:** renaming this computer or changing the shared
-  folders restarts the server, and Macs that had a volume mounted lose it;
-  they choose it again in the Chooser. Turning File Sharing off disconnects
-  them too. A Mac is not told at once: it notices after a minute or two and
-  says "The file server's connection has unexpectedly closed down." Yore
-  cannot yet tell you whether a Mac is connected before you make such a
-  change.
+  other characters it cannot show become `_`. A `:` in a name shows as `/`,
+  and a Mac cannot open a file whose name has one yet (the server refuses
+  `/` in names).
+- **No Desktop file:** the Finder's desktop database (icons, which
+  application opens what, Get Info comments) is kept by the server while it
+  runs, so a Mac no longer makes a file named **Desktop** in your shared
+  folder. One made by an earlier version stays there until you delete it.
+- **Who is connected:** while Macs are connected, the line says how many,
+  and the line under it lists each one's AppleTalk address and when it
+  connected (a Mac sends no name of its own).
+- **Changes drop the Macs:** renaming this computer, sharing or unsharing a
+  folder, turning File Sharing off and turning the virtual network off end
+  every Mac's connection (the server restarts with the new names or
+  folders). Each connected Mac is warned first: it shows "The file server is
+  closing down in 1 minute(s)" with the reason, and a few seconds later
+  "The file server's connection has unexpectedly closed down"; a notice here
+  says which Macs were disconnected. If a Mac is copying a file to this
+  computer at that moment, Yore asks before going on: the copy stops, the
+  Mac reports that the file couldn't be written, and the unfinished file is
+  removed from the shared folder.
 - **After a Mac restarts** its volume is not mounted again by itself. In the
   Chooser's list of volumes, tick a volume's box ("Checked items will be
   opened at system startup time") to have the Mac mount it each time it

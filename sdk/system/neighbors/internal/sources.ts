@@ -937,6 +937,11 @@ export function createNeighborsFs(options: NeighborsFsOptions): NeighborsFs {
     return now && now.state === placed.state && now.host.id === placed.host.id ? now : placed;
   }
 
+  // One connect per host at a time, the sign-in sheet included: a second
+  // open of the same host (a sidebar click is a select and an expand) joins
+  // the first instead of asking twice.
+  const inflightConnects = new Map<string, Promise<NeighborConnectOutcome>>();
+
   async function connect(
     segment: string,
     opts: NeighborConnectOptions = {},
@@ -944,7 +949,22 @@ export function createNeighborsFs(options: NeighborsFsOptions): NeighborsFs {
     const placed = await settled(() => resolve(segment));
     if (!placed) return { error: "It is no longer on the network." };
     const key = keyOf(placed);
-    if (connecting.has(key)) return { error: "A connection is already being made." };
+    const running = inflightConnects.get(key);
+    if (running) return running;
+    const run = connectHost(placed, opts);
+    inflightConnects.set(key, run);
+    try {
+      return await run;
+    } finally {
+      inflightConnects.delete(key);
+    }
+  }
+
+  async function connectHost(
+    placed: Placed,
+    opts: NeighborConnectOptions,
+  ): Promise<NeighborConnectOutcome> {
+    const key = keyOf(placed);
     const source = placed.state.source;
     const begin = () => {
       connecting.add(key);
@@ -953,6 +973,30 @@ export function createNeighborsFs(options: NeighborsFsOptions): NeighborsFs {
     const pause = () => {
       connecting.delete(key);
       announce(placed);
+    };
+    // Sign In As… ends the session it replaces only once new credentials
+    // are in hand: cancelling it leaves the old session as it was.
+    let replacing = !!opts.signInAs && isConnected(current(placed));
+    const endReplaced = async () => {
+      if (!replacing) return;
+      replacing = false;
+      quiet.add(key);
+      try {
+        await source.disconnect?.(placed.host.id);
+        volumeCache.delete(key);
+        publishMounted();
+      } finally {
+        quiet.delete(key);
+      }
+    };
+    // A session that opened: its volumes are known at once, so the sidebar
+    // and `mount` list them without waiting for a listing.
+    const connected = async (
+      creds: NeighborCredentials | null,
+    ): Promise<NeighborConnectOutcome> => {
+      if (creds) credentials.set(key, creds);
+      await loadVolumes(current(placed)).catch(() => []);
+      return { ok: true };
     };
     begin();
     try {
@@ -965,21 +1009,12 @@ export function createNeighborsFs(options: NeighborsFsOptions): NeighborsFs {
           ? { error: host.message ?? "It could not be reached." }
           : { ok: true };
       }
-      if (opts.signInAs && isConnected(current(placed))) {
-        quiet.add(key);
-        try {
-          await source.disconnect?.(placed.host.id);
-          volumeCache.delete(key);
-          publishMounted();
-        } finally {
-          quiet.delete(key);
-        }
-      } else if (isConnected(current(placed))) return { ok: true };
+      if (!opts.signInAs && isConnected(current(placed))) return { ok: true };
       const offered = placed.host.signIn ?? [];
       let creds: NeighborCredentials | null =
         opts.credentials ?? (opts.signInAs ? null : (credentials.get(key) ?? null));
       let answer: NeighborSourceConnect;
-      if (opts.signInAs) {
+      if (opts.signInAs && !opts.credentials) {
         answer = { needs: "sign-in", methods: offered.length ? offered : ["password"] };
       } else if (!creds && offered.includes("guest")) {
         // Guest first, silently, when the host offers it and nothing was
@@ -989,10 +1024,8 @@ export function createNeighborsFs(options: NeighborsFsOptions): NeighborsFs {
         answer = await source.connect(placed.host.id, { method: "guest" });
         if ("ok" in answer) {
           const vols = source.volumes ? await source.volumes(placed.host.id) : [];
-          if (vols.length > 0 || !offered.includes("password")) {
-            credentials.set(key, { method: "guest" });
-            return { ok: true };
-          }
+          if (vols.length > 0 || !offered.includes("password"))
+            return await connected({ method: "guest" });
           quiet.add(key);
           try {
             await source.disconnect?.(placed.host.id);
@@ -1006,6 +1039,7 @@ export function createNeighborsFs(options: NeighborsFsOptions): NeighborsFs {
           };
         }
       } else {
+        await endReplaced();
         answer = await source.connect(placed.host.id, creds ?? undefined);
       }
       let user = creds?.user ?? null;
@@ -1022,13 +1056,13 @@ export function createNeighborsFs(options: NeighborsFsOptions): NeighborsFs {
         });
         if (!given) return { cancelled: true };
         begin();
+        await endReplaced();
         creds = given;
         user = given.user ?? null;
         answer = await source.connect(placed.host.id, given);
       }
       if ("error" in answer) return answer;
-      if (creds) credentials.set(key, creds);
-      return { ok: true };
+      return await connected(creds);
     } catch (e) {
       return { error: e instanceof Error ? e.message : String(e) };
     } finally {

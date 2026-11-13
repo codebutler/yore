@@ -165,6 +165,46 @@ describe("connecting", () => {
     expect((await fs.volumes("Studio IIci")).map((v) => v.name)).toEqual(["Public", "Studio"]);
   });
 
+  test("a connect lists the mounted volumes at once, without a listing", async () => {
+    const { fs } = setup();
+    await fs.connect("Front Desk SE30", asker([]));
+    expect(fs.mountedVolumes().map((v) => v.name)).toEqual(["Front Desk", "Forms"]);
+  });
+
+  test("two opens of one host ask once", async () => {
+    const { fs, calls } = setup();
+    const { ask, asked } = asker([user("demo", "yore")]);
+    const [a, b] = await Promise.all([
+      fs.connect("Quadra 650", { ask }),
+      fs.connect("Quadra 650", { ask }),
+    ]);
+    expect([a, b]).toEqual([{ ok: true }, { ok: true }]);
+    expect(asked).toHaveLength(1);
+    expect(calls).toEqual(["connect q650 -", "connect q650 password"]);
+  });
+
+  test("cancelling Sign In As keeps the session it would have replaced", async () => {
+    const { fs } = setup();
+    await fs.connect("Studio IIci", asker([]));
+    expect(await fs.connect("Studio IIci", { ...asker([null]), signInAs: true })).toEqual({
+      cancelled: true,
+    });
+    expect(fs.hostAt("Studio IIci")!.state).toBe("connected");
+    expect(fs.mountedVolumes().map((v) => v.name)).toEqual(["Public"]);
+  });
+
+  test("a link to a volume of a host that is not connected opens as unmounted", async () => {
+    const { fs, calls } = setup();
+    expect(await fs.stat("/Quadra 650/Projects")).toMatchObject({
+      volume: true,
+      mounted: false,
+      path: "/Quadra 650/Projects",
+    });
+    expect(await fs.stat("/Quadra 650/Projects/Newsletter.txt")).toBeNull();
+    expect(await fs.list("/Quadra 650/Projects")).toEqual([]);
+    expect(calls).toEqual([]);
+  });
+
   test("an unreachable host is an error with its reason", async () => {
     const { fs } = setup();
     expect(await fs.connect("Basement LC", asker([]))).toEqual({

@@ -182,7 +182,12 @@ export function createTreeStore(opts: {
    *  sheet onto that window, matching the folder body's menu. The file picker
    *  passes nothing (its own dialog is already a sheet). */
   parent?: () => DialogParent;
+  /** Where a neighbor's sign-in sheet hangs when it is not `parent` (the
+   *  file picker's own window: its tree's other menus keep their dialogs
+   *  as they were). */
+  sheetParent?: () => DialogParent;
 }): TreeStoreController {
+  const connectParent = (): DialogParent => opts.sheetParent?.() ?? opts.parent?.() ?? null;
   const rootNode: TreeNodeData = {
     id: "/",
     label: "Yore Computer",
@@ -248,11 +253,12 @@ export function createTreeStore(opts: {
       .filter((e) => e.type === "folder" && !isPromotedFromRoot(e.path as string))
       .sort((a, b) => (a.name || "").localeCompare(b.name || ""));
     if (!probesForChildren(path)) {
+      // A volume that is not mounted has nothing to expand into.
       return folders.map((e) => ({
         id: e.path as string,
         label: e.name || pathLeaf(e.path as string),
         ...iconFields(folderIcon(e)),
-        children: [],
+        ...(e.volume === true && e.mounted === false ? {} : { children: [] }),
       }));
     }
     return Promise.all(
@@ -327,7 +333,7 @@ export function createTreeStore(opts: {
       expanded.add(path);
       // Expanding a host is opening it: connect. Its state change relists
       // the tree (the watch below), which loads it once it answers.
-      if (hostNeedingConnect(path)) void connectNeighbor(path);
+      if (hostNeedingConnect(path)) void connectNeighbor(path, { parent: connectParent() });
       await ensureLoaded(path);
     } else expanded.delete(path);
     if (!destroyed) opts.onChange();
@@ -423,7 +429,7 @@ export function createTreeStore(opts: {
     if (volumePath) return volumePath;
     // Choosing a neighbor host in the sidebar opens it: connect (the folder
     // view shows "Connecting…" meanwhile). Reveal and rebuild never do.
-    if (hostNeedingConnect(id)) void connectNeighbor(id, { parent: opts.parent?.() ?? null });
+    if (hostNeedingConnect(id)) void connectNeighbor(id, { parent: connectParent() });
     return id;
   }
 

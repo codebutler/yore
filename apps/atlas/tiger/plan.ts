@@ -413,23 +413,30 @@ export function countyLabel(stateFips: string, name: string): string {
 /**
  * Find's towns on a TIGER edition: one per (name, county), a place
  * preferred over a county subdivision of the same name (a New England town
- * is a cousub; a city filed as both is one row), in the file's order.
+ * is a cousub; a city filed as both is one row), in the file's order. A
+ * town's `weight` is the larger of the two filings' road counts (a New
+ * England city's cousub and place cover one area; a township's place may be
+ * a small village inside it).
  */
 export function tigerTowns(places: PlacesFile): SearchTown[] {
   const best = new Map<string, PlacesFile["localities"][number]>();
+  const weight = new Map<string, number>();
   for (const l of places.localities) {
     const k = `${l.name}|${l.state}${l.county}`;
     const have = best.get(k);
     if (!have || (have.kind === "cousub" && l.kind === "place")) best.set(k, l);
+    if (l.roads !== undefined) weight.set(k, Math.max(weight.get(k) ?? 0, l.roads));
   }
-  return [...best.values()].map((l) => {
+  return [...best].map(([k, l]) => {
     const county = places.counties[`${l.state}${l.county}`];
+    const w = weight.get(k);
     return {
       name: l.name,
       state: STATE_FIPS[l.state] ?? l.state,
       lon: l.lon,
       lat: l.lat,
       ...(county ? { county: countyLabel(l.state, county) } : {}),
+      ...(w !== undefined ? { weight: w } : {}),
     };
   });
 }

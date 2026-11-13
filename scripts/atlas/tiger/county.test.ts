@@ -275,8 +275,23 @@ describe("assembleCounty over Middlesex County, CT", () => {
           return left === l.code && right === l.code && onPolyline(ch.pts, l.lon, l.lat);
         });
         expect({ v, name: l.name, on: on.length > 0 }).toEqual({ v, name: l.name, on: true });
+        // `roads` counts the routable chains wholly inside it (Find's town size).
+        const inside = county(v).chains.filter((ch) => {
+          if (ch.cls === null) return false;
+          const r = raw.get(ch.tlid)!;
+          const [left, right] = l.kind === "place" ? [r.placeL, r.placeR] : [r.cousubL, r.cousubR];
+          return left === l.code && right === l.code;
+        });
+        expect({ v, name: l.name, roads: l.roads }).toEqual({
+          v,
+          name: l.name,
+          roads: inside.length,
+        });
       }
     }
+    // A city has more roads than a village.
+    const roadsOf = (name: string) => county(2006).localities.find((l) => l.name === name)!.roads!;
+    expect(roadsOf("Middletown")).toBeGreaterThan(roadsOf("Chester"));
     // 1992 names lose their legal suffix.
     expect(county(1992).localities.find((l) => l.code === "47290")?.name).toBe("Middletown");
     expect(county(1992).localities.find((l) => l.code === "15350")?.name).toBe("Clinton");

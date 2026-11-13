@@ -12,7 +12,9 @@
 // - **Ranking** uses `fuzzyMatch` (sdk/std/fuzzy.ts), but only to say HOW a
 //   query matched (a whole name, the start of one, a word start, a run, or
 //   scattered letters); inside a class the bigger place comes first, so
-//   "spring" offers Colorado Springs before Hot Springs.
+//   "spring" offers Colorado Springs before Hot Springs. A TIGER edition has
+//   no populations: its towns rank by `weight` (their road chains), so
+//   "Boston" offers Boston, MA before the Boston townships of Arkansas.
 
 import { fuzzyMatch } from "../../sdk/std/fuzzy.ts";
 import type { NetRoad } from "./network.ts";
@@ -31,6 +33,12 @@ export interface SearchTown {
    *  detail reads "CT · Middlesex County", and two towns of one name in one
    *  state stay apart. */
   county?: string;
+  /**
+   * How big the town is where there is no population (a TIGER edition: its
+   * road chains, `Locality.roads`). Towns of one population (none) rank by
+   * it, largest first.
+   */
+  weight?: number;
 }
 
 export interface SearchPin {
@@ -79,6 +87,7 @@ interface TownEntry {
   abbr: string;
   detail: string;
   pop: number;
+  weight: number;
   lon: number;
   lat: number;
 }
@@ -302,11 +311,13 @@ export function buildSearchIndex(src: SearchSource): SearchIndex {
       abbr,
       detail: [abbr, c.county, p].filter(Boolean).join(" · "),
       pop,
+      weight: c.weight ?? 0,
       lon: c.lon,
       lat: c.lat,
     };
   });
-  towns.sort((a, b) => b.pop - a.pop);
+  // Largest first; then by weight; then in the source's order (a stable sort).
+  towns.sort((a, b) => b.pop - a.pop || b.weight - a.weight);
   const stateAt = stateLookup(boxStates(src.states ?? []));
   const bbox: [number, number, number, number] = [...US_BBOX];
   for (const r of src.roads)

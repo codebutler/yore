@@ -93,6 +93,12 @@ export interface Locality {
   /** Degrees. */
   lon: number;
   lat: number;
+  /**
+   * How many routable chains lie wholly inside it: Find's measure of how big
+   * a town is (TIGER carries no population), so Boston, MA comes before the
+   * Boston townships of Arkansas. Absent on discs built before Task 18b.
+   */
+  roads?: number;
 }
 
 /**

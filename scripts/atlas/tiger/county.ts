@@ -21,7 +21,8 @@
 //   the midpoint of its fully inside routable chain nearest the
 //   length-weighted mean of those chains' midpoints, so it is always on a
 //   road inside it. A locality with no fully inside routable chain has no
-//   point and is left out.
+//   point and is left out. `roads` counts those chains (Find ranks towns by
+//   it).
 //
 // Strict: a missing required file (RT1; RTC in 2000/2006; the state's NAM in
 // 1992), a link to a TLID or FEAT that is not filed, or an unknown CFCC
@@ -457,7 +458,16 @@ function placeLocalities(
     const [kind, code] = key.split(":") as ["place" | "cousub", string];
     const name = (kind === "place" ? places : cousubs).get(code)!;
     const [lon, lat] = localityPoint(list);
-    out.push({ kind, state, county, code, name, lon: lon / 1e6, lat: lat / 1e6 });
+    out.push({
+      kind,
+      state,
+      county,
+      code,
+      name,
+      lon: lon / 1e6,
+      lat: lat / 1e6,
+      roads: list.length,
+    });
   }
   out.sort((a, b) => (a.kind === b.kind ? a.code.localeCompare(b.code) : a.kind < b.kind ? -1 : 1));
   return out;

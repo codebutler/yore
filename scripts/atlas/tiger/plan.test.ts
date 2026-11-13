@@ -346,3 +346,32 @@ describe("planTiger on the CT 1992 disc", () => {
     expect((r.itinerary.meters / MI).toFixed(1)).toBe("25.8");
   }, 60_000);
 });
+
+test("tigerTowns weighs each town by its roads (Find's ranking)", () => {
+  const loc = (kind: "place" | "cousub", name: string, county: string, roads?: number) => ({
+    kind,
+    state: "25",
+    county,
+    code: `${kind}${name}`,
+    name,
+    lon: -71,
+    lat: 42,
+    ...(roads !== undefined ? { roads } : {}),
+  });
+  const towns = tigerTowns({
+    localities: [
+      loc("cousub", "Boston", "025", 21_000),
+      loc("place", "Boston", "025", 20_500),
+      loc("place", "Quincy", "021", 3_000),
+      loc("cousub", "Old", "001"),
+    ],
+    counties: { "25025": "Suffolk", "25021": "Norfolk", "25001": "Barnstable" },
+    zips: {},
+  });
+  // One row for Boston (the place), weighed by the larger filing.
+  expect(towns.map((t) => [t.name, t.weight])).toEqual([
+    ["Boston", 21_000],
+    ["Quincy", 3_000],
+    ["Old", undefined],
+  ]);
+});

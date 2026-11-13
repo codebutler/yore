@@ -192,6 +192,52 @@ describe("search index", () => {
     expect(new Set(clintons.map((h) => h.id)).size).toBe(2);
   });
 
+  test("towns without a population rank by weight, largest first", () => {
+    const tiger = [
+      {
+        name: "Boston",
+        state: "Arkansas",
+        lon: -93.8,
+        lat: 35.7,
+        county: "Franklin County",
+        weight: 40,
+      },
+      {
+        name: "Boston",
+        state: "Arkansas",
+        lon: -93.6,
+        lat: 35.9,
+        county: "Madison County",
+        weight: 12,
+      },
+      {
+        name: "Boston",
+        state: "Massachusetts",
+        lon: -71.09,
+        lat: 42.32,
+        county: "Suffolk County",
+        weight: 9000,
+      },
+      {
+        name: "Boston",
+        state: "Georgia",
+        lon: -83.79,
+        lat: 30.79,
+        county: "Thomas County",
+        weight: 40,
+      },
+    ];
+    const idx = buildSearchIndex({ cities: tiger, roads: [], pins: [] });
+    // Equal weights keep the source's order (deterministic).
+    expect(search(idx, "Boston").groups[0]!.items.map((h) => h.detail)).toEqual([
+      "MA · Suffolk County",
+      "AR · Franklin County",
+      "GA · Thomas County",
+      "AR · Madison County",
+    ]);
+    expect(candidates(idx, "Boston")[0]!.label).toBe("Boston, MA");
+  });
+
   test("formats populations", () => {
     expect(formatPopulation(587_432)).toBe("587k");
     expect(formatPopulation(1_234_000)).toBe("1.2M");

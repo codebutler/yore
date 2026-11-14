@@ -51,7 +51,9 @@ test("adapter disconnect simulation settles once after the Recording mount is di
   const mounted = environment.mount(appWindow);
   appWindow.configure({ app: "probe" });
   registerSemanticWindow(appWindow, frame);
-  frame.onDisconnect(() => mounted.dispose());
+  frame.onDisconnect(() => {
+    mounted.dispose();
+  });
   registerWindowFrameDetachBridge(browserDesktopPolicy.detach);
   bindWindowFrame(appWindow, frame);
   let geometrySettled = 0;

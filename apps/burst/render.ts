@@ -362,7 +362,7 @@ export function drawPathEdit(
         radiusX: hr,
         radiusY: hr,
         paint: { type: "solid", color: Color.hex("#1e90ff") },
-        hit: { key: `${i}:${which}`, kind: "control", hpt: { index: i, which } },
+        hit: { key: `${String(i)}:${String(which)}`, kind: "control", hpt: { index: i, which } },
       });
     }
     nodes.push({

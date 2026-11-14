@@ -1,3 +1,4 @@
+import { defined } from "../invariants.ts";
 // An in-memory mailbox for tests: Mail.list / read / saveDraft / send with no
 // VFS and no transport. A letter sent to the mailbox's own address arrives in
 // its Inbox on a microtask (the real loopback delivers too), and every watch
@@ -48,7 +49,7 @@ export function createTestMailbox(me: { pubkey: string; screenName: string }): T
   const letter = (fields: Fields): MailItem => {
     seq += 1;
     return {
-      id: `m${seq}`,
+      id: `m${String(seq)}`,
       envelope: {
         msgId: "00000000-0000-4000-8000-" + String(seq).padStart(12, "0"),
         from: "",
@@ -81,21 +82,22 @@ export function createTestMailbox(me: { pubkey: string; screenName: string }): T
   };
   const receive = (fields: Fields): MailItem => {
     const m = letter(fields);
-    folders.get("Inbox")!.unshift(m);
+    defined(folders.get("Inbox"), 'folders.get("Inbox") must exist').unshift(m);
     tell("received", m);
     return m;
   };
 
   // The pure helpers (shortPub, replySubject, …) are the real ones.
-  const real = mailBindings.find((b) => b.desc === Mail)!.impl as ReturnType<
-    typeof stub<typeof Mail>
-  >["impl"];
+  const real = defined(
+    mailBindings.find((b) => b.desc === Mail),
+    "mailBindings.find((b) => b.desc === Mail) must exist",
+  ).impl as ReturnType<typeof stub<typeof Mail>>["impl"];
   const binding = stub(Mail, {
     ...real,
     list: ({ folder }) => [...(folders.get(folder) ?? [])],
     read: ({ id }) => {
       const hit = find(id);
-      return hit ? hit.items[hit.at]! : null;
+      return hit ? hit.items[hit.at] : null;
     },
     markRead: ({ id }) => {
       const hit = find(id);
@@ -106,19 +108,19 @@ export function createTestMailbox(me: { pubkey: string; screenName: string }): T
     saveDraft: ({ draft, id }) => {
       const hit = id ? find(id) : null;
       if (hit) {
-        const m = hit.items[hit.at]!;
+        const m = hit.items[hit.at];
         hit.items[hit.at] = { ...m, envelope: { ...m.envelope, ...draftFields(draft) } };
         return m.id;
       }
       const m = letter({ from: me.pubkey, fromName: me.screenName, ...draftFields(draft) });
-      folders.get("Drafts")!.unshift(m);
+      defined(folders.get("Drafts"), 'folders.get("Drafts") must exist').unshift(m);
       return m.id;
     },
     send: ({ letter: l, options }) => {
       const draft = options?.draftId ? find(options.draftId) : null;
       if (draft) draft.items.splice(draft.at, 1);
       const m = letter({ from: me.pubkey, fromName: me.screenName, ...draftFields(l) });
-      folders.get("Sent")!.unshift(m);
+      defined(folders.get("Sent"), 'folders.get("Sent") must exist').unshift(m);
       tell("outbox");
       // To this mailbox's own address: it arrives here, as the loopback does.
       if (l.to === me.pubkey)
@@ -133,7 +135,9 @@ export function createTestMailbox(me: { pubkey: string; screenName: string }): T
     addPeer: ({ pubkey, screenName }) => ({ pubkey, screenName: screenName ?? "", lastSeen: 0 }),
     watch: ({ fn }) => {
       let active = true;
-      const fire: ChangeFire = (change) => fn({ change });
+      const fire: ChangeFire = (change) => {
+        fn({ change });
+      };
       watches.add(fire);
       return implement(MailWatch, {
         props: { active: { get: () => active } },

@@ -1,3 +1,5 @@
+import { fixturePromise } from "../sdk/std/testing/promise.ts";
+import { required as requiredFixtureValue } from "../sdk/std/testing/required.ts";
 import { expect, test } from "bun:test";
 import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -27,7 +29,9 @@ function store(): KeyValueStorage {
     delete: (key) => {
       values.delete(key);
     },
-    clear: () => values.clear(),
+    clear: () => {
+      values.clear();
+    },
   };
 }
 
@@ -42,13 +46,17 @@ test("original default manifests use host assets, retry failed reads and preserv
   let identity: IdentityRecord | null = null;
   let neighbor: NetFsIdentity | null = null;
   const releaseIdentity = bindIdentityPersistence({
-    getIdentity: async () => identity,
-    setIdentity: async (record) => {
-      identity = record;
+    getIdentity: () => fixturePromise(() => identity),
+    setIdentity: (record) => {
+      return fixturePromise(() => {
+        identity = record;
+      });
     },
-    readNeighborIdentity: async () => neighbor,
-    writeNeighborIdentity: async (record) => {
-      neighbor = record;
+    readNeighborIdentity: () => fixturePromise(() => neighbor),
+    writeNeighborIdentity: (record) => {
+      return fixturePromise(() => {
+        neighbor = record;
+      });
     },
   });
   const instance = createNativeVfs({ rootDirectory: directory, catalog: APP_TABLE });
@@ -85,12 +93,33 @@ test("original default manifests use host assets, retry failed reads and preserv
     expect((await vfs.stat("/Home/Desktop/Wrench"))?.target).toBe("/Apps/Studio/Wrench.app");
     const welcome = await vfs.stat("/Home/Desktop/Welcome to YoreNet");
     expect(welcome?.target).toBe("/System/Web/Welcome to YoreNet.html");
-    const welcomePage = await vfs.stat(welcome!.target!);
+    const welcomePage = await vfs.stat(
+      requiredFixtureValue(
+        requiredFixtureValue(
+          welcome,
+          "original default manifests use host assets, retry failed reads and preserve existing user records requires welcome",
+        ).target,
+        "original default manifests use host assets, retry failed reads and preserve existing user records requires welcome!.target",
+      ),
+    );
     expect(welcomePage?.type).toBe("webpage");
     expect(welcomePage?.writable).toBe(false);
-    expect(await readFile(resolve(import.meta.dir, "..", welcomePage!.file!), "utf8")).toContain(
-      "Welcome to YoreNet",
-    );
+    expect(
+      await readFile(
+        resolve(
+          import.meta.dir,
+          "..",
+          requiredFixtureValue(
+            requiredFixtureValue(
+              welcomePage,
+              "original default manifests use host assets, retry failed reads and preserve existing user records requires welcomePage",
+            ).file,
+            "original default manifests use host assets, retry failed reads and preserve existing user records requires welcomePage!.file",
+          ),
+        ),
+        "utf8",
+      ),
+    ).toContain("Welcome to YoreNet");
     expect(await vfs.stat("/Home/Library/Wrench/Libraries/Card Table.wrench")).not.toBeNull();
     const calcPin = "/Home/Library/Launcher/Calc";
     expect((await vfs.stat(calcPin))?.target).toBe("/Apps/Accessories/Calc.wap");
@@ -98,8 +127,14 @@ test("original default manifests use host assets, retry failed reads and preserv
     expect(local.get("yore.documents-seed-version")).toBeNull();
     for (const path of ["/Home/Music", "/Home/Games"])
       expect((await vfs.list(path)).length).toBeGreaterThan(0);
-    const first = (await vfs.list("/Home/Music"))[0]!;
-    await vfs.patch(first.path!, { title: "User title" });
+    const first = (await vfs.list("/Home/Music"))[0];
+    await vfs.patch(
+      requiredFixtureValue(
+        first.path,
+        "original default manifests use host assets, retry failed reads and preserve existing user records requires first.path",
+      ),
+      { title: "User title" },
+    );
     failDocuments = false;
     reads.length = 0;
     await seedSystemDefaults(assets);
@@ -112,7 +147,16 @@ test("original default manifests use host assets, retry failed reads and preserv
     expect((await vfs.list("/Home/Documents")).length).toBeGreaterThan(0);
     expect(local.get("yore.documents-seed-version")).toBe("3");
     expect((await vfs.stat("/Home/Documents/Teapot.obj"))?.mime).toBe("model/obj");
-    expect((await vfs.stat(first.path!))?.title).toBe("User title");
+    expect(
+      (
+        await vfs.stat(
+          requiredFixtureValue(
+            first.path,
+            "original default manifests use host assets, retry failed reads and preserve existing user records requires first.path",
+          ),
+        )
+      )?.title,
+    ).toBe("User title");
 
     // A prior backfill version gains Wrench without restoring an older icon
     // the user removed; removing Wrench afterward also stays a user choice.

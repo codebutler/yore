@@ -1,3 +1,4 @@
+import { requiredValue } from "./invariant.ts";
 import type { EditingSelection } from "./editing-session-contract.ts";
 
 /** Literal search uses the previous editor's Unicode compatibility normalization
@@ -17,7 +18,12 @@ export function* editorOccurrences(text: string, query: string, from = 0, to = t
     count = 0;
   for (let offset = from; offset < to; ) {
     const start = offset;
-    const point = String.fromCodePoint(text.codePointAt(offset)!);
+    const point = String.fromCodePoint(
+      requiredValue(
+        text.codePointAt(offset),
+        "editor-occurrences.ts: expected text.codePointAt(offset)",
+      ),
+    );
     offset += point.length;
     if (offset > to) break;
     const normalized = point.normalize("NFKD");

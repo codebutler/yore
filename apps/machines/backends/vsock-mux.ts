@@ -226,7 +226,7 @@ export class VsockMux {
   }
 
   private _key(conn: VsockConnection): string {
-    return `${conn.hostPort}:${conn.guestPort}`;
+    return `${String(conn.hostPort)}:${String(conn.guestPort)}`;
   }
 
   // ---- inbound (guest → host) ----
@@ -237,14 +237,14 @@ export class VsockMux {
    */
   deliver(packet: Uint8Array): void {
     if (packet.length < VSOCK_HDR_LEN) {
-      this._log(`[vsock] short packet (${packet.length} < ${VSOCK_HDR_LEN})`);
+      this._log(`[vsock] short packet (${String(packet.length)} < ${String(VSOCK_HDR_LEN)})`);
       return;
     }
     const hdr = decodeHdr(packet);
     // guest→host: src=guest, dst=host. Our key is (hostPort, guestPort).
     const hostPort = hdr.dstPort;
     const guestPort = hdr.srcPort;
-    const key = `${hostPort}:${guestPort}`;
+    const key = `${String(hostPort)}:${String(guestPort)}`;
     let conn = this._conns.get(key);
 
     switch (hdr.op) {
@@ -262,6 +262,8 @@ export class VsockMux {
         try {
           onConn(conn);
         } catch (e) {
+          // Preserve the existing native diagnostic interpolation and its coercion failures.
+          // oxlint-disable-next-line typescript/restrict-template-expressions
           this._log(`[vsock] listener threw: ${e}`);
         }
         return;
@@ -309,7 +311,7 @@ export class VsockMux {
         return;
       }
       default:
-        this._log(`[vsock] unhandled op ${hdr.op}`);
+        this._log(`[vsock] unhandled op ${String(hdr.op)}`);
     }
   }
 
@@ -391,17 +393,34 @@ export class VsockMux {
     try {
       conn._fireClose();
     } catch (e) {
+      // Preserve the existing native diagnostic interpolation and its coercion failures.
+      // oxlint-disable-next-line typescript/restrict-template-expressions
       this._log(`[vsock] onClose threw: ${e}`);
     }
   }
 
-  /** Drop all state (teardown). Does not emit RSTs — the guest is going away. */
+  /** Drop all state and notify open connections after every write is refused.
+   * Does not emit RSTs — the guest is going away. */
   destroy(): void {
     this._listeners.clear();
+    const closing: VsockConnection[] = [];
     for (const conn of this._conns.values()) {
+      if (conn.open) closing.push(conn);
       conn.open = false;
       conn._clearPending();
     }
     this._conns.clear();
+    // Refuse every old write before callbacks run. A callback may destroy the
+    // mux again; the old connections have already left its ownership map.
+    const failures: unknown[] = [];
+    for (const conn of closing) {
+      try {
+        conn._fireClose();
+      } catch (error) {
+        failures.push(error);
+      }
+    }
+    if (failures.length === 1) throw failures[0];
+    if (failures.length) throw new AggregateError(failures, "Vsock close callbacks failed");
   }
 }

@@ -47,8 +47,12 @@ export function create(context: AppFactoryContext) {
       return view;
     },
     {
-      onShow: () => boot(),
-      onQuit: () => teardown(),
+      onShow: () => {
+        boot();
+      },
+      onQuit: () => {
+        teardown();
+      },
     },
   );
 

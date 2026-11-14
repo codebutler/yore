@@ -1,4 +1,3 @@
-// @ts-nocheck
 import { test, expect, describe } from "bun:test";
 import {
   stableStringify,
@@ -52,7 +51,9 @@ function fakeYMap() {
   const ymap = {
     set: (k, v) => m.set(k, v),
     delete: (k) => m.delete(k),
-    forEach: (fn) => m.forEach((v, k) => fn(v, k)),
+    forEach: (fn) => {
+      m.forEach((v, k) => fn(v, k));
+    },
     _map: m,
   };
   ymap.doc = { transact: (fn) => fn() };

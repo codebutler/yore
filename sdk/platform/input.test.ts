@@ -33,9 +33,9 @@ test("one physical stream derives activity, awareness, saver motion and position
     onAwarenessActivity(() => calls.push("aware")),
     onGlobalKeys((key) => calls.push(key.kind)),
     onWindowBlur(() => calls.push("blur")),
-    onGlobalPointerPosition(({ x, y }) => calls.push(`${x},${y}`)),
+    onGlobalPointerPosition(({ x, y }) => calls.push(`${String(x)},${String(y)}`)),
     onScreensaverPointerActivity({
-      onMove: (x, y) => calls.push(`move:${x},${y}`),
+      onMove: (x, y) => calls.push(`move:${String(x)},${String(y)}`),
       onPress: () => calls.push("press"),
     }),
   ];

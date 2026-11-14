@@ -18,28 +18,44 @@
 //
 // Natural Earth is public domain (naturalearthdata.com) — free to vendor.
 
-// @ts-nocheck — build-time Node script (fs/fetch; not part of the browser SDK).
 import { writeFileSync, readFileSync, existsSync, mkdirSync, mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
+import { z } from "zod";
+import { lineGeometry } from "./build-tiger-edition.mjs";
+const position = z.tuple([z.number(), z.number()]).rest(z.number());
+const polygon = z.array(z.array(position));
+const polygonGeometry = z.discriminatedUnion("type", [
+  z.object({ type: z.literal("Polygon"), coordinates: polygon }),
+  z.object({ type: z.literal("MultiPolygon"), coordinates: z.array(polygon) }),
+]);
+const collection = z.object({ features: z.array(z.object({ geometry: z.unknown() })).optional() });
+/** @typedef {[number,number,...number[]]} Position */
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const OUT = join(HERE, "../../apps/atlas/world.json");
 const BASE = "https://raw.githubusercontent.com/nvkelso/natural-earth-vector/master/geojson";
 
+/** @param {number} n */
 const round = (n) => Math.round(n * 1000) / 1000; // ~110m — invisible at 110m scale
 
 // Perpendicular-distance (Douglas-Peucker) line simplification on [lon,lat].
 // Same algorithm as build-mapdata.mjs; light tolerance (110m is already coarse).
+/** @param {Position[]} points
+ * @param {number} tol
+ * @returns {Position[]} */
 function simplify(points, tol) {
   if (points.length < 3) return points;
   const sqTol = tol * tol;
   const keep = new Uint8Array(points.length);
   keep[0] = keep[points.length - 1] = 1;
+  /** @type {[number,number][]} */
   const stack = [[0, points.length - 1]];
   while (stack.length) {
-    const [first, last] = stack.pop();
+    const segment = stack.pop();
+    if (!segment) throw new Error("Missing world-map simplification segment");
+    const [first, last] = segment;
     let maxSq = 0;
     let idx = 0;
     const [ax, ay] = points[first];
@@ -64,18 +80,21 @@ function simplify(points, tol) {
       stack.push([first, idx], [idx, last]);
     }
   }
+  /** @type {Position[]} */
   const out = [];
   for (let i = 0; i < points.length; i++)
     if (keep[i]) out.push([round(points[i][0]), round(points[i][1])]);
   return out;
 }
 
+/** @param {string} dir
+ * @param {string} name */
 async function fetchSource(dir, name) {
   const dest = join(dir, `${name}.geojson`);
   if (existsSync(dest)) return dest;
   process.stdout.write(`  fetching ${name}… `);
   const resp = await fetch(`${BASE}/${name}.geojson`);
-  if (!resp.ok) throw new Error(`${name}: HTTP ${resp.status}`);
+  if (!resp.ok) throw new Error(`${name}: HTTP ${String(resp.status)}`);
   writeFileSync(dest, Buffer.from(await resp.arrayBuffer()));
   console.log("ok");
   return dest;
@@ -84,12 +103,14 @@ async function fetchSource(dir, name) {
 // Extract every polygon ring from a feature collection, simplified. Returns
 // [{ rings:[[[lon,lat]…]…] }] — one entry per feature (Multi-polygons keep
 // their rings grouped so evenodd fill punches holes correctly).
-function polygons(gj, tol) {
+/** @param {unknown} input
+ * @param {number} tol */
+function polygons(input, tol) {
   const out = [];
-  for (const f of gj.features || []) {
+  for (const f of collection.parse(input).features || []) {
     if (!f.geometry) continue;
-    const polys =
-      f.geometry.type === "MultiPolygon" ? f.geometry.coordinates : [f.geometry.coordinates];
+    const geometry = polygonGeometry.parse(f.geometry);
+    const polys = geometry.type === "MultiPolygon" ? geometry.coordinates : [geometry.coordinates];
     const rings = [];
     for (const poly of polys)
       for (const ring of poly) {
@@ -102,12 +123,15 @@ function polygons(gj, tol) {
 }
 
 // Extract line features (rivers), simplified → [{ pts:[[lon,lat]…] }].
-function lines(gj, tol) {
+/** @param {unknown} input
+ * @param {number} tol */
+function lines(input, tol) {
   const out = [];
-  for (const f of gj.features || []) {
+  for (const f of collection.parse(input).features || []) {
     if (!f.geometry) continue;
+    const geometry = lineGeometry.parse(f.geometry);
     const segs =
-      f.geometry.type === "MultiLineString" ? f.geometry.coordinates : [f.geometry.coordinates];
+      geometry.type === "MultiLineString" ? geometry.coordinates : [geometry.coordinates];
     for (const seg of segs) {
       const pts = simplify(seg, tol);
       if (pts.length >= 2) out.push({ pts });
@@ -120,7 +144,10 @@ async function main() {
   const srcArg = process.argv.indexOf("--src");
   const srcDir =
     srcArg >= 0 ? process.argv[srcArg + 1] : mkdtempSync(join(tmpdir(), "atlas-world-"));
+  if (!srcDir) throw new Error("--src requires a directory");
   mkdirSync(srcDir, { recursive: true });
+  /** @param {string} n
+   * @returns {Promise<unknown>} */
   const read = async (n) => JSON.parse(readFileSync(await fetchSource(srcDir, n), "utf8"));
 
   const land = polygons(await read("ne_110m_land"), 0.05);
@@ -132,11 +159,13 @@ async function main() {
   writeFileSync(OUT, JSON.stringify(out));
   const kb = (readFileSync(OUT).length / 1024).toFixed(0);
   console.log(
-    `\n${OUT}\n  land ${land.length}, countries ${countries.length}, lakes ${lakes.length}, rivers ${rivers.length} — ${kb}KB`,
+    `\n${OUT}\n  land ${String(land.length)}, countries ${String(countries.length)}, lakes ${String(lakes.length)}, rivers ${String(rivers.length)} — ${kb}KB`,
   );
 }
 
-main().catch((e) => {
-  console.error(e);
-  process.exit(1);
-});
+main().catch(
+  /** @param {unknown} e */ (e) => {
+    console.error(e);
+    process.exit(1);
+  },
+);

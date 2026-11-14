@@ -12,6 +12,7 @@
 // supplies ImageData and createImageBitmap. Anything Greenfield reaches for
 // beyond this is absent, as in any worker, and fails where it is used.
 
+import { promiseFrom } from "../../../std/promise.ts";
 type AnyRecord = Record<PropertyKey, unknown>;
 
 /** The pointer Greenfield asked the page for. */
@@ -136,7 +137,7 @@ export async function installGreenfieldPage(root: string): Promise<GreenfieldPag
       style,
     );
     if (picture) {
-      const pixels = pictures.get(picture[1]!);
+      const pixels = pictures.get(picture[1]);
       if (!pixels) return;
       cursorListener?.({
         ...pixels,
@@ -191,8 +192,10 @@ export async function installGreenfieldPage(root: string): Promise<GreenfieldPag
         if (text === null) throw Object.assign(new Error("No clipboard text"), { code: 0 });
         return text;
       },
-      async writeText(text: string) {
-        clipboard?.writeText(text);
+      writeText(text: string) {
+        return promiseFrom(() => {
+          clipboard?.writeText(text);
+        });
       },
     },
   });
@@ -207,7 +210,9 @@ export async function installGreenfieldPage(root: string): Promise<GreenfieldPag
   if (typeof scope.requestAnimationFrame !== "function") {
     scope.requestAnimationFrame = (callback: (time: number) => void) =>
       setTimeout(() => callback(performance.now()), 16);
-    scope.cancelAnimationFrame = (handle: ReturnType<typeof setTimeout>) => clearTimeout(handle);
+    scope.cancelAnimationFrame = (handle: ReturnType<typeof setTimeout>) => {
+      clearTimeout(handle);
+    };
   }
 
   // A canvas element: a 2D backing (made on first use), or the null scene GL.
@@ -271,7 +276,7 @@ export async function installGreenfieldPage(root: string): Promise<GreenfieldPag
         width,
         height,
       );
-      const token = `yore-cursor:${++nextPicture}`;
+      const token = `yore-cursor:${String(++nextPicture)}`;
       pictures.set(token, { width, height, data: new Uint8ClampedArray(image.data) });
       // Greenfield sets the style right after; keep only the latest few.
       for (const key of [...pictures.keys()].slice(0, -4)) pictures.delete(key);

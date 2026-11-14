@@ -17,7 +17,11 @@ export function create(context: AppFactoryContext) {
     context,
     { app: "help", title: "Help", singleton: true, width: 820, height: 560 },
     (window) => buildHelpView(window, context.content),
-    { onQuit: (view) => view.dispose() },
+    {
+      onQuit: (view) => {
+        view.dispose();
+      },
+    },
   );
 
   interface ShowOptions {

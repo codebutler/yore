@@ -30,7 +30,7 @@ const WINDOW_DAYS = 90;
 export interface AgendaViewOpts {
   focusDate: Date;
   events: CalEvent[];
-  onEdit: (e: CalEvent) => void;
+  onEdit: (e: CalEvent) => unknown;
 }
 
 export function buildAgendaView({ focusDate, events: rawEvents, onEdit }: AgendaViewOpts): Widget {
@@ -38,7 +38,7 @@ export function buildAgendaView({ focusDate, events: rawEvents, onEdit }: Agenda
 
   const winStart = startOfDay(focusDate).getTime();
   const winEnd = startOfDay(addDays(focusDate, WINDOW_DAYS)).getTime();
-  const visible = (expandEvents(rawEvents, { start: winStart, end: winEnd }) as CalEvent[]).sort(
+  const visible = expandEvents(rawEvents, { start: winStart, end: winEnd }).sort(
     (a, b) => a.dtStart - b.dtStart,
   );
 
@@ -48,7 +48,7 @@ export function buildAgendaView({ focusDate, events: rawEvents, onEdit }: Agenda
         .p(16)
         .foreground(fg(0.55))
         .align("center")
-        .text("Nothing scheduled in the next " + WINDOW_DAYS + " days."),
+        .text("Nothing scheduled in the next " + String(WINDOW_DAYS) + " days."),
     );
   }
 
@@ -57,7 +57,7 @@ export function buildAgendaView({ focusDate, events: rawEvents, onEdit }: Agenda
   let firstHead = true;
   for (const ev of visible) {
     const d = new Date(Math.max(ev.dtStart, winStart));
-    const key = d.getFullYear() + "-" + d.getMonth() + "-" + d.getDate();
+    const key = String(d.getFullYear()) + "-" + String(d.getMonth()) + "-" + String(d.getDate());
     if (key !== currentDayKey) {
       currentDayKey = key;
       const head = new Box()
@@ -78,7 +78,7 @@ export function buildAgendaView({ focusDate, events: rawEvents, onEdit }: Agenda
   return root;
 }
 
-function makeRow(ev: CalEvent, onEdit: (e: CalEvent) => void): Widget {
+function makeRow(ev: CalEvent, onEdit: (e: CalEvent) => unknown): Widget {
   const color = categoryColor(ev.category ?? "other");
   const swatch = new Box().w(8).h(8).rounded(2).flexNone().background(hex(color)).noPointer();
   const timeCell = new Box()

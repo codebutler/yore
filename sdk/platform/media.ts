@@ -87,9 +87,11 @@ export function createAudioMedia(): AudioMedia {
     try {
       pending = Promise.resolve(current.dispose());
     } catch (error) {
+      // Propagate the original acquired failure; wrapping would change error identity.
+      // oxlint-disable-next-line typescript/prefer-promise-reject-errors
       pending = Promise.reject(error);
     }
-    const observed = pending.catch((error) => {
+    const observed = pending.catch((error: unknown) => {
       errors.push(error);
     });
     retiring.add(observed);
@@ -110,7 +112,7 @@ export function createAudioMedia(): AudioMedia {
       if (errors.length) throw new AggregateError(errors, "Audio media cleanup failed");
     });
     if (owner) {
-      const observed = disposal.catch((error) => {
+      const observed = disposal.catch((error: unknown) => {
         owner.errors.push(error);
       });
       owner.retiring.add(observed);
@@ -136,15 +138,16 @@ export function createAudioMedia(): AudioMedia {
       };
       const acquired = create(
         value,
-        (event) =>
+        (event) => {
           dispatch(() => {
             if (disposed || generation !== revision) return;
             for (const callback of Array.from(listeners.get(event) ?? [])) {
               if (disposed || generation !== revision) return;
               callback();
             }
-          }),
-        (error) =>
+          });
+        },
+        (error) => {
           dispatch(() => {
             if (disposed || generation !== revision) return;
             failure = { error };
@@ -153,7 +156,8 @@ export function createAudioMedia(): AudioMedia {
               if (disposed || generation !== revision) return;
               callback(error);
             }
-          }),
+          });
+        },
       );
       installing = false;
       if (disposed || generation !== revision) retire(acquired);

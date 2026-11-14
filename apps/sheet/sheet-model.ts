@@ -74,7 +74,7 @@ export function letterCol(letters: string): number {
 }
 
 export function cellRef(col: number, row: number): string {
-  return colLetter(col) + row;
+  return colLetter(col) + String(row);
 }
 
 export function parseRef(ref: unknown): { col: number; row: number } | null {
@@ -177,8 +177,8 @@ export function summarize(state: SheetState): string {
   const n = Object.keys(state.cells).length;
   const imgs = state.images.length;
   const parts: string[] = [];
-  parts.push(n === 1 ? "1 cell" : n + " cells");
-  if (imgs > 0) parts.push(imgs === 1 ? "1 image" : imgs + " images");
+  parts.push(n === 1 ? "1 cell" : String(n) + " cells");
+  if (imgs > 0) parts.push(imgs === 1 ? "1 image" : String(imgs) + " images");
   return parts.join(" • ");
 }
 

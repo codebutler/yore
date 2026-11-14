@@ -12,6 +12,7 @@ import * as M from "../../../../gui/lists.ts";
 import * as D from "./index.ts";
 import type { SelectEntry as S_SelectEntry } from "../../../../gui/internal/widgets/select-types.ts";
 import type { TreeNode as S_TreeNode } from "../../../../gui/internal/widgets/tree.ts";
+import type { ListViewItem as U_ListViewItem } from "../../../../gui/internal/widgets/list-view.ts";
 import { membersText } from "../toolkit/host.ts";
 import { membersWidget } from "../toolkit/host.ts";
 import { wrapWidget } from "../toolkit/host.ts";
@@ -132,9 +133,7 @@ export const membersDataTable = (o: M.DataTable): ClassImpl<typeof D.DataTable> 
           a.rows.map((x) =>
             ((r) => ({
               ...compact(r),
-              cells: r.cells.map((x) =>
-                typeof x === "object" && x !== null ? wrapWidget.unwrap(x) : x,
-              ),
+              cells: r.cells.map((x) => (typeof x === "object" ? wrapWidget.unwrap(x) : x)),
             }))(x),
           ),
         );
@@ -202,12 +201,12 @@ export const membersFileTile = (o: M.FileTile): ClassImpl<typeof D.FileTile> => 
         o.spec(
           a.value == null
             ? null
-            : typeof a.value === "object" && a.value !== null
+            : typeof a.value === "object"
               ? ((r) => ({
                   ...compact(r),
-                  base: r?.base == null ? undefined : prefixed(r.base, "px-"),
-                  inside: r?.inside == null ? undefined : prefixed(r.inside, "px-"),
-                  overlay: r?.overlay == null ? undefined : prefixed(r.overlay, "px-"),
+                  base: r.base == null ? undefined : prefixed(r.base, "px-"),
+                  inside: r.inside == null ? undefined : prefixed(r.inside, "px-"),
+                  overlay: r.overlay == null ? undefined : prefixed(r.overlay, "px-"),
                 }))(a.value)
               : typeof a.value === "string"
                 ? prefixed(a.value, "px-")
@@ -324,12 +323,12 @@ export const membersIconGrid = (o: M.IconGrid): ClassImpl<typeof D.IconGrid> => 
           ((r) => ({ ...compact(r) }))(a.opts),
           a.glyph == null
             ? undefined
-            : typeof a.glyph === "object" && a.glyph !== null
+            : typeof a.glyph === "object"
               ? ((r) => ({
                   ...compact(r),
-                  base: r?.base == null ? undefined : prefixed(r.base, "px-"),
-                  inside: r?.inside == null ? undefined : prefixed(r.inside, "px-"),
-                  overlay: r?.overlay == null ? undefined : prefixed(r.overlay, "px-"),
+                  base: r.base == null ? undefined : prefixed(r.base, "px-"),
+                  inside: r.inside == null ? undefined : prefixed(r.inside, "px-"),
+                  overlay: r.overlay == null ? undefined : prefixed(r.overlay, "px-"),
                 }))(a.glyph)
               : typeof a.glyph === "string"
                 ? prefixed(a.glyph, "px-")
@@ -400,7 +399,7 @@ export const membersListView = (o: M.ListView): ClassImpl<typeof D.ListView> => 
           a.value.map((x) =>
             ((r) => ({
               ...compact(r),
-              leading: r?.leading == null ? undefined : wrapWidgetNode.unwrap(r.leading),
+              leading: r.leading == null ? undefined : wrapWidgetNode.unwrap(r.leading),
             }))(x),
           ),
         );
@@ -410,7 +409,7 @@ export const membersListView = (o: M.ListView): ClassImpl<typeof D.ListView> => 
       },
       getRows: (_a, _c) => {
         const r = o.getRows();
-        return r.map((x) => (x == null ? x : out_ListViewItem(x)) as never);
+        return r.map((x) => out_ListViewItem(x) as never);
       },
       keyAt: (a, _c) => {
         const r = o.keyAt(a.index);
@@ -632,11 +631,11 @@ export const membersTree = (o: M.Tree): ClassImpl<typeof D.Tree> => {
           a.value.map((x) =>
             ((r) => ({
               ...compact(r),
-              glyph: r?.glyph == null ? undefined : ((r) => ({ ...compact(r) }))(r.glyph),
+              glyph: r.glyph == null ? undefined : ((r) => ({ ...compact(r) }))(r.glyph),
               children:
-                r?.children == null ? undefined : r.children.map((x) => nested<S_TreeNode>(x)),
+                r.children == null ? undefined : r.children.map((x) => nested<S_TreeNode>(x)),
               toggles:
-                r?.toggles == null
+                r.toggles == null
                   ? undefined
                   : r.toggles.map((x) => ((r) => ({ ...compact(r) }))(x)),
             }))(x),
@@ -846,7 +845,7 @@ export const membersSidebar = (o: M.Sidebar): ClassImpl<typeof D.Sidebar> => {
 };
 export const wrapSidebar = handleClass(D.Sidebar, M.Sidebar, membersSidebar);
 function out_ListViewItem(v: unknown): unknown {
-  const r = v as Record<string, never>;
+  const r = v as U_ListViewItem;
   return { ...r, leading: r.leading == null ? r.leading : wrapWidgetNode.wrap(r.leading) };
 }
 
@@ -858,13 +857,10 @@ export const bindings: readonly ServiceBinding[] = [
         a.nodes.map((x) =>
           ((r) => ({
             ...compact(r),
-            glyph: r?.glyph == null ? undefined : ((r) => ({ ...compact(r) }))(r.glyph),
-            children:
-              r?.children == null ? undefined : r.children.map((x) => nested<S_TreeNode>(x)),
+            glyph: r.glyph == null ? undefined : ((r) => ({ ...compact(r) }))(r.glyph),
+            children: r.children == null ? undefined : r.children.map((x) => nested<S_TreeNode>(x)),
             toggles:
-              r?.toggles == null
-                ? undefined
-                : r.toggles.map((x) => ((r) => ({ ...compact(r) }))(x)),
+              r.toggles == null ? undefined : r.toggles.map((x) => ((r) => ({ ...compact(r) }))(x)),
           }))(x),
         ),
       );
@@ -892,7 +888,7 @@ export const bindings: readonly ServiceBinding[] = [
             : a.items.map((x) =>
                 ((r) => ({
                   ...compact(r),
-                  leading: r?.leading == null ? undefined : wrapWidgetNode.unwrap(r.leading),
+                  leading: r.leading == null ? undefined : wrapWidgetNode.unwrap(r.leading),
                 }))(x),
               ),
         ),
@@ -924,14 +920,11 @@ export const bindings: readonly ServiceBinding[] = [
                   items: r.items.map((x) =>
                     ((r) => ({
                       ...compact(r),
-                      label:
-                        typeof r.label === "object" && r.label !== null
-                          ? wrapWidget.unwrap(r.label)
-                          : r.label,
-                      trailing: r?.trailing == null ? undefined : wrapWidget.unwrap(r.trailing),
+                      label: typeof r.label === "object" ? wrapWidget.unwrap(r.label) : r.label,
+                      trailing: r.trailing == null ? undefined : wrapWidget.unwrap(r.trailing),
                     }))(x),
                   ),
-                  extra: r?.extra == null ? undefined : wrapWidget.unwrap(r.extra),
+                  extra: r.extra == null ? undefined : wrapWidget.unwrap(r.extra),
                 }))(x),
               ),
         ),

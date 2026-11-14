@@ -21,12 +21,16 @@ describe("a fluent method is a one-way post", () => {
     try {
       const rc = await Promise.race([
         vm.interpret('import "gui/toolkit" for Box\nBox.new().z(3)\nSystem.print("after")'),
-        new Promise<string>((resolve) => setTimeout(() => resolve("parked"), 2000)),
+        new Promise<string>((resolve) =>
+          setTimeout(() => {
+            resolve("parked");
+          }, 2000),
+        ),
       ]);
       expect(rc).toBe(0);
       expect(vm.output()).toBe("after\n");
     } finally {
-      vm.dispose();
+      await vm.dispose();
     }
   });
 
@@ -54,7 +58,7 @@ System.print("after")
           errors.slice(1).some((e) => e.type === 2 && e.module === "main" && e.line === 3),
         ).toBe(true);
       } finally {
-        vm.dispose();
+        await vm.dispose();
       }
     });
 
@@ -82,7 +86,7 @@ go.set(true)
         expect(rc).toBe(0);
         expect(vm.output()).toBe("true\ntrue\n");
       } finally {
-        vm.dispose();
+        await vm.dispose();
       }
     });
 
@@ -110,7 +114,7 @@ System.print("after close")
         expect(vm.errors()).toEqual([]);
         expect(vm.output()).toBe("load\nafter load\nunload\nafter close\n");
       } finally {
-        vm.dispose();
+        await vm.dispose();
       }
     });
 });

@@ -34,7 +34,7 @@ export function createRecordStore<T>(options: {
   const within = scope.length ? ` WHERE ${scope.map((key) => `${key}=?`).join(" AND ")}` : "";
   const database = new Database(options.path, { create: true });
   try {
-    database.exec(`PRAGMA journal_mode=WAL; CREATE TABLE IF NOT EXISTS ${table} (
+    database.run(`PRAGMA journal_mode=WAL; CREATE TABLE IF NOT EXISTS ${table} (
       ${keys.map((key) => `${key} TEXT NOT NULL`).join(",")},
       ${encoding ? "encoding TEXT NOT NULL," : ""}
       value ${options.valueType} NOT NULL, PRIMARY KEY(${keys.join(",")}))`);
@@ -69,7 +69,7 @@ export function createRecordStore<T>(options: {
   }
   function begin(mode: Mode) {
     if (active) throw new Error("Record transaction already active");
-    database.exec(mode === "readwrite" ? "BEGIN IMMEDIATE" : "BEGIN");
+    database.run(mode === "readwrite" ? "BEGIN IMMEDIATE" : "BEGIN");
     active = true;
     let admitting = true;
     function access(values: readonly string[], write = false) {
@@ -110,7 +110,7 @@ export function createRecordStore<T>(options: {
   }
   function rollback(error: unknown): never {
     try {
-      database.exec("ROLLBACK");
+      database.run("ROLLBACK");
     } catch (cleanup) {
       throw new AggregateError([error, cleanup], `${transactionName} and rollback failed`);
     }
@@ -126,7 +126,7 @@ export function createRecordStore<T>(options: {
         if (result instanceof Promise)
           throw new TypeError("Use transactionAsync for async operations");
         tx.end();
-        database.exec("COMMIT");
+        database.run("COMMIT");
         return result;
       } catch (error) {
         tx.end();
@@ -140,6 +140,8 @@ export function createRecordStore<T>(options: {
       try {
         live();
       } catch (error) {
+        // Preserve the exact startup failure, including a caller-supplied getter's thrown value.
+        // oxlint-disable-next-line typescript/prefer-promise-reject-errors -- original failure identity crosses the async transaction boundary
         return Promise.reject(error);
       }
       pending++;
@@ -148,7 +150,7 @@ export function createRecordStore<T>(options: {
         try {
           const result = await operation(tx.records);
           tx.end();
-          database.exec("COMMIT");
+          database.run("COMMIT");
           return result;
         } catch (error) {
           tx.end();
@@ -175,7 +177,9 @@ export function createRecordStore<T>(options: {
       if (closing) return closing;
       if (disposed) return Promise.resolve();
       disposed = true;
-      closing = queue.then(() => database.close());
+      closing = queue.then(() => {
+        database.close();
+      });
       return closing;
     },
   };

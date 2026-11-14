@@ -5,6 +5,7 @@ import { constructorsOf, type ClassImpl, type ServiceBinding } from "../../../bi
 import { handleClass, opt } from "../../../bindings/marshal.ts";
 import * as M from "../../../../gui/document.ts";
 import * as D from "./index.ts";
+import type { DocumentShare as U_DocumentShare } from "../../../../gui/internal/document.ts";
 
 export const membersDocument = (o: M.WindowDocument): ClassImpl<typeof D.Document> => {
   return {
@@ -14,9 +15,7 @@ export const membersDocument = (o: M.WindowDocument): ClassImpl<typeof D.Documen
       isDraft: { get: () => o.isDraft },
       edited: { get: () => o.edited },
       value: { get: () => o.value },
-      shareState: {
-        get: () => (o.shareState == null ? o.shareState : out_DocumentShare(o.shareState)) as never,
-      },
+      shareState: { get: () => out_DocumentShare(o.shareState) as never },
       sharing: { get: () => o.sharing },
       editable: { get: () => o.editable },
     },
@@ -70,7 +69,7 @@ export const membersDocument = (o: M.WindowDocument): ClassImpl<typeof D.Documen
 };
 export const wrapDocument = handleClass(D.Document, M.WindowDocument, membersDocument);
 function out_DocumentShare(v: unknown): unknown {
-  const r = v as Record<string, never>;
+  const r = v as U_DocumentShare & { source?: Parameters<typeof wrapDocument.wrap>[0] | null };
   return { ...r, source: r.source == null ? r.source : wrapDocument.wrap(r.source) };
 }
 

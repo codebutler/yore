@@ -68,8 +68,12 @@ function syncView(cx: ViewCx, hooks: Hooks): { root: Window } & Omit<SyncView, "
     .padX(6)
     .placeholder("sync:join?s=…&k=…")
     .spellcheck(false)
-    .onInput((value) => joinDraft.set(value))
-    .onEscape(() => hooks.requestHide());
+    .onInput((value) => {
+      joinDraft.set(value);
+    })
+    .onEscape(() => {
+      hooks.requestHide();
+    });
 
   async function refresh(): Promise<void> {
     shares.set(await loadShares());
@@ -132,7 +136,7 @@ function syncView(cx: ViewCx, hooks: Hooks): { root: Window } & Omit<SyncView, "
     computed(() => (shares.get().length ? shares.get() : [null])),
     (item) => {
       if (!item) return new EmptyState("No synced folders yet.");
-      const s = item as SyncShare;
+      const s = item;
       return new Box()
         .flexCol()
         .gap(4)

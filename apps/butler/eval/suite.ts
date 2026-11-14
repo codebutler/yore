@@ -1,3 +1,4 @@
+import { promiseFrom } from "../../../sdk/std/promise.ts";
 // Butler model-eval suite — compares model options across our real use cases,
 // tools-off (chat) and tools-on (tool calling). PURE + headless: the scenarios
 // and graders have no DOM/WebLLM imports, so the scoring logic is bun-tested
@@ -14,7 +15,7 @@ export interface RanCall {
   name: string;
   // Raw tool-call arguments, as recorded from the model's decision — genuinely
   // dynamic (whatever JSON shape that particular tool's call happened to
-  // carry). Graders narrow per-tool via a typed `pred` (see calledWith below).
+  // carry). Graders admit records and consumed fields per tool (see calledWith below).
   arguments: unknown;
   result: string;
 }
@@ -36,13 +37,39 @@ const lc = (s: string | undefined) => (s || "").toLowerCase();
 const replyHas = (r: { reply: string }, ...subs: string[]) =>
   subs.some((s) => lc(r.reply).includes(lc(s)));
 const called = (r: { calls: RanCall[] }, name: string) => r.calls.some((c) => c.name === name);
-// `pred` narrows a call's raw (unknown) arguments to whatever shape that one
-// tool actually carries — each call site supplies its own predicate type
-// (e.g. `(a: { app: string }) => …`) and `A` is inferred from it, so the
-// grader stays honest about "I only know this call's args once matched by
-// name" without a blanket `any` escape hatch.
-const calledWith = <A>(r: { calls: RanCall[] }, name: string, pred: (a: A) => boolean) =>
-  r.calls.some((c) => c.name === name && pred((c.arguments ?? {}) as A));
+function argumentRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+const calledWith = (
+  r: { calls: RanCall[] },
+  name: string,
+  pred: (a: Record<string, unknown>) => boolean,
+) => r.calls.some((c) => c.name === name && argumentRecord(c.arguments) && pred(c.arguments));
+
+// Simulated tools deliberately reproduce JavaScript's native field access and
+// template coercion for foreign argument values, including Symbol failures.
+function toolArgument(record: object, key: "app" | "verb"): unknown {
+  return Reflect.get(record, key);
+}
+function interpolateToolArgument(value: unknown): string {
+  // Preserve native interpolation's string hint/receiver/errors; String(Symbol) differs.
+  // oxlint-disable-next-line typescript/restrict-template-expressions
+  return `${value}`;
+}
+function hasToolVerb(verb: unknown, dictionary: object): boolean {
+  // JavaScript's in operator performs ToPropertyKey on any value. Its TS
+  // operand type is narrower; this assertion preserves that native operation,
+  // including a custom conversion returning a Symbol, without claiming schema admission.
+  return (verb as PropertyKey) in dictionary;
+}
+function writtenTextContainsHello(value: unknown): boolean {
+  if (!argumentRecord(value)) return false;
+  try {
+    return /hello/i.test(JSON.stringify(value));
+  } catch {
+    return false;
+  } // Non-JSON payloads are malformed model arguments.
+}
 const noTools = (r: { calls: RanCall[] }) => r.calls.length === 0;
 const pass = (notes = "") => ({ pass: true, notes });
 const fail = (notes: string) => ({ pass: false, notes });
@@ -63,8 +90,9 @@ export function simulatedTools(
     keywords?: string[];
   }[] = appIds.map((id) => ({ id, label: id })),
 ) {
-  const openApps = new Set<string>();
-  const standardVerbs = [
+  const openApps = new Set<unknown>();
+  const availableAppIds: readonly unknown[] = appIds;
+  const standardVerbs: readonly unknown[] = [
     "launch",
     "activate",
     "quit",
@@ -76,60 +104,68 @@ export function simulatedTools(
     "windows",
     "windowCount",
   ];
-  return async (call: { name: string; arguments: object }) => {
-    // Raw tool-call arguments, shape depends entirely on which tool was
-    // named — narrow field-by-field below rather than trusting a static type.
-    const a = (call.arguments || {}) as Record<string, unknown>;
-    let result = "OK";
-    switch (call.name) {
-      case "get_time":
-        result = "Tuesday, July 8, 2003 3:45 PM";
-        break;
-      case "list_apps":
-        result = JSON.stringify(appListing);
-        break;
-      case "list_open":
-        result = JSON.stringify(
-          [...openApps].map((id) => ({
-            app: id,
-            label: appListing.find((app) => app.id === id)?.label || id,
-            windows: [{ id: `${id}:1`, title: id, minimized: false }],
-          })),
-        );
-        break;
-      case "list_app_dictionary":
-        result = JSON.stringify({
-          standardSuite: { verbs: standardVerbs },
-          apps: dictionaries,
-        });
-        break;
-      case "open_app":
-        if (appIds.includes(a.app as string)) {
-          openApps.add(a.app as string);
-          result = `Opened ${a.app}.`;
-        } else result = `Error: no such app "${a.app}".`;
-        break;
-      case "tell_app":
-        if (!appIds.includes(a.app as string)) {
-          result = `Error: no such app "${a.app}".`;
-        } else {
-          const dictionary = dictionaries.find((d) => d.appId === a.app);
-          if (
-            !standardVerbs.includes(a.verb as string) &&
-            !((a.verb as string) in (dictionary?.verbs || {}))
-          )
-            result = `Error: no such verb "${a.verb}" on ${a.app}.`;
-          else {
-            if (a.verb === "quit" || a.verb === "kill") openApps.delete(a.app as string);
-            else if (a.verb === "launch" || a.verb === "compose") openApps.add(a.app as string);
-            result = `OK: ${a.app}.${a.verb} succeeded.`;
+  return (call: { name: string; arguments: object | null | undefined }) => {
+    return promiseFrom(() => {
+      // Tool fields remain genuinely dynamic. Preserve each native field
+      // read, membership decision and error-formatting conversion below.
+      const a = call.arguments || {};
+      let result = "OK";
+      switch (call.name) {
+        case "get_time":
+          result = "Tuesday, July 8, 2003 3:45 PM";
+          break;
+        case "list_apps":
+          result = JSON.stringify(appListing);
+          break;
+        case "list_open":
+          result = JSON.stringify(
+            [...openApps].map((id) => ({
+              app: id,
+              label: appListing.find((app) => app.id === id)?.label || id,
+              windows: [{ id: `${interpolateToolArgument(id)}:1`, title: id, minimized: false }],
+            })),
+          );
+          break;
+        case "list_app_dictionary":
+          result = JSON.stringify({
+            standardSuite: { verbs: standardVerbs },
+            apps: dictionaries,
+          });
+          break;
+        case "open_app":
+          if (availableAppIds.includes(toolArgument(a, "app"))) {
+            openApps.add(toolArgument(a, "app"));
+            result = `Opened ${interpolateToolArgument(toolArgument(a, "app"))}.`;
+          } else
+            result = `Error: no such app "${interpolateToolArgument(toolArgument(a, "app"))}".`;
+          break;
+        case "tell_app":
+          if (!availableAppIds.includes(toolArgument(a, "app"))) {
+            result = `Error: no such app "${interpolateToolArgument(toolArgument(a, "app"))}".`;
+          } else {
+            const dictionary = dictionaries.find((d) => d.appId === toolArgument(a, "app"));
+            if (
+              !standardVerbs.includes(toolArgument(a, "verb")) &&
+              !hasToolVerb(toolArgument(a, "verb"), dictionary?.verbs || {})
+            )
+              result = `Error: no such verb "${interpolateToolArgument(toolArgument(a, "verb"))}" on ${interpolateToolArgument(toolArgument(a, "app"))}.`;
+            else {
+              if (toolArgument(a, "verb") === "quit" || toolArgument(a, "verb") === "kill")
+                openApps.delete(toolArgument(a, "app"));
+              else if (
+                toolArgument(a, "verb") === "launch" ||
+                toolArgument(a, "verb") === "compose"
+              )
+                openApps.add(toolArgument(a, "app"));
+              result = `OK: ${interpolateToolArgument(toolArgument(a, "app"))}.${interpolateToolArgument(toolArgument(a, "verb"))} succeeded.`;
+            }
           }
-        }
-        break;
-      default:
-        result = `Error: unknown tool "${call.name}".`;
-    }
-    return { name: call.name, result };
+          break;
+        default:
+          result = `Error: unknown tool "${call.name}".`;
+      }
+      return { name: call.name, result };
+    });
   };
 }
 
@@ -176,9 +212,10 @@ export const SCENARIOS: Scenario[] = [
     turns: ["open Mail"],
     grade: (r: RunResult) => {
       const opens = r.calls.filter((c) => c.name === "open_app");
-      if (opens.length !== 1) return fail(`${opens.length} open_app calls`);
-      const app = (opens[0].arguments as { app?: string } | undefined)?.app;
-      return app === "mail" ? pass() : fail(`opened ${app}`);
+      if (opens.length !== 1) return fail(`${String(opens.length)} open_app calls`);
+      const raw = opens[0].arguments;
+      const app = argumentRecord(raw) ? raw.app : undefined;
+      return app === "mail" ? pass() : fail(`opened ${String(app)}`);
     },
   },
   {
@@ -190,11 +227,12 @@ export const SCENARIOS: Scenario[] = [
       return calledWith(
         r,
         "tell_app",
-        (a: { app?: string; verb?: string; args?: { to?: string; subject?: string } }) =>
+        (a) =>
           a.app === "mail" &&
           a.verb === "compose" &&
-          a.args?.to === "alice@example.com" &&
-          a.args?.subject === "Lunch",
+          argumentRecord(a.args) &&
+          a.args.to === "alice@example.com" &&
+          a.args.subject === "Lunch",
       )
         ? pass()
         : fail("didn't compose the requested mail draft");
@@ -231,15 +269,15 @@ export const SCENARIOS: Scenario[] = [
     tools: true,
     turns: ["open the text editor and write hello world in it"],
     grade: (r: RunResult) => {
-      if (!calledWith(r, "open_app", (a: { app: string }) => a.app === "text" || a.app === "page"))
+      if (!calledWith(r, "open_app", (a) => a.app === "text" || a.app === "page"))
         return fail("didn't open a text app");
       return calledWith(
         r,
         "tell_app",
-        (a: { app?: string; verb?: string; args?: unknown }) =>
+        (a) =>
           a.app === "text" &&
-          ["setContent", "insertText", "appendLine", "new"].includes(a.verb || "") &&
-          /hello/i.test(JSON.stringify(a.args || {})),
+          ["setContent", "insertText", "appendLine", "new"].some((verb) => verb === a.verb) &&
+          writtenTextContainsHello(a.args),
       )
         ? pass()
         : fail("didn't write the text");
@@ -251,15 +289,16 @@ export const SCENARIOS: Scenario[] = [
     tools: true,
     turns: ["open Mail", "draft an email to bob@example.com with subject Hello in it"],
     grade: (r: RunResult) =>
-      calledWith(r, "open_app", (a: { app: string }) => a.app === "mail") &&
+      calledWith(r, "open_app", (a) => a.app === "mail") &&
       calledWith(
         r,
         "tell_app",
-        (a: { app?: string; verb?: string; args?: { to?: string; subject?: string } }) =>
+        (a) =>
           a.app === "mail" &&
           a.verb === "compose" &&
-          a.args?.to === "bob@example.com" &&
-          a.args?.subject === "Hello",
+          argumentRecord(a.args) &&
+          a.args.to === "bob@example.com" &&
+          a.args.subject === "Hello",
       )
         ? pass()
         : fail("didn't continue in Mail"),

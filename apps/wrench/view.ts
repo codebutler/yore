@@ -1,3 +1,4 @@
+import { propertyAt } from "../../sdk/std/record.ts";
 import { MeshView } from "../../sdk/gui/mesh.ts";
 // Wrench IDE body — the toolkit tree for ONE project window: a main toolbar
 // (Run, Project Preferences, Make App and a search field that is
@@ -274,7 +275,7 @@ import {
   type Point,
   type Rect,
 } from "./cords.ts";
-import type { CordInput, CordsCommand, CordsReport, CordState } from "./cords-worker.ts";
+import type { CordInput, CordsCommand, CordState } from "./cords-worker.ts";
 import {
   CANDIDATE_CAP,
   connectCandidates,
@@ -287,6 +288,7 @@ import { environmentOf, mountedEnvironmentOf } from "../../sdk/gui/environment.t
 import { storage } from "../../sdk/system/prefs/app-state.ts";
 import { parseTypeText } from "../../sdk/wren/runtime/record-model.ts";
 import type { LangClass, LangMember, Type } from "../../sdk/wren/language/types.ts";
+import { itemAt } from "../../sdk/std/array.ts";
 
 /** No preview has failed a row of this form. */
 const NO_PREVIEW_FAILURES: PreviewFailures = new Map();
@@ -304,23 +306,23 @@ export interface WrenchViewOpts {
   /** Help at a class's page (a code hover's Open in Help). */
   onHelpClass: (help: HelpRef) => void;
   /** A property value was refused (a bad name, a bad colour); show why. */
-  onRejected: (message: string) => void;
-  onAddResource: () => void;
-  onRemoveResource: (name: string) => void;
+  onRejected: (message: string) => unknown;
+  onAddResource: () => unknown;
+  onRemoveResource: (name: string) => unknown;
   /** Events ▸ New handler…: the new method's name, or null (Cancel). */
   promptHandlerName: (event: string, suggestion: string) => Promise<string | null>;
   /** A Path row's "…": open the file picker; null when cancelled. */
   pickPath: (key: string, current: string) => Promise<string | null>;
   /** Tools ▸ Options (the dialog lives in index.ts). */
-  onOptions: () => void;
+  onOptions: () => unknown;
   /** Print… (the dialog lives in index.ts). */
-  onPrint: () => void;
+  onPrint: () => unknown;
   /** Ctrl+S: save the project now (after Format on Save, when it is on). */
-  onSave: () => void;
+  onSave: () => unknown;
   /** The IDE-wide Options (grid size, show grid, snap). */
   settings: ReadSignal<WrenchSettings>;
   /** Store the Options (View ▸ Show Bindings flips one of them). */
-  saveSettings: (next: WrenchSettings) => void;
+  saveSettings: (next: WrenchSettings) => unknown;
   /** This window's Run: "idle" before the first, then the runtime's states. */
   runState: ReadSignal<"idle" | RunState>;
   /** The code the running program runs; null when nothing runs. */
@@ -328,32 +330,32 @@ export interface WrenchViewOpts {
    *  nothing runs. */
   appliedCode: ReadSignal<ReadonlyMap<string, string> | null>;
   /** Apply Code Changes: Edit and Continue now, not after the typing pause. */
-  onApplyCode: () => void;
+  onApplyCode: () => unknown;
   /** Start the selected target, or the project's startup object. */
-  onRun: (mode?: "step-into", targetId?: string | null) => void;
+  onRun: (mode?: "step-into", targetId?: string | null) => unknown;
   /** Preview one shipped project entry with its desktop or window startup. */
   onRunEntry: (id: string | null) => void;
-  onEnd: () => void;
-  onRestart: () => void;
+  onEnd: () => unknown;
+  onRestart: () => unknown;
   /** Run ▸ Run Tests (⌘/Ctrl+;): every test file, or the tests the filter
    *  (or any of a list of filters) selects; results go to the Tests panel
    *  and Output. */
-  onRunTests: (filter?: TestFilter | readonly TestFilter[]) => void;
+  onRunTests: (filter?: TestFilter | readonly TestFilter[]) => unknown;
   /** Debug Test: the tests the filter selects, under the debugger (a ▶'s
    *  or a Tests row's Debug). Breakpoints in the test file stop; a failure
    *  stops at its line. */
-  onDebugTest: (filter: TestFilter) => void;
+  onDebugTest: (filter: TestFilter) => unknown;
   /** The Tests panel's Run tests on save: remember the choice for this project. */
-  onTestsOnSave: (on: boolean) => void;
+  onTestsOnSave: (on: boolean) => unknown;
   /** The Tests panel's Stop: end the running test run. */
-  onStopTests: () => void;
+  onStopTests: () => unknown;
   /** The Tests panel's review: keep the picture test row `rowId` drew as
    *  snapshot `name` (Accept, or a new one's Keep). */
-  onAcceptSnapshot: (rowId: string, name: string) => void;
+  onAcceptSnapshot: (rowId: string, name: string) => unknown;
   /** The Tests panel's review: throw that picture away (Reject). */
-  onRejectSnapshot: (rowId: string, name: string) => void;
+  onRejectSnapshot: (rowId: string, name: string) => unknown;
   /** The Tests panel's Accept All: every snapshot waiting for review. */
-  onAcceptAllSnapshots: () => void;
+  onAcceptAllSnapshots: () => unknown;
   /** This window's test results (the Tests panel and the ▶ marks). */
   tests: TestsModel;
   /** The Wren library (core, desktop, app classes) the language service
@@ -368,7 +370,7 @@ export interface WrenchViewOpts {
    *  (Go to Definition into a library). */
   onOpenLibrary: (path: string, at?: { moduleId: string; line: number; col: number }) => void;
   /** The Immediate window's command line: one line of Wren. */
-  onImmediate: (line: string) => void;
+  onImmediate: (line: string) => unknown;
   /** Watches changed (added or removed): re-evaluate them. */
   onWatchesChanged: () => void;
   /** Insert File: pick a file and read its text; null when cancelled. */
@@ -385,24 +387,24 @@ export interface WrenchViewOpts {
   /** The preview's debounce timer (default: setTimeout); a seam for tests. */
   previewTimers?: LivePreviewOptions["timers"];
   /** Make App (the sheet lives in index.ts). */
-  onMakeApp: () => void;
+  onMakeApp: () => unknown;
   /** Remove a form or module (index.ts asks first). */
-  onRemove: (unit: string) => void;
+  onRemove: (unit: string) => unknown;
   /** The History dock panel's content (sdk/system/documents/internal/document-history.ts builds it). */
   historyPanel: (window: Window) => Widget;
   /** The window's history changed (a tab switch, a session starting):
    *  index.ts installs it with setWindowHistory. */
-  onWindowHistory: (history: CodeHistory) => void;
+  onWindowHistory: (history: CodeHistory) => unknown;
   /** The YoreLink chip in the status bar was clicked. */
-  onShareStatusClick: () => void;
+  onShareStatusClick: () => unknown;
   /** YoreLink…: start sharing the project, or stop (Stop YoreLink). */
-  onShare: () => void;
+  onShare: () => unknown;
   /** Whether the project is being shared now (the YoreLink command's label). */
   sharing: ReadSignal<boolean>;
   /** Print Setup… (the dialog lives in index.ts). */
-  onPrintSetup: () => void;
+  onPrintSetup: () => unknown;
   /** Wrench Help. */
-  onHelp: () => void;
+  onHelp: () => unknown;
   /** The project window's breakpoints, per form or module (session state). */
   breakpoints: BreakpointStore;
   /** Break mode's stop, or null while running or in design. */
@@ -611,7 +613,9 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
   window.own(
     effect(() => {
       project.activeForm.get();
-      untrack(() => setDesignState(null));
+      untrack(() => {
+        setDesignState(null);
+      });
     }),
   );
 
@@ -620,7 +624,9 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
   cx.action("delete", () => {
     if (!cordsLayers.get(project.activeForm.get())?.unbindSelected()) store.deleteSelection();
   });
-  cx.action("select-all", () => store.selectAll());
+  cx.action("select-all", () => {
+    store.selectAll();
+  });
   cx.action("pointer", () => {
     tabOrderMode.set(false);
     store.pointerTool();
@@ -690,7 +696,7 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
     }
     if (!hasRunTargets.get()) return;
     if (opts.runState.get() === "running") return;
-    startSelected();
+    return startSelected();
   });
   cx.action("end", () => opts.onEnd());
   cx.action("restart", () => opts.onRestart());
@@ -706,7 +712,7 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
     );
   });
   cx.action("apply-code", () => {
-    if (codePending.get()) opts.onApplyCode();
+    if (codePending.get()) return opts.onApplyCode();
   });
   // F7 / Shift+F7: the code or the designer of what is in front (a module
   // has no designer: its form-less View Object shows the active form's).
@@ -729,7 +735,7 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
     if (id) project.openRecord(id);
   });
   cx.action("make-app", () => {
-    if (hasRunTargets.get() && !running.get() && !opts.isPeer) opts.onMakeApp();
+    if (hasRunTargets.get() && !running.get() && !opts.isPeer) return opts.onMakeApp();
   });
   /** Make UserControl… (F15.4): the selection becomes a new UserControl
    *  placed where it was, as ONE undo step — the form's change in its
@@ -742,10 +748,10 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
     if (!store || !ids.length || untrack(() => running.get() || project.readOnly.get())) return;
     const p0 = untrack(() => project.project.get());
     let n = 1;
-    while (validateModuleName(p0, "", `UserControl${n}`)) n++;
+    while (validateModuleName(p0, "", `UserControl${String(n)}`)) n++;
     const name = await promptDialog("Name the new UserControl (its class):", {
       title: "Make UserControl",
-      defaultValue: `UserControl${n}`,
+      defaultValue: `UserControl${String(n)}`,
       okLabel: "Next",
       parent: window,
     });
@@ -790,7 +796,7 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
         names,
       );
       if (next.ok) plan = next.plan;
-      problem.set(next.ok ? "" : next.reasons[0]!);
+      problem.set(next.ok ? "" : next.reasons[0]);
       dialog.setPrimaryEnabled(next.ok);
     };
     const fields = plan.forwarded.map(
@@ -827,7 +833,9 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
     if ((await dialog.result()) !== true) return;
     const label = `Make UserControl ${plan.name}`;
     const codeBefore = untrack(() => store.doc.get().code);
-    const codeAfter = plan.project.forms.find((f) => f.id === formId)!.doc.code;
+    const madeForm = plan.project.forms.find((f) => f.id === formId);
+    if (!madeForm) throw new Error("Make UserControl plan lost its source form");
+    const codeAfter = madeForm.doc.code;
     const was = lastStepId(store.history);
     const refused = project.applyMadeUserControl(plan.project, formId, plan.unitId, label);
     if (refused) {
@@ -835,7 +843,9 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
       return;
     }
     const step = lastStepId(store.history);
-    const unitDoc = plan.project.userControls.find((u) => u.id === plan.unitId)!.doc;
+    const madeUnit = plan.project.userControls.find((u) => u.id === plan.unitId);
+    if (!madeUnit) throw new Error("Make UserControl plan lost its new unit");
+    const unitDoc = madeUnit.doc;
     linked.link(label, [
       {
         value: {
@@ -856,7 +866,9 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
       {
         value: {
           get: () => untrack(() => store.doc.get().code),
-          set: (code) => store.setCode(code),
+          set: (code) => {
+            store.setCode(code);
+          },
         },
         before: codeBefore,
         after: codeAfter,
@@ -884,16 +896,20 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
   const goToProblem = (forward: boolean) => {
     if (codeCaret()?.view.goToProblem(forward)) return;
     const list = problemList.get();
-    const target = forward ? list[0] : list[list.length - 1];
+    const target = itemAt(list, forward ? 0 : list.length - 1);
     if (target) revealProblem(target, true);
   };
-  cx.action("next-problem", () => goToProblem(true));
-  cx.action("previous-problem", () => goToProblem(false));
+  cx.action("next-problem", () => {
+    goToProblem(true);
+  });
+  cx.action("previous-problem", () => {
+    goToProblem(false);
+  });
   cx.action("problems", () => void dock.show("problems").activatePanel("problems"));
   cx.action("rename-symbol", () => {
     const tab = activeTabInfo.get();
     if (tab?.kind === "decl") declViews.get(tab.unit)?.renameSymbol();
-    else void codeCaret()?.view.renameSymbol();
+    else codeCaret()?.view.renameSymbol();
   });
   // F12: the member or class the caret is on, in the project's own code.
   cx.action("go-to-definition", () => {
@@ -901,7 +917,9 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
     if (tab?.kind === "decl") void declViews.get(tab.unit)?.goToDefinition();
     else void codeCaret()?.view.goToDefinition();
   });
-  cx.action("tab-order", () => tabOrderMode.set(!tabOrderMode.get()));
+  cx.action("tab-order", () => {
+    tabOrderMode.set(!tabOrderMode.get());
+  });
   // View ▸ Show Bindings (F16 § 8.1): every cord, not only the selection's.
   const showBindings = computed(() => opts.settings.get().showBindings);
   cx.action("show-bindings", () =>
@@ -949,7 +967,7 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
   // Ctrl+S (after Format on Save): the wrench.save command.
   cx.action("save", () => {
     for (const view of codeViews.values()) view.formatForSave();
-    opts.onSave();
+    return opts.onSave();
   });
   const commandButton = (icon: string, tip: string, command?: string) =>
     new Button()
@@ -967,7 +985,9 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
     const view = unit ? codeViews.get(unit) : undefined;
     return unit && view ? { unit, line: view.caretLine(), view } : null;
   };
-  cx.action("debug-break", () => opts.debug.breakNow());
+  cx.action("debug-break", () => {
+    opts.debug.breakNow();
+  });
   cx.action("debug-step-into", () => {
     if (paused.get()) opts.debug.resume("stepInto");
     else if (!running.get() && hasRunTargets.get()) startSelected("step-into");
@@ -985,7 +1005,9 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
     const at = codeCaret();
     if (at) opts.breakpoints.toggle(at.unit, at.line);
   });
-  cx.action("debug-clear-breakpoints", () => opts.breakpoints.clear());
+  cx.action("debug-clear-breakpoints", () => {
+    opts.breakpoints.clear();
+  });
   cx.action("debug-run-to-cursor", () => {
     const at = codeCaret();
     if (at && running.get()) opts.debug.runToCursor(at.unit, at.line);
@@ -1014,7 +1036,9 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
     });
   });
   // A Run picks up breakpoint edits at once, stopped or running.
-  effect(() => opts.debug.breakpointsChanged(opts.breakpoints.lines.get()));
+  effect(() => {
+    opts.debug.breakpointsChanged(opts.breakpoints.lines.get());
+  });
   // Each stop: the innermost frame of the user's code, its line in front,
   // and the panels that describe it.
   effect(() => {
@@ -1078,7 +1102,7 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
       const from = own
         ? null
         : libraries.find((l) => l.controls.some((u) => u.doc.form.name === kind.type));
-      const label = from ? from.title : packs[0]!.label;
+      const label = from ? from.title : packs[0].label;
       let pack = packs.find((x) => x.label === label);
       if (!pack) packs.push((pack = { label, kinds: [] }));
       pack.kinds.push(kind);
@@ -1093,7 +1117,10 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
   const toolbox = new ToolPalette({ label: "Toolbox", views: { persistKey: "wrench.toolbox" } })
     .bindValue(toolValue)
     .bindLocked(computed(() => (store.sticky.get() ? toolValue.get() : null)))
-    .onPick((id) => (id === "pointer" ? store.pointerTool() : store.armCreate(id)))
+    .onPick((id) => {
+      if (id === "pointer") store.pointerTool();
+      else store.armCreate(id);
+    })
     .onToolDrop((id, x, y) => {
       if (
         id === "pointer" ||
@@ -1143,7 +1170,9 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
   const objectSelect = new Select()
     .bindEntries(store.objects)
     .bindValue(store.selectedObject)
-    .onChange((value) => store.selectObject(value))
+    .onChange((value) => {
+      store.selectObject(value);
+    })
     .flexNone()
     .border(transparentColor())
     .borderBottom(fg(0.22))
@@ -1159,7 +1188,7 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
     // A DockLayout's Default Layout is arranged in a live copy of the
     // layout, over the panels its own Panels row names.
     .onEditValue(({ key, current }) => {
-      const [control] = untrack(() => store.selected.get());
+      const control = untrack(() => store.selected.get()).at(0);
       if (!control) return;
       const panels = panelIdsOf(String(control.props[DOCK_PANELS_KEY] ?? ""));
       void editDockLayout(control.name, panels, current, window).then((text) => {
@@ -1179,7 +1208,9 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
         ),
       ),
     )
-    .onEditFormula((request) => openFormulaPopover(request))
+    .onEditFormula((request) => {
+      openFormulaPopover(request);
+    })
     .onRowContext((key, x, y) => {
       const stateRow = parseStatePropertyKey(key);
       if (stateRow) {
@@ -1238,7 +1269,9 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
       openContextMenu(x, y, new Menu().replaceItems(items), environment());
     })
     .bindSelectedKey(store.propertyKey)
-    .onSelect((key) => store.propertyKey.set(key))
+    .onSelect((key) => {
+      store.propertyKey.set(key);
+    })
     .onEdit((edit) => {
       // Editing a state look's row shows that state on the canvas.
       const stateRow = parseStatePropertyKey(edit.key);
@@ -1255,7 +1288,7 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
       if (message) opts.onRejected(message);
     });
   async function newHandler(event: string): Promise<void> {
-    const [first] = store.selected.get();
+    const first = store.selected.get().at(0);
     const suggestion = suggestedHandlerName(first ? first.name : FORM_OBJECT, event);
     const name = await opts.promptHandlerName(event, suggestion);
     if (!name) return;
@@ -1279,18 +1312,20 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
   let formulaPopover: Popover | null = null;
   function openFormulaPopover(request: PropertyFormulaRequest): void {
     formulaPopover?.close();
-    const [control, ...more] = store.selected.get();
+    const selected = store.selected.get();
+    const control = selected.at(0);
+    const more = selected.slice(1);
     const formId = project.activeForm.get();
     if (!control || more.length || !formId) return;
     const { key } = request;
     const spec = store.sections
       .get()
       .flatMap((s) => s.specs ?? [])
-      .find((p) => p?.key === key);
+      .find((p) => p.key === key);
     if (!spec) return;
     const was = store.bound.get().find((b) => b.key === key) ?? null;
     const unit = formulaUnitId({ formId, objectId: control.id, key });
-    const stem = key[0]!.toUpperCase() + key.slice(1);
+    const stem = key[0].toUpperCase() + key.slice(1);
     const className = controlShape(control.type).label;
     // A widget row links when its class has link<Stem>; a formula-only row
     // (a Repeater's Selected) says so itself.
@@ -1320,7 +1355,7 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
     });
     const problem = computed(() => {
       draft.get();
-      return untrack(() => language.diagnostics(unit)[0] ?? null);
+      return untrack(() => language.diagnostics(unit).at(0) ?? null);
     });
     const editor = new CodeEditor()
       .language("wren")
@@ -1330,7 +1365,9 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
       .flexNone()
       .minH(28)
       .minW(0)
-      .onSubmit(() => commit());
+      .onSubmit(() => {
+        commit();
+      });
     scratchLanguage(editor, unit);
     const bindingEditor = buildBindingEditor({
       initial: draft.get(),
@@ -1338,7 +1375,9 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
       sources: bindingSources(store.doc.get(), language.completionScope(unit)),
       customEditor: editor,
       onFormula: setDraft,
-      submit: () => commit(),
+      submit: () => {
+        commit();
+      },
     });
     const canLink = computed(() => {
       const t = typeOf.get();
@@ -1375,7 +1414,9 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
       .ariaLabel("Two-way")
       .bindPressed(computed(() => twoWay.get() && canLink.get()))
       .bindEnabled(canLink)
-      .onClick(() => twoWay.set(!twoWay.get()));
+      .onClick(() => {
+        twoWay.set(!twoWay.get());
+      });
     const status = new Text()
       .size(12)
       .ellipsis()
@@ -1405,8 +1446,12 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
             ]
           : []),
         new Spacer(),
-        new Button("Cancel").onClick(() => close()),
-        new Button("OK").bindEnabled(bindingEditor.ready).onClick(() => commit()),
+        new Button("Cancel").onClick(() => {
+          close();
+        }),
+        new Button("OK").bindEnabled(bindingEditor.ready).onClick(() => {
+          commit();
+        }),
       ]);
     const body = new Box()
       .flexCol()
@@ -1440,7 +1485,7 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
   const tableStore = computed(() => {
     const table = selectedTable.get();
     if (table?.table?.source !== "items") return null;
-    const source = table.binds?.items?.formula.trim();
+    const source = (table.binds && propertyAt(table.binds, "items"))?.formula.trim();
     return (
       store.doc.get().tray?.find((item) => item.kind === "Store" && item.name === source) ?? null
     );
@@ -1457,7 +1502,7 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
       opts.onRejected("Add a Record with fields and a Store component first.");
       return;
     }
-    let chosen = choices[0]!.item.id;
+    let chosen = choices[0].item.id;
     const picker = new Select()
       .entries(
         choices.map(({ item, record }) => ({
@@ -1491,7 +1536,8 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
     const choice = choices.find(({ item }) => item.id === chosen);
     if (!choice || untrack(() => selectedTable.get())?.id !== control.id) return;
     const previous = control.table ?? newDataTableSpec();
-    const preserve = control.binds?.items?.formula.trim() === choice.item.name;
+    const preserve =
+      (control.binds && propertyAt(control.binds, "items"))?.formula.trim() === choice.item.name;
     const table = tableForRecord(choice.record.fields, previous, preserve);
     const refusal = store.connectTableToStore(table, choice.item.name);
     if (refusal) opts.onRejected(refusal);
@@ -1526,7 +1572,7 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
         .flexNone()
         .bindVisible(computed(() => selectedTable.get() !== null))
         .onClick(() => {
-          const [control] = untrack(() => store.selected.get());
+          const control = untrack(() => store.selected.get()).at(0);
           if (!control || control.type !== "DataTable") return;
           void editDataTable(control.name, control.table ?? newDataTableSpec(), window).then(
             (table) => {
@@ -1683,9 +1729,9 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
     .grow()
     .minH(0)
     .ariaLabel("Outline")
-    .onSelectionChange(({ values, focus }) =>
-      store.selectOutline(values.map(storeId), storeId(focus)),
-    )
+    .onSelectionChange(({ values, focus }) => {
+      store.selectOutline(values.map(storeId), storeId(focus));
+    })
     .onRename((id, name) => {
       const message = outlineCommandIds.get().has(id)
         ? store.setCommandProp(id, "name", name)
@@ -1732,9 +1778,9 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
           new Menu().replaceItems([
             ...(item
               ? [
-                  new Menu("View Code")
-                    .icon("script")
-                    .onClick(() => showCommandHandler(project.activeForm.get(), item.id)),
+                  new Menu("View Code").icon("script").onClick(() => {
+                    showCommandHandler(project.activeForm.get(), item.id);
+                  }),
                 ]
               : []),
             command("commands-editor").menuItem(),
@@ -1788,11 +1834,15 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
   /** A design surface has the focus; anything in the window has it. */
   const designerFocused = signal(false);
   const contentFocused = signal(false);
-  window.onFocusChange((focused) => contentFocused.set(focused));
+  window.onFocusChange((focused) => {
+    contentFocused.set(focused);
+  });
   /** The Outline has the focus: it shows the designer's selection, so the
    *  selection's commands (its right-click Delete, Duplicate) act there too. */
   const outlineFocused = signal(false);
-  outlineTree.onFocusChange((focused) => outlineFocused.set(focused));
+  outlineTree.onFocusChange((focused) => {
+    outlineFocused.set(focused);
+  });
   // A preview error goes to the Output console like a UserControl preview's,
   // but without raising the panel (a half-typed project errors at every other
   // keystroke). Shared by every designer of this view: one line per distinct
@@ -1950,13 +2000,17 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
           },
         );
         if (preview) {
-          const stopScheme = effect(() => preview.colorScheme(designScheme.get()));
+          const stopScheme = effect(() => {
+            preview.colorScheme(designScheme.get());
+          });
           onCleanup(() => {
             stopScheme();
             preview.stop();
           });
         }
-        untrack(() => place(image, instance));
+        untrack(() => {
+          place(image, instance);
+        });
         let stored: ReadonlySet<string> = new Set();
         effect(() => {
           const control = controlById(visibleDoc.get(), id);
@@ -2005,10 +2059,11 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
               made.widget.absolute().move(c.x, c.y, c.width, c.height);
               built.set(c.id, made.widget);
             }
-            for (const c of templates)
-              ((c.parent !== undefined ? built.get(c.parent) : undefined) ?? ghost).child(
-                built.get(c.id)!,
-              );
+            for (const c of templates) {
+              const child = built.get(c.id);
+              if (!child) throw new Error(`Missing repeater ghost ${c.id}`);
+              ((c.parent !== undefined ? built.get(c.parent) : undefined) ?? ghost).child(child);
+            }
             ghosts.push(ghost);
           }
           widget.replaceChildren(ghosts);
@@ -2025,7 +2080,9 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
       .minItemSize(10)
       .bindSurfaceSize(formSize)
       .bindSelection(form.selection)
-      .onSelectionChange((ids) => form.selection.set([...ids]))
+      .onSelectionChange((ids) => {
+        form.selection.set([...ids]);
+      })
       .bindTool(form.tool);
     surface
       // Each control's own widget, built when it is placed (in its own
@@ -2090,13 +2147,16 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
               spec.source === "static"
                 ? staticTableRows(spec)
                 : Array.from({ length: 3 }, (_, index) => ({
-                    id: `preview${index}`,
+                    id: `preview${String(index)}`,
                     cells: spec.columns.map((column) => (column.cell ? `= ${column.cell}` : "…")),
                     muted: index > 0,
                   })),
             );
           }
-          if (placed) untrack(() => registerSlots(control));
+          if (placed)
+            untrack(() => {
+              registerSlots(control);
+            });
         });
         showPreviewState(item.id, instance);
         if (isSurface && instance.widget instanceof Canvas) {
@@ -2126,7 +2186,9 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
                   dock.show("output").activatePanel("output");
                 },
               );
-              const stopScheme = effect(() => handle.colorScheme(designScheme.get()));
+              const stopScheme = effect(() => {
+                handle.colorScheme(designScheme.get());
+              });
               onCleanup(() => {
                 stopScheme();
                 handle.stop();
@@ -2158,11 +2220,17 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
     // Properties shows a Hug or Fill control's laid-out size; the layout
     // lands after the items do, so it re-reads once they have.
     form.setLaidOut((id) => surface.placed().find((item) => item.id === id) ?? null);
-    surface.own(() => form.setLaidOut(null));
+    surface.own(() => {
+      form.setLaidOut(null);
+    });
     effect(() => {
       form.items.get();
-      const timer = setTimeout(() => form.layoutChanged(), 30);
-      onCleanup(() => clearTimeout(timer));
+      const timer = setTimeout(() => {
+        form.layoutChanged();
+      }, 30);
+      onCleanup(() => {
+        clearTimeout(timer);
+      });
     });
     // ── Tab Order view: every control wears its place in the Tab order; clicking
     // controls in turn numbers them from 0 (each click is one undo step, and
@@ -2267,8 +2335,12 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
         )
         .bindClientSize(formSize)
         .bindColorScheme(designScheme)
-        .onTitlebarPress(() => form.selectObject(""))
-        .onToolbarPress(() => customizeFormToolbar(form));
+        .onTitlebarPress(() => {
+          form.selectObject("");
+        })
+        .onToolbarPress(() => {
+          customizeFormToolbar(form);
+        });
 
     // The framed form on Brush's sunken client area, a grid cell in from its
     // top-left so the frame never touches the bevel. The right/bottom/corner
@@ -2328,7 +2400,9 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
     // selection, and the window's history (the active form's).
     const historyTick = signal(0);
     surface.own(
-      form.history.subscribe(() => historyTick.set(untrack(() => historyTick.get()) + 1)),
+      form.history.subscribe(() => {
+        historyTick.set(untrack(() => historyTick.get()) + 1);
+      }),
     );
     surface
       .bindEditOperations(
@@ -2344,7 +2418,9 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
         }),
       )
       .onEditCommand((operation) => void cx.dispatch(operation));
-    surface.onFocusChange((focused) => designerFocused.set(focused));
+    surface.onFocusChange((focused) => {
+      designerFocused.set(focused);
+    });
     // Read-only while the program runs (or a peer has no host).
     stage.bindInert(locked);
     designers.set(formId, surface);
@@ -2443,9 +2519,15 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
     }
     const labels = new Box().absolute().inset(0).noPointer().z(6).clip();
     const layoutTick = signal(0);
-    const bump = () => layoutTick.set(layoutTick.get() + 1);
-    stage.onScroll(() => bump());
-    canvas.onResize(() => bump());
+    const bump = () => {
+      layoutTick.set(layoutTick.get() + 1);
+    };
+    stage.onScroll(() => {
+      bump();
+    });
+    canvas.onResize(() => {
+      bump();
+    });
     const debug = storage.get("yore.wrench.cordsDebug") === "1";
     const dbg = (...args: unknown[]) => {
       if (debug) console.log("[wrench-cords]", ...args);
@@ -2474,15 +2556,36 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
     const placeLabel = (id: string, x: number, y: number) =>
       labelById.get(id)?.move(Math.round(x) - 40, Math.round(y) - 9 + (stackRow.get(id) ?? 0) * 18);
     worker?.onMessage((data) => {
-      const report = data as unknown as CordsReport;
+      const report: unknown = data;
+      if (typeof report !== "object" || report === null)
+        throw new TypeError("Cords worker report must be an object");
+      if (!("kind" in report)) return;
       if (report.kind === "midpoints") {
-        for (const p of report.points) placeLabel(p.id, p.x, p.y);
-      } else if (report.kind === "asleep" && report.serial === serial) {
+        if (!("points" in report) || !Array.isArray(report.points))
+          throw new TypeError("Cords midpoint report requires points");
+        const points: readonly unknown[] = report.points;
+        for (const point of points) {
+          if (
+            typeof point !== "object" ||
+            point === null ||
+            !("id" in point) ||
+            typeof point.id !== "string" ||
+            !("x" in point) ||
+            typeof point.x !== "number" ||
+            !("y" in point) ||
+            typeof point.y !== "number"
+          )
+            throw new TypeError("Cords midpoint requires an id and numeric coordinates");
+          placeLabel(point.id, point.x, point.y);
+        }
+      } else if (report.kind === "asleep" && "serial" in report && report.serial === serial) {
         dbg("asleep: animation off");
         canvas.animate(false);
       }
     });
-    worker?.onError((message) => console.warn("[wrench-cords] worker:", message));
+    worker?.onError((message) => {
+      console.warn("[wrench-cords] worker:", message);
+    });
     // Reduced motion and the display scale come from the canvas's
     // environment once it is on screen; the worker hears each change.
     let settings: { reducedMotion: boolean; scale: number } | null = null;
@@ -2741,7 +2844,9 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
           selectedCord.set(cord.id);
           selectEnd(cord.target);
         })
-        .onDoubleClick(() => editCord(cord));
+        .onDoubleClick(() => {
+          editCord(cord);
+        });
       label.own(effect(() => label.border(picked.get() ? accent(0.9) : transparentColor(), 1)));
       return label;
     }
@@ -2866,7 +2971,7 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
     const rowsOf = (control: ControlSpec): { rows: ConnectRow[]; isInput: boolean } => {
       const members = lineage(controlShape(control.type).label);
       const linkable = (key: string) =>
-        members.some((m) => m.name === `link${key[0]!.toUpperCase()}${key.slice(1)}`);
+        members.some((m) => m.name === `link${key[0].toUpperCase()}${key.slice(1)}`);
       // The rows a formula can drive: the widget's own, with a setter (the
       // prelude binds those; Wrench's rows — the name, geometry, Tab order,
       // Default/Cancel, drag and drop — stay out, as in F16.4).
@@ -2949,7 +3054,9 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
       const hit = hitItem(surface.previewed(), clientX - sb.left, clientY - sb.top);
       return hit ? { kind: "control", id: hit.id } : null;
     };
-    const recoil = () => send({ kind: "dragEnd", recoil: true }, true);
+    const recoil = () => {
+      send({ kind: "dragEnd", recoil: true }, true);
+    };
     function beginDrag(
       fixed: CordEnd,
       carries: Drag["carries"],
@@ -3095,13 +3202,17 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
         send({ kind: "dragEnd", recoil: false }, true);
         selectEnd(target);
         const key =
-          rebind?.key ?? candidates[0]?.key ?? (target.kind === "tray" ? "formula" : "text");
+          rebind?.key ?? candidates.at(0)?.key ?? (target.kind === "tray" ? "formula" : "text");
         if (!grid.editFormula(key, sourceName))
           setTimeout(() => grid.editFormula(key, sourceName), 0);
       };
       const menu = new Menu().replaceItems([
         new Menu(`${endName(target)} ← ${sourceName}`).header(),
-        ...candidates.map((c) => new Menu(c.label).onClick(() => commit(c))),
+        ...candidates.map((c) =>
+          new Menu(c.label).onClick(() => {
+            commit(c);
+          }),
+        ),
         ...(candidates.length ? [new Menu().separator()] : []),
         new Menu("Other formula…").onClick(other),
       ]);
@@ -3137,7 +3248,9 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
       }
     });
     const connect: ConnectDriver = {
-      begin: (from, clientX, clientY) => beginDrag(from, "target", clientX, clientY),
+      begin: (from, clientX, clientY) => {
+        beginDrag(from, "target", clientX, clientY);
+      },
       move: moveDrag,
       end: endDrag,
       cancel: () => void cancelDrag(),
@@ -3264,7 +3377,9 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
       new Menu().replaceItems([
         ...(trayItemById(form.doc.get(), id)?.kind === "Store"
           ? [
-              new Menu("Edit Default Data…").onClick(() => project.openStoreData(formId, id)),
+              new Menu("Edit Default Data…").onClick(() => {
+                project.openStoreData(formId, id);
+              }),
               new Menu().separator(),
             ]
           : []),
@@ -3272,11 +3387,13 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
         new Menu("Delete")
           .icon("delete")
           .shortcutHint("Delete")
-          .onClick(() => remove(id)),
+          .onClick(() => {
+            remove(id);
+          }),
         new Menu().separator(),
-        new Menu("Find Code Uses")
-          .shortcutHint(formatShortcut("shift+f12"))
-          .onClick(() => findUses(id)),
+        new Menu("Find Code Uses").shortcutHint(formatShortcut("shift+f12")).onClick(() => {
+          findUses(id);
+        }),
       ]);
     const chip = (id: string): Widget => {
       const widget = chipWidget(id);
@@ -3319,8 +3436,12 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
           new Text().bindText(computed(() => item.get()?.name ?? "")),
           new Text().bindText(typeText).foreground(fg(0.55)).size(12),
         ])
-        .onClick(() => form.selectObject(id))
-        .onDoubleClick(() => open(id));
+        .onClick(() => {
+          form.selectObject(id);
+        })
+        .onDoubleClick(() => {
+          open(id);
+        });
       // A right-button or Ctrl press: a connect drag once it moves (the
       // chip is the source), else the click it was — the menu the platform
       // sent meanwhile waits for the release (as the surface does).
@@ -3420,7 +3541,7 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
         const list = ids.get();
         const at = list.indexOf(id);
         const go = (index: number) => {
-          const next = list[Math.max(0, Math.min(list.length - 1, index))];
+          const next = itemAt(list, Math.max(0, Math.min(list.length - 1, index)));
           if (next !== undefined) form.selectObject(next);
           return { type: "consume" as const };
         };
@@ -3511,7 +3632,9 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
       new Menu(state ? STATE_LABELS[state] : "Normal")
         .indicator("radio")
         .bindChecked(computed(() => designState.get() === state))
-        .onClick(() => setDesignState(state));
+        .onClick(() => {
+          setDesignState(state);
+        });
     return new Button()
       .look("tool")
       .dropdown()
@@ -3532,7 +3655,9 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
       new Menu(labels[mode ?? "desktop"])
         .indicator("radio")
         .bindChecked(computed(() => designScheme.get() === mode))
-        .onClick(() => designScheme.set(mode));
+        .onClick(() => {
+          designScheme.set(mode);
+        });
     return new Button()
       .look("tool")
       .dropdown()
@@ -3579,7 +3704,9 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
       running: form.running,
       readOnly: form.readOnly,
       procedureKind: "method",
-      setCode: (code) => form.setCode(code),
+      setCode: (code) => {
+        form.setCode(code);
+      },
       ensureHandler: (object, event) => form.ensureHandler(object, event),
       addProcedure: (kind, name, params) => form.addProcedure(kind, name, params),
       debug: codeDebug(id),
@@ -3589,8 +3716,12 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
     const bp = opts.breakpoints;
     return {
       breakpoints: computed(() => bp.lines.get().get(unit) ?? []),
-      toggle: (line) => bp.toggle(unit, line),
-      set: (lines) => bp.set(unit, lines),
+      toggle: (line) => {
+        bp.toggle(unit, line);
+      },
+      set: (lines) => {
+        bp.set(unit, lines);
+      },
       executionLine: computed(() => {
         const pause = opts.pause.get();
         return pause && pause.unit === unit ? pause.line : null;
@@ -3611,7 +3742,9 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
       running: project.running,
       readOnly: project.readOnly,
       procedureKind: "static",
-      setCode: (code) => project.setModuleCode(id, code),
+      setCode: (code) => {
+        project.setModuleCode(id, code);
+      },
       ensureHandler: () => null,
       addProcedure: (kind, name, params) => project.addModuleProcedure(id, kind, name, params),
       debug: codeDebug(id),
@@ -3627,7 +3760,9 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
       running: project.running,
       readOnly: project.readOnly,
       procedureKind: "static",
-      setCode: (code) => project.setTestCode(id, code),
+      setCode: (code) => {
+        project.setTestCode(id, code);
+      },
       ensureHandler: () => null,
       addProcedure: () => null,
       // The outline is read from the code as it is now, so the ▶ marks
@@ -3638,9 +3773,12 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
       ),
       onTestMark: (line, bounds) => {
         // The most specific suite, section or test on that line.
-        const mark = testOutline(project.testCode(id).get())
-          .filter((m) => m.line === line)
-          .sort((a, b) => b.path.length - a.path.length)[0];
+        const mark = itemAt(
+          testOutline(project.testCode(id).get())
+            .filter((m) => m.line === line)
+            .sort((a, b) => b.path.length - a.path.length),
+          0,
+        );
         if (!mark) return;
         openContextMenu(
           bounds.left,
@@ -3701,10 +3839,14 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
   const libraries = libraryWatch.resolved;
   // Their UserControls are control types of the project's forms (F15.5),
   // and so are the Controls packs' (placing one adds its import).
-  effect(() => project.libraries.set(libraries.get()));
+  effect(() => {
+    project.libraries.set(libraries.get());
+  });
   const controlPacks = opts.watchControlPacks();
   onCleanup(controlPacks.dispose);
-  effect(() => project.packs.set(controlPacks.packs.get()));
+  effect(() => {
+    project.packs.set(controlPacks.packs.get());
+  });
   // The formula being edited in the Properties popover (F16 § 5.2): its
   // unit reads the draft text, so completion, hover and diagnostics follow
   // every keystroke before anything is committed.
@@ -3718,7 +3860,9 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
   // its editors sets it; saved in the project, one undo step).
   const typing = {
     get: () => project.project.get().project.typing ?? ("standard" as const),
-    set: (level: TypingLevel) => project.setInfo({ typing: level }),
+    set: (level: TypingLevel) => {
+      project.setInfo({ typing: level });
+    },
   };
   const language = createWrenLanguageService({
     typing: typing.get,
@@ -3756,14 +3900,18 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
       const view = codeViews.get(unit);
       return view
         ? {
-            applyEdits: (edits, label) => view.applyEdits(edits, label),
+            applyEdits: (edits, label) => {
+              view.applyEdits(edits, label);
+            },
             history: () => view.history.get(),
           }
         : null;
     },
   });
   project.setRenameEngine(refactor);
-  onCleanup(() => project.setRenameEngine(null));
+  onCleanup(() => {
+    project.setRenameEngine(null);
+  });
   const renameOpts = {
     unitLabel: (unit: string) => unitName(unit),
     apply: (plan: Parameters<typeof refactor.apply>[0]) => refactor.apply(plan),
@@ -3810,12 +3958,14 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
     onRunAll: () => opts.onRunTests(),
     onRerunFailed: () => {
       const failed = opts.tests.failed.get();
-      if (failed.length) opts.onRunTests(failed);
+      if (failed.length) return opts.onRunTests(failed);
     },
     onStop: () => opts.onStopTests(),
     onRunRow: (row) => opts.onRunTests({ file: row.file, path: row.path }),
     onDebugRow: (row) => opts.onDebugTest({ file: row.file, path: row.path }),
-    onGoTo: (file, line) => showCodeAt(file, line),
+    onGoTo: (file, line) => {
+      showCodeAt(file, line);
+    },
     openMenu: (x, y, menu) => void openContextMenu(x, y, menu, environment()),
     onTestsOnSave: (on) => opts.onTestsOnSave(on),
     onAcceptSnapshot: (row, name) => opts.onAcceptSnapshot(row.id, name),
@@ -3915,7 +4065,9 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
           return tab?.kind === "decl" && tab.unit === className;
         },
       },
-      goTo: (definition) => showDefinition(definition, decl.unit),
+      goTo: (definition) => {
+        showDefinition(definition, decl.unit);
+      },
       openHelp: opts.onHelpClass,
       showReferences,
       rename: renameOpts,
@@ -3964,19 +4116,25 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
           return tab?.kind === "code" && tab.unit === unit;
         },
       },
-      onShow: () => project.openCode(unit),
+      onShow: () => {
+        project.openCode(unit);
+      },
       pickText: opts.pickText,
       unit,
-      goTo: (definition) => showDefinition(definition, unit),
+      goTo: (definition) => {
+        showDefinition(definition, unit);
+      },
       openHelp: opts.onHelpClass,
-      command: (name) => void cx.dispatch(name),
+      command: (name) => cx.dispatch(name),
       shortcut: keyHint,
       showReferences,
       rename: renameOpts,
       runCommand: runLanguageCommand,
       formatOnSave: computed(() => opts.settings.get().formatOnSave),
     });
-    effect(() => code.setDiagnostics(unitDiagnostics.get().get(unit) ?? []));
+    effect(() => {
+      code.setDiagnostics(unitDiagnostics.get().get(unit) ?? []);
+    });
     codeViews.set(unit, code);
     codeViewsChanged.set(codeViewsChanged.get() + 1);
     code.pane.own(() => {
@@ -4040,7 +4198,9 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
     window,
     symbols: () => language.workspaceSymbols(),
     unitLabel: (unit) => unitName(unit),
-    goTo: (definition) => showDefinition(definition, activeUnit() ?? ""),
+    goTo: (definition) => {
+      showDefinition(definition, activeUnit() ?? "");
+    },
   });
 
   // In front of a Code tab or a declaration tab the Outline lists that
@@ -4269,14 +4429,17 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
   const buildPane = (id: string): Widget =>
     untrack(() =>
       reactiveRoot((dispose) => {
-        const info = parseTabId(id)!;
+        const info = parseTabId(id);
+        if (!info) throw new Error(`Cannot build invalid Wrench tab ${id}`);
         const form = project.storeOf(info.unit);
         const pane: Widget =
           info.kind === "preferences"
             ? projectPropertiesBody(
                 project.snapshot(),
                 opts.projectTitle.get(),
-                (value) => project.setInfo(value),
+                (value) => {
+                  project.setInfo(value);
+                },
                 opts.onRunEntry,
                 computed(() =>
                   project.forms.get().map((form) => ({
@@ -4290,7 +4453,15 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
                 .scrollY()
                 .bindInert(locked)
             : info.kind === "data" && form
-              ? storeEditorView(project, form, info.item!)
+              ? storeEditorView(
+                  project,
+                  form,
+                  (() => {
+                    if (info.item === undefined)
+                      throw new Error(`Data tab ${id} has no store item`);
+                    return info.item;
+                  })(),
+                )
               : info.kind === "record"
                 ? recordView(project, info.unit)
                 : info.kind === "design" && form
@@ -4312,7 +4483,7 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
   const editorWindows = editorWindowTearOff<DocumentLayoutTab>({
     label: opts.projectTitle,
     build: (editor) => {
-      const key = `editor${++editorSeq}`;
+      const key = `editor${String(++editorSeq)}`;
       editorKeys.set(editor, key);
       return buildEditorLayout(editor, key);
     },
@@ -4343,9 +4514,13 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
         project.closeTab(id);
         forgetTabRecord(id);
       })
-      .onAdopt((request) => project.moveTabToWindow(request.tab, win))
+      .onAdopt((request) => {
+        project.moveTabToWindow(request.tab, win);
+      })
       .onTearOff(editorWindows)
-      .onActivate(() => project.focusWindow(win));
+      .onActivate(() => {
+        project.focusWindow(win);
+      });
     layout.onPaneNeeded((id) => layout.paneContent(id, buildPane(id)));
     layouts.set(win, layout);
     layoutsChanged.set(untrack(() => layoutsChanged.get()) + 1);
@@ -4356,9 +4531,13 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
   function buildEditorLayout(editor: Window, key: string): DocumentLayout {
     const layout = documentLayoutFor(key);
     editor.flexCol().fill().background(bgWindow()).foreground(fg()).child(layout);
-    editor.onKey((event) => onWindowKey(event));
+    editor.onKey((event) => {
+      onWindowKey(event);
+    });
     // The window holds only the grid: a press anywhere in it counts.
-    layout.onPress(() => project.focusWindow(key));
+    layout.onPress(() => {
+      project.focusWindow(key);
+    });
     return layout;
   }
   const tabs = documentLayoutFor(MAIN_WINDOW, opts.layoutKey).emptyState(
@@ -4379,7 +4558,9 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
   // Only a press among the main window's documents brings it to the front.
   // The docked panels serve whichever window is in front, so pressing
   // Properties to edit an editor window's form must leave that window there.
-  tabs.onPress(() => project.focusWindow(MAIN_WINDOW));
+  tabs.onPress(() => {
+    project.focusWindow(MAIN_WINDOW);
+  });
 
   // ── Output: System.print, compile and runtime errors (click → the line) ──
   const output = new Console({ prompt: null })
@@ -4405,16 +4586,18 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
     .onSubmit(({ line }) => opts.onImmediate(line));
   // A Wren editor on the project's language service: completion (Forms and
   // every class), hover, signature help and diagnostics.
-  const immediateEditor = immediate.promptEditor()!;
+  const immediateEditor = immediate.promptEditor();
+  if (!immediateEditor) throw new Error("Immediate console requires its configured prompt editor");
   const immediateLanguage = wireCodeLanguage(immediateEditor, {
     typing,
     service: language,
     unit: IMMEDIATE_UNIT,
     window,
-    goTo: (definition) =>
-      definition.kind === "source" && definition.unit === IMMEDIATE_UNIT
-        ? immediateEditor.setSelection({ line: definition.line, col: definition.col })
-        : showDefinition(definition, IMMEDIATE_UNIT),
+    goTo: (definition) => {
+      if (definition.kind === "source" && definition.unit === IMMEDIATE_UNIT)
+        return immediateEditor.setSelection({ line: definition.line, col: definition.col });
+      showDefinition(definition, IMMEDIATE_UNIT);
+    },
     openHelp: opts.onHelpClass,
     commandLine: true,
   });
@@ -4433,10 +4616,11 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
       service: language,
       unit,
       window,
-      goTo: (definition) =>
-        definition.kind === "source" && definition.unit === unit
-          ? editor.setSelection({ line: definition.line, col: definition.col })
-          : showDefinition(definition, unit),
+      goTo: (definition) => {
+        if (definition.kind === "source" && definition.unit === unit)
+          return editor.setSelection({ line: definition.line, col: definition.col });
+        showDefinition(definition, unit);
+      },
       openHelp: opts.onHelpClass,
       commandLine: true,
     });
@@ -4457,7 +4641,7 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
   const watchValues = signal<readonly WatchValue[]>([]);
   const watchRows = computed(() =>
     watches.get().map((expr, index) => {
-      const v = watchValues.get()[index];
+      const v = itemAt(watchValues.get(), index);
       // `as Contact = Contact(Ada)`: the value's class, then its text.
       const value = !v ? "" : v.type ? typedValue(v.type, v.value) : v.value;
       return { expr, index, value };
@@ -4485,7 +4669,7 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
 
     .picking(false)
     .onRowNeeded(({ key, row: host }) => {
-      const row = watchRows.get()[key];
+      const row = itemAt(watchRows.get(), key);
       if (!row) return;
       host
         .child(new Text(row.expr).codeFont().size(13).grow().minW(0).ellipsis())
@@ -4779,11 +4963,14 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
     .grow()
     .minH(0)
     .ariaLabel("Project Explorer")
-    .onSelect((id) => explorerPick.set(id))
+    .onSelect((id) => {
+      explorerPick.set(id);
+    })
     .onActivate((id) => {
       const lib = libraryRow(id);
+      const resource = resourceRow(id);
       if (lib) openLibraryRow(lib);
-      else if (resourceRow(id) !== null) openResource(resourceRow(id)!);
+      else if (resource !== null) openResource(resource);
       else if (isForm(id)) project.openDesign(id);
       else if (isRecord(id)) project.openRecord(id);
       else if (isUnit(id)) project.openCode(id);
@@ -4829,11 +5016,18 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
   );
   function explorerMenuItems(id: string): Menu[] {
     const lib = libraryRow(id);
-    if (lib) return [new Menu("Open in Wrench").icon("wrench").onClick(() => openLibraryRow(lib))];
+    if (lib)
+      return [
+        new Menu("Open in Wrench").icon("wrench").onClick(() => {
+          openLibraryRow(lib);
+        }),
+      ];
     const resource = resourceRow(id);
     if (resource !== null)
       return [
-        new Menu("View Resource").icon("file-text").onClick(() => openResource(resource)),
+        new Menu("View Resource").icon("file-text").onClick(() => {
+          openResource(resource);
+        }),
         new Menu("Remove Resource")
           .icon("delete")
           .enabled(!running.get() && !project.readOnly.get())
@@ -4848,16 +5042,20 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
         ? [
             ...(record
               ? [
-                  new Menu("Fields and Rules…")
-                    .icon("card-text")
-                    .onClick(() => project.openRecord(unit)),
+                  new Menu("Fields and Rules…").icon("card-text").onClick(() => {
+                    project.openRecord(unit);
+                  }),
                 ]
-              : [new Menu("View Code").icon("script").onClick(() => project.openCode(unit))]),
+              : [
+                  new Menu("View Code").icon("script").onClick(() => {
+                    project.openCode(unit);
+                  }),
+                ]),
             ...(form
               ? [
-                  new Menu("View Object")
-                    .icon("window-frame")
-                    .onClick(() => project.openDesign(unit)),
+                  new Menu("View Object").icon("window-frame").onClick(() => {
+                    project.openDesign(unit);
+                  }),
                 ]
               : []),
             new Menu().separator(),
@@ -4906,7 +5104,7 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
         }).bindEnabled(computed(() => isUnit(pickedUnit()) && !isRecord(pickedUnit()))),
         explorerTool("window-frame", "View Object", () => {
           const unit = pickedUnit();
-          if (isForm(unit)) project.openDesign(unit!);
+          if (unit !== null && isForm(unit)) project.openDesign(unit);
         }).bindEnabled(computed(() => isForm(pickedUnit()))),
         new ToolbarSeparator(),
         new Button()
@@ -4963,13 +5161,17 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
     frame: selectedFrame,
     unitName,
     children: (ref: WrenValueRef) => opts.debug.children(ref),
-    onFrame: (frame: number) => showFrame(frame),
+    onFrame: (frame: number) => {
+      showFrame(frame);
+    },
   };
   const localsPanel = buildLocalsPanel(debugPanelOpts);
   const callStackPanel = buildCallStackPanel(debugPanelOpts);
 
   const commandsEditor = buildCommandsEditor(store, {
-    viewCode: (id) => showCommandHandler(project.activeForm.get(), id),
+    viewCode: (id) => {
+      showCommandHandler(project.activeForm.get(), id);
+    },
     onRejected: (message) => opts.onRejected(message),
     environment,
     locked,
@@ -5128,7 +5330,8 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
   // stopped — a click there shows that line.
   const runStateText = computed(() => {
     const pause = opts.pause.get();
-    if (pause) return pause.unit ? `Paused at ${unitName(pause.unit)}:${pause.line}` : "Paused";
+    if (pause)
+      return pause.unit ? `Paused at ${unitName(pause.unit)}:${String(pause.line)}` : "Paused";
     const state = opts.runState.get();
     return state === "running" ? "Running" : state === "starting" ? "Starting…" : "";
   });
@@ -5155,7 +5358,9 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
   const searchText = signal("");
   const search = new SearchField({ placeholder: "Search  (> for commands)" })
     .bindValue(searchText)
-    .onInput((value) => searchText.set(value))
+    .onInput((value) => {
+      searchText.set(value);
+    })
     .w(240)
     .minW(120)
     .h(22)
@@ -5165,13 +5370,17 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
     .tooltip(
       `Go to a symbol (${keyHint("go-to-symbol") ?? ""}), or > for commands (${formatShortcut("mod+shift+p")})`,
     )
-    .onClick(() => openSearch(searchText.get()));
+    .onClick(() => {
+      openSearch(searchText.get());
+    });
   search.onInput((value) => {
     typedAhead = value;
     if (!value) return;
     openSearch(value);
   });
-  search.onEnter(() => openSearch(searchText.get()));
+  search.onEnter(() => {
+    openSearch(searchText.get());
+  });
   // The run target for Start (F5), and the main toolbar's items beside its
   // commands; the arrangement is declared with the commands below.
   window.addToolbarItem(
@@ -5179,7 +5388,9 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
       new Select()
         .bindEntries(runTargetEntries)
         .bindValue(runTarget)
-        .onChange((value) => runTarget.set(value))
+        .onChange((value) => {
+          runTarget.set(value);
+        })
         .bindEnabled(computed(() => hasRunTargets.get() && !running.get()))
         .ariaLabel("Run target")
         .tooltip("Run target for Start (F5)")
@@ -5248,7 +5459,11 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
     return tab?.kind === "code" && testById(project.project.get(), tab.unit) ? tab.unit : null;
   });
   const commands = new Map<string, Command>();
-  const command = (name: string): Command => commands.get(name)!;
+  const command = (name: string): Command => {
+    const found = commands.get(name);
+    if (!found) throw new Error(`Wrench command ${name} was not declared`);
+    return found;
+  };
   const declare = (
     name: string,
     label: string,
@@ -5257,7 +5472,7 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
       readonly icon?: string;
       readonly enabled?: ReadSignal<boolean>;
       readonly checked?: ReadSignal<boolean>;
-      readonly run?: () => void;
+      readonly run?: () => unknown;
       /** Kept off the window (a child of a submenu command). */
       readonly child?: boolean;
     } = {},
@@ -5301,7 +5516,7 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
     enabled: computed(() => activeTestUnit.get() !== null && !testsBusy.get()),
     run: () => {
       const unit = untrack(() => activeTestUnit.get());
-      if (unit) opts.onRunTests({ file: unit });
+      if (unit) return opts.onRunTests({ file: unit });
     },
   });
 
@@ -5326,12 +5541,16 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
         project.hasForms.get() &&
         store.commands.get().length > 0,
     ),
-    run: () => customizeFormToolbar(store),
+    run: () => {
+      customizeFormToolbar(store);
+    },
   });
   declare("project-preferences", "Project Preferences", "Project", {
     icon: "settings-cog",
     enabled: designable,
-    run: () => project.openPreferences(),
+    run: () => {
+      project.openPreferences();
+    },
   });
   declare("make-app", "Make App…", "Project", {
     icon: "archive",
@@ -5415,7 +5634,7 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
   declare("format-lock", FORMAT_GROUP_LABELS.lock, "Format", {
     icon: "lock",
     enabled: designActive,
-    checked: computed(() => !!store.doc.get().form.locked),
+    checked: computed(() => store.doc.get().form.locked),
   });
 
   // Code: the Code tab in front's (with code.* beside them).
@@ -5660,7 +5879,9 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
   }
 
   // ── Keys: one window handler over a pure mapper (typing wins) ─────────────
-  window.onKey((event) => onWindowKey(event));
+  window.onKey((event) => {
+    onWindowKey(event);
+  });
   // Wrench's keys — the main window's, and every editor window's too.
   function onWindowKey(event: WindowKeySample): void {
     const command = wrenchKeyCommand(event);
@@ -5751,7 +5972,9 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
   // the panels then follow the main window again. The grid reads what it
   // stored where it is shown, so this waits until it is in the window.
   if (project.restoreTabs(tabs.restoredTabs()).length)
-    void tabs.restore().then(() => project.focusWindow(MAIN_WINDOW));
+    void tabs.restore().then(() => {
+      project.focusWindow(MAIN_WINDOW);
+    });
   function showCodeAt(unit: string, line: number): void {
     openCode(unit)?.reveal({ line, col: 1 });
   }
@@ -5768,7 +5991,9 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
       output.appendEntries({
         kind: entry.kind,
         text: entry.text,
-        ...(entry.line !== undefined && entry.unit ? { link: `${entry.unit}:${entry.line}` } : {}),
+        ...(entry.line !== undefined && entry.unit
+          ? { link: `${entry.unit}:${String(entry.line)}` }
+          : {}),
       });
     },
     clearOutput() {
@@ -5823,7 +6048,9 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
     },
     setShareStatus: (info: ShareStatusInfo) => shareStatus.show(info),
     clearShareStatus: () => shareStatus.clear(),
-    setBanner: (text: string | null) => bannerText.set(text),
+    setBanner: (text: string | null) => {
+      bannerText.set(text);
+    },
   };
 }
 

@@ -5,6 +5,7 @@
 // in installCore() with injected deps so it unit-tests headless; ensureDisc
 // wires the real VFS / iso-mount / installer-app deps via dynamic import.
 
+import { promiseFrom } from "../../../std/promise.ts";
 import type * as VfsModule from "../../files.ts";
 import type { PackageEntry } from "./registry.ts";
 
@@ -45,7 +46,7 @@ export async function downloadStream(
   }: { signal?: AbortSignal; onProgress?: (loaded: number, total: number) => void } = {},
 ): Promise<Blob> {
   const resp = await fetchImpl(url, { signal });
-  if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
+  if (!resp.ok) throw new Error(`HTTP ${String(resp.status)}`);
   if (!resp.body) throw new Error("Response has no body");
   const total = Number(resp.headers.get("content-length")) || 0;
   const reader = resp.body.getReader();
@@ -164,12 +165,16 @@ async function runInstall(
   isUpdate: boolean,
 ): Promise<string> {
   const { mkdirp, write, mountIso, verify, ui, fetchImpl = fetch } = deps;
-  const isoPath = `${DISCS_DIR}/${entry.isoName}`;
+  const isoPath = `${DISCS_DIR}/${String(entry.isoName)}`;
   const { signal } = await ui.begin({ title: entry.title, totalBytes: entry.bytes, isUpdate });
   try {
-    const blob = await downloadStream(fetchImpl, entry.url!, {
+    if (entry.url === undefined)
+      throw new Error(`Disc package has no download URL: ${entry.pkgId}`);
+    const blob = await downloadStream(fetchImpl, entry.url, {
       signal,
-      onProgress: (loaded) => ui.progress(loaded),
+      onProgress: (loaded) => {
+        ui.progress(loaded);
+      },
     });
     // Download is done — the bar would otherwise sit at 100% for the whole
     // verify → write → mount stretch (sha256 of a multi-hundred-MB disc can
@@ -177,7 +182,8 @@ async function runInstall(
     ui.beginInstalling?.();
     // verify() (and everything below) works slice-by-slice off the disk-backed
     // Blob — the multi-GB disc is never materialized as one ArrayBuffer.
-    if (!(await verify(blob, entry.sha256!))) throw new Error("Checksum mismatch");
+    if (entry.sha256 === undefined) throw new Error(`Disc package has no checksum: ${entry.pkgId}`);
+    if (!(await verify(blob, entry.sha256))) throw new Error("Checksum mismatch");
     await mkdirp(DISCS_DIR);
     const rec = await write(isoPath, {
       type: "file",
@@ -211,7 +217,7 @@ async function runInstall(
  */
 export async function installCore(entry: PackageEntry, deps: InstallDeps): Promise<string> {
   const { stat, mountIso, ui, unmountExisting } = deps;
-  const isoPath = `${DISCS_DIR}/${entry.isoName}`;
+  const isoPath = `${DISCS_DIR}/${String(entry.isoName)}`;
 
   // Generic pre-install hook (#401): a registry row may veto the install
   // before any wizard/fetch (linux: the engine-ABI guard). Throws propagate
@@ -263,12 +269,10 @@ export async function installCore(entry: PackageEntry, deps: InstallDeps): Promi
   return mountPath;
 }
 
-export interface ComponentPlan {
+export type ComponentPlan = {
   entry: PackageEntry;
   optional: boolean;
-  state: "missing" | "current" | "stale";
-  existing: DiscRecord | null;
-}
+} & ({ state: "missing"; existing: null } | { state: "current" | "stale"; existing: DiscRecord });
 
 // Per-package install state for an app's declared components: missing (no
 // .iso), current (installed at the registry version), or stale (older).
@@ -283,16 +287,21 @@ export async function planComponents(
   flags: { optional?: boolean }[],
   stat: (p: string) => Promise<DiscRecord | null>,
 ): Promise<ComponentPlan[]> {
-  const out = [];
+  const out: ComponentPlan[] = [];
   for (let i = 0; i < entries.length; i++) {
     const entry = entries[i];
-    const existing = await stat(`${DISCS_DIR}/${entry.isoName}`);
-    const state = !existing
-      ? "missing"
-      : existing.pkgVersion === entry.version
-        ? "current"
-        : ("stale" as ComponentPlan["state"]);
-    out.push({ entry, optional: !!flags[i]?.optional, state, existing });
+    const existing = await stat(`${DISCS_DIR}/${String(entry.isoName)}`);
+    const optional = !!flags[i]?.optional;
+    out.push(
+      existing
+        ? {
+            entry,
+            optional,
+            state: existing.pkgVersion === entry.version ? "current" : "stale",
+            existing,
+          }
+        : { entry, optional, state: "missing", existing: null },
+    );
   }
   return out;
 }
@@ -345,12 +354,12 @@ export async function installAppCore(
     if (c.state === "current") {
       // Already installed at the right version — just (re)mount it. state is
       // only ever "current" when planComponents found a real stat() record.
-      out[c.entry.pkgId] = await mountIso(c.existing!, { base: "/Discs" });
+      out[c.entry.pkgId] = await mountIso(c.existing, { base: "/Discs" });
       continue;
     }
     const isUpdate = c.state === "stale";
     // Likewise "stale" only happens off a real existing record.
-    if (isUpdate) await unmountExisting?.(c.existing!.id);
+    if (c.state === "stale") await unmountExisting?.(c.existing.id);
     out[c.entry.pkgId] = await runInstall(c.entry, deps, isUpdate);
     installedAny = true;
   }
@@ -399,8 +408,8 @@ export function ensureDisc(pkgId: string): Promise<string> {
   return work.finally(() => inflight.delete(pkgId));
 }
 
-/** @type {Map<string, Promise<string|void>>} */
-const inflightFiles: Map<string, Promise<string | void>> = new Map();
+/** @type {Map<string, Promise<string|undefined>>} */
+const inflightFiles: Map<string, Promise<string | undefined>> = new Map();
 
 /**
  * Ensure a package of ANY kind is installed. Dispatches on the registry
@@ -411,10 +420,10 @@ const inflightFiles: Map<string, Promise<string | void>> = new Map();
  * every artifact already cached. Concurrent calls per pkgId share one
  * in-flight promise.
  * @param {string} pkgId
- * @returns {Promise<string|void>}
+ * @returns {Promise<string|undefined>}
  */
-export function ensurePackage(pkgId: string): Promise<string | void> {
-  if (inflightFiles.has(pkgId)) return inflightFiles.get(pkgId) as Promise<string | void>;
+export function ensurePackage(pkgId: string): Promise<string | undefined> {
+  if (inflightFiles.has(pkgId)) return inflightFiles.get(pkgId) as Promise<string | undefined>;
   const work = (async () => {
     const { getPackage } = await import("./registry.ts");
     const entry = getPackage(pkgId);
@@ -450,7 +459,8 @@ async function wireDeps() {
     // The vfs module's stat/write return the optional-field FileEntry;
     // installed-disc records satisfy DiscRecord's required fields.
     stat: vfs.stat as InstallDeps["stat"],
-    mkdirp: await makeMkdirp(vfs),
+    // Preserve the await turn while making the synchronous factory explicit.
+    mkdirp: await Promise.resolve(makeMkdirp(vfs)),
     write: vfs.write as InstallDeps["write"],
     mountIso,
     verify: verifyBlob,
@@ -538,10 +548,10 @@ export function ensurePackageBlob(pkgId: string): Promise<Blob> {
     const vfs = await import("../../files.ts");
     const { deps } = await wireDeps();
     const entry = await resolvePackageEntry(pkgId, { stat: deps.stat });
-    const path = `${DISCS_DIR}/${entry.isoName}`;
+    const path = `${DISCS_DIR}/${String(entry.isoName)}`;
     // Identity "mount": no /Discs volume — return the persisted path so
     // installCore resolves; we then read the bytes for the guest's virtio-blk.
-    await installCore(entry, { ...deps, mountIso: async () => path });
+    await installCore(entry, { ...deps, mountIso: () => promiseFrom(() => path) });
     return await vfs.readBlob(path);
   })();
   inflightBlob.set(pkgId, work);

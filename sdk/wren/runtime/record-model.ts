@@ -75,8 +75,8 @@ export function parseFields(text: string): RecordField[] | string {
     .filter(Boolean)) {
     const m = /^([A-Za-z_][A-Za-z0-9_]*)\s+as\s+(.+)$/.exec(line);
     if (!m) return `"${line}" is not name as Type (like text as String, or done as Bool = false).`;
-    const name = m[1]!;
-    let rest = m[2]!.trim();
+    const name = m[1];
+    let rest = m[2].trim();
     let dflt: string | undefined;
     const eq = rest.indexOf("=");
     if (eq >= 0) {
@@ -319,8 +319,8 @@ export function parseRecordUnit(raw: Record<string, unknown>, at: string): Recor
   const rawFields = raw.fields ?? [];
   if (!Array.isArray(rawFields)) throw new FormParseError(`${at}fields must be an array.`);
   const fields: RecordField[] = rawFields.map((entry: unknown, i) => {
-    const where = `${at}fields[${i}].`;
-    if (!isRecord(entry)) throw new FormParseError(`${at}fields[${i}] must be an object.`);
+    const where = `${at}fields[${String(i)}].`;
+    if (!isRecord(entry)) throw new FormParseError(`${at}fields[${String(i)}] must be an object.`);
     const field: RecordField = {
       name: str(entry.name, `${where}name`),
       type: str(entry.type, `${where}type`),
@@ -333,8 +333,8 @@ export function parseRecordUnit(raw: Record<string, unknown>, at: string): Recor
   const rawRules = raw.rules ?? [];
   if (!Array.isArray(rawRules)) throw new FormParseError(`${at}rules must be an array.`);
   const rules: RecordRule[] = rawRules.map((entry: unknown, i) => {
-    const where = `${at}rules[${i}].`;
-    if (!isRecord(entry)) throw new FormParseError(`${at}rules[${i}] must be an object.`);
+    const where = `${at}rules[${String(i)}].`;
+    if (!isRecord(entry)) throw new FormParseError(`${at}rules[${String(i)}] must be an object.`);
     return {
       when: str(entry.when, `${where}when`),
       message: str(entry.message, `${where}message`),

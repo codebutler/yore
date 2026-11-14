@@ -44,9 +44,9 @@ function onTelnetConnection(conn: TcpConn): void {
   acceptConnection({
     surface,
     transport: "telnet",
-    peer: `vnet:${port}`,
+    peer: `vnet:${String(port)}`,
     wrapSurface: (surf, session) => wrapTelnetSurface(surf, session),
-  }).catch((err) => {
+  }).catch((err: unknown) => {
     console.warn("[shell-server] telnet accept failed:", err);
     try {
       surface.close();

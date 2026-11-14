@@ -1,5 +1,6 @@
 import type { CodeEditorCompletionScope } from "../../platform/renderer/code-editor-contract.ts";
 import type { CompletionOption, EditorCompletion } from "./editor-completion.ts";
+import { itemAt } from "../../std/array.ts";
 
 interface RetainedEdit {
   from: number;
@@ -30,7 +31,7 @@ export class EditorCompletionEdits {
           start += value.length + 1;
         }
       }
-      const value = lines[line - 1];
+      const value = itemAt(lines, line - 1);
       if (value === undefined) return null;
       const length = value.length - (line < lines.length && value.endsWith("\r") ? 1 : 0);
       return col - 1 <= length ? starts[line - 1] + col - 1 : null;

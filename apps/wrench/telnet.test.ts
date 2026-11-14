@@ -1,3 +1,4 @@
+import { required as requiredFixtureValue } from "../../sdk/std/testing/required.ts";
 import { expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { parseProject } from "../../sdk/wren/runtime/project-model.ts";
@@ -90,9 +91,10 @@ test("Telnet keeps connecting while a typed block fails and later sends buffered
       keep: method({ fn: t.fn({}) }, t.void, "Keep typing."),
     },
   });
-  const connected = deferred<void>();
+  const connected = deferred<undefined>();
   let block: WrenCallback<Record<string, never>> | null = null;
   let bindings: HostBindings | null = null;
+  const currentBindings = (): HostBindings | null => bindings;
   const form = TEST_FORM.replace("construct new() {}", "construct new() { _writes = [] }").replace(
     "write(text) { null }",
     "write(text) { _writes.add(text) }\n  writes { _writes }",
@@ -121,11 +123,11 @@ test("Telnet keeps connecting while a typed block fails and later sends buffered
   try {
     expect(
       await vm.interpret(
-        `${socket}\n${shipped.modules[0]!.code.replace('import "net/socket" for Socket, Connection, SocketData, SocketClose', "")}`,
+        `${socket}\n${shipped.modules[0].code.replace('import "net/socket" for Socket, Connection, SocketData, SocketClose', "")}`,
       ),
     ).toBe(0);
     const formCompiled = await vm.interpret(
-      shipped.forms[0]!.doc.code.replace(
+      shipped.forms[0].doc.code.replace(
         'import "net/socket" for Socket, Connection, SocketData, SocketClose',
         "",
       ),
@@ -142,12 +144,29 @@ TelnetProbe.keep {
     vm.reset();
     const connecting = vm.interpret(`client.connect()
 System.print(Socket.last.sent.contains("hello\\r\\n"))`);
-    for (let i = 0; i < 100 && !bindings!.parked(); i++) await tick();
-    expect(bindings!.parked()).toBe(true);
-    block!({});
+    for (
+      let i = 0;
+      i < 100 &&
+      !requiredFixtureValue(
+        currentBindings(),
+        "Telnet keeps connecting while a typed block fails and later sends buffered input requires bindings",
+      ).parked();
+      i++
+    )
+      await tick();
+    expect(
+      requiredFixtureValue(
+        currentBindings(),
+        "Telnet keeps connecting while a typed block fails and later sends buffered input requires bindings",
+      ).parked(),
+    ).toBe(true);
+    requiredFixtureValue(
+      block,
+      "Telnet keeps connecting while a typed block fails and later sends buffered input requires block",
+    )({});
     for (let i = 0; i < 100 && !vm.errors().length; i++) await tick();
     expect(vm.errors().map((error) => error.message)).toContain("typed failed");
-    connected.resolve();
+    connected.resolve(undefined);
     expect(await connecting).toBe(0);
     expect(vm.output()).toBe("true\n");
     expect(
@@ -157,8 +176,8 @@ System.print(Socket.last.sent.contains("hello\\r\\n"))`);
     ).toBe(0);
     expect(vm.output()).not.toContain("[Connection failed:");
   } finally {
-    connected.resolve();
-    vm.dispose();
+    connected.resolve(undefined);
+    await vm.dispose();
   }
 });
 
@@ -171,7 +190,7 @@ test("Telnet buffers typing and remembers a resize during connection", async () 
     },
   });
   try {
-    for (const code of [shipped.modules[0]!.code, shipped.forms[0]!.doc.code]) {
+    for (const code of [shipped.modules[0].code, shipped.forms[0].doc.code]) {
       const rc = await vm.interpret(code);
       expect({ rc, errors: vm.errors() }).toEqual({ rc: 0, errors: [] });
     }
@@ -193,7 +212,7 @@ for (bytes in Socket.last.sent) System.print(bytes.bytes.toList)`);
       "true\n[104, 101, 108, 108, 111, 13, 10]\n[255, 251, 31, 255, 250, 31, 0, 101, 0, 41, 255, 240]\n",
     );
   } finally {
-    vm.dispose();
+    await vm.dispose();
   }
 });
 
@@ -235,7 +254,7 @@ test("editing Store default data changes the dialog, including an empty favorite
       expect(sample.get("Connect.port", "value")).toBe(rows.length ? "2323" : "23");
       expect(sample.vm.errors()).toEqual([]);
     } finally {
-      sample.vm.dispose();
+      await sample.vm.dispose();
     }
   }
 });

@@ -107,8 +107,8 @@ export function canvasKitEffectMeshBackend(
       check(buffer instanceof EffectBuffer, "foreign effect buffer");
       check(parameters.length === PARAMETER_FLOATS, "invalid effect uniform span");
       for (const value of parameters) check(Number.isFinite(value), "nonfinite effect uniform");
-      const width = parameters[2]!,
-        height = parameters[3]!;
+      const width = parameters[2],
+        height = parameters[3];
       check(width > 0 && height > 0, "invalid effect viewport");
       const { specification } = program;
       const children: Shader[] = [];

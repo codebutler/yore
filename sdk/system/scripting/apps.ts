@@ -296,7 +296,7 @@ export class AppWindow {
 
   static {
     windowFor = (snapshot) => {
-      const key = `${snapshot.app}#${snapshot.id}`;
+      const key = `${String(snapshot.app)}#${String(snapshot.id)}`;
       const have = windowObjects.get(key);
       if (have) {
         have.#snapshot = snapshot;
@@ -357,13 +357,13 @@ export class AppWindow {
   /** Changes its title. */
   async setTitle(title: string, options: CallerOptions = {}): Promise<void> {
     const d = await dispatcher(options.signal);
-    this.#snapshot = (await d.setWindowProp(this.#ref(), "title", title)) as WindowSnapshot;
+    this.#snapshot = await d.setWindowProp(this.#ref(), "title", title);
   }
 
   /** Moves and sizes it: [left, top, width, height] in pixels (kept on screen). */
   async setBounds(bounds: readonly number[], options: CallerOptions = {}): Promise<void> {
     const d = await dispatcher(options.signal);
-    this.#snapshot = (await d.setWindowProp(this.#ref(), "bounds", [...bounds])) as WindowSnapshot;
+    this.#snapshot = await d.setWindowProp(this.#ref(), "bounds", [...bounds]);
   }
 
   /** Closes it, as its close box would (the app may ask to save). */

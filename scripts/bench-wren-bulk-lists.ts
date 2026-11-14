@@ -59,6 +59,6 @@ for (i in 0...10000) {
   const bulk = [await run("BulkProbe.send(xs, vs)"), await run("BulkProbe.send(xs, vs)")];
   console.log(JSON.stringify({ rows: 10_000, controlMs: control, bulkMs: bulk, received }));
 } finally {
-  vm.dispose();
+  await vm.dispose();
   binding.dispose();
 }

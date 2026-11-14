@@ -88,7 +88,7 @@ export const bindings: readonly ServiceBinding[] = [
     run: (a, _c) => {
       const r = M.run(
         ...(a.parts == null ? [] : Array.isArray(a.parts) ? a.parts : [a.parts]).map((x) =>
-          typeof x === "object" && x !== null ? wrapRun.unwrap(x) : x,
+          typeof x === "object" ? wrapRun.unwrap(x) : x,
         ),
       );
       return wrapRun.wrap(r);
@@ -100,8 +100,8 @@ export const bindings: readonly ServiceBinding[] = [
     plainText: (a, _c) =>
       M.plainText(
         Array.isArray(a.content)
-          ? a.content.map((x) => (typeof x === "object" && x !== null ? wrapRun.unwrap(x) : x))
-          : typeof a.content === "object" && a.content !== null && !Array.isArray(a.content)
+          ? a.content.map((x) => (typeof x === "object" ? wrapRun.unwrap(x) : x))
+          : typeof a.content === "object" && !Array.isArray(a.content)
             ? wrapRun.unwrap(a.content)
             : a.content,
       ),
@@ -115,7 +115,7 @@ export const bindings: readonly ServiceBinding[] = [
       wrapRun.wrap(
         new M.Run(
           ...(a.parts == null ? [] : Array.isArray(a.parts) ? a.parts : [a.parts]).map((x) =>
-            typeof x === "object" && x !== null ? wrapRun.unwrap(x) : x,
+            typeof x === "object" ? wrapRun.unwrap(x) : x,
           ),
         ),
       ),

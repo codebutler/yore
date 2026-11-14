@@ -157,11 +157,12 @@ export class Announcement {
         this.#timers.add(t);
       }
     });
-    whenLeft(room, () => this.stop());
-    this.#heartbeat = setInterval(
-      () => this.announce(),
-      options.heartbeatMs ?? ANNOUNCE_HEARTBEAT_MS,
-    );
+    whenLeft(room, () => {
+      this.stop();
+    });
+    this.#heartbeat = setInterval(() => {
+      this.announce();
+    }, options.heartbeatMs ?? ANNOUNCE_HEARTBEAT_MS);
     this.announce();
   }
 
@@ -431,7 +432,9 @@ export class Room {
         `"${name}" is already a ${taken instanceof ByteChannel ? "byte" : "message"} channel in this room.`,
       );
     if (!name || new TextEncoder().encode(name).length > CHANNEL_NAME_MAX)
-      throw new Error(`A channel's name is 1 to ${CHANNEL_NAME_MAX} bytes: "${name}" is not.`);
+      throw new Error(
+        `A channel's name is 1 to ${String(CHANNEL_NAME_MAX)} bytes: "${name}" is not.`,
+      );
     return this.#native.makeAction(name);
   }
 
@@ -518,6 +521,13 @@ export async function join(name: string, options: JoinOptions = {}): Promise<Roo
   const room = makeRoom(name, native, String(trystero.selfId));
   const signal = options.signal;
   if (signal?.aborted) room.leave();
-  else signal?.addEventListener("abort", () => room.leave(), { once: true });
+  else
+    signal?.addEventListener(
+      "abort",
+      () => {
+        room.leave();
+      },
+      { once: true },
+    );
   return room;
 }

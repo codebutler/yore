@@ -385,8 +385,10 @@ export function ipToLong(parts: Uint8Array | number[]): number {
  * tuple keys. IPv6 is compressed (RFC 5952-ish: longest zero run → `::`).
  */
 export function formatIp(addr: Uint8Array): string {
-  if (addr.length === 4) return `${addr[0]}.${addr[1]}.${addr[2]}.${addr[3]}`;
-  if (addr.length !== 16) throw new Error(`formatIp: expected 4 or 16 bytes, got ${addr.length}`);
+  if (addr.length === 4)
+    return `${String(addr[0])}.${String(addr[1])}.${String(addr[2])}.${String(addr[3])}`;
+  if (addr.length !== 16)
+    throw new Error(`formatIp: expected 4 or 16 bytes, got ${String(addr.length)}`);
   const groups: number[] = [];
   for (let i = 0; i < 16; i += 2) groups.push((addr[i] << 8) | addr[i + 1]);
 
@@ -456,7 +458,7 @@ export function parseIpv6Text(ip: string): Uint8Array {
     const right = parseSide(sides[1]);
     const missing = 8 - left.length - right.length;
     if (missing < 0) throw new Error(`invalid IPv6 address: ${ip}`);
-    groups = [...left, ...Array(missing).fill(0), ...right];
+    groups = [...left, ...Array.from({ length: missing }, () => 0), ...right];
   }
   const out = new Uint8Array(16);
   for (let i = 0; i < 8; i++) {
@@ -641,9 +643,9 @@ function writeEth(spec: PacketSpec, out: EthEncoderBuf): number {
   if (spec.arp) {
     len += writeArp(spec.arp, out);
   } else if (spec.ipv4) {
-    len += writeIpv4(spec, out);
+    len += writeIpv4(spec, out, spec.ipv4);
   } else if (spec.ipv6) {
-    len += writeIpv6(spec, out);
+    len += writeIpv6(spec, out, spec.ipv6);
   }
   return len;
 }
@@ -662,19 +664,18 @@ function writeArp(arp: ArpSpec, out: EthEncoderBuf): number {
   return 28;
 }
 
-function writeIpv4(spec: PacketSpec, out: EthEncoderBuf): number {
+function writeIpv4(spec: PacketSpec, out: EthEncoderBuf, ipv4: Ipv4Spec): number {
   const view = out.eth_payload_view;
   const ihl = IPV4_HEADER_SIZE >> 2; // header length in 32-bit words
   const version = 4;
-  const ipv4 = spec.ipv4!;
 
   let len = IPV4_HEADER_SIZE;
   if (spec.icmp) {
     len += writeIcmp(spec.icmp, out.ipv4_payload_view, out);
   } else if (spec.udp) {
-    len += writeUdp(spec, out.ipv4_payload_view, out);
+    len += writeUdp(spec, out.ipv4_payload_view, out, spec.udp);
   } else if (spec.tcp) {
-    len += writeTcp(spec, out.ipv4_payload_view, out);
+    len += writeTcp(spec, out.ipv4_payload_view, out, spec.tcp);
   }
 
   view.setUint8(0, (version << 4) | (ihl & 0x0f));
@@ -691,17 +692,16 @@ function writeIpv4(spec: PacketSpec, out: EthEncoderBuf): number {
   return len;
 }
 
-function writeIpv6(spec: PacketSpec, out: EthEncoderBuf): number {
+function writeIpv6(spec: PacketSpec, out: EthEncoderBuf, ipv6: Ipv6Spec): number {
   const view = out.eth_payload_view;
-  const ipv6 = spec.ipv6!;
 
   let payloadLen = 0;
   if (spec.icmp) {
     payloadLen = writeIcmp(spec.icmp, out.ipv6_payload_view, out, /*ipv6*/ true, ipv6);
   } else if (spec.udp) {
-    payloadLen = writeUdp(spec, out.ipv6_payload_view, out);
+    payloadLen = writeUdp(spec, out.ipv6_payload_view, out, spec.udp);
   } else if (spec.tcp) {
-    payloadLen = writeTcp(spec, out.ipv6_payload_view, out);
+    payloadLen = writeTcp(spec, out.ipv6_payload_view, out, spec.tcp);
   }
 
   const version = 6;
@@ -737,7 +737,8 @@ function transportPseudoSum(spec: PacketSpec, proto: number, length: number): nu
       proto
     );
   }
-  const ipv4 = spec.ipv4!;
+  const ipv4 = spec.ipv4;
+  if (!ipv4) throw new Error("Transport packet requires an IPv4 or IPv6 header");
   return (
     ((ipv4.src[0] << 8) | ipv4.src[1]) +
     ((ipv4.src[2] << 8) | ipv4.src[3]) +
@@ -773,8 +774,7 @@ function writeIcmp(
   return total_length;
 }
 
-function writeUdp(spec: PacketSpec, view: DataView, out: EthEncoderBuf): number {
-  const udp = spec.udp!;
+function writeUdp(spec: PacketSpec, view: DataView, out: EthEncoderBuf, udp: UdpSpec): number {
   // UDP payload sits immediately after the 8-byte header in `view`.
   const payloadOffset = view.byteOffset + UDP_HEADER_SIZE;
   out.eth_frame.set(udp.data, payloadOffset);
@@ -795,8 +795,7 @@ function writeUdp(spec: PacketSpec, view: DataView, out: EthEncoderBuf): number 
   return total_length;
 }
 
-function writeTcp(spec: PacketSpec, view: DataView, out: EthEncoderBuf): number {
-  const tcp = spec.tcp!;
+function writeTcp(spec: PacketSpec, view: DataView, out: EthEncoderBuf, tcp: TcpSpec): number {
   let flags = 0;
 
   if (tcp.fin) flags |= 0x01;

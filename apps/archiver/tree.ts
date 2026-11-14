@@ -36,15 +36,15 @@ export interface FolderRollup {
 // Archive display/base name with its extension stripped ("foo.tar.gz" →
 // "foo.tar"; empty → "archive"). Used to name the wrap folder Extract
 // creates.
-export function baseNameNoExt(name: string): string {
-  return String(name || "archive").replace(/\.[^.]+$/, "") || "archive";
+export function baseNameNoExt(name: unknown): string {
+  const archiveLabel: unknown = name || "archive";
+  return String(archiveLabel).replace(/\.[^.]+$/, "") || "archive";
 }
 
 // Split a folder path into clean segments ("" / "/" → []).
-export function segs(dir: string | null | undefined): string[] {
-  return String(dir || "")
-    .split("/")
-    .filter(Boolean);
+export function segs(dir: unknown): string[] {
+  const archiveDirectory: unknown = dir || "";
+  return String(archiveDirectory).split("/").filter(Boolean);
 }
 
 // Immediate children of the folder at `cwd` (an array of path segments).
@@ -110,9 +110,9 @@ export function summarize(entries: ArchiveEntry[]): { count: number; size: numbe
 }
 
 // Human-readable byte size (1023 B, 4.2 KB, 1.5 MB, …).
-export function formatSize(bytes: number): string {
+export function formatSize(bytes: unknown): string {
   const n = Number(bytes) || 0;
-  if (n < 1024) return `${n} B`;
+  if (n < 1024) return `${String(n)} B`;
   const units = ["KB", "MB", "GB", "TB"];
   let v = n / 1024;
   let i = 0;
@@ -120,7 +120,7 @@ export function formatSize(bytes: number): string {
     v /= 1024;
     i += 1;
   }
-  return `${v < 10 ? v.toFixed(1) : Math.round(v)} ${units[i]}`;
+  return `${String(v < 10 ? v.toFixed(1) : Math.round(v))} ${units[i]}`;
 }
 
 export function formatDate(ms: number | undefined): string {
@@ -128,7 +128,7 @@ export function formatDate(ms: number | undefined): string {
   const date = new Date(ms);
   if (isNaN(date.getTime())) return "";
   const part = (value: number) => String(value).padStart(2, "0");
-  return `${date.getFullYear()}-${part(date.getMonth() + 1)}-${part(date.getDate())} ${part(date.getHours())}:${part(date.getMinutes())}`;
+  return `${String(date.getFullYear())}-${part(date.getMonth() + 1)}-${part(date.getDate())} ${part(date.getHours())}:${part(date.getMinutes())}`;
 }
 
 // Coarse file-type label from the extension, WinZip "Type" column style.
@@ -142,7 +142,7 @@ export function typeLabel(name: string): string {
 // "" by the ABI layer) or the Finder placeholder "????"; neither means "this
 // file is actually typed". Shared by the engine + store (Finder xattr stamping)
 // and entryVisual below.
-export function isRealOsType(code: string | undefined): boolean {
+export function isRealOsType(code: string | undefined): code is string {
   return !!code && code !== "????" && code.trim() !== "";
 }
 
@@ -179,8 +179,10 @@ const CATEGORY_MAC_LABEL: Record<Category, string> = {
 
 // Filename extension → category. Not exhaustive; anything unlisted falls back
 // to a generic file glyph (still labelled "<EXT> File" from the extension).
-const EXT_CATEGORY: Record<string, Category> = {};
-const addExts = (cat: Category, exts: string[]) => exts.forEach((e) => (EXT_CATEGORY[e] = cat));
+const EXT_CATEGORY: Partial<Record<string, Category>> = {};
+const addExts = (cat: Category, exts: string[]) => {
+  exts.forEach((e) => (EXT_CATEGORY[e] = cat));
+};
 addExts("image", [
   "png",
   "jpg",
@@ -244,9 +246,10 @@ addExts("pdf", ["pdf"]);
 // Classic-Mac OSType → category (the fallback when a StuffIt entry has no
 // useful extension — "Test Text" (TEXT), "Photo" (PICT/JPEG), an app (APPL)).
 // OSTypes are exactly 4 chars, trailing spaces included ("MP3 ", "RTF ").
-const OSTYPE_CATEGORY: Record<string, Category> = {};
-const addTypes = (cat: Category, types: string[]) =>
+const OSTYPE_CATEGORY: Partial<Record<string, Category>> = {};
+const addTypes = (cat: Category, types: string[]) => {
   types.forEach((t) => (OSTYPE_CATEGORY[t] = cat));
+};
 addTypes("image", ["PICT", "JPEG", "GIFf", "PNGf", "TIFF", "8BPS", "qtif", "BMPf", "PNTG", "icns"]);
 addTypes("text", ["TEXT", "ttro", "utxt", "RTF ", "sEXT"]);
 addTypes("audio", ["AIFF", "AIFC", "WAVE", "Sd2f", "ULAW", "MP3 ", "M4A ", "Mp3 "]);
@@ -267,12 +270,12 @@ export function entryVisual(entry: ArchiveEntry): { icon: string; type: string }
   }
   const macType = entry.mac?.type;
   if (isRealOsType(macType)) {
-    const cat = OSTYPE_CATEGORY[macType as string];
+    const cat = OSTYPE_CATEGORY[macType];
     // A recognized category gets a friendly label; an unrecognized-but-real
     // OSType is surfaced verbatim (trimmed) so the column isn't a blank "File".
     return cat
       ? { icon: CATEGORY_ICON[cat], type: CATEGORY_MAC_LABEL[cat] }
-      : { icon: "file", type: (macType as string).trim() };
+      : { icon: "file", type: macType.trim() };
   }
   return { icon: "file", type: "File" };
 }

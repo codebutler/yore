@@ -85,7 +85,7 @@ async function routablePeerKey(
         )
         .map((server) => server.pubkey),
     );
-    return keys.size === 1 ? [...keys][0]! : null;
+    return keys.size === 1 ? [...keys][0] : null;
   } catch {
     return null;
   }
@@ -140,7 +140,7 @@ async function handleAppLink(
   if (!match) return false;
   let target: string;
   try {
-    target = decodeURIComponent(match[1]!);
+    target = decodeURIComponent(match[1]);
   } catch {
     return false;
   }
@@ -271,8 +271,8 @@ export async function handleConnection(conn: ProxyConn): Promise<void> {
   // falls through as an unknown Host.
   if (matchLocalFileHost(req.headers.host, listProxyDnsZones())) {
     if (
-      !isSameLocalOrigin(req.headers.host!, req.headers.origin) ||
-      !isSameLocalOrigin(req.headers.host!, req.headers.referer)
+      !isSameLocalOrigin(req.headers.host, req.headers.origin) ||
+      !isSameLocalOrigin(req.headers.host, req.headers.referer)
     ) {
       await writeHttpResponse(conn.socket.writable, { status: 403, body: "Forbidden" });
       return;
@@ -340,7 +340,7 @@ export async function handleConnection(conn: ProxyConn): Promise<void> {
   const targetPath = /^\/\.yore\/(open|submit)\/(.+)$/.exec(req.path);
   if (targetPath) {
     try {
-      const target = new URL(decodeURIComponent(targetPath[2]!));
+      const target = new URL(decodeURIComponent(targetPath[2]));
       if (target.protocol !== "yore:") throw new Error("Unsupported scheme");
       await nw.ensureNetworkForBrowse();
       const authority = decodeURIComponent(target.hostname);

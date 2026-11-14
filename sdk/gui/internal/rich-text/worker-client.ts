@@ -1,5 +1,6 @@
-import { resolveRichTreePoint } from "../../../platform/renderer/rich-text-selection.ts";
-import { createModuleWorker } from "../../../platform/make-worker.ts";
+import { promiseFrom } from "../../../std/promise.ts";
+import { assertRichWorkerSnapshot, workerRecord } from "./worker-snapshot.ts";
+import { createModuleWorker, type ModuleWorker } from "../../../platform/make-worker.ts";
 import {
   beginEditingProtocol,
   createEditingSessionId,
@@ -9,7 +10,7 @@ import type {
   RichEditingInput,
   RichEditingRequest,
 } from "../../../platform/renderer/rich-editing-contract.ts";
-import type { RichWorkerReply, RichWorkerRequest, RichWorkerSnapshot } from "./worker-contract.ts";
+import type { RichWorkerRequest, RichWorkerSnapshot } from "./worker-contract.ts";
 import type { RichEditingTrace } from "../../../platform/renderer/rich-editing-host.ts";
 
 interface Pending {
@@ -26,7 +27,7 @@ interface Pending {
 export class RichEditingWorker {
   readonly session = createEditingSessionId(createMountedLifetime());
   readonly #pending = new Map<number, Pending>();
-  #worker: Worker | null = null;
+  #worker: ModuleWorker | null = null;
   #id = 0;
   #ended = false;
   #failed = false;
@@ -69,7 +70,10 @@ export class RichEditingWorker {
 
   #send(operation: RichWorkerRequest["operation"]): Promise<RichWorkerSnapshot> {
     if (this.#ended) return Promise.reject(this.#disposedError);
-    if (this.#failed) return Promise.reject(this.#failure);
+    if (this.#failed)
+      return promiseFrom(() => {
+        throw this.#failure;
+      });
     return new Promise((resolve, reject) => {
       try {
         if (typeof SharedArrayBuffer === "undefined")
@@ -85,16 +89,21 @@ export class RichEditingWorker {
         });
         if (!this.#worker) {
           const worker = (this.#worker = this.spawn());
-          worker.onmessage = ({ data }: MessageEvent<RichWorkerReply>) => {
+          worker.onmessage = ({ data }: MessageEvent<unknown>) => {
             if (this.#worker !== worker || this.#ended) return;
-            if (!data || typeof data !== "object") {
+            if (!workerRecord(data)) {
               this.#fail(new Error("Invalid rich worker reply"));
               return;
             }
             if (data.type === "debug") {
+              if (typeof data.phase !== "string" || !workerRecord(data.details)) {
+                this.#fail(new Error("Invalid rich worker reply"));
+                return;
+              }
               this.trace?.(`worker:${data.phase}`, { id: data.id, ...data.details });
               return;
             }
+            if (typeof data.id !== "number") return;
             const pending = this.#pending.get(data.id);
             if (!pending) return;
             this.trace?.("worker-client:reply", {
@@ -106,6 +115,7 @@ export class RichEditingWorker {
             if (data.type === "policy") {
               let verdict = 3;
               try {
+                if (typeof data.href !== "string") throw new Error("Invalid rich worker policy");
                 verdict = this.allowCustomLink(data.href) ? 2 : 1;
               } catch (error) {
                 pending.policyFailed = true;
@@ -121,84 +131,8 @@ export class RichEditingWorker {
             else if (data.type === "result" && data.ok === true) {
               try {
                 const value = data.snapshot;
+                assertRichWorkerSnapshot(value);
                 beginEditingProtocol(this.session, value.state);
-                if (
-                  value.selectionFragment &&
-                  (value.selectionFragment.revision !== value.state.revision ||
-                    typeof value.selectionFragment.offsetText !== "string" ||
-                    value.selectionFragment.root?.nodeType !== 11 ||
-                    !Array.isArray(value.selectionFragment.root.childNodes))
-                )
-                  throw new Error("Invalid rich worker selection fragment");
-                if (
-                  !value.scriptFormat ||
-                  ![value.scriptFormat.subscript, value.scriptFormat.superscript].every(
-                    (value) => value === null || typeof value === "boolean",
-                  ) ||
-                  !value.decorationFormat ||
-                  ![value.decorationFormat.underline, value.decorationFormat.strikeThrough].every(
-                    (value) => value === null || typeof value === "boolean",
-                  ) ||
-                  !value.fontFormat ||
-                  ![value.fontFormat.bold, value.fontFormat.italic].every(
-                    (mark) => mark === null || typeof mark === "boolean",
-                  )
-                )
-                  throw new Error("Invalid rich worker font state");
-                if (
-                  !value.paragraphFormat ||
-                  ![
-                    null,
-                    "P",
-                    "DIV",
-                    "PRE",
-                    "BLOCKQUOTE",
-                    "H1",
-                    "H2",
-                    "H3",
-                    "H4",
-                    "H5",
-                    "H6",
-                  ].includes(value.paragraphFormat.tag) ||
-                  ![null, "left", "right", "center", "justify"].includes(
-                    value.paragraphFormat.alignment,
-                  )
-                )
-                  throw new Error("Invalid rich worker paragraph state");
-                if (
-                  value.link !== null &&
-                  (!value.link ||
-                    typeof value.link.href !== "string" ||
-                    typeof value.link.text !== "string" ||
-                    !Number.isInteger(value.link.from) ||
-                    !Number.isInteger(value.link.to) ||
-                    value.link.from < 0 ||
-                    value.link.to < value.link.from ||
-                    value.link.to > value.state.text.length)
-                )
-                  throw new Error("Invalid rich worker link state");
-                if (![null, "UL", "OL"].includes(value.listKind))
-                  throw new Error("Invalid rich worker list state");
-                for (const document of [value.current, value.presentation]) {
-                  if (
-                    !document ||
-                    typeof document.html !== "string" ||
-                    typeof document.source !== "string" ||
-                    document.root?.nodeType !== 11 ||
-                    !Array.isArray(document.root.childNodes)
-                  )
-                    throw new Error("Invalid rich worker document");
-                }
-                resolveRichTreePoint(value.presentation.root, value.selection.anchor);
-                resolveRichTreePoint(value.presentation.root, value.selection.focus);
-                if (
-                  !Array.isArray(value.undo) ||
-                  !Array.isArray(value.redo) ||
-                  value.undo.length > 100 ||
-                  value.redo.length > 100 ||
-                  [...value.undo, ...value.redo].some((label) => typeof label !== "string")
-                )
-                  throw new Error("Invalid rich worker history");
                 pending.resolve(value);
                 this.trace?.("worker-client:accepted", {
                   id: data.id,
@@ -229,6 +163,8 @@ export class RichEditingWorker {
           operation,
         } satisfies RichWorkerRequest);
       } catch (error) {
+        // The request owner observes the original transport/startup failure identity.
+        // oxlint-disable-next-line typescript/prefer-promise-reject-errors
         reject(error);
         this.#fail(error);
       }
@@ -262,7 +198,9 @@ export class RichEditingWorker {
     try {
       this.#retirement = Promise.resolve(worker.terminate());
     } catch (error) {
-      this.#retirement = Promise.reject(error);
+      this.#retirement = promiseFrom(() => {
+        throw error;
+      });
     }
     // Observe now; dispose still awaits and propagates the original failure.
     void this.#retirement.catch(() => {});

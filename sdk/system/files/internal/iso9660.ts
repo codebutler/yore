@@ -15,6 +15,7 @@
 // File bytes live at byte offset lba*2048, length size — callers slice
 // the source themselves (see vfs/backends/iso-fs.js).
 
+import { promiseFrom } from "../../../std/promise.ts";
 const SECTOR = 2048;
 
 export interface IsoNode {
@@ -78,7 +79,7 @@ function cleanIsoName(name: string) {
 
 function makeReader(source: Blob | Uint8Array): Reader {
   if (source instanceof Uint8Array) {
-    return async (off: number, len: number) => source.subarray(off, off + len);
+    return (off: number, len: number) => promiseFrom(() => source.subarray(off, off + len));
   }
   // Blob (also covers File).
   return async (off: number, len: number) =>

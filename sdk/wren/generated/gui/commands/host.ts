@@ -70,7 +70,7 @@ export const membersCommand = (o: M.Command): ClassImpl<typeof D.Command> => {
             ? null
             : Array.isArray(a.children)
               ? a.children.map((x) => wrapCommand.unwrap(x))
-              : typeof a.children === "object" && a.children !== null && !Array.isArray(a.children)
+              : typeof a.children === "object" && !Array.isArray(a.children)
                 ? wrapMenu.unwrap(a.children)
                 : a.children,
         );

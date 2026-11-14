@@ -1,3 +1,4 @@
+import { required as requiredFixtureValue } from "../../sdk/std/testing/required.ts";
 import { expect, test } from "bun:test";
 import { readFile } from "node:fs/promises";
 import { parseProject } from "../../sdk/wren/runtime/project-model.ts";
@@ -83,8 +84,11 @@ test("Porthole load clears its connecting status after an early onHosts failure"
     },
   });
   const source = await readFile(new URL("./porthole.wap", import.meta.url), "utf8");
-  const porthole = parseProject(source).forms.find((form) => form.doc.form.name === "Porthole")!;
-  const started = deferred<void>();
+  const porthole = requiredFixtureValue(
+    parseProject(source).forms.find((form) => form.doc.form.name === "Porthole"),
+    'Porthole load clears its connecting status after an early onHosts failure requires parseProject(source).forms.find((form) => form.doc.form.name === "Porthole")',
+  );
+  const started = deferred<undefined>();
   let block: WrenCallback<Record<string, never>> | null = null;
   let bindings: HostBindings | null = null;
   const vm = await createTestVM({
@@ -118,20 +122,39 @@ PortholeProbe.keep { RemoteDesktopDiscovery.shared.trigger() }
 porthole.formLoad(null)
 import "gui/form" for FakeControl
 System.print(FakeControl.shared.text)`);
-    for (let i = 0; i < 100 && !bindings!.parked(); i++) await tick();
-    expect({ parked: bindings!.parked(), errors: vm.errors(), output: vm.output() }).toEqual({
+    for (
+      let i = 0;
+      i < 100 &&
+      !requiredFixtureValue<HostBindings>(
+        bindings,
+        "Porthole load clears its connecting status after an early onHosts failure requires bindings",
+      ).parked();
+      i++
+    )
+      await tick();
+    expect({
+      parked: requiredFixtureValue<HostBindings>(
+        bindings,
+        "Porthole load clears its connecting status after an early onHosts failure requires bindings",
+      ).parked(),
+      errors: vm.errors(),
+      output: vm.output(),
+    }).toEqual({
       parked: true,
       errors: [],
       output: "",
     });
-    block!({});
+    requiredFixtureValue(
+      block,
+      "Porthole load clears its connecting status after an early onHosts failure requires block",
+    )({});
     for (let i = 0; i < 100 && !vm.errors().length; i++) await tick();
     expect(vm.errors().some((error) => error.type === 1)).toBe(true);
-    started.resolve();
+    started.resolve(undefined);
     expect(await loading).toBe(0);
     expect(vm.output()).toBe("\n");
   } finally {
-    started.resolve();
-    vm.dispose();
+    started.resolve(undefined);
+    await vm.dispose();
   }
 });

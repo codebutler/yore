@@ -1,3 +1,4 @@
+import { required as requireFixture } from "../../std/testing/required.ts";
 import { afterEach, expect, spyOn, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
@@ -23,7 +24,11 @@ interface PaintTraceGlobal {
   frames(): PaintTraceFrame[];
   reset(): void;
 }
-const trace = () => (globalThis as { yoreSkiaPaint?: PaintTraceGlobal }).yoreSkiaPaint!;
+const trace = () =>
+  requireFixture(
+    (globalThis as { yoreSkiaPaint?: PaintTraceGlobal }).yoreSkiaPaint,
+    "skia-paint-trace.test.ts:26: expected (globalThis as { yoreSkiaPaint?: PaintTraceGlobal }).yoreSkiaPaint",
+  );
 
 afterEach(() => {
   if (paintTraceEnabled()) trace().reset();
@@ -41,8 +46,8 @@ test("notePaint records per-frame outcomes in a bounded ring", () => {
   noteFrameCause("tree.invalidate");
   endPaintTraceFrame();
   const [first] = trace().frames();
-  expect(first!.causes.map((cause) => cause.cause)).toEqual(["apply"]);
-  expect(first!.paints).toEqual([
+  expect(first.causes.map((cause) => cause.cause)).toEqual(["apply"]);
+  expect(first.paints).toEqual([
     { root: 1, kind: "window", outcome: "reused" },
     { root: 2, kind: "displayList", outcome: "recorded" },
   ]);
@@ -51,10 +56,10 @@ test("notePaint records per-frame outcomes in a bounded ring", () => {
   endPaintTraceFrame();
   expect(
     trace()
-      .frames()[1]!
+      .frames()[1]
       .causes.map((cause) => cause.cause),
   ).toEqual(["tree.invalidate"]);
-  expect(trace().frames()[1]!.causes[0]!.during).toBe(true);
+  expect(trace().frames()[1].causes[0].during).toBe(true);
 
   for (let i = 0; i < PAINT_TRACE_FRAMES + 10; i++) {
     beginPaintTraceFrame();
@@ -64,11 +69,14 @@ test("notePaint records per-frame outcomes in a bounded ring", () => {
   const frames = trace().frames();
   expect(frames).toHaveLength(PAINT_TRACE_FRAMES);
   // Oldest first, numbered in the order drawn.
-  expect(frames.at(-1)!.frame - frames[0]!.frame).toBe(PAINT_TRACE_FRAMES - 1);
-  expect(frames.every((frame) => frame.paints[0]!.outcome === "repainted")).toBe(true);
+  expect(
+    requireFixture(frames.at(-1), "skia-paint-trace.test.ts:67: expected frames.at(-1)").frame -
+      frames[0].frame,
+  ).toBe(PAINT_TRACE_FRAMES - 1);
+  expect(frames.every((frame) => frame.paints[0].outcome === "repainted")).toBe(true);
   // A snapshot: editing it does not reach the ring.
-  frames[0]!.paints.length = 0;
-  expect(trace().frames()[0]!.paints).toHaveLength(1);
+  frames[0].paints.length = 0;
+  expect(trace().frames()[0].paints).toHaveLength(1);
 });
 
 test("flag off records nothing and allocates nothing", () => {
@@ -110,7 +118,7 @@ test("a direct outcome carries its reason and responsible nodes", () => {
   notePaint(5, "window", { direct: "misses" });
   endPaintTraceFrame();
   const [frame] = trace().frames();
-  expect(frame!.paints).toEqual([
+  expect(frame.paints).toEqual([
     { root: 3, kind: "displayList", outcome: "direct:painter-animating", detail: "spin #41 icon" },
     { root: 4, kind: "displayList", outcome: "direct:samples-surfaces", detail: "canvas #9" },
     { root: 5, kind: "window", outcome: "direct:misses" },
@@ -124,8 +132,8 @@ test("a direct outcome carries its reason and responsible nodes", () => {
   } finally {
     log.mockRestore();
   }
-  expect(summary.roots["3"]!.outcomes).toEqual({ "direct:painter-animating": 1 });
-  expect(summary.roots["3"]!.details).toEqual({ "spin #41 icon": 1 });
+  expect(summary.roots["3"].outcomes).toEqual({ "direct:painter-animating": 1 });
+  expect(summary.roots["3"].details).toEqual({ "spin #41 icon": 1 });
 });
 
 const kit = await init({
@@ -138,7 +146,10 @@ const face = new Uint8Array(readFileSync(new URL("../../../fonts/gf-22.woff2", i
 test("the renderer reports a display list's record, reuse and an animation's partial reuse", () => {
   setPaintTraceEnabled(true);
   trace().reset();
-  const surface = kit.MakeSurface(200, 80)!;
+  const surface = requireFixture(
+    kit.MakeSurface(200, 80),
+    "skia-paint-trace.test.ts:141: expected kit.MakeSurface(200, 80)",
+  );
   const text = new SkiaText(kit, { ui: face, mono: face });
   const renderer = new SkiaWidgetRenderer();
   const caption = new Text("First");

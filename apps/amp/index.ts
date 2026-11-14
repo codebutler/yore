@@ -51,7 +51,7 @@ import { Menu, type Window, type WindowKeySample } from "../../sdk/gui/toolkit.t
 import { getProc, openApp, toggleAppVisibility, quitApp } from "../../sdk/system/apps.ts";
 import { setMusic, clearMusic } from "../../sdk/system/awareness.ts";
 import { loadMidiFile, startPlaybackLoop } from "../../sdk/system/midi-playback.ts";
-import { createBackend, type AmpBackend, type AmpMidi } from "./backend.ts";
+import { createBackend, observeAmpFailure, type AmpBackend, type AmpMidi } from "./backend.ts";
 import {
   BACKEND_OPTIONS,
   formatTime,
@@ -72,6 +72,12 @@ import {
   noteDocumentRecent,
   type DocumentCfg,
 } from "../../sdk/system/documents.ts";
+
+// Promise rejection handlers forward the logger's opaque completion; keep
+// runtime console member lookup, receiver and promise adoption unchanged.
+declare const console: Omit<typeof globalThis.console, "warn"> & {
+  warn(...args: unknown[]): unknown;
+};
 
 // Default cluster geometry (multiples of the 10px cell grid).
 const PLAYER_W = 360;
@@ -152,6 +158,7 @@ export function create() {
   let skipToSec = 0;
   let audioEl: AudioMedia | null = null;
   let closed = false;
+  const isClosed = () => closed;
   let sourceRevision = 0;
   let transportRevision = 0;
   let backendRevision = 0;
@@ -159,20 +166,23 @@ export function create() {
   const mediaCleanupErrors: unknown[] = [];
   function retireMedia(media: AudioMedia | null): void {
     if (!media) return;
-    const pending = media.dispose().catch((error) => {
+    const pending = media.dispose().catch((error: unknown) => {
       mediaCleanupErrors.push(error);
     });
     retiringMedia.add(pending);
     void pending.then(() => retiringMedia.delete(pending));
   }
   let loadPromise: Promise<void> | null = null;
+  const pendingBackendWork = () => [backendInitPromise, loadPromise];
   let progressLoop: { stop(): void } | null = null;
 
   const isAudioMode = (): boolean => !!audioEl;
 
   const driver = createAmpDriver(store, {
-    onSeek: (sec) => seekTo(sec),
-    onPlayTrack: (track) => void openAndPlay(track),
+    onSeek: (sec) => {
+      seekTo(sec);
+    },
+    onPlayTrack: (track) => openAndPlay(track),
     onReorder: () => {
       const cur = store.currentItem.get();
       if (cur) driver.highlightPlaylist(cur.file);
@@ -181,7 +191,9 @@ export function create() {
       refreshTrayPlayingState();
       updateTrayEqBars();
     },
-    onBackendMenu: (x, y) => openBackendMenu(x, y),
+    onBackendMenu: (x, y) => {
+      openBackendMenu(x, y);
+    },
     onMuteToggle: (_trackIdx, channel, muted) => {
       if (backend?.setChannelMuted && channel >= 0) {
         try {
@@ -207,7 +219,7 @@ export function create() {
   // ── backend ──────────────────────────────────────────────────────────────
   function observeBackend(owner: AmpBackend): void {
     owner.onError = (error) => {
-      if (closed || backend !== owner) return;
+      if (isClosed() || backend !== owner) return;
       store.playing.set(false);
       stopProgressLoop();
       driver.stopViz();
@@ -279,7 +291,7 @@ export function create() {
     const transport = ++transportRevision;
     const operation = (async () => {
       await previous?.catch(() => {});
-      if (closed || generation !== backendRevision) return;
+      if (isClosed() || generation !== backendRevision) return;
       ensureAudio();
       const wasPlaying = store.playing.get();
       let pos = 0;
@@ -303,26 +315,26 @@ export function create() {
         errors.push(error);
       }
       if (errors.length) throw new AggregateError(errors, "MIDI backend retirement failed");
-      if (closed || generation !== backendRevision) return;
+      if (isClosed() || generation !== backendRevision) return;
       store.setBackend(name, soundfontUrl);
       const next = await createBackend(name);
-      if (closed || generation !== backendRevision) {
+      if (isClosed() || generation !== backendRevision) {
         await next.dispose?.();
         return;
       }
       backend = next;
       observeBackend(next);
       await next.init();
-      if (closed || generation !== backendRevision) return;
+      if (isClosed() || generation !== backendRevision) return;
       if (midi && midiBuffer) {
         loadPromise = next.loadMidi(midi, midiBuffer, store.currentItem.get()?.file);
         await loadPromise;
       }
-      if (closed || generation !== backendRevision) return;
+      if (isClosed() || generation !== backendRevision) return;
       syncSequencerCatChannels();
       if (wasPlaying && transport === transportRevision) {
         await next.play(pos);
-        if (closed || generation !== backendRevision || transport !== transportRevision) return;
+        if (isClosed() || generation !== backendRevision || transport !== transportRevision) return;
         store.playing.set(true);
         setDisplayState("playing");
         driver.startViz();
@@ -331,8 +343,8 @@ export function create() {
       } else if (pos > 0 && transport === transportRevision) next.seek(pos);
     })();
     backendInitPromise = operation;
-    void operation.catch((error) => {
-      if (closed || generation !== backendRevision) return;
+    void operation.catch((error: unknown) => {
+      if (isClosed() || generation !== backendRevision) return;
       store.playing.set(false);
       driver.setNowPlaying(
         "Backend failed: " + (error instanceof Error ? error.message : String(error)),
@@ -396,7 +408,7 @@ export function create() {
           ? await (await import("../../sdk/system/files.ts")).readURL(item.file)
           : item.file;
       const loaded = await loadMidiFile(source);
-      if (closed || generation !== sourceRevision) return;
+      if (isClosed() || generation !== sourceRevision) return;
       const loadedMidi = loaded.midi;
       midi = loadedMidi;
       midiBuffer = loaded.buffer;
@@ -407,14 +419,14 @@ export function create() {
       driver.setPlaylistLoading(item.file, false);
       driver.seqInit(loadedMidi);
       loadPromise = ensureBackendInit().then(async () => {
-        if (closed || generation !== sourceRevision || !backend) return;
+        if (isClosed() || generation !== sourceRevision || !backend) return;
         await backend.loadMidi(loadedMidi, loaded.buffer, item.file);
       });
       loadPromise
         .then(syncSequencerCatChannels)
-        .catch((e) => console.warn("backend loadMidi failed:", e));
+        .catch((e: unknown) => console.warn("backend loadMidi failed:", e));
     } catch (e) {
-      if (closed || generation !== sourceRevision) return;
+      if (isClosed() || generation !== sourceRevision) return;
       driver.setPlaylistLoading(item.file, false);
       driver.setNowPlaying("Failed to load: " + item.file);
       console.error(e);
@@ -422,18 +434,22 @@ export function create() {
   }
 
   async function openAndPlay(item: Track): Promise<void> {
-    if (closed) return;
+    if (isClosed()) return;
     if (item.kind === "audio")
       return openAudioEntry({ kind: "audio", path: item.file, title: item.title });
     const isSame = store.currentItem.get()?.file === item.file;
     await openPlayer(item);
-    if (closed || store.currentItem.get()?.file !== item.file || (isSame && store.playing.get()))
+    if (
+      isClosed() ||
+      store.currentItem.get()?.file !== item.file ||
+      (isSame && store.playing.get())
+    )
       return;
     await playerPlay();
   }
 
   async function playerPlay(): Promise<void> {
-    if (closed) return;
+    if (isClosed()) return;
     const generation = ++transportRevision;
     if (audioEl) {
       if (store.playing.get()) return;
@@ -442,7 +458,7 @@ export function create() {
         await current.play();
       } catch (e) {
         if (
-          !closed &&
+          !isClosed() &&
           current === audioEl &&
           generation === transportRevision &&
           !(e instanceof Error && e.name === "AbortError")
@@ -450,7 +466,7 @@ export function create() {
           audioFailed(e);
         return;
       }
-      if (closed || current !== audioEl || generation !== transportRevision) return;
+      if (isClosed() || current !== audioEl || generation !== transportRevision) return;
       const item = store.currentItem.get();
       if (item) driver.setNowPlaying(item.title);
       store.playing.set(true);
@@ -468,13 +484,16 @@ export function create() {
     try {
       await ensureBackendInit();
       if (loadPromise) await loadPromise;
-      else await backend?.loadMidi(midi, midiBuffer!, store.currentItem.get()?.file);
+      else {
+        if (!midiBuffer) throw new Error("Loaded MIDI has no source bytes");
+        await backend?.loadMidi(midi, midiBuffer, store.currentItem.get()?.file);
+      }
     } catch (e) {
       driver.setNowPlaying("Backend init failed");
       console.error(e);
       return;
     }
-    if (closed || generation !== transportRevision || !backend) return;
+    if (isClosed() || generation !== transportRevision || !backend) return;
     const item = store.currentItem.get();
     if (item) driver.setNowPlaying(item.title);
 
@@ -484,10 +503,10 @@ export function create() {
     try {
       await owner.play(startPos);
     } catch (error) {
-      if (!closed && generation === transportRevision) owner.onError?.(error);
+      if (!isClosed() && generation === transportRevision) owner.onError?.(error);
       return;
     }
-    if (closed || generation !== transportRevision || backend !== owner) return;
+    if (isClosed() || generation !== transportRevision || backend !== owner) return;
     store.playing.set(true);
     setDisplayState("playing");
     driver.startViz();
@@ -632,7 +651,9 @@ export function create() {
       label: "Amp",
       icon: "px-audio-waveform",
     });
-    onTrayClick("amp", () => toggleAppVisibility("amp"));
+    onTrayClick("amp", () => {
+      observeAmpFailure(toggleAppVisibility("amp"), "[amp] tray activation failed:");
+    });
     onTrayContextMenu("amp", (e) =>
       openContextMenu(e.x, e.y, buildTrayMenu(), desktopEnvironment()),
     );
@@ -641,27 +662,41 @@ export function create() {
     const item = store.currentItem.get();
     const menu = new Menu().add(new Menu(item ? item.title : "NO TRACK LOADED").header());
     if (store.playing.get()) {
-      menu.add(new Menu("Pause").icon("pause-solid").onClick(() => void playerPause()));
+      menu.add(
+        new Menu("Pause").icon("pause-solid").onClick(() => {
+          playerPause();
+        }),
+      );
     } else {
       menu.add(
         new Menu("Play")
           .icon("play-solid")
           .enabled(!!midi || !!audioEl)
-          .onClick(() => void playerPlay()),
+          .onClick(() => playerPlay()),
       );
     }
     menu.add(
       new Menu("Stop")
         .icon("stop")
         .enabled(!!midi || !!audioEl)
-        .onClick(() => void playerStop()),
+        .onClick(() => {
+          playerStop();
+        }),
     );
     menu.add(new Menu().separator());
-    menu.add(new Menu("Previous").icon("prev").onClick(() => void playerPrev()));
-    menu.add(new Menu("Next").icon("next").onClick(() => void playerNext()));
+    menu.add(
+      new Menu("Previous").icon("prev").onClick(() => {
+        playerPrev();
+      }),
+    );
+    menu.add(
+      new Menu("Next").icon("next").onClick(() => {
+        playerNext();
+      }),
+    );
     menu.add(new Menu().separator());
-    menu.add(new Menu("Show Amp").enabled(!isVisible()).onClick(() => void openApp("amp")));
-    menu.add(new Menu("Quit").onClick(() => void quitApp("amp")));
+    menu.add(new Menu("Show Amp").enabled(!isVisible()).onClick(() => openApp("amp")));
+    menu.add(new Menu("Quit").onClick(() => quitApp("amp")));
     return menu;
   }
   function refreshTrayLabel(): void {
@@ -672,7 +707,7 @@ export function create() {
   let lastTrayPlaying: boolean | null = null;
   function refreshTrayPlayingState(): void {
     const isHidden = !leadWin || leadWin.isClosed();
-    const shouldShow = !!(store.playing.get() && isHidden);
+    const shouldShow = store.playing.get() && isHidden;
     if (shouldShow === lastTrayPlaying) return;
     lastTrayPlaying = shouldShow;
     updateTray("amp", { playing: shouldShow });
@@ -687,10 +722,10 @@ export function create() {
       trayEqBuf = new Uint8Array(frequencies.length);
     }
     trayEqBuf.set(frequencies);
+    const bins = trayEqBuf;
     const peak = (lo: number, hi: number): number => {
       let m = 0;
-      for (let i = lo; i <= hi && i < trayEqBuf!.length; i++)
-        if (trayEqBuf![i] > m) m = trayEqBuf![i];
+      for (let i = lo; i <= hi && i < bins.length; i++) if (bins[i] > m) m = bins[i];
       return m / 255;
     };
     const bands = [peak(1, 4), peak(5, 15), peak(16, 40)];
@@ -755,19 +790,39 @@ export function create() {
 
   // ── mount cluster ─────────────────────────────────────────────────────────
   const controlsCb = {
-    onPlay: () => void playerPlay(),
-    onPause: () => playerPause(),
-    onStop: () => playerStop(),
-    onPrev: () => playerPrev(),
-    onNext: () => playerNext(),
-    onEject: () => void openFilePicker(),
-    onToggleShuffle: () => store.setShuffle(!store.shuffle.get()),
-    onCycleRepeat: () => store.cycleRepeat(),
-    onToggleCat: () => void toggleCatVocals(),
-    onToggleMute: () => toggleMute(),
-    onVolume: (v: number) => setVolume(v),
-    onToggleTime: () => toggleTimeMode(),
-    onTogglePanel: (id: PanelId) => togglePanel(id),
+    onPlay: () => playerPlay(),
+    onPause: () => {
+      playerPause();
+    },
+    onStop: () => {
+      playerStop();
+    },
+    onPrev: () => {
+      playerPrev();
+    },
+    onNext: () => {
+      playerNext();
+    },
+    onEject: () => openFilePicker(),
+    onToggleShuffle: () => {
+      store.setShuffle(!store.shuffle.get());
+    },
+    onCycleRepeat: () => {
+      store.cycleRepeat();
+    },
+    onToggleCat: () => toggleCatVocals(),
+    onToggleMute: () => {
+      toggleMute();
+    },
+    onVolume: (v: number) => {
+      setVolume(v);
+    },
+    onToggleTime: () => {
+      toggleTimeMode();
+    },
+    onTogglePanel: (id: PanelId) => {
+      togglePanel(id);
+    },
   };
 
   async function mountPlayerWindows(): Promise<void> {
@@ -869,7 +924,9 @@ export function create() {
     // Re-layout the sequencer grid when its window's geometry settles
     // (drag/resize end) — the platform handle's onGeometryChange replaced the
     // yore-window-geom-changed CustomEvent (#874 W2).
-    seqWin.onGeometryChange(() => driver.seqRelayout());
+    seqWin.onGeometryChange(() => {
+      driver.seqRelayout();
+    });
     // A Viz window nobody can see (minimized, hidden, another desktop) parks
     // MilkDrop: a worker on its own clock does not stop by itself
     // (.claude/rules/workers.md). The handler reports changes only, so seed it.
@@ -878,7 +935,9 @@ export function create() {
       clockDebug("viz suspended", suspended);
       driver.setVizSuspended(suspended);
     });
-    leadWin.onSuspendedChange((suspended) => clockDebug("player suspended", suspended));
+    leadWin.onSuspendedChange((suspended) => {
+      clockDebug("player suspended", suspended);
+    });
     leadWin.onKey((e) => {
       if (onPlayerKey(e)) e.consume();
     });
@@ -956,7 +1015,7 @@ export function create() {
     if (mounted) return;
     mounted = true;
     await loadLibraryFromVFS();
-    if (closed) return;
+    if (isClosed()) return;
     await mountPlayerWindows();
     syncVolumeUI();
     setDisplayState("stopped");
@@ -972,13 +1031,13 @@ export function create() {
 
   async function mount(): Promise<void> {
     await ensureMounted();
-    if (closed) return;
+    if (isClosed()) return;
     ensureTrayIcon();
   }
 
   async function show(): Promise<void> {
     await ensureMounted();
-    if (closed) return;
+    if (isClosed()) return;
     ensureTrayIcon();
     if (!leadWin) return;
     showWindowGroup(leadWin);
@@ -1015,15 +1074,21 @@ export function create() {
     retireMedia(audioEl);
     audioEl = null;
     cleanup(stopProgressLoop);
-    cleanup(() => driver.teardown());
+    cleanup(() => {
+      driver.teardown();
+    });
     for (const w of [leadWin, vizWin, playlistWin, seqWin]) cleanup(() => w?.dispose());
-    cleanup(() => removeTray("amp"));
+    cleanup(() => {
+      removeTray("amp");
+    });
     leadWin = vizWin = playlistWin = seqWin = null;
     mounted = false;
     // Abort worker-owned asset reads before waiting for initialization. Browser
     // backends retain their existing awaited initialization/retirement order.
     cleanup(() => backend?.cancelPending?.());
-    await Promise.all([backendInitPromise, loadPromise].map((pending) => pending?.catch(() => {})));
+    await Promise.all(
+      pendingBackendWork().map((pending) => pending?.catch(() => {}) ?? Promise.resolve()),
+    );
     try {
       await backend?.dispose?.();
     } catch (error) {
@@ -1091,7 +1156,7 @@ export function create() {
     if (!path || closed) return;
     const generation = ++sourceRevision;
     await show();
-    if (closed || generation !== sourceRevision) return;
+    if (isClosed() || generation !== sourceRevision) return;
     playerStop();
     midi = null;
     midiBuffer = null;
@@ -1116,11 +1181,11 @@ export function create() {
     try {
       const { readURL } = await import("../../sdk/system/files.ts");
       const url = await readURL(path);
-      if (closed || generation !== sourceRevision || audioEl !== media) return;
+      if (isClosed() || generation !== sourceRevision || audioEl !== media) return;
       media.source(url);
       await playerPlay();
     } catch (error) {
-      if (!closed && generation === sourceRevision) audioFailed(error);
+      if (!isClosed() && generation === sourceRevision) audioFailed(error);
     }
   }
 
@@ -1156,13 +1221,13 @@ export function create() {
       updateTimeReadout(media.currentTime);
     });
     media.onEnded(() => {
-      if (!closed && audioEl === media) {
+      if (!isClosed() && audioEl === media) {
         clockDebug("media ended", { position: media.currentTime, duration: media.duration });
         handleTrackEnd();
       }
     });
     media.onError((error) => {
-      if (!closed && audioEl === media) audioFailed(error);
+      if (!isClosed() && audioEl === media) audioFailed(error);
     });
     return media;
   }

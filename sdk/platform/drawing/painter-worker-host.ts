@@ -103,11 +103,15 @@ export function spawnPainterWorker(url: URL | string): PainterWorkerHost {
         });
       return surface;
     },
-    resize: (surface, size) => post({ type: "surface", op: "resize", surface, size }),
-    picture: (surface, frame, picture) =>
-      post({ type: "surface", op: "picture", surface, frame, picture }),
-    appearance: (surface, appearance) =>
-      post({ type: "surface", op: "appearance", surface, appearance }),
+    resize: (surface, size) => {
+      post({ type: "surface", op: "resize", surface, size });
+    },
+    picture: (surface, frame, picture) => {
+      post({ type: "surface", op: "picture", surface, frame, picture });
+    },
+    appearance: (surface, appearance) => {
+      post({ type: "surface", op: "appearance", surface, appearance });
+    },
     read(surface) {
       if (dead) return Promise.reject(new Error("Canvas: the drawing thread stopped"));
       const request = ++nextRead;
@@ -128,7 +132,9 @@ export function spawnPainterWorker(url: URL | string): PainterWorkerHost {
 
   return {
     thread,
-    post: (data) => post({ type: "message", data }),
+    post: (data) => {
+      post({ type: "message", data });
+    },
     onMessage(fn) {
       messages.add(fn);
       return () => messages.delete(fn);

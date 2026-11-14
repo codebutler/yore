@@ -14,7 +14,7 @@
 //     --content-type application/x-iso9660-image --remote
 // Verify: curl -I https://pc-previews.eric-c6b.workers.dev/packages/omnia/1.iso
 
-import { buildIso } from "../sdk/system/files/internal/iso-builder.ts";
+import { buildIso } from "./lib/iso-builder.ts";
 import { sha256Hex } from "../sdk/system/packages/internal/verify.ts";
 import { readdirSync, readFileSync, writeFileSync, mkdirSync } from "node:fs";
 import { gzipSync } from "node:zlib";
@@ -34,10 +34,12 @@ const dataDir = fileURLToPath(new URL("../data/omnia/", import.meta.url));
 // Build the files map in sorted order (determinism): /<section>/<…>/<file>.
 // Recurses subdirectories so the encyclopedia's full-text index (issue #287,
 // encyclopedia/fts/*.json) ships alongside the article shards.
+/** @type {Record<string,Uint8Array>} */
 const files = {};
 let count = 0;
 let rawJsonBytes = 0; // uncompressed shard total (before, #297)
 let gzJsonBytes = 0; // gzipped shard total (after, #297)
+/** @param {string} absDir @param {string} relBase */
 function addDir(absDir, relBase) {
   for (const ent of readdirSync(absDir, { withFileTypes: true }).sort((a, b) =>
     a.name.localeCompare(b.name),
@@ -77,7 +79,7 @@ for (const [kind, srcDir, ext] of [
   let names;
   try {
     names = readdirSync(srcDir)
-      .filter((n) => n.endsWith(ext))
+      .filter(/** @param {string} n */ (n) => n.endsWith(ext))
       .sort();
   } catch {
     continue; // dir absent (e.g. maps not fetched) — skip
@@ -112,9 +114,9 @@ writeFileSync(
     2,
   ) + "\n",
 );
-console.log(`packed ${count} files + ${media} nation media`);
+console.log(`packed ${String(count)} files + ${String(media)} nation media`);
 console.log(
-  `json shards: ${rawJsonBytes} → ${gzJsonBytes} bytes gzipped (${ratio.toFixed(1)}× smaller)`,
+  `json shards: ${String(rawJsonBytes)} → ${String(gzJsonBytes)} bytes gzipped (${ratio.toFixed(1)}× smaller)`,
 );
 console.log("wrote", out, image.length, "bytes");
 console.log("sha256", sha256);

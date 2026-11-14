@@ -1,3 +1,4 @@
+import { defined } from "../invariants.ts";
 // Libraries (F12) — pure, bun-tested; the VFS is an injected reader.
 //
 // A library is an ordinary `.wrench` project. A program uses one with Wren's
@@ -88,8 +89,8 @@ export function libraryImports(code: string): LibraryImport[] {
   const tokens = tokenize(code);
   const out: LibraryImport[] = [];
   for (let i = 0; i + 1 < tokens.length; i++) {
-    const t = tokens[i]!;
-    const path = tokens[i + 1]!;
+    const t = tokens[i];
+    const path = tokens[i + 1];
     if (t.text !== "import" || path.kind !== "string") continue;
     const name = importPathLiteral(path.text);
     if (!isLibraryImport(name)) continue;
@@ -97,8 +98,8 @@ export function libraryImports(code: string): LibraryImport[] {
     let j = i + 2;
     if (tokens[j]?.text === "for") {
       j++;
-      while (j < tokens.length && tokens[j]!.line === t.line) {
-        const tok = tokens[j]!;
+      while (j < tokens.length && tokens[j].line === t.line) {
+        const tok = tokens[j];
         if (tok.kind === "ident") names.push(tok.text);
         // `Contacts as People`: skip the rename.
         if (tokens[j + 1]?.text === "as") j += 2;
@@ -361,7 +362,7 @@ export async function resolveLibraries(
       message,
     });
   while (queue.length) {
-    const w = queue.shift()!;
+    const w = defined(queue.shift(), "queue.shift() must exist");
     const target = resolveLibraryPath(w.fromPath, w.imp.name);
     if (target === (w.from ?? path)) {
       problem(w, "A project cannot import itself.");
@@ -446,7 +447,7 @@ export async function snapshotLibraries(
     return text;
   });
   // Only what resolved: a file that was read but is not a project is a problem.
-  for (const p of Object.keys(texts)) if (!libraries.has(p)) delete texts[p];
+  for (const p of Object.keys(texts)) if (!libraries.has(p)) Reflect.deleteProperty(texts, p);
   return { texts, problems };
 }
 
@@ -491,11 +492,11 @@ export function editableInstalledCopy(
     .sort()
     .forEach((original, index) => {
       const name = original.slice(original.lastIndexOf("/") + 1);
-      copies.set(original, `${libraryFolder}/${index + 1} ${name}`);
+      copies.set(original, `${libraryFolder}/${String(index + 1)} ${name}`);
     });
   const copiedLibraries = new Map<string, string>();
   for (const [original, copy] of copies) {
-    const project = parseProject(libraries[original]!);
+    const project = parseProject(libraries[original]);
     copiedLibraries.set(copy, serializeProject(rewriteImports(project, original, copies)));
   }
   const project = parseProject(body);

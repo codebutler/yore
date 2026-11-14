@@ -6,12 +6,15 @@
 // The shim is needed only on a service-worker-controlled browser page.
 
 export function createBrowserModuleWorker(url: string | URL): Worker {
-  if (!navigator.serviceWorker?.controller) return new Worker(url, { type: "module" });
+  const browser: Partial<Navigator> = navigator;
+  if (!browser.serviceWorker?.controller) return new Worker(url, { type: "module" });
 
   const boot = `import ${JSON.stringify(String(url))};`;
   const blobUrl = URL.createObjectURL(new Blob([boot], { type: "text/javascript" }));
   const worker = new Worker(blobUrl, { type: "module" });
   // The Blob URL is needed only until the worker script has been fetched.
-  setTimeout(() => URL.revokeObjectURL(blobUrl), 10000);
+  setTimeout(() => {
+    URL.revokeObjectURL(blobUrl);
+  }, 10000);
   return worker;
 }

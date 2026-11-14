@@ -23,6 +23,28 @@ export type SkiaCapabilityOwner =
 
 export type SkiaAdmissionPhase = "initial-snapshot" | "inserted-subtree";
 
+/** Admission keeps checking runtime state even when an authored snapshot has
+ * a narrower static profile than the host protocol can actually deliver. */
+function fixedDrawingCanvas(
+  canvas: {
+    readonly profile: unknown;
+    readonly fixed?: unknown;
+    readonly width?: number;
+    readonly height?: number;
+  },
+  bytes: number,
+): boolean {
+  return (
+    canvas.profile === "drawing" &&
+    canvas.fixed === true &&
+    Number.isInteger(canvas.width) &&
+    Number.isInteger(canvas.height) &&
+    (canvas.width ?? 0) >= 1 &&
+    (canvas.height ?? 0) >= 1 &&
+    Number.isSafeInteger(bytes)
+  );
+}
+
 export interface SkiaAdmissionIssue {
   readonly type: "unsupported-renderer-capability";
   readonly renderer: "skia";
@@ -89,13 +111,7 @@ export function admitSkiaSnapshots(
           canvas.profile !== "mirror" &&
           canvas.profile !== "worker" &&
           canvas.profile !== "blit" &&
-          (canvas.profile !== "drawing" ||
-            canvas.fixed !== true ||
-            !Number.isInteger(canvas.width) ||
-            !Number.isInteger(canvas.height) ||
-            (canvas.width ?? 0) < 1 ||
-            (canvas.height ?? 0) < 1 ||
-            !Number.isSafeInteger(canvasBytes))))
+          !fixedDrawingCanvas(canvas, canvasBytes)))
     )
       return {
         type: "unsupported-renderer-capability",
@@ -156,7 +172,7 @@ export class SkiaCapabilityAdmissionError extends Error {
 
   constructor(readonly issue: SkiaAdmissionIssue) {
     super(
-      `Skia rejected ${issue.phase} widget ${issue.widget.id} (${issue.widget.kind}): ` +
+      `Skia rejected ${issue.phase} widget ${String(issue.widget.id)} (${issue.widget.kind}): ` +
         `${issue.operation.type} requires ${issue.required}; owner ${issue.owner}`,
     );
     this.name = "SkiaCapabilityAdmissionError";
@@ -264,7 +280,7 @@ const MISSING_TEXT: Record<SkiaMissingCapability, string> = {
 
 export function formatSkiaDegradation(value: SkiaDegradation): string {
   return (
-    `[skia-admission] widget ${value.widget.id} (${value.widget.kind}) uses text: ` +
+    `[skia-admission] widget ${String(value.widget.id)} (${value.widget.kind}) uses text: ` +
     `${MISSING_TEXT[value.missing]} (missing ${value.missing}${value.detail ? `: ${value.detail}` : ""}). ` +
     `Reported once per renderer; later widgets with this gap are not.`
   );
@@ -289,8 +305,9 @@ export function skiaPaintDegradation(
 
 export type SkiaDegradationSink = (value: SkiaDegradation) => void;
 
-export const consoleSkiaDegradationSink: SkiaDegradationSink = (value) =>
+export const consoleSkiaDegradationSink: SkiaDegradationSink = (value) => {
   console.warn(formatSkiaDegradation(value));
+};
 
 /** Reports each gap once, naming the first widget that showed it, so a gap
  *  is loud without flooding the log. */

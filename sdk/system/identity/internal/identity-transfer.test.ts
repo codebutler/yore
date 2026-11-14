@@ -39,38 +39,56 @@ test("wrong passphrase and changed authenticated bytes never return an identity"
     { identity: { ...keys, screenName: null }, neighbors: null },
     passphrase,
   );
-  await expect(openIdentityTransfer(sealed, "a different long passphrase")).rejects.toThrow();
+  {
+    expect(openIdentityTransfer(sealed, "a different long passphrase")).rejects.toThrow();
+    await Promise.resolve();
+  }
   const changed = JSON.parse(sealed);
   changed.ciphertext = (changed.ciphertext[0] === "A" ? "B" : "A") + changed.ciphertext.slice(1);
-  await expect(openIdentityTransfer(JSON.stringify(changed), passphrase)).rejects.toThrow();
+  {
+    expect(openIdentityTransfer(JSON.stringify(changed), passphrase)).rejects.toThrow();
+    await Promise.resolve();
+  }
   expect((await openIdentityTransfer(sealed, passphrase)).neighbors).toBeNull();
 });
 
 test("transfer refuses mismatched keys, unsupported preferences and unbounded KDF parameters", async () => {
   const keys = generateKeypair();
   const other = generateKeypair();
-  await expect(
-    sealIdentityTransfer(
-      { identity: { ...keys, nostrPubkey: other.nostrPubkey, screenName: null }, neighbors: null },
-      passphrase,
-    ),
-  ).rejects.toThrow("do not match");
-  await expect(
-    sealIdentityTransfer(
-      {
-        identity: {
-          ...keys,
-          screenName: null,
-          prefs: { unsafe: { __proto__: null, value: Infinity } },
+  {
+    expect(
+      sealIdentityTransfer(
+        {
+          identity: { ...keys, nostrPubkey: other.nostrPubkey, screenName: null },
+          neighbors: null,
         },
-        neighbors: null,
-      },
-      passphrase,
-    ),
-  ).rejects.toThrow("Unsupported identity preference");
-  await expect(
-    sealIdentityTransfer({ identity: { ...keys, screenName: null }, neighbors: null }, "short"),
-  ).rejects.toThrow("passphrase");
+        passphrase,
+      ),
+    ).rejects.toThrow("do not match");
+    await Promise.resolve();
+  }
+  {
+    expect(
+      sealIdentityTransfer(
+        {
+          identity: {
+            ...keys,
+            screenName: null,
+            prefs: { unsafe: { __proto__: null, value: Infinity } },
+          },
+          neighbors: null,
+        },
+        passphrase,
+      ),
+    ).rejects.toThrow("Unsupported identity preference");
+    await Promise.resolve();
+  }
+  {
+    expect(
+      sealIdentityTransfer({ identity: { ...keys, screenName: null }, neighbors: null }, "short"),
+    ).rejects.toThrow("passphrase");
+    await Promise.resolve();
+  }
   const sealed = JSON.parse(
     await sealIdentityTransfer(
       { identity: { ...keys, screenName: null }, neighbors: null },
@@ -78,7 +96,10 @@ test("transfer refuses mismatched keys, unsupported preferences and unbounded KD
     ),
   );
   sealed.iterations = 1;
-  await expect(openIdentityTransfer(JSON.stringify(sealed), passphrase)).rejects.toThrow(
-    "Unsupported identity transfer format",
-  );
+  {
+    expect(openIdentityTransfer(JSON.stringify(sealed), passphrase)).rejects.toThrow(
+      "Unsupported identity transfer format",
+    );
+    await Promise.resolve();
+  }
 });

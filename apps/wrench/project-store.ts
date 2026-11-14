@@ -1,3 +1,4 @@
+import { itemAt } from "../../sdk/std/array.ts";
 // Wrench project store — everything about the PROJECT that is reviewable
 // without a widget: one form store (store.ts) per form, the modules' code,
 // the project's name/description/startup object, the document well's open
@@ -214,22 +215,22 @@ export interface ProjectStore {
   activeIn(win: string): Signal<string | null>;
   /** The window the user last worked in. */
   readonly frontWindow: ReadSignal<string>;
-  focusWindow(win: string): void;
+  focusWindow(win: string): undefined;
   /** A tab dropped into another window: its record moves there. */
-  moveTabToWindow(tabId: string, win: string): void;
+  moveTabToWindow(tabId: string, win: string): undefined;
   /** An editor window closed: its tabs come back to the main window. */
-  windowClosed(win: string): void;
+  windowClosed(win: string): undefined;
   /** Open (or bring forward) a form's designer / a form's or module's code. */
-  openDesign(formId: string): void;
-  openCode(unitId: string): void;
-  openRecord(recordId: string): void;
-  openStoreData(formId: string, itemId: string): void;
+  openDesign(formId: string): undefined;
+  openCode(unitId: string): undefined;
+  openRecord(recordId: string): undefined;
+  openStoreData(formId: string, itemId: string): undefined;
   /** An embedded resource's editor tab. */
-  openResource(name: string): void;
-  openPreferences(): void;
+  openResource(name: string): undefined;
+  openPreferences(): undefined;
   /** A class's read-only declaration tab. */
-  openDeclaration(className: string): void;
-  closeTab(tabId: string): void;
+  openDeclaration(className: string): undefined;
+  closeTab(tabId: string): undefined;
   /** Reopen stored tab ids (a saved layout) whose source still exists.
    *  Declarations are not reopened. Returns the ids opened; none opened
    *  changes nothing. */
@@ -243,11 +244,15 @@ export interface ProjectStore {
   addTest(): string;
   /** A new, empty Record; its id (nothing while running or read-only). */
   addRecord(): string;
-  removeRecord(recordId: string): void;
+  removeRecord(recordId: string): undefined;
   /** Renames a Record: null, or why it cannot be. */
   renameRecord(recordId: string, name: string): string | null;
   /** A Record's fields and rules, as its editor leaves them. */
-  setRecordSpec(recordId: string, fields: RecordUnit["fields"], rules: RecordUnit["rules"]): void;
+  setRecordSpec(
+    recordId: string,
+    fields: RecordUnit["fields"],
+    rules: RecordUnit["rules"],
+  ): undefined;
   addUserControl(): string;
   /** Make UserControl (F15.4): the planned project — form `formId`'s new
    *  document recorded as one step `label` in its history, and UserControl
@@ -259,16 +264,16 @@ export interface ProjectStore {
     label: string,
   ): string | null;
   /** Put a UserControl back with its document (an undone removal, a redo). */
-  putUserControl(unitId: string, doc: ProjectDoc["userControls"][number]["doc"]): void;
+  putUserControl(unitId: string, doc: ProjectDoc["userControls"][number]["doc"]): undefined;
   /** Refused (a message) while the program runs or the copy is read only. */
   removeForm(formId: string): string | null;
-  removeModule(moduleId: string): void;
-  removeTest(testId: string): void;
+  removeModule(moduleId: string): undefined;
+  removeTest(testId: string): undefined;
   /** Rename a test file (name and class line): null, or why it cannot be. */
   renameTest(testId: string, name: string): string | null;
   testCode(testId: string): ReadSignal<string>;
   /** A test file's code; editable while the program runs, as a module's is. */
-  setTestCode(testId: string, code: string): void;
+  setTestCode(testId: string, code: string): undefined;
   /** Refused (a message) as removeForm is. Its placed instances stay, drawn
    *  as placeholders. */
   removeUserControl(id: string): string | null;
@@ -280,9 +285,9 @@ export interface ProjectStore {
   applyModuleRename(moduleId: string, name: string): string | null;
   /** The rename engine (refactor.ts) the forms' (Name) rows and the
    *  modules' renames go through; null renames the object alone. */
-  setRenameEngine(engine: RenameEngine | null): void;
+  setRenameEngine(engine: RenameEngine | null): undefined;
   moduleCode(moduleId: string): ReadSignal<string>;
-  setModuleCode(moduleId: string, code: string): void;
+  setModuleCode(moduleId: string, code: string): undefined;
   /** Add Procedure on a module: find or insert a member on its class. */
   addModuleProcedure(
     moduleId: string,
@@ -290,7 +295,7 @@ export interface ProjectStore {
     name: string,
     params?: readonly string[],
   ): Caret | null;
-  setInfo(info: Partial<ProjectInfo>): void;
+  setInfo(info: Partial<ProjectInfo>): undefined;
   /** Replace an embedded resource's bytes and save them with the project.
    *  Null, or why not. A test snapshot (`snapshots/…`) may change while the
    *  program runs (tests run beside it; the program never reads them). */
@@ -309,16 +314,16 @@ export interface ProjectStore {
    *  no verified host). */
   readonly readOnly: Signal<boolean>;
   /** Replace the project wholesale (open): not a user edit. */
-  load(project: ProjectDoc): void;
+  load(project: ProjectDoc): undefined;
   /** Revert to ▸ / Restore a saved version: the window history (the active
    *  form's) has just recorded the step, so that form takes its document as
    *  the step's change; every other form that differs records a "Restore"
    *  step of its own (undo is per form). Nothing is cleared. */
-  restore(project: ProjectDoc, label: string): void;
+  restore(project: ProjectDoc, label: string): undefined;
   /** Take the project as the shared session now has it: every form store is
    *  reconciled in place (store.applySynced), forms that arrived get stores,
    *  forms that went drop theirs and their tabs. Nothing else is reset. */
-  applySynced(project: ProjectDoc, info?: { remote?: boolean }): void;
+  applySynced(project: ProjectDoc, info?: { remote?: boolean }): undefined;
   snapshot(): ProjectDoc;
   serialize(): string;
   /** Fires after every change, with the new project and what kind it was
@@ -430,7 +435,7 @@ export function createProjectStore(
     const next = userControlEntries.get().map((e) => ({ id: e.id, doc: e.store.doc.get() }));
     const same =
       next.length === lastUserControls.length &&
-      next.every((u, i) => u.id === lastUserControls[i]!.id && u.doc === lastUserControls[i]!.doc);
+      next.every((u, i) => u.id === lastUserControls[i].id && u.doc === lastUserControls[i].doc);
     if (!same) lastUserControls = next;
     return lastUserControls;
   }
@@ -534,9 +539,10 @@ export function createProjectStore(
   function openInitialTabs(p: ProjectDoc): void {
     placement.set(new Map());
     front.set(MAIN_WINDOW);
-    const first = formById(p, p.project.startup) ?? p.forms[0];
+    const first = formById(p, p.project.startup) ?? itemAt(p.forms, 0);
     if (!first) {
-      const main = p.modules.find((m) => findClass(outline(m.code), "Main")) ?? p.modules[0];
+      const main =
+        p.modules.find((m) => findClass(outline(m.code), "Main")) ?? itemAt(p.modules, 0);
       tabs.set(main ? [{ id: codeTabId(main.id), kind: "code", unit: main.id }] : []);
       activeTab.set(main ? codeTabId(main.id) : null);
       return;
@@ -555,9 +561,11 @@ export function createProjectStore(
     const ids = entries.get().map((e) => e.id);
     if (tab && ids.includes(tab.unit)) return tab.unit;
     const last = lastForm.get();
-    return ids.includes(last) ? last : (ids[0] ?? "");
+    return ids.includes(last) ? last : (itemAt(ids, 0) ?? "");
   });
-  const active = computed(() => storeOf(activeForm.get()) ?? entries.get()[0]?.store ?? vacant);
+  const active = computed(
+    () => storeOf(activeForm.get()) ?? itemAt(entries.get(), 0)?.store ?? vacant,
+  );
 
   function open(tab: ProjectTab): void {
     if (!tabs.get().some((t) => t.id === tab.id)) tabs.set([...tabs.get(), tab]);
@@ -673,7 +681,9 @@ export function createProjectStore(
     tabsIn,
     activeIn,
     frontWindow: front,
-    focusWindow: (win) => front.set(win),
+    focusWindow: (win) => {
+      front.set(win);
+    },
     moveTabToWindow(tabId, win) {
       if (!tabs.get().some((t) => t.id === tabId)) return;
       const where = new Map(placement.get());
@@ -692,10 +702,15 @@ export function createProjectStore(
       windowTabs.delete(win);
       if (front.get() === win) front.set(MAIN_WINDOW);
     },
-    openDesign: (formId) => open({ id: designTabId(formId), kind: "design", unit: formId }),
-    openCode: (unitId) => open({ id: codeTabId(unitId), kind: "code", unit: unitId }),
-    openPreferences: () =>
-      open({ id: PROJECT_PREFERENCES_TAB, kind: "preferences", unit: "project" }),
+    openDesign: (formId) => {
+      open({ id: designTabId(formId), kind: "design", unit: formId });
+    },
+    openCode: (unitId) => {
+      open({ id: codeTabId(unitId), kind: "code", unit: unitId });
+    },
+    openPreferences: () => {
+      open({ id: PROJECT_PREFERENCES_TAB, kind: "preferences", unit: "project" });
+    },
     openStoreData: (formId, itemId) => {
       if (
         storeOf(formId)
@@ -712,8 +727,9 @@ export function createProjectStore(
       if (resources.get()?.some((resource) => resource.name === name))
         open({ id: resourceTabId(name), kind: "resource", unit: name });
     },
-    openDeclaration: (className) =>
-      open({ id: declTabId(className), kind: "decl", unit: className }),
+    openDeclaration: (className) => {
+      open({ id: declTabId(className), kind: "decl", unit: className });
+    },
     restoreTabs(ids) {
       const known = new Set([
         ...untrack(() => entries.get()).map((e) => e.id),
@@ -753,7 +769,7 @@ export function createProjectStore(
       tabs.set(reopen);
       forgetTabs(removed);
       front.set(MAIN_WINDOW);
-      activeTab.set(reopen[0]!.id);
+      activeTab.set(reopen[0].id);
       const form = reopen.find((t) => untrack(() => entries.get()).some((e) => e.id === t.unit));
       if (form) lastForm.set(form.unit);
       return reopen.map((t) => t.id);
@@ -770,7 +786,8 @@ export function createProjectStore(
     addForm() {
       if (runningFlag.get() || readOnlyFlag.get()) return "";
       const { project: next, id } = addFormTo(untrack(assemble));
-      const form = formById(next, id)!;
+      const form = formById(next, id);
+      if (!form) throw new TypeError(`Added form is missing: ${id}`);
       entries.set([...entries.get(), makeStore(id, form.doc)]);
       emit();
       open({ id: designTabId(id), kind: "design", unit: id });
@@ -779,7 +796,9 @@ export function createProjectStore(
     addUserControl() {
       if (runningFlag.get() || readOnlyFlag.get()) return "";
       const { project: next, id } = addUserControlTo(untrack(assemble));
-      entries.set([...entries.get(), makeStore(id, userControlById(next, id)!.doc, "usercontrol")]);
+      const userControl = userControlById(next, id);
+      if (!userControl) throw new TypeError(`Added user control is missing: ${id}`);
+      entries.set([...entries.get(), makeStore(id, userControl.doc, "usercontrol")]);
       emit();
       open({ id: designTabId(id), kind: "design", unit: id });
       return id;
@@ -944,7 +963,7 @@ export function createProjectStore(
       if (
         !isResourceName(name) ||
         parts.includes("/") ||
-        [...name].some((char) => char.charCodeAt(0) < 32)
+        Array.from(name).some((char) => char.charCodeAt(0) < 32)
       )
         return "Choose a plain resource file name.";
       if (bytes.length > 8 * 1024 * 1024) return "Resource exceeds 8 MiB.";
@@ -1002,7 +1021,9 @@ export function createProjectStore(
       const current = untrack(assemble);
       const next = shareProject(current, incoming);
       if (next === current) return;
-      reconcile(next, (store, doc) => store.applySynced(doc, kind));
+      reconcile(next, (store, doc) => {
+        store.applySynced(doc, kind);
+      });
       emit({ synced: true, ...kind });
     },
     load(next) {
@@ -1037,7 +1058,7 @@ export function createProjectStore(
           .map((t) => t.id);
         tabs.set(left);
         forgetTabs(removed);
-        if (!left.some((t) => t.id === activeTab.get())) activeTab.set(left[0]!.id);
+        if (!left.some((t) => t.id === activeTab.get())) activeTab.set(left[0].id);
       } else openInitialTabs(next);
     },
     restore(next, label) {
@@ -1072,7 +1093,12 @@ export function createFollowStore(active: ReadSignal<WrenchStore>): WrenchStore 
   });
   const write = <T>(pick: (store: WrenchStore) => Signal<T>): Signal<T> => ({
     get: () => pick(s()).get(),
-    set: (value) => pick(untrack(s)).set(value),
+    set: (value) => {
+      // Signal's public void contract permits incidental returns. This
+      // adapter forwards them while resolving the active signal at call time.
+      const destination: { set(value: T): unknown } = pick(untrack(s));
+      return destination.set(value);
+    },
   });
   const now = () => untrack(s);
   return {
@@ -1090,11 +1116,17 @@ export function createFollowStore(active: ReadSignal<WrenchStore>): WrenchStore 
       canRedo: () => now().history.canRedo(),
       undo: () => now().history.undo(),
       redo: () => now().history.redo(),
-      sync: () => now().history.sync(),
+      sync: () => {
+        now().history.sync();
+      },
       timeline: () => s().history.timeline(),
-      jumpTo: (position) => now().history.jumpTo(position),
+      jumpTo: (position) => {
+        now().history.jumpTo(position);
+      },
       subscribe: (fn) => now().history.subscribe(fn),
-      record: (label) => now().history.record(label),
+      record: (label) => {
+        now().history.record(label);
+      },
     },
     editorEpoch: read((x) => x.editorEpoch),
     sections: read((x) => x.sections),
@@ -1106,7 +1138,9 @@ export function createFollowStore(active: ReadSignal<WrenchStore>): WrenchStore 
     objects: read((x) => x.objects),
     selectedObject: read((x) => x.selectedObject),
     selectedTray: read((x) => x.selectedTray),
-    selectObject: (value) => now().selectObject(value),
+    selectObject: (value) => {
+      now().selectObject(value);
+    },
     addTrayItem: (kind, name) => now().addTrayItem(kind, name),
     setStoreInitial: (id, rows) => now().setStoreInitial(id, rows),
     bound: read((x) => x.bound),
@@ -1124,16 +1158,36 @@ export function createFollowStore(active: ReadSignal<WrenchStore>): WrenchStore 
     setStateLook: (state, on) => now().setStateLook(state, on),
     hasStateLook: (state) => now().hasStateLook(state),
     typeToEditKey: () => now().typeToEditKey(),
-    applyChange: (change) => now().applyChange(change),
-    resizeForm: (width, height) => now().resizeForm(width, height),
-    hugContents: (id, axes) => now().hugContents(id, axes),
-    layoutChanged: () => now().layoutChanged(),
-    setLaidOut: (fn) => now().setLaidOut(fn),
-    lockTool: (type) => now().lockTool(type),
-    armCreate: (type, sticky) => now().armCreate(type, sticky),
-    pointerTool: () => now().pointerTool(),
-    deleteSelection: () => now().deleteSelection(),
-    selectAll: () => now().selectAll(),
+    applyChange: (change) => {
+      now().applyChange(change);
+    },
+    resizeForm: (width, height) => {
+      now().resizeForm(width, height);
+    },
+    hugContents: (id, axes) => {
+      now().hugContents(id, axes);
+    },
+    layoutChanged: () => {
+      now().layoutChanged();
+    },
+    setLaidOut: (fn) => {
+      now().setLaidOut(fn);
+    },
+    lockTool: (type) => {
+      now().lockTool(type);
+    },
+    armCreate: (type, sticky) => {
+      now().armCreate(type, sticky);
+    },
+    pointerTool: () => {
+      now().pointerTool();
+    },
+    deleteSelection: () => {
+      now().deleteSelection();
+    },
+    selectAll: () => {
+      now().selectAll();
+    },
     selectionOrder: read((x) => x.selectionOrder),
     clipboardVersion: read((x) => x.clipboardVersion),
     copy: () => now().copy(),
@@ -1164,20 +1218,30 @@ export function createFollowStore(active: ReadSignal<WrenchStore>): WrenchStore 
     setPopupItems: (id, items) => now().setPopupItems(id, items),
     renamePopup: (id, name) => now().renamePopup(id, name),
     deletePopup: (id) => now().deletePopup(id),
-    selectOnly: (id) => now().selectOnly(id),
+    selectOnly: (id) => {
+      now().selectOnly(id);
+    },
     outline: read((x) => x.outline),
     renameObject: (id, name) => now().renameObject(id, name),
     applyRename: (change, label) => now().applyRename(change, label),
-    selectOutline: (ids, focus) => now().selectOutline(ids, focus),
+    selectOutline: (ids, focus) => {
+      now().selectOutline(ids, focus);
+    },
     placeInStack: (ids, index, parent) => now().placeInStack(ids, index, parent),
-    previewFormSize: (size) => now().previewFormSize(size),
+    previewFormSize: (size) => {
+      now().previewFormSize(size);
+    },
     setDesignFlag: (id, flag, on) => now().setDesignFlag(id, flag, on),
-    load: (doc) => now().load(doc),
+    load: (doc) => {
+      now().load(doc);
+    },
     snapshot: () => now().snapshot(),
     serialize: () => now().serialize(),
     code: read((x) => x.code),
     eventObjects: read((x) => x.eventObjects),
-    setCode: (code) => now().setCode(code),
+    setCode: (code) => {
+      now().setCode(code);
+    },
     ensureHandler: (object, event) => now().ensureHandler(object, event),
     newHandler: (event, name) => now().newHandler(event, name),
     addControlBelow: (type, name) => now().addControlBelow(type, name),
@@ -1186,9 +1250,15 @@ export function createFollowStore(active: ReadSignal<WrenchStore>): WrenchStore 
     addProcedure: (kind, name, params) => now().addProcedure(kind, name, params),
     running: write((x) => x.running),
     readOnly: write((x) => x.readOnly),
-    applySynced: (doc, kind) => now().applySynced(doc, kind),
-    useSharedHistory: (history) => now().useSharedHistory(history),
-    restore: (doc) => now().restore(doc),
+    applySynced: (doc, kind) => {
+      now().applySynced(doc, kind);
+    },
+    useSharedHistory: (history) => {
+      now().useSharedHistory(history);
+    },
+    restore: (doc) => {
+      now().restore(doc);
+    },
     onEdit: (fn) => now().onEdit(fn),
   };
 }

@@ -52,13 +52,13 @@ export function decodeOutgoingImText(data: Uint8Array): string {
   let offset = 0;
   const sections: string[] = [];
   while (offset + 4 <= data.length) {
-    const tag = data[offset]!;
-    const version = data[offset + 1]!;
-    const length = (data[offset + 2]! << 8) | data[offset + 3]!;
+    const tag = data[offset];
+    const version = data[offset + 1];
+    const length = (data[offset + 2] << 8) | data[offset + 3];
     offset += 4;
     if (offset + length > data.length) return "";
     if (tag === 1 && version === 1 && length >= 4) {
-      const charset = (data[offset]! << 8) | data[offset + 1]!;
+      const charset = (data[offset] << 8) | data[offset + 1];
       const bytes = data.subarray(offset + 4, offset + length);
       if (charset === 2) {
         if (bytes.length % 2 !== 0) return "";
@@ -89,7 +89,7 @@ function aimHtmlToText(html: string): string {
       }
       return (
         { amp: "&", lt: "<", gt: ">", quot: '"', apos: "'", nbsp: " " } as Record<string, string>
-      )[entity.toLowerCase()]!;
+      )[entity.toLowerCase()];
     })
     .trim();
 }

@@ -31,14 +31,22 @@ export function wrapControls(
   if (!roots.length || roots.some((c) => isLocked(doc, c))) return null;
   // Stay in the nearest shared container, including its slot when all roots
   // belong to that slot. Different slots wrap outside the slotted container.
-  let parent = ancestors(roots[0]!.id).find((p) => roots.every((c) => ancestors(c.id).includes(p)));
+  let parent = ancestors(roots[0].id).find((p) => roots.every((c) => ancestors(c.id).includes(p)));
   let slot: string | undefined;
   while (parent) {
     const branch = (id: string): string => {
-      while (parents.get(id) !== parent) id = parents.get(id)!;
+      while (parents.get(id) !== parent) {
+        const next = parents.get(id);
+        if (next == null) throw new Error(`Control ${id} has no branch in its shared container`);
+        id = next;
+      }
       return id;
     };
-    const slots = roots.map((c) => doc.controls.find((r) => r.id === branch(c.id))!.slot);
+    const slots = roots.map((c) => {
+      const root = doc.controls.find((r) => r.id === branch(c.id));
+      if (!root) throw new Error(`Selected control ${c.id} has no shared-container branch`);
+      return root.slot;
+    });
     if (slots.every((s) => s === slots[0])) {
       slot = slots[0];
       break;
@@ -49,7 +57,11 @@ export function wrapControls(
     ...doc,
     controls: doc.controls.map((c) => ({ ...c, ...measured?.(c.id) })),
   };
-  const placed = roots.map((control) => ({ control, rect: absoluteRect(geometry, control.id)! }));
+  const placed = roots.map((control) => {
+    const rect = absoluteRect(geometry, control.id);
+    if (!rect) throw new Error(`Selected control ${control.id} has no measured rectangle`);
+    return { control, rect };
+  });
   const horizontal = direction === "row";
   placed.sort((a, b) =>
     horizontal
@@ -59,7 +71,7 @@ export function wrapControls(
   const x = Math.min(...placed.map((c) => c.rect.x));
   const y = Math.min(...placed.map((c) => c.rect.y));
   const gaps = placed.slice(1).map((c, i) => {
-    const previous = placed[i]!.rect;
+    const previous = placed[i].rect;
     return horizontal
       ? c.rect.x - previous.x - previous.width
       : c.rect.y - previous.y - previous.height;
@@ -89,7 +101,7 @@ export function wrapControls(
   });
   // Replace the first selected root in z/flow order with the new subtree.
   const controls = doc.controls.flatMap((c) =>
-    c.id === roots[0]!.id ? [box, ...children] : moving.has(c.id) ? [] : [c],
+    c.id === roots[0].id ? [box, ...children] : moving.has(c.id) ? [] : [c],
   );
   return { doc: { ...doc, controls }, id: box.id };
 }

@@ -141,7 +141,7 @@ function usageView(cx: ViewCx): { root: Window; rescan: () => void } {
     .bindText(
       computed(() => {
         const root = rootNode.get();
-        return root ? `${formatBytes(root.size)} · ${root.items} items` : "";
+        return root ? `${formatBytes(root.size)} · ${String(root.items)} items` : "";
       }),
     );
   cx.window.addToolbarItem(new ToolbarItem("usage.root", "Scan Root").content(rootSelect));
@@ -194,7 +194,7 @@ function usageView(cx: ViewCx): { root: Window; rescan: () => void } {
             .align("center")
             .lineHeight("15px")
             .tabularNums()
-            .text(pct + " %"),
+            .text(String(pct) + " %"),
         );
       cell.child(pill);
     }
@@ -228,7 +228,7 @@ function usageView(cx: ViewCx): { root: Window; rescan: () => void } {
             cells: [
               nameCell(r),
               formatBytes(r.node.size),
-              r.node.isFolder ? `${r.node.items} items` : "—",
+              r.node.isFolder ? `${String(r.node.items)} items` : "—",
               formatAge(r.node.modifiedAt, now()),
             ],
             sortKeys: [r.node.name, r.node.size, r.node.items, r.node.modifiedAt ?? 0],
@@ -238,7 +238,9 @@ function usageView(cx: ViewCx): { root: Window; rescan: () => void } {
       }),
     )
     .rowSelection()
-    .onRowClick(({ id }) => selected.set(id))
+    .onRowClick(({ id }) => {
+      selected.set(id);
+    })
     .onRowDblClick((id) => {
       if (rowsByPath.get(id)?.expandable) toggleExpand(id);
     });
@@ -253,7 +255,7 @@ function usageView(cx: ViewCx): { root: Window; rescan: () => void } {
         .bindText(
           computed(() =>
             scanError.get()
-              ? `Scan failed: ${scanError.get()}`
+              ? `Scan failed: ${String(scanError.get())}`
               : scanning.get()
                 ? "Scanning…"
                 : "No data — press Rescan.",
@@ -312,7 +314,7 @@ function usageView(cx: ViewCx): { root: Window; rescan: () => void } {
     hovered.set(hit.node.path);
     const focus = focusNode.get();
     const pct = focus && focus.size > 0 ? Math.round((hit.node.size / focus.size) * 100) : 0;
-    hoverText.set(`${hit.node.path} — ${formatBytes(hit.node.size)} (${pct}%)`);
+    hoverText.set(`${hit.node.path} — ${formatBytes(hit.node.size)} (${String(pct)}%)`);
   });
   chart.onClick((e) => {
     const hit = chartHit(e.clientX - e.bounds.left, e.clientY - e.bounds.top);
@@ -346,7 +348,7 @@ function usageView(cx: ViewCx): { root: Window; rescan: () => void } {
       .ellipsis()
       .bindText(
         computed(() => {
-          if (scanning.get()) return `Scanning… ${scannedFolders.get()} folders`;
+          if (scanning.get()) return `Scanning… ${String(scannedFolders.get())} folders`;
           const hov = hoverText.get();
           if (hov) return hov;
           const root = rootNode.get();
@@ -354,9 +356,9 @@ function usageView(cx: ViewCx): { root: Window; rescan: () => void } {
           const sel = selected.get();
           const node = sel ? findNode(root, sel) : null;
           if (node) {
-            return `${node.path} — ${formatBytes(node.size)}${node.isFolder ? ` · ${node.items} items` : ""}`;
+            return `${node.path} — ${formatBytes(node.size)}${node.isFolder ? ` · ${String(node.items)} items` : ""}`;
           }
-          return `${root.name}: ${formatBytes(root.size)} · ${root.items} items`;
+          return `${root.name}: ${formatBytes(root.size)} · ${String(root.items)} items`;
         }),
       ),
   );

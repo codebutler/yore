@@ -1,3 +1,5 @@
+import { fixturePromise } from "../../../std/testing/promise.ts";
+import { required as requireFixture } from "../../../std/testing/required.ts";
 // Self-divert (L4): requests addressed to this Yore computer's OWN key are served as
 // SELF — by named Host, by raw [v6] Host literal, or with no Host at all —
 // with zero peers online (the fetch seam is mocked; resolvePeer's SELF
@@ -84,16 +86,22 @@ beforeEach(() => {
   setSelfKeyForTests(MY_KEY);
   setNetWebForTests({
     ensureNetworkForBrowse() {},
-    async fetchPage(pubkey, path) {
-      fetched.push({ pubkey, path });
-      return { body: "<html>my own site</html>" };
+    fetchPage(pubkey, path) {
+      return fixturePromise(() => {
+        fetched.push({ pubkey, path });
+        return { body: "<html>my own site</html>" };
+      });
     },
-    async fetchPost(pubkey, path) {
-      fetched.push({ pubkey, path });
-      return { body: "<html>posted</html>" };
+    fetchPost(pubkey, path) {
+      return fixturePromise(() => {
+        fetched.push({ pubkey, path });
+        return { body: "<html>posted</html>" };
+      });
     },
-    async fetchHead() {
-      return { body: "" };
+    fetchHead() {
+      return fixturePromise(() => {
+        return { body: "" };
+      });
     },
     getServers() {
       return servers;
@@ -103,8 +111,10 @@ beforeEach(() => {
 
 test("app-scheme links dispatch without replacing the peer page", async () => {
   const opened: string[] = [];
-  setAppLinkHandlerForTests(async (url) => {
-    opened.push(url);
+  setAppLinkHandlerForTests((url) => {
+    return fixturePromise(() => {
+      opened.push(url);
+    });
   });
   const target = "mail:compose?to=someone";
   const { conn, out } = connFor(
@@ -127,13 +137,17 @@ test("local pages can dispatch app links through the same gateway", async () => 
     port: 80,
     protocol: "tcp",
     dnsZone: "yore.internal",
-    thunk: async () => {
-      throw new Error("unused in this test");
+    thunk: () => {
+      return fixturePromise(() => {
+        throw new Error("unused in this test");
+      });
     },
   });
   const opened: string[] = [];
-  setAppLinkHandlerForTests(async (url) => {
-    opened.push(url);
+  setAppLinkHandlerForTests((url) => {
+    return fixturePromise(() => {
+      opened.push(url);
+    });
   });
   const target = "unknownapp:thing";
   const { conn, out } = connFor(
@@ -158,11 +172,12 @@ describe("self-divert (own key served locally)", () => {
     const release = bindWebDocumentHost({
       prepare: (html) => html,
       rewriteLinks: (html) => html,
-      serveAsset: async (path, method) => ({
-        status: path === "/.yore/fonts.css" && method === "GET" ? 200 : 404,
-        headers: { "content-type": "text/css" },
-        body: "host-fonts",
-      }),
+      serveAsset: (path, method) =>
+        fixturePromise(() => ({
+          status: path === "/.yore/fonts.css" && method === "GET" ? 200 : 404,
+          headers: { "content-type": "text/css" },
+          body: "host-fonts",
+        })),
     });
     try {
       const { conn, out } = connFor(
@@ -265,7 +280,10 @@ test("explicit Yore GET form redirect resolves the full key and decodes fields",
   await handleConnection(conn);
   expect(fetched).toHaveLength(0);
   expect(out()).toContain("307 Temporary Redirect");
-  const location = /^location: (.+)\r$/m.exec(out())![1]!;
+  const location = requireFixture(
+    /^location: (.+)\r$/m.exec(out()),
+    "proxy-self.test.ts:268: expected /^location: (.+)\\r$/m.exec(out())",
+  )[1];
   const url = new URL(location);
   expect(url.pathname).toBe("/next.md");
   expect(url.searchParams.get("note")).toBe("hello world+");
@@ -298,7 +316,12 @@ test("Yore paths beginning with two slashes cannot change the redirect authority
     MY_V6,
   );
   await handleConnection(conn);
-  const url = new URL(/^location: (.+)\r$/m.exec(out())![1]!);
+  const url = new URL(
+    requireFixture(
+      /^location: (.+)\r$/m.exec(out()),
+      "proxy-self.test.ts:301: expected /^location: (.+)\\r$/m.exec(out())",
+    )[1],
+  );
   expect(url.hostname).toContain(MY_LABELS.a);
   expect(url.pathname).toBe("//outside.example/path");
 });
@@ -310,7 +333,14 @@ test("empty GET forms replace the action query with an empty query", async () =>
     MY_V6,
   );
   await handleConnection(conn);
-  expect(new URL(/^location: (.+)\r$/m.exec(out())![1]!).search).toBe("");
+  expect(
+    new URL(
+      requireFixture(
+        /^location: (.+)\r$/m.exec(out()),
+        "proxy-self.test.ts:313: expected /^location: (.+)\\r$/m.exec(out())",
+      )[1],
+    ).search,
+  ).toBe("");
 });
 
 describe("friendly HTTP hosts", () => {

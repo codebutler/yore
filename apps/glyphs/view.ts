@@ -50,6 +50,7 @@ import {
 } from "./store.ts";
 import { untrack } from "../../sdk/std/signal.ts";
 import { bindWidget } from "../../sdk/gui/reactive.ts";
+import { propertyAt } from "../../sdk/std/record.ts";
 
 interface Selection {
   setId: string;
@@ -87,7 +88,9 @@ function glyphsView(cx: ViewCx): { root: Window } & Omit<GlyphsView, "dispose"> 
   // Load manifest + dotto emoji map + noun-project attribution (store);
   // everything renders reactively once `data` lands.
   const ready = loadGlyphData()
-    .then((d) => data.set(d))
+    .then((d) => {
+      data.set(d);
+    })
     .catch((error: unknown) => {
       // A missing or malformed corpus leaves an empty browser, but a cold
       // open and an HMR handoff can still finish mounting the window.
@@ -123,7 +126,9 @@ function glyphsView(cx: ViewCx): { root: Window } & Omit<GlyphsView, "dispose"> 
   const searchText = signal("");
   const searchBox = new SearchField({ placeholder: "Filter by name…" })
     .bindValue(searchText)
-    .onInput((value) => searchText.set(value))
+    .onInput((value) => {
+      searchText.set(value);
+    })
     .grow();
   // Debounce — rebuilding 2000+ tiles per keystroke makes typing feel like
   // quicksand; 120ms is the typeahead sweet spot.
@@ -156,7 +161,9 @@ function glyphsView(cx: ViewCx): { root: Window } & Omit<GlyphsView, "dispose"> 
     }
     return new Sidebar(groups)
       .bindValue(active)
-      .onChange((value) => active.set(value))
+      .onChange((value) => {
+        active.set(value);
+      })
       .grow();
   });
   sidebarSlot.flexCol();
@@ -191,7 +198,9 @@ function glyphsView(cx: ViewCx): { root: Window } & Omit<GlyphsView, "dispose"> 
       )
       .selectedStyle(new Style().background(accent(0.28)).border(accent()))
       .tooltip(p.set.id === "dotto" ? d?.dottoFileToEmoji[p.file] || stem : stem)
-      .onClick(() => toggleSelect(p))
+      .onClick(() => {
+        toggleSelect(p);
+      })
       .child(glyph);
     // Only realized tiles exist; the layout's 200 px overscan prefetches them.
     if (img) img.source(url);
@@ -204,7 +213,11 @@ function glyphsView(cx: ViewCx): { root: Window } & Omit<GlyphsView, "dispose"> 
     .tileInset(8)
     .overscan(200);
   let tilesById = new Map<string, Pair>();
-  grid.onTileNeeded((id, tile) => buildTile(tilesById.get(id)!, tile));
+  grid.onTileNeeded((id, tile) => {
+    const pair = tilesById.get(id);
+    if (!pair) throw new TypeError(`Glyphs tile is absent from the current key set: ${id}`);
+    buildTile(pair, tile);
+  });
   effect(() => {
     tilesById = new Map(visible.get().map((pair) => [`${pair.set.id}/${pair.file}`, pair]));
     untrack(() => grid.keys([...tilesById.keys()]));
@@ -242,9 +255,10 @@ function glyphsView(cx: ViewCx): { root: Window } & Omit<GlyphsView, "dispose"> 
       : new Text().style("inline").text(set.label);
   }
   function nounCredit(d: GlyphData, file: string): Text {
-    const a = d.nounAttribution[file];
+    const a = propertyAt(d.nounAttribution, file);
     const span = new Text().style("inline");
-    if (!a) return span.text("(attribution missing — add to noun-project/attribution.json)");
+    if (!a || typeof a === "string")
+      return span.text("(attribution missing — add to noun-project/attribution.json)");
     span.child(new Text().style("inline").text(`"${a.name}" icon by ${a.creator} from `));
     span.child(
       a.url ? new Link(a.url, "Noun Project") : new Text().style("inline").text("Noun Project"),
@@ -275,8 +289,8 @@ function glyphsView(cx: ViewCx): { root: Window } & Omit<GlyphsView, "dispose"> 
       const filteredCount = filtered.get().length;
       const totalCount = pairs.get().length;
       const summary = q
-        ? `${filteredCount} of ${totalCount} icons match "${q}"`
-        : `${totalCount} icons`;
+        ? `${String(filteredCount)} of ${String(totalCount)} icons match "${q}"`
+        : `${String(totalCount)} icons`;
       const isAll = active.get() === ALL_SET_ID;
       parts.push(
         isAll
@@ -330,7 +344,9 @@ function glyphsView(cx: ViewCx): { root: Window } & Omit<GlyphsView, "dispose"> 
   );
   cx.window.toolbar(["glyphs.search"], { id: "main" });
   for (const step of ["left", "right", "up", "down", "home", "end"] as const) {
-    cx.action(`select-${step}`, () => navGrid(step));
+    cx.action(`select-${step}`, () => {
+      navGrid(step);
+    });
   }
   cx.bindKeys({
     arrowleft: "select-left",
@@ -346,8 +362,12 @@ function glyphsView(cx: ViewCx): { root: Window } & Omit<GlyphsView, "dispose"> 
 
   return {
     root,
-    park: () => parked.set(true),
-    unpark: () => parked.set(false),
+    park: () => {
+      parked.set(true);
+    },
+    unpark: () => {
+      parked.set(false);
+    },
     ready,
   };
 }

@@ -1,3 +1,4 @@
+import { required as requiredFixtureValue } from "../../sdk/std/testing/required.ts";
 import { afterEach, beforeEach, expect, test } from "bun:test";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -33,7 +34,9 @@ afterEach(async () => {
 function recordingWindow(): Window {
   const root = new Window({ frame: { name: "cards-commands", noTitlebar: true, noResize: true } });
   const mounted = root.mount(new RecordingRenderer(), "cards-commands");
-  root.own(() => mounted.unmount());
+  root.own(() => {
+    mounted.unmount();
+  });
   windowSystem(root).reveal(false);
   return root;
 }
@@ -48,7 +51,10 @@ test("Cards declares its commands, an empty title list and the old toolbar as de
     ["cards.delete", "Delete Card", null, []],
   ];
   for (const [id, label, icon, chords] of spec) {
-    const command = win.command(id)!;
+    const command = requiredFixtureValue(
+      win.command(id),
+      "Cards declares its commands, an empty title list and the old toolbar as default requires win.command(id)",
+    );
     expect([command.getLabel(), command.getIcon(), command.getShortcuts()]).toEqual([
       label,
       icon,

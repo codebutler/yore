@@ -25,10 +25,10 @@ function wrapRange(text: string, format: TextRangeFormat): string {
     style.push(`font-style:${format.fontStyle ?? "normal"}`);
   if (format.foreground) style.push(`color:${cssColor(format.foreground)}`);
   if (format.background) style.push(`background-color:${cssColor(format.background)}`);
-  if (format.scale !== undefined && !format.chip) style.push(`font-size:${format.scale}em`);
+  if (format.scale !== undefined && !format.chip) style.push(`font-size:${String(format.scale)}em`);
   if (typeof format.weight === "number" || format.weight === "normal")
-    style.push(`font-weight:${format.weight}`);
-  if (format.opacity !== undefined) style.push(`opacity:${format.opacity}`);
+    style.push(`font-weight:${String(format.weight)}`);
+  if (format.opacity !== undefined) style.push(`opacity:${String(format.opacity)}`);
   if (style.length) html = `<span style="${escape(style.join(";"))}">${html}</span>`;
   if (format.chip || format.family === "code" || format.family === "mono")
     html = `<code>${html}</code>`;
@@ -77,7 +77,7 @@ export function documentHtml(blocks: readonly RichTextBlock[]): string {
         case "paragraph":
           return `<p>${inlineHtml(block.text) || "<br>"}</p>`;
         case "heading":
-          return `<h${block.level}>${inlineHtml(block.text)}</h${block.level}>`;
+          return `<h${String(block.level)}>${inlineHtml(block.text)}</h${String(block.level)}>`;
         case "list": {
           const tag = block.ordered ? "ol" : "ul";
           const items = block.items.map((item) => {

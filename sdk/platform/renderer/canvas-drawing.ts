@@ -92,24 +92,29 @@ function draw(
     for (const c of commands) {
       const paint = "paint" in c && c.paint ? paintValue(kit, c.paint, resolve) : null;
       try {
+        const shapePaint = () => {
+          if (!paint) throw new Error("Painter shape has no paint");
+          return paint;
+        };
         switch (c.op) {
           case "clear":
             canvas.clear(c.color === null ? kit.TRANSPARENT : colorValue(kit, c.color, resolve));
             break;
           case "drawRect":
-            canvas.drawRect(kit.XYWHRect(c.x, c.y, c.width, c.height), paint!);
+            canvas.drawRect(kit.XYWHRect(c.x, c.y, c.width, c.height), shapePaint());
             break;
           case "drawOval":
-            canvas.drawOval(kit.XYWHRect(c.x, c.y, c.width, c.height), paint!);
+            canvas.drawOval(kit.XYWHRect(c.x, c.y, c.width, c.height), shapePaint());
             break;
           case "drawCircle":
-            canvas.drawCircle(c.x, c.y, c.radius, paint!);
+            canvas.drawCircle(c.x, c.y, c.radius, shapePaint());
             break;
           case "drawLine":
-            canvas.drawLine(c.x0, c.y0, c.x1, c.y1, paint!);
+            canvas.drawLine(c.x0, c.y0, c.x1, c.y1, shapePaint());
             break;
           case "drawImage": {
-            const image = kit.MakeImageFromEncoded(c.encoded!);
+            if (!c.encoded) throw new Error("Painter image has no encoded bytes");
+            const image = kit.MakeImageFromEncoded(c.encoded);
             if (!image) throw new Error("Canvas could not decode image");
             try {
               if (c.width === null || c.height === null) canvas.drawImage(image, c.x, c.y, paint);

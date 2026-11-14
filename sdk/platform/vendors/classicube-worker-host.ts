@@ -1,3 +1,17 @@
+import {
+  eventSurface,
+  installWorkerGlobal,
+  removeWorkerGlobal,
+  workerGlobal,
+  workerText,
+  workerRecord,
+  evaluateWorkerScript,
+  isWorkerNativeWebGLSurface,
+  workerDrawingCanvas,
+  type WorkerDrawingCanvas,
+} from "./worker-host-values.ts";
+import type { LegacyWorkerInputValues } from "./legacy-worker-input-event.ts";
+import type { WorkerWebGL } from "../renderer/worker-surface-contract.ts";
 // ClassiCube's worker-only browser compatibility host.
 //
 // The vendored web client is a MODULARIZE'd Emscripten factory whose interop
@@ -9,9 +23,6 @@
 // files, and text from the worker's own 2D canvas (or CanvasKit on native).
 // The app side exchanges only plain values with it.
 
-/* eslint-disable */
-// @ts-nocheck — compatibility adapter for the vendored ClassiCube build.
-
 import { watchCanvasCommits } from "../worker-canvas-commits.ts";
 import { NativeWorkerWebGLCanvas } from "../native/webgl/worker-canvas.ts";
 import { installSoftwareTextRaster, SoftwareCanvas } from "../../std/software-canvas2d.ts";
@@ -20,16 +31,6 @@ import { FetchXmlHttpRequest } from "./fetch-xml-http-request.ts";
 import { createSnapshotIndexedDB, type SnapshotRecord } from "./snapshot-indexeddb.ts";
 
 const noop = () => {};
-
-function eventSurface(extra) {
-  const events = new EventTarget();
-  return Object.assign(events, {
-    addEventListener: events.addEventListener.bind(events),
-    removeEventListener: events.removeEventListener.bind(events),
-    dispatchEvent: events.dispatchEvent.bind(events),
-    ...extra,
-  });
-}
 
 function element() {
   return {
@@ -67,7 +68,7 @@ export interface ClassicubeHostOptions {
   /** Saved files, keyed by ClassiCube's own paths ("/classicube/maps/x.cw"). */
   readonly records: Map<string, SnapshotRecord>;
   /** A saved file changed (`null`: deleted). */
-  onStore(key: string, record: SnapshotRecord | null): void;
+  onStore(this: void, key: string, record: SnapshotRecord | null): void;
   /** The client asked for something only the desktop can do. */
   onRequest(request: ClassicubeRequest): void;
 }
@@ -87,7 +88,14 @@ export interface ClassicubeWorkerHost {
     onCommit?: () => void,
   ): Promise<ClassicubeCanvasCapability>;
   loadModule(config: ClassicubeModuleConfig): Promise<void>;
-  dispatchInput(data: { readonly ev: "mouse" | "key"; readonly kind: string }): void;
+  dispatchInput(
+    data: LegacyWorkerInputValues & {
+      readonly ev: "mouse" | "key";
+      readonly kind: string;
+      readonly fx?: number;
+      readonly fy?: number;
+    },
+  ): void;
   /** The surface's box changed: the drawing buffer follows and the client is told. */
   resize(width: number, height: number): void;
   /** The desktop granted or ended pointer lock. */
@@ -98,12 +106,17 @@ export interface ClassicubeWorkerHost {
 export async function installClassicubeWorkerHost(
   options: ClassicubeHostOptions,
 ): Promise<ClassicubeWorkerHost> {
-  let surface = null;
-  let webglView = null;
-  let module = null;
-  if (typeof XMLHttpRequest === "undefined") self.XMLHttpRequest = FetchXmlHttpRequest;
+  let surface: WorkerDrawingCanvas | null = null;
+  const activeSurface = (): WorkerDrawingCanvas => {
+    if (!surface) throw new Error("ClassiCube has no canvas");
+    return surface;
+  };
+  let webglView: WorkerWebGL | null = null;
+  let module: { pauseMainLoop?(): void } | null = null;
+  if (typeof XMLHttpRequest === "undefined")
+    installWorkerGlobal("XMLHttpRequest", FetchXmlHttpRequest);
   // A Bun worker has no location; the interop reads its protocol.
-  if (!self.location)
+  if (!workerGlobal("location"))
     Object.defineProperty(self, "location", {
       configurable: true,
       value: { href: options.root, protocol: new URL(options.root).protocol, hash: "", search: "" },
@@ -120,13 +133,14 @@ export async function installClassicubeWorkerHost(
       : () => new OffscreenCanvas(1, 1);
 
   const screen = { width: 1920, height: 1080, availWidth: 1920, availHeight: 1080 };
-  self.screen = screen;
-  self.document = eventSurface({
-    getElementById: (id) => (id === "canvas" ? surface : null),
-    querySelector: (selector) => (selector === "#canvas" || selector === "canvas" ? surface : null),
+  installWorkerGlobal("screen", screen);
+  const document = eventSurface({
+    getElementById: (id: unknown) => (id === "canvas" ? surface : null),
+    querySelector: (selector: unknown) =>
+      selector === "#canvas" || selector === "canvas" ? surface : null,
     querySelectorAll: () => [],
-    createElement: (tag) =>
-      String(tag).toLowerCase() === "canvas"
+    createElement: (tag: unknown) =>
+      workerText(tag).toLowerCase() === "canvas"
         ? Object.assign(textCanvas(), { style: {} })
         : element(),
     documentElement: { style: {} },
@@ -137,17 +151,20 @@ export async function installClassicubeWorkerHost(
     get title() {
       return "";
     },
-    set title(title) {
-      options.onRequest({ type: "title", title: String(title) });
+    set title(title: unknown) {
+      options.onRequest({ type: "title", title: workerText(title) });
     },
-    pointerLockElement: null,
-    exitPointerLock: () => options.onRequest({ type: "pointer-lock", locked: false }),
+    pointerLockElement: null as WorkerDrawingCanvas | null,
+    exitPointerLock: () => {
+      options.onRequest({ type: "pointer-lock", locked: false });
+    },
     fullscreenElement: null,
     exitFullscreen: noop,
   });
   // The interop reads both `window.X` and bare `X`, so the worker global is
   // the window (keyboard and resize listeners land on it as on a page).
-  self.window = self;
+  installWorkerGlobal("document", document);
+  installWorkerGlobal("window", self);
   const indexedDB = createSnapshotIndexedDB({
     records: options.records,
     onChange: options.onStore,
@@ -157,87 +174,114 @@ export async function installClassicubeWorkerHost(
     innerHeight: 1080,
     devicePixelRatio: 1,
     indexedDB,
-    alert: (text) => {
-      const [title, ...rest] = String(text).split("\n\n");
+    alert: (text: unknown) => {
+      const [title, ...rest] = workerText(text).split("\n\n");
       options.onRequest({ type: "dialog", title, message: rest.join("\n\n") });
     },
-    open: (url) => options.onRequest({ type: "open-url", url: String(url) }),
+    open: (url: unknown) => {
+      options.onRequest({ type: "open-url", url: workerText(url) });
+    },
     getSelection: () => ({ toString: () => "" }),
     matchMedia: () => ({ matches: false, addEventListener: noop, removeEventListener: noop }),
     getComputedStyle: () => ({ getPropertyValue: () => "" }),
   }))
     Object.defineProperty(self, name, { value, configurable: true, writable: true });
   if (typeof self.requestAnimationFrame !== "function") {
-    self.requestAnimationFrame = (callback) => setTimeout(() => callback(performance.now()), 16);
-    self.cancelAnimationFrame = clearTimeout;
+    installWorkerGlobal("requestAnimationFrame", (callback: (time: number) => void) =>
+      setTimeout(() => {
+        callback(performance.now());
+      }, 16),
+    );
+    installWorkerGlobal("cancelAnimationFrame", clearTimeout);
   }
   // No AudioContext: the client's sounds are downloaded from its own site,
   // which the desktop does not reach, so audio initialisation reports an
   // error and the client plays silently (as it does on the page).
-  delete self.AudioContext;
+  removeWorkerGlobal("AudioContext");
 
   return {
     async canvas(value, onCommit) {
-      if (value.type === "native-webgl-surface") {
+      if (isWorkerNativeWebGLSurface(value)) {
         const { openPlatformWorkerWebGL } = await import("../webgl-worker.ts");
         webglView = await openPlatformWorkerWebGL(value, { alpha: false, antialias: false });
         if (!webglView) throw new Error("ClassiCube requires a WebGL worker surface");
-        self.WebGLRenderingContext = webglView.gl.constructor;
+        installWorkerGlobal("WebGLRenderingContext", webglView.gl.constructor);
         surface = new NativeWorkerWebGLCanvas(webglView);
         if (onCommit)
           watchCanvasCommits(surface, () => {
             if (webglView?.commit()) onCommit();
           });
       } else {
-        surface = value;
+        surface = workerDrawingCanvas(value);
         if (onCommit) watchCanvasCommits(surface, onCommit);
       }
-      surface.id = "canvas";
-      if (!surface.style) surface.style = {};
-      surface.getBoundingClientRect = () => ({
-        x: 0,
-        y: 0,
-        left: 0,
-        top: 0,
-        width: surface.width,
-        height: surface.height,
-        right: surface.width,
-        bottom: surface.height,
+      const target = activeSurface();
+      const style: unknown = Reflect.get(target, "style");
+      Object.assign(target, {
+        id: "canvas",
+        style: style || {},
+        getBoundingClientRect: () => ({
+          x: 0,
+          y: 0,
+          left: 0,
+          top: 0,
+          width: activeSurface().width,
+          height: activeSurface().height,
+          right: activeSurface().width,
+          bottom: activeSurface().height,
+        }),
       });
       for (const [name, dimension] of [
         ["clientWidth", "width"],
         ["clientHeight", "height"],
-      ])
-        Object.defineProperty(surface, name, {
-          get: () => surface[dimension],
+      ] as const)
+        Object.defineProperty(target, name, {
+          get: () => activeSurface()[dimension],
           configurable: true,
         });
-      surface.requestPointerLock = () => options.onRequest({ type: "pointer-lock", locked: true });
-      surface.focus = noop;
-      return surface;
+      Object.assign(target, {
+        requestPointerLock: () => {
+          options.onRequest({ type: "pointer-lock", locked: true });
+        },
+        focus: noop,
+      });
+      // Opaque producer handle: preserve the actual admitted drawing surface.
+      return target as unknown as ClassicubeCanvasCapability;
     },
     async loadModule(config) {
       const url = new URL("vendor/classicube/ClassiCube.js", options.root).href;
-      let factory;
+      let factory: unknown;
+      const importScripts = workerGlobal("importScripts");
       if (typeof importScripts === "function") {
-        importScripts(url);
-        factory = self.createClassiCube;
+        Reflect.apply(importScripts, undefined, [url]);
+        factory = workerGlobal("createClassiCube");
       } else {
         // Bun's worker looks like Node to the glue; without `process` it
         // takes its worker branch and fetches the wasm like a browser.
         const response = await fetch(url);
-        if (!response.ok) throw new Error(`Failed to load ClassiCube: ${response.status}`);
-        factory = new Function(
-          "module",
-          "process",
+        if (!response.ok) throw new Error(`Failed to load ClassiCube: ${String(response.status)}`);
+        factory = evaluateWorkerScript(
           (await response.text()) + "\nreturn createClassiCube;",
-        ).call(self, undefined, undefined);
+          ["module", "process"],
+          [undefined, undefined],
+          self,
+        );
       }
-      module = await factory({
-        ...config,
-        ccTexturePackUrl: new URL("vendor/classicube/default.zip", options.root).href,
-        locateFile: (path) => new URL(`vendor/classicube/${path}`, options.root).href,
-      });
+      if (typeof factory !== "function")
+        throw new TypeError("ClassiCube bundle did not publish its factory");
+      const loaded: unknown = await Reflect.apply(factory, undefined, [
+        {
+          ...config,
+          ccTexturePackUrl: new URL("vendor/classicube/default.zip", options.root).href,
+          locateFile: (path: string) => new URL(`vendor/classicube/${path}`, options.root).href,
+        },
+      ]);
+      if (
+        !workerRecord(loaded) ||
+        (loaded.pauseMainLoop !== undefined && typeof loaded.pauseMainLoop !== "function")
+      )
+        throw new TypeError("ClassiCube returned an invalid runtime");
+      module = loaded;
     },
     dispatchInput(data) {
       if (!surface) return;
@@ -246,9 +290,9 @@ export async function installClassicubeWorkerHost(
       const event = createLegacyWorkerInputEvent(
         data.kind,
         { ...data, x, y },
-        { view: self.window, detail: "reported", offsets: true, wheel: "delta-mode" },
+        { view: self, detail: "reported", offsets: true, wheel: "delta-mode" },
       );
-      const target = data.ev === "key" || data.kind === "wheel" ? self.window : surface;
+      const target = data.ev === "key" || data.kind === "wheel" ? self : surface;
       target.dispatchEvent(event);
       if (
         data.ev === "key" &&
@@ -257,11 +301,11 @@ export async function installClassicubeWorkerHost(
         !data.ctrl &&
         !data.meta
       )
-        self.window.dispatchEvent(
+        self.dispatchEvent(
           createLegacyWorkerInputEvent(
             "keypress",
             data,
-            { view: self.window, detail: "reported" },
+            { view: self, detail: "reported" },
             data.key.charCodeAt(0),
           ),
         );
@@ -271,11 +315,11 @@ export async function installClassicubeWorkerHost(
       if (surface.width === width && surface.height === height) return;
       surface.width = width;
       surface.height = height;
-      self.window.dispatchEvent(new Event("resize"));
+      self.dispatchEvent(new Event("resize"));
     },
     pointerLock(locked) {
-      self.document.pointerLockElement = locked ? surface : null;
-      self.document.dispatchEvent(new Event("pointerlockchange"));
+      document.pointerLockElement = locked ? surface : null;
+      document.dispatchEvent(new Event("pointerlockchange"));
     },
     stop() {
       module?.pauseMainLoop?.();

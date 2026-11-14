@@ -27,6 +27,7 @@ const PORT = process.argv[2] || "8935";
 const BASE = `http://localhost:${PORT}`;
 const SHOT_DIR = process.env.SHOT_DIR || "/tmp";
 
+/** @param {string} msg */
 function fail(msg) {
   console.error(`E2E FAIL: ${msg}`);
   process.exit(1);
@@ -38,14 +39,19 @@ const page = await browser.newPage({ viewport: { width: 1280, height: 900 } });
 // clicks; sweep them continuously instead of once (see lib/quiet-desktop.mjs).
 await suppressBootWindows(page);
 const T0 = Date.now();
-const stamp = (msg) => console.log(`[+${((Date.now() - T0) / 1000).toFixed(1)}s] ${msg}`);
+/** @param {string} msg */
+const stamp = (msg) => {
+  console.log(`[+${((Date.now() - T0) / 1000).toFixed(1)}s] ${msg}`);
+};
 page.on("console", (m) => {
   const t = m.text();
   if (t.includes("[machines-audio")) stamp(t);
   else if (/error/i.test(m.type()) && !/favicon|Autoplay/.test(t))
     console.log(`[page:${m.type()}] ${t}`);
 });
-await page.addInitScript(() => localStorage.setItem("yore.machines.audioDebug", "1"));
+await page.addInitScript(() => {
+  localStorage.setItem("yore.machines.audioDebug", "1");
+});
 await page.goto(`${BASE}/?user=E2E&saver=0&welcome=0`, { waitUntil: "domcontentloaded" });
 await page.evaluate(async () => {
   await navigator.serviceWorker.register(new URL("/sw.js", location.href), {
@@ -59,12 +65,13 @@ await page.waitForFunction(() => !!navigator.serviceWorker.controller, { timeout
 // The service worker can control the page before the shell installs its UI
 // environment. Wait for that dependency before constructing a guest surface.
 const desktopDeadline = Date.now() + 30_000;
-while (true) {
+for (;;) {
   const ready = await page.evaluate(async () => {
     const { desktopEnvironment } =
       await import("/sdk/system/environment/internal/ui-environment.ts");
     try {
-      return !!desktopEnvironment();
+      desktopEnvironment();
+      return true;
     } catch {
       return false;
     }
@@ -81,33 +88,38 @@ await page.evaluate(async () => {
   const { ensureAudio, getAudioCtx } = await import("/sdk/platform/audio.ts");
   ensureAudio();
   const ctx = getAudioCtx();
-  window.__audio = { chunks: 0, frames: 0, peak: 0 };
+  if (!ctx) throw new Error("AudioContext was not initialized");
+  const tally = { chunks: 0, frames: 0, peak: 0 };
+  window.__audio = tally;
   const orig = ctx.createBuffer.bind(ctx);
   ctx.createBuffer = (channels, frames, rate) => {
     const buf = orig(channels, frames, rate);
-    const origCopy = buf.copyToChannel?.bind(buf);
+    const origCopy = buf.copyToChannel.bind(buf);
     const origGet = buf.getChannelData.bind(buf);
+    /** @param {Float32Array} d */
     const sample = (d) => {
       let p = 0;
       for (let i = 0; i < d.length; i += 7) p = Math.max(p, Math.abs(d[i]));
-      window.__audio.peak = Math.max(window.__audio.peak, p);
+      tally.peak = Math.max(tally.peak, p);
     };
     // The audio seam fills buffers via copyToChannel (#807); older code wrote
     // through getChannelData — instrument BOTH so the peak tally sees the
     // samples whichever write API fills the buffer.
-    if (origCopy) {
+    {
       buf.copyToChannel = (data, ch, start) => {
         sample(data);
-        return origCopy(data, ch, start);
+        origCopy(data, ch, start);
       };
     }
     buf.getChannelData = (ch) => {
       const d = origGet(ch);
-      queueMicrotask(() => sample(d));
+      queueMicrotask(() => {
+        sample(d);
+      });
       return d;
     };
-    window.__audio.chunks++;
-    window.__audio.frames += frames;
+    tally.chunks++;
+    tally.frames += frames;
     return buf;
   };
 });
@@ -120,6 +132,7 @@ await page.evaluate(async () => {
   const { desktopEnvironment } = await import("/sdk/system/environment/internal/ui-environment.ts");
   const { createQgaClient } = await import("/apps/machines/guest-agent/qga.ts");
   const profile = qemuBackend.catalog().find((p) => p.id === "qemu-linux-x86_64");
+  if (!profile) throw new Error("qemu-linux-x86_64 profile is missing");
   const host = new Box().w(720).h(400);
   const stage = new Surface({ shadow: false })
     .fixed()
@@ -138,20 +151,24 @@ stamp("qemu worker constructed; waiting for the guest agent…");
 let ready = false;
 const bootDeadline = Date.now() + 240_000;
 while (!ready && Date.now() < bootDeadline) {
-  ready = await page.evaluate(() =>
-    window.__qa.qga.sync({ timeoutMs: 3000 }).then(
+  ready = await page.evaluate(() => {
+    const fixture = window.__qa;
+    if (!fixture) throw new Error("QEMU audio fixture is missing");
+    return fixture.qga.sync({ timeoutMs: 3000 }).then(
       () => true,
       () => false,
-    ),
-  );
+    );
+  });
 }
 if (!ready) fail("the guest agent never answered (boot timeout)");
 stamp("guest agent answered");
 
-/** Run a shell line in the guest via guest-exec; resolves with its exit code. */
+/** Run a shell line in the guest via guest-exec; resolves with its exit code. @param {string} line */
 const guestSh = (line) =>
   page.evaluate(async (cmd) => {
-    const { qga } = window.__qa;
+    const fixture = window.__qa;
+    if (!fixture) throw new Error("QEMU audio fixture is missing");
+    const { qga } = fixture;
     const { pid } = await qga.exec("/bin/sh", ["-c", cmd]);
     for (let i = 0; i < 100; i++) {
       const st = await qga.execStatus(pid);
@@ -168,8 +185,9 @@ const guestSh = (line) =>
 // `snd` wasm audiodev via -machine pcspk-audiodev) then generates the tone into
 // the PCM ring. dd seek=<port> addresses the byte at that I/O port: 67 = 0x43
 // (mode 0xB6), 66 = 0x42 (divisor 1193 = 0x04A9, low byte then high), 97 = 0x61.
+/** @param {string} octal @param {number} at */
 const port = (octal, at) =>
-  `printf '\\${octal}' | dd of=/dev/port bs=1 seek=${at} count=1 2>/dev/null`;
+  `printf '\\${octal}' | dd of=/dev/port bs=1 seek=${String(at)} count=1 2>/dev/null`;
 const TONE_ON = [port("266", 67), port("251", 66), port("004", 66), port("003", 97)].join(" && ");
 const TONE_OFF = port("000", 97);
 
@@ -177,9 +195,13 @@ let stats = { chunks: 0, frames: 0, peak: 0 };
 const audioDeadline = Date.now() + 60_000;
 while (Date.now() < audioDeadline) {
   const on = await guestSh(TONE_ON);
-  if (on.code !== 0) fail(`programming the PIT failed (exit ${on.code}): ${on.err}`);
+  if (on.code !== 0) fail(`programming the PIT failed (exit ${String(on.code)}): ${on.err}`);
   for (let i = 0; i < 8; i++) {
-    stats = await page.evaluate(() => window.__audio);
+    stats = await page.evaluate(() => {
+      const tally = window.__audio;
+      if (!tally) throw new Error("Audio tally is missing");
+      return tally;
+    });
     if (stats.chunks > 0 && stats.peak > 0.01) break;
     await page.waitForTimeout(500);
   }
@@ -191,14 +213,16 @@ await page.screenshot({ path: `${SHOT_DIR}/qemu-audio-verified.png` });
 console.log(`audio bridge tally: ${JSON.stringify(stats)}`);
 if (!(stats.chunks > 0 && stats.peak > 0.01)) {
   fail(
-    `no non-silent PCM reached the bridge (chunks=${stats.chunks}, peak=${stats.peak}) — see the [machines-audio qemu] lines above`,
+    `no non-silent PCM reached the bridge (chunks=${String(stats.chunks)}, peak=${String(stats.peak)}) — see the [machines-audio qemu] lines above`,
   );
 }
 console.log(
-  `E2E PASS: guest PC speaker → wasm audiodev ring → bridge (${stats.chunks} chunks, peak ${stats.peak.toFixed(3)})`,
+  `E2E PASS: guest PC speaker → wasm audiodev ring → bridge (${String(stats.chunks)} chunks, peak ${stats.peak.toFixed(3)})`,
 );
 await page.evaluate(async () => {
-  await window.__qa.handle.destroy();
-  window.__qa.stage.dispose();
+  const fixture = window.__qa;
+  if (!fixture) throw new Error("QEMU audio fixture is missing");
+  await fixture.handle.destroy();
+  fixture.stage.dispose();
 });
 await browser.close();

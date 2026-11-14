@@ -19,9 +19,9 @@ const TRAY_ID = "folder-sync";
 
 function labelFor(transfers: TransferRow[], shareCount: number, conflicts: number): string {
   const active = transfers.filter((t) => t.status === "active");
-  if (active.length) return `Sync — ${active.length} transferring`;
-  if (conflicts) return `Sync — ${conflicts} conflict${conflicts === 1 ? "" : "s"}`;
-  if (shareCount) return `Sync — ${shareCount} folder${shareCount === 1 ? "" : "s"}`;
+  if (active.length) return `Sync — ${String(active.length)} transferring`;
+  if (conflicts) return `Sync — ${String(conflicts)} conflict${conflicts === 1 ? "" : "s"}`;
+  if (shareCount) return `Sync — ${String(shareCount)} folder${shareCount === 1 ? "" : "s"}`;
   return "Sync";
 }
 
@@ -71,7 +71,9 @@ let unsub: (() => void) | null = null;
 export const syncTray = {
   start() {
     if (unsub) return;
-    unsub = statusProp.on(() => apply());
+    unsub = statusProp.on(() => {
+      apply();
+    });
     apply();
   },
   stop() {

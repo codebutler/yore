@@ -40,7 +40,7 @@ import { desktopEnvironment } from "./environment/internal/ui-environment.ts";
 import type { KeyboardRegistrationOptions } from "../platform/keyboard.ts";
 import { setDevHook } from "../platform/dev-hooks.ts";
 
-type KeyHandler = (e: KeySample) => boolean | void;
+type KeyHandler = (e: KeySample) => boolean | undefined;
 
 const stack: { name: string; handler: KeyHandler }[] = [];
 

@@ -8,6 +8,7 @@
 
 import { now } from "../../sdk/std/time.ts";
 import type { Entry, Section } from "./sections.ts";
+import { itemAt } from "../../sdk/std/array.ts";
 
 // ── Navigation history (Home / section / entry) ─────────────────────────
 
@@ -42,7 +43,7 @@ export function createOmniaHistory(): OmniaHistory {
     record(view: HistoryView): boolean {
       if (restoring) return false;
       // Collapse consecutive duplicates (e.g. Home → Home).
-      const top = history[hIndex];
+      const top = itemAt(history, hIndex);
       if (top && top.type === view.type && top.type === "home") return false;
       history.length = hIndex + 1; // drop any forward entries
       history.push(view);
@@ -67,7 +68,7 @@ export function createOmniaHistory(): OmniaHistory {
 // calendar day, derived from the date so it rotates without storing state.
 export function pickOfTheDay(list: Entry[]): Entry {
   const d = new Date(now());
-  const key = `${d.getFullYear()}-${d.getMonth()}-${d.getDate()}`;
+  const key = `${String(d.getFullYear())}-${String(d.getMonth())}-${String(d.getDate())}`;
   let h = 0;
   for (let i = 0; i < key.length; i++) h = (h * 31 + key.charCodeAt(i)) >>> 0;
   return list[h % list.length];

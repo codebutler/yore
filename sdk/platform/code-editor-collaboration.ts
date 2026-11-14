@@ -2,6 +2,7 @@
 // consume these shared objects without making native import a browser editor.
 import type { Y, awarenessProtocol } from "../../vendor/yjs/yjs.mjs";
 import type { CodeEditorCollaborationId } from "./renderer/code-editor-contract.ts";
+import { promiseFrom } from "../std/promise.ts";
 
 export interface CodeEditorCollaborationOptions {
   readonly text: Y.Text;
@@ -18,30 +19,32 @@ interface Entry extends CodeEditorCollaborationOptions {
 let sequence = 0;
 const entries = new Map<CodeEditorCollaborationId, Entry>();
 
-export async function createCodeEditorCollaboration(
+export function createCodeEditorCollaboration(
   options: CodeEditorCollaborationOptions,
 ): Promise<CodeEditorCollaboration> {
-  const id = `code-editor-collaboration-${++sequence}` as CodeEditorCollaborationId;
-  const entry: Entry = { ...options, disposeListeners: new Set() };
-  entries.set(id, entry);
-  return {
-    id,
-    dispose() {
-      if (!entries.delete(id)) return;
-      const failures: unknown[] = [];
-      for (const dispose of entry.disposeListeners) {
-        try {
-          dispose();
-        } catch (error) {
-          failures.push(error);
+  return promiseFrom(() => {
+    const id = `code-editor-collaboration-${String(++sequence)}` as CodeEditorCollaborationId;
+    const entry: Entry = { ...options, disposeListeners: new Set() };
+    entries.set(id, entry);
+    return {
+      id,
+      dispose() {
+        if (!entries.delete(id)) return;
+        const failures: unknown[] = [];
+        for (const dispose of entry.disposeListeners) {
+          try {
+            dispose();
+          } catch (error) {
+            failures.push(error);
+          }
         }
-      }
-      entry.disposeListeners.clear();
-      if (failures.length === 1) throw failures[0];
-      if (failures.length)
-        throw new AggregateError(failures, "Editor collaboration disposal failed");
-    },
-  };
+        entry.disposeListeners.clear();
+        if (failures.length === 1) throw failures[0];
+        if (failures.length)
+          throw new AggregateError(failures, "Editor collaboration disposal failed");
+      },
+    };
+  });
 }
 
 export function codeEditorCollaborationOptions(

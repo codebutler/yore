@@ -115,10 +115,14 @@ export async function start() {
   actions = { sendMail, sendAck };
 
   recvMail((payload: unknown, peerId: string) =>
-    handleMail(payload, peerId).catch((e) => console.error("[mail] recv mail:", e)),
+    handleMail(payload, peerId).catch((e: unknown) => {
+      console.error("[mail] recv mail:", e);
+    }),
   );
   recvAck((payload: unknown, peerId: string) =>
-    handleAck(payload, peerId).catch((e) => console.error("[mail] recv ack:", e)),
+    handleAck(payload, peerId).catch((e: unknown) => {
+      console.error("[mail] recv ack:", e);
+    }),
   );
 
   presence = installPresenceProtocol(joinedRoom, {
@@ -132,14 +136,19 @@ export async function start() {
         seenHellos,
         warnedClockSkew,
         warnedOldBuild,
-      ).catch((e) => console.error("[mail] recv presence:", e));
+      ).catch((e: unknown) => {
+        console.error("[mail] recv presence:", e);
+      });
     },
   });
 
   joinedRoom.onPeerLeave(handlePeerLeave);
   joinedRoom.onPeerJoin((peerId) => {
     setTimeout(
-      () => retryOutboxFor(peerId).catch((e) => console.error("[mail] retry outbox:", e)),
+      () =>
+        retryOutboxFor(peerId).catch((e: unknown) => {
+          console.error("[mail] retry outbox:", e);
+        }),
       250,
     );
   });
@@ -194,7 +203,9 @@ async function handlePresence(
   pubkeyIndex.set(pubkey, peerId);
   knownPeers.set(pubkey, { screenName, lastSeen: now });
   notifyRoster();
-  retryOutboxFor(peerId).catch((e) => console.error("[mail] retry on presence:", e));
+  retryOutboxFor(peerId).catch((e: unknown) => {
+    console.error("[mail] retry on presence:", e);
+  });
 }
 
 function handlePeerLeave(peerId: string) {
@@ -214,9 +225,9 @@ function handlePeerLeave(peerId: string) {
   }
   notifyRoster();
   if (fallback)
-    void retryOutboxFor(fallback.peerId).catch((e) =>
-      console.error("[mail] retry after peer leave:", e),
-    );
+    void retryOutboxFor(fallback.peerId).catch((e: unknown) => {
+      console.error("[mail] retry after peer leave:", e);
+    });
 }
 
 async function handleMail(payload: unknown, peerId: string) {
@@ -380,7 +391,9 @@ async function retryOutboxFor(peerId: string) {
     if (!isSignedMailEnvelope(item.envelope)) continue;
     if (item.envelope.to !== rec.pubkey) continue;
     if (pendingAcks.has(item.envelope.msgId)) continue;
-    attemptDelivery(item.id, item.envelope).catch((e) => console.error("[mail] retry:", e));
+    attemptDelivery(item.id, item.envelope).catch((e: unknown) => {
+      console.error("[mail] retry:", e);
+    });
   }
 }
 
@@ -391,7 +404,9 @@ export async function retryAllPending() {
     if (!isSignedMailEnvelope(item.envelope)) continue;
     if (pendingAcks.has(item.envelope.msgId)) continue;
     if (!resolveTarget(item.envelope.to)) continue;
-    attemptDelivery(item.id, item.envelope).catch((e) => console.error("[mail] retry all:", e));
+    attemptDelivery(item.id, item.envelope).catch((e: unknown) => {
+      console.error("[mail] retry all:", e);
+    });
   }
 }
 

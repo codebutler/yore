@@ -1,3 +1,4 @@
+import { required as requiredFixtureValue } from "../../sdk/std/testing/required.ts";
 import { expect, test } from "bun:test";
 import { readFile } from "node:fs/promises";
 import { createTestVM, deferred, tick, type TestVM } from "../../sdk/wren/test-vm.ts";
@@ -35,11 +36,13 @@ class Files {
 async function tasksVM(files = MEMORY_FILES): Promise<TestVM> {
   const source = await readFile(new URL("./tasks.wap", import.meta.url), "utf8");
   const project = parseProject(source);
-  expect(project.project.app?.entries[0]?.startup).toBe("f_tasks");
+  expect(project.project.app.entries[0]?.startup).toBe("f_tasks");
   const model = project.modules.find((module) => module.name === "TasksModel");
   expect(model).toBeDefined();
   const vm = await createTestVM({ stdlib: true, modules: { "system/files": files } });
-  const rc = await vm.interpret(model!.code);
+  const rc = await vm.interpret(
+    requiredFixtureValue(model, "apps/tasks/tasks-wrap.test.ts requires model").code,
+  );
   expect({ rc, errors: vm.errors() }).toEqual({ rc: 0, errors: [] });
   vm.reset();
   return vm;
@@ -73,7 +76,7 @@ test("Tasks WAP validates calendar dates and classifies date boundaries", async 
       ["1", 0],
     ] as const) {
       expect(await output(vm, `System.print(TaskDates.key(${JSON.stringify(due)}))`)).toBe(
-        `${key}\n`,
+        `${String(key)}\n`,
       );
     }
     expect(await output(vm, "System.print(TaskDates.key(null))")).toBe("0\n");
@@ -93,7 +96,7 @@ System.print(TaskDates.label(TaskDates.tomorrow))`,
       ),
     ).toBe("true\ntrue\nfalse\ntrue\nfalse\n99991231\n20040101\nToday\nTomorrow\n");
   } finally {
-    vm.dispose();
+    await vm.dispose();
   }
 });
 
@@ -171,9 +174,12 @@ test("Tasks file work ignores a different block's errors during reads and remova
     },
   });
   const source = await readFile(new URL("./tasks.wap", import.meta.url), "utf8");
-  const model = parseProject(source).modules.find((module) => module.name === "TasksModel")!;
+  const model = requiredFixtureValue(
+    parseProject(source).modules.find((module) => module.name === "TasksModel"),
+    'Tasks file work ignores a different block\'s errors during reads and removals requires parseProject(source).modules.find((module) => module.name === "TasksModel")',
+  );
   const reading = deferred<string>();
-  const removing = deferred<void>();
+  const removing = deferred<undefined>();
   let block: WrenCallback<Record<string, never>> | null = null;
   let bindings: HostBindings | null = null;
   const files = REENTRANT_FILES.replace(
@@ -205,13 +211,32 @@ test("Tasks file work ignores a different block's errors during reads and remova
 TasksProbe.keep { Fiber.abort("other event") }
 TaskStore.shared.reload()
 System.print(TaskStore.shared.get("one") != null)`);
-    for (let i = 0; i < 100 && !bindings!.parked(); i++) await tick();
-    expect({ parked: bindings!.parked(), errors: vm.errors(), output: vm.output() }).toEqual({
+    for (
+      let i = 0;
+      i < 100 &&
+      !requiredFixtureValue<HostBindings>(
+        bindings,
+        "Tasks file work ignores a different block's errors during reads and removals requires bindings",
+      ).parked();
+      i++
+    )
+      await tick();
+    expect({
+      parked: requiredFixtureValue<HostBindings>(
+        bindings,
+        "Tasks file work ignores a different block's errors during reads and removals requires bindings",
+      ).parked(),
+      errors: vm.errors(),
+      output: vm.output(),
+    }).toEqual({
       parked: true,
       errors: [],
       output: "",
     });
-    block!({});
+    requiredFixtureValue(
+      block,
+      "Tasks file work ignores a different block's errors during reads and removals requires block",
+    )({});
     for (let i = 0; i < 100 && !vm.errors().length; i++) await tick();
     expect(vm.errors().map((error) => error.message)).toContain("other event");
     reading.resolve('{"id":"one","done":false}');
@@ -222,18 +247,35 @@ System.print(TaskStore.shared.get("one") != null)`);
     const clearing = vm.interpret(`TasksProbe.keep { Fiber.abort("other removal event") }
 System.print(TaskStore.shared.clearCompleted())
 System.print(TaskStore.shared.get("one") == null)`);
-    for (let i = 0; i < 100 && !bindings!.parked(); i++) await tick();
-    expect(bindings!.parked()).toBe(true);
-    block!({});
+    for (
+      let i = 0;
+      i < 100 &&
+      !requiredFixtureValue<HostBindings>(
+        bindings,
+        "Tasks file work ignores a different block's errors during reads and removals requires bindings",
+      ).parked();
+      i++
+    )
+      await tick();
+    expect(
+      requiredFixtureValue<HostBindings>(
+        bindings,
+        "Tasks file work ignores a different block's errors during reads and removals requires bindings",
+      ).parked(),
+    ).toBe(true);
+    requiredFixtureValue(
+      block,
+      "Tasks file work ignores a different block's errors during reads and removals requires block",
+    )({});
     for (let i = 0; i < 100 && !vm.errors().length; i++) await tick();
     expect(vm.errors().map((error) => error.message)).toContain("other removal event");
-    removing.resolve();
+    removing.resolve(undefined);
     expect(await clearing).toBe(0);
     expect(vm.output()).toBe("1\ntrue\n");
   } finally {
     reading.resolve('{"id":"one","done":false}');
-    removing.resolve();
-    vm.dispose();
+    removing.resolve(undefined);
+    await vm.dispose();
   }
 });
 
@@ -255,7 +297,7 @@ System.print(store.all().count)`,
       ),
     ).toBe("2\n0\n");
   } finally {
-    vm.dispose();
+    await vm.dispose();
   }
 });
 
@@ -276,7 +318,7 @@ System.print(store.all().count)`,
       ),
     ).toBe("removed elsewhere\n1\n0\n");
   } finally {
-    vm.dispose();
+    await vm.dispose();
   }
 });
 
@@ -296,7 +338,7 @@ System.print(store.get(id)["done"])`,
       ),
     ).toBe("Renamed\ntrue\n");
   } finally {
-    vm.dispose();
+    await vm.dispose();
   }
 });
 
@@ -317,7 +359,7 @@ System.print(store.get("new") != null)`,
       ),
     ).toBe("true\ntrue\n");
   } finally {
-    vm.dispose();
+    await vm.dispose();
   }
 });
 
@@ -338,7 +380,7 @@ System.print("%(sorted.count) %(sorted[0]["id"]) %(sorted[1]["id"]) %(sorted[2][
     ).toBe("5002 earlier later 4999 0\n");
     expect(performance.now() - started).toBeLessThan(5000);
   } finally {
-    vm.dispose();
+    await vm.dispose();
   }
 });
 
@@ -361,6 +403,6 @@ System.print(Verbs.pending({}).count)`,
       ),
     ).toBe("BAD_ARGS\n0\ntrue\ntrue\n1\n2004-01-01\n0\n");
   } finally {
-    vm.dispose();
+    await vm.dispose();
   }
 });

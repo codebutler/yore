@@ -39,19 +39,19 @@ const liveDriver: ChatRoomDriver = {
 
 type ChatRoomActions = {
   sendChat: (payload: unknown) => Promise<void>;
-  recvChat: (fn: (payload: unknown, peerId: string) => void) => void;
+  recvChat: (fn: (payload: unknown, peerId: string) => void | Promise<void>) => void;
   sendPresence: (payload: unknown) => Promise<void>;
-  recvPresence: (fn: (payload: unknown, peerId: string) => void) => void;
+  recvPresence: (fn: (payload: unknown, peerId: string) => void | Promise<void>) => void;
   sendTopic: (payload: unknown) => Promise<void>;
-  recvTopic: (fn: (payload: unknown) => void) => void;
+  recvTopic: (fn: (payload: unknown) => void | Promise<void>) => void;
   sendKick: (payload: unknown) => Promise<void>;
-  recvKick: (fn: (payload: unknown) => void) => void;
+  recvKick: (fn: (payload: unknown) => void | Promise<void>) => void;
   sendBackfillReq: (payload: unknown, target?: string) => Promise<void>;
-  recvBackfillReq: (fn: (payload: unknown, peerId: string) => void) => void;
+  recvBackfillReq: (fn: (payload: unknown, peerId: string) => void | Promise<void>) => void;
   sendBackfillResp: (payload: unknown, target: string) => Promise<void>;
-  recvBackfillResp: (fn: (payload: unknown, peerId: string) => void) => void;
+  recvBackfillResp: (fn: (payload: unknown, peerId: string) => void | Promise<void>) => void;
   sendRoomMeta: (payload: unknown, target?: string) => Promise<void>;
-  recvRoomMeta: (fn: (payload: unknown) => void) => void;
+  recvRoomMeta: (fn: (payload: unknown) => void | Promise<void>) => void;
 };
 export type JoinedRoomEntry = {
   slug: string;
@@ -68,8 +68,8 @@ const joinedRooms = new Map<string, JoinedRoomEntry>();
 /** Multi-subscriber recv for chat-room actions (app rooms.ts + proxy bridge). */
 function multiRecv<T>(
   recvFn: (handler: (payload: T, peerId: string) => void) => void,
-): (handler: (payload: T, peerId: string) => void) => void {
-  const handlers = new Set<(payload: T, peerId: string) => void>();
+): (handler: (payload: T, peerId: string) => void | Promise<void>) => void {
+  const handlers = new Set<(payload: T, peerId: string) => void | Promise<void>>();
   let attached = false;
   return (handler) => {
     handlers.add(handler);
@@ -78,7 +78,12 @@ function multiRecv<T>(
     recvFn((payload, peerId) => {
       for (const h of handlers) {
         try {
-          h(payload, peerId);
+          const completion = h(payload, peerId);
+          if (completion) {
+            void completion.catch((error: unknown) => {
+              console.error("[Buzz] room recv handler threw:", error);
+            });
+          }
         } catch (e) {
           console.error("[Buzz] room recv handler threw:", e);
         }
@@ -145,7 +150,7 @@ export function leaveChatRoom(slug: string, transportName = ROOM_PREFIX + slug) 
   if (!entry) return;
   entry.refs = Math.max(0, entry.refs - 1);
   if (entry.refs > 0) {
-    log("leaveChatRoom: still held (refs=" + entry.refs + ")", slug);
+    log("leaveChatRoom: still held (refs=" + String(entry.refs) + ")", slug);
     return;
   }
   try {

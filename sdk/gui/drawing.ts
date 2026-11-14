@@ -32,6 +32,7 @@
  * @wren-thread vm
  */
 
+import { explicitTrue, numericValue, textValue } from "./internal/coercion.ts";
 import { Color } from "../std/color.ts";
 import { Font } from "../std/font.ts";
 import {
@@ -92,7 +93,7 @@ export type FillRule = "winding" | "evenOdd";
 export type PointMode = "points" | "lines" | "polygon";
 
 function finite(value: number, what: string): number {
-  const n = Number(value);
+  const n = numericValue(value);
   if (!Number.isFinite(n)) throw new Error(`${what} must be a number.`);
   return n;
 }
@@ -367,7 +368,7 @@ export class Shadow extends Filter {
       dy: finite(dy, "dy"),
       sigma: Math.max(0, finite(sigma, "sigma")),
       color: color.toString(),
-      only: only === true,
+      only: explicitTrue(only),
     });
   }
 }
@@ -487,7 +488,7 @@ export class Paint {
 
   /** This paint with smoothed edges (the default), or, given false, hard pixel edges. */
   antialias(on = true): Paint {
-    return this.with({ antialias: on === true });
+    return this.with({ antialias: explicitTrue(on) });
   }
 
   /** This paint combining with what is already drawn by mode ("sourceOver", the default, paints over it). */
@@ -669,6 +670,8 @@ export class Path {
   }
 
   /** Makes an empty path. */
+  // The explicit documented constructor is part of the generated Wren factory surface.
+  // oxlint-disable-next-line no-useless-constructor
   constructor() {}
 
   private add(...values: number[]): this {
@@ -963,7 +966,7 @@ export class Painter {
     center: boolean,
     paint: Paint,
   ): void {
-    this.draw().drawArc(x, y, width, height, start, sweep, center === true, specOf(paint));
+    this.draw().drawArc(x, y, width, height, start, sweep, explicitTrue(center), specOf(paint));
   }
 
   /**
@@ -1115,12 +1118,12 @@ export class Painter {
 
   /** Draws text with its baseline starting at x, y, in font (the desktop's UI font unless given). */
   drawText(text: string, x: number, y: number, paint: Paint, font?: Font): void {
-    this.draw().drawText(String(text), x, y, specOf(paint), fontSpec(font));
+    this.draw().drawText(textValue(text), x, y, specOf(paint), fontSpec(font));
   }
 
   /** How wide text is in font (the desktop's UI font unless given), in pixels. */
   measureText(text: string, font?: Font): number {
-    return this.draw().measureText(String(text), fontSpec(font));
+    return this.draw().measureText(textValue(text), fontSpec(font));
   }
 
   /**
@@ -1185,7 +1188,7 @@ export class Painter {
 
   /** Draws only inside the rectangle from now on (or, with outside, only outside it), until the matching `restore`. */
   clipRect(x: number, y: number, width: number, height: number, outside = false): void {
-    this.draw().clipRect(x, y, width, height, outside === true);
+    this.draw().clipRect(x, y, width, height, explicitTrue(outside));
   }
 
   /** Draws only inside the rounded rectangle from now on, until the matching `restore`. */
@@ -1201,6 +1204,6 @@ export class Painter {
 
   /** Draws only inside the path from now on (or, with outside, only outside it), until the matching `restore`; the path freezes. */
   clipPath(path: Path, outside = false): void {
-    this.draw().clipPath(pathSpec(path), outside === true);
+    this.draw().clipPath(pathSpec(path), explicitTrue(outside));
   }
 }

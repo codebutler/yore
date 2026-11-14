@@ -1,4 +1,5 @@
 #!/usr/bin/env bun
+/** @import { MigrationClass } from "./migrate-widgets-lib.mjs" */
 // Toolkit consolidation, PR 4: the list widgets become one `ListView`. The
 // engine is migrate-widgets-lib.mjs; this is its spec. SelectList and ListBox
 // are mechanical (`rows`/`bindRows`, `options`… keep their names); a
@@ -10,13 +11,19 @@
 
 import { createMigration } from "./migrate-widgets-lib.mjs";
 
-const same = (file) => ({ file, rewrite: (args) => ({ args: args.join(", "), chain: "" }) });
+/** @param {string} file @returns {MigrationClass} */
+const same = (file) => ({
+  file,
+  rewrite: /** @param {string[]} args */ (args) => ({ args: args.join(", "), chain: "" }),
+});
+/** @param {string} file @returns {MigrationClass} */
 const byHand = (file) => ({ file, rewrite: () => null });
 // `ListBox.new(["a", "b"])` took its options; a ListView takes ListViewItems,
 // so the strings move to `.options(...)`.
+/** @param {string} file @returns {MigrationClass} */
 const listBox = (file) => ({
   file,
-  rewrite: (args) =>
+  rewrite: /** @param {string[]} args */ (args) =>
     args.length === 0
       ? { args: "", chain: "" }
       : args.length === 1
@@ -24,6 +31,7 @@ const listBox = (file) => ({
         : null,
 });
 
+/** @type {ReturnType<typeof createMigration>} */
 export const migration = createMigration({
   target: "ListView",
   targetFile: "list-view.ts",

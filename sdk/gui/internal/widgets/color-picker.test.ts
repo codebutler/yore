@@ -1,3 +1,5 @@
+import { required as requiredFixtureValue } from "../../../std/testing/required.ts";
+import { widgetKernel } from "../widget-kernel-access.ts";
 import { afterEach, expect, test } from "bun:test";
 import {
   recordingEnvironment as bareEnvironment,
@@ -58,7 +60,7 @@ function recordingEnvironment(width?: number, reducedMotion?: boolean) {
 function walkText(node: WidgetNode): string[] {
   const out: string[] = [];
   const visit = (n: WidgetNode) => {
-    const text = n.state.content.text;
+    const text = widgetKernel(n).state.content.text;
     if (typeof text === "string") out.push(text);
     n.childNodes.forEach(visit);
   };
@@ -71,12 +73,16 @@ const recents = () => recentColors(recordingEnvironment().environment);
 
 function panel(value = "#112233") {
   memoryStore();
-  const { environment } = recordingEnvironment();
+  const { environment, keyboard } = recordingEnvironment();
   const changes: Seen[] = [];
-  const widget = new ColorPickerPanel({ value: Color.parse(value)!, environment }).onChange(
-    (change) => changes.push(seen(change)),
-  );
-  return { widget, changes, environment };
+  const widget = new ColorPickerPanel({
+    value: requiredFixtureValue(
+      Color.parse(value),
+      "sdk/gui/internal/widgets/color-picker.test.ts requires Color.parse(value)",
+    ),
+    environment,
+  }).onChange((change) => changes.push(seen(change)));
+  return { widget, changes, environment, keyboard };
 }
 
 afterEach(() => {
@@ -297,9 +303,9 @@ test("commit settles once and records a recent; cancel restores the opening valu
 });
 
 test("an unmounted panel does not take keys", () => {
-  const { widget, changes, environment } = panel();
-  environment.services.keyboard.dispatch(keySample("Escape"));
-  environment.services.keyboard.dispatch(keySample("ArrowRight"));
+  const { keyboard, widget, changes } = panel();
+  keyboard.dispatch(keySample("Escape"));
+  keyboard.dispatch(keySample("ArrowRight"));
   expect(changes).toHaveLength(0);
   expect(widget.settled).toBe(false);
 });
@@ -314,31 +320,31 @@ test("cancel restores the hex field so Enter does not recommit it", () => {
 
 test("a docked panel commits again and keeps keyboard inside the body", () => {
   memoryStore();
-  const { environment, renderer } = recordingEnvironment();
+  const { keyboard, environment, renderer } = recordingEnvironment();
   const changes: Seen[] = [];
   const widget = new ColorPickerPanel({ value: Color.hex("#112233"), environment }).onChange(
     (change) => changes.push(seen(change)),
   );
   environment.mount(widget);
-  environment.services.keyboard.dispatch(keySample("ArrowRight"));
+  keyboard.dispatch(keySample("ArrowRight"));
   expect(changes).toHaveLength(0);
   const swatch = firstKind(widget, "button");
-  renderer.mounts[0]!.inputs.observeFocus({ id: swatch.id, focused: true });
-  environment.services.keyboard.dispatch(keySample("ArrowRight"));
+  renderer.mounts[0].inputs.observeFocus({ id: swatch.id, focused: true });
+  keyboard.dispatch(keySample("ArrowRight"));
   expect(changes.at(-1)).toEqual({ value: COLOR_PICKER_PALETTE[0], phase: "preview" });
-  environment.services.keyboard.dispatch(keySample("Enter"));
+  keyboard.dispatch(keySample("Enter"));
   expect(changes.at(-1)).toEqual({ value: COLOR_PICKER_PALETTE[0], phase: "commit" });
-  environment.services.keyboard.dispatch(keySample("ArrowRight"));
-  environment.services.keyboard.dispatch(keySample("Enter"));
+  keyboard.dispatch(keySample("ArrowRight"));
+  keyboard.dispatch(keySample("Enter"));
   expect(changes.at(-1)).toEqual({ value: COLOR_PICKER_PALETTE[1], phase: "commit" });
-  environment.services.keyboard.dispatch(keySample("ArrowRight"));
-  environment.services.keyboard.dispatch(keySample("Escape"));
+  keyboard.dispatch(keySample("ArrowRight"));
+  keyboard.dispatch(keySample("Escape"));
   expect(changes.at(-1)).toEqual({ value: COLOR_PICKER_PALETTE[1], phase: "cancel" });
   expect(text(widget.currentValue())).toBe(COLOR_PICKER_PALETTE[1]);
 
   widget.dispose();
   const settled = changes.length;
-  environment.services.keyboard.dispatch(keySample("ArrowRight"));
+  keyboard.dispatch(keySample("ArrowRight"));
   expect(changes).toHaveLength(settled);
 });
 
@@ -358,7 +364,7 @@ test("disposing an open trigger closes the popover and drops a late mount", asyn
 
 test("the trigger paints its value, opens a panel, and closes on a settled change", async () => {
   memoryStore();
-  const { environment, renderer } = recordingEnvironment();
+  const { keyboard, environment, renderer } = recordingEnvironment();
   const changes: Seen[] = [];
   const trigger = new ColorPicker(Color.hex("#00ff00")).onChange((change) =>
     changes.push(seen(change)),
@@ -366,28 +372,31 @@ test("the trigger paints its value, opens a panel, and closes on a settled chang
   environment.mount(trigger);
 
   expect(text(trigger.getValue())).toBe("#00ff00");
-  expect(trigger.snapshot().state.paint.background).toEqual({ rgb: [0, 255, 0], opacity: 1 });
+  expect(widgetKernel(trigger).snapshot().state.paint.background).toEqual({
+    rgb: [0, 255, 0],
+    opacity: 1,
+  });
   expect(trigger.isOpen()).toBe(false);
 
   primeMeasure(renderer);
   await trigger.open({ left: 0, top: 0, right: 30, bottom: 22 });
   expect(trigger.isOpen()).toBe(true);
-  expect(trigger.snapshot().state.semantics.expanded).toBe(true);
+  expect(widgetKernel(trigger).snapshot().state.semantics.expanded).toBe(true);
 
-  environment.services.keyboard.dispatch(keySample("ArrowRight"));
+  keyboard.dispatch(keySample("ArrowRight"));
   expect(changes.at(-1)).toEqual({ value: COLOR_PICKER_PALETTE[0], phase: "preview" });
   // A preview must not move the trigger's own value — that is what `commit` is.
   expect(text(trigger.getValue())).toBe("#00ff00");
 
-  environment.services.keyboard.dispatch(keySample("Enter"));
+  keyboard.dispatch(keySample("Enter"));
   expect(changes.at(-1)).toEqual({ value: COLOR_PICKER_PALETTE[0], phase: "commit" });
   expect(text(trigger.getValue())).toBe(COLOR_PICKER_PALETTE[0]);
   expect(trigger.isOpen()).toBe(false);
-  expect(trigger.snapshot().state.semantics.expanded).toBe(false);
+  expect(widgetKernel(trigger).snapshot().state.semantics.expanded).toBe(false);
 
   // The keyboard handler is gone with the panel.
   const settled = changes.length;
-  environment.services.keyboard.dispatch(keySample("ArrowRight"));
+  keyboard.dispatch(keySample("ArrowRight"));
   expect(changes).toHaveLength(settled);
 });
 
@@ -430,7 +439,7 @@ function popoverId(renderer: { mounts: Array<{ root: { id: number } }> }) {
 
 test("closing the swatch cancels a live preview before the panel is torn down", async () => {
   memoryStore();
-  const { environment, renderer } = recordingEnvironment();
+  const { keyboard, environment, renderer } = recordingEnvironment();
   const changes: Seen[] = [];
   let openDuringCancel = false;
   const trigger = new ColorPicker(Color.hex("#123456")).onChange((change) => {
@@ -440,7 +449,7 @@ test("closing the swatch cancels a live preview before the panel is torn down", 
   environment.mount(trigger);
   primeMeasure(renderer);
   await trigger.open({ left: 0, top: 0, right: 30, bottom: 22 });
-  environment.services.keyboard.dispatch(keySample("ArrowDown"));
+  keyboard.dispatch(keySample("ArrowDown"));
   expect(changes.at(-1)?.phase).toBe("preview");
 
   trigger.close();
@@ -454,7 +463,7 @@ test("closing the swatch cancels a live preview before the panel is torn down", 
 
 test("disposing an open trigger cancels a live preview", async () => {
   memoryStore();
-  const { environment, renderer } = recordingEnvironment();
+  const { keyboard, environment, renderer } = recordingEnvironment();
   const changes: Seen[] = [];
   let openDuringCancel = false;
   const trigger = new ColorPicker(Color.hex("#123456")).onChange((change) => {
@@ -464,7 +473,7 @@ test("disposing an open trigger cancels a live preview", async () => {
   environment.mount(trigger);
   primeMeasure(renderer);
   await trigger.open({ left: 0, top: 0, right: 30, bottom: 22 });
-  environment.services.keyboard.dispatch(keySample("ArrowDown"));
+  keyboard.dispatch(keySample("ArrowDown"));
   expect(changes.at(-1)?.phase).toBe("preview");
 
   trigger.dispose();
@@ -475,7 +484,7 @@ test("disposing an open trigger cancels a live preview", async () => {
 
 test("Escape cancels the trigger's gesture back to the value it opened with", async () => {
   memoryStore();
-  const { environment, renderer } = recordingEnvironment();
+  const { keyboard, environment, renderer } = recordingEnvironment();
   const changes: Seen[] = [];
   const trigger = new ColorPicker(Color.hex("#123456")).onChange((change) =>
     changes.push(seen(change)),
@@ -484,10 +493,10 @@ test("Escape cancels the trigger's gesture back to the value it opened with", as
 
   primeMeasure(renderer);
   await trigger.open({ left: 0, top: 0, right: 30, bottom: 22 });
-  environment.services.keyboard.dispatch(keySample("ArrowDown"));
+  keyboard.dispatch(keySample("ArrowDown"));
   expect(changes.at(-1)?.phase).toBe("preview");
 
-  environment.services.keyboard.dispatch(keySample("Escape"));
+  keyboard.dispatch(keySample("Escape"));
   expect(changes.at(-1)).toEqual({ value: "#123456", phase: "cancel" });
   expect(text(trigger.getValue())).toBe("#123456");
   expect(trigger.isOpen()).toBe(false);
@@ -495,7 +504,7 @@ test("Escape cancels the trigger's gesture back to the value it opened with", as
 
 test("arrow keys inside the hex field belong to the caret, not the grid", async () => {
   memoryStore();
-  const { environment, renderer } = recordingEnvironment();
+  const { keyboard, environment, renderer } = recordingEnvironment();
   const changes: Seen[] = [];
   const trigger = new ColorPicker(Color.hex("#123456")).onChange((change) =>
     changes.push(seen(change)),
@@ -504,11 +513,11 @@ test("arrow keys inside the hex field belong to the caret, not the grid", async 
   primeMeasure(renderer);
   await trigger.open({ left: 0, top: 0, right: 30, bottom: 22 });
 
-  environment.services.keyboard.dispatch({ ...keySample("ArrowRight"), inText: true });
+  keyboard.dispatch({ ...keySample("ArrowRight"), inText: true });
   expect(changes).toHaveLength(0);
 
   // Enter still commits from the field.
-  environment.services.keyboard.dispatch({ ...keySample("Enter"), inText: true });
+  keyboard.dispatch({ ...keySample("Enter"), inText: true });
   expect(changes.at(-1)).toEqual({ value: "#123456", phase: "commit" });
 });
 
@@ -531,7 +540,7 @@ function firstKind(node: KindNode, kind: string): KindNode {
   if (node.kind === kind) return node;
   for (const child of node.childNodes) {
     const found = firstKind(child, kind);
-    if (found) return found;
+    return found;
   }
   throw new Error(`no ${kind}`);
 }
@@ -598,7 +607,9 @@ test("recents are kept where the panel is: none without a store, and nothing thr
     environment: bare.environment,
   });
   panel.moveFocus("right");
-  expect(() => panel.activateFocus()).not.toThrow();
+  expect(() => {
+    panel.activateFocus();
+  }).not.toThrow();
   expect(recentColors(bare.environment)).toEqual([]);
   expect(store.size).toBe(0);
   bare.environment.dispose();
@@ -610,6 +621,6 @@ test("a panel built with no environment offers the recents of the one it is show
   const panel = new ColorPickerPanel({ value: Color.hex("#000000") });
   const captions = () => walkText(panel).filter((label) => label === "Recent");
   expect(captions()).toEqual([]);
-  panel.mount(renderer, "root", environment);
+  widgetKernel(panel).mount(renderer, "root", environment);
   expect(captions()).toEqual(["Recent"]);
 });

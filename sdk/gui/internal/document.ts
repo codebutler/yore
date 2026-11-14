@@ -139,7 +139,9 @@ export class WindowDocument {
 
   static {
     make = (host, value) => new WindowDocument(host, value);
-    replace = (doc, value, local) => doc.#replace(value, local);
+    replace = (doc, value, local) => {
+      doc.#replace(value, local);
+    };
     moved = (doc, path) => {
       for (const fn of doc.#moves) fn({ path });
     };

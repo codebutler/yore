@@ -1,4 +1,14 @@
 #!/usr/bin/env node
+import { z } from "zod";
+import { geckoPointerSchema, geckoRectSchema } from "./lib/gecko-report-schemas.mjs";
+const peerSchema = z.looseObject({
+  pubkey: z.string(),
+  hostname: z.string(),
+  ipv6: z.string(),
+  named: z.string(),
+  keyed: z.string(),
+});
+const rawSchema = z.looseObject({ status: z.string(), page: z.boolean(), publisher: z.boolean() });
 // Real YoreNet HTTP through Surf's installed Gecko socket bridge.
 // node scripts/e2e/surf-ipv6-probe.mjs BASE POINTER_JSON OUT_DIR
 // YORE_PROBE_PEERS=1 publishes in a separate browser with real WebRTC transport.
@@ -17,13 +27,15 @@ const scope = spawnSync(cli, ["session", "id", "--scope", "worktree", "--prefix"
   timeout: 10000,
 });
 if (scope.status !== 0) throw Error(scope.stderr);
-const reader = `${scope.stdout.trim()}-${process.pid}`;
+const reader = `${scope.stdout.trim()}-${String(process.pid)}`;
 const peerMode = process.env.YORE_PROBE_PEERS === "1";
 const preflight = process.env.YORE_PROBE_PREFLIGHT === "1";
 const publisher = peerMode ? `${reader}-publisher` : reader;
-const pointer = JSON.parse(readFileSync(pointerPath, "utf8"));
+const pointer = geckoPointerSchema.parse(JSON.parse(readFileSync(pointerPath, "utf8")));
+/** @type {Record<string,unknown>&{image:z.infer<typeof geckoPointerSchema>["image"],peerMode:boolean,preflight:boolean,checks:{name:string,ok:boolean,detail?:unknown}[],errors:string[],raw?:z.infer<typeof rawSchema>}} */
 const report = { image: pointer.image, peerMode, preflight, checks: [], errors: [] };
 mkdirSync(output, { recursive: true });
+/** @param {string} target @param {string[]} args @param {string} [input] */
 function cmd(target, args, input) {
   const result = spawnSync(cli, ["--session", target, ...args], {
     input,
@@ -34,26 +46,49 @@ function cmd(target, args, input) {
   if (result.status !== 0) throw Error(result.stderr || result.stdout || String(result.error));
   return result.stdout.trim();
 }
+/** @param {string} target @param {string} source @param {number} [timeout] @returns {unknown} */
 function ev(target, source, timeout = 20000) {
-  const result = JSON.parse(
-    cmd(
-      target,
-      ["--json", "eval", "--stdin"],
-      `Promise.race([(${source}),new Promise((_,reject)=>setTimeout(()=>reject(Error('Evaluation timeout')),${timeout}))])`,
-    ),
-  );
-  if (!result.success) throw Error(result.error);
+  const result = z
+    .looseObject({
+      success: z.boolean(),
+      error: z.string().nullable().optional(),
+      data: z.looseObject({ result: z.unknown().optional() }).optional(),
+    })
+    .parse(
+      JSON.parse(
+        cmd(
+          target,
+          ["--json", "eval", "--stdin"],
+          `Promise.race([(${source}),new Promise((_,reject)=>setTimeout(()=>reject(Error('Evaluation timeout')),${String(timeout)}))])`,
+        ),
+      ),
+    );
+  if (!result.success) throw Error(result.error ?? "agent-browser evaluation failed");
+  if (!result.data) throw new Error("agent-browser evaluation omitted its data envelope");
   return result.data.result;
 }
+/** @param {string} source @returns {unknown} */
 function doc(source) {
-  return JSON.parse(
-    ev(reader, `geckoProbeEngine.evalChrome(${JSON.stringify(`JSON.stringify(${source})`)})`, 5000),
+  return /** @type {unknown} */ (
+    JSON.parse(
+      z
+        .string()
+        .parse(
+          ev(
+            reader,
+            `geckoProbeEngine.evalChrome(${JSON.stringify(`JSON.stringify(${source})`)})`,
+            5000,
+          ),
+        ),
+    )
   );
 }
+/** @param {string} name @param {unknown} ok @param {unknown} [detail] */
 function check(name, ok, detail) {
   report.checks.push({ name, ok: !!ok, detail });
   if (!ok) report.errors.push(name);
 }
+/** @param {()=>unknown} fn @param {number} [timeout] */
 async function until(fn, timeout = 45000) {
   const end = Date.now() + timeout;
   while (Date.now() < end) {
@@ -64,11 +99,14 @@ async function until(fn, timeout = 45000) {
 }
 // The worker session paints into a transferred canvas, which the page cannot
 // read back, so the evidence is the desktop screenshot of each page.
+/** @param {string} selector */
 function click(selector) {
-  const rect = doc(
-    `document.querySelector(${JSON.stringify(selector)}).getBoundingClientRect().toJSON()`,
+  const rect = geckoRectSchema.parse(
+    doc(`document.querySelector(${JSON.stringify(selector)}).getBoundingClientRect().toJSON()`),
   );
-  const canvas = ev(reader, "geckoProbeEngine.canvas.getBoundingClientRect().toJSON()");
+  const canvas = geckoRectSchema.parse(
+    ev(reader, "geckoProbeEngine.canvas.getBoundingClientRect().toJSON()"),
+  );
   cmd(reader, [
     "mouse",
     "move",
@@ -95,14 +133,16 @@ try {
     ev(target, "import('/sdk/system/web.ts').then(w=>{w.ensureNetworkForBrowse();return true})");
   }
   cmd(reader, ["set", "viewport", "1280", "900"]);
-  const peer = ev(
-    publisher,
-    `(async()=>{
+  const peer = peerSchema.parse(
+    ev(
+      publisher,
+      `(async()=>{
     const id=await(await import('/sdk/system/web/config.ts')).getWebIdentity();
     const a=await import('/sdk/system/vnet/internal/yore6-addr.ts');
     const d=await import('/sdk/system/vnet/internal/proxy/dns.ts');
     return {...id,ipv6:a.toIpv6(a.IDENTITY_YORE,id.pubkey),named:d.formatProxyNodeUrl({...id,zone:'yore.internal'}),keyed:d.formatProxyNodeUrl({...id,hostname:'',zone:'yore.internal'})};
   })()`,
+    ),
   );
   report.publisher = peer;
   const fixture = `# IPv6 socket bridge verified
@@ -159,9 +199,10 @@ try {
       );
     }
   }
-  report.raw = ev(
-    reader,
-    `(async()=>{
+  report.raw = rawSchema.parse(
+    ev(
+      reader,
+      `(async()=>{
     const socket=await(await import('/sdk/system/vnet.ts')).hostConnect(${JSON.stringify(peer.ipv6)},80);
     return await new Promise((resolve,reject)=>{
       let text='';const timer=setTimeout(()=>{socket.close();reject(Error('HTTP timeout'))},10000);
@@ -170,7 +211,8 @@ try {
       socket.send(new TextEncoder().encode(${JSON.stringify(`GET /ipv6-probe/ HTTP/1.1\r\nHost: [${peer.ipv6}]\r\nConnection: close\r\n\r\n`)}));
     });
   })()`,
-    30000,
+      30000,
+    ),
   );
   check(
     "raw IPv6 HTTP reaches the publisher",
@@ -200,9 +242,18 @@ try {
           `document.querySelector('#publisher')?.textContent===${JSON.stringify(peer.pubkey)} && document.querySelector('#request')?.textContent===${JSON.stringify(`Request: ${kind}`)}`,
         ),
       );
-      const page = doc(
-        `({href:location.href,h1:document.querySelector('h1')?.textContent,table:!!document.querySelector('table'),fonts:Array.from(document.fonts).filter(f=>f.status==='loaded').map(f=>f.family)})`,
-      );
+      const page = z
+        .looseObject({
+          href: z.string(),
+          h1: z.string().optional(),
+          table: z.boolean(),
+          fonts: z.array(z.string()),
+        })
+        .parse(
+          doc(
+            `({href:location.href,h1:document.querySelector('h1')?.textContent,table:!!document.querySelector('table'),fonts:Array.from(document.fonts).filter(f=>f.status==='loaded').map(f=>f.family)})`,
+          ),
+        );
       check(
         `${kind}: page, query and original HTTP origin`,
         page.href === url && page.h1 === "IPv6 socket bridge verified" && page.table,
@@ -228,6 +279,7 @@ try {
         doc("location.href") === `${root}ipv6-probe/next.md?case=form`,
       );
     } catch (error) {
+      /** @type {unknown} */
       let state = null;
       try {
         state = doc(
@@ -249,7 +301,7 @@ try {
   try {
     writeFileSync(
       join(output, "sockets.json"),
-      ev(reader, "JSON.stringify(globalThis.geckoProbeSockets ?? [])"),
+      z.string().parse(ev(reader, "JSON.stringify(globalThis.geckoProbeSockets ?? [])")),
     );
   } catch {}
   writeFileSync(join(output, "report.json"), JSON.stringify(report, null, 2) + "\n");

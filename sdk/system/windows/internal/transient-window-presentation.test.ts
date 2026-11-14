@@ -1,3 +1,4 @@
+import { required as requireFixture } from "../../../std/testing/required.ts";
 import { expect, test } from "bun:test";
 import { Box, Input, Window } from "../../../gui/toolkit.ts";
 import { Form } from "../../../gui/form.ts";
@@ -51,7 +52,10 @@ test("modal disposal retires focus admission before its body cleanup restores fo
       { app: "dialog", title: "Login", modal: true, width: 200, height: 100, body: new Box() },
       null,
     );
-    const registration = host.system.registration(modal)!;
+    const registration = requireFixture(
+      host.system.registration(modal),
+      "transient-window-presentation.test.ts:54: expected host.system.registration(modal)",
+    );
     let checked = false;
     modal.own(() => {
       checked = true;
@@ -61,7 +65,9 @@ test("modal disposal retires focus admission before its body cleanup restores fo
       // whose body has already been detached by WidgetNode.dispose().
       host.system.focusPrevious();
     });
-    expect(() => modal.dispose()).not.toThrow();
+    expect(() => {
+      modal.dispose();
+    }).not.toThrow();
     expect(checked).toBe(true);
     expect(host.system.windows()).toEqual([]);
   } finally {
@@ -133,7 +139,11 @@ test("a screen modal and its nested sheets keep ordered semantic z slots through
       { app: "dialog", title: "Nested", sheet, width: 160, height: 80, body: new Box() },
       null,
     );
-    const z = (win: typeof modal) => win.authoredGeometry().zIndex!;
+    const z = (win: typeof modal) =>
+      requireFixture(
+        win.authoredGeometry().zIndex,
+        "transient-window-presentation.test.ts:136: expected win.authoredGeometry().zIndex",
+      );
     expect(z(sheet)).toBe(z(modal) + 2);
     expect(z(nested)).toBe(z(sheet) + 2);
     expect(host.system.inputWindow(ordinary)).toBe(nested);
@@ -194,12 +204,15 @@ test("a failed presentation releases admission and the mounted window exactly on
   }));
   try {
     const parent = await host.mount("Parent");
-    await expect(
-      host.mounts.mountWindow(
-        { app: "dialog", title: "Failure", modal: true, body: new Box() },
-        null,
-      ),
-    ).rejects.toBe(error);
+    {
+      expect(
+        host.mounts.mountWindow(
+          { app: "dialog", title: "Failure", modal: true, body: new Box() },
+          null,
+        ),
+      ).rejects.toBe(error);
+      await Promise.resolve();
+    }
     expect(disposed).toBe(1);
     expect(host.system.inputWindow(parent)).toBe(parent);
     expect(host.environment.mountedRoots).toBe(1);
@@ -320,7 +333,10 @@ test("dismissal failure preserves its identity while retiring the failed window 
     );
     const first = closeWindowPresentation(modal);
     expect(closeWindowPresentation(modal)).toBe(first);
-    await expect(first).rejects.toBe(failure);
+    {
+      expect(first).rejects.toBe(failure);
+      await Promise.resolve();
+    }
     expect(disposed).toBe(1);
     expect(modal.lifecycle).toBe("disposed");
     expect(host.system.inputWindow(parent)).toBe(parent);
@@ -393,7 +409,10 @@ test("closing a modal or sheet gives focus back to the widget that held it", asy
       null,
     );
     const frameId = frameSystem(parent).frameId();
-    const inputs = host.renderer.mounts.find((mount) => mount.root.id === frameId)!.inputs;
+    const inputs = requireFixture(
+      host.renderer.mounts.find((mount) => mount.root.id === frameId),
+      "transient-window-presentation.test.ts:396: expected host.renderer.mounts.find((mount) => mount.root.id === frameId)",
+    ).inputs;
     inputs.observeFocus({ id: field.id, focused: true });
     for (const manifest of [{ modal: true }, { sheet: parent }]) {
       const transient = await host.mounts.mountWindow(
@@ -447,7 +466,10 @@ test("a closing modal or sheet gives the keys and focus back as it starts to lea
         null,
       );
       const frameId = frameSystem(parent).frameId();
-      const inputs = host.renderer.mounts.find((mount) => mount.root.id === frameId)!.inputs;
+      const inputs = requireFixture(
+        host.renderer.mounts.find((mount) => mount.root.id === frameId),
+        "transient-window-presentation.test.ts:450: expected host.renderer.mounts.find((mount) => mount.root.id === frameId)",
+      ).inputs;
       for (const manifest of [{ modal: true }, { sheet: parent }]) {
         inputs.observeFocus({ id: other.id, focused: false });
         inputs.observeFocus({ id: field.id, focused: true });
@@ -574,12 +596,16 @@ test("a superseded dismissal gives the sheet back the keys and its focus", async
       },
       null,
     );
-    const sheetInputs = host.renderer.mounts.find(
-      (mount) => mount.root.id === frameSystem(sheet).frameId(),
-    )!.inputs;
+    const sheetInputs = requireFixture(
+      host.renderer.mounts.find((mount) => mount.root.id === frameSystem(sheet).frameId()),
+      "transient-window-presentation.test.ts:577: expected host.renderer.mounts.find( (mount) => mount.root.id === frameSystem(sheet).frameId(), )",
+    ).inputs;
     sheetInputs.observeFocus({ id: answer.id, focused: true });
     const before = host.renderer.focusRequests.length;
-    await expect(closeWindowPresentation(sheet)).rejects.toThrow("superseded");
+    {
+      expect(closeWindowPresentation(sheet)).rejects.toThrow("superseded");
+      await Promise.resolve();
+    }
     expect(sheet.lifecycle).toBe("mounted");
     expect(inputBlocked).toEqual([true, false]);
     expect(host.system.acceptsWindowInput(sheet)).toBe(true);
@@ -638,7 +664,10 @@ test("a parent the user moved while its sheet was open stays where they put it",
     );
     for (let i = 0; i < 20; i++) host.scheduler.advance(16);
     const frameId = frameSystem(parent).frameId();
-    const tree = host.renderer.mounts.find((mount) => mount.root.id === frameId)!;
+    const tree = requireFixture(
+      host.renderer.mounts.find((mount) => mount.root.id === frameId),
+      "transient-window-presentation.test.ts:641: expected host.renderer.mounts.find((mount) => mount.root.id === frameId)",
+    );
     host.renderer.emit(
       {
         type: "window-frame",

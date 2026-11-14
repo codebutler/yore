@@ -22,7 +22,7 @@ export function resolveRun(value: Run): ResolvedRun {
 export function toRun(content: StyledContent): Run {
   if (typeof content === "string") return new Run(content);
   if (content instanceof Run) return content;
-  return new Run(...(content as readonly (string | Run)[]));
+  return new Run(...content);
 }
 
 /** Internal codec hook: retain formats that have no fluent Run shorthand. */

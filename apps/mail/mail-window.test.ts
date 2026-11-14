@@ -1,7 +1,17 @@
+import { itemAt } from "../../sdk/std/array.ts";
+import { fixturePromise } from "../../sdk/std/testing/promise.ts";
 import { expect, test } from "bun:test";
-import { Box } from "../../sdk/gui/toolkit.ts";
+import { Box, Widget } from "../../sdk/gui/toolkit.ts";
 import { registerPreviewRenderer } from "../../sdk/system/mail/previews.ts";
 import { createMailPreview } from "./mail-window.ts";
+
+function previewText(host: Box): string | undefined {
+  const child = itemAt(host.childNodes, 0);
+  if (!child) return undefined;
+  if (!(child instanceof Widget))
+    throw new Error("Mail preview fixture requires a text-capable widget");
+  return child.getText();
+}
 
 const secret = "23a3fa744532ed3be18814074ed93f0a";
 const envelope = (kind: string) => ({
@@ -19,7 +29,7 @@ const envelope = (kind: string) => ({
 test("an unknown custom-kind letter never displays its raw payload", async () => {
   const host = new Box();
   await createMailPreview(host).setBody(envelope("mail-preview-unknown-test"));
-  const text = host.childNodes[0]?.getText() || "";
+  const text = previewText(host) || "";
   expect(text).toContain("Open");
   expect(text).not.toContain(secret);
 });
@@ -31,7 +41,7 @@ test("a failed custom renderer never displays its raw payload", async () => {
   });
   const host = new Box();
   await createMailPreview(host).setBody(envelope(kind));
-  const text = host.childNodes[0]?.getText() || "";
+  const text = previewText(host) || "";
   expect(text).toContain("Open");
   expect(text).not.toContain(secret);
 });
@@ -39,12 +49,14 @@ test("a failed custom renderer never displays its raw payload", async () => {
 test("an owning app can register its renderer when Mail opens first", async () => {
   const kind = "mail-preview-lazy-test";
   const host = new Box();
-  const preview = createMailPreview(host, async (requested) => {
-    expect(requested).toBe(kind);
-    registerPreviewRenderer(kind, () => new Box().text("Invitation card"));
+  const preview = createMailPreview(host, (requested) => {
+    return fixturePromise(() => {
+      expect(requested).toBe(kind);
+      registerPreviewRenderer(kind, () => new Box().text("Invitation card"));
+    });
   });
   await preview.setBody(envelope(kind));
-  expect(host.childNodes[0]?.getText()).toBe("Invitation card");
+  expect(previewText(host)).toBe("Invitation card");
 });
 
 test("a late renderer cannot replace a newer selection", async () => {
@@ -60,5 +72,5 @@ test("a late renderer cannot replace a newer selection", async () => {
   await preview.setBody({ body: "New ordinary letter" });
   complete();
   await pending;
-  expect(host.childNodes[0]?.getText()).toBe("New ordinary letter");
+  expect(previewText(host)).toBe("New ordinary letter");
 });

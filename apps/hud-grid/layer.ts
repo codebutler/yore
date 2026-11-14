@@ -54,7 +54,7 @@ export function bracketPaths(W: number, H: number, arm = 40, inset = 16): [numbe
 
 const HEX = "0123456789ABCDEF";
 const hexPair = (rand: () => number) =>
-  HEX[Math.floor(rand() * 16) % 16]! + HEX[Math.floor(rand() * 16) % 16]!;
+  HEX[Math.floor(rand() * 16) % 16] + HEX[Math.floor(rand() * 16) % 16];
 
 export function makeDrift(n: number, W: number, H: number, rand: () => number): Drift[] {
   return Array.from({ length: n }, () => ({ x: rand() * W, y: rand() * H, text: hexPair(rand) }));

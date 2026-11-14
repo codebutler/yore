@@ -1,3 +1,5 @@
+import { fixturePromise } from "../../std/testing/promise.ts";
+import { required as requireFixture } from "../../std/testing/required.ts";
 import { richBlockFlow } from "./rich-block-flow.ts";
 import { parseRichHtml } from "./rich-text-html.ts";
 import { wordProcessorPolicy } from "./rich-text-policy.ts";
@@ -173,8 +175,9 @@ test("rich paragraph geometry maps collapsed source boundaries through actual Sk
 test("editor paragraph blocks preserve exact caret and hit geometry across block boundaries", () => {
   const { fonts, text } = makeText();
   const source =
-    Array.from({ length: 270 }, (_, i) => (i % 17 === 0 ? "" : `line ${i} alpha beta`)).join("\n") +
-    "\n";
+    Array.from({ length: 270 }, (_, i) =>
+      i % 17 === 0 ? "" : `line ${String(i)} alpha beta`,
+    ).join("\n") + "\n";
   const ranges = [
     {
       start: source.indexOf("line 126"),
@@ -239,7 +242,10 @@ test("editor paragraph blocks preserve exact caret and hit geometry across block
 
 test("break-word wraps long labels while retaining ordinary word and nowrap behavior", () => {
   const { fonts, text } = makeText();
-  const surface = kit.MakeSurface(120, 160)!;
+  const surface = requireFixture(
+    kit.MakeSurface(120, 160),
+    "skia-paragraph.test.ts:242: expected kit.MakeSurface(120, 160)",
+  );
   const style = { family: "ui", size: 20, lineHeight: 1 } as const;
   const breaking = { ...style, wordBreak: "break-word" } as const;
   try {
@@ -293,7 +299,10 @@ test("unwrapped editing aligns short text within the available width", () => {
 
 test("native paragraph measures distinct intrinsic widths and width-dependent lines", () => {
   const { fonts, text } = makeText();
-  const surface = kit.MakeSurface(120, 100)!;
+  const surface = requireFixture(
+    kit.MakeSurface(120, 100),
+    "skia-paragraph.test.ts:296: expected kit.MakeSurface(120, 100)",
+  );
   const style = { family: "ui", size: 20, lineHeight: 1 } as const;
   try {
     const natural = text.measure("alpha beta", style);
@@ -310,13 +319,16 @@ test("native paragraph measures distinct intrinsic widths and width-dependent li
     );
     const image = surface.makeImageSnapshot();
     try {
-      const pixels = image.readPixels(0, 0, {
-        width: 120,
-        height: 100,
-        colorType: kit.ColorType.RGBA_8888,
-        alphaType: kit.AlphaType.Unpremul,
-        colorSpace: kit.ColorSpace.SRGB,
-      })!;
+      const pixels = requireFixture(
+        image.readPixels(0, 0, {
+          width: 120,
+          height: 100,
+          colorType: kit.ColorType.RGBA_8888,
+          alphaType: kit.AlphaType.Unpremul,
+          colorSpace: kit.ColorSpace.SRGB,
+        }),
+        "skia-paragraph.test.ts:313: expected image.readPixels(0, 0, { width: 120, height: 100, colorType: kit.ColorType.RGBA_8888, alphaType: kit.AlphaType.Unpremul, colorSpace: kit.ColorSpace.SR",
+      );
       for (const row of [0, 1]) {
         let ink = 0;
         for (let y = row * 20; y < (row + 1) * 20; y++)
@@ -346,7 +358,10 @@ test("native paragraph measures distinct intrinsic widths and width-dependent li
 
 test("native paragraph paints a resolved text shadow behind transparent labels", () => {
   const { fonts, text } = makeText();
-  const surface = kit.MakeSurface(80, 40)!;
+  const surface = requireFixture(
+    kit.MakeSurface(80, 40),
+    "skia-paragraph.test.ts:349: expected kit.MakeSurface(80, 40)",
+  );
   try {
     const canvas = surface.getCanvas();
     canvas.clear(kit.BLACK);
@@ -372,13 +387,16 @@ test("native paragraph paints a resolved text shadow behind transparent labels",
     );
     const image = surface.makeImageSnapshot();
     try {
-      const pixels = image.readPixels(0, 0, {
-        width: 80,
-        height: 40,
-        colorType: kit.ColorType.RGBA_8888,
-        alphaType: kit.AlphaType.Unpremul,
-        colorSpace: kit.ColorSpace.SRGB,
-      })!;
+      const pixels = requireFixture(
+        image.readPixels(0, 0, {
+          width: 80,
+          height: 40,
+          colorType: kit.ColorType.RGBA_8888,
+          alphaType: kit.AlphaType.Unpremul,
+          colorSpace: kit.ColorSpace.SRGB,
+        }),
+        "skia-paragraph.test.ts:375: expected image.readPixels(0, 0, { width: 80, height: 40, colorType: kit.ColorType.RGBA_8888, alphaType: kit.AlphaType.Unpremul, colorSpace: kit.ColorSpace.SRGB",
+      );
       expect(pixels.some((channel) => channel > 0 && channel < 255)).toBe(true);
     } finally {
       image.delete();
@@ -392,7 +410,10 @@ test("native paragraph paints a resolved text shadow behind transparent labels",
 
 test("an unresolved themed text shadow fails by name", () => {
   const { fonts, text } = makeText();
-  const surface = kit.MakeSurface(80, 40)!;
+  const surface = requireFixture(
+    kit.MakeSurface(80, 40),
+    "skia-paragraph.test.ts:395: expected kit.MakeSurface(80, 40)",
+  );
   try {
     // Layout runs before theme resolution. It must retain the label's metrics.
     expect(
@@ -426,7 +447,10 @@ test("an unresolved themed text shadow fails by name", () => {
 
 test("painted paragraph rejects a textShadow it cannot realize", () => {
   const { fonts, text } = makeText();
-  const surface = kit.MakeSurface(80, 40)!;
+  const surface = requireFixture(
+    kit.MakeSurface(80, 40),
+    "skia-paragraph.test.ts:429: expected kit.MakeSurface(80, 40)",
+  );
   const paint = new kit.Paint();
   try {
     expect(() =>
@@ -476,7 +500,10 @@ test("prepared raster refuses a textShadow without a paint-time color", () => {
 
 test("plain and bold styled text repaint a themed shadow in its current color", () => {
   const { fonts, text } = makeText();
-  const surface = kit.MakeSurface(100, 40)!;
+  const surface = requireFixture(
+    kit.MakeSurface(100, 40),
+    "skia-paragraph.test.ts:479: expected kit.MakeSurface(100, 40)",
+  );
   const value = "Home";
   const typography = {
     family: "ui" as const,
@@ -512,16 +539,19 @@ test("plain and bold styled text repaint a themed shadow in its current color", 
     );
     const image = surface.makeImageSnapshot();
     try {
-      const pixels = image.readPixels(0, 0, {
-        width: 100,
-        height: 40,
-        colorType: kit.ColorType.RGBA_8888,
-        alphaType: kit.AlphaType.Unpremul,
-        colorSpace: kit.ColorSpace.SRGB,
-      })!;
+      const pixels = requireFixture(
+        image.readPixels(0, 0, {
+          width: 100,
+          height: 40,
+          colorType: kit.ColorType.RGBA_8888,
+          alphaType: kit.AlphaType.Unpremul,
+          colorSpace: kit.ColorSpace.SRGB,
+        }),
+        "skia-paragraph.test.ts:515: expected image.readPixels(0, 0, { width: 100, height: 40, colorType: kit.ColorType.RGBA_8888, alphaType: kit.AlphaType.Unpremul, colorSpace: kit.ColorSpace.SRG",
+      );
       let tinted = 0;
       for (let i = 0; i < pixels.length; i += 4)
-        if (red ? pixels[i]! > pixels[i + 2]! + 80 : pixels[i + 2]! > pixels[i]! + 80) tinted++;
+        if (red ? pixels[i] > pixels[i + 2] + 80 : pixels[i + 2] > pixels[i] + 80) tinted++;
       return tinted;
     } finally {
       image.delete();
@@ -621,7 +651,10 @@ test("layout and paint failures release transient paragraphs and permit recovery
     Paragraph,
     "delete" | "layout"
   >;
-  const surface = kit.MakeSurface(100, 40)!;
+  const surface = requireFixture(
+    kit.MakeSurface(100, 40),
+    "skia-paragraph.test.ts:624: expected kit.MakeSurface(100, 40)",
+  );
   const canvasPrototype = Object.getPrototypeOf(surface.getCanvas()) as Pick<
     Canvas,
     "drawParagraph"
@@ -727,7 +760,10 @@ test("repeat measurements reuse the shaped result without building a paragraph",
     );
     expect(builds).toBe(4);
     // The first paint shapes; later identical paints retain that native paragraph.
-    const surface = kit.MakeSurface(120, 40)!;
+    const surface = requireFixture(
+      kit.MakeSurface(120, 40),
+      "skia-paragraph.test.ts:730: expected kit.MakeSurface(120, 40)",
+    );
     try {
       text.draw(surface.getCanvas(), "alpha beta", style, 0, 0, 120, kit.BLACK);
       text.draw(surface.getCanvas(), "alpha beta", style, 8, 0, 120, kit.BLACK);
@@ -754,7 +790,10 @@ test("wrap bands shorten the lines beside a float and free the lines below it", 
     { top: 0, bottom: 40, left: 0, right: 100 },
     { top: 40, bottom: Infinity, left: 0, right: 0 },
   ];
-  const surface = kit.MakeSurface(200, 200)!;
+  const surface = requireFixture(
+    kit.MakeSurface(200, 200),
+    "skia-paragraph.test.ts:757: expected kit.MakeSurface(200, 200)",
+  );
   try {
     const plain = text.measure(value, style, 200);
     const wrapped = text.measure(value, style, 200, null, wrap);
@@ -767,13 +806,16 @@ test("wrap bands shorten the lines beside a float and free the lines below it", 
     text.draw(surface.getCanvas(), value, style, 0, 0, 200, kit.WHITE, null, null, wrap);
     const image = surface.makeImageSnapshot();
     try {
-      const pixels = image.readPixels(0, 0, {
-        width: 200,
-        height: 200,
-        colorType: kit.ColorType.RGBA_8888,
-        alphaType: kit.AlphaType.Unpremul,
-        colorSpace: kit.ColorSpace.SRGB,
-      })!;
+      const pixels = requireFixture(
+        image.readPixels(0, 0, {
+          width: 200,
+          height: 200,
+          colorType: kit.ColorType.RGBA_8888,
+          alphaType: kit.AlphaType.Unpremul,
+          colorSpace: kit.ColorSpace.SRGB,
+        }),
+        "skia-paragraph.test.ts:770: expected image.readPixels(0, 0, { width: 200, height: 200, colorType: kit.ColorType.RGBA_8888, alphaType: kit.AlphaType.Unpremul, colorSpace: kit.ColorSpace.SR",
+      );
       const ink = (x0: number, x1: number, y0: number, y1: number) => {
         let count = 0;
         for (let y = y0; y < y1; y++)
@@ -809,7 +851,10 @@ test("a word wider than the room beside a float overflows into it, never throws"
     { top: 0, bottom: 40, left: 0, right: 200 },
     { top: 40, bottom: Infinity, left: 0, right: 0 },
   ];
-  const surface = kit.MakeSurface(300, 100)!;
+  const surface = requireFixture(
+    kit.MakeSurface(300, 100),
+    "skia-paragraph.test.ts:812: expected kit.MakeSurface(300, 100)",
+  );
   try {
     const metrics = text.measure(value, style, 300, null, wrap);
     expect(metrics.height).toBeGreaterThanOrEqual(40);
@@ -869,7 +914,10 @@ test("plain pre-wrap dialog messages preserve repeated spaces and explicit lines
 
 test("emergency breaking splits a word wider than the box at its edge", () => {
   const { fonts, text } = makeText();
-  const surface = kit.MakeSurface(120, 200)!;
+  const surface = requireFixture(
+    kit.MakeSurface(120, 200),
+    "skia-paragraph.test.ts:872: expected kit.MakeSurface(120, 200)",
+  );
   try {
     // 16 characters, 8px each: 128px of one word in a 32px box.
     const word = "abcdefghijklmnop";
@@ -921,7 +969,10 @@ test("pre-line keeps line breaks, collapses spaces and drops them at the breaks"
 
 test("styled preformatted text keeps spaces, breaks and tab stops across its ranges", () => {
   const { fonts, text } = makeText();
-  const surface = kit.MakeSurface(300, 200)!;
+  const surface = requireFixture(
+    kit.MakeSurface(300, 200),
+    "skia-paragraph.test.ts:924: expected kit.MakeSurface(300, 200)",
+  );
   const styled = (value: string, ranges: ParagraphRangeState[]) => ({
     state: { text: value, ranges, links: [] },
   });
@@ -975,7 +1026,9 @@ test("styled preformatted text keeps spaces, breaks and tab stops across its ran
 test("lazy fixed-strut blocks match full shaped rows, carets and hits at fractional sizes", () => {
   const { fonts, text } = makeText();
   const source =
-    Array.from({ length: 270 }, (_, i) => (i % 17 ? `line ${i} alpha beta` : "")).join("\n") + "\n";
+    Array.from({ length: 270 }, (_, i) => (i % 17 ? `line ${String(i)} alpha beta` : "")).join(
+      "\n",
+    ) + "\n";
   try {
     for (const size of [12, 14, 17]) {
       const style = { family: "ui", size, lineHeight: 1.4, nowrap: true } as const;
@@ -1032,9 +1085,10 @@ test("lazy fixed-strut blocks match full shaped rows, carets and hits at fractio
 
 test("deferred wrapped blocks converge to eager Skia geometry after out-of-order visits", () => {
   const { fonts, text } = makeText();
-  const source = Array.from({ length: 400 }, (_, i) => `${i}: alpha beta gamma delta epsilon`).join(
-    "\n",
-  );
+  const source = Array.from(
+    { length: 400 },
+    (_, i) => `${String(i)}: alpha beta gamma delta epsilon`,
+  ).join("\n");
   const lazy = new SkiaEditorParagraphs(),
     eager = new SkiaEditorParagraphs();
   const style = { family: "ui", size: 14, lineHeight: 1.4 } as const;
@@ -1053,7 +1107,7 @@ test("deferred wrapped blocks converge to eager Skia geometry after out-of-order
     expect(start).toBe(0);
     expect(shapes).toBe(2);
     for (const line of [399, 256, 128]) {
-      const offset = source.indexOf(`${line}:`);
+      const offset = source.indexOf(`${String(line)}:`);
       const caret = lazy.caret(offset);
       expect(lazy.hit(caret.left, caret.top + caret.height / 2)).toBe(offset);
     }
@@ -1061,7 +1115,7 @@ test("deferred wrapped blocks converge to eager Skia geometry after out-of-order
     expect(lazy.height).toBe(eager.height);
     expect(lazy.width).toBe(eager.width);
     for (const line of [0, 127, 128, 255, 256, 383, 384, 399]) {
-      const offset = source.indexOf(`${line}:`);
+      const offset = source.indexOf(`${String(line)}:`);
       for (const at of [offset, offset + 12, offset + 24]) {
         const actual = lazy.caret(at),
           expected = eager.caret(at);
@@ -1094,8 +1148,13 @@ test("editing visual row metrics retain wrap boundaries without exposing the car
     const rows = layout.getLineMetrics();
     expect(rows.length).toBeGreaterThan(source.split("\n").length);
     expect(rows[0].startIndex).toBe(0);
-    expect(rows.at(-1)!.startIndex).toBe(source.length);
-    expect(rows.at(-1)!.endIncludingNewline).toBe(source.length);
+    expect(
+      requireFixture(rows.at(-1), "skia-paragraph.test.ts:1097: expected rows.at(-1)").startIndex,
+    ).toBe(source.length);
+    expect(
+      requireFixture(rows.at(-1), "skia-paragraph.test.ts:1098: expected rows.at(-1)")
+        .endIncludingNewline,
+    ).toBe(source.length);
     for (let i = 0; i < rows.length; i++) {
       const row = rows[i];
       expect(row.endIncludingNewline).toBeLessThanOrEqual(source.length);
@@ -1119,7 +1178,8 @@ test("editing visual row metrics retain wrap boundaries without exposing the car
 
 test("document visual rows preserve block separators and resolve unknown wrapped prefixes", () => {
   const { fonts, text } = makeText();
-  const source = Array.from({ length: 270 }, (_, i) => `${i}: alpha beta gamma`).join("\n") + "\n";
+  const source =
+    Array.from({ length: 270 }, (_, i) => `${String(i)}: alpha beta gamma`).join("\n") + "\n";
   const style = { family: "ui", size: 14, lineHeight: 1.4 } as const;
   const blocks = new SkiaEditorParagraphs();
   const whole = text.editingLayout(source, style, 60, kit.BLACK);
@@ -1152,8 +1212,12 @@ test("document visual rows preserve block separators and resolve unknown wrapped
       expect(caret.top + caret.height / 2).toBeGreaterThan(row.top);
       expect(caret.top + caret.height / 2).toBeLessThan(row.top + row.height);
     });
-    expect(rows.at(-1)!.from).toBe(source.length);
-    expect(blocks.visualRows(source.length, source.length)).toEqual([rows.at(-1)!]);
+    expect(
+      requireFixture(rows.at(-1), "skia-paragraph.test.ts:1155: expected rows.at(-1)").from,
+    ).toBe(source.length);
+    expect(blocks.visualRows(source.length, source.length)).toEqual([
+      requireFixture(rows.at(-1), "skia-paragraph.test.ts:1156: expected rows.at(-1)"),
+    ]);
     const count = shapes;
     blocks.update(
       source,
@@ -1180,7 +1244,7 @@ test("document visual rows preserve block separators and resolve unknown wrapped
 
 test("measured visual rows survive native-owner eviction and invalidate with layout context", () => {
   const { fonts, text } = makeText();
-  const source = Array.from({ length: 2560 }, (_, i) => `line ${i}`).join("\n");
+  const source = Array.from({ length: 2560 }, (_, i) => `line ${String(i)}`).join("\n");
   const style = { family: "ui", size: 14, lineHeight: 1.4 } as const;
   const blocks = new SkiaEditorParagraphs();
   let shapes = 0;
@@ -1192,7 +1256,7 @@ test("measured visual rows survive native-owner eviction and invalidate with lay
     blocks.update(source, [], "wide", create(90), true, "wrapped");
     const first = blocks.visualRows(0, 1);
     for (let i = 128; i < 2560; i += 128) {
-      const at = source.indexOf(`line ${i}\n`);
+      const at = source.indexOf(`line ${String(i)}\n`);
       blocks.visualRows(at, at + 1);
     }
     const count = shapes;
@@ -1222,7 +1286,8 @@ test("measured visual rows survive native-owner eviction and invalidate with lay
 
 test("incremental row measurement preserves a distant viewport and publishes only complete tables", () => {
   const { fonts, text } = makeText();
-  const source = Array.from({ length: 270 }, (_, i) => `${i}: alpha beta gamma`).join("\n") + "\n";
+  const source =
+    Array.from({ length: 270 }, (_, i) => `${String(i)}: alpha beta gamma`).join("\n") + "\n";
   const style = { family: "ui", size: 14, lineHeight: 1.4 } as const;
   const blocks = new SkiaEditorParagraphs();
   let shapes = 0;
@@ -1251,7 +1316,10 @@ test("incremental row measurement preserves a distant viewport and publishes onl
     expect(complete).toBe(true);
     expect(steps).toBe(4);
     const count = shapes;
-    const rows = blocks.measuredRows!;
+    const rows = requireFixture(
+      blocks.measuredRows,
+      "skia-paragraph.test.ts:1254: expected blocks.measuredRows",
+    );
     expect(rows).toEqual(blocks.visualRows(0, source.length));
     expect(rows.every((row, index) => row.number === index)).toBe(true);
     expect(blocks.measuredRows).toBe(rows);
@@ -1262,7 +1330,15 @@ test("incremental row measurement preserves a distant viewport and publishes onl
     blocks.update(source + "changed", [], "incremental", create, true, "wrapped");
     expect(blocks.measuredRows).toBeNull();
     expect(blocks.measureRows(top).complete).toBe(true);
-    expect(blocks.measuredRows!.at(-1)!.to).toBe(source.length + 7);
+    expect(
+      requireFixture(
+        requireFixture(
+          blocks.measuredRows,
+          "skia-paragraph.test.ts:1265: expected blocks.measuredRows",
+        ).at(-1),
+        "skia-paragraph.test.ts:1265: expected blocks.measuredRows!.at(-1)",
+      ).to,
+    ).toBe(source.length + 7);
     expect(() => blocks.measureRows(NaN)).toThrow("Invalid editor viewport top");
   } finally {
     blocks.dispose();
@@ -1277,7 +1353,8 @@ test("incremental row measurement preserves a distant viewport and publishes onl
 test("measured range frames match shaped geometry across evicted wrapped blocks", () => {
   const { fonts, text } = makeText();
   const source =
-    Array.from({ length: 2304 }, (_, i) => `${i}: alpha beta gamma delta`).join("\n") + "\n";
+    Array.from({ length: 2304 }, (_, i) => `${String(i)}: alpha beta gamma delta`).join("\n") +
+    "\n";
   const style = { family: "ui", size: 14, lineHeight: 1.4 } as const;
   const blocks = new SkiaEditorParagraphs();
   let shapes = 0;
@@ -1296,10 +1373,16 @@ test("measured range frames match shaped geometry across evicted wrapped blocks"
     expect(blocks.rangeFrame(0, source.length)).toBeNull();
     while (!blocks.measureRows(0).complete) {}
     const count = shapes;
-    const full = blocks.rangeFrame(0, source.length)!;
+    const full = requireFixture(
+      blocks.rangeFrame(0, source.length),
+      "skia-paragraph.test.ts:1299: expected blocks.rangeFrame(0, source.length)",
+    );
     expect(shapes).toBe(count);
     const firstEnd = source.indexOf("\n");
-    const separator = blocks.rangeFrame(firstEnd, firstEnd + 1)!;
+    const separator = requireFixture(
+      blocks.rangeFrame(firstEnd, firstEnd + 1),
+      "skia-paragraph.test.ts:1302: expected blocks.rangeFrame(firstEnd, firstEnd + 1)",
+    );
     expect(separator.width).toBe(0);
     for (const [start, end] of [
       [0, source.length],
@@ -1309,7 +1392,10 @@ test("measured range frames match shaped geometry across evicted wrapped blocks"
       [source.length, source.length],
     ]) {
       const before = shapes;
-      const actual = blocks.rangeFrame(start, end)!;
+      const actual = requireFixture(
+        blocks.rangeFrame(start, end),
+        "skia-paragraph.test.ts:1312: expected blocks.rangeFrame(start, end)",
+      );
       expect(shapes - before).toBeLessThanOrEqual(2);
       // Compare against the existing glyph rectangles used for painting selection.
       // A single giant SkParagraph has different floating-point accumulation
@@ -1378,6 +1464,8 @@ test("glyph range hit testing identifies both halves of a painted glyph and excl
 
 test("styled ranges retain inherited numeric font weight and exact caret geometry", () => {
   const { fonts, text } = makeText();
+  // Capture the exact diagnostic hook for receiver-preserving forwarding or restoration after the probe.
+  // oxlint-disable-next-line typescript/unbound-method
   const make = kit.ParagraphBuilder.MakeFromFontCollection;
   const weights: number[] = [];
   kit.ParagraphBuilder.MakeFromFontCollection = (...args) => {
@@ -1442,6 +1530,8 @@ test("styled ranges retain inherited numeric font weight and exact caret geometr
 
 test("Skia range slants distinguish oblique, italic and an explicit normal reset", () => {
   const { fonts, text } = makeText();
+  // Capture the exact diagnostic hook for receiver-preserving forwarding or restoration after the probe.
+  // oxlint-disable-next-line typescript/unbound-method
   const make = kit.ParagraphBuilder.MakeFromFontCollection;
   const slants: unknown[] = [];
   kit.ParagraphBuilder.MakeFromFontCollection = (...args) => {
@@ -1578,8 +1668,10 @@ test("shared rich shaping matches CSS mixed-run metrics under natural and explic
 test("rich document tree geometry preserves empty blocks and selection direction", async () => {
   const { fonts, text } = makeText();
   const host = {
-    editingLayoutAsync: async (...args: Parameters<typeof text.editingLayoutAsync>) =>
-      text.editingLayout(...(args.slice(0, 6) as Parameters<typeof text.editingLayout>)),
+    editingLayoutAsync: (...args: Parameters<typeof text.editingLayoutAsync>) =>
+      fixturePromise(() =>
+        text.editingLayout(...(args.slice(0, 6) as Parameters<typeof text.editingLayout>)),
+      ),
   };
   const color = kit.BLACK;
   const root = parseRichHtml(
@@ -1602,16 +1694,19 @@ test("rich document tree geometry preserves empty blocks and selection direction
     insetRight: 4,
   }));
   try {
-    await expect(
-      SkiaRichDocument.prepare(
-        host,
-        plans.slice(1),
-        200,
-        null,
-        new AbortController().signal,
-        source,
-      ),
-    ).rejects.toThrow("do not match");
+    {
+      expect(
+        SkiaRichDocument.prepare(
+          host,
+          plans.slice(1),
+          200,
+          null,
+          new AbortController().signal,
+          source,
+        ),
+      ).rejects.toThrow("do not match");
+      await Promise.resolve();
+    }
     expect(text.resourceCount).toBe(0);
     const layout = await SkiaRichDocument.prepare(
       host,

@@ -27,12 +27,27 @@ import ts from "typescript-api";
 import { readFileSync, readdirSync, statSync, writeFileSync } from "node:fs";
 import { join, relative, resolve } from "node:path";
 
+/**
+ * @typedef {{ literal(index: number): boolean | null }} RewriteContext
+ * @typedef {{ args: string, chain?: string }} RewriteResult
+ * @typedef {{ file?: string, rewrite(args: string[], context: RewriteContext): RewriteResult | null }} MigrationClass
+ * @typedef {{ target: string, targetFile: string, targetModule?: string,
+ * classes: Map<string, MigrationClass>, extendsChain?(name: string): string | null,
+ * wrenchTypes?: Map<string, string>, wrenchStems?: Map<string, string>,
+ * wrenchScope?: string[], renames?: Map<string, string>,
+ * wrenchBlock?(type: string, lines: string[]): string[] }} MigrationSpec
+ * @typedef {{ start: number, end: number, text: string }} TextEdit
+ */
+
 const SKIP_DIRS = new Set(["node_modules", "vendor", ".git", "generated", "dist"]);
 export const CODE_EXT = /\.(ts|tsx|js|mjs)$/;
 const TEXT_EXT = /\.(wren|wrench|md)$/;
 
+/** @param {string[]} roots */
 export function listFiles(roots) {
+  /** @type {string[]} */
   const out = [];
+  /** @param {string} dir */
   const walk = (dir) => {
     for (const name of readdirSync(dir)) {
       if (SKIP_DIRS.has(name)) continue;
@@ -51,7 +66,9 @@ export function listFiles(roots) {
 }
 
 /** Splits an argument list at its top-level commas. */
+/** @param {string} text */
 export function splitArgs(text) {
+  /** @type {string[]} */
   const out = [];
   let depth = 0;
   let quote = null;
@@ -76,6 +93,7 @@ export function splitArgs(text) {
   return out.filter((a, i, all) => a !== "" || i < all.length - 1);
 }
 
+/** @param {string} text @param {number} open */
 export function matchParen(text, open) {
   let depth = 0;
   let quote = null;
@@ -93,10 +111,12 @@ export function matchParen(text, open) {
   return -1;
 }
 
+/** @param {ts.SourceFile} file @param {ts.Node} node */
 function line(file, node) {
   return file.getLineAndCharacterOfPosition(node.getStart()).line + 1;
 }
 
+/** @param {string} source @param {TextEdit[]} edits */
 function apply(source, edits) {
   edits.sort((a, b) => b.start - a.start || b.end - a.end);
   let out = source;
@@ -112,17 +132,21 @@ function apply(source, edits) {
 /** Marks an import line the rewrite removed, line break included. */
 const GONE = "\u0000";
 
+/** @param {MigrationSpec} spec */
 export function createMigration(spec) {
   const { target, targetFile, targetModule = "gui/toolkit", classes } = spec;
   const oldFiles = new Map(
-    [...classes].filter(([, c]) => c.file).map(([name, c]) => [name, c.file]),
+    [...classes].flatMap(([name, entry]) => (entry.file ? [[name, entry.file]] : [])),
   );
   const OLD_FILE_RE = oldFiles.size
-    ? new RegExp(`(^|/)(${[...oldFiles.values()].map((f) => f.replace(".", "\\.")).join("|")})$`)
+    ? new RegExp(
+        `(^|/)(${[...oldFiles.values()].map(/** @param {string} f */ (f) => f.replace(".", "\\.")).join("|")})$`,
+      )
     : null;
   const names = [...classes.keys()];
   const classAlt = names.join("|");
 
+  /** @param {string} specifier */
   function importKind(specifier) {
     if (/(^|\/)toolkit\.ts$/.test(specifier)) return "toolkit";
     // The target's own widget file: `import { Button } from "./button.ts"`.
@@ -131,20 +155,28 @@ export function createMigration(spec) {
   }
 
   /** `new Old(args)` → the target's constructor plus its chain. */
+  /** @param {string} cls @param {string[]} argTexts @param {RewriteContext} ctx */
   function constructorText(cls, argTexts, ctx = { literal: () => null }) {
-    const result = classes.get(cls).rewrite(argTexts, ctx);
+    const entry = classes.get(cls);
+    if (!entry) throw new Error(`Unknown migration class: ${cls}`);
+    const result = entry.rewrite(argTexts, ctx);
     if (!result) return null;
     return { args: result.args, chain: result.chain ?? "" };
   }
 
+  /** @param {string} path @param {string} original */
   function migrateCode(path, original) {
+    /** @type {string[]} */
     const notes = [];
     const source = renameWords(original);
     const file = ts.createSourceFile(path, source, ts.ScriptTarget.Latest, true);
+    /** @type {Map<string, string>} */
     const locals = new Map();
+    /** @type {{ statement: ts.ImportDeclaration, bindings: ts.NamedImports, found: ts.ImportSpecifier[], kind: string, specifier: string }[]} */
     const imports = [];
     for (const statement of file.statements) {
       if (!ts.isImportDeclaration(statement) || !statement.importClause?.namedBindings) continue;
+      if (!ts.isStringLiteral(statement.moduleSpecifier)) continue;
       const specifier = statement.moduleSpecifier.text;
       const kind = importKind(specifier);
       if (!kind) continue;
@@ -163,16 +195,20 @@ export function createMigration(spec) {
     if (!locals.size) return { source, notes };
 
     let targetFromToolkit = false;
-    let targetTaken = false;
+    const usage = { targetTaken: false };
+    /** @param {ts.Node} node @param {(node: ts.Node) => void} fn @returns {void} */
     const visitAll = (node, fn) => {
       fn(node);
-      ts.forEachChild(node, (child) => visitAll(child, fn));
+      ts.forEachChild(node, (child) => {
+        visitAll(child, fn);
+      });
     };
     for (const { statement, bindings } of imports)
       for (const element of bindings.elements)
         if (
           element.name.text === target &&
           (element.propertyName ?? element.name).text === target &&
+          ts.isStringLiteral(statement.moduleSpecifier) &&
           importKind(statement.moduleSpecifier.text)
         )
           targetFromToolkit = true;
@@ -180,7 +216,12 @@ export function createMigration(spec) {
     for (const statement of file.statements) {
       if (!ts.isImportDeclaration(statement) || !statement.importClause?.namedBindings) continue;
       const bindings = statement.importClause.namedBindings;
-      if (!ts.isNamedImports(bindings) || !importKind(statement.moduleSpecifier.text)) continue;
+      if (
+        !ts.isNamedImports(bindings) ||
+        !ts.isStringLiteral(statement.moduleSpecifier) ||
+        !importKind(statement.moduleSpecifier.text)
+      )
+        continue;
       for (const element of bindings.elements)
         if (element.name.text === target && (element.propertyName ?? element.name).text === target)
           targetFromToolkit = true;
@@ -195,15 +236,19 @@ export function createMigration(spec) {
       )
         return;
       if (ts.isQualifiedName(node.parent) && node.parent.right === node) return;
-      targetTaken = true;
+      usage.targetTaken = true;
     });
-    if (targetTaken && !targetFromToolkit) {
+    if (usage.targetTaken && !targetFromToolkit) {
       notes.push(`${path}: \`${target}\` already means something else here; migrate by hand.`);
       return { source, notes };
     }
 
+    /** @type {TextEdit[]} */
     const edits = [];
-    const edit = (start, end, text) => edits.push({ start, end, text });
+    /** @param {number} start @param {number} end @param {string} text */
+    const edit = (start, end, text) => {
+      edits.push({ start, end, text });
+    };
 
     visitAll(file, (node) => {
       if (!ts.isIdentifier(node)) return;
@@ -227,7 +272,7 @@ export function createMigration(spec) {
         if (!made) {
           edit(node.getStart(), node.end, target);
           notes.push(
-            `${path}:${line(file, node)}: new ${cls}(…) could not be rewritten; finish it by hand.`,
+            `${path}:${String(line(file, node))}: new ${cls}(…) could not be rewritten; finish it by hand.`,
           );
           return;
         }
@@ -242,7 +287,7 @@ export function createMigration(spec) {
         const chain = spec.extendsChain?.(cls) ?? null;
         if (chain)
           notes.push(
-            `${path}:${line(file, node)}: extends ${cls}; give the subclass ${chain} in its constructor.`,
+            `${path}:${String(line(file, node))}: extends ${cls}; give the subclass ${chain} in its constructor.`,
           );
       }
     });
@@ -251,22 +296,24 @@ export function createMigration(spec) {
     for (const { statement, bindings, found, kind, specifier } of imports) {
       const keep = bindings.elements.filter((e) => !found.includes(e));
       const kept = keep.map((e) => source.slice(e.getStart(), e.end));
-      const typeOnly = statement.importClause.isTypeOnly ? "type " : "";
+      const typeOnly =
+        statement.importClause?.phaseModifier === ts.SyntaxKind.TypeKeyword ? "type " : "";
       let moduleSpecifier = specifier;
       if (!added) {
         kept.push(target);
         added = true;
-        if (kind === "widget") moduleSpecifier = specifier.replace(OLD_FILE_RE, `$1${targetFile}`);
+        if (kind === "widget" && OLD_FILE_RE)
+          moduleSpecifier = specifier.replace(OLD_FILE_RE, `$1${targetFile}`);
       } else if (kind === "widget" && !kept.length) {
         edit(statement.getFullStart(), statement.end, "");
         continue;
-      } else if (kind === "widget") {
+      } else if (kind === "widget" && OLD_FILE_RE) {
         moduleSpecifier = specifier.replace(OLD_FILE_RE, `$1${targetFile}`);
       }
       const unique = [...new Set(kept)];
       const multiline = source.slice(statement.getStart(), statement.end).includes("\n");
       const list = multiline ? `{\n  ${unique.join(",\n  ")},\n}` : `{ ${unique.join(", ")} }`;
-      const defaultImport = statement.importClause.name
+      const defaultImport = statement.importClause?.name
         ? `${statement.importClause.name.text}, `
         : "";
       const quote = source[statement.moduleSpecifier.getStart()];
@@ -280,6 +327,7 @@ export function createMigration(spec) {
   }
 
   /** `Old.new(args)` in Wren (also inside TypeScript strings). */
+  /** @param {string} source */
   function rewriteWrenNews(source) {
     let out = source;
     for (const cls of names) {
@@ -310,47 +358,66 @@ export function createMigration(spec) {
    *  its own module's import (added after this one when there is none). A
    *  line may be a JSDoc line (` * import …`) or Wren inside a string
    *  (`'import … for A, B\\n'`): the newline before it is reused as written. */
+  /** @param {string} source */
   function rewriteWrenImports(source) {
     const IMPORT =
       /(^|\n|\\n|["'`])([ \t]*(?:\* )?)import "([a-z/-]+)" for ([A-Za-z_][A-Za-z_0-9, ]*?)(?=\n|\\n|$|["'`])/g;
     const targetRe = new RegExp(`import "${targetModule}" for `);
     const hasTargetImport = targetRe.test(source);
-    let needTarget = false;
-    let out = source.replace(IMPORT, (all, nl, indent, module, list) => {
-      const items = list.split(",").map((n) => n.trim());
-      const next = [];
-      let removed = false;
-      for (const n of items) {
-        if (classes.has(n)) {
-          removed = true;
-          if (module === targetModule && !next.includes(target)) next.push(target);
-          continue;
+    const importsNeeded = { target: false };
+    let out = source.replace(
+      IMPORT,
+      /** @param {string} all @param {string} nl @param {string} indent @param {string} module @param {string} list */ (
+        all,
+        nl,
+        indent,
+        module,
+        list,
+      ) => {
+        const items = list.split(",").map(/** @param {string} n */ (n) => n.trim());
+        /** @type {string[]} */
+        const next = [];
+        let removed = false;
+        for (const n of items) {
+          if (classes.has(n)) {
+            removed = true;
+            if (module === targetModule && !next.includes(target)) next.push(target);
+            continue;
+          }
+          if (!next.includes(n)) next.push(n);
         }
-        if (!next.includes(n)) next.push(n);
-      }
-      if (!removed) return all;
-      if (next.length) {
-        if (module !== targetModule) needTarget = true;
-        return `${nl}${indent}import "${module}" for ${next.join(", ")}`;
-      }
-      // Nothing left: the target's import takes this line, unless the
-      // program already imports from the target's module.
-      if (hasTargetImport) {
-        needTarget = true;
-        return `${nl}${GONE}`;
-      }
-      return `${nl}${indent}import "${targetModule}" for ${target}`;
-    });
-    if (needTarget) {
+        if (!removed) return all;
+        if (next.length) {
+          if (module !== targetModule) importsNeeded.target = true;
+          return `${nl}${indent}import "${module}" for ${next.join(", ")}`;
+        }
+        // Nothing left: the target's import takes this line, unless the
+        // program already imports from the target's module.
+        if (hasTargetImport) {
+          importsNeeded.target = true;
+          return `${nl}${GONE}`;
+        }
+        return `${nl}${indent}import "${targetModule}" for ${target}`;
+      },
+    );
+    if (importsNeeded.target) {
       const existing = new RegExp(
         `((^|\\n|\\\\n|["'\`])[ \\t]*(?:\\* )?import "${targetModule}" for )([A-Za-z_][A-Za-z_0-9, ]*?)(?=\\n|\\\\n|$|["'\`])`,
       );
       if (existing.test(out)) {
-        out = out.replace(existing, (all, head, _nl, list) => {
-          const items = list.split(",").map((n) => n.trim());
-          if (!items.includes(target)) items.push(target);
-          return `${head}${items.join(", ")}`;
-        });
+        out = out.replace(
+          existing,
+          /** @param {string} all @param {string} head @param {string} _nl @param {string} list */ (
+            all,
+            head,
+            _nl,
+            list,
+          ) => {
+            const items = list.split(",").map(/** @param {string} n */ (n) => n.trim());
+            if (!items.includes(target)) items.push(target);
+            return `${head}${items.join(", ")}`;
+          },
+        );
       } else {
         // After the last import, with the newline that import was written with.
         const imports = [
@@ -376,6 +443,7 @@ export function createMigration(spec) {
       .join("");
   }
 
+  /** @param {string} source */
   function migrateWren(source) {
     let out = rewriteWrenNews(source);
     out = rewriteWrenImports(out);
@@ -391,16 +459,24 @@ export function createMigration(spec) {
   /** A `.wrench` form's control blocks (`- id:` … up to the next sibling
    *  key): the type line is renamed, and `spec.wrenchBlock(type, lines)` may
    *  rewrite the block (add a `props:` value for a merged setting). */
+  /** @param {string} source */
   function migrateWrench(source) {
     const types = spec.wrenchTypes ?? new Map(names.map((n) => [n, target]));
+    /** @param {string} text */
     const renameType = (text) =>
-      text.replace(/^(\s+type: )([A-Za-z]+)$/, (all, head, type) =>
-        types.has(type) ? `${head}${types.get(type)}` : all,
+      text.replace(
+        /^(\s+type: )([A-Za-z]+)$/,
+        /** @param {string} all @param {string} head @param {string} type */ (all, head, type) => {
+          const replacement = types.get(type);
+          return replacement === undefined ? all : `${head}${replacement}`;
+        },
       );
     // Blocks nest (a form's `- id:` holds its controls' `- id:`s): the body
     // of each block is processed first, then the block's own type line —
     // the first `type:` at the block's key indent.
+    /** @param {string[]} lines @param {number} depth @returns {string[]} */
     const process = (lines, depth = 0) => {
+      /** @type {string[]} */
       const out = [];
       let i = 0;
       while (i < lines.length) {
@@ -421,9 +497,10 @@ export function createMigration(spec) {
         const typeAt = block.findIndex(
           (l) => lineIndent(l) === keyIndent && /^\s*type: [A-Za-z]+$/.test(l),
         );
-        const type = typeAt >= 0 ? /type: ([A-Za-z]+)$/.exec(block[typeAt])[1] : null;
-        if (type && types.has(type)) {
-          block[typeAt] = block[typeAt].replace(/type: [A-Za-z]+$/, `type: ${types.get(type)}`);
+        const type = typeAt >= 0 ? /type: ([A-Za-z]+)$/.exec(block[typeAt])?.[1] : null;
+        const replacement = type ? types.get(type) : undefined;
+        if (type && replacement !== undefined) {
+          block[typeAt] = block[typeAt].replace(/type: [A-Za-z]+$/, `type: ${replacement}`);
           if (spec.wrenchBlock) block = spec.wrenchBlock(type, block);
         }
         out.push(...block);
@@ -434,11 +511,13 @@ export function createMigration(spec) {
     return migrateWren(process(source.split("\n")).join("\n"));
   }
 
+  /** @param {string} text */
   function lineIndent(text) {
-    return /^(\s*)/.exec(text)[1].length;
+    return /^(\s*)/.exec(text)?.[1].length ?? 0;
   }
 
   /** Adds `key: value` under a control block's `props:` (made when absent). */
+  /** @param {string[]} block @param {string} key @param {string} value */
   function withProp(block, key, value) {
     const keyIndent = lineIndent(block[0]) + 2;
     const propsAt = block.findIndex((l) => lineIndent(l) === keyIndent && /^\s*props:\s*$/.test(l));
@@ -454,47 +533,55 @@ export function createMigration(spec) {
   withProp.lineIndent = lineIndent;
 
   /** TypeScript examples inside JSDoc (```ts fences): lines of a doc comment. */
+  /** @param {string} source */
   function migrateDocExamples(source) {
     return source
       .split("\n")
-      .map((text) => {
-        if (!/^\s*\*/.test(text)) return text;
-        let out = text.replace(/import \{([^}]*)\} from ("[^"]*toolkit\.ts")/g, (_, list, from) => {
-          const items = list
-            .split(",")
-            .map((n) => n.trim())
-            .filter(Boolean);
-          const next = [];
-          for (const n of items) {
-            const name = classes.has(n) ? target : n;
-            if (!next.includes(name)) next.push(name);
-          }
-          return `import { ${next.join(", ")} } from ${from}`;
-        });
-        for (const cls of names) {
-          const re = new RegExp(`\\bnew ${cls}\\(`, "g");
-          let m;
-          while ((m = re.exec(out))) {
-            const open = m.index + m[0].length - 1;
-            const close = matchParen(out, open);
-            if (close < 0) break;
-            const made = constructorText(cls, splitArgs(out.slice(open + 1, close)));
-            if (!made) {
-              re.lastIndex = close + 1;
-              continue;
+      .map(
+        /** @param {string} text */ (text) => {
+          if (!/^\s*\*/.test(text)) return text;
+          let out = text.replace(
+            /import \{([^}]*)\} from ("[^"]*toolkit\.ts")/g,
+            /** @param {string} _ @param {string} list @param {string} from */ (_, list, from) => {
+              const items = list
+                .split(",")
+                .map(/** @param {string} n */ (n) => n.trim())
+                .filter(Boolean);
+              /** @type {string[]} */
+              const next = [];
+              for (const n of items) {
+                const name = classes.has(n) ? target : n;
+                if (!next.includes(name)) next.push(name);
+              }
+              return `import { ${next.join(", ")} } from ${from}`;
+            },
+          );
+          for (const cls of names) {
+            const re = new RegExp(`\\bnew ${cls}\\(`, "g");
+            let m;
+            while ((m = re.exec(out))) {
+              const open = m.index + m[0].length - 1;
+              const close = matchParen(out, open);
+              if (close < 0) break;
+              const made = constructorText(cls, splitArgs(out.slice(open + 1, close)));
+              if (!made) {
+                re.lastIndex = close + 1;
+                continue;
+              }
+              const replacement = `new ${target}(${made.args})${made.chain}`;
+              out = out.slice(0, m.index) + replacement + out.slice(close + 1);
+              re.lastIndex = m.index + replacement.length;
             }
-            const replacement = `new ${target}(${made.args})${made.chain}`;
-            out = out.slice(0, m.index) + replacement + out.slice(close + 1);
-            re.lastIndex = m.index + replacement.length;
           }
-        }
-        return out;
-      })
+          return out;
+        },
+      )
       .join("\n");
   }
 
   /** Plain identifier renames (a type alias that followed its widget):
    *  whole words, everywhere in a code file. */
+  /** @param {string} source */
   function renameWords(source) {
     let out = source;
     for (const [from, to] of spec.renames ?? [])
@@ -502,6 +589,7 @@ export function createMigration(spec) {
     return out;
   }
 
+  /** @param {string} path @param {string} source */
   function migrateFile(path, source) {
     if (CODE_EXT.test(path)) {
       const result = migrateCode(path, migrateDocExamples(source));
@@ -518,6 +606,7 @@ export function createMigration(spec) {
     return { source: migrateWren(renameWords(source)), notes: [] };
   }
 
+  /** @param {string[]} argv @param {string} scriptName */
   function run(argv, scriptName) {
     const write = argv.includes("--write");
     const roots = argv.filter((a) => a !== "--write");
@@ -527,13 +616,14 @@ export function createMigration(spec) {
         resolve(root, r),
       ),
     ).filter(
-      (p) =>
+      /** @param {string} p */ (p) =>
         !p.endsWith(scriptName) &&
         !p.endsWith("scripts/migrate-widgets-lib.mjs") &&
         // A spec's own test holds pre-migration inputs on purpose.
         !/scripts\/migrate-[a-z]+-widgets\.test\.js$/.test(p),
     );
     let changed = 0;
+    /** @type {string[]} */
     const notes = [];
     for (const path of paths) {
       const source = readFileSync(path, "utf8");
@@ -547,7 +637,9 @@ export function createMigration(spec) {
       }
     }
     for (const note of notes) console.log(`NOTE ${note}`);
-    console.log(`${write ? "changed" : "would change"} ${changed} files; ${notes.length} notes`);
+    console.log(
+      `${write ? "changed" : "would change"} ${String(changed)} files; ${String(notes.length)} notes`,
+    );
   }
 
   return {

@@ -1,3 +1,4 @@
+import assert from "node:assert/strict";
 import { expect, test } from "bun:test";
 import { mkdtemp, rm, mkdir } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -46,16 +47,17 @@ test("shared import preserves folders, collisions and exact bytes; batch export 
     expect(paths).toEqual(["/Home/Documents/Folder (2)"]);
     expect(await files.list(paths[0] + "/空")).toEqual([]);
     const copy = await files.readBlob(paths[0] + "/é.bin");
-    expect(new Uint8Array(await copy!.arrayBuffer())).toEqual(bytes);
+    expect(new Uint8Array(await copy.arrayBuffer())).toEqual(bytes);
     const exported = await prepareFileDragSnapshot([paths[0] + "/é.bin", paths[0] + "/empty"]);
-    expect(exported?.files.map((file) => file.name)).toEqual(["é.bin", "empty"]);
+    assert(exported && "files" in exported, "the valid file selection produces an export snapshot");
+    expect(exported.files.map((file) => file.name)).toEqual(["é.bin", "empty"]);
     expect(exported && "bytes" in exported.files[0] ? exported.files[0].bytes : null).toEqual(
       bytes,
     );
     expect(exported && "bytes" in exported.files[1] ? exported.files[1].bytes.length : null).toBe(
       0,
     );
-    expect(exported?.download.mime).toBe("application/zip");
+    expect(exported.download.mime).toBe("application/zip");
     // An alias anywhere in the selection, or inside a selected folder,
     // refuses the whole export instead of shipping part of it.
     await files.mkAlias(paths[0] + "/link", paths[0] + "/é.bin");

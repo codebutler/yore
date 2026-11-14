@@ -44,6 +44,7 @@ function walk(dir, out) {
   }
 }
 
+/** @type {string[]} */
 const files = [];
 for (const root of ROOTS) if (existsSync(join(repoRoot, root))) walk(join(repoRoot, root), files);
 
@@ -55,14 +56,24 @@ const SURVIVING_JS_RE = /(?:\bfrom|\bimport)\s*\(?\s*["'](\.[^"']*\.jsx?)["']/g;
 const problems = [];
 for (const file of files) {
   const src = readFileSync(file, "utf8");
+  /** @type {string} */
   let out;
   try {
-    out = transform(src, {
+    /** @type {unknown} */
+    const result = transform(src, {
       transforms: file.endsWith(".tsx") ? ["typescript", "jsx"] : ["typescript"],
       disableESTransforms: true,
       jsxImportSource: "/js/ui",
       production: true,
-    }).code;
+    });
+    if (
+      typeof result !== "object" ||
+      result === null ||
+      !("code" in result) ||
+      typeof result.code !== "string"
+    )
+      throw new Error("Transpiler did not return source text");
+    out = result.code;
   } catch {
     // A parse failure here isn't this gate's job (tsc reports it); skip.
     continue;
@@ -85,7 +96,7 @@ for (const file of files) {
 
 if (problems.length) {
   console.error(
-    `✗ TS import-extension gate: ${problems.length} runtime import(s) name a .js file that\n` +
+    `✗ TS import-extension gate: ${String(problems.length)} runtime import(s) name a .js file that\n` +
       `  doesn't exist, while a .ts/.tsx twin does — these typecheck but 404 in the browser.\n`,
   );
   for (const p of problems) {
@@ -100,5 +111,5 @@ if (problems.length) {
 }
 
 console.log(
-  `✓ TS import-extension gate: ${files.length} .ts/.tsx files — no phantom-.js runtime imports.`,
+  `✓ TS import-extension gate: ${String(files.length)} .ts/.tsx files — no phantom-.js runtime imports.`,
 );

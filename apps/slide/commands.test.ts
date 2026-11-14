@@ -1,3 +1,9 @@
+import { createSlideDriver, type SlideEntry } from "./slide-window.ts";
+import {
+  recordingEnvironment,
+  recordingWindowEnvironment,
+} from "../../sdk/gui/test-environment.ts";
+import { required as requiredFixtureValue } from "../../sdk/std/testing/required.ts";
 import { expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { RecordingRenderer } from "../../sdk/gui/widget-kernel.ts";
@@ -9,7 +15,9 @@ import { buildSlideView, type SlideViewOpts } from "./view.ts";
 function recordingWindow(renderer = new RecordingRenderer()): Window {
   const root = new Window({ frame: { name: "slide-commands", noResize: true } });
   const mounted = root.mount(renderer, "slide-commands");
-  root.own(() => mounted.unmount());
+  root.own(() => {
+    mounted.unmount();
+  });
   windowSystem(root).reveal(false);
   return root;
 }
@@ -116,7 +124,10 @@ test("Slide declares its commands, a title list and the default toolbar", () => 
 
 test("slide.card is a submenu of the Card commands", () => {
   const view = buildSlideView(recordingWindow(), opts());
-  const card = view.root.command("slide.card")!;
+  const card = requiredFixtureValue(
+    view.root.command("slide.card"),
+    'slide.card is a submenu of the Card commands requires view.root.command("slide.card")',
+  );
   expect(card.getChildren().map((c) => c.id)).toEqual([
     "slide.new-card",
     "slide.duplicate-card",
@@ -161,7 +172,10 @@ test("the authoring gate disables the Card commands, not Play or Print", () => {
 
 test("Delete Card is off on a one-card stack and on while the gate is closed", () => {
   const view = buildSlideView(recordingWindow(), opts());
-  const command = view.root.command("slide.delete-card")!;
+  const command = requiredFixtureValue(
+    view.root.command("slide.delete-card"),
+    'Delete Card is off on a one-card stack and on while the gate is closed requires view.root.command("slide.delete-card")',
+  );
   // A fresh view has one card.
   expect(command.isEnabled()).toBe(false);
   view.setCardCount(2);
@@ -175,7 +189,10 @@ test("Delete Card is off on a one-card stack and on while the gate is closed", (
 
 test("Edit Background is a toggle checked from the background view", () => {
   const view = buildSlideView(recordingWindow(), opts());
-  const command = view.root.command("slide.edit-background")!;
+  const command = requiredFixtureValue(
+    view.root.command("slide.edit-background"),
+    'Edit Background is a toggle checked from the background view requires view.root.command("slide.edit-background")',
+  );
   expect(command.isChecked()).toBe(false);
   view.setBgActive(true);
   expect(command.isChecked()).toBe(true);
@@ -221,7 +238,10 @@ test("the chord does nothing while the authoring gate is closed", () => {
 
 test("the YoreLink command follows whether the stack is shared", () => {
   const view = buildSlideView(recordingWindow(), opts());
-  const share = view.root.command("slide.share")!;
+  const share = requiredFixtureValue(
+    view.root.command("slide.share"),
+    'the YoreLink command follows whether the stack is shared requires view.root.command("slide.share")',
+  );
   expect(share.getLabel()).toBe("YoreLink…");
   view.setSharing(true);
   expect(share.getLabel()).toBe("Stop YoreLink");
@@ -249,4 +269,192 @@ test("while a card's text is edited, Ctrl/Cmd+D stays with the text", () => {
   view.setEditingText(false);
   press(renderer, view.stageHost.id, "d");
   expect(calls).toEqual(["duplicate-card"]);
+});
+
+test("Delete Card keeps its pending confirmation and failure owned by the command button", async () => {
+  const host = recordingEnvironment();
+  const window = new Window({ frame: { name: "slide-delete-retirement" } });
+  host.environment.mount(window);
+  let reject!: (error: Error) => void;
+  const confirmation = new Promise<void>((_resolve, fail) => {
+    reject = fail;
+  });
+  const calls: string[] = [];
+  const view = buildSlideView(
+    window,
+    opts([], {
+      onDeleteCard: () => {
+        calls.push("confirm");
+        return confirmation;
+      },
+    }),
+  );
+  view.setCardCount(2);
+  const button = requiredFixtureValue(
+    window.command("slide.delete-card"),
+    "Slide declares its delete command",
+  ).toolButton();
+  window.child(button);
+  window.flush();
+  try {
+    host.renderer.emit({
+      type: "press",
+      id: button.id,
+      button: 0,
+      clientX: 0,
+      clientY: 0,
+      clickCount: 1,
+      pointerType: "mouse",
+      bounds: { left: 0, top: 0, right: 20, bottom: 20, width: 20, height: 20 },
+      modifiers: { shift: false, alt: false, ctrl: false, meta: false },
+    });
+    expect(calls).toEqual(["confirm"]);
+    let finished = false;
+    const retirement = host.environment.retirement.settled().then(
+      () => {
+        finished = true;
+      },
+      (error: unknown) => {
+        finished = true;
+        return error;
+      },
+    );
+    await Promise.resolve();
+    expect(finished).toBe(false);
+    window.dispose();
+    const failure = new Error("delete confirmation failed");
+    reject(failure);
+    expect(await retirement).toBe(failure);
+  } finally {
+    window.dispose();
+    host.environment.dispose();
+  }
+});
+
+for (const mode of ["play", "present"] as const) {
+  test(`closing ${mode} drains its late unused script session without creating a VM`, async () => {
+    // Cache the module, while leaving its lazily created VMs untouched. This
+    // exercises the controller's actual pending-import receipt even when hot.
+    await import("./script.ts");
+    const host = recordingWindowEnvironment(800, 540);
+    const window = new Window({ frame: { name: `slide-${mode}-retirement` } });
+    host.environment.mount(window);
+    const view = buildSlideView(window, opts());
+    const entry: SlideEntry = {
+      win: window,
+      view,
+      driver: null,
+      id: null,
+      path: null,
+      stack: null,
+      saveTimer: null,
+      editLayer: "card",
+      isPeer: true,
+      history: null,
+      shareMod: null,
+      shareInfo: null,
+      unfollow: null,
+      goto() {},
+      playState: null,
+    };
+    const driver = createSlideDriver(view.stageHost, entry);
+    entry.driver = driver;
+    try {
+      await driver.ready;
+      windowSystem(window).reveal(false);
+      window.setVisibility(true).activate();
+      window.flush();
+      // This recording fixture supplies a fitted card's layout rectangle;
+      // the test exercises script retirement, not a rendered geometry oracle.
+      const stack = requiredFixtureValue(entry.stack, "the peer driver initialized its stack");
+      const command = host.renderer.command.bind(host.renderer);
+      host.renderer.command = (tree, operation) => {
+        if (operation.type === "measure-layout" && operation.id === view.stageHost.id)
+          return {
+            type: "rect",
+            rect: {
+              left: 0,
+              top: 0,
+              right: stack.width,
+              bottom: stack.height,
+              width: stack.width,
+              height: stack.height,
+            },
+          };
+        return command(tree, operation);
+      };
+      if (mode === "play") driver.startPlay();
+      else driver.startPresentation();
+      const disposal = driver.disposeScripts();
+      expect(driver.disposeScripts()).toBe(disposal);
+      expect(entry.playState).toBeNull();
+      let finished = false;
+      const waiting = disposal.then(() => {
+        finished = true;
+      });
+      await Promise.resolve();
+      expect(finished).toBe(false);
+      await waiting;
+      expect(finished).toBe(true);
+      expect(entry.id).toBeNull();
+      expect(entry.path).toBeNull();
+    } finally {
+      await driver.disposeScripts();
+      window.dispose();
+      host.environment.dispose();
+    }
+  });
+}
+
+test("script retirement publishes its receipt before reentrant view failure", async () => {
+  await import("./script.ts");
+  const host = recordingEnvironment();
+  const window = new Window({ frame: { name: "slide-retirement-reentry" } });
+  host.environment.mount(window);
+  const view = buildSlideView(window, opts());
+  const entry: SlideEntry = {
+    win: window,
+    view,
+    driver: null,
+    id: null,
+    path: null,
+    stack: null,
+    saveTimer: null,
+    editLayer: "card",
+    isPeer: true,
+    history: null,
+    shareMod: null,
+    shareInfo: null,
+    unfollow: null,
+    goto() {},
+    playState: null,
+  };
+  const driver = createSlideDriver(view.stageHost, entry);
+  entry.driver = driver;
+  const original = view.setAuthoringEnabled.bind(view);
+  const nested: Promise<void>[] = [];
+  const failure = new Error("view stopped during retirement");
+  try {
+    await driver.ready;
+    driver.startPresentation();
+    view.setAuthoringEnabled = (enabled) => {
+      original(enabled);
+      nested.push(driver.disposeScripts());
+      throw failure;
+    };
+    const disposal = driver.disposeScripts();
+    expect(nested.at(0)).toBe(disposal);
+    expect(driver.disposeScripts()).toBe(disposal);
+    expect(
+      await disposal.then(
+        () => null,
+        (error: unknown) => error,
+      ),
+    ).toBe(failure);
+  } finally {
+    view.setAuthoringEnabled = original;
+    await driver.disposeScripts().catch(() => {});
+    window.dispose();
+    host.environment.dispose();
+  }
 });

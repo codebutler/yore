@@ -21,7 +21,7 @@ export function convertRichLists(
     state.current.treeSelection ??
     richSelectionPoints(state.current.root, state.current.selection, options.offsets);
   const points = [selection.anchor, selection.focus].map((point) => ({
-    node: resolveRichTreePoint(state.current.root, point) as RichHtmlNode,
+    node: resolveRichTreePoint(state.current.root, point),
     offset: point.offset,
   }));
   const mapped = points.map((point) => ({ ...point }));

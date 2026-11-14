@@ -8,7 +8,7 @@
 // of a 5-column grid (3 columns × 5 rows), mirror to the right. Use the
 // next 24 bits as HSL components for the fill color.
 
-const svgCache = new Map();
+const svgCache = new Map<string, string>();
 
 async function sha256(bytes: BufferSource) {
   const buf = await crypto.subtle.digest("SHA-256", bytes);
@@ -18,7 +18,7 @@ async function sha256(bytes: BufferSource) {
 function hexToBytes(hex: string) {
   const out = new Uint8Array(hex.length / 2);
   for (let i = 0; i < out.length; i++) {
-    out[i] = parseInt(hex.substr(i * 2, 2), 16);
+    out[i] = parseInt(hex.slice(i * 2, i * 2 + 2), 16);
   }
   return out;
 }
@@ -39,9 +39,10 @@ export function hslHex(hue: number, sat: number, light: number): string {
   return `#${channel(0)}${channel(8)}${channel(4)}`;
 }
 
-export async function identiconSvg(pubkeyHex: string, size = 32) {
-  const cacheKey = pubkeyHex + ":" + size;
-  if (svgCache.has(cacheKey)) return svgCache.get(cacheKey);
+export async function identiconSvg(pubkeyHex: string, size = 32): Promise<string> {
+  const cacheKey = pubkeyHex + ":" + String(size);
+  const cached = svgCache.get(cacheKey);
+  if (cached !== undefined) return cached;
 
   const hash = await sha256(hexToBytes(pubkeyHex));
 
@@ -56,7 +57,7 @@ export async function identiconSvg(pubkeyHex: string, size = 32) {
   const bg = hslHex(hue, 30, 94);
 
   const cell = size / 5;
-  let rects = `<rect width="${size}" height="${size}" fill="${bg}"/>`;
+  let rects = `<rect width="${String(size)}" height="${String(size)}" fill="${bg}"/>`;
 
   let bitIdx = 0;
   for (let col = 0; col < 3; col++) {
@@ -66,16 +67,16 @@ export async function identiconSvg(pubkeyHex: string, size = 32) {
       if (!on) continue;
       const x = col * cell;
       const y = row * cell;
-      rects += `<rect x="${x}" y="${y}" width="${cell}" height="${cell}" fill="${fill}"/>`;
+      rects += `<rect x="${String(x)}" y="${String(y)}" width="${String(cell)}" height="${String(cell)}" fill="${fill}"/>`;
       // Mirror to the right half (columns 4 and 3 for left columns 0 and 1).
       if (col < 2) {
         const xm = (4 - col) * cell;
-        rects += `<rect x="${xm}" y="${y}" width="${cell}" height="${cell}" fill="${fill}"/>`;
+        rects += `<rect x="${String(xm)}" y="${String(y)}" width="${String(cell)}" height="${String(cell)}" fill="${fill}"/>`;
       }
     }
   }
 
-  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${size}" height="${size}" viewBox="0 0 ${size} ${size}" shape-rendering="crispEdges">${rects}</svg>`;
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${String(size)}" height="${String(size)}" viewBox="0 0 ${String(size)} ${String(size)}" shape-rendering="crispEdges">${rects}</svg>`;
   svgCache.set(cacheKey, svg);
   return svg;
 }

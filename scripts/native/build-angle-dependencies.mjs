@@ -1,24 +1,31 @@
 // Bun build-time tooling. Sources, tools and libraries stay in an external cache.
+import { z } from "zod";
 import pin from "../../vendor/angle/manifest.json";
 import { verifyAngleArtifacts } from "../../sdk/platform/native/webgl/artifacts.ts";
 export { verifyAngleArtifacts };
 
 const source = new URL("../../vendor/angle/", import.meta.url);
+/** @param {Parameters<Bun.CryptoHasher["update"]>[0]} bytes */
 export const digest = (bytes) => new Bun.CryptoHasher("sha256").update(bytes).digest("hex");
+/** @param {string} path */
 const hash = async (path) => digest(await Bun.file(path).arrayBuffer());
+/** @param {string[]} cmd @param {string} [cwd] */
 const run = (cmd, cwd) => {
   const result = Bun.spawnSync(cmd, { cwd, stdout: "pipe", stderr: "pipe" });
   if (!result.success)
-    throw new Error(`${cmd[0]} failed (${result.exitCode}): ${result.stderr.toString()}`);
+    throw new Error(`${cmd[0]} failed (${String(result.exitCode)}): ${result.stderr.toString()}`);
   return result.stdout.toString().trim();
 };
+/** @param {string} directory @param {...string} args */
 const git = (directory, ...args) => run(["git", "-C", directory, ...args]);
+/** @param {string} path */
 const exists = async (path) => Bun.file(path).exists();
+/** @param {string} path @param {string} expected */
 const checkedHash = async (path, expected) => {
   if ((await hash(path)) !== expected) throw new Error(`Changed ANGLE input: ${path}`);
 };
 
-export function absoluteCache(path) {
+/** @param {unknown} path */ export function absoluteCache(path) {
   if (
     typeof path !== "string" ||
     !path.startsWith("/") ||
@@ -38,6 +45,9 @@ export function absoluteCache(path) {
   return result;
 }
 
+/** @param {string} directory @param {string} repository @param {string} commit @param {boolean} fetchAllowed */
+// Async API converts acquisition failures into rejected promises for existing callers.
+// oxlint-disable-next-line typescript/require-await
 export async function prepareAngleCheckout(directory, repository, commit, fetchAllowed) {
   let head;
   try {
@@ -59,7 +69,10 @@ export async function prepareAngleCheckout(directory, repository, commit, fetchA
     throw new Error(`ANGLE checkout must be clean at ${commit}: ${directory}`);
 }
 
+/** @param {string} cache @param {"gn" | "clang"} name @param {typeof pin.gn | typeof pin.clang} spec @param {boolean} fetchAllowed */
 async function tool(cache, name, spec, fetchAllowed) {
+  if (name === "gn" && !("executableSha256" in spec)) throw new Error("Invalid GN tool pin");
+  if (name === "clang" && !("objdump" in spec)) throw new Error("Invalid compiler tool pin");
   const directory = `${cache}/tools/${name}`;
   const receiptPath = `${directory}/verified-tool.json`;
   if (!(await exists(receiptPath))) {
@@ -75,6 +88,7 @@ async function tool(cache, name, spec, fetchAllowed) {
     run(["mkdir", "-p", unpacked]);
     if (name === "gn") run(["unzip", "-q", archive, "-d", unpacked]);
     else {
+      if (!("objdump" in spec)) throw new Error("Invalid compiler tool pin");
       run(["tar", "-xf", archive, "-C", unpacked]);
       const extra = `${staging}/objdump`;
       run(["curl", "-fL", spec.objdump.url, "-o", extra]);
@@ -82,6 +96,7 @@ async function tool(cache, name, spec, fetchAllowed) {
       run(["tar", "-xf", extra, "-C", unpacked]);
       await Bun.write(`${unpacked}/cr_build_revision`, spec.version + "\n");
     }
+    /** @type {Record<string,string>} */
     const files = {};
     for await (const path of new Bun.Glob("**/*").scan({
       cwd: unpacked,
@@ -89,6 +104,7 @@ async function tool(cache, name, spec, fetchAllowed) {
       onlyFiles: true,
     }))
       files[path] = await hash(`${unpacked}/${path}`);
+    /** @type {Record<string,string>} */
     const links = {};
     for (const path of run(["find", unpacked, "-type", "l", "-print"]).split("\n").filter(Boolean))
       links[path.slice(unpacked.length + 1)] = run(["readlink", path]);
@@ -102,14 +118,19 @@ async function tool(cache, name, spec, fetchAllowed) {
     run(["mv", unpacked, directory]);
     run(["rm", "-rf", staging]);
   }
-  const receipt = await Bun.file(receiptPath).json();
-  if (
-    receipt.schema !== 2 ||
-    !receipt.links ||
-    receipt.archive !== digest(JSON.stringify(spec)) ||
-    !receipt.files ||
-    Object.keys(receipt.files).length === 0
-  )
+  /** @type {unknown} */
+  const rawReceipt = await Bun.file(receiptPath).json();
+  const receiptResult = z
+    .looseObject({
+      schema: z.literal(2),
+      archive: z.string(),
+      files: z.record(z.string(), z.string()),
+      links: z.record(z.string(), z.string()),
+    })
+    .safeParse(rawReceipt);
+  if (!receiptResult.success) throw new Error(`Stale ANGLE ${name} tool receipt`);
+  const receipt = receiptResult.data;
+  if (receipt.archive !== digest(JSON.stringify(spec)) || Object.keys(receipt.files).length === 0)
     throw new Error(`Stale ANGLE ${name} tool receipt`);
   for (const [path, expected] of Object.entries(receipt.files)) {
     if (path.startsWith("/") || path.split("/").includes(".."))
@@ -122,14 +143,20 @@ async function tool(cache, name, spec, fetchAllowed) {
     if (run(["readlink", `${directory}/${path}`]) !== target)
       throw new Error(`Changed ANGLE tool link: ${path}`);
   }
-  if (name === "gn") await checkedHash(`${directory}/gn`, spec.executableSha256);
+  if ("executableSha256" in spec) await checkedHash(`${directory}/gn`, spec.executableSha256);
   else if ((await Bun.file(`${directory}/cr_build_revision`).text()).trim() !== spec.version)
     throw new Error("ANGLE compiler revision mismatch");
   return directory;
 }
 
-export async function buildAngle({ cache, fetch: fetchAllowed = false, build = false, jobs = 4 }) {
-  cache = absoluteCache(cache);
+/** @param {{cache:unknown,fetch?:boolean,build?:boolean,jobs?:number}} options */
+export async function buildAngle({
+  cache: cacheInput,
+  fetch: fetchAllowed = false,
+  build = false,
+  jobs = 4,
+}) {
+  let cache = absoluteCache(cacheInput);
   run(["mkdir", "-p", cache]);
   cache = run(["realpath", cache]);
   const insideRepository = Bun.spawnSync(["git", "-C", cache, "rev-parse", "--show-toplevel"], {
@@ -190,13 +217,14 @@ export async function buildAngle({ cache, fetch: fetchAllowed = false, build = f
   };
   console.log("Generating ANGLE Metal build...");
   run([gn, "gen", "out/YoreMetal", "--fail-on-unused-args"], angle);
-  console.log(`Compiling ANGLE Metal (${jobs} jobs)...`);
+  console.log(`Compiling ANGLE Metal (${String(jobs)} jobs)...`);
   const child = Bun.spawn(["ninja", "-C", "out/YoreMetal", "-j", String(jobs), ...pin.targets], {
     cwd: angle,
     stdout: "inherit",
     stderr: "inherit",
   });
   if ((await child.exited) !== 0) throw new Error("ANGLE Metal build failed");
+  /** @type {Record<string,string>} */
   const libraries = {};
   for (const name of ["libEGL.dylib", "libGLESv2.dylib"])
     libraries[name] = await hash(`${angle}/out/YoreMetal/${name}`);
@@ -216,7 +244,8 @@ export async function buildAngle({ cache, fetch: fetchAllowed = false, build = f
 }
 
 if (import.meta.main) {
-  const options = {};
+  /** @type {{cache:unknown,fetch?:boolean,build?:boolean,jobs?:number}} */
+  const options = { cache: undefined };
   const args = Bun.argv.slice(2);
   for (let i = 0; i < args.length; i++) {
     const arg = args[i];

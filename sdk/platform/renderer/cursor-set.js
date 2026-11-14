@@ -11,6 +11,8 @@
 
 const DIR = "../../../img/cursors/pixelarticons/svg-cursor/";
 
+/** @typedef {{file:string, hotspot:number[], dark?:boolean}} CursorEntry */
+
 export const CURSOR_SET = Object.freeze({
   default: { file: "default", hotspot: [4, 3], dark: true },
   pointer: { file: "pointer", hotspot: [8, 3], dark: true },
@@ -43,14 +45,21 @@ export const CURSOR_SET = Object.freeze({
   "sw-resize": { file: "sw-resize", hotspot: [10, 10] },
 });
 
-/** The vendored SVG filename, shared by browser URLs and native loading. */
+/** The vendored SVG filename, shared by browser URLs and native loading.
+ * @param {string} name
+ * @param {"light"|"dark"} scheme */
 export function cursorSvgFile(name, scheme) {
-  const entry = CURSOR_SET[name];
+  /** @type {Readonly<Record<string,CursorEntry|undefined>>} */
+  const cursors = CURSOR_SET;
+  const entry = cursors[name];
+  if (!entry) throw new Error(`Unknown cursor: ${name}`);
   const file = scheme === "dark" && entry.dark ? `${entry.file}-dark` : entry.file;
   return `${file}.svg`;
 }
 
-/** The absolute URL of a cursor's image for a colour scheme. */
+/** The absolute URL of a cursor's image for a colour scheme.
+ * @param {string} name
+ * @param {"light"|"dark"} scheme */
 export function cursorImageUrl(name, scheme) {
   return new URL(`${DIR}${cursorSvgFile(name, scheme)}`, import.meta.url).href;
 }

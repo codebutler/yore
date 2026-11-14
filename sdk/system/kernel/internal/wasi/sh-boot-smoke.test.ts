@@ -1,4 +1,3 @@
-// @ts-nocheck
 // sh-boot-smoke.test.js — boot the COMMITTED vendor/busybox binaries headless
 // (#181): catches a stale/corrupt sh.wasm or a JS↔wasm protocol drift at PR
 // time instead of in the browser. runWasi is synchronous over a MemVfs, so

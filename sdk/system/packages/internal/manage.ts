@@ -24,7 +24,7 @@ const APP_LABELS = APPS as Record<string, { label?: string } | undefined>;
 
 /** Human label of the app that declares `pkgId`, or "—" if none. */
 export function ownerLabel(pkgId: string): string {
-  const owner = ownerOfPackage(pkgId) as string | null;
+  const owner = ownerOfPackage(pkgId);
   return owner ? APP_LABELS[owner]?.label || owner : "—";
 }
 
@@ -44,7 +44,7 @@ async function waitFor(pred: () => boolean, ms: number): Promise<boolean> {
 // tray-kept) via the process roster, and window-less background services via
 // the service roster (linux registers its service under its app id).
 export function runningOwner(pkgId: string): string | null {
-  const owner = ownerOfPackage(pkgId) as string | null;
+  const owner = ownerOfPackage(pkgId);
   if (!owner) return null;
   const running =
     listRunningProcesses().some((p: { id: string }) => p.id === owner) ||
@@ -88,7 +88,7 @@ export async function performUninstall(pkg: Pkg, rec: DiscRec | null): Promise<v
     return;
   }
   if (rec?.id) ejectBySourceId(rec.id); // drop the mounted volume first
-  await moveToTrash(`${DISCS_DIR}/${pkg.isoName}`);
+  await moveToTrash(`${DISCS_DIR}/${String(pkg.isoName)}`);
   // Extra-file cleanup (#401): trash any paths the package declares (linux's
   // alternate image + offline channel sidecars). Best-effort — skip missing
   // paths, and eject an extra disc before moving its backing file.

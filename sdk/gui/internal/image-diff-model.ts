@@ -76,7 +76,7 @@ export function sizeMismatch(value: ImageDiffValue): string | null {
   const { expected, actual } = value;
   if (!expected || (expected.width === actual.width && expected.height === actual.height))
     return null;
-  return `Expected ${expected.width}×${expected.height}, actual ${actual.width}×${actual.height}`;
+  return `Expected ${String(expected.width)}×${String(expected.height)}, actual ${String(actual.width)}×${String(actual.height)}`;
 }
 
 /** A picture's pixels as a canvas takes them (the same bytes, not a copy). */
@@ -181,8 +181,9 @@ export function outlineRegion(
   const right = Math.min(width, region.x + region.width) - 1;
   const bottom = Math.min(height, region.y + region.height) - 1;
   if (left > right || top > bottom) return out;
-  const put = (x: number, y: number) =>
+  const put = (x: number, y: number) => {
     out.data.set([line[0], line[1], line[2], 255], (y * width + x) * 4);
+  };
   for (let x = left; x <= right; x++) {
     put(x, top);
     put(x, bottom);

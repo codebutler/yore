@@ -19,7 +19,7 @@ const B = KEY.slice(32);
 const ZONE = "yore.internal";
 
 function labels(items: GeckoMenuItem[]): string[] {
-  return items.map((i) => (i.separator ? "|" : `${i.disabled ? "!" : ""}${i.label}`));
+  return items.map((i) => (i.separator ? "|" : `${i.disabled ? "!" : ""}${String(i.label)}`));
 }
 
 function icons(items: GeckoMenuItem[]): Array<string | undefined> {
@@ -263,10 +263,10 @@ describe("popup pixel protocol", () => {
     const decoded = decodePopupProtocol(encoded);
     expect(decoded).toHaveLength(2);
     expect(decoded[0]).toMatchObject({ id: 1, x: 10, y: 20, w: 2, h: 1 });
-    expect([...decoded[0]!.pixels]).toEqual([1, 2, 3, 4, 5, 6, 7, 8]);
-    expect([...decoded[1]!.pixels]).toEqual([9, 10, 11, 12]);
+    expect([...decoded[0].pixels]).toEqual([1, 2, 3, 4, 5, 6, 7, 8]);
+    expect([...decoded[1].pixels]).toEqual([9, 10, 11, 12]);
     encoded.fill(0);
-    expect(decoded[0]!.pixels[0]).toBe(1);
+    expect(decoded[0].pixels[0]).toBe(1);
   });
 });
 
@@ -291,4 +291,17 @@ describe("confirmExButtons", () => {
     expect(r.okLabel).toBe("Keep");
     expect(r.cancelLabel).toBe("Discard");
   });
+});
+
+test("menu delegation retains the action receiver and opaque return value", () => {
+  const result = Promise.resolve("completed");
+  const actions: GeckoChromeActions = {
+    ...stubActions(),
+    reload() {
+      expect(this).toBe(actions);
+      return result;
+    },
+  };
+  const reload = contextMenuItems(base(), actions).find((item) => item.label === "Reload");
+  expect(reload?.action?.()).toBe(result);
 });

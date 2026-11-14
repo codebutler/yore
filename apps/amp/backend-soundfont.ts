@@ -1,3 +1,5 @@
+import { observeSeekCompletion } from "./backend.ts";
+import { promiseFrom } from "../../sdk/std/promise.ts";
 // Soundfont-player backend: classic web-MIDI engine using gleitz's MIDI.js
 // soundfonts via the soundfont-player UMD library. Percussion is hand-
 // synthesised since the soundfont collection has no drum kit, only melodic
@@ -192,6 +194,7 @@ const SCHEDULE_AHEAD = 0.4; // schedule notes up to 400ms ahead of audio clock
 const SCHEDULE_INTERVAL_MS = 80; // tick this often to top up
 
 export class SoundfontBackend {
+  declare onError?: (error: unknown) => unknown;
   // name → in-flight load Promise, then the loaded instrument (or null on failure)
   instruments: Map<string, Promise<SoundfontInstrument | null> | SoundfontInstrument | null> =
     new Map();
@@ -258,17 +261,21 @@ export class SoundfontBackend {
     return true;
   }
 
-  async play(fromSec: number) {
-    if (!this.currentMidi) return;
-    this.startTime = audioNow() + 0.05 - fromSec;
-    this.trackCursors = this.currentMidi.tracks.map((track) => {
-      let i = 0;
-      while (i < track.notes.length && track.notes[i].time < fromSec) i++;
-      return i;
+  play(fromSec: number) {
+    return promiseFrom(() => {
+      if (!this.currentMidi) return;
+      this.startTime = audioNow() + 0.05 - fromSec;
+      this.trackCursors = this.currentMidi.tracks.map((track) => {
+        let i = 0;
+        while (i < track.notes.length && track.notes[i].time < fromSec) i++;
+        return i;
+      });
+      this.playing = true;
+      this._tick();
+      this.tickTimerId = setInterval(() => {
+        this._tick();
+      }, SCHEDULE_INTERVAL_MS);
     });
-    this.playing = true;
-    this._tick();
-    this.tickTimerId = setInterval(() => this._tick(), SCHEDULE_INTERVAL_MS);
   }
 
   _tick() {
@@ -295,9 +302,9 @@ export class SoundfontBackend {
         const when = this.startTime + note.time;
         if (isDrum) {
           this._playDrumHit(note.midi, when, note.velocity);
-        } else {
+        } else if (inst) {
           try {
-            const handle = inst!.play(note.name, when, {
+            const handle = inst.play(note.name, when, {
               duration: note.duration,
               gain: note.velocity,
             });
@@ -344,7 +351,7 @@ export class SoundfontBackend {
     this._silence();
     this.playing = false;
     this.pausedAt = toSec;
-    if (wasPlaying) this.play(toSec);
+    if (wasPlaying) observeSeekCompletion(this, this.play(toSec));
   }
 
   getPositionSec() {
@@ -396,7 +403,7 @@ export class SoundfontBackend {
     // Each soundfont-player instrument has its own GainNode routed to
     // `destination`; detach so a fresh backend doesn't double up audio.
     this.instruments.forEach((inst) => {
-      if (inst && !(inst instanceof Promise) && inst.out && inst.out.disconnect) {
+      if (inst && !(inst instanceof Promise) && inst.out) {
         try {
           inst.out.disconnect();
         } catch {}

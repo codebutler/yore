@@ -1,3 +1,4 @@
+import { requiredValue } from "../invariant.ts";
 import { resolveRichTreePoint } from "../../../platform/renderer/rich-text-selection.ts";
 import {
   buildOffsetMap,
@@ -26,7 +27,10 @@ export function richCaretPoint(
   if (association !== 1) return map.pointAt(at, "end");
   const stack = root.childNodes.map((node, index) => ({ node, parent: root, index })).reverse();
   while (stack.length) {
-    const { node, parent, index } = stack.pop()!;
+    const { node, parent, index } = requiredValue(
+      stack.pop(),
+      "selection.ts: expected stack.pop()",
+    );
     const atomic = node.tagName === "BR" || !!options.isEmbed?.(node);
     const span = map.spanOf(node);
     if (span && span.start === at && span.end > at) {
@@ -74,13 +78,13 @@ export function richSelectionPoints(
   let foundAnchor = false,
     foundFocus = false;
   while (stack.length && (!foundAnchor || !foundFocus)) {
-    const node = stack.pop()!;
+    const node = requiredValue(stack.pop(), "selection.ts: expected stack.pop()");
     foundAnchor ||= node === anchor.node;
     foundFocus ||= node === focus.node;
     if (foundAnchor && foundFocus) break;
     if (node.nodeType === 1 && options.isEmbed?.(node)) continue;
     for (let index = (node.childNodes?.length ?? 0) - 1; index >= 0; index--) {
-      const child = node.childNodes![index];
+      const child = requiredValue(node.childNodes, "selection.ts: expected node.childNodes")[index];
       parents.set(child, { parent: node, index });
       stack.push(child);
     }
@@ -121,7 +125,7 @@ export function richSelectionOffsets(
     if (!startsHere && anchor.nodeType !== 3 && anchor.nodeType !== 8) {
       const descendants = anchor.childNodes.slice(selection.anchor.offset);
       while (descendants.length && !startsHere) {
-        const node = descendants.pop()!;
+        const node = requiredValue(descendants.pop(), "selection.ts: expected descendants.pop()");
         startsHere = node === start.node;
         if (!options.isEmbed?.(node)) descendants.push(...node.childNodes);
       }
@@ -146,7 +150,7 @@ export function richTreePoint(
   const stack = [root];
   let found = false;
   while (stack.length) {
-    const node = stack.pop()!;
+    const node = requiredValue(stack.pop(), "selection.ts: expected stack.pop()");
     if (node === target) {
       found = true;
       break;
@@ -160,7 +164,7 @@ export function richTreePoint(
   const path: number[] = [];
   let node = target;
   while (node !== root) {
-    const entry = parents.get(node)!;
+    const entry = requiredValue(parents.get(node), "selection.ts: expected parents.get(node)");
     path.push(entry.index);
     node = entry.parent;
   }
@@ -219,7 +223,7 @@ export function initialRichCaret(
   const map = buildOffsetMap(root, options);
   const ordinary = map.pointAt(0, "end");
   while (stack.length) {
-    const { node, path } = stack.pop()!;
+    const { node, path } = requiredValue(stack.pop(), "selection.ts: expected stack.pop()");
     if (node.nodeType === 8) continue;
     if (node.tagName === "BR" || options.isEmbed?.(node)) return undefined;
     if (node.attributes.contenteditable === "false" || node.tagName === "TEMPLATE") continue;

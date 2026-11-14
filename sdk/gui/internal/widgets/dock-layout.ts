@@ -1,6 +1,7 @@
 // Retained DockLayout widget (Wrench roadmap I6; auto-hide and named modes,
 // I11 D1; floating tool windows, I11 D2).
 
+import { requiredValue } from "../invariant.ts";
 import { Command } from "../../commands.ts";
 import { Menu, menuOpening, menuRows } from "../menu-tree.ts";
 import { Style } from "../style.ts";
@@ -101,7 +102,7 @@ function assertDockLayoutSize(value: DockLayoutValue): void {
   const pending: DockTree[] = [value.root];
   let nodes = 0;
   while (pending.length) {
-    const node = pending.pop()!;
+    const node = requiredValue(pending.pop(), "dock-layout.ts: expected pending.pop()");
     structuralLimit("DockLayout tree", ++nodes, 128);
     if (node.kind === "split") {
       for (const child of node.children) pending.push(child);
@@ -547,26 +548,34 @@ export class DockLayout extends Widget {
     this.own(
       effect(() => {
         const value = this.#signal().get();
-        untrack(() =>
+        untrack(() => {
           root((dispose) => {
             this.#renderScopes.push(dispose);
             this.#render(value);
-          }),
-        );
+          });
+        });
       }),
     );
     this.own(() => {
       for (const dispose of this.#renderScopes.splice(0)) dispose();
     });
-    this.own(() => this.#endDrag());
-    this.own(() => this.#endFloatDrag());
-    this.own(() => this.#closeFlyout({ animate: false }));
+    this.own(() => {
+      this.#endDrag();
+    });
+    this.own(() => {
+      this.#endFloatDrag();
+    });
+    this.own(() => {
+      this.#closeFlyout({ animate: false });
+    });
     // Shown with no host to remember for: it keeps the default.
     this.afterMount(() => {
       if (!this.#restored) this.#restore(null);
     });
     // Floats open once the layout is in a window (they need an owner).
-    this.afterMount(() => this.#syncFloats(this.value()));
+    this.afterMount(() => {
+      this.#syncFloats(this.value());
+    });
     this.own(() => {
       this.#withdrawCommands();
       for (const { dispose } of this.#panelCommands.values()) dispose();
@@ -770,7 +779,7 @@ export class DockLayout extends Widget {
       host ? "present" : "absent",
       host ? (available ? "available" : "unavailable") : "",
     );
-    return available ? host! : null;
+    return available ? requiredValue(host, "dock-layout.ts: expected host") : null;
   }
 
   // ── Commands ──────────────────────────────────────────────────────────────
@@ -1084,7 +1093,10 @@ export class DockLayout extends Widget {
   }
 
   #mode_(): ModeState {
-    return this.#modes.get(this.#mode.get())!;
+    return requiredValue(
+      this.#modes.get(this.#mode.get()),
+      "dock-layout.ts: expected this.#modes.get(this.#mode.get())",
+    );
   }
 
   #signal(): Signal<DockLayoutValue> {
@@ -1156,7 +1168,10 @@ export class DockLayout extends Widget {
     for (const entry of value.floating) {
       const shell = this.#floats.get(entry.panel);
       const panelEntry = this.#panels.get(entry.panel);
-      if (shell?.body) moves.push(() => this.#placeFloating(shell));
+      if (shell?.body)
+        moves.push(() => {
+          this.#placeFloating(shell);
+        });
       else if (panelEntry?.built) {
         moves.push(() => {
           if (panelEntry.host.parent !== this.#floatHold) this.#floatHold.child(panelEntry.host);
@@ -1236,7 +1251,9 @@ export class DockLayout extends Widget {
         const frame = this.#buildFrame(node);
         shell = { kind: "tabs", node, widget: frame };
         fresh.add(shell);
-        moves.push(() => this.#syncPanes(frame, node.panels));
+        moves.push(() => {
+          this.#syncPanes(frame, node.panels);
+        });
       }
     } else {
       const children = node.children.map((child) =>
@@ -1253,7 +1270,7 @@ export class DockLayout extends Widget {
         // A shell built this render has no state to lose; a retained one
         // moves only once its slot is live.
         shell = createSplitShell(node, this.#splitShell, (slot, index) => {
-          const child = children[index]!;
+          const child = children[index];
           if (fresh.has(child)) slot.child(child.widget);
           else moves.push(() => slot.child(child.widget));
         });
@@ -1348,8 +1365,12 @@ export class DockLayout extends Widget {
         const path = pathOfPanel(this.value().root, panel);
         if (path) this.#apply((value) => reorderTab(value, path, panel, index));
       })
-      .onMenu((panel, x, y) => this.#openPanelMenu(panel, x, y))
-      .onGrip((sample) => this.#onGrip(sample));
+      .onMenu((panel, x, y) => {
+        this.#openPanelMenu(panel, x, y);
+      })
+      .onGrip((sample) => {
+        this.#onGrip(sample);
+      });
     // The panels' content is adopted in the render's second phase.
     return frame;
   }
@@ -1394,7 +1415,7 @@ export class DockLayout extends Widget {
       if (node === target) return path;
       if (node.kind !== "split") return null;
       for (let i = 0; i < node.children.length; i++) {
-        const found = find(node.children[i]!, [...path, i]);
+        const found = find(node.children[i], [...path, i]);
         if (found) return found;
       }
       return null;
@@ -1482,7 +1503,9 @@ export class DockLayout extends Widget {
         this.#cancelHover();
         if (hovered) {
           if (this.#flyout?.panel !== panel) {
-            this.#later(HOVER_OPEN_MS, () => this.#openFlyout(panel, "hover"));
+            this.#later(HOVER_OPEN_MS, () => {
+              this.#openFlyout(panel, "hover");
+            });
           }
         } else this.#closeUnlessSticky();
       });
@@ -1496,7 +1519,10 @@ export class DockLayout extends Widget {
   /** Build an auto-hidden panel's slide-out, attached (closed) to the stage.
    *  Returns the phase-2 move that brings the retained content in. */
   #buildPinned(panel: string, side: DockSide, extent: number): () => void {
-    const entry = this.#panels.get(panel)!;
+    const entry = requiredValue(
+      this.#panels.get(panel),
+      "dock-layout.ts: expected this.#panels.get(panel)",
+    );
     const spec = entry.spec;
     const frame = new DockPanelFrame(
       [
@@ -1514,8 +1540,12 @@ export class DockLayout extends Widget {
       .autoHidden()
       .onPin((id) => this.unpin(id))
       .onClose((id) => this.close(id))
-      .onMenu((id, x, y) => this.#openPanelMenu(id, x, y))
-      .onGrip((sample) => this.#onGrip(sample));
+      .onMenu((id, x, y) => {
+        this.#openPanelMenu(id, x, y);
+      })
+      .onGrip((sample) => {
+        this.#onGrip(sample);
+      });
     const container = widgetKernel(
       widgetKernel(
         new Box()
@@ -1587,11 +1617,15 @@ export class DockLayout extends Widget {
         shell.divider?.handle.dispose();
         shell.divider = this.#buildFlyoutDivider(shell.panel, axis);
       }
-      const handle = shell.divider!.handle;
+      const handle = shell.divider.handle;
       const before = side === "right" || side === "bottom";
       container.children(before ? [handle, frame] : [frame, handle]);
     }
-    shell.divider!.value(size, this.#autoHideMin(shell.panel, side), undefined);
+    requiredValue(shell.divider, "dock-layout.ts: expected shell.divider").value(
+      size,
+      this.#autoHideMin(shell.panel, side),
+      undefined,
+    );
     if (size !== extent) this.#apply((value) => resizeAutoHide(value, shell.panel, size));
   }
 
@@ -1620,7 +1654,9 @@ export class DockLayout extends Widget {
       onDragStart: () => {
         start = shell()?.extent ?? 0;
       },
-      onDragMove: (delta) => resize(delta),
+      onDragMove: (delta) => {
+        resize(delta);
+      },
       onKey: (key, big) => {
         // A key step is pointer travel: "lower" moves the divider left/up.
         start = shell()?.extent ?? 0;
@@ -1674,12 +1710,18 @@ export class DockLayout extends Widget {
     const entry = this.#entry(panel);
     if (!entry) return;
     if (!this.#pinned.has(panel)) {
-      const side = autoHideSideOf(value, panel)!;
+      const side = requiredValue(
+        autoHideSideOf(value, panel),
+        "dock-layout.ts: expected autoHideSideOf(value, panel)",
+      );
       const move = this.#buildPinned(panel, side, autoHideExtent(value, panel));
       this.flush();
       move();
     }
-    const shell = this.#pinned.get(panel)!;
+    const shell = requiredValue(
+      this.#pinned.get(panel),
+      "dock-layout.ts: expected this.#pinned.get(panel)",
+    );
     this.#flyout = { panel, sticky: how !== "hover", releaseEscape: null };
     this.#openPanel.set(panel);
     this.#stage.clip();
@@ -1792,7 +1834,10 @@ export class DockLayout extends Widget {
     }
     const drag = this.#drag;
     if (!drag || drag.pointerId !== sample.pointerId) return;
-    if (sample.phase === "cancel") return this.#endDrag();
+    if (sample.phase === "cancel") {
+      this.#endDrag();
+      return;
+    }
 
     if (drag.phase === "armed") {
       const far = Math.hypot(sample.x - drag.startX, sample.y - drag.startY) >= DRAG_THRESHOLD;
@@ -2008,15 +2053,39 @@ export class DockLayout extends Widget {
     const value = this.value();
     const items: MenuItem[] = [];
     if (this.#floatHost && !floatingOf(value, panel)) {
-      items.push({ label: "Float", iconName: "external-link", action: () => this.float(panel) });
+      items.push({
+        label: "Float",
+        iconName: "external-link",
+        action: () => {
+          this.float(panel);
+        },
+      });
     }
     if (autoHideSideOf(value, panel)) {
-      items.push({ label: "Dock", iconName: "pin-sideways", action: () => this.unpin(panel) });
+      items.push({
+        label: "Dock",
+        iconName: "pin-sideways",
+        action: () => {
+          this.unpin(panel);
+        },
+      });
     } else if (isPanelVisible(value, panel)) {
-      items.push({ label: "Auto Hide", iconName: "pin", action: () => this.pin(panel) });
+      items.push({
+        label: "Auto Hide",
+        iconName: "pin",
+        action: () => {
+          this.pin(panel);
+        },
+      });
     }
     if (spec.closable !== false) {
-      items.push({ label: "Close", iconName: "close", action: () => this.close(panel) });
+      items.push({
+        label: "Close",
+        iconName: "close",
+        action: () => {
+          this.close(panel);
+        },
+      });
     }
     return items;
   }
@@ -2278,7 +2347,7 @@ export class DockLayout extends Widget {
     if (entry.host.parent !== body) body.child(entry.host);
     entry.host.visibility("visible").pointerEvents("auto");
     const tools = entry.tools ?? [];
-    const toolRow = shell.toolRow!;
+    const toolRow = requiredValue(shell.toolRow, "dock-layout.ts: expected shell.toolRow");
     for (const tool of tools) {
       if (tool.parent !== toolRow)
         toolRow.insert(tool, toolRow.childNodes.length - (shell.more ? 1 : 0));
@@ -2304,7 +2373,8 @@ export class DockLayout extends Widget {
       this.#park.child(entry.host);
     }
     for (const tool of entry?.tools ?? []) {
-      if (tool.parent === shell.toolRow) shell.toolRow!.remove(tool);
+      if (tool.parent === shell.toolRow)
+        requiredValue(shell.toolRow, "dock-layout.ts: expected shell.toolRow").remove(tool);
     }
     if (window.lifecycle === "mounted") window.onKey(null);
     if (this.lifecycle !== "disposed") this.flush();

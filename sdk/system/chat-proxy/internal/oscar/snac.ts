@@ -33,10 +33,10 @@ export function encodeSnac(
 export function decodeSnac(buf: Uint8Array): Snac | null {
   if (buf.length < 10) return null;
   return {
-    family: (buf[0]! << 8) | buf[1]!,
-    subtype: (buf[2]! << 8) | buf[3]!,
-    flags: (buf[4]! << 8) | buf[5]!,
-    reqId: ((buf[6]! << 24) | (buf[7]! << 16) | (buf[8]! << 8) | buf[9]!) >>> 0,
+    family: (buf[0] << 8) | buf[1],
+    subtype: (buf[2] << 8) | buf[3],
+    flags: (buf[4] << 8) | buf[5],
+    reqId: ((buf[6] << 24) | (buf[7] << 16) | (buf[8] << 8) | buf[9]) >>> 0,
     payload: buf.subarray(10),
   };
 }

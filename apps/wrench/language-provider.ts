@@ -1,3 +1,4 @@
+import { itemAt } from "../../sdk/std/array.ts";
 // Wrench's side of the Wren language service (sdk/wren/language/) — pure,
 // bun-tested. What a Wrench project adds to the language: its forms' and
 // modules' code, the run-time object model (every control type, the Event
@@ -143,7 +144,7 @@ export function controlRef(formId: string, controlId: string): string {
 /** The form and control a `controlRef` names, or null. */
 export function parseControlRef(ref: string): { formId: string; controlId: string } | null {
   const m = /^control:([^:]+):(.+)$/.exec(ref);
-  return m ? { formId: m[1]!, controlId: m[2]! } : null;
+  return m ? { formId: m[1], controlId: m[2] } : null;
 }
 
 /** M2's naming rules for a rename the language service plans: a control,
@@ -996,7 +997,7 @@ function unansweredStatics(
   const home =
     units.find((u) => findClass(outline(u.code), className)) ??
     units.find((u) => u.id === project.project.startup) ??
-    units[0];
+    itemAt(units, 0);
   if (!home || home.id !== unit) return [];
   const cls = findClass(outline(home.code), className) ?? findClass(outline(home.code), home.name);
   const at = cls ? home.code.indexOf(cls.name, cls.start) : 0;

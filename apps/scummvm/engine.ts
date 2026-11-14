@@ -51,6 +51,12 @@ import { postCanvasToWorker } from "../../sdk/lib/engine-worker.ts";
 import { commitCanvasWorkerFrame, transferCanvasToWorker } from "../../sdk/gui/canvas-surface.ts";
 import { bindLegacyWorkerInput } from "../../sdk/lib/legacy-worker-input.ts";
 
+// Promise rejection handlers forward the logger's opaque completion; keep
+// runtime console member lookup, receiver and promise adoption unchanged.
+declare const console: Omit<typeof globalThis.console, "warn"> & {
+  warn(...args: unknown[]): unknown;
+};
+
 const USER_GAMES_DIR = "/Home/Games";
 const SAVE_DIR = "/Home/Library/ScummVM";
 const WORKER_URL = new URL("./scummvm-worker.ts", import.meta.url);
@@ -171,7 +177,9 @@ export async function bootEngine({
     const ready = new Promise<void>((res, rej) => {
       bootResolve = res;
       bootReject = rej;
-      setTimeout(() => rej(new Error("scummvm: worker never became ready")), 60_000);
+      setTimeout(() => {
+        rej(new Error("scummvm: worker never became ready"));
+      }, 60_000);
     });
     token.abort = () => {
       bootReject(new BootCancelledError("scummvm"));
@@ -265,7 +273,9 @@ export async function bootEngine({
     const gamesWatch = vfs.watch(USER_GAMES_DIR, (e) => {
       if (e.path) backing.invalidatePath(e.path);
     });
-    cleanups.push(() => gamesWatch.cancel());
+    cleanups.push(() => {
+      gamesWatch.cancel();
+    });
 
     // The SDL worker still interprets its own keyboard and mouse ABI; this
     // binding only routes accepted desktop samples and releases held input.

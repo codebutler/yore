@@ -42,7 +42,7 @@ function split(source: string, formName: string) {
 function sameTokens(a: string, b: string): boolean {
   const x = tokenize(a);
   const y = tokenize(b);
-  return x.length === y.length && x.every((t, i) => t.text === y[i]!.text);
+  return x.length === y.length && x.every((t, i) => t.text === y[i].text);
 }
 
 /** What the running program can do with `code`, given it runs `live`. */

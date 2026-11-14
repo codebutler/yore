@@ -100,7 +100,9 @@ function buildSettingsPane(opts: ExecutorHubOpts): Box {
     .grow()
     .bindValue(modeSig)
     .onChange((v) => {
-      void opts.onSwitchMode(v as ExecutorDecorations).then((applied) => modeSig.set(applied));
+      void opts.onSwitchMode(v as ExecutorDecorations).then((applied) => {
+        modeSig.set(applied);
+      });
     });
 
   const appearanceSelect = new Select([
@@ -214,7 +216,9 @@ function executorHubView(window: Window, opts: ExecutorHubOpts): ExecutorHubHand
     { variant: "connected" },
   )
     .bindValue(current)
-    .onChange((value) => current.set(value));
+    .onChange((value) => {
+      current.set(value);
+    });
 
   const query = signal("");
   const selectedId = signal<string | null>(opts.apps.get()[0]?.key ?? null);
@@ -270,7 +274,9 @@ function executorHubView(window: Window, opts: ExecutorHubOpts): ExecutorHubHand
     .background(bgWindow())
     .border(fg(0.28))
     .bindValue(query)
-    .onInput((value) => query.set(value));
+    .onInput((value) => {
+      query.set(value);
+    });
   const viewToggle = new Segmented<"list" | "icons">(
     [
       { value: "list", icon: "bulletlist", label: "List view" },
@@ -280,7 +286,9 @@ function executorHubView(window: Window, opts: ExecutorHubOpts): ExecutorHubHand
   )
     .h(28)
     .bindValue(viewMode)
-    .onChange((value) => viewMode.set(value));
+    .onChange((value) => {
+      viewMode.set(value);
+    });
   const toolbar = new Toolbar()
     .items("stretch")
     .child(new Spacer())
@@ -321,7 +329,9 @@ function executorHubView(window: Window, opts: ExecutorHubOpts): ExecutorHubHand
         });
       }),
     )
-    .onRowClick(({ id }) => selectedId.set(id))
+    .onRowClick(({ id }) => {
+      selectedId.set(id);
+    })
     .onRowDblClick((id) => {
       const app = byKey.get(id);
       if (!app) return;
@@ -340,7 +350,9 @@ function executorHubView(window: Window, opts: ExecutorHubOpts): ExecutorHubHand
     .grow()
     .minH(0)
     .alignContent("start")
-    .onSelectionChange((ids) => selectedId.set(ids[0] ?? null))
+    .onSelectionChange((ids) => {
+      selectedId.set(ids[0] ?? null);
+    })
     .onOpen((id) => {
       const app = filtered.get().find((candidate) => candidate.key === id);
       if (app) openOrGet(app);

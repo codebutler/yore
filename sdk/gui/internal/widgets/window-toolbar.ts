@@ -69,7 +69,9 @@ export class WindowToolbar extends Box {
     // The slot outlives any view that declared the toolbar: its effect is
     // its own, ended when the slot is disposed.
     const stop = root((dispose: Dispose) => {
-      effect(() => this.#render());
+      effect(() => {
+        this.#render();
+      });
       return dispose;
     });
     this.own(stop);
@@ -87,7 +89,9 @@ export class WindowToolbar extends Box {
   #render(): void {
     const labels = this.#source.labels();
     const parts = tidySeparators(this.#source.entries().map((entry) => this.#part(entry)));
-    untrack(() => this.#show(labels, parts));
+    untrack(() => {
+      this.#show(labels, parts);
+    });
   }
 
   /** What one entry is: a separator or space, a command, or an item's

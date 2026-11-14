@@ -75,12 +75,18 @@ test("descendant canvases are hidden from the snapshot, not punched out of it", 
 });
 
 test("hosted descendant invalidation is inert without the canvas extension", () => {
-  expect(() => invalidateHostedDescendant(null)).not.toThrow();
+  expect(() => {
+    invalidateHostedDescendant(null);
+  }).not.toThrow();
 });
 
 test("saver mode can raise a missing screen host without throwing", () => {
-  expect(() => setScreenHostSaverMode(true)).not.toThrow();
-  expect(() => setScreenHostSaverMode(false)).not.toThrow();
+  expect(() => {
+    setScreenHostSaverMode(true);
+  }).not.toThrow();
+  expect(() => {
+    setScreenHostSaverMode(false);
+  }).not.toThrow();
 });
 
 test("hosted saver mode omits window chrome from the screen composite", async () => {
@@ -233,8 +239,12 @@ test("presentation is inert without hosts: unhosted content is always presented"
   expect(hostedDescendantPresentation(null)).toBe("desktop");
   // An unwrapped window has no host to retain; the release is a safe no-op.
   const unhosted = { parentElement: null } as unknown as HTMLElement;
-  expect(() => retainWindowLive(unhosted)()).not.toThrow();
-  expect(() => onWindowHostPainted(unhosted, () => {})()).not.toThrow();
+  expect(() => {
+    retainWindowLive(unhosted)();
+  }).not.toThrow();
+  expect(() => {
+    onWindowHostPainted(unhosted, () => {})();
+  }).not.toThrow();
 });
 
 test("damage and frame callbacks follow presentation, not window classes", async () => {

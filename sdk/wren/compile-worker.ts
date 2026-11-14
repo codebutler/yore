@@ -56,9 +56,10 @@ function check(module: Engine, request: CheckRequest): WrenDiagnostic[] {
     if (errors.some((e) => inPrefix(e) && !(e.line === 1 && e.message === guardMessage))) {
       throw new Error("Wren check prelude has compile errors");
     }
-    return errors
-      .filter((e) => !inPrefix(e))
-      .map((e) => ({ ...e, line: userLine(e.line, offset)! }));
+    return errors.flatMap((e) => {
+      const line = userLine(e.line, offset);
+      return line === null ? [] : [{ ...e, line }];
+    });
   } finally {
     if (ptr) module._free(ptr);
     module.ccall("wren_vm_free", null, ["number"], [id]);
@@ -83,6 +84,8 @@ scope.onmessage = ({ data }) => {
         scope.postMessage({ id: data.id, error: String(error) });
       }
     },
-    (error: unknown) => scope.postMessage({ id: data.id, error: String(error) }),
+    (error: unknown) => {
+      scope.postMessage({ id: data.id, error: String(error) });
+    },
   );
 };

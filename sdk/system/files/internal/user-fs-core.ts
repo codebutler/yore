@@ -175,7 +175,7 @@ export function createUserFs({
           .filter((child) => child.name !== "")
           .map((child) => ({
             ...child,
-            path: parentPath === "/" ? "/" + child.name : parentPath + "/" + child.name,
+            path: parentPath === "/" ? "/" + child.name : String(parentPath) + "/" + child.name,
           }));
       });
     },
@@ -350,7 +350,7 @@ export function createUserFs({
         if (nextParentId !== record.parentId) {
           const destinationParent = await tx.getRecord(nextParentId as string);
           if (!destinationParent || destinationParent.type !== "folder") {
-            throw new Error("ENOENT: dst parent id " + nextParentId);
+            throw new Error("ENOENT: dst parent id " + String(nextParentId));
           }
         }
         const clash = await tx.getChild(nextParentId, nextName);
@@ -396,13 +396,13 @@ export function createUserFs({
 
     async restoreVersionById(id, vid, ctx) {
       const version = await backend.readVersionById(id, vid);
-      if (!version) throw new Error("ENOENT: version " + vid + " of id " + id);
+      if (!version) throw new Error("ENOENT: version " + String(vid) + " of id " + id);
       const current = await backend.readById(id);
       const next: Record<string, unknown> = { ...version.snapshot };
-      for (const key of ["id", "parentId", "name", "path"]) delete next[key];
+      for (const key of ["id", "parentId", "name", "path"]) Reflect.deleteProperty(next, key);
       for (const key of ["x", "y", "originalPath"]) {
         if (current[key] !== undefined) next[key] = current[key];
-        else delete next[key];
+        else Reflect.deleteProperty(next, key);
       }
       return backend.writeById(id, next, { ...ctx, force: true, reason: "restore" });
     },
@@ -419,7 +419,7 @@ export function createUserFs({
     labelVersionById(id, vid, label) {
       return storage.write(async (tx) => {
         const row = await labelVersion(tx.ledger, id, vid, label, now());
-        if (!row) throw new Error("ENOENT: version " + vid + " of id " + id);
+        if (!row) throw new Error("ENOENT: version " + String(vid) + " of id " + id);
         return listRow(row as VersionRow);
       });
     },

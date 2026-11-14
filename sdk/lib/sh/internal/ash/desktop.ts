@@ -6,6 +6,7 @@
 // uses, so the shell discovers volume types instead of hard-coding them.
 // v1 `open` handles app ids; path-opening is a follow-up.
 
+import { promiseFrom } from "../../../../std/promise.ts";
 import { openApp, quitApp, APPS, loadAppModule } from "../../../../system/apps.ts";
 
 interface TerminalCommandContext {
@@ -33,29 +34,33 @@ export const desktop = {
       };
       if (context && module.runInTerminal) {
         const code = await module.runInTerminal(context, args);
-        if (code !== 0) throw new Error(`${target} exited with status ${code}`);
+        if (code !== 0) throw new Error(`${String(target)} exited with status ${String(code)}`);
         return;
       }
       return openApp(target as string);
     }
-    throw new Error(`${target}: not an app`);
+    throw new Error(`${String(target)}: not an app`);
   },
   async quit(target: string | number) {
     if ((APPS as Record<string | number, unknown>)[target]) return quitApp(target as string);
-    throw new Error(`${target}: not running`);
+    throw new Error(`${String(target)}: not running`);
   },
 
   // ── `mount` / `umount` handoffs ────────────────────────────────────
   // Thin passthroughs to the mounter catalog; the individual mount
   // services still load lazily (the catalog holds import thunks).
 
-  async listMounts() {
-    return listMounts().map((m) => ({ ...m, removable: isEjectable(m.path) }));
+  listMounts() {
+    return promiseFrom(() => {
+      return listMounts().map((m) => ({ ...m, removable: isEjectable(m.path) }));
+    });
   },
 
   // Available volume types (usage metadata for the mount command).
-  async listMounters() {
-    return listMounters();
+  listMounters() {
+    return promiseFrom(() => {
+      return listMounters();
+    });
   },
 
   // Picker-style mount by type name (`mount host`). Volume path, null

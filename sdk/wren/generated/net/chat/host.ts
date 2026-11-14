@@ -10,6 +10,8 @@ import {
 import { compact, handleClass, nul, opt } from "../../../bindings/marshal.ts";
 import * as M from "../../../../net/chat.ts";
 import * as D from "./index.ts";
+import type { ChatLine as U_ChatLine } from "../../../../net/chat.ts";
+import type { ChatMember as U_ChatMember } from "../../../../net/chat.ts";
 
 export const membersChatRoom = (o: M.ChatRoom): ClassImpl<typeof D.ChatRoom> => {
   return {
@@ -23,12 +25,12 @@ export const membersChatRoom = (o: M.ChatRoom): ClassImpl<typeof D.ChatRoom> => 
     methods: {
       members: (_a, _c) => {
         const r = o.members();
-        return r.map((x) => (x == null ? x : out_ChatMember(x)) as never);
+        return r.map((x) => out_ChatMember(x) as never);
       },
       isOp: (a, _c) => o.isOp(a.pubkey),
       history: async (a, _c) => {
         const r = await o.history(opt(a.limit));
-        return r.map((x) => (x == null ? x : out_ChatLine(x)) as never);
+        return r.map((x) => out_ChatLine(x) as never);
       },
       send: async (a, _c) => {
         await o.send(
@@ -110,11 +112,11 @@ export const membersChatRoom = (o: M.ChatRoom): ClassImpl<typeof D.ChatRoom> => 
 };
 export const wrapChatRoom = handleClass(D.ChatRoom, M.ChatRoom, membersChatRoom);
 function out_ChatLine(v: unknown): unknown {
-  const r = v as Record<string, never>;
+  const r = v as U_ChatLine & { source?: Parameters<typeof wrapChatRoom.wrap>[0] | null };
   return { ...r, source: r.source == null ? r.source : wrapChatRoom.wrap(r.source) };
 }
 function out_ChatMember(v: unknown): unknown {
-  const r = v as Record<string, never>;
+  const r = v as U_ChatMember & { source?: Parameters<typeof wrapChatRoom.wrap>[0] | null };
   return { ...r, source: r.source == null ? r.source : wrapChatRoom.wrap(r.source) };
 }
 

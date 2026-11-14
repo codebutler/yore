@@ -16,6 +16,8 @@ import {
   isWritablePath,
 } from "../../sdk/system/files.ts";
 import { followById } from "../../sdk/system/files/follow.ts";
+import { AsyncRetirement } from "../../sdk/std/async-retirement.ts";
+import { itemAt } from "../../sdk/std/array.ts";
 import { YoreError } from "../../sdk/std/errors.ts";
 import { showWindowGroup, hideWindowGroup } from "../../sdk/system/windows.ts";
 import {
@@ -40,6 +42,7 @@ import { buildSlideView, type SlideViewHandle, type SlideViewOpts } from "./view
 import {
   createSlideDriver,
   type SlideEntry,
+  type SlideDriver,
   type SlideWin,
   type SlideShareModule,
   slideWindowInstanceKey,
@@ -157,6 +160,43 @@ function attachDriver(entry: SlideEntry): Promise<void> {
 }
 
 export function create() {
+  const retirement = new AsyncRetirement();
+  let retiring = false;
+  const closing = new WeakSet<SlideEntry>();
+  const admittedStarts = new WeakSet<Promise<unknown>>();
+  const stopReceipts = new WeakMap<SlideEntry, Promise<void>>();
+  const ending = (entry: SlideEntry) => retiring || closing.has(entry) || entry.win.isClosed();
+  function ownStartup(completion: Promise<unknown>): void {
+    if (admittedStarts.has(completion)) return;
+    admittedStarts.add(completion);
+    retirement.own(completion);
+  }
+  function stopShare(
+    entry: SlideEntry,
+    mod: Pick<typeof ShareModule, "stopSharing">,
+  ): Promise<void> {
+    const cached = stopReceipts.get(entry);
+    if (cached) return cached;
+    const completion = mod.stopSharing(asShareEntry(entry));
+    stopReceipts.set(entry, completion);
+    return completion;
+  }
+  function shareFor(mod: typeof ShareModule): SlideShareModule {
+    return {
+      isSharing: (entry) => mod.isSharing(asShareEntry(entry)),
+      // The driver retains each exact publication; disposeScripts joins it.
+      pushLocal: (entry) => mod.pushLocal(asShareEntry(entry)),
+      stopSharing: (entry) => stopShare(entry, mod),
+    };
+  }
+  function ownSave(entry: SlideEntry | undefined): void {
+    const saving = entry?.driver?.flushSave();
+    if (saving) retirement.own(saving);
+  }
+  function ownScripts(entry: SlideEntry | undefined): void {
+    const disposal = entry?.driver?.disposeScripts();
+    if (disposal) retirement.own(disposal);
+  }
   const slideDocumentCfg: DocumentCfg = {
     type: "slide",
     appLabel: "Slide",
@@ -190,7 +230,7 @@ export function create() {
       onPrint: () => getEntry()?.driver?.print(),
       onShare: () => {
         const entry = getEntry();
-        if (entry) void onShareClick(entry);
+        if (entry) return onShareClick(entry);
       },
       canShare,
       onPlay: () => getEntry()?.driver?.startPlay(),
@@ -213,18 +253,49 @@ export function create() {
     entry.history?.refresh();
   }
 
-  async function onShareClick(entry: SlideEntry): Promise<void> {
+  function onShareClick(entry: SlideEntry): Promise<void> {
+    const completion = onShareClickBody(entry);
+    ownStartup(completion);
+    return completion;
+  }
+
+  async function onShareClickBody(entry: SlideEntry): Promise<void> {
+    if (ending(entry)) return;
     const mod = await shareModule();
-    entry.shareMod = mod as unknown as SlideShareModule;
+    if (ending(entry)) return;
+    entry.shareMod = shareFor(mod);
     if (mod.isSharing(asShareEntry(entry))) {
-      await mod.stopSharing(asShareEntry(entry));
+      await stopShare(entry, mod);
       showSharing(entry, false);
       return;
     }
-    const link = await mod.startHost(asShareEntry(entry), {
-      onStatus: (s) => onShareStatus(entry, s),
-      onStop: () => onShareStopped(entry),
-    });
+    stopReceipts.delete(entry);
+    let link: string | null;
+    try {
+      link = await mod.startHost(asShareEntry(entry), {
+        onStatus: (s) => {
+          onShareStatus(entry, s);
+        },
+        onStop: () => {
+          onShareStopped(entry);
+        },
+      });
+    } catch (primary) {
+      if (ending(entry)) {
+        try {
+          await stopShare(entry, mod);
+        } catch (cleanup) {
+          if (cleanup !== primary)
+            throw new AggregateError([primary, cleanup], "Slide share startup and shutdown failed");
+          throw cleanup;
+        }
+      }
+      throw primary;
+    }
+    if (ending(entry)) {
+      await stopShare(entry, mod);
+      return;
+    }
     showSharing(entry, mod.isSharing(asShareEntry(entry)));
     if (link) {
       entry.shareInfo = makeShareInfo({
@@ -232,9 +303,11 @@ export function create() {
         role: "host",
         link,
         parentWin: entry.win,
-        onStop: () => mod.stopSharing(asShareEntry(entry)),
+        onStop: () => {
+          retirement.own(stopShare(entry, mod));
+        },
       });
-      entry.shareInfo.open();
+      await entry.shareInfo.open();
     }
   }
 
@@ -269,7 +342,7 @@ export function create() {
     const { win, value } = await mountToolkitWindow(
       {
         app: "slide",
-        title: "slide-peer:" + (descriptor.hostPubkey?.slice(0, 8) || "session"),
+        title: "slide-peer:" + (descriptor.hostPubkey.slice(0, 8) || "session"),
         label: "Connecting…",
         minimized: true,
         width: 800, // 640 card + its 20px Artboard margin + the tool palette
@@ -282,8 +355,9 @@ export function create() {
           slideViewOpts(() => entryRef, { canShare: false }),
         ),
     );
-    const view = value as SlideViewHandle;
+    const view = value;
     const mountedWin = win;
+    if (!view) throw new TypeError("Slide peer view was not constructed");
     const entry = newEntry(null, mountedWin, view);
     entry.isPeer = true;
     // Read-only before the first status. The driver keeps the surface locked
@@ -294,8 +368,11 @@ export function create() {
     entryRef = entry;
     entry.ready = attachDriver(entry)
       .then(async () => {
+        if (ending(entry)) return;
         const mod = await shareModule();
-        entry.shareMod = mod as unknown as SlideShareModule;
+        if (ending(entry)) return;
+        stopReceipts.delete(entry);
+        entry.shareMod = shareFor(mod);
         entry.shareInfo = makeShareInfo({
           app: "slide",
           role: "peer",
@@ -305,40 +382,65 @@ export function create() {
             secret: descriptor.secret,
             hostPubkey: descriptor.hostPubkey,
           }),
-          onStop: () => mod.stopSharing(asShareEntry(entry)),
-        });
-        await mod.startPeer(asShareEntry(entry), descriptor, {
-          onStatus: (s) => onShareStatus(entry, s),
           onStop: () => {
-            try {
-              entry.shareInfo?.close();
-            } catch {
-              /* ignore */
-            }
-            entry.shareInfo = null;
-            try {
-              entry.win.setVisibility(false);
-            } catch {
-              /* ignore */
-            }
-            hideWindowGroup(entry.win);
+            retirement.own(stopShare(entry, mod));
           },
         });
+        let failed = false;
+        let primary: unknown;
+        try {
+          await mod.startPeer(asShareEntry(entry), descriptor, {
+            onStatus: (s) => {
+              onShareStatus(entry, s);
+            },
+            onStop: () => {
+              try {
+                entry.shareInfo?.close();
+              } catch {
+                /* ignore */
+              }
+              entry.shareInfo = null;
+              try {
+                entry.win.setVisibility(false);
+              } catch {
+                /* ignore */
+              }
+              hideWindowGroup(entry.win);
+            },
+          });
+        } catch (error) {
+          failed = true;
+          primary = error;
+        }
+        if (ending(entry)) {
+          try {
+            await stopShare(entry, mod);
+          } catch (cleanup) {
+            if (failed && cleanup !== primary)
+              throw new AggregateError(
+                [primary, cleanup],
+                "Slide peer startup and shutdown failed",
+              );
+            throw cleanup;
+          }
+        }
+        if (failed) throw primary;
       })
-      .catch((e) => console.error("[slide] peer join failed:", e));
+      .catch((e: unknown) => console.error("[slide] peer join failed:", e));
+    ownStartup(entry.ready);
     showWindowGroup(win);
   }
 
   async function openUrl(url: unknown): Promise<void> {
     const u = url instanceof URL ? url : null;
     if (!u) {
-      show();
+      await show();
       return;
     }
     const { parseJoinParams, roomIdForSecret } = await import("../../sdk/net/yorelink/invite.ts");
     const params = parseJoinParams(u);
     if (!params) {
-      show();
+      await show();
       return;
     }
     const roomId = await roomIdForSecret(params.secret);
@@ -354,18 +456,18 @@ export function create() {
     beforeCloseUnsub = onAppWindowClose("slide", (win) => {
       const entry = getWindowInstance(win, slideWindowInstanceKey);
       if (!entry) return;
-      entry.driver?.stopPresentation();
-      entry.driver?.flushSave();
+      closing.add(entry);
+      ownScripts(entry);
+      ownSave(entry);
       entry.unfollow?.();
       if (entry.saveTimer) {
         clearTimeout(entry.saveTimer);
         entry.saveTimer = null;
       }
-      if (entry.shareMod?.isSharing(entry)) entry.shareMod.stopSharing(entry);
+      if (entry.shareMod?.isSharing(entry)) retirement.own(entry.shareMod.stopSharing(entry));
     });
     unbindPageHide = onPageHide(() => {
-      for (const win of liveSlides())
-        getWindowInstance(win, slideWindowInstanceKey)?.driver?.flushSave();
+      for (const win of liveSlides()) ownSave(getWindowInstance(win, slideWindowInstanceKey));
     });
   }
 
@@ -389,8 +491,10 @@ export function create() {
       await ensureParentFolders(target).catch(() => null);
       entryStat = await vfsWrite(target, draftBody());
     }
-    const id = entryStat.id!;
-    const startPath = entryStat.path!;
+    const id = entryStat.id;
+    const startPath = entryStat.path;
+    if (typeof id !== "string" || typeof startPath !== "string")
+      throw new Error("Slide file has no persistent identity or path");
     let entryRef: SlideEntry | undefined;
     const { win, value: view } = await mountToolkitInstanceWindow(
       {
@@ -424,10 +528,16 @@ export function create() {
 
   // Owner-window wiring (not peer windows): the document menu's Undo/Redo +
   // "Revert to ▸", and cross-source rename following.
+  function hasOwnerDocument(entry: SlideEntry): entry is SlideEntry & { id: string; path: string } {
+    return typeof entry.id === "string" && typeof entry.path === "string";
+  }
+
   function wireOwnerWindow(entry: SlideEntry): void {
+    if (!hasOwnerDocument(entry))
+      throw new Error("Slide owner window requires a persisted document");
     setWindowHistory(entry.win, entry.history);
     setWindowRevert(entry.win, {
-      enabled: () => !entry.shareMod?.isSharing(entry) && isWritablePath(entry.path!),
+      enabled: () => !entry.shareMod?.isSharing(entry) && isWritablePath(entry.path),
       flush: async () => {
         await entry.driver?.flushSave();
       },
@@ -435,13 +545,13 @@ export function create() {
         const { readById } = await import("../../sdk/system/files.ts");
         const { parseStack } = await import("./model.ts");
         entry.driver?.abandonTextEdit();
-        const rec = await readById(entry.id!).catch(() => null);
+        const rec = await readById(entry.id).catch(() => null);
         entry.stack = parseStack(rec?.body || "");
         entry.driver?.gotoCard(entry.stack.current);
         entry.history?.sync();
       },
     });
-    entry.unfollow = followById(browserVfs, entry.id as string, {
+    entry.unfollow = followById(browserVfs, entry.id, {
       onPath: (newPath) => {
         if (newPath == null) return; // move events always carry `to`
         entry.path = newPath;
@@ -457,7 +567,7 @@ export function create() {
   function hide(): void {
     for (const win of liveSlides()) {
       if (isWinVisible(win)) {
-        getWindowInstance(win, slideWindowInstanceKey)?.driver?.flushSave();
+        ownSave(getWindowInstance(win, slideWindowInstanceKey));
         hideWindowGroup(win);
       }
     }
@@ -474,67 +584,94 @@ export function create() {
     return entry?.path ? show(entry.path) : Promise.resolve();
   }
 
-  function onQuit(): void {
-    try {
-      _share?.stopActive();
-    } catch {
-      /* ignore */
+  async function onQuit(): Promise<void> {
+    retiring = true;
+    const windows = liveSlides();
+    for (const win of windows) {
+      const startup = getWindowInstance(win, slideWindowInstanceKey)?.ready;
+      if (startup) ownStartup(startup);
     }
-    for (const win of liveSlides()) {
-      const entry = getWindowInstance(win, slideWindowInstanceKey);
-      if (entry?.saveTimer) {
-        clearTimeout(entry.saveTimer);
-        entry.saveTimer = null;
+    let failed = false;
+    let primary: unknown;
+    try {
+      try {
+        const stopping = _share?.stopActive();
+        if (stopping) retirement.own(stopping);
+      } catch {
+        /* ignore */
       }
-      entry?.driver?.stopPresentation();
+      for (const win of windows) {
+        const entry = getWindowInstance(win, slideWindowInstanceKey);
+        if (entry?.saveTimer) {
+          clearTimeout(entry.saveTimer);
+          entry.saveTimer = null;
+        }
+        ownScripts(entry);
+      }
+      try {
+        beforeCloseUnsub?.();
+      } catch {
+        /* ignore */
+      }
+      beforeCloseUnsub = null;
+      unbindPageHide?.();
+      unbindPageHide = null;
+    } catch (error) {
+      failed = true;
+      primary = error;
     }
     try {
-      beforeCloseUnsub?.();
-    } catch {
-      /* ignore */
+      await retirement.settled();
+    } catch (cleanup) {
+      if (failed && cleanup !== primary)
+        throw new AggregateError(
+          [primary, cleanup],
+          "Slide shutdown and resource retirement failed",
+        );
+      throw cleanup;
     }
-    beforeCloseUnsub = null;
-    unbindPageHide?.();
-    unbindPageHide = null;
+    if (failed) throw primary;
   }
 
   // ── Scripting verbs (manifest `verbs:`) — act on the frontmost stack ──────
   // Every live/visible Slide window has already run attachDriver by the time a
   // scripting verb can reach it.
-  function frontStack(): SlideEntry {
+  function frontStack(): { driver: SlideDriver; stack: SlideStack } {
     const wins = liveSlides().filter(isWinVisible);
-    const win = wins.find((w) => w.isActive()) || wins[wins.length - 1];
+    const win = wins.find((w) => w.isActive()) || itemAt(wins, wins.length - 1);
     if (!win) {
       throw new YoreError("No Slide stack window is open", "APP_NOT_RUNNING");
     }
     const entry = getWindowInstance(win, slideWindowInstanceKey);
     if (!entry) throw new YoreError("Slide stack has no application state", "APP_NOT_RUNNING");
-    return entry;
+    const { driver, stack } = entry;
+    if (!driver || !stack) throw new YoreError("Slide stack is not ready", "APP_NOT_RUNNING");
+    return { driver, stack };
   }
 
   function next(): void {
     const entry = frontStack();
-    entry.driver!.gotoCard(entry.stack!.current + 1);
+    entry.driver.gotoCard(entry.stack.current + 1);
   }
   function previous(): void {
     const entry = frontStack();
-    entry.driver!.gotoCard(entry.stack!.current - 1);
+    entry.driver.gotoCard(entry.stack.current - 1);
   }
   function first(): void {
-    frontStack().driver!.gotoCard(0);
+    frontStack().driver.gotoCard(0);
   }
   function last(): void {
     const entry = frontStack();
-    entry.driver!.gotoCard(entry.stack!.cards.length - 1);
+    entry.driver.gotoCard(entry.stack.cards.length - 1);
   }
   function goTo({ card }: { card: number }): void {
-    frontStack().driver!.gotoCard(card - 1);
+    frontStack().driver.gotoCard(card - 1);
   }
   function count(): number {
-    return frontStack().stack!.cards.length;
+    return frontStack().stack.cards.length;
   }
   function current(): number {
-    return frontStack().stack!.current + 1;
+    return frontStack().stack.current + 1;
   }
 
   return {
@@ -555,3 +692,10 @@ export function create() {
 }
 
 import * as browserVfs from "../../sdk/system/files.ts";
+import type { SlideStack } from "./slide-types.ts";
+
+// Promise rejection handlers forward the logger's opaque completion; keep
+// runtime console member lookup, receiver and promise adoption unchanged.
+declare const console: Omit<typeof globalThis.console, "error"> & {
+  error(...args: unknown[]): unknown;
+};

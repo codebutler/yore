@@ -1,3 +1,4 @@
+import { requiredProperty as requiredFixtureProperty } from "../../std/testing/required.ts";
 import { expect, spyOn, test } from "bun:test";
 import { Box } from "../../gui/internal/widgets/box.ts";
 import { bindModuleWorkerFactory } from "../make-worker.ts";
@@ -30,7 +31,9 @@ function fixture() {
         this.terminated = true;
       },
       receive(data: LayoutFromWorker) {
-        this.onmessage!({ data });
+        requiredFixtureProperty(this, "onmessage", "Missing test capability: onmessage").onmessage({
+          data,
+        });
       },
     };
   }
@@ -66,7 +69,7 @@ test("preload queues init before loaded, mounts nothing and has no idle expiry u
     const release = preloadLayoutThread(fonts, 0);
     expect(layoutThreadCount()).toBe(1);
     expect(f.workers).toHaveLength(1);
-    const worker = f.workers[0]!;
+    const worker = f.workers[0];
     expect(worker.messages).toEqual([]);
     expect(timer).not.toHaveBeenCalled();
     worker.receive({ type: "loaded" });
@@ -93,9 +96,9 @@ test("font changes before first use reach the preloaded worker before layout", (
     const changed: LayoutFonts = { faces: { mono: new ArrayBuffer(4) }, stacks: {} };
     channel.fonts(changed, 1);
     channel.fonts(changed, 1);
-    f.workers[0]!.receive({ type: "loaded" });
-    expect(f.workers[0]!.messages.map((m) => m.type)).toEqual(["init", "mount", "fonts"]);
-    expect(f.workers[0]!.messages[2]).toEqual({ type: "fonts", fonts: changed, fontRevision: 1 });
+    f.workers[0].receive({ type: "loaded" });
+    expect(f.workers[0].messages.map((m) => m.type)).toEqual(["init", "mount", "fonts"]);
+    expect(f.workers[0].messages[2]).toEqual({ type: "fonts", fonts: changed, fontRevision: 1 });
     expect(channel.fontRevision).toBe(1);
     channel.dispose();
   } finally {
@@ -109,7 +112,7 @@ test("releasing an unused preload terminates it and ordinary attach can start ag
     const release = preloadLayoutThread(fonts, 0);
     release();
     release();
-    expect(f.workers[0]!.terminated).toBe(true);
+    expect(f.workers[0].terminated).toBe(true);
     expect(layoutThreadCount()).toBe(0);
     f.attach();
     expect(f.workers).toHaveLength(2);
@@ -124,8 +127,10 @@ test("preload never grows a live pool and failed speculative startup is retried 
     preloadLayoutThread(fonts, 0);
     preloadLayoutThread(fonts, 0)();
     expect(f.workers).toHaveLength(1);
-    expect(f.workers[0]!.terminated).toBe(false);
-    f.workers[0]!.onerror!({ message: "startup failed" });
+    expect(f.workers[0].terminated).toBe(false);
+    requiredFixtureProperty(f.workers[0], "onerror", "Missing test capability: onerror").onerror({
+      message: "startup failed",
+    });
     expect(layoutThreadCount()).toBe(0);
     const first = f.attach();
     preloadLayoutThread(fonts, 0)();

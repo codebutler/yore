@@ -1,3 +1,4 @@
+import { required as requireFixture } from "../../std/testing/required.ts";
 import { expect, test } from "bun:test";
 import { fileURLToPath } from "node:url";
 import init from "../../../vendor/canvaskit/canvaskit.cjs";
@@ -25,7 +26,10 @@ function fixture(
   hooks: { readonly geometryRead?: () => void; readonly invalidate?: () => void } = {},
 ) {
   root.w(width).h(height);
-  const surface = kit.MakeSurface(width, height)!;
+  const surface = requireFixture(
+    kit.MakeSurface(width, height),
+    "skia-host-input-cancellation.test.ts:28: expected kit.MakeSurface(width, height)",
+  );
   const text = new SkiaText(kit, {});
   const renderer = new SkiaWidgetRenderer();
   const mounted = root.mount(renderer, {
@@ -70,7 +74,10 @@ function fixture(
 }
 
 function multiFixture(roots: readonly Box[], width = 160, height = 120) {
-  const surface = kit.MakeSurface(width, height)!;
+  const surface = requireFixture(
+    kit.MakeSurface(width, height),
+    "skia-host-input-cancellation.test.ts:73: expected kit.MakeSurface(width, height)",
+  );
   const text = new SkiaText(kit, {});
   const renderer = new SkiaWidgetRenderer();
   const target = {
@@ -199,7 +206,12 @@ test("pointer loss keeps the first chord owner and leaves focus and unrelated st
       ["other", "down", 5, 45],
       ["first", "cancel", 5, 25],
     ]);
-    expect(events.at(-1)!.event.bounds).toMatchObject({ top: 0, height: 20 });
+    expect(
+      requireFixture(
+        events.at(-1),
+        "skia-host-input-cancellation.test.ts:202: expected events.at(-1)",
+      ).event.bounds,
+    ).toMatchObject({ top: 0, height: 20 });
     expect(host.tree.focus).toBe(first.id);
     expect(host.tree.pointerLifetimes.has(7)).toBe(false);
     expect(host.tree.pointerLifetimes.has(8)).toBe(true);
@@ -433,9 +445,9 @@ test("invalidation disposal cannot repopulate a stopped pointer ledger", () => {
   });
   disposeOnInvalidate = true;
 
-  expect(() =>
-    host.renderer.cancelHostInput(host.tree, { type: "pointer", pointerId: 34 }),
-  ).not.toThrow();
+  expect(() => {
+    host.renderer.cancelHostInput(host.tree, { type: "pointer", pointerId: 34 });
+  }).not.toThrow();
   expect(phases).toEqual(["down"]);
   expect(host.tree.stopped).toBe(true);
   expect(host.tree.pointerSamples.size).toBe(0);
@@ -468,7 +480,7 @@ test("a pointer-cancel callback can acquire a same-widget key operation without 
     const current = host.tree.inputs.heldKeyOperations(button.id);
     expect(prior).toEqual([]);
     expect(current).toHaveLength(1);
-    expect(current[0]!.coordinator).toBe("button");
+    expect(current[0].coordinator).toBe("button");
   } finally {
     host.dispose();
   }
@@ -635,7 +647,7 @@ test("session blur preserves same-widget focus and key reacquired by the blur ca
     button.focus();
     host.renderer.keySample(host.tree, spaceDown);
     const originalFocusRevision = host.tree.focusRevision;
-    const originalKey = host.tree.inputs.heldKeyOperations(button.id)[0]!;
+    const originalKey = host.tree.inputs.heldKeyOperations(button.id)[0];
     reacquire = true;
 
     host.renderer.cancelHostInput(host.tree, { type: "session" });
@@ -644,7 +656,7 @@ test("session blur preserves same-widget focus and key reacquired by the blur ca
     expect(host.tree.focus).toBe(button.id);
     expect(host.tree.focusRevision).toBeGreaterThan(originalFocusRevision);
     expect(host.tree.keyPressed).toBe(button.id);
-    const currentKey = host.tree.inputs.heldKeyOperations(button.id)[0]!;
+    const currentKey = host.tree.inputs.heldKeyOperations(button.id)[0];
     expect(currentKey.coordinator).toBe("button");
     expect(currentKey.operation).not.toBe(originalKey.operation);
   } finally {
@@ -657,7 +669,9 @@ test("layout-time held-key acquisition is revalidated while a completed key perm
     const button = new Button("Go").w(80).h(20);
     let observeGeometry = () => {};
     const host = fixture(new Box().flow("column").child(button), 160, 120, {
-      geometryRead: () => observeGeometry(),
+      geometryRead: () => {
+        observeGeometry();
+      },
     });
     try {
       button.focus();
@@ -692,7 +706,9 @@ test("focus cancellation revalidates its acquisition after layout observation re
   const second = new Button("Second").w(80).h(20);
   let observeGeometry = () => {};
   const host = fixture(new Box().flow("column").children([first, second]), 160, 120, {
-    geometryRead: () => observeGeometry(),
+    geometryRead: () => {
+      observeGeometry();
+    },
   });
   try {
     first.focus();
@@ -742,9 +758,9 @@ test("session cancellation continues after callback failures and is safe after d
     host.renderer.pointer(host.tree, { type: "down", x: 5, y: 5, pointerId: 41 });
     host.renderer.pointer(host.tree, { type: "down", x: 5, y: 25, pointerId: 42 });
 
-    expect(() => host.renderer.cancelHostInput(host.tree, { type: "session" })).toThrow(
-      "scripted cancellation failure",
-    );
+    expect(() => {
+      host.renderer.cancelHostInput(host.tree, { type: "session" });
+    }).toThrow("scripted cancellation failure");
     expect(phases).toEqual(["down", "down", "cancel"]);
     expect(host.tree.pointerLifetimes.size).toBe(1);
     expect(host.tree.pointerLifetimes.has(43)).toBe(true);
@@ -752,7 +768,9 @@ test("session cancellation continues after callback failures and is safe after d
     expect(host.tree.focus).toBeNull();
 
     host.dispose();
-    expect(() => host.renderer.cancelHostInput(host.tree, { type: "session" })).not.toThrow();
+    expect(() => {
+      host.renderer.cancelHostInput(host.tree, { type: "session" });
+    }).not.toThrow();
   } finally {
     if (!host.tree.stopped) host.dispose();
   }
@@ -769,7 +787,7 @@ test("batch session cancellation preserves pointer, focus, and key reacquired in
   let originalKey: unknown;
   trigger.onPointerEvent((event) => {
     if (event.phase !== "cancel") return;
-    host.renderer.pointer(second!.tree, {
+    host.renderer.pointer(second.tree, {
       type: "up",
       x: 5,
       y: 5,
@@ -777,7 +795,7 @@ test("batch session cancellation preserves pointer, focus, and key reacquired in
       button: 0,
       buttons: 0,
     });
-    host.renderer.pointer(second!.tree, {
+    host.renderer.pointer(second.tree, {
       type: "down",
       x: 5,
       y: 5,
@@ -785,13 +803,13 @@ test("batch session cancellation preserves pointer, focus, and key reacquired in
       button: 0,
       buttons: 1,
     });
-    host.renderer.keySample(second!.tree, { ...spaceDown, kind: "up" });
+    host.renderer.keySample(second.tree, { ...spaceDown, kind: "up" });
     target.focus();
-    host.renderer.keySample(second!.tree, spaceDown);
+    host.renderer.keySample(second.tree, spaceDown);
   });
   try {
     target.focus();
-    host.renderer.pointer(first!.tree, {
+    host.renderer.pointer(first.tree, {
       type: "down",
       x: 5,
       y: 5,
@@ -799,7 +817,7 @@ test("batch session cancellation preserves pointer, focus, and key reacquired in
       button: 0,
       buttons: 1,
     });
-    host.renderer.pointer(second!.tree, {
+    host.renderer.pointer(second.tree, {
       type: "down",
       x: 5,
       y: 5,
@@ -807,20 +825,20 @@ test("batch session cancellation preserves pointer, focus, and key reacquired in
       button: 0,
       buttons: 1,
     });
-    host.renderer.keySample(second!.tree, spaceDown);
-    originalPointer = second!.tree.pointerLifetimes.get(72);
-    originalKey = second!.tree.inputs.heldKeyOperations(target.id)[0]?.operation;
+    host.renderer.keySample(second.tree, spaceDown);
+    originalPointer = second.tree.pointerLifetimes.get(72);
+    originalKey = second.tree.inputs.heldKeyOperations(target.id)[0]?.operation;
 
-    host.renderer.cancelHostInputSession([first!.tree, second!.tree]);
+    host.renderer.cancelHostInputSession([first.tree, second.tree]);
 
-    expect(first!.tree.pointerLifetimes.size).toBe(0);
-    expect(second!.tree.pointerLifetimes.get(72)).not.toBe(originalPointer);
-    expect(second!.tree.pointerSamples.get(72)).toMatchObject({ type: "down", x: 5, y: 5 });
-    expect(second!.tree.focus).toBe(target.id);
-    expect(second!.tree.keyPressed).toBe(target.id);
-    const currentKey = second!.tree.inputs.heldKeyOperations(target.id);
+    expect(first.tree.pointerLifetimes.size).toBe(0);
+    expect(second.tree.pointerLifetimes.get(72)).not.toBe(originalPointer);
+    expect(second.tree.pointerSamples.get(72)).toMatchObject({ type: "down", x: 5, y: 5 });
+    expect(second.tree.focus).toBe(target.id);
+    expect(second.tree.keyPressed).toBe(target.id);
+    const currentKey = second.tree.inputs.heldKeyOperations(target.id);
     expect(currentKey).toHaveLength(1);
-    expect(currentKey[0]!.operation).not.toBe(originalKey);
+    expect(currentKey[0].operation).not.toBe(originalKey);
   } finally {
     host.dispose();
   }
@@ -839,7 +857,7 @@ test("batch session cancellation preserves a later primary arm and capture in an
   });
   trigger.onPointerEvent((event) => {
     if (event.phase !== "cancel") return;
-    host.renderer.pointer(second!.tree, {
+    host.renderer.pointer(second.tree, {
       type: "down",
       x: 5,
       y: 5,
@@ -849,7 +867,7 @@ test("batch session cancellation preserves a later primary arm and capture in an
     });
   });
   try {
-    host.renderer.pointer(first!.tree, {
+    host.renderer.pointer(first.tree, {
       type: "down",
       x: 5,
       y: 5,
@@ -857,7 +875,7 @@ test("batch session cancellation preserves a later primary arm and capture in an
       button: 0,
       buttons: 1,
     });
-    host.renderer.pointer(second!.tree, {
+    host.renderer.pointer(second.tree, {
       type: "down",
       x: 5,
       y: 5,
@@ -865,28 +883,28 @@ test("batch session cancellation preserves a later primary arm and capture in an
       button: 2,
       buttons: 2,
     });
-    const chordLifetime = second!.tree.pointerLifetimes.get(77);
-    const chordSample = second!.tree.pointerSamples.get(77);
-    expect(second!.tree.buttonPointerOperations.has(77)).toBe(false);
-    expect(second!.tree.captures.has(77)).toBe(false);
+    const chordLifetime = second.tree.pointerLifetimes.get(77);
+    const chordSample = second.tree.pointerSamples.get(77);
+    expect(second.tree.buttonPointerOperations.has(77)).toBe(false);
+    expect(second.tree.captures.has(77)).toBe(false);
 
-    host.renderer.cancelHostInputSession([first!.tree, second!.tree]);
+    host.renderer.cancelHostInputSession([first.tree, second.tree]);
 
-    expect(second!.tree.pointerLifetimes.get(77)).toBe(chordLifetime);
-    expect(second!.tree.pointerLifetimes.get(77)?.retiring).toBe(false);
-    expect(second!.tree.buttonPointerOperations.get(77)?.id).toBe(target.id);
-    expect(second!.tree.captures.get(77)?.id).toBe(target.id);
-    expect(second!.tree.pointerSamples.get(77)).not.toBe(chordSample);
-    expect(second!.tree.pointerSamples.get(77)).toMatchObject({
+    expect(second.tree.pointerLifetimes.get(77)).toBe(chordLifetime);
+    expect(second.tree.pointerLifetimes.get(77)?.retiring).toBe(false);
+    expect(second.tree.buttonPointerOperations.get(77)?.id).toBe(target.id);
+    expect(second.tree.captures.get(77)?.id).toBe(target.id);
+    expect(second.tree.pointerSamples.get(77)).not.toBe(chordSample);
+    expect(second.tree.pointerSamples.get(77)).toMatchObject({
       type: "down",
       button: 0,
       buttons: 3,
     });
 
-    host.renderer.cancelHostInput(second!.tree, { type: "pointer", pointerId: 77 });
-    expect(second!.tree.pointerLifetimes.has(77)).toBe(false);
-    expect(second!.tree.buttonPointerOperations.has(77)).toBe(false);
-    expect(second!.tree.captures.has(77)).toBe(false);
+    host.renderer.cancelHostInput(second.tree, { type: "pointer", pointerId: 77 });
+    expect(second.tree.pointerLifetimes.has(77)).toBe(false);
+    expect(second.tree.buttonPointerOperations.has(77)).toBe(false);
+    expect(second.tree.captures.has(77)).toBe(false);
   } finally {
     host.dispose();
   }
@@ -899,9 +917,10 @@ test("batch session cancellation ignores a later root removed and replaced by an
   const host = multiFixture([new Box().flow("column").child(trigger), secondRoot]);
   const [first, oldSecond] = host.mounted;
   let replacement: ReturnType<typeof host.mount> | null = null;
+  const currentReplacement = (): ReturnType<typeof host.mount> | null => replacement;
   trigger.onPointerEvent((event) => {
     if (event.phase !== "cancel") return;
-    oldSecond!.dispose();
+    oldSecond.dispose();
     replacement = host.mount(replacementRoot);
     host.renderer.pointer(replacement.tree, {
       type: "down",
@@ -913,7 +932,7 @@ test("batch session cancellation ignores a later root removed and replaced by an
     });
   });
   try {
-    host.renderer.pointer(first!.tree, {
+    host.renderer.pointer(first.tree, {
       type: "down",
       x: 5,
       y: 5,
@@ -921,7 +940,7 @@ test("batch session cancellation ignores a later root removed and replaced by an
       button: 0,
       buttons: 1,
     });
-    host.renderer.pointer(oldSecond!.tree, {
+    host.renderer.pointer(oldSecond.tree, {
       type: "down",
       x: 5,
       y: 5,
@@ -930,16 +949,31 @@ test("batch session cancellation ignores a later root removed and replaced by an
       buttons: 1,
     });
 
-    host.renderer.cancelHostInputSession([first!.tree, oldSecond!.tree]);
+    host.renderer.cancelHostInputSession([first.tree, oldSecond.tree]);
 
-    expect(oldSecond!.tree.stopped).toBe(true);
+    expect(oldSecond.tree.stopped).toBe(true);
     expect(replacement).not.toBeNull();
-    expect(replacement!.tree).not.toBe(oldSecond!.tree);
-    expect(replacement!.tree.pointerLifetimes.has(82)).toBe(true);
-    expect(() =>
-      host.renderer.cancelHostInputSession([oldSecond!.tree, oldSecond!.tree]),
-    ).not.toThrow();
-    expect(replacement!.tree.pointerLifetimes.has(82)).toBe(true);
+    expect(
+      requireFixture(
+        currentReplacement(),
+        "skia-host-input-cancellation.test.ts:937: expected replacement",
+      ).tree,
+    ).not.toBe(oldSecond.tree);
+    expect(
+      requireFixture(
+        currentReplacement(),
+        "skia-host-input-cancellation.test.ts:938: expected replacement",
+      ).tree.pointerLifetimes.has(82),
+    ).toBe(true);
+    expect(() => {
+      host.renderer.cancelHostInputSession([oldSecond.tree, oldSecond.tree]);
+    }).not.toThrow();
+    expect(
+      requireFixture(
+        currentReplacement(),
+        "skia-host-input-cancellation.test.ts:942: expected replacement",
+      ).tree.pointerLifetimes.has(82),
+    ).toBe(true);
   } finally {
     host.dispose();
   }
@@ -953,7 +987,7 @@ test("batch session cancellation deduplicates roots and continues through callba
   controls.forEach((control, index) =>
     control.onPointerEvent((event) => {
       if (event.phase !== "cancel") return;
-      cancels[index]!++;
+      cancels[index]++;
       if (index < 2)
         throw new Error(`${index === 0 ? "first" : "second"} root cancellation failed`);
     }),
@@ -973,7 +1007,7 @@ test("batch session cancellation deduplicates roots and continues through callba
 
     let failure: unknown;
     try {
-      host.renderer.cancelHostInputSession([first!, first!, second!, third!, second!]);
+      host.renderer.cancelHostInputSession([first, first, second, third, second]);
     } catch (error) {
       failure = error;
     }
@@ -985,9 +1019,9 @@ test("batch session cancellation deduplicates roots and continues through callba
     expect(cancels).toEqual([1, 1, 1]);
     expect(host.mounted.map(({ tree }) => tree.pointerLifetimes.size)).toEqual([0, 0, 0]);
 
-    expect(() =>
-      host.renderer.cancelHostInputSession([third!, second!, first!, third!]),
-    ).not.toThrow();
+    expect(() => {
+      host.renderer.cancelHostInputSession([third, second, first, third]);
+    }).not.toThrow();
     expect(cancels).toEqual([1, 1, 1]);
   } finally {
     host.dispose();
@@ -1005,19 +1039,19 @@ test("hover-only batch cancellation preserves a later root's same-widget observa
   const changes: boolean[] = [];
   second.onHoverChange((hovered) => changes.push(hovered));
   first.onHoverChange((hovered) => {
-    if (!hovered) host.renderer.pointer(b!.tree, { type: "move", x: 6, y: 6, pointerId: 82 });
+    if (!hovered) host.renderer.pointer(b.tree, { type: "move", x: 6, y: 6, pointerId: 82 });
   });
   try {
     first.flush();
     second.flush();
-    host.renderer.pointer(a!.tree, { type: "move", x: 5, y: 5, pointerId: 81 });
-    host.renderer.pointer(b!.tree, { type: "move", x: 5, y: 5, pointerId: 82 });
-    const old = b!.tree.pointerPresentation;
-    host.renderer.cancelHostInputSession([a!.tree, b!.tree]);
+    host.renderer.pointer(a.tree, { type: "move", x: 5, y: 5, pointerId: 81 });
+    host.renderer.pointer(b.tree, { type: "move", x: 5, y: 5, pointerId: 82 });
+    const old = b.tree.pointerPresentation;
+    host.renderer.cancelHostInputSession([a.tree, b.tree]);
     expect(changes).toEqual([true]);
-    expect(b!.tree.pointerPresentation).not.toBe(old);
-    expect(b!.tree.hover).toBe(second.id);
-    expect(b!.tree.presentationPath).toEqual([second.id, b!.tree.scene.rootId]);
+    expect(b.tree.pointerPresentation).not.toBe(old);
+    expect(b.tree.hover).toBe(second.id);
+    expect(b.tree.presentationPath).toEqual([second.id, b.tree.scene.rootId]);
   } finally {
     host.dispose();
   }
@@ -1046,9 +1080,9 @@ test("hover cancellation uses retained geometry and continues leaves after callb
     root.flush();
     host.renderer.pointer(host.tree, { type: "move", x: 5, y: 5 });
     rejectGeometry = true;
-    expect(() => host.renderer.cancelHostInput(host.tree, { type: "session" })).toThrow(
-      "leave failed",
-    );
+    expect(() => {
+      host.renderer.cancelHostInput(host.tree, { type: "session" });
+    }).toThrow("leave failed");
     expect(changes).toEqual(["child", "root"]);
     expect(host.tree.pointerPresentation).toBeNull();
     expect(host.tree.hover).toBeNull();

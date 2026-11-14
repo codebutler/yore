@@ -170,6 +170,6 @@ export interface GeckoSurfaceController {
   ) => void;
   readonly keyboardHandler?: (
     name: string,
-    handler: (event: { readonly key: string }) => boolean | void,
+    handler: (event: { readonly key: string }) => boolean | undefined,
   ) => () => void;
 }

@@ -222,7 +222,7 @@ export function parseRemoteInput(value: unknown, sid: string): RemoteInput | nul
       return null;
     if (
       [sample.movementX, sample.movementY].some(
-        (n) => n !== undefined && (!finite(n) || Math.abs(n as number) > 8192),
+        (n) => n !== undefined && (!finite(n) || Math.abs(n) > 8192),
       )
     )
       return null;
@@ -239,8 +239,8 @@ export function parseRemoteInput(value: unknown, sid: string): RemoteInput | nul
         ...(sample.pointerType === undefined
           ? {}
           : { pointerType: sample.pointerType as DesktopPointerSample["pointerType"] }),
-        ...(sample.primary === undefined ? {} : { primary: sample.primary as boolean }),
-        ...(sample.pressure === undefined ? {} : { pressure: sample.pressure as number }),
+        ...(sample.primary === undefined ? {} : { primary: sample.primary }),
+        ...(sample.pressure === undefined ? {} : { pressure: sample.pressure }),
         ...(sample.movementX === undefined ? {} : { movementX: sample.movementX as number }),
         ...(sample.movementY === undefined ? {} : { movementY: sample.movementY as number }),
         ...(modifiers === undefined
@@ -292,7 +292,7 @@ export function parseRemoteInput(value: unknown, sid: string): RemoteInput | nul
           meta: modifiers.meta,
         },
         ...(sample.unit === undefined ? {} : { unit: sample.unit as DesktopWheelSample["unit"] }),
-        ...(sample.lineStep === undefined ? {} : { lineStep: sample.lineStep as number }),
+        ...(sample.lineStep === undefined ? {} : { lineStep: sample.lineStep }),
       },
     };
   }

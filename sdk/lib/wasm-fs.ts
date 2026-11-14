@@ -253,7 +253,7 @@ export function createFsBridge(
     },
 
     /** Write bytes, creating parent dirs. Tracking-suppressed. */
-    writeFile(rel: string, bytes: Uint8Array<ArrayBufferLike>) {
+    writeFile(rel: string, bytes: Uint8Array) {
       if (!rel) return;
       suppressed = true;
       try {
@@ -350,7 +350,9 @@ export async function persistMirrorOps(
       mime: "application/octet-stream",
       size: blob.size,
       origName: rel.split("/").pop(),
-    }).catch((e) => console.warn("[wasm-fs] persist write:", rel, e));
+    }).catch((e: unknown) => {
+      console.warn("[wasm-fs] persist write:", rel, e);
+    });
     selfEcho?.delete(vp);
   }
   for (const rel of deletes) {
@@ -521,7 +523,7 @@ export function createVfsMirror({
     }
     for (const e of entries) {
       if (e.path == null) continue;
-      const childRel = rel + "/" + e.name;
+      const childRel = rel + "/" + String(e.name);
       if (e.type === "folder") changed = (await seedSubtree(e.path, childRel)) || changed;
       else changed = (await seedFile(e.path, childRel)) || changed;
     }

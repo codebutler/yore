@@ -1,3 +1,4 @@
+import { promiseFrom } from "../../../std/promise.ts";
 import { preparePastedText } from "../../clipboard.ts";
 import { writeRichClipboard } from "./rich-text-clipboard.ts";
 import { projectiveCoordinates } from "./projective-coordinates.ts";
@@ -90,8 +91,8 @@ export class RichTextInputReceiver {
       probe.setAttribute("aria-hidden", "true");
       Object.assign(probe.style, {
         position: "absolute",
-        left: `${point.x}px`,
-        top: `${point.y}px`,
+        left: `${String(point.x)}px`,
+        top: `${String(point.y)}px`,
         width: "0",
         height: "0",
         pointerEvents: "none",
@@ -177,7 +178,7 @@ export class RichTextInputReceiver {
             !event.metaKey &&
             !event.ctrlKey &&
             !event.altKey &&
-            [...event.key].length === 1
+            Array.from(event.key).length === 1
           ) {
             event.preventDefault();
             this.#send({ type: "insert-text", text: event.key });
@@ -187,10 +188,12 @@ export class RichTextInputReceiver {
         if (command.type === "select-all") {
           event.preventDefault();
           this.#observe(
-            this.owner.selectFromHost(async (value) => ({
-              anchor: { path: [], offset: 0 },
-              focus: { path: [], offset: value.presentation.root.childNodes.length },
-            })),
+            this.owner.selectFromHost((value) =>
+              promiseFrom(() => ({
+                anchor: { path: [], offset: 0 },
+                focus: { path: [], offset: value.presentation.root.childNodes.length },
+              })),
+            ),
           );
           return;
         }
@@ -249,6 +252,8 @@ export class RichTextInputReceiver {
           // cross the asynchronous worker boundary; OS data is never reread later.
           this.#send({ type: "paste", content });
         } catch (error) {
+          // Propagate the original host/operation rejection identity, including nullable or non-Error reasons.
+          // oxlint-disable-next-line typescript/prefer-promise-reject-errors
           this.#observe(Promise.reject(error));
         }
       },
@@ -434,7 +439,7 @@ export class RichTextInputReceiver {
         this.#pendingInputs--;
         richTextDebug("receiver:settled", { pending: this.#pendingInputs, ok: true });
       },
-      (error) => {
+      (error: unknown) => {
         this.#pendingInputs--;
         richTextDebug("receiver:settled", {
           pending: this.#pendingInputs,
@@ -488,10 +493,10 @@ export class RichTextInputReceiver {
     const right = left + this.viewport.clientWidth;
     const lower = upper + this.viewport.clientHeight;
     Object.assign(this.#layer.style, {
-      left: this.#outsideCanvasHost ? "0px" : `${left}px`,
-      top: this.#outsideCanvasHost ? "0px" : `${upper}px`,
-      width: this.#outsideCanvasHost ? "0px" : `${this.viewport.clientWidth}px`,
-      height: this.#outsideCanvasHost ? "0px" : `${this.viewport.clientHeight}px`,
+      left: this.#outsideCanvasHost ? "0px" : `${String(left)}px`,
+      top: this.#outsideCanvasHost ? "0px" : `${String(upper)}px`,
+      width: this.#outsideCanvasHost ? "0px" : `${String(this.viewport.clientWidth)}px`,
+      height: this.#outsideCanvasHost ? "0px" : `${String(this.viewport.clientHeight)}px`,
       overflowX: this.#outsideCanvasHost ? "visible" : clipX ? "clip" : "visible",
       overflowY: this.#outsideCanvasHost ? "visible" : clipY ? "clip" : "visible",
     });
@@ -536,15 +541,15 @@ export class RichTextInputReceiver {
       ? Math.max(viewportBounds.top, Math.min(bounds.top, viewportBounds.bottom - 1))
       : 0;
     Object.assign(this.#input.style, {
-      left: this.#outsideCanvasHost ? `${screenX}px` : `${x - left}px`,
-      top: this.#outsideCanvasHost ? `${screenY}px` : `${y - upper}px`,
-      clipPath: `inset(${clipTop}px ${clipRight}px ${clipBottom}px ${clipLeft}px)`,
-      height: `${bottom.y - top.y}px`,
+      left: this.#outsideCanvasHost ? `${String(screenX)}px` : `${String(x - left)}px`,
+      top: this.#outsideCanvasHost ? `${String(screenY)}px` : `${String(y - upper)}px`,
+      clipPath: `inset(${String(clipTop)}px ${String(clipRight)}px ${String(clipBottom)}px ${String(clipLeft)}px)`,
+      height: `${String(bottom.y - top.y)}px`,
       fontFamily: style.fontFamily,
       fontSize: style.fontSize,
       fontWeight: style.fontWeight,
       fontStyle: style.fontStyle,
-      lineHeight: `${bottom.y - top.y}px`,
+      lineHeight: `${String(bottom.y - top.y)}px`,
       caretColor: this.#outsideCanvasHost
         ? "transparent"
         : collapsed && !outside
@@ -552,12 +557,13 @@ export class RichTextInputReceiver {
           : "transparent",
     });
     if (this.#canvasCaret) {
-      const visibleTop = Math.max(bounds.top, viewportBounds!.top);
-      const visibleBottom = Math.min(bounds.bottom, viewportBounds!.bottom);
+      if (!viewportBounds) throw new Error("Canvas caret requires viewport geometry");
+      const visibleTop = Math.max(bounds.top, viewportBounds.top);
+      const visibleBottom = Math.min(bounds.bottom, viewportBounds.bottom);
       Object.assign(this.#canvasCaret.style, {
-        left: `${screenX}px`,
-        top: `${visibleTop}px`,
-        height: `${Math.max(0, visibleBottom - visibleTop)}px`,
+        left: `${String(screenX)}px`,
+        top: `${String(visibleTop)}px`,
+        height: `${String(Math.max(0, visibleBottom - visibleTop))}px`,
         backgroundColor: style.color,
         display:
           collapsed && !outside && visibleBottom > visibleTop && this.#input.matches(":focus")

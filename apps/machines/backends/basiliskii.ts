@@ -1,3 +1,4 @@
+import { promiseFrom } from "../../../sdk/std/promise.ts";
 // basiliskii.ts — Basilisk II (68k Mac II / Quadra) backend. Engine runs off
 // the main thread via js/wasm-worker/basilisk-*.ts. Persistence is disk-only
 // (CBHD dirty blocks); saveState() returns an empty Blob.
@@ -36,6 +37,7 @@ import {
 } from "../../../sdk/system/clipboard.ts";
 import type { Backend, MachineDevice, Profile, VmHandle } from "./backend-types.ts";
 import { readCatalogAsset } from "./catalog-asset.ts";
+import { createBackendLifetime, runBackendCleanup } from "./backend-lifetime.ts";
 
 const ENGINE_URL = new URL("../../../vendor/basiliskii/BasiliskII.mjs", import.meta.url).href;
 const EXTFS_ROOT = "/Home/Documents";
@@ -52,7 +54,7 @@ interface BasiliskConfig {
   disk: string;
   infiniteHd?: string;
   ramsize: number;
-  screen: [number, number];
+  screen?: [number, number];
 }
 
 async function seedExtfsFromHome(): Promise<Array<{ relPath: string; bytes: Uint8Array }>> {
@@ -132,12 +134,47 @@ export const basiliskiiBackend: Backend = {
   },
   async boot(container: Box, profile, savedState, _onProgress, diskOverlay): Promise<VmHandle> {
     acquireSlot("basiliskii", "Basilisk II");
+    const lifetime = createBackendLifetime();
+    let mountedScreen: ReturnType<typeof mountGuestScreen> | null = null;
+    let engine: Awaited<ReturnType<typeof startBasiliskEngine>> | null = null;
+    let netPort: { id: string; detach(): void } | null = null;
+    let unregisterVmDns: (() => void) | null = null;
+    const cleanup = () =>
+      runBackendCleanup([
+        () => {
+          unregisterVmDns?.();
+          unregisterVmDns = null;
+        },
+        () => {
+          try {
+            netPort?.detach();
+          } finally {
+            netPort = null;
+          }
+        },
+        async () => {
+          let files: Awaited<ReturnType<NonNullable<typeof engine>["destroy"]>> = [];
+          try {
+            if (engine) files = await engine.destroy();
+          } finally {
+            engine = null;
+          }
+          if (files.length) await flushExtfsToHome(files);
+        },
+        () => {
+          mountedScreen?.dispose();
+        },
+        () => {
+          releaseSlot("basiliskii");
+        },
+      ]);
     try {
       const config = profile.config as unknown as BasiliskConfig;
       const [sw, sh] = config.screen ?? [640, 480];
 
       const canvas = new Canvas().backing(sw, sh);
       const screen = mountGuestScreen(container, canvas, { width: sw, height: sh });
+      mountedScreen = screen;
 
       const romBytes = await readCatalogAsset(config.rom);
       let diskBytes: Uint8Array;
@@ -174,16 +211,18 @@ export const basiliskiiBackend: Backend = {
       const netBridge = createNetBridge(
         {
           postMessage: (m: unknown) => {
+            if (!lifetime.isActive()) return;
             const msg = m as { type?: string; frame?: Uint8Array };
             if (msg.type === "net-recv" && msg.frame) {
               engine?.receiveEthernet(msg.frame);
             }
           },
         },
-        () => activity.pulse("network"),
+        () => {
+          activity.pulse("network");
+        },
       );
 
-      let engine: Awaited<ReturnType<typeof startBasiliskEngine>> | null = null;
       engine = await startBasiliskEngine({
         engineUrl: ENGINE_URL,
         canvas,
@@ -195,16 +234,19 @@ export const basiliskiiBackend: Backend = {
         screenW: sw,
         screenH: sh,
         onDiskActivity: (kind, id) => {
+          if (!lifetime.isActive()) return;
           if (kind === "cdrom") activity.pulse("cdrom", id ?? "cdrom0");
           else activity.pulse("hdd", id ?? "root");
         },
-        onNetSend: (frame) => netBridge.deliver(frame),
-        onAudioActivity: () => activity.pulse("audio"),
+        onNetSend: (frame) => {
+          if (lifetime.isActive()) netBridge.deliver(frame);
+        },
+        onAudioActivity: () => {
+          if (lifetime.isActive()) activity.pulse("audio");
+        },
       });
 
-      let netPort: { id: string; detach(): void } | null = null;
       let netMac: string | null = null;
-      let unregisterVmDns: (() => void) | null = null;
       try {
         const stream = createV86NetworkStream(netBridge.netShim);
         if (!vnet.isEnabled()) await vnet.enable({ persist: false });
@@ -226,24 +268,36 @@ export const basiliskiiBackend: Backend = {
       let lastClip = getPcClipboardText() || "";
       let audioUnlocked = false;
       const pushClip = (text: string) => {
-        if (!text || text === lastClip) return;
+        if (!lifetime.isActive() || !text || text === lastClip) return;
         lastClip = text;
         engine?.pushClipboard(text);
       };
       const refreshOsClipboard = () => {
-        readSystemClipboard().then((text) => pushClip(text || ""));
+        if (!lifetime.isActive()) return;
+        lifetime.own(
+          readSystemClipboard().then((text) => {
+            pushClip(text || "");
+          }),
+        );
       };
       const onCanvasGesture = () => {
+        if (!lifetime.isActive()) return;
         pushClip(getPcClipboardText() || "");
         if (!audioUnlocked) {
           audioUnlocked = true;
-          void (async () => {
-            await ensureAudio();
-            engine?.markAudioRunning();
-          })();
+          lifetime.own(
+            (async () => {
+              ensureAudio();
+              // The original await of this synchronous initializer yielded once.
+              await Promise.resolve();
+              if (lifetime.isActive()) engine?.markAudioRunning();
+            })(),
+          );
         }
       };
-      canvas.onPointerPress(() => onCanvasGesture());
+      canvas.onPointerPress(() => {
+        onCanvasGesture();
+      });
       canvas.onFocusChange((focused) => {
         if (focused) refreshOsClipboard();
       });
@@ -260,7 +314,9 @@ export const basiliskiiBackend: Backend = {
         devices,
         // vnet attachment for the manager's per-VM Network section (plan L9).
         net: netPort && netMac ? { portId: netPort.id, mac: netMac } : null,
-        onActivity: (cb) => activity.onActivity(cb),
+        onActivity: (cb) => {
+          activity.onActivity(cb);
+        },
         pause() {
           engine?.pause();
         },
@@ -271,33 +327,44 @@ export const basiliskiiBackend: Backend = {
           engine?.reset();
         },
         async insertCd(image) {
-          await engine!.insertCd(image);
+          const activeEngine = engine;
+          if (!lifetime.isActive() || !activeEngine)
+            throw new TypeError("Basilisk II engine has been destroyed");
+          await lifetime.returned(activeEngine.insertCd(image));
         },
         async ejectCd() {
-          await engine!.ejectCd();
+          const activeEngine = engine;
+          if (!lifetime.isActive() || !activeEngine)
+            throw new TypeError("Basilisk II engine has been destroyed");
+          await lifetime.returned(activeEngine.ejectCd());
         },
-        async saveState() {
-          return new Blob([]);
+        saveState() {
+          return promiseFrom(() => {
+            return new Blob([]);
+          });
         },
-        async saveDisk() {
-          const blocks = engine!.readDirtyBlocks();
-          if (!blocks.length) return new Blob([]);
-          const packed = packDiskOverlay(blocks, DISK_BLOCK_SIZE);
-          return new Blob([new Uint8Array(packed)]);
+        saveDisk() {
+          return promiseFrom(() => {
+            const activeEngine = engine;
+            if (!lifetime.isActive() || !activeEngine)
+              throw new TypeError("Basilisk II engine has been destroyed");
+            const blocks = activeEngine.readDirtyBlocks();
+            if (!blocks.length) return new Blob([]);
+            const packed = packDiskOverlay(blocks, DISK_BLOCK_SIZE);
+            return new Blob([new Uint8Array(packed)]);
+          });
         },
-        async destroy() {
-          unregisterVmDns?.();
-          netPort?.detach();
-          netPort = null;
-          const files = (await engine?.destroy()) ?? [];
-          engine = null;
-          if (files.length) await flushExtfsToHome(files);
-          screen.dispose();
-          releaseSlot("basiliskii");
+        destroy() {
+          return lifetime.close(cleanup);
         },
       };
     } catch (err) {
-      releaseSlot("basiliskii");
+      try {
+        await lifetime.close(cleanup);
+      } catch (failure) {
+        if (failure !== err)
+          throw new AggregateError([err, failure], "Basilisk II boot and cleanup failed");
+      }
       throw err;
     }
   },

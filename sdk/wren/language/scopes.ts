@@ -1,3 +1,4 @@
+import { itemAt } from "../../std/array.ts";
 // Names a Wren unit declares below the class level — pure, bun-tested.
 //
 // One token pass over a unit finds every `var` (a local in a block, or a
@@ -74,12 +75,12 @@ export function typeWordTokens(tokens: readonly Token[], tree: Outline): Set<num
   const out = new Set<number>();
   const words = (from: number, to: number) => {
     for (let j = from; j < to; j++) {
-      const t = tokens[j]!;
+      const t = tokens[j];
       if (t.kind === "ident" && (t.text === "of" || t.text === "or")) out.add(t.start);
     }
   };
   for (let k = 0; k < tokens.length; k++) {
-    const t = tokens[k]!;
+    const t = tokens[k];
     if (t.kind !== "ident") continue;
     if (t.text === "as") words(k + 1, typeEnd(tokens, k + 1));
     else if (t.text === "of" && tokens[k - 1]?.text === "(" && tokens[k + 1]?.kind === "ident")
@@ -99,13 +100,13 @@ export function typeNameTokens(
 ): Map<number, "use" | "declaration"> {
   const out = new Map<number, "use" | "declaration">();
   for (let k = 0; k < tokens.length; k++) {
-    if (tokens[k]!.kind !== "ident" || tokens[k]!.text !== "as") continue;
+    if (tokens[k].kind !== "ident" || tokens[k].text !== "as") continue;
     // `import "m" for A as B` is a renaming, not a type.
     let first = k;
-    while (first > 0 && tokens[first - 1]!.line === tokens[k]!.line) first--;
+    while (first > 0 && tokens[first - 1].line === tokens[k].line) first--;
     if (tokens[first]?.text === "import") continue;
     for (let j = k + 1, end = typeEnd(tokens, k + 1); j < end; j++) {
-      const t = tokens[j]!;
+      const t = tokens[j];
       // The notation's words (`as` inside `Fn(T) as U` too) are not names.
       if (t.kind === "ident" && t.text !== "of" && t.text !== "or" && t.text !== "as")
         out.set(t.start, "use");
@@ -132,12 +133,11 @@ function annotationAfter(
   tokens: readonly Token[],
   k: number,
 ): { annotation?: TypeSpan; next: number } {
-  if (tokens[k + 1]?.text !== "as" || tokens[k + 1]!.line !== tokens[k]!.line)
-    return { next: k + 1 };
+  if (tokens[k + 1]?.text !== "as" || tokens[k + 1].line !== tokens[k].line) return { next: k + 1 };
   const end = typeEnd(tokens, k + 2);
   if (end === k + 2) return { next: k + 2 };
-  const start = tokens[k + 2]!.start;
-  const stop = tokens[end - 1]!.end;
+  const start = tokens[k + 2].start;
+  const stop = tokens[end - 1].end;
   return { annotation: { text: source.slice(start, stop), start, end: stop }, next: end };
 }
 
@@ -180,11 +180,11 @@ export function visibleLocal(
     high = index.locals.length;
   while (low < high) {
     const middle = (low + high) >>> 1;
-    if (index.locals[middle]!.from <= offset) low = middle + 1;
+    if (index.locals[middle].from <= offset) low = middle + 1;
     else high = middle;
   }
-  for (let at = low - 1; at >= 0 && index.ends[at]! >= offset; at--) {
-    const local = index.locals[at]!;
+  for (let at = low - 1; at >= 0 && index.ends[at] >= offset; at--) {
+    const local = index.locals[at];
     if (local.to >= offset && (local.kind === "module" || local.at.start <= offset)) return local;
   }
   return undefined;
@@ -195,21 +195,21 @@ export function visibleLocal(
 export function attributeTokens(tokens: readonly Token[]): Set<number> {
   const out = new Set<number>();
   for (let k = 0; k < tokens.length; k++) {
-    if (tokens[k]!.text !== "#" || tokens[k]!.kind !== "punct") continue;
+    if (tokens[k].text !== "#" || tokens[k].kind !== "punct") continue;
     let j = k;
-    out.add(tokens[j++]!.start);
-    if (tokens[j]?.text === "!") out.add(tokens[j++]!.start);
+    out.add(tokens[j++].start);
+    if (tokens[j]?.text === "!") out.add(tokens[j++].start);
     if (tokens[j]?.kind !== "ident") continue;
-    out.add(tokens[j++]!.start);
+    out.add(tokens[j++].start);
     if (tokens[j]?.text === "=") {
-      out.add(tokens[j++]!.start);
-      if (tokens[j]) out.add(tokens[j++]!.start);
+      out.add(tokens[j++].start);
+      if (tokens[j]) out.add(tokens[j++].start);
     } else if (tokens[j]?.text === "(") {
       let depth = 0;
       for (; j < tokens.length; j++) {
-        out.add(tokens[j]!.start);
-        if (tokens[j]!.text === "(") depth++;
-        else if (tokens[j]!.text === ")" && --depth === 0) break;
+        out.add(tokens[j].start);
+        if (tokens[j].text === "(") depth++;
+        else if (tokens[j].text === ")" && --depth === 0) break;
       }
       j++;
     }
@@ -227,7 +227,7 @@ function expressionEnd(tokens: readonly Token[], from: number): number {
   const line = tokens[from]?.line ?? 0;
   let k = from;
   for (; k < tokens.length; k++) {
-    const t = tokens[k]!;
+    const t = tokens[k];
     if (depth === 0 && t.line !== line) break;
     if (t.kind === "punct") {
       if (t.text === "(" || t.text === "[" || t.text === "{") depth++;
@@ -250,7 +250,7 @@ export function analyzeUnit(source: string): UnitScopes {
   const closeOf = new Map<number, number>();
   const stack: number[] = [];
   for (let k = 0; k < tokens.length; k++) {
-    const t = tokens[k]!;
+    const t = tokens[k];
     if (t.kind !== "punct" || !STOP.has(t.text)) continue;
     if (t.text === "{") stack.push(k);
     else {
@@ -260,21 +260,21 @@ export function analyzeUnit(source: string): UnitScopes {
   }
   const endOf = (open: number) => {
     const close = closeOf.get(open);
-    return close === undefined ? source.length : tokens[close]!.start;
+    return close === undefined ? source.length : tokens[close].start;
   };
 
   const locals: LocalName[] = [];
   const open: number[] = [];
   for (let k = 0; k < tokens.length; k++) {
-    const t = tokens[k]!;
+    const t = tokens[k];
     if (t.kind === "punct" && t.text === "{") {
       open.push(k);
       // Block parameters: `{|a, b| … }`, each perhaps `as` a type.
       if (tokens[k + 1]?.text === "|") {
         let p = k + 2;
         let index = 0;
-        while (p < tokens.length && tokens[p]!.text !== "|") {
-          const name = tokens[p]!;
+        while (p < tokens.length && tokens[p].text !== "|") {
+          const name = tokens[p];
           if (name.kind !== "ident") {
             p++;
             continue;
@@ -290,7 +290,7 @@ export function analyzeUnit(source: string): UnitScopes {
             ...(typed.annotation ? { annotation: typed.annotation } : {}),
           });
           p = typed.next;
-          while (p < tokens.length && tokens[p]!.text !== "," && tokens[p]!.text !== "|") p++;
+          while (p < tokens.length && tokens[p].text !== "," && tokens[p].text !== "|") p++;
           if (tokens[p]?.text === ",") p++;
         }
       }
@@ -302,8 +302,8 @@ export function analyzeUnit(source: string): UnitScopes {
     }
     if (t.kind !== "ident") continue;
     if (t.text === "var" && tokens[k + 1]?.kind === "ident") {
-      const name = tokens[k + 1]!;
-      const inner = open[open.length - 1];
+      const name = tokens[k + 1];
+      const inner = itemAt(open, open.length - 1);
       const typed = annotationAfter(source, tokens, k + 1);
       const eq = typed.next;
       const init =
@@ -322,21 +322,21 @@ export function analyzeUnit(source: string): UnitScopes {
       continue;
     }
     if (t.text === "for" && tokens[k + 1]?.text === "(" && tokens[k + 2]?.kind === "ident") {
-      const name = tokens[k + 2]!;
+      const name = tokens[k + 2];
       // The loop body: the block after the closing paren, else its line.
       let depth = 0;
       let p = k + 1;
       for (; p < tokens.length; p++) {
-        const x = tokens[p]!.text;
+        const x = tokens[p].text;
         if (x === "(") depth++;
         else if (x === ")" && --depth === 0) break;
       }
-      const body = tokens[p + 1];
+      const body = itemAt(tokens, p + 1);
       const to =
         body?.text === "{"
           ? endOf(p + 1)
           : body
-            ? tokens[expressionEnd(tokens, p + 1) - 1]!.end
+            ? tokens[expressionEnd(tokens, p + 1) - 1].end
             : source.length;
       const typed = annotationAfter(source, tokens, k + 2);
       const inAt = typed.next;
@@ -359,7 +359,7 @@ export function analyzeUnit(source: string): UnitScopes {
     for (const m of cls.members) {
       if (m.bodyStart === null) continue;
       for (const param of m.parameters) {
-        const at = tokens[tokenIndexFrom(tokens, param.start)];
+        const at = itemAt(tokens, tokenIndexFrom(tokens, param.start));
         if (at?.start === param.start)
           locals.push({
             name: param.name,
@@ -380,7 +380,7 @@ export function analyzeUnit(source: string): UnitScopes {
     // declared THERE: that is its definition, whatever assigns it later.
     const declaredAt = new Set<string>();
     for (const f of cls.fields) {
-      const at = tokens[tokenIndexFrom(tokens, f.start)];
+      const at = itemAt(tokens, tokenIndexFrom(tokens, f.start));
       if (at?.start !== f.start || at.text !== f.name || found.has(f.name)) continue;
       declaredAt.add(f.name);
       found.set(f.name, {
@@ -394,7 +394,7 @@ export function analyzeUnit(source: string): UnitScopes {
     // Only the class's own tokens: a pass over the whole unit per class
     // made a long module quadratic.
     for (let k = tokenIndexFrom(tokens, cls.open); k < tokens.length; k++) {
-      const t = tokens[k]!;
+      const t = tokens[k];
       if (t.start >= end) break;
       if (t.kind !== "ident" || !t.text.startsWith("_")) continue;
       const assigned =
@@ -443,18 +443,18 @@ export function positionOf(scopes: UnitScopes, offset: number): { line: number; 
   let hi = scopes.lineStarts.length - 1;
   while (lo < hi) {
     const mid = (lo + hi + 1) >> 1;
-    if (scopes.lineStarts[mid]! <= offset) lo = mid;
+    if (scopes.lineStarts[mid] <= offset) lo = mid;
     else hi = mid - 1;
   }
-  return { line: lo + 1, col: offset - scopes.lineStarts[lo]! + 1 };
+  return { line: lo + 1, col: offset - scopes.lineStarts[lo] + 1 };
 }
 
 /** Whether the call closing at token `close` takes a block argument: a
  *  `{` right after the `)`, on the same line — on the next line it is a
  *  block statement of its own. */
 export function trailingBlock(tokens: readonly Token[], close: number): boolean {
-  const at = tokens[close];
-  const next = tokens[close + 1];
+  const at = itemAt(tokens, close);
+  const next = itemAt(tokens, close + 1);
   return at !== undefined && next?.text === "{" && next.line === at.line;
 }
 
@@ -465,7 +465,7 @@ export function tokenIndexFrom(tokens: readonly Token[], offset: number): number
   let hi = tokens.length;
   while (lo < hi) {
     const mid = (lo + hi) >> 1;
-    if (tokens[mid]!.start < offset) lo = mid + 1;
+    if (tokens[mid].start < offset) lo = mid + 1;
     else hi = mid;
   }
   return lo;

@@ -1,3 +1,4 @@
+import { itemAt } from "../../std/array.ts";
 // Shared OSC 133 state. Adapters report buffer positions; redraw, command
 // status, ordering, retention and notifications have one implementation.
 import type { TerminalMark } from "../renderer/terminal-surface-contract.ts";
@@ -19,14 +20,14 @@ export function createPromptMarks() {
       return id;
     },
     commandStart() {
-      const m = marks[marks.length - 1];
+      const m = itemAt(marks, marks.length - 1);
       if (m) {
         m.running = true;
         fire();
       }
     },
     commandEnd(status: number) {
-      const m = marks[marks.length - 1];
+      const m = itemAt(marks, marks.length - 1);
       if (m) {
         m.exit = Number.isFinite(status) ? status : 0;
         m.running = false;

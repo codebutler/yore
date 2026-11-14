@@ -23,7 +23,7 @@ describe("chartFrame", () => {
   test("marks the arcs under the hovered and selected folders", () => {
     const frame = chartFrame(arcs, tree, "/Home/Downloads", "/Home/readme.txt", false, 5);
     const flags = Object.fromEntries(
-      arcs.map((a, i) => [a.node.path, [frame.arcs[i]![7], frame.arcs[i]![8]]]),
+      arcs.map((a, i) => [a.node.path, [frame.arcs[i][7], frame.arcs[i][8]]]),
     );
     expect(flags).toEqual({
       "/Home/Downloads": [true, false],

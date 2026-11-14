@@ -20,7 +20,9 @@ afterStorageTest(() => {
   releaseStorage();
 });
 
-beforeEach(() => store.clear());
+beforeEach(() => {
+  store.clear();
+});
 
 describe("executor decorations", () => {
   test("defaults to frameless", () => {

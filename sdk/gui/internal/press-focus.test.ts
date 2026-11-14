@@ -3,8 +3,9 @@
 // path, whose button and check executors are shared), and the DOM's native
 // peer is told to keep its default focus off.
 
+import { TestWidgetNode } from "./test-widget-node.ts";
 import { expect, test } from "bun:test";
-import { RecordingRenderer, WidgetNode } from "../widget-kernel.ts";
+import { RecordingRenderer } from "../widget-kernel.ts";
 import { Box } from "./widgets/box.ts";
 import { Button } from "./widgets/button.ts";
 import { Input } from "./widgets/input.ts";
@@ -30,7 +31,7 @@ function pressButton(keep: boolean) {
   if (keep) button.focusOnPress(false);
   let presses = 0;
   button.onClick(() => presses++);
-  const mounted = button.mount(renderer, "desktop");
+  const mounted = widgetKernel(button).mount(renderer, "desktop");
   const inputs = renderer.mounts[0].inputs;
   const pointer = (phase: "down" | "up") => ({
     type: "button-pointer" as const,
@@ -74,7 +75,7 @@ test("a key that does not take the focus on press is pressed, and Tab still focu
   let presses = 0;
   key.onClick(() => presses++);
   const root = new Box().child(field).child(key);
-  const mounted = root.mount(renderer, "keypad");
+  const mounted = widgetKernel(root).mount(renderer, "keypad");
   mounted.selectInputLead(true);
   const inputs = renderer.mounts[0].inputs;
   inputs.observeFocus({ id: field.id, focused: true });
@@ -124,7 +125,7 @@ test("a keep-focus button is pressed without taking the focus", () => {
 
 test("a keep-focus check box toggles without taking the focus", () => {
   for (const keep of [false, true]) {
-    const checkbox = new WidgetNode("checkbox")
+    const checkbox = new TestWidgetNode("checkbox")
       .control({ checked: false, enabled: true, ...(keep ? { pressFocus: "keep" } : {}) })
       .semantics({ checked: false });
     const renderer = new RecordingRenderer();
@@ -171,7 +172,9 @@ test("takeFocusOnPress makes a focus stop that takes the press focus", () => {
     true,
   ]);
   // A focusability the widget set for itself is left alone.
-  const own = new Box().semantics({ focusable: false } as never).takeFocusOnPress();
+  const own = widgetKernel(new Box())
+    .semantics({ focusable: false } as never)
+    .takeFocusOnPress();
   expect(widgetKernel(own).state.semantics.focusable).toBe(false);
 });
 
@@ -179,7 +182,7 @@ test("a press inside a container that only declares editing operations requests 
   const renderer = new RecordingRenderer();
   const inner = new Box();
   const container = new Box().editOperations(["copy"]).child(inner);
-  const mounted = container.mount(renderer, "edit-container");
+  const mounted = widgetKernel(container).mount(renderer, "edit-container");
   renderer.mounts[0].inputs.event({
     type: "pointer",
     id: inner.id,
@@ -205,7 +208,7 @@ test("a primary press on an editing surface, or inside it, requests its focus", 
   const renderer = new RecordingRenderer();
   const inner = new Box();
   const surface = new Box().takeFocusOnPress().editOperations(["copy"]).child(inner);
-  const mounted = surface.mount(renderer, "edit-surface");
+  const mounted = widgetKernel(surface).mount(renderer, "edit-surface");
   const inputs = renderer.mounts[0].inputs;
   const press = (id: number, button = 0) =>
     inputs.event({
@@ -229,7 +232,7 @@ test("a primary press on an editing surface, or inside it, requests its focus", 
 test("a press on a canvas that declares editing operations requests its focus", () => {
   const renderer = new RecordingRenderer();
   const canvas = new VectorCanvas().takeFocusOnPress().editOperations(["select-all"]);
-  const mounted = canvas.mount(renderer, "edit-canvas");
+  const mounted = widgetKernel(canvas).mount(renderer, "edit-canvas");
   renderer.mounts[0].inputs.event({
     type: "vector-canvas-pointer",
     id: canvas.id,
@@ -243,7 +246,7 @@ test("a button inside an editing surface keeps its own press", () => {
   const renderer = new RecordingRenderer();
   const button = new Button("Go").focusOnPress(false);
   const surface = new Box().takeFocusOnPress().editOperations(["copy"]).child(button);
-  const mounted = surface.mount(renderer, "edit-surface-button");
+  const mounted = widgetKernel(surface).mount(renderer, "edit-surface-button");
   renderer.mounts[0].inputs.event({
     type: "pointer",
     id: button.id,
@@ -260,7 +263,7 @@ test("a field or another focus stop inside an editing surface keeps its own pres
   const stop = new Box().focusStop();
   const plain = new Box().child(stop);
   const surface = new Box().takeFocusOnPress().editOperations(["copy"]).child(field).child(plain);
-  const mounted = surface.mount(renderer, "edit-surface-stops");
+  const mounted = widgetKernel(surface).mount(renderer, "edit-surface-stops");
   const down = (id: number) =>
     renderer.mounts[0].inputs.event({
       type: "pointer",
@@ -280,7 +283,7 @@ test("a plain button inside an editing surface keeps its own press", () => {
   const renderer = new RecordingRenderer();
   const button = new Button("Go");
   const surface = new Box().takeFocusOnPress().editOperations(["copy"]).child(button);
-  const mounted = surface.mount(renderer, "edit-surface-plain-button");
+  const mounted = widgetKernel(surface).mount(renderer, "edit-surface-plain-button");
   renderer.mounts[0].inputs.event({
     type: "pointer",
     id: button.id,
@@ -299,7 +302,7 @@ test("releaseInputRouteFocus clears only a focus the root holds", () => {
   const renderer = new RecordingRenderer();
   const field = new Input();
   const root = new Box().child(field);
-  const mounted = root.mount(renderer, "window");
+  const mounted = widgetKernel(root).mount(renderer, "window");
   widgetKernel(root).releaseInputRouteFocus();
   expect(renderer.focusRequests).toEqual([]);
   renderer.mounts[0].inputs.observeFocus({ id: field.id, focused: true });
@@ -316,7 +319,7 @@ function releasedField() {
   const field = new Input();
   const other = new Input();
   const root = new Box().child(field).child(other);
-  const mounted = root.mount(renderer, "window");
+  const mounted = widgetKernel(root).mount(renderer, "window");
   mounted.selectInputLead(true);
   renderer.mounts[0].inputs.observeFocus({ id: field.id, focused: true });
   mounted.selectInputLead(false);
@@ -381,7 +384,7 @@ test("a press inside a focus-stop container focuses the container, without scrol
   const renderer = new RecordingRenderer();
   const row = new Box();
   const list = new Box().focusStop().child(row);
-  const mounted = new Box().child(list).mount(renderer, "list");
+  const mounted = widgetKernel(new Box().child(list)).mount(renderer, "list");
   press(renderer.mounts[0].inputs, row.id);
   expect(renderer.focusRequests.map((request) => [request.id, request.preventScroll])).toEqual([
     [list.id, true],
@@ -394,7 +397,7 @@ test("a press on a control inside a focus-stop container leaves the focus to the
   const key = new Button("Copy").focusOnPress(false);
   const field = new Input();
   const list = new Box().focusStop().child(key).child(field);
-  const mounted = list.mount(renderer, "list-controls");
+  const mounted = widgetKernel(list).mount(renderer, "list-controls");
   press(renderer.mounts[0].inputs, key.id);
   press(renderer.mounts[0].inputs, field.id);
   expect(renderer.focusRequests.map((request) => request.id)).not.toContain(list.id);
@@ -404,7 +407,7 @@ test("a press on a control inside a focus-stop container leaves the focus to the
 test("a press inside a capability with its own focusable peer requests no focus", () => {
   const renderer = new RecordingRenderer();
   const inner = new Box();
-  const editor = new WidgetNode("code-editor").control({ focusStop: true }).append(inner);
+  const editor = new TestWidgetNode("code-editor").control({ focusStop: true }).append(inner);
   const mounted = editor.mount(renderer, "editor");
   press(renderer.mounts[0].inputs, inner.id);
   expect(renderer.focusRequests).toEqual([]);
@@ -418,7 +421,7 @@ test("a renderer whose platform focuses on press (the DOM) is not asked again", 
   });
   const row = new Box();
   const list = new Box().focusStop().child(row);
-  const mounted = list.mount(renderer, "native-list");
+  const mounted = widgetKernel(list).mount(renderer, "native-list");
   press(renderer.mounts[0].inputs, row.id);
   expect(renderer.focusRequests).toEqual([]);
   mounted.dispose();

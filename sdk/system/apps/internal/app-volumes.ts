@@ -21,7 +21,7 @@ export function appVolumes(
   bundledWaps: readonly BundledWap[] = [],
   readBundledBody: (url: string) => Promise<string> = async (url) => {
     const response = await fetch(url);
-    if (!response.ok) throw new Error(`${url}: HTTP ${response.status}`);
+    if (!response.ok) throw new Error(`${url}: HTTP ${String(response.status)}`);
     return response.text();
   },
 ): Mount[] {

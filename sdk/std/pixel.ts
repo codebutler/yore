@@ -126,8 +126,9 @@ export function floodFill(pixels: PixelBuffer, x: number, y: number, targetHex: 
 
   const stack = [x, y];
   while (stack.length) {
-    const py = stack.pop()!;
-    const px = stack.pop()!;
+    const py = stack[stack.length - 1];
+    const px = stack[stack.length - 2];
+    stack.length -= 2;
     let lx = px;
     while (lx >= 0 && matches(at(lx, py))) lx--;
     lx++;
@@ -186,7 +187,7 @@ export const BAYER4: readonly (readonly number[])[] = [
 
 /** Whether the pixel at x, y takes the ink in a halftone of `density` (0 to 1). */
 export function halftoneInk(x: number, y: number, density: number): boolean {
-  return BAYER4[y & 3]![x & 3]! / 16 < Math.max(0, Math.min(1, density));
+  return BAYER4[y & 3][x & 3] / 16 < Math.max(0, Math.min(1, density));
 }
 
 /** `color`'s bytes, as painted (its own hex, never a theme token — the

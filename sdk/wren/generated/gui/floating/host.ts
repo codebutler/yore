@@ -125,9 +125,9 @@ export const bindings: readonly ServiceBinding[] = [
           ((r) => ({
             ...compact(r),
             anchor: compact(r.anchor),
-            boundary: r?.boundary == null ? undefined : compact(r.boundary),
+            boundary: r.boundary == null ? undefined : compact(r.boundary),
             content: wrapWidget.unwrap(r.content),
-            trigger: r?.trigger == null ? undefined : wrapWidget.unwrap(r.trigger),
+            trigger: r.trigger == null ? undefined : wrapWidget.unwrap(r.trigger),
           }))(a.options),
         ),
       ),

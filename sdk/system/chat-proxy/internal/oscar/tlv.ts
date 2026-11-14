@@ -36,8 +36,8 @@ export function decodeTlvs(buf: Uint8Array): Tlv[] {
   const out: Tlv[] = [];
   let o = 0;
   while (o + 4 <= buf.length) {
-    const type = (buf[o]! << 8) | buf[o + 1]!;
-    const len = (buf[o + 2]! << 8) | buf[o + 3]!;
+    const type = (buf[o] << 8) | buf[o + 1];
+    const len = (buf[o + 2] << 8) | buf[o + 3];
     o += 4;
     if (o + len > buf.length) break;
     out.push({ type, value: buf.subarray(o, o + len) });

@@ -36,8 +36,8 @@ const stroke = (c: Color, width: number) =>
 
 function polyline(path: Path, pts: readonly number[], close: boolean): void {
   if (pts.length < 2) return;
-  path.moveTo(pts[0]!, pts[1]!);
-  for (let i = 2; i < pts.length; i += 2) path.lineTo(pts[i]!, pts[i + 1]!);
+  path.moveTo(pts[0], pts[1]);
+  for (let i = 2; i < pts.length; i += 2) path.lineTo(pts[i], pts[i + 1]);
   if (close) path.close();
 }
 

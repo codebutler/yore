@@ -93,7 +93,7 @@ export class ShareStatus extends Widget {
   /** Shows the chip for a session as `info` describes it. */
   show(info: ShareStatusInfo): this {
     const { role = "host", state = "connected", memberCount = 1, hostName = "" } = info;
-    const here = memberCount > 1 ? ` · ${memberCount} here` : "";
+    const here = memberCount > 1 ? ` · ${String(memberCount)} here` : "";
     const text =
       role === "host"
         ? `YoreLink${here}`

@@ -7,19 +7,19 @@ import { cssColor as color } from "./css-color.ts";
 export function length(value: Length): string {
   switch (value.unit) {
     case "px":
-      return `${value.value}px`;
+      return `${String(value.value)}px`;
     case "em":
-      return `${value.value}em`;
+      return `${String(value.value)}em`;
     case "character":
-      return `${value.value}ch`;
+      return `${String(value.value)}ch`;
     case "percent":
-      return `${value.value}%`;
+      return `${String(value.value)}%`;
     case "viewport-width":
-      return `${value.value}vw`;
+      return `${String(value.value)}vw`;
     case "viewport-height":
-      return `${value.value}vh`;
+      return `${String(value.value)}vh`;
     case "fraction":
-      return `${value.value}fr`;
+      return `${String(value.value)}fr`;
     case "calculation":
       return `calc(${length(value.left)} ${value.operator === "add" ? "+" : "-"} ${length(value.right)})`;
     case "environment":
@@ -70,15 +70,18 @@ export function alignContent(value: NonNullable<LayoutState["contentAlign"]>): s
 }
 
 export function insets(value: Insets): string {
-  return `${value.top}px ${value.right}px ${value.bottom}px ${value.left}px`;
+  return `${String(value.top)}px ${String(value.right)}px ${String(value.bottom)}px ${String(value.left)}px`;
 }
 
 export function linearGradient(value: PaintState["linearGradient"]): string | undefined {
   if (!value || value.stops.length < 2) return undefined;
   const stops = value.stops
-    .map((stop) => `${color(stop.color)}${stop.position === undefined ? "" : ` ${stop.position}%`}`)
+    .map(
+      (stop) =>
+        `${color(stop.color)}${stop.position === undefined ? "" : ` ${String(stop.position)}%`}`,
+    )
     .join(", ");
-  return `linear-gradient(${value.angleDegrees}deg, ${stops})`;
+  return `linear-gradient(${String(value.angleDegrees)}deg, ${stops})`;
 }
 
 export function repeatingLinearGradient(
@@ -91,15 +94,18 @@ export function repeatingLinearGradient(
         `${color(stop.color)}${stop.position === undefined ? "" : ` ${length(stop.position)}`}`,
     )
     .join(", ");
-  return `repeating-linear-gradient(${value.angleDegrees}deg, ${stops})`;
+  return `repeating-linear-gradient(${String(value.angleDegrees)}deg, ${stops})`;
 }
 
 export function radialGradient(value: PaintState["radialGradient"]): string | undefined {
   if (!value || value.stops.length < 2) return undefined;
   const stops = value.stops
-    .map((stop) => `${color(stop.color)}${stop.position === undefined ? "" : ` ${stop.position}%`}`)
+    .map(
+      (stop) =>
+        `${color(stop.color)}${stop.position === undefined ? "" : ` ${String(stop.position)}%`}`,
+    )
     .join(", ");
-  return `radial-gradient(${value.shape} at ${value.center[0]}% ${value.center[1]}%, ${stops})`;
+  return `radial-gradient(${value.shape} at ${String(value.center[0])}% ${String(value.center[1])}%, ${stops})`;
 }
 
 /** A `box-shadow` list. */
@@ -107,15 +113,15 @@ export function boxShadows(shadows: readonly ShadowState[]): string {
   return shadows
     .map(
       (shadow) =>
-        `${shadow.inset ? "inset " : ""}${shadow.offsetX}px ${shadow.offsetY}px ${shadow.blur}px ${shadow.spread}px ${color(shadow.color)}`,
+        `${shadow.inset ? "inset " : ""}${String(shadow.offsetX)}px ${String(shadow.offsetY)}px ${String(shadow.blur)}px ${String(shadow.spread)}px ${color(shadow.color)}`,
     )
     .join(",");
 }
 
 export function borderRadius(value: PaintState["radius"]): string | undefined {
   if (value === undefined) return undefined;
-  if (typeof value === "number") return `${value}px`;
-  return `${value.topLeft}px ${value.topRight}px ${value.bottomRight}px ${value.bottomLeft}px`;
+  if (typeof value === "number") return `${String(value)}px`;
+  return `${String(value.topLeft)}px ${String(value.topRight)}px ${String(value.bottomRight)}px ${String(value.bottomLeft)}px`;
 }
 
 export function transform(value: PaintState["transform"]): string | undefined {
@@ -123,12 +129,12 @@ export function transform(value: PaintState["transform"]): string | undefined {
   const parts: string[] = [];
   if (value.translateX !== undefined || value.translateY !== undefined)
     parts.push(
-      `translate(${typeof value.translateX === "number" ? `${value.translateX}px` : value.translateX ? length(value.translateX) : "0px"}, ${typeof value.translateY === "number" ? `${value.translateY}px` : value.translateY ? length(value.translateY) : "0px"})`,
+      `translate(${typeof value.translateX === "number" ? `${String(value.translateX)}px` : value.translateX ? length(value.translateX) : "0px"}, ${typeof value.translateY === "number" ? `${String(value.translateY)}px` : value.translateY ? length(value.translateY) : "0px"})`,
     );
   if (value.scaleX !== undefined || value.scaleY !== undefined)
-    parts.push(`scale(${value.scaleX ?? 1}, ${value.scaleY ?? value.scaleX ?? 1})`);
-  if (value.rotateDegrees !== undefined) parts.push(`rotate(${value.rotateDegrees}deg)`);
-  if (value.rotateYDegrees !== undefined) parts.push(`rotateY(${value.rotateYDegrees}deg)`);
+    parts.push(`scale(${String(value.scaleX ?? 1)}, ${String(value.scaleY ?? value.scaleX ?? 1)})`);
+  if (value.rotateDegrees !== undefined) parts.push(`rotate(${String(value.rotateDegrees)}deg)`);
+  if (value.rotateYDegrees !== undefined) parts.push(`rotateY(${String(value.rotateYDegrees)}deg)`);
   return parts.join(" ") || undefined;
 }
 
@@ -145,11 +151,14 @@ const threeFrames = (name: string, frame: (i: number) => string) =>
   `@keyframes ${name} { 0% { ${frame(0)} } 50% { ${frame(1)} } 100% { ${frame(2)} } }`;
 export const LOOP_KEYFRAMES_CSS = [
   "@keyframes yore-retained-marquee { from { transform:translateX(0); } to { transform:translateX(-50%); } }",
-  threeFrames("yore-retained-pulse", (i) => `opacity:${ANIMATION_FRAMES.pulse.opacity[i]};`),
+  threeFrames(
+    "yore-retained-pulse",
+    (i) => `opacity:${String(ANIMATION_FRAMES.pulse.opacity[i])};`,
+  ),
   threeFrames(
     "yore-widget-attention",
     (i) =>
-      `opacity:${ANIMATION_FRAMES.attention.opacity[i]}; transform:scale(${ANIMATION_FRAMES.attention.scale[i]});`,
+      `opacity:${String(ANIMATION_FRAMES.attention.opacity[i])}; transform:scale(${String(ANIMATION_FRAMES.attention.scale[i])});`,
   ),
   threeFrames(
     "yore-widget-background-pulse",
@@ -170,7 +179,7 @@ export function ruledBackground(
 ): string {
   const pitch =
     typeof lineHeight === "number"
-      ? `${lineHeight}em`
+      ? `${String(lineHeight)}em`
       : lineHeight !== undefined && lineHeight !== "normal" && lineHeight.unit === "px"
         ? length(lineHeight)
         : undefined;
@@ -178,7 +187,7 @@ export function ruledBackground(
   const ink = color(lines.color);
   return (
     `repeating-linear-gradient(to bottom, transparent 0, transparent calc(${pitch} - 1px), ` +
-    `${ink} calc(${pitch} - 1px), ${ink} ${pitch}) 0 ${lines.offset}px repeat local, ` +
+    `${ink} calc(${pitch} - 1px), ${ink} ${pitch}) 0 ${String(lines.offset)}px repeat local, ` +
     (background ? color(background) : "transparent")
   );
 }
@@ -191,6 +200,6 @@ export function gridLineBackground(lines: NonNullable<PaintState["gridLines"]>):
   const ink = color(lines.color);
   return {
     image: `linear-gradient(to right, ${ink} 1px, transparent 1px),linear-gradient(to bottom, ${ink} 1px, transparent 1px)`,
-    size: `${lines.spacing}px ${lines.spacing}px`,
+    size: `${String(lines.spacing)}px ${String(lines.spacing)}px`,
   };
 }

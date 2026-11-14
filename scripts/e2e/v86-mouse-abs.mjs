@@ -1,3 +1,4 @@
+import { installBrowserInspection } from "./lib/browser-inspection.mjs";
 // v86-mouse-abs.mjs — end-to-end proof of v86 seamless (absolute) mouse (#727).
 //
 // v86 emulates VMware's vmmouse absolute pointing device; the machines backend
@@ -38,11 +39,13 @@ const PORT = process.argv[2] || "8938";
 const BASE = `http://localhost:${PORT}`;
 const SHOT_DIR = process.env.SHOT_DIR || "/tmp";
 
+/** @param {string} msg */
 function fail(msg) {
   console.error(`E2E FAIL: ${msg}`);
   process.exit(1);
 }
 
+/** @param {string} p */
 const b64 = (p) => {
   const url = new URL(p, import.meta.url);
   if (!existsSync(url)) fail(`${p} missing — build it (see header)`);
@@ -63,6 +66,7 @@ const page = await browser.newPage({ viewport: { width: 1280, height: 900 } });
 // clicks; sweep them continuously instead of once (see lib/quiet-desktop.mjs).
 await suppressBootWindows(page);
 const mouseLogs = [];
+await page.addInitScript(installBrowserInspection);
 page.on("console", (m) => {
   const t = m.text();
   if (/machines-mouse/i.test(t)) mouseLogs.push(t);
@@ -105,6 +109,7 @@ await nukeTips();
 await page.evaluate(
   async ({ pcctl, vmmouse }) => {
     const vfs = await import("/sdk/system/files.ts");
+    /** @param {string} s */
     const bytes = (s) => Uint8Array.from(atob(s), (c) => c.charCodeAt(0));
     await vfs.write("/Home/pcctl", { blob: new Blob([bytes(pcctl)]) });
     await vfs.write("/Home/vmmouse-enable", { blob: new Blob([bytes(vmmouse)]) });
@@ -152,18 +157,24 @@ await manager.getByText("Start", { exact: true }).click({ timeout: 15_000 });
 await page.locator('.yore-window[app="machines"] canvas').waitFor({ timeout: 30_000 });
 await page.evaluate(() => {
   const vm = [...document.querySelectorAll('.yore-window[app="machines"]')].find((w) =>
-    w.$root?.querySelector("canvas"),
+    window.__pcE2E?.root(w)?.querySelector("canvas"),
   );
   if (!vm) throw new Error("no canvas in VM window");
+  const mountedCanvas = window.__pcE2E?.root(vm)?.querySelector("canvas");
+  if (!(vm instanceof HTMLElement) || !mountedCanvas)
+    throw new Error("VM window/canvas is missing");
   window.__vmWin = vm;
-  window.__vmCanvas = vm.$root.querySelector("canvas");
+  window.__vmCanvas = mountedCanvas;
 });
 console.log("v86 worker constructed; waiting for guest boot…");
 
 async function canvasHash() {
   return page.evaluate(() => {
     const c = window.__vmCanvas;
-    const d = c.getContext("2d").getImageData(0, 0, c.width, c.height).data;
+    if (!c) throw new Error("VM canvas is missing");
+    const context = c.getContext("2d");
+    if (!context) throw new Error("VM canvas context is missing");
+    const d = context.getImageData(0, 0, c.width, c.height).data;
     let h = 0;
     for (let i = 0; i < d.length; i += 97) h = (h * 31 + d[i]) | 0;
     return h;
@@ -186,8 +197,8 @@ await page.waitForTimeout(2000);
 console.log("guest console settled");
 
 await page.evaluate(() => {
-  window.__vmWin.classList.add("active");
-  window.__vmCanvas.focus();
+  window.__vmWin?.classList.add("active");
+  window.__vmCanvas?.focus();
 });
 
 const guest = guestConsole(page);
@@ -206,7 +217,7 @@ if (!(await guest.waitForShell("mabs-ready.txt")))
   fail("the guest shell never wrote /Home/mabs-ready.txt (not ready)");
 await guest.line("sh /mnt/Home/mabs-stage.sh");
 const staged = await guest.waitForHostFile("/Home/mabs.staged", 120_000);
-if (staged !== "0") fail(`staging the guest clients failed (mabs.staged = ${staged})`);
+if (staged !== "0") fail(`staging the guest clients failed (mabs.staged = ${String(staged)})`);
 console.log("guest shell ready; clients staged");
 
 // Run it, and move the pointer over the canvas centre until the host has gone
@@ -253,10 +264,12 @@ const x = Number(m[1]);
 const y = Number(m[2]);
 if (!(x > 12000 && x < 54000 && y > 12000 && y < 54000)) {
   fail(
-    `read-back absolute coord (${x}, ${y}) not near canvas centre (~32768) — see v86-mouse-abs-verified.png`,
+    `read-back absolute coord (${String(x)}, ${String(y)}) not near canvas centre (~32768) — see v86-mouse-abs-verified.png`,
   );
 }
-console.log(`OK: host pointer → guest-readable absolute queue → (${x}, ${y}) ≈ canvas centre`);
+console.log(
+  `OK: host pointer → guest-readable absolute queue → (${String(x)}, ${String(y)}) ≈ canvas centre`,
+);
 
 // Clean up staged files.
 await page.evaluate(async () => {
@@ -273,7 +286,7 @@ await page.evaluate(async () => {
     await vfs.remove(f).catch(() => {});
 });
 console.log(
-  `E2E PASS: v86 seamless mouse — guest-activated vmmouse → host seamless + absolute (${x}, ${y}) round-tripped`,
+  `E2E PASS: v86 seamless mouse — guest-activated vmmouse → host seamless + absolute (${String(x)}, ${String(y)}) round-tripped`,
 );
 await browser.close();
 process.exit(0);

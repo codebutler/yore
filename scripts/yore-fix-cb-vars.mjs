@@ -46,6 +46,7 @@ for (const line of diff.split("\n")) {
   }
 }
 
+/** @param {string} s */
 function isQuotedCbDot(s) {
   return /["'`][^"'`]*\bcb\./.test(s) || /\bcb\.[a-zA-Z0-9_.-]*["'`]/.test(s);
 }
@@ -81,7 +82,7 @@ for (const [file, entries] of files) {
   }
 }
 
-console.log(`planned line fixes: ${fixCount} across ${fixesByFile.size} files`);
+console.log(`planned line fixes: ${String(fixCount)} across ${String(fixesByFile.size)} files`);
 
 let applied = 0;
 let missed = 0;
@@ -98,4 +99,4 @@ for (const [file, fixes] of fixesByFile) {
   }
   writeFileSync(file, text);
 }
-console.log(`applied: ${applied}, missed: ${missed}`);
+console.log(`applied: ${String(applied)}, missed: ${String(missed)}`);

@@ -69,7 +69,7 @@ const px = (n: number) => Math.round(n);
 
 /** A wing: a quadrilateral from its root on the body out to its tip. */
 function wing(p: Painter, points: readonly (readonly [number, number])[]): void {
-  const path = new Path().moveTo(points[0]![0], points[0]![1]);
+  const path = new Path().moveTo(points[0][0], points[0][1]);
   for (const [x, y] of points.slice(1)) path.lineTo(x, y);
   path.close();
   p.drawPath(path, WING);
@@ -147,7 +147,7 @@ workerCanvas()
     if (spawnAcc > 2) spawnAcc = 2; // a paused tab must not burst
     // Move, dropping what has flown off the screen.
     for (let i = items.length - 1; i >= 0; i--) {
-      const it = items[i]!;
+      const it = items[i];
       it.x += DIR_X * SPEED * dt;
       it.y += DIR_Y * SPEED * dt;
       it.wingPhase += it.wingHz * dt;
@@ -160,7 +160,7 @@ workerCanvas()
     height = p.height;
     p.clear();
     for (let i = items.length - 1; i >= 0; i--) {
-      const it = items[i]!;
+      const it = items[i];
       const flap = Math.sin(it.wingPhase);
       if (it.kind === "toaster") drawToaster(p, it.x, it.y, it.scale, flap);
       else drawToast(p, it.x, it.y, it.scale, flap);

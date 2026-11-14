@@ -267,3 +267,148 @@ test("end-to-end: /Ctl over the mux via serveCtlVsock", async () => {
   drainReplies();
   expect(new TextDecoder().decode(new Uint8Array(replies))).toBe("OK 10\nclip-value");
 });
+
+test("destroy closes all peers before notifying them exactly once under reentrancy", () => {
+  const { mux, sent } = makeMux();
+  const connections: VsockConnection[] = [];
+  const closed: number[] = [];
+  mux.listen(1024, (conn) => {
+    connections.push(conn);
+    conn.onClose(function (this: VsockConnection) {
+      expect(this).toBe(conn);
+      expect(connections.every((peer) => !peer.open)).toBe(true);
+      expect(conn.write(new Uint8Array([1]))).toBe(false);
+      closed.push(conn.guestPort);
+      mux.destroy();
+      conn.close();
+    });
+  });
+  mux.deliver(guestPkt(VIRTIO_VSOCK_OP_REQUEST, 1024));
+  mux.deliver(guestPkt(VIRTIO_VSOCK_OP_REQUEST, 1024, null, { guestPort: GUEST_PORT + 1 }));
+  sent.length = 0;
+  mux.destroy();
+  mux.destroy();
+  expect(closed).toEqual([GUEST_PORT, GUEST_PORT + 1]);
+  expect(sent).toHaveLength(0);
+});
+
+test("destroy attempts every close callback and preserves sole and aggregate failure identities", () => {
+  const first = new Error("first native close failed"),
+    second = new Error("second native close failed");
+  const { mux } = makeMux();
+  let calls = 0;
+  mux.listen(1024, (conn) =>
+    conn.onClose(() => {
+      calls++;
+      throw first;
+    }),
+  );
+  mux.deliver(guestPkt(VIRTIO_VSOCK_OP_REQUEST, 1024));
+  let observed: unknown;
+  try {
+    mux.destroy();
+  } catch (error) {
+    observed = error;
+  }
+  expect(observed).toBe(first);
+  expect(calls).toBe(1);
+  mux.destroy();
+  expect(calls).toBe(1);
+
+  mux.listen(1024, (conn) =>
+    conn.onClose(() => {
+      calls++;
+      if (conn.guestPort === GUEST_PORT) throw first;
+      throw second;
+    }),
+  );
+  mux.deliver(guestPkt(VIRTIO_VSOCK_OP_REQUEST, 1024));
+  mux.deliver(guestPkt(VIRTIO_VSOCK_OP_REQUEST, 1024, null, { guestPort: GUEST_PORT + 1 }));
+  try {
+    mux.destroy();
+  } catch (error) {
+    observed = error;
+  }
+  expect(calls).toBe(3);
+  expect(observed).toBeInstanceOf(AggregateError);
+  if (!(observed instanceof AggregateError)) throw new Error("expected both close failures");
+  expect(observed.errors).toEqual([first, second]);
+});
+
+test("destroy notifies the real Ctl protocol before a deferred dispatch can consume buffered commands", async () => {
+  const { mux, sent } = makeMux();
+  const pending = Promise.withResolvers<undefined>();
+  const opened: string[] = [];
+  const seams: CtlSeams = {
+    openApp(id) {
+      opened.push(id);
+      return pending.promise;
+    },
+    openPath() {},
+    isAppId: () => true,
+    getClipboard: () => "",
+    setClipboard() {},
+    notify() {},
+  };
+  serveCtlVsock(mux, seams, { port: 1024 });
+  mux.deliver(guestPkt(VIRTIO_VSOCK_OP_REQUEST, 1024));
+  sent.length = 0;
+  try {
+    mux.deliver(
+      guestPkt(VIRTIO_VSOCK_OP_RW, 1024, new TextEncoder().encode("OPEN 4\ncalcOPEN 4\ntext")),
+    );
+    expect(opened).toEqual(["calc"]);
+    mux.destroy();
+    pending.resolve(undefined);
+    for (let n = 0; n < 8; n++) await Promise.resolve();
+    expect(opened).toEqual(["calc"]);
+    expect(sent.some((packet) => decode(packet).op === VIRTIO_VSOCK_OP_RW)).toBe(false);
+  } finally {
+    pending.resolve(undefined);
+    mux.destroy();
+  }
+});
+
+test("legacy callback diagnostics retain native interpolation hints and receivers", () => {
+  class DiagnosticFailure extends Error {
+    readonly hints: string[] = [];
+    [Symbol.toPrimitive](hint: string): string {
+      this.hints.push(hint);
+      return "native diagnostic";
+    }
+  }
+  const failure = new DiagnosticFailure("fixture");
+  const logged: string[] = [];
+  const state: { mux?: VsockMux } = {};
+  const mux = new VsockMux({
+    send() {},
+    log(this: VsockMux, message) {
+      const owner = state.mux;
+      if (!owner) throw new Error("Diagnostic fixture mux is not initialized");
+      expect(this).toBe(owner);
+      logged.push(message);
+    },
+  });
+  state.mux = mux;
+  mux.listen(1024, () => {
+    throw failure;
+  });
+  mux.deliver(guestPkt(VIRTIO_VSOCK_OP_REQUEST, 1024));
+  mux.listen(1025, (conn) => {
+    conn.onClose(() => {
+      throw failure;
+    });
+  });
+  mux.deliver(guestPkt(VIRTIO_VSOCK_OP_REQUEST, 1025));
+  mux.deliver(
+    guestPkt(VIRTIO_VSOCK_OP_SHUTDOWN, 1025, null, {
+      flags: VIRTIO_VSOCK_SHUTDOWN_RCV | VIRTIO_VSOCK_SHUTDOWN_SEND,
+    }),
+  );
+  expect(logged).toEqual([
+    "[vsock] listener threw: native diagnostic",
+    "[vsock] onClose threw: native diagnostic",
+  ]);
+  expect(failure.hints).toEqual(["string", "string"]);
+  mux.destroy();
+});

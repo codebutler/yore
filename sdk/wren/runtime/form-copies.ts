@@ -11,7 +11,7 @@ const SEP = "~";
 
 /** The id the n-th copy of form `docId` has (n ≥ 1). */
 export function copyFormId(docId: string, n: number | string): string {
-  return `${docId}${SEP}${n}`;
+  return `${docId}${SEP}${String(n)}`;
 }
 
 /** The designer form a run form is a copy of (its own id for the default

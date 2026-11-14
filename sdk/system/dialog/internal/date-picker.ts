@@ -62,7 +62,7 @@ export async function dateTimeDialog(options: DateTimeDialogOptions): Promise<st
     for (let index = 0; index < cells.length; index++) {
       const date = new Date(start + index * 86400000);
       const day = dateString(date);
-      const cell = cells[index]!;
+      const cell = cells[index];
       widgetKernel(cell.text(String(date.getUTCDate()))).semantics({
         label: day,
         pressed: field.getValue().startsWith(day),

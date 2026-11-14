@@ -33,7 +33,7 @@ let currentVoice = "";
 function loadVoicesJson(): Promise<MacinTalkVoicesJson> {
   if (!voicesPromise) {
     voicesPromise = fetch(new URL("voices/voices.json", VENDOR)).then((r) => {
-      if (!r.ok) throw new Error(`voices.json ${r.status}`);
+      if (!r.ok) throw new Error(`voices.json ${String(r.status)}`);
       return r.json() as Promise<MacinTalkVoicesJson>;
     });
   }
@@ -42,7 +42,7 @@ function loadVoicesJson(): Promise<MacinTalkVoicesJson> {
 
 async function fetchInto(m: MacinTalkModule, url: URL | RequestInfo, memfsPath: string) {
   const r = await fetch(url);
-  if (!r.ok) throw new Error(`${url} ${r.status}`);
+  if (!r.ok) throw new Error(`${url} ${String(r.status)}`);
   m.FS.writeFile(memfsPath, new Uint8Array(await r.arrayBuffer()));
 }
 
@@ -50,12 +50,14 @@ function loadModule() {
   if (!modulePromise) {
     modulePromise = (async () => {
       const response = await fetch(new URL("macintalk.wasm", VENDOR));
-      if (!response.ok) throw new Error(`MacinTalk wasm: ${response.status}`);
+      if (!response.ok) throw new Error(`MacinTalk wasm: ${String(response.status)}`);
       const m = (await createMacinTalk({
         wasmBinary: new Uint8Array(await response.arrayBuffer()),
         locateFile: (p: string) => (p.endsWith(".wasm") ? new URL(p, VENDOR).href : p),
         print: () => {}, // the harness narrates every Toolbox trap; drop it
-        printErr: (t: unknown) => console.warn("[macintalk]", t),
+        printErr: (t: unknown) => {
+          console.warn("[macintalk]", t);
+        },
       })) as MacinTalkModule;
       // Seed MEMFS with the engine resources: the manifest is the
       // authoritative file list (TYPE\tID\tres/<file> rows).
@@ -101,7 +103,7 @@ export async function renderMacinTalk(voice: string, text: string) {
   await applyVoice(m, voice);
   const speak = m.cwrap("mt_speak", "number", ["string"]);
   const n = speak(text);
-  if (n <= 0) throw new Error(`mt_speak ${n}`);
+  if (n <= 0) throw new Error(`mt_speak ${String(n)}`);
   const ptr = m.ccall("mt_pcm", "number", [], []);
   const sampleRate = m.ccall("mt_rate", "number", [], []) || 22254;
   const u8 = m.HEAPU8.subarray(ptr, ptr + n);

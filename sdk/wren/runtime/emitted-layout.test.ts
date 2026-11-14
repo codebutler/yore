@@ -1,3 +1,5 @@
+import { widgetKernel } from "../../gui/internal/widget-kernel-access.ts";
+import { required as requireFixture } from "../../std/testing/required.ts";
 // What run-view.test.ts held before a form's Wren built its own controls
 // (control-source.ts), now on the real VM through the headless program
 // host: a grid's Column Span and Row Sizes (and a refused one), slots and
@@ -22,7 +24,7 @@ import {
   type ListDetail,
   type SplitView,
   type TabbedPane,
-  type Widget,
+  Widget,
 } from "../../gui/toolkit.ts";
 import { colorThemeValue } from "../../platform/renderer/color-value.ts";
 
@@ -43,7 +45,7 @@ async function using(doc: FormDoc, body: (sample: Run) => void | Promise<void>, 
     expect(sample.vm.errors()).toEqual([]);
     await body(sample);
   } finally {
-    sample.vm.dispose();
+    await sample.vm.dispose();
   }
 }
 
@@ -65,24 +67,26 @@ describe("a grid Box", () => {
   test("a child's stored Column Span reaches its widget; a bad one is one column", async () => {
     let doc = setProp(flowForm(), "c_row", "flow", "grid");
     await using(setProp(doc, "c_btn", "colSpan", 2), (s) => {
-      expect(s.widget("c_btn").state.layout.columnSpan).toBe(2);
+      expect(widgetKernel(s.widget("c_btn")).state.layout.columnSpan).toBe(2);
     });
     for (const bad of [0, 1.5, -2, "x"])
       await using(setProp(doc, "c_btn", "colSpan", bad), (s) => {
-        expect(s.widget("c_btn").state.layout.columnSpan ?? 1).toBe(1);
+        expect(widgetKernel(s.widget("c_btn")).state.layout.columnSpan ?? 1).toBe(1);
       });
     // Not in a grid: ignored.
     doc = setProp(setProp(doc, "c_btn", "colSpan", 2), "c_row", "flow", "column");
     await using(doc, (s) => {
-      expect(s.widget("c_btn").state.layout.columnSpan).toBeUndefined();
+      expect(widgetKernel(s.widget("c_btn")).state.layout.columnSpan).toBeUndefined();
     });
   });
 
   test("its stored Row Sizes lay out its rows", async () => {
     const doc = setProp(flowForm(), "c_row", "flow", "grid");
-    await using(doc, (s) => expect(s.widget("c_row").state.layout.rowTracks).toBeUndefined());
+    await using(doc, (s) => {
+      expect(widgetKernel(s.widget("c_row")).state.layout.rowTracks).toBeUndefined();
+    });
     await using(setProp(doc, "c_row", "gridRowSizes", "1 1"), (s) => {
-      expect(s.widget("c_row").state.layout.rowTracks).toEqual([
+      expect(widgetKernel(s.widget("c_row")).state.layout.rowTracks).toEqual([
         { unit: "fraction", value: 1 },
         { unit: "fraction", value: 1 },
       ]);
@@ -91,13 +95,15 @@ describe("a grid Box", () => {
 
   test("a stored Row Sizes the Box refuses leaves automatic rows; the form still builds", async () => {
     const warn = spyOn(console, "warn").mockImplementation(() => {});
-    onTestFinished(() => warn.mockRestore());
+    onTestFinished(() => {
+      warn.mockRestore();
+    });
     const doc = setProp(flowForm(), "c_row", "flow", "grid");
     for (const bad of ["abc", "1 x", "0", "-1", "1fr"])
       await using(setProp(doc, "c_row", "gridRowSizes", bad), (s) => {
-        expect(s.widget("c_row").state.layout.rowTracks).toBeUndefined();
+        expect(widgetKernel(s.widget("c_row")).state.layout.rowTracks).toBeUndefined();
         // The rest of the Box, its children and the form are all there.
-        expect(s.widget("c_row").state.layout.columns).toBeDefined();
+        expect(widgetKernel(s.widget("c_row")).state.layout.columns).toBeDefined();
         expect(s.widget("c_btn").parent).toBe(s.widget("c_row"));
         expect(s.get("c_lbl", "left")).toBe(8);
       });
@@ -138,7 +144,12 @@ function slotForm(): FormDoc {
 describe("slots and own flow", () => {
   test("a control goes in its slot's box; the first slot by default", async () => {
     const doc = slotForm();
-    expect(doc.controls.find((c) => c.id === "c_a")!.slot).toBe("a");
+    expect(
+      requireFixture(
+        doc.controls.find((c) => c.id === "c_a"),
+        'emitted-layout.test.ts:141: expected doc.controls.find((c) => c.id === "c_a")',
+      ).slot,
+    ).toBe("a");
     // A slot the file names that the SplitView does not have is its first.
     const odd = {
       ...doc,
@@ -159,9 +170,9 @@ describe("slots and own flow", () => {
     await using(slotForm(), (s) => {
       const bar = s.widget("c_bar");
       expect(s.widget("c_tool").parent).toBe(bar);
-      expect(s.widget("c_tool").state.layout.position).toBe("relative");
+      expect(widgetKernel(s.widget("c_tool")).state.layout.position).toBe("relative");
       // No Row/Column gap or padding written over the Toolbar's own.
-      expect(bar.state.layout.gap).toBeUndefined();
+      expect(widgetKernel(bar).state.layout.gap).toBeUndefined();
     });
   });
 });
@@ -186,7 +197,12 @@ describe("keyed slots", () => {
       parent: "c_tabs",
       slot: "Gone",
     }).doc;
-    expect(doc.controls.find((c) => c.id === "c_one")!.slot).toBe("One");
+    expect(
+      requireFixture(
+        doc.controls.find((c) => c.id === "c_one"),
+        'emitted-layout.test.ts:189: expected doc.controls.find((c) => c.id === "c_one")',
+      ).slot,
+    ).toBe("One");
     // A file that still names a tab the pane no longer has.
     doc = {
       ...doc,
@@ -237,8 +253,8 @@ describe("keyed slots", () => {
       expect(hosts.parent).toBeDefined();
       expect(documents.parent).toBeDefined();
       expect(hosts.parent).not.toBe(documents.parent);
-      expect(hosts.state.layout.position).toBe("absolute");
-      expect(documents.state.layout.position).toBe("absolute");
+      expect(widgetKernel(hosts).state.layout.position).toBe("absolute");
+      expect(widgetKernel(documents).state.layout.position).toBe("absolute");
     });
   });
 });
@@ -271,12 +287,24 @@ class Form1 is Form {
           s.widget(id),
         );
         expect(made).toHaveLength(8);
-        expect(first!.parent).toBe((split as SplitView).paneA);
-        expect(second!.parent).toBe((split as SplitView).paneB);
-        expect(stray!.parent).toBe((split as SplitView).paneA);
-        expect(detail!.parent).toBe((md as ListDetail).detail);
-        expect(third!.parent?.parent).toBe((tabs as TabbedPane).panes);
-        expect(third!.parent?.isVisible()).toBe(false);
+        expect(requireFixture(first, "emitted-layout.test.ts:274: expected first").parent).toBe(
+          (split as SplitView).paneA,
+        );
+        expect(requireFixture(second, "emitted-layout.test.ts:275: expected second").parent).toBe(
+          (split as SplitView).paneB,
+        );
+        expect(requireFixture(stray, "emitted-layout.test.ts:276: expected stray").parent).toBe(
+          (split as SplitView).paneA,
+        );
+        expect(requireFixture(detail, "emitted-layout.test.ts:277: expected detail").parent).toBe(
+          (md as ListDetail).detail,
+        );
+        expect(
+          requireFixture(third, "emitted-layout.test.ts:278: expected third").parent?.parent,
+        ).toBe((tabs as TabbedPane).panes);
+        const page = requireFixture(third, "Third tab control must exist").parent;
+        if (!(page instanceof Widget)) throw new Error("Tab page must be a Widget");
+        expect(page.isVisible()).toBe(false);
       },
       code,
     );
@@ -287,7 +315,7 @@ describe("the form's box", () => {
   test("fills its window from its designed height, so a printed form is not nothing", async () => {
     await using(flowForm(), (s) => {
       // The box the form's Wren built (formBox is its window's stand-in).
-      const layout = (s.formBox("Form1").childNodes[0] as Widget).state.layout;
+      const layout = widgetKernel(s.formBox("Form1").childNodes[0] as Widget).state.layout;
       // It grows into the window's body and may shrink below its height
       // (a smaller window) ...
       expect([layout.grow, layout.shrink, layout.minHeight]).toEqual([
@@ -305,17 +333,23 @@ describe("the form's box", () => {
 });
 
 describe("state looks", () => {
-  const accent = (opacity: number) => colorThemeValue(Color.parse(`accent@${opacity}`)!);
+  const accent = (opacity: number) =>
+    colorThemeValue(
+      requireFixture(
+        Color.parse(`accent@${String(opacity)}`),
+        "emitted-layout.test.ts:308: expected Color.parse(`accent@${String(opacity)}`)",
+      ),
+    );
   const selectedForm = () =>
     setStateValue(flowForm(), "c_btn", "selected", "background", "accent@0.28");
 
   test("a control's Selected look is its widget's selected style", async () => {
     await using(selectedForm(), (s) => {
       const button = s.widget("c_btn");
-      expect(button.state.paint.states?.selected?.background).toEqual(accent(0.28));
+      expect(widgetKernel(button).state.paint.states?.selected?.background).toEqual(accent(0.28));
       // Another control, and a state not designed, are untouched.
-      expect(s.widget("c_lbl").state.paint.states?.selected).toBeUndefined();
-      expect(button.state.paint.states?.hover).toBeUndefined();
+      expect(widgetKernel(s.widget("c_lbl")).state.paint.states?.selected).toBeUndefined();
+      expect(widgetKernel(button).state.paint.states?.hover).toBeUndefined();
     });
   });
 
@@ -337,9 +371,16 @@ class Form1 is Form {
     await using(
       doc,
       (s) => {
-        const selected = s.widget("c_btn").state.paint.states?.selected;
+        const selected = widgetKernel(s.widget("c_btn")).state.paint.states?.selected;
         expect(selected?.background).toEqual(accent(0.28));
-        expect(selected?.foreground).toEqual(colorThemeValue(Color.parse("#112233")!));
+        expect(selected?.foreground).toEqual(
+          colorThemeValue(
+            requireFixture(
+              Color.parse("#112233"),
+              'emitted-layout.test.ts:342: expected Color.parse("#112233")',
+            ),
+          ),
+        );
       },
       code,
     );
@@ -347,7 +388,7 @@ class Form1 is Form {
 
   test("a form with no looks builds with no state styles of its own", async () => {
     await using(flowForm(), (s) => {
-      expect(s.widget("c_lbl").state.paint.states).toBeUndefined();
+      expect(widgetKernel(s.widget("c_lbl")).state.paint.states).toBeUndefined();
     });
   });
 });
@@ -358,7 +399,13 @@ describe("a stored value the control refuses", () => {
   // own value, a warning names the row, and the form still builds — as
   // the prerequisite branch's TypeScript build did. (A refusal is warned
   // once per type, row and value, so each case's value is its own.)
-  const CASES: readonly (readonly [string, string, string, unknown, Record<string, unknown>?])[] = [
+  const CASES: readonly (readonly [
+    string,
+    string,
+    string,
+    PropValue,
+    Record<string, PropValue>?,
+  ])[] = [
     ["Checkbox", "c_chk", "checked", "yes"],
     ["Button", "c_btn", "enabled", "no"],
     ["Slider", "c_sld", "value", "abc"],
@@ -371,21 +418,28 @@ describe("a stored value the control refuses", () => {
     "%s (%s): %s = %p leaves the control at its own value",
     async (type, id, key, bad, more) => {
       const warn = spyOn(console, "warn").mockImplementation(() => {});
-      onTestFinished(() => warn.mockRestore());
+      onTestFinished(() => {
+        warn.mockRestore();
+      });
       let doc = addControl(blankForm(), type, { rect: { x: 10, y: 10 }, id }).doc;
       doc = addControl(doc, "Text", { rect: { x: 10, y: 200 }, id: "c_after" }).doc;
       doc = setProp(doc, "c_after", "text", "still built");
       doc = {
         ...doc,
         controls: doc.controls.map((c) =>
-          c.id === id ? { ...c, props: { ...c.props, ...more, [key]: bad as PropValue } } : c,
+          c.id === id ? { ...c, props: { ...c.props, ...more, [key]: bad } } : c,
         ),
       };
       // As a file holds it: through the project's own parse.
       const p = parseProject(
         serializeProject(replaceForm(blankProject(), "f_1", setCode(doc, FORM1))),
       );
-      expect(p.forms[0]!.doc.controls.find((c) => c.id === id)!.props[key]).toEqual(bad);
+      expect(
+        requireFixture(
+          p.forms[0].doc.controls.find((c) => c.id === id),
+          "emitted-layout.test.ts:388: expected p.forms[0].doc.controls.find((c) => c.id === id)",
+        ).props[key],
+      ).toEqual(bad);
       const sample = await startTestRun(p);
       try {
         expect(sample.vm.errors()).toEqual([]);
@@ -395,7 +449,7 @@ describe("a stored value the control refuses", () => {
           `${key} = ${JSON.stringify(bad)} refused`,
         );
       } finally {
-        sample.vm.dispose();
+        await sample.vm.dispose();
       }
     },
   );

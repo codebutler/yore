@@ -1,3 +1,4 @@
+import { required as requiredFixtureValue } from "../../std/testing/required.ts";
 import { expect, test } from "bun:test";
 import { EditorBidiLine } from "./editor-bidi.ts";
 import type { EditingSelection } from "./editing-session-contract.ts";
@@ -45,9 +46,15 @@ test("retained affinity traverses the Hebrew run visually in both directions", (
 
 test("visual movement retains combining clusters and emoji sequences", () => {
   const line = new EditorBidiLine("e\u0301👨‍👩‍👧‍👦");
-  const first = line.move({ anchor: 0, focus: 0 }, true)!;
+  const first = requiredFixtureValue(
+    line.move({ anchor: 0, focus: 0 }, true),
+    "visual movement retains combining clusters and emoji sequences requires line.move({ anchor: 0, focus: 0 }, true)",
+  );
   expect(first.focus).toBe(2);
-  const second = line.move(first, true)!;
+  const second = requiredFixtureValue(
+    line.move(first, true),
+    "visual movement retains combining clusters and emoji sequences requires line.move(first, true)",
+  );
   expect(second.focus).toBe(line.text.length);
   expect(line.move(second, false)?.focus).toBe(2);
   expect(line.move(first, false)?.focus).toBe(0);

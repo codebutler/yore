@@ -16,6 +16,7 @@
 // in folder-view (Filer + file picker) and the Desktop, file-opener's
 // mime/openWith fallback, and the Info window's plugin section.
 
+import { promiseFrom } from "../../../std/promise.ts";
 import { readBlob, readFork } from "../../files.ts";
 import { boundFileSystem } from "./files-binding.ts";
 import { pluginsClaiming, loadPlugin } from "./plugins.js";
@@ -25,7 +26,7 @@ import type { GlyphIcon, GlyphSpec } from "../../../platform/renderer/glyph-cont
 
 // kind → glyph class, same families external-drop assigns at import time
 // (matches vfs/mime.js's iconForMime, plus the archive family).
-const ICON_BY_KIND: Record<string, GlyphIcon> = {
+const ICON_BY_KIND: Partial<Record<string, GlyphIcon>> = {
   image: "px-image",
   audio: "px-volume-1",
   video: "px-video",
@@ -77,7 +78,7 @@ const cache: Map<string, Promise<Detection | null>> = new Map();
  */
 export function detectEntry(entry: DetectEntry | null | undefined): Promise<Detection | null> {
   if (!entry || entry.type !== "file" || !entry.path) return Promise.resolve(null);
-  const key = `${entry.id || entry.path}:${entry.size ?? ""}`;
+  const key = `${entry.id || entry.path}:${String(entry.size ?? "")}`;
   let hit = cache.get(key);
   if (!hit) {
     hit = detect(entry);
@@ -138,7 +139,7 @@ async function detect(entry: DetectEntry, io: PluginIo = pluginIo): Promise<Dete
           mime: det.mime || "application/octet-stream",
           description: det.description || "",
           kind: det.kind ?? null,
-          icon: det.icon ?? (det.kind && ICON_BY_KIND[det.kind]) ?? null,
+          icon: det.icon ?? (det.kind ? ICON_BY_KIND[det.kind] : null) ?? null,
           ...(det.openWith ? { openWith: det.openWith } : {}),
           ...(det.section ? { section: det.section } : {}),
         };
@@ -200,7 +201,7 @@ export function detectBytes(src: DetectBytesSource): Promise<Detection | null> {
   };
   const io: PluginIo = {
     readBlob: () => loadData(),
-    readFork: async (_path, name) => (name === "rsrc" ? (src.rsrc ?? null) : null),
+    readFork: (_path, name) => promiseFrom(() => (name === "rsrc" ? (src.rsrc ?? null) : null)),
     async readHead(_path, n = SNIFF_HEAD_BYTES) {
       const blob = await loadData();
       if (!blob || !blob.size) return null;

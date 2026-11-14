@@ -1,3 +1,4 @@
+import { required as requireFixture } from "../../std/testing/required.ts";
 // Selectable text on the Skia renderer, with real CanvasKit and a real face:
 // a drag selects across paragraphs (skipping text that is not selectable),
 // the selection is drawn behind the glyphs, a copy chord with nothing
@@ -13,6 +14,7 @@ import { run } from "../../gui/styled-text.ts";
 import { themePalette } from "../theme-palette.ts";
 import { SkiaText } from "./skia-text.ts";
 import { SkiaWidgetRenderer } from "./skia-renderer.ts";
+import { promiseFrom } from "../../std/promise.ts";
 
 const kit = await init({
   locateFile: (name) =>
@@ -22,24 +24,29 @@ const font = await Bun.file(
   fileURLToPath(new URL("../../../fonts/gf-22.woff2", import.meta.url)),
 ).arrayBuffer();
 
-async function fixture() {
-  const first = new Text("alpha beta gamma").selectable();
-  const plain = new Text("not selectable");
-  const last = new Text(run("delta").bold(), " epsilon").selectable();
-  const root = new Box()
-    .flow("column")
-    .w(300)
-    .h(120)
-    .items("start")
-    .background(Color.rgb(255, 255, 255))
-    .child(first)
-    .child(plain)
-    .child(last);
-  return { ...mount(root, 300, 120), first, plain, last };
+function fixture() {
+  return promiseFrom(() => {
+    const first = new Text("alpha beta gamma").selectable();
+    const plain = new Text("not selectable");
+    const last = new Text(run("delta").bold(), " epsilon").selectable();
+    const root = new Box()
+      .flow("column")
+      .w(300)
+      .h(120)
+      .items("start")
+      .background(Color.rgb(255, 255, 255))
+      .child(first)
+      .child(plain)
+      .child(last);
+    return { ...mount(root, 300, 120), first, plain, last };
+  });
 }
 
 function mount(root: Box, width: number, height: number) {
-  const surface = kit.MakeSurface(width, height)!;
+  const surface = requireFixture(
+    kit.MakeSurface(width, height),
+    "skia-text-selection.test.ts:42: expected kit.MakeSurface(width, height)",
+  );
   const text = new SkiaText(kit, { ui: font });
   const renderer = new SkiaWidgetRenderer();
   const clipboard: string[] = [];
@@ -110,7 +117,7 @@ function mount(root: Box, width: number, height: number) {
       }) as Uint8Array;
       const sum = [0, 0, 0];
       for (let i = 0; i < pixels.length; i += 4)
-        for (let c = 0; c < 3; c++) sum[c]! += pixels[i + c]!;
+        for (let c = 0; c < 3; c++) sum[c] += pixels[i + c];
       return sum.map((value) => value / (pixels.length / 4));
     } finally {
       shot.delete();
@@ -145,7 +152,7 @@ test("a drag selects across paragraphs, skips unselectable text, and copies", as
     // Drawn behind the glyphs, in the accent: the line is no longer as it was.
     const after = host.shade(host.first);
     expect(after).not.toEqual(before);
-    expect(after[2]! - after[0]!).toBeGreaterThan(before[2]! - before[0]!);
+    expect(after[2] - after[0]).toBeGreaterThan(before[2] - before[0]);
     // Nothing is focused: the copy chord still copies.
     expect(host.tree.focus).toBeNull();
     expect(

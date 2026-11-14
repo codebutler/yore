@@ -1,3 +1,4 @@
+import { isUnknownArray } from "../../sdk/std/array.ts";
 // Glyphs store — the icon-set corpus (per-set metadata + sidebar grouping),
 // the manifest/emoji-map/attribution loader, and the pure set×manifest join +
 // query filter the view's computeds call. No DOM, no signals — headless-clean
@@ -122,10 +123,61 @@ export const SIDEBAR_GROUPS: Array<{
   },
 ];
 
+export interface NounAttribution {
+  name: string;
+  creator: string;
+  url?: string;
+}
 export interface GlyphData {
-  manifest: Record<string, string[]>;
+  manifest: Partial<Record<string, string[]>>;
   dottoFileToEmoji: Record<string, string>;
-  nounAttribution: Record<string, { name: string; creator: string; url?: string }>;
+  // The checked source also retains its human-readable _comment metadata.
+  nounAttribution: Record<string, NounAttribution | string>;
+}
+function record(value: unknown): value is Record<string, unknown> {
+  return value !== null && typeof value === "object" && !Array.isArray(value);
+}
+function manifestRecord(value: unknown): value is Record<string, string[]> {
+  return (
+    record(value) &&
+    Object.values(value).every(
+      (files) => isUnknownArray(files) && files.every((file) => typeof file === "string"),
+    )
+  );
+}
+function emojiRecord(value: unknown): value is Record<string, string> {
+  return record(value) && Object.values(value).every((file) => typeof file === "string");
+}
+function attribution(value: unknown): value is NounAttribution {
+  return (
+    record(value) &&
+    typeof value.name === "string" &&
+    typeof value.creator === "string" &&
+    (value.url === undefined || typeof value.url === "string")
+  );
+}
+function attributionRecord(value: unknown): value is Record<string, NounAttribution | string> {
+  return (
+    record(value) &&
+    Object.entries(value).every(([key, entry]) =>
+      key === "_comment" ? typeof entry === "string" : attribution(entry),
+    )
+  );
+}
+
+/** Admit generated sidecar data before the view indexes file/credit fields.
+ * Valid source records are retained, including Noun Project's comment. */
+export function admitGlyphData(
+  manifest: unknown,
+  dottoMap: unknown,
+  nounAttribution: unknown,
+): GlyphData {
+  if (!manifestRecord(manifest)) throw new TypeError("Invalid icon manifest");
+  if (!emojiRecord(dottoMap)) throw new TypeError("Invalid Dotto emoji map");
+  if (!attributionRecord(nounAttribution)) throw new TypeError("Invalid Noun Project attribution");
+  const dottoFileToEmoji: Record<string, string> = {};
+  for (const [emoji, file] of Object.entries(dottoMap)) dottoFileToEmoji[file] = emoji;
+  return { manifest, dottoFileToEmoji, nounAttribution };
 }
 
 export interface Pair {
@@ -141,23 +193,19 @@ export async function loadGlyphData(): Promise<GlyphData> {
   // Resolved against this module, not the page: the native desktop has no
   // page URL, and a bare "img/icons/…" fetch failed there, leaving the
   // browser empty with nothing said.
-  const json = (path: string) =>
+  const json = (path: string): Promise<unknown> =>
     fetch(new URL(`../../${path}`, import.meta.url))
       .then((r) => r.json())
       .catch((error: unknown) => {
         console.warn(`[glyphs] could not load ${path}:`, error);
         return {};
       });
-  const [manifest, dottoMap, nounAttribution] = await Promise.all([
+  const [manifest, dottoMap, nounAttribution] = await Promise.all<[unknown, unknown, unknown]>([
     json(ICONS_ROOT + "manifest.json"),
     json(ICONS_ROOT + "dotto/emoji-map.json"),
     json(ICONS_ROOT + "noun-project/attribution.json"),
   ]);
-  const dottoFileToEmoji: Record<string, string> = {};
-  for (const [emoji, file] of Object.entries(dottoMap as Record<string, string>)) {
-    dottoFileToEmoji[file] = emoji;
-  }
-  return { manifest, dottoFileToEmoji, nounAttribution };
+  return admitGlyphData(manifest, dottoMap, nounAttribution);
 }
 
 // The set×manifest join: every (set, file) pair for the active set — or for

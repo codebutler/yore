@@ -1,3 +1,4 @@
+import { required as requireFixture } from "../std/testing/required.ts";
 // Each awaited run of a block settles with its OWN result (EventDesc.awaited,
 // dispatch.ts): every fire is a run with a token, and the block runner posts
 // that token back as the run starts, ends, fails or is dropped. Two edges a
@@ -20,7 +21,10 @@ function outcome(run: Promise<void>): () => string {
   let state = "pending";
   run.then(
     () => void (state = "ran"),
-    (error: Error) => void (state = error.message),
+    (error: unknown) => {
+      if (!(error instanceof Error)) throw error;
+      state = error.message;
+    },
   );
   return () => state;
 }
@@ -34,6 +38,7 @@ describe("awaited runs settle per run", () => {
   for (const thread of THREADS)
     test(`a block released during its awaited run: that run ends, the next is dropped (${thread})`, async () => {
       let bindings: HostBindings | null = null;
+      const currentBindings = (): HostBindings | null => bindings;
       const runs: (() => string)[] = [];
       const vm = await createTestVM({
         thread,
@@ -42,9 +47,27 @@ describe("awaited runs settle per run", () => {
         methods: {
           "probe.arm": (arg) => {
             const id = JSON.parse(arg) as number;
-            runs.push(outcome(bindings!.fire(id, [], true)));
+            runs.push(
+              outcome(
+                requireFixture(
+                  currentBindings(),
+                  "awaited-runs-vm.test.ts:45: expected bindings",
+                ).fire(id, [], true),
+              ),
+            );
             // The second run comes due while the first sleeps (parked).
-            setTimeout(() => runs.push(outcome(bindings!.fire(id, [], true))), 10);
+            setTimeout(
+              () =>
+                runs.push(
+                  outcome(
+                    requireFixture(
+                      currentBindings(),
+                      "awaited-runs-vm.test.ts:47: expected bindings",
+                    ).fire(id, [], true),
+                  ),
+                ),
+              10,
+            );
             return "null";
           },
         },
@@ -69,13 +92,14 @@ Host.callJSON("probe.arm", id)
         expect(vm.output()).toBe("run 1\nend 1\n");
         expect(runs.map((s) => s())).toEqual(["ran", "the block did not run"]);
       } finally {
-        vm.dispose();
+        await vm.dispose();
       }
     });
 
   for (const thread of THREADS)
     test(`a block's ordinary run ending does not settle its queued awaited run (${thread})`, async () => {
       let bindings: HostBindings | null = null;
+      const currentBindings = (): HostBindings | null => bindings;
       const runs: (() => string)[] = [];
       let block = 0;
       const vm = await createTestVM({
@@ -85,15 +109,31 @@ Host.callJSON("probe.arm", id)
         methods: {
           "probe.arm": (arg) => {
             block = JSON.parse(arg) as number;
-            void bindings!.fire(block, [], false);
+            void requireFixture(
+              currentBindings(),
+              "awaited-runs-vm.test.ts:88: expected bindings",
+            ).fire(block, [], false);
             return "null";
           },
           // Not a parked binding call: the awaited run fired meanwhile is
           // queued behind the running one, not run inside it.
           "probe.wait": () =>
             new Promise<string>((resolve) => {
-              setTimeout(() => runs.push(outcome(bindings!.fire(block, [], true))), 5);
-              setTimeout(() => resolve("null"), 40);
+              setTimeout(
+                () =>
+                  runs.push(
+                    outcome(
+                      requireFixture(
+                        bindings,
+                        "awaited-runs-vm.test.ts:95: expected bindings",
+                      ).fire(block, [], true),
+                    ),
+                  ),
+                5,
+              );
+              setTimeout(() => {
+                resolve("null");
+              }, 40);
             }),
         },
       });
@@ -113,7 +153,7 @@ Host.callJSON("probe.arm", id)
         expect(vm.output()).toBe("run 1\nrun 2\n");
         expect(runs.map((s) => s())).toEqual(["the block failed"]);
       } finally {
-        vm.dispose();
+        await vm.dispose();
       }
     });
 
@@ -123,6 +163,7 @@ Host.callJSON("probe.arm", id)
   test("End stopping a block's ordinary run leaves its queued awaited run to run and end", async () => {
     let out = "";
     let bindings: HostBindings | null = null;
+    const currentBindings = (): HostBindings | null => bindings;
     let block = 0;
     const vm = await createVM({
       thread: "worker",
@@ -135,7 +176,12 @@ Host.callJSON("probe.arm", id)
           return "null";
         },
       },
-      watchdog: { budgetMs: 50, onNotResponding: (control) => control.end() },
+      watchdog: {
+        budgetMs: 50,
+        onNotResponding: (control) => {
+          control.end();
+        },
+      },
     });
     try {
       const rc = await vm.interpret(`var runs = 0
@@ -147,15 +193,27 @@ var id = Callbacks_.add(Fn.new {
 Host.callJSON("probe.id", id)
 `);
       expect(rc).toBe(0);
-      void bindings!.fire(block, [], false);
+      void requireFixture(currentBindings(), "awaited-runs-vm.test.ts:150: expected bindings").fire(
+        block,
+        [],
+        false,
+      );
       // Fired while the first run spins: queued behind it.
       await sleep(10);
-      const runs = [outcome(bindings!.fire(block, [], true))];
+      const runs = [
+        outcome(
+          requireFixture(currentBindings(), "awaited-runs-vm.test.ts:153: expected bindings").fire(
+            block,
+            [],
+            true,
+          ),
+        ),
+      ];
       await settle(runs, 10000);
       expect(out).toBe("run 1\nrun 2\n");
       expect(runs.map((s) => s())).toEqual(["ran"]);
     } finally {
-      vm.dispose();
+      await vm.dispose();
     }
   }, 20000);
 });

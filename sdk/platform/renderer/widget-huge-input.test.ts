@@ -1,3 +1,7 @@
+import { propertyAt } from "../../std/record.ts";
+import { promiseFrom } from "../../std/promise.ts";
+import { fixturePromise } from "../../std/testing/promise.ts";
+import { required as requireFixture } from "../../std/testing/required.ts";
 // Counts beat stopwatch thresholds on the shared CI host. Native addText is
 // intercepted BEFORE CanvasKit can shape a catastrophic paragraph; only the
 // gate's own budget exception can match an explicit, issue-linked exemption.
@@ -31,8 +35,13 @@ const kit = await init({
 const face = new Uint8Array(
   readFileSync(new URL(`../../../${CORE_FONT_ASSETS.ui[0].path}`, import.meta.url)),
 ).buffer;
-const surface = kit.MakeSurface(320, 200)!;
-afterAll(() => surface.dispose());
+const surface = requireFixture(
+  kit.MakeSurface(320, 200),
+  "widget-huge-input.test.ts:34: expected kit.MakeSurface(320, 200)",
+);
+afterAll(() => {
+  surface.dispose();
+});
 const controls = DESIGNER_CONTROLS.filter((design) => !design.tray);
 const binary =
   String.fromCharCode(...Array.from({ length: 256 }, (_, i) => i)) + "\v\f\u2028lone\rCR\nend";
@@ -55,7 +64,8 @@ const nodeCap = (name: string) => (name === "Sheet" ? 960 : name === "DockLayout
 async function waitFor(label: string, ready: () => boolean, timeoutMs = 15_000) {
   const deadline = performance.now() + timeoutMs;
   while (!ready()) {
-    if (performance.now() >= deadline) throw new Error(`${label} timed out after ${timeoutMs} ms`);
+    if (performance.now() >= deadline)
+      throw new Error(`${label} timed out after ${String(timeoutMs)} ms`);
     await new Promise((resolve) => setTimeout(resolve, 10));
   }
 }
@@ -65,17 +75,20 @@ async function withinDeadline<T>(task: Promise<T>, label: string, timeoutMs = 10
     return await Promise.race([
       task,
       new Promise<never>((_, reject) => {
-        timer = setTimeout(
-          () => reject(new Error(`${label} timed out after ${timeoutMs} ms`)),
-          timeoutMs,
-        );
+        timer = setTimeout(() => {
+          reject(new Error(`${label} timed out after ${String(timeoutMs)} ms`));
+        }, timeoutMs);
       }),
     ]);
   } finally {
     if (timer) clearTimeout(timer);
   }
 }
+// Capture the exact diagnostic hook for receiver-preserving forwarding or restoration after the probe.
+// oxlint-disable-next-line typescript/unbound-method
 const originalBuilder = kit.ParagraphBuilder.MakeFromFontCollection;
+// Capture the exact diagnostic hook for receiver-preserving forwarding or restoration after the probe.
+// oxlint-disable-next-line typescript/unbound-method
 const originalInsert = WidgetNode.prototype.insert;
 let activeCleanup: (() => Promise<void>) | undefined;
 function restorePatches() {
@@ -94,7 +107,7 @@ class BudgetExceeded extends Error {
     readonly budget: "shaped" | "nodes",
     readonly count: number,
   ) {
-    super(`${budget}: ${count}`);
+    super(`${budget}: ${String(count)}`);
   }
 }
 const observed = new Set<string>();
@@ -125,26 +138,28 @@ function scrollIds(node: RenderSnapshot): WidgetId[] {
     ...node.children.flatMap(scrollIds),
   ];
 }
-async function fill(widget: Toolkit.Widget, value: string) {
-  if (widget instanceof Toolkit.CodeEditor) widget.doc(value);
-  else if (
-    widget instanceof Toolkit.TextArea ||
-    widget instanceof Toolkit.Input ||
-    widget instanceof Toolkit.SearchField
-  )
-    widget.value(value);
-  else if (widget instanceof Toolkit.MarkdownView)
-    widget.document(Toolkit.styledDocument([{ kind: "paragraph", text: Toolkit.run(value) }]));
-  else if (widget instanceof Toolkit.RichTextEditor)
-    widget.setHtml(`<pre>${value.replaceAll("&", "&amp;").replaceAll("<", "&lt;")}</pre>`);
-  else if (widget instanceof Toolkit.AudioPlayer || widget instanceof Toolkit.VideoPlayer)
-    widget.source(value);
-  else if (widget instanceof Toolkit.Console) {
-    widget.appendEntries({ kind: "stdout", text: value });
-    // The transcript timer starts on mount; wait and assert there below.
-  } else widget.text(value);
-  // text() is a public inherited API even on containers and surfaces. This
-  // automatically exercises new registry entries, including their text face.
+function fill(widget: Toolkit.Widget, value: string) {
+  return promiseFrom(() => {
+    if (widget instanceof Toolkit.CodeEditor) widget.doc(value);
+    else if (
+      widget instanceof Toolkit.TextArea ||
+      widget instanceof Toolkit.Input ||
+      widget instanceof Toolkit.SearchField
+    )
+      widget.value(value);
+    else if (widget instanceof Toolkit.MarkdownView)
+      widget.document(Toolkit.styledDocument([{ kind: "paragraph", text: Toolkit.run(value) }]));
+    else if (widget instanceof Toolkit.RichTextEditor)
+      widget.setHtml(`<pre>${value.replaceAll("&", "&amp;").replaceAll("<", "&lt;")}</pre>`);
+    else if (widget instanceof Toolkit.AudioPlayer || widget instanceof Toolkit.VideoPlayer)
+      widget.source(value);
+    else if (widget instanceof Toolkit.Console) {
+      widget.appendEntries({ kind: "stdout", text: value });
+      // The transcript timer starts on mount; wait and assert there below.
+    } else widget.text(value);
+    // text() is a public inherited API even on containers and surfaces. This
+    // automatically exercises new registry entries, including their text face.
+  });
 }
 const rowAdapters: Record<string, (widget: Toolkit.Widget, labels: string[]) => void> = {
   DocumentTabs: (widget, labels) =>
@@ -160,7 +175,7 @@ const rowAdapters: Record<string, (widget: Toolkit.Widget, labels: string[]) => 
   Sheet: (widget, labels) =>
     (widget as Toolkit.Sheet).document({
       version: 1,
-      cells: Object.fromEntries(labels.map((s, i) => [`A${i + 1}`, { v: s }])),
+      cells: Object.fromEntries(labels.map((s, i) => [`A${String(i + 1)}`, { v: s }])),
       cols: {},
       rows: {},
       images: [],
@@ -170,10 +185,11 @@ const rowAdapters: Record<string, (widget: Toolkit.Widget, labels: string[]) => 
     (widget as Toolkit.DataTable)
       .columns([{ id: "name", header: "Name" }])
       .data(labels.map((s) => ({ id: s, cells: [s] }))),
-  Table: (widget, labels) =>
+  Table: (widget, labels) => {
     withTableUpdates(widget as Toolkit.Table, () => {
       for (const s of labels) (widget as Toolkit.Table).body().row().cell(s);
-    }),
+    });
+  },
   Tree: (widget, labels) =>
     (widget as Toolkit.Tree).nodes(labels.map((s) => ({ id: s, label: s }))),
   ColumnBrowser: (widget, labels) =>
@@ -191,7 +207,7 @@ const rowAdapters: Record<string, (widget: Toolkit.Widget, labels: string[]) => 
       Toolkit.styledDocument(labels.map((s) => ({ kind: "paragraph", text: Toolkit.run(s) }))),
     ),
 };
-const labels = Array.from({ length: 100_000 }, (_, i) => `Row ${i}`);
+const labels = Array.from({ length: 100_000 }, (_, i) => `Row ${String(i)}`);
 
 async function run(
   name: string,
@@ -283,7 +299,7 @@ async function run(
   let scheduler: ManualUiScheduler | undefined;
   let cleaned = false;
   const cleanup = async () => {
-    if (cleaned) return;
+    if (isCleaned()) return;
     cleaned = true;
     activeCleanup = undefined;
     retiring = true;
@@ -305,9 +321,14 @@ async function run(
     attempt(() => mounted?.dispose());
     attempt(() => environment?.dispose());
     attempt(() => rootToDispose?.dispose());
-    for (const node of inserted) attempt(() => node.dispose());
+    for (const node of inserted)
+      attempt(() => {
+        node.dispose();
+      });
     await attemptAsync(() => withinDeadline(text.layoutsSettled(), "text layout retirement"));
-    attempt(() => text.dispose());
+    attempt(() => {
+      text.dispose();
+    });
     attempt(() => keyboard?.dispose());
     attempt(() => scheduler?.dispose());
     attempt(() => releaseAudio?.());
@@ -323,6 +344,7 @@ async function run(
     attempt(restorePatches);
     if (errors.length) throw new AggregateError(errors, `${name}/${label} cleanup failed`);
   };
+  const isCleaned = () => cleaned;
   activeCleanup = cleanup;
   let started = performance.now();
   const report = (phase: string, error?: unknown, nodes = 0) => {
@@ -339,6 +361,8 @@ async function run(
     });
     expect(ms, `${name}/${label}/${phase} wall time`).toBeLessThan(WALL_CAP);
     if (error !== undefined) {
+      // Preserve the deliberately non-Error failure identity asserted by this oracle.
+      // oxlint-disable-next-line typescript/only-throw-error
       if (!(error instanceof BudgetExceeded)) throw error;
       expect(
         exemption(name, label, error.budget),
@@ -351,7 +375,7 @@ async function run(
     }
   };
   try {
-    const Class = (Toolkit as unknown as Record<string, new () => Toolkit.Widget>)[name]!;
+    const Class = (Toolkit as unknown as Record<string, new () => Toolkit.Widget>)[name];
     const widget = new Class().w(320).h(200).scrollY();
     const root =
       widget instanceof Toolkit.MarkdownView
@@ -361,7 +385,7 @@ async function run(
     rootToDispose = root;
     if (populate) populate(widget);
     else await fill(widget, value);
-    if (cleaned) return;
+    if (isCleaned()) return;
     const renderer = new SkiaWidgetRenderer();
     let videoPaints = 0;
     let videoSource: string | undefined;
@@ -381,17 +405,22 @@ async function run(
           ? {
               available: () => true,
               create: () => {
-                const frame = kit.MakeImage(
-                  {
-                    width: 2,
-                    height: 2,
-                    colorType: kit.ColorType.RGBA_8888,
-                    alphaType: kit.AlphaType.Unpremul,
-                    colorSpace: kit.ColorSpace.SRGB,
-                  },
-                  new Uint8Array([255, 0, 0, 255, 0, 0, 255, 255, 0, 0, 255, 255, 255, 0, 0, 255]),
-                  8,
-                )!;
+                const frame = requireFixture(
+                  kit.MakeImage(
+                    {
+                      width: 2,
+                      height: 2,
+                      colorType: kit.ColorType.RGBA_8888,
+                      alphaType: kit.AlphaType.Unpremul,
+                      colorSpace: kit.ColorSpace.SRGB,
+                    },
+                    new Uint8Array([
+                      255, 0, 0, 255, 0, 0, 255, 255, 0, 0, 255, 255, 255, 0, 0, 255,
+                    ]),
+                    8,
+                  ),
+                  "widget-huge-input.test.ts:384: expected kit.MakeImage( { width: 2, height: 2, colorType: kit.ColorType.RGBA_8888, alphaType: kit.AlphaType.Unpremul, colorSpace: kit.ColorSpace.SRGB, }, new U",
+                );
                 return {
                   sync(content) {
                     videoSource = content.mediaSource;
@@ -440,7 +469,7 @@ async function run(
           },
           keyboard,
           scheduler,
-          assets: { read: async () => new Uint8Array() },
+          assets: { read: () => fixturePromise(() => new Uint8Array()) },
           fonts: { ready: async () => {} },
           links: { open: () => {} },
         },
@@ -480,7 +509,7 @@ async function run(
       // The transcript batch starts only after mount. Never certify an
       // empty Console whose hostile entry is still queued.
       for (let turn = 0; turn < 3; turn++) await new Promise((resolve) => setTimeout(resolve, 0));
-      if (cleaned) return;
+      if (isCleaned()) return;
       expect(
         widget.childNodes[0]?.childNodes.some((node) => node.state.content.text === value),
       ).toBe(true);
@@ -509,13 +538,16 @@ async function run(
           try {
             expect(
               Array.from(
-                painted.readPixels(160, 100, {
-                  width: 1,
-                  height: 1,
-                  colorType: kit.ColorType.RGBA_8888,
-                  alphaType: kit.AlphaType.Unpremul,
-                  colorSpace: kit.ColorSpace.SRGB,
-                })!,
+                requireFixture(
+                  painted.readPixels(160, 100, {
+                    width: 1,
+                    height: 1,
+                    colorType: kit.ColorType.RGBA_8888,
+                    alphaType: kit.AlphaType.Unpremul,
+                    colorSpace: kit.ColorSpace.SRGB,
+                  }),
+                  "widget-huge-input.test.ts:512: expected painted.readPixels(160, 100, { width: 1, height: 1, colorType: kit.ColorType.RGBA_8888, alphaType: kit.AlphaType.Unpremul, colorSpace: kit.ColorSpace.",
+                ),
               ),
             ).toEqual([255, 0, 0, 255]);
           } finally {
@@ -566,7 +598,7 @@ function widgetCase(name: string, label: string, execute: () => Promise<void>) {
 for (const design of controls) {
   for (const [label, value] of Object.entries(samples))
     widgetCase(design.widget, label, () => run(design.widget, value, label));
-  const adapter = rowAdapters[design.widget];
+  const adapter = propertyAt(rowAdapters, design.widget);
   const listRows = design.rows.filter((row) => row.kind === "list");
   if (adapter || listRows.length)
     for (const [label, data] of [
@@ -578,8 +610,9 @@ for (const design of controls) {
           if (adapter) adapter(widget, data);
           else
             for (const row of listRows) {
-              const setter = Reflect.get(widget, row.setter);
+              const setter: unknown = Reflect.get(widget, row.setter);
               expect(typeof setter).toBe("function");
+              if (typeof setter !== "function") throw new Error(`Missing row setter ${row.setter}`);
               setter.call(widget, data);
             }
         }),
@@ -589,34 +622,47 @@ for (const design of controls) {
 test("budget tripwires reject new growth and never exempt unrelated crashes", async () => {
   // A synthetic case calls the native entry point directly. Real widgets may
   // become bounded without making this tripwire test obsolete.
-  await expect(
-    run("Text", "", "synthetic-overrun", () => {
-      const fonts = kit.FontCollection.Make();
-      const builder = kit.ParagraphBuilder.MakeFromFontCollection(
-        new kit.ParagraphStyle({ textStyle: {} }),
-        fonts,
-      );
-      try {
-        builder.addText("x".repeat(CHAR_CAP + 1));
-      } finally {
-        builder.delete();
-        fonts.delete();
-      }
-    }),
-  ).rejects.toThrow("shaped: 32769");
-  await expect(
-    run("Box", "", "synthetic-rows", (widget) => {
-      for (let row = 0; row < 1000; row++) widget.child(new Toolkit.Text(`${row}`));
-    }),
-  ).rejects.toThrow("nodes: 257");
+  {
+    expect(
+      run("Text", "", "synthetic-overrun", () => {
+        const fonts = kit.FontCollection.Make();
+        const builder = kit.ParagraphBuilder.MakeFromFontCollection(
+          new kit.ParagraphStyle({ textStyle: {} }),
+          fonts,
+        );
+        try {
+          builder.addText("x".repeat(CHAR_CAP + 1));
+        } finally {
+          builder.delete();
+          fonts.delete();
+        }
+      }),
+    ).rejects.toThrow("shaped: 32769");
+    await Promise.resolve();
+  }
+  {
+    expect(
+      run("Box", "", "synthetic-rows", (widget) => {
+        for (let row = 0; row < 1000; row++) widget.child(new Toolkit.Text(String(row)));
+      }),
+    ).rejects.toThrow("nodes: 257");
+    await Promise.resolve();
+  }
+  // Compare the original method identity; this assertion does not invoke a detached method.
+  // oxlint-disable-next-line typescript/unbound-method
   expect(kit.ParagraphBuilder.MakeFromFontCollection).toBe(originalBuilder);
+  // Compare the original method identity; this assertion does not invoke a detached method.
+  // oxlint-disable-next-line typescript/unbound-method
   expect(WidgetNode.prototype.insert).toBe(originalInsert);
   const failure = new Error("unexpected renderer failure");
-  await expect(
-    run("Text", "", "line", () => {
-      throw failure;
-    }),
-  ).rejects.toBe(failure);
+  {
+    expect(
+      run("Text", "", "line", () => {
+        throw failure;
+      }),
+    ).rejects.toBe(failure);
+    await Promise.resolve();
+  }
 });
 
 test("inventory, fixture sizes and exemptions are real and specific", () => {
@@ -634,7 +680,7 @@ test("inventory, fixture sizes and exemptions are real and specific", () => {
     expect(Number.isFinite(reviewBy)).toBe(true);
     if (Date.now() > reviewBy)
       console.warn(
-        `[widgets-huge-input] Review #${entry.issue}: ${entry.widget} (due ${entry.reviewBy})`,
+        `[widgets-huge-input] Review #${String(entry.issue)}: ${entry.widget} (due ${entry.reviewBy})`,
       );
     for (const label of entry.cases) {
       const key = `${entry.widget}/${label}/${entry.budget}`;
@@ -652,9 +698,10 @@ afterAll(() => {
         const key = `${entry.widget}/${label}/${entry.budget}`;
         expect(observed.has(key), `Remove obsolete exemption ${key}`).toBe(true);
       }
+  const debugStorageHost: { readonly localStorage?: Storage } = globalThis;
   if (
     process.env.YORE_WIDGET_GATE_DEBUG === "1" ||
-    globalThis.localStorage?.getItem("yore.widgets.hugeInputDebug") === "1"
+    debugStorageHost.localStorage?.getItem("yore.widgets.hugeInputDebug") === "1"
   )
     console.log("[widgets-huge-input]", JSON.stringify(records));
 });

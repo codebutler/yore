@@ -16,6 +16,18 @@ export interface AppManifest {
   schemes?: string | string[];
 }
 
+// Display payloads are deliberately opaque: preserve native String conversion
+// hooks and the ordinary object fallback when JSON cannot represent a value.
+// JSON.stringify returns undefined for functions and symbols, as well as
+// undefined itself; its standard-library overload omits that possibility.
+function serializePayload(value: unknown, spacing?: number): string | undefined {
+  return JSON.stringify(value, null, spacing);
+}
+
+function displayText(value: unknown): string {
+  return String(value);
+}
+
 // ── Formatting helpers ───────────────────────────────────────────────────
 
 export function formatTs(ms: number): string {
@@ -26,15 +38,15 @@ export function previewPayload(payload: unknown): string {
   if (payload === undefined) return "";
   if (payload === null) return "null";
   if (typeof payload === "string") return JSON.stringify(payload);
-  if (typeof payload === "number" || typeof payload === "boolean") return String(payload);
-  if (payload && typeof payload === "object" && "tagName" in payload) {
-    const el = payload as { tagName: string; getAttribute?: (n: string) => string | null };
-    const tag = String(el.tagName).toLowerCase();
+  if (typeof payload === "number" || typeof payload === "boolean") return displayText(payload);
+  if (typeof payload === "object" && "tagName" in payload) {
+    const el = payload as { tagName: unknown; getAttribute?: (n: string) => string | null };
+    const tag = displayText(el.tagName).toLowerCase();
     const id = el.getAttribute?.("app") || el.getAttribute?.("name") || "";
     return `<${tag}${id ? " " + id : ""}>`;
   }
   try {
-    const s = JSON.stringify(payload);
+    const s = serializePayload(payload);
     return s && s.length > 120 ? s.slice(0, 117) + "…" : (s ?? "");
   } catch {
     return "[unserializable]";
@@ -44,33 +56,33 @@ export function previewPayload(payload: unknown): string {
 export function formatPayload(payload: unknown): string {
   if (payload === undefined) return "(no payload)";
   if (payload && typeof payload === "object" && "outerHTML" in payload) {
-    return String((payload as { outerHTML: string }).outerHTML).slice(0, 400);
+    return displayText((payload as { outerHTML: unknown }).outerHTML).slice(0, 400);
   }
   try {
-    return JSON.stringify(payload, null, 2) ?? String(payload);
+    return serializePayload(payload, 2) ?? displayText(payload);
   } catch {
-    return String(payload);
+    return displayText(payload);
   }
 }
 
 export function formatBytes(n: number): string {
   if (!n) return "0 B";
-  if (n < 1024) return n + " B";
+  if (n < 1024) return String(n) + " B";
   if (n < 1024 * 1024) return (n / 1024).toFixed(1) + " KB";
   return (n / (1024 * 1024)).toFixed(1) + " MB";
 }
 
 export function formatAgo(ts: number, now: number): string {
   const dt = now - ts;
-  if (dt < 60_000) return Math.floor(dt / 1000) + "s ago";
-  if (dt < 3_600_000) return Math.floor(dt / 60_000) + "m ago";
-  return Math.floor(dt / 3_600_000) + "h ago";
+  if (dt < 60_000) return String(Math.floor(dt / 1000)) + "s ago";
+  if (dt < 3_600_000) return String(Math.floor(dt / 60_000)) + "m ago";
+  return String(Math.floor(dt / 3_600_000)) + "h ago";
 }
 
 export function shortPeer(p: unknown): string {
   if (p == null) return "?";
   if (Array.isArray(p)) return p.map(shortPeer).join(", ");
-  const s = String(p);
+  const s = displayText(p);
   return s.length > 10 ? s.slice(0, 6) + "…" + s.slice(-2) : s;
 }
 
@@ -122,11 +134,17 @@ function buildRegTreeFromItems(items: Array<{ fullKey: string; remainder: string
     const idx = it.remainder.indexOf(sep);
     const head = it.remainder.slice(0, idx);
     const tail = it.remainder.slice(idx + 1);
-    if (!groups.has(head)) groups.set(head, []);
-    groups.get(head)!.push({ fullKey: it.fullKey, remainder: tail });
+    let group = groups.get(head);
+    if (!group) {
+      group = [];
+      groups.set(head, group);
+    }
+    group.push({ fullKey: it.fullKey, remainder: tail });
   }
-  for (const name of [...groups.keys()].sort()) {
-    node.branches.set(name, buildRegTreeFromItems(groups.get(name)!));
+  for (const [name, group] of [...groups.entries()].sort(([a], [b]) =>
+    a < b ? -1 : a > b ? 1 : 0,
+  )) {
+    node.branches.set(name, buildRegTreeFromItems(group));
   }
   node.leaves.sort();
   return node;
@@ -151,7 +169,7 @@ export function regLeavesUnder(root: RegTreeNode, branchPath: string | null): st
   }
   let cur: RegTreeNode | undefined = root;
   for (const seg of branchPath.split("|")) {
-    cur = cur?.branches.get(seg);
+    cur = cur.branches.get(seg);
     if (!cur) return [];
   }
   collectRegLeaves(cur, out);
@@ -221,7 +239,7 @@ export function registryValuePreview(raw: string): string {
     return `(large value — ${raw.length.toLocaleString()} chars; click Edit to inspect)`;
   }
   const parsed = tryParseJson(raw);
-  return parsed !== undefined ? (JSON.stringify(parsed, null, 2) ?? raw) : raw;
+  return parsed !== undefined ? JSON.stringify(parsed, null, 2) : raw;
 }
 
 /** The code editor's language for a registry value: JSON when it parses. */
@@ -245,8 +263,8 @@ export function jsonFoldRanges(text: string): { from: number; to: number }[] {
       }
     } else if (ch === "{" || ch === "[") open.push(line);
     else if ((ch === "}" || ch === "]") && open.length) {
-      const from = open.pop()!;
-      if (line > from) out.push({ from, to: line });
+      const from = open.pop();
+      if (from !== undefined && line > from) out.push({ from, to: line });
     }
   }
   return out.sort((a, b) => a.from - b.from || b.to - a.to);
@@ -378,7 +396,7 @@ export function netEventMatchesFilter(evt: NetLogEvent, filterText: string): boo
   const f = filterText;
   if (evt.action && evt.action.toLowerCase().includes(f)) return true;
   if (evt.roomId && evt.roomId.toLowerCase().includes(f)) return true;
-  if (evt.peerId && String(evt.peerId).toLowerCase().includes(f)) return true;
+  if (evt.peerId && displayText(evt.peerId).toLowerCase().includes(f)) return true;
   if (evt.direction === f) return true;
   return false;
 }

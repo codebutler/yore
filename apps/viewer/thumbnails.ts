@@ -12,6 +12,7 @@ import {
   type PdfPageSize,
   type PdfPages,
 } from "../../sdk/gui/toolkit.ts";
+import { itemAt } from "../../sdk/std/array.ts";
 
 /** A thumbnail's picture is this wide, px, its border included (the page is
  *  drawn this wide inside it, so the border trims a pixel each side). */
@@ -80,8 +81,16 @@ export class PdfThumbnails extends Widget {
       this.#pages.page(page);
       return { type: "consume" };
     }).localKeys(["Enter", " "]);
-    this.own(effect(() => this.#rebuild(pages.pageSizes())));
-    this.own(effect(() => this.#setActive(pages.getPage())));
+    this.own(
+      effect(() => {
+        this.#rebuild(pages.pageSizes());
+      }),
+    );
+    this.own(
+      effect(() => {
+        this.#setActive(pages.getPage());
+      }),
+    );
   }
 
   #rebuild(sizes: readonly PdfPageSize[] | null): void {
@@ -115,7 +124,7 @@ export class PdfThumbnails extends Widget {
         .style("inline")
         .size(em(0.85))
         .height(LABEL_HEIGHT)
-        .lineHeight(`${LABEL_HEIGHT}px`)
+        .lineHeight(`${String(LABEL_HEIGHT)}px`)
         .opacity(0.7);
       const item = new Box()
         .flexCol()
@@ -143,27 +152,27 @@ export class PdfThumbnails extends Widget {
     const from = this.#scrollTop - this.#viewHeight * DRAW_AHEAD;
     const to = this.#scrollTop + this.#viewHeight * (DRAW_AHEAD + 1);
     for (let page = 0; page < sizes.length; page++) {
-      const top = this.#tops[page]!;
+      const top = this.#tops[page];
       if (top > to) break;
-      const size = sizes[page]!;
+      const size = sizes[page];
       const fullHeight =
         Math.round(THUMB_WIDTH * (size.height / size.width)) + LABEL_GAP + LABEL_HEIGHT;
       if (top + fullHeight < from) continue;
       if (this.#drawn.has(page)) continue;
       this.#drawn.add(page);
-      this.#thumbs[page]!.picture.child(this.#pages.pagePreview(page, THUMB_WIDTH));
+      this.#thumbs[page].picture.child(this.#pages.pagePreview(page, THUMB_WIDTH));
     }
   }
 
   #setActive(page: number): void {
     this.#pageInView = page;
-    const before = this.#thumbs[this.#active];
+    const before = itemAt(this.#thumbs, this.#active);
     if (before && this.#active !== page) {
       before.picture.border(foregroundColor(0.3)).noOutline();
       before.label.opacity(0.7).foreground(null);
     }
     this.#active = page;
-    const thumb = this.#thumbs[page];
+    const thumb = itemAt(this.#thumbs, page);
     if (!thumb) return;
     thumb.picture.border(accentColor()).outline(accentColor(0.7), 2);
     thumb.label.opacity(1).foreground(accentColor());
@@ -171,7 +180,7 @@ export class PdfThumbnails extends Widget {
   }
 
   #revealActive(): void {
-    const thumb = this.#thumbs[this.#active];
+    const thumb = itemAt(this.#thumbs, this.#active);
     if (thumb?.item.lifecycle === "mounted") thumb.item.scrollIntoView("nearest");
   }
 }

@@ -1,3 +1,4 @@
+import { propertyAt } from "../../../std/record.ts";
 // Shared "Export" for document-window apps (Text/Page/Slide/Sheet/Paint).
 // The document commands offer it as Export (`doc.export`, after Save);
 // this module owns the format catalogue, the menu shape (single
@@ -98,7 +99,7 @@ export function buildExportMenuItem(win: DocWin, documentCfg: DocumentCfg): Menu
 export async function runExport(win: DocWin, documentCfg: DocumentCfg, formatId: string) {
   // Exporting is an operation on THIS document window — overwrite confirm and
   // failure notices sheet onto it.
-  const meta = FORMAT_META[formatId];
+  const meta = propertyAt(FORMAT_META, formatId);
   const ex = documentCfg?.exporter;
   if (!meta || !ex || typeof ex.build !== "function") return;
 

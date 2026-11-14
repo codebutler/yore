@@ -75,6 +75,6 @@ export function selectedBinding(
   const match = /^Fn\.new \{\|value\| ([\s\S]*) \}\.call\(([^()]*)\)$/.exec(text);
   if (!match) return null;
   const source = sources.find((s) => s.valueExpression === match[2]);
-  if (!source || transformedBinding(source, match[1]!) !== text) return null;
-  return { source, transform: match[1]! };
+  if (!source || transformedBinding(source, match[1]) !== text) return null;
+  return { source, transform: match[1] };
 }

@@ -64,6 +64,12 @@ import { readLocalStorage } from "../../sdk/platform/storage.ts";
 import { workerPersistentStore } from "../../sdk/lib/worker-persistent-store.ts";
 import { commitCanvasWorkerFrame, transferCanvasToWorker } from "../../sdk/gui/canvas-surface.ts";
 
+// Promise rejection handlers forward the logger's opaque completion; keep
+// runtime console member lookup, receiver and promise adoption unchanged.
+declare const console: Omit<typeof globalThis.console, "warn"> & {
+  warn(...args: unknown[]): unknown;
+};
+
 /** The pointer details a guest mouse event carries, from either the canvas
  *  or the page-wide release. */
 interface MouseInfo {
@@ -261,7 +267,9 @@ export function createExecutorDriver(
   let exited = false;
   const cleanups: Dispose[] = [];
   const pcmPlayer = createPcmPlayer();
-  cleanups.push(() => pcmPlayer.close());
+  cleanups.push(() => {
+    pcmPlayer.close();
+  });
 
   type VfsModule = typeof VfsModuleNamespace;
 
@@ -605,8 +613,8 @@ export function createExecutorDriver(
       const bppPref = executorPrefs().bpp;
       const rootlessBpp = bppPref !== "auto" ? bppPref : (opts.appBpp?.() ?? "32");
       const args = rootless
-        ? ["--size", `${deskW}x${deskH}`, "--bpp", rootlessBpp]
-        : ["--size", `${SCREEN_W}x${SCREEN_H}`];
+        ? ["--size", `${String(deskW)}x${String(deskH)}`, "--bpp", rootlessBpp]
+        : ["--size", `${String(SCREEN_W)}x${String(SCREEN_H)}`];
       // Hub Settings shortlist (appearance / system / applzone / refresh /
       // sticky / sound) — see settings.ts. Applied every boot so a prefs
       // change takes effect on the next Mac launch without a rebuild.
@@ -641,7 +649,9 @@ export function createExecutorDriver(
         bootResolve = res;
         bootReject = rej;
         // First boot self-extracts a System Folder — generous timeout.
-        setTimeout(() => rej(new Error("executor: worker never became ready")), 120_000);
+        setTimeout(() => {
+          rej(new Error("executor: worker never became ready"));
+        }, 120_000);
       });
 
       w.onmessage = (e: { data: WorkerMsg }) => {

@@ -15,7 +15,9 @@ import {
 } from "../../sdk/platform/renderer/skia-desktop-queries.ts";
 import { flagLog } from "../../sdk/platform/perf-debug.ts";
 
-const dbg = (...values: unknown[]) => flagLog("yore.a11y.debug", "native-a11y", ...values);
+const dbg = (...values: unknown[]) => {
+  flagLog("yore.a11y.debug", "native-a11y", ...values);
+};
 
 /** A node as the native bridge reads it (no frame: it asks for one). */
 function wire(node: AccessibleNode): unknown {

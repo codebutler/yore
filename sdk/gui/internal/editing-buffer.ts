@@ -1,3 +1,4 @@
+import { requiredValue } from "./invariant.ts";
 import {
   EditorState,
   EditorSelection,
@@ -5,6 +6,7 @@ import {
 } from "../../../vendor/editor-state/editor-state.mjs";
 import type { TransactionSpec, SelectionRange } from "@codemirror/state";
 import { validEditingBidi, type EditingSelection } from "./editing-session-contract.ts";
+import { itemAt } from "../../std/array.ts";
 
 const selectionRange = (range: EditingSelection) => {
   if (!validEditingBidi(range.bidi)) throw new Error("Invalid editing bidi affinity");
@@ -227,7 +229,14 @@ export class EditingBuffer {
 
   #pushSelection(direction: "undo" | "redo", selection: EditorSelection): void {
     const branch = this.#selectionBranch(direction);
-    if (branch.length && sameSelections(branch.at(-1)!, selection)) return;
+    if (
+      branch.length &&
+      sameSelections(
+        requiredValue(branch.at(-1), "editing-buffer.ts: expected branch.at(-1)"),
+        selection,
+      )
+    )
+      return;
     branch.push(selection);
     if (branch.length > 32) branch.shift();
   }
@@ -439,7 +448,7 @@ export class EditingBuffer {
     const step = source.pop();
     if (step) {
       const oldRanges = step.before.ranges.length + step.after.ranges.length;
-      const retained = step.selections[0];
+      const retained = itemAt(step.selections, 0);
       const opposite = direction === "undo" ? step.after : step.before;
       // Explicit post-edit selections (including browser reconciliation) are
       // part of the transaction. Only a skipped selection-history step changes

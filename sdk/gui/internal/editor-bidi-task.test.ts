@@ -18,14 +18,14 @@ const controlled = (terminate = () => Promise.resolve()) => {
     },
     terminate,
   };
-  const deliver = (data: unknown) =>
+  const deliver = (data: unknown): unknown =>
     worker.onmessage?.call(worker as unknown as Worker, { data } as MessageEvent);
   return { worker, sent, deliver, spawn: () => worker as unknown as Worker };
 };
 const outcome = <T>(promise: Promise<T>) =>
   promise.then(
     (value) => ({ ok: true as const, value }),
-    (error) => ({ ok: false as const, error }),
+    (error: unknown) => ({ ok: false as const, error }),
   );
 
 test("owned bidi worker returns visual movement and retires naturally", async () => {
@@ -111,6 +111,8 @@ test("worker replacement awaits old retirement and disposal is one exact barrier
 
 test("retirement rejection is retained by disposal and later requests", async () => {
   const failure = { retirement: "failed" };
+  // Preserve the deliberate non-Error sentinel identity asserted by this failure oracle.
+  // oxlint-disable-next-line typescript/prefer-promise-reject-errors
   const host = controlled(() => Promise.reject(failure));
   const task = new EditorBidiTask(host.spawn);
   const pending = outcome(task.run(request()));
@@ -171,9 +173,13 @@ test("synchronous worker send and termination failures retain exact identities",
   const sendFailure = { send: "failed" };
   const retireFailure = { terminate: "failed" };
   const host = controlled(() => {
+    // Preserve the deliberate non-Error sentinel identity asserted by this failure oracle.
+    // oxlint-disable-next-line typescript/only-throw-error
     throw retireFailure;
   });
   host.worker.postMessage = () => {
+    // Preserve the deliberate non-Error sentinel identity asserted by this failure oracle.
+    // oxlint-disable-next-line typescript/only-throw-error
     throw sendFailure;
   };
   const task = new EditorBidiTask(host.spawn);
@@ -226,6 +232,37 @@ test("complete run queries reject gaps, overlaps and missing coverage", async ()
       ok: false,
       error: { message: "Bidi worker returned an invalid result" },
     });
+    await task.dispose();
+  }
+});
+
+test("worker boundary rejects malformed ranges and preserves valid result identity", async () => {
+  const host = controlled();
+  const task = new EditorBidiTask(host.spawn);
+  try {
+    for (const result of [
+      [42],
+      [{}],
+      [{ anchor: 4, focus: 4, bidi: { level: "1", association: 1 } }],
+      [{ anchor: 4, focus: 4, bidi: { level: 1, association: 9 } }],
+      { length: 1 },
+    ]) {
+      const pending = outcome(task.run(request()));
+      const sent = host.sent.at(-1);
+      if (!sent) throw new Error("Bidi fixture did not receive its ordering request");
+      host.deliver({ id: sent.id, ok: true, result });
+      expect(await pending).toMatchObject({
+        ok: false,
+        error: { message: "Bidi worker returned an invalid result" },
+      });
+    }
+    const result = [{ anchor: 4, focus: 4, bidi: { level: 1, association: 1 } }];
+    const pending = task.run(request());
+    const sent = host.sent.at(-1);
+    if (!sent) throw new Error("Bidi fixture did not receive its ordering request");
+    host.deliver({ id: sent.id, ok: true, result });
+    expect(await pending).toBe(result);
+  } finally {
     await task.dispose();
   }
 });

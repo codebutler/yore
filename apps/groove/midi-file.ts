@@ -230,7 +230,7 @@ export function lanes(song: Song): Lane[] {
       result.push({
         track: index,
         channel,
-        name: name ? text.decode(new Uint8Array(name.data)) : `Track ${index + 1}`,
+        name: name ? text.decode(new Uint8Array(name.data)) : `Track ${String(index + 1)}`,
         program: events.find((e) => (e.status & 0xf0) === 0xc0)?.data[0] ?? 0,
         notes: notes.sort((a, b) => a.tick - b.tick || a.id - b.id),
       });

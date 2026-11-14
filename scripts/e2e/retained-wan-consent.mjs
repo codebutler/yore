@@ -14,7 +14,7 @@ const browser = await chromium.launch({
   args: ["--no-sandbox", "--use-angle=swiftshader", "--enable-unsafe-swiftshader"],
 });
 const page = await browser.newPage({ viewport: { width: 1120, height: 760 } });
-page.on("pageerror", (error) => errors.push(String(error?.stack || error?.message || error)));
+page.on("pageerror", (error) => errors.push(String(error.stack || error.message || error)));
 
 try {
   const user = `Retained WAN Consent ${Date.now().toString(36)}`;
@@ -45,10 +45,15 @@ try {
   await dialog.getByRole("button", { name: "Connect" }).click();
   assert.equal(await page.evaluate(() => globalThis.__retainedWanConsent), true);
   await dialog.waitFor({ state: "detached", timeout: 10_000 });
-  assert.deepEqual(await page.evaluate(() => JSON.parse(localStorage.getItem("yore.vnet.wan"))), {
-    enabled: true,
-    provider: "demo-anura",
-  });
+  assert.deepEqual(
+    await page.evaluate(
+      () => /** @type {unknown} */ (JSON.parse(localStorage.getItem("yore.vnet.wan") ?? "null")),
+    ),
+    {
+      enabled: true,
+      provider: "demo-anura",
+    },
+  );
   assert.equal(await page.evaluate(() => localStorage.getItem("yore.vnet.uplinkOffered")), "1");
   assert.deepEqual(errors, []);
   console.log("PASS retained WAN consent selection, persistence, and lifecycle");

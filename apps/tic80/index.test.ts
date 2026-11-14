@@ -1,3 +1,4 @@
+import { fixturePromise } from "../../sdk/std/testing/promise.ts";
 import { beforeEach, expect, test } from "bun:test";
 import { create } from "./index.ts";
 import type { AppFactoryContext } from "../../sdk/system/apps.ts";
@@ -29,12 +30,16 @@ const dependencies: NonNullable<Parameters<typeof create>[1]> = {
   }) as typeof toolkitApp,
   buildView: (() => ({ host: {} })) as typeof buildTic80View,
   createDriver: (() => ({
-    boot: async () => {
-      calls.boot += 1;
-      return true;
+    boot: () => {
+      return fixturePromise(() => {
+        calls.boot += 1;
+        return true;
+      });
     },
-    openFile: async () => {
-      calls.openFile += 1;
+    openFile: () => {
+      return fixturePromise(() => {
+        calls.openFile += 1;
+      });
     },
     teardown: async () => {},
   })) as typeof createTic80Driver,

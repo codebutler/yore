@@ -37,6 +37,14 @@ interface HostCtx {
   stderr: { write: (b: Uint8Array) => void };
 }
 
+// Preserve the terminal's existing rendering of thrown values (including
+// non-Error envelopes and nullish values), without asserting they are Errors.
+function commandFailure(value: unknown): string {
+  const message = (value as { message?: unknown } | null | undefined)?.message ?? value;
+  // oxlint-disable-next-line typescript/restrict-template-expressions -- Preserve the existing terminal interpolation of arbitrary thrown values.
+  return `${message}`;
+}
+
 // Resolve a possibly-relative path against `cwd`, collapsing `.`/`..` —
 // same normalization ash's spawn bridge uses (resolveAgainstCwd, sh-session.ts).
 function resolvePath(cwd: string, p: string) {
@@ -87,8 +95,12 @@ export function createHostCommands(
   desktop: Desktop,
 ): Map<string, (ctx: HostCtx) => Promise<number>> {
   const m: Map<string, (ctx: HostCtx) => Promise<number>> = new Map();
-  const err = (ctx: HostCtx, s: string) => ctx.stderr.write(enc.encode(s));
-  const out = (ctx: HostCtx, s: string) => ctx.stdout.write(enc.encode(s));
+  const err = (ctx: HostCtx, s: string) => {
+    ctx.stderr.write(enc.encode(s));
+  };
+  const out = (ctx: HostCtx, s: string) => {
+    ctx.stdout.write(enc.encode(s));
+  };
 
   m.set("open", async (ctx: HostCtx) => {
     if (!ctx.argv[1]) {
@@ -99,7 +111,7 @@ export function createHostCommands(
       await desktop.open(ctx.argv[1], ctx.argv.slice(2), ctx);
       return 0;
     } catch (e) {
-      err(ctx, `open: ${(e as Error)?.message ?? e}\n`);
+      err(ctx, `open: ${commandFailure(e)}\n`);
       return 1;
     }
   });
@@ -109,7 +121,7 @@ export function createHostCommands(
       await desktop.quit(ctx.argv[1]);
       return 0;
     } catch (e) {
-      err(ctx, `quit: ${(e as Error)?.message ?? e}\n`);
+      err(ctx, `quit: ${commandFailure(e)}\n`);
       return 1;
     }
   });
@@ -147,10 +159,10 @@ export function createHostCommands(
       if (volPath === undefined) {
         volPath = await desktop.mountPath?.(resolvePath(ctx.cwd || "/", arg));
       }
-      out(ctx, `mounted on ${volPath}\n`);
+      out(ctx, `mounted on ${String(volPath)}\n`);
       return 0;
     } catch (e) {
-      err(ctx, `mount: ${(e as Error)?.message ?? e}\n`);
+      err(ctx, `mount: ${commandFailure(e)}\n`);
       return 1;
     }
   });
@@ -168,7 +180,7 @@ export function createHostCommands(
       err(ctx, `umount: ${path}: not a removable volume\n`);
       return 1;
     } catch (e) {
-      err(ctx, `umount: ${(e as Error)?.message ?? e}\n`);
+      err(ctx, `umount: ${commandFailure(e)}\n`);
       return 1;
     }
   });

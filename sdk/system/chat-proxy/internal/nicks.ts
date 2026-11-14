@@ -7,18 +7,14 @@ const SUFFIX_RE = /#([0-9a-f]{4})$/i;
 
 /** IRC-safe nick from a screen name (alphanumeric + _[]{}|`). */
 export function sanitizeNick(name: string): string {
-  let s = String(name || "")
-    .trim()
-    .replace(/[^A-Za-z0-9_\-[\]{}|`]/g, "");
+  let s = (name || "").trim().replace(/[^A-Za-z0-9_\-[\]{}|`]/g, "");
   if (!s) s = "user";
   if (/^[0-9-]/.test(s)) s = "_" + s;
   return s.slice(0, 30);
 }
 
 export function pubkeySuffix(pubkey: string): string {
-  const hex = String(pubkey || "")
-    .toLowerCase()
-    .replace(/[^0-9a-f]/g, "");
+  const hex = (pubkey || "").toLowerCase().replace(/[^0-9a-f]/g, "");
   return hex.slice(-4) || "0000";
 }
 
@@ -60,13 +56,13 @@ export function buildNickMap(roster: RosterEntry[], selfPubkey?: string): Map<st
 
 /** Resolve a guest-typed nick to a pubkey using the map (+ optional #abcd). */
 export function resolveNick(map: Map<string, NickEntry>, nick: string): NickEntry | null {
-  const raw = String(nick || "").trim();
+  const raw = (nick || "").trim();
   if (!raw) return null;
   const hit = map.get(raw.toLowerCase());
   if (hit) return hit;
   const m = SUFFIX_RE.exec(raw);
   if (m) {
-    const suf = m[1]!.toLowerCase();
+    const suf = m[1].toLowerCase();
     for (const e of map.values()) {
       if (pubkeySuffix(e.pubkey) === suf) return e;
     }
@@ -76,14 +72,10 @@ export function resolveNick(map: Map<string, NickEntry>, nick: string): NickEntr
 
 /** IRC channel name from a Buzz room slug. */
 export function channelForSlug(slug: string): string {
-  const s = String(slug || "")
-    .replace(/^#/, "")
-    .toLowerCase();
+  const s = (slug || "").replace(/^#/, "").toLowerCase();
   return "#" + s;
 }
 
 export function slugFromChannel(chan: string): string {
-  return String(chan || "")
-    .replace(/^#/, "")
-    .toLowerCase();
+  return (chan || "").replace(/^#/, "").toLowerCase();
 }

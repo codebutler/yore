@@ -64,8 +64,8 @@ function bytesOf(copy: (out: Uint8Array) => number): Uint8Array {
 function pageSize(document: number, page: number): { width: number; height: number } {
   const size = new Float64Array(2);
   if (!symbols().yp_page_size(document, page, size))
-    throw new Error(`PDF page ${page} is unavailable`);
-  return { width: size[0]!, height: size[1]! };
+    throw new Error(`PDF page ${String(page)} is unavailable`);
+  return { width: size[0], height: size[1] };
 }
 
 scope.onmessage = (event) => {

@@ -1,3 +1,5 @@
+import { defined } from "../../invariants.ts";
+import { itemAt } from "../../../std/array.ts";
 // Where a test file declares its suites, sections and tests — by token
 // shape, not by running it: `Testie.test("…")` / `Testie.new("…")` opens a
 // suite, `<x>.describe("…")` / `.context("…")` a section, `.test/.should/
@@ -36,7 +38,7 @@ export function testOutline(source: string): TestMark[] {
   const literal = (t: Token | undefined): string | null =>
     t && t.kind === "string" && t.text.startsWith('"') ? t.text.slice(1, -1) : null;
   for (let i = 0; i < tokens.length; i++) {
-    const t = tokens[i]!;
+    const t = tokens[i];
     if (t.kind === "punct") {
       if (t.text === "(") parens++;
       else if (t.text === ")") {
@@ -49,14 +51,15 @@ export function testOutline(source: string): TestMark[] {
           pending = null;
         }
       } else if (t.text === "}") {
-        while (scopes.length && scopes.at(-1)!.depth === depth) scopes.pop();
+        while (scopes.length && defined(scopes.at(-1), "scopes.at(-1) must exist").depth === depth)
+          scopes.pop();
         depth = Math.max(0, depth - 1);
       }
       continue;
     }
     if (t.kind !== "ident") continue;
-    const dot = tokens[i - 1];
-    const receiver = tokens[i - 2];
+    const dot = itemAt(tokens, i - 1);
+    const receiver = itemAt(tokens, i - 2);
     if (!dot || dot.text !== "." || !receiver || receiver.kind !== "ident") continue;
     if (tokens[i + 1]?.text !== "(") continue;
     const name = literal(tokens[i + 2]);

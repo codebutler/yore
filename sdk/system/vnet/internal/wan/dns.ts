@@ -81,7 +81,7 @@ export function parseFirstAddress(resp: Uint8Array, prefer: number = DNS_TYPE_A)
       o += 10;
       if (type === DNS_TYPE_A && rdlength === 4 && o + 4 <= resp.length) {
         const ans: DnsAnswer = {
-          ip: `${resp[o]}.${resp[o + 1]}.${resp[o + 2]}.${resp[o + 3]}`,
+          ip: `${String(resp[o])}.${String(resp[o + 1])}.${String(resp[o + 2])}.${String(resp[o + 3])}`,
           ttl,
           type,
         };

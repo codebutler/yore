@@ -346,7 +346,9 @@ export async function pickPath({
       .border(accentColor(0.45))
       .focusStyle(new Style().border(accentColor(0.8)).focusRing());
     if (defaultName) nameInput.value(defaultName);
-    nameInput.onInput(() => updatePrimary());
+    nameInput.onInput(() => {
+      updatePrimary();
+    });
     savebar = new Box()
       .flexRow()
       .items("center")
@@ -482,8 +484,12 @@ export async function pickPath({
   // closure above that reads `primaryCtl` only runs later, on user
   // interaction, so this assignment always lands first.
   primaryCtl = {
-    setEnabled: (v: boolean) => dlg.setPrimaryEnabled(v),
-    accept: () => dlg.accept(),
+    setEnabled: (v: boolean) => {
+      dlg.setPrimaryEnabled(v);
+    },
+    accept: () => {
+      dlg.accept();
+    },
   };
   // A withdrawn picker never answers, so what follows the await never runs:
   // release the key handler and the view here instead.

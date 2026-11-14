@@ -44,7 +44,8 @@ export function richTextStep(
     direction > 0 ? text.slice(offset).trimStart() : text.slice(0, offset).trimEnd();
   if (!remaining.length) return null;
   const at = direction > 0 ? text.length - remaining.length : remaining.length - 1;
-  const segment = containing(words.segment(text), text, at)!;
+  const segment = containing(words.segment(text), text, at);
+  if (!segment) throw new Error("Word segment is missing at an in-bounds text offset");
   return segment.index + (direction > 0 ? segment.segment.length : 0);
 }
 

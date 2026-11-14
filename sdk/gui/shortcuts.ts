@@ -1,3 +1,4 @@
+import { propertyAt } from "../std/record.ts";
 // Keyboard shortcut hints — keymap chords as the text a tooltip or menu row
 // shows. A chord is the `cx.bindKeys` syntax: `[modifier+]*key`, modifiers
 // ctrl / meta / alt / shift / mod (mod = Ctrl, or ⌘ on a Mac).
@@ -172,8 +173,8 @@ export function formatShortcut(chord: string, on: ShortcutPlatform = platform): 
   const c = parseChord(chord);
   const lower = c.key.toLowerCase();
   const key =
-    (on === "mac" ? MAC_KEY_NAMES[lower] : undefined) ??
-    KEY_NAMES[lower] ??
+    (on === "mac" ? propertyAt(MAC_KEY_NAMES, lower) : undefined) ??
+    propertyAt(KEY_NAMES, lower) ??
     (lower.length === 1 ? lower.toUpperCase() : lower[0].toUpperCase() + lower.slice(1));
   if (on === "mac") {
     return (

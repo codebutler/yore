@@ -25,8 +25,8 @@ test("round trip: names, folders, text and texture bytes", () => {
   expect(pack.presetText(0)).toBe("MILKDROP_PRESET_VERSION=201\nA ünï");
   expect(pack.presetText(1)).toBe("MILKDROP_PRESET_VERSION=201\nB");
   expect(pack.textures).toHaveLength(1);
-  expect(pack.textures[0]!.path).toBe("textures/clouds.jpg");
-  expect([...pack.textures[0]!.bytes]).toEqual([1, 2, 3, 255]);
+  expect(pack.textures[0].path).toBe("textures/clouds.jpg");
+  expect([...pack.textures[0].bytes]).toEqual([1, 2, 3, 255]);
 });
 
 test("presets are sorted by path whatever the input order", () => {

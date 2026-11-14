@@ -96,8 +96,8 @@ export function createTelnetParser(hooks: TelnetParserHooks): {
 
   function handleSb() {
     if (sbOpt === OPT_NAWS && sbBuf.length >= 4) {
-      const cols = ((sbBuf[0]! << 8) | sbBuf[1]!) >>> 0;
-      const rows = ((sbBuf[2]! << 8) | sbBuf[3]!) >>> 0;
+      const cols = ((sbBuf[0] << 8) | sbBuf[1]) >>> 0;
+      const rows = ((sbBuf[2] << 8) | sbBuf[3]) >>> 0;
       if (cols > 0 && rows > 0 && cols < 10000 && rows < 10000) {
         hooks.onNaws?.(cols, rows);
       }
@@ -109,7 +109,7 @@ export function createTelnetParser(hooks: TelnetParserHooks): {
     feed(chunk: Uint8Array) {
       const data: number[] = [];
       for (let i = 0; i < chunk.length; i++) {
-        const b = chunk[i]!;
+        const b = chunk[i];
         if (state === 0) {
           if (b === IAC) state = 1;
           else data.push(b);
@@ -298,7 +298,7 @@ export function escapeIac(bytes: Uint8Array): Uint8Array {
   const out = new Uint8Array(bytes.length + extra);
   let j = 0;
   for (let i = 0; i < bytes.length; i++) {
-    const b = bytes[i]!;
+    const b = bytes[i];
     out[j++] = b;
     if (b === IAC) out[j++] = IAC;
   }
@@ -320,7 +320,7 @@ export function toNvtNewlines(bytes: Uint8Array): Uint8Array {
   const out = new Uint8Array(bytes.length + extra);
   let j = 0;
   for (let i = 0; i < bytes.length; i++) {
-    const b = bytes[i]!;
+    const b = bytes[i];
     if (b === 0x0a && (i === 0 || bytes[i - 1] !== 0x0d)) out[j++] = 0x0d;
     out[j++] = b;
   }

@@ -1,3 +1,5 @@
+import { fixturePromise } from "../../../std/testing/promise.ts";
+import { required as requireFixture } from "../../../std/testing/required.ts";
 // The capture engine over an in-memory store with an injected clock — the
 // same code user-fs.ts runs inside its IndexedDB transactions.
 
@@ -36,25 +38,50 @@ function world() {
   let sid = 0;
   let now = 1_000_000;
   const store: LedgerStore = {
-    newId: () => `s${++sid}`,
-    getState: async (id) => (states.has(id) ? { ...states.get(id)! } : undefined),
-    putState: async (s) => void states.set(s.recordId, { ...s }),
-    addVersion: async (row) => {
-      const v = ++vid;
-      versions.set(v, { ...row, vid: v });
-      return v;
+    newId: () => `s${String(++sid)}`,
+    getState: (id) =>
+      fixturePromise(() =>
+        states.has(id)
+          ? {
+              ...requireFixture(
+                states.get(id),
+                "version-ledger.test.ts:40: expected states.get(id)",
+              ),
+            }
+          : undefined,
+      ),
+    putState: (s) => fixturePromise(() => void states.set(s.recordId, { ...s })),
+    addVersion: (row) => {
+      return fixturePromise(() => {
+        const v = ++vid;
+        versions.set(v, { ...row, vid: v });
+        return v;
+      });
     },
-    getVersion: async (v) => versions.get(v),
-    putVersion: async (row) => void versions.set(row.vid, row),
-    deleteVersion: async (v) => void versions.delete(v),
-    versionMeta: async (id) =>
-      [...versions.values()]
-        .filter((v) => v.recordId === id)
-        .map((v) => ({ vid: v.vid, ts: v.ts, size: v.size, label: v.label, session: v.session })),
-    getSession: async (s) => (sessions.has(s) ? { ...sessions.get(s)! } : undefined),
-    putSession: async (row) => void sessions.set(row.sid, { ...row }),
-    deleteSession: async (s) => void sessions.delete(s),
-    sessionsOf: async (id) => [...sessions.values()].filter((s) => s.recordId === id),
+    getVersion: (v) => fixturePromise(() => versions.get(v)),
+    putVersion: (row) => fixturePromise(() => void versions.set(row.vid, row)),
+    deleteVersion: (v) => fixturePromise(() => void versions.delete(v)),
+    versionMeta: (id) =>
+      fixturePromise(() =>
+        [...versions.values()]
+          .filter((v) => v.recordId === id)
+          .map((v) => ({ vid: v.vid, ts: v.ts, size: v.size, label: v.label, session: v.session })),
+      ),
+    getSession: (s) =>
+      fixturePromise(() =>
+        sessions.has(s)
+          ? {
+              ...requireFixture(
+                sessions.get(s),
+                "version-ledger.test.ts:54: expected sessions.get(s)",
+              ),
+            }
+          : undefined,
+      ),
+    putSession: (row) => fixturePromise(() => void sessions.set(row.sid, { ...row })),
+    deleteSession: (s) => fixturePromise(() => void sessions.delete(s)),
+    sessionsOf: (id) =>
+      fixturePromise(() => [...sessions.values()].filter((s) => s.recordId === id)),
   };
   const w = {
     store,
@@ -88,7 +115,8 @@ function world() {
       live.set(id, next);
       return { ...r, sid: session.sid };
     },
-    live: (id: string) => live.get(id)!,
+    live: (id: string) =>
+      requireFixture(live.get(id), "version-ledger.test.ts:91: expected live.get(id)"),
     bodies: (id: string) =>
       [...versions.values()]
         .filter((v) => v.recordId === id)
@@ -97,7 +125,11 @@ function world() {
     ofSession: (id: string, s: string) =>
       [...versions.values()].filter((v) => v.recordId === id && v.session === s),
     async open(id: string, app: string, tab = "tab1") {
-      return beginSession(store, live.get(id)!, { app, now, tab });
+      return beginSession(
+        store,
+        requireFixture(live.get(id), "version-ledger.test.ts:100: expected live.get(id)"),
+        { app, now, tab },
+      );
     },
     async close(s: string, id: string) {
       return endSession(store, s, live.get(id) ?? null, { now });
@@ -113,7 +145,7 @@ describe("bursts", () => {
     w.tick(QUIET_MS); // the file sat untouched: the next edit starts a burst
     for (let i = 1; i <= 120; i++) {
       w.tick(2 * SEC); // Text autosaves every couple of seconds while typing
-      await w.write("f", `v${i}`, { source: "text" });
+      await w.write("f", `v${String(i)}`, { source: "text" });
     }
     expect(w.bodies("f")).toEqual(["v0"]);
   });
@@ -122,7 +154,7 @@ describe("bursts", () => {
     const w = world();
     await w.write("f", "before", { source: "text" });
     w.tick(10 * SEC);
-    for (let i = 0; i < 500; i++) await w.write("f", `line ${i}`, { source: "script" });
+    for (let i = 0; i < 500; i++) await w.write("f", `line ${String(i)}`, { source: "script" });
     // The hand-over from Text to the script kept Text's state; the loop kept nothing.
     expect(w.bodies("f")).toEqual(["before"]);
     expect(w.live("f").body).toBe("line 499");
@@ -149,7 +181,7 @@ describe("bursts", () => {
     const session = await w.open("f", "text");
     for (let t = 0; t < 3 * 60 * MIN; t += 4 * MIN) {
       w.tick(4 * MIN);
-      await w.write("f", `x${++n}`, { sid: session.sid });
+      await w.write("f", `x${String(++n)}`, { sid: session.sid });
     }
     expect(s).toBeTruthy();
     // open state + one per MAX_BURST_MS of continuous editing.
@@ -194,7 +226,12 @@ describe("explicit moments", () => {
     expect(again).toBe(first);
     const named = await captureLive(w.store, w.live("f"), "checkpoint", w.now(), "Sent to Ada");
     expect(named).toBe(first);
-    expect(w.versions.get(first!)!.label).toBe("Sent to Ada");
+    expect(
+      requireFixture(
+        w.versions.get(requireFixture(first, "version-ledger.test.ts:197: expected first")),
+        "version-ledger.test.ts:197: expected w.versions.get(first!)",
+      ).label,
+    ).toBe("Sent to Ada");
     // A second name for the same state is a second (named) version.
     const other = await captureLive(w.store, w.live("f"), "checkpoint", w.now(), "Backup");
     expect(other).not.toBe(first);
@@ -211,16 +248,26 @@ describe("explicit moments", () => {
     // Weeks of hourly edits by alternating writers.
     for (let i = 0; i < 400; i++) {
       w.tick(QUIET_MS + MIN);
-      await w.write("f", "x".repeat(200_000) + i, { source: i % 2 ? "text" : "script" });
+      await w.write("f", "x".repeat(200_000) + String(i), { source: i % 2 ? "text" : "script" });
     }
-    expect(w.versions.get(v!)?.label).toBe("Milestone");
+    expect(w.versions.get(requireFixture(v, "version-ledger.test.ts:216: expected v"))?.label).toBe(
+      "Milestone",
+    );
     // The alternating writers' versions were thinned and budgeted away
     // meanwhile: 400 × 200 KB would be 80 MB.
     const bytes = [...w.versions.values()].reduce((n, x) => n + x.size, 0);
     expect(bytes).toBeLessThan(21 * 1024 * 1024);
     // Un-naming returns it to retention (versions-policy.test.ts covers the rule).
-    await labelVersion(w.store, "f", v!, "", w.now());
-    expect(w.versions.get(v!)?.label ?? null).toBeNull();
+    await labelVersion(
+      w.store,
+      "f",
+      requireFixture(v, "version-ledger.test.ts:222: expected v"),
+      "",
+      w.now(),
+    );
+    expect(
+      w.versions.get(requireFixture(v, "version-ledger.test.ts:223: expected v"))?.label ?? null,
+    ).toBeNull();
   });
 
   test("a session keeps its open and close states, even with no writes", async () => {
@@ -228,9 +275,15 @@ describe("explicit moments", () => {
     await w.write("f", "hello", { source: "text" });
     const s = await w.open("f", "wrench");
     const ended = await w.close(s.sid, "f");
-    expect(ended!.openVid).not.toBeNull();
-    expect(ended!.closeVid).toBe(ended!.openVid);
-    expect(ended!.endedAt).toBe(w.now());
+    expect(
+      requireFixture(ended, "version-ledger.test.ts:231: expected ended").openVid,
+    ).not.toBeNull();
+    expect(requireFixture(ended, "version-ledger.test.ts:232: expected ended").closeVid).toBe(
+      requireFixture(ended, "version-ledger.test.ts:232: expected ended").openVid,
+    );
+    expect(requireFixture(ended, "version-ledger.test.ts:233: expected ended").endedAt).toBe(
+      w.now(),
+    );
     expect(w.bodies("f")).toEqual(["hello"]);
   });
 
@@ -271,15 +324,47 @@ describe("sessions across apps", () => {
     expect(w.ofSession("f", text.sid).map((v) => v.snapshot.body)).toEqual(["t2"]);
     expect(w.ofSession("f", wrench.sid).map((v) => v.snapshot.body)).toEqual(["w1"]);
     const all = [...w.sessions.values()];
-    const scribe = all.find((s) => s.app === "scribe")!;
+    const scribe = requireFixture(
+      all.find((s) => s.app === "scribe"),
+      'version-ledger.test.ts:274: expected all.find((s) => s.app === "scribe")',
+    );
     expect(scribe.implicit).toBe(true);
     expect(scribe.writes).toBe(2);
-    expect(w.versions.get(scribe.openVid!)!.snapshot.body).toBe("t2");
-    expect(w.versions.get(scribe.closeVid!)!.snapshot.body).toBe("s2");
+    expect(
+      requireFixture(
+        w.versions.get(
+          requireFixture(scribe.openVid, "version-ledger.test.ts:277: expected scribe.openVid"),
+        ),
+        "version-ledger.test.ts:277: expected w.versions.get(scribe.openVid!)",
+      ).snapshot.body,
+    ).toBe("t2");
+    expect(
+      requireFixture(
+        w.versions.get(
+          requireFixture(scribe.closeVid, "version-ledger.test.ts:278: expected scribe.closeVid"),
+        ),
+        "version-ledger.test.ts:278: expected w.versions.get(scribe.closeVid!)",
+      ).snapshot.body,
+    ).toBe("s2");
     // Text's session: opened at t0, closed at t2.
-    const t = w.sessions.get(text.sid)!;
-    expect(w.versions.get(t.openVid!)!.snapshot.body).toBe("t0");
-    expect(w.versions.get(t.closeVid!)!.snapshot.body).toBe("t2");
+    const t = requireFixture(
+      w.sessions.get(text.sid),
+      "version-ledger.test.ts:280: expected w.sessions.get(text.sid)",
+    );
+    expect(
+      requireFixture(
+        w.versions.get(requireFixture(t.openVid, "version-ledger.test.ts:281: expected t.openVid")),
+        "version-ledger.test.ts:281: expected w.versions.get(t.openVid!)",
+      ).snapshot.body,
+    ).toBe("t0");
+    expect(
+      requireFixture(
+        w.versions.get(
+          requireFixture(t.closeVid, "version-ledger.test.ts:282: expected t.closeVid"),
+        ),
+        "version-ledger.test.ts:282: expected w.versions.get(t.closeVid!)",
+      ).snapshot.body,
+    ).toBe("t2");
   });
 
   test("overlapping sessions: each write is attributed to its own session", async () => {
@@ -298,9 +383,21 @@ describe("sessions across apps", () => {
     await w.close(text.sid, "f");
     await w.close(wrench.sid, "f");
 
-    const bodyOf = (v: number | null) => (v == null ? null : w.versions.get(v)!.snapshot.body);
-    const wr = w.sessions.get(wrench.sid)!;
-    const tx = w.sessions.get(text.sid)!;
+    const bodyOf = (v: number | null) =>
+      v == null
+        ? null
+        : requireFixture(
+            w.versions.get(v),
+            "version-ledger.test.ts:301: expected w.versions.get(v)",
+          ).snapshot.body;
+    const wr = requireFixture(
+      w.sessions.get(wrench.sid),
+      "version-ledger.test.ts:302: expected w.sessions.get(wrench.sid)",
+    );
+    const tx = requireFixture(
+      w.sessions.get(text.sid),
+      "version-ledger.test.ts:303: expected w.sessions.get(text.sid)",
+    );
     // "Revert to the start of this session" is the file at that session's open.
     expect(bodyOf(wr.openVid)).toBe("base");
     expect(bodyOf(tx.openVid)).toBe("w1");
@@ -336,7 +433,12 @@ describe("sessions across apps", () => {
       { name: "Eric", pubkey: "aa" },
       { name: "Ada", pubkey: "bb" },
     ]);
-    expect(w.sessions.get(s.sid)!.participants.map((p) => p.name)).toEqual(["Eric", "Ada"]);
+    expect(
+      requireFixture(
+        w.sessions.get(s.sid),
+        "version-ledger.test.ts:339: expected w.sessions.get(s.sid)",
+      ).participants.map((p) => p.name),
+    ).toEqual(["Eric", "Ada"]);
   });
 });
 
@@ -353,13 +455,28 @@ describe("crash recovery", () => {
     await sweepSessions(w.store, [...w.sessions.values()], {
       now: w.now(),
       aliveTabs: new Set(["alive-tab"]),
-      liveOf: async (id) => w.live(id),
+      liveOf: (id) => fixturePromise(() => w.live(id)),
     });
-    const dead = w.sessions.get(s.sid)!;
+    const dead = requireFixture(
+      w.sessions.get(s.sid),
+      "version-ledger.test.ts:358: expected w.sessions.get(s.sid)",
+    );
     expect(dead.endedAt).toBe(lastWrite);
     expect(dead.endReason).toBe("crash");
-    expect(w.versions.get(dead.closeVid!)!.snapshot.body).toBe("b");
-    expect(w.sessions.get(other.sid)!.endedAt).toBeNull();
+    expect(
+      requireFixture(
+        w.versions.get(
+          requireFixture(dead.closeVid, "version-ledger.test.ts:361: expected dead.closeVid"),
+        ),
+        "version-ledger.test.ts:361: expected w.versions.get(dead.closeVid!)",
+      ).snapshot.body,
+    ).toBe("b");
+    expect(
+      requireFixture(
+        w.sessions.get(other.sid),
+        "version-ledger.test.ts:362: expected w.sessions.get(other.sid)",
+      ).endedAt,
+    ).toBeNull();
   });
 
   test("unknown tab liveness leaves explicit sessions open", async () => {
@@ -369,9 +486,14 @@ describe("crash recovery", () => {
     await sweepSessions(w.store, [...w.sessions.values()], {
       now: w.now(),
       aliveTabs: null,
-      liveOf: async (id) => w.live(id),
+      liveOf: (id) => fixturePromise(() => w.live(id)),
     });
-    expect(w.sessions.get(s.sid)!.endedAt).toBeNull();
+    expect(
+      requireFixture(
+        w.sessions.get(s.sid),
+        "version-ledger.test.ts:374: expected w.sessions.get(s.sid)",
+      ).endedAt,
+    ).toBeNull();
   });
 });
 
@@ -382,7 +504,7 @@ describe("retention protects session boundaries", () => {
     // A script rewriting the file every 6 minutes for two weeks.
     for (let i = 0; i < 14 * 24 * 10; i++) {
       w.tick(6 * MIN);
-      await w.write("f", `run ${i}`, { source: "script" });
+      await w.write("f", `run ${String(i)}`, { source: "script" });
     }
     // One implicit session per run, but only those still backing a kept
     // version remain (each kept version is one session's work and the
@@ -397,10 +519,23 @@ describe("retention protects session boundaries", () => {
     const s = await w.open("f", "text");
     for (let i = 0; i < 60; i++) {
       w.tick(QUIET_MS + MIN);
-      await w.write("f", `e${i}`, { sid: s.sid });
+      await w.write("f", `e${String(i)}`, { sid: s.sid });
     }
     w.tick(3 * 24 * 60 * MIN);
     await w.write("f", "later", { source: "script" });
-    expect(w.versions.get(w.sessions.get(s.sid)!.openVid!)!.snapshot.body).toBe("start");
+    expect(
+      requireFixture(
+        w.versions.get(
+          requireFixture(
+            requireFixture(
+              w.sessions.get(s.sid),
+              "version-ledger.test.ts:404: expected w.sessions.get(s.sid)",
+            ).openVid,
+            "version-ledger.test.ts:404: expected w.sessions.get(s.sid)!.openVid",
+          ),
+        ),
+        "version-ledger.test.ts:404: expected w.versions.get(w.sessions.get(s.sid)!.openVid!)",
+      ).snapshot.body,
+    ).toBe("start");
   });
 });

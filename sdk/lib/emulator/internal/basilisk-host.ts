@@ -1,7 +1,9 @@
 // basilisk-host.ts — main-thread side of the Basilisk II harness.
 // Spawns basilisk-worker.ts, owns SABs, blits RGBA to canvas, forwards input
 // via Infinite Mac's cyclical lock protocol, bridges ether/clipboard/audio/CD.
+import { promiseFrom } from "../../../std/promise.ts";
 import {
+  type BasiliskWorkerEvent,
   INPUT,
   CONTROL_I32_LEN,
   DISK_BLOCK_SIZE,
@@ -52,7 +54,7 @@ export interface BasiliskEngineHandle {
   destroy(): Promise<BasiliskExtfsFile[]>;
 }
 
-export async function startBasiliskEngine({
+export function startBasiliskEngine({
   engineUrl,
   canvas: canvasHandle,
   romBytes,
@@ -86,398 +88,408 @@ export async function startBasiliskEngine({
   onNetSend?: (frame: Uint8Array) => void;
   onAudioActivity?: () => void;
 }): Promise<BasiliskEngineHandle> {
-  const canvas = canvasHandle;
-  const controlSAB = new SharedArrayBuffer(CONTROL_I32_LEN * 4);
-  const framebufferSAB = new SharedArrayBuffer(framebufferByteLength(maxW, maxH));
-  const control = new Int32Array(controlSAB);
-  const frame = new Uint8ClampedArray(framebufferSAB);
+  return promiseFrom(() => {
+    const canvas = canvasHandle;
+    const controlSAB = new SharedArrayBuffer(CONTROL_I32_LEN * 4);
+    const framebufferSAB = new SharedArrayBuffer(framebufferByteLength(maxW, maxH));
+    const control = new Int32Array(controlSAB);
+    const frame = new Uint8ClampedArray(framebufferSAB);
 
-  const diskSAB = new SharedArrayBuffer(diskBytes.length);
-  new Uint8Array(diskSAB).set(diskBytes);
-  const dirtyBitmapSAB = new SharedArrayBuffer(dirtyBitmapByteLength(diskBytes.length));
-  const dirtyBits = new Uint8Array(dirtyBitmapSAB);
+    const diskSAB = new SharedArrayBuffer(diskBytes.length);
+    new Uint8Array(diskSAB).set(diskBytes);
+    const dirtyBitmapSAB = new SharedArrayBuffer(dirtyBitmapByteLength(diskBytes.length));
+    const dirtyBits = new Uint8Array(dirtyBitmapSAB);
 
-  const etherSAB = new SharedArrayBuffer(ETHER_RING_BYTES);
-  const etherWriter = createEtherRingWriter(etherSAB);
-  let etherIrqPending = false;
+    const etherSAB = new SharedArrayBuffer(ETHER_RING_BYTES);
+    const etherWriter = createEtherRingWriter(etherSAB);
+    let etherIrqPending = false;
 
-  const clipboardSAB = new SharedArrayBuffer(CLIPBOARD_BUFFER_SIZE);
-  writeClipboardBuffer(clipboardSAB, getPcClipboardText() || "");
+    const clipboardSAB = new SharedArrayBuffer(CLIPBOARD_BUFFER_SIZE);
+    writeClipboardBuffer(clipboardSAB, getPcClipboardText() || "");
 
-  const cdCtrlSAB = new SharedArrayBuffer(CD_CTRL_BYTES);
-  const cdImageSAB = new SharedArrayBuffer(CD_MAX_BYTES);
-  const cdCtrl = new Int32Array(cdCtrlSAB);
-  const cdImage = new Uint8Array(cdImageSAB);
+    const cdCtrlSAB = new SharedArrayBuffer(CD_CTRL_BYTES);
+    const cdImageSAB = new SharedArrayBuffer(CD_MAX_BYTES);
+    const cdCtrl = new Int32Array(cdCtrlSAB);
+    const cdImage = new Uint8Array(cdImageSAB);
 
-  const audio = createAudioBridge();
+    const audio = createAudioBridge();
 
-  const pixelBuf = new Uint8ClampedArray(framebufferByteLength(maxW, maxH));
+    const pixelBuf = new Uint8ClampedArray(framebufferByteLength(maxW, maxH));
 
-  const owner = workerHost().createModuleWorker(new URL("./basilisk-worker.ts", import.meta.url));
-  const worker = owner.worker;
+    const owner = workerHost().createModuleWorker(new URL("./basilisk-worker.ts", import.meta.url));
+    const worker = owner.worker;
 
-  let screenW = 0;
-  let screenH = 0;
-  let cancelPoll: (() => void) | null = null;
-  let lastFrameSeq = 0;
-  let alive = true;
-  let paused = false;
-  let etherMac: string | null = null;
-  let extfsFlushResolve: ((files: BasiliskExtfsFile[]) => void) | null = null;
-  let mediaResolve: ((ok: boolean) => void) | null = null;
-  let destruction: Promise<BasiliskExtfsFile[]> | null = null;
+    let screenW = 0;
+    let screenH = 0;
+    let cancelPoll: (() => void) | null = null;
+    let lastFrameSeq = 0;
+    let alive = true;
+    let paused = false;
+    let etherMac: string | null = null;
+    let extfsFlushResolve: ((files: BasiliskExtfsFile[]) => void) | null = null;
+    let mediaResolve: ((ok: boolean) => void) | null = null;
+    let destruction: Promise<BasiliskExtfsFile[]> | null = null;
 
-  worker.onmessage = (e) => {
-    const m = e.data;
-    if (m.type === "video") {
-      screenW = m.w;
-      screenH = m.h;
-      canvas.backing(m.w, m.h);
-    } else if (m.type === "exit") {
-      alive = false;
-    } else if (m.type === "disk-activity") {
-      onDiskActivity?.(m.kind, m.id);
-    } else if (m.type === "net-send") {
-      onNetSend?.(m.frame);
-    } else if (m.type === "ether-init") {
-      etherMac = m.mac;
-    } else if (m.type === "clip-out") {
-      if (m.text) void copyText(m.text);
-    } else if (m.type === "cd-ack" || m.type === "cd-ejected") {
-      mediaResolve?.(true);
-      mediaResolve = null;
-    } else if (m.type === "extfs-flush") {
-      const files: BasiliskExtfsFile[] = (m.files ?? []).map(
-        (f: { relPath: string; bytes: ArrayBuffer }) => ({
-          relPath: f.relPath,
-          bytes: new Uint8Array(f.bytes),
-        }),
-      );
-      extfsFlushResolve?.(files);
-      extfsFlushResolve = null;
-    }
-  };
-
-  // Copy rom into a transferable-friendly plain buffer.
-  const romCopy = romBytes.buffer.slice(
-    romBytes.byteOffset,
-    romBytes.byteOffset + romBytes.byteLength,
-  ) as ArrayBuffer;
-
-  const extraPayload = (extraDisks ?? []).map((d) => {
-    const buf = d.bytes.buffer.slice(
-      d.bytes.byteOffset,
-      d.bytes.byteOffset + d.bytes.byteLength,
-    ) as ArrayBuffer;
-    return { name: d.name, bytes: buf };
-  });
-
-  const seedPayload = (extfsSeed ?? []).map((f) => {
-    const buf = f.bytes.buffer.slice(
-      f.bytes.byteOffset,
-      f.bytes.byteOffset + f.bytes.byteLength,
-    ) as ArrayBuffer;
-    return { relPath: f.relPath, bytes: buf };
-  });
-
-  worker.postMessage(
-    {
-      type: "init",
-      engineUrl,
-      romBytes: romCopy,
-      diskSAB,
-      dirtyBitmapSAB,
-      framebufferSAB,
-      controlSAB,
-      etherSAB,
-      clipboardSAB,
-      cdCtrlSAB,
-      cdImageSAB,
-      audioPort: audio.port,
-      ramsize,
-      screenW: prefW,
-      screenH: prefH,
-      extraDisks: extraPayload,
-      extfsSeed: seedPayload,
-    },
-    [audio.port],
-  );
-
-  const raiseEtherIrq = () => {
-    if (!tryAcquireUiLock(control)) {
-      etherIrqPending = true;
-      return;
-    }
-    try {
-      Atomics.store(control, INPUT.ethernetInterruptFlag, 1);
-      etherIrqPending = false;
-    } finally {
-      releaseUiLock(control);
-    }
-  };
-
-  const tick = () => {
-    if (!alive) return;
-    if (etherIrqPending) raiseEtherIrq();
-    if (!paused && screenW > 0 && screenH > 0) {
-      const pixelCount = screenW * screenH * 4;
-      const sequence = copyPublishedFrame(
-        control,
-        INPUT.frameSeq,
-        lastFrameSeq,
-        frame,
-        pixelBuf,
-        pixelCount,
-      );
-      if (sequence !== null) {
-        lastFrameSeq = sequence;
-        Atomics.store(control, INPUT.frameReady, 0);
-        blitCanvasPixels(
-          canvas,
-          { width: screenW, height: screenH, data: pixelBuf.subarray(0, pixelCount) },
-          0,
-          0,
-        );
-      }
-    }
-    cancelPoll = scheduleFramePoll(tick);
-  };
-  cancelPoll = scheduleFramePoll(tick);
-
-  // Infinite Mac input queue: coalesce events under the UI lock and retry if
-  // the emul holds it. A naive withLock that sets mouseButtonState=-1 on every
-  // mousemove was clobbering pending mousedown/up (clicks dropped → double-
-  // click broken; felt like the mouse "froze").
-  type InputEv =
-    | { type: "mousemove"; x: number; y: number }
-    | { type: "mousedown" }
-    | { type: "mouseup" }
-    | { type: "keydown"; mkc: number }
-    | { type: "keyup"; mkc: number };
-  const inputQueue: InputEv[] = [];
-  let inputFlushTimer = 0;
-
-  const flushInput = () => {
-    inputFlushTimer = 0;
-    if (!inputQueue.length || paused) return;
-    if (!tryAcquireUiLock(control)) {
-      inputFlushTimer = setTimeout(flushInput, 0);
-      return;
-    }
-    try {
-      let hasPos = false;
-      let x = 0;
-      let y = 0;
-      let button = -1; // -1 = no change this batch
-      let hasKey = false;
-      let keyCode = 0;
-      let keyState = 0;
-      // Coalesce moves to the latest position; at most one button change and
-      // one key event per flush so a down+up in the same tick isn't collapsed
-      // to "up" (which drops the click and breaks double-click).
-      let i = 0;
-      for (; i < inputQueue.length; i++) {
-        const ev = inputQueue[i]!;
-        if (ev.type === "mousemove") {
-          hasPos = true;
-          x = ev.x;
-          y = ev.y;
-        } else if (ev.type === "mousedown" || ev.type === "mouseup") {
-          if (button !== -1) break;
-          button = ev.type === "mousedown" ? 1 : 0;
-        } else if (ev.type === "keydown" || ev.type === "keyup") {
-          if (hasKey) break;
-          hasKey = true;
-          keyCode = ev.mkc;
-          keyState = ev.type === "keydown" ? 1 : 0;
+    worker.onmessage = ({ data: m }: MessageEvent<BasiliskWorkerEvent>) => {
+      switch (m.type) {
+        case "video":
+          screenW = m.w;
+          screenH = m.h;
+          canvas.backing(m.w, m.h);
+          break;
+        case "exit":
+          alive = false;
+          break;
+        case "disk-activity":
+          onDiskActivity?.(m.kind, m.id);
+          break;
+        case "net-send":
+          onNetSend?.(m.frame);
+          break;
+        case "ether-init":
+          etherMac = m.mac;
+          break;
+        case "clip-out":
+          if (m.text) void copyText(m.text);
+          break;
+        case "cd-ack":
+        case "cd-ejected":
+          mediaResolve?.(true);
+          mediaResolve = null;
+          break;
+        case "extfs-flush": {
+          const files: BasiliskExtfsFile[] = m.files.map((f) => ({
+            relPath: f.relPath,
+            bytes: new Uint8Array(f.bytes),
+          }));
+          extfsFlushResolve?.(files);
+          extfsFlushResolve = null;
+          break;
         }
       }
-      inputQueue.splice(0, i);
-      if (hasPos) {
-        Atomics.store(control, INPUT.mousePositionX, x);
-        Atomics.store(control, INPUT.mousePositionY, y);
-        Atomics.store(control, INPUT.mousePositionFlag, 1);
-      }
-      Atomics.store(control, INPUT.mouseButtonState, button);
-      if (hasKey) {
-        Atomics.store(control, INPUT.keyCode, keyCode);
-        Atomics.store(control, INPUT.keyState, keyState);
-        Atomics.store(control, INPUT.keyEventFlag, 1);
-      }
-    } finally {
-      releaseUiLock(control);
-    }
-    if (inputQueue.length) inputFlushTimer = setTimeout(flushInput, 0);
-  };
+    };
 
-  const enqueueInput = (ev: InputEv) => {
-    inputQueue.push(ev);
-    if (!inputFlushTimer) inputFlushTimer = setTimeout(flushInput, 0);
-  };
+    // Copy rom into a transferable-friendly plain buffer.
+    const romCopy = romBytes.buffer.slice(
+      romBytes.byteOffset,
+      romBytes.byteOffset + romBytes.byteLength,
+    ) as ArrayBuffer;
 
-  const macXY = (clientX: number, clientY: number): [number, number] => {
-    const r = canvas.measure();
-    const w = screenW || prefW;
-    const h = screenH || prefH;
-    return [
-      Math.round(((clientX - r.left) / r.width) * w),
-      Math.round(((clientY - r.top) / r.height) * h),
-    ];
-  };
-
-  const onMove = (clientX: number, clientY: number) => {
-    if (paused) return;
-    const [x, y] = macXY(clientX, clientY);
-    enqueueInput({ type: "mousemove", x, y });
-  };
-
-  const onBtn = (down: boolean, clientX: number, clientY: number) => {
-    if (paused) return;
-    // Always stamp position with the button event — a click without a prior
-    // mousemove (or after a coalesce race) still lands where the user clicked.
-    const [x, y] = macXY(clientX, clientY);
-    enqueueInput({ type: "mousemove", x, y });
-    enqueueInput({ type: down ? "mousedown" : "mouseup" });
-  };
-
-  // Guest draws its own Mac cursor (absolute mouse). Hide the host cursor over
-  // the canvas so only one arrow shows — same as QEMU usb-tablet absPointer.
-  // Bare `none` is intentional: the guest owns the cursor, so the pixelart
-  // cursor-var rule doesn't apply (see qemu.ts).
-  canvas.cursor("none");
-  canvas.onPointer((event) => {
-    if (event.phase === "move") onMove(event.clientX, event.clientY);
-    else if (event.phase === "down") {
-      canvas.capturePointer(event.pointerId);
-      canvas.focus();
-      onBtn(true, event.clientX, event.clientY);
-    } else if (event.phase === "up" || event.phase === "cancel")
-      onBtn(false, event.clientX, event.clientY);
-  });
-  canvas.onRightClick(() => ({ type: "prevent-default" }));
-  widgetKernel(canvas).onKeyEvent((event) => {
-    if (paused) return;
-    const mkc = toMacKeyCode(event.code);
-    if (mkc == null) return;
-    enqueueInput({ type: event.kind === "down" ? "keydown" : "keyup", mkc });
-    return { type: "prevent-default" };
-  });
-
-  // Audio PCM arrives on the MessagePort (audio bridge); pulse LED when the
-  // AudioContext is marked running after a gesture.
-  void onAudioActivity;
-
-  function collectDirtyBlocks(): BasiliskDirtyBlock[] {
-    const disk = new Uint8Array(diskSAB);
-    const blocks: BasiliskDirtyBlock[] = [];
-    const nBlocks = Math.ceil(disk.byteLength / DISK_BLOCK_SIZE);
-    for (let i = 0; i < nBlocks; i++) {
-      if (dirtyBits[i >> 3] & (1 << (i & 7))) {
-        const off = i * DISK_BLOCK_SIZE;
-        const end = Math.min(off + DISK_BLOCK_SIZE, disk.byteLength);
-        const data = new Uint8Array(DISK_BLOCK_SIZE);
-        data.set(disk.subarray(off, end));
-        blocks.push({ index: i, data });
-      }
-    }
-    return blocks;
-  }
-
-  async function waitMediaAck(timeoutMs = 5000): Promise<void> {
-    await new Promise<void>((resolve, reject) => {
-      const t = setTimeout(() => {
-        mediaResolve = null;
-        reject(new Error("CD media op timed out"));
-      }, timeoutMs);
-      mediaResolve = () => {
-        clearTimeout(t);
-        resolve();
-      };
+    const extraPayload = (extraDisks ?? []).map((d) => {
+      const buf = d.bytes.buffer.slice(
+        d.bytes.byteOffset,
+        d.bytes.byteOffset + d.bytes.byteLength,
+      ) as ArrayBuffer;
+      return { name: d.name, bytes: buf };
     });
-  }
 
-  return {
-    pause() {
-      paused = true;
-      Atomics.store(control, INPUT.paused, 1);
-    },
-    resume() {
-      paused = false;
-      Atomics.store(control, INPUT.paused, 0);
-      Atomics.notify(control, INPUT.paused);
-    },
-    reset() {
-      // Basilisk has no Mini-vMac-style MKC_Reset; soft-reset is a follow-up.
-    },
-    readDisk(index: number = 0): Promise<Uint8Array | null> {
-      if (index !== 0) return Promise.resolve(null);
-      return Promise.resolve(new Uint8Array(diskSAB).slice());
-    },
-    readDirtyBlocks(): BasiliskDirtyBlock[] {
-      return collectDirtyBlocks();
-    },
-    async insertCd(image: ArrayBuffer) {
-      if (image.byteLength > CD_MAX_BYTES) {
-        throw new Error(`CD image too large (max ${CD_MAX_BYTES} bytes)`);
+    const seedPayload = (extfsSeed ?? []).map((f) => {
+      const buf = f.bytes.buffer.slice(
+        f.bytes.byteOffset,
+        f.bytes.byteOffset + f.bytes.byteLength,
+      ) as ArrayBuffer;
+      return { relPath: f.relPath, bytes: buf };
+    });
+
+    worker.postMessage(
+      {
+        type: "init",
+        engineUrl,
+        romBytes: romCopy,
+        diskSAB,
+        dirtyBitmapSAB,
+        framebufferSAB,
+        controlSAB,
+        etherSAB,
+        clipboardSAB,
+        cdCtrlSAB,
+        cdImageSAB,
+        audioPort: audio.port,
+        ramsize,
+        screenW: prefW,
+        screenH: prefH,
+        extraDisks: extraPayload,
+        extfsSeed: seedPayload,
+      },
+      [audio.port],
+    );
+
+    const raiseEtherIrq = () => {
+      if (!tryAcquireUiLock(control)) {
+        etherIrqPending = true;
+        return;
       }
-      // Wait for idle mailbox.
-      const start = Date.now();
-      while (Atomics.load(cdCtrl, CD_CTRL.op) === CD_OP.INSERT) {
-        if (Date.now() - start > 5000) throw new Error("CD mailbox busy");
-        await new Promise((r) => setTimeout(r, 20));
+      try {
+        Atomics.store(control, INPUT.ethernetInterruptFlag, 1);
+        etherIrqPending = false;
+      } finally {
+        releaseUiLock(control);
       }
-      cdImage.fill(0);
-      cdImage.set(new Uint8Array(image));
-      Atomics.store(cdCtrl, CD_CTRL.size, image.byteLength);
-      Atomics.store(cdCtrl, CD_CTRL.op, CD_OP.INSERT);
-      Atomics.notify(control, INPUT.lock);
-      await waitMediaAck();
-    },
-    async ejectCd() {
-      Atomics.store(cdCtrl, CD_CTRL.op, CD_OP.EJECT);
-      Atomics.notify(control, INPUT.lock);
-      await waitMediaAck();
-    },
-    pushClipboard(text: string) {
-      writeClipboardBuffer(clipboardSAB, text);
-    },
-    receiveEthernet(frameBytes: Uint8Array) {
-      if (!etherWriter.push(frameBytes)) return;
-      raiseEtherIrq();
-    },
-    getEthernetMac() {
-      return etherMac;
-    },
-    markAudioRunning() {
-      Atomics.store(control, INPUT.audioContextRunningFlag, 1);
-    },
-    destroy() {
-      return (destruction ??= (async () => {
-        alive = false;
-        cancelPoll?.();
-        const flushP = new Promise<BasiliskExtfsFile[]>((resolve) => {
-          const t = setTimeout(() => {
-            extfsFlushResolve = null;
-            resolve([]);
-          }, 3000);
-          extfsFlushResolve = (files) => {
-            clearTimeout(t);
-            resolve(files);
-          };
-        });
-        Atomics.store(control, INPUT.stopFlag, 1);
+    };
+
+    const tick = () => {
+      if (!alive) return;
+      if (etherIrqPending) raiseEtherIrq();
+      if (!paused && screenW > 0 && screenH > 0) {
+        const pixelCount = screenW * screenH * 4;
+        const sequence = copyPublishedFrame(
+          control,
+          INPUT.frameSeq,
+          lastFrameSeq,
+          frame,
+          pixelBuf,
+          pixelCount,
+        );
+        if (sequence !== null) {
+          lastFrameSeq = sequence;
+          Atomics.store(control, INPUT.frameReady, 0);
+          blitCanvasPixels(
+            canvas,
+            { width: screenW, height: screenH, data: pixelBuf.subarray(0, pixelCount) },
+            0,
+            0,
+          );
+        }
+      }
+      cancelPoll = scheduleFramePoll(tick);
+    };
+    cancelPoll = scheduleFramePoll(tick);
+
+    // Infinite Mac input queue: coalesce events under the UI lock and retry if
+    // the emul holds it. A naive withLock that sets mouseButtonState=-1 on every
+    // mousemove was clobbering pending mousedown/up (clicks dropped → double-
+    // click broken; felt like the mouse "froze").
+    type InputEv =
+      | { type: "mousemove"; x: number; y: number }
+      | { type: "mousedown" }
+      | { type: "mouseup" }
+      | { type: "keydown"; mkc: number }
+      | { type: "keyup"; mkc: number };
+    const inputQueue: InputEv[] = [];
+    let inputFlushTimer = 0;
+
+    const flushInput = () => {
+      inputFlushTimer = 0;
+      if (!inputQueue.length || paused) return;
+      if (!tryAcquireUiLock(control)) {
+        inputFlushTimer = setTimeout(flushInput, 0);
+        return;
+      }
+      try {
+        let hasPos = false;
+        let x = 0;
+        let y = 0;
+        let button = -1; // -1 = no change this batch
+        let hasKey = false;
+        let keyCode = 0;
+        let keyState = 0;
+        // Coalesce moves to the latest position; at most one button change and
+        // one key event per flush so a down+up in the same tick isn't collapsed
+        // to "up" (which drops the click and breaks double-click).
+        let i = 0;
+        for (; i < inputQueue.length; i++) {
+          const ev = inputQueue[i];
+          if (ev.type === "mousemove") {
+            hasPos = true;
+            x = ev.x;
+            y = ev.y;
+          } else if (ev.type === "mousedown" || ev.type === "mouseup") {
+            if (button !== -1) break;
+            button = ev.type === "mousedown" ? 1 : 0;
+          } else {
+            if (hasKey) break;
+            hasKey = true;
+            keyCode = ev.mkc;
+            keyState = ev.type === "keydown" ? 1 : 0;
+          }
+        }
+        inputQueue.splice(0, i);
+        if (hasPos) {
+          Atomics.store(control, INPUT.mousePositionX, x);
+          Atomics.store(control, INPUT.mousePositionY, y);
+          Atomics.store(control, INPUT.mousePositionFlag, 1);
+        }
+        Atomics.store(control, INPUT.mouseButtonState, button);
+        if (hasKey) {
+          Atomics.store(control, INPUT.keyCode, keyCode);
+          Atomics.store(control, INPUT.keyState, keyState);
+          Atomics.store(control, INPUT.keyEventFlag, 1);
+        }
+      } finally {
+        releaseUiLock(control);
+      }
+      if (inputQueue.length) inputFlushTimer = setTimeout(flushInput, 0);
+    };
+
+    const enqueueInput = (ev: InputEv) => {
+      inputQueue.push(ev);
+      if (!inputFlushTimer) inputFlushTimer = setTimeout(flushInput, 0);
+    };
+
+    const macXY = (clientX: number, clientY: number): [number, number] => {
+      const r = canvas.measure();
+      const w = screenW || prefW;
+      const h = screenH || prefH;
+      return [
+        Math.round(((clientX - r.left) / r.width) * w),
+        Math.round(((clientY - r.top) / r.height) * h),
+      ];
+    };
+
+    const onMove = (clientX: number, clientY: number) => {
+      if (paused) return;
+      const [x, y] = macXY(clientX, clientY);
+      enqueueInput({ type: "mousemove", x, y });
+    };
+
+    const onBtn = (down: boolean, clientX: number, clientY: number) => {
+      if (paused) return;
+      // Always stamp position with the button event — a click without a prior
+      // mousemove (or after a coalesce race) still lands where the user clicked.
+      const [x, y] = macXY(clientX, clientY);
+      enqueueInput({ type: "mousemove", x, y });
+      enqueueInput({ type: down ? "mousedown" : "mouseup" });
+    };
+
+    // Guest draws its own Mac cursor (absolute mouse). Hide the host cursor over
+    // the canvas so only one arrow shows — same as QEMU usb-tablet absPointer.
+    // Bare `none` is intentional: the guest owns the cursor, so the pixelart
+    // cursor-var rule doesn't apply (see qemu.ts).
+    canvas.cursor("none");
+    canvas.onPointer((event) => {
+      if (event.phase === "move") onMove(event.clientX, event.clientY);
+      else if (event.phase === "down") {
+        canvas.capturePointer(event.pointerId);
+        canvas.focus();
+        onBtn(true, event.clientX, event.clientY);
+      } else if (event.phase === "up" || event.phase === "cancel")
+        onBtn(false, event.clientX, event.clientY);
+    });
+    canvas.onRightClick(() => ({ type: "prevent-default" }));
+    widgetKernel(canvas).onKeyEvent((event) => {
+      if (paused) return;
+      const mkc = toMacKeyCode(event.code);
+      if (mkc == null) return;
+      enqueueInput({ type: event.kind === "down" ? "keydown" : "keyup", mkc });
+      return { type: "prevent-default" };
+    });
+
+    // Audio PCM arrives on the MessagePort (audio bridge); pulse LED when the
+    // AudioContext is marked running after a gesture.
+    void onAudioActivity;
+
+    function collectDirtyBlocks(): BasiliskDirtyBlock[] {
+      const disk = new Uint8Array(diskSAB);
+      const blocks: BasiliskDirtyBlock[] = [];
+      const nBlocks = Math.ceil(disk.byteLength / DISK_BLOCK_SIZE);
+      for (let i = 0; i < nBlocks; i++) {
+        if (dirtyBits[i >> 3] & (1 << (i & 7))) {
+          const off = i * DISK_BLOCK_SIZE;
+          const end = Math.min(off + DISK_BLOCK_SIZE, disk.byteLength);
+          const data = new Uint8Array(DISK_BLOCK_SIZE);
+          data.set(disk.subarray(off, end));
+          blocks.push({ index: i, data });
+        }
+      }
+      return blocks;
+    }
+
+    async function waitMediaAck(timeoutMs = 5000): Promise<void> {
+      await new Promise<void>((resolve, reject) => {
+        const t = setTimeout(() => {
+          mediaResolve = null;
+          reject(new Error("CD media op timed out"));
+        }, timeoutMs);
+        mediaResolve = () => {
+          clearTimeout(t);
+          resolve();
+        };
+      });
+    }
+
+    return {
+      pause() {
+        paused = true;
+        Atomics.store(control, INPUT.paused, 1);
+      },
+      resume() {
+        paused = false;
         Atomics.store(control, INPUT.paused, 0);
         Atomics.notify(control, INPUT.paused);
+      },
+      reset() {
+        // Basilisk has no Mini-vMac-style MKC_Reset; soft-reset is a follow-up.
+      },
+      readDisk(index: number = 0): Promise<Uint8Array | null> {
+        if (index !== 0) return Promise.resolve(null);
+        return Promise.resolve(new Uint8Array(diskSAB).slice());
+      },
+      readDirtyBlocks(): BasiliskDirtyBlock[] {
+        return collectDirtyBlocks();
+      },
+      async insertCd(image: ArrayBuffer) {
+        if (image.byteLength > CD_MAX_BYTES) {
+          throw new Error(`CD image too large (max ${String(CD_MAX_BYTES)} bytes)`);
+        }
+        // Wait for idle mailbox.
+        const start = Date.now();
+        while (Atomics.load(cdCtrl, CD_CTRL.op) === CD_OP.INSERT) {
+          if (Date.now() - start > 5000) throw new Error("CD mailbox busy");
+          await new Promise((r) => setTimeout(r, 20));
+        }
+        cdImage.fill(0);
+        cdImage.set(new Uint8Array(image));
+        Atomics.store(cdCtrl, CD_CTRL.size, image.byteLength);
+        Atomics.store(cdCtrl, CD_CTRL.op, CD_OP.INSERT);
         Atomics.notify(control, INPUT.lock);
-        const files = await flushP;
-        Atomics.store(control, INPUT.running, 0);
-        Atomics.notify(control, INPUT.running);
-        if (inputFlushTimer) clearTimeout(inputFlushTimer);
-        inputQueue.length = 0;
-        audio.stop();
-        await owner.dispose();
-        return files;
-      })());
-    },
-  };
+        await waitMediaAck();
+      },
+      async ejectCd() {
+        Atomics.store(cdCtrl, CD_CTRL.op, CD_OP.EJECT);
+        Atomics.notify(control, INPUT.lock);
+        await waitMediaAck();
+      },
+      pushClipboard(text: string) {
+        writeClipboardBuffer(clipboardSAB, text);
+      },
+      receiveEthernet(frameBytes: Uint8Array) {
+        if (!etherWriter.push(frameBytes)) return;
+        raiseEtherIrq();
+      },
+      getEthernetMac() {
+        return etherMac;
+      },
+      markAudioRunning() {
+        Atomics.store(control, INPUT.audioContextRunningFlag, 1);
+      },
+      destroy() {
+        return (destruction ??= (async () => {
+          alive = false;
+          cancelPoll?.();
+          const flushP = new Promise<BasiliskExtfsFile[]>((resolve) => {
+            const t = setTimeout(() => {
+              extfsFlushResolve = null;
+              resolve([]);
+            }, 3000);
+            extfsFlushResolve = (files) => {
+              clearTimeout(t);
+              resolve(files);
+            };
+          });
+          Atomics.store(control, INPUT.stopFlag, 1);
+          Atomics.store(control, INPUT.paused, 0);
+          Atomics.notify(control, INPUT.paused);
+          Atomics.notify(control, INPUT.lock);
+          const files = await flushP;
+          Atomics.store(control, INPUT.running, 0);
+          Atomics.notify(control, INPUT.running);
+          if (inputFlushTimer) clearTimeout(inputFlushTimer);
+          inputQueue.length = 0;
+          audio.stop();
+          await owner.dispose();
+          return files;
+        })());
+      },
+    };
+  });
 }

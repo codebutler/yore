@@ -140,7 +140,9 @@ export async function startMilkdrop(
     joined.set(pcm, queued.length);
     queued = joined.length > MAX_QUEUED ? joined.slice(joined.length - MAX_QUEUED) : joined;
   };
-  const sendFrame = (pcm: Uint8Array<ArrayBuffer>) => post({ type: "frame", pcm }, [pcm.buffer]);
+  const sendFrame = (pcm: Uint8Array<ArrayBuffer>) => {
+    post({ type: "frame", pcm }, [pcm.buffer]);
+  };
   onCanvasWorkerFrameDue(canvas, () => {
     // Suspended or not: a callback means the canvas IS presented (a taskbar
     // preview of a minimized window, say), and the frame it cues is what
@@ -241,7 +243,9 @@ export async function startMilkdrop(
     clearTimeout(stallTimer);
     stallTimer = setTimeout(() => {
       if (!started)
-        fail(`MilkDrop stopped loading (no progress for ${Math.round(stallMs / 1000)} seconds)`);
+        fail(
+          `MilkDrop stopped loading (no progress for ${String(Math.round(stallMs / 1000))} seconds)`,
+        );
     }, stallMs);
   }
   armStall();

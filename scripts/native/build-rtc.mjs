@@ -9,6 +9,7 @@
 //   bun scripts/native/build-rtc.mjs --cache <dir>           # offline rebuild
 //
 // The library and a provenance file land in `<cache>/lib`.
+import { z } from "zod";
 import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -18,19 +19,24 @@ import { createHash } from "node:crypto";
 const repository = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
 const manifestPath = join(repository, "vendor/libdatachannel/manifest.json");
 const shimPath = join(repository, "sdk/platform/native/rtc/yore-rtc.c");
+/** @import {SpawnSyncOptions} from "node:child_process" */
+/** @param {string | NodeJS.ArrayBufferView} bytes */
 const hash = (bytes) => createHash("sha256").update(bytes).digest("hex");
 
+/** @param {string} command @param {string[]} args @param {SpawnSyncOptions} [options] */
 function run(command, args, options = {}) {
   const result = spawnSync(command, args, { stdio: "inherit", ...options });
   if (result.status !== 0) throw new Error(`${command} ${args.join(" ")} failed`);
 }
 
+/** @param {string} directory @param {...string} args */
 function git(directory, ...args) {
   const result = spawnSync("git", ["-C", directory, ...args], { encoding: "utf8" });
   if (result.status !== 0) throw new Error(`git ${args.join(" ")} failed in ${directory}`);
   return result.stdout.trim();
 }
 
+/** @param {string} directory @param {z.infer<typeof sourcePin>} pin */
 function fetchSource(directory, pin) {
   if (existsSync(directory)) return;
   run("git", [
@@ -58,6 +64,7 @@ function fetchSource(directory, pin) {
 }
 
 /** The checkout is exactly the pinned commit and submodules, unmodified. */
+/** @param {string} directory @param {z.infer<typeof sourcePin>} pin */
 function verifySource(directory, pin) {
   if (git(directory, "rev-parse", "HEAD") !== pin.commit)
     throw new Error(`${directory} is not at the pinned commit ${pin.commit}`);
@@ -68,11 +75,24 @@ function verifySource(directory, pin) {
       throw new Error(`${directory}/${path} is not at the pinned commit ${commit}`);
 }
 
+const sourcePin = z.looseObject({
+  url: z.string(),
+  tag: z.string(),
+  commit: z.string(),
+  submodules: z.record(z.string(), z.string()),
+});
+const manifestSchema = z.looseObject({
+  sources: z.record(z.string(), sourcePin),
+  mbedtlsConfig: z.array(z.string()),
+  deploymentTarget: z.string(),
+  libdatachannelOptions: z.array(z.string()),
+});
+/** @param {{cache:string,fetch?:boolean}} options */
 export function buildRtc({ cache, fetch = false }) {
   if (process.platform !== "darwin" || process.arch !== "arm64")
     throw new Error("The native WebRTC library currently requires macOS arm64");
   cache = resolve(cache);
-  const pin = JSON.parse(readFileSync(manifestPath, "utf8"));
+  const pin = manifestSchema.parse(JSON.parse(readFileSync(manifestPath, "utf8")));
   const source = join(cache, "src");
   const build = join(cache, "build");
   const prefix = join(build, "prefix");
@@ -136,7 +156,7 @@ export function buildRtc({ cache, fetch = false }) {
   const output = join(cache, "lib");
   mkdirSync(output, { recursive: true });
   const library = join(output, "libyore-rtc.dylib");
-  const temporary = join(output, `libyore-rtc.${process.pid}.tmp.dylib`);
+  const temporary = join(output, `libyore-rtc.${String(process.pid)}.tmp.dylib`);
   rmSync(temporary, { force: true });
   run("clang++", [
     "-dynamiclib",

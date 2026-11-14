@@ -312,11 +312,21 @@ export class SkiaVectorCanvasPainter {
       for (const child of node.children) this.#node(canvas, child);
       return;
     }
-    if (node.kind === "image") return this.#image(canvas, node);
-    if (node.kind === "text") return this.#text(canvas, node);
+    if (node.kind === "image") {
+      this.#image(canvas, node);
+      return;
+    }
+    if (node.kind === "text") {
+      this.#text(canvas, node);
+      return;
+    }
     if (node.kind === "line") {
-      const path = node.stroke && this.#svgPath(`M ${node.x1} ${node.y1} L ${node.x2} ${node.y2}`);
-      if (!path || !node.stroke) return;
+      const path =
+        node.stroke &&
+        this.#svgPath(
+          `M ${String(node.x1)} ${String(node.y1)} L ${String(node.x2)} ${String(node.y2)}`,
+        );
+      if (!path) return;
       try {
         this.#stroke(canvas, path, node.stroke, node.stroke.width);
       } finally {
@@ -374,17 +384,20 @@ export class SkiaVectorCanvasPainter {
       const { cx, cy, radiusX: rx, radiusY: ry } = node;
       if (!(rx > 0 && ry > 0)) return this.#svgPath("");
       return this.#svgPath(
-        `M ${cx - rx} ${cy} A ${rx} ${ry} 0 1 0 ${cx + rx} ${cy} A ${rx} ${ry} 0 1 0 ${cx - rx} ${cy} Z`,
+        `M ${String(cx - rx)} ${String(cy)} A ${String(rx)} ${String(ry)} 0 1 0 ${String(cx + rx)} ${String(cy)} A ${String(rx)} ${String(ry)} 0 1 0 ${String(cx - rx)} ${String(cy)} Z`,
       );
     }
     const { x, y, width: w, height: h } = node;
     if (!(w > 0 && h > 0)) return this.#svgPath("");
     const r = Math.max(0, Math.min(node.radius ?? 0, w / 2, h / 2));
-    if (!r) return this.#svgPath(`M ${x} ${y} H ${x + w} V ${y + h} H ${x} Z`);
+    if (!r)
+      return this.#svgPath(
+        `M ${String(x)} ${String(y)} H ${String(x + w)} V ${String(y + h)} H ${String(x)} Z`,
+      );
     return this.#svgPath(
-      `M ${x + r} ${y} H ${x + w - r} A ${r} ${r} 0 0 1 ${x + w} ${y + r} V ${y + h - r} ` +
-        `A ${r} ${r} 0 0 1 ${x + w - r} ${y + h} H ${x + r} A ${r} ${r} 0 0 1 ${x} ${y + h - r} ` +
-        `V ${y + r} A ${r} ${r} 0 0 1 ${x + r} ${y} Z`,
+      `M ${String(x + r)} ${String(y)} H ${String(x + w - r)} A ${String(r)} ${String(r)} 0 0 1 ${String(x + w)} ${String(y + r)} V ${String(y + h - r)} ` +
+        `A ${String(r)} ${String(r)} 0 0 1 ${String(x + w - r)} ${String(y + h)} H ${String(x + r)} A ${String(r)} ${String(r)} 0 0 1 ${String(x)} ${String(y + h - r)} ` +
+        `V ${String(y + r)} A ${String(r)} ${String(r)} 0 0 1 ${String(x + r)} ${String(y)} Z`,
     );
   }
 
@@ -526,7 +539,8 @@ export class SkiaVectorCanvasPainter {
   #decoded(source: string): Image | null {
     if (!isSafeVectorCanvasImageSource(source)) return null;
     if (this.#images.has(source)) {
-      const image = this.#images.get(source)!;
+      const image = this.#images.get(source);
+      if (image === undefined) throw new Error("Vector image cache lost its retained entry");
       this.#images.delete(source);
       this.#images.set(source, image);
       return image;
@@ -536,7 +550,9 @@ export class SkiaVectorCanvasPainter {
     for (let index = 0; index < binary.length; index++) bytes[index] = binary.charCodeAt(index);
     const image = this.kit.MakeImageFromEncoded(bytes);
     if (this.#images.size >= IMAGE_CACHE_LIMIT) {
-      const [oldest, evicted] = this.#images.entries().next().value!;
+      const entry = this.#images.entries().next().value;
+      if (!entry) throw new Error("Vector image cache has no eviction candidate");
+      const [oldest, evicted] = entry;
       this.#images.delete(oldest);
       evicted?.delete();
     }

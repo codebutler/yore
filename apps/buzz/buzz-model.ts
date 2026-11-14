@@ -154,7 +154,7 @@ export function smileyTokens(text: string): SmileyToken[] {
   if (!text) return out;
   let last = 0;
   for (const m of text.matchAll(SMILEY_RE)) {
-    const idx = m.index ?? 0;
+    const idx = m.index;
     if (idx > last) out.push({ kind: "text", text: text.slice(last, idx) });
     out.push({ kind: "smiley", code: m[0], src: SHORTCODE_TO_IMG[m[0]] || DEFAULT_SMILEY_SRC });
     last = idx + m[0].length;

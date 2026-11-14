@@ -19,33 +19,50 @@ import {
 } from "../../sdk/gui/toolkit.ts";
 import { computed, effect, signal, type ReadSignal } from "../../sdk/std/signal.ts";
 import type { Window } from "../../sdk/gui/toolkit.ts";
+import { mountedEnvironmentOf } from "../../sdk/gui/environment.ts";
 import { mountView, type ViewCx } from "../../sdk/gui/view.ts";
 import { STATUS_LABEL, meetingText } from "./buzz-model.ts";
 import { now } from "../../sdk/std/time.ts";
 import type { BuzzStore, RoomListItem, RosterRec } from "./store.ts";
+import { propertyAt } from "../../sdk/std/record.ts";
 
 export interface BuddyListCallbacks {
-  onSignOff: () => void;
-  onOpenPrefs: () => void;
-  onOpenIm: (pubkey: string) => void;
-  onOpenRoom: (slug: string) => void;
-  onRoomContext: (slug: string, point: { x: number; y: number }) => void;
-  onOpenJoinChat: () => void;
-  onOpenGetInfo: (pubkey: string) => void;
-  onWarn: (pubkey: string) => void;
-  onAddBuddy: (pubkey: string, screenName: string) => void;
-  onRemoveBuddy: (pubkey: string, screenName: string) => void;
-  onBlock: (pubkey: string, screenName: string) => void;
-  onAddToAddressBook: (pubkey: string, screenName: string) => void;
-  onScriptsMenu: (bounds: { left: number; bottom: number }) => void;
-  onSetStatus: (status: string) => void;
-  onAwayPicked: () => void;
-  onMeetingSharingMenu: (point: { x: number; y: number }) => void;
-  onBuddyContext: (target: RosterRec, point: { x: number; y: number }) => void;
+  onSignOff: () => unknown;
+  onOpenPrefs: () => unknown;
+  onOpenIm: (pubkey: string) => unknown;
+  onOpenRoom: (slug: string) => unknown;
+  onRoomContext: (slug: string, point: { x: number; y: number }) => unknown;
+  onOpenJoinChat: () => unknown;
+  onOpenGetInfo: (pubkey: string) => unknown;
+  onWarn: (pubkey: string) => unknown;
+  onAddBuddy: (pubkey: string, screenName: string) => unknown;
+  onRemoveBuddy: (pubkey: string, screenName: string) => unknown;
+  onBlock: (pubkey: string, screenName: string) => unknown;
+  onAddToAddressBook: (pubkey: string, screenName: string) => unknown;
+  onScriptsMenu: (bounds: { left: number; bottom: number }) => unknown;
+  onSetStatus: (status: string) => unknown;
+  onAwayPicked: () => unknown;
+  onMeetingSharingMenu: (point: { x: number; y: number }) => unknown;
+  onBuddyContext: (target: RosterRec, point: { x: number; y: number }) => unknown;
 }
 
 export interface BuddyListOpts {
-  store: BuzzStore;
+  store: Pick<
+    BuzzStore,
+    | "identityVersion"
+    | "rosterVersion"
+    | "buddiesVersion"
+    | "selfStatus"
+    | "shareActivity"
+    | "shareMeetings"
+    | "me"
+    | "identiconUri"
+    | "warnLevelFor"
+    | "onlineList"
+    | "savedOnline"
+    | "savedOffline"
+    | "roomsList"
+  >;
   cb: BuddyListCallbacks;
   readActivity: () => {
     music: { title: string } | null;
@@ -80,7 +97,7 @@ export function buildBuddyListView(window: Window, opts: BuddyListOpts): BuddyLi
 
 interface Internal {
   root: Window;
-  showBanner(text: string, kind?: string): void;
+  showBanner(this: void, text: string, kind?: string): void;
 }
 
 function buddyListView(cx: ViewCx, window: Window, opts: BuddyListOpts): Internal {
@@ -98,18 +115,42 @@ function buddyListView(cx: ViewCx, window: Window, opts: BuddyListOpts): Interna
     // real shape (setMusic's track / detectGame's return in activity.ts).
     const { music, game, meeting } = opts.readActivity();
     return {
-      music: shareActivity && music?.title ? String(music.title) : "",
-      game: shareActivity && game?.label ? String(game.label) : "",
+      music: shareActivity && music?.title ? music.title : "",
+      game: shareActivity && game?.label ? game.label : "",
       meeting: meetingText(meeting?.until || 0, meeting?.label, now()),
       meetingShared: store.shareMeetings() && store.selfStatus.get() !== "invisible",
     };
   });
 
+  // Select handlers and eager image/warning loads have no awaiting caller.
+  // Capture the window owner before calling user/store code, which can dispose it.
+  function runBuddyAction(run: () => unknown): unknown {
+    const environment = mountedEnvironmentOf(window);
+    const completion = run();
+    if (completion instanceof Promise) {
+      const pending: Promise<unknown> = completion;
+      if (environment) environment.retirement.own(pending);
+      else {
+        // This branch fully observes failure when no mounted owner is available.
+        void pending.catch((error: unknown) => {
+          try {
+            console.error("[buzz] buddy list action failed:", error);
+          } catch {
+            /* diagnostic sink */
+          }
+        });
+      }
+    }
+    return completion;
+  }
+
   function avatar(pk: string, size: number): Image {
     const img = new Image().w(size).h(size).flexNone();
-    store.identiconUri(pk, size).then((uri) => {
-      img.source(uri);
-    });
+    runBuddyAction(() =>
+      store.identiconUri(pk, size).then((uri) => {
+        img.source(uri);
+      }),
+    );
     return img;
   }
 
@@ -150,13 +191,13 @@ function buddyListView(cx: ViewCx, window: Window, opts: BuddyListOpts): Interna
     .onChange((v) => {
       if (v === "signout") {
         statusSelect.value(store.selfStatus.get());
-        cb.onSignOff();
+        runBuddyAction(() => cb.onSignOff());
       } else if (v === "away") {
         // Reset the dropdown; the away dialog confirms + sets status itself.
         store.selfStatus.set(store.selfStatus.get());
-        cb.onAwayPicked();
+        runBuddyAction(() => cb.onAwayPicked());
       } else {
-        cb.onSetStatus(v);
+        runBuddyAction(() => cb.onSetStatus(v));
       }
     });
 
@@ -212,7 +253,9 @@ function buddyListView(cx: ViewCx, window: Window, opts: BuddyListOpts): Interna
 
   const statusDot = new Badge()
     .dot(7)
-    .bindBackground(computed(() => DOT_BG[DOT_COLOR[store.selfStatus.get()] || "gray"]));
+    .bindBackground(
+      computed(() => DOT_BG[propertyAt(DOT_COLOR, store.selfStatus.get()) || "gray"]),
+    );
   const statusPill = new Box()
     .relative()
     .alignSelf("start")
@@ -254,7 +297,7 @@ function buddyListView(cx: ViewCx, window: Window, opts: BuddyListOpts): Interna
   function buddyRow(target: RosterRec, greyed = false): Box {
     const isSel = computed(() => selected.get() === target.pubkey);
     const status = target.status || "offline";
-    const dotBucket = DOT_COLOR[status] || "gray";
+    const dotBucket = propertyAt(DOT_COLOR, status) || "gray";
     const nameSpan = new Text()
       .style("inline")
       .ellipsis()
@@ -319,7 +362,11 @@ function buddyListView(cx: ViewCx, window: Window, opts: BuddyListOpts): Interna
 
     // Warn badge (async decay level).
     const warn = signal(0);
-    store.warnLevelFor(target.pubkey).then((l) => warn.set(l));
+    runBuddyAction(() =>
+      store.warnLevelFor(target.pubkey).then((l) => {
+        warn.set(l);
+      }),
+    );
     row.child(
       new Text()
         .size(11)
@@ -328,15 +375,17 @@ function buddyListView(cx: ViewCx, window: Window, opts: BuddyListOpts): Interna
         .border(accent(0.4))
         .padX(4)
         .letterSpacing(0.05)
-        .bindText(computed(() => warn.get() + "%"))
+        .bindText(computed(() => String(warn.get()) + "%"))
         .bindVisible(computed(() => warn.get() > 0)),
     );
 
     row.onDoubleClick(() => cb.onOpenIm(target.pubkey));
     row.onRightClick((e) => {
-      cb.onBuddyContext(target, { x: e.x, y: e.y });
+      return runBuddyAction(() => cb.onBuddyContext(target, { x: e.x, y: e.y }));
     });
-    row.onClick(() => selected.set(target.pubkey));
+    row.onClick(() => {
+      selected.set(target.pubkey);
+    });
     return row;
   }
 
@@ -358,10 +407,10 @@ function buddyListView(cx: ViewCx, window: Window, opts: BuddyListOpts): Interna
           .style("inline")
           .size(11)
           .foreground(fg(0.5))
-          .text(item.count ? "(" + item.count + ")" : ""),
+          .text(item.count ? "(" + String(item.count) + ")" : ""),
       );
     row.onDoubleClick(() => cb.onOpenRoom(item.slug));
-    row.onRightClick((e) => cb.onRoomContext(item.slug, { x: e.x, y: e.y }));
+    row.onRightClick((e) => runBuddyAction(() => cb.onRoomContext(item.slug, { x: e.x, y: e.y })));
     return row;
   }
 
@@ -370,7 +419,7 @@ function buddyListView(cx: ViewCx, window: Window, opts: BuddyListOpts): Interna
     title: string,
     itemsSig: ReadSignal<T[]>,
     render: (t: T) => Box,
-    countLabel: (n: number) => string = (n) => (n ? `(${n})` : ""),
+    countLabel: (n: number) => string = (n) => (n ? `(${String(n)})` : ""),
   ): Box {
     const collapsed = signal(false);
     const collapseIcon = new Icon("chevron-down").foreground(accent(0.7));
@@ -388,7 +437,9 @@ function buddyListView(cx: ViewCx, window: Window, opts: BuddyListOpts): Interna
       .background(accent(0.05))
       .borderBottom(accent(0.2))
       .cursor("pointer")
-      .onClick(() => collapsed.set(!collapsed.get()))
+      .onClick(() => {
+        collapsed.set(!collapsed.get());
+      })
       .child(collapseIcon)
       .child(new Text().style("inline").text(" " + title + " "))
       .child(
@@ -460,7 +511,7 @@ function buddyListView(cx: ViewCx, window: Window, opts: BuddyListOpts): Interna
   function footBtn(
     icon: string,
     label: string,
-    onClick: (b: { left: number; bottom: number }) => void,
+    onClick: (b: { left: number; bottom: number }) => unknown,
   ): Button {
     return new Button()
       .grow()
@@ -480,7 +531,7 @@ function buddyListView(cx: ViewCx, window: Window, opts: BuddyListOpts): Interna
     .child(
       footBtn("message", "Send Instant Message", () => {
         const pk = selected.get();
-        if (pk) cb.onOpenIm(pk);
+        if (pk) return cb.onOpenIm(pk);
       }),
     )
     .child(footBtn("users", "Join a Chat", () => cb.onOpenJoinChat()))

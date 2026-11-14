@@ -13,6 +13,8 @@ export class PendingRoomJoins<T> {
         sameRoomPassword(existing.password, password, slug);
       } catch (error) {
         this.onMismatch?.(slug, existing.password === null ? "public" : "private");
+        // Propagate the original acquired failure; wrapping would change error identity.
+        // oxlint-disable-next-line typescript/prefer-promise-reject-errors
         return Promise.reject(error);
       }
       return existing.promise;

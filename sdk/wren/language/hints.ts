@@ -1,3 +1,4 @@
+import { itemAt } from "../../std/array.ts";
 // Inlay hints for one Wren unit — pure, headless, bun-tested (hints.test.ts).
 // Labels drawn into the text that are not in it:
 //
@@ -64,11 +65,11 @@ const LITERAL_WORDS = new Set(["true", "false", "null"]);
 
 /** The index of the bracket that closes the one opening at `open`. */
 function closer(tokens: readonly Token[], open: number): number {
-  const opened = tokens[open]!.text;
+  const opened = tokens[open].text;
   const shut = opened === "(" ? ")" : opened === "[" ? "]" : "}";
   let depth = 0;
   for (let k = open; k < tokens.length; k++) {
-    const t = tokens[k]!;
+    const t = tokens[k];
     if (t.kind !== "punct") continue;
     if (t.text === opened) depth++;
     else if (t.text === shut && --depth === 0) return k;
@@ -83,7 +84,7 @@ function argumentsOf(tokens: readonly Token[], open: number, close: number): [nu
   if (close <= open + 1) return out;
   let first = open + 1;
   for (let j = open + 1, depth = 0; j <= close; j++) {
-    const x = tokens[j]!;
+    const x = tokens[j];
     if (j === close || (x.kind === "punct" && x.text === "," && depth === 0)) {
       out.push([first, j]);
       first = j + 1;
@@ -104,22 +105,22 @@ function spelledNames(tokens: readonly Token[], [first, end]: [number, number]):
   let last = end - 1;
   // Back over the subscripts to what they index.
   while (last > first && tokens[last]?.text === "]") {
-    const key = tokens[last - 1];
-    if (tokens[last - 2]?.text === "[" && key?.kind === "string")
+    const key = itemAt(tokens, last - 1);
+    if (itemAt(tokens, last - 2)?.text === "[" && key?.kind === "string")
       out.push(key.text.replace(/^"|"$/g, ""));
     let depth = 0;
     let k = last;
     for (; k >= first; k--) {
-      const x = tokens[k]!.text;
+      const x = tokens[k].text;
       if (x === "]") depth++;
       else if (x === "[" && --depth === 0) break;
     }
     last = k - 1;
   }
-  const name = tokens[last];
+  const name = itemAt(tokens, last);
   if (last < first || name?.kind !== "ident") return out;
   for (let j = first; j < last; j++) {
-    const x = tokens[j]!;
+    const x = tokens[j];
     const chain = x.kind === "ident" || (x.kind === "punct" && x.text === ".");
     if (!chain) return out;
   }
@@ -130,7 +131,7 @@ function spelledNames(tokens: readonly Token[], [first, end]: [number, number]):
 /** A range written in the loop head: `for (i in 0...count)` counts. */
 function walksRange(tokens: readonly Token[], [first, end]: readonly [number, number]): boolean {
   for (let j = first, depth = 0; j < end; j++) {
-    const x = tokens[j]!;
+    const x = tokens[j];
     if (x.kind !== "punct") continue;
     if (x.text === "(" || x.text === "[" || x.text === "{") depth++;
     else if (x.text === ")" || x.text === "]" || x.text === "}") depth--;
@@ -141,16 +142,16 @@ function walksRange(tokens: readonly Token[], [first, end]: readonly [number, nu
 
 /** A value a one-argument call's reader cannot place: a flag, a number. */
 function bareLiteral(tokens: readonly Token[], [first, end]: [number, number]): boolean {
-  if (end - first === 2 && tokens[first]!.text === "-") return tokens[first + 1]!.kind === "number";
+  if (end - first === 2 && tokens[first].text === "-") return tokens[first + 1].kind === "number";
   if (end - first !== 1) return false;
-  const t = tokens[first]!;
+  const t = tokens[first];
   return t.kind === "number" || LITERAL_WORDS.has(t.text);
 }
 
 /** Whether the value tokens [first, end) already spell `className`: a
  *  literal, or `className.new(…)`. */
 function spellsType(tokens: readonly Token[], [first, end]: readonly [number, number]): boolean {
-  const t = tokens[first];
+  const t = itemAt(tokens, first);
   if (!t) return true;
   if (t.kind === "string" || t.kind === "number" || LITERAL_WORDS.has(t.text)) return true;
   if (t.kind === "punct" && (t.text === "[" || t.text === "{")) return true;
@@ -184,7 +185,7 @@ export function inlayHints(
     if (options.parameters) {
       const byStart = new Map(occurrences.map((o) => [o.start, o]));
       for (let k = 0; k < tokens.length; k++) {
-        const t = tokens[k]!;
+        const t = tokens[k];
         if (t.kind !== "ident" || WREN_KEYWORDS.has(t.text)) continue;
         if (tokens[k + 1]?.text !== "(") continue;
         const o = byStart.get(t.start);
@@ -220,16 +221,16 @@ export function inlayHints(
             host.arityOf(c.owner, c.member) === arity,
         );
         if (!found) continue;
-        if (args.length === 1 && !block && !bareLiteral(tokens, args[0]!)) continue;
+        if (args.length === 1 && !block && !bareLiteral(tokens, args[0])) continue;
         const names = host.paramNames(found.member);
         args.forEach((range, i) => {
           const name = names[i];
           if (!name || /^arg\d+$/.test(name)) return;
           // A map literal names its own fields; a block its own parameters.
-          if (tokens[range[0]]!.text === "{") return;
+          if (tokens[range[0]].text === "{") return;
           const lower = name.toLowerCase();
           if (spelledNames(tokens, range).some((n) => n.toLowerCase() === lower)) return;
-          hint(tokens[range[0]]!.start, "parameter", `${name}:`);
+          hint(tokens[range[0]].start, "parameter", `${name}:`);
         });
       }
     }

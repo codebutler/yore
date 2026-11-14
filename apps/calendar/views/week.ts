@@ -45,8 +45,8 @@ const HOURS = 24;
 export interface TimelineViewOpts {
   focusDate: Date;
   events: CalEvent[];
-  onCreate: (d: Date) => void;
-  onEdit: (e: CalEvent) => void;
+  onCreate: (d: Date) => unknown;
+  onEdit: (e: CalEvent) => unknown;
 }
 
 export function buildWeekView(opts: TimelineViewOpts): Widget {
@@ -64,7 +64,7 @@ export function buildTimelineView(
   const today = new Date(now());
   const winStart = start.getTime();
   const winEnd = addDays(start, cols).getTime();
-  const events = expandEvents(rawEvents, { start: winStart, end: winEnd }) as CalEvent[];
+  const events = expandEvents(rawEvents, { start: winStart, end: winEnd });
 
   const gridCols = [px(56), ...Array.from({ length: cols }, () => fr(1))];
 
@@ -223,7 +223,7 @@ function eventCoversDay(ev: CalEvent, day: Date): boolean {
   return ev.dtStart < dayEnd && ev.dtEnd > dayStart;
 }
 
-function makeAllDayChip(ev: CalEvent, onEdit: (e: CalEvent) => void): Widget {
+function makeAllDayChip(ev: CalEvent, onEdit: (e: CalEvent) => unknown): Widget {
   const color = categoryColor(ev.category || "other");
   const label = ev.title || "(untitled)";
   const chip = new Box()
@@ -253,7 +253,7 @@ function makeAllDayChip(ev: CalEvent, onEdit: (e: CalEvent) => void): Widget {
   return chip;
 }
 
-function makeTimedBlock(ev: CalEvent, day: Date, onEdit: (e: CalEvent) => void): Widget {
+function makeTimedBlock(ev: CalEvent, day: Date, onEdit: (e: CalEvent) => unknown): Widget {
   const dayStart = startOfDay(day).getTime();
   const dayEnd = dayStart + 24 * 60 * 60 * 1000;
   const startInDay = Math.max(ev.dtStart, dayStart);
@@ -313,6 +313,6 @@ function makeTimedBlock(ev: CalEvent, day: Date, onEdit: (e: CalEvent) => void):
 function hourLabel(h: number): string {
   if (h === 0) return "12 AM";
   if (h === 12) return "12 PM";
-  if (h < 12) return h + " AM";
-  return h - 12 + " PM";
+  if (h < 12) return String(h) + " AM";
+  return String(h - 12) + " PM";
 }

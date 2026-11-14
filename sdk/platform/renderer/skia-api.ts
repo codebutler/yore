@@ -401,6 +401,12 @@ export interface SkiaPathBuilder {
 
 export interface SkiaImage {
   encodeToBytes(fmt?: EncodedImageFormat, quality?: number): Uint8Array | null;
+  /** CanvasKit image readback; native hosts currently expose canvas readback. */
+  readPixels?(
+    srcX: number,
+    srcY: number,
+    imageInfo: SkiaImageInfo,
+  ): Float32Array | Uint8Array | null;
   height(): number;
   width(): number;
   makeShaderOptions(

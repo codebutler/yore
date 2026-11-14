@@ -48,7 +48,7 @@ export class Wasm4Framebuffer {
     const pixel = y * WASM4_WIDTH + x;
     const at = pixel >>> 2;
     const shift = (pixel & 3) << 1;
-    this.#pixels[at] = (this.#pixels[at]! & ~(3 << shift)) | (color << shift);
+    this.#pixels[at] = (this.#pixels[at] & ~(3 << shift)) | (color << shift);
   }
 
   hline(x: number, y: number, length: number): void {
@@ -200,8 +200,8 @@ export class Wasm4Framebuffer {
           sourceX +
           (flipX ? width - column - 1 : column);
         const value = twoBits
-          ? (sprite[bit >>> 2]! >>> (6 - ((bit & 3) << 1))) & 3
-          : (sprite[bit >>> 3]! >>> (7 - (bit & 7))) & 1;
+          ? (sprite[bit >>> 2] >>> (6 - ((bit & 3) << 1))) & 3
+          : (sprite[bit >>> 3] >>> (7 - (bit & 7))) & 1;
         const color = this.color(value);
         if (color !== null) this.point(px, py, color);
       }
@@ -211,7 +211,7 @@ export class Wasm4Framebuffer {
   text(bytes: ArrayLike<number>, x: number, y: number): void {
     let px = x;
     for (let index = 0; index < bytes.length; index++) {
-      const char = bytes[index]!;
+      const char = bytes[index];
       if (char === 0) return;
       if (char === 10) {
         y += 8;
@@ -227,7 +227,7 @@ export class Wasm4Framebuffer {
     const palette = new Uint32Array(memory.buffer, 4, 4);
     const output = new Uint8ClampedArray(WASM4_WIDTH * WASM4_HEIGHT * 4);
     for (let index = 0; index < WASM4_WIDTH * WASM4_HEIGHT; index++) {
-      const color = palette[(this.#pixels[index >>> 2]! >>> ((index & 3) << 1)) & 3]!;
+      const color = palette[(this.#pixels[index >>> 2] >>> ((index & 3) << 1)) & 3];
       const at = index * 4;
       output[at] = (color >>> 16) & 255;
       output[at + 1] = (color >>> 8) & 255;
@@ -287,21 +287,38 @@ export class Wasm4Runtime {
     this.#instance = null;
     const env = {
       memory: this.memory,
-      rect: (x: number, y: number, width: number, height: number) =>
-        this.framebuffer.rect(x, y, width, height),
-      oval: (x: number, y: number, width: number, height: number) =>
-        this.framebuffer.oval(x, y, width, height),
-      line: (x1: number, y1: number, x2: number, y2: number) =>
-        this.framebuffer.line(x1, y1, x2, y2),
-      hline: (x: number, y: number, length: number) => this.framebuffer.hline(x, y, length),
-      vline: (x: number, y: number, length: number) => this.framebuffer.vline(x, y, length),
-      text: (address: number, x: number, y: number) =>
-        this.framebuffer.text(new Uint8Array(this.memory.buffer, address), x, y),
-      textUtf8: (address: number, length: number, x: number, y: number) =>
-        this.framebuffer.text(new Uint8Array(this.memory.buffer, address, length), x, y),
-      textUtf16: (address: number, length: number, x: number, y: number) =>
-        this.framebuffer.text(new Uint16Array(this.memory.buffer, address, length >>> 1), x, y),
-      blit: (address: number, x: number, y: number, width: number, height: number, flags: number) =>
+      rect: (x: number, y: number, width: number, height: number) => {
+        this.framebuffer.rect(x, y, width, height);
+      },
+      oval: (x: number, y: number, width: number, height: number) => {
+        this.framebuffer.oval(x, y, width, height);
+      },
+      line: (x1: number, y1: number, x2: number, y2: number) => {
+        this.framebuffer.line(x1, y1, x2, y2);
+      },
+      hline: (x: number, y: number, length: number) => {
+        this.framebuffer.hline(x, y, length);
+      },
+      vline: (x: number, y: number, length: number) => {
+        this.framebuffer.vline(x, y, length);
+      },
+      text: (address: number, x: number, y: number) => {
+        this.framebuffer.text(new Uint8Array(this.memory.buffer, address), x, y);
+      },
+      textUtf8: (address: number, length: number, x: number, y: number) => {
+        this.framebuffer.text(new Uint8Array(this.memory.buffer, address, length), x, y);
+      },
+      textUtf16: (address: number, length: number, x: number, y: number) => {
+        this.framebuffer.text(new Uint16Array(this.memory.buffer, address, length >>> 1), x, y);
+      },
+      blit: (
+        address: number,
+        x: number,
+        y: number,
+        width: number,
+        height: number,
+        flags: number,
+      ) => {
         this.framebuffer.blit(
           new Uint8Array(this.memory.buffer, address),
           x,
@@ -312,7 +329,8 @@ export class Wasm4Runtime {
           0,
           width,
           flags,
-        ),
+        );
+      },
       blitSub: (
         address: number,
         x: number,
@@ -323,7 +341,7 @@ export class Wasm4Runtime {
         sourceY: number,
         stride: number,
         flags: number,
-      ) =>
+      ) => {
         this.framebuffer.blit(
           new Uint8Array(this.memory.buffer, address),
           x,
@@ -334,9 +352,11 @@ export class Wasm4Runtime {
           sourceY,
           stride,
           flags,
-        ),
-      tone: (frequency: number, duration: number, volume: number, flags: number) =>
-        this.ports.tone(frequency, duration, volume, flags),
+        );
+      },
+      tone: (frequency: number, duration: number, volume: number, flags: number) => {
+        this.ports.tone(frequency, duration, volume, flags);
+      },
       diskr: (address: number, length: number) => {
         const size = Math.min(Math.max(0, length), this.#diskSize);
         new Uint8Array(this.memory.buffer, address, size).set(this.#disk.subarray(0, size));
@@ -350,16 +370,22 @@ export class Wasm4Runtime {
         this.ports.writeDisk(this.diskName, bytes.slice());
         return size;
       },
-      trace: (address: number) => this.ports.trace(this.#string(address)),
-      traceUtf8: (address: number, length: number) =>
+      trace: (address: number) => {
+        this.ports.trace(this.#string(address));
+      },
+      traceUtf8: (address: number, length: number) => {
         this.ports.trace(
           new TextDecoder().decode(new Uint8Array(this.memory.buffer, address, length)),
-        ),
-      traceUtf16: (address: number, length: number) =>
+        );
+      },
+      traceUtf16: (address: number, length: number) => {
         this.ports.trace(
           new TextDecoder("utf-16le").decode(new Uint8Array(this.memory.buffer, address, length)),
-        ),
-      tracef: (address: number, args: number) => this.ports.trace(this.#format(address, args)),
+        );
+      },
+      tracef: (address: number, args: number) => {
+        this.ports.trace(this.#format(address, args));
+      },
     };
     const compiled = exportWasm4Globals(bytes);
     const result = await WebAssembly.instantiate(compiled as Uint8Array<ArrayBuffer>, { env });

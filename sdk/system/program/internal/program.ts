@@ -26,9 +26,9 @@ export interface ProgramSpec {
   /** Read a file beside the program's project by its relative name (a
    *  checked one: Program.resource). Absent: it has none (a made app from
    *  the Droplets folder, a script). */
-  resource?(name: string): Promise<Uint8Array>;
+  resource?(this: void, name: string): Promise<Uint8Array>;
   /** Queue a file to open in this program's own document window. */
-  openFile?(path: string): void;
+  openFile?(this: void, path: string): void;
   /** The terminal it runs in (system/terminal.ts), when it runs as a
    *  command. Absent: it has none. */
   readonly terminal?: ProgramTerminal;
@@ -214,7 +214,9 @@ export function ask(program: Program, kind: AskKind, name: string, value: JsonVa
       },
     };
     state.open.add(entry);
-    abandon = (error) => entry.reject(error);
+    abandon = (error) => {
+      entry.reject(error);
+    };
     answerer({
       kind,
       name,
@@ -230,7 +232,12 @@ export function ask(program: Program, kind: AskKind, name: string, value: JsonVa
       },
     });
   });
-  return { answer, abandon: (error) => abandon(error) };
+  return {
+    answer,
+    abandon: (error) => {
+      abandon(error);
+    },
+  };
 }
 
 /** Give up on every ask the program has not answered (its code finished

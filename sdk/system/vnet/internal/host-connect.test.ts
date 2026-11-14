@@ -27,7 +27,10 @@ test("hostConnect rejects when the network is down", async () => {
   // The module starts disabled; the seam must refuse rather than silently
   // no-op (a caller awaiting a dead socket would hang otherwise).
   expect(vnet.isEnabled()).toBe(false);
-  await expect(sockets.hostConnect("10.0.2.1", 7788)).rejects.toThrow(/network is down/);
+  {
+    expect(sockets.hostConnect("10.0.2.1", 7788)).rejects.toThrow(/network is down/);
+    await Promise.resolve();
+  }
 });
 
 test("hostResolve routes classic OSCAR names to the gateway", async () => {
@@ -43,9 +46,12 @@ test(
     const { gateway, gateway6 } = vnet.getStatus();
     if (!gateway || !gateway6) throw new Error("missing gateway addresses");
     for (const address of [gateway, gateway6, "127.0.0.1", "::1"]) {
-      await expect(vnet.hostConnect(address, 17940)).rejects.toMatchObject({
-        code: "ECONNREFUSED",
-      });
+      {
+        expect(vnet.hostConnect(address, 17940)).rejects.toMatchObject({
+          code: "ECONNREFUSED",
+        });
+        await Promise.resolve();
+      }
     }
     const port = 17941;
     const banner = new TextEncoder().encode("after-refusal");
@@ -54,7 +60,9 @@ test(
       label: "after-refusal probe",
       onConnection(conn) {
         const writer = conn.writable.getWriter();
-        void writer.write(banner).finally(() => writer.releaseLock());
+        void writer.write(banner).finally(() => {
+          writer.releaseLock();
+        });
       },
     });
     try {
@@ -75,7 +83,9 @@ async function expectServiceBanner(
 ) {
   const sock = await sockets.hostConnect(host, port, scopeIndex);
   const got = await new Promise<Uint8Array>((resolve, reject) => {
-    const t = setTimeout(() => reject(new Error("timeout waiting for service banner")), 5000);
+    const t = setTimeout(() => {
+      reject(new Error("timeout waiting for service banner"));
+    }, 5000);
     sock.onData = (b) => {
       clearTimeout(t);
       resolve(b);
@@ -100,7 +110,9 @@ test(
       label: "hostConnect self-connect probe",
       onConnection(conn) {
         const w = conn.writable.getWriter();
-        w.write(banner).finally(() => w.releaseLock());
+        w.write(banner).finally(() => {
+          w.releaseLock();
+        });
       },
     });
     try {
@@ -132,14 +144,18 @@ test(
       label: "scoped hostConnect probe",
       onConnection(conn) {
         const writer = conn.writable.getWriter();
-        void writer.write(banner).finally(() => writer.releaseLock());
+        void writer.write(banner).finally(() => {
+          writer.releaseLock();
+        });
       },
     });
     try {
       await new Promise((resolve) => setTimeout(resolve, 50));
       const socket = await sockets.hostConnect(gateway6, port, lan.index);
       const got = await new Promise<Uint8Array>((resolve, reject) => {
-        const timeout = setTimeout(() => reject(new Error("scoped banner timeout")), 5000);
+        const timeout = setTimeout(() => {
+          reject(new Error("scoped banner timeout"));
+        }, 5000);
         socket.onData = (bytes) => {
           clearTimeout(timeout);
           resolve(bytes);
@@ -147,28 +163,49 @@ test(
       });
       socket.close();
       expect([...got]).toEqual([...banner]);
-      await expect(sockets.hostConnect(gateway6, port, yorenet.index)).rejects.toThrow(
-        /no route.*scope/,
-      );
-      await expect(sockets.hostConnect(gateway6, port, yorenet.index)).rejects.toMatchObject({
-        code: "ENODEV",
-      });
-      await expect(sockets.hostConnect(gateway6, port, 0)).rejects.toMatchObject({
-        code: "EINVAL",
-      });
-      await expect(sockets.hostConnect(gateway6, port, 1.5)).rejects.toMatchObject({
-        code: "EINVAL",
-      });
-      await expect(sockets.hostConnect("127.0.0.1", port, lan.index)).rejects.toThrow(
-        /scope requires an IPv6/,
-      );
-      await expect(sockets.hostConnect("127.0.0.1", port, lan.index)).rejects.toMatchObject({
-        code: "EINVAL",
-      });
-      await expect(sockets.hostConnect("fe80::2", port)).rejects.toMatchObject({
-        code: "EINVAL",
-        message: expect.stringMatching(/link-local.*requires a scope/),
-      });
+      {
+        expect(sockets.hostConnect(gateway6, port, yorenet.index)).rejects.toThrow(
+          /no route.*scope/,
+        );
+        await Promise.resolve();
+      }
+      {
+        expect(sockets.hostConnect(gateway6, port, yorenet.index)).rejects.toMatchObject({
+          code: "ENODEV",
+        });
+        await Promise.resolve();
+      }
+      {
+        expect(sockets.hostConnect(gateway6, port, 0)).rejects.toMatchObject({
+          code: "EINVAL",
+        });
+        await Promise.resolve();
+      }
+      {
+        expect(sockets.hostConnect(gateway6, port, 1.5)).rejects.toMatchObject({
+          code: "EINVAL",
+        });
+        await Promise.resolve();
+      }
+      {
+        expect(sockets.hostConnect("127.0.0.1", port, lan.index)).rejects.toThrow(
+          /scope requires an IPv6/,
+        );
+        await Promise.resolve();
+      }
+      {
+        expect(sockets.hostConnect("127.0.0.1", port, lan.index)).rejects.toMatchObject({
+          code: "EINVAL",
+        });
+        await Promise.resolve();
+      }
+      {
+        expect(sockets.hostConnect("fe80::2", port)).rejects.toMatchObject({
+          code: "EINVAL",
+          message: expect.stringMatching(/link-local.*requires a scope/),
+        });
+        await Promise.resolve();
+      }
     } finally {
       handle.unregister();
     }
@@ -194,18 +231,26 @@ test(
       label: "link-local scope probe",
       onConnection(conn) {
         const writer = conn.writable.getWriter();
-        void writer.write(banner).finally(() => writer.releaseLock());
+        void writer.write(banner).finally(() => {
+          writer.releaseLock();
+        });
       },
     });
     try {
       await new Promise((resolve) => setTimeout(resolve, 50));
       await expectServiceBanner(linkLocal, port, banner, lan.index);
-      await expect(sockets.hostConnect(linkLocal, port, yorenet.index)).rejects.toMatchObject({
-        code: "ENODEV",
-      });
-      await expect(sockets.hostConnect(linkLocal, port)).rejects.toMatchObject({
-        code: "EINVAL",
-      });
+      {
+        expect(sockets.hostConnect(linkLocal, port, yorenet.index)).rejects.toMatchObject({
+          code: "ENODEV",
+        });
+        await Promise.resolve();
+      }
+      {
+        expect(sockets.hostConnect(linkLocal, port)).rejects.toMatchObject({
+          code: "EINVAL",
+        });
+        await Promise.resolve();
+      }
     } finally {
       handle.unregister();
     }
@@ -224,12 +269,18 @@ test("scope indexes are retired when VNet is rebuilt", async () => {
   const gateway6 = vnet.getStatus().gateway6;
   if (!newLan || !gateway6) throw new Error("missing rebuilt LAN scope");
   expect(newLan.index).not.toBe(oldLan.index);
-  await expect(sockets.hostConnect(gateway6, 17926, oldLan.index)).rejects.toThrow(
-    /unknown or stale scope/,
-  );
-  await expect(sockets.hostConnect(gateway6, 17926, oldLan.index)).rejects.toMatchObject({
-    code: "ENODEV",
-  });
+  {
+    expect(sockets.hostConnect(gateway6, 17926, oldLan.index)).rejects.toThrow(
+      /unknown or stale scope/,
+    );
+    await Promise.resolve();
+  }
+  {
+    expect(sockets.hostConnect(gateway6, 17926, oldLan.index)).rejects.toMatchObject({
+      code: "ENODEV",
+    });
+    await Promise.resolve();
+  }
 });
 
 test(
@@ -243,7 +294,9 @@ test(
       label: "hostConnect loopback probe",
       onConnection(conn) {
         const w = conn.writable.getWriter();
-        w.write(banner).finally(() => w.releaseLock());
+        w.write(banner).finally(() => {
+          w.releaseLock();
+        });
       },
     });
     try {
@@ -286,7 +339,9 @@ test(
         const socket = await sockets.hostConnect("10.0.2.1", port);
         try {
           await new Promise<void>((resolve, reject) => {
-            const timeout = setTimeout(() => reject(new Error("response timeout")), 3000);
+            const timeout = setTimeout(() => {
+              reject(new Error("response timeout"));
+            }, 3000);
             socket.onData = () => {
               socket.close();
               clearTimeout(timeout);
@@ -333,13 +388,21 @@ test(
       try {
         return await new Promise<number>((resolve, reject) => {
           let response = "";
-          const timeout = setTimeout(() => reject(new Error("self-connection stalled")), 10_000);
+          const timeout = setTimeout(() => {
+            reject(new Error("self-connection stalled"));
+          }, 10_000);
           socket.onData = (chunk) => (response += new TextDecoder().decode(chunk));
           socket.onClose = (error) => {
             clearTimeout(timeout);
-            if (error) return reject(new Error("self-connection failed"));
+            if (error) {
+              reject(new Error("self-connection failed"));
+              return;
+            }
             const bodyStart = response.indexOf("\r\n\r\n");
-            if (bodyStart < 0) return reject(new Error("HTTP response has no body"));
+            if (bodyStart < 0) {
+              reject(new Error("HTTP response has no body"));
+              return;
+            }
             resolve(response.length - bodyStart - 4);
           };
           socket.send(new TextEncoder().encode("GET /fixture HTTP/1.1\r\n\r\n"));

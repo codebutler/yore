@@ -1,3 +1,4 @@
+import { widgetKernel } from "../widget-kernel-access.ts";
 import { expect, test } from "bun:test";
 import { RecordingRenderer } from "../../widget-kernel.ts";
 import { VectorCanvas, vectorText } from "./vector-canvas.ts";
@@ -36,7 +37,7 @@ test("VectorCanvas stores closed semantic scene values", () => {
       },
     ],
   });
-  expect(canvas.snapshot().state.content.vectorCanvas).toMatchObject({
+  expect(widgetKernel(canvas).snapshot().state.content.vectorCanvas).toMatchObject({
     width: 320,
     height: 240,
     viewBox: { x: 10, y: 20, width: 640, height: 480 },
@@ -44,7 +45,7 @@ test("VectorCanvas stores closed semantic scene values", () => {
     cursor: "crosshair",
   });
   canvas.scene({ width: 100, height: 80, content: [], overlay: [] });
-  expect(canvas.snapshot().state.content.vectorCanvas?.width).toBe(100);
+  expect(widgetKernel(canvas).snapshot().state.content.vectorCanvas?.width).toBe(100);
 });
 
 test("VectorCanvas routes semantic events and measure commands", () => {
@@ -54,7 +55,7 @@ test("VectorCanvas routes semantic events and measure commands", () => {
     .onVectorPointer((sample) => seen.push(["pointer", sample]))
     .onVectorDoubleClick((click) => seen.push(["double-click", click]))
     .onTextEdit((edit) => seen.push(["text", edit]));
-  canvas.mount(renderer, "canvas");
+  widgetKernel(canvas).mount(renderer, "canvas");
   canvas.focus();
   expect(renderer.commands).toEqual([
     { type: "vector-canvas", id: canvas.id, action: { type: "focus" } },
@@ -100,10 +101,12 @@ test("the text field is a TextArea over the shape, ended by Enter, Escape or a b
   const canvas = new VectorCanvas({ ...scene, textEditor: editor }).onTextEdit((edit) =>
     edits.push(edit),
   );
-  canvas.mount(renderer, "canvas");
+  widgetKernel(canvas).mount(renderer, "canvas");
   // The renderer draws the scene without the field.
-  expect(canvas.snapshot().state.content.vectorCanvas).not.toHaveProperty("textEditor");
-  const [field] = canvas.snapshot().children;
+  expect(widgetKernel(canvas).snapshot().state.content.vectorCanvas).not.toHaveProperty(
+    "textEditor",
+  );
+  const [field] = widgetKernel(canvas).snapshot().children;
   expect(field.kind).toBe("text-area");
   expect(field.state.control.value).toBe("Hi");
   // Scene units are scaled to the box: the viewBox is half the scene's size.
@@ -111,7 +114,9 @@ test("the text field is a TextArea over the shape, ended by Enter, Escape or a b
   // Its face is the bundled one the shape's CSS list names (no list: the UI's).
   expect(field.state.paint.typography?.family).toBe("ui");
   canvas.scene({ ...scene, textEditor: { ...editor, fontFamily: "'Share Tech Mono', monospace" } });
-  expect(canvas.snapshot().children[0].state.paint.typography?.family).toBe("technical");
+  expect(widgetKernel(canvas).snapshot().children[0].state.paint.typography?.family).toBe(
+    "technical",
+  );
   canvas.scene({ ...scene, textEditor: editor });
   const key = (name: string, shift = false, id = field.id) =>
     renderer.emit({
@@ -128,12 +133,12 @@ test("the text field is a TextArea over the shape, ended by Enter, Escape or a b
   renderer.emit({ type: "input", id: field.id, value: "Hello" });
   expect(key("Enter")).toEqual({ type: "consume" });
   expect(edits).toEqual([{ key: "t", text: "Hello", reason: "enter" }]);
-  expect(canvas.snapshot().children).toHaveLength(0);
+  expect(widgetKernel(canvas).snapshot().children).toHaveLength(0);
 
   // A blur before the field ever had focus (the press that opened it) is
   // not an edit; one after it is.
   canvas.scene({ ...scene, textEditor: { ...editor, key: "u" } });
-  const second = canvas.snapshot().children[0];
+  const second = widgetKernel(canvas).snapshot().children[0];
   renderer.emit({ type: "focus", id: second.id, focused: false });
   expect(edits).toHaveLength(1);
   renderer.emit({ type: "focus", id: second.id, focused: true });
@@ -142,7 +147,7 @@ test("the text field is a TextArea over the shape, ended by Enter, Escape or a b
 
   // Escape cancels; closing the field from the scene reports nothing.
   canvas.scene({ ...scene, textEditor: { ...editor, key: "v" } });
-  key("Escape", false, canvas.snapshot().children[0].id);
+  key("Escape", false, widgetKernel(canvas).snapshot().children[0].id);
   canvas.scene({ ...scene, textEditor: { ...editor, key: "w" } });
   canvas.scene(scene);
   expect(edits.map((edit) => (edit as { reason: string }).reason)).toEqual([
@@ -169,7 +174,7 @@ test("VectorCanvas rasterizes through the renderer and exports SVG itself", asyn
       },
     ],
   });
-  canvas.mount(renderer, "canvas", environment);
+  widgetKernel(canvas).mount(renderer, "canvas", environment);
   renderer.commandResults.push({
     type: "vector-canvas-png",
     bytes: Promise.resolve(new Uint8Array([0])),
@@ -177,9 +182,12 @@ test("VectorCanvas rasterizes through the renderer and exports SVG itself", asyn
   expect(await canvas.exportPng({ scale: 2, region: { x: 1, y: 2, width: 3, height: 4 } })).toEqual(
     new Uint8Array([0]),
   );
-  expect(renderer.commands.map((command) => command.action)).toEqual([
-    { type: "rasterize", scale: 2, region: { x: 1, y: 2, width: 3, height: 4 } },
-  ]);
+  expect(
+    renderer.commands.map((command) => {
+      if (command.type !== "vector-canvas") throw new Error("Expected vector canvas command");
+      return command.action;
+    }),
+  ).toEqual([{ type: "rasterize", scale: 2, region: { x: 1, y: 2, width: 3, height: 4 } }]);
   // The SVG is the shared encoder's, not a renderer command; the overlay is
   // never written.
   const svg = canvas.exportSvg();

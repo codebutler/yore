@@ -90,7 +90,7 @@ export function sniffBatchSync(
   buffers: Uint8Array[],
 ): Array<{ mime: string; description: string; kind: string | null } | null> {
   const mem = new MemVfs();
-  const names = buffers.map((_, i) => `/f${i}`);
+  const names = buffers.map((_, i) => `/f${String(i)}`);
   for (let i = 0; i < buffers.length; i++) {
     // write() creates the node even for a 0-byte buffer, so empty inputs
     // exist and come back as libmagic's "empty" (→ null below).

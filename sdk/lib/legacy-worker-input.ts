@@ -56,9 +56,11 @@ export interface LegacyWorkerInputCanvas {
   focus(): unknown;
   capturePointer(id: number): unknown;
   onPointer(handler: (event: PointerInput) => void): unknown;
-  onWheel(handler: (event: WheelInput) => { readonly type: "prevent-default" } | void): unknown;
+  onWheel(
+    handler: (event: WheelInput) => { readonly type: "prevent-default" } | undefined,
+  ): unknown;
   onKeyStroke(
-    handler: (event: KeyInput) => { readonly type: "prevent-default" | "consume" } | void,
+    handler: (event: KeyInput) => { readonly type: "prevent-default" | "consume" } | undefined,
   ): unknown;
   onBlur(handler: () => void): unknown;
 }

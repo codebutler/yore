@@ -44,8 +44,12 @@ function loadScript(): Promise<void> {
   scriptPromise = new Promise<void>((resolve, reject) => {
     const s = document.createElement("script");
     s.src = `${ASSET_BASE}/selfie_segmentation.js`;
-    s.onload = () => resolve();
-    s.onerror = () => reject(new Error("Failed to load selfie_segmentation.js"));
+    s.onload = () => {
+      resolve();
+    };
+    s.onerror = () => {
+      reject(new Error("Failed to load selfie_segmentation.js"));
+    };
     document.head.appendChild(s);
   });
   return scriptPromise;

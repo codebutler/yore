@@ -11,7 +11,7 @@ const browser = await chromium.launch({
   args: ["--no-sandbox", "--use-angle=swiftshader", "--enable-unsafe-swiftshader"],
 });
 const page = await browser.newPage({ viewport: { width: 1100, height: 760 } });
-page.on("pageerror", (error) => errors.push(String(error?.stack || error?.message || error)));
+page.on("pageerror", (error) => errors.push(String(error.stack || error.message || error)));
 
 const catalog = [
   { identifier: "retained-one", title: "Retained One", year: 2001 },
@@ -90,7 +90,9 @@ try {
   assert.equal(await tiles.count(), 1);
   assert.match((await tiles.first().textContent()) ?? "", /Retained Two/);
 
-  await page.evaluate(async () => (await import("/sdk/system/apps.ts")).killApp("flash"));
+  await page.evaluate(async () => {
+    (await import("/sdk/system/apps.ts")).killApp("flash");
+  });
   await window.waitFor({ state: "detached", timeout: 20_000 });
   const relaunched = await openFlash();
   assert.equal(await relaunched.locator(".fl-tile").count(), 4);

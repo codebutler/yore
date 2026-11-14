@@ -11,7 +11,7 @@ import { listMounts as listVfsMounts } from "../../sdk/system/files.ts";
 import { explicitSchemes, schemeIsExplicit, type AppManifest } from "./store.ts";
 
 type AppsCatalog = Record<string, AppManifest>;
-const appsCatalog = APPS as unknown as AppsCatalog;
+const appsCatalog: AppsCatalog = APPS;
 
 // ── Processes tab ─────────────────────────────────────────────────────────
 
@@ -64,9 +64,9 @@ export function listProcessRows(): ProcessRow[] {
 export function processSummary(rows: ProcessRow[]): string {
   const apps = rows.filter((r) => !r.isService);
   const services = rows.filter((r) => r.isService);
-  const appStr = `${apps.length} process${apps.length === 1 ? "" : "es"}`;
+  const appStr = `${String(apps.length)} process${apps.length === 1 ? "" : "es"}`;
   const svcStr = services.length
-    ? `, ${services.length} service${services.length === 1 ? "" : "s"}`
+    ? `, ${String(services.length)} service${services.length === 1 ? "" : "s"}`
     : "";
   return `${appStr}${svcStr} running.`;
 }
@@ -86,7 +86,7 @@ export function catalogAppRows(): CatalogAppRow[] {
   return Object.keys(appsCatalog)
     .sort()
     .map((id) => {
-      const app = appsCatalog[id]!;
+      const app = appsCatalog[id];
       return {
         id,
         icon: app.icon || null,
@@ -104,8 +104,12 @@ export function collectFileTypeHandlers(): Map<string, string[]> {
   for (const [id, app] of Object.entries(appsCatalog)) {
     if (!Array.isArray(app.opens)) continue;
     for (const t of app.opens) {
-      if (!out.has(t)) out.set(t, []);
-      out.get(t)!.push(id);
+      let ids = out.get(t);
+      if (!ids) {
+        ids = [];
+        out.set(t, ids);
+      }
+      ids.push(id);
     }
   }
   return out;
@@ -118,10 +122,11 @@ export interface FileTypeRow {
 }
 export function fileTypeRows(): FileTypeRow[] {
   const handlers = collectFileTypeHandlers();
-  return [...handlers.keys()].sort().map((type) => {
-    const ids = handlers.get(type)!;
-    return { type, handler: ids[0]!, others: ids.slice(1).join(", ") };
-  });
+  return [...handlers.entries()]
+    .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
+    .map(([type, ids]) => {
+      return { type, handler: ids[0], others: ids.slice(1).join(", ") };
+    });
 }
 
 export interface SchemeRow {
@@ -130,11 +135,11 @@ export interface SchemeRow {
   source: "declared" | "implicit" | "";
 }
 export function schemeRows(): SchemeRow[] {
-  return (listSchemes() as string[])
+  return listSchemes()
     .slice()
     .sort()
     .map((scheme) => {
-      const appId = appForScheme(scheme) as string | null;
+      const appId = appForScheme(scheme);
       const explicit = !!(appId && schemeIsExplicit(appsCatalog[appId], scheme));
       return {
         scheme: scheme + ":",
@@ -147,11 +152,11 @@ export function schemeRows(): SchemeRow[] {
 export function catalogFooter(): string {
   const appCount = Object.keys(appsCatalog).length;
   const typeCount = collectFileTypeHandlers().size;
-  const schemeCount = (listSchemes() as string[]).length;
+  const schemeCount = listSchemes().length;
   return (
-    `${appCount} app${appCount === 1 ? "" : "s"} · ` +
-    `${typeCount} file type${typeCount === 1 ? "" : "s"} · ` +
-    `${schemeCount} URL scheme${schemeCount === 1 ? "" : "s"}`
+    `${String(appCount)} app${appCount === 1 ? "" : "s"} · ` +
+    `${String(typeCount)} file type${typeCount === 1 ? "" : "s"} · ` +
+    `${String(schemeCount)} URL scheme${schemeCount === 1 ? "" : "s"}`
   );
 }
 
@@ -169,5 +174,5 @@ export function vfsMountRows(): VfsMountRow[] {
 export function vfsFooter(mounts: VfsMountRow[]): string {
   const backendCount = mounts.filter((m) => m.backend !== "listing").length;
   const listingCount = mounts.length - backendCount;
-  return `${mounts.length} mount${mounts.length === 1 ? "" : "s"} · ${backendCount} backend · ${listingCount} listing`;
+  return `${String(mounts.length)} mount${mounts.length === 1 ? "" : "s"} · ${String(backendCount)} backend · ${String(listingCount)} listing`;
 }

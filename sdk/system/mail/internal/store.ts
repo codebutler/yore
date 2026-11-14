@@ -54,7 +54,7 @@ async function uniquePath(path: string) {
   const existing = await vfsStat(path).catch(() => null);
   if (!existing) return path;
   for (let i = 2; i < 1000; i++) {
-    const candidate = `${path}-${i}`;
+    const candidate = `${path}-${String(i)}`;
     const hit = await vfsStat(candidate).catch(() => null);
     if (!hit) return candidate;
   }
@@ -176,7 +176,7 @@ export async function seedDefaultsIfNeeded(identity: {
     writeLocalStorage(SEED_FLAG_KEY, String(Date.now()));
   } catch {}
   const envelope: StoredEnvelope = {
-    msgId: "yore-welcome-" + Date.now(),
+    msgId: "yore-welcome-" + String(Date.now()),
     from: undefined,
     fromName: "Yore",
     to: identity?.pubkey || undefined,

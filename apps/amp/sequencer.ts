@@ -28,6 +28,7 @@ import {
   Text,
 } from "../../sdk/gui/toolkit.ts";
 import type { VectorCanvasNode, VectorCanvasPoint } from "../../sdk/gui/toolkit.ts";
+import { itemAt } from "../../sdk/std/array.ts";
 
 const PX_PER_SEC = 60;
 const PLAYHEAD_FRAC = 0.5;
@@ -111,12 +112,12 @@ function colorValueFor(idx: number) {
 function trackName(track: SequencerTrack, idx: number): string {
   if (track.name && track.name.trim()) return track.name.trim();
   if (track.instrument && track.instrument.name) return track.instrument.name;
-  if (typeof track.channel === "number") return "Channel " + (track.channel + 1);
-  return "Track " + (idx + 1);
+  if (typeof track.channel === "number") return "Channel " + String(track.channel + 1);
+  return "Track " + String(idx + 1);
 }
 
 function activeTracks(midi: SequencerMidi): SequencerTrack[] {
-  return midi.tracks.filter((t) => t.notes && t.notes.length > 0);
+  return midi.tracks.filter((t) => t.notes.length > 0);
 }
 
 interface SeqState {
@@ -305,7 +306,7 @@ export function mountSequencer(host: Box): SequencerHandle {
   }
 
   function init(
-    midi: SequencerMidi,
+    midi: SequencerMidi | null | undefined,
     opts: { onMuteToggle?: (trackIdx: number, channel: number, muted: boolean) => void } = {},
   ): void {
     if (!midi) return;
@@ -335,7 +336,9 @@ export function mountSequencer(host: Box): SequencerHandle {
     scroll.scrollTo(target, scrollTop);
   }
 
-  scroll.onResize(() => relayout());
+  scroll.onResize(() => {
+    relayout();
+  });
 
   function relayout(): void {
     if (st) {
@@ -349,12 +352,13 @@ export function mountSequencer(host: Box): SequencerHandle {
   }
 
   function setCatChannels(channels: number[]): void {
-    if (!st) return;
-    st.catChannels = new Set(channels || []);
-    st.tracks.forEach((t, i) => {
-      const row = st!.rows[i];
+    const state = st;
+    if (!state) return;
+    state.catChannels = new Set(channels);
+    state.tracks.forEach((t, i) => {
+      const row = itemAt(state.rows, i);
       if (!row) return;
-      const isCat = typeof t.channel === "number" && st!.catChannels.has(t.channel);
+      const isCat = typeof t.channel === "number" && state.catChannels.has(t.channel);
       row.cat.hidden(!isCat);
     });
   }

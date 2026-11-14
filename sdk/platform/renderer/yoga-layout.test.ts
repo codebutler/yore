@@ -96,9 +96,9 @@ describe("retained Yoga layout", () => {
     const children = childWidgets.map(() => new YogaLayoutBox());
     try {
       root.update(rootWidget.state.layout, rootWidget.state.paint, metrics);
-      children.forEach((child, index) =>
-        child.update(childWidgets[index].state.layout, childWidgets[index].state.paint, metrics),
-      );
+      children.forEach((child, index) => {
+        child.update(childWidgets[index].state.layout, childWidgets[index].state.paint, metrics);
+      });
       root.children(children);
       root.calculate();
       expect(children.map((child) => child.bounds().width)).toEqual([180, 180, 180]);
@@ -402,8 +402,12 @@ describe("retained Yoga layout", () => {
     child.update({ height: px(12) }, {}, metrics);
     b.calculate();
     expect(child.bounds().width).toBe(80);
-    expect(() => child.children([b])).toThrow("Cyclic");
-    expect(() => b.children([child, child])).toThrow("Duplicate");
+    expect(() => {
+      child.children([b]);
+    }).toThrow("Cyclic");
+    expect(() => {
+      b.children([child, child]);
+    }).toThrow("Duplicate");
     b.dispose();
   });
 

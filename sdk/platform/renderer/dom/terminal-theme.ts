@@ -50,7 +50,9 @@ export function currentTheme(): Record<string, string> {
  */
 export function onThemeChange(cb: () => void): () => void {
   const mq = darkQuery();
-  const handler = () => cb();
+  const handler = () => {
+    cb();
+  };
   mq.addEventListener("change", handler);
   const mo = new MutationObserver(handler);
   mo.observe(document.documentElement, {

@@ -1,3 +1,4 @@
+import { required as requiredFixtureValue } from "../../../std/testing/required.ts";
 import { expect, test } from "bun:test";
 import { RichEditingSession } from "./session.ts";
 import { wordProcessorPolicy } from "../../../platform/renderer/rich-text-policy.ts";
@@ -89,7 +90,12 @@ test("equal offsets in different empty cells still produce distinct selection ob
     expect(observed.state.selection).toEqual({ anchor: 0, focus: 0 });
     expect(observed.selectionChanged).toBe(true);
     point.path[3] = 99;
-    expect(observed.document.current.treeSelection!.focus.path[3]).toBe(index);
+    expect(
+      requiredFixtureValue(
+        observed.document.current.treeSelection,
+        "equal offsets in different empty cells still produce distinct selection observations requires observed.document.current.treeSelection",
+      ).focus.path[3],
+    ).toBe(index);
   }
   expect(owner.input({ type: "insert-text", text: "second" }).document.current.html).toBe(
     "<table><tbody><tr><td></td><td>second</td></tr></tbody></table>",

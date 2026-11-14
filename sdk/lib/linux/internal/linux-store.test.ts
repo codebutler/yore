@@ -1,3 +1,5 @@
+import { fixturePromise } from "../../../std/testing/promise.ts";
+import { required as requireFixture } from "../../../std/testing/required.ts";
 import { describe, it, expect } from "bun:test";
 import {
   DEFAULT_STATE_DISK_BYTES,
@@ -41,70 +43,95 @@ import { nativeWorkerHost } from "../../../platform/native/worker-host.ts";
 
 /** In-memory VFS fake for linux-store I/O tests. */
 function memVfs(): LinuxStoreVfs {
-  /** @type {Map<string, { type: string, blob?: Blob, body?: string, size?: number }>} */
-  const nodes = new Map();
+  const nodes = new Map<
+    string,
+    {
+      type: string;
+      blob?: Blob;
+      body?: string;
+      size?: number;
+    }
+  >();
   nodes.set("/Home", { type: "folder" });
   nodes.set("/Home/Library", { type: "folder" });
 
   return {
-    async stat(path) {
-      const n = nodes.get(path);
-      if (!n) return null;
-      return {
-        type: n.type,
-        size: n.size ?? (n.blob ? n.blob.size : n.body?.length),
-      };
-    },
-    async mkdir(path) {
-      nodes.set(path, { type: "folder" });
-    },
-    async write(path, record) {
-      const blob =
-        record.blob instanceof Blob
-          ? record.blob
-          : typeof record.body === "string"
-            ? new Blob([record.body])
-            : new Blob([]);
-      nodes.set(path, {
-        type: "file",
-        blob,
-        body: typeof record.body === "string" ? record.body : undefined,
-        size: blob.size,
+    stat(path) {
+      return fixturePromise(() => {
+        const n = nodes.get(path);
+        if (!n) return null;
+        return {
+          type: n.type,
+          size: n.size ?? (n.blob ? n.blob.size : n.body?.length),
+        };
       });
     },
-    async openWrite(path, opts) {
-      let closed = false;
-      return {
-        async write(chunk) {
-          if (closed) throw new Error("EBADF");
-          const previous = opts.append ? nodes.get(path)?.blob : undefined;
-          const blob = new Blob(previous ? [previous, chunk] : [chunk]);
-          nodes.set(path, { type: "file", blob, size: blob.size });
-        },
-        async close() {
-          closed = true;
-        },
-      };
+    mkdir(path) {
+      return fixturePromise(() => {
+        nodes.set(path, { type: "folder" });
+      });
     },
-    async readBlob(path) {
-      const n = nodes.get(path);
-      if (!n || n.type === "folder") throw new Error("ENOENT " + path);
-      if (n.blob) return n.blob;
-      return new Blob([n.body || ""]);
+    write(path, record) {
+      return fixturePromise(() => {
+        const blob =
+          record.blob instanceof Blob
+            ? record.blob
+            : typeof record.body === "string"
+              ? new Blob([record.body])
+              : new Blob([]);
+        nodes.set(path, {
+          type: "file",
+          blob,
+          body: typeof record.body === "string" ? record.body : undefined,
+          size: blob.size,
+        });
+      });
     },
-    async remove(path) {
-      nodes.delete(path);
+    openWrite(path, opts) {
+      return fixturePromise(() => {
+        let closed = false;
+        return {
+          write(chunk) {
+            return fixturePromise(() => {
+              if (closed) throw new Error("EBADF");
+              const previous = opts.append ? nodes.get(path)?.blob : undefined;
+              const blob = new Blob(previous ? [previous, chunk] : [chunk]);
+              nodes.set(path, { type: "file", blob, size: blob.size });
+            });
+          },
+          close() {
+            return fixturePromise(() => {
+              closed = true;
+            });
+          },
+        };
+      });
     },
-    async list(path) {
-      const prefix = path.endsWith("/") ? path : path + "/";
-      const out = [];
-      for (const p of nodes.keys()) {
-        if (!p.startsWith(prefix)) continue;
-        const rest = p.slice(prefix.length);
-        if (!rest || rest.includes("/")) continue;
-        out.push({ path: p, name: rest });
-      }
-      return out;
+    readBlob(path) {
+      return fixturePromise(() => {
+        const n = nodes.get(path);
+        if (!n || n.type === "folder") throw new Error("ENOENT " + path);
+        if (n.blob) return n.blob;
+        return new Blob([n.body || ""]);
+      });
+    },
+    remove(path) {
+      return fixturePromise(() => {
+        nodes.delete(path);
+      });
+    },
+    list(path) {
+      return fixturePromise(() => {
+        const prefix = path.endsWith("/") ? path : path + "/";
+        const out = [];
+        for (const p of nodes.keys()) {
+          if (!p.startsWith(prefix)) continue;
+          const rest = p.slice(prefix.length);
+          if (!rest || rest.includes("/")) continue;
+          out.push({ path: p, name: rest });
+        }
+        return out;
+      });
     },
   };
 }
@@ -249,7 +276,11 @@ describe("linux-store", () => {
 
     const interrupted = await loadLinuxState(v, "nommu");
     expect(interrupted?.installed).toBe(true);
-    const recovered = await recoverInterruptedLinuxInstall(interrupted!, v, "nommu");
+    const recovered = await recoverInterruptedLinuxInstall(
+      requireFixture(interrupted, "linux-store.test.ts:252: expected interrupted"),
+      v,
+      "nommu",
+    );
 
     expect(recovered).toEqual({
       installed: false,
@@ -300,8 +331,10 @@ describe("linux-store", () => {
 
   it("journals incremental saves without forgetting earlier dirty sectors", async () => {
     const v = memVfs();
-    v.openWrite = async () => {
-      throw new Error("large Linux journals must not rewrite one growing VFS record");
+    v.openWrite = () => {
+      return fixturePromise(() => {
+        throw new Error("large Linux journals must not rewrite one growing VFS record");
+      });
     };
     const first = new Uint8Array(STATE_SECTOR);
     first[0] = 0x11;
@@ -380,13 +413,17 @@ describe("linux-store", () => {
     const progress: Array<[number, number]> = [];
     const v: LinuxStoreVfs = {
       ...memVfs(),
-      async writeLinuxDiskChunks(mode, records) {
-        expect(mode).toBe("nommu");
-        batches.push(records.length);
-        for (const { path, blob } of records) chunks.set(`${mode}:${path}`, blob);
+      writeLinuxDiskChunks(mode, records) {
+        return fixturePromise(() => {
+          expect(mode).toBe("nommu");
+          batches.push(records.length);
+          for (const { path, blob } of records) chunks.set(`${mode}:${path}`, blob);
+        });
       },
-      async readLinuxDiskChunk(mode, path) {
-        return chunks.get(`${mode}:${path}`);
+      readLinuxDiskChunk(mode, path) {
+        return fixturePromise(() => {
+          return chunks.get(`${mode}:${path}`);
+        });
       },
     };
     const sector = new Uint8Array(STATE_SECTOR);
@@ -491,17 +528,23 @@ describe("linux-store", () => {
     const deletedModes: Array<"mmu" | "nommu"> = [];
     const v: LinuxStoreVfs = {
       ...memVfs(),
-      async writeLinuxDiskChunk(mode, path, blob) {
-        chunks.set(`${mode}:${path}`, blob);
+      writeLinuxDiskChunk(mode, path, blob) {
+        return fixturePromise(() => {
+          chunks.set(`${mode}:${path}`, blob);
+        });
       },
-      async readLinuxDiskChunk(mode, path) {
-        return chunks.get(`${mode}:${path}`);
+      readLinuxDiskChunk(mode, path) {
+        return fixturePromise(() => {
+          return chunks.get(`${mode}:${path}`);
+        });
       },
-      async deleteLinuxDiskChunks(mode) {
-        deletedModes.push(mode);
-        for (const key of chunks.keys()) {
-          if (key.startsWith(`${mode}:`)) chunks.delete(key);
-        }
+      deleteLinuxDiskChunks(mode) {
+        return fixturePromise(() => {
+          deletedModes.push(mode);
+          for (const key of chunks.keys()) {
+            if (key.startsWith(`${mode}:`)) chunks.delete(key);
+          }
+        });
       },
     };
     const sector = new Uint8Array(STATE_SECTOR);
@@ -563,9 +606,15 @@ describe("linux-store", () => {
     );
     const mirror = await loadBootMirror(v);
     expect(mirror).not.toBeNull();
-    expect(new Uint8Array(mirror!.vmlinux)).toEqual(kern);
-    expect(new Uint8Array(mirror!.initramfs)).toEqual(initrd);
-    expect(mirror!.manifest?.kernelAbi).toBe(12);
+    expect(
+      new Uint8Array(requireFixture(mirror, "linux-store.test.ts:566: expected mirror").vmlinux),
+    ).toEqual(kern);
+    expect(
+      new Uint8Array(requireFixture(mirror, "linux-store.test.ts:567: expected mirror").initramfs),
+    ).toEqual(initrd);
+    expect(
+      requireFixture(mirror, "linux-store.test.ts:568: expected mirror").manifest?.kernelAbi,
+    ).toBe(12);
     expect(await v.stat(`${linuxBootCurrentDir()}/vmlinux.wasm`)).toBeNull();
     expect(await v.stat(`${linuxBootCurrentDir()}/initramfs.cpio.gz`)).toBeNull();
     const state = await loadLinuxState(v);
@@ -726,7 +775,7 @@ describe("linux-store", () => {
           initramfs: new Uint8Array([generation + 10]),
           manifest: {
             kernelAbi: 14,
-            system: `/nix/store/system-${generation}`,
+            system: `/nix/store/system-${String(generation)}`,
             generation,
             mode,
           },
@@ -739,14 +788,30 @@ describe("linux-store", () => {
     await writeGeneration(3);
     expect(await listBootGenerations(v)).toEqual([1, 3]);
     expect(await listBootGenerations(v, "nommu")).toEqual([2]);
-    expect(new Uint8Array((await loadBootGeneration(1, v))!.vmlinux)).toEqual(new Uint8Array([1]));
+    expect(
+      new Uint8Array(
+        requireFixture(
+          await loadBootGeneration(1, v),
+          "linux-store.test.ts:742: expected (await loadBootGeneration(1, v))",
+        ).vmlinux,
+      ),
+    ).toEqual(new Uint8Array([1]));
 
     const selected = await rollbackBootGeneration({ mode: "mmu", kernelAbi: 14 }, v);
     expect(selected.generation).toBe(1);
-    expect(new Uint8Array((await loadBootMirror(v))!.vmlinux)).toEqual(new Uint8Array([1]));
+    expect(
+      new Uint8Array(
+        requireFixture(
+          await loadBootMirror(v),
+          "linux-store.test.ts:746: expected (await loadBootMirror(v))",
+        ).vmlinux,
+      ),
+    ).toEqual(new Uint8Array([1]));
     expect((await loadLinuxState(v))?.generation).toBe(1);
     expect((await loadLinuxState(v))?.pendingProfileSwitch).toBe(true);
-    expect(JSON.parse(await (await v.readBlob(linuxBootSelectedPath())).text()).generation).toBe(1);
+    expect(JSON.parse(await (await v.readBlob(linuxBootSelectedPath())).text())).toMatchObject({
+      generation: 1,
+    });
     // Selecting current never deletes newer recovery artifacts.
     expect((await loadBootGeneration(3, v))?.manifest?.generation).toBe(3);
   });
@@ -782,12 +847,22 @@ describe("linux-store", () => {
       v,
     );
 
-    expect(new Uint8Array((await loadBootMirror(v, "mmu"))!.vmlinux)).toEqual(
-      new Uint8Array([0xaa]),
-    );
-    expect(new Uint8Array((await loadBootMirror(v, "nommu"))!.vmlinux)).toEqual(
-      new Uint8Array([0xba]),
-    );
+    expect(
+      new Uint8Array(
+        requireFixture(
+          await loadBootMirror(v, "mmu"),
+          'linux-store.test.ts:785: expected (await loadBootMirror(v, "mmu"))',
+        ).vmlinux,
+      ),
+    ).toEqual(new Uint8Array([0xaa]));
+    expect(
+      new Uint8Array(
+        requireFixture(
+          await loadBootMirror(v, "nommu"),
+          'linux-store.test.ts:788: expected (await loadBootMirror(v, "nommu"))',
+        ).vmlinux,
+      ),
+    ).toEqual(new Uint8Array([0xba]));
     expect(await listBootGenerations(v, "mmu")).toEqual([1]);
     expect(await listBootGenerations(v, "nommu")).toEqual([1]);
   });
@@ -800,9 +875,9 @@ describe("linux-store", () => {
         generation,
         kernelAbi: 14,
         mode: "nommu" as const,
-        system: `/nix/store/nommu-system-${generation}`,
+        system: `/nix/store/nommu-system-${String(generation)}`,
       };
-      const generationDir = `${linuxBootDir()}/generation-${generation}`;
+      const generationDir = `${linuxBootDir()}/generation-${String(generation)}`;
       for (const dir of [linuxBootDir(), generationDir, guestCurrent]) await v.mkdir(dir);
       for (const [name, byte] of [
         ["vmlinux.wasm", 0xca],
@@ -833,8 +908,8 @@ describe("linux-store", () => {
     expect(await archiveGuestBootMirror("nommu", v)).toBe(true);
     expect(await v.stat(`${linuxBootDir()}/generation-2/vmlinux.wasm`)).not.toBeNull();
     expect(
-      JSON.parse(await (await v.readBlob(`${guestCurrent}/manifest.json`)).text()).generation,
-    ).toBe(2);
+      JSON.parse(await (await v.readBlob(`${guestCurrent}/manifest.json`)).text()),
+    ).toMatchObject({ generation: 2 });
   });
 
   it("keeps rollback selections per mode and uses shared selected.json only as a handoff", async () => {
@@ -890,9 +965,14 @@ describe("linux-store", () => {
     }
 
     expect(await archiveGuestBootMirror("nommu", v)).toBe(true);
-    expect(new Uint8Array((await loadBootMirror(v, "nommu"))!.vmlinux)).toEqual(
-      new Uint8Array([0xca]),
-    );
+    expect(
+      new Uint8Array(
+        requireFixture(
+          await loadBootMirror(v, "nommu"),
+          'linux-store.test.ts:893: expected (await loadBootMirror(v, "nommu"))',
+        ).vmlinux,
+      ),
+    ).toEqual(new Uint8Array([0xca]));
     expect(await listBootGenerations(v, "nommu")).toEqual([1]);
     expect(await v.stat(`${guestGeneration}/vmlinux.wasm`)).toBeNull();
     expect(await v.stat(`${guestGeneration}/initramfs.cpio.gz`)).toBeNull();
@@ -926,7 +1006,7 @@ describe("linux-store", () => {
           initramfs: new Uint8Array([generation + 10]),
           manifest: {
             kernelAbi: 14,
-            system: `/nix/store/system-${generation}`,
+            system: `/nix/store/system-${String(generation)}`,
             generation,
             mode: "mmu",
           },

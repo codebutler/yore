@@ -22,13 +22,22 @@ export function readCanvasPixels(
 /** Browser canvas encoding, kept below the renderer boundary. */
 export function encodeCanvasPng(canvas: HTMLCanvasElement): Promise<Uint8Array> {
   return new Promise((resolve, reject) => {
-    canvas.toBlob(async (blob) => {
-      if (!blob) return reject(new Error("Desktop canvas could not be encoded"));
+    const encoded = async (blob: Blob | null): Promise<void> => {
+      if (!blob) {
+        reject(new Error("Desktop canvas could not be encoded"));
+        return;
+      }
       try {
         resolve(new Uint8Array(await blob.arrayBuffer()));
       } catch (error) {
+        // Propagate the original host/operation rejection identity, including nullable or non-Error reasons.
+        // oxlint-disable-next-line typescript/prefer-promise-reject-errors
         reject(error);
       }
+    };
+    // Native callbacks are void; this operation reports every outcome through the enclosing promise.
+    canvas.toBlob((blob) => {
+      void encoded(blob);
     }, "image/png");
   });
 }

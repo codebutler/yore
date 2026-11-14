@@ -1,3 +1,4 @@
+import { fixturePromise } from "../../../../std/testing/promise.ts";
 // net-bridge.test.ts — the servicer-side socket table (createNetBridge) driven
 // by a fake NetBackend. Covers the connect/send/recv/poll/close/resolve state
 // machine end-to-end without any SAB or worker (that layer is the futex codec,
@@ -40,17 +41,23 @@ function makeFakeBackend(
     }
   }
   const backend: NetBackend = {
-    async connect(host, port) {
-      if (opts.failConnect) throw new Error("refused");
-      const s = new FakeStream(host, port);
-      streams.push(s);
-      return s;
+    connect(host, port) {
+      return fixturePromise(() => {
+        if (opts.failConnect) throw new Error("refused");
+        const s = new FakeStream(host, port);
+        streams.push(s);
+        return s;
+      });
     },
-    async resolve(_host) {
-      return opts.resolveTo === undefined ? `93.184.216.34` : opts.resolveTo;
+    resolve(_host) {
+      return fixturePromise(() => {
+        return opts.resolveTo === undefined ? `93.184.216.34` : opts.resolveTo;
+      });
     },
-    async localAddr() {
-      return opts.localAddr === undefined ? "10.0.2.1" : opts.localAddr;
+    localAddr() {
+      return fixturePromise(() => {
+        return opts.localAddr === undefined ? "10.0.2.1" : opts.localAddr;
+      });
     },
   };
   return { backend, streams };
@@ -170,7 +177,9 @@ describe("createNetBridge", () => {
     const fd = 9;
     await net.connect(fd, "h", 80);
     const p = net.poll(fd, 1000);
-    setTimeout(() => streams[0].deliver(enc("z")), 5);
+    setTimeout(() => {
+      streams[0].deliver(enc("z"));
+    }, 5);
     expect(await p).toBe(POLL_READABLE);
   });
 
@@ -198,7 +207,7 @@ describe("createNetBridge", () => {
     // A backend without localAddr (older shape) reports null, not a throw.
     const bare = createNetBridge({
       connect: makeFakeBackend().backend.connect,
-      resolve: async () => null,
+      resolve: () => fixturePromise(() => null),
     });
     expect(await bare.localAddr()).toBe(null);
   });

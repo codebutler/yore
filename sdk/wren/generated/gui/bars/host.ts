@@ -104,7 +104,7 @@ export const bindings: readonly ServiceBinding[] = [
             : a.options.map((x) =>
                 ((r) => ({
                   ...compact(r),
-                  trailing: r?.trailing == null ? undefined : wrapWidgetNode.unwrap(r.trailing),
+                  trailing: r.trailing == null ? undefined : wrapWidgetNode.unwrap(r.trailing),
                 }))(x),
               ),
           ((r) => (r == null ? undefined : { ...compact(r) }))(a.opts),

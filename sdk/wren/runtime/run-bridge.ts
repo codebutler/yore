@@ -1,3 +1,4 @@
+import { defined } from "../invariants.ts";
 // The run-time host bridge's pure half — bun-tested, no DOM/VFS/VM at load.
 // runtime.ts owns the VM, the window and the queue; this owns the decision
 // that does not need them: turning one interpret's error records into what
@@ -31,7 +32,7 @@ export interface ErrorReport {
  *  VM's "Could not compile module '<path>'." runtime error), or null. */
 export function uncompiledLibrary(message: string): string | null {
   const m = /^Could not compile module '(.+)'\.$/.exec(message);
-  return m && isLibraryImport(m[1]!) ? m[1]! : null;
+  return m && isLibraryImport(m[1]) ? m[1] : null;
 }
 
 /** One interpret's error records → reports. `dispatch` marks an interpret of
@@ -47,7 +48,7 @@ export function errorReports(
   // runtime error is only the consequence, and their own errors say why.
   const broken = new Set<string>();
   for (let i = 0; i < records.length; i++) {
-    const rec = records[i]!;
+    const rec = records[i];
     if (rec.type === WREN_ERROR_COMPILE) {
       if (rec.module === USER_MODULE)
         out.push({ kind: "compile", message: rec.message, line: rec.line > 0 ? rec.line : null });
@@ -71,8 +72,8 @@ export function errorReports(
     let frameName: string | undefined;
     // The innermost frame of code someone wrote: the program's, or a
     // library's (a library is user code too; the stdlib is not).
-    for (let j = i + 1; j < records.length && records[j]!.type === WREN_ERROR_STACK_TRACE; j++) {
-      const frame = records[j]!;
+    for (let j = i + 1; j < records.length && records[j].type === WREN_ERROR_STACK_TRACE; j++) {
+      const frame = records[j];
       if (frame.line <= 0) continue;
       if (isLibraryImport(frame.module)) {
         line = frame.line;
@@ -125,11 +126,12 @@ export function postFailureCounter(cap = 200): (r: ErrorReport) => "print" | "qu
   const counts = new Map<string, number>();
   return (r) => {
     const member = /^([\w/.-]+):/.exec(r.message)?.[1] ?? r.message;
-    const key = `${r.module ?? ""}:${r.line ?? ""}:${member}`;
+    const key = `${r.module ?? ""}:${String(r.line ?? "")}:${member}`;
     const n = (counts.get(key) ?? 0) + 1;
     counts.delete(key);
     counts.set(key, n);
-    if (counts.size > cap) counts.delete(counts.keys().next().value!);
+    if (counts.size > cap)
+      counts.delete(defined(counts.keys().next().value, "counts.keys().next().value must exist"));
     if (n === 1) return "print";
     return /^10+$/.test(String(n)) ? n : "quiet";
   };

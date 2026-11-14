@@ -29,11 +29,18 @@
  * @wren-service
  */
 
+import {
+  actionCompletion,
+  commandCompletionOwner,
+  observeActionFailure,
+  withCommandCompletionOwner,
+} from "./internal/action-completion.ts";
 import type { JsonValue } from "../std/json-value.ts";
 import { effect, signal, untrack, type Dispose, type ReadSignal } from "../std/signal.ts";
 import { Menu, menuOpening } from "./internal/menu-tree.ts";
 import { Button } from "./internal/widgets/button.ts";
 import { availableShortcuts, formatShortcut } from "./shortcuts.ts";
+import { itemAt } from "../std/array.ts";
 
 /** How a command's toolbar button looks: "tool", a glyph (or its label when
  *  it has none), or "iconLabel", its glyph over its label. */
@@ -87,7 +94,7 @@ export class Command {
   readonly #checked = signal<boolean | null>(null);
   readonly #indicator = signal<CommandIndicator>("check");
   readonly #submenu = signal<readonly Command[] | Menu | null>(null);
-  readonly #handlers: ((e: CommandRunEvent) => void)[] = [];
+  readonly #handlers: ((e: CommandRunEvent) => unknown)[] = [];
   #tag: JsonValue = null;
   // The effects that follow a bound signal; binding again replaces them.
   #enabledBinding: Dispose | null = null;
@@ -189,7 +196,7 @@ export class Command {
 
   /** The first chord as display text ("Ctrl+P", "⌘P" on a Mac), or null. */
   shortcutHint(): string | null {
-    const chord = availableShortcuts(this.#chords.get())[0] ?? null;
+    const chord = itemAt(availableShortcuts(this.#chords.get()), 0) ?? null;
     return chord === null ? null : formatShortcut(chord);
   }
 
@@ -295,7 +302,7 @@ export class Command {
   }
 
   /** The command was run: the handler runs. */
-  onRun(handler: (e: CommandRunEvent) => void): this {
+  onRun(handler: (e: CommandRunEvent) => unknown): this {
     this.#handlers.push(handler);
     return this;
   }
@@ -305,9 +312,44 @@ export class Command {
     return untrack(() => {
       if (!this.#enabled.get() || this.#handlers.length === 0) return false;
       const event: CommandRunEvent = { command: this };
-      for (const handler of this.#handlers.slice()) handler(event);
+      const owner = commandCompletionOwner(this);
+      const admitted = new Set<Promise<unknown>>();
+      for (const handler of this.#handlers.slice()) {
+        const result: unknown = handler(event);
+        if (result instanceof Promise) {
+          const operation: Promise<unknown> = result;
+          if (admitted.has(operation)) continue;
+          admitted.add(operation);
+          // A command ignores incidental fulfilled values; its owner tracks
+          // completion only. Rejection propagates the exact original reason.
+          const completion = operation.then(() => {});
+          if (owner) owner.own(completion);
+          else observeActionFailure(completion, "[command] action rejected:");
+        }
+      }
       return true;
     });
+  }
+
+  #runForSurface(): Promise<void> | undefined {
+    const pending = new Set<Promise<void>>();
+    try {
+      withCommandCompletionOwner(
+        this,
+        {
+          own: (completion) => {
+            pending.add(completion);
+          },
+        },
+        () => this.run(),
+      );
+    } catch (error) {
+      // Earlier handlers are already running even when a later handler throws.
+      for (const completion of pending)
+        observeActionFailure(completion, "[command] action rejected:");
+      throw error;
+    }
+    return actionCompletion(pending);
   }
 
   /**
@@ -329,7 +371,7 @@ export class Command {
     const item = new Menu(fixedLabel ?? this.getLabel());
     const stops: Dispose[] = [];
     releasedRows.register(item, stops);
-    item.onClick(() => void this.run());
+    item.onClick(() => this.#runForSurface());
     follow(item, stops, (row) => {
       row.text(fixedLabel ?? this.#label.get());
       row.icon(this.#icon.get());
@@ -408,7 +450,7 @@ export class Command {
     button.own(effect(() => void button.enabled(this.#enabled.get())));
     if (submenu instanceof Menu) button.menu(submenu);
     else if (submenu) button.menu(new Menu().replaceItems(submenu.map((c) => c.menuItem())));
-    else button.onClick(() => void this.run());
+    else button.onClick(() => this.#runForSurface());
     return button;
   }
 }

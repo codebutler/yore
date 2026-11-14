@@ -67,7 +67,9 @@ export class Select extends Widget {
     this.semantics({ role: "button", focusable: true, tabIndex: 0, expanded: false })
       .bindSelected(this.#open)
       .paintState("selected", new Style().outline(accentColor(0.6), 1, -1))
-      .onClick((event) => this.#toggle(event.bounds))
+      .onClick((event) => {
+        this.#toggle(event.bounds);
+      })
       .onKeyEvent((event) => {
         if (
           event.kind !== "down" ||
@@ -79,7 +81,9 @@ export class Select extends Widget {
         this.#toggle(this.measure());
         return { type: "consume" };
       })
-      .onChangeEvent((event) => this.#pick(event.value));
+      .onChangeEvent((event) => {
+        this.#pick(event.value);
+      });
     this.children([this.#label, this.#caret]);
     // A Select is a `box`, so the kernel's pointer-owning kinds
     // (`pointer-ownership.ts`) do not cover it: its press opens the list and
@@ -96,7 +100,9 @@ export class Select extends Widget {
       }),
     );
     this.entries(entries);
-    this.own(() => this.#close());
+    this.own(() => {
+      this.#close();
+    });
   }
 
   /** Open 11px disclosure chevron used by low-emphasis form selectors. */
@@ -223,7 +229,9 @@ export class Select extends Widget {
               trailingIconName: entry.trailingIcon?.replace(/^px-/, ""),
               current:
                 this.#popupStyle === "select" ? entry.value === this.#value.get() : undefined,
-              action: () => this.#pick(entry.value),
+              action: () => {
+                this.#pick(entry.value);
+              },
             }
           : { header: entry.header },
       );
@@ -301,8 +309,8 @@ export class Select extends Widget {
   getOption(index: number): string {
     const items = this.#optionsNow().items;
     if (!Number.isInteger(index) || index < 0 || index >= items.length)
-      throw new RangeError(`Select.getOption: no option at ${index}.`);
-    return items[index]!;
+      throw new RangeError(`Select.getOption: no option at ${String(index)}.`);
+    return items[index];
   }
 
   /** The index of an option, or -1. */

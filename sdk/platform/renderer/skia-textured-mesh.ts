@@ -90,10 +90,10 @@ export function texturedGrid(positions: Float32Array, cols: number, rows: number
         [1, 1],
         [0, 1],
       ]) {
-        const col = x + dx!,
-          row = y + dy!;
+        const col = x + dx,
+          row = y + dy;
         const j = (row * (cols + 1) + col) * 2;
-        vertices.set([positions[j]!, positions[j + 1]!, col / cols, row / rows, 1, 0], i);
+        vertices.set([positions[j], positions[j + 1], col / cols, row / rows, 1, 0], i);
         i += 6;
       }
     }

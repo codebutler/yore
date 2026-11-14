@@ -11,7 +11,7 @@ export function sliderFixture() {
     .items("start")
     .background(Color.rgb(255, 255, 255));
   const sliders = [0, 50, 100, 50].map((value, index) =>
-    new Slider(value).controlId(`slider-fixture-${index}`),
+    new Slider(value).controlId(`slider-fixture-${String(index)}`),
   );
   sliders[3].control({ enabled: false });
   root.children(sliders);
@@ -29,7 +29,7 @@ export function verticalSliderFixture() {
     .items("start")
     .background(Color.rgb(255, 255, 255));
   const sliders = [0, 50, 100, 50].map((value, index) =>
-    new Slider(value).vertical().controlId(`vertical-slider-fixture-${index}`),
+    new Slider(value).vertical().controlId(`vertical-slider-fixture-${String(index)}`),
   );
   sliders[3].control({ enabled: false });
   root.children(sliders);

@@ -28,7 +28,9 @@ interface End {
 
 /** The Socket binding over one fake network. */
 export function createTestSockets(): ReturnType<typeof stub<typeof Socket>> {
-  const later = (fn: () => void) => queueMicrotask(fn);
+  const later = (fn: () => void) => {
+    queueMicrotask(fn);
+  };
   const listeners = new Map<number, ((connection: Made) => void)[]>();
 
   const connection = (end: End): Made => {
@@ -53,7 +55,9 @@ export function createTestSockets(): ReturnType<typeof stub<typeof Socket>> {
             else for (const fire of peer.data) fire({ e: { bytes: copy } });
           });
         },
-        close: () => close(false),
+        close: () => {
+          close(false);
+        },
       },
       events: {
         Data: (fire) => {
@@ -83,7 +87,7 @@ export function createTestSockets(): ReturnType<typeof stub<typeof Socket>> {
   return stub(Socket, {
     connect: ({ host, port }) => {
       const accept = listeners.get(port);
-      if (!accept?.length) throw new Error(`vnet: connection to ${host}:${port} refused`);
+      if (!accept?.length) throw new Error(`vnet: connection to ${host}:${String(port)} refused`);
       const client = end();
       const server = end();
       client.peer = server;
@@ -95,7 +99,8 @@ export function createTestSockets(): ReturnType<typeof stub<typeof Socket>> {
       return connection(client);
     },
     listen: ({ port }) => {
-      if (listeners.has(port)) throw new Error(`vnet service: port ${port} already registered`);
+      if (listeners.has(port))
+        throw new Error(`vnet service: port ${String(port)} already registered`);
       const accept: ((connection: Made) => void)[] = [];
       listeners.set(port, accept);
       let listening = true;
@@ -108,7 +113,11 @@ export function createTestSockets(): ReturnType<typeof stub<typeof Socket>> {
           },
         },
         events: {
-          Connection: (fire) => void accept.push((c) => fire({ e: { connection: c } })),
+          Connection: (fire) => {
+            accept.push((c) => {
+              fire({ e: { connection: c } });
+            });
+          },
         },
       });
     },

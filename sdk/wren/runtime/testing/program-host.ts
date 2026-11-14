@@ -1,3 +1,6 @@
+import { itemAt, isUnknownArray } from "../../../std/array.ts";
+import { promiseFrom } from "../../../std/promise.ts";
+import { required as requireFixture } from "../../../std/testing/required.ts";
 // A project run headless: its forms booted on the real Wren VM (a
 // main-thread VM, or a worker one with a watchdog) with their controls built
 // as runtime.ts builds them and answered by the same generated dispatch and
@@ -60,7 +63,10 @@ import {
 } from "../controls/project-controls.ts";
 import { builtinControlType } from "../controls/registry.ts";
 /** A UserControl's surface is read as the Box it is. */
-const BOX_KIND = builtinControlType("Box")!;
+const BOX_KIND = requireFixture(
+  builtinControlType("Box"),
+  'program-host.ts:63: expected builtinControlType("Box")',
+);
 import type { JsonValue } from "../../../std/json-value.ts";
 import { findClass, outline } from "../code-model.ts";
 import {
@@ -581,10 +587,8 @@ export async function startProgramHost(
   // Its libraries, read as runtime.ts reads them; one that cannot be used
   // fails the start, as the run refuses it. Their UserControls (F15.5) are
   // control types of its forms.
-  const resolved = await resolveLibraries(
-    p,
-    opts.file ?? "",
-    async (path) => opts.libraries?.get(path) ?? null,
+  const resolved = await resolveLibraries(p, opts.file ?? "", (path) =>
+    promiseFrom(() => opts.libraries?.get(path) ?? null),
   );
   if (resolved.problems.length)
     throw new Error(`libraries: ${resolved.problems.map((x) => x.message).join("; ")}`);
@@ -669,7 +673,7 @@ export async function startProgramHost(
   // the sandbox's own renderers, it answers a measurement nothing was queued
   // for with an empty box at the origin: a control's getWidth() and a
   // code-built window's read 0 alike, never an error.
-  const renderer = answeringMeasures(new RecordingRenderer<string>());
+  const renderer = answeringMeasures(new RecordingRenderer());
   const trees = new Map<string, (typeof renderer.mounts)[number]>();
   const formRoots = new Map<string, Box>();
   /** One run form's window stand-in (a designer form, or a copy its class
@@ -684,7 +688,13 @@ export async function startProgramHost(
     });
     formRoots.set(f.id, root);
     sandbox.ownMount(root, widgetKernel(root).mount(renderer, `form:${f.id}`, sandbox));
-    trees.set(f.id, renderer.mounts.at(-1)!);
+    trees.set(
+      f.id,
+      requireFixture(
+        renderer.mounts.at(-1),
+        "program-host.ts:687: expected renderer.mounts.at(-1)",
+      ),
+    );
   }
   /** The content each form's Wren built in its Form (its controls, at its
    *  load; a design preview's without one) moves into its mounted box, and
@@ -719,7 +729,7 @@ export async function startProgramHost(
   /** The designed control `local` (a path of ids under a form) is. */
   function specAt(doc: FormDoc, local: string): ControlSpec | null {
     const [head, ...rest] = local.split("/");
-    const spec = doc.controls.find((c) => c.id === head!.replace(/@.*$/, ""));
+    const spec = doc.controls.find((c) => c.id === head.replace(/@.*$/, ""));
     if (!spec || !rest.length) return spec ?? null;
     const unit = unitOf(spec.type);
     return unit ? specAt(unit.doc, rest.join("/")) : null;
@@ -731,7 +741,10 @@ export async function startProgramHost(
     const seen = new Set<string>();
     for (const [formId, root] of formRoots) {
       if (!loaded.has(formId)) continue;
-      const doc = forms.get(formId)!.doc;
+      const doc = requireFixture(
+        forms.get(formId),
+        "program-host.ts:734: expected forms.get(formId)",
+      ).doc;
       const walk = (node: WidgetNode) => {
         const elementId = node instanceof Widget ? node.getControlId() : "";
         if (node instanceof Widget && elementId.startsWith(`${formId}/`)) {
@@ -743,7 +756,12 @@ export async function startProgramHost(
           if (known && known.instance.widget === node) known.formId = formId;
           else if (spec) {
             const kind = types.has(spec.type) ? types.type(spec.type) : null;
-            const instance = (kind?.observe ?? BOX_KIND.observe!)(node, spec.props);
+            const instance = kind?.observe
+              ? kind.observe(node, spec.props)
+              : requireFixture(BOX_KIND.observe?.bind(BOX_KIND), "program-host: Box observer")(
+                  node,
+                  spec.props,
+                );
             keep({ spec: { ...spec, id }, instance, formId, owner: ownerAt(formId, doc, local) });
             if (local.includes("@")) rowControls.add(id);
             if (local.includes("/")) partControls.add(id);
@@ -847,7 +865,9 @@ export async function startProgramHost(
   // runtime.ts's ledger: a handler block that fails rejects its own ask.
   const asks = createAskLedger(() => bindings?.lastFired() ?? null);
   function widgetRef(c: TestControl): ObjectRef {
-    return bindings!.ref(wrapWidget.wrap(c.instance.widget)) as ObjectRef;
+    return requireFixture(bindings, "program-host.ts:850: expected bindings").ref(
+      wrapWidget.wrap(c.instance.widget),
+    ) as ObjectRef;
   }
   const idOf = (nameOrId: string) => byName.get(nameOrId)?.id ?? nameOrId;
   const popups: [string, Menu, number | null, number | null][] = [];
@@ -1031,12 +1051,18 @@ export async function startProgramHost(
     }
     protected override conceal(): void {
       const fid = fidOf.get(this);
-      if (fid === undefined) return super.conceal();
+      if (fid === undefined) {
+        super.conceal();
+        return;
+      }
       visible.delete(fid);
     }
     protected override leave(): void {
       const fid = fidOf.get(this);
-      if (fid === undefined) return super.leave();
+      if (fid === undefined) {
+        super.leave();
+        return;
+      }
       visible.delete(fid);
       this.dispose();
     }
@@ -1056,7 +1082,7 @@ export async function startProgramHost(
   let docEdited = false;
   function documentFor(): WindowDocument {
     if (testDocument) return testDocument;
-    const spec = docSpec!;
+    const spec = requireFixture(docSpec, "program-host.ts:1059: expected docSpec");
     const path = opts.documentPath ?? `/Home/Library/${spec.label}/Drafts/Draft.${spec.type}`;
     testDocument = makeDocument(
       {
@@ -1094,11 +1120,18 @@ export async function startProgramHost(
   function adoptForm(fid: string, host: Form): void {
     const docId = docFormId(fid);
     if (!forms.has(fid)) {
-      const designed = forms.get(docId)!;
+      const designed = requireFixture(
+        forms.get(docId),
+        "program-host.ts:1097: expected forms.get(docId)",
+      );
       forms.set(fid, { id: fid, doc: designed.doc });
-      handlers.set(fid, handlers.get(docId)!);
+      handlers.set(
+        fid,
+        requireFixture(handlers.get(docId), "program-host.ts:1099: expected handlers.get(docId)"),
+      );
     }
-    if (!formRoots.has(fid)) buildForm(forms.get(fid)!);
+    if (!formRoots.has(fid))
+      buildForm(requireFixture(forms.get(fid), "program-host.ts:1101: expected forms.get(fid)"));
     formHosts.set(fid, host);
     fidOf.set(host, fid);
     if (docSpec && docId === docSpec.form) attachDocument(host, documentFor());
@@ -1123,7 +1156,10 @@ export async function startProgramHost(
       throw new Error(`${forms.get(formId)?.doc.form.name ?? formId} has not been used yet`);
     return host;
   }
-  const widgetOf = (id: string) => wrapWidget.wrap(all.get(id)!.instance.widget);
+  const widgetOf = (id: string) =>
+    wrapWidget.wrap(
+      requireFixture(all.get(id), "program-host.ts:1126: expected all.get(id)").instance.widget,
+    );
   /** runtime.ts's: the form an event block's instance is on (the form
    *  itself, or a control of one), or null. */
   const formOfInstance = (instance: object): string | null => {
@@ -1146,7 +1182,7 @@ export async function startProgramHost(
     (arg: string): string => {
       const parsed: unknown = JSON.parse(arg);
       return JSON.stringify(
-        (fn as (...a: unknown[]) => unknown)(...(Array.isArray(parsed) ? parsed : [parsed])) ??
+        (fn as (...a: unknown[]) => unknown)(...(isUnknownArray(parsed) ? parsed : [parsed])) ??
           null,
       );
     };
@@ -1165,7 +1201,7 @@ export async function startProgramHost(
           ...(o?.library && debugging.stepInto?.() ? { stepInto: true } : {}),
         }
       : o;
-  const programApp = `droplet:test-${++nextHost}`;
+  const programApp = `droplet:test-${String(++nextHost)}`;
   const program = makeProgram({
     title: p.project.name || (p.forms[0]?.doc.form.name ?? ""),
     path: "",
@@ -1180,12 +1216,15 @@ export async function startProgramHost(
       : {}),
     ...(opts.resources || p.resources?.length
       ? {
-          async resource(name: string) {
-            const embedded = projectResource(p, name);
-            if (embedded) return embedded;
-            const bytes = opts.resources?.get(name);
-            if (!bytes) throw new YoreError(`There is no ${name} beside the project.`, "NOT_FOUND");
-            return bytes;
+          resource(name: string) {
+            return promiseFrom(() => {
+              const embedded = projectResource(p, name);
+              if (embedded) return embedded;
+              const bytes = opts.resources?.get(name);
+              if (!bytes)
+                throw new YoreError(`There is no ${name} beside the project.`, "NOT_FOUND");
+              return bytes;
+            });
           },
         }
       : {}),
@@ -1224,7 +1263,7 @@ export async function startProgramHost(
     const lines = [...(opts.terminal?.lines ?? [])];
     return {
       args: () => opts.terminal?.args ?? [],
-      readLine: async () => lines.shift() ?? null,
+      readLine: () => promiseFrom(() => lines.shift() ?? null),
       write() {},
     };
   }
@@ -1285,8 +1324,8 @@ export async function startProgramHost(
             blocks: { stepInto: () => true },
             onPause: (pause: WrenDebugPause) => {
               if (pause.reason === "step" && pause.line >= 1 && pause.line <= prefixLines)
-                debug!.resume("stepInto");
-              else stepInto(pause, debug!);
+                requireFixture(debug, "program-host.ts:1288: expected debug").resume("stepInto");
+              else stepInto(pause, requireFixture(debug, "program-host.ts:1289: expected debug"));
             },
           },
         }
@@ -1300,17 +1339,21 @@ export async function startProgramHost(
                   ...raw,
                   ...(raw.message !== undefined ? { message: programErrorText(raw.message) } : {}),
                 });
-                if (stepsOn(lines, raw, pause)) debug!.resume("stepInto");
+                if (stepsOn(lines, raw, pause))
+                  requireFixture(debug, "program-host.ts:1303: expected debug").resume("stepInto");
                 // runtime.ts's rule: an error passing through a form's base
                 // class after an error stopped already does not stop again.
                 else if (errorStopped && passesThrough(lines, raw, pause))
-                  debug!.resume("continue");
+                  requireFixture(debug, "program-host.ts:1307: expected debug").resume("continue");
                 else {
                   if (pause.reason === "error") {
                     unrecordedErrorStop = pause;
                     errorStopped = true;
                   }
-                  debugging.onPause(pause, programDebug!);
+                  debugging.onPause(
+                    pause,
+                    requireFixture(programDebug, "program-host.ts:1313: expected programDebug"),
+                  );
                 }
               },
             },
@@ -1342,7 +1385,10 @@ export async function startProgramHost(
       // runtime.ts's form seam: a form object's toolkit Form, and its run id.
       "wrench.form": (arg: string) => {
         const [ref, fid] = JSON.parse(arg) as [unknown, string];
-        const instance = bindings!.resolve(ref) as Parameters<typeof wrapForm.unwrap>[0];
+        const instance = requireFixture(
+          bindings,
+          "program-host.ts:1345: expected bindings",
+        ).resolve(ref) as Parameters<typeof wrapForm.unwrap>[0];
         adoptForm(fid, wrapForm.unwrap(instance));
         return "null";
       },
@@ -1370,7 +1416,7 @@ export async function startProgramHost(
         }
         if (dialog.isClosed()) return;
         while (pending.length) {
-          pending.shift()!();
+          requireFixture(pending.shift(), "program-host.ts:1373: expected pending.shift()")();
           if (answered()) return;
         }
         if (!opts.holdDialogs) void dialog.close().catch(() => {});
@@ -1471,7 +1517,7 @@ export async function startProgramHost(
 
   /** A window code showed that its user can still see. */
   const windowOpen = (index: number): boolean => {
-    const shown = windows[index];
+    const shown = itemAt(windows, index);
     return !!shown && !shown.closed && shown.window.isVisible();
   };
   /** No form left loaded and no window code showed still open. */
@@ -1550,6 +1596,8 @@ export async function startProgramHost(
       case "MouseDown":
       case "MouseUp":
       case "MouseMove": {
+        // Test-driver payloads follow the existing DOM string conversion.
+        // oxlint-disable-next-line typescript/no-base-to-string
         const button = BUTTONS[String(data.button ?? "left")] ?? 0;
         renderer.emit(
           {
@@ -1610,7 +1658,11 @@ export async function startProgramHost(
         tree.inputs.observeFocus({ id: w.id, focused: true });
         tree.inputs.key({
           kind: event === "KeyDown" ? "down" : "up",
+          // Test-driver payloads follow the existing DOM string conversion.
+          // oxlint-disable-next-line typescript/no-base-to-string
           key: String(data.key ?? ""),
+          // Test-driver payloads follow the existing DOM string conversion.
+          // oxlint-disable-next-line typescript/no-base-to-string
           code: String(data.code ?? ""),
           keyCode: Number(data.keyCode ?? 0),
           location: 0,
@@ -1662,7 +1714,9 @@ export async function startProgramHost(
       return {
         id,
         end: (frame) => recordedOn(id, frame),
-        dispose: () => thread.detach(id),
+        dispose: () => {
+          thread.detach(id);
+        },
         frame: 0,
       };
     }
@@ -1671,8 +1725,10 @@ export async function startProgramHost(
     registerSurface(id, surface);
     return {
       id,
-      end: async (frame) => surface.end(frame),
-      dispose: () => unregisterSurface(id),
+      end: (frame) => promiseFrom(() => surface.end(frame)),
+      dispose: () => {
+        unregisterSurface(id);
+      },
       frame: 0,
     };
   }
@@ -1695,7 +1751,14 @@ export async function startProgramHost(
     size: Partial<DrawingSurfaceSize> = {},
   ): Promise<PaintedFrame> {
     const [c, name] = canvasControl(nameOrId);
-    if (!hasWiring(c.formId!, c.spec.id, "Paint")) throw new Error(`${name} has no Paint handler`);
+    if (
+      !hasWiring(
+        requireFixture(c.formId, "program-host.ts:1698: expected c.formId"),
+        c.spec.id,
+        "Paint",
+      )
+    )
+      throw new Error(`${name} has no Paint handler`);
     let rec = recorded.get(c.spec.id);
     if (!rec) recorded.set(c.spec.id, (rec = recorder()));
     const canvas = c.instance.widget as Canvas;
@@ -1704,7 +1767,7 @@ export async function startProgramHost(
     const height = size.height ?? fixed?.height ?? (canvas.getHeight() || c.spec.height || 0);
     const density = size.density ?? 1;
     const frame = ++rec.frame;
-    bindings!.deliverEvent(widgetOf(c.spec.id), "Paint", {
+    deliverEvent(widgetOf(c.spec.id), "Paint", {
       e: { painter: makePainter(rec.id, frame, width, height, density) },
     });
     const rc = await settled();
@@ -1715,7 +1778,10 @@ export async function startProgramHost(
   }
   async function formSnapshot(formName: string): Promise<PaintedFrame> {
     const formId = formOf(formName);
-    const doc = forms.get(formId)!.doc;
+    const doc = requireFixture(
+      forms.get(formId),
+      "program-host.ts:1718: expected forms.get(formId)",
+    ).doc;
     type Placed = {
       readonly c: TestControl;
       readonly x: number;
@@ -1797,10 +1863,28 @@ export async function startProgramHost(
       if (backing && backing.width > 0 && backing.height > 0)
         b.scale(at.width / backing.width, at.height / backing.height);
       if (frame !== undefined) replayCommands(b, frame.commands);
-      else replayPicture(b, picture!);
+      else replayPicture(b, requireFixture(picture, "program-host.ts:1800: expected picture"));
       b.restore();
     }
     return { commands: surface.end(1), width, height };
+  }
+  /** Keep awaited event failures in the same settlement result as VM runs.
+   * The VM records the original error; an event dropped before running is also
+   * a failed delivery. Subscribe immediately so rejection cannot escape while
+   * a modal driver or another host call is still active. */
+  function deliverEvent(instance: object, event: string, args: Record<string, unknown>): void {
+    const completion = requireFixture(bindings, "program-host: event bindings").deliverEvent(
+      instance,
+      event,
+      args,
+    );
+    if (completion)
+      runs.push(
+        completion.then(
+          () => 0,
+          () => 2,
+        ),
+      );
   }
   async function settled(): Promise<number> {
     try {
@@ -1828,7 +1912,7 @@ export async function startProgramHost(
       if (fakes.networkDeliveries() - baseline >= SETTLE_ROUNDS) throw notSettled();
       if (performance.now() - started > INPUT_WAIT_LIMIT_MS)
         throw new Error(
-          `what ran inside the program's waiting Terminal.readLine did not return within ${INPUT_WAIT_LIMIT_MS / 1000} s`,
+          `what ran inside the program's waiting Terminal.readLine did not return within ${String(INPUT_WAIT_LIMIT_MS / 1000)} s`,
         );
       await new Promise((resolve) => setTimeout(resolve, delay));
       delay = Math.min(delay * 2, 16);
@@ -1927,7 +2011,14 @@ export async function startProgramHost(
           step,
           new Promise<never>((_, reject) => {
             if (signal.aborted) reject(stoppedError());
-            else signal.addEventListener("abort", () => reject(stoppedError()), { once: true });
+            else
+              signal.addEventListener(
+                "abort",
+                () => {
+                  reject(stoppedError());
+                },
+                { once: true },
+              );
           }),
         ])
       : step;
@@ -1951,7 +2042,12 @@ export async function startProgramHost(
         userConstructor: !!cls?.members.some(
           (m) => m.kind === "constructor" && m.name === "new" && !m.params.length,
         ),
-        handlers: [...handlers.get(f.id)!].map(([method, arity]) => ({ method, arity })),
+        handlers: [
+          ...requireFixture(
+            handlers.get(f.id),
+            "program-host.ts:1954: expected handlers.get(f.id)",
+          ),
+        ].map(([method, arity]) => ({ method, arity })),
       };
     });
     // Its verbs and exports answer Apps.tell and Export (Program.onVerb /
@@ -2000,13 +2096,19 @@ export async function startProgramHost(
           ...(stepInto ? { debug: true, stepInto: true } : {}),
         },
       )
-      .finally(() => entered.interpretSettled());
+      .finally(() => {
+        entered.interpretSettled();
+      });
     if (attached) {
       // Main.run() runs on: the start is over once it waits for input or
       // ends. Its failure is its exit code, not the start's.
       void startRun.then(
-        (rc) => endMain(rc === 0 ? null : runtimeErrorsSince(before)),
-        (e: unknown) => endMain(e instanceof Error ? e.message : String(e)),
+        (rc) => {
+          endMain(rc === 0 ? null : runtimeErrorsSince(before));
+        },
+        (e: unknown) => {
+          endMain(e instanceof Error ? e.message : String(e));
+        },
       );
       await untilEnded(nextStop());
       // Booted before it is finished: `ended` reads true from here.
@@ -2030,8 +2132,13 @@ export async function startProgramHost(
     }
     // The form it started with, before anything else is shown or closed
     // (none: a program with no forms).
-    const startId = startFormId ?? p.forms.find((f) => visible.has(f.id))?.id ?? p.forms[0]?.id;
-    startupName = startId === undefined ? null : forms.get(startId)!.doc.form.name;
+    const startId =
+      startFormId ?? p.forms.find((f) => visible.has(f.id))?.id ?? itemAt(p.forms, 0)?.id;
+    startupName =
+      startId === undefined
+        ? null
+        : requireFixture(forms.get(startId), "program-host.ts:2034: expected forms.get(startId)")
+            .doc.form.name;
     booted = true;
     if (signal?.aborted) throw stoppedError();
   } catch (e) {
@@ -2044,14 +2151,29 @@ export async function startProgramHost(
     form !== undefined
       ? formOf(form)
       : object === "Form"
-        ? p.forms[0]!.id
-        : all.get(idOf(object))!.formId!;
+        ? p.forms[0].id
+        : requireFixture(
+            requireFixture(
+              all.get(idOf(object)),
+              "program-host.ts:2048: expected all.get(idOf(object))",
+            ).formId,
+            "program-host.ts:2048: expected all.get(idOf(object))!.formId",
+          );
   const senderOf = (object: string) => (object === "Form" ? null : idOf(object));
   const hasWiring = (formId: string, controlId: string, event: string): boolean =>
     !!all.get(controlId)?.spec.handlers?.[event] &&
     handlers
-      .get(all.get(controlId)!.owner ?? formId)
-      ?.has(all.get(controlId)!.spec.handlers![event]!) === true;
+      .get(
+        requireFixture(all.get(controlId), "program-host.ts:2053: expected all.get(controlId)")
+          .owner ?? formId,
+      )
+      ?.has(
+        requireFixture(
+          requireFixture(all.get(controlId), "program-host.ts:2054: expected all.get(controlId)")
+            .spec.handlers,
+          "program-host.ts:2054: expected all.get(controlId)!.spec.handlers",
+        )[event],
+      ) === true;
   /** Real renderer input when one exists, or the generated event hook's
    *  host arguments for a value event without a renderer input. */
   const dispatchEvent = (
@@ -2067,7 +2189,10 @@ export async function startProgramHost(
     const sample = { ...data };
     for (const key of ["dragSource", "target"])
       if (sample[key] && typeof sample[key] === "object")
-        sample[key] = bindings!.resolve(sample[key]) ?? sample[key];
+        sample[key] =
+          requireFixture(bindings, "program-host.ts:2070: expected bindings").resolve(
+            sample[key],
+          ) ?? sample[key];
     touch(control);
     if (
       control &&
@@ -2078,13 +2203,20 @@ export async function startProgramHost(
     if (sender === null) {
       // The form's own surface: the box its Wren built its controls on
       // (its formSurface), in the form's mounted box.
-      const box = formRoots.get(formId)!;
+      const box = requireFixture(
+        formRoots.get(formId),
+        "program-host.ts:2081: expected formRoots.get(formId)",
+      );
       const surface = box.childNodes[0] instanceof Widget ? box.childNodes[0] : box;
       const tree = trees.get(formId);
       if (event === "KeyDown" || event === "KeyUp") {
         windowSystem(hostForm(formId)).deliverKey({
           kind: event === "KeyDown" ? "down" : "up",
+          // Test-driver payloads follow the existing DOM string conversion.
+          // oxlint-disable-next-line typescript/no-base-to-string
           key: String(data.key ?? ""),
+          // Test-driver payloads follow the existing DOM string conversion.
+          // oxlint-disable-next-line typescript/no-base-to-string
           code: String(data.code ?? ""),
           keyCode: Number(data.keyCode ?? 0),
           location: Number(data.location ?? 0),
@@ -2108,7 +2240,7 @@ export async function startProgramHost(
         synthesize(surface, formId, event, data);
         return;
       }
-      bindings!.deliverEvent(wrapForm.wrap(hostForm(formId)), event, { e: sample });
+      deliverEvent(wrapForm.wrap(hostForm(formId)), event, { e: sample });
       return;
     }
     if (control) {
@@ -2128,7 +2260,7 @@ export async function startProgramHost(
         sample.pressure ??= 0.5;
         sample.modifiers ??= { shift: false, ctrl: false, alt: false, meta: false };
       }
-      bindings!.deliverEvent(widgetOf(sender), event, { e: sample });
+      deliverEvent(widgetOf(sender), event, { e: sample });
     }
   };
   /** The control a driver last touched, by name (a code-made one's id). */
@@ -2179,15 +2311,15 @@ export async function startProgramHost(
       return startupName;
     },
     async close(form) {
-      const id = form !== undefined ? formOf(form) : p.forms[0]!.id;
+      const id = form !== undefined ? formOf(form) : p.forms[0].id;
       // Its close box: the form's own close request handler, as a block.
       windowSystem(hostForm(id)).pressCloseBox();
       return settled();
     },
     windowOpen: (index) => windowOpen(index),
     async closeWindow(index) {
-      const shown = windows[index];
-      if (!shown) throw new Error(`no window ${index}`);
+      const shown = itemAt(windows, index);
+      if (!shown) throw new Error(`no window ${String(index)}`);
       shown.closed = true;
       shown.window.setVisibility(false);
       return settled();
@@ -2210,7 +2342,10 @@ export async function startProgramHost(
     audio: fakes.audio,
     printedForms: () => formPrints.slice(),
     async picture(name) {
-      const widget = all.get(idOf(name))!.instance.widget;
+      const widget = requireFixture(
+        all.get(idOf(name)),
+        "program-host.ts:2213: expected all.get(idOf(name))",
+      ).instance.widget;
       const find = (node: WidgetNode): readonly PictureCommand[] | null => {
         if (node instanceof Canvas) {
           const picture = canvasPainting(node).shownPicture();
@@ -2239,9 +2374,15 @@ export async function startProgramHost(
     async frame(nameOrId, elapsed, size) {
       const [c, name] = canvasControl(nameOrId);
       clockMs += elapsed * 1000;
-      if (!hasWiring(c.formId!, c.spec.id, "Update"))
+      if (
+        !hasWiring(
+          requireFixture(c.formId, "program-host.ts:2242: expected c.formId"),
+          c.spec.id,
+          "Update",
+        )
+      )
         throw new Error(`${name} has no Update handler`);
-      bindings!.deliverEvent(widgetOf(c.spec.id), "Update", { e: { elapsed, now: clockMs } });
+      deliverEvent(widgetOf(c.spec.id), "Update", { e: { elapsed, now: clockMs } });
       const rc = await settled();
       if (rc !== 0) throw new Error(`${name}'s Update failed: ${errorText()}`);
       return (await paintFrame(nameOrId, size)).commands;
@@ -2254,13 +2395,24 @@ export async function startProgramHost(
       const onForm = shown
         ? null
         : [...formRoots].find(([id, root]) => trees.has(id) && contains(root, event.id));
-      if (!shown && !onForm) throw new Error(`no shown window or form holds widget ${event.id}`);
+      if (!shown && !onForm)
+        throw new Error(`no shown window or form holds widget ${String(event.id)}`);
       if (shown) shown.renderer.emit(event);
-      else renderer.emit(event, trees.get(onForm![0])!);
+      else
+        renderer.emit(
+          event,
+          trees.get(requireFixture(onForm, "program-host.ts:2259: expected onForm")[0]),
+        );
       return settled();
     },
     async click(target) {
-      const widget = typeof target === "string" ? all.get(idOf(target))!.instance.widget : target;
+      const widget =
+        typeof target === "string"
+          ? requireFixture(
+              all.get(idOf(target)),
+              "program-host.ts:2263: expected all.get(idOf(target))",
+            ).instance.widget
+          : target;
       touch(byWidget.get(widget as Widget));
       const shown = windows.find((w) => contains(w.window, widget.id));
       // A form's control: its form's tree (a row's control is in its
@@ -2268,13 +2420,27 @@ export async function startProgramHost(
       const onForm = shown
         ? null
         : [...formRoots].find(([id, root]) => trees.has(id) && contains(root, widget.id));
-      if (!shown && !onForm) throw new Error(`no shown window or form holds widget ${widget.id}`);
+      if (!shown && !onForm)
+        throw new Error(`no shown window or form holds widget ${String(widget.id)}`);
       const emit = (event: WidgetEvent) =>
-        shown ? shown.renderer.emit(event) : renderer.emit(event, trees.get(onForm![0])!);
+        shown
+          ? shown.renderer.emit(event)
+          : renderer.emit(
+              event,
+              trees.get(requireFixture(onForm, "program-host.ts:2273: expected onForm")[0]),
+            );
       const bounds = { left: 0, top: 0, right: 8, bottom: 8, width: 8, height: 8 };
       const modifiers = { shift: false, alt: false, ctrl: false, meta: false };
       if (widget.kind === "checkbox" || widget.kind === "radio") {
-        const inputs = shown ? shown.renderer.mounts.at(-1)!.inputs : trees.get(onForm![0])!.inputs;
+        const inputs = shown
+          ? requireFixture(
+              shown.renderer.mounts.at(-1),
+              "program-host.ts:2277: expected shown.renderer.mounts.at(-1)",
+            ).inputs
+          : requireFixture(
+              trees.get(requireFixture(onForm, "program-host.ts:2277: expected onForm")[0]),
+              "program-host.ts:2277: expected trees.get(onForm![0])",
+            ).inputs;
         const operation = inputs.beginCheckOperation(widget.id, "pointer");
         const sample = {
           pointerId: 1,
@@ -2337,10 +2503,14 @@ export async function startProgramHost(
     },
     controls: (form, group) => controlsOn(formOf(form), group ?? null),
     modal(object, event, data = {}, form) {
-      pending.push(() => dispatchEvent(object, event, data as Record<string, unknown>, form));
+      pending.push(() => {
+        dispatchEvent(object, event, data as Record<string, unknown>, form);
+      });
     },
     modalClose(form) {
-      pending.push(() => windowSystem(hostForm(formOf(form))).pressCloseBox());
+      pending.push(() => {
+        windowSystem(hostForm(formOf(form))).pressCloseBox();
+      });
     },
     modalDo(action) {
       pending.push(action);
@@ -2362,7 +2532,10 @@ export async function startProgramHost(
       });
     },
     get(name, key) {
-      const c = all.get(idOf(name))!;
+      const c = requireFixture(
+        all.get(idOf(name)),
+        "program-host.ts:2365: expected all.get(idOf(name))",
+      );
       const w = c.instance.widget;
       if (key === "left") return w.getLeft();
       if (key === "top") return w.getTop();
@@ -2370,15 +2543,28 @@ export async function startProgramHost(
       if (key === "height") return w.getHeight();
       return c.instance.get(key);
     },
-    ref: (name) => widgetRef(all.get(idOf(name))!),
-    formBox: (form) => formRoots.get(formOf(form))!,
+    ref: (name) =>
+      widgetRef(
+        requireFixture(all.get(idOf(name)), "program-host.ts:2373: expected all.get(idOf(name))"),
+      ),
+    formBox: (form) =>
+      requireFixture(
+        formRoots.get(formOf(form)),
+        "program-host.ts:2374: expected formRoots.get(formOf(form))",
+      ),
     type(name, key, value) {
-      const c = all.get(idOf(name))!;
+      const c = requireFixture(
+        all.get(idOf(name)),
+        "program-host.ts:2376: expected all.get(idOf(name))",
+      );
       touch(c);
       c.instance.set(key, value);
     },
     async input(name, text) {
-      const control = all.get(idOf(name))!;
+      const control = requireFixture(
+        all.get(idOf(name)),
+        "program-host.ts:2381: expected all.get(idOf(name))",
+      );
       touch(control);
       control.instance.set("value", text);
       const widget = control.instance.widget;
@@ -2386,10 +2572,15 @@ export async function startProgramHost(
       const onForm = shown
         ? null
         : [...formRoots].find(([id, root]) => trees.has(id) && contains(root, widget.id));
-      if (!shown && !onForm) throw new Error(`no shown window or form holds widget ${widget.id}`);
+      if (!shown && !onForm)
+        throw new Error(`no shown window or form holds widget ${String(widget.id)}`);
       const event = { type: "input" as const, id: widget.id, value: text };
       if (shown) shown.renderer.emit(event);
-      else renderer.emit(event, trees.get(onForm![0])!);
+      else
+        renderer.emit(
+          event,
+          trees.get(requireFixture(onForm, "program-host.ts:2392: expected onForm")[0]),
+        );
       return settled();
     },
     popups,
@@ -2419,7 +2610,7 @@ export async function startProgramHost(
       return settled();
     },
     formWindow(form) {
-      return hostForm(form !== undefined ? formOf(form) : p.forms[0]!.id);
+      return hostForm(form !== undefined ? formOf(form) : p.forms[0].id);
     },
     shown: () => p.forms.filter((f) => visible.has(f.id)).map((f) => f.doc.form.name),
     loaded: () => {
@@ -2460,13 +2651,16 @@ export async function startProgramHost(
     controlOf(formId, name, key = "text") {
       // A form, or a UserControl on one: `<form>/<placing id>[/…]`.
       const [host, ...path] = formId.split("/");
-      const doc = forms.get(host!)?.doc;
+      const doc = forms.get(host)?.doc;
       const placed = path.length && doc ? specAt(doc, path.join("/")) : null;
       const unit = placed ? unitOf(placed.type) : null;
       const spec = (path.length ? unit?.doc : doc)?.controls.find((c) => c.name === name);
       if (!spec) throw new Error(`no control ${name} on ${formId}`);
       const local = [...path, spec.id].join("/");
-      return all.get(copyObjectId(host!, local))!.instance.get(key);
+      return requireFixture(
+        all.get(copyObjectId(host, local)),
+        "program-host.ts:2469: expected all.get(copyObjectId(host, local))",
+      ).instance.get(key);
     },
   };
 }

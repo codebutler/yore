@@ -50,6 +50,7 @@ export function parseGuestRules(src = yml) {
 }
 
 /** Default paths-filter `some` predicate: any rule matches (incl. bare `!`). */
+/** @param {string} path @param {string[]} rules */
 export function matchesSome(path, rules) {
   return rules.some((rule) => {
     if (rule.startsWith("!")) {
@@ -134,7 +135,9 @@ function main() {
     console.error("\nrules:", rules);
     process.exit(1);
   }
-  console.log(`✓ guest filter: ${rules.length} rules; fabric-only network; no bare negations.`);
+  console.log(
+    `✓ guest filter: ${String(rules.length)} rules; fabric-only network; no bare negations.`,
+  );
 }
 
 if (import.meta.main) main();

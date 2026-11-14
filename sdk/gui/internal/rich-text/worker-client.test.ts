@@ -1,3 +1,5 @@
+import assert from "node:assert/strict";
+import { requiredProperty } from "../../../std/testing/required.ts";
 import { expect, test } from "bun:test";
 import { RichEditingWorker } from "./worker-client.ts";
 
@@ -28,9 +30,12 @@ test("real rich worker owns edits, provisional composition and history", async (
       baseRevision: 0,
       command: { type: "read" },
     });
-    expect(await stale.catch((error: Error) => error.message)).toBe(
-      "Rich editing command has a stale base revision",
-    );
+    expect(
+      await stale.catch((error: unknown) => {
+        assert(error instanceof Error);
+        return error.message;
+      }),
+    ).toBe("Rich editing command has a stale base revision");
   } finally {
     await client.dispose();
   }
@@ -41,6 +46,8 @@ test("real worker delegates custom URL decisions in order and preserves local er
   const failure = { code: "LINK_POLICY_FAILED" };
   const client = new RichEditingWorker((href) => {
     seen.push(href);
+    // Preserve the deliberate non-Error sentinel identity asserted by this failure oracle.
+    // oxlint-disable-next-line typescript/only-throw-error
     if (href === "fail:item") throw failure;
     return href.startsWith("allow:");
   });
@@ -59,7 +66,7 @@ test("real worker delegates custom URL decisions in order and preserves local er
           content: { type: "html", html: '<a href="fail:item">x</a>' },
         },
       })
-      .catch((error) => error);
+      .catch((error: unknown) => error);
     expect(result).toBe(failure);
     const after = await client.apply({
       session: client.session,
@@ -89,7 +96,7 @@ test("dispose awaits the exact termination promise, rejects pending work and is 
     () => false,
     () => worker as unknown as Worker,
   );
-  const opened = client.open("pending").catch((error) => error);
+  const opened = client.open("pending").catch((error: unknown) => error);
   const disposal = client.dispose();
   expect(client.dispose()).toBe(disposal);
   expect((await opened).name).toBe("AbortError");
@@ -113,6 +120,8 @@ test("termination failure retains identity and a crashed owner never silently re
     onerror: null as ((event: ErrorEvent) => void) | null,
     onmessageerror: null,
     postMessage() {},
+    // Preserve the deliberate non-Error sentinel identity asserted by this failure oracle.
+    // oxlint-disable-next-line typescript/prefer-promise-reject-errors
     terminate: () => Promise.reject(retirement),
   };
   const client = new RichEditingWorker(
@@ -122,16 +131,20 @@ test("termination failure retains identity and a crashed owner never silently re
       return worker as unknown as Worker;
     },
   );
-  const opened = client.open("pending").catch((error) => error);
-  worker.onerror!({ error: failure } as ErrorEvent);
+  const opened = client.open("pending").catch((error: unknown) => error);
+  requiredProperty(
+    worker,
+    "onerror",
+    "termination failure retains identity and a crashed owner never silently respawns requires stable method onerror",
+  ).onerror({ error: failure } as ErrorEvent);
   expect(await opened).toBe(failure);
   expect(
     await client
       .apply({ session: client.session, baseRevision: 0, command: { type: "read" } })
-      .catch((error) => error),
+      .catch((error: unknown) => error),
   ).toBe(failure);
   expect(spawned).toBe(1);
-  expect(await client.dispose().catch((error) => error)).toBe(retirement);
+  expect(await client.dispose().catch((error: unknown) => error)).toBe(retirement);
 });
 
 test("a malformed success reply rejects and retires the worker instead of publishing success", async () => {
@@ -149,8 +162,12 @@ test("a malformed success reply rejects and retires the worker instead of publis
     () => false,
     () => worker as unknown as Worker,
   );
-  const opened = client.open("x").catch((error) => error);
-  worker.onmessage!({ data: { type: "result", id: 1, ok: true, snapshot: {} } } as MessageEvent);
+  const opened = client.open("x").catch((error: unknown) => error);
+  requiredProperty(
+    worker,
+    "onmessage",
+    "a malformed success reply rejects and retires the worker instead of publishing success requires stable method onmessage",
+  ).onmessage({ data: { type: "result", id: 1, ok: true, snapshot: {} } } as MessageEvent);
   expect(await opened).toBeInstanceOf(Error);
   expect(stopped).toBe(true);
   await client.dispose();
@@ -178,7 +195,10 @@ test("queued typing uses the preceding caret while delayed replacement retains i
           content: { type: "text", text: "late" },
         },
       })
-      .catch((error: Error) => error.message);
+      .catch((error: unknown) => {
+        assert(error instanceof Error);
+        return error.message;
+      });
     await selection;
     const results = await Promise.all(typed);
     expect(results.map((result) => result.current.html)).toEqual([
@@ -204,7 +224,10 @@ test("queued composition commits before following typing, and rejected input can
     const second = client.input({ type: "preedit", text: "日本", start: 2, length: 0 });
     const rejected = client
       .input({ type: "insert-text", text: "wrong" })
-      .catch((error: Error) => error.message);
+      .catch((error: unknown) => {
+        assert(error instanceof Error);
+        return error.message;
+      });
     const commit = client.input({ type: "commit-composition" });
     const typed = client.input({ type: "insert-text", text: "語" });
     await opened;
@@ -216,9 +239,10 @@ test("queued composition commits before following typing, and rejected input can
     expect(result.current.html).toBe("<p>日本語x</p>");
     expect(result.undo).toEqual(["Composition", "Typing"]);
     expect(
-      await client
-        .input({ type: "insert-text", text: "blocked" }, true)
-        .catch((error: Error) => error.message),
+      await client.input({ type: "insert-text", text: "blocked" }, true).catch((error: unknown) => {
+        assert(error instanceof Error);
+        return error.message;
+      }),
     ).toBe("Rich editing document is read only");
     expect((await client.input({ type: "undo" })).current.html).toBe("<p>日本x</p>");
   } finally {
@@ -313,7 +337,10 @@ test("selection fragment reads are version-bound, read-only and stable across la
         baseRevision: revision,
         command: { type: "read-selection-fragment" },
       })
-      .catch((error: Error) => error);
+      .catch((error: unknown) => {
+        assert(error instanceof Error);
+        return error;
+      });
     expect(failure).toBeInstanceOf(Error);
     expect((failure as Error).message).toContain("stale base revision");
     trace("asserted");

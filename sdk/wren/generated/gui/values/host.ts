@@ -182,7 +182,7 @@ export const bindings: readonly ServiceBinding[] = [
         new M.Slider(
           a.valueOrOpts == null
             ? undefined
-            : typeof a.valueOrOpts === "object" && a.valueOrOpts !== null
+            : typeof a.valueOrOpts === "object"
               ? ((r) => ({ ...compact(r) }))(a.valueOrOpts)
               : a.valueOrOpts,
           opt(a.min),

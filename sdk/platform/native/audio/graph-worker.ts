@@ -1,29 +1,24 @@
 // One worker owns one Web Audio graph and every worklet/port created by it.
 // No Node APIs, native addons or device callbacks run here.
-import {
-  BaseAudioContext,
-  AudioWorkletNode,
-} from "../../../../vendor/web-audio-core/web-audio-core.mjs";
+import { AudioWorkletNode } from "../../../../vendor/web-audio-core/web-audio-core.mjs";
 import { bindWebAudioGraph } from "../../audio.ts";
 import { bindAudioAssets } from "../../audio-assets.ts";
 import { bindRuntimeBundles } from "../../vendors/runtime-bundle.ts";
 import { openAudioDecoder } from "./decoder.ts";
 import { nativeAudioAssets } from "./assets.ts";
 import type { AudioTaskDefinition } from "../../audio-task.ts";
+import { createNativeAudioGraph, instantiateAudioTask, type NativeAudioGraph } from "./core.ts";
+import type { AudioGraphRequest, AudioGraphResponse } from "./graph-protocol.ts";
 
 const scope = self as unknown as {
-  onmessage: ((event: MessageEvent) => void) | null;
-  postMessage(message: unknown, transfer?: Transferable[]): void;
+  onmessage: ((event: MessageEvent<AudioGraphRequest>) => void) | null;
+  postMessage(message: AudioGraphResponse, transfer?: Transferable[]): void;
 };
-type Graph = InstanceType<typeof BaseAudioContext> & {
-  resume(): Promise<void>;
-  baseLatency: number;
-  outputLatency: number;
-  _createMessageChannel(): MessageChannel;
-  _readModule(url: string): Promise<string>;
-  _evaluateWorkletModule(code: string, bindings: Record<string, unknown>): void;
-};
-let graph: Graph | null = null;
+let graph: NativeAudioGraph | null = null;
+function currentGraph(): NativeAudioGraph {
+  if (!graph) throw new Error("Audio graph unavailable");
+  return graph;
+}
 let task: AudioTaskDefinition | null = null;
 let closed = false;
 let root: URL;
@@ -31,18 +26,18 @@ const lifetime = new AbortController();
 const channels = new Set<MessageChannel>();
 const releases: (() => void)[] = [];
 const bundles = new Map<string, Promise<void>>();
-const workletGlobal: Record<string, unknown> = Object.create(globalThis);
+const workletGlobal = Object.create(globalThis) as Record<string, unknown>;
 let read: ReturnType<typeof nativeAudioAssets>;
 
 function decode(
   bytes: ArrayBuffer,
-  success?: (buffer: unknown) => void,
-  failure?: (error: unknown) => void,
+  success?: ((buffer: AudioBuffer) => void) | null,
+  failure?: ((error: DOMException) => void) | null,
 ) {
   const result = Promise.resolve().then(() => {
     const decoder = openAudioDecoder(new Uint8Array(bytes));
     try {
-      const blocks: Float32Array[][] = [];
+      const blocks: Float32Array<ArrayBuffer>[][] = [];
       let frames = 0;
       for (;;) {
         const block = decoder.read(8192);
@@ -52,10 +47,12 @@ function decode(
           throw new Error("Sample exceeds two minute decode limit");
         blocks.push(block);
       }
-      const buffer = graph!.createBuffer(decoder.channels, frames, decoder.sampleRate);
+      const buffer = currentGraph().createBuffer(decoder.channels, frames, decoder.sampleRate);
       let offset = 0;
       for (const block of blocks) {
-        block.forEach((channel, c) => buffer.copyToChannel(channel, c, offset));
+        block.forEach((channel, c) => {
+          buffer.copyToChannel(channel, c, offset);
+        });
         offset += block[0].length;
       }
       return buffer;
@@ -70,9 +67,9 @@ async function open(module: string, options: unknown, repository: string) {
   root = new URL(repository.endsWith("/") ? repository : repository + "/");
   const assets = nativeAudioAssets(root.href);
   read = (url, signal) => assets(url, signal ?? lifetime.signal);
-  graph = new BaseAudioContext(48000, 2) as Graph;
+  graph = createNativeAudioGraph(48000, 2);
   graph.decodeAudioData = decode;
-  graph.resume = async () => {};
+  graph.resume = () => Promise.resolve();
   graph.baseLatency = 0;
   graph.outputLatency = 0;
   graph._state = "running";
@@ -95,10 +92,13 @@ async function open(module: string, options: unknown, repository: string) {
       module: undefined,
       exports: undefined,
     });
-    new Function(
+    // This is the owned worklet realm evaluator for the pinned DSP bundles.
+    // oxlint-disable-next-line typescript/no-implied-eval
+    const evaluate = new Function(
       "_s",
       'with(_s){return (function(){"use strict";\n' + code + "\n}).call(undefined)}",
-    )(workletGlobal);
+    ) as (realm: Record<string, unknown>) => unknown;
+    evaluate(workletGlobal);
   };
   const master = graph.createGain();
   master.connect(graph.destination);
@@ -110,7 +110,9 @@ async function open(module: string, options: unknown, repository: string) {
       if (!pending) {
         pending = (async () => {
           const code = new TextDecoder().decode(await read(url));
-          new Function(
+          // Runtime bundles are executable DSP modules, evaluated in this worker only.
+          // oxlint-disable-next-line typescript/no-implied-eval
+          const evaluate = new Function(
             "AudioWorkletNode",
             "AudioBuffer",
             "window",
@@ -119,10 +121,11 @@ async function open(module: string, options: unknown, repository: string) {
             "module",
             "exports",
             code,
-          ).call(
+          ) as (...bindings: unknown[]) => unknown;
+          evaluate.call(
             globalThis,
             AudioWorkletNode,
-            graph!.createBuffer(1, 1, 48000).constructor,
+            currentGraph().createBuffer(1, 1, 48000).constructor,
             globalThis,
           );
         })();
@@ -134,8 +137,8 @@ async function open(module: string, options: unknown, repository: string) {
   const target = new URL(module);
   if (!target.href.startsWith(root.href) || !target.pathname.endsWith(".ts"))
     throw new Error("Audio task outside checkout");
-  const factory = await import(target.href);
-  task = await factory.create(options);
+  const factory: unknown = await import(target.href);
+  task = await instantiateAudioTask(factory, options);
   master.gain.value = 1; // The selected output host owns desktop volume/mute.
 }
 async function dispose() {
@@ -173,22 +176,33 @@ scope.onmessage = ({ data }) => {
     try {
       let result: unknown;
       let transfer: Transferable[] = [];
-      if (data.operation === "open") await open(data.module, data.options, data.repository);
-      else if (data.operation === "close") await dispose();
-      else {
-        if (closed || !task) throw new Error("Audio graph unavailable");
-        if (data.operation === "call") result = await task.call(data.method, data.args);
-        else if (data.operation === "render") {
+      switch (data.operation) {
+        case "open":
+          await open(data.module, data.options, data.repository);
+          break;
+        case "close":
+          await dispose();
+          break;
+        case "call":
+          if (closed || !task) throw new Error("Audio graph unavailable");
+          result = await task.call(data.method, data.args);
+          break;
+        case "render": {
+          if (closed || !task) throw new Error("Audio graph unavailable");
           const left = new Float32Array(2048),
             right = new Float32Array(2048);
           for (let offset = 0; offset < 2048; offset += 128) {
-            const buffer = graph!._renderQuantum();
+            const buffer = currentGraph()._renderQuantum();
             left.set(buffer.getChannelData(0), offset);
             right.set(buffer.getChannelData(Math.min(1, buffer.numberOfChannels - 1)), offset);
           }
           result = { channels: [left, right], snapshot: task.snapshot() };
           transfer = [left.buffer, right.buffer];
-        } else throw new Error("Unknown audio graph operation");
+          break;
+        }
+        default:
+          if (closed || !task) throw new Error("Audio graph unavailable");
+          throw new Error("Unknown audio graph operation");
       }
       scope.postMessage({ id: data.id, result }, transfer);
     } catch (error) {

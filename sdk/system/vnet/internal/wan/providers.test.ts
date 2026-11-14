@@ -1,3 +1,5 @@
+import { fixturePromise } from "../../../../std/testing/promise.ts";
+import { required as requireFixture } from "../../../../std/testing/required.ts";
 import { test, expect } from "bun:test";
 import {
   WAN_PROVIDERS,
@@ -12,25 +14,54 @@ import {
 } from "./providers.ts";
 
 test("the demo providers resolve to their fixed v1 endpoints", async () => {
-  const mercury = await getProvider("demo-mercury")!.resolve();
+  const mercury = await requireFixture(
+    getProvider("demo-mercury"),
+    'providers.test.ts:15: expected getProvider("demo-mercury")',
+  ).resolve();
   expect(mercury).toEqual({ url: "wss://wisp.mercurywork.shop/", wispVersion: 1 });
-  const anura = await getProvider("demo-anura")!.resolve();
+  const anura = await requireFixture(
+    getProvider("demo-anura"),
+    'providers.test.ts:17: expected getProvider("demo-anura")',
+  ).resolve();
   expect(anura).toEqual({ url: "wss://anura.pro/", wispVersion: 1 });
   // Anura is flagged TCP-only for the UI.
-  expect(getProvider("demo-anura")!.udp).toBe(false);
-  expect(getProvider("demo-mercury")!.udp).toBe(true);
+  expect(
+    requireFixture(
+      getProvider("demo-anura"),
+      'providers.test.ts:20: expected getProvider("demo-anura")',
+    ).udp,
+  ).toBe(false);
+  expect(
+    requireFixture(
+      getProvider("demo-mercury"),
+      'providers.test.ts:21: expected getProvider("demo-mercury")',
+    ).udp,
+  ).toBe(true);
 });
 
 test("only Puter requires a credential", () => {
   expect(WAN_PROVIDERS.filter((p) => p.requiresAuth).map((p) => p.id)).toEqual(["puter"]);
-  expect(getProvider("puter")!.credentialLabel).toBe("Puter API token");
+  expect(
+    requireFixture(getProvider("puter"), 'providers.test.ts:26: expected getProvider("puter")')
+      .credentialLabel,
+  ).toBe("Puter API token");
 });
 
 test("udpCapability derives a scannable line from the udp flag", () => {
-  const mercury = udpCapability(getProvider("demo-mercury")!);
+  const mercury = udpCapability(
+    requireFixture(
+      getProvider("demo-mercury"),
+      'providers.test.ts:30: expected getProvider("demo-mercury")',
+    ),
+  );
   expect(mercury.ok).toBe(true);
   expect(mercury.text).toMatch(/UDP/);
-  const anura = udpCapability(getProvider("demo-anura")!);
+  const anura = udpCapability(
+    requireFixture(
+      getProvider("demo-anura"),
+      'providers.test.ts:33: expected getProvider("demo-anura")',
+    ),
+  );
   expect(anura.ok).toBe(false);
   expect(anura.text).toMatch(/TCP only/);
 });
@@ -44,7 +75,10 @@ test("providerIdForUrl migrates known legacy endpoints", () => {
 });
 
 test("the custom provider resolves the user's own endpoint", async () => {
-  const custom = getProvider(CUSTOM_PROVIDER_ID)!;
+  const custom = requireFixture(
+    getProvider(CUSTOM_PROVIDER_ID),
+    "providers.test.ts:47: expected getProvider(CUSTOM_PROVIDER_ID)",
+  );
   expect(custom.needsEndpoint).toBe(true);
   expect(custom.requiresAuth).toBe(false);
   expect(
@@ -62,11 +96,20 @@ test("the custom provider resolves the user's own endpoint", async () => {
 });
 
 test("the custom provider rejects a missing / non-WebSocket endpoint with a human message", async () => {
-  const custom = getProvider(CUSTOM_PROVIDER_ID)!;
-  await expect(custom.resolve()).rejects.toThrow(/ws:\/\/ or wss:\/\//);
-  await expect(
-    custom.resolve(undefined, { custom: { url: "ftp://relay.example.com/", wispVersion: 1 } }),
-  ).rejects.toThrow(/ws:\/\/ or wss:\/\//);
+  const custom = requireFixture(
+    getProvider(CUSTOM_PROVIDER_ID),
+    "providers.test.ts:65: expected getProvider(CUSTOM_PROVIDER_ID)",
+  );
+  {
+    expect(custom.resolve()).rejects.toThrow(/ws:\/\/ or wss:\/\//);
+    await Promise.resolve();
+  }
+  {
+    expect(
+      custom.resolve(undefined, { custom: { url: "ftp://relay.example.com/", wispVersion: 1 } }),
+    ).rejects.toThrow(/ws:\/\/ or wss:\/\//);
+    await Promise.resolve();
+  }
 });
 
 test("validateWispUrl normalizes what people actually paste", () => {
@@ -98,7 +141,12 @@ test("validateWispUrl normalizes what people actually paste", () => {
 });
 
 test("udpCapability reports an unknown-capability relay honestly", () => {
-  const cap = udpCapability(getProvider(CUSTOM_PROVIDER_ID)!);
+  const cap = udpCapability(
+    requireFixture(
+      getProvider(CUSTOM_PROVIDER_ID),
+      "providers.test.ts:101: expected getProvider(CUSTOM_PROVIDER_ID)",
+    ),
+  );
   expect(cap.ok).toBe(true); // not a warning — we simply don't know
   expect(cap.text).toMatch(/depends on your relay/);
 });
@@ -108,15 +156,17 @@ function fakeResponse(status: number, body: unknown): Response {
   return {
     ok: status >= 200 && status < 300,
     status,
-    json: async () => body,
+    json: () => fixturePromise(() => body),
   } as Response;
 }
 
 test("resolvePuter mints a v1 token-in-path URL from the relay-token response", async () => {
   const calls: { url: string; init?: RequestInit }[] = [];
-  const fakeFetch = (async (url: string | URL | Request, init?: RequestInit) => {
-    calls.push({ url: String(url), init });
-    return fakeResponse(200, { token: "JWT123", server: "wss://relay.puter.com/" });
+  const fakeFetch = ((url: string | URL | Request, init?: RequestInit) => {
+    return fixturePromise(() => {
+      calls.push({ url: String(url), init });
+      return fakeResponse(200, { token: "JWT123", server: "wss://relay.puter.com/" });
+    });
   }) as typeof fetch;
 
   const resolved = await resolvePuter("api-token", fakeFetch);
@@ -131,12 +181,22 @@ test("resolvePuter mints a v1 token-in-path URL from the relay-token response", 
 });
 
 test("resolvePuter surfaces a friendly error on a rejected token", async () => {
-  const fakeFetch = (async () => fakeResponse(401, {})) as typeof fetch;
-  await expect(resolvePuter("bad", fakeFetch)).rejects.toThrow(/rejected the token/);
+  const fakeFetch = (() => fixturePromise(() => fakeResponse(401, {}))) as typeof fetch;
+  {
+    expect(resolvePuter("bad", fakeFetch)).rejects.toThrow(/rejected the token/);
+    await Promise.resolve();
+  }
 });
 
 test("resolvePuter requires a token and validates the response shape", async () => {
-  await expect(resolvePuter("")).rejects.toThrow(/API token is required/);
-  const missingFields = (async () => fakeResponse(200, { server: "wss://r/" })) as typeof fetch;
-  await expect(resolvePuter("t", missingFields)).rejects.toThrow(/unexpected relay-token/);
+  {
+    expect(resolvePuter("")).rejects.toThrow(/API token is required/);
+    await Promise.resolve();
+  }
+  const missingFields = (() =>
+    fixturePromise(() => fakeResponse(200, { server: "wss://r/" }))) as typeof fetch;
+  {
+    expect(resolvePuter("t", missingFields)).rejects.toThrow(/unexpected relay-token/);
+    await Promise.resolve();
+  }
 });

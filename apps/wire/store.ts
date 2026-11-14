@@ -20,6 +20,8 @@ import * as transfer from "./transfer.ts";
 import * as lobby from "./lobby.ts";
 import * as wishlist from "./wishlist.ts";
 import { formatWireLink, parseWireLink } from "./wire-model.ts";
+import { AsyncRetirement } from "../../sdk/std/async-retirement.ts";
+import { itemAt } from "../../sdk/std/array.ts";
 
 // ── Row shapes the view renders ──────────────────────────────────────
 
@@ -160,10 +162,14 @@ export interface WireStore {
 
   // wiring for index.ts
   bindSubscriptions(): void;
-  dispose(): void;
+  dispose(): void | Promise<void>;
 }
 
 export function createWireStore(opts: WireStoreOpts = {}): WireStore {
+  const retirement = new AsyncRetirement();
+  let disposed = false;
+  let disposal: Promise<void> | null = null;
+  const isLive = () => !disposed;
   const activeTab = signal("search");
   const searchKind = signal("");
   const netReady = signal(false);
@@ -176,7 +182,9 @@ export function createWireStore(opts: WireStoreOpts = {}): WireStore {
   const searchV = signal(0);
   const transfersSig = signal<ReturnType<typeof transfer.snapshot>>({ uploads: [], downloads: [] });
 
-  const bump = (s: Signal<number>) => s.set(s.get() + 1);
+  const bump = (s: Signal<number>) => {
+    s.set(s.get() + 1);
+  };
 
   // Live search state (latest reqId wins).
   let reqId: string | null = null;
@@ -188,15 +196,39 @@ export function createWireStore(opts: WireStoreOpts = {}): WireStore {
   const cleanups: Array<() => void> = [];
 
   function bindSubscriptions(): void {
-    if (cleanups.length) return;
-    cleanups.push(peerState.subscribe(() => bump(peersV)));
-    cleanups.push(library.subscribe(() => bump(libraryV)));
-    cleanups.push(lobby.subscribe(() => bump(lobbyV)));
-    cleanups.push(wishlist.subscribe(() => bump(wishlistV)));
-    cleanups.push(transfer.subscribe((snap) => transfersSig.set(snap)));
+    if (disposed || cleanups.length) return;
+    cleanups.push(
+      peerState.subscribe(() => {
+        bump(peersV);
+      }),
+    );
+    cleanups.push(
+      library.subscribe(() => {
+        bump(libraryV);
+      }),
+    );
+    cleanups.push(
+      lobby.subscribe(() => {
+        bump(lobbyV);
+      }),
+    );
+    cleanups.push(
+      wishlist.subscribe(() => {
+        bump(wishlistV);
+      }),
+    );
+    cleanups.push(
+      transfer.subscribe((snap) => {
+        transfersSig.set(snap);
+      }),
+    );
   }
 
-  function dispose(): void {
+  function dispose(): Promise<void> {
+    if (disposal) return disposal;
+    disposed = true;
+    netReady.set(false);
+    searchActive.set(false);
     for (const fn of cleanups) {
       try {
         fn();
@@ -206,11 +238,13 @@ export function createWireStore(opts: WireStoreOpts = {}): WireStore {
     reqId = null;
     byKey.clear();
     pingedPeers.clear();
+    return (disposal = retirement.settled());
   }
 
   // ── Search ─────────────────────────────────────────────────────────
 
   async function runSearch(query: string): Promise<void> {
+    if (!isLive()) return;
     const q = (query || "").trim();
     if (!q) return;
     if (q.startsWith("wire://")) {
@@ -219,7 +253,7 @@ export function createWireStore(opts: WireStoreOpts = {}): WireStore {
     }
     if (!netReady.get()) {
       await opts.ensureNet?.();
-      if (!netReady.get()) return;
+      if (!isLive() || !netReady.get()) return;
     }
     if (reqId) net.cancelSearch(reqId);
     byKey.clear();
@@ -235,7 +269,7 @@ export function createWireStore(opts: WireStoreOpts = {}): WireStore {
         peerId,
       };
       for (const file of payload.files || []) {
-        const key = file.hash || `${file.name}|${file.size}`;
+        const key = file.hash || `${file.name}|${String(file.size)}`;
         const existing = byKey.get(key);
         if (existing) existing.peers.set(peer.fromPubkey, peer);
         else byKey.set(key, { key, file, peers: new Map([[peer.fromPubkey, peer]]) });
@@ -269,13 +303,13 @@ export function createWireStore(opts: WireStoreOpts = {}): WireStore {
     const rows: SearchRow[] = [];
     for (const g of groups) {
       const peers = sortedPeers(g);
-      const primary = peers[0];
-      const rtt = peerState.get(primary?.peerId)?.lastPing;
+      const primary = itemAt(peers, 0);
+      const rtt = primary ? peerState.get(primary.peerId)?.lastPing : undefined;
       const m = library.metaView(g.file.meta);
       const typeText =
         g.file.kind === "image" && m.width
-          ? `${m.width}×${m.height}`
-          : g.file.ext || g.file.kind || "";
+          ? `${String(m.width)}×${String(m.height)}`
+          : g.file.ext || g.file.kind;
       rows.push({
         key: g.key,
         name: g.file.name,
@@ -297,7 +331,7 @@ export function createWireStore(opts: WireStoreOpts = {}): WireStore {
       // Lazy RTT ping of each primary source (re-renders via peersV on pong).
       if (primary?.peerId && !pingedPeers.has(primary.peerId)) {
         pingedPeers.add(primary.peerId);
-        void net.ping(primary.peerId);
+        retirement.own(net.ping(primary.peerId));
       }
     }
     return rows;
@@ -325,7 +359,7 @@ export function createWireStore(opts: WireStoreOpts = {}): WireStore {
     for (const key of selected.get()) {
       const g = byKey.get(key);
       if (!g) continue;
-      const primary = sortedPeers(g)[0];
+      const primary = itemAt(sortedPeers(g), 0);
       if (!primary) continue;
       transfer.download({
         peerPubkey: primary.fromPubkey,
@@ -458,7 +492,7 @@ export function createWireStore(opts: WireStoreOpts = {}): WireStore {
     const cat = library.getCatalog();
     const kinds = library.kindBreakdown();
     const parts: string[] = [];
-    for (const [k, n] of Object.entries(kinds)) if ((n as number) > 0) parts.push(`${k}: ${n}`);
+    for (const [k, n] of Object.entries(kinds)) if (n > 0) parts.push(`${k}: ${String(n)}`);
     return {
       count: library.size(),
       bytes: library.totalBytes(),
@@ -478,21 +512,24 @@ export function createWireStore(opts: WireStoreOpts = {}): WireStore {
     return settings.getShareRoots().length;
   }
   function addShareRoot(path: string): void {
+    if (!isLive()) return;
     const roots = settings.getShareRoots();
     if (roots.includes(path)) return;
     settings.setShareRoots([...roots, path]);
     library.installWatchers();
-    library.scan({ roots: [path] });
+    library.requestScan({ roots: [path] });
     bump(libraryV);
   }
   function removeShareRoot(path: string): void {
+    if (!isLive()) return;
     settings.setShareRoots(settings.getShareRoots().filter((x: string) => x !== path));
     library.dropRoot(path);
     library.installWatchers();
     bump(libraryV);
   }
   function rescan(): void {
-    library.scan();
+    if (!isLive()) return;
+    library.requestScan();
   }
 
   // ── Hot list ───────────────────────────────────────────────────────
@@ -534,24 +571,33 @@ export function createWireStore(opts: WireStoreOpts = {}): WireStore {
   }
 
   function copyWireLink(pubkey: string, path: string): void {
-    const nav = globalThis.navigator as { clipboard?: { writeText(s: string): Promise<void> } };
+    if (!isLive()) return;
+    const owner = retirement;
     try {
-      void nav.clipboard?.writeText(formatWireLink(pubkey, path));
+      if (typeof navigator !== "undefined" && "clipboard" in navigator) {
+        owner.own(navigator.clipboard.writeText(formatWireLink(pubkey, path)));
+      }
     } catch {}
   }
 
   function openSavedFile(path: string): void {
-    void (async () => {
-      try {
-        const { stat } = await import("../../sdk/system/files.ts");
-        const entry = await stat(path);
-        if (!entry) return;
-        const { openEntry } = await import("../../sdk/system/files/internal/file-opener.ts");
-        await openEntry(entry);
-      } catch (e) {
-        console.warn("[wire] openSavedFile failed", e);
-      }
-    })();
+    if (!isLive()) return;
+    const owner = retirement;
+    owner.own(
+      (async () => {
+        try {
+          const { stat } = await import("../../sdk/system/files.ts");
+          if (!isLive()) return;
+          const entry = await stat(path);
+          if (!isLive() || !entry) return;
+          const { openEntry } = await import("../../sdk/system/files/internal/file-opener.ts");
+          if (!isLive()) return;
+          await openEntry(entry);
+        } catch (e) {
+          console.warn("[wire] openSavedFile failed", e);
+        }
+      })(),
+    );
   }
 
   return {

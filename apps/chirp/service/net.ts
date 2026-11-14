@@ -1,3 +1,4 @@
+import { promiseFrom } from "../../../sdk/std/promise.ts";
 // apps/chirp/service/net.ts — Chirp networking over the system Nostr service (NDK or ?mocknostr=1).
 // No Trystero. Maps NIP-01 ↔ ChirpEvent for the existing UI store.
 
@@ -167,8 +168,13 @@ export async function start(h: NetHooks): Promise<void> {
     });
   }
   const own = await subscribe(baseFilters, (ev) => void ingestNote(ev, run));
-  if (run !== lifecycle) return own.cancel();
-  unsubs.push(() => own.cancel());
+  if (run !== lifecycle) {
+    own.cancel();
+    return;
+  }
+  unsubs.push(() => {
+    own.cancel();
+  });
 
   // Network sample — separate throttled public kind:1 subscription.
   let networkLeft = NETWORK_SAMPLE_CAP;
@@ -182,8 +188,13 @@ export async function start(h: NetHooks): Promise<void> {
     networkLeft -= 1;
     void ingestNote(ev, run);
   });
-  if (run !== lifecycle) return sample.cancel();
-  unsubs.push(() => sample.cancel());
+  if (run !== lifecycle) {
+    sample.cancel();
+    return;
+  }
+  unsubs.push(() => {
+    sample.cancel();
+  });
 
   // Seed roster from follows (Nostr has no live presence).
   h.onRoster?.(follows.map((f) => ({ pubkey: f.pubkey, screenName: f.screenName })));
@@ -425,15 +436,19 @@ export async function mediaDisplayUrl(media: {
 // Backfill/relay helpers are no-ops on relays (subscriptions already cover
 // follows). Kept so index.ts compiles until call sites are cleaned.
 
-export async function backfillFrom(_pubkey: string, _sinceTs: number): Promise<number> {
-  return 0;
+export function backfillFrom(_pubkey: string, _sinceTs: number): Promise<number> {
+  return promiseFrom(() => {
+    return 0;
+  });
 }
-export async function backfillAuthorVia(
+export function backfillAuthorVia(
   _relay: string,
   _author: string,
   _since: number,
 ): Promise<number> {
-  return 0;
+  return promiseFrom(() => {
+    return 0;
+  });
 }
 export function findRelay(_pubkey: string): null {
   return null;

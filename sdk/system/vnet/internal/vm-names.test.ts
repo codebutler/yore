@@ -15,7 +15,9 @@ function entry(partial: Partial<AddrLearnEntry> & { mac: string }): AddrLearnEnt
   return { ip4: [], ip6: [], ip6LinkLocal: [], lastSeen: 0, ...partial };
 }
 
-beforeEach(() => resetVmNamesForTests());
+beforeEach(() => {
+  resetVmNamesForTests();
+});
 
 describe("vm-names registry", () => {
   test("registers under the sanitized label", () => {

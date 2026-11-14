@@ -1,3 +1,4 @@
+import { required as requiredFixtureValue } from "../../sdk/std/testing/required.ts";
 import { expect, test } from "bun:test";
 import { Window } from "../../sdk/gui/toolkit.ts";
 import { addEditCommands } from "../../sdk/gui/internal/edit-commands.ts";
@@ -60,12 +61,15 @@ test("the card's context menu rows are the window's commands, in order", () => {
     const items = slideContextMenu(win).items();
     expect(items.length).toBe(ROWS.length);
     ROWS.forEach((id, index) => {
-      if (id === null) return expect(items[index]!.isSeparator()).toBe(true);
-      const command = win.command(id)!;
-      expect(items[index]!.getText()).toBe(command.getLabel());
-      expect(items[index]!.getIcon()).toBe(command.getIcon());
-      expect(items[index]!.isEnabled()).toBe(command.isEnabled());
-      expect(items[index]!.getShortcutHint()).toBe(command.shortcutHint());
+      if (id === null) return expect(items[index].isSeparator()).toBe(true);
+      const command = requiredFixtureValue(
+        win.command(id),
+        "the card's context menu rows are the window's commands, in order requires win.command(id)",
+      );
+      expect(items[index].getText()).toBe(command.getLabel());
+      expect(items[index].getIcon()).toBe(command.getIcon());
+      expect(items[index].isEnabled()).toBe(command.isEnabled());
+      expect(items[index].getShortcutHint()).toBe(command.shortcutHint());
     });
   } finally {
     done();
@@ -87,10 +91,13 @@ test("the text box context menu exposes the same edit commands as the palette", 
     const items = slideTextContextMenu(win).items();
     expect(items).toHaveLength(ids.length);
     ids.forEach((id, index) => {
-      if (id === null) return expect(items[index]!.isSeparator()).toBe(true);
-      const command = win.command(id)!;
-      expect(items[index]!.getText()).toBe(command.getLabel());
-      expect(items[index]!.getShortcutHint()).toBe(command.shortcutHint());
+      if (id === null) return expect(items[index].isSeparator()).toBe(true);
+      const command = requiredFixtureValue(
+        win.command(id),
+        "the text box context menu exposes the same edit commands as the palette requires win.command(id)",
+      );
+      expect(items[index].getText()).toBe(command.getLabel());
+      expect(items[index].getShortcutHint()).toBe(command.shortcutHint());
     });
   } finally {
     done();
@@ -102,8 +109,8 @@ test("choosing a Card row runs its command once", () => {
   const { win, done } = setup(calls);
   try {
     const items = slideContextMenu(win).items();
-    items[3]!.click();
-    items[4]!.click();
+    items[3].click();
+    items[4].click();
     expect(calls).toEqual(["new-card", "duplicate-card"]);
   } finally {
     done();
@@ -115,12 +122,12 @@ test("a row follows its command's enabled state as the card count and gate chang
   const { win, view, done } = setup(calls);
   try {
     const items = slideContextMenu(win).items();
-    expect(items[5]!.isEnabled()).toBe(false);
+    expect(items[5].isEnabled()).toBe(false);
     view.setCardCount(3);
-    expect(items[5]!.isEnabled()).toBe(true);
+    expect(items[5].isEnabled()).toBe(true);
     view.setAuthoringEnabled(false);
-    expect([3, 4, 5].map((i) => items[i]!.isEnabled())).toEqual([false, false, false]);
-    items[3]!.click();
+    expect([3, 4, 5].map((i) => items[i].isEnabled())).toEqual([false, false, false]);
+    items[3].click();
     expect(calls).toEqual([]);
   } finally {
     done();

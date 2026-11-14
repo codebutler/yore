@@ -225,9 +225,9 @@ describe("default framebuffer", () => {
       throw new Error("boom");
     });
     h.clear();
-    expect(() =>
-      h.gl.readPixels(0, 0, 1, 1, h.gl.RGBA, h.gl.UNSIGNED_BYTE, new Uint8Array(4)),
-    ).toThrow("boom");
+    expect(() => {
+      h.gl.readPixels(0, 0, 1, 1, h.gl.RGBA, h.gl.UNSIGNED_BYTE, new Uint8Array(4));
+    }).toThrow("boom");
     expect(h.calls.map((call) => call.name)).toEqual(["readBegin", "glReadPixels", "readEnd"]);
   });
 
@@ -331,8 +331,12 @@ describe("object ownership", () => {
   test("wrong wrapper types are a TypeError", () => {
     const { gl } = harness();
     const texture = gl.createTexture();
-    expect(() => gl.bindBuffer(gl.ARRAY_BUFFER, texture)).toThrow(TypeError);
-    expect(() => gl.useProgram({})).toThrow(TypeError);
+    expect(() => {
+      gl.bindBuffer(gl.ARRAY_BUFFER, texture);
+    }).toThrow(TypeError);
+    expect(() => {
+      gl.useProgram({});
+    }).toThrow(TypeError);
   });
 
   test("shaders and programs live on while attached or current", () => {
@@ -694,8 +698,12 @@ describe("programs and uniforms", () => {
   test("getUniform decodes by the uniform's type", () => {
     const h = linked();
     const { gl, program } = h;
-    h.handlers.set("glGetUniformfv", (_p, _l, out) => void (out as Float32Array).set([1, 2, 3]));
-    h.handlers.set("glGetUniformiv", (_p, _l, out) => void (out as Int32Array).set([1]));
+    h.handlers.set("glGetUniformfv", (_p, _l, out) => {
+      (out as Float32Array).set([1, 2, 3]);
+    });
+    h.handlers.set("glGetUniformiv", (_p, _l, out) => {
+      (out as Int32Array).set([1]);
+    });
     const color = gl.getUniformLocation(program, "u_color");
     const on = gl.getUniformLocation(program, "u_on[0]");
     if (!color || !on) throw new Error("no locations");
@@ -828,9 +836,9 @@ describe("texture uploads", () => {
     expect([...(h.named("glTexImage2D")[1].args[8] as Uint16Array)]).toEqual([
       0xf800, 0x07e0, 0x001f, 0x632c,
     ]);
-    expect(() => gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, {})).toThrow(
-      "TexImageSource is not available in a native worker",
-    );
+    expect(() => {
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, {});
+    }).toThrow("TexImageSource is not available in a native worker");
   });
 });
 
@@ -1233,7 +1241,7 @@ describe("WebGL2 entry points projectM needs", () => {
       (type as Uint32Array)[0] = gl.FLOAT_MAT4;
     });
     h.handlers.set("glGetUniformLocation", () => 3);
-    const program = gl.createProgram() as WebGLProgram;
+    const program = gl.createProgram();
     gl.linkProgram(program);
     gl.useProgram(program);
     const location = gl.getUniformLocation(program, "u_m");
@@ -1249,7 +1257,7 @@ describe("WebGL2 entry points projectM needs", () => {
     expect(gl.isSampler(sampler)).toBe(true);
     gl.bindSampler(2, sampler);
     expect(h.named("glBindSampler")[0].args).toEqual([2, 100]);
-    gl.samplerParameteri(sampler as WebGLSampler, TEXTURE_MIN_FILTER, LINEAR);
+    gl.samplerParameteri(sampler, TEXTURE_MIN_FILTER, LINEAR);
     expect(h.named("glSamplerParameteri")[0].args).toEqual([100, TEXTURE_MIN_FILTER, LINEAR]);
     gl.bindSampler(2, null);
     expect(h.named("glBindSampler")[1].args).toEqual([2, 0]);
@@ -1265,8 +1273,12 @@ describe("WebGL2 entry points projectM needs", () => {
     gl.deleteSampler(sampler);
     expect(h.named("glDeleteSamplers")).toHaveLength(1);
     expect(h.named("glBindSampler")).toHaveLength(2);
-    expect(() => gl.samplerParameteri(null as unknown as WebGLSampler, 0, 0)).toThrow(TypeError);
-    expect(() => gl.bindSampler(0, {} as WebGLSampler)).toThrow(TypeError);
+    expect(() => {
+      gl.samplerParameteri(null as unknown as WebGLSampler, 0, 0);
+    }).toThrow(TypeError);
+    expect(() => {
+      gl.bindSampler(0, {} as WebGLSampler);
+    }).toThrow(TypeError);
   });
 
   test("a sampler from before a restore is foreign; a lost context makes none", () => {
@@ -1369,7 +1381,7 @@ describe("WebGL2 entry points projectM needs", () => {
       "getActiveUniformBlockName",
     ])
       expect(one[name]).toBeUndefined();
-    gl.getProgramParameter(gl.createProgram() as WebGLProgram, ACTIVE_UNIFORM_BLOCKS);
+    gl.getProgramParameter(gl.createProgram(), ACTIVE_UNIFORM_BLOCKS);
     expect(gl.getError()).toBe(gl.INVALID_ENUM);
   });
 

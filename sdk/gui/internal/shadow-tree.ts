@@ -15,6 +15,7 @@
 // `change` / `input` it relays and posts the values before the event, and a
 // worker-sent control area older than what main accepted is refused.
 
+import { requiredValue } from "./invariant.ts";
 import { effect, type Dispose as SignalDispose } from "../../std/signal.ts";
 import type {
   ControlState,
@@ -62,6 +63,7 @@ import {
   type MirroredMenu,
   type WindowChromeMirror,
 } from "./app-worker-protocol.ts";
+import { propertyAt } from "../../std/record.ts";
 
 /** What the tree posts with; the runtime stamps `seq` and sends. */
 export type ShadowPost = (message: Unsequenced<MainMessage>) => number;
@@ -122,7 +124,7 @@ function sameValue(a: unknown, b: unknown): boolean {
 }
 
 function eventTypesFor(interaction: string): readonly WidgetEvent["type"][] {
-  const known = EVENTS_BY_INTERACTION[interaction];
+  const known = propertyAt(EVENTS_BY_INTERACTION, interaction);
   if (known) return known;
   if (interaction === "window-frame" || interaction === "dragBlock" || interaction === "drop")
     return [];
@@ -131,6 +133,8 @@ function eventTypesFor(interaction: string): readonly WidgetEvent["type"][] {
 
 /** A main-side stand-in for one worker widget: kind and state, no handlers. */
 class ShadowNode extends Widget {
+  // Expose the protected base constructor only for this maintained renderer stand-in.
+  // oxlint-disable-next-line no-useless-constructor
   constructor(kind: WidgetKind) {
     super(kind);
   }
@@ -236,7 +240,9 @@ export class ShadowTree {
     this.#installWindowKey();
     this.#mirrorFrame();
     this.#mirrorToolbarState();
-    this.window.own(() => this.dispose());
+    this.window.own(() => {
+      this.dispose();
+    });
   }
 
   get disposed(): boolean {
@@ -559,7 +565,12 @@ export class ShadowTree {
       if (!parent) return;
       for (const [id, generation] of patch.generations) this.#generations.set(id, generation);
       const children = patch.children.map((entry) =>
-        "kind" in entry ? this.#reconcile(entry, controlRevision) : this.#byWorker.get(entry.id)!,
+        "kind" in entry
+          ? this.#reconcile(entry, controlRevision)
+          : requiredValue(
+              this.#byWorker.get(entry.id),
+              "shadow-tree.ts: expected this.#byWorker.get(entry.id)",
+            ),
       );
       parent.replaceChildren(children);
       return;
@@ -635,7 +646,7 @@ export class ShadowTree {
    *  state kept under the revision rule. */
   #reconcile(snapshot: RenderSnapshot, controlRevision: number): WidgetNode {
     const node = this.#byWorker.get(snapshot.id);
-    if (!node) throw new Error(`shadow node ${snapshot.id} was not allocated`);
+    if (!node) throw new Error(`shadow node ${String(snapshot.id)} was not allocated`);
     const kernel = widgetKernel(node);
     const diff = <K extends keyof RenderSnapshot["state"]>(
       area: K,
@@ -742,7 +753,7 @@ export class ShadowTree {
     return null;
   }
 
-  #relayEvent(event: WidgetEvent): WidgetEventResponse | void {
+  #relayEvent(event: WidgetEvent): WidgetEventResponse | undefined {
     if (this.#disposed) return;
     const workerId = this.#byMain.get(event.id);
     if (workerId === undefined) return;
@@ -780,14 +791,18 @@ export class ShadowTree {
       // browser frame. Visibility observers still use the task boundary to
       // coalesce thousands of callbacks from one notification task.
       this.#inputFlushScheduled = true;
-      queueMicrotask(() => this.#postEvents());
+      queueMicrotask(() => {
+        this.#postEvents();
+      });
     }
     if (!this.#eventsScheduled) {
       this.#eventsScheduled = true;
       // A task boundary, not a microtask: the browser runs a microtask
       // checkpoint after EVERY callback, so one task's 469 intersection
       // observers (Glyphs' tiles) would each flush their own message.
-      afterTask(() => this.#postEvents());
+      afterTask(() => {
+        this.#postEvents();
+      });
     }
     flagLog(APP_WORKER_DEBUG, "apps-worker", "main relay", event.type, workerId);
     // Async with default (§ 5.1): main's own policy decides the default.
@@ -909,6 +924,8 @@ export class ShadowTree {
 
   #installWindowKey(): void {
     this.window.onKey((key) => {
+      // Older window-key providers may omit the local-control capability.
+      const compatibilityKey: { readonly inLocalControl?: boolean } = key;
       const sample: WindowKeyInfo & { inLocalControl: boolean } = {
         key: key.key,
         code: key.code,
@@ -917,7 +934,7 @@ export class ShadowTree {
         alt: key.alt,
         shift: key.shift,
         inText: key.inText,
-        inLocalControl: key.inLocalControl ?? false,
+        inLocalControl: compatibilityKey.inLocalControl ?? false,
       };
       if (
         this.#rawChords.some((chord) => chordMatches(chord, sample)) ||

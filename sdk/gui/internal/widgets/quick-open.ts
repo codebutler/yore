@@ -35,6 +35,7 @@ import {
   windowColor,
   type Widget,
 } from "./widget.ts";
+import { itemAt } from "../../../std/array.ts";
 
 /** One row of a quick-open palette. */
 export interface QuickOpenItem {
@@ -142,7 +143,7 @@ function markedLabel(label: string, marks: readonly number[]): Text {
     const marked = set.has(i);
     const last = runs.at(-1);
     if (last && last.marked === marked) last.text += label[i];
-    else runs.push({ text: label[i]!, marked });
+    else runs.push({ text: label[i], marked });
   }
   return text.replaceChildren(
     runs.map((run) =>
@@ -288,7 +289,9 @@ const QUICK_OPEN_LIST_MIN_HEIGHT = 32;
  *  never so short its empty note cannot show. */
 export function quickOpenList(fill: (index: number, row: ListViewRow) => void): ListView<string> {
   return new ListView<string>()
-    .onRowNeeded(({ index, row }) => fill(index, row))
+    .onRowNeeded(({ index, row }) => {
+      fill(index, row);
+    })
     .size(16)
     .maxH(320)
     .scrollY()
@@ -376,13 +379,15 @@ export function openQuickOpen(options: QuickOpenOptions, environment: UiEnvironm
     firePick(palette, hit.item.id);
   };
   const list = quickOpenList((index, row) => {
-    const hit = matches.get()[index];
+    const hit = itemAt(matches.get(), index);
     if (hit) fillQuickOpenRow(row, hit.item, hit.marks);
   });
   list
     .bindRows(rows)
     .bindValue(computed(() => rows.get()[chosen.get() ?? -1]?.id ?? null))
-    .onChange((key) => pick(list.indexOfKey(key)))
+    .onChange((key) => {
+      pick(list.indexOfKey(key));
+    })
     .bindEmpty(empty);
   const input = quickOpenInput(options.placeholder)
     .value(initial)

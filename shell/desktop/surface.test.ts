@@ -1,3 +1,4 @@
+import { required as requiredFixtureValue } from "../../sdk/std/testing/required.ts";
 import { expect, test } from "bun:test";
 import { recordingEnvironment } from "../../sdk/gui/test-environment.ts";
 import { desktopPictureProp } from "../../sdk/system/appearance/internal/desktop-picture.ts";
@@ -7,7 +8,7 @@ import { desktopIconSurface } from "./surface.ts";
 const area = { left: 0, top: 0, right: 800, bottom: 500, width: 800, height: 500 };
 const bounds = { left: 672, top: 40, right: 760, bottom: 95, width: 88, height: 55 };
 const modifiers = { shift: false, alt: false, ctrl: false, meta: false };
-function fixture() {
+function fixture(overrides: Partial<DesktopIconModel> = {}) {
   const host = recordingEnvironment(800);
   const calls: unknown[] = [];
   const surface = desktopIconSurface(host.environment, {
@@ -27,10 +28,14 @@ function fixture() {
     onOpen: () => calls.push("open"),
     onContextMenu: (point) => calls.push(["context", point]),
     onReposition: (point) => calls.push(["position", point]),
+    ...overrides,
   };
   surface.render([model]);
   surface.root.flush();
-  const tile = surface.root.childNodes.find((node) => node.state.paint.recipe === "desktop-icon")!;
+  const tile = requiredFixtureValue(
+    surface.root.childNodes.find((node) => node.state.paint.recipe === "desktop-icon"),
+    'shell/desktop/surface.test.ts requires surface.root.childNodes.find((node) => node.state.paint.recipe === "desktop-icon")',
+  );
   return { ...host, surface, tile, calls, model };
 }
 
@@ -163,4 +168,97 @@ test("shared desktop imports real non-desktop paths and invalidates pending plac
   expect(f.calls).toHaveLength(1);
   expect(f.environment.mountedRoots).toBe(0);
   f.environment.dispose();
+});
+
+test("desktop icon actions retain exact native completions and original receivers", async () => {
+  let reject!: (error: Error) => void;
+  const pending = new Promise<void>((_resolve, fail) => {
+    reject = fail;
+  });
+  const receivers: unknown[] = [];
+  const f = fixture({
+    onOpen() {
+      receivers.push(this);
+      return pending;
+    },
+    onContextMenu() {
+      receivers.push(this);
+      return pending;
+    },
+    onReposition() {
+      receivers.push(this);
+      return pending;
+    },
+  });
+  const owned: unknown[] = [];
+  const originalOwn = f.environment.retirement.own.bind(f.environment.retirement);
+  f.environment.retirement.own = (completion) => {
+    owned.push(completion);
+    originalOwn(completion);
+  };
+  try {
+    f.renderer.emit({
+      type: "press",
+      id: f.tile.id,
+      button: 0,
+      clientX: 700,
+      clientY: 60,
+      clickCount: 1,
+      pointerType: "mouse",
+      bounds,
+      modifiers,
+    });
+    expect(f.surface.openSelected()).toBe(true);
+    f.renderer.emit({
+      type: "press",
+      id: f.tile.id,
+      button: 0,
+      clientX: 700,
+      clientY: 60,
+      clickCount: 2,
+      pointerType: "mouse",
+      bounds,
+      modifiers,
+    });
+    f.renderer.commandResults.push({ type: "rect", rect: bounds });
+    f.renderer.emit({
+      type: "context-press",
+      id: f.tile.id,
+      clientX: 710,
+      clientY: 70,
+      bounds,
+      modifiers,
+    });
+    f.renderer.emit({
+      type: "press",
+      id: f.tile.id,
+      button: 0,
+      clientX: 700,
+      clientY: 60,
+      clickCount: 1,
+      pointerType: "touch",
+      bounds,
+      modifiers,
+    });
+    f.renderer.commandResults.push({ type: "rect", rect: bounds });
+    f.renderer.emit({ type: "file-drag-start", id: f.tile.id });
+    f.renderer.emit({
+      type: "file-drop",
+      id: f.surface.root.id,
+      point: { x: 600, y: 120 },
+      drop: { type: "internal", paths: [], itemId: "computer" },
+    });
+    f.renderer.emit({ type: "file-drag-end", id: f.tile.id });
+    expect(owned).toHaveLength(5);
+    expect(owned.every((completion) => completion === pending)).toBe(true);
+    expect(receivers).toHaveLength(5);
+    expect(receivers.every((receiver) => receiver === f.model)).toBe(true);
+    f.surface.dispose();
+    const failure = new Error("desktop action failed");
+    reject(failure);
+    expect(await f.environment.retirement.settled().catch((error: unknown) => error)).toBe(failure);
+  } finally {
+    f.surface.dispose();
+    f.environment.dispose();
+  }
 });

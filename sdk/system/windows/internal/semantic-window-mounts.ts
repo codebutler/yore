@@ -208,7 +208,7 @@ type BodyPart = WidgetNode | null | undefined;
 type BodyNode = BodyPart | BodyPart[];
 
 function cacheKey(manifest: WindowManifest): string | null {
-  if (manifest.instanceKey != null) return `${manifest.app}:${manifest.instanceKey}`;
+  if (manifest.instanceKey != null) return `${manifest.app}:${String(manifest.instanceKey)}`;
   return manifest.singleton ? manifest.app : null;
 }
 
@@ -298,7 +298,9 @@ export function createSemanticWindowMounts(
       appWindow.lifecycle === "mounted" &&
       windowSystem.registration(appWindow)?.current() === true &&
       composition.presentation.isWindowMounted(appWindow),
-    (appWindow) => appWindow.dispose(),
+    (appWindow) => {
+      appWindow.dispose();
+    },
     reportLateError,
   );
   let disposed = false;
@@ -512,9 +514,10 @@ export function createSemanticWindowMounts(
   const mounts: SemanticWindowMounts = {
     mountWindow,
     get: (appId: string, instanceKey?: string | number | null) =>
-      cache.get(instanceKey != null ? `${appId}:${instanceKey}` : appId),
-    clear: (appId: string, instanceKey?: string | number | null) =>
-      cache.clear(instanceKey != null ? `${appId}:${instanceKey}` : appId),
+      cache.get(instanceKey != null ? `${appId}:${String(instanceKey)}` : appId),
+    clear: (appId: string, instanceKey?: string | number | null) => {
+      cache.clear(instanceKey != null ? `${appId}:${String(instanceKey)}` : appId);
+    },
     values: (appId?: string) =>
       cache.values().filter((appWindow) => appId === undefined || appWindow.app() === appId),
     dispose: () => {

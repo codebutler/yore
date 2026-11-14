@@ -1,3 +1,6 @@
+import { recordingEnvironment } from "../../sdk/gui/test-environment.ts";
+import { fixturePromise } from "../../sdk/std/testing/promise.ts";
+import { required as requiredFixtureValue } from "../../sdk/std/testing/required.ts";
 import { expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { RecordingRenderer } from "../../sdk/gui/widget-kernel.ts";
@@ -9,7 +12,9 @@ import { buildScribeView, type ScribeViewOpts } from "./view.ts";
 function recordingWindow(renderer = new RecordingRenderer()): Window {
   const root = new Window({ frame: { name: "scribe-commands", noResize: true } });
   const mounted = root.mount(renderer, "scribe-commands");
-  root.own(() => mounted.unmount());
+  root.own(() => {
+    mounted.unmount();
+  });
   windowSystem(root).reveal(false);
   return root;
 }
@@ -29,12 +34,12 @@ function opts(calls: string[] = [], over: Partial<ScribeViewOpts> = {}): ScribeV
     onBreakpointsMoved() {},
     onDebugResume: (action) => void calls.push(`resume:${action}`),
     onDebugPause: record("pause"),
-    dataTip: async () => null,
-    inspectGlobals: async () => null,
+    dataTip: () => fixturePromise(() => null),
+    inspectGlobals: () => fixturePromise(() => null),
     onSaveAsDroplet: record("droplet"),
     onSave() {},
     formatOnSave: signal(false),
-    setFormatOnSave: (on) => void calls.push(`format-on-save:${on}`),
+    setFormatOnSave: (on) => void calls.push(`format-on-save:${String(on)}`),
     ...over,
   };
 }
@@ -87,7 +92,10 @@ test("labels, icons, groups and the run chord", () => {
     ["scribe.save-as-droplet", "Save as Droplet…", "script", "File"],
   ];
   for (const [id, label, icon, group] of spec) {
-    const command = win.command(id)!;
+    const command = requiredFixtureValue(
+      win.command(id),
+      "labels, icons, groups and the run chord requires win.command(id)",
+    );
     expect([command.getLabel(), command.getIcon(), command.getGroup()]).toEqual([
       label,
       icon,
@@ -114,9 +122,17 @@ test("the Code rows code.* does not carry are commands too, and Format on Save t
   // The wired editor's own commands and the window find set are there once.
   for (const id of ["code.code-actions", "code.format-document", "find.find", "find.next"])
     expect(win.commands().filter((c) => c.id === id)).toHaveLength(1);
-  const format = win.command("scribe.format-on-save")!;
+  const format = requiredFixtureValue(
+    win.command("scribe.format-on-save"),
+    'the Code rows code.* does not carry are commands too, and Format on Save toggles requires win.command("scribe.format-on-save")',
+  );
   // A glyph of its own, not Format Document's.
-  expect(format.getIcon()).not.toBe(win.command("code.format-document")!.getIcon());
+  expect(format.getIcon()).not.toBe(
+    requiredFixtureValue(
+      win.command("code.format-document"),
+      'the Code rows code.* does not carry are commands too, and Format on Save toggles requires win.command("code.format-document")',
+    ).getIcon(),
+  );
   expect(format.isChecked()).toBe(false);
   formatOnSave.set(true);
   expect(format.isChecked()).toBe(true);
@@ -129,7 +145,10 @@ test("Run, Stop, Reset VM and Clear Output follow the VM state", () => {
   const win = view.root;
   const enabled = () =>
     ["scribe.run", "scribe.stop", "scribe.reset-vm", "scribe.clear-output"].map((id) =>
-      win.command(id)!.isEnabled(),
+      requiredFixtureValue(
+        win.command(id),
+        "Run, Stop, Reset VM and Clear Output follow the VM state requires win.command(id)",
+      ).isEnabled(),
     );
   expect(enabled()).toEqual([true, false, true, true]);
   view.setVmBusy(true);
@@ -149,7 +168,12 @@ test("the debug commands follow the debugger state", () => {
   ];
   const states = (state: "idle" | "running" | "paused") => {
     view.setDebugState(state);
-    return [...stepping, "scribe.debug-pause"].map((id) => win.command(id)!.isEnabled());
+    return [...stepping, "scribe.debug-pause"].map((id) =>
+      requiredFixtureValue(
+        win.command(id),
+        "the debug commands follow the debugger state requires win.command(id)",
+      ).isEnabled(),
+    );
   };
   expect(states("idle")).toEqual([false, false, false, false, false]);
   expect(states("running")).toEqual([false, false, false, false, true]);
@@ -161,7 +185,14 @@ test("each command dispatches to the app", () => {
   const view = buildScribeView(recordingWindow(), opts(calls));
   // Run, Reset VM and the rest are enabled when idle; Stop while a script runs;
   // the stepping commands while paused; Pause while running.
-  const run = (ids: string[]) => ids.forEach((id) => view.root.command(id)!.run());
+  const run = (ids: string[]) => {
+    ids.forEach((id) =>
+      requiredFixtureValue(
+        view.root.command(id),
+        "each command dispatches to the app requires view.root.command(id)",
+      ).run(),
+    );
+  };
   run(["scribe.run", "scribe.reset-vm", "scribe.clear-output", "scribe.save-as-droplet"]);
   view.setVmBusy(true);
   run(["scribe.stop"]);
@@ -223,3 +254,68 @@ test("the titlebar menu rows are gone from the document config", () => {
   expect(view).not.toContain("cx.action(");
   expect(view).not.toContain("codeMenuItems");
 });
+
+for (const [slot, commandId] of [
+  ["onRun", "scribe.run"],
+  ["onSaveAsDroplet", "scribe.save-as-droplet"],
+] as const) {
+  test(`${commandId} keeps the app's native async operation owned by its button`, async () => {
+    const host = recordingEnvironment();
+    const window = new Window({ frame: { name: "scribe-action-retirement" } });
+    host.environment.mount(window);
+    let fail!: (error: Error) => void;
+    const pending = new Promise<void>((_resolve, reject) => {
+      fail = reject;
+    });
+    const calls: string[] = [];
+    const view = buildScribeView(
+      window,
+      opts([], {
+        [slot]: () => {
+          calls.push("started");
+          return pending;
+        },
+      }),
+    );
+    const command = requiredFixtureValue(
+      window.command(commandId),
+      "Scribe declares the async command",
+    );
+    const button = command.toolButton();
+    window.child(button);
+    window.flush();
+    try {
+      host.renderer.emit({
+        type: "press",
+        id: button.id,
+        button: 0,
+        clientX: 0,
+        clientY: 0,
+        clickCount: 1,
+        pointerType: "mouse",
+        bounds: { left: 0, top: 0, right: 20, bottom: 20, width: 20, height: 20 },
+        modifiers: { shift: false, alt: false, ctrl: false, meta: false },
+      });
+      expect(calls).toEqual(["started"]);
+      let finished = false;
+      const retirement = host.environment.retirement.settled().then(
+        () => {
+          finished = true;
+        },
+        (error: unknown) => {
+          finished = true;
+          return error;
+        },
+      );
+      await Promise.resolve();
+      expect(finished).toBe(false);
+      view.dispose();
+      const error = new Error("Scribe operation failed");
+      fail(error);
+      expect(await retirement).toBe(error);
+    } finally {
+      view.dispose();
+      host.environment.dispose();
+    }
+  });
+}

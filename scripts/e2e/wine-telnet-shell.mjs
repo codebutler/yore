@@ -31,7 +31,7 @@ page.on("console", (m) => {
 });
 
 await page.goto(BASE + "/?user=WineTelnet&mocknet=1");
-await page.waitForFunction(() => navigator.serviceWorker?.controller != null, null, {
+await page.waitForFunction(() => navigator.serviceWorker.controller != null, null, {
   timeout: 60000,
 });
 await page.evaluate(() => {
@@ -45,7 +45,7 @@ await page.evaluate(() => {
   localStorage.setItem("yore.wine.verbose", "1");
 });
 await page.reload();
-await page.waitForFunction(() => navigator.serviceWorker?.controller != null, null, {
+await page.waitForFunction(() => navigator.serviceWorker.controller != null, null, {
   timeout: 60000,
 });
 await page.waitForTimeout(2000);
@@ -67,7 +67,9 @@ const prep = await page.evaluate(async () => {
   const sock = await sockets.hostConnect("10.0.2.1", 23);
   let got = [];
   await new Promise((resolve, reject) => {
-    const t = setTimeout(() => reject(new Error("no greeting")), 3000);
+    const t = setTimeout(() => {
+      reject(new Error("no greeting"));
+    }, 3000);
     sock.onData = (b) => {
       got = [...b].slice(0, 9);
       clearTimeout(t);

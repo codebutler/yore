@@ -1,3 +1,7 @@
+import { itemAt } from "../../sdk/std/array.ts";
+import { widgetKernel } from "../../sdk/gui/internal/widget-kernel-access.ts";
+import { WidgetNode } from "../../sdk/gui/widget-kernel.ts";
+import { required as requiredFixtureValue } from "../../sdk/std/testing/required.ts";
 // Proof of concept for generating Wren bindings from TypeScript source
 // (docs/superpowers/plans/2026-09-23-wren-bindings-generation.md § 5, § 10).
 //
@@ -77,7 +81,7 @@ const STYLE_SLOTS = new Set(["layout", "paint", "interactions"]);
 
 // ── Program ──────────────────────────────────────────────────────────────
 
-const config = ts.readConfigFile("tsconfig.json", ts.sys.readFile);
+const config = ts.readConfigFile("tsconfig.json", (path) => ts.sys.readFile(path));
 const parsed = ts.parseJsonConfigFileContent(config.config, ts.sys, root);
 const program = ts.createProgram([TOOLKIT, ...Object.keys(SERVICE_MODULES)], {
   ...parsed.options,
@@ -148,8 +152,11 @@ function description(sym: ts.Symbol): string {
 
 /** The file-level JSDoc tags: the first statement's leading doc comments. */
 function fileTags(path: string): Tags {
-  const sf = program.getSourceFile(path)!;
-  const first = sf.statements[0];
+  const sf = requiredFixtureValue(
+    program.getSourceFile(path),
+    "Expected fixture value: program.getSourceFile(path)",
+  );
+  const first = itemAt(sf.statements, 0);
   const ranges = first ? (ts.getLeadingCommentRanges(sf.text, first.pos) ?? []) : [];
   for (const r of ranges) {
     const text = sf.text.slice(r.pos, r.end);
@@ -180,7 +187,7 @@ function mapType(type: ts.Type, wantInt = false, depth = 0): Mapped {
     const nullish = members.filter((m) => m.flags & (ts.TypeFlags.Null | ts.TypeFlags.Undefined));
     const rest = members.filter((m) => !(m.flags & (ts.TypeFlags.Null | ts.TypeFlags.Undefined)));
     if (rest.every((m) => m.isStringLiteral())) {
-      const options = rest.map((m) => (m as ts.StringLiteralType).value);
+      const options = rest.map((m) => m.value);
       if (options.length >= 2) {
         const en = t.enum(options as unknown as readonly [string, string, ...string[]]);
         return { ok: true, type: nullish.length ? t.optional(en) : en };
@@ -196,18 +203,18 @@ function mapType(type: ts.Type, wantInt = false, depth = 0): Mapped {
         ? { ok: true, type: nullish.length ? t.optional(inner.type) : inner.type }
         : inner;
     }
-    return { ok: false, why: `union of ${rest.length} shapes needs @wren-type or oneOf` };
+    return { ok: false, why: `union of ${String(rest.length)} shapes needs @wren-type or oneOf` };
   }
   if (checker.isArrayType(type) || checker.isTupleType(type)) {
-    const elem = checker.getTypeArguments(type as ts.TypeReference)[0];
+    const elem = itemAt(checker.getTypeArguments(type as ts.TypeReference), 0);
     const inner = elem
       ? mapType(elem, false, depth + 1)
       : { ok: false as const, why: "untyped array" };
     return inner.ok ? { ok: true, type: t.list(inner.type) } : inner;
   }
-  const name = type.symbol?.name ?? checker.typeToString(type);
+  const name = type.getSymbol()?.name ?? checker.typeToString(type);
   if (name === "Promise") {
-    const inner = checker.getTypeArguments(type as ts.TypeReference)[0];
+    const inner = itemAt(checker.getTypeArguments(type as ts.TypeReference), 0);
     return inner ? mapType(inner, wantInt, depth + 1) : { ok: true, type: t.void };
   }
   if (NATIVE.has(name)) return { ok: false, why: `native type ${name} would leak` };
@@ -279,7 +286,7 @@ function slotWrites(
       if (isThis || isSuper) {
         const callee = target.name.text;
         if (SEMANTIC_SLOTS.has(callee) || STYLE_SLOTS.has(callee)) {
-          const arg = n.arguments[0];
+          const arg = itemAt(n.arguments, 0);
           const keys: string[] = [];
           if (arg && ts.isObjectLiteralExpression(arg)) {
             for (const p of arg.properties) {
@@ -323,12 +330,17 @@ function paramsOf(
 }
 
 function classifyWidget(sym: ts.Symbol, wrenName = sym.name): WidgetInfo {
-  const decl = sym.declarations!.find(ts.isClassDeclaration)!;
+  const decl = requiredFixtureValue(
+    requiredFixtureValue(sym.declarations, "Expected fixture value: sym.declarations").find(
+      ts.isClassDeclaration,
+    ),
+    "Expected fixture value: sym.declarations!.find(ts.isClassDeclaration)",
+  );
   const type = checker.getDeclaredTypeOfSymbol(sym);
-  const base = checker.getBaseTypes(type as ts.InterfaceType)[0];
+  const base = itemAt(checker.getBaseTypes(type as ts.InterfaceType), 0);
   const info: WidgetInfo = {
     name: wrenName,
-    base: base?.symbol?.name ?? null,
+    base: base?.getSymbol()?.name ?? null,
     description: description(sym),
     props: {},
     events: {},
@@ -339,7 +351,7 @@ function classifyWidget(sym: ts.Symbol, wrenName = sym.name): WidgetInfo {
     undocumented: [],
   };
   for (const member of decl.members) {
-    if (!ts.isMethodDeclaration(member) || !member.name) continue;
+    if (!ts.isMethodDeclaration(member)) continue;
     const name = member.name.getText();
     const msym = checker.getSymbolAtLocation(member.name);
     if (!msym) continue;
@@ -363,7 +375,7 @@ function classifyWidget(sym: ts.Symbol, wrenName = sym.name): WidgetInfo {
     if (!sig) continue;
     const ret = sig.getReturnType();
     const retIsThis =
-      !!(ret.flags & ts.TypeFlags.TypeParameter) && ret.symbol?.name === undefined
+      !!(ret.flags & ts.TypeFlags.TypeParameter) && ret.getSymbol()?.name === undefined
         ? true
         : ret === type || checker.typeToString(ret) === "this";
     const params = sig.getParameters();
@@ -420,11 +432,11 @@ function classifyWidget(sym: ts.Symbol, wrenName = sym.name): WidgetInfo {
       const stem = name.replace(/^bind/, "");
       const key = stem[0].toLowerCase() + stem.slice(1);
       const st = checker.getTypeOfSymbol(params[0]);
-      const arg = checker.getTypeArguments(st as ts.TypeReference)[0];
+      const arg = itemAt(checker.getTypeArguments(st as ts.TypeReference), 0);
       const m = arg ? mapType(arg) : { ok: false as const, why: "no signal type argument" };
       if (!m.ok) info.unresolved.push({ member: name, why: m.why });
       else {
-        const existing = info.props[key];
+        const existing = ownEntry(info.props, key);
         info.props[key] = {
           type: m.type,
           description: existing?.description || doc,
@@ -458,7 +470,7 @@ function classifyWidget(sym: ts.Symbol, wrenName = sym.name): WidgetInfo {
           info.unresolved.push({ member: name, why: m.why });
           continue;
         }
-        const existing = info.props[wrenName];
+        const existing = ownEntry(info.props, wrenName);
         info.props[wrenName] = {
           type: m.type,
           description: doc || existing?.description || "",
@@ -490,7 +502,7 @@ function classifyWidget(sym: ts.Symbol, wrenName = sym.name): WidgetInfo {
       info.unresolved.push({
         member: name,
         why: semantic.length
-          ? `writes ${semantic.map((w) => `${w.slot}{${w.keys}}`).join(",")} — several keys; needs @wren-reads`
+          ? `writes ${semantic.map((w) => `${w.slot}{${w.keys.join(",")}}`).join(",")} — several keys; needs @wren-reads`
           : "body is not a slot write; needs @wren-reads or @wren-hidden",
       });
       continue;
@@ -502,8 +514,8 @@ function classifyWidget(sym: ts.Symbol, wrenName = sym.name): WidgetInfo {
         info.unresolved.push({ member: name, why: m.why });
         continue;
       }
-      const stem = name.replace(/^(is|get)([A-Z])/, (_, __, c) => c.toLowerCase());
-      const existing = info.props[stem];
+      const stem = name.replace(/^(is|get)([A-Z])/, (_, __, c: string) => c.toLowerCase());
+      const existing = ownEntry(info.props, stem);
       info.props[stem] = {
         type: existing?.type ?? m.type,
         description: existing?.description || doc,
@@ -602,7 +614,9 @@ function typeText(ty: WrenType): string {
     case "enum":
       return opt(`t.enum(${JSON.stringify((ty as unknown as { options: string[] }).options)})`);
     case "list":
-      return opt(`t.list(${typeText(ty.of!)})`);
+      return opt(
+        `t.list(${typeText(requiredFixtureValue(ty.of, "Expected fixture value: ty.of"))})`,
+      );
     case "record":
       return opt(
         ty.fields
@@ -618,21 +632,32 @@ function typeText(ty: WrenType): string {
 
 // ── The generic widget host ──────────────────────────────────────────────
 
-type AnyWidget = InstanceType<typeof toolkit.Widget>;
+type AnyWidget = WidgetNode;
+function ownEntry<T>(record: Record<string, T>, key: string): T | undefined {
+  return record[key];
+}
+function invokeWidget(widget: WidgetNode, name: string, args: unknown[]): unknown {
+  const fn: unknown = Reflect.get(widget, name);
+  if (typeof fn !== "function") throw new TypeError(`Widget has no ${name} method`);
+  const result: unknown = Reflect.apply(fn, widget, args);
+  return result;
+}
 
 function genericInstance(desc: ClassDesc, info: WidgetInfo, widget: AnyWidget) {
   const signals = new Map<string, ReturnType<typeof toolkit.signal<unknown>>>();
   const props: Record<string, { get(): unknown; set?(v: unknown): void }> = {};
   for (const [k, p] of Object.entries(info.props)) {
-    const w = widget as unknown as Record<string, (...a: unknown[]) => unknown>;
     const get = (): unknown => {
       switch (p.reader.kind) {
-        case "state":
-          return (widget.state as unknown as Record<string, Record<string, unknown>>)[
-            p.reader.slot
-          ][p.reader.key];
+        case "state": {
+          const slot: unknown = Reflect.get(widgetKernel(widget).state, p.reader.slot);
+          if (slot === null || typeof slot !== "object")
+            throw new TypeError(`Widget has no ${p.reader.slot} state slot`);
+          const result: unknown = Reflect.get(slot, p.reader.key);
+          return result;
+        }
         case "call":
-          return w[p.reader.method]();
+          return invokeWidget(widget, p.reader.method, []);
         case "signal":
           return signals.get(k)?.get() ?? null;
         default:
@@ -641,15 +666,18 @@ function genericInstance(desc: ClassDesc, info: WidgetInfo, widget: AnyWidget) {
     };
     const set = p.setter
       ? (v: unknown) => {
-          w[p.setter!](v);
+          invokeWidget(widget, requiredFixtureValue(p.setter, "Expected fixture value: p.setter"), [
+            v,
+          ]);
         }
       : p.reader.kind === "signal"
         ? (v: unknown) => {
             if (!signals.has(k)) {
               const s = toolkit.signal<unknown>(v);
               signals.set(k, s);
-              w[`bind${k[0].toUpperCase()}${k.slice(1)}`](s);
-            } else signals.get(k)!.set(v);
+              invokeWidget(widget, `bind${k[0].toUpperCase()}${k.slice(1)}`, [s]);
+            } else
+              requiredFixtureValue(signals.get(k), "Expected fixture value: signals.get(k)").set(v);
           }
         : undefined;
     props[k] = set ? { get, set } : { get };
@@ -657,8 +685,10 @@ function genericInstance(desc: ClassDesc, info: WidgetInfo, widget: AnyWidget) {
   const methods: Record<string, (args: Record<string, unknown>) => unknown> = {};
   for (const [k, m] of Object.entries(info.methods)) {
     methods[k] = (args) =>
-      (widget as unknown as Record<string, (...a: unknown[]) => unknown>)[k](
-        ...Object.keys(m.params).map((n) => args[n]),
+      invokeWidget(
+        widget,
+        k,
+        Object.keys(m.params).map((n) => args[n]),
       );
   }
   return instanceOf(desc, {
@@ -667,7 +697,7 @@ function genericInstance(desc: ClassDesc, info: WidgetInfo, widget: AnyWidget) {
     wire: (fire: Record<string, (args: Record<string, unknown>) => void>) => {
       if (process.env.POC_DEBUG) console.log("wire", Object.keys(info.events), Object.keys(fire));
       for (const [k, e] of Object.entries(info.events)) {
-        (widget as unknown as Record<string, (h: (...a: unknown[]) => void) => unknown>)[e.hook](
+        invokeWidget(widget, e.hook, [
           (...a: unknown[]) => {
             if (process.env.POC_DEBUG) console.log("hook", e.hook, "→ fire", k, a);
             const names = Object.keys(e.fields);
@@ -678,12 +708,12 @@ function genericInstance(desc: ClassDesc, info: WidgetInfo, widget: AnyWidget) {
               a[0] !== null &&
               !(names.length === 1 && names[0] in {})
             ) {
-              for (const n of names) payload[n] = (a[0] as Record<string, unknown>)[n];
+              for (const n of names) payload[n] = Reflect.get(a[0], n);
               if (names.length === 1 && payload[names[0]] === undefined) payload[names[0]] = a[0];
             } else names.forEach((n, i) => (payload[n] = a[i]));
             fire[k](payload);
           },
-        );
+        ]);
       }
     },
   });
@@ -713,7 +743,10 @@ function classifyService(path: string, nameOverride: string): ServiceInfo {
   if (!name) throw new Error(`${path}: no @wren-service tag and no name given`);
   const info: ServiceInfo = { name, module: path, members: {}, unresolved: [], hidden: [] };
   for (const exp of checker.getExportsOfModule(moduleSymbol(path))) {
-    const sym = resolveAlias(exp)!;
+    const sym = requiredFixtureValue(
+      resolveAlias(exp),
+      "Expected fixture value: resolveAlias(exp)",
+    );
     if (!(sym.flags & ts.SymbolFlags.Function)) continue;
     const decl = sym.valueDeclaration as ts.FunctionDeclaration;
     const tags = tagsOf(decl);
@@ -721,7 +754,10 @@ function classifyService(path: string, nameOverride: string): ServiceInfo {
       info.hidden.push(exp.name);
       continue;
     }
-    const sig = checker.getSignatureFromDeclaration(decl)!;
+    const sig = requiredFixtureValue(
+      checker.getSignatureFromDeclaration(decl),
+      "Expected fixture value: checker.getSignatureFromDeclaration(decl)",
+    );
     const ps = paramsOf(sig, tags.int);
     const r = mapType(sig.getReturnType());
     if (!ps.ok) info.unresolved.push({ member: exp.name, why: ps.why });
@@ -780,8 +816,8 @@ function isWidget(sym: ts.Symbol): boolean {
   if (!sym.declarations?.some(ts.isClassDeclaration)) return false;
   let type: ts.Type | undefined = checker.getDeclaredTypeOfSymbol(sym);
   for (let depth = 0; depth < 20 && type; depth++) {
-    if (type.symbol?.name === "Widget") return true;
-    type = checker.getBaseTypes(type as ts.InterfaceType)[0];
+    if (type.getSymbol()?.name === "Widget") return true;
+    type = itemAt(checker.getBaseTypes(type as ts.InterfaceType), 0);
   }
   return false;
 }
@@ -810,9 +846,11 @@ if (explain > 0) {
   if (!sym) throw new Error(`no widget ${name}`);
   const info = classifyWidget(sym);
   console.log(printDescriptor(info));
-  console.log(`\nstyle/layout (not exposed): ${info.style.length} — ${info.style.join(", ")}`);
+  console.log(
+    `\nstyle/layout (not exposed): ${String(info.style.length)} — ${info.style.join(", ")}`,
+  );
   console.log(`hidden: ${info.hidden.join(", ") || "—"}`);
-  console.log(`unresolved (need a tag): ${info.unresolved.length}`);
+  console.log(`unresolved (need a tag): ${String(info.unresolved.length)}`);
   for (const u of info.unresolved) console.log(`  ${u.member}: ${u.why}`);
   console.log(`undocumented: ${info.undocumented.join(", ") || "—"}`);
   process.exit(0);
@@ -821,18 +859,22 @@ if (explain > 0) {
 const med = (xs: number[]) => xs.toSorted((a, b) => a - b)[Math.floor(xs.length / 2)];
 
 console.log("# 1. Slider → descriptor (the IR the generator would commit)\n");
-const widgetInfo = classifyWidget(widgets.get("Widget")!);
-const sliderInfo = classifyWidget(widgets.get("Slider")!);
+const widgetInfo = classifyWidget(
+  requiredFixtureValue(widgets.get("Widget"), 'Expected fixture value: widgets.get("Widget")'),
+);
+const sliderInfo = classifyWidget(
+  requiredFixtureValue(widgets.get("Slider"), 'Expected fixture value: widgets.get("Slider")'),
+);
 console.log(printDescriptor(sliderInfo));
 console.log(
-  `\nSlider: props ${Object.keys(sliderInfo.props).length}, events ${Object.keys(sliderInfo.events).length}, style ${sliderInfo.style.length}, unresolved ${sliderInfo.unresolved.length}, undocumented ${sliderInfo.undocumented.length}`,
+  `\nSlider: props ${String(Object.keys(sliderInfo.props).length)}, events ${String(Object.keys(sliderInfo.events).length)}, style ${String(sliderInfo.style.length)}, unresolved ${String(sliderInfo.unresolved.length)}, undocumented ${String(sliderInfo.undocumented.length)}`,
 );
 for (const u of sliderInfo.unresolved) console.log(`  unresolved ${u.member}: ${u.why}`);
 console.log(`Widget (base): props [${Object.keys(widgetInfo.props).join(", ")}]`);
 console.log(`Widget (base): events [${Object.keys(widgetInfo.events).join(", ")}]`);
 console.log(`Widget (base): methods [${Object.keys(widgetInfo.methods).join(", ")}]`);
 console.log(
-  `Widget (base): ${widgetInfo.style.length} layout/paint members not exposed; ${widgetInfo.unresolved.length} need a tag; ${widgetInfo.undocumented.length} undocumented`,
+  `Widget (base): ${String(widgetInfo.style.length)} layout/paint members not exposed; ${String(widgetInfo.unresolved.length)} need a tag; ${String(widgetInfo.undocumented.length)} undocumented`,
 );
 for (const u of widgetInfo.unresolved) console.log(`  unresolved ${u.member}: ${u.why}`);
 
@@ -844,7 +886,10 @@ for (const s of services) {
   );
   for (const u of s.unresolved) console.log(`  unresolved ${u.member}: ${u.why}`);
 }
-const fixture = services.find((s) => s.name === "Fixture")!;
+const fixture = requiredFixtureValue(
+  services.find((s) => s.name === "Fixture"),
+  'Expected fixture value: services.find((s) => s.name === "Fixture")',
+);
 console.log("\n" + printAdapter(fixture));
 
 console.log("\n# 3. Round trip on the real VM (worker backend)\n");
@@ -862,6 +907,10 @@ console.log("\n# 3. Round trip on the real VM (worker backend)\n");
     methods: { make: method({ kind: t.string }, t.handle(SliderDesc), "Makes a widget.") },
   });
   let vmRef: Awaited<ReturnType<typeof createTestVM>> | null = null;
+  const currentVm = () => {
+    if (vmRef === null) throw new Error("PoC VM is not initialized");
+    return vmRef;
+  };
   const binding = bindHost(
     [
       ...serviceDescs.map((desc, i) => ({ desc, impl: adapters[i] }) as never),
@@ -869,7 +918,12 @@ console.log("\n# 3. Round trip on the real VM (worker backend)\n");
         desc: Ui,
         impl: {
           make: ({ kind }: { kind: string }) => {
-            const widget = new (toolkit as unknown as Record<string, new () => AnyWidget>)[kind]();
+            const constructor: unknown = Reflect.get(toolkit, kind);
+            if (typeof constructor !== "function")
+              throw new TypeError(`Toolkit has no ${kind} constructor`);
+            const widget: unknown = Reflect.construct(constructor, []);
+            if (!(widget instanceof WidgetNode))
+              throw new TypeError(`${kind} is not a toolkit widget`);
             live.push(widget);
             return genericInstance(SliderDesc, sliderInfo, widget);
           },
@@ -878,13 +932,16 @@ console.log("\n# 3. Round trip on the real VM (worker backend)\n");
     ],
     {
       classes: [WidgetDesc, SliderDesc],
-      interpretLibrary: (src) => vmRef!.interpret(src, { library: true }),
+      interpretLibrary: (src) => currentVm().interpret(src, { library: true }),
     },
   );
   const library = emitWren(reachable([WidgetDesc, SliderDesc, ...serviceDescs, Ui]));
   if (process.env.POC_DUMP) await Bun.write(process.env.POC_DUMP, library);
+  const thread = process.env.POC_THREAD ?? "worker";
+  if (thread !== "main" && thread !== "worker")
+    throw new TypeError(`Unknown PoC VM thread ${thread}`);
   const vm = await createTestVM({
-    thread: (process.env.POC_THREAD as "main" | "worker") ?? "worker",
+    thread,
     stdlib: true,
     library,
     methods: binding.methods,
@@ -909,17 +966,20 @@ clip.try()
 System.print("clipboard error: %(clip.error)")
 `;
   const rc = await vm.interpret(code);
-  console.log(`interpret → ${rc}; errors: ${JSON.stringify(vm.errors())}`);
+  console.log(`interpret → ${String(rc)}; errors: ${JSON.stringify(vm.errors())}`);
   // The renderer reports a user drag: the widget's own onInput hook fires
   // the generated event into the Wren block, and state.control.value reads
   // what the user saw.
   const renderer = new RecordingRenderer();
-  const widget = live[0];
-  const mounted = widget.mount(renderer, "root");
+  const widget = requiredFixtureValue(itemAt(live, 0), "PoC Slider was not constructed");
+  const mounted = widgetKernel(widget).mount(renderer, "root");
   // What the DOM renderer does on a drag: a native slider operation that
   // shared policy adopts (the same call slider.test.ts makes) — it updates
   // control state AND runs the widget's onInput hook.
-  const inputs = renderer.mounts.at(-1)!.inputs;
+  const inputs = requiredFixtureValue(
+    renderer.mounts.at(-1),
+    "Expected fixture value: renderer.mounts.at(-1)",
+  ).inputs;
   const operation = inputs.beginSliderOperation(widget.id, "assistive");
   inputs.slider({
     type: "slider-native-input",
@@ -933,7 +993,7 @@ System.print("clipboard error: %(clip.error)")
   console.log(vm.output());
   if (vm.errors().length > 1) console.log("later errors:", JSON.stringify(vm.errors().slice(1)));
   mounted.dispose();
-  vm.dispose();
+  await vm.dispose();
   binding.dispose();
 }
 
@@ -943,7 +1003,8 @@ console.log("\n# 4. The whole toolkit: size against the compile budget\n");
   for (const [name, sym] of widgets) infos.set(name, classifyWidget(sym, name));
   const descs = new Map<string, ClassDesc>();
   const build = (name: string): ClassDesc | null => {
-    if (descs.has(name)) return descs.get(name)!;
+    if (descs.has(name))
+      return requiredFixtureValue(descs.get(name), "Expected fixture value: descs.get(name)");
     const info = infos.get(name);
     if (!info) return null;
     const base = info.base && infos.has(info.base) ? build(info.base) : null;
@@ -981,13 +1042,13 @@ console.log("\n# 4. The whole toolkit: size against the compile budget\n");
   const lines = source.split("\n").length;
   const signatures = all.reduce((n, d) => n + bindingSignatures(d as never).length, 0);
   console.log(
-    `widgets: ${widgets.size}; exposed members: ${totals.members} (props ${totals.props}, events ${totals.events}, methods ${totals.methods}); layout/paint not exposed: ${totals.style}; need a tag: ${totals.unresolved}; undocumented: ${totals.undocumented}`,
+    `widgets: ${String(widgets.size)}; exposed members: ${String(totals.members)} (props ${String(totals.props)}, events ${String(totals.events)}, methods ${String(totals.methods)}); layout/paint not exposed: ${String(totals.style)}; need a tag: ${String(totals.unresolved)}; undocumented: ${String(totals.undocumented)}`,
   );
   console.log(
-    `unresolved by cause: ${[...unresolvedWhy].map(([k, v]) => `${k} ${v}`).join(" · ")}`,
+    `unresolved by cause: ${[...unresolvedWhy].map(([k, v]) => `${k} ${String(v)}`).join(" · ")}`,
   );
   console.log(
-    `emitted Wren: ${lines} lines, ${(source.length / 1024).toFixed(0)} KB, ${signatures} signatures`,
+    `emitted Wren: ${String(lines)} lines, ${(source.length / 1024).toFixed(0)} KB, ${String(signatures)} signatures`,
   );
   for (const thread of ["main", "worker"] as const) {
     const times: number[] = [];
@@ -997,25 +1058,25 @@ console.log("\n# 4. The whole toolkit: size against the compile budget\n");
       times.push(performance.now() - t0);
       if (vm.errors().length) {
         console.log(`  ${thread}: compile errors: ${JSON.stringify(vm.errors().slice(0, 3))}`);
-        vm.dispose();
+        await vm.dispose();
         break;
       }
-      vm.dispose();
+      await vm.dispose();
     }
     console.log(
-      `boot (stdlib + all ${widgets.size} widget classes, ${thread}): median ${med(times).toFixed(1)} ms over ${times.length}`,
+      `boot (stdlib + all ${String(widgets.size)} widget classes, ${thread}): median ${med(times).toFixed(1)} ms over ${String(times.length)}`,
     );
   }
   // The lazy rule: a six-control form.
   const six = ["Widget", "Button", "Checkbox", "Input", "Slider", "SelectList", "Label"]
-    .map((n) => descs.get(n)!)
-    .filter(Boolean);
-  const sixSource = emitWren(reachable(six as AnyDesc[]));
+    .map((n) => descs.get(n))
+    .filter((desc): desc is ClassDesc => desc !== undefined);
+  const sixSource = emitWren(reachable(six));
   const t0 = performance.now();
   const vm = await createTestVM({ thread: "worker", stdlib: true, library: sixSource });
   console.log(
-    `boot (stdlib + a six-control form's classes, worker): ${(performance.now() - t0).toFixed(1)} ms, ${sixSource.split("\n").length} lines`,
+    `boot (stdlib + a six-control form's classes, worker): ${(performance.now() - t0).toFixed(1)} ms, ${String(sixSource.split("\n").length)} lines`,
   );
-  vm.dispose();
+  await vm.dispose();
 }
 process.exit(0);

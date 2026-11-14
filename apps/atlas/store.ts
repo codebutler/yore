@@ -43,8 +43,8 @@ export function haversine(aLon: number, aLat: number, bLon: number, bLat: number
 // (map-canvas.ts) only supplies the road list and reads the result back.
 
 export interface RoadFeature {
-  pts: [number, number][];
-  cls?: string;
+  pts: [number, number, ...number[]][];
+  cls?: unknown;
 }
 
 export interface GraphNode {
@@ -74,16 +74,14 @@ export function buildRoadGraph(roads: ReadonlyArray<RoadFeature>): RoadGraph {
       n = { lon, lat, edges: [] };
       nodes.set(k, n);
     }
-    return k;
+    return { key: k, node: n };
   };
   for (const r of roads) {
     const pts = r.pts;
     for (let i = 1; i < pts.length; i++) {
-      const ak = nodeOf(pts[i - 1][0], pts[i - 1][1]);
-      const bk = nodeOf(pts[i][0], pts[i][1]);
+      const { key: ak, node: a } = nodeOf(pts[i - 1][0], pts[i - 1][1]);
+      const { key: bk, node: b } = nodeOf(pts[i][0], pts[i][1]);
       if (ak === bk) continue;
-      const a = nodes.get(ak)!;
-      const b = nodes.get(bk)!;
       const w = haversine(a.lon, a.lat, b.lon, b.lat);
       a.edges.push({ to: bk, w });
       b.edges.push({ to: ak, w });
@@ -116,7 +114,7 @@ export function findRoute(graph: RoadGraph, startKey: string, goalKey: string): 
   while (pq.length) {
     let mi = 0;
     for (let i = 1; i < pq.length; i++) if (pq[i][0] < pq[mi][0]) mi = i;
-    const [d, k] = pq.splice(mi, 1)[0]!;
+    const [d, k] = pq.splice(mi, 1)[0];
     if (visited.has(k)) continue;
     visited.add(k);
     if (k === goalKey) break;
@@ -132,7 +130,8 @@ export function findRoute(graph: RoadGraph, startKey: string, goalKey: string): 
       }
     }
   }
-  if (!dist.has(goalKey)) return null;
+  const miles = dist.get(goalKey);
+  if (miles === undefined) return null;
   const coords: [number, number][] = [];
   let cur: string | undefined = goalKey;
   while (cur) {
@@ -142,7 +141,7 @@ export function findRoute(graph: RoadGraph, startKey: string, goalKey: string): 
     cur = prev.get(cur);
   }
   coords.reverse();
-  return { coords, miles: dist.get(goalKey)! };
+  return { coords, miles };
 }
 
 export type AtlasMode = "pan" | "pin" | "route";

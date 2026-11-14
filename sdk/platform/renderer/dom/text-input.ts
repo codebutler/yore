@@ -83,7 +83,7 @@ export function attachTextField(el: HTMLElement): TextField {
         // dispatches a bare `Event("input")` — read the InputEvent fields
         // defensively so a synthetic notification flattens to
         // `{ inputType: "", data: null, composing: false }`.
-        const ie = e as InputEvent;
+        const ie: Partial<InputEvent> = e;
         fn({
           inputType: typeof ie.inputType === "string" ? ie.inputType : "",
           data: typeof ie.data === "string" ? ie.data : null,
@@ -91,7 +91,9 @@ export function attachTextField(el: HTMLElement): TextField {
         });
       };
       node.addEventListener("input", listener);
-      return () => node.removeEventListener("input", listener);
+      return () => {
+        node.removeEventListener("input", listener);
+      };
     },
     onComposition(fn: (s: CompositionSample) => void): Dispose {
       const make = (phase: CompositionSample["phase"]) => (e: Event) => {
@@ -110,8 +112,12 @@ export function attachTextField(el: HTMLElement): TextField {
       };
     },
     onKeys(fn: (k: KeySample) => void): Dispose {
-      const down = (e: Event) => fn(keySampleFrom(e as KeyboardEvent, "down"));
-      const up = (e: Event) => fn(keySampleFrom(e as KeyboardEvent, "up"));
+      const down = (e: Event) => {
+        fn(keySampleFrom(e as KeyboardEvent, "down"));
+      };
+      const up = (e: Event) => {
+        fn(keySampleFrom(e as KeyboardEvent, "up"));
+      };
       node.addEventListener("keydown", down);
       node.addEventListener("keyup", up);
       return () => {
@@ -120,9 +126,13 @@ export function attachTextField(el: HTMLElement): TextField {
       };
     },
     onBlur(fn: () => void): Dispose {
-      const listener = () => fn();
+      const listener = () => {
+        fn();
+      };
       node.addEventListener("blur", listener);
-      return () => node.removeEventListener("blur", listener);
+      return () => {
+        node.removeEventListener("blur", listener);
+      };
     },
 
     dispose(): void {
@@ -154,7 +164,7 @@ function rootSelection(root: Document | ShadowRoot): Selection | null {
   const getSel =
     root instanceof ShadowRoot
       ? (root as ShadowRoot & { getSelection?: () => Selection | null }).getSelection
-      : root.getSelection;
+      : root.getSelection.bind(root);
   if (typeof getSel === "function") return getSel.call(root);
   return document.getSelection();
 }
@@ -254,7 +264,7 @@ export function attachEditableText(node: HTMLElement): TextField {
         composed = null;
       }
       const sr = composed && composed.length ? composed[0] : null;
-      if (sr && sr.startContainer && node.contains(sr.startContainer)) {
+      if (sr && node.contains(sr.startContainer)) {
         const start = pointToOffset(node, sr.startContainer, sr.startOffset);
         const end = pointToOffset(node, sr.endContainer, sr.endOffset);
         if (start === null || end === null) return null;
@@ -293,7 +303,7 @@ export function attachEditableText(node: HTMLElement): TextField {
 
   return {
     value(): string {
-      return node.textContent ?? "";
+      return node.textContent;
     },
     setValue(s: string): void {
       node.textContent = s;
@@ -322,7 +332,7 @@ export function attachEditableText(node: HTMLElement): TextField {
       setRange(r.from, r.to);
     },
     selectAll(): void {
-      setRange(0, (node.textContent ?? "").length);
+      setRange(0, node.textContent.length);
     },
 
     focus(): void {
@@ -345,7 +355,7 @@ export function attachEditableText(node: HTMLElement): TextField {
 
     onInput(fn: (s: InputSample) => void): Dispose {
       const listener = (e: Event) => {
-        const ie = e as InputEvent;
+        const ie: Partial<InputEvent> = e;
         fn({
           inputType: typeof ie.inputType === "string" ? ie.inputType : "",
           data: typeof ie.data === "string" ? ie.data : null,
@@ -353,7 +363,9 @@ export function attachEditableText(node: HTMLElement): TextField {
         });
       };
       node.addEventListener("input", listener);
-      return () => node.removeEventListener("input", listener);
+      return () => {
+        node.removeEventListener("input", listener);
+      };
     },
     onComposition(fn: (s: CompositionSample) => void): Dispose {
       const make = (phase: CompositionSample["phase"]) => (e: Event) => {
@@ -372,8 +384,12 @@ export function attachEditableText(node: HTMLElement): TextField {
       };
     },
     onKeys(fn: (k: KeySample) => void): Dispose {
-      const down = (e: Event) => fn(keySampleFrom(e as KeyboardEvent, "down"));
-      const up = (e: Event) => fn(keySampleFrom(e as KeyboardEvent, "up"));
+      const down = (e: Event) => {
+        fn(keySampleFrom(e as KeyboardEvent, "down"));
+      };
+      const up = (e: Event) => {
+        fn(keySampleFrom(e as KeyboardEvent, "up"));
+      };
       node.addEventListener("keydown", down);
       node.addEventListener("keyup", up);
       return () => {
@@ -382,9 +398,13 @@ export function attachEditableText(node: HTMLElement): TextField {
       };
     },
     onBlur(fn: () => void): Dispose {
-      const listener = () => fn();
+      const listener = () => {
+        fn();
+      };
       node.addEventListener("blur", listener);
-      return () => node.removeEventListener("blur", listener);
+      return () => {
+        node.removeEventListener("blur", listener);
+      };
     },
 
     dispose(): void {

@@ -1,5 +1,11 @@
 #!/usr/bin/env bun
 import assert from "node:assert/strict";
+import { z } from "zod";
+const artifactSchema = z.looseObject({ path: z.string(), sha256: z.string() });
+const buildSchema = z.looseObject({
+  classification: z.string(),
+  outputs: z.looseObject({ helper: artifactSchema, addon: artifactSchema }),
+});
 import { createHash } from "node:crypto";
 import { constants } from "node:fs";
 import {
@@ -22,14 +28,17 @@ const outputDirectory = "/private/tmp/yore-native-helper-phase2-pattern";
 const bundle = resolve(outputDirectory, "YoreNativeHelperPhase2Pattern.app");
 const marker = "yore-native-helper-phase2-pattern-v1\n";
 const markerPath = resolve(bundle, "Contents/Resources/.yore-helper-phase2-pattern-owner");
-const build = JSON.parse(await readFile(resolve(outputDirectory, "build.json"), "utf8"));
+const build = buildSchema.parse(
+  JSON.parse(await readFile(resolve(outputDirectory, "build.json"), "utf8")),
+);
 assert.equal(build.classification, "partial-m1-helper-phase2-pattern-build");
 
 let existing;
 try {
   existing = await lstat(bundle);
 } catch (error) {
-  if (error.code !== "ENOENT") throw error;
+  if (typeof error !== "object" || error === null || !("code" in error) || error.code !== "ENOENT")
+    throw error;
 }
 if (existing) {
   assert.ok(existing.isDirectory() && !existing.isSymbolicLink());
@@ -50,11 +59,20 @@ await mkdir(macos, { recursive: true });
 await mkdir(runtime, { recursive: true });
 await mkdir(native, { recursive: true });
 
+/** @param {string} source
+ * @param {string} destination */
 async function cloneOrCopy(source, destination) {
   try {
     await copyFile(source, destination, constants.COPYFILE_FICLONE_FORCE);
   } catch (error) {
-    if (!["ENOTSUP", "EINVAL", "EXDEV"].includes(error.code)) throw error;
+    if (
+      typeof error !== "object" ||
+      error === null ||
+      !("code" in error) ||
+      typeof error.code !== "string" ||
+      !["ENOTSUP", "EINVAL", "EXDEV"].includes(error.code)
+    )
+      throw error;
     await copyFile(source, destination);
   }
 }
@@ -66,9 +84,19 @@ const bundledAddon = resolve(native, "macos-helper-transport.node");
 await cloneOrCopy(sourceBun, bundledBun);
 await copyFile(build.outputs.helper.path, bundledHelper);
 await copyFile(build.outputs.addon.path, bundledAddon);
-await copyFile(
-  resolve(repository, "scripts/native/helper-phase2-pattern-child.mjs"),
-  resolve(runtime, "helper-phase2-pattern-child.mjs"),
+const patternBuild = await Bun.build({
+  entrypoints: [resolve(repository, "scripts/native/helper-phase2-pattern-child.mjs")],
+  outdir: runtime,
+  naming: "helper-phase2-pattern-child.mjs",
+  target: "bun",
+  format: "esm",
+  minify: false,
+  sourcemap: "none",
+});
+assert.equal(
+  patternBuild.success,
+  true,
+  patternBuild.logs.map((value) => value.message).join("\n"),
 );
 await writeFile(resolve(resources, ".yore-helper-phase2-pattern-owner"), marker);
 await writeFile(
@@ -80,17 +108,19 @@ await chmod(bundledHelper, 0o755);
 if (existing) await rm(bundle, { recursive: true });
 await rename(staging, bundle);
 
+/** @param {string[]} command */
 function run(command) {
   const result = Bun.spawnSync(command, { stdout: "pipe", stderr: "pipe" });
   assert.equal(result.exitCode, 0, `${command.join(" ")} failed: ${result.stderr.toString()}`);
   return `${result.stdout.toString()}${result.stderr.toString()}`.trim();
 }
 
+/** @param {string} binary */
 function classify(binary) {
   const paths = run(["/usr/bin/otool", "-L", binary])
     .split("\n")
     .slice(1)
-    .map((line) => line.trim().split(" (")[0])
+    .map(/** @param {string} line */ (line) => line.trim().split(" (")[0])
     .filter(Boolean);
   for (const path of paths) {
     assert.ok(
@@ -111,6 +141,7 @@ const childSource = await readFile(
 );
 assert.equal(childSource.includes(repository), false);
 assert.equal(childSource.includes("/opt/homebrew"), false);
+/** @param {Uint8Array} bytes */
 const sha256 = (bytes) => createHash("sha256").update(bytes).digest("hex");
 const evidence = {
   schema: 1,
@@ -126,6 +157,14 @@ const evidence = {
     bundledAddon: sha256(await readFile(packagedAddon)),
     childScript: sha256(
       await readFile(resolve(packagedRuntime, "helper-phase2-pattern-child.mjs")),
+    ),
+  },
+  inputs: {
+    childEntrySourceSha256: sha256(
+      await readFile(resolve(repository, "scripts/native/helper-phase2-pattern-child.mjs")),
+    ),
+    transportSourceSha256: sha256(
+      await readFile(resolve(repository, "scripts/native/helper-phase2-transport.mjs")),
     ),
   },
   dependencies: {

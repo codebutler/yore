@@ -246,7 +246,7 @@ function parseKeyRest(rest: string): { pubkey: string; display?: string } | null
   if (rest.includes(".")) {
     const pubkey = pubkeyFromSplitDnsRest(rest);
     if (!pubkey) return null;
-    const left = rest.split(".")[0]!;
+    const left = rest.split(".")[0];
     const m = /^(.+)-[0-9a-f]{32}$/.exec(left);
     return { pubkey, display: m?.[1] };
   }

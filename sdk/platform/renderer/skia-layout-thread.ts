@@ -145,9 +145,15 @@ class LayoutWorker {
   ) {
     this.fontRevision = fontRevision;
     this.#worker = createModuleWorker(new URL("./skia-layout-worker.ts", import.meta.url));
-    this.#worker.onmessage = ({ data }: MessageEvent<LayoutFromWorker>) => this.#received(data);
-    this.#worker.onerror = (event) => this.#die(event.message || "layout worker error");
-    this.#worker.onmessageerror = () => this.#die("unreadable layout worker message");
+    this.#worker.onmessage = ({ data }: MessageEvent<LayoutFromWorker>) => {
+      this.#received(data);
+    };
+    this.#worker.onerror = (event) => {
+      this.#die(event.message || "layout worker error");
+    };
+    this.#worker.onmessageerror = () => {
+      this.#die("unreadable layout worker message");
+    };
     // The worker compiles CanvasKit itself (48 ms to ready, measured, vs 31 ms
     // with the page's compiled module): `drawing/kit-module.ts` reads
     // localStorage, which the renderer's import graph may not reach.
@@ -191,7 +197,7 @@ class LayoutWorker {
       }
       case "ready":
         layoutThreadTrace(
-          `worker ${this.index} ready: kit ${round(data.kitMs)} ms, fonts ${round(data.fontsMs)} ms`,
+          `worker ${String(this.index)} ready: kit ${String(round(data.kitMs))} ms, fonts ${String(round(data.fontsMs))} ms`,
         );
         return;
       case "laid-out":
@@ -219,7 +225,7 @@ class LayoutWorker {
     this.#dead = reason;
     if (this.#idle) clearTimeout(this.#idle);
     this.#idle = null;
-    layoutThreadTrace(`worker ${this.index} died: ${reason}`);
+    layoutThreadTrace(`worker ${String(this.index)} died: ${reason}`);
     void terminateWorker(this.#worker);
     const clients = [...this.windows.values()];
     this.windows.clear();
@@ -278,7 +284,7 @@ export function preloadLayoutThread(fonts: LayoutFonts, fontRevision: number): (
   if (!layoutThreadsAvailable()) throw new Error("Layout preload requires a worker factory");
   if (pool.some((worker) => !worker.dead)) return () => {};
   const worker = createPooledWorker(fonts, fontRevision);
-  layoutThreadTrace(`worker ${worker.index} preloaded`);
+  layoutThreadTrace(`worker ${String(worker.index)} preloaded`);
   return () => {
     if (!worker.hasAttached) worker.end("unused layout preload released");
   };

@@ -103,7 +103,7 @@ export function findPath<L extends SplitLeaf>(
   if (match(node)) return [];
   if (!isSplit(node)) return null;
   for (let index = 0; index < node.children.length; index++) {
-    const found = findPath(node.children[index]!, match);
+    const found = findPath(node.children[index], match);
     if (found) return [index, ...found];
   }
   return null;
@@ -111,7 +111,7 @@ export function findPath<L extends SplitLeaf>(
 
 /** The leaves under `node`, depth-first. */
 export function leavesOf<L extends SplitLeaf>(node: SplitTree<L>): L[] {
-  return isSplit(node) ? node.children.flatMap((child) => leavesOf(child)) : [node as L];
+  return isSplit(node) ? node.children.flatMap((child) => leavesOf(child)) : [node];
 }
 
 // ── Edits (path-copying) ────────────────────────────────────────────────────
@@ -127,16 +127,16 @@ export function replaceAt<L extends SplitLeaf>(
   if (!path.length) return next;
   if (!isSplit(root)) return root;
   const [index, ...rest] = path;
-  const child = root.children[index!];
+  const child = root.children[index];
   if (!child) return root;
   const replaced = replaceAt(child, rest, next);
   if (replaced === child) return root;
   const children = root.children.slice();
   const sizes = root.sizes.slice();
-  if (replaced) children[index!] = replaced;
+  if (replaced) children[index] = replaced;
   else {
-    children.splice(index!, 1);
-    sizes.splice(index!, 1);
+    children.splice(index, 1);
+    sizes.splice(index, 1);
   }
   return { kind: "split", axis: root.axis, children, sizes };
 }
@@ -200,11 +200,11 @@ export function normalizeSplit<L extends SplitLeaf>(
   });
 
   if (!kept.length) return null;
-  if (kept.length === 1) return kept[0]!;
+  if (kept.length === 1) return kept[0];
 
   const pixel = kept.some((child) => policy.flexes(child));
   const clamped = sizes.map((size, index) => {
-    if (pixel) return policy.flexes(kept[index]!) ? 1 : Math.max(policy.minPx, Math.round(size));
+    if (pixel) return policy.flexes(kept[index]) ? 1 : Math.max(policy.minPx, Math.round(size));
     return Math.max(policy.minWeight, size);
   });
   if (sameArray(kept, node.children) && sameArray(clamped, node.sizes)) return node;

@@ -62,7 +62,7 @@ test("a bold widget composes an inherited authored text shadow", () => {
 test("an overlay stacks over a gradient", () => {
   const out = new Map(paintDeclarations({ overlay: accent(0.1), linearGradient: GRADIENT }));
   expect(out.get("background-image")).toBe(
-    `linear-gradient(${color(accent(0.1))}, ${color(accent(0.1))}), ${linearGradient(GRADIENT)}`,
+    `linear-gradient(${color(accent(0.1))}, ${color(accent(0.1))}), ${String(linearGradient(GRADIENT))}`,
   );
 });
 

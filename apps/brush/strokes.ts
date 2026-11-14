@@ -45,11 +45,15 @@ export function writeBrushPixels(target: CanvasDrawing, pixels: CanvasPixels): v
 }
 
 export function fillBrushSurface(target: CanvasDrawing, color: string): void {
-  target.paint((p) => p.clear(Color.hex(color)));
+  target.paint((p) => {
+    p.clear(Color.hex(color));
+  });
 }
 
 export function clearBrushSurface(target: CanvasDrawing): void {
-  target.paint((p) => p.clear());
+  target.paint((p) => {
+    p.clear();
+  });
 }
 
 export function pickBrushColor(target: CanvasDrawing, x: number, y: number): string {
@@ -101,7 +105,9 @@ function paintStroke(
     .stroke(Math.max(1, size))
     .cap("square")
     .join("miter");
-  target.paint((painter) => draw(painter, paint));
+  target.paint((painter) => {
+    draw(painter, paint);
+  });
 }
 
 function paintStamp(
@@ -112,15 +118,15 @@ function paintStamp(
   y: number,
 ): void {
   const rect = stampBounds(x, y, size);
-  target.paint((painter) =>
+  target.paint((painter) => {
     painter.drawRect(
       rect.x,
       rect.y,
       rect.width,
       rect.height,
       new Paint().antialias(false).color(Color.hex(color)),
-    ),
-  );
+    );
+  });
 }
 
 export function applyStroke(stroke: StrokeEnvelope, target: CanvasDrawing): void {
@@ -146,36 +152,47 @@ export function applyStroke(stroke: StrokeEnvelope, target: CanvasDrawing): void
       });
       return;
     }
-    case "line":
-      if (stroke.start!.x === stroke.end!.x && stroke.start!.y === stroke.end!.y) {
-        paintStamp(target, color, size, stroke.start!.x, stroke.start!.y);
+    case "line": {
+      const { start, end } = stroke;
+      if (!start || !end) throw new TypeError("Line strokes require start and end points");
+      if (start.x === end.x && start.y === end.y) {
+        paintStamp(target, color, size, start.x, start.y);
         return;
       }
-      paintStroke(target, color, size, (canvas, paint) =>
-        canvas.drawLine(stroke.start!.x, stroke.start!.y, stroke.end!.x, stroke.end!.y, paint),
-      );
-      return;
-    case "rect":
-    case "ellipse":
       paintStroke(target, color, size, (canvas, paint) => {
-        const x = Math.min(stroke.start!.x, stroke.end!.x);
-        const y = Math.min(stroke.start!.y, stroke.end!.y);
-        const width = Math.abs(stroke.end!.x - stroke.start!.x);
-        const height = Math.abs(stroke.end!.y - stroke.start!.y);
+        canvas.drawLine(start.x, start.y, end.x, end.y, paint);
+      });
+      return;
+    }
+    case "rect":
+    case "ellipse": {
+      const { start, end } = stroke;
+      if (!start || !end) throw new TypeError("Shape strokes require start and end points");
+      paintStroke(target, color, size, (canvas, paint) => {
+        const x = Math.min(start.x, end.x);
+        const y = Math.min(start.y, end.y);
+        const width = Math.abs(end.x - start.x);
+        const height = Math.abs(end.y - start.y);
         if (stroke.tool === "rect") canvas.drawRect(x, y, width, height, paint);
         else canvas.drawOval(x, y, width, height, paint);
       });
       return;
-    case "fill":
-      floodBrushSurface(target, stroke.point!.x, stroke.point!.y, color);
+    }
+    case "fill": {
+      const { point } = stroke;
+      if (!point) throw new TypeError("Fill strokes require a point");
+      floodBrushSurface(target, point.x, point.y, color);
       return;
+    }
     case "clear":
       fillBrushSurface(target, "#ffffff");
       return;
     case "image": {
       if (!stroke.dataURL) return;
       const image = decodeBrushImage(target, stroke.dataURL);
-      target.paint((painter) => painter.drawImage(image, 0, 0));
+      target.paint((painter) => {
+        painter.drawImage(image, 0, 0);
+      });
     }
   }
 }
@@ -186,5 +203,5 @@ export function newStrokeId(): string {
   b[8] = (b[8] & 0x3f) | 0x80;
   let h = "";
   for (const x of b) h += x.toString(16).padStart(2, "0");
-  return `${h.substr(0, 8)}-${h.substr(8, 4)}-${h.substr(12, 4)}-${h.substr(16, 4)}-${h.substr(20, 12)}`;
+  return `${h.slice(0, 8)}-${h.slice(8, 12)}-${h.slice(12, 16)}-${h.slice(16, 20)}-${h.slice(20, 32)}`;
 }

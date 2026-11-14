@@ -48,6 +48,9 @@ import {
 export class Form extends Window {
   #loaded = false;
   #closed = false;
+  #isClosed(): boolean {
+    return this.#closed;
+  }
   readonly #load: ((arg: JsonValue) => void | Promise<void>)[] = [];
   /** The load under way (or done): every Load handler, one after another. */
   #loading: Promise<void> | null = null;
@@ -57,9 +60,16 @@ export class Form extends Window {
   #answer: ((result: JsonValue) => void) | null = null;
   #surface: Widget | null = null;
   #surfacePress = false;
-  readonly #click: ((sample: PressSample) => WidgetEventResponse | void | Promise<void>)[] = [];
-  readonly #doubleClick: ((sample: PressSample) => WidgetEventResponse | void | Promise<void>)[] =
-    [];
+  readonly #click: (
+    | ((sample: PressSample) => WidgetEventResponse)
+    | ((sample: PressSample) => void)
+    | ((sample: PressSample) => Promise<void>)
+  )[] = [];
+  readonly #doubleClick: (
+    | ((sample: PressSample) => WidgetEventResponse)
+    | ((sample: PressSample) => void)
+    | ((sample: PressSample) => Promise<void>)
+  )[] = [];
   readonly #mouse = new Map<"down" | "up" | "move", ((sample: MouseSample) => void)[]>();
 
   /** Makes a form: `Form.new()`, or with frame switches
@@ -130,7 +140,10 @@ export class Form extends Window {
   }
 
   override onClick(
-    handler: (sample: PressSample) => WidgetEventResponse | void | Promise<void>,
+    handler:
+      | ((sample: PressSample) => WidgetEventResponse)
+      | ((sample: PressSample) => void)
+      | ((sample: PressSample) => Promise<void>),
   ): this {
     this.#click.push(handler);
     super.onClick((sample) => (this.#surface === null ? handler(sample) : undefined));
@@ -138,7 +151,10 @@ export class Form extends Window {
   }
 
   override onDoubleClick(
-    handler: (sample: PressSample) => WidgetEventResponse | void | Promise<void>,
+    handler:
+      | ((sample: PressSample) => WidgetEventResponse)
+      | ((sample: PressSample) => void)
+      | ((sample: PressSample) => Promise<void>),
   ): this {
     this.#doubleClick.push(handler);
     super.onDoubleClick((sample) => (this.#surface === null ? handler(sample) : undefined));
@@ -170,7 +186,9 @@ export class Form extends Window {
     return this;
   }
 
-  override onResize(handler: (sample: ResizeSample) => WidgetEventResponse | void): this {
+  override onResize(
+    handler: ((sample: ResizeSample) => WidgetEventResponse) | ((sample: ResizeSample) => void),
+  ): this {
     return super.onResize((sample) =>
       this.#surface === null || sample.id === this.id ? handler(sample) : undefined,
     );
@@ -211,8 +229,13 @@ export class Form extends Window {
             // A Load that failed leaves nothing to show or unload: the form
             // is done (one-shot), and its Unload does not run.
             this.#loaded = false;
-            this.close();
-            throw new Error("Load failed", { cause });
+            const failure = new Error("Load failed", { cause });
+            try {
+              await this.close();
+            } catch (cleanup) {
+              throw new AggregateError([failure, cleanup], "Form load and cleanup failed");
+            }
+            throw failure;
           }
         }
       })();
@@ -264,12 +287,12 @@ export class Form extends Window {
       } finally {
         if (this.#pending === pending) this.#pending = null;
       }
-      if (this.#closed) return this;
+      if (this.#isClosed()) return this;
       if (!pending.presented) present();
     } else {
       // Loaded (or loading) already: wait for the load, then show it.
       await this.load();
-      if (this.#closed) return this;
+      if (this.#isClosed()) return this;
       present();
     }
     await windowSystem(this).opened();
@@ -325,7 +348,7 @@ export class Form extends Window {
       if (this.#pending === pending) this.#pending = null;
     }
     // A dialog closed by its own Load never shows.
-    if (!this.#closed && !pending.presented) present();
+    if (!this.#isClosed() && !pending.presented) present();
     return answer;
   }
 
@@ -374,7 +397,7 @@ export class Form extends Window {
       for (; i < handlers.length; i++) {
         let ran: void | Promise<void>;
         try {
-          ran = withLoadContext([this], handlers[i]!);
+          ran = withLoadContext([this], handlers[i]);
         } catch (cause) {
           failure ??= { cause };
           continue;

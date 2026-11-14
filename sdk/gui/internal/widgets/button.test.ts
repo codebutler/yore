@@ -17,11 +17,14 @@ test("Button keeps semantic labels distinct from paint recipes", () => {
   const labeled = new Button("Save");
   const ghost = new Button().look("ghost");
 
-  expect(labeled.state.content.text).toBe("Save");
-  expect(labeled.state.paint.recipe).toBe("button");
-  expect(labeled.state.control).toMatchObject({ enabled: true, buttonType: "button" });
-  expect(ghost.state.content.text).toBeUndefined();
-  expect(ghost.state.paint.recipe).toBe("ghost-button");
+  expect(widgetKernel(labeled).state.content.text).toBe("Save");
+  expect(widgetKernel(labeled).state.paint.recipe).toBe("button");
+  expect(widgetKernel(labeled).state.control).toMatchObject({
+    enabled: true,
+    buttonType: "button",
+  });
+  expect(widgetKernel(ghost).state.content.text).toBeUndefined();
+  expect(widgetKernel(ghost).state.paint.recipe).toBe("ghost-button");
 });
 
 test("Button exposes native type, enabled binding, and dialog recipes semantically", () => {
@@ -31,15 +34,15 @@ test("Button exposes native type, enabled binding, and dialog recipes semantical
     .bindEnabled(enabled)
     .dialog({ primary: true, mobile: true });
 
-  expect(button.state.control.buttonType).toBe("submit");
+  expect(widgetKernel(button).state.control.buttonType).toBe("submit");
   expect(button.isEnabled()).toBe(true);
-  expect(button.state.layout).toMatchObject({
+  expect(widgetKernel(button).state.layout).toMatchObject({
     minWidth: { unit: "px", value: 0 },
     minHeight: { unit: "px", value: 48 },
     grow: 1,
     shrink: 1,
   });
-  expect(button.state.paint.background).toEqual({ token: "accent", opacity: 0.18 });
+  expect(widgetKernel(button).state.paint.background).toEqual({ token: "accent", opacity: 0.18 });
 
   enabled.set(false);
   expect(button.isEnabled()).toBe(false);
@@ -58,7 +61,7 @@ test("Button click callbacks retain legacy-compatible coordinates and event cont
     });
     event.consume();
   });
-  const mounted = button.mount(renderer, "root");
+  const mounted = widgetKernel(button).mount(renderer, "root");
 
   const response = renderer.emit({
     type: "press",
@@ -79,21 +82,21 @@ test("Button click callbacks retain legacy-compatible coordinates and event cont
 test("Button accepts content-sized width and auto right margin without raw CSS", () => {
   const button = new Button("Browse…").w("fit-content").mR("auto");
 
-  expect(button.state.layout.width).toEqual({ unit: "content" });
-  expect(button.state.layout.marginRight).toEqual({ unit: "auto" });
+  expect(widgetKernel(button).state.layout.width).toEqual({ unit: "content" });
+  expect(widgetKernel(button).state.layout.marginRight).toEqual({ unit: "auto" });
 });
 
 test("Button preserves calculated flex bases as typed layout state", () => {
   expect(() => new Button("Toggle").flex("1 1 calc(50% - 3px)")).toThrow(
     "unsupported retained length",
   );
-  const button = new Button("Toggle").layout({
+  const button = widgetKernel(new Button("Toggle")).layout({
     grow: 1,
     shrink: 1,
     basis: calculatedLength(percent(50), "subtract", px(3)),
   });
 
-  expect(button.state.layout).toMatchObject({
+  expect(widgetKernel(button).state.layout).toMatchObject({
     grow: 1,
     shrink: 1,
     basis: {
@@ -108,76 +111,87 @@ test("Button preserves calculated flex bases as typed layout state", () => {
 test("Widget hideScrollbar uses the typed hidden scrollbar paint state", () => {
   const button = new Button("Scroll").hideScrollbar();
 
-  expect(button.state.paint.scrollbar).toBe("none");
+  expect(widgetKernel(button).state.paint.scrollbar).toBe("none");
 });
 
 test("a look sets the face and takes it back; the caller's own settings stay", () => {
   const tool = new Button("Start").look("tool").icon("play").shortcut("F5").tooltip("Start");
   expect(tool.getLook()).toBe("tool");
-  expect(tool.state.paint.recipe).toBe("tool-button");
+  expect(widgetKernel(tool).state.paint.recipe).toBe("tool-button");
   expect(tool.getIconName()).toBe("play");
-  expect(tool.state.content.tooltip).toBe("Start (F5)");
+  expect(widgetKernel(tool).state.content.tooltip).toBe("Start (F5)");
   expect(tool.childNodes).toHaveLength(1);
 
   const icon = new Button("Refresh").look("icon").iconName("reload");
-  expect(icon.state.content.text).toBe("");
-  expect(icon.state.content.tooltip).toBe("Refresh");
-  expect(icon.state.semantics.label).toBe("Refresh");
-  expect(icon.state.layout.minWidth).toEqual({ unit: "px", value: 28 });
+  expect(widgetKernel(icon).state.content.text).toBe("");
+  expect(widgetKernel(icon).state.content.tooltip).toBe("Refresh");
+  expect(widgetKernel(icon).state.semantics.label).toBe("Refresh");
+  expect(widgetKernel(icon).state.layout.minWidth).toEqual({ unit: "px", value: 28 });
 
   const labeled = new Button("Open").look("iconLabel").iconName("folder");
-  expect(labeled.childNodes.map((c) => c.state.content.text)).toEqual([undefined, "Open"]);
-  expect(labeled.state.layout.mode).toBe("column");
+  expect(labeled.childNodes.map((c) => widgetKernel(c).state.content.text)).toEqual([
+    undefined,
+    "Open",
+  ]);
+  expect(widgetKernel(labeled).state.layout.mode).toBe("column");
 
   const back = new Button("x").look("icon").look("standard");
-  expect(back.state.paint.recipe).toBe("button");
-  expect(back.state.layout.minWidth).toBeUndefined();
-  expect(back.state.content.text).toBe("x");
+  expect(widgetKernel(back).state.paint.recipe).toBe("button");
+  expect(widgetKernel(back).state.layout.minWidth).toBeUndefined();
+  expect(widgetKernel(back).state.content.text).toBe("x");
 
   const kept = new Button("x").minW(40).look("icon").look("ghost");
-  expect(kept.state.layout.minWidth).toEqual({ unit: "px", value: 40 });
-  expect(kept.state.paint.recipe).toBe("ghost-button");
+  expect(widgetKernel(kept).state.layout.minWidth).toEqual({ unit: "px", value: 40 });
+  expect(widgetKernel(kept).state.paint.recipe).toBe("ghost-button");
 });
 
 test("a glyph given after the tool look is taken back with it", () => {
   const late = new Button("x").look("tool").iconName("play").look("standard");
-  expect(late.state.paint.recipe).toBe("button");
-  expect(late.state.layout.padding).toBeUndefined();
-  expect(late.state.paint.border).toBeUndefined();
-  expect(late.state.paint.background).toBeUndefined();
-  expect(late.state.paint.states?.hover).toBeUndefined();
+  expect(widgetKernel(late).state.paint.recipe).toBe("button");
+  expect(widgetKernel(late).state.layout.padding).toBeUndefined();
+  expect(widgetKernel(late).state.paint.border).toBeUndefined();
+  expect(widgetKernel(late).state.paint.background).toBeUndefined();
+  expect(widgetKernel(late).state.paint.states?.hover).toBeUndefined();
   expect(late.getIconName()).toBe("play");
 });
 
 test("a pressed icon tool button keeps an accent wash over its clear face", () => {
   const toggle = new Button().look("tool").icon("bold-solid").pressed(true);
   const context = { kind: "button" as const, selected: true, semanticPressed: true };
-  const on = resolveWidgetStyle(toggle.state.layout, toggle.state.paint, context);
+  const on = resolveWidgetStyle(
+    widgetKernel(toggle).state.layout,
+    widgetKernel(toggle).state.paint,
+    context,
+  );
   expect(on.paint.background).toEqual({ rgb: [0, 0, 0], opacity: 0 });
   expect(on.paint.overlay).toEqual({ token: "accent", opacity: 0.22 });
-  const off = resolveWidgetStyle(toggle.state.layout, toggle.state.paint, { kind: "button" });
+  const off = resolveWidgetStyle(
+    widgetKernel(toggle).state.layout,
+    widgetKernel(toggle).state.paint,
+    { kind: "button" },
+  );
   expect(off.paint.background).toEqual({ rgb: [0, 0, 0], opacity: 0 });
 });
 
 test("dropdown(false) gives back the button's own right padding", () => {
   const padded = new Button("Run: Form1").look("tool").padR(7);
   padded.dropdown();
-  expect(padded.state.paint.menuCaret).toBe("trailing");
-  expect(padded.state.layout.paddingRight).toBe(MENU_CARET_TRAILING.padRight);
+  expect(widgetKernel(padded).state.paint.menuCaret).toBe("trailing");
+  expect(widgetKernel(padded).state.layout.paddingRight).toBe(MENU_CARET_TRAILING.padRight);
   // Turning it on twice keeps the first padding to give back.
   padded.dropdown();
   padded.dropdown(false);
-  expect(padded.state.paint.menuCaret).toBeUndefined();
-  expect(padded.state.layout.paddingRight).toBe(7);
+  expect(widgetKernel(padded).state.paint.menuCaret).toBeUndefined();
+  expect(widgetKernel(padded).state.layout.paddingRight).toBe(7);
   // A button with no right padding of its own goes back to none.
   const plain = new Button("Pick").dropdown().dropdown(false);
-  expect(plain.state.layout.paddingRight).toBeUndefined();
+  expect(widgetKernel(plain).state.layout.paddingRight).toBeUndefined();
   // dropdown(false) on a button that never had the caret leaves its padding.
-  expect(new Button("x").padR(5).dropdown(false).state.layout.paddingRight).toBe(5);
+  expect(widgetKernel(new Button("x").padR(5).dropdown(false)).state.layout.paddingRight).toBe(5);
 });
 
 const hoveredPaint = (button: Button) =>
-  resolveWidgetStyle(button.state.layout, button.state.paint, {
+  resolveWidgetStyle(widgetKernel(button).state.layout, widgetKernel(button).state.paint, {
     kind: "button",
     hovered: true,
   }).paint;
@@ -212,19 +226,27 @@ test("an authored state background replaces the face's wash", () => {
   const x = accentColor(0.3);
   for (const make of faces) {
     const hover = make().hover(new Style().background(x));
-    const h = resolveWidgetStyle(hover.state.layout, hover.state.paint, {
-      kind: "button",
-      hovered: true,
-    }).paint;
+    const h = resolveWidgetStyle(
+      widgetKernel(hover).state.layout,
+      widgetKernel(hover).state.paint,
+      {
+        kind: "button",
+        hovered: true,
+      },
+    ).paint;
     expect(h.background).toEqual({ token: "accent", opacity: 0.3 });
     expect(h.overlay).toBeUndefined();
 
     const active = make().active(new Style().background(x));
-    const a = resolveWidgetStyle(active.state.layout, active.state.paint, {
-      kind: "button",
-      hovered: true,
-      pressed: true,
-    }).paint;
+    const a = resolveWidgetStyle(
+      widgetKernel(active).state.layout,
+      widgetKernel(active).state.paint,
+      {
+        kind: "button",
+        hovered: true,
+        pressed: true,
+      },
+    ).paint;
     expect(a.background).toEqual({ token: "accent", opacity: 0.3 });
     expect(a.overlay).toBeUndefined();
   }
@@ -234,29 +256,35 @@ test("a caller's state looks stay over the face through a look change", () => {
   const accent = new Style().background(accentColor(0.5));
   const button = new Button("x").look("tool").iconName("play").hover(accent);
   // The tool face's hover border shows under the caller's background.
-  expect(button.state.paint.states?.hover?.background).toEqual({ token: "accent", opacity: 0.5 });
-  expect(button.state.paint.states?.hover?.border).toBeDefined();
+  expect(widgetKernel(button).state.paint.states?.hover?.background).toEqual({
+    token: "accent",
+    opacity: 0.5,
+  });
+  expect(widgetKernel(button).state.paint.states?.hover?.border).toBeDefined();
   button.look("standard");
   // The face's states are taken back; the caller's look is not.
-  expect(button.state.paint.states?.hover).toEqual({
+  expect(widgetKernel(button).state.paint.states?.hover).toEqual({
     background: { token: "accent", opacity: 0.5 },
   });
   button.look("icon");
-  expect(button.state.paint.states?.hover?.background).toEqual({ token: "accent", opacity: 0.5 });
-  expect(button.state.paint.states?.pressed?.overlay).toBeDefined();
+  expect(widgetKernel(button).state.paint.states?.hover?.background).toEqual({
+    token: "accent",
+    opacity: 0.5,
+  });
+  expect(widgetKernel(button).state.paint.states?.pressed?.overlay).toBeDefined();
 });
 
 test("state overrides replace as a layer; clearing them shows the widget's own", () => {
   const button = new Button("x").look("icon");
-  const own = button.state.paint.states;
+  const own = widgetKernel(button).state.paint.states;
   const kernel = widgetKernel(button);
   kernel.setStateOverrides({ hover: { opacity: 0.5 }, selected: { opacity: 0.25 } });
-  expect(button.state.paint.states?.hover).toEqual({ ...own?.hover, opacity: 0.5 });
-  expect(button.state.paint.states?.selected).toEqual({ opacity: 0.25 });
+  expect(widgetKernel(button).state.paint.states?.hover).toEqual({ ...own?.hover, opacity: 0.5 });
+  expect(widgetKernel(button).state.paint.states?.selected).toEqual({ opacity: 0.25 });
   // The widget restyling itself keeps the overrides.
   button.look("iconLabel");
-  expect(button.state.paint.states?.hover?.opacity).toBe(0.5);
+  expect(widgetKernel(button).state.paint.states?.hover?.opacity).toBe(0.5);
   expect(kernel.ownStates.hover?.opacity).toBeUndefined();
   kernel.setStateOverrides({});
-  expect(button.state.paint.states).toEqual(kernel.ownStates);
+  expect(widgetKernel(button).state.paint.states).toEqual(kernel.ownStates);
 });

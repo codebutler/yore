@@ -1,18 +1,24 @@
-import { expect, test } from "bun:test";
-import { RecordingRenderer } from "../../sdk/gui/widget-kernel.ts";
+import { required as requiredFixtureValue } from "../../sdk/std/testing/required.ts";
+import { afterAll, expect, test } from "bun:test";
+import { recordingEnvironment } from "../../sdk/gui/test-environment.ts";
 import { Window } from "../../sdk/gui/toolkit.ts";
 import { windowSystem } from "../../sdk/gui/internal/window-system.ts";
 import { buildSpinView } from "./view.ts";
 
+const environments: Array<ReturnType<typeof recordingEnvironment>> = [];
+afterAll(() => {
+  for (const host of environments) host.environment.dispose();
+});
 function recordingWindow(): Window {
   const root = new Window({ frame: { name: "spin-commands", noTitlebar: true, noResize: true } });
-  const mounted = root.mount(new RecordingRenderer(), "spin-commands");
-  root.own(() => mounted.unmount());
+  const host = recordingEnvironment();
+  environments.push(host);
+  host.environment.mount(root);
   windowSystem(root).reveal(false);
   return root;
 }
 
-test("Spin declares its commands, an empty title list and the old toolbar as default", () => {
+test("Spin declares its commands, an empty title list and the old toolbar as default", async () => {
   const win = recordingWindow();
   const view = buildSpinView(win);
   const spec: Array<[string, string, string | null, string]> = [
@@ -23,7 +29,10 @@ test("Spin declares its commands, an empty title list and the old toolbar as def
     ["spin.open-in-surf", "Open in Surf", "external-link", "Open in Surf"],
   ];
   for (const [id, label, icon, tooltip] of spec) {
-    const command = win.command(id)!;
+    const command = requiredFixtureValue(
+      win.command(id),
+      "Spin declares its commands, an empty title list and the old toolbar as default requires win.command(id)",
+    );
     expect([id, command.getLabel(), command.getIcon(), command.getTooltip()]).toEqual([
       id,
       label,
@@ -42,6 +51,12 @@ test("Spin declares its commands, an empty title list and the old toolbar as def
   ]);
   expect(win.toolbarItems()).toEqual([]);
   // Publish is available until a publish is running.
-  expect(win.command("spin.publish")!.isEnabled()).toBe(true);
+  expect(
+    requiredFixtureValue(
+      win.command("spin.publish"),
+      'Spin declares its commands, an empty title list and the old toolbar as default requires win.command("spin.publish")',
+    ).isEnabled(),
+  ).toBe(true);
+  await view.onQuit();
   view.dispose();
 });

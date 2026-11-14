@@ -27,6 +27,7 @@ import { verifyImProof, verifyRoomProof } from "../../../system/chat-proof.ts";
 import { readLocalStorage } from "../../../platform/storage.ts";
 export { senderCandidatesForPeer, resolveSignedSender } from "./sender-candidates.ts";
 import { nip44 as nip44Raw } from "../../../../vendor/nostr-tools/nostr-tools.mjs";
+import { promiseFrom } from "../../../std/promise.ts";
 
 const nip44 = nip44Raw as {
   v2: {
@@ -39,10 +40,7 @@ const nip44 = nip44Raw as {
 const enc = new TextEncoder();
 const dec = new TextDecoder();
 
-export async function sign<T extends object>(
-  payload: T,
-  signingPrivateKey: Uint8Array,
-): Promise<string> {
+export async function sign(payload: object, signingPrivateKey: Uint8Array): Promise<string> {
   const bytes = canonicalBytes(payload as CanonicalValue);
   const sig = await signBytes(signingPrivateKey, bytes);
   return bytesToHex(sig);
@@ -50,7 +48,7 @@ export async function sign<T extends object>(
 
 /** `sign` with the user's own key, which stays in the identity service:
  *  what Buzz signs its envelopes with. */
-export async function signAsMe<T extends object>(payload: T): Promise<string> {
+export async function signAsMe(payload: object): Promise<string> {
   return sign(payload, requireCurrent().signingPrivateKey);
 }
 
@@ -59,8 +57,8 @@ export function proofSigner(privateKey: Uint8Array): (bytes: Uint8Array) => Prom
   return async (bytes) => bytesToHex(await signBytes(privateKey, bytes));
 }
 
-export async function verify<T extends object>(
-  payload: T,
+export async function verify(
+  payload: object,
   sigHex: string,
   signerPubkeyHex: string,
   kind = "envelope",
@@ -327,14 +325,16 @@ export interface InviteInner {
   ts: number;
 }
 
-export async function encryptForPeer(
+export function encryptForPeer(
   payload: InviteInner,
   ourEcdhPrivKey: Uint8Array,
   theirEcdhPubHex: string,
 ): Promise<InvitePayload> {
-  const conversationKey = nip44.v2.utils.getConversationKey(ourEcdhPrivKey, theirEcdhPubHex);
-  const ciphertext = nip44.v2.encrypt(JSON.stringify(payload), conversationKey);
-  return { v: 2, ciphertext };
+  return promiseFrom(() => {
+    const conversationKey = nip44.v2.utils.getConversationKey(ourEcdhPrivKey, theirEcdhPubHex);
+    const ciphertext = nip44.v2.encrypt(JSON.stringify(payload), conversationKey);
+    return { v: 2, ciphertext };
+  });
 }
 
 /** `encryptForPeer` from the user's own key. */
@@ -407,5 +407,5 @@ export function newMsgId(): string {
   b[6] = (b[6] & 0x0f) | 0x40;
   b[8] = (b[8] & 0x3f) | 0x80;
   const h = bytesToHex(b);
-  return `${h.substr(0, 8)}-${h.substr(8, 4)}-${h.substr(12, 4)}-${h.substr(16, 4)}-${h.substr(20, 12)}`;
+  return `${h.slice(0, 8)}-${h.slice(8, 12)}-${h.slice(12, 16)}-${h.slice(16, 20)}-${h.slice(20, 32)}`;
 }

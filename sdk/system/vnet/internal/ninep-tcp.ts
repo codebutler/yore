@@ -62,7 +62,7 @@ export function createNinePFramer(
       const size = buf[0] | (buf[1] << 8) | (buf[2] << 16) | (buf[3] << 24);
       if (size < MIN_FRAME || size > MAX_FRAME) {
         dead = true;
-        onError(`9p/tcp: bad frame size ${size}`);
+        onError(`9p/tcp: bad frame size ${String(size)}`);
         return;
       }
       if (buf.length < size) return;

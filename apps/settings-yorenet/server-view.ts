@@ -64,6 +64,12 @@ import { buildFileNodes, loadKvRows } from "./server-store.ts";
 import { serviceHeader } from "./sharing-view.ts";
 import { bindWidget } from "../../sdk/gui/reactive.ts";
 
+// Promise rejection handlers forward the logger's opaque completion; keep
+// runtime console member lookup, receiver and promise adoption unchanged.
+declare const console: Omit<typeof globalThis.console, "warn"> & {
+  warn(...args: unknown[]): unknown;
+};
+
 export interface ServerTabHandle {
   widget: Box;
   webOn: ReadSignal<boolean>;
@@ -83,10 +89,10 @@ function fmtAgo(ms: number): string {
   if (!ms) return "never";
   const diff = Date.now() - ms;
   if (diff < 5_000) return "just now";
-  if (diff < 60_000) return Math.round(diff / 1000) + "s ago";
-  if (diff < 3_600_000) return Math.round(diff / 60_000) + "m ago";
-  if (diff < 86_400_000) return Math.round(diff / 3_600_000) + "h ago";
-  return Math.round(diff / 86_400_000) + "d ago";
+  if (diff < 60_000) return String(Math.round(diff / 1000)) + "s ago";
+  if (diff < 3_600_000) return String(Math.round(diff / 60_000)) + "m ago";
+  if (diff < 86_400_000) return String(Math.round(diff / 3_600_000)) + "h ago";
+  return String(Math.round(diff / 86_400_000)) + "d ago";
 }
 
 function fmtTime(ms: number): string {
@@ -181,11 +187,19 @@ export function buildServerTab(cx: ViewCx, opts: ServerTabOpts): ServerTabHandle
 
   // User-invocable commands (a button click, a future key chord, and
   // scripting can all dispatch these — the cx contract).
-  cx.action("toggle-serving", () => toggleServing(!serving.get()));
-  cx.action("visit-site", () => visitSite());
+  cx.action("toggle-serving", () => {
+    toggleServing(!serving.get());
+  });
+  cx.action("visit-site", () => {
+    visitSite();
+  });
 
   // ── Subscriptions (torn down with the view's ownership root) ──────────
-  onCleanup(servingEnabledProp.on(() => serving.set(getServingEnabledSync())));
+  onCleanup(
+    servingEnabledProp.on(() => {
+      serving.set(getServingEnabledSync());
+    }),
+  );
   onCleanup(
     busOn(TOPIC_KV_CHANGED, () => {
       if (sub.get() === "kv") void refreshKv();
@@ -504,7 +518,11 @@ export function buildServerTab(cx: ViewCx, opts: ServerTabOpts): ServerTabHandle
       new Box()
         .flexRow()
         .gap(6)
-        .child(new Button().icon("reload", "Refresh").onClick(() => refreshLog()))
+        .child(
+          new Button().icon("reload", "Refresh").onClick(() => {
+            refreshLog();
+          }),
+        )
         .child(
           new Button().icon("trash", "Clear log").onClick(() => {
             clearLog();
@@ -543,7 +561,9 @@ export function buildServerTab(cx: ViewCx, opts: ServerTabOpts): ServerTabHandle
     { value: "log" as const, label: "Request Log" },
   ])
     .bindValue(sub)
-    .onChange((value) => sub.set(value))
+    .onChange((value) => {
+      sub.set(value);
+    })
     .onChange((value) => {
       if (value === "kv") void refreshKv();
       else if (value === "files") void refreshFiles();

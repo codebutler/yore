@@ -23,7 +23,9 @@ import type { Widget } from "./widget.ts";
 /** `localStorage["yore.tabs.overflowDebug"]="1"` traces every reflow: why it
  *  ran, what it measured, which tabs it hid (`[tabs-overflow]`). */
 export const TABS_OVERFLOW_DEBUG = "yore.tabs.overflowDebug";
-const dbg = (...values: unknown[]) => flagLog(TABS_OVERFLOW_DEBUG, "tabs-overflow", ...values);
+const dbg = (...values: unknown[]) => {
+  flagLog(TABS_OVERFLOW_DEBUG, "tabs-overflow", ...values);
+};
 
 export interface OverflowTab {
   readonly widget: Widget;

@@ -176,7 +176,7 @@ export function missingBuzzImport(source: string): string | null {
   const code = source.replace(/\/\/[^\n]*/g, "").replace(/"(?:[^"\\]|\\.)*"/g, '""');
   const imported = new Set<string>();
   for (const m of source.matchAll(/^\s*import\s+"buzz"\s+for\s+([^\n]*)/gm))
-    for (const n of m[1]!.split(",")) imported.add(n.trim().split(/\s+/)[0]!);
+    for (const n of m[1].split(",")) imported.add(n.trim().split(/\s+/)[0]);
   const used = BUZZ_CLASSES.filter((c) => new RegExp(`\\b${c}\\s*\\.`).test(code));
   const lacking = used.filter((c) => !imported.has(c));
   if (!lacking.length) return null;

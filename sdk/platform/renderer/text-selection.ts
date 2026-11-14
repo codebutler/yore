@@ -79,7 +79,10 @@ export class TextSelection {
     at: { readonly x: number; readonly y: number; readonly time: number; readonly extend: boolean },
   ): void {
     const source = this.host.source(id);
-    if (!source) return this.clear();
+    if (!source) {
+      this.clear();
+      return;
+    }
     const clicks = this.#clicks.press(at.x, at.y, at.time);
     const place = { id, offset: clamp(offset, source.length) };
     this.#pointerId = pointerId;
@@ -100,7 +103,7 @@ export class TextSelection {
       const start = { id, offset: range.start };
       const end = { id, offset: range.end };
       this.#origin = { start, end };
-      this.#set(start, end, `press ×${clicks}`);
+      this.#set(start, end, `press ×${String(clicks)}`);
     } else {
       this.#origin = null;
       this.#set(place, place, "press");
@@ -277,6 +280,6 @@ export function compareDocumentOrder(
   if (i === left.length) return -1;
   if (i === right.length) return 1;
   if (i === 0) return 0; // different trees: no order
-  const siblings = childrenOf(left[i - 1]!);
-  return siblings.indexOf(left[i]!) - siblings.indexOf(right[i]!);
+  const siblings = childrenOf(left[i - 1]);
+  return siblings.indexOf(left[i]) - siblings.indexOf(right[i]);
 }

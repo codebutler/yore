@@ -77,7 +77,7 @@ export class FetchXmlHttpRequest extends EventTarget {
         this.onload?.();
         this.dispatchEvent(new Event("load"));
       },
-      (error) => {
+      (error: unknown) => {
         if (!this.#controller.signal.aborted) {
           this.onerror?.(error);
           this.dispatchEvent(new Event("error"));

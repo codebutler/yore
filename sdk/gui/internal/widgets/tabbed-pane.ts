@@ -83,7 +83,7 @@ export class TabbedPane<T extends string = string> extends Widget {
       .flexCol()
       .growAuto()
       .minH(0);
-    const current = signal<T>((options[0]?.value ?? "") as T);
+    const current = signal<T>(options[0]?.value ?? "");
     this.#current = current;
     widgetKernel(this.strip).semantics({ role: "tablist" });
     this.#fill = fillTabStrip(this.strip, options, current, variant, (value) => {
@@ -109,7 +109,7 @@ export class TabbedPane<T extends string = string> extends Widget {
     this.#fill.set(options);
     this.#none.set(options.length === 0);
     if (!options.some((option) => option.value === this.#current.get()))
-      this.#current.set((options[0]?.value ?? "") as T);
+      this.#current.set(options[0]?.value ?? "");
     return this;
   }
 

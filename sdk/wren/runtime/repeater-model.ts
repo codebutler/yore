@@ -38,7 +38,7 @@ interface Placed extends Nested {
  *  a control under no Repeater is absent. A parent that is not on the form
  *  counts as the form (the form model lifts those; this is the leaf's
  *  reading of the same list). */
-export function templateMap<T extends Nested>(controls: readonly T[]): Map<string, string> {
+export function templateMap(controls: readonly Nested[]): Map<string, string> {
   const byId = new Map(controls.map((c) => [c.id, c]));
   const out = new Map<string, string>();
   for (const c of controls) {
@@ -69,8 +69,8 @@ export function templateControls<T extends Placed>(
 /** How big one row is: the box the template's top-level controls cover
  *  from the Repeater's top-left (at least one pixel each way), or — with no
  *  template yet — the Repeater's width and a default row height. */
-export function templateExtent<T extends Placed>(
-  controls: readonly T[],
+export function templateExtent(
+  controls: readonly Placed[],
   repeater: Placed,
 ): { readonly width: number; readonly height: number } {
   const direct = controls.filter((c) => c.parent === repeater.id);
@@ -118,5 +118,5 @@ export function repeaterItemType(
   const type = item.type?.replace(/\s+/g, " ").trim();
   if (!type) return null;
   const m = /^(?:Signal\(of |Computed\(of )?List\(of (.+?)\)\)?$/.exec(type);
-  return m ? m[1]! : null;
+  return m ? m[1] : null;
 }

@@ -2,8 +2,10 @@
 // Array arguments are the selection, in selection order. Unselectable/locked/
 // hidden items never participate in edits; resizable:false additionally skips sizing.
 // Unchanged items retain identity (including extra caller-owned fields).
+import { requiredValue } from "./internal/invariant.ts";
 import type { SizingMode } from "./sizing.ts";
 import { snapToCell } from "./internal/drag-math.ts";
+import { itemAt } from "../std/array.ts";
 
 /** A size, in pixels. */
 export interface DesignSize {
@@ -528,16 +530,16 @@ function spacing<T extends DesignItem>(
   const ordered = items.filter(editable).sort((a, b) => a[axis] - b[axis]);
   if (ordered.length < (mode === "equal" ? 3 : 2)) return [...items];
   const size = axis === "x" ? "width" : "height";
-  const first = ordered[0]!,
-    last = ordered[ordered.length - 1]!;
+  const first = ordered[0],
+    last = ordered[ordered.length - 1];
   const gap =
     (last[axis] + last[size] - first[axis] - ordered.reduce((sum, item) => sum + item[size], 0)) /
     (ordered.length - 1);
   const updates = new Map<T, T>();
   let end = first[axis] + first[size];
   for (let i = 1; i < ordered.length; i++) {
-    const item = ordered[i]!,
-      previous = ordered[i - 1]!;
+    const item = ordered[i],
+      previous = ordered[i - 1];
     const oldGap = item[axis] - previous[axis] - previous[size];
     const nextGap =
       mode === "equal"
@@ -644,7 +646,9 @@ export function absoluteRect<T extends DesignItem>(
   let x = own.x,
     y = own.y;
   for (let up = parents.get(id) ?? null; up !== null; up = parents.get(up) ?? null) {
-    const rect = rectOf(byId.get(up)!);
+    const rect = rectOf(
+      requiredValue(byId.get(up), "design-surface-geom.ts: expected byId.get(up)"),
+    );
     x += rect.x;
     y += rect.y;
   }
@@ -670,7 +674,7 @@ export function hitItem<T extends DesignItem>(
   const search = (container: string | null, ox: number, oy: number): T | undefined => {
     const level = items.filter((item) => parents.get(item.id) === container);
     for (let i = level.length - 1; i >= 0; i--) {
-      const item = level[i]!;
+      const item = level[i];
       if (item.hidden) continue;
       const rect = { x: ox + item.x, y: oy + item.y, width: item.width, height: item.height };
       if (!inside(rect, x, y)) continue;
@@ -728,8 +732,8 @@ export function flowInsertion(
   index: number,
 ): DesignRect {
   const row = flow.direction === "row";
-  const before = rects[index - 1];
-  const after = rects[index];
+  const before = itemAt(rects, index - 1);
+  const after = itemAt(rects, index);
   const main = after
     ? (row ? after.x : after.y) - (before ? flow.gap / 2 : Math.min(flow.gap, flow.padding) / 2)
     : before

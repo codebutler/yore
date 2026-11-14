@@ -127,10 +127,11 @@ export async function inventoryUserFs(storage: UserFsStorage): Promise<UserFsInv
   const parentFirst: RecordHeader[] = [];
   const stack = [root];
   while (stack.length) {
-    const header = stack.pop()!;
+    const header = stack.pop();
+    if (!header) break;
     parentFirst.push(header);
     const siblings = children.get(header.id) ?? [];
-    for (let index = siblings.length - 1; index >= 0; index--) stack.push(siblings[index]!);
+    for (let index = siblings.length - 1; index >= 0; index--) stack.push(siblings[index]);
   }
   if (parentFirst.length !== headers.length) throw new Error("VFS has an unreachable inode");
   const baseline = JSON.stringify({ headers, sessions, states, versionIds });
@@ -170,7 +171,7 @@ export async function inventoryUserFs(storage: UserFsStorage): Promise<UserFsInv
           !Number.isSafeInteger(version.size) ||
           version.size < 0
         )
-          throw new Error(`VFS version ${vid} is missing or references an unknown inode`);
+          throw new Error(`VFS version ${String(vid)} is missing or references an unknown inode`);
         yield version;
       }
     },

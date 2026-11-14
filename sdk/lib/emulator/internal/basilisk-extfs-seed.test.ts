@@ -1,4 +1,4 @@
-// @ts-nocheck
+import { fixturePromise } from "../../../std/testing/promise.ts";
 import { test, expect } from "bun:test";
 import { collectExtfsSeed } from "./basilisk-extfs-seed.ts";
 
@@ -16,8 +16,8 @@ test("walks a synthetic tree into relative seed paths", async () => {
   };
   const out = await collectExtfsSeed(
     "/Home/Documents",
-    async (p) => tree[p] ?? [],
-    async (p) => files[p] ?? null,
+    (p) => fixturePromise(() => tree[p] ?? []),
+    (p) => fixturePromise(() => files[p] ?? null),
   );
   expect(out.map((f) => f.relPath).sort()).toEqual(["a.txt", "sub/b.txt"]);
   expect(new TextDecoder().decode(out.find((f) => f.relPath === "a.txt").bytes)).toBe("A");

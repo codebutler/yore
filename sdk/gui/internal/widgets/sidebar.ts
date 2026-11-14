@@ -11,6 +11,7 @@ import { ListView } from "./list-view.ts";
 import { Text } from "./text.ts";
 import { Widget, accentColor, foregroundColor } from "./widget.ts";
 import { widgetKernel } from "../widget-kernel-access.ts";
+import { itemAt } from "../../../std/array.ts";
 
 /** One row of a sidebar: the value it selects, its label, and what sits beside it. */
 export interface SidebarItemSpec {
@@ -101,7 +102,9 @@ export class Sidebar extends Widget {
       .minW(0)
       .semantics({ role: "navigation" });
 
-    this.own(() => this.#disposeBorrowed());
+    this.own(() => {
+      this.#disposeBorrowed();
+    });
     this.#build(groups);
   }
 
@@ -142,7 +145,7 @@ export class Sidebar extends Widget {
         .virtual({ estimateSize: 26, overscan: 8 })
         .onRowNeeded(({ index, row }) => {
           row.plain();
-          const entry = entries[index];
+          const entry = itemAt(entries, index);
           if (entry?.kind === "header")
             row.child(new Text(entry.label).style("section").size(11).padT(8).padX(12).padB(2));
           else if (entry?.kind === "item") row.child(this.#item(entry.item, current, pick, true));
@@ -277,7 +280,9 @@ export class Sidebar extends Widget {
           .selectedStyle(
             new Style().background(accentColor(0.22)).foreground(foregroundColor()).weight("bold"),
           )
-          .onClick(() => pick(item.id)),
+          .onClick(() => {
+            pick(item.id);
+          }),
       ).onKeyEvent((event) => {
         if (
           event.kind !== "down" ||

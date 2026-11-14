@@ -9,7 +9,7 @@ export type ExeKind = "pe" | "dos" | "unknown";
 function readU32(bytes: Uint8Array, off: number): number {
   if (off + 4 > bytes.length) return 0;
   return (
-    (bytes[off]! | (bytes[off + 1]! << 8) | (bytes[off + 2]! << 16) | (bytes[off + 3]! << 24)) >>> 0
+    (bytes[off] | (bytes[off + 1] << 8) | (bytes[off + 2] << 16) | (bytes[off + 3] << 24)) >>> 0
   );
 }
 

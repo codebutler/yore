@@ -1,3 +1,4 @@
+import { required as requireFixture } from "../../../std/testing/required.ts";
 import { test, expect } from "bun:test";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -76,7 +77,14 @@ test("a killed Bun process releases its SQLite owner lock for exact crash recove
     expect((await fs.getSession(sid))?.endReason).toBe("crash");
     expect((await fs.readById(id)).body).toBe("last committed stroke");
     const close = (await fs.getSession(sid))?.closeVid;
-    expect((await fs.readVersionById(id, close!))?.snapshot.body).toBe("last committed stroke");
+    expect(
+      (
+        await fs.readVersionById(
+          id,
+          requireFixture(close, "shared-history.test.ts:79: expected close"),
+        )
+      )?.snapshot.body,
+    ).toBe("last committed stroke");
   } finally {
     child.kill();
     await child.exited;

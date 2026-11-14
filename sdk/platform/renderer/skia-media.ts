@@ -45,20 +45,23 @@ export class SkiaMediaPlayers {
     if (!player) {
       const media = this.#create();
       const created: Player = { media, offs: [], source: null, playing: false };
-      const time = () =>
+      const time = () => {
         this.#emit({
           type: "media-time",
           id,
           currentTime: finite(media.currentTime),
           duration: finite(media.duration),
         });
+      };
       created.offs.push(
         media.onLoadedMetadata(() => {
           this.#emit({ type: "media-loaded", id });
           time();
         }),
         media.onTimeUpdate(time),
-        media.onEnded(() => this.#playing(id, created, false)),
+        media.onEnded(() => {
+          this.#playing(id, created, false);
+        }),
         media.onError((error) => {
           console.error("[skia-media] audio failed:", error);
           this.#playing(id, created, false);
@@ -89,8 +92,9 @@ export class SkiaMediaPlayers {
           this.#playing(id, player, true);
           this.#emit({ type: "media-play-result", id, requestId, error: null });
         },
-        (error: unknown) =>
-          this.#emit({ type: "media-play-result", id, requestId, error: message(error) }),
+        (error: unknown) => {
+          this.#emit({ type: "media-play-result", id, requestId, error: message(error) });
+        },
       );
     } else if (action.type === "pause") {
       media.pause();
@@ -111,9 +115,9 @@ export class SkiaMediaPlayers {
     if (!player) return;
     this.#players.delete(id);
     for (const off of player.offs) off();
-    void player.media
-      .dispose()
-      .catch((error: unknown) => console.error("[skia-media] audio retirement failed:", error));
+    void player.media.dispose().catch((error: unknown) => {
+      console.error("[skia-media] audio retirement failed:", error);
+    });
   }
 
   dispose(): void {

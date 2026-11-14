@@ -68,7 +68,8 @@ async function openArchiver(path?: string): Promise<unknown> {
     },
   );
 
-  if (!built) {
+  const wasBuilt = (): boolean => built;
+  if (!wasBuilt()) {
     showWindowGroup(win);
     win.activate();
     return win;

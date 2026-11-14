@@ -225,7 +225,7 @@ export class TiledSource {
     const rivers: RiverFeature[] = [];
     for (let x = xmin; x <= xmax; x++) {
       for (let y = ymin; y <= ymax; y++) {
-        const key = `${z}/${x}/${y}`;
+        const key = `${String(z)}/${String(x)}/${String(y)}`;
         let e = this.cache.get(key);
         if (!e) {
           e = { state: "loading", data: null };

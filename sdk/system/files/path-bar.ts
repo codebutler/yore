@@ -1,3 +1,4 @@
+import { itemAt } from "../../std/array.ts";
 // The path bar: Back/Forward/Up beside a breadcrumb that turns into a
 // type-a-path field with folder completion. Filer, the file picker and
 // Archiver share it. The host owns history and the folder tree; this widget
@@ -243,7 +244,7 @@ function initializePathBar(
         environmentOf(fieldWidget),
       )
         .onActivate(({ index }) => {
-          const item = completions[index];
+          const item = itemAt(completions, index);
           if (item) acceptCompletion(item);
         })
         .onHover(({ index }) => {
@@ -251,7 +252,9 @@ function initializePathBar(
           highlightIndex = index;
           listbox?.highlight(index);
         })
-        .onDismiss(() => dismissCompletions(handle));
+        .onDismiss(() => {
+          dismissCompletions(handle);
+        });
       listbox = handle;
       flagLog("yore.files.pathBarDebug", "files-path-bar", "open completions", {
         id: handle.id,
@@ -291,7 +294,7 @@ function initializePathBar(
     renderCompletions();
   }
 
-  function enterEdit(): void {
+  function enterEdit(): undefined {
     if (editMode) return;
     editMode = true;
     renderCrumbs();
@@ -321,7 +324,7 @@ function initializePathBar(
     });
   }
 
-  function exitEdit(): void {
+  function exitEdit(): undefined {
     if (!editMode) return;
     closeCompletions();
     offEdit?.();
@@ -424,7 +427,9 @@ function initializePathBar(
         .autocomplete("off")
         .ariaLabel("Path")
         .value(currentPath)
-        .onBlur(() => exitEdit())
+        .onBlur(() => {
+          exitEdit();
+        })
         .onInput(() => void updateCompletions());
       fieldWidget = field;
       scroll.child(field);

@@ -39,9 +39,9 @@ export function tcpSynDetail(ip: Uint8Array): string | null {
     (ip[o] * 0x1000000 + (ip[o + 1] << 16) + (ip[o + 2] << 8) + ip[o + 3]) >>> 0;
   const hex = Array.from(ip.subarray(0, t + 20), (b) => b.toString(16).padStart(2, "0")).join("");
   return (
-    `SYN${flags & 0x10 ? "/ACK" : ""} seq=${u32(t + 4)} ack=${u32(t + 8)} ` +
-    `ttl=${ip[8]} win=${u16(t + 14)} ipck=0x${u16(10).toString(16)} tcpck=0x${u16(t + 16).toString(16)} ` +
-    `doff=${(ip[t + 12] >> 4) * 4} | ${hex}`
+    `SYN${flags & 0x10 ? "/ACK" : ""} seq=${String(u32(t + 4))} ack=${String(u32(t + 8))} ` +
+    `ttl=${String(ip[8])} win=${String(u16(t + 14))} ipck=0x${u16(10).toString(16)} tcpck=0x${u16(t + 16).toString(16)} ` +
+    `doff=${String((ip[t + 12] >> 4) * 4)} | ${hex}`
   );
 }
 import { readLocalStorage } from "../../../../platform/storage.ts";

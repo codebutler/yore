@@ -1,3 +1,5 @@
+import { fixturePromise } from "../../../std/testing/promise.ts";
+import { required as requireFixture } from "../../../std/testing/required.ts";
 import { bindFileSystem } from "./files-binding.ts";
 import { invalidate } from "./changes.ts";
 import { join } from "node:path";
@@ -25,7 +27,7 @@ const catalog = Object.freeze({
     label: "Fixture",
     kind: "app",
     category: "app",
-    module: async () => ({}),
+    module: () => fixturePromise(() => ({})),
   }),
 }) satisfies NativeFileCatalog;
 
@@ -56,9 +58,11 @@ test("large native writes require confirmed space, including headroom", async ()
   const vfs = createNativeVfs({
     rootDirectory,
     catalog: {},
-    storageEstimate: async () => {
-      if (fail) throw new Error("statfs failed");
-      return { kind: "disk", available };
+    storageEstimate: () => {
+      return fixturePromise(() => {
+        if (fail) throw new Error("statfs failed");
+        return { kind: "disk", available };
+      });
     },
   });
   try {
@@ -81,7 +85,7 @@ test("missing or malformed capacity estimates cannot authorize a large write", a
   const malformed = createNativeVfs({
     rootDirectory: mkdtempSync(join(tmpdir(), "yore-vfs-bad-capacity-")),
     catalog: {},
-    storageEstimate: async () => ({ kind: "disk", available: NaN }),
+    storageEstimate: () => fixturePromise(() => ({ kind: "disk", available: NaN })),
   });
   try {
     await withoutEstimate.init();
@@ -102,7 +106,10 @@ test("native capacity uses space available to the process on its profile filesys
   expect(capacity.kind).toBe("disk");
   expect(capacity.available).toBeGreaterThan(0);
   expect(Number.isSafeInteger(capacity.available)).toBe(true);
-  await expect(nativeDiskCapacity(join(rootDirectory, "missing"))).rejects.toThrow();
+  {
+    expect(nativeDiskCapacity(join(rootDirectory, "missing"))).rejects.toThrow();
+    await Promise.resolve();
+  }
 });
 
 test("native app VFS keeps document sessions and restored versions across profile reopen", async () => {
@@ -117,12 +124,15 @@ test("native app VFS keeps document sessions and restored versions across profil
       type: "file",
       body: "first",
     });
-    fileId = file.id!;
+    fileId = requireFixture(file.id, "vfs-instance.test.ts:120: expected file.id");
     const session = await files.beginSessionById(fileId, { app: "brush" });
     expect(session.open).toBe(true);
     expect((await files.listSessionsById(fileId)).map((row) => row.sid)).toContain(session.id);
     await files.writeById(fileId, { type: "file", body: "second" }, { session: session.id });
-    namedVersion = (await session.checkpoint({ label: "Keep this" }))!.vid;
+    namedVersion = requireFixture(
+      await session.checkpoint({ label: "Keep this" }),
+      'vfs-instance.test.ts:125: expected (await session.checkpoint({ label: "Keep this" }))',
+    ).vid;
     await files.writeById(fileId, { type: "file", body: "third" }, { session: session.id });
     await session.end();
     expect(
@@ -156,27 +166,39 @@ test("upload source dispatches mounted range reads without asking for a full Blo
   let reads = 0,
     closed = 0;
   const backend: BackendFs = {
-    async list() {
-      return [];
+    list() {
+      return fixturePromise(() => {
+        return [];
+      });
     },
-    async stat() {
-      return { type: "file", name: "payload.bin", size: 1_000_000_000 };
+    stat() {
+      return fixturePromise(() => {
+        return { type: "file", name: "payload.bin", size: 1_000_000_000 };
+      });
     },
-    async readBlob() {
-      throw new Error("eager read is forbidden");
+    readBlob() {
+      return fixturePromise(() => {
+        throw new Error("eager read is forbidden");
+      });
     },
-    async openReadSource() {
-      return {
-        size: 1_000_000_000,
-        async read(offset, length) {
-          reads++;
-          expect(length).toBe(65536);
-          return Uint8Array.of(offset % 256);
-        },
-        async close() {
-          closed++;
-        },
-      };
+    openReadSource() {
+      return fixturePromise(() => {
+        return {
+          size: 1_000_000_000,
+          read(offset, length) {
+            return fixturePromise(() => {
+              reads++;
+              expect(length).toBe(65536);
+              return Uint8Array.of(offset % 256);
+            });
+          },
+          close() {
+            return fixturePromise(() => {
+              closed++;
+            });
+          },
+        };
+      });
     },
   };
   try {
@@ -213,12 +235,26 @@ test("Apps presents installed Wap copies read only while Home holds their editab
     expect((await vfs.stat(path))?.writable).toBe(false);
     expect((await vfs.stat(path))?.id).toBe("listing:" + path);
     expect(await vfs.readText(path)).toBe("version: 11\n");
-    await expect(vfs.write(path, { type: "wap", body: "changed" })).rejects.toThrow("read-only");
-    await expect(vfs.patch(path, { body: "changed" })).rejects.toThrow("read-only");
-    await expect(vfs.remove(path)).rejects.toThrow("read-only");
+    {
+      expect(vfs.write(path, { type: "wap", body: "changed" })).rejects.toThrow("read-only");
+      await Promise.resolve();
+    }
+    {
+      expect(vfs.patch(path, { body: "changed" })).rejects.toThrow("read-only");
+      await Promise.resolve();
+    }
+    {
+      expect(vfs.remove(path)).rejects.toThrow("read-only");
+      await Promise.resolve();
+    }
     await vfs.patch(backing, { body: "version: 12\n" });
-    await vfs.checkpointById(created.id!, { label: "Edited project" });
-    const versions = await vfs.listVersionsById(created.id!);
+    await vfs.checkpointById(
+      requireFixture(created.id, "vfs-instance.test.ts:220: expected created.id"),
+      { label: "Edited project" },
+    );
+    const versions = await vfs.listVersionsById(
+      requireFixture(created.id, "vfs-instance.test.ts:221: expected created.id"),
+    );
     expect(versions.length).toBeGreaterThan(0);
     expect(await vfs.readText(path)).toBe("version: 12\n");
     await vfs.remove(backing);
@@ -235,8 +271,14 @@ test("Apps rejects mutation of native files", async () => {
   try {
     await vfs.init();
     expect((await vfs.stat("/Apps/Fixture.app"))?.appId).toBe("fixture");
-    await expect(vfs.write("/Apps/Fixture.app", { type: "app" })).rejects.toThrow("read-only");
-    await expect(vfs.remove("/Apps/Fixture.app")).rejects.toThrow("read-only");
+    {
+      expect(vfs.write("/Apps/Fixture.app", { type: "app" })).rejects.toThrow("read-only");
+      await Promise.resolve();
+    }
+    {
+      expect(vfs.remove("/Apps/Fixture.app")).rejects.toThrow("read-only");
+      await Promise.resolve();
+    }
   } finally {
     await vfs.dispose();
   }
@@ -244,7 +286,10 @@ test("Apps rejects mutation of native files", async () => {
 
 test("native app volumes expose bundled Waps with launch identities from YAML", async () => {
   const rootDirectory = mkdtempSync(join(tmpdir(), "yore-native-bundled-waps-"));
-  const game = SHIPPED_WRAP_PROJECTS.find((item) => item.path.startsWith("/Apps/Games/"))!;
+  const game = requireFixture(
+    SHIPPED_WRAP_PROJECTS.find((item) => item.path.startsWith("/Apps/Games/")),
+    'vfs-instance.test.ts:247: expected SHIPPED_WRAP_PROJECTS.find((item) => item.path.startsWith("/Apps/Games/"))',
+  );
   const vfs = createNativeVfs({
     rootDirectory,
     catalog: {},
@@ -465,7 +510,10 @@ test("dispose drains an admitted readURL before revoking its late object URL", a
     releaseStat();
     url = await read;
     await disposal;
-    await expect(fetch(url)).rejects.toThrow();
+    {
+      expect(fetch(url)).rejects.toThrow();
+      await Promise.resolve();
+    }
   } finally {
     releaseStat();
     await instance.dispose().catch(() => {});
@@ -486,7 +534,7 @@ test("image URLs follow blob overwrites while legacy data URLs remain readable",
     });
     const firstUrl = await vfs.readURL(path);
     expect(await (await fetch(firstUrl)).text()).toBe("first");
-    await vfs.writeById(first.id!, {
+    await vfs.writeById(requireFixture(first.id, "vfs-instance.test.ts:489: expected first.id"), {
       type: "image",
       blob: new Blob(["second"], { type: "image/png" }),
       mime: "image/png",
@@ -508,11 +556,15 @@ test("a notification may dispose reentrantly without losing an accepted mount ow
   let backendDisposals = 0;
   const backend: BackendFs = {
     name: "reentrantFixture",
-    async list() {
-      return [];
+    list() {
+      return fixturePromise(() => {
+        return [];
+      });
     },
-    async stat() {
-      return null;
+    stat() {
+      return fixturePromise(() => {
+        return null;
+      });
     },
     dispose() {
       backendDisposals++;
@@ -573,7 +625,7 @@ test("special folders share a container icon and migrate only old defaults", asy
     });
     expect((await vfs.stat("/Home/Movies"))?.icon).toEqual({ base: "px-heart" });
   } finally {
-    vfs.dispose();
+    await vfs.dispose();
   }
 });
 
@@ -602,7 +654,9 @@ test("disposal awaits an already-ending document session before retiring its bac
   });
   await vfs.init();
   const file = await vfs.write("/Home/Documents/drain", { type: "file", body: "data" });
-  const session = await vfs.beginSessionById(file.id!);
+  const session = await vfs.beginSessionById(
+    requireFixture(file.id, "vfs-instance.test.ts:605: expected file.id"),
+  );
   const end = session.end();
   expect(session.end()).toBe(end);
   await Promise.resolve();
@@ -632,14 +686,27 @@ test("host suspension closes sessions without retiring the filesystem, and teard
   try {
     await vfs.init();
     const file = await vfs.write("/Home/Documents/suspend", { type: "file", body: "before" });
-    const session = await vfs.beginSessionById(file.id!);
-    await vfs.writeById(file.id!, { type: "file", body: "after" }, { session: session.id });
+    const session = await vfs.beginSessionById(
+      requireFixture(file.id, "vfs-instance.test.ts:635: expected file.id"),
+    );
+    await vfs.writeById(
+      requireFixture(file.id, "vfs-instance.test.ts:636: expected file.id"),
+      { type: "file", body: "after" },
+      { session: session.id },
+    );
     suspend();
     await session.end();
     expect(
-      (await vfs.listSessionsById(file.id!)).find((s) => s.sid === session.id)?.endReason,
+      (
+        await vfs.listSessionsById(
+          requireFixture(file.id, "vfs-instance.test.ts:640: expected file.id"),
+        )
+      ).find((s) => s.sid === session.id)?.endReason,
     ).toBe("close");
-    expect((await vfs.readById(file.id!)).body).toBe("after");
+    expect(
+      (await vfs.readById(requireFixture(file.id, "vfs-instance.test.ts:642: expected file.id")))
+        .body,
+    ).toBe("after");
   } finally {
     await vfs.dispose();
   }

@@ -12,6 +12,7 @@ import { showWindowGroup, closeWindow } from "../../sdk/system/windows.ts";
 import { loadAppModule, toggleAppVisibility, openApp } from "../../sdk/system/apps.ts";
 import { alertDialog, confirmDialog, customDialog } from "../../sdk/system/dialog.ts";
 import { Box, Button, Text } from "../../sdk/gui/toolkit.ts";
+import { environmentOf } from "../../sdk/gui/environment.ts";
 import { getAppValue, setAppValue } from "../../sdk/system/prefs.ts";
 import { subscribeSyncStatus } from "../../sdk/system/sync/watch.ts";
 import { now } from "../../sdk/std/time.ts";
@@ -74,7 +75,7 @@ import { buildCalendarView, type CalendarViewHandle } from "./view.ts";
 import { createCalendarDriver, type CalendarDriver } from "./calendar-window.ts";
 import { buildView } from "./views/index.ts";
 import type { CalEvent } from "./views/common.ts";
-import { buildCalendarEditorView } from "./editor-view.ts";
+import { buildCalendarEditorView, type CalendarEditorViewHandle } from "./editor-view.ts";
 import { createEditorDriver } from "./calendar-editor-window.ts";
 import { createFreeBusy } from "./free-busy.ts";
 import { parseCalendar } from "./ics.ts";
@@ -83,6 +84,24 @@ import { reportCalendarAction } from "./publication-guards.ts";
 import { settleSubscriptionRefresh } from "./subscription-refresh-guards.ts";
 import { buildFindTimeView } from "./find-a-time-view.ts";
 import type { Window } from "../../sdk/gui/toolkit.ts";
+import { propertyAt } from "../../sdk/std/record.ts";
+
+// Promise rejection handlers forward the logger's opaque completion; keep
+// runtime console member lookup, receiver and promise adoption unchanged.
+declare const console: Omit<typeof globalThis.console, "error" | "warn"> & {
+  error(...args: unknown[]): unknown;
+  warn(...args: unknown[]): unknown;
+};
+
+function observeCalendarOperation(completion: Promise<unknown>, label: string): void {
+  void completion.catch(async (error: unknown) => {
+    try {
+      await Promise.resolve(console.error(label, error));
+    } catch {
+      // A diagnostic failure must not become another detached rejection.
+    }
+  });
+}
 
 // Mail can load these renderers before Calendar's window ever opens. Keep
 // registration separate from the inbox listener, which belongs to the launch.
@@ -133,8 +152,15 @@ export function create(context: AppFactoryContext) {
   let storeWired = false;
   let editorCounter = 0;
   const tray = createCalendarTray({
-    onClick: () => toggleAppVisibility("calendar"),
-    openRoom: (event) => void openMeetingRoom(event),
+    onClick: () => {
+      observeCalendarOperation(
+        toggleAppVisibility("calendar"),
+        "[calendar] tray activation failed:",
+      );
+    },
+    openRoom: (event) => {
+      observeCalendarOperation(openMeetingRoom(event), "[calendar] meeting room failed:");
+    },
   });
 
   async function openMeetingRoom(
@@ -187,22 +213,29 @@ export function create(context: AppFactoryContext) {
     (window) => {
       const v = buildCalendarView(window, {
         miniMonth: driver.root,
-        onSelectView: (name) => switchView(name),
+        onSelectView: (name) => {
+          switchView(name);
+        },
         onToday: () => {
           focusDate = startOfMonth(new Date(now()));
           driver.setBrowsing(focusDate);
           renderCurrentView();
         },
-        onNewEvent: () => void openEditor({ defaultDate: focusDate }),
+        onNewEvent: () => openEditor({ defaultDate: focusDate }),
         onNewCalendar: () =>
-          void newCalendar().catch((error: unknown) =>
+          newCalendar().catch((error: unknown) =>
             console.error("[calendar] new calendar failed:", error),
           ),
         onShareCalendar: (id) =>
-          void shareCalendar(id).catch((error: unknown) =>
+          shareCalendar(id).catch((error: unknown) =>
             console.error("[calendar] share failed:", error),
           ),
-        onCalendarMenu: (id, x, y) => void calendarMenu(id, x, y, updateSidebar),
+        onCalendarMenu: (id, x, y) => {
+          observeCalendarOperation(
+            calendarMenu(id, x, y, updateSidebar),
+            "[calendar] calendar menu failed:",
+          );
+        },
         onCalendarVisibility: (id, visible) => {
           if (visible) hiddenCalendars.delete(id);
           else hiddenCalendars.add(id);
@@ -220,8 +253,12 @@ export function create(context: AppFactoryContext) {
       return v;
     },
     {
-      onShow: () => renderCurrentView(),
-      onQuit: (calendarView) => calendarView.dispose(),
+      onShow: () => {
+        renderCurrentView();
+      },
+      onQuit: (calendarView) => {
+        calendarView.dispose();
+      },
     },
   );
 
@@ -238,7 +275,10 @@ export function create(context: AppFactoryContext) {
     sharedUnsub = sharedFolders.on(updateSidebar);
     fileSharingUnsub = fileSharing.on(updateSidebar);
     refreshTimer = setInterval(
-      () => void refreshSubscriptions().catch((error) => traceRefreshFailure("poll", error)),
+      () =>
+        void refreshSubscriptions().catch((error: unknown) => {
+          traceRefreshFailure("poll", error);
+        }),
       15 * 60_000,
     );
     syncUnsub = subscribeSyncStatus((path, state) => {
@@ -264,7 +304,9 @@ export function create(context: AppFactoryContext) {
     await loadAll();
     wireStoreOnce();
     await republishAll(listCalendars());
-    void refreshSubscriptions().catch((error) => traceRefreshFailure("show", error));
+    void refreshSubscriptions().catch((error: unknown) => {
+      traceRefreshFailure("show", error);
+    });
     updateSidebar();
     renderCurrentView();
   }
@@ -287,7 +329,7 @@ export function create(context: AppFactoryContext) {
     const settings = published();
     const folders = listCalendars().map((folder) => ({
       ...folder,
-      ...(settings[folder.id]
+      ...(propertyAt(settings, folder.id)
         ? {
             publishedPath: settings[folder.id].path,
             publishedShared: publicationIsShared(settings[folder.id].path),
@@ -362,21 +404,23 @@ export function create(context: AppFactoryContext) {
     const widget = buildView(currentViewName, {
       focusDate,
       events,
-      onCreate: (d: Date) => void openEditor({ defaultDate: d }),
+      onCreate: (d: Date) => openEditor({ defaultDate: d }),
       // The views only ever render store-backed events (or recurrence
       // instances spread from one), so `e` always carries a real id — same
       // cast as the `getAllSync() as CalEvent[]` above, at the other side of
       // the store/view boundary.
-      onEdit: (e: CalEvent) => void openEditor({ event: e as CalendarEventRecord }),
+      onEdit: (e: CalEvent) => openEditor({ event: e as CalendarEventRecord }),
     });
     view.setViewContent(widget);
   }
 
   // ── event editor (a utility window per open) ─────────────────────────────
-  async function openEditor(opts: {
-    event?: CalendarEventRecord;
-    defaultDate?: Date;
-  }): Promise<void> {
+  async function openEditor(
+    opts?: {
+      event?: CalendarEventRecord;
+      defaultDate?: Date;
+    } | null,
+  ): Promise<void> {
     const { event, defaultDate } = opts || {};
     const isNew = !event;
     // An expanded instance resolves back to its parent series for editing.
@@ -392,6 +436,7 @@ export function create(context: AppFactoryContext) {
     let findTimeWin: Window | null = null;
     let findTimePromise: Promise<void> | null = null;
     let editorClosed = false;
+    const isEditorClosed = () => editorClosed;
     const editorDriver = createEditorDriver(seed, {
       attendeeCopy,
       readOnly: subscribed,
@@ -400,7 +445,7 @@ export function create(context: AppFactoryContext) {
         : listCalendars().filter((folder) => !folder.subscription),
       me: identity.pubkey,
       onOpenRoom: () =>
-        void openMeetingRoom({
+        openMeetingRoom({
           meeting: parent?.meeting || null,
           title: parent?.title || "",
           dtStart: event?.dtStart ?? parent?.dtStart ?? 0,
@@ -408,12 +453,12 @@ export function create(context: AppFactoryContext) {
         }),
       roomTime: event || parent || undefined,
       onFindTime: () =>
-        void openFindTime().catch((error: unknown) =>
+        openFindTime().catch((error: unknown) =>
           console.error("[calendar] Find a Time failed:", error),
         ),
     });
 
-    const winTitle = "calendar-editor:" + ++editorCounter + ":" + (seed.id || "new");
+    const winTitle = "calendar-editor:" + String(++editorCounter) + ":" + (seed.id || "new");
     const { win, value: editorView } = await mountToolkitWindow(
       {
         app: "calendar",
@@ -428,7 +473,7 @@ export function create(context: AppFactoryContext) {
         width: 520,
         height: 620,
       },
-      (window) =>
+      (window): CalendarEditorViewHandle =>
         buildCalendarEditorView(window, {
           form: editorDriver.root,
           isNew,
@@ -436,26 +481,26 @@ export function create(context: AppFactoryContext) {
           readOnly: subscribed
             ? {
                 name:
-                  listCalendars().find((folder) => folder.id === parent?.calendarId)?.name ||
+                  listCalendars().find((folder) => folder.id === parent.calendarId)?.name ||
                   "Calendar",
                 host:
-                  listCalendars().find((folder) => folder.id === parent?.calendarId)?.subscription
+                  listCalendars().find((folder) => folder.id === parent.calendarId)?.subscription
                     ?.host || "neighbor",
                 fetchedAt:
-                  listCalendars().find((folder) => folder.id === parent?.calendarId)?.subscription
+                  listCalendars().find((folder) => folder.id === parent.calendarId)?.subscription
                     ?.fetchedAt || 0,
               }
             : undefined,
           conflict: !!parent?.conflict,
           onChoose: () => {
-            if (parent) void chooseConflict(parent, win);
+            if (parent) return chooseConflict(parent, win);
           },
-          onSave: () => void doSave(),
+          onSave: () => doSave(),
           onCancel: () => closeWindow(win),
-          onDelete: () => void doDelete(),
+          onDelete: () => doDelete(),
           onRsvp: (status) => {
             if (!parent) return;
-            void respondToHeldEvent(parent, status)
+            return respondToHeldEvent(parent, status)
               .then(() => closeWindow(win))
               .catch((error: unknown) => console.error("[calendar] RSVP failed:", error));
           },
@@ -463,12 +508,18 @@ export function create(context: AppFactoryContext) {
     );
     onWindowClose(win, () => {
       editorClosed = true;
-      if (findTimeWin) closeWindow(findTimeWin);
+      if (findTimeWin) {
+        const retirement = environmentOf(win).retirement;
+        retirement.own(closeWindow(findTimeWin));
+      }
       editorDriver.dispose();
       editorView?.dispose();
     });
     showWindowGroup(win);
-    if (!attendeeCopy) setTimeout(() => editorDriver.focusTitle(), 50);
+    if (!attendeeCopy)
+      setTimeout(() => {
+        editorDriver.focusTitle();
+      }, 50);
 
     function openFindTime(): Promise<void> {
       if (findTimeWin) {
@@ -504,7 +555,7 @@ export function create(context: AppFactoryContext) {
           findTimeWin = null;
           value?.dispose();
         });
-        if (editorClosed) closeWindow(fatWin);
+        if (isEditorClosed()) await closeWindow(fatWin);
         else showWindowGroup(fatWin);
       })();
       findTimePromise = building.finally(() => {
@@ -517,7 +568,7 @@ export function create(context: AppFactoryContext) {
       if (subscribed) return;
       try {
         const data = editorDriver.collect();
-        if (attendeeCopy && parent) {
+        if (attendeeCopy) {
           const proposed = editorDriver.proposedTime();
           if (proposed) {
             const confirmed = await confirmDialog("Propose a new time to the organizer?", {
@@ -533,13 +584,14 @@ export function create(context: AppFactoryContext) {
             privateNote: editorDriver.privateNote(),
             showTitleToBuddies: editorDriver.showTitleToBuddies(),
           });
-          closeWindow(win);
+          await closeWindow(win);
           return;
         }
         // A reply can arrive while the editor is open. Keep the latest RSVP
         // when the organizer saves an otherwise older form snapshot.
         const latest = parent ? getEvent(parent.id) || parent : null;
-        const destination = String(data.calendarId || "mine");
+        const destinationValue: unknown = data.calendarId || "mine";
+        const destination = String(destinationValue);
         if (latest && destination !== (latest.calendarId || "mine")) {
           if (latest.conflict) {
             await alertDialog("Choose an event version before moving it to another calendar.", {
@@ -602,6 +654,10 @@ export function create(context: AppFactoryContext) {
         const inviteList = destination === "mine" ? editorDriver.getInvites() : [];
         if (inviteList.length > 0) await sendInvite(saved, inviteList);
         if (latest && destination === "mine") {
+          if (!saved)
+            throw new TypeError(
+              "The saved calendar event was removed before invitations could be reconciled",
+            );
           const remaining = new Set((saved.attendees || []).map((a) => a.pubkey));
           const removed = (latest.attendees || []).filter(
             (a) => !remaining.has(a.pubkey) && a.rsvp !== "declined",
@@ -614,7 +670,7 @@ export function create(context: AppFactoryContext) {
               latest,
             );
         }
-        closeWindow(win);
+        await closeWindow(win);
       } catch (err) {
         console.error("[calendar] save event failed:", err);
       }
@@ -623,7 +679,7 @@ export function create(context: AppFactoryContext) {
     async function doDelete(): Promise<void> {
       if (subscribed) return;
       if (!parent) {
-        closeWindow(win);
+        await closeWindow(win);
         return;
       }
       await handleDelete(parent, isRecurring, instanceOriginalStart, win);
@@ -635,6 +691,7 @@ export function create(context: AppFactoryContext) {
     if (!versions?.length) return;
     let dialog: ReturnType<typeof customDialog>;
     let resolved = false;
+    const wasResolved = () => resolved;
     const body = new Box().flexCol().gap(10).minW(420);
     const displayed = new Set<string>();
     for (const version of versions) {
@@ -667,7 +724,7 @@ export function create(context: AppFactoryContext) {
           .children([
             details,
             new Button("Keep This One").onClick(() => {
-              void resolveConflict(event.id, version.path).then(() => {
+              return resolveConflict(event.id, version.path).then(() => {
                 resolved = true;
                 dialog.dismiss();
               });
@@ -683,7 +740,7 @@ export function create(context: AppFactoryContext) {
       cancelLabel: "Cancel",
     });
     await dialog.result();
-    if (resolved) closeWindow(win);
+    if (wasResolved()) await closeWindow(win);
   }
 
   async function handleDelete(
@@ -714,6 +771,8 @@ export function create(context: AppFactoryContext) {
           const nextEx = Array.isArray(parent.exdates) ? [...parent.exdates] : [];
           if (!nextEx.includes(instanceOriginalStart)) nextEx.push(instanceOriginalStart);
           const updated = await updateEvent(parent.id, { exdates: nextEx });
+          if (!updated)
+            throw new TypeError("The recurring event was removed while its exception was saved");
           if ((updated.sequence ?? 0) > (parent.sequence ?? 0))
             await sendUpdate(updated, [], parent);
         }
@@ -721,7 +780,7 @@ export function create(context: AppFactoryContext) {
         await sendCancel(parent);
         await deleteEvent(parent.id);
       }
-      closeWindow(win);
+      await closeWindow(win);
     } catch (err) {
       console.error("[calendar] delete event failed:", err);
     }
@@ -754,6 +813,8 @@ export function create(context: AppFactoryContext) {
       exdates: [],
       overrides: {},
     });
+    if (!event)
+      throw new TypeError("The new calendar event was removed before its ID could be returned");
     return event.id;
   }
 
@@ -772,21 +833,22 @@ export function create(context: AppFactoryContext) {
     const from = parseWhen(args.from, "from");
     const to = parseWhen(args.to, "to");
     const iso = (ms: number) => new Date(ms).toISOString();
+    const endOf = (event: { dtStart: number; dtEnd?: number }) => event.dtEnd ?? event.dtStart;
     return getAllSync()
-      .filter((e) => e.dtStart < to && (e.dtEnd ?? e.dtStart) > from)
+      .filter((e) => e.dtStart < to && endOf(e) > from)
       .sort((a, b) => a.dtStart - b.dtStart)
       .map((e) => ({
         id: e.id,
         title: e.title || "",
         start: iso(e.dtStart),
-        end: iso(e.dtEnd ?? e.dtStart),
+        end: iso(endOf(e)),
         allDay: !!e.allDay,
         location: e.location || "",
         category: e.category || "other",
       }));
   }
 
-  function onQuit(): void {
+  function onQuit(): void | Promise<void> {
     freeBusy.stop();
     try {
       storeUnsub?.();
@@ -802,7 +864,7 @@ export function create(context: AppFactoryContext) {
     sourceWatches.clear();
     syncUnsub?.();
     tray.dispose();
-    app.onQuit();
+    return app.onQuit();
   }
 
   async function openUrl(url: string): Promise<boolean> {

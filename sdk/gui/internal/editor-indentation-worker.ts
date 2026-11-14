@@ -15,7 +15,14 @@ const scope = self as unknown as {
     | null;
   postMessage(value: unknown): void;
 };
-scope.onmessage = async ({ data }) => {
+// Native message delivery does not await a callback; handle() completes each
+// operation by posting its result or its original failure to the request owner.
+const receive: NonNullable<typeof scope.onmessage> = ({ data }) => {
+  void handle(data);
+};
+async function handle(
+  data: Parameters<NonNullable<typeof scope.onmessage>>[0]["data"],
+): Promise<void> {
   try {
     scope.postMessage({
       id: data.id,
@@ -24,4 +31,5 @@ scope.onmessage = async ({ data }) => {
   } catch (error) {
     scope.postMessage({ id: data.id, error });
   }
-};
+}
+scope.onmessage = receive;

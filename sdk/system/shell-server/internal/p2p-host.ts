@@ -1,5 +1,6 @@
 // Host side of P2P remote shell: consent on offer, open ash, stream bytes.
 
+import { promiseFrom } from "../../../std/promise.ts";
 import { getTrystero, SELF } from "../../yorenet/internal/fabric.ts";
 import { loadOrCreate } from "../../identity/internal/keys.ts";
 import { signSystem, verifySystem } from "../../identity/internal/system-signature.ts";
@@ -221,9 +222,11 @@ async function acceptP2pSession(opts: {
     name: opts.name,
     cols: opts.cols,
     rows: opts.rows,
-    wrapSurface: async (surf, session) => {
-      sessionResize = (cols, rows) => session.resize(cols, rows);
-      return surf;
+    wrapSurface: (surf, session) => {
+      return promiseFrom(() => {
+        sessionResize = (cols, rows) => session.resize(cols, rows);
+        return surf;
+      });
     },
   });
 }

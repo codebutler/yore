@@ -1,3 +1,4 @@
+import { promiseFrom } from "../../sdk/std/promise.ts";
 import { Menu } from "../../sdk/gui/toolkit.ts";
 import { desktopEnvironment } from "../../sdk/system/environment.ts";
 // index.ts — the Terminal app lifecycle + orchestration. DOM-free (the no-DOM
@@ -118,10 +119,12 @@ export function create() {
         minHeight: 220,
       },
       (window) => {
-        store = createTerminalStore(`w${++windowSeq}`);
+        store = createTerminalStore(`w${String(++windowSeq)}`);
         const view = buildTerminalView(window, store, {
           onCloseTab: (id) => driver.closeTab(id),
-          onAdoptTab: (request) => adoptTab(driver, request.tab),
+          onAdoptTab: (request) => {
+            adoptTab(driver, request.tab);
+          },
           windowHost,
           onNewTab: openNewTabMenu,
           onNewTabDefaults: openDefaultsMenu,
@@ -141,7 +144,7 @@ export function create() {
       const n = inst.store.count();
       if (n <= 1) return true;
       return Boolean(
-        await confirmDialog(`Close this terminal? ${n} tabs will be closed.`, {
+        await confirmDialog(`Close this terminal? ${String(n)} tabs will be closed.`, {
           parent: win,
           title: "Close Terminal",
           okLabel: "Close",
@@ -187,7 +190,10 @@ export function create() {
       shell,
       undefined,
       command
-        ? { title: command.title, session: async () => createCommandSession(command.run) }
+        ? {
+            title: command.title,
+            session: () => promiseFrom(() => createCommandSession(command.run)),
+          }
         : { shell },
     );
   }

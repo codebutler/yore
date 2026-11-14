@@ -179,9 +179,9 @@ function reportCalls(): void {
     .filter((h) => h.calls > 0)
     .sort((a, b) => b.ms - a.ms)
     .slice(0, 8)
-    .map((h) => `${h.name}=${h.calls}/${Math.round(h.ms)}ms`);
+    .map((h) => `${h.name}=${String(h.calls)}/${String(Math.round(h.ms))}ms`);
   console.error(
-    `[yw-calls] ${callTotal} calls, ${Math.round(hostMs)} ms in host: ${rows.join(" ")}`,
+    `[yw-calls] ${String(callTotal)} calls, ${String(Math.round(hostMs))} ms in host: ${rows.join(" ")}`,
   );
 }
 
@@ -263,7 +263,7 @@ function exportedFunction(id: number): WasmFunction {
 
 // ── Module ──────────────────────────────────────────────────────────────────
 interface ExternType {
-  kind: "function" | "memory" | "table" | "global" | "tag";
+  kind: string;
   params?: number[];
   results?: number[];
   value?: number;
@@ -335,7 +335,7 @@ function isRecord(value: unknown, kind: WasmRecord["__yw"]): value is WasmRecord
 export class Module {
   readonly __yw = "module";
   readonly id: number;
-  constructor(source: BufferSource | WasmRecord) {
+  constructor(source: BufferSource) {
     if (isRecord(source, "module")) {
       this.id = idOf(source);
       return;
@@ -345,7 +345,7 @@ export class Module {
     const id = yw.moduleCompile(bytes);
     if (CALL_STATS)
       console.error(
-        `[yw-compile] ${bytes.length} bytes in ${Math.round(performance.now() - t0)} ms`,
+        `[yw-compile] ${String(bytes.length)} bytes in ${String(Math.round(performance.now() - t0))} ms`,
       );
     if (id < 0) throw new CompileError(lastError());
     this.id = id;
@@ -575,14 +575,17 @@ function exportRefPair(imp: ModuleImport, value: unknown): [number, number] {
   throw new LinkError(`${where}: an ExportRef must hold a wasm export`);
 }
 
-function importPair(imp: ModuleImport, value: ImportValue | undefined): [number, number] {
-  const object: Memory | Table | Global | Tag | ExportRef | null =
-    typeof value === "object" && value !== null ? value : null;
+function isWasmFunction(value: unknown): value is WasmFunction {
+  return typeof value === "function";
+}
+
+function importPair(imp: ModuleImport, value: unknown): [number, number] {
+  const object = typeof value === "object" && value !== null ? value : null;
   if (object instanceof ExportRef) return exportRefPair(imp, object.value);
   const type = imp.type;
   const where = `import ${imp.module}.${imp.name}`;
   if (type.kind === "function") {
-    if (typeof value !== "function") throw new LinkError(`${where} must be a function`);
+    if (!isWasmFunction(value)) throw new LinkError(`${where} must be a function`);
     const wasmId = idsOfWrappers.get(value);
     return [
       K_FUNC,
@@ -683,6 +686,8 @@ export function validate(source: BufferSource): boolean {
   return yw.validate(bytesOf(source)) === 1;
 }
 
+// Preserve the historical async construction rejection contract.
+// oxlint-disable-next-line typescript/require-await
 export async function compile(source: BufferSource): Promise<Module> {
   return new Module(source);
 }
@@ -692,8 +697,10 @@ export function instantiate(
   source: BufferSource,
   importObject?: ImportObject,
 ): Promise<{ module: Module; instance: Instance }>;
+// Preserve the historical async instantiation rejection contract.
+// oxlint-disable-next-line typescript/require-await
 export async function instantiate(
-  source: BufferSource | Module,
+  source: BufferSource,
   importObject?: ImportObject,
 ): Promise<Instance | { module: Module; instance: Instance }> {
   if (source instanceof Module) return new Instance(source, importObject);

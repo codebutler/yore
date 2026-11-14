@@ -1,3 +1,4 @@
+import { required as requireFixture } from "../../std/testing/required.ts";
 // The Wren language service, app-agnostic: a plain script editor's provider
 // (only files — Scribe's shape) and a scripted-object provider (a receiver,
 // and object-model classes — Slide's shape) resolve through
@@ -42,14 +43,20 @@ describe("library", () => {
     ])
       expect(library.classes.get(name)?.name).toBe(name);
     expect(library.classes.get("List")?.superclass).toBe("Sequence");
-    const add = library.classes.get("List")!.members.find((m) => m.name === "add");
+    const add = requireFixture(
+      library.classes.get("List"),
+      'service.test.ts:45: expected library.classes.get("List")',
+    ).members.find((m) => m.name === "add");
     expect(add?.description).toBeTruthy();
     expect(library.classes.get("Calc")?.members[0]).toMatchObject({
       name: "press",
       isStatic: true,
     });
     // A binding's return types come from its descriptor.
-    const every = library.classes.get("Timers")!.members.find((m) => m.name === "every");
+    const every = requireFixture(
+      library.classes.get("Timers"),
+      'service.test.ts:52: expected library.classes.get("Timers")',
+    ).members.find((m) => m.name === "every");
     expect(every?.returns).toEqual({ kind: "class", name: "Timer" });
   });
   test("helpers", () => {
@@ -136,11 +143,11 @@ describe("a plain script (Scribe's shape: files only)", () => {
     const scope = svc().completionScope("main");
     expect(scope.sourceDocument).toBe(SCRIPT);
     // Inside Greeter `this` is a Greeter; at the top level there is no this.
-    expect(completionMembersAt(scope, ["this"], 5)?.map((m) => m.name)).toEqual(
+    expect(completionMembersAt(scope, ["this"], 5)?.map((m) => m.name)).toEqual<unknown>(
       expect.arrayContaining(["greet", "name"]),
     );
     expect(completionSymbolsAt(scope, 11).find((s) => s.name === "this")).toBeUndefined();
-    expect(completionMembersAt(scope, ["g"], 10)?.map((m) => m.name)).toEqual(
+    expect(completionMembersAt(scope, ["g"], 10)?.map((m) => m.name)).toEqual<unknown>(
       expect.arrayContaining(["greet", "name"]),
     );
     expect(completionMembersAt(scope, ["words"], 12)?.map((m) => m.name)).toContain("add");
@@ -154,10 +161,20 @@ describe("a plain script (Scribe's shape: files only)", () => {
 
   test("declarations: read-only Wren for a library class, none for the user's", () => {
     const s = svc();
-    const decl = s.declaration("Fiber")!;
+    const decl = requireFixture(
+      s.declaration("Fiber"),
+      'service.test.ts:157: expected s.declaration("Fiber")',
+    );
     expect(decl.unit).toBe(declarationUnit("Fiber"));
     expect(declarationClass(decl.unit)).toBe("Fiber");
-    expect(decl.source.split("\n")[decl.lineOf("abort", true)! - 1]).toContain("static abort(");
+    expect(
+      decl.source.split("\n")[
+        requireFixture(
+          decl.lineOf("abort", true),
+          'service.test.ts:160: expected decl.lineOf("abort", true)',
+        ) - 1
+      ],
+    ).toContain("static abort(");
     expect(decl.help).toEqual({ wrenClass: "Fiber" });
     expect(s.declaration("Greeter")).toBeNull();
   });
@@ -212,9 +229,9 @@ describe("an imported project (a Wrench library, F12)", () => {
 
   test("a class it declares is another module's: imported by name, or not in scope", () => {
     const s = svc();
-    const codes = s.diagnostics("main").map((d) => `${d.line} ${d.code}`);
+    const codes = s.diagnostics("main").map((d) => `${String(d.line)} ${d.code}`);
     // Card is the library's but not imported; nope is not a member.
-    expect(codes).toEqual(expect.arrayContaining(["3 not-imported", "4 unknown-member"]));
+    expect(codes).toEqual<unknown>(expect.arrayContaining(["3 not-imported", "4 unknown-member"]));
     // Completion offers it, adding it to the library's import line.
     const card = completionSymbolsAt(s.completionScope("main"), 3).find((x) => x.name === "Card");
     expect(card?.additionalEdits).toEqual([
@@ -222,7 +239,7 @@ describe("an imported project (a Wrench library, F12)", () => {
     ]);
     expect(
       completionMembersAt(s.completionScope("main"), ["Contacts"], 2)?.map((m) => m.name),
-    ).toEqual(expect.arrayContaining(["all", "add"]));
+    ).toEqual<unknown>(expect.arrayContaining(["all", "add"]));
   });
 
   test("scratch completion offers only classes already in the running program", () => {
@@ -342,7 +359,10 @@ describe("scripted objects (Slide's shape: a receiver, globals, a model)", () =>
     const scope = s.completionScope("Button");
     expect(completionMembersAt(scope, ["this"], 1)?.map((m) => m.name)).toEqual(
       ["title", "go"].concat(
-        completionMembersAt(scope, ["this"], 1)!
+        requireFixture(
+          completionMembersAt(scope, ["this"], 1),
+          'service.test.ts:345: expected completionMembersAt(scope, ["this"], 1)',
+        )
           .slice(2)
           .map((m) => m.name),
       ),
@@ -410,7 +430,7 @@ describe("what a constructor makes", () => {
     const s = svc();
     const scope = s.completionScope("main");
     const detail = (chain: string[], name: string) =>
-      completionMembersAt(scope, chain)?.find((m) => m.name === name)?.detail;
+      completionMembersAt(scope, chain, 10)?.find((m) => m.name === name)?.detail;
     expect(detail(["Button"], "new")).toBe("new() as Button");
     expect(detail(["MyButton"], "new")).toBe("new() as MyButton");
     // A user member's row is its display as written (the completion list
@@ -423,21 +443,26 @@ describe("what a constructor makes", () => {
 
   test("the declaration view stays Wren a program could write", async () => {
     const s = svc();
-    const source = s.declaration("Button")!.source;
+    const source = requireFixture(
+      s.declaration("Button"),
+      'service.test.ts:426: expected s.declaration("Button")',
+    ).source;
     // No `as` on a `construct`: the fork's compiler rejects one.
     expect(source).toContain("  construct new(label as String)");
     expect(source).not.toMatch(/construct [^\n]*\) as /);
     expect(
       await checkWren("class Foo {\n  construct new(a as Num) as Foo { _a = a }\n}\n"),
     ).toMatchObject([
-      { message: expect.stringContaining("constructor cannot have a return type") },
+      { message: expect.stringContaining("constructor cannot have a return type") as unknown },
     ]);
   });
 
   test("inference through a constructor still works", () => {
     const s = svc();
     const scope = s.completionScope("main");
-    expect(completionMembersAt(scope, ["MyButton", "new"])?.map((m) => m.name)).toContain("tint");
-    expect(completionMembersAt(scope, ["Book", "new"])?.map((m) => m.name)).toContain("title");
+    expect(completionMembersAt(scope, ["MyButton", "new"], 10)?.map((m) => m.name)).toContain(
+      "tint",
+    );
+    expect(completionMembersAt(scope, ["Book", "new"], 10)?.map((m) => m.name)).toContain("title");
   });
 });

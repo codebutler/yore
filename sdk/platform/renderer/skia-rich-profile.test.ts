@@ -1,3 +1,4 @@
+import { fixturePromise } from "../../std/testing/promise.ts";
 import { expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
@@ -24,7 +25,7 @@ test("native profile rejects unimplemented formatting before resolving fonts or 
   const text = {
     resolveFontFamily: unexpected,
     fontFamilies: unexpected,
-    editingLayoutAsync: async () => unexpected(),
+    editingLayoutAsync: () => fixturePromise(() => unexpected()),
   };
   for (const [source, error] of [
     ["<p>first <code>code</code></p>", "layout is not implemented for CODE"],
@@ -32,9 +33,12 @@ test("native profile rejects unimplemented formatting before resolving fonts or 
     ['<ol type="a"><li>lettered</li></ol>', "attribute is not implemented: type"],
     ['<p class="custom">custom stylesheet</p>', "attribute is not implemented: class"],
   ]) {
-    await expect(
-      prepareSkiaRichProfile(text, root(source), 200, paint, new AbortController().signal),
-    ).rejects.toThrow(error);
+    {
+      expect(
+        prepareSkiaRichProfile(text, root(source), 200, paint, new AbortController().signal),
+      ).rejects.toThrow(error);
+      await Promise.resolve();
+    }
   }
   expect(allocated).toBe(0);
 });
@@ -46,18 +50,25 @@ test("native profile carries attributes that change no layout or paint", async (
   const failure = { stop: "admitted" };
   const text = {
     resolveFontFamily: () => {
+      // Preserve the deliberately non-Error failure identity asserted by this oracle.
+      // oxlint-disable-next-line typescript/only-throw-error
       throw failure;
     },
     fontFamilies: () => [],
-    editingLayoutAsync: async () => {
-      throw new Error("Unexpected shaping");
+    editingLayoutAsync: () => {
+      return fixturePromise(() => {
+        throw new Error("Unexpected shaping");
+      });
     },
   };
   const source = '<p title="tip" lang="fr" translate="no">bonjour</p>';
   // Admission passes; the first font request is the next step.
-  await expect(
-    prepareSkiaRichProfile(text, root(source), 200, paint, new AbortController().signal),
-  ).rejects.toBe(failure);
+  {
+    expect(
+      prepareSkiaRichProfile(text, root(source), 200, paint, new AbortController().signal),
+    ).rejects.toBe(failure);
+    await Promise.resolve();
+  }
 });
 
 test("native profile preserves cancellation and font-service failure identity", async () => {
@@ -66,23 +77,33 @@ test("native profile preserves cancellation and font-service failure identity", 
   const text = {
     resolveFontFamily: () => {
       requested++;
+      // Preserve the deliberately non-Error failure identity asserted by this oracle.
+      // oxlint-disable-next-line typescript/only-throw-error
       throw failure;
     },
     fontFamilies: () => [],
-    editingLayoutAsync: async () => {
-      throw new Error("Unexpected shaping");
+    editingLayoutAsync: () => {
+      return fixturePromise(() => {
+        throw new Error("Unexpected shaping");
+      });
     },
   };
   const aborted = new AbortController();
   const reason = { close: true };
   aborted.abort(reason);
-  await expect(
-    prepareSkiaRichProfile(text, root("<p>text</p>"), 200, paint, aborted.signal),
-  ).rejects.toBe(reason);
+  {
+    expect(
+      prepareSkiaRichProfile(text, root("<p>text</p>"), 200, paint, aborted.signal),
+    ).rejects.toBe(reason);
+    await Promise.resolve();
+  }
   expect(requested).toBe(0);
-  await expect(
-    prepareSkiaRichProfile(text, root("<p>text</p>"), 200, paint, new AbortController().signal),
-  ).rejects.toBe(failure);
+  {
+    expect(
+      prepareSkiaRichProfile(text, root("<p>text</p>"), 200, paint, new AbortController().signal),
+    ).rejects.toBe(failure);
+    await Promise.resolve();
+  }
   expect(requested).toBe(1);
 });
 
@@ -91,8 +112,10 @@ test("a host without system fonts lays Page's body out in its bound bundled face
     locateFile: (name) =>
       fileURLToPath(new URL(`../../../vendor/canvaskit/${name}`, import.meta.url)),
   });
-  const read = async (path: string) =>
-    new Uint8Array(readFileSync(new URL(`../../../${path}`, import.meta.url))).buffer;
+  const read = (path: string) =>
+    fixturePromise(
+      () => new Uint8Array(readFileSync(new URL(`../../../${path}`, import.meta.url))).buffer,
+    );
   // Times New Roman (the body), Arial (its sans-serif) and an unbound Georgia
   // (its serif: Times New Roman).
   const source =
@@ -108,16 +131,23 @@ test("a host without system fonts lays Page's body out in its bound bundled face
     resolveFontFamily: (name: string) => browser.resolveFontFamily(name),
     fontFamilies: (role: Parameters<SkiaText["fontFamilies"]>[0]) => browser.fontFamilies(role),
     fontMetrics: (...args: Parameters<SkiaText["fontMetrics"]>) => browser.fontMetrics(...args),
-    editingLayoutAsync: async (...args: Parameters<SkiaText["editingLayoutAsync"]>) => {
-      shaped.push(args[1].fontFamilies);
-      if (shaped.length === 3) throw done;
-      return browser.editingLayout(...(args.slice(0, 6) as Parameters<SkiaText["editingLayout"]>));
+    editingLayoutAsync: (...args: Parameters<SkiaText["editingLayoutAsync"]>) => {
+      return fixturePromise(() => {
+        shaped.push(args[1].fontFamilies);
+        if (shaped.length === 3) throw done;
+        return browser.editingLayout(
+          ...(args.slice(0, 6) as Parameters<SkiaText["editingLayout"]>),
+        );
+      });
     },
   };
   try {
-    await expect(
-      prepareSkiaRichProfile(text, root(source), 400, paint, new AbortController().signal),
-    ).rejects.toBe(done);
+    {
+      expect(
+        prepareSkiaRichProfile(text, root(source), 400, paint, new AbortController().signal),
+      ).rejects.toBe(done);
+      await Promise.resolve();
+    }
     const serif = "document-liberation-serif";
     expect(shaped.map((families) => families?.[0])).toEqual([
       serif,
@@ -131,9 +161,12 @@ test("a host without system fonts lays Page's body out in its bound bundled face
   // guessing a face.
   const bare = new SkiaText(kit, await loadCoreFontAssets(read));
   try {
-    await expect(
-      prepareSkiaRichProfile(bare, root(source), 400, paint, new AbortController().signal),
-    ).rejects.toThrow("System font family resolution is unavailable");
+    {
+      expect(
+        prepareSkiaRichProfile(bare, root(source), 400, paint, new AbortController().signal),
+      ).rejects.toThrow("System font family resolution is unavailable");
+      await Promise.resolve();
+    }
   } finally {
     await bare.layoutsSettled();
     bare.dispose();

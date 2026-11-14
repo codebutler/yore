@@ -1,3 +1,11 @@
+import type { strict as strictAssert } from "node:assert";
+import type { MenuItem } from "../../sdk/gui/internal/menu-engine.ts";
+import type { WidgetId } from "../../sdk/platform/renderer/types.ts";
+import { z } from "zod";
+import { windowSystem } from "../../sdk/gui/internal/window-system.ts";
+import { widgetKernel } from "../../sdk/gui/internal/widget-kernel-access.ts";
+import { sourceRows } from "../../sdk/gui/internal/menu-tree.ts";
+import { required } from "../../sdk/std/testing/required.ts";
 import { expect, test, mock } from "bun:test";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -7,21 +15,22 @@ const library = process.env.YORE_SKIA_FFI_LIBRARY;
 const gpuTest = library && process.env.YORE_SKIA_GPU_TESTS === "1" ? test : test.skip;
 
 if (process.argv[3] === "edit" || process.argv[3] === "reopen") {
-  const { strict: assert } = await import("node:assert");
+  const assert: typeof strictAssert = (await import("node:assert")).strict;
   const { startNativeDesktop, createNativeStorage } = await import("./desktop.ts");
   const files = await import("../../sdk/system/files.ts");
-  const profile = process.argv[2]!;
+  const profile = required(process.argv[2], "scripts/native/text-journey.test.ts:13");
   const storage = createNativeStorage(profile);
   storage.local.set("yore.welcome.disabled", "1");
   storage.local.set("yore.saver.disabled", "1");
   storage.dispose();
   const received: number[] = [];
   const desktop = await startNativeDesktop({
-    library: library!,
+    library: required(library, "scripts/native/text-journey.test.ts:20"),
     profile,
     bootUser: "Native Text Verification",
     trace: (event) => {
-      if (event.kind === "input-received") received.push(event.event);
+      if (event.kind === "input-received" && typeof event.event === "number")
+        received.push(event.event);
     },
   });
   let path = "/Home/Documents/Native Text.txt";
@@ -32,7 +41,9 @@ if (process.argv[3] === "edit" || process.argv[3] === "reopen") {
       const initial = await files.write(path, { type: "txt", creator: "text", body: original });
       await Bun.write(join(profile, "text-identity.json"), JSON.stringify({ id: initial.id }));
     }
-    const expected = await Bun.file(join(profile, "text-identity.json")).json();
+    const expected = z
+      .object({ id: z.string(), path: z.string().optional() })
+      .parse(await Bun.file(join(profile, "text-identity.json")).json());
     path = expected.path ?? path;
     const actualFiles = { ...files };
     const readFailure = new Error("native Text test: storage read failed");
@@ -41,7 +52,7 @@ if (process.argv[3] === "edit" || process.argv[3] === "reopen") {
     let failRead = false;
     let failStat = false;
     let failSave = false;
-    mock.module("../../sdk/system/files.ts", () => ({
+    await mock.module("../../sdk/system/files.ts", () => ({
       ...actualFiles,
       stat: (...args: Parameters<typeof files.stat>) =>
         failStat && args[0] === path ? Promise.reject(statFailure) : actualFiles.stat(...args),
@@ -68,12 +79,16 @@ if (process.argv[3] === "edit" || process.argv[3] === "reopen") {
     await desktop.owner.runtime.openApp("text", path);
     const win = desktop.owner.windows.windows().find((w) => w.app() === "text");
     assert.ok(win);
-    await win.whenReady();
+    await widgetKernel(win).whenReady();
     await Bun.sleep(400);
-    const tree = desktop.renderer.host.renderer.tree(win.frameId());
+    const tree = desktop.renderer.host.renderer.tree(windowSystem(win).frameId());
     const nodes = [tree.scene.get(tree.scene.rootId)];
     for (let i = 0; i < nodes.length; i++)
-      nodes.push(...nodes[i]!.children.map((id) => tree.scene.get(id)));
+      nodes.push(
+        ...required(nodes[i], "scripts/native/text-journey.test.ts:76").children.map((id) =>
+          tree.scene.get(id),
+        ),
+      );
     const editor = nodes.find((n) => n.kind === "code-editor");
     assert.ok(editor);
     desktop.renderer.host.renderer.command(tree, {
@@ -239,7 +254,9 @@ if (process.argv[3] === "edit" || process.argv[3] === "reopen") {
         ["Markdown", "md"],
         ["PDF", "pdf"],
       ]) {
-        const item = exportMenu.items.find((item) => "label" in item && item.label === label);
+        const item: MenuItem | undefined = (await sourceRows(exportMenu.items)).find(
+          (item) => "label" in item && item.label === label,
+        );
         assert.ok(item && "action" in item && item.action);
         const pending = Promise.resolve(item.action());
         const deadline = performance.now() + 3000;
@@ -252,18 +269,20 @@ if (process.argv[3] === "edit" || process.argv[3] === "reopen") {
           assert.ok(performance.now() < deadline, "Export picker did not appear");
           await Bun.sleep(10);
         }
-        await picker.whenReady();
+        await widgetKernel(picker).whenReady();
         await Bun.sleep(500);
-        const pickerTree = input.tree(picker.frameId());
-        let button: number | undefined;
+        const pickerTree = input.tree(windowSystem(picker).frameId());
+        let button: WidgetId | undefined;
         pickerTree.scene.walk((node) => {
           if (node.kind === "button" && node.state.content.text === "Export") button = node.id;
         });
         assert.notEqual(button, undefined, "Export picker must expose its commit button");
-        const rect = pickerTree.visualRect(button!);
+        const rect = pickerTree.visualRect(
+          required(button, "scripts/native/text-journey.test.ts:263"),
+        );
         const root = desktop.renderer.host.inputRoots
           .snapshot()
-          .roots.find((root) => root.rootId === picker.frameId());
+          .roots.find((root) => root.rootId === windowSystem(picker).frameId());
         assert.ok(root);
         // Programmatic native pointer samples, not physical HID acceptance.
         for (const type of ["down", "up"] as const)
@@ -308,7 +327,9 @@ if (process.argv[3] === "edit" || process.argv[3] === "reopen") {
       (item) => "label" in item && item.label === "Export",
     );
     assert.ok(exportMenu && "items" in exportMenu && Array.isArray(exportMenu.items));
-    const markdown = exportMenu.items.find((item) => "label" in item && item.label === "Markdown");
+    const markdown = (await sourceRows(exportMenu.items)).find(
+      (item) => "label" in item && item.label === "Markdown",
+    );
     assert.ok(markdown && "action" in markdown && markdown.action);
     const pendingExport = Promise.resolve(markdown.action());
     const deadline = performance.now() + 3000;
@@ -320,10 +341,14 @@ if (process.argv[3] === "edit" || process.argv[3] === "reopen") {
       assert.ok(performance.now() < deadline, "Export picker did not appear before quit");
       await Bun.sleep(10);
     }
-    await desktop.owner.windows
-      .windows()
-      .find((candidate) => candidate.label() === "Export as Markdown")!
-      .whenReady();
+    await widgetKernel(
+      required(
+        desktop.owner.windows
+          .windows()
+          .find((candidate) => candidate.label() === "Export as Markdown"),
+        "scripts/native/text-journey.test.ts:323",
+      ),
+    ).whenReady();
     await desktop.owner.runtime.quitApp("text");
     assert.equal(
       desktop.owner.windows

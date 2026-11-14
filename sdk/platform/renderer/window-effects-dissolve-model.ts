@@ -101,7 +101,7 @@ export function noiseField(): (x: number, y: number) => number {
       const tx = fx - x0;
       const ty = fy - y0;
       const at = (ix: number, iy: number) =>
-        g[(((iy % cells) + cells) % cells) * cells + (((ix % cells) + cells) % cells)] as number;
+        g[(((iy % cells) + cells) % cells) * cells + (((ix % cells) + cells) % cells)];
       const sx = tx * tx * (3 - 2 * tx);
       const sy = ty * ty * (3 - 2 * ty);
       const top = at(x0, y0) + (at(x0 + 1, y0) - at(x0, y0)) * sx;

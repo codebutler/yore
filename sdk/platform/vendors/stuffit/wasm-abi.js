@@ -5,7 +5,62 @@
 // (browser) and from `bun test` (which instantiates the .wasm directly). It
 // keeps the ABI logic in one bun-testable place.
 
+/** The fixed C ABI in vendor/stuffit/shim/src/lib.rs.
+ * @typedef {{ memory: WebAssembly.Memory,
+ * sit_alloc: (length: number) => number,
+ * sit_free: (ptr: number, length: number) => void,
+ * sit_open: (ptr: number, length: number) => number,
+ * sit_close: (handle: number) => void,
+ * sit_count: (handle: number) => number,
+ * sit_fork: (handle: number, index: number, fork: number) => number,
+ * sit_out_len: () => number,
+ * sit_error_ptr: () => number,
+ * sit_error_len: () => number,
+ * sit_name_ptr: (handle: number, index: number) => number,
+ * sit_name_len: (handle: number, index: number) => number,
+ * sit_is_folder: (handle: number, index: number) => number,
+ * sit_type: (handle: number, index: number) => number,
+ * sit_creator: (handle: number, index: number) => number,
+ * sit_flags: (handle: number, index: number) => number,
+ * sit_data_ulen: (handle: number, index: number) => number,
+ * sit_rsrc_ulen: (handle: number, index: number) => number,
+ * sit_mtime: (handle: number, index: number) => number,
+ * }} StuffitExports
+ */
+
+/** @param {WebAssembly.Exports} value @returns {StuffitExports} */
+function archiveExports(value) {
+  if (!(value.memory instanceof WebAssembly.Memory))
+    throw new Error("StuffIt module is missing its memory export");
+  for (const name of [
+    "sit_alloc",
+    "sit_free",
+    "sit_open",
+    "sit_close",
+    "sit_count",
+    "sit_fork",
+    "sit_out_len",
+    "sit_error_ptr",
+    "sit_error_len",
+    "sit_name_ptr",
+    "sit_name_len",
+    "sit_is_folder",
+    "sit_type",
+    "sit_creator",
+    "sit_flags",
+    "sit_data_ulen",
+    "sit_rsrc_ulen",
+    "sit_mtime",
+  ]) {
+    if (typeof value[name] !== "function") throw new Error(`StuffIt module is missing ${name}`);
+  }
+  // The pinned wasm ABI supplies numeric signatures; validate every export
+  // before describing that executable-module contract to TypeScript.
+  return /** @type {StuffitExports} */ (value);
+}
+
 // Big-endian OSType u32 → 4-char string; all-NUL means "unset" → "".
+/** @param {number} u */
 function ostype(u) {
   const s = String.fromCharCode((u >>> 24) & 255, (u >>> 16) & 255, (u >>> 8) & 255, u & 255);
   return s === "\0\0\0\0" ? "" : s;
@@ -16,11 +71,13 @@ function ostype(u) {
  * handle with the entry metadata plus lazy fork decompression. Throws if the
  * bytes aren't a supported StuffIt container.
  *
- * @param {any} x - the wasm instance's exports (sit_alloc/sit_open/…)
+ * @param {WebAssembly.Exports} exports - the wasm instance's exports (sit_alloc/sit_open/…)
  * @param {Uint8Array} bytes - the whole archive
  */
-export function openWasmArchive(x, bytes) {
+export function openWasmArchive(exports, bytes) {
+  const x = archiveExports(exports);
   const mem = () => new Uint8Array(x.memory.buffer);
+  /** @param {number} ptr @param {number} len */
   const readStr = (ptr, len) =>
     len ? new TextDecoder().decode(mem().subarray(ptr, ptr + len)) : "";
   const lastError = () => {
@@ -36,7 +93,7 @@ export function openWasmArchive(x, bytes) {
   // release immediately whether or not open succeeded.
   const err = h === 0 ? lastError() : null;
   x.sit_free(p, bytes.length);
-  if (h === 0) throw new Error(err);
+  if (h === 0) throw new Error(err ?? "unrecognized or unsupported StuffIt archive");
 
   const n = x.sit_count(h);
   const entries = [];
@@ -57,7 +114,10 @@ export function openWasmArchive(x, bytes) {
     entries,
     /**
      * Decompress fork `fork` (0 = data, 1 = resource) of entry `index`,
-     * returning a fresh copy of the bytes. @returns {Uint8Array<ArrayBuffer>}
+     * returning a fresh copy of the bytes.
+     * @param {number} index
+     * @param {number} fork
+     * @returns {Uint8Array<ArrayBuffer>}
      */
     fork(index, fork) {
       const ptr = x.sit_fork(h, index, fork === 1 ? 1 : 0);

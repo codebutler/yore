@@ -1,3 +1,4 @@
+import { required as requireFixture } from "../../std/testing/required.ts";
 // The typed paint recipes (widget-defaults.ts) on real CanvasKit: each one
 // paints its look, not a plain box. The same fixture renders in the browser
 // for the DOM comparison. YORE_RECIPE_PNG=<path> writes the frame out.
@@ -27,7 +28,10 @@ const uiFont = new Uint8Array(
 function render(scheme: "light" | "dark") {
   const { width, height } = PAINT_RECIPES_SIZE;
   const root = paintRecipesFixture();
-  const surface = kit.MakeSurface(width, height)!;
+  const surface = requireFixture(
+    kit.MakeSurface(width, height),
+    "skia-paint-recipes.test.ts:30: expected kit.MakeSurface(width, height)",
+  );
   const text = new SkiaText(kit, { ui: uiFont, mono: uiFont });
   const renderer = new SkiaWidgetRenderer();
   const mounted = root.mount(renderer, {
@@ -56,16 +60,26 @@ function render(scheme: "light" | "dark") {
   const image = surface.makeImageSnapshot();
   const pixel = (x: number, y: number) =>
     Array.from(
-      image.readPixels(x, y, {
-        width: 1,
-        height: 1,
-        colorType: kit.ColorType.RGBA_8888,
-        alphaType: kit.AlphaType.Unpremul,
-        colorSpace: kit.ColorSpace.SRGB,
-      })!,
+      requireFixture(
+        image.readPixels(x, y, {
+          width: 1,
+          height: 1,
+          colorType: kit.ColorType.RGBA_8888,
+          alphaType: kit.AlphaType.Unpremul,
+          colorSpace: kit.ColorSpace.SRGB,
+        }),
+        "skia-paint-recipes.test.ts:59: expected image.readPixels(x, y, { width: 1, height: 1, colorType: kit.ColorType.RGBA_8888, alphaType: kit.AlphaType.Unpremul, colorSpace: kit.ColorSpace.SRGB, ",
+      ),
     ).slice(0, 3);
   const png = process.env.YORE_RECIPE_PNG;
-  if (png) writeFileSync(png.replace(/\.png$/, `-${scheme}.png`), image.encodeToBytes()!);
+  if (png)
+    writeFileSync(
+      png.replace(/\.png$/, `-${scheme}.png`),
+      requireFixture(
+        image.encodeToBytes(),
+        "skia-paint-recipes.test.ts:68: expected image.encodeToBytes()",
+      ),
+    );
   return {
     pixel,
     dispose() {

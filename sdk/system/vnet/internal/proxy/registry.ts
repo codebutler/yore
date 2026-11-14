@@ -16,7 +16,7 @@ export class ProxyPortConflictError extends Error {
     public readonly a: string,
     public readonly b: string,
   ) {
-    super(`yore6 proxy: port ${port} claimed by both "${a}" and "${b}"`);
+    super(`yore6 proxy: port ${String(port)} claimed by both "${a}" and "${b}"`);
     this.name = "ProxyPortConflictError";
   }
 }
@@ -41,7 +41,7 @@ export function rebuildProxyTable(apps: ProxyAppTable): Map<number, ProxyBinding
     for (const listen of proxy.listen || []) {
       const port = listen.port;
       if (!Number.isInteger(port) || port <= 0 || port > 65535) {
-        throw new Error(`yore6 proxy: app "${appId}" has invalid port ${port}`);
+        throw new Error(`yore6 proxy: app "${appId}" has invalid port ${String(port)}`);
       }
       const prev = next.get(port);
       if (prev) throw new ProxyPortConflictError(port, prev.appId, appId);

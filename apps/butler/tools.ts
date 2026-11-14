@@ -1,3 +1,4 @@
+import { promiseFrom } from "../../sdk/std/promise.ts";
 // Tools Butler can call, defined via Vercel AI SDK's tool() helper.
 // streamText() handles all of:
 //   - injecting tool signatures into the model's chat template
@@ -19,7 +20,7 @@ export const TOOLS = {
     // the actual year and contradicts the system prompt, confusing the model
     // into "the date isn't available" spirals.
     inputSchema: z.object({}),
-    execute: async () => new Date(now()).toString(),
+    execute: () => promiseFrom(() => new Date(now()).toString()),
   }),
 
   list_apps: tool({

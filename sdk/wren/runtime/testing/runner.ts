@@ -1,3 +1,5 @@
+import { defined } from "../../invariants.ts";
+import { itemAt } from "../../../std/array.ts";
 // The host runner (spec § 2): one worker VM per test file; the project's
 // forms, modules and records compiled into it as library lines (so the test
 // file's lines are the user lines); every test driven as its own interpret
@@ -48,6 +50,7 @@
 // Nothing the program wrote (a failure message) is ever spliced into Wren
 // source: TestieHost_.failed_(s, t) reads the failure back through
 // "testing.failure", so a `%(` in a message is never interpolated.
+import { promiseFrom } from "../../../std/promise.ts";
 import { createVM } from "../../index.ts";
 import type { ServiceBinding } from "../../bindings/define.ts";
 import type {
@@ -278,7 +281,7 @@ class TestOutput {
   write(source: TestOutputLine["source"], text: string): void {
     if (this.closed) return;
     const parts = (this.partial[source] + text).split("\n");
-    this.partial[source] = parts.pop()!;
+    this.partial[source] = defined(parts.pop(), "parts.pop() must exist");
     for (const part of parts) this.lines.push({ source, text: part });
   }
 
@@ -335,6 +338,7 @@ interface Stop {
 
 export function runTests(opts: RunTestsOptions): TestRunHandle {
   let stopped = false;
+  const isStopped = (): boolean => stopped;
   /** Wakes a run that is still waiting for the lock (stop()). */
   let stopWaiting: (() => void) | null = null;
   /** The test running now: what this run's test VMs' TestRun and Fake see, and what stop() ends. */
@@ -390,10 +394,10 @@ export function runTests(opts: RunTestsOptions): TestRunHandle {
   const started = performance.now();
   // Nothing reaches the caller after stop(): it may have closed its view.
   const problem = (p: TestProblem) => {
-    if (!stopped) opts.onProblem?.(p);
+    if (!isStopped()) opts.onProblem?.(p);
   };
   const report = (r: TestResult) => {
-    if (stopped) return;
+    if (isStopped()) return;
     if (r.status === "pass") summary.passed++;
     else if (r.status === "fail") summary.failed++;
     else if (r.status === "skip") summary.skipped++;
@@ -410,7 +414,7 @@ export function runTests(opts: RunTestsOptions): TestRunHandle {
   const done = (async (): Promise<TestSummary> => {
     await Promise.race([ahead, new Promise<void>((resolve) => (stopWaiting = resolve))]);
     stopWaiting = null;
-    if (stopped) {
+    if (isStopped()) {
       // Stopped while waiting: nothing ran, and the runs behind this one
       // still wait for the one ahead.
       void ahead.then(() => {
@@ -429,10 +433,8 @@ export function runTests(opts: RunTestsOptions): TestRunHandle {
   })();
 
   async function runAll(): Promise<TestSummary> {
-    const resolved = await resolveLibraries(
-      opts.project,
-      opts.file ?? "",
-      async (path) => opts.libraries?.get(path) ?? null,
+    const resolved = await resolveLibraries(opts.project, opts.file ?? "", (path) =>
+      promiseFrom(() => opts.libraries?.get(path) ?? null),
     );
     // A library that cannot be read or does not export what is imported:
     // each problem once, and every file fails with it, because the project
@@ -449,7 +451,7 @@ export function runTests(opts: RunTestsOptions): TestRunHandle {
       ? `The project's libraries do not resolve: ${resolved.problems.map((x) => x.message).join("; ")}`
       : null;
     for (const file of opts.files) {
-      if (stopped) break;
+      if (isStopped()) break;
       if (!filtersFile(opts.filter, file.id)) continue;
       if (libraryFailure) {
         report({
@@ -516,6 +518,7 @@ export function runTests(opts: RunTestsOptions): TestRunHandle {
     // call (a parked Timers.sleep) starts a fresh one.
     let budgetMs = opts.timeoutMs ?? DEFAULT_TEST_TIMEOUT_MS;
     let timedOut = false;
+    const hasTimedOut = (): boolean => timedOut;
     // The desktop services both VMs see, once per file: the test VM binds
     // them once; each test resets them.
     const fakes = createFakes({ strictDialogs: true, strictHttp: true, standIns: true });
@@ -561,7 +564,7 @@ export function runTests(opts: RunTestsOptions): TestRunHandle {
       },
       write: (text) => {
         capturing?.write("test", text);
-        if (!stopped) opts.onOutput?.(text);
+        if (!isStopped()) opts.onOutput?.(text);
       },
       onError: (type, module, line, message) => void records.push({ type, module, line, message }),
       ...(opts.debug
@@ -617,7 +620,9 @@ export function runTests(opts: RunTestsOptions): TestRunHandle {
         budgetMs,
         timers: {
           setTimeout: (fn) => setTimeout(fn, budgetMs),
-          clearTimeout: (handle) => clearTimeout(handle as ReturnType<typeof setTimeout>),
+          clearTimeout: (handle) => {
+            clearTimeout(handle as ReturnType<typeof setTimeout>);
+          },
         },
         onNotResponding: (control) => {
           timedOut = true;
@@ -639,7 +644,7 @@ export function runTests(opts: RunTestsOptions): TestRunHandle {
      *  those disposes the VM; a rejected interpret (the worker died) is an
      *  outcome too, never a rejection of `done`. */
     async function guarded(source: string, library: boolean): Promise<Outcome> {
-      if (stopped) return { kind: "stopped" };
+      if (isStopped()) return { kind: "stopped" };
       let timer: ReturnType<typeof setTimeout> | undefined;
       const options = {
         ...(library ? { library: true } : {}),
@@ -658,9 +663,11 @@ export function runTests(opts: RunTestsOptions): TestRunHandle {
               () => {
                 // The watchdog judged the VM computing and sent End: give the
                 // End time to land rather than racing it.
-                if (timedOut)
+                if (hasTimedOut())
                   timer = setTimeout(
-                    () => resolve({ kind: "timeout" }),
+                    () => {
+                      resolve({ kind: "timeout" });
+                    },
                     Math.max(END_ACK_FLOOR_MS, budgetMs),
                   );
                 else resolve({ kind: "timeout" });
@@ -669,7 +676,9 @@ export function runTests(opts: RunTestsOptions): TestRunHandle {
             );
           };
           arm();
-          holdBackstop = () => clearTimeout(timer);
+          holdBackstop = () => {
+            clearTimeout(timer);
+          };
           rearmBackstop = arm;
         }),
         new Promise<Outcome>((resolve) => {
@@ -704,7 +713,7 @@ export function runTests(opts: RunTestsOptions): TestRunHandle {
     const lost = (outcome: Outcome) =>
       outcome.kind === "dead"
         ? `The test VM stopped: ${outcome.message}`
-        : `Timed out after ${budgetMs} ms`;
+        : `Timed out after ${String(budgetMs)} ms`;
 
     /** Set once the VM is gone mid-file: why the rest of its tests did not run. */
     let notRun: string | null = null;
@@ -725,9 +734,9 @@ export function runTests(opts: RunTestsOptions): TestRunHandle {
             : "Not run: the test VM stopped";
         return;
       }
-      const message = timedOut
-        ? `Timed out after ${budgetMs} ms`
-        : (records.find((r) => r.type === 1)?.message ?? records[0]?.message ?? "failed");
+      const message = hasTimedOut()
+        ? `Timed out after ${String(budgetMs)} ms`
+        : (records.find((r) => r.type === 1)?.message ?? records.at(0)?.message ?? "failed");
       problem({ file: file.id, line: lineOf(records), message });
     }
 
@@ -738,42 +747,53 @@ export function runTests(opts: RunTestsOptions): TestRunHandle {
       timedOut = false;
       const project = await guarded(source, true);
       if (project.kind === "stopped") return;
-      if (project.kind !== "done")
-        return failFile(
+      if (project.kind !== "done") {
+        failFile(
           project.kind === "dead"
             ? `The test VM stopped while loading the project: ${project.message}`
-            : `The project's top level timed out after ${budgetMs} ms`,
+            : `The project's top level timed out after ${String(budgetMs)} ms`,
           null,
           null,
         );
+        return;
+      }
       if (project.rc !== 0) {
-        const first = records.find((r) => r.type === 0) ?? records[0];
-        const message = timedOut
-          ? `The project's top level timed out after ${budgetMs} ms`
+        const first = records.find((r) => r.type === 0) ?? records.at(0);
+        const message = hasTimedOut()
+          ? `The project's top level timed out after ${String(budgetMs)} ms`
           : `The project does not compile: ${first?.message ?? "unknown error"}`;
-        return failFile(message, null, null);
+        {
+          failFile(message, null, null);
+          return;
+        }
       }
       records = [];
       timedOut = false;
       const loaded = await guarded(file.code, false);
       if (loaded.kind === "stopped") return;
-      if (loaded.kind !== "done") return failFile(lost(loaded), lineOf(records), file.id);
+      if (loaded.kind !== "done") {
+        failFile(lost(loaded), lineOf(records), file.id);
+        return;
+      }
       if (loaded.rc !== 0) {
         const first = records.find((r) => r.type === 0) ?? records.find((r) => r.type === 1);
-        const message = timedOut
-          ? `Timed out after ${budgetMs} ms`
+        const message = hasTimedOut()
+          ? `Timed out after ${String(budgetMs)} ms`
           : (first?.message ?? "The test file failed to load.");
-        return failFile(message, lineOf(records), file.id);
+        {
+          failFile(message, lineOf(records), file.id);
+          return;
+        }
       }
       for (let s = 0; s < plans.length; s++) {
-        const plan = plans[s]!;
+        const plan = plans[s];
         const timeoutMs = plan.timeout ?? opts.timeoutMs ?? DEFAULT_TEST_TIMEOUT_MS;
         budgetMs = timeoutMs;
         let ran = false;
         // Increasing index order: the module reports sections as it reaches
         // the first test after them.
         for (const t of [...plan.tests].sort((a, b) => a.index - b.index)) {
-          if (stopped) return;
+          if (isStopped()) return;
           if (!matchesFilter(t.path, opts.filter, file.id)) continue;
           if (notRun !== null) {
             report(
@@ -800,8 +820,8 @@ export function runTests(opts: RunTestsOptions): TestRunHandle {
             const begun = performance.now();
             if (t.skip) {
               // The reporter hears the skip.
-              await reporterCall(`TestieHost_.run_(${s}, ${t.index})`);
-              if (stopped) return;
+              await reporterCall(`TestieHost_.run_(${String(s)}, ${String(t.index)})`);
+              if (isStopped()) return;
               report({
                 file: file.id,
                 path: t.path,
@@ -834,7 +854,10 @@ export function runTests(opts: RunTestsOptions): TestRunHandle {
               });
               continue;
             }
-            const outcome = await guarded(`TestieHost_.run_(${s}, ${t.index})`, true);
+            const outcome = await guarded(
+              `TestieHost_.run_(${String(s)}, ${String(t.index)})`,
+              true,
+            );
             // The interrupted test is not reported: it neither passed nor failed.
             if (outcome.kind === "stopped") return;
             const ms = Math.round(performance.now() - begun);
@@ -872,15 +895,15 @@ export function runTests(opts: RunTestsOptions): TestRunHandle {
                   : "Not run: the test VM stopped";
               continue;
             }
-            const message = timedOut
-              ? `Timed out after ${timeoutMs} ms`
-              : (records.find((r) => r.type === 1)?.message ?? records[0]?.message ?? "failed");
+            const message = hasTimedOut()
+              ? `Timed out after ${String(timeoutMs)} ms`
+              : (records.find((r) => r.type === 1)?.message ?? records.at(0)?.message ?? "failed");
             const matched = expectRecord as ExpectRecord | null;
             const failure: TestFailure = {
               message,
               line: lineOf(records),
               ...stackOf(records),
-              ...(matched && !timedOut
+              ...(matched && !hasTimedOut()
                 ? {
                     matcher: matched.matcher,
                     ...(matched.expected !== null ? { expected: matched.expected } : {}),
@@ -892,7 +915,7 @@ export function runTests(opts: RunTestsOptions): TestRunHandle {
             // failure back from "testing.failure". Reported after, so the
             // result's output includes what afterEach printed.
             lastFailure = failure;
-            await reporterCall(`TestieHost_.failed_(${s}, ${t.index})`);
+            await reporterCall(`TestieHost_.failed_(${String(s)}, ${String(t.index)})`);
             lastFailure = null;
             report({
               file: file.id,
@@ -912,8 +935,8 @@ export function runTests(opts: RunTestsOptions): TestRunHandle {
             fakes.reset();
           }
         }
-        if (stopped) return;
-        if (ran && notRun === null) await reporterCall(`TestieHost_.finish_(${s})`);
+        if (isStopped()) return;
+        if (ran && notRun === null) await reporterCall(`TestieHost_.finish_(${String(s)})`);
       }
     } finally {
       if (debugVM?.vm === vm) debugVM = null;
@@ -958,7 +981,12 @@ export function runTests(opts: RunTestsOptions): TestRunHandle {
         // The program under test gets the same sandbox as the test VM.
         refuseUnfaked: "desktop",
         ...(terminalProject ? { attachTerminal: true } : {}),
-        watchdog: { budgetMs, onNotResponding: (control) => control.end() },
+        watchdog: {
+          budgetMs,
+          onNotResponding: (control) => {
+            control.end();
+          },
+        },
         // Debug Test: the program stops at its own breakpoints and errors,
         // while the test waits on it inside a driver call.
         ...(opts.debug
@@ -984,7 +1012,7 @@ export function runTests(opts: RunTestsOptions): TestRunHandle {
           : {}),
         write: (text) => {
           output.write("program", text);
-          if (!stopped) opts.onOutput?.(text);
+          if (!isStopped()) opts.onOutput?.(text);
         },
       }));
     /** The program gone (bounded: a teardown that hangs does not hold the run). */
@@ -1053,7 +1081,7 @@ export function runTests(opts: RunTestsOptions): TestRunHandle {
         // showed, else the first window code built (spec deviation 11a).
         if (opts.project.project.startup !== STARTUP_MAIN)
           return createFormDriver(host, host.startupForm(), raster);
-        const form = host.shown()[0];
+        const form = itemAt(host.shown(), 0);
         if (form !== undefined) return createFormDriver(host, form, raster);
         const index = host.windows.findIndex((_, i) => host.windowOpen(i));
         if (index < 0) throw new Error("TestRun.start(): the program showed no window.");
@@ -1086,9 +1114,9 @@ export function runTests(opts: RunTestsOptions): TestRunHandle {
         // Ended either way: a running program is disposed by the abort, a
         // booting one tears down at its next step. Waited for (bounded), so
         // the next test starts on a clean desktop.
-        return (disposing ??= (booting ? ended(booting) : Promise.resolve()).then(() =>
-          endSandbox(environment.environment),
-        ));
+        return (disposing ??= (booting ? ended(booting) : Promise.resolve()).then(() => {
+          endSandbox(environment.environment);
+        }));
       },
     };
   }
@@ -1125,7 +1153,7 @@ export function runTests(opts: RunTestsOptions): TestRunHandle {
     const held = stoppedAt;
     if (held) {
       const message =
-        `Debug Test: the ${stop.vm} VM stopped at line ${stop.pause.line} while the ` +
+        `Debug Test: the ${stop.vm} VM stopped at line ${String(stop.pause.line)} while the ` +
         `${held.vm} VM was already stopped; it was continued without stopping.`;
       console.error(`[wrench-tests] ${message}`);
       problem({ file: null, line: null, message });
@@ -1134,7 +1162,7 @@ export function runTests(opts: RunTestsOptions): TestRunHandle {
     }
     holdBackstop?.();
     stoppedAt = stop;
-    if (!stopped) opts.debug?.onPause(stop.pause);
+    if (!isStopped()) opts.debug?.onPause(stop.pause);
   }
 
   const debug: TestRunDebug | null = opts.debug

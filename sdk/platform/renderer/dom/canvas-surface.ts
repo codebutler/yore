@@ -88,11 +88,13 @@ export class DomCanvasSurface {
     this.#workerFrameDue = onWorkerFrameDue;
     this.#resolveWindow = resolveWindow;
     element.addEventListener(HOST_PRESENTED_EVENT, this.#onPresented);
-    this.#pointerLockChange = () => onPointerLockChange(this.#isPointerLocked());
+    this.#pointerLockChange = () => {
+      onPointerLockChange(this.#isPointerLocked());
+    };
     element.ownerDocument.addEventListener("pointerlockchange", this.#pointerLockChange);
     this.update(state);
     this.#stopRemoteControl = onRemoteDesktopControlChange((active) => {
-      if (active && this.#isPointerLocked()) this.#element.ownerDocument.exitPointerLock?.();
+      if (active && this.#isPointerLocked()) this.#exitPointerLock();
     });
     if (this.profile === "drawing") this.#startSkia();
   }
@@ -327,13 +329,13 @@ export class DomCanvasSurface {
         return { type: "none" };
       case "request-pointer-lock":
         if (remoteDesktopControlActive()) {
-          if (this.#isPointerLocked()) this.#element.ownerDocument.exitPointerLock?.();
+          if (this.#isPointerLocked()) this.#exitPointerLock();
           return { type: "none" };
         }
-        if (!this.#isPointerLocked()) this.#element.requestPointerLock?.();
+        if (!this.#isPointerLocked()) this.#requestPointerLock();
         return { type: "none" };
       case "exit-pointer-lock":
-        if (this.#isPointerLocked()) this.#element.ownerDocument.exitPointerLock?.();
+        if (this.#isPointerLocked()) this.#exitPointerLock();
         return { type: "none" };
     }
   }
@@ -397,6 +399,19 @@ export class DomCanvasSurface {
     if (this.#element.height !== nextHeight) this.#element.height = nextHeight;
   }
 
+  #exitPointerLock(): void {
+    const document: Partial<Document> = this.#element.ownerDocument;
+    document.exitPointerLock?.();
+  }
+
+  #requestPointerLock(): void {
+    const element: Partial<HTMLCanvasElement> = this.#element;
+    const requested = element.requestPointerLock?.();
+    // Denial is expected just after Escape; retain the command's immediate
+    // result and observe the browser rejection, as EngineHost's guard does.
+    if (requested !== undefined) void requested.catch(() => {});
+  }
+
   async #initializeSkia(load: CanvasKitLoader): Promise<void> {
     const kit = await load();
     if (this.#disposed) throw new Error("Skia Canvas was disposed during initialization");
@@ -407,9 +422,12 @@ export class DomCanvasSurface {
       { lost: () => {}, restored: () => {} },
       { width: this.#element.width, height: this.#element.height },
     );
-    if (this.#disposed || this.#skia) {
+    // Presentation creation can reenter disposal or initialization. Read live state.
+    const disposed = () => this.#disposed;
+    const initialized = () => this.#skia !== null;
+    if (disposed() || initialized()) {
       presentation.dispose();
-      if (this.#disposed) throw new Error("Skia Canvas was disposed during initialization");
+      if (disposed()) throw new Error("Skia Canvas was disposed during initialization");
       throw new Error("Skia Canvas surface was initialized twice");
     }
     this.#skia = {

@@ -43,6 +43,16 @@ import {
   type ParsedPacket,
 } from "./codecs.ts";
 
+/** Protocol-specific handlers only consume layers admitted by the frame dispatcher. */
+function packetLayer<K extends "arp" | "eth" | "icmp" | "ipv6" | "ipv4" | "udp" | "tcp">(
+  packet: ParsedPacket,
+  name: K,
+): NonNullable<ParsedPacket[K]> {
+  const layer = packet[name];
+  if (!layer) throw new TypeError(`Packet is missing its ${name} layer`);
+  return layer;
+}
+
 /* For the complete TCP state diagram see:
  *   https://en.wikipedia.org/wiki/File:Tcp_state_diagram_fixed_new.svg
  * TIME_WAIT is skipped — we transition directly to CLOSED instead.
@@ -219,20 +229,24 @@ export class Slirp {
   }
 
   private handleArp(packet: ParsedPacket): void {
-    const arp = packet.arp!;
+    const arp = packetLayer(packet, "arp");
     // Answer ONLY for our own gateway IP (10.0.2.2). lwIP owns 10.0.2.1 and
     // other guests own 10.0.2.100+ — proxying those would poison the bridge.
     if (ipToLong(arp.tpa) !== ipToLong(this.ctx.routerIp)) return;
 
     const reply: PacketSpec = {
-      eth: { ethertype: ETHERTYPE_ARP, src: this.ctx.routerMac, dest: packet.eth!.src },
+      eth: {
+        ethertype: ETHERTYPE_ARP,
+        src: this.ctx.routerMac,
+        dest: packetLayer(packet, "eth").src,
+      },
       arp: {
         htype: 1,
         ptype: ETHERTYPE_IPV4,
         oper: 2,
         sha: this.ctx.routerMac,
         spa: arp.tpa,
-        tha: packet.eth!.src,
+        tha: packetLayer(packet, "eth").src,
         tpa: arp.spa,
       },
     };
@@ -241,7 +255,7 @@ export class Slirp {
 
   /** ICMPv6: answer Neighbor Solicitation for our router IPv6; drop the rest. */
   private handleIcmp6(packet: ParsedPacket): void {
-    const icmp = packet.icmp!;
+    const icmp = packetLayer(packet, "icmp");
     const routerIp6 = this.ctx.routerIp6;
     if (!routerIp6 || icmp.type !== ICMPV6_NEIGHBOR_SOLICIT) return;
     // NS body: 4 reserved + 16 target address (+ optional SLLAO we ignore).
@@ -258,11 +272,15 @@ export class Slirp {
     naBody.set(this.ctx.routerMac, 22);
 
     const reply: PacketSpec = {
-      eth: { ethertype: ETHERTYPE_IPV6, src: this.ctx.routerMac, dest: packet.eth!.src },
+      eth: {
+        ethertype: ETHERTYPE_IPV6,
+        src: this.ctx.routerMac,
+        dest: packetLayer(packet, "eth").src,
+      },
       ipv6: {
         nextHeader: IPV6_NEXT_ICMPV6,
         src: routerIp6,
-        dest: packet.ipv6!.src,
+        dest: packetLayer(packet, "ipv6").src,
         hopLimit: 255,
       },
       icmp: { type: ICMPV6_NEIGHBOR_ADVERT, code: 0, data: naBody },
@@ -271,14 +289,14 @@ export class Slirp {
   }
 
   private handleUdp(packet: ParsedPacket): void {
-    const ip = packet.ipv4!;
+    const ip = packetLayer(packet, "ipv4");
     // Broadcast/multicast/on-LAN UDP (DHCP, mDNS, …) is flooded here by the
     // bridge but stays local — never uplinked.
     if (!this.isForwardable(ip.dest)) return;
-    const udp = packet.udp!;
+    const udp = packetLayer(packet, "udp");
     // Copy every field — the parsed subarrays alias the transient tap frame.
     this.ctx.onUdpDatagram({
-      guestMac: new Uint8Array(packet.eth!.src),
+      guestMac: new Uint8Array(packetLayer(packet, "eth").src),
       guestIp: new Uint8Array(ip.src),
       guestPort: udp.sport,
       remoteIp: new Uint8Array(ip.dest),
@@ -288,11 +306,11 @@ export class Slirp {
   }
 
   private handleUdp6(packet: ParsedPacket): void {
-    const ip = packet.ipv6!;
+    const ip = packetLayer(packet, "ipv6");
     if (!this.isForwardable6(ip.dest)) return;
-    const udp = packet.udp!;
+    const udp = packetLayer(packet, "udp");
     this.ctx.onUdpDatagram({
-      guestMac: new Uint8Array(packet.eth!.src),
+      guestMac: new Uint8Array(packetLayer(packet, "eth").src),
       guestIp: new Uint8Array(ip.src),
       guestPort: udp.sport,
       remoteIp: new Uint8Array(ip.dest),
@@ -302,17 +320,27 @@ export class Slirp {
   }
 
   private handleTcp(packet: ParsedPacket): void {
-    this.dispatchTcp(packet, packet.ipv4!.src, packet.ipv4!.dest, /*v6*/ false);
+    this.dispatchTcp(
+      packet,
+      packetLayer(packet, "ipv4").src,
+      packetLayer(packet, "ipv4").dest,
+      /*v6*/ false,
+    );
   }
 
   private handleTcp6(packet: ParsedPacket): void {
-    this.dispatchTcp(packet, packet.ipv6!.src, packet.ipv6!.dest, /*v6*/ true);
+    this.dispatchTcp(
+      packet,
+      packetLayer(packet, "ipv6").src,
+      packetLayer(packet, "ipv6").dest,
+      /*v6*/ true,
+    );
   }
 
   private dispatchTcp(packet: ParsedPacket, src: Uint8Array, dest: Uint8Array, v6: boolean): void {
     if (v6 ? !this.isForwardable6(dest) : !this.isForwardable(dest)) return;
-    const tcp = packet.tcp!;
-    const tuple = `${formatIp(src)}:${tcp.sport}:${formatIp(dest)}:${tcp.dport}`;
+    const tcp = packetLayer(packet, "tcp");
+    const tuple = `${formatIp(src)}:${String(tcp.sport)}:${formatIp(dest)}:${String(tcp.dport)}`;
 
     if (tcp.syn && !tcp.ack) {
       // A fresh SYN for a tuple we still hold means the old conn is stale.
@@ -325,10 +353,10 @@ export class Slirp {
 
       // Copy the address fields — they alias the NIC TX buffer, so later guest
       // TX would otherwise silently retarget our replies (v86's own warning).
-      conn.hsrc = new Uint8Array(packet.eth!.dest);
+      conn.hsrc = new Uint8Array(packetLayer(packet, "eth").dest);
       conn.psrc = new Uint8Array(dest);
       conn.sport = tcp.dport;
-      conn.hdest = new Uint8Array(packet.eth!.src);
+      conn.hdest = new Uint8Array(packetLayer(packet, "eth").src);
       conn.dport = tcp.sport;
       conn.pdest = new Uint8Array(src);
 
@@ -344,7 +372,11 @@ export class Slirp {
       if (tcp.fin || tcp.syn) bop += 1;
       const reply: PacketSpec = v6
         ? {
-            eth: { ethertype: ETHERTYPE_IPV6, src: this.ctx.routerMac, dest: packet.eth!.src },
+            eth: {
+              ethertype: ETHERTYPE_IPV6,
+              src: this.ctx.routerMac,
+              dest: packetLayer(packet, "eth").src,
+            },
             ipv6: { nextHeader: IPV6_NEXT_TCP, src: dest, dest: src },
             tcp: {
               sport: tcp.dport,
@@ -357,7 +389,11 @@ export class Slirp {
             },
           }
         : {
-            eth: { ethertype: ETHERTYPE_IPV4, src: this.ctx.routerMac, dest: packet.eth!.src },
+            eth: {
+              ethertype: ETHERTYPE_IPV4,
+              src: this.ctx.routerMac,
+              dest: packetLayer(packet, "eth").src,
+            },
             ipv4: { proto: IPV4_PROTO_TCP, src: dest, dest: src },
             tcp: {
               sport: tcp.dport,
@@ -373,7 +409,9 @@ export class Slirp {
       return;
     }
 
-    this.tcpConn.get(tuple)!.process(packet);
+    const connection = this.tcpConn.get(tuple);
+    if (!connection) throw new Error("TCP connection disappeared before dispatch");
+    connection.process(packet);
   }
 }
 
@@ -430,7 +468,7 @@ export class TCPConnection {
     this.send_chunk_buf = new Uint8Array(TCP_PAYLOAD_SIZE);
   }
 
-  private ipReply(): PacketSpec {
+  private ipReply(): PacketSpec & { tcp: TcpSpec } {
     if (this.ipVersion === 6) {
       return {
         eth: { ethertype: ETHERTYPE_IPV6, src: this.hsrc, dest: this.hdest },
@@ -459,8 +497,11 @@ export class TCPConnection {
     };
   }
 
-  private packetReply(packet: ParsedPacket, tcpOptions: Partial<TcpSpec>): PacketSpec {
-    const tcp = packet.tcp!;
+  private packetReply(
+    packet: ParsedPacket,
+    tcpOptions: Partial<TcpSpec>,
+  ): PacketSpec & { tcp: TcpSpec } {
+    const tcp = packetLayer(packet, "tcp");
     const replyTcp: TcpSpec = {
       sport: tcp.dport,
       dport: tcp.sport,
@@ -492,7 +533,7 @@ export class TCPConnection {
   /** Complete the inbound handshake: register + reply SYN/ACK, go ESTABLISHED. */
   accept(packet?: ParsedPacket): void {
     packet = packet ?? this.last;
-    const tcp = packet.tcp!;
+    const tcp = packetLayer(packet, "tcp");
     this.net.tcpConn.set(this.tuple, this);
     this.seq = 1338;
     this.ack = tcp.seq + 1;
@@ -516,7 +557,7 @@ export class TCPConnection {
   }
 
   process(packet: ParsedPacket): void {
-    const tcp = packet.tcp!;
+    const tcp = packetLayer(packet, "tcp");
     const tcpData = packet.tcp_data ?? EMPTY;
     this.last = packet;
 
@@ -579,9 +620,10 @@ export class TCPConnection {
 
         if (this.delayed_send_fin && !this.send_buffer.length) {
           this.delayed_send_fin = false;
-          this.state = this.delayed_state!;
+          if (this.delayed_state === undefined) throw new Error("Delayed FIN has no target state");
+          this.state = this.delayed_state;
           const reply = this.ipReply();
-          reply.tcp!.fin = true;
+          reply.tcp.fin = true;
           this.net.receive(makePacket(this.net.ethEncoderBuf, reply));
           return;
         }
@@ -599,7 +641,7 @@ export class TCPConnection {
       ++this.ack; // FIN consumes one sequence number
       const reply = this.packetReply(packet, {});
       if (this.state === TCP_STATE_ESTABLISHED) {
-        reply.tcp!.ack = true;
+        reply.tcp.ack = true;
         this.state = TCP_STATE_CLOSE_WAIT;
         this.onShutdown();
       } else if (this.state === TCP_STATE_FIN_WAIT_1) {
@@ -608,14 +650,14 @@ export class TCPConnection {
         } else {
           this.state = TCP_STATE_CLOSING;
         }
-        reply.tcp!.ack = true;
+        reply.tcp.ack = true;
       } else if (this.state === TCP_STATE_FIN_WAIT_2) {
         this.release();
-        reply.tcp!.ack = true;
+        reply.tcp.ack = true;
       } else {
         this.release();
         this.onClose();
-        reply.tcp!.rst = true;
+        reply.tcp.rst = true;
       }
       this.net.receive(makePacket(this.net.ethEncoderBuf, reply));
     } else if (this.ack !== tcp.seq) {
@@ -667,7 +709,7 @@ export class TCPConnection {
       } else {
         this.state = next_state;
         const reply = this.ipReply();
-        reply.tcp!.fin = true;
+        reply.tcp.fin = true;
         this.net.receive(makePacket(this.net.ethEncoderBuf, reply));
       }
     }
@@ -686,7 +728,7 @@ export class TCPConnection {
       const data = this.send_chunk_buf;
       const n_ready = this.send_buffer.peek(data);
       const reply = this.ipReply();
-      reply.tcp!.psh = true;
+      reply.tcp.psh = true;
       reply.tcp_data = data.subarray(0, n_ready);
       this.net.receive(makePacket(this.net.ethEncoderBuf, reply));
       this.pending = true;

@@ -35,7 +35,7 @@ const desktopFiles: DropFiles = {
   stat: (path) => vfsStat(path),
   // uniqueName's param is over-widened to string | string[] upstream; with
   // a string base it always returns a string.
-  uniqueName: async (folder, name) => (await uniqueName(folder, name)) as string,
+  uniqueName: async (folder, name) => await uniqueName(folder, name),
   move: (from, to) => vfsMove(from, to),
   copy: (from, to) => vfsCopy(from, to),
 };

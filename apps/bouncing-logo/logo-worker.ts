@@ -73,7 +73,7 @@ workerCanvas()
     height = p.height;
     textWidth = p.measureText(hostname, FONT);
     p.clear();
-    const color = COLORS[colorIdx]!;
+    const color = COLORS[colorIdx];
     // The text glows in its own colour; its top is at y.
     p.drawText(
       hostname,

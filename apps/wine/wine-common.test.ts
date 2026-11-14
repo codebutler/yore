@@ -9,6 +9,8 @@ import {
   latin1Decode,
   latin1Encode,
   normalizeNewlines,
+  resolveDllSet,
+  orderDllsByDeps,
   unimplementedApiMessage,
 } from "./wine-common.ts";
 
@@ -148,4 +150,29 @@ describe("clipboard bridge helpers", () => {
       expect(decideClipboardSync("x", "x", "x")).toEqual({ dir: "none", text: "x" });
     });
   });
+});
+
+test("DLL discovery retains empty detector results and dependency order", async () => {
+  const root = new Uint8Array([1]);
+  const dependency = new Uint8Array([2]);
+  const source = new Map([
+    ["root.dll", root],
+    ["dep.dll", dependency],
+  ]);
+  const resolved = await resolveDllSet({
+    wanted: new Set(["root.dll"]),
+    byBase: source,
+    runtimeDllBase: "/unused/",
+    detect(bytes) {
+      return bytes === root ? ["dep.dll"] : null;
+    },
+  });
+  expect([...resolved]).toEqual([
+    ["root.dll", root],
+    ["dep.dll", dependency],
+  ]);
+  expect(orderDllsByDeps(resolved, (bytes) => (bytes === root ? ["dep.dll"] : undefined))).toEqual([
+    { name: "dep.dll", bytes: dependency },
+    { name: "root.dll", bytes: root },
+  ]);
 });

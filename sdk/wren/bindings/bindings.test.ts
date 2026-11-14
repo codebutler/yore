@@ -1,3 +1,5 @@
+import type { WrenCallback } from "./index.ts";
+import type { AnyDesc } from "./define.ts";
 // Gates over every registered binding descriptor (plan §7): the descriptor
 // lint, the compile gate with its boot budget (the bootstrap, and a program
 // that imports every generated module), and Help's member list seeing the
@@ -15,7 +17,7 @@ import { emitWrenModule } from "./emit-wren.ts";
 import { lintDescriptor } from "./lint.ts";
 import { bindingClass } from "./model.ts";
 
-const GENERATED = GENERATED_MODULES.flatMap((m) => m.descriptors);
+const GENERATED = GENERATED_MODULES.flatMap<AnyDesc>((m) => m.descriptors);
 /** Every descriptor that ships: the generated ones, then Wrench's. */
 const REGISTERED = [...GENERATED];
 
@@ -27,7 +29,7 @@ const IMPORT_ALL = GENERATED_MODULES.map(
 
 describe("descriptor lint", () => {
   for (const desc of REGISTERED) {
-    test(desc.name, () => {
+    test(desc.kind === "topic" ? desc.topic : desc.name, () => {
       expect(lintDescriptor(desc)).toEqual([]);
     });
   }
@@ -87,13 +89,14 @@ describe("compile gate", () => {
     const errors: string[] = [];
     const vm = await createVM({
       stdlib: true,
-      onError: (type, module, line, message) => errors.push(`${type} ${module}:${line} ${message}`),
+      onError: (type, module, line, message) =>
+        errors.push(`${String(type)} ${module}:${String(line)} ${message}`),
     });
     expect(
       await vm.interpret(`${IMPORT_ALL}\nSystem.print([Files, Clipboard, Refs_, Callbacks_])`),
     ).toBe(0);
     expect(errors).toEqual([]);
-    vm.dispose();
+    await vm.dispose();
   });
 
   // A module imports only the modules it names classes from (a superclass, a
@@ -106,11 +109,12 @@ describe("compile gate", () => {
       const errors: string[] = [];
       const vm = await createVM({
         stdlib: true,
-        onError: (type, module, line, message) => errors.push(`${module}:${line} ${message}`),
+        onError: (type, module, line, message) =>
+          errors.push(`${module}:${String(line)} ${message}`),
       });
       if ((await vm.interpret(`import "${m.path}"`)) !== 0)
         failed.push(`${m.path}: ${errors.join("; ")}`);
-      vm.dispose();
+      await vm.dispose();
     }
     expect(failed).toEqual([]);
   });
@@ -123,15 +127,15 @@ describe("compile gate", () => {
     expect(bare).toEqual([]);
   });
 
-  test(`bootstrap within ${BOOTSTRAP_LINE_BUDGET} lines, each module within ${MODULE_LINE_BUDGET}`, async () => {
+  test(`bootstrap within ${String(BOOTSTRAP_LINE_BUDGET)} lines, each module within ${String(MODULE_LINE_BUDGET)}`, async () => {
     const source = await loadStdlibSource();
     const modules = await loadStdlibModules();
     const moduleLines = Object.values(modules).reduce((n, m) => n + lineCount(m), 0);
     const [largest, largestLines] = Object.entries(modules)
       .map(([name, m]) => [name, lineCount(m)] as const)
-      .sort((a, b) => b[1] - a[1])[0]!;
+      .sort((a, b) => b[1] - a[1])[0];
     console.log(
-      `[wren-bindings] bootstrap ${lineCount(source)} lines + ${moduleLines} in ${Object.keys(modules).length} modules (largest ${largest}: ${largestLines})`,
+      `[wren-bindings] bootstrap ${String(lineCount(source))} lines + ${String(moduleLines)} in ${String(Object.keys(modules).length)} modules (largest ${largest}: ${String(largestLines)})`,
     );
     expect(lineCount(source)).toBeLessThan(BOOTSTRAP_LINE_BUDGET);
     expect(largestLines).toBeLessThan(MODULE_LINE_BUDGET);
@@ -145,7 +149,7 @@ describe("compile gate", () => {
   // module (the main thread's is the test above), and logs it. Six boots
   // took 7.2 s with eight busy loops beside a 2-CPU replica; one takes ~3 s.
   const SAMPLES = ASSERT_BOOT_TIME ? 5 : 1;
-  test(`worker boot within ${BOOT_BUDGET_MS} ms`, async () => {
+  test(`worker boot within ${String(BOOT_BUDGET_MS)} ms`, async () => {
     const emitRuns = ASSERT_BOOT_TIME ? 100 : 10;
     const started = performance.now();
     for (let i = 0; i < emitRuns; i++)
@@ -169,7 +173,7 @@ describe("compile gate", () => {
         times.push(performance.now() - t0);
         await vm.dispose();
       }
-      return times.sort((a, b) => a - b)[Math.floor(SAMPLES / 2)]!;
+      return times.sort((a, b) => a - b)[Math.floor(SAMPLES / 2)];
     };
     const workerAll = await boot("worker", true);
     if (!ASSERT_BOOT_TIME) {
@@ -208,9 +212,11 @@ describe("readers", () => {
     // script and run after the second.
     const { YoreNet } = await import("../generated/system/yorenet/YoreNet.ts");
     const { createTestVM, tick } = await import("../test-vm.ts");
-    let state = "offline";
-    const watchers: ((a: { e: { value: string; previous: string | null } }) => void)[] = [];
-    const set = (next: string) => {
+    type NetworkState = "offline" | "connecting" | "online";
+    let state: NetworkState = "offline";
+    const watchers: WrenCallback<{ e: { value: NetworkState; previous?: NetworkState | null } }>[] =
+      [];
+    const set = (next: NetworkState) => {
       const previous = state;
       state = next;
       for (const fire of watchers) fire({ e: { value: next, previous } });
@@ -221,7 +227,7 @@ describe("readers", () => {
         bindings: [
           stub(YoreNet, {
             props: {
-              networkState: { get: () => state as "offline" },
+              networkState: { get: () => state },
               peerStats: {
                 get: () => ({
                   peerCount: 0,
@@ -248,7 +254,7 @@ describe("readers", () => {
     );
     await tick();
     expect(vm.output().trim().split("\n")).toEqual(["connecting", "online", "done"]);
-    vm.dispose();
+    await vm.dispose();
   });
 
   test("a stub overrides only the members it names", async () => {
@@ -262,7 +268,7 @@ describe("readers", () => {
       'import "system/clipboard" for Clipboard\nimport "system/files" for Files\nSystem.print(Clipboard.read())\nSystem.print(Files is Class)',
     );
     expect(out.join("")).toBe("stubbed\ntrue\n");
-    vm.dispose();
+    await vm.dispose();
   });
 });
 

@@ -1,3 +1,4 @@
+import { propertyAt } from "../../std/record.ts";
 // Skia paint-outcome trace — why each root painted the way it did, and why
 // the frame was drawn at all.
 //
@@ -252,7 +253,7 @@ function callerFrames(stack: string | undefined): string[] {
   if (frames.length === 0) return [];
   const [via, ...rest] = frames;
   const above = rest.filter((frame) => !RENDERER_FRAMES.test(frame)).slice(0, 2);
-  return [via!, ...(above.length ? above : rest.slice(0, 2))];
+  return [via, ...(above.length ? above : rest.slice(0, 2))];
 }
 
 /** Drop the origin and a dev server's query string from a stack frame. */
@@ -273,12 +274,13 @@ function dump() {
   const stacks: Record<string, Record<string, number>> = {};
   for (const frame of ring) {
     for (const paint of frame.paints) {
-      const root = (roots[paint.root] ??= {
+      const root = propertyAt(roots, String(paint.root)) ?? {
         ...(labels.has(paint.root) ? { label: labels.get(paint.root) } : {}),
         kind: paint.kind,
         outcomes: {},
         details: {},
-      });
+      };
+      roots[paint.root] = root;
       root.outcomes[paint.outcome] = (root.outcomes[paint.outcome] ?? 0) + 1;
       if (paint.detail !== undefined)
         root.details[paint.detail] = (root.details[paint.detail] ?? 0) + 1;

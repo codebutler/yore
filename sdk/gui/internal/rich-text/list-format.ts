@@ -1,3 +1,4 @@
+import { requiredValue } from "../invariant.ts";
 import { mergeRichLists } from "./list-merge.ts";
 import { convertRichLists } from "./list-conversion.ts";
 import { resolveRichTreePoint } from "../../../platform/renderer/rich-text-selection.ts";
@@ -11,12 +12,13 @@ import {
   type RichDocumentOptions,
 } from "./document.ts";
 import type { RichHtmlNode } from "../../../platform/renderer/rich-text-html.ts";
+import { itemAt } from "../../../std/array.ts";
 
 /** Group adjacent selected paragraphs, within each existing parent, into a
  * list. Keep paragraph identity and formatting inside its new list item. */
 export function createRichList(
   state: RichDocumentState,
-  kind: "UL" | "OL",
+  kind: string,
   options: RichDocumentOptions,
 ): RichDocumentState {
   if (kind !== "UL" && kind !== "OL") throw new Error("Unsupported rich list kind");
@@ -34,7 +36,7 @@ export function removeRichList(
  * belongs to it; otherwise create or convert to that kind in one transaction. */
 export function toggleRichList(
   state: RichDocumentState,
-  kind: "UL" | "OL",
+  kind: string,
   options: RichDocumentOptions,
 ): RichDocumentState {
   if (kind !== "UL" && kind !== "OL") throw new Error("Unsupported rich list kind");
@@ -105,11 +107,12 @@ function changeRichList(
       const selectedItems = new Set<RichHtmlNode>();
       for (const paragraph of selected) {
         let item = paragraph;
-        while (parents.get(item) && parents.get(item) !== list) item = parents.get(item)!;
+        while (parents.get(item) && parents.get(item) !== list)
+          item = requiredValue(parents.get(item), "list-format.ts: expected parents.get(item)");
         if (parents.get(item) === list && item.tagName === "LI") selectedItems.add(item);
       }
 
-      const sourceList = sourceLists[normalizedLists.indexOf(list)];
+      const sourceList = itemAt(sourceLists, normalizedLists.indexOf(list));
       if (
         !sourceList ||
         sourceList.tagName !== list.tagName ||
@@ -156,7 +159,7 @@ function changeRichList(
     if (!selected.size) return state;
   }
   const points = [normalized.selection.anchor, normalized.selection.focus].map((point) => ({
-    node: resolveRichTreePoint(normalized.root, point) as RichHtmlNode,
+    node: resolveRichTreePoint(normalized.root, point),
     offset: point.offset,
   }));
   const mapped = points.map((point) => ({ ...point }));
@@ -201,7 +204,12 @@ function changeRichList(
         mapped[i] = boundary.get(point.offset) ?? {
           node: result,
           offset:
-            node.nodeType === 3 || node.nodeType === 8 ? point.offset : indices.get(point.offset)!,
+            node.nodeType === 3 || node.nodeType === 8
+              ? point.offset
+              : requiredValue(
+                  indices.get(point.offset),
+                  "list-format.ts: expected indices.get(point.offset)",
+                ),
         };
     });
     return result;

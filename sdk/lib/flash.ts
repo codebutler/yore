@@ -1,3 +1,4 @@
+import type { FlashEvent, FlashCommand } from "./flash/internal/protocol.ts";
 // A Flash movie session on a retained Canvas: the vendored Ruffle core runs in
 // its own worker and renders WebGL into the transferred canvas; its sound
 // arrives as PCM; its SharedObjects (a movie's saved data) are kept in
@@ -88,6 +89,9 @@ export async function startFlash(canvas: Canvas, launch: FlashLaunch): Promise<F
   const worker = new Worker(new URL("./flash/internal/flash-worker.ts", import.meta.url), {
     type: "module",
   });
+  const post = (message: FlashCommand) => {
+    worker.postMessage(message);
+  };
   const base = new URL("../../", import.meta.url).href;
 
   // SharedObjects are written together, a moment after the movie stops
@@ -117,7 +121,7 @@ export async function startFlash(canvas: Canvas, launch: FlashLaunch): Promise<F
   });
   canvas.onResize((sample) => {
     if (!disposed && sample.id === canvas.id)
-      worker.postMessage({
+      post({
         type: "resize",
         width: Math.round(sample.width),
         height: Math.round(sample.height),
@@ -145,7 +149,7 @@ export async function startFlash(canvas: Canvas, launch: FlashLaunch): Promise<F
           clearTimeout(deadline);
           resolve();
         };
-        worker.postMessage({ type: "quit" });
+        post({ type: "quit" });
       });
       worker.terminate();
       pcm.close();
@@ -170,9 +174,12 @@ export async function startFlash(canvas: Canvas, launch: FlashLaunch): Promise<F
       saveTimer = setTimeout(save, 1000);
     }
   };
-  worker.onmessage = ({ data }) => {
+  worker.onmessage = ({ data }: MessageEvent<FlashEvent>) => {
     if (data.type === "quit-done") return quitResolve?.();
-    if (data.type === "event" && data.event.type === "storage") return onEvent(data.event);
+    if (data.type === "event" && data.event.type === "storage") {
+      onEvent(data.event);
+      return;
+    }
     if (disposed) return;
     switch (data.type) {
       case "frame":
@@ -196,10 +203,9 @@ export async function startFlash(canvas: Canvas, launch: FlashLaunch): Promise<F
     event.preventDefault();
     fail(event.message);
   };
-  const timer = setTimeout(
-    () => readyReject(new Error("The movie did not start within 60 seconds")),
-    60_000,
-  );
+  const timer = setTimeout(() => {
+    readyReject(new Error("The movie did not start within 60 seconds"));
+  }, 60_000);
   try {
     postCanvasToWorker(worker, transfer, {
       type: "boot",
@@ -217,9 +223,15 @@ export async function startFlash(canvas: Canvas, launch: FlashLaunch): Promise<F
     signal.throwIfAborted();
     canvas.focus();
     return {
-      play: () => worker.postMessage({ type: "play" }),
-      pause: () => worker.postMessage({ type: "pause" }),
-      rewind: () => worker.postMessage({ type: "load", swf: launch.swf, name: launch.name }),
+      play: () => {
+        post({ type: "play" });
+      },
+      pause: () => {
+        post({ type: "pause" });
+      },
+      rewind: () => {
+        post({ type: "load", swf: launch.swf, name: launch.name });
+      },
       dispose,
     };
   } catch (error) {

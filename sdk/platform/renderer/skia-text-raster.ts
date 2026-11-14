@@ -5,7 +5,7 @@ import type {
   EditingQueryCall,
   EditingQueryResult,
 } from "./skia-editing-proxy.ts";
-import type { SkiaApi, InputColor } from "./skia-api.ts";
+import type { SkiaApi } from "./skia-api.ts";
 import { NativeFontCollection } from "./native-font-collection.ts";
 import {
   SkiaParagraphText,
@@ -129,8 +129,11 @@ export class SkiaTextRaster {
       (this.#lru.size >= this.limits.entries ||
         this.#units + cost > this.limits.units ||
         this.#units + cost > TEXT_RASTER_NATIVE_UNIT_LIMIT)
-    )
-      this.#evict(this.#lru.values().next().value!);
+    ) {
+      const oldest = this.#lru.values().next().value;
+      if (!oldest) throw new Error("Text raster cache has no eviction candidate");
+      this.#evict(oldest);
+    }
     const styledPaint: StyledParagraphPaint = {
       color: (value) => Float32Array.from(input.colors[JSON.stringify(value)] ?? input.color),
       icon: () => {},
@@ -147,42 +150,46 @@ export class SkiaTextRaster {
       : undefined;
     const lines = editing?.getLineMetrics();
     const intrinsic = editing?.intrinsic();
-    const paint: PreparedParagraphPaint = editing
-      ? {
-          metrics: {
-            width: editing.width,
-            height: editing.height,
-            baseline: lines![0]?.baseline ?? 0,
-            minContentWidth: intrinsic!.min,
-            maxContentWidth: intrinsic!.max,
-            lines: lines!.length,
-          },
-          draw: editing.draw,
-          glyphs: () => [],
-          dispose: editing.dispose,
-        }
-      : this.#paragraphs.preparePaint(
-          input.text,
-          input.style,
-          input.width,
-          Float32Array.from(input.color),
-          input.styled,
-          {
-            color: (value) => Float32Array.from(input.colors[JSON.stringify(value)] ?? input.color),
-            icon: (name, rect, color) => {
-              const tile = this.#tile;
-              if (
-                tile &&
-                rect.left < tile.left + tile.width &&
-                rect.left + rect.width > tile.left &&
-                rect.top < tile.top + tile.height &&
-                rect.top + rect.height > tile.top
-              )
-                this.#icons.push({ name, rect, color: Array.from(color) });
+    if (editing && (!lines || !intrinsic))
+      throw new Error("Editing layout has no line or intrinsic metrics");
+    const paint: PreparedParagraphPaint =
+      editing && lines && intrinsic
+        ? {
+            metrics: {
+              width: editing.width,
+              height: editing.height,
+              baseline: lines[0]?.baseline ?? 0,
+              minContentWidth: intrinsic.min,
+              maxContentWidth: intrinsic.max,
+              lines: lines.length,
             },
-          },
-          input.wrap,
-        );
+            draw: editing.draw.bind(editing),
+            glyphs: () => [],
+            dispose: editing.dispose.bind(editing),
+          }
+        : this.#paragraphs.preparePaint(
+            input.text,
+            input.style,
+            input.width,
+            Float32Array.from(input.color),
+            input.styled,
+            {
+              color: (value) =>
+                Float32Array.from(input.colors[JSON.stringify(value)] ?? input.color),
+              icon: (name, rect, color) => {
+                const tile = this.#tile;
+                if (
+                  tile &&
+                  rect.left < tile.left + tile.width &&
+                  rect.left + rect.width > tile.left &&
+                  rect.top < tile.top + tile.height &&
+                  rect.top + rect.height > tile.top
+                )
+                  this.#icons.push({ name, rect, color: Array.from(color) });
+              },
+            },
+            input.wrap,
+          );
     const entry = {
       text,
       context,
@@ -192,7 +199,10 @@ export class SkiaTextRaster {
       editing,
     };
     let contexts = this.#texts.get(text);
-    if (!contexts) this.#texts.set(text, (contexts = new Map()));
+    if (!contexts) {
+      contexts = new Map();
+      this.#texts.set(text, contexts);
+    }
     contexts.set(context, entry);
     this.#lru.add(entry);
     this.#units += cost;
@@ -303,7 +313,7 @@ export class SkiaTextRaster {
         0,
         selection && {
           ...selection,
-          color: Float32Array.from(selection.color as InputColor),
+          color: Float32Array.from(selection.color),
         },
       );
       const pixels = canvas.readPixels(0, 0, {
@@ -329,7 +339,8 @@ export class SkiaTextRaster {
   }
   #evict(entry: Entry): void {
     this.#lru.delete(entry);
-    const contexts = this.#texts.get(entry.text)!;
+    const contexts = this.#texts.get(entry.text);
+    if (!contexts) throw new Error("Text raster cache lost its context index");
     contexts.delete(entry.context);
     if (!contexts.size) this.#texts.delete(entry.text);
     this.#units -= entry.cost;

@@ -1,3 +1,4 @@
+import { defined } from "../invariants.ts";
 // An opt-in, one-shot design picture for a placed UserControl. Each instance
 // owns a worker VM and paints into the Canvas on its own design surface.
 // Preview code receives only a Painter and literal data; generated host
@@ -42,7 +43,7 @@ export function controlPreview(
       continue;
     const key = attr.name.slice(7);
     if (!key) continue;
-    const name = key[0]!.toLowerCase() + key.slice(1);
+    const name = key[0].toLowerCase() + key.slice(1);
     try {
       const value: unknown = JSON.parse(attr.value);
       data[name] =
@@ -76,11 +77,15 @@ export function paintControlPreview(
       )
       .join(", ")}}`;
   let dataLiteral = literal(props);
-  const spec = unit.doc.controls.find((c) => c.name === config.canvas)!;
+  const spec = defined(
+    unit.doc.controls.find((c) => c.name === config.canvas),
+    "unit.doc.controls.find((c) => c.name === config.canvas) must exist",
+  );
   const canvas = instances.get(spec.id)?.widget;
   if (!(canvas instanceof Canvas)) return { stop() {}, update() {}, colorScheme() {} };
 
   let disposed = false;
+  const isDisposed = (): boolean => disposed;
   let vm: WrenVM | null = null;
   let frameSerial = 0;
   const frames = new Map<number, CanvasPaintEvent["painter"]>();
@@ -88,7 +93,7 @@ export function paintControlPreview(
   let lastError = "";
   let errorLayer: Box | null = null;
   const showError = (message: string) => {
-    if (disposed || errorText) return;
+    if (isDisposed() || errorText) return;
     errorText = message;
     onError(`${unit.doc.form.name} preview: ${message}`);
     errorLayer = new Box()
@@ -114,7 +119,7 @@ export function paintControlPreview(
   void (async () => {
     try {
       const { createVM } = await import("../index.ts");
-      if (disposed) return;
+      if (isDisposed()) return;
       const errors: string[] = [];
       const made = await createVM({
         thread: "worker",
@@ -131,10 +136,12 @@ export function paintControlPreview(
         },
         watchdog: {
           budgetMs: 350,
-          onNotResponding: (control) => control.end(),
+          onNotResponding: (control) => {
+            control.end();
+          },
         },
       });
-      if (disposed) {
+      if (isDisposed()) {
         void made.dispose();
         return;
       }
@@ -147,14 +154,14 @@ export function paintControlPreview(
         terminate();
         return;
       }
-      if (disposed) return;
+      if (isDisposed()) return;
       canvas.onPaint((event) => {
-        if (disposed || !vm) return;
+        if (isDisposed() || !vm) return;
         const id = ++frameSerial;
         frames.set(id, event.painter);
         void vm
           .interpret(
-            `import "gui/drawing" for Painter\n${unit.doc.form.name}.designPaint(Painter.fromMap_(Host.callJSON("wrench.previewFrame", ${id})), ${dataLiteral})`,
+            `import "gui/drawing" for Painter\n${unit.doc.form.name}.designPaint(Painter.fromMap_(Host.callJSON("wrench.previewFrame", ${String(id)})), ${dataLiteral})`,
             { library: true },
           )
           .then((rc) => {
@@ -163,7 +170,7 @@ export function paintControlPreview(
               terminate();
             }
           })
-          .catch((error) => {
+          .catch((error: unknown) => {
             showError(String(error));
             terminate();
           })
@@ -192,7 +199,7 @@ export function paintControlPreview(
       const value = literal(next);
       if (value === dataLiteral) return;
       dataLiteral = value;
-      if (vm && !disposed) canvas.refresh();
+      if (vm && !isDisposed()) canvas.refresh();
     },
   };
 }

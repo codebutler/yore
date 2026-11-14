@@ -1,3 +1,4 @@
+import { fixturePromise } from "../../sdk/std/testing/promise.ts";
 import { expect, test } from "bun:test";
 import {
   bindFileSystem,
@@ -5,6 +6,7 @@ import {
 } from "../../sdk/system/files/internal/files-binding.ts";
 import { bindAppRuntime } from "../../sdk/system/apps.ts";
 import { createTreeStore, type TreeNodeData } from "./places-tree.ts";
+import { propertyAt } from "../../sdk/std/record.ts";
 
 // A tiny folder tree served with a delay per listing, so the store's boot
 // rebuild and an immediate setCurrentPath overlap the way they do when the
@@ -30,16 +32,13 @@ function bindFakeFolders(delay: (path: string) => number): () => void {
   const host = {
     list: (path: string) =>
       new Promise((resolve, reject) => {
-        const names = FOLDERS[path];
-        setTimeout(
-          () =>
-            names
-              ? resolve(names.map((n) => entry(path === "/" ? `/${n}` : `${path}/${n}`)))
-              : reject(new Error(`ENOENT ${path}`)),
-          delay(path),
-        );
+        const names = propertyAt(FOLDERS, path);
+        setTimeout(() => {
+          if (names) resolve(names.map((n) => entry(path === "/" ? `/${n}` : `${path}/${n}`)));
+          else reject(new Error(`ENOENT ${path}`));
+        }, delay(path));
       }),
-    stat: async (path: string) => entry(path),
+    stat: (path: string) => fixturePromise(() => entry(path)),
     listMounts: () => [],
     isEjectable: () => false,
     watch: () => ({ cancel() {} }),

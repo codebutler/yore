@@ -1,3 +1,4 @@
+import { itemAt } from "../std/array.ts";
 // Which window frame is frontmost at a point — a late-bound slot.
 //
 // A drag that crosses windows (DocumentLayout's tabs) has to know which
@@ -25,6 +26,6 @@ export function installWindowStack(source: FrontmostWindowAt): () => void {
 /** The frame id of the frontmost shown window containing (x, y), or null —
  *  also null when no desktop is installed (a headless host). */
 export function frontmostWindowAt(x: number, y: number): string | null {
-  const source = sources[sources.length - 1];
+  const source = itemAt(sources, sources.length - 1);
   return source ? source(x, y) : null;
 }

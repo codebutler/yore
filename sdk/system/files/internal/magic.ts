@@ -1,3 +1,6 @@
+import { AsyncRetirement } from "../../../platform/async-retirement.ts";
+import { promiseFrom } from "../../../std/promise.ts";
+import type { MagicReply, MagicRequest } from "./magic-protocol.ts";
 // Magic-byte sniffer — REAL file/libmagic 5.45 with the full magic database
 // (vendor/file/file.wasm, the same binary behind the terminal's `file`).
 // Given the head of a file's bytes, resolves { kind, mime, description } when
@@ -16,7 +19,7 @@
 // Wire's share indexer, and sdk/system/files/internal/type-detect.js (the VFS-level seam that adds
 // per-entry caching for Filer / Desktop / picker / Quick Look).
 
-import { createModuleWorker } from "../../../platform/make-worker.ts";
+import { createModuleWorker, type ModuleWorker } from "../../../platform/make-worker.ts";
 import { SNIFF_HEAD_BYTES } from "./magic-core.ts";
 
 const WORKER_URL = new URL("./magic-worker.ts", import.meta.url);
@@ -26,14 +29,15 @@ type SniffResult = { kind: string | null; mime: string; description: string };
 
 // Each desktop owns one generation; stale disposal never touches its replacement.
 function createSniffer() {
-  let worker: Worker | null = null;
+  let worker: ModuleWorker | null = null;
+  const retirements = new AsyncRetirement();
   let nextId = 1;
   const pending: Map<
     number,
     { resolve: (results: (SniffResult | null)[]) => void; reject: (err: Error) => void }
   > = new Map();
   let queue: {
-    bytes: Uint8Array;
+    bytes: Uint8Array<ArrayBuffer>;
     resolve: (r: SniffResult | null) => void;
     reject: (err: unknown) => void;
   }[] = [];
@@ -51,8 +55,9 @@ function createSniffer() {
       if (owned) {
         owned.onmessage = null;
         owned.onerror = null;
-        await owned.terminate();
+        retirements.own(promiseFrom(() => owned.terminate()));
       }
+      await retirements.settled();
     }));
   }
 
@@ -60,13 +65,13 @@ function createSniffer() {
     if (!worker) {
       const owned = createModuleWorker(WORKER_URL);
       worker = owned;
-      owned.onmessage = (e) => {
-        const { id, results, error } = e.data;
+      owned.onmessage = (e: MessageEvent<MagicReply>) => {
+        const { id } = e.data;
         const p = pending.get(id);
         if (!p) return;
         pending.delete(id);
-        if (error) p.reject(new Error(error));
-        else p.resolve(results);
+        if ("error" in e.data) p.reject(new Error(e.data.error));
+        else p.resolve(e.data.results);
       };
       owned.onerror = (e) => {
         if (worker !== owned) return;
@@ -74,7 +79,7 @@ function createSniffer() {
         // sniff spawns a fresh one (macintalk pattern).
         for (const p of pending.values()) p.reject(new Error(e.message || "magic worker error"));
         pending.clear();
-        owned.terminate();
+        retirements.own(promiseFrom(() => owned.terminate()));
         worker = null;
       };
     }
@@ -92,14 +97,24 @@ function createSniffer() {
       new Promise<(SniffResult | null)[]>((resolve, reject) => {
         pending.set(id, { resolve, reject });
         try {
-          getWorker().postMessage({ id, buffers }, buffers);
+          getWorker().postMessage({ id, buffers } satisfies MagicRequest, buffers);
         } catch (error) {
           pending.delete(id);
+          // Preserve the original postMessage transport failure.
+          // oxlint-disable-next-line typescript/prefer-promise-reject-errors
           reject(error);
         }
       }).then(
-        (results) => batch.forEach((r, i) => r.resolve(results[i] ?? null)),
-        (err) => batch.forEach((r) => r.reject(err)),
+        (results) => {
+          batch.forEach((r, i) => {
+            r.resolve(results[i] ?? null);
+          });
+        },
+        (err: unknown) => {
+          batch.forEach((r) => {
+            r.reject(err);
+          });
+        },
       );
     }
   }

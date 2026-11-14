@@ -1,4 +1,4 @@
-import { expect, test } from "bun:test";
+import { expect, spyOn, test } from "bun:test";
 import {
   joinChatRoom,
   getJoinedRoom,
@@ -55,6 +55,56 @@ test("public and private transports of one slug remain separate; bridge sees pub
     expect(joins[0].left).toBe(true);
     expect(getJoinedRoom("foo")).toBe(publicRoom);
   } finally {
+    leaveAllChatRooms();
+  }
+});
+
+test("async room subscribers keep delivery order and report the original rejection", async () => {
+  const receivers = new Map<string, (payload: unknown, peerId: string) => void>();
+  const localDriver = {
+    ...driver,
+    joinRoom(config: Record<string, string>, name: string) {
+      const room = driver.joinRoom(config, name);
+      return {
+        ...room,
+        makeAction<T>(action: string): ReturnType<typeof room.makeAction<T>> {
+          return [
+            async () => {},
+            (receive) => {
+              receivers.set(action, (payload, peerId) => {
+                receive(payload as T, peerId);
+              });
+            },
+          ];
+        },
+      };
+    },
+  };
+  const logged = spyOn(console, "error").mockImplementation(() => {});
+  const pending = Promise.withResolvers<undefined>();
+  const error = new Error("receiver failed");
+  const order: string[] = [];
+  try {
+    const entry = await joinChatRoom("async-receivers", undefined, localDriver);
+    entry.actions.recvChat(async () => {
+      order.push("first");
+      await pending.promise;
+    });
+    entry.actions.recvChat(() => {
+      order.push("second");
+    });
+    const receive = receivers.get("chat");
+    if (!receive) throw new Error("Chat receiver was not installed");
+    receive({ text: "hello" }, "peer");
+    expect(order).toEqual(["first", "second"]);
+    expect(logged).not.toHaveBeenCalled();
+    pending.reject(error);
+    await pending.promise.catch(() => {});
+    await Promise.resolve();
+    expect(logged).toHaveBeenCalledTimes(1);
+    expect(logged).toHaveBeenCalledWith("[Buzz] room recv handler threw:", error);
+  } finally {
+    logged.mockRestore();
     leaveAllChatRooms();
   }
 });

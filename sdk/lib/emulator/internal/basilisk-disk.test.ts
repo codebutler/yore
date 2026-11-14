@@ -1,4 +1,3 @@
-// @ts-nocheck
 import { test, expect } from "bun:test";
 import { DISK_BLOCK_SIZE, dirtyBitmapByteLength } from "./basilisk-protocol.ts";
 import { packDiskOverlay, applyDiskOverlay, unpackDiskOverlay } from "../disk-overlay.ts";

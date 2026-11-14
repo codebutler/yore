@@ -224,7 +224,9 @@ function createDocumentCommands(win: DocWin, documentCfg: DocumentCfg): Document
   const exporter = documentCfg.exporter
     ? row("export", "Export").onRun(() => found.exporting?.run?.())
     : null;
-  const history = row("history", "History").onRun(() => showDocumentHistory(win));
+  const history = row("history", "History").onRun(() => {
+    showDocumentHistory(win);
+  });
   const revert = row("revert", "Revert to").submenu(
     liveMenu("Revert to", () => {
       const inode = windowSystem(win).instanceKey();
@@ -366,7 +368,9 @@ export function installDocumentCommands(win: DocWin, documentCfg: DocumentCfg): 
       () => {
         if (active) reconcile();
       },
-      (error) => console.warn("[document] commands failed:", error),
+      (error: unknown) => {
+        console.warn("[document] commands failed:", error);
+      },
     );
   };
 
@@ -394,8 +398,9 @@ export function installDocumentCommands(win: DocWin, documentCfg: DocumentCfg): 
   const watchHistory = () => {
     unsubscribe();
     unsubscribe =
-      getWindowHistory(win)?.subscribe?.(() => changes.set(untrack(() => changes.get()) + 1)) ??
-      (() => {});
+      getWindowHistory(win)?.subscribe?.(() => {
+        changes.set(untrack(() => changes.get()) + 1);
+      }) ?? (() => {});
     changes.set(untrack(() => changes.get()) + 1);
     void refresh();
   };
@@ -652,7 +657,9 @@ function openFileUrl(url: string): void {
   void (async () => {
     const { dispatchUrl } = await import("./urls.ts");
     if (!(await dispatchUrl(url))) console.warn("[document] nothing opens", url);
-  })().catch((error) => console.warn("[document] opening the path menu's folder failed:", error));
+  })().catch((error: unknown) => {
+    console.warn("[document] opening the path menu's folder failed:", error);
+  });
 }
 
 // Every document window is a session on its file (sdk/system/files.ts
@@ -871,7 +878,9 @@ export function launchDocumentDialog(
       // open ends — whatever was chosen: an open can still end with no
       // window (Wrench's Save a Copy, cancelled). maybeQuit keeps an app
       // that still has a window.
-      setTimeout(() => maybeQuit(app), 0);
+      setTimeout(() => {
+        maybeQuit(app);
+      }, 0);
     }
     return opened;
   })();
@@ -1115,8 +1124,11 @@ export function installDocumentDirtyTracking(win: DocWin, documentCfg: DocumentC
   if (consumeRestoredDocumentEdited({ ...documentCfg, vfs }, String(id))) {
     setWindowDocumentEdited(win, true);
   }
-  const observe = () =>
-    void apply().catch((error) => console.warn("[document] dirty state failed:", error));
+  const observe = () => {
+    apply().catch((error: unknown) => {
+      console.warn("[document] dirty state failed:", error);
+    });
+  };
   observe();
   const unfollow = followById(vfs, String(id), {
     onPath: observe,

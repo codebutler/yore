@@ -89,28 +89,28 @@ export type {
 } from "./burst-types.ts";
 
 export interface BurstPanelsCallbacks {
-  onSelect(id: BurstId | null): void;
-  addLayer(): void;
-  deleteLayer(): void;
-  toggleLayerVisible(id: BurstId): void;
-  toggleLayerLocked(id: BurstId): void;
-  activateLayer(id: BurstId): void;
+  onSelect(id: BurstId | null): unknown;
+  addLayer(): undefined;
+  deleteLayer(): undefined;
+  toggleLayerVisible(id: BurstId): undefined;
+  toggleLayerLocked(id: BurstId): undefined;
+  activateLayer(id: BurstId): unknown;
   // `label` names the undo step (the History panel).
-  beginEdit(label?: HistoryLabel): void;
-  preview(): void;
-  endEdit(): void;
-  commit(fn: (obj: BurstObj) => void, label?: HistoryLabel): void;
-  commitDoc(fn: (doc: BurstDoc) => void, label?: HistoryLabel): void;
-  commitMany(fn: (objs: BurstObj[], doc: BurstDoc) => void, label?: HistoryLabel): void;
-  saveStyle(): void;
-  applyStyle(style: BurstStyle): void;
-  booleanOp(op: string): void;
-  createSymbol(): void;
-  placeInstance(symbolId: BurstId): void;
-  deleteSymbol(symbolId: BurstId): void;
-  editSymbol(): void;
-  exportSlice(slice: BurstSlice): void;
-  deleteSlice(id: BurstId): void;
+  beginEdit(label?: HistoryLabel): undefined;
+  preview(): undefined;
+  endEdit(): undefined;
+  commit(fn: (obj: BurstObj) => void, label?: HistoryLabel): undefined;
+  commitDoc(fn: (doc: BurstDoc) => void, label?: HistoryLabel): undefined;
+  commitMany(fn: (objs: BurstObj[], doc: BurstDoc) => void, label?: HistoryLabel): undefined;
+  saveStyle(): unknown;
+  applyStyle(style: BurstStyle): unknown;
+  booleanOp(op: string): unknown;
+  createSymbol(): undefined;
+  placeInstance(symbolId: BurstId): undefined;
+  deleteSymbol(symbolId: BurstId): undefined;
+  editSymbol(): undefined;
+  exportSlice(slice: BurstSlice): unknown;
+  deleteSlice(id: BurstId): undefined;
 }
 
 export interface BurstPanelsHandle {
@@ -122,27 +122,6 @@ export interface BurstPanelsHandle {
   layerTools: Widget;
   renderProps(objs: BurstObj[], doc: BurstDoc): void;
   renderLayers(doc: BurstDoc, selectedId: BurstId | null, activeLayerId: BurstId | null): void;
-}
-
-// model.ts (the pure scene-graph core) re-derives its own structural BurstObj
-// per call site from a tangle of duplicated imports (a pre-existing issue in
-// that file, out of scope here) — some resolve to burst-window.ts's superset
-// BurstObj (extra x/y/w/h/… geometry fields) rather than this file's canonical
-// panel-facing shape. The panel only ever reads/mutates the canonical fields,
-// so a same-object cast at the seam is safe (no behavior change, just satisfies
-// whichever structural shape that particular model.ts signature landed on).
-// Unconstrained — no generic function-shape bound needed — because the
-// target parameter type is always supplied explicitly at the call site as
-// `Parameters<typeof someModelFn>[N]`, e.g. `asModelArg<Parameters<typeof
-// alignInDoc>[0]>(obj)`.
-function asModelArg<T>(obj: BurstObj): T {
-  return obj as unknown as T;
-}
-function asModelDoc<T>(doc: BurstDoc): T {
-  return doc as unknown as T;
-}
-function asModelArgs<T>(objs: BurstObj[]): T {
-  return objs as unknown as T;
 }
 
 // ── The Properties description a render produces ──────────────────────
@@ -178,7 +157,7 @@ function propertyStepName(section: string | undefined, spec: PropertySpec) {
   return (value: PropertyValue) => {
     const shown =
       spec.kind === "enum"
-        ? (spec.options?.find((o) => o.value === String(value))?.label ?? String(value))
+        ? (spec.options.find((o) => o.value === String(value))?.label ?? String(value))
         : String(value);
     return `${name} → ${shown}`;
   };
@@ -196,7 +175,7 @@ class PropsSink {
    *  collapsed while the selection changes; it defaults to the label. */
   section(label?: string, opts: { id?: string; tools?: Widget[] } = {}): this {
     this.sections.push({
-      id: opts.id ?? label ?? `s${this.sections.length}`,
+      id: opts.id ?? label ?? `s${String(this.sections.length)}`,
       label,
       tools: opts.tools,
       specs: [],
@@ -220,7 +199,9 @@ class PropsSink {
   ): this {
     return this.#row({ kind: "number", key, label, min: opts.min, step: opts.step }, value, {
       live: true,
-      apply: (v) => set(Number(v)),
+      apply: (v) => {
+        set(Number(v));
+      },
     });
   }
 
@@ -228,7 +209,9 @@ class PropsSink {
   color(key: string, label: string, value: string, set: (v: string) => void): this {
     return this.#row({ kind: "color", key, label }, value || "#000000", {
       live: true,
-      apply: (v) => set(String(v)),
+      apply: (v) => {
+        set(String(v));
+      },
     });
   }
 
@@ -242,7 +225,9 @@ class PropsSink {
   ): this {
     return this.#row({ kind: "enum", key, label, options }, value, {
       live: false,
-      apply: (v) => commit(String(v)),
+      apply: (v) => {
+        commit(String(v));
+      },
     });
   }
 
@@ -290,7 +275,7 @@ function selectField(
  *  size (see the file-header note), not the class's declared 20×20. The
  *  helper consumes every activation so layer controls never trigger the
  *  layer-head row's own click handler. */
-function iconButton(glyph: string, title: string, onClick: () => void): Button {
+function iconButton(glyph: string, title: string, onClick: () => unknown): Button {
   return new Button(title)
     .look("icon")
     .iconName(glyph)
@@ -302,9 +287,11 @@ function iconButton(glyph: string, title: string, onClick: () => void): Button {
     .rounded(0)
     .iconSize(14)
     .hover(new Style().background(foregroundColor(0.1)))
-    .onClick(() => {
-      onClick();
-      return { type: "consume" };
+    .onClick((event) => {
+      // Keep layer controls from activating their row while the existing GUI
+      // action owner receives the callback's original completion.
+      event.consume();
+      return onClick();
     });
 }
 
@@ -320,7 +307,7 @@ const ALIGN_GLYPHS: ReadonlyArray<[string, string, string]> = [
 /** The 6-button align row (`.burst-align-bar .burst-icon-btn` — genuinely
  *  26×20 here since 26 exactly fits the icon+border, unlike the default
  *  case), shared by "Align to canvas" (single object) and "Align" (multi). */
-function alignBar(onPick: (where: string) => void): Box {
+function alignBar(onPick: (where: string) => unknown): Box {
   const bar = new Box().flexRow().gap(2).mT(4);
   for (const [glyph, title, where] of ALIGN_GLYPHS) {
     bar.child(
@@ -337,7 +324,7 @@ function alignName(where: string): string {
   return ALIGN_GLYPHS.find(([, , id]) => id === where)?.[1] ?? where;
 }
 
-function boolButton(label: string, onClick: () => void): Button {
+function boolButton(label: string, onClick: () => unknown): Button {
   return new Button(label)
     .minW(0)
     .grow()
@@ -378,28 +365,26 @@ function listRow(text: string, tools: Box): Box {
 // ── Properties description — one function per classic `build*Section` ──
 
 function buildMultiArrange(sink: PropsSink, list: BurstObj[], cb: BurstPanelsCallbacks): void {
-  sink.section(`${list.length} selected`);
-  sink
-    .section("Align")
-    .add(
-      alignBar((where) =>
-        cb.commitMany(
-          (objs) => alignObjects(asModelArgs<Parameters<typeof alignObjects>[0]>(objs), where),
-          `Align ${alignName(where)}`,
-        ),
-      ),
-    );
+  sink.section(`${String(list.length)} selected`);
+  sink.section("Align").add(
+    alignBar((where) => {
+      cb.commitMany(
+        (objs) => {
+          alignObjects(objs, where);
+        },
+        `Align ${alignName(where)}`,
+      );
+    }),
+  );
 
   if (list.length >= 3) {
     const dbar = new Box().flexRow().gap(2).mT(4);
     const distribute = (glyph: string, title: string, axis: "h" | "v") =>
-      iconButton(glyph, title, () =>
-        cb.commitMany(
-          (objs) =>
-            distributeObjects(asModelArgs<Parameters<typeof distributeObjects>[0]>(objs), axis),
-          `Distribute ${title}`,
-        ),
-      )
+      iconButton(glyph, title, () => {
+        cb.commitMany((objs) => {
+          distributeObjects(objs, axis);
+        }, `Distribute ${title}`);
+      })
         .w(26)
         .h(24)
         .border(foregroundColor(0.2));
@@ -419,8 +404,17 @@ function buildMultiArrange(sink: PropsSink, list: BurstObj[], cb: BurstPanelsCal
 
 function buildSymbolButton(sink: PropsSink, isInstance: boolean, cb: BurstPanelsCallbacks): void {
   const bar = new Box().flexRow().flexWrap("wrap").gap(3).mT(4);
-  bar.child(boolButton("Create symbol", () => cb.createSymbol()));
-  if (isInstance) bar.child(boolButton("Edit symbol", () => cb.editSymbol()));
+  bar.child(
+    boolButton("Create symbol", () => {
+      cb.createSymbol();
+    }),
+  );
+  if (isInstance)
+    bar.child(
+      boolButton("Edit symbol", () => {
+        cb.editSymbol();
+      }),
+    );
   sink.section("Symbol").add(bar);
 }
 
@@ -442,7 +436,9 @@ function buildDocSection(sink: PropsSink, doc: BurstDoc, cb: BurstPanelsCallback
       { value: "transparent", label: "Transparent" },
     ],
     doc.bg ? "color" : "transparent",
-    (v) => cb.commitDoc((d) => (d.bg = v === "transparent" ? null : d.bg || "#ffffff")),
+    (v) => {
+      cb.commitDoc((d) => (d.bg = v === "transparent" ? null : d.bg || "#ffffff"));
+    },
   );
   const bg = doc.bg;
   if (bg) sink.color("doc.bg.color", "Color", bg, (c) => (doc.bg = c));
@@ -456,14 +452,22 @@ function buildSymbolsSection(sink: PropsSink, doc: BurstDoc, cb: BurstPanelsCall
     const tools = new Box()
       .inlineFlex()
       .gap(1)
-      .child(iconButton("plus", "Place instance", () => cb.placeInstance(s.id)))
-      .child(iconButton("close", "Delete symbol", () => cb.deleteSymbol(s.id)));
-    sink.add(listRow(`${s.name} (${Math.round(s.w)}×${Math.round(s.h)})`, tools));
+      .child(
+        iconButton("plus", "Place instance", () => {
+          cb.placeInstance(s.id);
+        }),
+      )
+      .child(
+        iconButton("close", "Delete symbol", () => {
+          cb.deleteSymbol(s.id);
+        }),
+      );
+    sink.add(listRow(`${s.name} (${String(Math.round(s.w))}×${String(Math.round(s.h))})`, tools));
   }
 }
 
 function buildSlicesSection(sink: PropsSink, doc: BurstDoc, cb: BurstPanelsCallbacks): void {
-  const slices = doc.slices || [];
+  const slices = doc.slices;
   if (!slices.length) return;
   sink.section("Slices");
   for (const s of slices) {
@@ -471,8 +475,12 @@ function buildSlicesSection(sink: PropsSink, doc: BurstDoc, cb: BurstPanelsCallb
       .inlineFlex()
       .gap(1)
       .child(iconButton("download", "Export PNG", () => cb.exportSlice(s)))
-      .child(iconButton("close", "Delete slice", () => cb.deleteSlice(s.id)));
-    sink.add(listRow(`${s.name} (${s.w}×${s.h})`, tools));
+      .child(
+        iconButton("close", "Delete slice", () => {
+          cb.deleteSlice(s.id);
+        }),
+      );
+    sink.add(listRow(`${s.name} (${String(s.w)}×${String(s.h)})`, tools));
   }
 }
 
@@ -482,21 +490,16 @@ function buildArrangeSection(
   doc: BurstDoc,
   cb: BurstPanelsCallbacks,
 ): void {
-  sink
-    .section("Align to canvas")
-    .add(
-      alignBar((where) =>
-        cb.commit(
-          () =>
-            alignInDoc(
-              asModelArg<Parameters<typeof alignInDoc>[0]>(obj),
-              asModelDoc<Parameters<typeof alignInDoc>[1]>(doc),
-              where,
-            ),
-          `Align ${alignName(where)}`,
-        ),
-      ),
-    );
+  sink.section("Align to canvas").add(
+    alignBar((where) => {
+      cb.commit(
+        () => {
+          alignInDoc(obj, doc, where);
+        },
+        `Align ${alignName(where)}`,
+      );
+    }),
+  );
 }
 
 function buildFillSection(sink: PropsSink, obj: BurstObj, cb: BurstPanelsCallbacks): void {
@@ -512,7 +515,9 @@ function buildFillSection(sink: PropsSink, obj: BurstObj, cb: BurstPanelsCallbac
       { value: "radial", label: "Radial" },
     ],
     fill.type,
-    (v) => cb.commit(() => (obj.fill = convertFill(fill, v) as BurstFill)),
+    (v) => {
+      cb.commit(() => (obj.fill = convertFill(fill, v)));
+    },
   );
   if (fill.type === "solid") {
     const solid = fill;
@@ -520,8 +525,9 @@ function buildFillSection(sink: PropsSink, obj: BurstObj, cb: BurstPanelsCallbac
   } else {
     const gradient = fill;
     gradient.stops.forEach((stop, i) => {
-      const label = i === 0 ? "Start" : i === gradient.stops.length - 1 ? "End" : `Stop ${i}`;
-      sink.color(`fill.stop.${i}`, label, stop.color, (c) => (stop.color = c));
+      const label =
+        i === 0 ? "Start" : i === gradient.stops.length - 1 ? "End" : `Stop ${String(i)}`;
+      sink.color(`fill.stop.${String(i)}`, label, stop.color, (c) => (stop.color = c));
     });
     if (gradient.type === "linear") {
       const linear = gradient;
@@ -548,7 +554,9 @@ function buildStrokeSection(sink: PropsSink, obj: BurstObj, cb: BurstPanelsCallb
       { value: "outside", label: "Outside" },
     ],
     stroke.align || "center",
-    (v) => cb.commit(() => (stroke.align = v as BurstStroke["align"])),
+    (v) => {
+      cb.commit(() => (stroke.align = v as BurstStroke["align"]));
+    },
   );
   sink.choice(
     "stroke.cap",
@@ -559,7 +567,9 @@ function buildStrokeSection(sink: PropsSink, obj: BurstObj, cb: BurstPanelsCallb
       { value: "square", label: "Square" },
     ],
     stroke.cap || "butt",
-    (v) => cb.commit(() => (stroke.cap = v as BurstStroke["cap"])),
+    (v) => {
+      cb.commit(() => (stroke.cap = v as BurstStroke["cap"]));
+    },
   );
   sink.choice(
     "stroke.join",
@@ -570,7 +580,9 @@ function buildStrokeSection(sink: PropsSink, obj: BurstObj, cb: BurstPanelsCallb
       { value: "bevel", label: "Bevel" },
     ],
     stroke.join || "miter",
-    (v) => cb.commit(() => (stroke.join = v as BurstStroke["join"])),
+    (v) => {
+      cb.commit(() => (stroke.join = v as BurstStroke["join"]));
+    },
   );
   sink.choice(
     "stroke.dash",
@@ -580,12 +592,14 @@ function buildStrokeSection(sink: PropsSink, obj: BurstObj, cb: BurstPanelsCallb
       { value: "yes", label: "Yes" },
     ],
     stroke.dash?.length ? "yes" : "no",
-    (v) => cb.commit(() => (stroke.dash = v === "yes" ? [4, 3] : null)),
+    (v) => {
+      cb.commit(() => (stroke.dash = v === "yes" ? [4, 3] : null));
+    },
   );
 }
 
 function buildEffectParams(sink: PropsSink, fx: BurstEffect, i: number): void {
-  const key = (name: string) => `fx.${i}.${name}`;
+  const key = (name: string) => `fx.${String(i)}.${name}`;
   if (fx.type === "shadow" || fx.type === "glow") {
     sink.color(key("color"), "Color", fx.color, (c) => (fx.color = c));
     sink.num(key("blur"), "Blur", fx.blur, (n) => (fx.blur = Math.max(0, n)), { min: 0, step: 1 });
@@ -627,11 +641,7 @@ function buildEffectsSection(sink: PropsSink, obj: BurstObj, cb: BurstPanelsCall
     ],
     "",
     (v) => {
-      if (v)
-        cb.commit(
-          () => addEffect(asModelArg<Parameters<typeof addEffect>[0]>(obj), v),
-          `Add ${fxLabel(v)}`,
-        );
+      if (v) cb.commit(() => addEffect(obj, v), `Add ${fxLabel(v)}`);
     },
   )
     // Compact enough to ride on the grid's 20px category row.
@@ -646,30 +656,36 @@ function buildEffectsSection(sink: PropsSink, obj: BurstObj, cb: BurstPanelsCall
       .inlineFlex()
       .gap(1)
       .child(
-        iconButton("chevron-up", "Move up", () =>
+        iconButton("chevron-up", "Move up", () => {
           cb.commit(
-            () => moveEffect(asModelArg<Parameters<typeof moveEffect>[0]>(obj), i, -1),
+            () => {
+              moveEffect(obj, i, -1);
+            },
             `Move ${fxLabel(fx.type)} up`,
-          ),
-        ),
+          );
+        }),
       )
       .child(
-        iconButton("chevron-down", "Move down", () =>
+        iconButton("chevron-down", "Move down", () => {
           cb.commit(
-            () => moveEffect(asModelArg<Parameters<typeof moveEffect>[0]>(obj), i, 1),
+            () => {
+              moveEffect(obj, i, 1);
+            },
             `Move ${fxLabel(fx.type)} down`,
-          ),
-        ),
+          );
+        }),
       )
       .child(
-        iconButton("close", "Remove", () =>
+        iconButton("close", "Remove", () => {
           cb.commit(
-            () => removeEffect(asModelArg<Parameters<typeof removeEffect>[0]>(obj), i),
+            () => {
+              removeEffect(obj, i);
+            },
             `Remove ${fxLabel(fx.type)}`,
-          ),
-        ),
+          );
+        }),
       );
-    sink.section(fxLabel(fx.type), { id: `fx.${i}`, tools: [tools] });
+    sink.section(fxLabel(fx.type), { id: `fx.${String(i)}`, tools: [tools] });
     buildEffectParams(sink, fx, i);
   });
 }
@@ -686,7 +702,7 @@ function buildStylesSection(
       .mT(4)
       .onClick(() => cb.saveStyle()),
   );
-  const styles = doc.styles || [];
+  const styles = doc.styles;
   if (!styles.length) return;
   const list = new Box().flexRow().flexWrap("wrap").gap(4).mT(4);
   for (const st of styles) {
@@ -820,10 +836,18 @@ export function createPanelsView(cb: BurstPanelsCallbacks): BurstPanelsHandle {
   const named = (label: HistoryLabel | undefined) => label ?? naming ?? undefined;
   const labeled: BurstPanelsCallbacks = {
     ...cb,
-    beginEdit: (label) => cb.beginEdit(named(label)),
-    commit: (fn, label) => cb.commit(fn, named(label)),
-    commitDoc: (fn, label) => cb.commitDoc(fn, named(label)),
-    commitMany: (fn, label) => cb.commitMany(fn, named(label)),
+    beginEdit: (label) => {
+      cb.beginEdit(named(label));
+    },
+    commit: (fn, label) => {
+      cb.commit(fn, named(label));
+    },
+    commitDoc: (fn, label) => {
+      cb.commitDoc(fn, named(label));
+    },
+    commitMany: (fn, label) => {
+      cb.commitMany(fn, named(label));
+    },
   };
   // Keys with a gesture in flight → the value the model held when it started.
   // Previews write straight into the model, so this is the only copy of the
@@ -884,8 +908,16 @@ export function createPanelsView(cb: BurstPanelsCallbacks): BurstPanelsHandle {
   const layerTools = new Box()
     .inlineFlex()
     .gap(1)
-    .child(iconButton("plus", "New layer", () => cb.addLayer()))
-    .child(iconButton("trash", "Delete layer", () => cb.deleteLayer()));
+    .child(
+      iconButton("plus", "New layer", () => {
+        cb.addLayer();
+      }),
+    )
+    .child(
+      iconButton("trash", "Delete layer", () => {
+        cb.deleteLayer();
+      }),
+    );
 
   const props = new Box().flexCol().grow().minH(0).child(grid);
   const layers = new Box()

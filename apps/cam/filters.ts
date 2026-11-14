@@ -73,9 +73,9 @@ export function sample(frame: Pixels, cols: number, rows: number): Uint8Array {
         n = 0;
       for (let y = y0; y < y1; y++)
         for (let x = x0, i = (y * width + x0) * 4; x < x1; x++, i += 4) {
-          r += data[i]!;
-          g += data[i + 1]!;
-          b += data[i + 2]!;
+          r += data[i];
+          g += data[i + 1];
+          b += data[i + 2];
           n++;
         }
       const o = (row * cols + col) * 3;
@@ -88,7 +88,7 @@ export function sample(frame: Pixels, cols: number, rows: number): Uint8Array {
 }
 
 function luminance(rgb: Uint8Array, cell: number): number {
-  return rgb[cell * 3]! * 0.2126 + rgb[cell * 3 + 1]! * 0.7152 + rgb[cell * 3 + 2]! * 0.0722;
+  return rgb[cell * 3] * 0.2126 + rgb[cell * 3 + 1] * 0.7152 + rgb[cell * 3 + 2] * 0.0722;
 }
 
 /** Cells as opaque RGBA pixels, one pixel a cell. */
@@ -101,9 +101,9 @@ function cellPixels(
   for (let y = 0, cell = 0; y < rows; y++)
     for (let x = 0; x < cols; x++, cell++) {
       const c = color(cell, x, y);
-      data[cell * 4] = c[0]!;
-      data[cell * 4 + 1] = c[1]!;
-      data[cell * 4 + 2] = c[2]!;
+      data[cell * 4] = c[0];
+      data[cell * 4 + 1] = c[1];
+      data[cell * 4 + 2] = c[2];
       data[cell * 4 + 3] = 255;
     }
   return { width: cols, height: rows, data };
@@ -139,7 +139,7 @@ const ascii: CamFilter = (painter, frame, detail) => {
     const baseline = y * ASCII_CELL_HEIGHT + ASCII_BASELINE;
     for (let x = 0; x < cols; x++) {
       const glyph =
-        ASCII_RAMP[last - Math.min(last, ((luminance(rgb, y * cols + x) / 255) * last) | 0)]!;
+        ASCII_RAMP[last - Math.min(last, ((luminance(rgb, y * cols + x) / 255) * last) | 0)];
       if (glyph !== " ")
         painter.drawText(glyph, x * ASCII_CELL_WIDTH, baseline, ASCII_INK, ASCII_FONT);
     }
@@ -170,7 +170,7 @@ const dither: CamFilter = (painter, frame, detail) => {
   painter.clear(BLACK);
   painter.drawPixelsRect(
     cellPixels(cols, rows, (cell, x, y) => {
-      const v = luminance(rgb, cell) / 255 > BAYER4[(y & 3) * 4 + (x & 3)]! ? 255 : 0;
+      const v = luminance(rgb, cell) / 255 > BAYER4[(y & 3) * 4 + (x & 3)] ? 255 : 0;
       return [v, v, v];
     }),
     at,
@@ -186,7 +186,7 @@ const gameboy: CamFilter = (painter, frame, detail) => {
     at = fit(cols, rows);
   painter.clear(BLACK);
   painter.drawPixelsRect(
-    cellPixels(cols, rows, (cell) => GB_PALETTE[Math.min(3, (luminance(rgb, cell) / 64) | 0)]!),
+    cellPixels(cols, rows, (cell) => GB_PALETTE[Math.min(3, (luminance(rgb, cell) / 64) | 0)]),
     at,
     CRISP,
   );

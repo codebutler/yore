@@ -1,3 +1,4 @@
+import { promiseFrom } from "../../sdk/std/promise.ts";
 // Scribe's path helpers and Wren error presentation.
 // Dictionary groups and completions live in sdk/system/scripting/internal/dictionary-model.ts.
 
@@ -66,16 +67,16 @@ export function wrenErrorsToDiagnostics(
 ): CodeEditorDiagnostic[] {
   const out: CodeEditorDiagnostic[] = [];
   for (let i = 0; i < records.length; i++) {
-    const rec = records[i]!;
+    const rec = records[i];
     if (rec.type === WREN_ERROR_COMPILE) {
       if (rec.line > 0) out.push({ line: rec.line, message: rec.message, severity: "error" });
       continue;
     }
     if (rec.type !== WREN_ERROR_RUNTIME) continue;
 
-    for (let j = i + 1; j < records.length && records[j]!.type === WREN_ERROR_STACK_TRACE; j++) {
-      if (!isUserFrame(records[j]!)) continue;
-      out.push({ line: records[j]!.line, message: rec.message, severity: "error" });
+    for (let j = i + 1; j < records.length && records[j].type === WREN_ERROR_STACK_TRACE; j++) {
+      if (!isUserFrame(records[j])) continue;
+      out.push({ line: records[j].line, message: rec.message, severity: "error" });
       break;
     }
   }
@@ -105,7 +106,8 @@ export function createWrenErrorPrinter(): {
 } {
   let pending: string | null = null;
   let held: string[] = [];
-  const at = (module: string, line: number, message: string) => `${module}:${line}: ${message}`;
+  const at = (module: string, line: number, message: string) =>
+    `${module}:${String(line)}: ${message}`;
   function release(): string[] {
     const out = pending === null ? held : [pending, ...held];
     pending = null;
@@ -384,7 +386,7 @@ export function createScribeBlockErrors(entry: ScribeRuntimeState, epoch: number
         (record) =>
           record.type === WREN_ERROR_STACK_TRACE && record.message.endsWith(" block argument"),
       );
-      const label = block?.message ?? `block #${blockId}`;
+      const label = block?.message ?? `block #${String(blockId)}`;
       for (const record of held) {
         print(
           record.type === WREN_ERROR_RUNTIME
@@ -398,7 +400,7 @@ export function createScribeBlockErrors(entry: ScribeRuntimeState, epoch: number
   return {
     runningBlock: () => bindings?.runningBlocks().at(-1) ?? null,
     flush,
-    onBindings(value: HostBindings) {
+    onBindings(this: void, value: HostBindings) {
       bindings = value;
     },
     onError(record: WrenErrorRecord) {
@@ -414,7 +416,10 @@ export function createScribeBlockErrors(entry: ScribeRuntimeState, epoch: number
       if (record.message === WATCHDOG_MESSAGE) entry.watchdogEnded = true;
       entry.runErrors?.push(record);
     },
-    onBlockSettled({ id, failed }: { readonly id: number; readonly failed: number | null }) {
+    onBlockSettled(
+      this: void,
+      { id, failed }: { readonly id: number; readonly failed: number | null },
+    ) {
       if (entry.vmEpoch !== epoch) return;
       const errorId = failed ?? id;
       trace("settled", { id, failed, records: errors.get(errorId)?.length ?? 0 });
@@ -501,7 +506,7 @@ async function ensureVM(entry: ScribeRuntimeState, epoch: number): Promise<WrenV
         }
         setDebugState(entry, "paused");
         entry.view.showPause(pause);
-        entry.view.setVmStatus(`Paused at line ${pause.line}`, "running");
+        entry.view.setVmStatus(`Paused at line ${String(pause.line)}`, "running");
       },
     },
     ...(entry.watchdog ? { watchdog: guardedWatchdog(entry, epoch, entry.watchdog) } : {}),
@@ -603,11 +608,13 @@ export function stopVM(entry: ScribeRuntimeState): void {
   entry.view.setVmStatus("VM stopped", null);
 }
 
-export async function resetVM(entry: ScribeRuntimeState): Promise<void> {
-  if (entry.vmBusy) return;
-  releaseVM(entry);
-  entry.view.appendOutput("// VM reset", "info");
-  entry.view.setVmStatus("VM idle", null);
+export function resetVM(entry: ScribeRuntimeState): Promise<void> {
+  return promiseFrom(() => {
+    if (entry.vmBusy) return;
+    releaseVM(entry);
+    entry.view.appendOutput("// VM reset", "info");
+    entry.view.setVmStatus("VM idle", null);
+  });
 }
 
 export async function submitReplLine(entry: ScribeRuntimeState, line: string): Promise<void> {

@@ -65,7 +65,8 @@ class Element implements VectorSvgElement {
    *  place when it is set again. */
   set(name: string, value: number | string): void {
     if (typeof value === "number" && !Number.isFinite(value)) return;
-    if (typeof value === "string" && [...value].some((char) => char.charCodeAt(0) < 0x20)) return;
+    if (typeof value === "string" && Array.from(value).some((char) => char.charCodeAt(0) < 0x20))
+      return;
     this.attributes.set(name, String(value));
   }
 
@@ -103,14 +104,16 @@ function fixedColor(value: RgbColor): string {
   const [r, g, b] = value.rgb.map((c) => Math.round(c));
   return value.opacity >= 1
     ? `#${[r, g, b].map((c) => c.toString(16).padStart(2, "0")).join("")}`
-    : `rgba(${r}, ${g}, ${b}, ${value.opacity})`;
+    : `rgba(${String(r)}, ${String(g)}, ${String(b)}, ${String(value.opacity)})`;
 }
 
 /** A resolved theme colour, the way a browser's computed style spells it. */
 function resolvedColor(value: RgbColor): string {
   const [r, g, b] = value.rgb.map((c) => Math.round(c));
   const alpha = Math.round(value.opacity * 1000) / 1000;
-  return alpha >= 1 ? `rgb(${r}, ${g}, ${b})` : `rgba(${r}, ${g}, ${b}, ${alpha})`;
+  return alpha >= 1
+    ? `rgb(${String(r)}, ${String(g)}, ${String(b)})`
+    : `rgba(${String(r)}, ${String(g)}, ${String(b)}, ${String(alpha)})`;
 }
 
 const sanitize = (key: string): string => key.replace(/[^A-Za-z0-9_.-]/g, "-");
@@ -126,23 +129,23 @@ export function vectorPathData(node: Extract<VectorCanvasNode, { kind: "path" }>
       .filter((ring) => ring.length > 0)
       .map(
         (ring) =>
-          `M ${ring[0].x} ${ring[0].y} ${ring
+          `M ${String(ring[0].x)} ${String(ring[0].y)} ${ring
             .slice(1)
-            .map((point) => `L ${point.x} ${point.y}`)
+            .map((point) => `L ${String(point.x)} ${String(point.y)}`)
             .join(" ")} Z`,
       )
       .join(" ");
   }
   const points = node.points ?? [];
   if (!points.length) return "";
-  let result = `M ${points[0].x} ${points[0].y}`;
+  let result = `M ${String(points[0].x)} ${String(points[0].y)}`;
   const segments = node.closed ? points.length : points.length - 1;
   for (let index = 0; index < segments; index++) {
     const start = points[index];
     const end = points[(index + 1) % points.length];
     const c1 = start.handleOut ?? [start.x, start.y];
     const c2 = end.handleIn ?? [end.x, end.y];
-    result += ` C ${c1[0]} ${c1[1]} ${c2[0]} ${c2[1]} ${end.x} ${end.y}`;
+    result += ` C ${String(c1[0])} ${String(c1[1])} ${String(c2[0])} ${String(c2[1])} ${String(end.x)} ${String(end.y)}`;
   }
   return node.closed ? `${result} Z` : result;
 }
@@ -390,8 +393,8 @@ class SceneBuilder {
     element.set(
       "transform",
       transform.type === "rotate"
-        ? `rotate(${transform.degrees} ${transform.cx} ${transform.cy})`
-        : `translate(${transform.x} ${transform.y}) scale(${transform.sx} ${transform.sy})`,
+        ? `rotate(${String(transform.degrees)} ${String(transform.cx)} ${String(transform.cy)})`
+        : `translate(${String(transform.x)} ${String(transform.y)}) scale(${String(transform.sx)} ${String(transform.sy)})`,
     );
   }
 
@@ -488,7 +491,7 @@ class SceneBuilder {
     filter.set("height", "200%");
     let previous = "SourceGraphic";
     effects.forEach((effect, index) => {
-      const result = `effect-${index}`;
+      const result = `effect-${String(index)}`;
       if (effect.type === "shadow" || effect.type === "glow") {
         const node = new Element("feDropShadow");
         node.set("in", previous);
@@ -526,7 +529,7 @@ class SceneBuilder {
       previous = result;
     });
     this.defs.children.push(filter);
-    element.set("filter", `url(#${filter.attributes.get("id")})`);
+    element.set("filter", `url(#${String(filter.attributes.get("id"))})`);
   }
 }
 
@@ -545,7 +548,7 @@ export function vectorSvgLayer(
   const viewBox = state.viewBox ?? { x: 0, y: 0, width: state.width, height: state.height };
   svg.set(
     "viewBox",
-    `${finite(viewBox.x)} ${finite(viewBox.y)} ${Math.max(1, finite(viewBox.width, 1))} ${Math.max(1, finite(viewBox.height, 1))}`,
+    `${String(finite(viewBox.x))} ${String(finite(viewBox.y))} ${String(Math.max(1, finite(viewBox.width, 1)))} ${String(Math.max(1, finite(viewBox.height, 1)))}`,
   );
   const builder = new SceneBuilder();
   svg.children.push(builder.defs);

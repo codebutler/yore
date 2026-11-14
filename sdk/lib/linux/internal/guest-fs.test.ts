@@ -24,8 +24,8 @@ function fakeWorld() {
   /** Simulate the guest's ninepd dialing in; returns a guest-side hangup fn. */
   function dial(port = GUEST_FS_PORT) {
     const cb = listeners.get(port);
-    if (!cb) throw new Error("no listener on " + port);
-    let onData = (_b: Uint8Array<ArrayBufferLike>) => {};
+    if (!cb) throw new Error("no listener on " + String(port));
+    let onData = (_b: Uint8Array) => {};
     let onClose = () => {};
     const conn: GuestFsConn = {
       onData: (fn: (_b: Uint8Array) => void) => {
@@ -34,13 +34,17 @@ function fakeWorld() {
       onClose: (fn: () => void) => {
         onClose = fn;
       },
-      write: (bytes: Uint8Array<ArrayBufferLike>) => {
-        server.handle(bytes).then((reply) => onData(reply));
+      write: (bytes: Uint8Array) => {
+        server.handle(bytes).then((reply) => {
+          onData(reply);
+        });
       },
       close: () => {},
     };
     cb(conn);
-    return () => onClose();
+    return () => {
+      onClose();
+    };
   }
   /** @type {string[]} */
   const events: string[] = [];

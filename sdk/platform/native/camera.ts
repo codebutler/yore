@@ -17,6 +17,7 @@ import type {
   CameraSegmentation,
 } from "../camera.ts";
 import { nativeCameraError as named, waitForCameraPermission } from "./camera-permission.ts";
+import { promiseFrom } from "../../std/promise.ts";
 
 interface CameraSymbols {
   ys_error(): { toString(): string };
@@ -103,21 +104,25 @@ export function createNativeCameraHost(
       get loading() {
         return segmenting && !mask;
       },
-      async mask() {
-        if (!handle || !segmenting) return null;
-        const bytes = s.ys_camera_mask(handle, info, info);
-        if (bytes) mask = { width: info[0]!, height: info[1]!, data: take(bytes) };
-        else if (failure()) throw named(failure());
-        return mask;
+      mask() {
+        return promiseFrom(() => {
+          if (!handle || !segmenting) return null;
+          const bytes = s.ys_camera_mask(handle, info, info);
+          if (bytes) mask = { width: info[0], height: info[1], data: take(bytes) };
+          else if (failure()) throw named(failure());
+          return mask;
+        });
       },
     };
     return {
-      async frame() {
-        if (!handle) return null;
-        const bytes = s.ys_camera_frame(handle, info, info);
-        if (bytes) last = { width: info[0]!, height: info[1]!, data: take(bytes) };
-        else if (failure()) throw named(failure());
-        return last;
+      frame() {
+        return promiseFrom(() => {
+          if (!handle) return null;
+          const bytes = s.ys_camera_frame(handle, info, info);
+          if (bytes) last = { width: info[0], height: info[1], data: take(bytes) };
+          else if (failure()) throw named(failure());
+          return last;
+        });
       },
       segmentation,
       close: release,

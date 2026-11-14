@@ -1,3 +1,5 @@
+import { fixturePromise } from "../../../../std/testing/promise.ts";
+import { required as requireFixture } from "../../../../std/testing/required.ts";
 // The app-worker runtime under the real registry (#1973 § 7): a retired
 // worker's late shutdown work cannot touch the app's replacement, and a load
 // hands back an instance whose published methods already exist.
@@ -18,8 +20,10 @@ const ON_CLOSE_ENTRY = new URL("./app-worker-onclose.fixture.ts", import.meta.ur
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
 function workerRegistry(): Map<string, AppWorkerHandle> {
-  return (globalThis as { yoreAppWorkers?: { handles: Map<string, AppWorkerHandle> } })
-    .yoreAppWorkers!.handles;
+  return requireFixture(
+    (globalThis as { yoreAppWorkers?: { handles: Map<string, AppWorkerHandle> } }).yoreAppWorkers,
+    "app-worker-runtime.test.ts:21: expected (globalThis as { yoreAppWorkers?: { handles: Map<string, AppWorkerHandle> } }) .yoreAppWorkers",
+  ).handles;
 }
 
 function runtimeHarness(workerEntry = FIXTURE_ENTRY) {
@@ -43,7 +47,9 @@ function runtimeHarness(workerEntry = FIXTURE_ENTRY) {
           win.mount(renderer, `desktop:${manifest.title}`);
           windowSystem(win).reveal(false);
           const release = scope.ownWindow(win);
-          win.own(() => queueMicrotask(release));
+          win.own(() => {
+            queueMicrotask(release);
+          });
           await manifest.setup?.(win);
           return win;
         },
@@ -51,15 +57,17 @@ function runtimeHarness(workerEntry = FIXTURE_ENTRY) {
         frontmost: () => scope.windows()[0] ?? null,
         show: () => {},
         hide: () => {},
-        close: async () => true,
+        close: () => fixturePromise(() => true),
         onBeforeClose: () => () => {},
       }),
       vfs: Object.freeze({}) as AppVfs,
       catalog: Object.freeze({ list: () => [] }),
-      content: Object.freeze({ readText: async () => "" }),
+      content: Object.freeze({ readText: () => fixturePromise(() => "") }),
       urls: Object.freeze({
-        openHttp: async () =>
-          Object.freeze({ disposition: "delegated" as const, target: "external-os" as const }),
+        openHttp: () =>
+          fixturePromise(() =>
+            Object.freeze({ disposition: "delegated" as const, target: "external-os" as const }),
+          ),
       }),
       lifecycle: Object.freeze({ onSuspend: () => () => {} }),
     });
@@ -72,18 +80,28 @@ function runtimeHarness(workerEntry = FIXTURE_ENTRY) {
     },
     scheduling: {
       setTimeout: (fn, ms) => setTimeout(fn, ms),
-      clearTimeout: (t) => clearTimeout(t as ReturnType<typeof setTimeout>),
+      clearTimeout: (t) => {
+        clearTimeout(t);
+      },
       setInterval: (fn, ms) => setInterval(fn, ms),
-      clearInterval: (t) => clearInterval(t as ReturnType<typeof setInterval>),
+      clearInterval: (t) => {
+        clearInterval(t);
+      },
       scheduleFrame: (fn) => {
-        const t = setTimeout(() => fn(performance.now()), 16);
-        return () => clearTimeout(t);
+        const t = setTimeout(() => {
+          fn(performance.now());
+        }, 16);
+        return () => {
+          clearTimeout(t);
+        };
       },
     },
-    windows: { showHideMilliseconds: 0, close: async () => true },
+    windows: { showHideMilliseconds: 0, close: () => fixturePromise(() => true) },
     createFactoryContext: (scope) => factoryContext(scope),
-    loadDevelopmentHost: async () => {
-      throw new Error("no development host in this harness");
+    loadDevelopmentHost: () => {
+      return fixturePromise(() => {
+        throw new Error("no development host in this harness");
+      });
     },
   });
   return { runtime };
@@ -94,11 +112,14 @@ test("a retired worker's late kill does not end the app's replacement, and a loa
   try {
     const app = (await runtime.loadAppModule("fixture")) as Record<string, () => Promise<unknown>>;
     expect(typeof app.armLateKill).toBe("function");
-    await app.armLateKill!();
+    await app.armLateKill();
     await runtime.openApp("fixture");
-    const first = workerRegistry().get("fixture")!;
+    const first = requireFixture(
+      workerRegistry().get("fixture"),
+      'app-worker-runtime.test.ts:99: expected workerRegistry().get("fixture")',
+    );
     expect(first.alive).toBe(true);
-    const window = runtime.appWindows("fixture")[0]!;
+    const window = runtime.appWindows("fixture")[0];
     // The user closes the window: the record is swept at once, the old
     // worker's onQuit keeps running (150 ms, then killApp by id).
     window.dispose();
@@ -107,7 +128,10 @@ test("a retired worker's late kill does not end the app's replacement, and a loa
     expect(runtime.appWindows("fixture")).toHaveLength(0);
     // The replacement launches while the old shutdown is still in flight.
     await runtime.openApp("fixture");
-    const second = workerRegistry().get("fixture")!;
+    const second = requireFixture(
+      workerRegistry().get("fixture"),
+      'app-worker-runtime.test.ts:110: expected workerRegistry().get("fixture")',
+    );
     expect(second).not.toBe(first);
     expect(second.alive).toBe(true);
     await sleep(600);
@@ -124,19 +148,22 @@ test("a throwing or stale command run does not fault the app worker", async () =
   try {
     await runtime.openApp("fixture");
     const app = (await runtime.loadAppModule("fixture")) as Record<string, () => Promise<unknown>>;
-    await app.installThrowingCommand!();
-    const win = runtime.appWindows("fixture")[0]!;
+    await app.installThrowingCommand();
+    const win = runtime.appWindows("fixture")[0];
     for (let i = 0; i < 50 && !win.command("fixture.throw"); i++) await sleep(10);
-    const command = win.command("fixture.throw")!;
+    const command = requireFixture(
+      win.command("fixture.throw"),
+      'app-worker-runtime.test.ts:130: expected win.command("fixture.throw")',
+    );
     expect(command).not.toBeNull();
     command.run();
     await sleep(50);
     expect(workerRegistry().get("fixture")?.alive).toBe(true);
-    await app.removeThrowingCommand!();
+    await app.removeThrowingCommand();
     command.run();
     await sleep(50);
     expect(workerRegistry().get("fixture")?.alive).toBe(true);
-    expect(await app.frameState!()).not.toBeNull();
+    expect(await app.frameState()).not.toBeNull();
   } finally {
     await runtime.dispose();
   }
@@ -146,13 +173,16 @@ test("HMR stages a new worker and swaps its shadow under the same frame", async 
   const { runtime } = runtimeHarness();
   try {
     await runtime.openApp("fixture");
-    const oldWorker = workerRegistry().get("fixture")!;
+    const oldWorker = requireFixture(
+      workerRegistry().get("fixture"),
+      'app-worker-runtime.test.ts:149: expected workerRegistry().get("fixture")',
+    );
     const oldInstance = (await runtime.loadAppModule("fixture")) as Record<
       string,
       () => Promise<unknown>
     >;
-    await oldInstance.armLateKill!();
-    const frame = runtime.appWindows("fixture")[0]!;
+    await oldInstance.armLateKill();
+    const frame = runtime.appWindows("fixture")[0];
     windowSystem(frame).applyFrameState({ minimized: true });
     const result = await runtime.replaceAppModuleForDevelopment(
       "fixture",
@@ -162,7 +192,10 @@ test("HMR stages a new worker and swaps its shadow under the same frame", async 
     expect(result).toBe(true);
     expect(runtime.appWindows("fixture")).toEqual([frame]);
     expect(windowSystem(frame).frameState().minimized).toBe(true);
-    const nextWorker = workerRegistry().get("fixture")!;
+    const nextWorker = requireFixture(
+      workerRegistry().get("fixture"),
+      'app-worker-runtime.test.ts:165: expected workerRegistry().get("fixture")',
+    );
     expect(nextWorker).not.toBe(oldWorker);
     expect(nextWorker.alive).toBe(true);
     await sleep(600);
@@ -173,7 +206,7 @@ test("HMR stages a new worker and swaps its shadow under the same frame", async 
       string,
       () => Promise<unknown>
     >;
-    await nextInstance.openAnother!();
+    await nextInstance.openAnother();
     expect(runtime.appWindows("fixture")).toHaveLength(2);
   } finally {
     await runtime.dispose();
@@ -184,7 +217,7 @@ test("handoff sends the frame state changed while the replacement is staged", as
   const { runtime } = runtimeHarness();
   try {
     await runtime.openApp("fixture");
-    const frame = runtime.appWindows("fixture")[0]!;
+    const frame = runtime.appWindows("fixture")[0];
     const swap = runtime.replaceAppModuleForDevelopment(
       "fixture",
       await import("./app-worker-delayed.fixture.ts"),
@@ -198,7 +231,7 @@ test("handoff sends the frame state changed while the replacement is staged", as
       string,
       () => Promise<unknown>
     >;
-    expect(await instance.frameState!()).toEqual({
+    expect(await instance.frameState()).toEqual({
       minimized: true,
       active: false,
       suspended: true,
@@ -212,8 +245,11 @@ test("a singleton with an old onClose callback takes the relaunch path", async (
   const { runtime } = runtimeHarness(ON_CLOSE_ENTRY);
   try {
     await runtime.openApp("fixture");
-    const oldWorker = workerRegistry().get("fixture")!;
-    const frame = runtime.appWindows("fixture")[0]!;
+    const oldWorker = requireFixture(
+      workerRegistry().get("fixture"),
+      'app-worker-runtime.test.ts:215: expected workerRegistry().get("fixture")',
+    );
+    const frame = runtime.appWindows("fixture")[0];
     expect(oldWorker.handoffEligible).toBe(false);
     const replaced = await runtime.replaceAppModuleForDevelopment(
       "fixture",
@@ -232,8 +268,11 @@ test("a failed staged import falls back to the singleton relaunch", async () => 
   const { runtime } = runtimeHarness();
   try {
     await runtime.openApp("fixture");
-    const oldWorker = workerRegistry().get("fixture")!;
-    const frame = runtime.appWindows("fixture")[0]!;
+    const oldWorker = requireFixture(
+      workerRegistry().get("fixture"),
+      'app-worker-runtime.test.ts:235: expected workerRegistry().get("fixture")',
+    );
+    const frame = runtime.appWindows("fixture")[0];
     const replaced = await runtime.replaceAppModuleForDevelopment(
       "fixture",
       await import("./app-worker.fixture.ts"),
@@ -253,8 +292,11 @@ test("a staged show timeout falls back to the singleton relaunch", async () => {
   const { runtime } = runtimeHarness();
   try {
     await runtime.openApp("fixture");
-    const oldWorker = workerRegistry().get("fixture")!;
-    const frame = runtime.appWindows("fixture")[0]!;
+    const oldWorker = requireFixture(
+      workerRegistry().get("fixture"),
+      'app-worker-runtime.test.ts:256: expected workerRegistry().get("fixture")',
+    );
+    const frame = runtime.appWindows("fixture")[0];
     const replaced = await runtime.replaceAppModuleForDevelopment(
       "fixture",
       await import("./app-worker.fixture.ts"),
@@ -274,8 +316,11 @@ test("a failure after retiring the old shadow still relaunches the singleton", a
   const { runtime } = runtimeHarness();
   try {
     await runtime.openApp("fixture");
-    const oldWorker = workerRegistry().get("fixture")!;
-    const frame = runtime.appWindows("fixture")[0]!;
+    const oldWorker = requireFixture(
+      workerRegistry().get("fixture"),
+      'app-worker-runtime.test.ts:277: expected workerRegistry().get("fixture")',
+    );
+    const frame = runtime.appWindows("fixture")[0];
     const originalRetire = oldWorker.retireForHandoff.bind(oldWorker);
     (oldWorker as { retireForHandoff: typeof originalRetire }).retireForHandoff = (win) => {
       originalRetire(win);

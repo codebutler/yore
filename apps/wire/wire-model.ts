@@ -24,7 +24,7 @@ export function fmtTime(sec: number): string {
   const s = Math.round(sec);
   const m = Math.floor(s / 60);
   const r = (s % 60).toString().padStart(2, "0");
-  return m + ":" + r;
+  return String(m) + ":" + r;
 }
 
 /** A per-second speed label from a bytes/sec rate; "" when there's no rate. */
@@ -37,7 +37,7 @@ export function fmtSpeed(bps: number): string {
 export function statusLabel(status: string, queuePos?: number, errorCode?: string): string {
   switch (status) {
     case "queued":
-      return queuePos ? `Queued #${queuePos}` : "Queued";
+      return queuePos ? `Queued #${String(queuePos)}` : "Queued";
     case "transferring":
       return "Transferring";
     case "paused":
@@ -72,5 +72,5 @@ export function parseWireLink(url: string): WireLink | null {
 
 /** The "N result(s)" / "N contact(s)" style count label. */
 export function countLabel(n: number, singular: string, plural = singular + "s"): string {
-  return `${n} ${n === 1 ? singular : plural}`;
+  return `${String(n)} ${n === 1 ? singular : plural}`;
 }

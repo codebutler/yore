@@ -171,7 +171,9 @@ function vmView(window: Window, opts: VmViewOpts): VmViewHandle {
         if (!specBump && !bareBump) return;
         brightness.set(1.8);
         if (settleTimer !== null) clearTimeout(settleTimer);
-        settleTimer = setTimeout(() => brightness.set(1), 0);
+        settleTimer = setTimeout(() => {
+          brightness.set(1);
+        }, 0);
       }),
     );
   }
@@ -190,7 +192,9 @@ function vmView(window: Window, opts: VmViewOpts): VmViewHandle {
         .icon(icon)
         .group("Machines")
         .tooltip(tip)
-        .onRun(() => run()),
+        .onRun(() => {
+          run();
+        }),
     );
   window.addCommand(
     new Command("machines.vm-debug-console", "Debug Console")
@@ -199,7 +203,9 @@ function vmView(window: Window, opts: VmViewOpts): VmViewHandle {
       .tooltip("Debug Console")
       .bindEnabled(hasMonitor)
       .bindChecked(monitorOpen)
-      .onRun(() => monitorOpen.set(!monitorOpen.get())),
+      .onRun(() => {
+        monitorOpen.set(!monitorOpen.get());
+      }),
   );
   window.titleCommands([]);
   window.toolbar(
@@ -406,6 +412,6 @@ function vmView(window: Window, opts: VmViewOpts): VmViewHandle {
   };
 }
 
-export function buildVmView(window: Window, opts: VmViewOpts): VmViewHandle {
+export function buildVmView(window: Window, opts: VmViewOpts): VmViewHandle & { dispose(): void } {
   return mountView(window, () => vmView(window, opts));
 }

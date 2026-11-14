@@ -1,3 +1,4 @@
+import { itemAt } from "../std/array.ts";
 // Edit and continue, the pure half: find and rename the class declaration a
 // hot swap compiles, and turn the fork's wrenReplaceMethods result into a
 // WrenHotSwapResult. createVM (index.ts) does the compiling and swapping.
@@ -54,7 +55,7 @@ export function renameClassDeclaration(source: string, from: string, to: string)
       continue;
     }
     const match = /^class\s+([A-Za-z_][A-Za-z0-9_]*)/.exec(source.slice(i));
-    const before = i === 0 ? "" : source[i - 1]!;
+    const before = i === 0 ? "" : source[i - 1];
     if (match && !/[A-Za-z0-9_]/.test(before)) {
       if (match[1] !== from) return null;
       const at = i + match[0].length - from.length;
@@ -86,7 +87,7 @@ export function swapCompileError(records: readonly SwapErrorRecord[]): WrenHotSw
 /** The fork's result code (0 = success) as a WrenHotSwapResult. */
 export function swapResult(code: number, detail: string): WrenHotSwapResult {
   if (code === 0) return { status: "ok" };
-  const reason = REPLACE_FAILURES[code - 1];
-  if (!reason) throw new Error(`wren: unknown replace result ${code}`);
+  const reason = itemAt(REPLACE_FAILURES, code - 1);
+  if (!reason) throw new Error(`wren: unknown replace result ${String(code)}`);
   return { status: "restart-required", reason, detail: detail || null };
 }

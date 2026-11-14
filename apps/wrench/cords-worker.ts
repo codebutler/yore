@@ -247,7 +247,9 @@ function receive(command: CordsCommand): void {
 }
 
 canvas
-  .onMessage((data) => receive(data as unknown as CordsCommand))
+  .onMessage((data) => {
+    receive(data as unknown as CordsCommand);
+  })
   .onUpdate(({ elapsed }) => {
     const t0 = debug ? performance.now() : 0;
     clock += elapsed;
@@ -283,7 +285,8 @@ canvas
     wasAwake = nowAwake;
     if (debug && moved) {
       const ms = performance.now() - t0;
-      if (ms > 2) console.log(`[wrench-cords] step ${ms.toFixed(2)} ms for ${cords.size} cords`);
+      if (ms > 2)
+        console.log(`[wrench-cords] step ${ms.toFixed(2)} ms for ${String(cords.size)} cords`);
     }
   })
   .onPaint(({ painter }) => {
@@ -294,9 +297,9 @@ canvas
       points.forEach((p, i) => (i === 0 ? path.moveTo(p.x, p.y) : path.lineTo(p.x, p.y)));
       if (id === DRAG_CORD) {
         painter.drawPath(path, DRAG);
-        const a = points[0]!;
+        const a = points[0];
         painter.drawCircle(a.x, a.y, 3, DOT.rest);
-        const b = points[points.length - 1]!;
+        const b = points[points.length - 1];
         painter.drawCircle(b.x, b.y, 4, DOT.rest);
         continue;
       }
@@ -321,8 +324,8 @@ canvas
           }
         }
       }
-      const a = points[0]!;
-      const b = points[points.length - 1]!;
+      const a = points[0];
+      const b = points[points.length - 1];
       painter.drawCircle(a.x, a.y, 3, DOT[c.state]);
       painter.drawCircle(b.x, b.y, 3, DOT[c.state]);
     }

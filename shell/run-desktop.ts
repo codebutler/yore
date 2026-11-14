@@ -10,6 +10,12 @@ import { armUiSounds } from "./ui-sounds/index.ts";
 import { dispatchUrl } from "../sdk/system/urls.ts";
 import type { DesktopHostPlatform } from "./desktop-runtime.ts";
 
+// Promise rejection handlers forward the logger's opaque completion; keep
+// runtime console member lookup, receiver and promise adoption unchanged.
+declare const console: Omit<typeof globalThis.console, "warn"> & {
+  warn(...args: unknown[]): unknown;
+};
+
 export interface DesktopSessionOwner extends DesktopBootOptions {
   readonly platform: DesktopHostPlatform;
   /** Release `stop` with the desktop (at once when it is already going). */

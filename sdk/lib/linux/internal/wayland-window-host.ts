@@ -125,7 +125,9 @@ function surfaceFor(canvas: Canvas): WaylandSurfaceView {
       if (blocked) canvas.noDrag();
       else widgetKernel(canvas).interactions({ dragBlock: undefined });
     },
-    setCursor: (cursor) => applyCursor(canvas, cursor),
+    setCursor: (cursor) => {
+      applyCursor(canvas, cursor);
+    },
     dispose: () => {},
   };
 }
@@ -166,7 +168,9 @@ function waylandWindowFor(appWindow: Window): WaylandWindow {
     setClientDecorated: (on) => void appWindow.appearance({ clientDecorated: on }),
     setContentSizeLimits: (limits) => void appWindow.appearance({ contentSizeLimits: limits }),
     onActiveChange: (fn) => void appWindow.onActiveChange(fn),
-    onGeometrySettled: (fn) => void appWindow.onGeometryChange(() => fn()),
+    onGeometrySettled: (fn) => {
+      appWindow.onGeometryChange(() => fn());
+    },
     onContentResize: (fn) =>
       void appWindow.onResize((sample) => {
         if (sample.id === appWindow.id) fn(sample.width, sample.height);
@@ -209,8 +213,12 @@ function popupView(stack: number): WaylandPopupView {
     },
     capturePointer: (pointerId) => void canvas.capturePointer(pointerId),
     releasePointer: (pointerId) => void canvas.releasePointer(pointerId),
-    setCursor: (cursor) => applyCursor(canvas, cursor),
-    dispose: () => surface.close(),
+    setCursor: (cursor) => {
+      applyCursor(canvas, cursor);
+    },
+    dispose: () => {
+      surface.close();
+    },
   };
 }
 
@@ -245,12 +253,19 @@ export const waylandWindowHost: WaylandWindowHost = {
     return mounted ?? { window: waylandWindowFor(mountedWindow), surface };
   },
   mountPopup: ({ stack }) => popupView(stack),
-  maximize: (frame) => maximizeWindow(windowOf(frame)),
-  unmaximize: (frame) => unmaximizeWindow(windowOf(frame)),
-  minimize: (frame) => minimizeWindow(windowOf(frame)),
+  maximize: (frame) => {
+    maximizeWindow(windowOf(frame));
+  },
+  unmaximize: (frame) => {
+    unmaximizeWindow(windowOf(frame));
+  },
+  minimize: (frame) => {
+    minimizeWindow(windowOf(frame));
+  },
   close: (frame) => closeWindow(windowOf(frame)),
-  setCloseAction: (frame, action) =>
-    setWindowCloseAction(windowOf(frame), action ? () => action() : null),
+  setCloseAction: (frame, action) => {
+    setWindowCloseAction(windowOf(frame), action ? () => action() : null);
+  },
   setBodySize: (frame, width, height) => setWaylandWindowBodySize(windowOf(frame), width, height),
   setTaskButtonHidden: (frame, hidden) => {
     windowSystem(windowOf(frame)).applyFrameState({ taskButtonHidden: hidden });

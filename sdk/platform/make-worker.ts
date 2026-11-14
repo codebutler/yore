@@ -1,7 +1,12 @@
 // Module-worker creation shared by browser, native and headless services.
 // The browser host installs its service-worker loading workaround at startup.
 
-export type ModuleWorkerFactory = (url: string | URL) => Worker;
+/** Hosts may report asynchronous termination; browser workers return immediately. */
+export type ModuleWorker = Omit<Worker, "terminate"> & {
+  terminate(): void | Promise<void>;
+};
+
+export type ModuleWorkerFactory = (url: string | URL) => ModuleWorker;
 
 let selectedFactory: ModuleWorkerFactory | null = null;
 
@@ -28,14 +33,20 @@ export function bindModuleWorkerFactory(factory: ModuleWorkerFactory): () => voi
 export function terminateWorker(worker: Worker): Promise<void> {
   const exited =
     "threadId" in worker
-      ? new Promise<void>((resolve) =>
-          worker.addEventListener("close", () => resolve(), { once: true }),
-        )
+      ? new Promise<void>((resolve) => {
+          worker.addEventListener(
+            "close",
+            () => {
+              resolve();
+            },
+            { once: true },
+          );
+        })
       : Promise.resolve();
   worker.terminate();
   return exited;
 }
 
-export function createModuleWorker(url: string | URL): Worker {
+export function createModuleWorker(url: string | URL): ModuleWorker {
   return selectedFactory ? selectedFactory(url) : new Worker(url, { type: "module" });
 }

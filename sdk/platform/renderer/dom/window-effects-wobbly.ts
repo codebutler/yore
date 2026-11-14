@@ -1,3 +1,4 @@
+import { itemAt } from "../../../std/array.ts";
 // Wobbly windows — drag/resize a window and it wobbles like jelly.
 //
 // The physics is `wobbly-model.ts` (a 4×4 spring lattice pinned at the grab
@@ -130,9 +131,9 @@ function stage(): WobblyStage | null {
     shift: uniform(gl, prog, "u_shift"),
     solid: uniform(gl, prog, "u_solid"),
   };
-  const clipBuf = gl.createBuffer() as WebGLBuffer;
-  const uvBuf = gl.createBuffer() as WebGLBuffer;
-  const idxBuf = gl.createBuffer() as WebGLBuffer;
+  const clipBuf = gl.createBuffer();
+  const uvBuf = gl.createBuffer();
+  const idxBuf = gl.createBuffer();
 
   // UVs and the index buffer are static — only the vertex positions move.
   const uvs = new Float32Array((MESH + 1) * (MESH + 1) * 2);
@@ -253,7 +254,7 @@ function maxLag(model: WobbleModel) {
   let worst = 0;
   for (let r = 0; r < GRID; r++) {
     for (let c = 0; c < GRID; c++) {
-      const p = model.points[r * GRID + c];
+      const p = itemAt(model.points, r * GRID + c);
       if (!p) continue;
       const rest = restPoint(model.rect, r, c);
       worst = Math.max(worst, Math.abs(p.x - rest.x), Math.abs(p.y - rest.y));
@@ -306,8 +307,8 @@ function draw(run: WobbleRun) {
   for (const m of ordered) {
     evaluateSubMesh(run.model, rangeWithin(union, m.rect), MESH, MESH, m.positions);
     for (let i = 0; i < m.positions.length; i += 2) {
-      m.positions[i] = ((m.positions[i] as number) / vw) * 2 - 1;
-      m.positions[i + 1] = 1 - ((m.positions[i + 1] as number) / vh) * 2;
+      m.positions[i] = (m.positions[i] / vw) * 2 - 1;
+      m.positions[i + 1] = 1 - (m.positions[i + 1] / vh) * 2;
     }
     gl.bindBuffer(gl.ARRAY_BUFFER, st.clipBuf);
     gl.bufferData(gl.ARRAY_BUFFER, m.positions, gl.DYNAMIC_DRAW);
@@ -412,7 +413,7 @@ function frame(run: WobbleRun, now: number) {
     finish(run, false);
     return;
   }
-  const grabbed = run.members[0];
+  const grabbed = itemAt(run.members, 0);
   if (!grabbed || memberGone(grabbed)) {
     // The dragged window itself went away — nothing left to wobble. Hand
     // every host back (see `memberGone` for why that's safe).
@@ -443,7 +444,7 @@ function frame(run: WobbleRun, now: number) {
     dbg(moved ? "move" : "step", {
       dt: Math.round(dt),
       members: run.members.length,
-      rect: `${Math.round(rect.left)},${Math.round(rect.top)} ${Math.round(rect.width)}×${Math.round(rect.height)}`,
+      rect: `${String(Math.round(rect.left))},${String(Math.round(rect.top))} ${String(Math.round(rect.width))}×${String(Math.round(rect.height))}`,
       lag: Math.round(maxLag(run.model)),
       releasing: run.releasing,
       // Host paints uploaded so far. During a resize drag this should climb
@@ -466,7 +467,9 @@ function frame(run: WobbleRun, now: number) {
       return;
     }
   }
-  run.raf = requestAnimationFrame((t) => frame(run, t));
+  run.raf = requestAnimationFrame((t) => {
+    frame(run, t);
+  });
 }
 
 /**
@@ -484,7 +487,7 @@ function frame(run: WobbleRun, now: number) {
  * normal case: this is decoration, never a prerequisite.
  */
 export function beginWobble(
-  wins: readonly HTMLElement[],
+  wins: readonly (HTMLElement | null | undefined)[],
   grab: { x: number; y: number } | null,
 ): WobbleHandle | null {
   const compositor = windowEffectsCompositor;
@@ -552,7 +555,9 @@ export function beginWobble(
   };
   _run = run;
   for (const m of members)
-    m.unwatchPaint = compositor.onHostPainted(m.win, () => onHostPainted(run, m));
+    m.unwatchPaint = compositor.onHostPainted(m.win, () => {
+      onHostPainted(run, m);
+    });
 
   // Draw the first frame synchronously so the overlay is up in the same task
   // the hosts left the composite — otherwise the windows blink out for a frame.
@@ -564,7 +569,9 @@ export function beginWobble(
     finish(run);
     return null;
   }
-  run.raf = requestAnimationFrame((t) => frame(run, t));
+  run.raf = requestAnimationFrame((t) => {
+    frame(run, t);
+  });
 
   return {
     anchorAt(x: number, y: number) {

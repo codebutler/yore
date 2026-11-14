@@ -312,7 +312,7 @@ export async function setPermission(appId: string, value: SavedPermission | "ask
       | Record<string, SavedPermission>
       | undefined),
   };
-  if (value === "ask") delete cur[appId];
+  if (value === "ask") Reflect.deleteProperty(cur, appId);
   else cur[appId] = value;
   await setPref(PERMISSIONS_PREF_KEY, cur);
 }

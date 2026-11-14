@@ -18,8 +18,14 @@ export async function readIdbfsLegacyStore(database: string): Promise<IdbfsLegac
   if (!names.includes(database)) return [];
   const db = await new Promise<IDBDatabase>((resolve, reject) => {
     const request = idb.open(database);
-    request.onsuccess = () => resolve(request.result);
-    request.onerror = () => reject(request.error);
+    request.onsuccess = () => {
+      resolve(request.result);
+    };
+    request.onerror = () => {
+      // Preserve the native IndexedDB failure, including its nullable error value.
+      // oxlint-disable-next-line typescript/prefer-promise-reject-errors
+      reject(request.error);
+    };
   });
   try {
     if (!db.objectStoreNames.contains("FILE_DATA")) return [];
@@ -28,14 +34,20 @@ export async function readIdbfsLegacyStore(database: string): Promise<IdbfsLegac
       [store.getAllKeys(), store.getAll()].map(
         (request) =>
           new Promise<unknown[]>((resolve, reject) => {
-            request.onsuccess = () => resolve(request.result as unknown[]);
-            request.onerror = () => reject(request.error);
+            request.onsuccess = () => {
+              resolve(request.result as unknown[]);
+            };
+            request.onerror = () => {
+              // Preserve the native IndexedDB failure, including its nullable error value.
+              // oxlint-disable-next-line typescript/prefer-promise-reject-errors
+              reject(request.error);
+            };
           }),
       ),
     );
     const files: IdbfsLegacyFile[] = [];
-    keys!.forEach((key, at) => {
-      const contents = (values![at] as { contents?: unknown } | undefined)?.contents;
+    keys.forEach((key, at) => {
+      const contents = (values[at] as { contents?: unknown } | undefined)?.contents;
       if (typeof key === "string" && contents instanceof Uint8Array) files.push({ key, contents });
     });
     return files;

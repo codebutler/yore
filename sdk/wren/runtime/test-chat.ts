@@ -1,3 +1,4 @@
+import { defined } from "../invariants.ts";
 // An in-memory chat for tests: Chat.join / send / members / topic / history
 // with no YoreNet. Every program made from one hub is a user on the same
 // fake network, so two test runs sharing a hub chat with each other the way
@@ -70,9 +71,10 @@ export function createTestChatHub(): TestChatHub {
   let seq = 0;
   const delivery = createDelivery();
   const later = delivery.later;
-  const real = chatBindings.find((b) => b.desc === Chat)!.impl as ReturnType<
-    typeof stub<typeof Chat>
-  >["impl"];
+  const real = defined(
+    chatBindings.find((b) => b.desc === Chat),
+    "chatBindings.find((b) => b.desc === Chat) must exist",
+  ).impl as ReturnType<typeof stub<typeof Chat>>["impl"];
   const slug = (name: string) =>
     name
       .toLowerCase()
@@ -85,7 +87,7 @@ export function createTestChatHub(): TestChatHub {
     if (!user.joined) return;
     seq += 1;
     const said: ChatLine = {
-      msgId: `line-${seq}`,
+      msgId: `line-${String(seq)}`,
       from: user.me.pubkey,
       screenName: user.me.screenName,
       text,
@@ -98,19 +100,31 @@ export function createTestChatHub(): TestChatHub {
     room.lines.push(said);
     const to = local ? [user] : room.users.filter((u) => u.joined);
     for (const u of to)
-      for (const fire of u.message) later(() => fire({ e: { ...said, fromSelf: u === user } }));
+      for (const fire of u.message)
+        later(() => {
+          fire({ e: { ...said, fromSelf: u === user } });
+        });
   }
   function topicAs(room: Room, user: User, text: string) {
     room.topic = text;
     for (const u of room.users)
-      for (const fire of u.topic) later(() => fire({ e: { text, setter: user.me.pubkey } }));
+      for (const fire of u.topic)
+        later(() => {
+          fire({ e: { text, setter: user.me.pubkey } });
+        });
   }
   function leaveAs(room: Room, user: User) {
     if (!user.joined) return;
     user.joined = false;
     for (const u of othersOf(room, user)) {
-      for (const fire of u.leave) later(() => fire({ e: user.me }));
-      for (const fire of u.members) later(() => fire({ e: {} }));
+      for (const fire of u.leave)
+        later(() => {
+          fire({ e: user.me });
+        });
+      for (const fire of u.members)
+        later(() => {
+          fire({ e: {} });
+        });
     }
   }
   function enter(name: string, me: ChatMember, founds: boolean): { room: Room; user: User } {
@@ -118,7 +132,10 @@ export function createTestChatHub(): TestChatHub {
     if (!key) throw new Error(`Chat.join: "${name}" is not a room name.`);
     const room =
       rooms.get(key) ??
-      rooms.set(key, { lines: [], users: [], founder: null, topic: "" }).get(key)!;
+      defined(
+        rooms.set(key, { lines: [], users: [], founder: null, topic: "" }).get(key),
+        'rooms.set(key, { lines: [], users: [], founder: null, topic: "" }).get(key) must exist',
+      );
     if (founds) room.founder ??= me.pubkey;
     const user: User = {
       me,
@@ -130,8 +147,14 @@ export function createTestChatHub(): TestChatHub {
       joined: true,
     };
     for (const u of room.users.filter((x) => x.joined)) {
-      for (const fire of u.join) later(() => fire({ e: me }));
-      for (const fire of u.members) later(() => fire({ e: {} }));
+      for (const fire of u.join)
+        later(() => {
+          fire({ e: me });
+        });
+      for (const fire of u.members)
+        later(() => {
+          fire({ e: {} });
+        });
     }
     room.users.push(user);
     return { room, user };
@@ -139,12 +162,19 @@ export function createTestChatHub(): TestChatHub {
 
   function handle(room: Room, user: User) {
     const others = () => othersOf(room, user);
-    const say = (text: string, action: boolean, local: boolean) =>
+    const say = (text: string, action: boolean, local: boolean) => {
       sayAs(room, user, text, action, local);
+    };
     const isOp = (pubkey: string) => room.founder === pubkey;
     return implement(ChatRoom, {
       props: {
-        name: { get: () => [...rooms].find(([, r]) => r === room)![0] },
+        name: {
+          get: () =>
+            defined(
+              [...rooms].find(([, r]) => r === room),
+              "[...rooms].find(([, r]) => r === room) must exist",
+            )[0],
+        },
         joined: { get: () => user.joined },
         topic: { get: () => room.topic },
         founder: { get: () => room.founder },
@@ -158,15 +188,21 @@ export function createTestChatHub(): TestChatHub {
             ...l,
             fromSelf: l.from === user.me.pubkey,
           })),
-        send: ({ text, options }) => say(text, options?.action === true, false),
-        echo: ({ text }) => say(text, false, true),
+        send: ({ text, options }) => {
+          say(text, options?.action === true, false);
+        },
+        echo: ({ text }) => {
+          say(text, false, true);
+        },
         setTopic: ({ text }) => {
           if (!isOp(user.me.pubkey)) return false;
           topicAs(room, user, text);
           return true;
         },
         kick: ({ pubkey }) => isOp(user.me.pubkey) && pubkey !== user.me.pubkey,
-        leave: () => leaveAs(room, user),
+        leave: () => {
+          leaveAs(room, user);
+        },
       },
       events: {
         Message: (fire) => void user.message.push(fire),
@@ -191,16 +227,22 @@ export function createTestChatHub(): TestChatHub {
     visit(name, me) {
       const there = rooms.get(slug(name))?.users.find((u) => u.joined && u.me.pubkey === me.pubkey);
       const { room, user } = there
-        ? { room: rooms.get(slug(name))!, user: there }
+        ? { room: defined(rooms.get(slug(name)), "rooms.get(slug(name)) must exist"), user: there }
         : enter(name, me, false);
       return {
         me,
         get joined() {
           return user.joined;
         },
-        send: (text, options) => sayAs(room, user, text, options.action === true, false),
-        setTopic: (text) => topicAs(room, user, text),
-        leave: () => leaveAs(room, user),
+        send: (text, options) => {
+          sayAs(room, user, text, options.action === true, false);
+        },
+        setTopic: (text) => {
+          topicAs(room, user, text);
+        },
+        leave: () => {
+          leaveAs(room, user);
+        },
       };
     },
     lines: (name) => rooms.get(slug(name))?.lines ?? [],

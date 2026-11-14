@@ -1,3 +1,4 @@
+import { fixturePromise } from "../../../std/testing/promise.ts";
 import { expect, test } from "bun:test";
 import { bindModuleWorkerFactory } from "../../make-worker.ts";
 import type { RichEditingHost } from "../rich-editing-host.ts";
@@ -54,7 +55,7 @@ test("cut waits for accepted full-source clipboard bytes", async () => {
       },
     },
     StubClipboardItem,
-    async () => ({ text: "full source", html: "<p>full source</p>" }),
+    () => fixturePromise(() => ({ text: "full source", html: "<p>full source</p>" })),
   );
   await Bun.sleep(0);
   expect(text).toBe("full source");
@@ -73,7 +74,9 @@ test("aborted worker capture terminates and leaves cut selection intact", async 
     onerror: null,
     onmessageerror: null,
     postMessage() {
-      queueMicrotask(() => controller.abort(new Error("retired")));
+      queueMicrotask(() => {
+        controller.abort(new Error("retired"));
+      });
     },
     terminate() {
       terminated = true;
@@ -93,7 +96,10 @@ test("aborted worker capture terminates and leaves cut selection intact", async 
       StubClipboardItem,
       async (_fragment, signal) => prepareRichClipboardPayload(fragment.root, "dom", signal),
     );
-    await expect(writing).rejects.toThrow("retired");
+    {
+      expect(writing).rejects.toThrow("retired");
+      await Promise.resolve();
+    }
     expect(terminated).toBe(true);
     expect(wasDeleted()).toBe(false);
   } finally {
@@ -128,7 +134,10 @@ test("worker error rejects deferred clipboard data and preserves cut", async () 
       StubClipboardItem,
       async (_fragment, signal) => prepareRichClipboardPayload(fragment.root, "dom", signal),
     );
-    await expect(writing).rejects.toThrow("worker failed");
+    {
+      expect(writing).rejects.toThrow("worker failed");
+      await Promise.resolve();
+    }
     expect(terminated).toBe(true);
     expect(wasDeleted()).toBe(false);
   } finally {
@@ -142,13 +151,18 @@ test("rejected clipboard write leaves cut selection intact", async () => {
     owner,
     true,
     {
-      write: async () => {
-        throw new Error("clipboard denied");
+      write: () => {
+        return fixturePromise(() => {
+          throw new Error("clipboard denied");
+        });
       },
     },
     StubClipboardItem,
-    async () => ({ text: "full source", html: "<p>full source</p>" }),
+    () => fixturePromise(() => ({ text: "full source", html: "<p>full source</p>" })),
   );
-  await expect(writing).rejects.toThrow("clipboard denied");
+  {
+    expect(writing).rejects.toThrow("clipboard denied");
+    await Promise.resolve();
+  }
   expect(wasDeleted()).toBe(false);
 });

@@ -15,7 +15,7 @@ export const membersUndoHistory = (o: M.UndoHistory): ClassImpl<typeof D.UndoHis
           ((r) => ({
             ...compact(r),
             steps: r.steps.map((x) => ((r) => ({ ...compact(r) }))(x)),
-            reset: r?.reset == null ? undefined : ((r) => ({ ...compact(r) }))(r.reset),
+            reset: r.reset == null ? undefined : ((r) => ({ ...compact(r) }))(r.reset),
           }))(a.value),
         );
       },

@@ -41,9 +41,9 @@ Edit this page in **Spin**, then **Publish** so peers see your changes.
 
 /** True when Public already has a recognizable landing page. */
 export async function publicHasIndex(vfs?: PublicVfs): Promise<boolean> {
-  const { stat } = vfs ?? (await defaultVfs());
+  const fs = vfs ?? (await defaultVfs());
   for (const name of INDEX_NAMES) {
-    if (await stat(`${PUBLIC_ROOT}/${name}`).catch(() => null)) return true;
+    if (await fs.stat(`${PUBLIC_ROOT}/${name}`).catch(() => null)) return true;
   }
   return false;
 }
@@ -55,7 +55,6 @@ export async function publicHasIndex(vfs?: PublicVfs): Promise<boolean> {
 // xattrs). mkdir("/Home", { icon }) used to backfill via write("/") and mint
 // a phantom empty-named child under ROOT (blank Filer row / Home>Home tree).
 async function mkdirp(path: string, leafIcon: string, vfs: PublicVfs): Promise<void> {
-  const { mkdir, appFolderIcon } = vfs;
   const parts = path.split("/").filter(Boolean);
   let acc = "";
   for (let i = 0; i < parts.length; i++) {
@@ -63,9 +62,12 @@ async function mkdirp(path: string, leafIcon: string, vfs: PublicVfs): Promise<v
     if (acc === "/Home") continue;
     const icon = i === parts.length - 1 ? leafIcon : "px-folder";
     try {
-      await mkdir(acc, { icon: appFolderIcon(icon) });
+      await vfs.mkdir(acc, { icon: vfs.appFolderIcon(icon) });
     } catch (e) {
-      if (!String((e as Error)?.message || "").includes("EEXIST")) {
+      const message = (e as { message?: unknown } | null | undefined)?.message;
+      // Preserve the legacy message coercion for filesystem error envelopes.
+      // oxlint-disable-next-line typescript/no-base-to-string
+      if (!String(message || "").includes("EEXIST")) {
         throw e;
       }
     }
@@ -82,7 +84,6 @@ export async function ensurePublicIndex({
   vfs,
 }: { hostname?: string; vfs?: PublicVfs } = {}): Promise<boolean> {
   const fs = vfs ?? (await defaultVfs());
-  const { stat, write } = fs;
   try {
     await mkdirp(PUBLIC_ROOT, "px-globe", fs);
   } catch (err) {
@@ -92,14 +93,14 @@ export async function ensurePublicIndex({
   if (await publicHasIndex(fs)) return false;
 
   // Prefer the authoring tree's index so "never published" still matches Site.
-  const site = (await stat(SITE_INDEX).catch(() => null)) as Record<string, unknown> | null;
+  const site = await fs.stat(SITE_INDEX).catch(() => null);
   if (site && (site.type === "webpage" || site.type === "note") && typeof site.body === "string") {
     const payload: Record<string, unknown> = { ...site };
     for (const k of ["id", "path", "parent", "parentId", "writable", "modifiedAt", "name"]) {
-      delete payload[k];
+      Reflect.deleteProperty(payload, k);
     }
     try {
-      await write(PUBLIC_INDEX, payload);
+      await fs.write(PUBLIC_INDEX, payload);
       return true;
     } catch (err) {
       console.warn("[net-web] public seed from Site failed:", err);
@@ -107,7 +108,7 @@ export async function ensurePublicIndex({
   }
 
   try {
-    await write(PUBLIC_INDEX, {
+    await fs.write(PUBLIC_INDEX, {
       type: "webpage",
       icon: "px-file-text",
       title: "Home",

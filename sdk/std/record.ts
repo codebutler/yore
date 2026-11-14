@@ -1,0 +1,5 @@
+/** Read a possibly absent dictionary key without changing bracket-access
+ * semantics. Present entries still have the dictionary's declared value type. */
+export function propertyAt<T>(values: Readonly<Record<string, T>>, key: string): T | undefined {
+  return values[key];
+}

@@ -1,3 +1,5 @@
+import { requiredProperty as requiredFixtureProperty } from "../std/testing/required.ts";
+import { required as requireFixture } from "../std/testing/required.ts";
 import { expect, spyOn, test } from "bun:test";
 import { bindWebAudioGraph, playSystemTone } from "./audio.ts";
 import { createAudioSynthBus } from "./audio-synth.ts";
@@ -41,7 +43,17 @@ test("browser effects schedule one complete buffer at the requested time, with n
           disconnected++;
         },
         start(at: number) {
-          scheduled.push({ at, data: this.buffer!.data, end: () => this.onended!() });
+          scheduled.push({
+            at,
+            data: requireFixture(this.buffer, "audio-playback.test.ts:44: expected this.buffer")
+              .data,
+            end: () =>
+              requiredFixtureProperty(
+                this,
+                "onended",
+                "Missing test capability: onended",
+              ).onended(),
+          });
         },
       };
     },

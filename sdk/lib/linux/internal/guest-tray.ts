@@ -50,15 +50,15 @@ type GuestTraySink = Pick<
 >;
 
 function uint16(bytes: Uint8Array, offset: number): number {
-  return bytes[offset]! | (bytes[offset + 1]! << 8);
+  return bytes[offset] | (bytes[offset + 1] << 8);
 }
 
 function uint32(bytes: Uint8Array, offset: number): number {
   return (
-    (bytes[offset]! |
-      (bytes[offset + 1]! << 8) |
-      (bytes[offset + 2]! << 16) |
-      (bytes[offset + 3]! << 24)) >>>
+    (bytes[offset] |
+      (bytes[offset + 1] << 8) |
+      (bytes[offset + 2] << 16) |
+      (bytes[offset + 3] << 24)) >>>
     0
   );
 }
@@ -118,7 +118,7 @@ export function serveGuestTray(
     };
     connections.set(conn, release);
 
-    const iconId = (xid: number) => `linux:x11:${xid}`;
+    const iconId = (xid: number) => `linux:x11:${String(xid)}`;
     const itemId = (id: string) => `linux:sni:${id}`;
     const readItemId = (bytes: Uint8Array): string | null => {
       if (!bytes.length || bytes.length > 192) return null;
@@ -201,7 +201,7 @@ export function serveGuestTray(
         if (event === MENU_LAYOUT) {
           if (bytes.length < 11) return;
           const idSize = uint16(bytes, 3);
-          const count = bytes[5]!;
+          const count = bytes[5];
           const menuOnly = bytes[6];
           const revision = uint32(bytes, 7);
           if (idSize > 192 || count > 64 || menuOnly > 1 || bytes.length < 11 + idSize) return;
@@ -216,8 +216,8 @@ export function serveGuestTray(
             if (offset + 10 > bytes.length) return;
             const rowId = uint32(bytes, offset);
             const parentId = uint32(bytes, offset + 4);
-            const flags = bytes[offset + 8]!;
-            const labelSize = bytes[offset + 9]!;
+            const flags = bytes[offset + 8];
+            const labelSize = bytes[offset + 9];
             offset += 10;
             if (
               !rowId ||
@@ -240,7 +240,9 @@ export function serveGuestTray(
             if (flags & 8) row.indicator("radio").checked(!!(flags & 4));
             else if (flags & 64) row.indicator("check").checked(!!(flags & 4));
             if (!(flags & (1 | 2 | 16 | 32)))
-              row.onClick(() => sendMenuAction(opaqueId, rowId, revision));
+              row.onClick(() => {
+                sendMenuAction(opaqueId, rowId, revision);
+              });
             (parentId ? byRow.get(parentId)! : root).add(row);
             byRow.set(rowId, row);
           }
@@ -271,9 +273,9 @@ export function serveGuestTray(
           const noticeId = uint32(bytes, 3);
           const titleSize = uint16(bytes, 7);
           const bodySize = uint16(bytes, 9);
-          const actionCount = bytes[11]!;
+          const actionCount = bytes[11];
           const timeout = uint32(bytes, 12) | 0;
-          const urgency = version === 2 ? bytes[16]! : 1;
+          const urgency = version === 2 ? bytes[16] : 1;
           if (!noticeId || titleSize > 256 || bodySize > 4096 || actionCount > 8 || urgency > 2)
             return;
           let offset = version === 2 ? 17 : 16;
@@ -292,8 +294,8 @@ export function serveGuestTray(
           const labels: string[] = [];
           for (let index = 0; index < actionCount; index++) {
             if (offset + 2 > bytes.length) return;
-            const keySize = bytes[offset++]!;
-            const labelSize = bytes[offset++]!;
+            const keySize = bytes[offset++];
+            const labelSize = bytes[offset++];
             if (
               !keySize ||
               keySize > 64 ||
@@ -313,7 +315,7 @@ export function serveGuestTray(
           if (offset !== bytes.length) return;
           const defaultAction = keys.indexOf("default");
           const visibleActions = keys
-            .map((key, index) => ({ key, label: labels[index]! }))
+            .map((key, index) => ({ key, label: labels[index] }))
             .filter(({ key }) => key !== "default");
           const prior = notices.get(noticeId);
           if (prior) {
@@ -332,7 +334,7 @@ export function serveGuestTray(
             },
             (index) => {
               if (current.active && notices.get(noticeId) === current)
-                sendNoticeReply(noticeId, 0, visibleActions[index]!.key);
+                sendNoticeReply(noticeId, 0, visibleActions[index].key);
             },
             (reason) => {
               if (!current.active || closed || notices.get(noticeId) !== current) return;
@@ -367,9 +369,9 @@ export function serveGuestTray(
         }
         if (event !== ITEM_UPSERT || bytes.length < 10) return;
         const labelSize = uint16(bytes, 5);
-        const width = bytes[7]!;
-        const height = bytes[8]!;
-        const status = bytes[9]!; // 0 Passive, 1 Active, 2 NeedsAttention
+        const width = bytes[7];
+        const height = bytes[8];
+        const status = bytes[9]; // 0 Passive, 1 Active, 2 NeedsAttention
         if (
           labelSize > 256 ||
           width > 64 ||
@@ -431,8 +433,8 @@ export function serveGuestTray(
       }
       if (kind !== 73 || bytes.length < 10) return; // I: icon pixels
       const xid = uint32(bytes, 1);
-      const width = bytes[5]!;
-      const height = bytes[6]!;
+      const width = bytes[5];
+      const height = bytes[6];
       const labelSize = uint16(bytes, 7);
       if (
         !width ||
@@ -453,7 +455,9 @@ export function serveGuestTray(
       if (!fresh) return;
       ids.add(id);
       owners.set(id, conn);
-      sink.onClick(id, (sample) => sendButton(xid, 1, sample.x, sample.y));
+      sink.onClick(id, (sample) => {
+        sendButton(xid, 1, sample.x, sample.y);
+      });
       sink.onContextMenu(id, (sample) => {
         if (!ids.has(id)) return;
         onX11ContextMenu?.(sample.x, sample.y);

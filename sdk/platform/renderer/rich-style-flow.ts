@@ -112,15 +112,15 @@ export function richStyleFlow(
           );
         return;
       }
-      node.childNodes.forEach((child, index) =>
+      node.childNodes.forEach((child, index) => {
         visit(
           child,
           [...path, index],
           flow.source.offset({ path, offset: index }),
           flow.source.offset({ path, offset: index + 1 }),
           computed,
-        ),
-      );
+        );
+      });
     };
     for (let index = flow.from; index < flow.to; index++)
       visit(

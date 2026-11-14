@@ -363,7 +363,7 @@ export class WindowFramePreview extends Widget {
             entries.push(entry.kind);
             return;
           }
-          const id = `preview:${index}`;
+          const id = `preview:${String(index)}`;
           commands.set(id, new Command(id, entry.label).icon(entry.icon));
           entries.push(id);
         });

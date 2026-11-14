@@ -9,14 +9,24 @@ export const browserAudioMedia: AudioMediaFactory = (source, emit, fail) => {
   let gain: GainNode | null = null;
   let volume = 1;
   let disposed = false;
+  const isDisposed = () => disposed;
   let revision = 0;
-  element.onloadedmetadata = () => emit("metadata");
-  element.ontimeupdate = () => emit("time");
-  element.onended = () => emit("ended");
-  element.onerror = () =>
+  element.onloadedmetadata = () => {
+    emit("metadata");
+  };
+  element.ontimeupdate = () => {
+    emit("time");
+  };
+  element.onended = () => {
+    emit("ended");
+  };
+  element.onerror = () => {
     fail(
-      new Error(element.error?.message || `Audio media error ${element.error?.code ?? "unknown"}`),
+      new Error(
+        element.error?.message || `Audio media error ${String(element.error?.code ?? "unknown")}`,
+      ),
     );
+  };
   element.src = source;
   return {
     get currentTime() {
@@ -36,13 +46,15 @@ export const browserAudioMedia: AudioMediaFactory = (source, emit, fail) => {
         gain = context.createGain();
         gain.gain.value = volume;
         node.connect(gain);
-        gain.connect(getMasterGain()!);
+        const master = getMasterGain();
+        if (!master) throw new Error("Browser audio master gain unavailable");
+        gain.connect(master);
       }
       if (context.state !== "running") {
         if (!primeAudioForGesture()) throw new Error("Audio playback requires user activation");
         await context.resume();
       }
-      if (disposed || generation !== revision)
+      if (isDisposed() || generation !== revision)
         throw new DOMException("Playback cancelled", "AbortError");
       await element.play();
     },

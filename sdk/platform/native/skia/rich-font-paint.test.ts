@@ -1,3 +1,4 @@
+import { required as requireFixture } from "../../../std/testing/required.ts";
 import { expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { createNativeSkia } from "./ffi.ts";
@@ -10,7 +11,11 @@ const nativeTest = library ? test : test.skip;
 nativeTest(
   "resolved document bold faces paint independently of the inherited bitmap role",
   async () => {
-    const owner = createNativeSkia(library!, undefined, { systemFontFallback: true });
+    const owner = createNativeSkia(
+      requireFixture(library, "rich-font-paint.test.ts:13: expected library"),
+      undefined,
+      { systemFontFallback: true },
+    );
     const face = new Uint8Array(
       readFileSync(new URL("../../../../fonts/gf-22.woff2", import.meta.url)),
     ).buffer;
@@ -22,7 +27,10 @@ nativeTest(
       expect(text.resolveFontFamily("Yore Missing Family 684ac")).toBeNull();
       expect(text.resolveFontFamily("Times New Roman")).toBe(family);
       const pixels = (shape: (typeof shapes)[number]) => {
-        const surface = owner.kit.MakeSurface(180, 60)!;
+        const surface = requireFixture(
+          owner.kit.MakeSurface(180, 60),
+          "rich-font-paint.test.ts:25: expected owner.kit.MakeSurface(180, 60)",
+        );
         try {
           surface.getCanvas().clear(owner.kit.WHITE);
           shape.draw(surface.getCanvas(), 0, 0);
@@ -42,7 +50,12 @@ nativeTest(
         for (const role of ["ui", "mono"] as const) {
           const shape = await text.editingLayoutAsync(
             "Bold face",
-            { family: role, fontFamilies: family!, size: 24, weight: inline ? 400 : 700 },
+            {
+              family: role,
+              fontFamilies: requireFixture(family, "rich-font-paint.test.ts:45: expected family"),
+              size: 24,
+              weight: inline ? 400 : 700,
+            },
             180,
             owner.kit.BLACK,
             inline
@@ -50,7 +63,19 @@ nativeTest(
                   state: {
                     text: "Bold face\u200b",
                     links: [],
-                    ranges: [{ start: 0, end: 9, format: { fontFamilies: family!, weight: 700 } }],
+                    ranges: [
+                      {
+                        start: 0,
+                        end: 9,
+                        format: {
+                          fontFamilies: requireFixture(
+                            family,
+                            "rich-font-paint.test.ts:53: expected family",
+                          ),
+                          weight: 700,
+                        },
+                      },
+                    ],
                   },
                 }
               : null,
@@ -59,11 +84,17 @@ nativeTest(
           pair.push(pixels(shape));
         }
         expect(pair[0]).not.toBeNull();
-        expect(Array.from(pair[0]!).some((channel) => channel !== 255)).toBe(true);
+        expect(
+          Array.from(requireFixture(pair[0], "rich-font-paint.test.ts:62: expected pair[0]")).some(
+            (channel) => channel !== 255,
+          ),
+        ).toBe(true);
         expect(pair[0]).toEqual(pair[1]);
       }
     } finally {
-      shapes.forEach((shape) => shape.dispose());
+      shapes.forEach((shape) => {
+        shape.dispose();
+      });
       await text.layoutsSettled();
       text.dispose();
       expect(owner.resources).toBe(0);

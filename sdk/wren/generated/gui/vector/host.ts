@@ -25,15 +25,15 @@ export const membersVectorCanvas = (o: M.VectorCanvas): ClassImpl<typeof D.Vecto
         o.scene(
           ((r) => ({
             ...compact(r),
-            viewBox: r?.viewBox == null ? undefined : compact(r.viewBox),
+            viewBox: r.viewBox == null ? undefined : compact(r.viewBox),
             content: r.content.map((x) => variant<U_VectorCanvasNode>(compact(x))),
             overlay: r.overlay.map((x) => variant<U_VectorCanvasNode>(compact(x))),
             textEditor:
-              r?.textEditor == null
+              r.textEditor == null
                 ? undefined
                 : ((r) => ({
                     ...compact(r),
-                    color: r?.color == null ? undefined : revive(T_Color, r.color),
+                    color: r.color == null ? undefined : revive(T_Color, r.color),
                   }))(r.textEditor),
           }))(a.state),
         );
@@ -97,8 +97,8 @@ export const bindings: readonly ServiceBinding[] = [
     text: (a, _c) =>
       M.vectorText(
         Array.isArray(a.content)
-          ? a.content.map((x) => (typeof x === "object" && x !== null ? wrapRun.unwrap(x) : x))
-          : typeof a.content === "object" && a.content !== null && !Array.isArray(a.content)
+          ? a.content.map((x) => (typeof x === "object" ? wrapRun.unwrap(x) : x))
+          : typeof a.content === "object" && !Array.isArray(a.content)
             ? wrapRun.unwrap(a.content)
             : a.content,
       ),
@@ -120,7 +120,7 @@ export const bindings: readonly ServiceBinding[] = [
                       ? undefined
                       : ((r) => ({
                           ...compact(r),
-                          color: r?.color == null ? undefined : revive(T_Color, r.color),
+                          color: r.color == null ? undefined : revive(T_Color, r.color),
                         }))(r.textEditor),
                 })(a.state),
         ),

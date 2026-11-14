@@ -212,7 +212,9 @@ async function runInstallFiles(
       }
       const blob = await downloadStream(fetchImpl, f.url, {
         signal,
-        onProgress: (loaded: number) => ui.progress(done + loaded),
+        onProgress: (loaded: number) => {
+          ui.progress(done + loaded);
+        },
       });
       // Last file's verify/put is the post-download stall (overall 100%) —
       // flip to indeterminate "Installing". Mid-file verifies keep the
@@ -220,7 +222,7 @@ async function runInstallFiles(
       const lastFile = done + f.bytes >= manifest.totalBytes;
       if (lastFile) ui.beginInstalling?.();
       if (!(await verify(blob, f.sha256))) {
-        throw new Error(`Checksum mismatch: ${f.key.split("/").pop()}`);
+        throw new Error(`Checksum mismatch: ${String(f.key.split("/").pop())}`);
       }
       await store.put(f.scope, f.key, blob);
       done += f.bytes;

@@ -184,7 +184,7 @@ export function buildTextNote(opts: {
     if (opts.mediaUrl) parts.push("url " + opts.mediaUrl);
     if (opts.mediaMime) parts.push("m " + opts.mediaMime);
     if (opts.mediaHash) parts.push("x " + opts.mediaHash);
-    if (opts.mediaW && opts.mediaH) parts.push(`dim ${opts.mediaW}x${opts.mediaH}`);
+    if (opts.mediaW && opts.mediaH) parts.push(`dim ${String(opts.mediaW)}x${String(opts.mediaH)}`);
     tags.push(parts);
   }
   return { kind: NIP.TEXT, content: opts.text, tags };

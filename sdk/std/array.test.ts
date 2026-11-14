@@ -1,0 +1,31 @@
+import { expect, test } from "bun:test";
+import { itemAt } from "./array.ts";
+
+test("optional index reads preserve bracket behavior instead of wrapping", () => {
+  const values = ["first", "last"];
+  expect(itemAt(values, 0)).toBe("first");
+  expect(itemAt(values, 1)).toBe("last");
+  expect(itemAt(values, -1)).toBeUndefined();
+  expect(itemAt(values, 2)).toBeUndefined();
+  expect(itemAt(new Array<string>(3), 1)).toBeUndefined();
+  expect(itemAt(new Uint8Array([3]), 1)).toBeUndefined();
+  expect(itemAt("text", -1)).toBeUndefined();
+});
+
+test("index reads evaluate only the requested property and preserve failures", () => {
+  let reads = 0;
+  const failure = new Error("index read failed");
+  const values = {
+    length: 1,
+    get 0(): string {
+      reads++;
+      return "value";
+    },
+    get 1(): string {
+      throw failure;
+    },
+  };
+  expect(itemAt(values, 0)).toBe("value");
+  expect(reads).toBe(1);
+  expect(() => itemAt(values, 1)).toThrow(failure);
+});

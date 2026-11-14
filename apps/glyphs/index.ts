@@ -29,8 +29,12 @@ export function create(context: AppFactoryContext) {
         view.unpark();
         await view.ready;
       },
-      onHide: (view) => view.park(),
-      onQuit: (view) => view.dispose(),
+      onHide: (view) => {
+        view.park();
+      },
+      onQuit: (view) => {
+        view.dispose();
+      },
     },
   );
 }

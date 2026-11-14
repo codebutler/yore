@@ -1,3 +1,5 @@
+import { parseSdlBuildManifest } from "./sdl-build-manifest.ts";
+import { required } from "../../sdk/std/testing/required.ts";
 import { expect, test } from "bun:test";
 import assert from "node:assert/strict";
 import { dlopen, FFIType, ptr } from "bun:ffi";
@@ -8,7 +10,7 @@ import { tmpdir } from "node:os";
 import { createNativeStorage, startNativeDesktop } from "./desktop.ts";
 const library = process.env.YORE_SKIA_FFI_LIBRARY;
 if (import.meta.main && process.argv[2] === "child") {
-  const profile = process.argv[3]!;
+  const profile = required(process.argv[3], "scripts/native/speech.test.ts:11");
   const storage = createNativeStorage(profile);
   storage.local.set("yore.welcome.disabled", "1");
   storage.local.set("yore.saver.disabled", "1");
@@ -17,7 +19,7 @@ if (import.meta.main && process.argv[2] === "child") {
   const { createVoice } = await import("../../sdk/system/speech.ts");
   for (let i = 0; i < 2; i++) {
     const desktop = await startNativeDesktop({
-      library: library!,
+      library: required(library, "scripts/native/speech.test.ts:20"),
       profile,
       bootUser: "Speech Test",
     });
@@ -41,7 +43,12 @@ if (import.meta.main && process.argv[2] === "child") {
         }
         assert.ok(rect);
         const sdl = dlopen(
-          JSON.parse(await readFile(join(dirname(library!), "manifest.json"), "utf8")).sdl.path,
+          parseSdlBuildManifest(
+            await readFile(
+              join(dirname(required(library, "scripts/native/speech.test.ts:44")), "manifest.json"),
+              "utf8",
+            ),
+          ).sdl.path,
           {
             SDL_PushEvent: { args: [FFIType.ptr], returns: FFIType.bool },
           },
@@ -63,7 +70,10 @@ if (import.meta.main && process.argv[2] === "child") {
         } finally {
           sdl.close();
         }
-        await killApp("settings-speech");
+        {
+          killApp("settings-speech");
+          await Promise.resolve();
+        }
         assert.equal(desktop.audio.resources, 0);
       }
       const voice = createVoice();

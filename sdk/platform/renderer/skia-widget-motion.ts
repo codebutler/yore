@@ -16,7 +16,7 @@ import type {
   WidgetId,
 } from "./types.ts";
 
-type Value = LayoutState[keyof LayoutState] | PaintState[keyof PaintState];
+type Value = Exclude<LayoutState[keyof LayoutState], string> | PaintState[keyof PaintState];
 type Style = { readonly layout: LayoutState; readonly paint: PaintState };
 type Run = {
   readonly from: Value;
@@ -274,7 +274,10 @@ export class SkiaWidgetMotion {
         const oldValue = value(prior, property);
         const newValue = value(next, property);
         if (plainEqual(oldValue, newValue)) continue;
-        if (!runs) this.#runs.set(id, (runs = new Map()));
+        if (!runs) {
+          runs = new Map();
+          this.#runs.set(id, runs);
+        }
         const previous = runs.get(property);
         const from = previous
           ? (interpolate(

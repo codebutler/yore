@@ -450,13 +450,13 @@ export interface NativeGpuFrameTiming {
   readonly lateSpans: number;
 }
 const gpuTimingRow = (r: Float64Array): NativeGpuFrameTiming => ({
-  frame: r[0]!,
-  frameMs: r[1]!,
-  busyMs: r[2]!,
-  idleGapMs: r[3]!,
-  tailMs: r[4]!,
-  buffers: r[5]!,
-  lateSpans: r[6]!,
+  frame: r[0],
+  frameMs: r[1],
+  busyMs: r[2],
+  idleGapMs: r[3],
+  tailMs: r[4],
+  buffers: r[5],
+  lateSpans: r[6],
 });
 export interface NativeSkiaEvent {
   readonly values: Float64Array;
@@ -583,7 +583,7 @@ export function createNativeSkia(
   const windows = new Set<NativeSkiaWindow>();
   const srgb = Object.freeze({ nativeSkiaColorSpace: "sRGB" });
   function error(): Error {
-    return new Error(String(s.ys_error()));
+    return new Error(s.ys_error());
   }
   function status(value: number): number {
     if (value < 0 || !Number.isFinite(value)) throw error();
@@ -1307,7 +1307,8 @@ export function createNativeSkia(
         if (errors.length === 1) throw errors[0];
         throw new AggregateError(errors, "Native paragraph job failed");
       }
-      return paragraph!;
+      if (!paragraph) throw new Error("Native paragraph job completed without a paragraph");
+      return paragraph;
     }
     addText(text: string) {
       const bytes = encoder.encode(text);
@@ -1681,7 +1682,7 @@ export function createNativeSkia(
       },
     },
   };
-  const makeFromFontProvider = kit.ParagraphBuilder.MakeFromFontProvider;
+  const makeFromFontProvider = kit.ParagraphBuilder.MakeFromFontProvider.bind(kit.ParagraphBuilder);
   function createWindow(width = 1024, height = 720, failureStage = 0): NativeSkiaWindow {
     live();
     // The native GPU-time instrument (metal.mm GpuAttribution) is opt-in:
@@ -1709,7 +1710,7 @@ export function createNativeSkia(
     let output: Surface | null = null;
     const frameInfo = new Int32Array(2);
     const fullRects = new Int32Array(4);
-    let latest: NativeSkiaStatus;
+    let latest: NativeSkiaStatus | undefined;
     const resizeDebug =
       (globalThis as { process?: { env?: Record<string, string | undefined> } }).process?.env
         ?.YORE_NATIVE_RESIZE_DEBUG === "1";
@@ -1718,7 +1719,7 @@ export function createNativeSkia(
         console.error(
           "[native-resize]",
           stage,
-          JSON.stringify(detail, (_key, value) =>
+          JSON.stringify(detail, (_key, value: unknown) =>
             value instanceof Error ? { message: value.message, stack: value.stack } : value,
           ),
         );
@@ -1754,7 +1755,7 @@ export function createNativeSkia(
         }));
         const image = extension.symbols.ys_worker_surface_import(h, surface);
         if (image) return new Image(image);
-        const failure = String(s.ys_error());
+        const failure = s.ys_error();
         if (failure) throw new Error(failure);
         return null;
       },
@@ -1851,7 +1852,7 @@ export function createNativeSkia(
       events() {
         assertWindow();
         const events: NativeSkiaEvent[] = [];
-        while (true) {
+        for (;;) {
           const values = new Float64Array(16);
           let text = new Uint8Array(256);
           let result = status(s.ys_host_event(h, values, values, text, text));
@@ -1887,7 +1888,7 @@ export function createNativeSkia(
           // is checked (and the native error thrown) before the info is read.
           const frameHandle = allocated(s.ys_frame_acquire(h, now.revision, frameInfo, frameInfo));
           bufferAge = frameInfo[0] === 1 ? 1 : 0;
-          const outputHandle = frameInfo[1]!;
+          const outputHandle = frameInfo[1];
           if (!outputHandle) {
             // The direct path draws on the frame receipt itself.
             surface = new Surface(frameHandle);
@@ -1933,12 +1934,12 @@ export function createNativeSkia(
             if (damage.kind === "rects") {
               count = damage.rects.length;
               rects = new Int32Array(Math.max(1, count) * 4);
-              damage.rects.forEach((r, i) =>
+              damage.rects.forEach((r, i) => {
                 rects.set(
                   [Math.floor(r.left), Math.floor(r.top), Math.ceil(r.right), Math.ceil(r.bottom)],
                   i * 4,
-                ),
-              );
+                );
+              });
             }
             try {
               return status(s.ys_frame_present(id, rects, rects, count)) === 1;

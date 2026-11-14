@@ -1,3 +1,4 @@
+import { fixturePromise } from "../../../std/testing/promise.ts";
 import { expect, test } from "bun:test";
 import { createSignalHandler } from "../../../../node_modules/@trystero-p2p/core/dist/signal-handler.mjs";
 
@@ -13,8 +14,10 @@ function offerContext(initPeer: () => unknown, errors: Array<{ error: string }>)
     reusePeer: () => false,
     isLeaving: () => false,
     initPeer,
-    toPlain: async () => {
-      throw new Error("wrong password");
+    toPlain: () => {
+      return fixturePromise(() => {
+        throw new Error("wrong password");
+      });
     },
     onJoinError: (error: { error: string }) => errors.push(error),
   };

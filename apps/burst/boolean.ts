@@ -120,7 +120,7 @@ export function booleanOp(doc: BurstDoc, objs: BurstObj[], op: string) {
   if (!subpaths.length) return null;
   const src = objs[0];
   return {
-    id: allocId(doc as Parameters<typeof allocId>[0]),
+    id: allocId(doc),
     kind: "path",
     name: "Compound",
     x: 0,

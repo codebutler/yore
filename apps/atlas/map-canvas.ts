@@ -1,4 +1,4 @@
-import { nextFrame } from "../../sdk/gui/environment.ts";
+import { nextFrame, mountedEnvironmentOf } from "../../sdk/gui/environment.ts";
 // map-canvas.ts — Atlas's one DOM-owning module: the <canvas>, pan/zoom
 // pointer handling, the road/tile/overlay renderer, pushpin persistence, city
 // search, and the edition/layers menu. This is the "map-rendering machinery"
@@ -47,18 +47,19 @@ import {
 } from "./data-source.ts";
 import { canvasPainterWorker } from "../../sdk/gui/canvas-surface.ts";
 import type { MapInk, MapStep } from "./map-frame.ts";
+import { propertyAt } from "../../sdk/std/record.ts";
 
 const PINS_PATH = "/Home/Documents/Atlas Pushpins.json";
 
 // ── structural slices of data-source.js's dataset shapes (checkJs:false) ──
 interface RingFeature {
-  rings: [number, number][][];
+  rings: [number, number, ...number[]][][];
 }
 interface LineFeature {
-  pts: [number, number][];
+  pts: [number, number, ...number[]][];
 }
 interface RoadFeature extends LineFeature {
-  cls?: string;
+  cls?: unknown;
 }
 interface CityFeature {
   lon: number;
@@ -66,7 +67,7 @@ interface CityFeature {
   name: string;
   state?: string;
   pop: number;
-  cap?: boolean;
+  cap?: boolean | number;
 }
 interface WorldLayer {
   land: RingFeature[];
@@ -74,11 +75,14 @@ interface WorldLayer {
   lakes: RingFeature[];
   rivers: LineFeature[];
 }
+interface TiledCityFeature extends Omit<CityFeature, "name"> {
+  name: unknown;
+}
 interface TiledSource {
   refresh(w: number, h: number, unproject: (sx: number, sy: number) => [number, number]): void;
   onLoad?: () => void;
   roads: RoadFeature[];
-  cities: CityFeature[];
+  cities: TiledCityFeature[];
 }
 interface OverlaySrc {
   refresh(w: number, h: number, unproject: (sx: number, sy: number) => [number, number]): void;
@@ -117,6 +121,23 @@ interface Pin {
   lat: number;
   label: string;
 }
+/** Admit persisted pushpins without copying valid records or their metadata. */
+export function persistedPins(value: unknown): Pin[] | undefined {
+  if (!Array.isArray(value)) return undefined;
+  const entries: unknown[] = value;
+  return entries.filter(
+    (entry): entry is Pin =>
+      entry !== null &&
+      typeof entry === "object" &&
+      "lon" in entry &&
+      typeof entry.lon === "number" &&
+      "lat" in entry &&
+      typeof entry.lat === "number" &&
+      "label" in entry &&
+      typeof entry.label === "string",
+  );
+}
+
 interface RoutePoint {
   lon: number;
   lat: number;
@@ -155,6 +176,17 @@ export function mountAtlasEngine(host: Box, state: AtlasState, win: Window): Atl
   let steps: MapStep[] = [];
   let data: AtlasData | null = null;
   let fitPending = false;
+  let disposed = false;
+  const isDisposed = (): boolean => disposed;
+  let cancelDraw: (() => void) | null = null;
+  const routeTimers = new Set<ReturnType<typeof setTimeout>>();
+  canvasEl.own(() => {
+    disposed = true;
+    cancelDraw?.();
+    cancelDraw = null;
+    for (const timer of routeTimers) clearTimeout(timer);
+    routeTimers.clear();
+  });
 
   const view = { scale: 1, cx: 0, cy: 0 }; // cx/cy = world coords at canvas center
   let pins: Pin[] = [];
@@ -182,8 +214,8 @@ export function mountAtlasEngine(host: Box, state: AtlasState, win: Window): Atl
     return [wx / K, -wy];
   }
 
-  function fitView(): void {
-    const [minLon, minLat, maxLon, maxLat] = data!.bbox;
+  function fitView(dataset: AtlasData): void {
+    const [minLon, minLat, maxLon, maxLat] = dataset.bbox;
     const w = worldX(maxLon) - worldX(minLon);
     const h = worldY(minLat) - worldY(maxLat);
     const W = size.width || 800;
@@ -198,9 +230,10 @@ export function mountAtlasEngine(host: Box, state: AtlasState, win: Window): Atl
   // coalesce so a viewport's worth of arrivals repaints once per frame.
   let drawScheduled = false;
   function scheduleDraw(): void {
-    if (drawScheduled) return;
+    if (isDisposed() || drawScheduled) return;
     drawScheduled = true;
-    nextFrame(canvasEl, () => {
+    cancelDraw = nextFrame(canvasEl, () => {
+      cancelDraw = null;
       drawScheduled = false;
       draw();
     });
@@ -214,7 +247,7 @@ export function mountAtlasEngine(host: Box, state: AtlasState, win: Window): Atl
   }
 
   function draw(): void {
-    if (!data) return;
+    if (isDisposed() || !data) return;
     const d = data;
     const { width: W, height: H } = size;
     steps = [];
@@ -230,10 +263,10 @@ export function mountAtlasEngine(host: Box, state: AtlasState, win: Window): Atl
     // never flashes empty ocean.
     const overlays = d.overlays || [];
     for (const o of overlays) o.src.refresh(W, H, unproject);
-    const provider = (layer: string) => {
+    const provider = (layer: "land" | "rivers") => {
       for (let i = overlays.length - 1; i >= 0; i--) {
         const o = overlays[i];
-        const arr = (o.src as unknown as Record<string, { length: number }>)[layer];
+        const arr = o.src[layer];
         if (o.provides.includes(layer) && arr.length) return o.src;
       }
       return null;
@@ -299,7 +332,7 @@ export function mountAtlasEngine(host: Box, state: AtlasState, win: Window): Atl
     };
     if (d.tiled) {
       const groups: Record<string, RoadFeature[]> = { P: [], S: [], A: [], L: [], O: [], _: [] };
-      for (const r of roadsToDraw) (groups[r.cls!] || groups._).push(r);
+      for (const r of roadsToDraw) (propertyAt(groups, String(r.cls)) || groups._).push(r);
       const WMUL: Record<string, number> = { O: 0.5, L: 0.65, A: 0.9, _: 1, S: 1.4, P: 2 };
       for (const c of ["O", "L", "A", "_", "S", "P"])
         if (groups[c].length) strokeRoads(groups[c], WMUL[c]);
@@ -309,7 +342,7 @@ export function mountAtlasEngine(host: Box, state: AtlasState, win: Window): Atl
 
     if (routePath)
       steps.push({ op: "line", lines: [linePoints(routePath.coords)], ink: "route", width: 3.2 });
-    drawCities();
+    drawCities(d);
     steps.push({
       op: "pins",
       pins: pins.map((p) => {
@@ -322,18 +355,22 @@ export function mountAtlasEngine(host: Box, state: AtlasState, win: Window): Atl
     canvasEl.refresh();
   }
 
-  function drawRings(rings: [number, number][][], fill: MapInk | null, width: number): void {
+  function drawRings(
+    rings: [number, number, ...number[]][][],
+    fill: MapInk | null,
+    width: number,
+  ): void {
     steps.push({ op: "rings", rings: rings.map((ring) => linePoints(ring)), fill, width });
   }
 
-  function linePoints(points: [number, number][]): number[] {
+  function linePoints(points: [number, number, ...number[]][]): number[] {
     const flat: number[] = [];
     for (const p of points) flat.push(...project(p[0], p[1]));
     return flat;
   }
 
   // A road as the pieces that are on (or near) the screen.
-  function roadPieces(points: [number, number][], W: number, H: number): number[][] {
+  function roadPieces(points: [number, number, ...number[]][], W: number, H: number): number[][] {
     const pieces: number[][] = [];
     let piece: number[] | null = null;
     for (const point of points) {
@@ -348,39 +385,40 @@ export function mountAtlasEngine(host: Box, state: AtlasState, win: Window): Atl
     return pieces;
   }
 
-  function drawCities(): void {
+  function drawCities(dataset: AtlasData): void {
     const { width: W, height: H } = size;
     // Labels are placed by the worker (it can measure text): biggest-first,
     // keeping labels that don't overlap. The budget grows with zoom, capped
     // so the O(n²) declutter stays cheap at the much higher zoom levels.
     const cities: [number, number, boolean, string][] = [];
-    for (const c of data!.tiled ? data!.tiled!.cities : data!.cities) {
+    for (const c of dataset.tiled ? dataset.tiled.cities : dataset.cities) {
       const [sx, sy] = project(c.lon, c.lat);
       if (sx < 0 || sx > W || sy < 0 || sy > H) continue;
-      cities.push([sx, sy, !!c.cap, c.name]);
+      cities.push([sx, sy, !!c.cap, String(c.name)]);
     }
     steps.push({ op: "cities", cities, budget: Math.min(90, Math.round(8 + view.scale / 18)) });
   }
 
   // ---- routing (graph build/search is pure logic in store.ts) --------------
   function computeRoute(): void {
-    if (routePts.length < 2) return;
-    if (!graph) graph = buildRoadGraph(data!.roads);
+    if (isDisposed() || !data || routePts.length < 2) return;
+    if (!graph) graph = buildRoadGraph(data.roads);
     state.message.set("Calculating route…");
     // defer so the message paints before the (synchronous) search
-    setTimeout(() => {
-      const g = graph!;
-      const a = nearestGraphNode(g, routePts[0].lon, routePts[0].lat);
-      const b = nearestGraphNode(g, routePts[1].lon, routePts[1].lat);
+    const timer = setTimeout(() => {
+      routeTimers.delete(timer);
+      // A clear, edition change, or disposal can revoke this deferred route.
+      const g = graph;
+      const start = routePts.at(0);
+      const end = routePts.at(1);
+      if (isDisposed() || !g || !start || !end) return;
+      const a = nearestGraphNode(g, start.lon, start.lat);
+      const b = nearestGraphNode(g, end.lon, end.lat);
       const res = a && b ? findRoute(g, a, b) : null;
       if (res) {
         // stitch the clicked endpoints onto the snapped network path
         routePath = {
-          coords: [
-            [routePts[0].lon, routePts[0].lat],
-            ...res.coords,
-            [routePts[1].lon, routePts[1].lat],
-          ],
+          coords: [[start.lon, start.lat], ...res.coords, [end.lon, end.lat]],
         };
         state.message.set(`Route: ${Math.round(res.miles).toLocaleString()} mi via highways`);
       } else {
@@ -389,6 +427,7 @@ export function mountAtlasEngine(host: Box, state: AtlasState, win: Window): Atl
       }
       draw();
     }, 16);
+    routeTimers.add(timer);
   }
 
   // ---- pushpins persistence -------------------------------------------------
@@ -396,14 +435,30 @@ export function mountAtlasEngine(host: Box, state: AtlasState, win: Window): Atl
     try {
       const blob = await vfs.readBlob(PINS_PATH);
       const txt = await blob.text();
-      const arr = JSON.parse(txt);
-      if (Array.isArray(arr))
-        pins = arr.filter((p) => typeof p.lon === "number" && typeof p.lat === "number");
+      const raw: unknown = JSON.parse(txt);
+      const admitted = persistedPins(raw);
+      if (!isDisposed() && admitted) pins = admitted;
     } catch {
       /* no pins file yet */
     }
   }
-  async function savePins(): Promise<void> {
+  function ownAction(start: () => Promise<void>): void {
+    const environment = mountedEnvironmentOf(canvasEl);
+    const completion = start();
+    if (environment) environment.retirement.own(completion);
+    else
+      void completion.catch((error: unknown) => {
+        try {
+          console.warn("atlas: map action failed", error);
+        } catch {
+          /* Headless diagnostics must not create another rejected action. */
+        }
+      });
+  }
+  function savePins(): void {
+    ownAction(writePins);
+  }
+  async function writePins(): Promise<void> {
     try {
       await vfs.write(PINS_PATH, { type: "note", body: JSON.stringify(pins), creator: "atlas" });
     } catch (err) {
@@ -447,7 +502,7 @@ export function mountAtlasEngine(host: Box, state: AtlasState, win: Window): Atl
     if (!data) return;
     if (fitPending) {
       fitPending = false;
-      fitView();
+      fitView(data);
     }
     draw();
   }
@@ -491,7 +546,7 @@ export function mountAtlasEngine(host: Box, state: AtlasState, win: Window): Atl
         if (mode() === "pan") canvasEl.cursor("grab");
         if (!moved) {
           const r = canvasEl.measure();
-          void handleClick(p.clientX - r.left, p.clientY - r.top);
+          ownAction(() => handleClick(p.clientX - r.left, p.clientY - r.top));
         }
       }
     });
@@ -513,7 +568,7 @@ export function mountAtlasEngine(host: Box, state: AtlasState, win: Window): Atl
         defaultValue: "",
         okLabel: "Drop",
       });
-      if (label === null) return;
+      if (isDisposed() || label === null) return;
       pins.push({ lon, lat, label: label.trim() });
       savePins();
       draw();
@@ -543,7 +598,7 @@ export function mountAtlasEngine(host: Box, state: AtlasState, win: Window): Atl
   let installedEditions = new Set<string>();
   const installedOverlays = new Set<string>();
   async function refreshInstalled(): Promise<void> {
-    installedEditions = (await installedEditionIds()) as Set<string>;
+    installedEditions = await installedEditionIds();
     for (const s of OVERLAY_SOURCES as SourceRow[]) {
       if (await overlayInstalled(s.id)) installedOverlays.add(s.id);
       else installedOverlays.delete(s.id);
@@ -557,22 +612,22 @@ export function mountAtlasEngine(host: Box, state: AtlasState, win: Window): Atl
     return [
       new Menu("Roads").header(),
       ...(ROAD_SOURCES as SourceRow[]).map((s) =>
-        new Menu(s.builtin ? s.label : `${s.label} — ${s.sub}`)
+        new Menu(s.builtin ? s.label : `${s.label} — ${String(s.sub)}`)
           .indicator("radio")
           .checked(activeId === s.id)
           .trailingIcon(s.builtin ? null : needsInstall(installedEditions.has(s.id)))
-          .onClick(() => void selectEdition(s.id)),
+          .onClick(() => selectEdition(s.id)),
       ),
       // No explicit separator here — a non-first header draws its own top
       // border, so adding one doubles it.
       new Menu("Overlays").header(),
       ...(OVERLAY_SOURCES as SourceRow[]).map((s) => {
         const has = installedOverlays.has(s.id);
-        return new Menu(`${s.label} — ${s.sub}`)
+        return new Menu(`${s.label} — ${String(s.sub)}`)
           .indicator("check")
           .checked(overlayEnabled(s.id) && has)
           .trailingIcon(needsInstall(has))
-          .onClick(() => void toggleOverlay(s.id));
+          .onClick(() => toggleOverlay(s.id));
       }),
     ];
   }
@@ -586,7 +641,9 @@ export function mountAtlasEngine(host: Box, state: AtlasState, win: Window): Atl
 
   // Toggle a streamed overlay on/off by catalog id.
   async function toggleOverlay(id: string): Promise<void> {
-    const meta = (OVERLAY_SOURCES as SourceRow[]).find((s) => s.id === id)!;
+    if (isDisposed()) return;
+    const meta = (OVERLAY_SOURCES as SourceRow[]).find((s) => s.id === id);
+    if (!meta) throw new Error(`Unknown Atlas overlay: ${id}`);
     if (overlayEnabled(id)) {
       disableOverlay(id);
       if (data && data.overlays) data.overlays = data.overlays.filter((o) => o.id !== id);
@@ -597,6 +654,7 @@ export function mountAtlasEngine(host: Box, state: AtlasState, win: Window): Atl
     try {
       state.message.set(`Loading ${meta.label.toLowerCase()}…`);
       const rec = (await installOverlay(id)) as OverlayRec; // Setup wizard if not yet installed
+      if (isDisposed()) return;
       if (data) {
         // Splice at the catalog position so coarse→fine provider order holds.
         const order = (x: OverlayRec) =>
@@ -607,6 +665,7 @@ export function mountAtlasEngine(host: Box, state: AtlasState, win: Window): Atl
       draw();
       state.message.set(`${meta.label} on.`);
     } catch (err) {
+      if (isDisposed()) return;
       if (err instanceof CancelError) {
         state.message.set("");
         return;
@@ -617,19 +676,22 @@ export function mountAtlasEngine(host: Box, state: AtlasState, win: Window): Atl
   }
 
   async function selectEdition(id: string): Promise<void> {
+    if (isDisposed()) return;
     if (id === (data?.edition || "base")) return;
     try {
       state.message.set("Loading roads…");
-      const ds = (await loadEdition(id)) as AtlasData;
+      const ds = await loadEdition(id);
+      if (isDisposed()) return;
       adoptData(ds);
       graph = null; // road network changed — rebuild lazily on next route
       routePath = null;
-      fitView();
+      fitView(ds);
       draw();
       updateEditionButton();
       const label = (ROAD_SOURCES as SourceRow[]).find((s) => s.id === id)?.label || id;
       state.message.set(`${label} loaded.`);
     } catch (err) {
+      if (isDisposed()) return;
       if (err instanceof CancelError) {
         state.message.set("");
         return;
@@ -681,14 +743,18 @@ export function mountAtlasEngine(host: Box, state: AtlasState, win: Window): Atl
   });
 
   loadActive()
-    .then(async (d: unknown) => {
-      adoptData(d as AtlasData);
+    .then(async (d) => {
+      if (isDisposed()) return;
+      adoptData(d);
       await loadPins();
+      if (isDisposed()) return;
       fitPending = true;
       resize();
       updateEditionButton();
     })
-    .catch(() => state.message.set("Failed to load map data."));
+    .catch(() => {
+      if (!isDisposed()) state.message.set("Failed to load map data.");
+    });
 
   function onQuit(): void {
     canvasEl.dispose();

@@ -1,3 +1,4 @@
+import { promiseFrom } from "../../sdk/std/promise.ts";
 // Omnia's semantic reader controller: turns a disc entry into a styled
 // document (article-document.ts), resolves its figures and Factbook media
 // from the discs on demand, runs the Images-disc install, and opens the
@@ -72,17 +73,19 @@ export function createReaderHost(
       load(token, document, asset.key, `${base}/nations-media/${asset.path}`);
   }
 
-  async function hydrateFiguresFromBase(
+  function hydrateFiguresFromBase(
     token: number,
     document: OmniaArticle,
     base: string,
   ): Promise<void> {
-    if (!current(token, document)) return;
-    if (document.figureNoticeKey)
-      setResource(document, document.figureNoticeKey, { state: "hidden" });
-    const directory = hooks.activeKey();
-    for (const asset of document.figures)
-      load(token, document, asset.key, `${base}/${directory}/${asset.path}`);
+    return promiseFrom(() => {
+      if (!current(token, document)) return;
+      if (document.figureNoticeKey)
+        setResource(document, document.figureNoticeKey, { state: "hidden" });
+      const directory = hooks.activeKey();
+      for (const asset of document.figures)
+        load(token, document, asset.key, `${base}/${directory}/${asset.path}`);
+    });
   }
 
   async function hydrateFigures(token: number, document: OmniaArticle): Promise<void> {

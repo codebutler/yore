@@ -93,7 +93,15 @@ export function spawn(
     stderr.end();
     return code;
   });
-  return { stdin, stdout, stderr, done, interrupt: () => abort.abort() };
+  return {
+    stdin,
+    stdout,
+    stderr,
+    done,
+    interrupt: () => {
+      abort.abort();
+    },
+  };
 }
 
 /** Run argv to completion and collect its output as text. */

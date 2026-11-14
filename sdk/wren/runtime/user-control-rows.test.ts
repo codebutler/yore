@@ -1,3 +1,4 @@
+import { required as requireFixture } from "../../std/testing/required.ts";
 // A UserControl's own bound rows (F16 § 5, § 6): a Repeater on a
 // UserControl's surface builds its rows from the UserControl's Items, its
 // rows follow the cell, the UserControl's tray is made before its bound rows,
@@ -19,7 +20,10 @@ import { startTestRun } from "./test-run.ts";
  *  Label per item, placed once on Form1. */
 function listProject(opts: { share?: boolean } = {}): ProjectDoc {
   let p = addUserControl(blankProject(), "u_list").project;
-  const unit = p.userControls.find((u) => u.id === "u_list")!;
+  const unit = requireFixture(
+    p.userControls.find((u) => u.id === "u_list"),
+    'user-control-rows.test.ts:22: expected p.userControls.find((u) => u.id === "u_list")',
+  );
   let doc = addControl(unit.doc, "Repeater", {
     rect: { x: 0, y: 0, width: 200, height: 120 },
     id: "c_rep",
@@ -63,7 +67,7 @@ describe("a Repeater inside a UserControl", () => {
     const run = await startTestRun(parseProject(serializeProject(listProject())));
     try {
       expect(run.vm.errors()).toEqual([]);
-      const texts = () => run.rows("c_part/c_rep").map((r) => run.get(r.itemText!, "text"));
+      const texts = () => run.rows("c_part/c_rep").map((r) => run.get(r.itemText, "text"));
       expect(texts()).toEqual(["a", "b"]);
       await run.vm.interpret('Forms.Form1.part.items.set(["x", "y", "z"])');
       expect(run.vm.errors()).toEqual([]);
@@ -84,7 +88,7 @@ describe("a Repeater inside a UserControl", () => {
       expect(run.vm.errors()).toEqual([]);
       expect(texts()).toEqual(["q"]);
     } finally {
-      run.vm.dispose();
+      await run.vm.dispose();
     }
   });
 });
@@ -92,7 +96,7 @@ describe("a Repeater inside a UserControl", () => {
 /** The UserControl alone as a library, and a program whose form imports it. */
 async function libraryRun(whole: ProjectDoc) {
   const LIB = "/Home/Library/Wrench/Controls/Lists.wrench";
-  const name = whole.userControls[0]!.doc.form.name;
+  const name = whole.userControls[0].doc.form.name;
   const library: ProjectDoc = {
     ...whole,
     project: { ...whole.project, name: "Lists", startup: "main" },
@@ -121,9 +125,9 @@ describe("a Share in a UserControl's tray", () => {
         expect(run.vm.errors()).toEqual([]);
         await run.vm.interpret("System.print(Forms.Form1.part.trayName_)", { library: true });
         expect(run.vm.errors()).toEqual([]);
-        expect(run.vm.output()).toContain(`${whole.userControls[0]!.doc.form.name}\n`);
+        expect(run.vm.output()).toContain(`${whole.userControls[0].doc.form.name}\n`);
       } finally {
-        run.vm.dispose();
+        await run.vm.dispose();
       }
     });
   test("never takes the launch invite: only a form's Share may (deterministic)", async () => {
@@ -139,7 +143,7 @@ describe("a Share in a UserControl's tray", () => {
       );
       expect(run.vm.output()).toContain("[true, false]\n");
     } finally {
-      run.vm.dispose();
+      await run.vm.dispose();
     }
   });
 });
@@ -147,7 +151,10 @@ describe("a Share in a UserControl's tray", () => {
 describe("a UserControl in a Repeater's row", () => {
   test("starts with its row (tray, bound rows, Load) and stops when the row goes", async () => {
     let p = addUserControl(blankProject(), "u_chip").project;
-    const unit = p.userControls.find((u) => u.id === "u_chip")!;
+    const unit = requireFixture(
+      p.userControls.find((u) => u.id === "u_chip"),
+      'user-control-rows.test.ts:150: expected p.userControls.find((u) => u.id === "u_chip")',
+    );
     const chip = unit.doc.form.name;
     let doc = addControl(unit.doc, "Text", {
       rect: { x: 0, y: 0, width: 100, height: 20 },
@@ -204,7 +211,7 @@ describe("a UserControl in a Repeater's row", () => {
       expect(run.vm.errors()).toEqual([]);
       expect(run.vm.output()).toBe("unload\n");
     } finally {
-      run.vm.dispose();
+      await run.vm.dispose();
     }
   });
 });
@@ -213,7 +220,7 @@ describe("a Repeater inside a library's UserControl", () => {
   test("builds its rows from the library UserControl's own tray", async () => {
     const LIB = "/Home/Library/Wrench/Controls/Lists.wrench";
     const whole = listProject();
-    const name = whole.userControls[0]!.doc.form.name;
+    const name = whole.userControls[0].doc.form.name;
     // The UserControl alone as a library; the form imports it from there.
     const library: ProjectDoc = {
       ...whole,
@@ -234,13 +241,13 @@ describe("a Repeater inside a library's UserControl", () => {
     });
     try {
       expect(run.vm.errors()).toEqual([]);
-      const texts = () => run.rows("c_part/c_rep").map((r) => run.get(r.itemText!, "text"));
+      const texts = () => run.rows("c_part/c_rep").map((r) => run.get(r.itemText, "text"));
       expect(texts()).toEqual(["a", "b"]);
       await run.vm.interpret('Forms.Form1.part.items.set(["x"])');
       expect(run.vm.errors()).toEqual([]);
       expect(texts()).toEqual(["x"]);
     } finally {
-      run.vm.dispose();
+      await run.vm.dispose();
     }
   });
 });

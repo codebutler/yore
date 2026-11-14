@@ -1,3 +1,4 @@
+import { required as requireFixture } from "../../std/testing/required.ts";
 // Pixel parity for the sparse damage path used by layout-worker windows.
 import { afterAll, beforeAll, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
@@ -50,8 +51,14 @@ afterAll(() => {
 });
 
 function fixture(root: Window) {
-  const surface = kit.MakeSurface(320, 240)!;
-  const scratch = kit.MakeSurface(320, 240)!;
+  const surface = requireFixture(
+    kit.MakeSurface(320, 240),
+    "skia-bounded-threaded.test.ts:53: expected kit.MakeSurface(320, 240)",
+  );
+  const scratch = requireFixture(
+    kit.MakeSurface(320, 240),
+    "skia-bounded-threaded.test.ts:54: expected kit.MakeSurface(320, 240)",
+  );
   const text = new SkiaText(kit, { ui: face, mono: face, code: face });
   const renderer = new SkiaWidgetRenderer();
   const mounted = root.mount(renderer, {
@@ -88,7 +95,10 @@ function fixture(root: Window) {
     expect(tree.cachedPicture).not.toBeNull();
   };
   const compare = (tolerance = 2) => {
-    const cached = surface.getCanvas().readPixels(0, 0, pixels)!;
+    const cached = requireFixture(
+      surface.getCanvas().readPixels(0, 0, pixels),
+      "skia-bounded-threaded.test.ts:91: expected surface.getCanvas().readPixels(0, 0, pixels)",
+    );
     const canvas = scratch.getCanvas();
     canvas.clear(kit.Color(...palette.background.rgb, palette.background.opacity));
     canvas.save();
@@ -101,10 +111,13 @@ function fixture(root: Window) {
       tree.progressStarts,
     );
     canvas.restore();
-    const direct = canvas.readPixels(0, 0, pixels)!;
+    const direct = requireFixture(
+      canvas.readPixels(0, 0, pixels),
+      "skia-bounded-threaded.test.ts:104: expected canvas.readPixels(0, 0, pixels)",
+    );
     let maximum = 0;
     for (let i = 0; i < cached.length; i++)
-      maximum = Math.max(maximum, Math.abs(cached[i]! - direct[i]!));
+      maximum = Math.max(maximum, Math.abs(cached[i] - direct[i]));
     expect(maximum).toBeLessThanOrEqual(tolerance);
   };
   return {
@@ -184,7 +197,10 @@ test("threaded paper scrollbar activation re-records the cached picture and matc
     const original = host.tree.painter.paint.bind(host.tree.painter);
     host.tree.painter.paint = (...args) => {
       records.push(args[6] === true);
-      return original(...args);
+      {
+        original(...args);
+        return;
+      }
     };
     for (const active of [false, true]) {
       records.length = 0;
@@ -219,7 +235,10 @@ test("threaded focused editor activation repaints its extent in an ordinary wind
     const original = host.tree.painter.paint.bind(host.tree.painter);
     host.tree.painter.paint = (...args) => {
       culls.push(args[5] !== undefined);
-      return original(...args);
+      {
+        original(...args);
+        return;
+      }
     };
     for (const active of [false, true]) {
       culls.length = 0;
@@ -249,7 +268,10 @@ test("threaded empty damage reuses the picture while compositing opacity", async
     const original = host.tree.painter.paint.bind(host.tree.painter);
     host.tree.painter.paint = (...args) => {
       paints++;
-      return original(...args);
+      {
+        original(...args);
+        return;
+      }
     };
     activate(host, false);
     await host.draw();
@@ -710,7 +732,10 @@ test("threaded sparse changes preserve pixels across order, lifetime and geometr
   const original = host.tree.painter.paint.bind(host.tree.painter);
   host.tree.painter.paint = (...args) => {
     culls.push(args[5] !== undefined);
-    return original(...args);
+    {
+      original(...args);
+      return;
+    }
   };
   const check = async () => {
     await host.draw();

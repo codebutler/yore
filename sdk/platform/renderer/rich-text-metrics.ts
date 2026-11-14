@@ -1,3 +1,4 @@
+import { propertyAt } from "../../std/record.ts";
 import { parse, decodeIdentifier } from "../../../vendor/css-parser/css-parser.mjs";
 import {
   expandRichFontDeclarations,
@@ -62,7 +63,7 @@ function pixels(value: string, relative: number, root: number): number | null {
     rem: root,
     "%": relative / 100,
   };
-  const factor = factors[token.unit];
+  const factor = propertyAt(factors, token.unit);
   if (factor !== undefined) return token.value * factor;
   return token.unit === "" && token.value === 0 ? 0 : null;
 }
@@ -103,7 +104,7 @@ export function resolveRichTextMetrics(
       ? environment.absoluteSizes[sizeValue as RichAbsoluteSize]
       : pixels(sizeValue, parent.size, environment.rootSize);
   if (size === null || !Number.isFinite(size) || size <= 0)
-    throw new Error(`Unresolved or unsupported rich font-size: ${sizeValue}`);
+    throw new Error(`Unresolved or unsupported rich font-size: ${String(sizeValue)}`);
 
   const lineValue = specified("line-height");
   let lineHeight = defaults.lineHeight;

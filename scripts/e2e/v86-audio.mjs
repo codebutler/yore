@@ -1,3 +1,4 @@
+import { installBrowserInspection } from "./lib/browser-inspection.mjs";
 // v86-audio.mjs — end-to-end proof of the v86 audio bus mirror (#727): the
 // worker's SB16/PC-speaker bus events reach the main-thread v86-audio-bridge.
 //
@@ -21,6 +22,7 @@ const PORT = process.argv[2] || "8935";
 const BASE = `http://localhost:${PORT}`;
 const SHOT_DIR = process.env.SHOT_DIR || "/tmp";
 
+/** @param {string} msg */
 function fail(msg) {
   console.error(`E2E FAIL: ${msg}`);
   process.exit(1);
@@ -38,7 +40,9 @@ const page = await browser.newPage({ viewport: { width: 1280, height: 900 } });
 await suppressBootWindows(page);
 
 // The bridge's [machines-audio] lines are the assertion channel.
+/** @type {string[]} */
 const audioLog = [];
+await page.addInitScript(installBrowserInspection);
 page.on("console", (m) => {
   const t = m.text();
   if (t.startsWith("[machines-audio]")) {
@@ -66,7 +70,8 @@ await page.evaluate(async () => {
   const reg = await import("/sdk/system/apps.ts");
   for (const id of ["tips", "stickies"]) {
     try {
-      await reg.killApp(id);
+      reg.killApp(id);
+      await Promise.resolve();
     } catch {
       /* not running */
     }
@@ -92,11 +97,14 @@ await manager.getByText("Start", { exact: true }).click();
 await page.locator('.yore-window[app="machines"] canvas').waitFor({ timeout: 30_000 });
 await page.evaluate(() => {
   const vm = [...document.querySelectorAll('.yore-window[app="machines"]')].find((w) =>
-    w.$root?.querySelector("canvas"),
+    window.__pcE2E?.root(w)?.querySelector("canvas"),
   );
   if (!vm) throw new Error("no canvas in VM window");
+  const mountedCanvas = window.__pcE2E?.root(vm)?.querySelector("canvas");
+  if (!(vm instanceof HTMLElement) || !mountedCanvas)
+    throw new Error("VM window/canvas is missing");
   window.__vmWin = vm;
-  window.__vmCanvas = vm.$root.querySelector("canvas");
+  window.__vmCanvas = mountedCanvas;
 });
 console.log("v86 worker constructed; waiting for FreeDOS boot…");
 
@@ -131,8 +139,8 @@ console.log("FreeDOS console settled");
 // character; on Enter, DOS echoes it and INT 10h teletype output beeps
 // (port 61h gate + PIT counter 2 → the events under test).
 await page.evaluate(() => {
-  window.__vmWin.classList.add("active");
-  window.__vmCanvas.focus();
+  window.__vmWin?.classList.add("active");
+  window.__vmCanvas?.focus();
 });
 await page.keyboard.press("Enter");
 await page.waitForTimeout(500);

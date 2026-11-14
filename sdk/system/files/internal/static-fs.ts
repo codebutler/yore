@@ -1,3 +1,4 @@
+import { propertyAt } from "../../../std/record.ts";
 // Read-only static filesystem backend. Given a flat sub-path → entries
 // map, presents a folder tree to the VFS dispatcher and refuses mutation.
 //
@@ -26,6 +27,7 @@
 // '/Apps/Accessories/Example.app') or mount-relative — the backend strips the
 // mount prefix before handing them back to the dispatcher.
 
+import { promiseFrom } from "../../../std/promise.ts";
 import type { FileEntry } from "./entries.ts";
 
 function basename(path: string) {
@@ -54,7 +56,7 @@ export function staticFs({
   xattrs?: StaticXattrs;
 }) {
   async function entriesFor(sub: string): Promise<FileEntry[] | null> {
-    const fn = subtree[sub];
+    const fn = propertyAt(subtree, sub);
     return fn ? fn() : ((await dynamicSubtree?.(sub)) ?? null);
   }
 
@@ -92,7 +94,7 @@ export function staticFs({
   }
 
   function folderEntry(sub: string) {
-    const { hideIfEmpty: _hideIfEmpty, ...meta } = xattrs[sub] || {};
+    const { hideIfEmpty: _hideIfEmpty, ...meta } = propertyAt(xattrs, sub) || {};
     return stampId({
       type: "folder",
       name: basename(sub),
@@ -108,7 +110,7 @@ export function staticFs({
       return false;
     },
     xattrsFor(sub: string) {
-      return xattrs[sub] || null;
+      return propertyAt(xattrs, sub) || null;
     },
 
     async init() {},
@@ -121,7 +123,7 @@ export function staticFs({
       for (const f of syntheticFolders(sub)) {
         const fSub = f.path || "/";
         if (xattrs[fSub]?.hideIfEmpty) {
-          const childFn = subtree[fSub];
+          const childFn = propertyAt(subtree, fSub);
           if (childFn && (await childFn()).length === 0) continue;
         }
         folders.push(f);
@@ -132,7 +134,7 @@ export function staticFs({
 
     async stat(sub: string) {
       if (sub === "/" || sub === "") return folderEntry("/");
-      if (subtree[sub]) return folderEntry(sub);
+      if (propertyAt(subtree, sub)) return folderEntry(sub);
       // Intermediate folder (a prefix of some deeper key).
       const subPrefix = sub + "/";
       for (const key of Object.keys(subtree)) {
@@ -159,11 +161,15 @@ export function staticFs({
     ownsId() {
       return false;
     },
-    async statById() {
-      return null;
+    statById() {
+      return promiseFrom(() => {
+        return null;
+      });
     },
-    async pathFor() {
-      return null;
+    pathFor() {
+      return promiseFrom(() => {
+        return null;
+      });
     },
   };
 }

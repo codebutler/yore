@@ -1,5 +1,12 @@
 #!/usr/bin/env bun
 import assert from "node:assert/strict";
+import { z } from "zod";
+const artifactSchema = z.looseObject({ path: z.string(), sha256: z.string() });
+const buildSchema = z.looseObject({
+  classification: z.string(),
+  outputs: z.looseObject({ helper: artifactSchema, addon: artifactSchema }),
+  sdl: z.looseObject({ library: artifactSchema }),
+});
 import { coreFontFilePaths } from "../../sdk/platform/font-assets.ts";
 import { createHash } from "node:crypto";
 import { constants } from "node:fs";
@@ -34,13 +41,16 @@ if (catalogDesktop && !explicitBundle)
   bundle = resolve(outputDirectory, "YoreNativeHelperPhase2SDLCatalog.app");
 assert.equal(resolve(bundle, ".."), outputDirectory, "Bundle must be a direct output child");
 assert.ok(bundle.endsWith(".app"), "Bundle must have an .app leaf");
-const build = JSON.parse(await readFile(resolve(outputDirectory, "build.json"), "utf8"));
+const build = buildSchema.parse(
+  JSON.parse(await readFile(resolve(outputDirectory, "build.json"), "utf8")),
+);
 assert.equal(build.classification, "partial-m1-helper-phase2-sdl-build");
 try {
   await lstat(bundle);
   assert.fail(`Refusing to overwrite existing bundle: ${bundle}`);
 } catch (error) {
-  if (error.code !== "ENOENT") throw error;
+  if (typeof error !== "object" || error === null || !("code" in error) || error.code !== "ENOENT")
+    throw error;
 }
 
 const staging = await mkdtemp(resolve(outputDirectory, ".sdl-bundle-staging-"));
@@ -59,11 +69,20 @@ await mkdir(frameworks, { recursive: true });
 await mkdir(canvasKit, { recursive: true });
 await mkdir(assetFonts, { recursive: true });
 
+/** @param {string} source
+ * @param {string} destination */
 async function cloneOrCopy(source, destination) {
   try {
     await copyFile(source, destination, constants.COPYFILE_FICLONE_FORCE);
   } catch (error) {
-    if (!["ENOTSUP", "EINVAL", "EXDEV"].includes(error.code)) throw error;
+    if (
+      typeof error !== "object" ||
+      error === null ||
+      !("code" in error) ||
+      typeof error.code !== "string" ||
+      !["ENOTSUP", "EINVAL", "EXDEV"].includes(error.code)
+    )
+      throw error;
     await copyFile(source, destination);
   }
 }
@@ -77,10 +96,23 @@ await cloneOrCopy(sourceBun, bundledBun);
 await copyFile(build.outputs.helper.path, bundledHelper);
 await copyFile(build.outputs.addon.path, bundledAddon);
 await copyFile(build.sdl.library.path, bundledSdl);
-await copyFile(
-  resolve(repository, "scripts/native/helper-phase2-pattern-child.mjs"),
-  resolve(runtime, "helper-phase2-pattern-child.mjs"),
+const patternBuild = await Bun.build({
+  entrypoints: [resolve(repository, "scripts/native/helper-phase2-pattern-child.mjs")],
+  outdir: runtime,
+  naming: "helper-phase2-pattern-child.mjs",
+  target: "bun",
+  format: "esm",
+  minify: false,
+  sourcemap: "none",
+});
+assert.equal(
+  patternBuild.success,
+  true,
+  patternBuild.logs.map((value) => value.message).join("\n"),
 );
+const patternChildSha256 = createHash("sha256")
+  .update(await readFile(resolve(runtime, "helper-phase2-pattern-child.mjs")))
+  .digest("hex");
 const calcBuild = await Bun.build({
   entrypoints: [resolve(repository, "scripts/native/helper-phase2-calc-child.mjs")],
   outdir: runtime,
@@ -91,6 +123,7 @@ const calcBuild = await Bun.build({
   sourcemap: "none",
 });
 assert.equal(calcBuild.success, true, calcBuild.logs.map((value) => value.message).join("\n"));
+/** @type {Array<{path:string,sha256:string}>} */
 let desktopOutputs = [];
 if (catalogDesktop) {
   const desktopBuild = await Bun.build({
@@ -132,9 +165,18 @@ if (catalogDesktop) {
 const desktopEntryOutput = desktopOutputs.find(
   ({ path }) => path === "helper-phase2-desktop-child.mjs",
 );
-const canvasKitManifest = JSON.parse(
-  await readFile(resolve(repository, "vendor/canvaskit/manifest.json"), "utf8"),
-);
+function requireDesktopEntry() {
+  if (!desktopEntryOutput) throw new Error("Catalog desktop entry output is absent");
+  return desktopEntryOutput;
+}
+const canvasKitManifest = z
+  .object({
+    version: z.string(),
+    sha256: z.record(z.string(), z.string()),
+    patches: z.record(z.string(), z.string()).optional(),
+    patchSha256: z.string().optional(),
+  })
+  .parse(JSON.parse(await readFile(resolve(repository, "vendor/canvaskit/manifest.json"), "utf8")));
 assert.equal(canvasKitManifest.version, "0.42.0");
 for (const name of ["canvaskit.wasm", "manifest.json", "LICENSE"])
   await copyFile(resolve(repository, "vendor/canvaskit", name), resolve(canvasKit, name));
@@ -169,17 +211,19 @@ const packagedDesktopChild = resolve(
   "Contents/Resources/runtime/helper-phase2-desktop-child.mjs",
 );
 
+/** @param {string[]} command */
 function run(command) {
   const result = Bun.spawnSync(command, { stdout: "pipe", stderr: "pipe" });
   assert.equal(result.exitCode, 0, `${command.join(" ")} failed: ${result.stderr.toString()}`);
   return `${result.stdout.toString()}${result.stderr.toString()}`.trim();
 }
 
+/** @param {string} binary */
 function linked(binary) {
   return run(["/usr/bin/otool", "-L", binary])
     .split("\n")
     .slice(1)
-    .map((line) => line.trim().split(" (")[0])
+    .map(/** @param {string} line */ (line) => line.trim().split(" (")[0])
     .filter(Boolean);
 }
 for (const binary of [packagedBun, packagedAddon]) {
@@ -203,6 +247,7 @@ for (const dependency of sdlDependencies.slice(1))
 const loadCommands = run(["/usr/bin/otool", "-l", packagedHelper]);
 assert.match(loadCommands, /@executable_path\/\.\.\/Frameworks/);
 
+/** @param {Uint8Array} bytes */
 const sha256 = (bytes) => createHash("sha256").update(bytes).digest("hex");
 const calcEntrySourceSha256 = sha256(
   await readFile(resolve(repository, "scripts/native/helper-phase2-calc-child.mjs")),
@@ -250,10 +295,12 @@ const evidence = {
     ),
     fonts: Object.fromEntries(
       await Promise.all(
-        fontPaths.map(async (name) => [
-          name,
-          sha256(await readFile(resolve(bundle, "Contents/Resources/assets/fonts", name))),
-        ]),
+        fontPaths.map(
+          /** @returns {Promise<[string,string]>} */ async (name) => [
+            name,
+            sha256(await readFile(resolve(bundle, "Contents/Resources/assets/fonts", name))),
+          ],
+        ),
       ),
     ),
   },
@@ -262,22 +309,28 @@ const evidence = {
     helper: build.outputs.helper.sha256,
     addon: build.outputs.addon.sha256,
     sdl: build.sdl.library.sha256,
-    child: sha256(
-      await readFile(resolve(repository, "scripts/native/helper-phase2-pattern-child.mjs")),
-    ),
+    child: patternChildSha256,
     calcChild: sha256(await readFile(packagedCalcChild)),
-    ...(catalogDesktop ? { desktopChild: desktopEntryOutput.sha256 } : {}),
+    ...(catalogDesktop ? { desktopChild: requireDesktopEntry().sha256 } : {}),
     canvasKitWasm: canvasKitManifest.sha256["canvaskit.wasm"],
     fonts: Object.fromEntries(
       await Promise.all(
-        fontPaths.map(async (name) => [
-          name,
-          sha256(await readFile(resolve(repository, "fonts", name))),
-        ]),
+        fontPaths.map(
+          /** @returns {Promise<[string,string]>} */ async (name) => [
+            name,
+            sha256(await readFile(resolve(repository, "fonts", name))),
+          ],
+        ),
       ),
     ),
   },
   inputs: {
+    patternEntrySourceSha256: sha256(
+      await readFile(resolve(repository, "scripts/native/helper-phase2-pattern-child.mjs")),
+    ),
+    transportSourceSha256: sha256(
+      await readFile(resolve(repository, "scripts/native/helper-phase2-transport.mjs")),
+    ),
     calcEntrySourceSha256,
     calcFrameQueueSourceSha256,
     ...(desktopEntrySource

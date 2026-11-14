@@ -1,13 +1,14 @@
+// Retained Table widget (#950). Its parts — head, body, rows and cells — are
+// made by the table itself (toolkit consolidation PR 5), so the Toolbox has
+// one Table and no loose parts.
+
+import { requiredValue } from "../invariant.ts";
 import { projectTableBorders } from "./table-borders.ts";
 import type { LayoutState, Length } from "../../../platform/renderer/types.ts";
 import { WidgetNode } from "../../widget-kernel.ts";
 import { widgetKernel } from "../widget-kernel-access.ts";
 import { cellWidths, projectTable, tableLayouts } from "./table-values.ts";
 import { WINDOW_ROWS, offsetWindow, windowDebug, type RowWindow } from "../row-window.ts";
-// Retained Table widget (#950). Its parts — head, body, rows and cells — are
-// made by the table itself (toolkit consolidation PR 5), so the Toolbox has
-// one Table and no loose parts.
-
 import { makeTableBody, setTableRowSink, type TableBody } from "./table-body.ts";
 import { makeTableHead, type TableHead } from "./table-head.ts";
 import { holdTableRow, makeTableRow, releaseTableRow, type TableRow } from "./table-row.ts";
@@ -24,7 +25,7 @@ const ROW_ESTIMATE = 24;
  *  400 rows a table that scrolls itself then realizes only the rows near
  *  its view (#1994), and holds the rest, cells and all, out of the tree. */
 export function withTableUpdates(table: Table, update: () => void): void {
-  layoutBatches.get(table)!(update);
+  requiredValue(layoutBatches.get(table), "Table update batch is unavailable")(update);
 }
 
 /**
@@ -179,7 +180,7 @@ export class Table extends Widget {
    *  cleared rows): the rows it holds now replace the window's in the
    *  table's rows, so a scroll never brings back a row taken out. */
   #reconcile(): void {
-    const body = this.#windowBody!;
+    const body = requiredValue(this.#windowBody, "table.ts: expected this.#windowBody");
     if (this.lifecycle === "disposed" || body.lifecycle === "disposed") return;
     const children = body.childNodes.filter((node) => !spacerRows.has(node)) as TableRow[];
     const spacers = this.#spacers;
@@ -264,7 +265,7 @@ export class Table extends Widget {
     if (live.length !== this.#rows.length) this.#rows = live;
     const offsets = [0];
     for (let i = 0; i < live.length; i++)
-      offsets.push(offsets[i]! + (this.#heights.get(live[i]!) ?? this.#estimate));
+      offsets.push(offsets[i] + (this.#heights.get(live[i]) ?? this.#estimate));
     this.#offsets = offsets;
   }
 
@@ -273,7 +274,7 @@ export class Table extends Widget {
     const body = this.#windowBody;
     if (!body || body.lifecycle === "disposed") return;
     if (this.#rows.some((row) => row.lifecycle === "disposed")) this.#rebuildOffsets();
-    const total = this.#offsets.at(-1)!;
+    const total = requiredValue(this.#offsets.at(-1), "table.ts: expected this.#offsets.at(-1)");
     this.#scrollTop = Math.min(
       this.#scrollTop,
       Math.max(0, this.#headHeight + total - this.#viewportHeight),
@@ -307,8 +308,8 @@ export class Table extends Widget {
       });
     const spacers = (this.#spacers ??= [makeTableRow(), makeTableRow()]);
     for (const spacer of spacers) spacerRows.add(spacer);
-    spacers[0].h(this.#offsets[range.start]!);
-    spacers[1].h(total - this.#offsets[range.end]!);
+    spacers[0].h(this.#offsets[range.start]);
+    spacers[1].h(total - this.#offsets[range.end]);
     this.#windowing = true;
     try {
       body.replaceChildren([spacers[0], ...rows, spacers[1]]);
@@ -484,7 +485,8 @@ export class Table extends Widget {
                 ? (widgetKernel(members[0]).state.paint.backgroundInset?.top ?? 0)
                 : 0,
               bottom: members.length
-                ? (widgetKernel(members.at(-1)!).state.paint.backgroundInset?.bottom ?? 0)
+                ? (widgetKernel(requiredValue(members.at(-1), "table.ts: expected members.at(-1)"))
+                    .state.paint.backgroundInset?.bottom ?? 0)
                 : 0,
               left: 0,
               right: 0,

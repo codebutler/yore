@@ -80,9 +80,8 @@ export function resolveVmLabel(
   if (!target?.portId) return null;
   const entries = getAddrs(target.portId);
   if (!entries) return null;
-  const wanted = target.mac
-    ? entries.filter((e) => e.mac.toLowerCase() === target.mac!.toLowerCase())
-    : entries;
+  const mac = target.mac;
+  const wanted = mac ? entries.filter((e) => e.mac.toLowerCase() === mac.toLowerCase()) : entries;
   let linkLocal: string | null = null;
   for (const e of wanted) {
     if (e.ip6.length) return e.ip6[0];

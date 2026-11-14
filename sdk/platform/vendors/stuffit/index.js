@@ -8,13 +8,17 @@
 // bytes out, so it stays reusable (and the worker owns all the heavy work per
 // .claude/rules/workers.md). Lazy: the worker + wasm spawn on first open.
 
+/** @import { StuffitOperation, StuffitOpenResult, StuffitResponse } from "./protocol.ts" */
+/** @type {Worker | null} */
 let worker = null;
 let seq = 0;
+/** @type {Map<number, { resolve: (value: unknown) => void, reject: (error: Error) => void }>} */
 const pending = new Map(); // reqId → { resolve, reject }
 
 function ensureWorker() {
   if (worker) return;
   worker = new Worker(new URL("./worker.js", import.meta.url), { type: "module" });
+  /** @param {MessageEvent<StuffitResponse>} e */
   worker.onmessage = (e) => {
     const { reqId, result, error } = e.data;
     const p = pending.get(reqId);
@@ -28,16 +32,36 @@ function ensureWorker() {
     // worker (macintalk-style death handling).
     for (const p of pending.values()) p.reject(new Error("StuffIt worker crashed"));
     pending.clear();
-    worker.terminate();
+    worker?.terminate();
     worker = null;
   };
 }
 
+/**
+ * @overload
+ * @param {{op: "open", buf: ArrayBuffer}} msg
+ * @param {Transferable[]} [transfer]
+ * @returns {Promise<StuffitOpenResult>}
+ */
+/**
+ * @overload
+ * @param {{op: "fork", handleId: number, index: number, fork: 0|1}} msg
+ * @param {Transferable[]} [transfer]
+ * @returns {Promise<ArrayBuffer>}
+ */
+/**
+ * @overload
+ * @param {{op: "close", handleId: number}} msg
+ * @param {Transferable[]} [transfer]
+ * @returns {Promise<null>}
+ */
+/** @param {StuffitOperation} msg @param {Transferable[]} [transfer] @returns {Promise<unknown>} */
 function call(msg, transfer) {
   ensureWorker();
   const reqId = ++seq;
   return new Promise((resolve, reject) => {
     pending.set(reqId, { resolve, reject });
+    if (!worker) throw new Error("StuffIt worker unavailable");
     worker.postMessage({ reqId, ...msg }, transfer || []);
   });
 }
@@ -86,16 +110,18 @@ export async function openStuffit(blob) {
     entries,
     /** @param {number} index @param {0|1} fork @returns {Promise<Uint8Array<ArrayBuffer>>} */
     async fork(index, fork) {
-      const ab = /** @type {ArrayBuffer} */ (await call({ op: "fork", handleId, index, fork }));
+      const ab = await call({ op: "fork", handleId, index, fork });
       return new Uint8Array(ab);
     },
     close() {
-      call({ op: "close", handleId }).catch(() => {});
+      void call({ op: "close", handleId }).catch(() => {});
     },
   };
 }
 
-/** Convert a classic Mac epoch timestamp (seconds since 1904) to epoch ms. */
+/** Convert a classic Mac epoch timestamp (seconds since 1904) to epoch ms.
+ * @param {number} macSeconds
+ */
 export function macTimeToMillis(macSeconds) {
   if (!macSeconds) return 0;
   return (macSeconds - MAC_EPOCH_OFFSET) * 1000;

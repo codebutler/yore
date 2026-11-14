@@ -1,3 +1,4 @@
+import type { UiEnvironment } from "../../sdk/gui/environment.ts";
 import { desktopEnvironment } from "../../sdk/system/environment/internal/ui-environment.ts";
 // Volume control tray icon. Registered at boot alongside the clock so
 // the tray strip has a permanent system entry. Click → small vertical
@@ -35,8 +36,11 @@ import type { Dispose } from "../../sdk/std/signal.ts";
 import { viewport } from "../../sdk/platform/viewport.ts";
 import { widgetKernel } from "../../sdk/gui/internal/widget-kernel-access.ts";
 
-function openContextMenu(x: number, y: number, menu: Menu) {
-  import("../../sdk/gui/menu.ts").then((m) => m.openContextMenu(x, y, menu, desktopEnvironment()));
+function openContextMenu(x: number, y: number, menu: Menu, environment: UiEnvironment) {
+  return import("../../sdk/gui/menu.ts").then((m) => {
+    if (environment.disposed) return;
+    return m.openContextMenu(x, y, menu, environment);
+  });
 }
 
 let flyout: Surface | null = null;
@@ -83,8 +87,8 @@ function makeSlider() {
 
   function paint() {
     const pct = Math.round(getMasterVolume() * 100);
-    fill.h(`${pct}%`);
-    thumb.bottom(`${pct}%`);
+    fill.h(`${String(pct)}%`);
+    thumb.bottom(`${String(pct)}%`);
   }
   paint();
 
@@ -195,7 +199,9 @@ function closeFlyout(opts: { instant?: boolean } = {}) {
     return;
   }
   current.motion(["opacity", "transform"], 140, "ease-in").scale(0.5).opacity(0);
-  setTimeout(() => current.close(), 140);
+  setTimeout(() => {
+    current.close();
+  }, 140);
 }
 
 export function initVolume(): Dispose {
@@ -209,11 +215,19 @@ export function initVolume(): Dispose {
     else openFlyout(e);
   });
   onTrayContextMenu("volume", (e) => {
+    const environment = desktopEnvironment();
     closeFlyout();
-    openContextMenu(
-      e.x,
-      e.y,
-      new Menu().add(new Menu(isMuted() ? "Unmute" : "Mute").onClick(() => setMuted(!isMuted()))),
+    environment.retirement.own(
+      openContextMenu(
+        e.x,
+        e.y,
+        new Menu().add(
+          new Menu(isMuted() ? "Unmute" : "Mute").onClick(() => {
+            setMuted(!isMuted());
+          }),
+        ),
+        environment,
+      ),
     );
   });
   const offAudio = audioProp.on(refreshIcon);

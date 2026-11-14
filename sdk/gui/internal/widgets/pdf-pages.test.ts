@@ -1,6 +1,9 @@
 // PdfPages is shared toolkit code over the host's PDF engine: these drive it
 // headless with a fake engine (no renderer, no pdf.js).
 
+import { fixturePromise } from "../../../std/testing/promise.ts";
+import { required as requiredFixtureValue } from "../../../std/testing/required.ts";
+import { widgetKernel } from "../widget-kernel-access.ts";
 import { afterEach, expect, test } from "bun:test";
 import { effect } from "../../../std/signal.ts";
 import {
@@ -41,7 +44,7 @@ function pdfHost() {
 function hostedPdf(): PdfPages {
   const pdf = new PdfPages();
   const host = pdfHost();
-  pdf.mount(host.renderer, "pdf", host.environment);
+  widgetKernel(pdf).mount(host.renderer, "pdf", host.environment);
   return pdf;
 }
 
@@ -52,8 +55,8 @@ function fakeDocument(texts: string[]): PdfDocument & { closed: boolean } {
     id: 7 as PdfDocumentId,
     pageSizes: texts.map(() => ({ width: 612, height: 792 })),
     closed: false,
-    outline: async () => [{ title: "Intro", page: 0, children: [] }],
-    pageText: async (page) => texts[page]!,
+    outline: () => fixturePromise(() => [{ title: "Intro", page: 0, children: [] }]),
+    pageText: (page) => fixturePromise(() => texts[page]),
     close() {
       this.closed = true;
     },
@@ -88,9 +91,10 @@ test("a document reports itself before the page in view, and a find given early 
   engine(document);
   const events: string[] = [];
   let found: PdfFindResults | null = null;
+  const readFound = (): PdfFindResults | null => found;
   const pdf = hostedPdf()
-    .onLoad((doc) => events.push(`load ${doc.pages} ${doc.outline[0]!.title}`))
-    .onPageChange((page) => events.push(`page ${page}`))
+    .onLoad((doc) => events.push(`load ${String(doc.pages)} ${doc.outline[0].title}`))
+    .onPageChange((page) => events.push(`page ${String(page)}`))
     .onFindResults((results) => {
       found = results;
     });
@@ -101,13 +105,28 @@ test("a document reports itself before the page in view, and a find given early 
   expect(events.slice(0, 2)).toEqual(["load 3 Intro", "page 0"]);
   expect(pdf.pageCount()).toBe(3);
   expect(found).not.toBeNull();
-  expect(found!.query).toBe("NEEDLE");
-  expect(found!.matches.map((m) => [m.page, m.match])).toEqual([
+  expect(
+    requiredFixtureValue(
+      readFound(),
+      "a document reports itself before the page in view, and a find given early runs after requires found",
+    ).query,
+  ).toBe("NEEDLE");
+  expect(
+    requiredFixtureValue(
+      readFound(),
+      "a document reports itself before the page in view, and a find given early runs after requires found",
+    ).matches.map((m) => [m.page, m.match]),
+  ).toEqual([
     [0, "needle"],
     [2, "needle"],
     [2, "needle"],
   ]);
-  expect(found!.current).toBe(0);
+  expect(
+    requiredFixtureValue(
+      readFound(),
+      "a document reports itself before the page in view, and a find given early runs after requires found",
+    ).current,
+  ).toBe(0);
   pdf.close();
   expect(document.closed).toBe(true);
   expect(pdf.pageCount()).toBe(0);
@@ -183,7 +202,7 @@ test("zoom and fit are reported and read back without a document", () => {
   pdf.fit("page");
   expect(pdf.getFit()).toBe("page");
   expect(zooms[0]).toEqual([2, null]);
-  expect(zooms[1]![1]).toBe("page");
+  expect(zooms[1][1]).toBe("page");
 });
 
 test("page dimensions and preview are available without exposing the document", async () => {
@@ -198,17 +217,17 @@ test("page dimensions and preview are available without exposing the document", 
   const preview = pdf.pagePreview(1, 116);
   expect(preview.getWidth()).toBe(116);
   expect(preview.getHeight()).toBe(150);
-  expect(preview.state.content.pdfPage?.document).toBe(document.id);
+  expect(widgetKernel(preview).state.content.pdfPage?.document).toBe(document.id);
   pdf.close();
   expect(observed.at(-1)).toBeNull();
-  expect(preview.state.content.pdfPage?.document).toBeNull();
+  expect(widgetKernel(preview).state.content.pdfPage?.document).toBeNull();
   expect(() => pdf.pagePreview(0, 116)).toThrow(RangeError);
   preview.dispose();
   pdf.open(new Uint8Array([2]));
   await settle();
   const second = pdf.pagePreview(0, 100);
   pdf.dispose();
-  expect(second.state.content.pdfPage?.document).toBeNull();
+  expect(widgetKernel(second).state.content.pdfPage?.document).toBeNull();
   second.dispose();
   stop();
 });
@@ -220,7 +239,7 @@ test("where its host offers no PDF engine, opening reports a load error", async 
   const sandbox = new PdfPages().onLoadError((error) => errors.push(error));
   const host = recordingEnvironment();
   environments.push(host);
-  sandbox.mount(host.renderer, "sandbox", host.environment);
+  widgetKernel(sandbox).mount(host.renderer, "sandbox", host.environment);
   sandbox.open(new Uint8Array([1]));
   await settle();
   expect(errors).toEqual([
@@ -239,7 +258,7 @@ test("a document opened before the view is mounted opens once it is hosted", asy
   await settle();
   expect(opened).toHaveLength(0);
   const host = pdfHost();
-  pdf.mount(host.renderer, "pdf", host.environment);
+  widgetKernel(pdf).mount(host.renderer, "pdf", host.environment);
   await settle();
   await settle();
   expect(opened.map((bytes) => bytes[0])).toEqual([2]); // only the latest
@@ -250,7 +269,7 @@ test("a surface mounted with no UI environment never reaches the engine, and rep
   const opened = engine(fakeDocument(["a"]));
   const errors: PdfLoadError[] = [];
   const pdf = new PdfPages().onLoadError((error) => errors.push(error));
-  pdf.mount(new RecordingRenderer(), "recording");
+  widgetKernel(pdf).mount(new RecordingRenderer(), "recording");
   pdf.open(new Uint8Array([1]));
   await settle();
   expect(opened).toHaveLength(0);
@@ -267,7 +286,7 @@ test("a document opened while detached, then mounted on a root with no host, rep
   const errors: PdfLoadError[] = [];
   const pdf = new PdfPages().onLoadError((error) => errors.push(error));
   pdf.open(new Uint8Array([1]));
-  pdf.mount(new RecordingRenderer(), "bare");
+  widgetKernel(pdf).mount(new RecordingRenderer(), "bare");
   await settle();
   await settle();
   expect(opened).toHaveLength(0);

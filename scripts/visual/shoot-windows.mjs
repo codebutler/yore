@@ -1,3 +1,4 @@
+/** @import * as PlaywrightTypes from "playwright" */
 // Screenshot every window in the pc desktop — app windows AND the
 // secondary / system windows and overlays — for visual-regression diffing.
 //
@@ -24,6 +25,7 @@ import { chromium } from "playwright";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { PNG } from "pngjs";
 
+/** @param {string} n @param {string} d */
 const arg = (n, d) => {
   const i = process.argv.indexOf(`--${n}`);
   return i >= 0 && process.argv[i + 1] ? process.argv[i + 1] : d;
@@ -38,6 +40,8 @@ const SHOOT_DESKTOP = arg("desktop", "0") === "1";
 const VIEWPORT_WIDTH = Number(arg("width", "1280"));
 const VIEWPORT_HEIGHT = Number(arg("height", "860"));
 const COLOR_SCHEME = arg("color-scheme", "light");
+if (!["light", "dark", "no-preference"].includes(COLOR_SCHEME))
+  throw new Error("Invalid color scheme");
 const ACCENT = arg("accent", "blue");
 const TASKBAR_EDGE = arg("edge", "");
 const MOBILE_MODE = arg("mobile", "");
@@ -68,18 +72,22 @@ const browser = await chromium.launch({ args: ["--no-sandbox", "--disable-gpu"] 
 const page = await browser.newPage({
   viewport: { width: VIEWPORT_WIDTH, height: VIEWPORT_HEIGHT },
   deviceScaleFactor: 1,
-  colorScheme: COLOR_SCHEME,
+  colorScheme:
+    COLOR_SCHEME === "dark" ? "dark" : COLOR_SCHEME === "no-preference" ? "no-preference" : "light",
 });
 page.setDefaultTimeout(10000);
+/** @type {Record<string,string>} */
 const errors = {};
+/** @type {string[]} */
 const shot = [];
 // Unhandled page errors, attributed to whatever app/scene was active. These
 // are what raise the desktop's BSOD overlay (hidden at shot time — see
 // HIDE_CLUTTER) — surfaced here instead of silently poisoning captures.
+/** @type {{during:string,error:string}[]} */
 const pageErrors = [];
 let currentLabel = "boot";
 page.on("pageerror", (e) =>
-  pageErrors.push({ during: currentLabel, error: String(e?.stack || e?.message || e) }),
+  pageErrors.push({ during: currentLabel, error: String(e.stack || e.message || e) }),
 );
 
 // ── Boot + skip the login ────────────────────────────────────────────
@@ -99,8 +107,15 @@ await page.addInitScript(
     const visualEpoch = new NativeDate(2003, 8, 1, 9, 0, 0, 0).getTime();
     const visualStarted = performance.now();
     class VisualDate extends NativeDate {
+      /** @param {...unknown} args */
+      // Returning the native object constructed with new.target initializes Date slots without an extra allocation.
+      // oxlint-disable-next-line eslint/constructor-super
       constructor(...args) {
-        super(...(args.length ? args : [visualEpoch]));
+        const value = /** @type {unknown} */ (
+          Reflect.construct(NativeDate, args.length ? args : [visualEpoch], new.target)
+        );
+        if (!(value instanceof NativeDate)) throw new Error("Native Date construction failed");
+        return value;
       }
       static now() {
         return visualEpoch + performance.now() - visualStarted;
@@ -184,7 +199,7 @@ await page.evaluate(async (screenName) => {
     await Promise.all([
       import("/sdk/system/identity/internal/identity-storage.ts"),
       import("/vendor/noble-secp/noble-secp.mjs"),
-      import("/sdk/system/identity.ts"),
+      import("/sdk/std/hex.ts"),
       import("/sdk/system/neighbors/identity.ts"),
       // (A baseline from before the Weave → Spin rename also predates the tree
       // reorganization, whose paths every import here now uses.)
@@ -228,6 +243,7 @@ if (TASKBAR_EDGE) {
   }, TASKBAR_EDGE);
 }
 await page.waitForFunction(() => {
+  /** @param {string} selector */
   const visible = (selector) => {
     const element = document.querySelector(selector);
     if (!element) return false;
@@ -278,6 +294,7 @@ async function freezeShadows() {
 // control is already under the pointer, producing a branch-only 1px scroll
 // that a real hover never causes. Move to the existing on-screen box instead
 // and fail when the requested target is genuinely outside the viewport.
+/** @param {string} selector */
 async function hoverWithoutScroll(selector) {
   const target = page.locator(selector).first();
   await target.waitFor({ state: "visible" });
@@ -331,7 +348,9 @@ const UNHIDE_CLUTTER = `() => {
 // screenshots bare wallpaper on BOTH revs and the diff reads a meaningless
 // "0 pixels changed" (.claude/rules/gui-apps.md "Screenshot-harness traps").
 // Decode the PNG and flag near-uniform captures so a human eyeballs them.
+/** @type {Record<string,string>} */
 const suspect = {};
+/** @param {string} name */
 async function blankCheck(name) {
   try {
     const png = PNG.sync.read(await readFile(`${OUT}/${name}.png`));
@@ -354,61 +373,74 @@ async function blankCheck(name) {
     const stddev = Math.sqrt(Math.max(0, sumSq / n - (sum / n) ** 2));
     if (colors.size < 8 || stddev < 2)
       suspect[name] =
-        `near-blank (${colors.size} colors, luma σ=${stddev.toFixed(1)}) — eyeball the PNG`;
+        `near-blank (${String(colors.size)} colors, luma σ=${stddev.toFixed(1)}) — eyeball the PNG`;
   } catch {
     /* unreadable PNG → downstream diff will complain */
   }
 }
 
+/** @param {PlaywrightTypes.ElementHandle<Element>|null} handle @param {string} name @param {{solo?:boolean,preserveFocus?:boolean}} [options] */
 async function shootEl(handle, name, { solo = false, preserveFocus = false } = {}) {
   if (!handle) {
     errors[name] = "no element";
     return;
   }
-  await handle.evaluate((el) => el.setAttribute("data-shoot-target", "")).catch(() => {});
   await handle
     .evaluate((el) => {
+      el.setAttribute("data-shoot-target", "");
+    })
+    .catch(() => {});
+  await handle
+    .evaluate((el) => {
+      /** @type {Element|null} */
       let current = el;
       while (current) {
-        if (current.matches?.(".yore-window")) {
+        if (current.matches(".yore-window")) {
           current.setAttribute("data-shoot-owner", "");
           break;
         }
-        current = current.parentElement ?? current.getRootNode?.().host ?? null;
+        const root = current.getRootNode();
+        current = current.parentElement ?? (root instanceof ShadowRoot ? root.host : null);
       }
     })
     .catch(() => {});
   try {
-    await page.evaluate(`(${HIDE_CLUTTER})(${solo}, false)`).catch(() => {});
+    await page.evaluate(`(${HIDE_CLUTTER})(${String(solo)}, false)`).catch(() => {});
     // Blur any focused field + collapse its selection (recursing into shadow
     // roots — document.activeElement only sees the host) so a native field
     // selection highlight, which FREEZE's caret rule can't hide, doesn't show.
     if (!preserveFocus)
       await page
         .evaluate(() => {
+          /** @param {Selection|null} s */
           const clearSel = (s) => {
             try {
               if (s) s.removeAllRanges();
             } catch {}
           };
+          /** @param {Document|ShadowRoot} root */
           const defocus = (root) => {
             const ae = root.activeElement;
             if (ae && ae !== document.body) {
               try {
-                if (typeof ae.setSelectionRange === "function" && ae.value != null)
+                if (ae instanceof HTMLInputElement || ae instanceof HTMLTextAreaElement)
                   ae.setSelectionRange(0, 0);
               } catch {}
               if (ae.shadowRoot) defocus(ae.shadowRoot);
               try {
-                ae.blur();
+                if (ae instanceof HTMLElement) ae.blur();
               } catch {}
             }
           };
           defocus(document);
           // Each shadow root keeps its own selection in Chromium; clear the
           // document's and every shadow's so a stale range can't paint a band.
+          /** @param {Document|ShadowRoot} root */
           const walk = (root) => {
-            if (root.getSelection) clearSel(root.getSelection());
+            if ("getSelection" in root && typeof root.getSelection === "function") {
+              const selection = /** @type {unknown} */ (root.getSelection());
+              if (selection === null || selection instanceof Selection) clearSel(selection);
+            }
             root.querySelectorAll("*").forEach((el) => {
               if (el.shadowRoot) walk(el.shadowRoot);
             });
@@ -417,7 +449,7 @@ async function shootEl(handle, name, { solo = false, preserveFocus = false } = {
         })
         .catch(() => {});
     // Re-hide: the dial-up modal may have opened during the waits above.
-    await page.evaluate(`(${HIDE_CLUTTER})(${solo}, false)`).catch(() => {});
+    await page.evaluate(`(${HIDE_CLUTTER})(${String(solo)}, false)`).catch(() => {});
     // Never scroll desktop chrome into view. Playwright implements this by
     // scrolling an ancestor even for fixed-position floaters; the resulting
     // scroll event re-anchors a narrow Start menu at the taskbar and collapses
@@ -430,7 +462,8 @@ async function shootEl(handle, name, { solo = false, preserveFocus = false } = {
       .evaluate(async (el) => {
         if (el.tagName === "CB-WINDOW" && !el.classList.contains("active")) {
           const wm = await import("/sdk/system/windows/internal/index.ts");
-          wm.bringToFront(el);
+          // Before-arm CB-WINDOW hosts use the retired DOM ABI, guarded by the tag above.
+          Reflect.apply(wm.bringToFront, wm, [el]);
         }
       })
       .catch(() => {});
@@ -501,7 +534,7 @@ async function shootEl(handle, name, { solo = false, preserveFocus = false } = {
       painted.h < 8
     ) {
       errors[name] =
-        `target not painted (opacity=${painted?.opacity ?? "?"}, ${painted?.w ?? "?"}×${painted?.h ?? "?"}) — not shot`;
+        `target not painted (opacity=${painted?.opacity ?? "?"}, ${String(painted?.w ?? "?")}×${String(painted?.h ?? "?")}) — not shot`;
       return;
     }
     if (name === "tic80") {
@@ -579,18 +612,19 @@ async function shootEl(handle, name, { solo = false, preserveFocus = false } = {
   } finally {
     await page
       .evaluate(() => {
-        document
-          .querySelectorAll("[data-shoot-target]")
-          .forEach((el) => el.removeAttribute("data-shoot-target"));
-        document
-          .querySelectorAll("[data-shoot-owner]")
-          .forEach((el) => el.removeAttribute("data-shoot-owner"));
+        document.querySelectorAll("[data-shoot-target]").forEach((el) => {
+          el.removeAttribute("data-shoot-target");
+        });
+        document.querySelectorAll("[data-shoot-owner]").forEach((el) => {
+          el.removeAttribute("data-shoot-owner");
+        });
       })
       .catch(() => {});
     await page.evaluate(`(${UNHIDE_CLUTTER})()`).catch(() => {});
   }
 }
 
+/** @param {string} name */
 async function shootDesktop(name) {
   if (!SHOOT_DESKTOP) return;
   if (name === "filer") {
@@ -617,6 +651,7 @@ async function shootDesktop(name) {
     .evaluate(() => {
       const tray = document.querySelector("#yore-tray, yore-tray");
       if (!tray) return;
+      /** @param {Element} element */
       const rank = (element) =>
         element.getAttribute("data-id") === "volume"
           ? -1
@@ -632,7 +667,7 @@ async function shootDesktop(name) {
     // Whole-desktop frames still need the same transient-floater isolation as
     // element shots. Keep the Start menu only for its two explicit scenes.
     const hideStartMenu = !name.startsWith("sys-start-menu");
-    await page.evaluate(`(${HIDE_CLUTTER})(false, ${hideStartMenu})`).catch(() => {});
+    await page.evaluate(`(${HIDE_CLUTTER})(false, ${String(hideStartMenu)})`).catch(() => {});
     await page.screenshot({ path: `${OUT}/${name}__desktop.png` });
     shot.push(`${name}__desktop`);
     await blankCheck(`${name}__desktop`);
@@ -657,6 +692,7 @@ const apps = await page.evaluate(async () => {
 });
 const wanted = ONLY ? new Set(ONLY.split(",")) : null;
 
+/** @param {string} id */
 async function waitForStableAppContent(id) {
   if (id === "tic80") {
     // Let the worker get beyond its initial black frame. The exact stable
@@ -730,7 +766,7 @@ for (const { id } of apps) {
     }
     if (!handles.length) errors[id] = "no window";
     for (let i = 0; i < handles.length; i++) {
-      const name = i === 0 ? id : `${id}__${i + 1}`;
+      const name = i === 0 ? id : `${id}__${String(i + 1)}`;
       await shootEl(handles[i], name, { solo: true });
       await shootDesktop(name);
     }
@@ -771,7 +807,7 @@ for (const { id } of apps) {
 // `win:true` → screenshot the newest yore-window (tag-and-diff). `shoot` →
 // screenshot that floater selector. `open` runs in the page with mock args.
 const openTaskbarWithCalc = async () => {
-  (await import("/sdk/system/apps.ts")).openApp("calc");
+  void (await import("/sdk/system/apps.ts")).openApp("calc");
   await new Promise((resolve, reject) => {
     const started = performance.now();
     const poll = () => {
@@ -807,8 +843,7 @@ const SCENES = [
         for (const body of document.querySelectorAll(".yore-window-body")) {
           const root = body.shadowRoot;
           const label = [...(root?.querySelectorAll("div") ?? [])].find(
-            (element) =>
-              element.children.length === 0 && element.textContent?.trim() === "MacPaint",
+            (element) => element.children.length === 0 && element.textContent.trim() === "MacPaint",
           );
           let row = label;
           while (row && !row.querySelector("img")) row = row.parentElement;
@@ -838,7 +873,7 @@ const SCENES = [
     preserveFocus: true,
     reloadBeforeOpen: true,
     open: async () => {
-      (await import("/shell/run-dialog.ts")).openRunDialog("https://example.com");
+      void (await import("/shell/run-dialog.ts")).openRunDialog("https://example.com");
     },
   },
   {
@@ -855,7 +890,7 @@ const SCENES = [
       count: 1,
     },
     open: async () => {
-      (await import("/shell/run-dialog.ts")).openRunDialog();
+      void (await import("/shell/run-dialog.ts")).openRunDialog();
     },
   },
   // The picker is customDialog content — shoot its host yore-window (the inner
@@ -865,7 +900,7 @@ const SCENES = [
     name: "sys-file-picker",
     shoot: ".yore-window.yore-dialog-resizable",
     open: async () => {
-      (await import("/sdk/system/dialog/internal/file-picker.ts")).pickPath({
+      void (await import("/sdk/system/dialog/internal/file-picker.ts")).pickPath({
         title: "Choose a file",
         startPath: "/Home",
       });
@@ -909,7 +944,7 @@ const SCENES = [
       const image = (fill) =>
         "data:image/svg+xml," +
         encodeURIComponent(
-          `<svg xmlns="http://www.w3.org/2000/svg" width="180" height="72"><rect width="180" height="72" fill="${fill}"/><circle cx="45" cy="36" r="22" fill="#335d9b"/><path d="M90 18h68v36H90z" fill="#f4c95d"/></svg>`,
+          `<svg xmlns="http://www.w3.org/2000/svg" width="180" height="72"><rect width="180" height="72" fill="${String(fill)}"/><circle cx="45" cy="36" r="22" fill="#335d9b"/><path d="M90 18h68v36H90z" fill="#f4c95d"/></svg>`,
         );
       await v.write(path, { type: "image", creator: "brush", body: image("#d9e7ff") });
       const entry = await v.write(path, {
@@ -923,7 +958,7 @@ const SCENES = [
       for (let attempt = 0; attempt < 100 && !viewButton; attempt++) {
         viewButton = [...document.querySelectorAll(".yore-window-body")]
           .flatMap((body) => [...(body.shadowRoot?.querySelectorAll("button") ?? [])])
-          .find((button) => button.textContent?.trim() === "View");
+          .find((button) => button.textContent.trim() === "View");
         if (!viewButton) await new Promise((resolve) => setTimeout(resolve, 25));
       }
       if (!viewButton) throw new Error("Version History View button did not appear");
@@ -939,7 +974,7 @@ const SCENES = [
         for (const element of body.shadowRoot?.querySelectorAll("div") ?? []) {
           if (
             element.children.length === 0 &&
-            /\d{1,2}\/\d{1,2}\/\d{4},/.test(element.textContent ?? "")
+            /\d{1,2}\/\d{1,2}\/\d{4},/.test(element.textContent)
           ) {
             element.textContent = "8/16/2003, 12:00:00 PM";
             break;
@@ -952,7 +987,7 @@ const SCENES = [
     name: "sys-dialog-alert",
     shoot: ".yore-window.yore-dialog",
     open: async () => {
-      (await import("/sdk/system/dialog.ts")).alertDialog("Your changes have been saved.", {
+      void (await import("/sdk/system/dialog.ts")).alertDialog("Your changes have been saved.", {
         title: "Saved",
       });
     },
@@ -961,7 +996,7 @@ const SCENES = [
     name: "sys-dialog-confirm",
     shoot: ".yore-window.yore-dialog",
     open: async () => {
-      (await import("/sdk/system/dialog.ts")).confirmDialog("Move this item to the Trash?", {
+      void (await import("/sdk/system/dialog.ts")).confirmDialog("Move this item to the Trash?", {
         title: "Confirm",
       });
     },
@@ -970,7 +1005,7 @@ const SCENES = [
     name: "sys-dialog-prompt",
     shoot: ".yore-window.yore-dialog",
     open: async () => {
-      (await import("/sdk/system/dialog.ts")).promptDialog("New name:", {
+      void (await import("/sdk/system/dialog.ts")).promptDialog("New name:", {
         title: "Rename",
         defaultValue: "untitled.txt",
       });
@@ -1042,6 +1077,7 @@ const SCENES = [
         import("/sdk/gui/menu.ts"),
         import("/sdk/gui/toolkit.ts"),
       ]);
+      /** @param {string} name */
       const icon = (name) =>
         typeof toolkit.Widget.prototype.semantics === "function"
           ? new toolkit.Icon(name)
@@ -1066,7 +1102,9 @@ const SCENES = [
     shoot: "#yore-start-menu, yore-start-menu",
     preserveFocus: true,
     open: async () => {
-      document.querySelector("#yore-start-button, yore-start-button")?.click();
+      const button = document.querySelector("#yore-start-button, yore-start-button");
+      if (button instanceof HTMLElement) button.click();
+      return Promise.resolve();
     },
   },
   {
@@ -1076,7 +1114,9 @@ const SCENES = [
     keyAfterOpen: "ArrowRight",
     keyDelayMs: 300,
     open: async () => {
-      document.querySelector("#yore-start-button, yore-start-button")?.click();
+      const button = document.querySelector("#yore-start-button, yore-start-button");
+      if (button instanceof HTMLElement) button.click();
+      return Promise.resolve();
     },
   },
   // Network Status window (tray Status…). Offline/not-connected chrome —
@@ -1098,8 +1138,11 @@ const SCENES = [
       const n = await import("/shell/tray/yorenet.ts").catch(
         () => import("/sdk/system/yorenet.ts"),
       );
-      await n.openNetworkStatus();
-      const w = /** @type {any} */ (document.querySelector('.yore-window[app="network"]'));
+      // The before-arm module used a different exported ABI from the maintained module.
+      if (!("openNetworkStatus" in n) || typeof n.openNetworkStatus !== "function")
+        throw new Error("Network status opener unavailable");
+      await Reflect.apply(n.openNetworkStatus, n, []);
+      const w = document.querySelector('.yore-window[app="network"]');
       if (w) {
         w.removeAttribute("data-pre-scene");
         w.classList.remove("minimized");
@@ -1168,9 +1211,16 @@ const SCENES = [
               onCancel: () => {},
               onDelete: () => {},
             });
-            view.withFormHost((host) => {
-              driver = createEditorDriver(host, seed);
-            });
+            // The pre-refactor driver takes a host supplied by its old view API.
+            if (!("withFormHost" in view) || typeof view.withFormHost !== "function")
+              throw new Error("Calendar legacy form host unavailable");
+            Reflect.apply(view.withFormHost, view, [
+              (/** @type {unknown} */ host) => {
+                driver = /** @type {unknown} */ (
+                  Reflect.apply(createEditorDriver, undefined, [host, seed])
+                );
+              },
+            ]);
             return view;
           }
           driver = createEditorDriver(seed);
@@ -1317,13 +1367,15 @@ const SCENES = [
     win: true,
     open: async () => {
       const s = await import("/sdk/net/yorelink/share.ts");
-      s.makeShareInfo({
-        app: "text",
-        role: "host",
-        link: "text:join?s=demo&k=demo",
-        parentWin: null,
-        onStop: () => {},
-      }).open();
+      void s
+        .makeShareInfo({
+          app: "text",
+          role: "host",
+          link: "text:join?s=demo&k=demo",
+          parentWin: null,
+          onStop: () => {},
+        })
+        .open();
     },
   },
 ];
@@ -1343,6 +1395,7 @@ for (const sc of SCENES) {
         }, TASKBAR_EDGE);
       }
       await page.waitForFunction(() => {
+        /** @param {string} selector */
         const visible = (selector) => {
           const element = document.querySelector(selector);
           if (!element) return false;
@@ -1373,11 +1426,11 @@ for (const sc of SCENES) {
     // Park it away from every scene so main/current start from the same input
     // modality and menu highlights are deterministic.
     await page.mouse.move(0, 0);
-    await page.evaluate(() =>
-      document
-        .querySelectorAll(".yore-window")
-        .forEach((w) => w.setAttribute("data-pre-scene", "")),
-    );
+    await page.evaluate(() => {
+      document.querySelectorAll(".yore-window").forEach((w) => {
+        w.setAttribute("data-pre-scene", "");
+      });
+    });
     await page.evaluate(sc.open);
     const sel = sc.win ? ".yore-window:not([data-pre-scene]):not(.minimized)" : sc.shoot;
     await page.waitForSelector(sel, { timeout: 6000 });
@@ -1386,7 +1439,7 @@ for (const sc of SCENES) {
       await page.locator(sc.fillAfterOpen.selector).fill(sc.fillAfterOpen.value);
     }
     if (sc.keyAfterOpen) {
-      await page.waitForTimeout(sc.keyDelayMs ?? 0);
+      await page.waitForTimeout(sc.keyDelayMs);
       await page.keyboard.press(sc.keyAfterOpen);
     }
     if (sc.waitAfterKey) {
@@ -1404,6 +1457,7 @@ for (const sc of SCENES) {
     await page.waitForTimeout(SETTLE_MS);
     if (sc.reloadBeforeOpen) {
       await page.waitForFunction(() => {
+        /** @param {string} selector */
         const inViewport = (selector) => {
           const element = document.querySelector(selector);
           if (!element) return false;
@@ -1441,24 +1495,38 @@ for (const sc of SCENES) {
         // at a disconnected zero-height node. Close it through its public
         // lifecycle instead; only ephemeral floaters are safe to remove here.
         await import("/shell/taskbar/start-menu.ts")
-          .then((menu) => menu.closeStartMenu())
+          .then((menu) => {
+            menu.closeStartMenu();
+          })
           .catch(() => {});
-        document.querySelectorAll("dialog.yore-dialog").forEach((d) => d.remove());
+        document.querySelectorAll("dialog.yore-dialog").forEach((d) => {
+          d.remove();
+        });
         document
           .querySelectorAll(
             ".yore-context-menu,.yore-file-picker,.yore-surface#yore-quick-look,.yore-modal-host,.yore-dialog-sheet-dim",
           )
-          .forEach((e) => e.remove());
+          .forEach((e) => {
+            e.remove();
+          });
         const sceneWindows = [...document.querySelectorAll(".yore-window:not([data-pre-scene])")];
         try {
           const { closeWindow } = await import("/sdk/system/windows.ts");
-          sceneWindows.forEach((windowElement) => closeWindow(windowElement));
+          const { windowAt } = await import("/sdk/platform/renderer/dom/window.ts");
+          await Promise.all(
+            sceneWindows.map((element) => {
+              const window = windowAt(element);
+              return window ? closeWindow(window) : Promise.resolve();
+            }),
+          );
         } catch {
-          sceneWindows.forEach((windowElement) => windowElement.remove());
+          sceneWindows.forEach((windowElement) => {
+            windowElement.remove();
+          });
         }
-        document
-          .querySelectorAll(".yore-window[data-pre-scene]")
-          .forEach((w) => w.removeAttribute("data-pre-scene"));
+        document.querySelectorAll(".yore-window[data-pre-scene]").forEach((w) => {
+          w.removeAttribute("data-pre-scene");
+        });
       })
       .catch(() => {});
     await page.waitForTimeout(250);
@@ -1471,7 +1539,12 @@ await writeFile(
     {
       base: BASE,
       viewport: { width: VIEWPORT_WIDTH, height: VIEWPORT_HEIGHT },
-      colorScheme: COLOR_SCHEME,
+      colorScheme:
+        COLOR_SCHEME === "dark"
+          ? "dark"
+          : COLOR_SCHEME === "no-preference"
+            ? "no-preference"
+            : "light",
       accent: ACCENT,
       taskbarEdge: TASKBAR_EDGE || "bottom",
       mobileMode: MOBILE_MODE || "auto",
@@ -1488,8 +1561,8 @@ await writeFile(
 await browser.close();
 const errCount = Object.keys(errors).length;
 console.log(
-  `shot ${shot.length} window(s) → ${OUT}` +
-    (errCount ? `  (${errCount} skipped/failed — see manifest.json)` : ""),
+  `shot ${String(shot.length)} window(s) → ${OUT}` +
+    (errCount ? `  (${String(errCount)} skipped/failed — see manifest.json)` : ""),
 );
 for (const [name, why] of Object.entries(suspect)) console.warn(`  SUSPECT ${name}: ${why}`);
 for (const pe of pageErrors) console.warn(`  PAGE ERROR during ${pe.during}: ${pe.error}`);

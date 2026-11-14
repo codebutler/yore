@@ -1,3 +1,4 @@
+import { promiseFrom } from "../../../std/promise.ts";
 import { FileSession, createFileSession } from "./file-session.ts";
 import type { Window } from "../../../gui/toolkit.ts";
 import type { WriteCtx, SessionInfo, SessionParticipant } from "./file-records.ts";
@@ -11,7 +12,7 @@ import type {
 } from "../../files.ts";
 import { isUserReadOnly as userReadOnly } from "./user-write-policy.ts";
 import { withVfsIcon } from "./icons.ts";
-import type { FileRecord } from "./entries.ts";
+import type { FileRecord, WriteRecord } from "./entries.ts";
 import { partsByteLength } from "./open-write.ts";
 import { toVfsIcon } from "./icons.ts";
 import { vfsWatch, type WatchOptions } from "./file-watch.ts";
@@ -95,8 +96,7 @@ type Xattrs = Record<string, unknown>;
 // (bivariant params) so the loosely-typed legacy backends still assign;
 // everything beyond list/stat is optional — read-only backends omit the
 // write half, and the dispatcher's typeof/EROFS gates guarantee presence
-// before dispatch (the non-null assertions at those call sites are the
-// type-level restatement of that invariant). Records come back as
+// before dispatch. Missing mutation capabilities are checked at the call site. Records come back as
 // `object` (each backend keeps its own record type); reshape() is the
 // single place they're widened to FileEntry.
 export type { BackendFs } from "./mount-table.ts";
@@ -134,7 +134,7 @@ export type VfsListener = { fire(evt: VfsEvent): unknown }["fire"];
 // trust the field exists, while still routing id-keyed ops only to
 // backend-served entries (via the 'listing:' prefix guard).
 function listingId(path: string | null | undefined) {
-  return "listing:" + path;
+  return "listing:" + String(path);
 }
 
 /** Stable composited folder-icon value shared by every VFS composition. */
@@ -153,7 +153,7 @@ export const appFolderIcon = (inside: string) => ({ base: "px-folder", inside })
 //     the same fields — never overrides an existing xattr.
 export function createVfsInstance(options: VfsInstanceOptions) {
   const { userFs } = options;
-  const liveWriters = options.liveWriters ?? new Map();
+  const liveWriters: LiveWriterRegistry = options.liveWriters ?? new Map();
   const MOUNTS: Mount[] = [
     // ── /Home — the single user home. Everything under /Home is userFS
     //     (IDB). The seeded music library lives here too — see
@@ -256,7 +256,9 @@ export function createVfsInstance(options: VfsInstanceOptions) {
 
   const subscribers = new Set<{ prefix: string; fn: VfsListener }>();
   const broadcastOwner =
-    options.broadcast?.((event) => notifyChange(event.path, event, true)) ?? null;
+    options.broadcast?.((event) => {
+      notifyChange(event.path, event, true);
+    }) ?? null;
   const postBroadcast = (event: VfsBroadcastEvent) => broadcastOwner?.post(event);
 
   function watch(prefix: string, fn: VfsListener, options: WatchOptions = {}) {
@@ -309,8 +311,11 @@ export function createVfsInstance(options: VfsInstanceOptions) {
   // non-serializable values fall back to strict identity, which is the
   // right answer for our records (binary payloads live behind `blob:`
   // inode refs that are themselves identity-comparable).
-  function isNoOpPatch(existing: Record<string, unknown>, partial: Record<string, unknown>) {
-    if (!existing || !partial) return false;
+  function isNoOpPatch(
+    existing: Record<string, unknown> | null | undefined,
+    partial: Record<string, unknown>,
+  ) {
+    if (!existing) return false;
     for (const k of Object.keys(partial)) {
       const a = existing[k],
         b = partial[k];
@@ -428,15 +433,15 @@ export function createVfsInstance(options: VfsInstanceOptions) {
   function reshape(backend: Mount, records: Array<object | null>) {
     if (!Array.isArray(records)) return records;
     const checker =
-      backend.fs && typeof backend.fs.isWritablePath === "function"
-        ? backend.fs.isWritablePath
+      typeof backend.fs.isWritablePath === "function"
+        ? backend.fs.isWritablePath.bind(backend.fs)
         : null;
     return records.map((r0) => {
       // Backend records always carry a sub-path (the null in list()'s
       // element type is a legacy-backend concession, never seen here).
       const r = r0 as FileEntry & { path: string };
       const sub = r.path;
-      const writable = r.writable === false ? false : checker ? !!checker(sub) : true;
+      const writable = r.writable === false ? false : checker ? checker(sub) : true;
       const fullPath = backend.path + (r.path === "/" ? "" : r.path);
       // Mount-level xattrs overlay backend-stored folders (e.g. /Home
       // root inode has no icon in IDB) — apply only fields the record
@@ -474,7 +479,6 @@ export function createVfsInstance(options: VfsInstanceOptions) {
   // They're read-only by definition; set writable:false unless an upstream
   // caller already provided it.
   function withListingId(e: FileEntry) {
-    if (!e) return e;
     const next = e.id ? e : { ...e, id: listingId(e.path) };
     return next.writable === undefined ? { ...next, writable: false } : next;
   }
@@ -552,7 +556,7 @@ export function createVfsInstance(options: VfsInstanceOptions) {
     const backend = backendFor(p);
     if (!backend) return false;
     if (typeof backend.fs.isWritablePath === "function") {
-      return !!backend.fs.isWritablePath(subPathFor(backend, p));
+      return backend.fs.isWritablePath(subPathFor(backend, p));
     }
     return true;
   }
@@ -597,12 +601,14 @@ export function createVfsInstance(options: VfsInstanceOptions) {
     }
     throw new TypeError(
       `vfs.write: \`body\` must be a string — pass binary data via the \`blob:\` field (got ${
-        (body as { constructor?: { name?: string } })?.constructor?.name || typeof body
+        (body as { constructor?: { name?: string } }).constructor?.name || typeof body
       })`,
     );
   }
 
-  async function write<R extends FileRecord>(
+  // Preserve metadata extensions on record literals without imposing an index signature.
+  // oxlint-disable-next-line typescript/no-unnecessary-type-parameters
+  async function write<R extends WriteRecord>(
     path: string,
     record: R,
     opts?: WriteOptions,
@@ -618,7 +624,8 @@ export function createVfsInstance(options: VfsInstanceOptions) {
     }
     const backend = writableBackend("write", path);
     const sub = subPathFor(backend, path);
-    const result = await backend.fs.write!(sub, payload, writeCtx(opts));
+    if (!backend.fs.write) throw new TypeError("Backend does not implement write");
+    const result = await backend.fs.write(sub, payload, writeCtx(opts));
     const entry = reshape(backend, [result])[0];
     notifyChange(path, { id: entry.id });
     return entry;
@@ -679,7 +686,7 @@ export function createVfsInstance(options: VfsInstanceOptions) {
     if (!options.storageEstimate)
       return "Storage capacity is unknown on this host. The download cannot start safely.";
     try {
-      const est = await options.storageEstimate?.();
+      const est = await options.storageEstimate();
       if (!est)
         return "Storage capacity is unavailable on this host. The download cannot start safely.";
       const rawAvailable =
@@ -710,19 +717,23 @@ export function createVfsInstance(options: VfsInstanceOptions) {
     path = normalize(path);
     const backend = writableBackend("mkdir", path);
     const sub = subPathFor(backend, path);
-    let result = await backend.fs.mkdir!(sub, opts);
+    if (!backend.fs.mkdir) throw new TypeError("Backend does not implement mkdir");
+    let result = await backend.fs.mkdir(sub, opts);
     // Mount-root icon comes from mount xattrs (e.g. /Home → px-home). Don't
     // backfill a caller icon onto sub "/" — mkdirp loops over "/Home/…" used
     // to do that, and the old userFS.write("/") path minted a phantom
     // empty-named child under ROOT (blank Filer row / Home>Home tree).
     if (opts?.icon && sub !== "/" && !(result as FileEntry | null)?.icon) {
-      result = await backend.fs.patch!(sub, { icon: opts.icon });
+      if (!backend.fs.patch) throw new TypeError("Backend does not implement patch");
+      result = await backend.fs.patch(sub, { icon: opts.icon });
     }
     const entry = reshape(backend, [result])[0];
     notifyChange(path, { id: entry.id });
     return entry;
   }
 
+  // Preserve metadata extensions on record literals without imposing an index signature.
+  // oxlint-disable-next-line typescript/no-unnecessary-type-parameters
   async function patch<R extends FileRecord>(
     path: string,
     partial: R,
@@ -738,8 +749,10 @@ export function createVfsInstance(options: VfsInstanceOptions) {
       try {
         const existing = await backend.fs.read(sub);
         if (
-          existing &&
-          isNoOpPatch(existing as Record<string, unknown>, partial as Record<string, unknown>)
+          isNoOpPatch(
+            existing as Record<string, unknown> | null,
+            partial as Record<string, unknown>,
+          )
         ) {
           return reshape(backend, [existing])[0];
         }
@@ -747,7 +760,8 @@ export function createVfsInstance(options: VfsInstanceOptions) {
         /* fall through to the write */
       }
     }
-    const result = await backend.fs.patch!(sub, partial, writeCtx(opts));
+    if (!backend.fs.patch) throw new TypeError("Backend does not implement patch");
+    const result = await backend.fs.patch(sub, partial, writeCtx(opts));
     const entry = reshape(backend, [result])[0];
     notifyChange(path, { id: entry.id, ...(opts?.bookkeeping ? { bookkeeping: true } : {}) });
     return entry;
@@ -778,8 +792,10 @@ export function createVfsInstance(options: VfsInstanceOptions) {
       const staging = `${parent === "/" ? "" : parent}/.copy-${crypto.randomUUID()}`;
       const rootPayload = { ...rec };
       for (const key of ["id", "path", "parent", "parentId", "writable", "modifiedAt", "name"])
-        delete rootPayload[key];
+        Reflect.deleteProperty(rootPayload, key);
       const root = await write(staging, rootPayload);
+      const rootId = root.id;
+      if (!rootId) throw new YoreError("Copied folder has no persistent id", "EIO");
       try {
         async function populate(source: string, destination: string): Promise<void> {
           for (const child of await list(source)) {
@@ -799,20 +815,20 @@ export function createVfsInstance(options: VfsInstanceOptions) {
                 "modifiedAt",
                 "name",
               ])
-                delete payload[key];
+                Reflect.deleteProperty(payload, key);
               await write(target, payload);
               await populate(child.path, target);
             } else await copy(child.path, target);
           }
         }
         await populate(srcPath, staging);
-        return await renameById(root.id!, {
+        return await renameById(rootId, {
           name: dstPath.slice(dstPath.lastIndexOf("/") + 1),
           overwrite: false,
         });
       } catch (error) {
         try {
-          const ownedPath = await pathFor(root.id!);
+          const ownedPath = await pathFor(rootId);
           if (ownedPath === staging) await remove(staging);
         } catch (cleanup) {
           throw new AggregateError([error, cleanup], "Directory copy and cleanup failed");
@@ -824,7 +840,7 @@ export function createVfsInstance(options: VfsInstanceOptions) {
     // payload (body, type, creator, icon, etc.).
     const payload = { ...rec };
     for (const k of ["id", "path", "parent", "parentId", "writable", "modifiedAt", "name"]) {
-      delete payload[k];
+      Reflect.deleteProperty(payload, k);
     }
     // Backends that materialize bytes on demand (mounted ISOs, host
     // folders) carry no blob/body/file on the record — fetch the bytes so
@@ -836,7 +852,6 @@ export function createVfsInstance(options: VfsInstanceOptions) {
       payload.body == null
     ) {
       const blob = await readBlob(srcPath);
-      if (!blob) throw new YoreError(`Cannot read file bytes: ${srcPath}`, "EIO");
       payload.blob = blob;
       delete payload.file;
     }
@@ -857,7 +872,8 @@ export function createVfsInstance(options: VfsInstanceOptions) {
     }
     const srcSub = subPathFor(srcBackend, srcPath);
     const dstSub = subPathFor(dstBackend, dstPath);
-    const result = await srcBackend.fs.move!(srcSub, dstSub);
+    if (!srcBackend.fs.move) throw new TypeError("Backend does not implement move");
+    const result = await srcBackend.fs.move(srcSub, dstSub);
     const entry = reshape(dstBackend, [result])[0];
     // Enriched move event so editor apps can follow the file. id is the
     // *same* inode on both sides (the whole point of the inode model);
@@ -937,7 +953,7 @@ export function createVfsInstance(options: VfsInstanceOptions) {
       // A static file is a site path: resolve it against the site root, not
       // the document (the native desktop has no document URL to resolve by).
       const res = await fetch(new URL(rec.file, SITE_BASE));
-      if (!res.ok) throw new Error("fetch " + rec.file + " → HTTP " + res.status);
+      if (!res.ok) throw new Error("fetch " + rec.file + " → HTTP " + String(res.status));
       return res.blob();
     }
     return bodyToBlob(rec);
@@ -1033,7 +1049,8 @@ export function createVfsInstance(options: VfsInstanceOptions) {
     // Capture id before delete so subscribers can identify the gone record.
     const rec = (await backend.fs.stat(sub)) as FileEntry | null;
     const id = rec?.id;
-    await backend.fs.remove!(sub);
+    if (!backend.fs.remove) throw new TypeError("Backend does not implement remove");
+    await backend.fs.remove(sub);
     notifyChange(path, { kind: "remove", id });
   }
 
@@ -1057,11 +1074,9 @@ export function createVfsInstance(options: VfsInstanceOptions) {
   function backendForId(id: string) {
     if (isListingId(id)) return null;
     for (const m of MOUNTS) {
-      if (!m.fs) continue;
       if (typeof m.fs.ownsId === "function" && m.fs.ownsId(id)) return m;
     }
     for (const m of MOUNTS) {
-      if (!m.fs) continue;
       if (typeof m.fs.ownsId !== "function") return m;
     }
     return null;
@@ -1074,7 +1089,8 @@ export function createVfsInstance(options: VfsInstanceOptions) {
     }
     const backend = backendForId(id);
     if (!backend) return null;
-    const rec = await backend.fs.statById!(id);
+    if (!backend.fs.statById) throw new TypeError("Backend does not implement statById");
+    const rec = await backend.fs.statById(id);
     return rec ? reshape(backend, [rec])[0] : null;
   }
 
@@ -1084,6 +1100,8 @@ export function createVfsInstance(options: VfsInstanceOptions) {
     return r;
   }
 
+  // Preserve metadata extensions on record literals without imposing an index signature.
+  // oxlint-disable-next-line typescript/no-unnecessary-type-parameters
   async function writeById<R extends FileRecord>(
     id: string,
     record: R,
@@ -1092,12 +1110,15 @@ export function createVfsInstance(options: VfsInstanceOptions) {
     if (isListingId(id)) erofs("writeById", id);
     const backend = backendForId(id);
     if (!backend) throw new Error("ENOENT: id " + id);
-    const result = await backend.fs.writeById!(id, record, writeCtx(opts));
+    if (!backend.fs.writeById) throw new TypeError("Backend does not implement writeById");
+    const result = await backend.fs.writeById(id, record, writeCtx(opts));
     const entry = reshape(backend, [result])[0];
     notifyChange(entry.path, { id });
     return entry;
   }
 
+  // Preserve metadata extensions on record literals without imposing an index signature.
+  // oxlint-disable-next-line typescript/no-unnecessary-type-parameters
   async function patchById<R extends FileRecord>(
     id: string,
     partial: R,
@@ -1114,8 +1135,10 @@ export function createVfsInstance(options: VfsInstanceOptions) {
       try {
         const existing = await backend.fs.readById(id);
         if (
-          existing &&
-          isNoOpPatch(existing as Record<string, unknown>, partial as Record<string, unknown>)
+          isNoOpPatch(
+            existing as Record<string, unknown> | null,
+            partial as Record<string, unknown>,
+          )
         ) {
           return reshape(backend, [existing])[0];
         }
@@ -1123,7 +1146,8 @@ export function createVfsInstance(options: VfsInstanceOptions) {
         /* fall through to the write */
       }
     }
-    const result = await backend.fs.patchById!(id, partial, writeCtx(opts));
+    if (!backend.fs.patchById) throw new TypeError("Backend does not implement patchById");
+    const result = await backend.fs.patchById(id, partial, writeCtx(opts));
     const entry = reshape(backend, [result])[0];
     notifyChange(entry.path, { id });
     return entry;
@@ -1134,10 +1158,12 @@ export function createVfsInstance(options: VfsInstanceOptions) {
     const backend = backendForId(id);
     if (!backend) return;
     // Capture path before delete so subscribers know what's gone.
-    const rec = (await backend.fs.statById!(id)) as FileEntry | null;
+    if (!backend.fs.statById) throw new TypeError("Backend does not implement statById");
+    const rec = (await backend.fs.statById(id)) as FileEntry | null;
     if (!rec) return;
-    const path = backend.path + (rec.path === "/" ? "" : rec.path);
-    await backend.fs.removeById!(id);
+    const path = backend.path + (rec.path === "/" ? "" : String(rec.path));
+    if (!backend.fs.removeById) throw new TypeError("Backend does not implement removeById");
+    await backend.fs.removeById(id);
     notifyChange(path, { kind: "remove", id });
   }
 
@@ -1154,10 +1180,12 @@ export function createVfsInstance(options: VfsInstanceOptions) {
     if (isListingId(id)) erofs("renameById", id);
     const backend = backendForId(id);
     if (!backend) throw new Error("ENOENT: id " + id);
-    const before = (await backend.fs.statById!(id)) as FileEntry | null;
+    if (!backend.fs.statById) throw new TypeError("Backend does not implement statById");
+    const before = (await backend.fs.statById(id)) as FileEntry | null;
     if (!before) throw new Error("ENOENT: id " + id);
-    const beforePath = backend.path + (before.path === "/" ? "" : before.path);
-    const after = await backend.fs.renameById!(id, { name, parentId, overwrite });
+    const beforePath = backend.path + (before.path === "/" ? "" : String(before.path));
+    if (!backend.fs.renameById) throw new TypeError("Backend does not implement renameById");
+    const after = await backend.fs.renameById(id, { name, parentId, overwrite });
     const entry = reshape(backend, [after])[0];
     const moveEvt = {
       kind: "move",
@@ -1232,13 +1260,16 @@ export function createVfsInstance(options: VfsInstanceOptions) {
     if (isListingId(id)) return id.slice("listing:".length);
     const backend = backendForId(id);
     if (!backend) return null;
-    const sub = await backend.fs.pathFor!(id);
+    if (!backend.fs.pathFor) throw new TypeError("Backend does not implement pathFor");
+    const sub = await backend.fs.pathFor(id);
     if (sub == null) return null;
     return backend.path + (sub === "/" ? "" : sub);
   }
 
   // ── Aliases ──────────────────────────────────────────────────────────
 
+  // Preserve metadata extensions on record literals without imposing an index signature.
+  // oxlint-disable-next-line typescript/no-unnecessary-type-parameters
   async function mkAlias<R extends FileRecord>(
     path: string,
     target: string,
@@ -1271,7 +1302,9 @@ export function createVfsInstance(options: VfsInstanceOptions) {
     let n = 1;
     while (await stat(parent + "/" + candidate)) {
       n++;
-      candidate = base.includes(".") ? base.replace(/(\.[^.]+)$/, ` (${n})$1`) : base + ` (${n})`;
+      candidate = base.includes(".")
+        ? base.replace(/(\.[^.]+)$/, ` (${String(n)})$1`)
+        : base + ` (${String(n)})`;
     }
     return candidate;
   }
@@ -1416,7 +1449,7 @@ export function createVfsInstance(options: VfsInstanceOptions) {
   async function endSessions() {
     const results = await Promise.allSettled([...liveSessions].map((session) => session.end()));
     const failures = results.flatMap((result) =>
-      result.status === "rejected" ? [result.reason] : [],
+      result.status === "rejected" ? [result.reason as unknown] : [],
     );
     if (failures.length === 1) throw failures[0];
     if (failures.length) throw new AggregateError(failures, "File session cleanup failed");
@@ -1459,7 +1492,7 @@ export function createVfsInstance(options: VfsInstanceOptions) {
     if (!opts) return undefined;
     const win = opts.window;
     const table = win ? windowSessions.get(win) : undefined;
-    const source = win?.app?.() ?? undefined;
+    const source = win?.app() ?? undefined;
     return {
       session: opts.session ?? null,
       ...(table ? { sessionFor: (id: string) => table.get(id) } : {}),
@@ -1498,7 +1531,7 @@ export function createVfsInstance(options: VfsInstanceOptions) {
     if (isListingId(id)) erofs("labelVersion", id);
     const backend = backendForId(id);
     if (!backend || typeof backend.fs.labelVersionById !== "function") {
-      throw new Error("ENOENT: version " + vid + " of id " + id);
+      throw new Error("ENOENT: version " + String(vid) + " of id " + id);
     }
     const row = await backend.fs.labelVersionById(id, vid, label);
     await notifyHistory(id);
@@ -1512,7 +1545,9 @@ export function createVfsInstance(options: VfsInstanceOptions) {
   async function listSessionsById(id: string): Promise<SessionInfo[]> {
     const backend = sessionBackend(id);
     if (!backend) return [];
-    return backend.fs.listSessionsById!(id);
+    if (!backend.fs.listSessionsById)
+      throw new TypeError("Backend does not implement listSessionsById");
+    return backend.fs.listSessionsById(id);
   }
   async function listSessions(path: string): Promise<SessionInfo[]> {
     const s = await stat(normalize(path));
@@ -1523,13 +1558,17 @@ export function createVfsInstance(options: VfsInstanceOptions) {
     const backend = sessionBackend(id);
     if (!backend) throw new YoreError(`No history for ${id}`, "ENOTSUP");
     const win = opts?.window ?? null;
-    const app = opts?.app ?? win?.app?.() ?? "script";
+    const app = opts?.app ?? win?.app() ?? "script";
     const participantsFromHost = options.participants?.() ?? [];
     const participants = opts?.participants ?? participantsFromHost;
-    const info = await backend.fs.beginSessionById!(id, { app, participants });
+    if (!backend.fs.beginSessionById)
+      throw new TypeError("Backend does not implement beginSessionById");
+    const info = await backend.fs.beginSessionById(id, { app, participants });
     const session = createFileSession(info.sid, id, {
       checkpoint: live(async (opts) => {
-        const row = await backend.fs.checkpointById!(id, opts?.label ?? null);
+        if (!backend.fs.checkpointById)
+          throw new TypeError("Backend does not implement checkpointById");
+        const row = await backend.fs.checkpointById(id, opts?.label ?? null);
         if (MOUNTS.includes(backend)) await notifyHistory(id);
         return row;
       }),
@@ -1549,15 +1588,15 @@ export function createVfsInstance(options: VfsInstanceOptions) {
     });
     if (win) {
       let table = windowSessions.get(win);
-      if (!table) windowSessions.set(win, (table = new Map()));
+      if (!table) windowSessions.set(win, (table = new Map<string, string>()));
       table.set(id, info.sid);
     }
     liveSessions.add(session);
     if (!stopSuspend && options.onSuspend)
       stopSuspend = options.onSuspend(() => {
-        void endSessions().catch((error) =>
-          console.error("[vfs] session suspension failed:", error),
-        );
+        void endSessions().catch((error: unknown) => {
+          console.error("[vfs] session suspension failed:", error);
+        });
       });
     await notifyHistory(id);
     return session;
@@ -1754,7 +1793,7 @@ export function createVfsInstance(options: VfsInstanceOptions) {
           failures.push(error);
         }
         const writers = await Promise.allSettled(
-          [...liveWriters.values()].map(async (writer) => writer.close()),
+          [...liveWriters.values()].map((writer) => promiseFrom(() => writer.close())),
         );
         for (const result of writers)
           if (result.status === "rejected") failures.push(result.reason);

@@ -9,7 +9,7 @@ export async function inspectProof(proof: SignedProof | string): Promise<void> {
   const result = await verifyProof(proof);
   const body = new Box().flexCol().gap(8).grow().minW(0).minH(0);
   body.child(
-    new Text(result.valid ? "Signature verified" : `Signature invalid: ${result.reason}`)
+    new Text(result.valid ? "Signature verified" : `Signature invalid: ${String(result.reason)}`)
       .foreground(result.valid ? Color.success : Color.danger)
       .weight(700),
   );

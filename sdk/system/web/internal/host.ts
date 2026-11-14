@@ -46,7 +46,7 @@ function ensurePublicReady(): Promise<void> {
     .catch(() => ({ hostname: "MY-COMPUTER", pubkey: "" }))
     .then((identity) => ensurePublicIndex({ hostname: identity.hostname }))
     .then(() => {})
-    .catch((err) => {
+    .catch((err: unknown) => {
       console.warn("[net-web/host] ensurePublicIndex failed:", err);
       publicReady = null; // retry next request
       // Don't fail the request on seed errors — servePage still returns ENOENT

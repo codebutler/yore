@@ -47,6 +47,7 @@
 // `phase: "cancel"` comes from: a caller that applied previews puts them back,
 // and records no undo step for a choice the user never made.
 
+import { requiredValue } from "../invariant.ts";
 import { Style } from "../style.ts";
 import type { WidgetEvent, WidgetEventResponse } from "../../../platform/renderer/types.ts";
 import { widgetStateIn } from "../host-services.ts";
@@ -95,6 +96,7 @@ import {
 } from "./widget.ts";
 import { widgetKernel } from "../widget-kernel-access.ts";
 import { describeDockLayout } from "../dock-layout-model.ts";
+import { itemAt } from "../../../std/array.ts";
 
 /** What a property row reads and writes. */
 export type PropertyValue = string | number | boolean;
@@ -512,10 +514,14 @@ export class PropertyGrid extends Widget {
         const sections = this.#sections.get();
         // Only the sections list is a dependency: the selected-key check and
         // the per-row bindings must not re-run the rebuild.
-        untrack(() => this.#rebuild(sections));
+        untrack(() => {
+          this.#rebuild(sections);
+        });
       }),
     );
-    this.own(() => this.#disposeBuilt());
+    this.own(() => {
+      this.#disposeBuilt();
+    });
   }
 
   /** Undo/redo discarded the in-progress digits. The next values push must show
@@ -800,7 +806,7 @@ export class PropertyGrid extends Widget {
         }
         section.content?.forEach((widget, index) =>
           this.#virtualEntries.push({
-            id: `content:${section.id}:${index}`,
+            id: `content:${section.id}:${String(index)}`,
             section,
             content: widget,
           }),
@@ -811,7 +817,7 @@ export class PropertyGrid extends Widget {
         .virtual({ estimateSize: ROW_HEIGHT, overscan: 1 })
         .onRowNeeded(({ index, row }) => {
           row.plain().wFull().minW(0);
-          const item = this.#visibleVirtual[index];
+          const item = itemAt(this.#visibleVirtual, index);
           if (!item) return;
           if (item.content) {
             row.child(contentRow(item.content, true));
@@ -828,8 +834,12 @@ export class PropertyGrid extends Widget {
             item.entry.row = property;
             property.own(() => {
               if (item.entry?.row === property) item.entry.row = null;
-              this.#editors.delete(item.entry!.key);
-              this.#cells.delete(item.entry!.key);
+              this.#editors.delete(
+                requiredValue(item.entry, "property-grid.ts: expected item.entry").key,
+              );
+              this.#cells.delete(
+                requiredValue(item.entry, "property-grid.ts: expected item.entry").key,
+              );
             });
             row.child(property);
           }
@@ -978,7 +988,10 @@ export class PropertyGrid extends Widget {
       .children([editor, this.#boundCell(key, binding)]);
     this.#cells.set(key, value);
     if (spec.kind !== "readonly" && spec.kind !== "formula") {
-      this.#editors.set(key, Array.isArray(control) ? control[0]! : control);
+      const candidate: unknown = Array.isArray(control) ? control[0] : control;
+      if (!(candidate instanceof Widget))
+        throw new Error("PropertyGrid editable row has no widget control");
+      this.#editors.set(key, candidate);
     }
     // Selecting on pointer-down, never with onClick: a press handler on the
     // row would make the ROW the renderer's press target for every click
@@ -1114,7 +1127,7 @@ export class PropertyGrid extends Widget {
     return true;
   }
 
-  #onKey(event: Extract<WidgetEvent, { type: "key" }>): WidgetEventResponse | void {
+  #onKey(event: Extract<WidgetEvent, { type: "key" }>): WidgetEventResponse | undefined {
     if (event.kind !== "down" || event.composing) return;
     const { shift, alt, ctrl, meta } = event.modifiers;
     const plain = !shift && !alt && !ctrl && !meta;
@@ -1134,7 +1147,7 @@ export class PropertyGrid extends Widget {
       const rows = this.#visibleRows();
       const index = rows.findIndex((r) => r.key === selected);
       const page = Math.max(1, Math.floor(measured(this.#body).height / ROW_HEIGHT));
-      const next = rows[navigate(event.key, index, rows.length, page)];
+      const next = itemAt(rows, navigate(event.key, index, rows.length, page));
       if (!next) return { type: "consume" };
       this.#select(next.key);
       this.#reveal(next.key);
@@ -1142,7 +1155,7 @@ export class PropertyGrid extends Widget {
       return { type: "consume" };
     }
     if (!fromGrid) return;
-    const first = this.#visibleRows()[0]?.key ?? null;
+    const first = itemAt(this.#visibleRows(), 0)?.key ?? null;
     if ((event.key === "Enter" || event.key === "F2") && plain && selected !== null) {
       return this.#edit(selected) ? { type: "consume" } : undefined;
     }
@@ -1393,7 +1406,7 @@ export class PropertyGrid extends Widget {
       .padL(4)
       .padY(0)
       .size(13)
-      .lineHeight(`${ROW_HEIGHT - 1}px`)
+      .lineHeight(`${String(ROW_HEIGHT - 1)}px`)
       .noBorder()
       .borderLeft(gridline())
       .background(transparentColor())
@@ -1407,7 +1420,9 @@ export class PropertyGrid extends Widget {
         mode.value(value === undefined ? "" : String(value));
       }),
     );
-    mode.onChange((value) => this.#emit(spec.modeKey, value, "commit"));
+    mode.onChange((value) => {
+      this.#emit(spec.modeKey, value, "commit");
+    });
     return [input, mode];
   }
 
@@ -1430,7 +1445,9 @@ export class PropertyGrid extends Widget {
         .bindPressed(on)
         .selectedStyle(new Style().background(accentColor(0.22)).foreground(foregroundColor()))
         .child(option.icon ? new Icon(option.icon).w(14).h(14) : new Text(option.label))
-        .onClick(() => this.#emit(spec.key, option.value, "commit"));
+        .onClick(() => {
+          this.#emit(spec.key, option.value, "commit");
+        });
     });
     return widgetKernel(new Box().flexRow().items("center").gap(1).padX(3).grow().minW(0))
       .semantics({ role: "radiogroup", label: spec.label })
@@ -1458,7 +1475,7 @@ export class PropertyGrid extends Widget {
       .h(ROW_HEIGHT - 1)
       .padL(4)
       .padY(0)
-      .lineHeight(`${ROW_HEIGHT - 1}px`)
+      .lineHeight(`${String(ROW_HEIGHT - 1)}px`)
       .noBorder()
       .background(transparentColor())
       .hover(new Style().background(accentColor(0.05)))
@@ -1470,7 +1487,9 @@ export class PropertyGrid extends Widget {
         select.value(value === undefined ? "" : String(value));
       }),
     );
-    select.onChange((value) => this.#emit(spec.key, parse(value), "commit"));
+    select.onChange((value) => {
+      this.#emit(spec.key, parse(value), "commit");
+    });
     return select;
   }
 
@@ -1503,7 +1522,9 @@ export class PropertyGrid extends Widget {
     this.#emphasis(text, spec.key);
     // The row's value is the colour's text form (`Color.toString()`): a theme
     // token stays a token and a light/dark pair stays a pair.
-    picker.onChange((change) => this.#emit(spec.key, change.value.toString(), change.phase));
+    picker.onChange((change) => {
+      this.#emit(spec.key, change.value.toString(), change.phase);
+    });
     if (spec.unset === undefined) return [picker, text];
     // The way back to "unset", offered on the row the user is on.
     const clear = new Button(spec.unset)
@@ -1521,7 +1542,9 @@ export class PropertyGrid extends Widget {
           return this.#selected.get() === spec.key && value !== undefined && value !== "";
         }),
       )
-      .onClick(() => this.#emit(spec.key, "", "commit"));
+      .onClick(() => {
+        this.#emit(spec.key, "", "commit");
+      });
     return [picker, text, clear];
   }
 
@@ -1533,7 +1556,9 @@ export class PropertyGrid extends Widget {
     const browse = moreButton()
       .tooltip("Browse")
       .ariaLabel(`Choose ${spec.label}`)
-      .onClick(() => pick({ key: spec.key, current: String(this.#shown(spec.key) ?? "") }));
+      .onClick(() => {
+        pick({ key: spec.key, current: String(this.#shown(spec.key) ?? "") });
+      });
     return [input, browse];
   }
 
@@ -1592,7 +1617,9 @@ export class PropertyGrid extends Widget {
           .rows(6)
           .w(NUMBER_WIDTH * 3)
           .value(start);
-        area.onInput((raw) => preview(raw));
+        area.onInput((raw) => {
+          preview(raw);
+        });
         return { content: area, value: () => area.getValue(), focus: () => area.focus() };
       },
     );
@@ -1640,8 +1667,12 @@ export class PropertyGrid extends Widget {
         done?.();
         open.focus();
       };
-      const ok = new Button("OK").onClick(() => finish("commit"));
-      const cancel = new Button("Cancel").onClick(() => finish("cancel"));
+      const ok = new Button("OK").onClick(() => {
+        finish("commit");
+      });
+      const cancel = new Button("Cancel").onClick(() => {
+        finish("cancel");
+      });
       // The colour picker's popover face, so every editor popover matches.
       const body = widgetKernel(
         new Box()
@@ -1674,7 +1705,9 @@ export class PropertyGrid extends Widget {
           settled = true;
           close = null;
         });
-        close = () => handle.close();
+        close = () => {
+          handle.close();
+        };
         built.focus();
       });
     });
@@ -1770,7 +1803,9 @@ function fontPanel(
     preview(formatPropertyFont(font));
   };
   const family = new Select(spec.families).minW(SELECT_MIN_WIDTH * 2).value(font.family);
-  family.onChange((value) => report({ family: value }));
+  family.onChange((value) => {
+    report({ family: value });
+  });
   const size = new Input({ bare: true })
     .type("number")
     .numericBounds({ min: spec.minSize ?? 6, max: spec.maxSize ?? 96, step: 1 })
@@ -1782,7 +1817,9 @@ function fontPanel(
   });
   const style = (label: string, key: "bold" | "italic" | "underline") => {
     const box = new Checkbox(label, font[key]);
-    box.onChange((checked) => report({ [key]: checked }));
+    box.onChange((checked) => {
+      report({ [key]: checked });
+    });
     return box;
   };
   const row = (label: string, control: Widget) =>
@@ -1817,7 +1854,9 @@ function iconPanel(
     .ariaLabel("Search icons")
     .placeholder("Search icons")
     .w(360)
-    .onInput((value) => query.set(value.trim().toLowerCase()));
+    .onInput((value) => {
+      query.set(value.trim().toLowerCase());
+    });
   const choices = ["", ...icons.filter((name) => name !== "")];
   const palette = new Box()
     .flexRow()

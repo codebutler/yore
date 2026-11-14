@@ -1,9 +1,13 @@
+import { required as requireFixture } from "../../std/testing/required.ts";
 import { describe, expect, test } from "bun:test";
 import { lowerStateLook, lowerStateLooks, sameStateLooks } from "./state-looks.ts";
 import { Color } from "../../std/color.ts";
 import { colorThemeValue } from "../../platform/renderer/color-value.ts";
 
-const paint = (text: string) => colorThemeValue(Color.parse(text)!);
+const paint = (text: string) =>
+  colorThemeValue(
+    requireFixture(Color.parse(text), "state-looks.test.ts:6: expected Color.parse(text)"),
+  );
 
 describe("lowerStateLook", () => {
   test("every field becomes its paint refinement", () => {

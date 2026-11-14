@@ -1,3 +1,4 @@
+import { defined } from "../invariants.ts";
 // Wrench state looks — the vocabulary (pure, bun-tested, no DOM/VFS at load).
 //
 // A control may carry a look for each of four interaction states (Hover,
@@ -169,13 +170,17 @@ export function lowerStateLook(fields: Readonly<Record<string, PropValue>>): Pai
     }
     switch (key) {
       case "background":
-        out.background = colorThemeValue(color!);
+        out.background = colorThemeValue(defined(color, "color must exist"));
         break;
       case "foreground":
-        out.foreground = colorThemeValue(color!);
+        out.foreground = colorThemeValue(defined(color, "color must exist"));
         break;
       case "border":
-        out.border = { width: 1, pattern: "solid", color: colorThemeValue(color!) };
+        out.border = {
+          width: 1,
+          pattern: "solid",
+          color: colorThemeValue(defined(color, "color must exist")),
+        };
         break;
       case "shadow":
         out.shadow = {
@@ -183,7 +188,7 @@ export function lowerStateLook(fields: Readonly<Record<string, PropValue>>): Pai
           offsetY: 2,
           blur: 8,
           spread: 0,
-          color: colorThemeValue(color!),
+          color: colorThemeValue(defined(color, "color must exist")),
         };
         break;
       case "opacity":

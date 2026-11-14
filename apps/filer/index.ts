@@ -34,8 +34,8 @@ export function isVisible(): boolean {
 
 // File-opener entry point. Called by file-opener.js when a `folder` entry
 // is double-clicked.
-export function openFile(entry: { path?: string } | null | undefined): void {
-  void openFiler(entry?.path || "/");
+export async function openFile(entry: { path?: string } | null | undefined): Promise<void> {
+  await openFiler(entry?.path || "/");
 }
 
 /** yfp://<host>/<path> → /Neighbors/<host>/<path> (Yore File Protocol);
@@ -62,7 +62,7 @@ export async function openUrl(url: URL | string): Promise<void> {
   if (!rest.startsWith("/")) rest = "/" + rest;
   if (rest === "/") rest = "";
   const path = host ? `/Neighbors/${host}${rest}` : "/Neighbors";
-  void openFiler(path);
+  await openFiler(path);
 }
 
 // "Filer.showDesktop()" verb — minimise every visible window so the

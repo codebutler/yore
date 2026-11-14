@@ -11,7 +11,9 @@ test("color scheme follows the OS until a choice overrides it, then resumes foll
         get: (key) => values.get(key) ?? null,
         set: (key, value) => void values.set(key, value),
         delete: (key) => void values.delete(key),
-        clear: () => values.clear(),
+        clear: () => {
+          values.clear();
+        },
         entries: () => [...values],
       },
       onLocalChange: (listener) => {

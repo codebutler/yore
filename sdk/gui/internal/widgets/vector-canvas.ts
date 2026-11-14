@@ -223,12 +223,16 @@ export class VectorCanvas extends Widget {
    * @wren-design
    */
   onVectorPointer(handler: (sample: VectorCanvasPointerSample) => void): this {
-    return this.onVectorCanvasPointerEvent((event) => handler(event.sample));
+    return this.onVectorCanvasPointerEvent((event) => {
+      handler(event.sample);
+    });
   }
 
   /** The scene was double-clicked. */
   onVectorDoubleClick(handler: (click: VectorCanvasDoubleClick) => void): this {
-    return this.onVectorCanvasDoubleClickEvent((event) => handler(event.click));
+    return this.onVectorCanvasDoubleClickEvent((event) => {
+      handler(event.click);
+    });
   }
 
   /** The open text field closed: the shape's key, its text, and how the edit ended. */
@@ -284,7 +288,9 @@ export class VectorCanvas extends Widget {
             return { type: "consume" };
           }
         })
-        .onInput(() => this.#sizeEditor());
+        .onInput(() => {
+          this.#sizeEditor();
+        });
       this.#editor = state;
       this.child(created);
       field = created;

@@ -1,3 +1,6 @@
+import { propertyAt } from "../../std/record.ts";
+import { itemAt } from "../../std/array.ts";
+import { promiseFrom } from "../../std/promise.ts";
 import { SkiaRichParagraphCache } from "./skia-rich-paragraph.ts";
 import { textMeasureTrace } from "./skia-text-measure-debug.ts";
 // The Skia realization of the retained `RichTextEditor`. The document, its
@@ -122,7 +125,7 @@ export interface SkiaRichTextServices {
   color(value: ThemeColor): InputColor;
   /** A theme colour as it prints: ink on paper (`printPalette`). */
   printColor(value: ThemeColor): InputColor;
-  invalidate(): void;
+  invalidate(): unknown;
   /** How the host's keyboard spells shortcuts and navigation. */
   readonly keyboardPlatform?: EditorKeyboardPlatform;
   /** The host's plain-text clipboard, when it has one. */
@@ -240,7 +243,12 @@ export class SkiaRichText {
         // Colours resolve while the layout is prepared: remember which theme.
         const theme = this.#themeKey();
         try {
-          const layout = await this.#prepareLayout(value.root, width, services.color, signal);
+          const layout = await this.#prepareLayout(
+            value.root,
+            width,
+            services.color.bind(services),
+            signal,
+          );
           try {
             const find = this.#find;
             if (
@@ -275,7 +283,7 @@ export class SkiaRichText {
       (layout) => {
         this.#presentedTheme = this.#layoutThemes.get(layout) ?? null;
         const prepared = this.#preparedFind.get(layout);
-        if (prepared && prepared.find === this.#find) this.#find!.tree = prepared.tree;
+        if (prepared && prepared.find === this.#find) this.#find.tree = prepared.tree;
         queueMicrotask(() => {
           this.#publishSelection();
           this.#publishObjectGeometry();
@@ -283,7 +291,7 @@ export class SkiaRichText {
       },
     );
     this.#owner = this.#surface.owner;
-    this.#observe(this.#surface.open(html));
+    void this.#observe(this.#surface.open(html));
   }
 
   // ── embedded objects ────────────────────────────────────────────────────
@@ -317,7 +325,7 @@ export class SkiaRichText {
     const key = path.join("/");
     let id = table.byPath.get(key);
     if (!id) {
-      id = `e${++this.#objectSeq}`;
+      id = `e${String(++this.#objectSeq)}`;
       table.byPath.set(key, id);
       table.byId.set(id, path);
     }
@@ -330,7 +338,7 @@ export class SkiaRichText {
     const path = this.#objectTable().byId.get(id);
     if (!path) return null;
     let node: RichTextTreeNode | undefined = this.#presented().presentation.root;
-    for (const index of path) node = node?.childNodes[index];
+    for (const index of path) node = node ? itemAt(node.childNodes, index) : undefined;
     return node && isRichEmbed(node) ? { node, path } : null;
   }
 
@@ -442,7 +450,7 @@ export class SkiaRichText {
 
   /** A picture's image, decoded once per source and drawn into its box. */
   #picture(bytes: Uint8Array): SkiaSvgDocument {
-    const key = `${bytes.length}:${bytes.subarray(0, 64).join(",")}:${bytes.subarray(-64).join(",")}`;
+    const key = `${String(bytes.length)}:${bytes.subarray(0, 64).join(",")}:${bytes.subarray(-64).join(",")}`;
     let document = this.#pictures.get(key);
     if (!document) {
       const { kit } = this.services;
@@ -457,15 +465,18 @@ export class SkiaRichText {
       document = {
         width: image.width(),
         height: image.height(),
-        render: (canvas, x, y, width, height) =>
+        render: (canvas, x, y, width, height) => {
           canvas.drawImageRectOptions(
             image,
             kit.XYWHRect(0, 0, image.width(), image.height()),
             kit.XYWHRect(x, y, width, height),
             kit.FilterMode.Linear,
             kit.MipmapMode.None,
-          ),
-        delete: () => image.delete(),
+          );
+        },
+        delete: () => {
+          image.delete();
+        },
       };
       this.#pictures.set(key, document);
     }
@@ -569,7 +580,7 @@ export class SkiaRichText {
     if (this.#refusal) return;
     // A resize may scroll (the caret is kept in view) without a new
     // presentation: the selected object's geometry follows.
-    this.#observe(
+    void this.#observe(
       this.#surface.setViewport(next).then(() => {
         if (!this.#disposed) this.#publishObjectGeometry();
       }),
@@ -590,7 +601,7 @@ export class SkiaRichText {
       !this.#refusal
     ) {
       this.#requestedTheme = theme;
-      this.#observe(this.#owner.refreshPresentation());
+      void this.#observe(this.#owner.refreshPresentation());
     }
     const { kit } = this.services;
     const box = this.#viewport;
@@ -636,7 +647,7 @@ export class SkiaRichText {
       focused && this.#editable && this.#blink.visible,
       this.#highlightRects(),
       this.services.profile === "word-processor" &&
-        this.#owner.presented &&
+        this.#hasPresentation() &&
         isEmptyRichPage(this.#owner.presented.presentation.root)
         ? (surface, x, y) => {
             const hint = RICH_TEXT_PAGE_BLOCKS.placeholder;
@@ -682,6 +693,11 @@ export class SkiaRichText {
 
   /** Find's marks as the word processor paints them: accent at 0.25, the
    * current one at 0.5. */
+  // Host callbacks can change the owner while a draw is being prepared.
+  #hasPresentation(): boolean {
+    return this.#owner.presented !== null;
+  }
+
   #highlightRects(): {
     readonly rect: Rect;
     readonly color: InputColor;
@@ -726,10 +742,11 @@ export class SkiaRichText {
     const foreground = this.services.color({ token: "foreground", opacity: 1 });
     const activeColor = this.services.color(RICH_TEXT_PAGE_BLOCKS.findActive);
     const matchColor = this.services.color(RICH_TEXT_PAGE_BLOCKS.findMatch);
-    find.tree.selections.forEach((selection, index) => {
+    const tree = find.tree;
+    tree.selections.forEach((selection, index) => {
       const active = index === find.active;
       const color = active ? activeColor : matchColor;
-      const rects = find.tree!.rects;
+      const rects = tree.rects;
       for (const rect of rects
         ? (rects[index] ?? [])
         : this.#surface.paintGeometry(() => this.#surface.rangeRects(selection), []))
@@ -741,8 +758,10 @@ export class SkiaRichText {
   #drawRefusal(canvas: SkiaCanvas): void {
     const { kit, text } = this.services;
     const box = this.#viewport;
-    const reason =
-      this.#refusal instanceof Error ? this.#refusal.message : String(this.#refusal ?? "");
+    const refusal: unknown = this.#refusal;
+    // Preserve the diagnostic spelling of arbitrary rejected values, including custom toString.
+    // eslint-disable-next-line typescript/no-base-to-string
+    const reason = refusal instanceof Error ? refusal.message : String(refusal ?? "");
     const lines = ["This document can't be drawn by the Skia renderer yet.", reason];
     const paint = new kit.Paint();
     canvas.save();
@@ -852,7 +871,7 @@ export class SkiaRichText {
     const platform = this.services.keyboardPlatform ?? "other";
     const navigation = richEditorNavigation(key, modifiers, platform);
     if (navigation) {
-      this.#observe(this.#navigate(navigation));
+      void this.#observe(this.#navigate(navigation));
       this.#blink.reset();
       return true;
     }
@@ -864,11 +883,13 @@ export class SkiaRichText {
     const command = richEditorKeyCommand(key, modifiers, platform);
     if (!command) return false;
     if (command.type === "select-all") {
-      this.#observe(
-        this.#owner.selectFromHost(async (value) => ({
-          anchor: { path: [], offset: 0 },
-          focus: { path: [], offset: value.presentation.root.childNodes.length },
-        })),
+      void this.#observe(
+        this.#owner.selectFromHost((value) =>
+          promiseFrom(() => ({
+            anchor: { path: [], offset: 0 },
+            focus: { path: [], offset: value.presentation.root.childNodes.length },
+          })),
+        ),
       );
       return true;
     }
@@ -927,12 +948,14 @@ export class SkiaRichText {
       const source = await mapRichClipboardTree(
         fragment.root,
         (node) => {
-          const value = node.attributes[richTextColorAttribute];
+          const value = propertyAt(node.attributes, richTextColorAttribute);
           if (value === undefined) return node.attributes;
           const [r, g, b, a] = Array.from(this.services.color(decodeRichTextColor(value)));
-          const color = `rgba(${Math.round(r * 255)}, ${Math.round(g * 255)}, ${Math.round(b * 255)}, ${a})`;
+          const color = `rgba(${String(Math.round(r * 255))}, ${String(Math.round(g * 255))}, ${String(Math.round(b * 255))}, ${String(a)})`;
           const { [richTextColorAttribute]: _resolved, ...attributes } = node.attributes;
-          const style = (attributes.style ?? "").replace(/(^|;)\s*color\s*:[^;]*/giu, "$1").trim();
+          const style = (propertyAt(attributes, "style") ?? "")
+            .replace(/(^|;)\s*color\s*:[^;]*/giu, "$1")
+            .trim();
           return {
             ...attributes,
             style: `${style}${style && !style.endsWith(";") ? ";" : ""}color: ${color}`,
@@ -957,7 +980,7 @@ export class SkiaRichText {
       const written = await clipboard.writeRich(text, html);
       if (!written) throw new Error("The host clipboard refused the copied content");
     };
-    this.#observe(
+    void this.#observe(
       (cut ? this.#owner.cutInput(write) : this.#owner.copyInput(write)).then(() => {
         if (cut) this.#input("deleteByCut");
       }),
@@ -1084,7 +1107,7 @@ export class SkiaRichText {
   #send(command: RichEditingInput): void {
     const sample = richInputSample(command);
     this.#blink.reset();
-    this.#observe(
+    void this.#observe(
       this.#owner.input(command).then(() => {
         // Only accepted, presented input reaches the application's dirty and
         // save hooks; a provisional composition is not a persistence event.
@@ -1108,7 +1131,9 @@ export class SkiaRichText {
     copy = false,
   ): void {
     if (phase === "move") this.#surface.scrollTowards(x, y);
-    this.#geometryInput(() => this.#pointerInput(phase, x, y, shift, time, copy));
+    this.#geometryInput(() => {
+      this.#pointerInput(phase, x, y, shift, time, copy);
+    });
   }
 
   #geometryDepth = 0;
@@ -1229,7 +1254,7 @@ export class SkiaRichText {
     // A click (press and release over the same link) is the link's, as the
     // browser's click event is: the application may open it. The caret moves
     // there either way.
-    if (link && link.path === gesture.link!.path)
+    if (link && link.path === gesture.link.path)
       this.services.emit({ type: "rich-text-link", id: this.id, href: link.href });
     // Every click reports the object it was on, or null (the browser's click
     // event on an embed or beside one); a second press on one is its double
@@ -1247,15 +1272,17 @@ export class SkiaRichText {
         id: this.id,
         embed: { ...clicked, double: true },
       });
-    this.#observe(
+    void this.#observe(
       this.#owner
         // Commit after the input queued before it. A selection-only change in
         // between (the first press of a double click) leaves the tree the
         // gesture measured; any edit makes its points stale.
-        .selectFromHost(async (value) => {
-          if (value.presentation.html !== gesture.html)
-            throw new Error("Rich pointer selection outlived its document");
-          return gesture.selection;
+        .selectFromHost((value) => {
+          return promiseFrom(() => {
+            if (value.presentation.html !== gesture.html)
+              throw new Error("Rich pointer selection outlived its document");
+            return gesture.selection;
+          });
         })
         .finally(() => {
           if (!this.#disposed) this.#surface.setProvisional(0, null);
@@ -1272,7 +1299,7 @@ export class SkiaRichText {
     const command = richTextDropCommand(snapshot.state.selection, target, copy);
     if (!command) return;
     this.#blink.reset();
-    this.#observe(
+    void this.#observe(
       this.#owner
         .apply({ session: this.#owner.session, baseRevision: revision, command })
         .then(() => {
@@ -1301,8 +1328,14 @@ export class SkiaRichText {
     let node = snapshot.presentation.root;
     let found: { node: RichTextTreeNode; path: readonly number[] } | null = null;
     for (let depth = 0; depth < point.path.length; depth++) {
-      node = node.childNodes[point.path[depth]];
-      if (node?.nodeType === 1 && node.tagName === "A" && node.attributes.href !== undefined)
+      const child = itemAt(node.childNodes, point.path[depth]);
+      if (!child) return null;
+      node = child;
+      if (
+        node.nodeType === 1 &&
+        node.tagName === "A" &&
+        propertyAt(node.attributes, "href") !== undefined
+      )
         found = { node, path: point.path.slice(0, depth + 1) };
     }
     if (!found) return null;
@@ -1314,7 +1347,7 @@ export class SkiaRichText {
     const inside = rects.some(
       (rect) => at.x >= rect.left && at.x < rect.right && at.y >= rect.top && at.y < rect.bottom,
     );
-    return inside ? { href: found.node.attributes.href!, path: found.path.join("/") } : null;
+    return inside ? { href: found.node.attributes.href, path: found.path.join("/") } : null;
   }
 
   scroll(dx: number, dy: number): void {
@@ -1461,7 +1494,7 @@ export class SkiaRichText {
         return { type: "selection", value: this.#selection() };
       case "set-selection": {
         const snapshot = this.#presented();
-        this.#observe(
+        void this.#observe(
           this.#owner.selectText(snapshot.state.text, {
             anchor: action.selection.from,
             focus: action.selection.to,
@@ -1483,7 +1516,7 @@ export class SkiaRichText {
         return { type: "boolean", value: this.#tab(action.backward) };
       case "text-color":
         this.#presented();
-        this.#observe(
+        void this.#observe(
           this.#owner.input({ type: "text-color", color: action.color }).then(() => {
             this.#check();
             this.#input(RICH_TEXT_COLOR_INPUT_TYPE);
@@ -1645,7 +1678,7 @@ export class SkiaRichText {
     look: RichTextProfileLook = this.services.look,
   ) {
     const { services } = this;
-    const context = `${this.#themeKey()}:${services.text.fontRevision}:${services.text.measurementRevision}`;
+    const context = `${this.#themeKey()}:${String(services.text.fontRevision)}:${String(services.text.measurementRevision)}`;
     if (context !== this.#cacheContext) {
       this.#paragraphCache.dispose();
       this.#cacheContext = context;
@@ -1705,7 +1738,7 @@ export class SkiaRichText {
     const layout = await this.#prepareLayout(
       root,
       pdfPrintableWidth(page),
-      this.services.printColor,
+      this.services.printColor.bind(this.services),
       new AbortController().signal,
       look.print
         ? {
@@ -1828,10 +1861,12 @@ export class SkiaRichText {
       return true;
     }
     const html = snapshot.presentation.html;
-    this.#observe(
-      this.#owner.selectFromHost(async (value) => {
-        if (value.presentation.html !== html) throw new Error("Rich tab outlived its document");
-        return target.selection;
+    void this.#observe(
+      this.#owner.selectFromHost((value) => {
+        return promiseFrom(() => {
+          if (value.presentation.html !== html) throw new Error("Rich tab outlived its document");
+          return target.selection;
+        });
       }),
     );
     return true;
@@ -1927,7 +1962,8 @@ export class SkiaRichText {
       range.from,
       true,
     );
-    return current!;
+    if (current === null) throw new Error("Rich layout command did not complete");
+    return current;
   }
 
   #format(command: RichTextFormatCommand, value?: string): void {
@@ -1937,7 +1973,7 @@ export class SkiaRichText {
       return;
     }
     const work = this.#owner.format(command, value);
-    this.#observe(
+    void this.#observe(
       work.then(() => {
         this.#check();
         this.#input(richFormatInputType(command));
@@ -1945,10 +1981,12 @@ export class SkiaRichText {
     );
   }
 
-  async #ranges(values: readonly RichTextRange[]): Promise<RichTextRange[]> {
-    this.#check();
-    this.#requireEditable();
-    return richReplacementRanges(values, this.#presented().state.text.length);
+  #ranges(values: readonly RichTextRange[]): Promise<RichTextRange[]> {
+    return promiseFrom(() => {
+      this.#check();
+      this.#requireEditable();
+      return richReplacementRanges(values, this.#presented().state.text.length);
+    });
   }
 
   async #apply(command: Parameters<RichEditingHost["apply"]>[0]["command"]): Promise<string> {
@@ -1987,7 +2025,7 @@ export class SkiaRichText {
       return {
         from: span?.start ?? at,
         to: span?.end ?? at,
-        href: node.attributes.href ?? "",
+        href: propertyAt(node.attributes, "href") ?? "",
         text: text(node),
       };
     }

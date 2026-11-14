@@ -62,10 +62,12 @@ export class PdfPageView extends Widget {
 
   /** Where the current highlight came out, from the page's top. */
   onHighlight(handler: (placement: PdfHighlightPlacement) => void): this {
-    return this.onPdfPageHighlightEvent((event) => handler(event.placement));
+    return this.onPdfPageHighlightEvent((event) => {
+      handler(event.placement);
+    });
   }
 }
 
 function sameRanges(a: readonly PdfTextRange[], b: readonly PdfTextRange[]): boolean {
-  return a.length === b.length && a.every((r, i) => r.start === b[i]!.start && r.end === b[i]!.end);
+  return a.length === b.length && a.every((r, i) => r.start === b[i].start && r.end === b[i].end);
 }

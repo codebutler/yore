@@ -1,3 +1,4 @@
+import { itemAt } from "../../std/array.ts";
 // The Wren language service — pure, headless, bun-tested. One resolver for
 // every code-intelligence feature of a Wren editor: what a hover says, where
 // Go to Definition goes, and what completion offers after a name or a dot.
@@ -228,7 +229,10 @@ function analyze(source: string): UnitScopes {
     });
     analyses.set(source, a);
     // A small cache: the files open in an editor, a few edits deep.
-    if (analyses.size > 64) analyses.delete(analyses.keys().next().value!);
+    if (analyses.size > 64) {
+      const first = analyses.keys().next();
+      if (!first.done) analyses.delete(first.value);
+    }
   }
   return a;
 }
@@ -246,12 +250,12 @@ function around<T>(
   let best = -1;
   while (lo <= hi) {
     const mid = (lo + hi) >> 1;
-    if (from(items[mid]!) <= offset) {
+    if (from(items[mid]) <= offset) {
       best = mid;
       lo = mid + 1;
     } else hi = mid - 1;
   }
-  const item = best >= 0 ? items[best]! : null;
+  const item = best >= 0 ? items[best] : null;
   return item && offset <= to(item) ? item : null;
 }
 
@@ -277,7 +281,7 @@ function assignmentsOf(scopes: UnitScopes): ReadonlyMap<string, readonly number[
     byName = new Map();
     const t = scopes.tokens;
     for (let k = 0; k < t.length; k++) {
-      const x = t[k]!;
+      const x = t[k];
       if (x.kind !== "ident" || t[k + 1]?.text !== "=" || t[k - 1]?.text === ".") continue;
       const list = byName.get(x.text);
       if (list) list.push(x.start);
@@ -294,7 +298,7 @@ function leadingComment(scopes: UnitScopes, line: number): string {
   const out: string[] = [];
   for (let n = line - 1; n >= 1; n--) {
     const from = lineStarts[n - 1] ?? source.length;
-    const next = lineStarts[n];
+    const next = itemAt(lineStarts, n);
     const text = source.slice(from, next === undefined ? undefined : next - 1).trim();
     if (!text.startsWith("//")) break;
     out.unshift(text.replace(/^\/\/+\s?/, ""));
@@ -332,7 +336,7 @@ function outlineMember(
   const base = m.name.replace(/=$/, "");
   let nameTok: Token | undefined;
   for (let k = tokenIndexFrom(scopes.tokens, m.start); k < scopes.tokens.length; k++)
-    if (scopes.tokens[k]!.text === base) {
+    if (scopes.tokens[k].text === base) {
       nameTok = scopes.tokens[k];
       break;
     }
@@ -397,7 +401,7 @@ const COMPARISON = new Set(["==", "!=", "<", ">", "<=", ">=", "&&", "||", "is", 
 /** The one type every item has (a literal's element, § 3.8), or undefined
  *  when they differ or there are none. */
 function oneClass(types: readonly Type[]): Type | undefined {
-  const first = types[0];
+  const first = itemAt(types, 0);
   if (!first) return undefined;
   return types.every((t) => sameType(t, first)) ? first : undefined;
 }
@@ -451,8 +455,8 @@ function openerOf(tokens: readonly Token[], close: number): number {
   if (!open) return -1;
   let depth = 0;
   for (let k = close; k >= 0; k--) {
-    const x = tokens[k]!.text;
-    if (tokens[k]!.kind !== "punct") continue;
+    const x = tokens[k].text;
+    if (tokens[k].kind !== "punct") continue;
     if (x === shut) depth++;
     else if (x === open && --depth === 0) return k;
   }
@@ -466,8 +470,8 @@ function closerOf(tokens: readonly Token[], open: number): number {
   const shut = opened === "(" ? ")" : opened === "[" ? "]" : opened === "{" ? "}" : null;
   let depth = 0;
   for (let k = open; k < tokens.length; k++) {
-    const x = tokens[k]!.text;
-    if (tokens[k]!.kind !== "punct") continue;
+    const x = tokens[k].text;
+    if (tokens[k].kind !== "punct") continue;
     if (x === opened) depth++;
     else if (x === shut && --depth === 0) return k;
   }
@@ -480,12 +484,12 @@ function closerOf(tokens: readonly Token[], open: number): number {
 function chainStart(tokens: readonly Token[], idx: number): number {
   let k = idx;
   for (;;) {
-    const t = tokens[k];
+    const t = itemAt(tokens, k);
     if (!t) return k + 1;
     if (t.text === ")" || t.text === "]") {
       const o = openerOf(tokens, k);
       if (o < 0) return k + 1;
-      const before = tokens[o - 1];
+      const before = itemAt(tokens, o - 1);
       const continues =
         before &&
         (before.text === ")" ||
@@ -517,12 +521,12 @@ const NOT_INDEXED = new Set([...NOT_CALLS, "else"]);
  *  `f()[0]`, `m["k"][0]`, `"abc"[0]`) rather than open a list literal?
  *  A value on an earlier line ends its statement there. */
 function indexes(tokens: readonly Token[], k: number): boolean {
-  const before = tokens[k - 1];
-  if (!before || before.line !== tokens[k]!.line) return false;
+  const before = itemAt(tokens, k - 1);
+  if (!before || before.line !== tokens[k].line) return false;
   if (before.kind === "ident") return !NOT_INDEXED.has(before.text);
   // `if (ready) [1]`: a statement's condition, not a value.
   if (before.text === ")") {
-    const word = tokens[openerOf(tokens, k - 1) - 1];
+    const word = itemAt(tokens, openerOf(tokens, k - 1) - 1);
     return !(word?.kind === "ident" && NOT_INDEXED.has(word.text));
   }
   return before.kind === "string" || before.text === "]";
@@ -591,8 +595,8 @@ function paramNames(m: LangMember): string[] {
     ? m.params.map((p) => p.name)
     : parameterSpans(m.display, 0).map((s) => m.display.slice(s.start, s.end));
   return names.map((raw, i) => {
-    const name = raw.split(/:| as /)[0]!.trim();
-    return /^[a-z][A-Za-z0-9_]*$/.test(name) ? name : `arg${i + 1}`;
+    const name = raw.split(/:| as /)[0].trim();
+    return /^[a-z][A-Za-z0-9_]*$/.test(name) ? name : `arg${String(i + 1)}`;
   });
 }
 
@@ -928,9 +932,9 @@ export function createWrenLanguageService(opts: LanguageServiceOptions): WrenLan
     const classes = receiverClasses(type);
     if (!classes) return [];
     const per = classes.map((c) => classMembers(c.name, c.static));
-    if (per.length === 1) return per[0]!;
+    if (per.length === 1) return per[0];
     const rest = per.slice(1).map((l) => new Set(l.map((x) => x.member.name)));
-    return per[0]!.filter((x) => rest.every((names) => names.has(x.member.name)));
+    return per[0].filter((x) => rest.every((names) => names.has(x.member.name)));
   }
   function classMembers(
     className: string,
@@ -942,7 +946,7 @@ export function createWrenLanguageService(opts: LanguageServiceOptions): WrenLan
     const out: { owner: LangClass; member: LangMember }[] = [];
     const seen = new Set<string>();
     const add = (owner: LangClass, member: LangMember) => {
-      const id = `${member.name}`;
+      const id = member.name;
       if (seen.has(id)) return;
       seen.add(id);
       out.push({ owner, member });
@@ -1018,14 +1022,14 @@ export function createWrenLanguageService(opts: LanguageServiceOptions): WrenLan
   /** The class of the value tokens [from, to) produce, when it is plain. */
   function inferTokens(ctx: Context, from: number, to: number): Type | undefined {
     const t = ctx.scopes.tokens;
-    const first = t[from];
+    const first = itemAt(t, from);
     if (!first || from >= to) return undefined;
     const skip = (k: number) => Math.min(closerOf(t, k) + 1, to);
     /** The end of a list item or map entry starting at `k`. */
     const itemEnd = (k: number, close: number) => {
       let depth = 0;
       for (; k < close; k++) {
-        const x = t[k]!.text;
+        const x = t[k].text;
         if (x === "(" || x === "[" || x === "{") depth++;
         else if (x === ")" || x === "]" || x === "}") depth--;
         else if (x === "," && depth === 0) break;
@@ -1083,7 +1087,7 @@ export function createWrenLanguageService(opts: LanguageServiceOptions): WrenLan
         const end = itemEnd(j, k - 1);
         let colon = -1;
         for (let c = j, depth = 0; c < end; c++) {
-          const x = t[c]!.text;
+          const x = t[c].text;
           if (x === "(" || x === "[" || x === "{") depth++;
           else if (x === ")" || x === "]" || x === "}") depth--;
           else if (x === ":" && depth === 0) {
@@ -1125,7 +1129,7 @@ export function createWrenLanguageService(opts: LanguageServiceOptions): WrenLan
       }
       if (t[k]?.text === "[" && k < to) {
         // A string-literal key (`c["name"]`) is kept: a record's field.
-        const key = t[k + 1];
+        const key = itemAt(t, k + 1);
         const literal =
           key?.kind === "string" && t[k + 2]?.text === "]" && !key.text.includes("%(")
             ? key.text.slice(1, -1)
@@ -1135,14 +1139,14 @@ export function createWrenLanguageService(opts: LanguageServiceOptions): WrenLan
         continue;
       }
       if (t[k]?.text === "." && t[k + 1]?.kind === "ident" && k + 1 < to) {
-        parts.push(t[k + 1]!.text);
+        parts.push(t[k + 1].text);
         k += 2;
         continue;
       }
       break;
     }
     // A comparison makes it something else.
-    if (k < to && COMPARISON.has(t[k]!.text)) return undefined;
+    if (k < to && COMPARISON.has(t[k].text)) return undefined;
     // So may any operator; a certain answer reads the whole expression.
     if (k < to) return undefined;
     if (base) return walkType(base, parts, ctx.inferring, calls);
@@ -1268,7 +1272,7 @@ export function createWrenLanguageService(opts: LanguageServiceOptions): WrenLan
    *  parameter's is what the callee passes it; a loop variable's is its
    *  sequence's element; else its declaration's value's. */
   function localType(ctx: Context, l: LocalName): Type | undefined {
-    const id = `${ctx.unit.id}:${l.at.start}`;
+    const id = `${ctx.unit.id}:${String(l.at.start)}`;
     if (l.annotation)
       return annotationType(l.annotation.text, typeParamsIn(ctx.cls, ctx.member), shallowRecord);
     if (l.kind === "param" && !l.block) return overriddenParamType(ctx, l);
@@ -1323,7 +1327,7 @@ export function createWrenLanguageService(opts: LanguageServiceOptions): WrenLan
       if (open + 1 < end) {
         args = 1;
         for (let k = open + 1, depth = 0; k < end; k++) {
-          const x = t[k]!.text;
+          const x = t[k].text;
           if (x === "(" || x === "[" || x === "{") depth++;
           else if (x === ")" || x === "]" || x === "}") depth--;
           else if (x === "," && depth === 0) args++;
@@ -1331,12 +1335,12 @@ export function createWrenLanguageService(opts: LanguageServiceOptions): WrenLan
       }
       end = open - 1;
     }
-    const name = t[end];
+    const name = itemAt(t, end);
     if (name?.kind !== "ident") return undefined;
     let via: Type | undefined;
     if (t[end - 1]?.text === ".") {
       const start = chainStart(t, end - 2);
-      via = inferTokens(contextAt(ctx.unit, t[start]!.start, ctx.inferring), start, end - 1);
+      via = inferTokens(contextAt(ctx.unit, t[start].start, ctx.inferring), start, end - 1);
     } else via = receiverType(contextAt(ctx.unit, name.start, ctx.inferring)) ?? undefined;
     if (!via) return undefined;
     const members = overloadsOf(via, name.text);
@@ -1457,7 +1461,9 @@ export function createWrenLanguageService(opts: LanguageServiceOptions): WrenLan
   ): Type {
     const { member } = found;
     const classParams = classNamed(className)?.typeParams ?? [];
-    const bindings = site ? callBindings(found, classObject(className), site).map : new Map();
+    const bindings = site
+      ? callBindings(found, classObject(className), site).map
+      : new Map<string, Type>();
     const declared = member.returns;
     if (declared?.kind === "class" && declared.args?.length)
       return close(declared, [...classParams, ...(member.typeParams ?? [])], bindings);
@@ -1478,7 +1484,7 @@ export function createWrenLanguageService(opts: LanguageServiceOptions): WrenLan
     if (shut <= open + 1) return out;
     let from = open + 1;
     for (let k = from, depth = 0; k <= shut; k++) {
-      const x = t[k]!.text;
+      const x = t[k].text;
       if (k === shut || (x === "," && depth === 0)) {
         out.push([from, k]);
         from = k + 1;
@@ -1493,15 +1499,15 @@ export function createWrenLanguageService(opts: LanguageServiceOptions): WrenLan
   function blockResult(ctx: Context, block: readonly [number, number]): Type | undefined {
     const t = ctx.scopes.tokens;
     const [open, shut] = block;
-    if (t[shut]!.line !== t[open]!.line) return undefined;
+    if (t[shut].line !== t[open].line) return undefined;
     let from = open + 1;
     if (t[from]?.text === "|") {
       from++;
-      while (from < shut && t[from]!.text !== "|") from++;
+      while (from < shut && t[from].text !== "|") from++;
       from++;
     }
     if (from >= shut) return undefined;
-    return inferTokens(contextAt(ctx.unit, t[from]!.start, ctx.inferring), from, shut);
+    return inferTokens(contextAt(ctx.unit, t[from].start, ctx.inferring), from, shut);
   }
   /** A call's type arguments (a generic method's own, and for a
    *  constructor its class's), from the types of what it is given: each
@@ -1566,7 +1572,7 @@ export function createWrenLanguageService(opts: LanguageServiceOptions): WrenLan
     // The name's token: the one the caret is in (a caret mid-word is past
     // its start), or the one starting there.
     const i = tokenIndexFrom(ctx.scopes.tokens, ctx.offset);
-    const tok = [ctx.scopes.tokens[i], ctx.scopes.tokens[i - 1]].find(
+    const tok = [itemAt(ctx.scopes.tokens, i), itemAt(ctx.scopes.tokens, i - 1)].find(
       (t) => t && t.start <= ctx.offset && ctx.offset <= t.end && t.text === name,
     );
     const at = tok ? tok.start : ctx.offset;
@@ -1704,7 +1710,11 @@ export function createWrenLanguageService(opts: LanguageServiceOptions): WrenLan
     const implicit = (): Resolution | null => {
       if (!self) return null;
       const found =
-        memberOf(self, name) ?? (otherSide(self) ? memberOf(otherSide(self)!, name) : null);
+        memberOf(self, name) ??
+        (() => {
+          const other = otherSide(self);
+          return other ? memberOf(other, name) : null;
+        })();
       return found ? asMember(found, self) : null;
     };
     if (lower) {
@@ -1766,7 +1776,7 @@ export function createWrenLanguageService(opts: LanguageServiceOptions): WrenLan
 
   // ── Hover ────────────────────────────────────────────────────────────────
   function typeLabel(type: Type | undefined): string {
-    return type ? (isStaticType(type) ? `class ${classNameOf(type)}` : typeName(type)) : "";
+    return type ? (isStaticType(type) ? `class ${String(classNameOf(type))}` : typeName(type)) : "";
   }
   /** `name as List(of Contact)` — the notation — or, for a class object,
    *  `name: class Button` (a class is a value, not a type). */
@@ -1775,7 +1785,7 @@ export function createWrenLanguageService(opts: LanguageServiceOptions): WrenLan
     return isStaticType(type) ? `${name}: ${typeLabel(type)}` : `${name} as ${typeLabel(type)}`;
   }
   function lineOfDef(def: Definition | undefined): string {
-    return def?.kind === "source" ? `line ${def.line}` : "";
+    return def?.kind === "source" ? `line ${String(def.line)}` : "";
   }
   function deprecatedNote(text: string | undefined): string {
     return text === undefined ? "" : text ? `Deprecated: ${text}` : "Deprecated.";
@@ -1823,7 +1833,8 @@ export function createWrenLanguageService(opts: LanguageServiceOptions): WrenLan
         };
       }
       case "class": {
-        const cls = r.cls!;
+        const cls = r.cls;
+        if (!cls) throw new Error(`Resolved class ${r.name} has no declaration`);
         const lineageText =
           cls.superclass && cls.superclass !== "Object" ? ` is ${cls.superclass}` : "";
         const where =
@@ -1916,7 +1927,7 @@ export function createWrenLanguageService(opts: LanguageServiceOptions): WrenLan
         m.kind === "constructor" && viaClass ? ` as ${viaClass}` : ""
       }`,
       ...(m.description || owner.name
-        ? { info: [m.description, `${owner.name}`].filter(Boolean).join("\n\n") }
+        ? { info: [m.description, owner.name].filter(Boolean).join("\n\n") }
         : {}),
       ...(type ? { type: typeKey(type) } : {}),
       ...(callType ? { callType: typeKey(callType) } : {}),
@@ -2125,7 +2136,8 @@ export function createWrenLanguageService(opts: LanguageServiceOptions): WrenLan
       for (const m of rows.members) need(m.type);
     }
     while (pending.length) {
-      const k = pending.pop()!;
+      const k = pending.pop();
+      if (k === undefined) break;
       const type = knownTypes.get(k);
       if (types.has(k) || !type) continue;
       const rows = cachedRows(type);
@@ -2173,7 +2185,7 @@ export function createWrenLanguageService(opts: LanguageServiceOptions): WrenLan
     let k = -1;
     for (let lo = 0, hi = tokens.length - 1; lo <= hi; ) {
       const mid = (lo + hi) >> 1;
-      if (tokens[mid]!.start < offset) {
+      if (tokens[mid].start < offset) {
         k = mid;
         lo = mid + 1;
       } else hi = mid - 1;
@@ -2198,8 +2210,8 @@ export function createWrenLanguageService(opts: LanguageServiceOptions): WrenLan
     let depth = 0;
     let commas = 0;
     const frames: number[] = [];
-    for (; k >= 0 && tokens[k]!.start >= floor; k--) {
-      const tok = tokens[k]!;
+    for (; k >= 0 && tokens[k].start >= floor; k--) {
+      const tok = tokens[k];
       if (tok.kind !== "punct") continue;
       const x = tok.text;
       if (x === ")" || x === "]" || x === "}") depth++;
@@ -2216,8 +2228,8 @@ export function createWrenLanguageService(opts: LanguageServiceOptions): WrenLan
         commas = 0;
       } else if (x === "," && depth === 0) commas++;
     }
-    if (k < 0 || tokens[k]!.start < floor) return null;
-    if (tokens[k]!.text !== "(" && !(subscripts && tokens[k]!.text === "[")) return null;
+    if (k < 0 || tokens[k].start < floor) return null;
+    if (tokens[k].text !== "(" && !(subscripts && tokens[k].text === "[")) return null;
     return { open: k, argument: commas, frames };
   }
 
@@ -2232,20 +2244,20 @@ export function createWrenLanguageService(opts: LanguageServiceOptions): WrenLan
     if (tokens[open]?.text === "[") {
       const start = chainStart(tokens, open - 1);
       if (start >= open) return null;
-      const via = inferTokens(contextAt(unit, tokens[start]!.start), start, open);
+      const via = inferTokens(contextAt(unit, tokens[start].start), start, open);
       const found = via ? overloadsOf(via, "[]") : [];
       if (!via || found.length === 0) return null;
       found.sort((a, b) => arityOf(a.member) - arityOf(b.member));
       return { via, found };
     }
-    const name = tokens[open - 1];
+    const name = itemAt(tokens, open - 1);
     if (name?.kind !== "ident" || NOT_CALLS.has(name.text) || name.text === "super") return null;
     let via: Type | null | undefined;
     let found: { owner: LangClass; member: LangMember }[] = [];
     const ctx = contextAt(unit, name.start);
     if (tokens[open - 2]?.text === ".") {
       const start = chainStart(tokens, open - 3);
-      via = inferTokens(contextAt(unit, tokens[start]!.start), start, open - 2);
+      via = inferTokens(contextAt(unit, tokens[start].start), start, open - 2);
       if (via) found = overloadsOf(via, name.text);
     } else {
       const r = resolveHead(ctx, name.text);
@@ -2276,7 +2288,7 @@ export function createWrenLanguageService(opts: LanguageServiceOptions): WrenLan
     if (close > open + 1) {
       written = 1;
       for (let j = open + 1, d = 0; j < close; j++) {
-        const x = tokens[j]!.text;
+        const x = tokens[j].text;
         if (x === "(" || x === "[" || x === "{") d++;
         else if (x === ")" || x === "]" || x === "}") d--;
         else if (x === "," && d === 0) written++;
@@ -2300,22 +2312,22 @@ export function createWrenLanguageService(opts: LanguageServiceOptions): WrenLan
     const floor = here.member?.bodyStart ?? (here.cls ? here.cls.open + 1 : 0);
     // A string or comment the caret is inside is no place for help.
     const k = tokenBefore(tokens, offset);
-    if (k >= 0 && tokens[k]!.kind === "string" && tokens[k]!.end > offset) return null;
+    if (k >= 0 && tokens[k].kind === "string" && tokens[k].end > offset) return null;
     let call = enclosingCall(tokens, k, floor, false, true);
     let callee = call && calleeAt(unit, tokens, call.open);
     // A subscript whose `[]` is unknown (an untyped value, a class without
     // one) is an argument like any other: help for the call around it. A
     // list literal resets the argument count, so scanning on from before
     // its `[` counts the outer call's arguments.
-    while (call && !callee && tokens[call.open]!.text === "[") {
+    while (call && !callee && tokens[call.open].text === "[") {
       call = enclosingCall(tokens, call.open - 1, floor, false, true);
       callee = call && calleeAt(unit, tokens, call.open);
     }
     if (!call || !callee) return null;
     const { via, found } = callee;
     const active = activeOverload(tokens, call.open, call.argument, found);
-    const arity = arityOf(found[active]!.member);
-    const pos = positionOf(scopes, tokens[call.open]!.start);
+    const arity = arityOf(found[active].member);
+    const pos = positionOf(scopes, tokens[call.open].start);
     return {
       line: pos.line,
       col: pos.col,
@@ -2341,20 +2353,20 @@ export function createWrenLanguageService(opts: LanguageServiceOptions): WrenLan
     const tokens = scopes.tokens;
     let k = tokenBefore(tokens, offset);
     let from = offset;
-    const word = tokens[k];
+    const word = itemAt(tokens, k);
     if (word?.kind === "ident" && word.end === offset && !/^(as|of|or)$/.test(word.text)) {
       from = word.start;
       k--;
     }
-    const prev = tokens[k];
+    const prev = itemAt(tokens, k);
     if (prev?.kind !== "ident" || !/^(as|of|or)$/.test(prev.text)) return null;
     let first = k;
-    while (first > 0 && tokens[first - 1]!.line === prev.line) first--;
+    while (first > 0 && tokens[first - 1].line === prev.line) first--;
     if (tokens[first]?.text === "import") return null;
     if (prev.text === "of" && tokens[k - 1]?.text !== "(") return null;
     if (prev.text === "or") {
       let typed = false;
-      for (let j = first; j < k; j++) if (tokens[j]!.text === "as") typed = true;
+      for (let j = first; j < k; j++) if (tokens[j].text === "as") typed = true;
       if (!typed) return null;
     }
     const options: ArgumentCompletions["options"][number][] = [];
@@ -2394,7 +2406,7 @@ export function createWrenLanguageService(opts: LanguageServiceOptions): WrenLan
     const here = contextAt(unit, offset);
     const floor = here.member?.bodyStart ?? (here.cls ? here.cls.open + 1 : 0);
     let k = tokenBefore(tokens, offset);
-    const tok = k >= 0 ? tokens[k]! : null;
+    const tok = k >= 0 ? tokens[k] : null;
     // Where the word being completed starts, and whether it is inside quotes.
     let from = offset;
     let inString = false;
@@ -2412,7 +2424,7 @@ export function createWrenLanguageService(opts: LanguageServiceOptions): WrenLan
     if (inString && tokens[k]?.text === "[" && k > 0) {
       const start = chainStart(tokens, k - 1);
       const via =
-        start <= k - 1 ? inferTokens(contextAt(unit, tokens[start]!.start), start, k) : undefined;
+        start <= k - 1 ? inferTokens(contextAt(unit, tokens[start].start), start, k) : undefined;
       const fields = via && recordFields(via);
       if (fields) {
         const pos = positionOf(scopes, from);
@@ -2436,7 +2448,7 @@ export function createWrenLanguageService(opts: LanguageServiceOptions): WrenLan
     const callee = calleeAt(unit, tokens, call.open);
     if (!callee) return null;
     const { found } = callee;
-    const member = found[activeOverload(tokens, call.open, call.argument, found)]!.member;
+    const member = found[activeOverload(tokens, call.open, call.argument, found)].member;
     const given = member.params?.[call.argument]?.type;
     if (!given) return null;
     // A program's record is held by name: its fields, for the options.
@@ -2445,13 +2457,17 @@ export function createWrenLanguageService(opts: LanguageServiceOptions): WrenLan
     const steps: ArgumentStep[] = [];
     const frames = [...call.frames].reverse();
     for (let i = 0; i < frames.length; i++) {
-      const openAt = frames[i]!;
-      const until = i + 1 < frames.length ? frames[i + 1]! : k + 1;
+      const openAt = frames[i];
+      const until = i + 1 < frames.length ? frames[i + 1] : k + 1;
       const step = stepIn(tokens, openAt, until);
       if (!step) return null;
       steps.push(step);
     }
-    const written = steps.at(-1)?.kind === "key" ? keysWritten(tokens, frames.at(-1)!) : [];
+    const lastFrame = frames.at(-1);
+    if (steps.at(-1)?.kind === "key" && lastFrame === undefined)
+      throw new Error("Record-key completion has no argument frame");
+    const written =
+      steps.at(-1)?.kind === "key" && lastFrame !== undefined ? keysWritten(tokens, lastFrame) : [];
     const options = argumentOptions(declared, steps, { inString, written });
     if (options.length === 0) return null;
     const pos = positionOf(scopes, from);
@@ -2513,7 +2529,9 @@ export function createWrenLanguageService(opts: LanguageServiceOptions): WrenLan
   // What the program declares and every place it is used, resolved by the
   // same rules as the rest of this file.
   const index: SymbolIndex = createSymbolIndex({
-    trace: (phase, details) => langDebug(phase, details),
+    trace: (phase, details) => {
+      langDebug(phase, details);
+    },
     provider,
     library: opts.library,
     units: () => provider.units(),
@@ -2618,7 +2636,7 @@ export function createWrenLanguageService(opts: LanguageServiceOptions): WrenLan
     valueIn(unit: SourceUnit, from: number, to: number): Type | undefined {
       const t = analyze(unit.source).tokens;
       if (from < 0 || to > t.length || from >= to) return undefined;
-      return inferTokens(contextAt(unit, t[from]!.start), from, to);
+      return inferTokens(contextAt(unit, t[from].start), from, to);
     },
     paramType(found: { owner: LangClass; member: LangMember }, via: Type, index: number) {
       const p = found.member.params?.[index]?.type;
@@ -2633,14 +2651,15 @@ export function createWrenLanguageService(opts: LanguageServiceOptions): WrenLan
       if (end < 0 || end >= t.length) return undefined;
       const start = chainStart(t, end);
       if (start > end) return undefined;
-      return inferTokens(contextAt(unit, t[start]!.start), start, end + 1);
+      return inferTokens(contextAt(unit, t[start].start), start, end + 1);
     },
     receiverAt: (unit: SourceUnit, offset: number) => receiverType(contextAt(unit, offset)),
     resolveAt: (unit: SourceUnit, offset: number, parts: readonly string[]) =>
       resolveChain(contextAt(unit, offset), parts),
     membersOf(type: Type) {
       const k = key(type);
-      if (everyMember.has(k)) return everyMember.get(k)!;
+      const cached = everyMember.get(k);
+      if (cached) return cached;
       const found = allMembersOf(type);
       everyMember.set(k, found);
       return found;
@@ -2728,7 +2747,7 @@ export function createWrenLanguageService(opts: LanguageServiceOptions): WrenLan
     declaredTypeAt: (unit: SourceUnit, offset: number) =>
       diagnosticsHost.strict(() => {
         const tokens = analyze(unit.source).tokens;
-        const t = tokens[tokenIndexFrom(tokens, offset)];
+        const t = itemAt(tokens, tokenIndexFrom(tokens, offset));
         return t ? diagnosticsHost.resolveAt(unit, t.start, [t.text])?.type : undefined;
       }),
     provider,
@@ -2764,13 +2783,13 @@ export function createWrenLanguageService(opts: LanguageServiceOptions): WrenLan
             : m.kind === "getter" || m.kind === "setter" || m.name.endsWith("=") || !m.parens
               ? "property"
               : "method";
-        const id = `${kind}:${m.isStatic ? "s" : "i"}:${name}:${kind === "property" ? "" : m.params.length}`;
+        const id = `${kind}:${m.isStatic ? "s" : "i"}:${name}:${String(kind === "property" ? "" : m.params.length)}`;
         if (seen.has(id)) continue;
         seen.add(id);
         let nameAt = m.start;
         for (let k = tokenIndexFrom(scopes.tokens, m.start); k < scopes.tokens.length; k++)
-          if (scopes.tokens[k]!.text === name) {
-            nameAt = scopes.tokens[k]!.start;
+          if (scopes.tokens[k].text === name) {
+            nameAt = scopes.tokens[k].start;
             break;
           }
         out.push({ name, kind, container: cls.name, definition: at(nameAt), unit: unit.id });
@@ -2855,7 +2874,7 @@ export function createWrenLanguageService(opts: LanguageServiceOptions): WrenLan
         const scopes = analyze(unit.source);
         const tokens = scopes.tokens;
         let to = tokens.length;
-        while (to > 0 && (tokens[to - 1]!.text === "" || tokens[to - 1]!.text === "\n")) to--;
+        while (to > 0 && (tokens[to - 1].text === "" || tokens[to - 1].text === "\n")) to--;
         if (to === 0) return null;
         const ctx = contextAt(unit, 0);
         return inferTokens(ctx, 0, to) ?? null;

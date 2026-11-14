@@ -1,4 +1,6 @@
 #!/usr/bin/env bun
+import { z } from "zod";
+import { openPhase1Transport, nativeErrorProperty } from "./helper-phase1-transport.mjs";
 import assert from "node:assert/strict";
 import { createRequire } from "node:module";
 import { closeSync, fstatSync, openSync } from "node:fs";
@@ -26,18 +28,25 @@ assert.ok(
 );
 
 const startedAt = performance.now();
+/** @type {ReturnType<typeof openPhase1Transport>|undefined} */
 let transport;
 let heartbeat = 0n;
 let helloReceived = false;
 let helloAckSent = false;
+/** @type {unknown} */
 let repeatedOpenCode = null;
+/** @type {Awaited<ReturnType<typeof checkWorkerContention>>|null} */
 let workerOpenResult = null;
+/** @type {unknown} */
 let preAckHeartbeatCode = null;
+/** @type {unknown} */
 let repeatedAckCode = null;
+/** @type {number|null} */
 let reusedDescriptor = null;
 let reusedDescriptorPreserved = false;
 let closeOnExec = false;
 
+/** @param {string} classification @param {Record<string,unknown>} [extra] */
 async function writeEvidence(classification, extra = {}) {
   const evidence = {
     schema: 1,
@@ -59,7 +68,7 @@ async function writeEvidence(classification, extra = {}) {
     ...extra,
   };
   await mkdir(dirname(options.evidence), { recursive: true });
-  const temporary = `${options.evidence}.tmp-${process.pid}`;
+  const temporary = `${options.evidence}.tmp-${String(process.pid)}`;
   await writeFile(temporary, `${JSON.stringify(evidence, null, 2)}\n`);
   await rename(temporary, options.evidence);
 }
@@ -67,29 +76,40 @@ async function writeEvidence(classification, extra = {}) {
 async function checkWorkerContention() {
   const workerPath = new URL("./helper-phase1-worker.mjs", import.meta.url);
   const worker = new Worker(workerPath, { workerData: { addonPath: options.addon } });
-  const message = await new Promise((accept, reject) => {
-    const timeout = setTimeout(() => reject(new Error("Worker contention check timed out")), 2000);
-    worker.once("message", (value) => {
+  /** @type {Promise<unknown>} */
+  const response = new Promise((accept, reject) => {
+    const timeout = setTimeout(() => {
+      reject(new Error("Worker contention check timed out"));
+    }, 2000);
+    worker.once("message", (/** @type {unknown} */ value) => {
       clearTimeout(timeout);
       accept(value);
     });
     worker.once("error", reject);
   });
+  const message = z
+    .looseObject({
+      opened: z.boolean(),
+      code: z.string().optional(),
+      message: z.string().optional(),
+    })
+    .parse(await response);
   await worker.terminate();
   return message;
 }
 
 try {
   const require = createRequire(import.meta.url);
+  /** @type {unknown} */
   const addon = require(options.addon);
-  transport = addon.openPhase1Transport();
+  transport = openPhase1Transport(addon);
 
   reusedDescriptor = openSync("/dev/null", "r");
   const before = fstatSync(reusedDescriptor);
   try {
-    addon.openPhase1Transport();
+    openPhase1Transport(addon);
   } catch (error) {
-    repeatedOpenCode = error?.code ?? null;
+    repeatedOpenCode = nativeErrorProperty(error, "code") ?? null;
   }
   const after = fstatSync(reusedDescriptor);
   reusedDescriptorPreserved = before.dev === after.dev && before.ino === after.ino;
@@ -104,7 +124,8 @@ try {
   const deadline = startedAt + 8000;
   let nextHeartbeatAt = Number.POSITIVE_INFINITY;
   let done = false;
-  while (!done && performance.now() < deadline) {
+  const finished = () => done;
+  while (!finished() && performance.now() < deadline) {
     const events = transport.poll();
     for (const event of events) {
       if (event.type === "hello") {
@@ -113,7 +134,7 @@ try {
         try {
           transport.sendHeartbeat(1n, 1n);
         } catch (error) {
-          preAckHeartbeatCode = error?.code ?? null;
+          preAckHeartbeatCode = nativeErrorProperty(error, "code") ?? null;
         }
         assert.equal(preAckHeartbeatCode, "ERR_NATIVE_HELPER_STATE");
         transport.sendHelloAck();
@@ -121,7 +142,7 @@ try {
         try {
           transport.sendHelloAck();
         } catch (error) {
-          repeatedAckCode = error?.code ?? null;
+          repeatedAckCode = nativeErrorProperty(error, "code") ?? null;
         }
         assert.equal(repeatedAckCode, "ERR_NATIVE_HELPER_STATE");
         closeOnExec = transport.status().closeOnExec;
@@ -149,23 +170,23 @@ try {
         await writeEvidence("parent-eof", { cleanupMode: "explicit-dispose-after-eof" });
         transport.dispose();
         done = true;
-      } else if (event.type === "protocol-error") {
-        throw new Error(`Helper reported protocol error ${event.code}`);
+      } else {
+        throw new Error(`Helper reported protocol error ${String(event.code)}`);
       }
     }
-    if (!done && helloAckSent && performance.now() >= nextHeartbeatAt) {
+    if (!finished() && helloAckSent && performance.now() >= nextHeartbeatAt) {
       heartbeat++;
       transport.sendHeartbeat(heartbeat, BigInt(Math.round(performance.now() * 1_000_000)));
       nextHeartbeatAt += 20;
     }
-    if (!done) await Bun.sleep(5);
+    if (!finished()) await Bun.sleep(5);
   }
-  if (!done) throw new Error("Phase-1 child deadline expired");
+  if (!finished()) throw new Error("Phase-1 child deadline expired");
 } catch (error) {
   try {
     await writeEvidence("child-error", {
-      errorCode: error?.code ?? null,
-      errorMessage: String(error?.stack ?? error),
+      errorCode: nativeErrorProperty(error, "code") ?? null,
+      errorMessage: String(nativeErrorProperty(error, "stack") ?? error),
     });
   } catch {}
   try {

@@ -1,3 +1,7 @@
+import { requiredProperty as requiredFixtureProperty } from "../../../../std/testing/required.ts";
+import { required as requiredFixture } from "../../../../std/testing/required.ts";
+import { fixturePromise } from "../../../../std/testing/promise.ts";
+import { required as requireFixture } from "../../../../std/testing/required.ts";
 // The app-worker runtime end to end, in a real Bun Worker (#1973 § 11):
 // Tips' own program in the worker, its window a ShadowTree under the
 // RecordingRenderer on this side, its files and quitApp calls answered by
@@ -41,8 +45,18 @@ test("a worker receives the browser-tab shortcut hint policy", async () => {
   });
   try {
     await handle.ready;
-    const instance = handle.module.create!(desktop.context);
-    expect(await instance.reservedShortcutHint!()).toEqual({
+    const instance = requiredFixtureProperty(
+      handle.module,
+      "create",
+      "Missing test capability: create",
+    ).create(desktop.context);
+    expect(
+      await requiredFixtureProperty(
+        instance,
+        "reservedShortcutHint",
+        "Missing test capability: reservedShortcutHint",
+      ).reservedShortcutHint(),
+    ).toEqual({
       chords: ["mod+n"],
       hint: "⌥⌘N",
     });
@@ -97,7 +111,9 @@ function fakeDesktop(app: string, frameDrainCapable = false): Desktop {
     quits,
     startupEntries: [],
     log,
-    context: null!,
+    get context() {
+      return context;
+    },
   };
   const windowContext: AppWindowContext = {
     async mount(manifest: WindowManifest) {
@@ -106,11 +122,13 @@ function fakeDesktop(app: string, frameDrainCapable = false): Desktop {
       const win = new Window({
         frame: { name: manifest.title, noResize: manifest.noResize, utility: manifest.utility },
       });
-      win.mount(renderer, `desktop:${windows.length}`);
+      win.mount(renderer, `desktop:${String(windows.length)}`);
       if (frameDrainCapable) {
         const frameId = windowFrameNode(win).id;
         setFramePatchDrainCapable(frameId, true);
-        win.own(() => setFramePatchDrainCapable(frameId, false));
+        win.own(() => {
+          setFramePatchDrainCapable(frameId, false);
+        });
       }
       windowSystem(win).reveal(false);
       windows.push(win);
@@ -129,26 +147,33 @@ function fakeDesktop(app: string, frameDrainCapable = false): Desktop {
       log.push("hide");
       windowSystem(win).applyFrameState({ minimized: true });
     },
-    close: async () => true,
+    close: () => fixturePromise(() => true),
     onBeforeClose: () => () => {},
   };
-  desktop.context = Object.freeze({
+  const context: AppFactoryContext = Object.freeze({
     appId: app,
     windows: windowContext,
     vfs: {
-      list: async (path: string) =>
-        path === "/Home/Library/Startup" ? desktop.startupEntries : [],
-      write: async (...args: unknown[]) => {
-        writes.push(args);
-        return {};
+      list: (path: string) =>
+        fixturePromise(() => (path === "/Home/Library/Startup" ? desktop.startupEntries : [])),
+      write: (...args: unknown[]) => {
+        return fixturePromise(() => {
+          writes.push(args);
+          return {};
+        });
       },
-      remove: async (path: string) => {
-        removes.push(path);
+      remove: (path: string) => {
+        return fixturePromise(() => {
+          removes.push(path);
+        });
       },
     } as unknown as AppFactoryContext["vfs"],
     catalog: { list: () => [] },
-    content: { readText: async () => "" },
-    urls: { openHttp: async () => ({ disposition: "delegated", target: "external-os" }) as const },
+    content: { readText: () => fixturePromise(() => "") },
+    urls: {
+      openHttp: () =>
+        fixturePromise(() => ({ disposition: "delegated", target: "external-os" }) as const),
+    },
     lifecycle: { onSuspend: () => () => {} },
   });
   return desktop;
@@ -174,7 +199,7 @@ test("Tips runs in a worker: its window, its buttons, its checkbox and its Close
     context: desktop.context,
     current: () => true,
     apps: {
-      quitApp: async (id) => void desktop.quits.push(id),
+      quitApp: (id) => fixturePromise(() => void desktop.quits.push(id)),
       killApp: () => {},
       openApp: async () => {},
       isAppWindowVisible: () => desktop.windows.some((w) => !w.isMinimized()),
@@ -182,22 +207,41 @@ test("Tips runs in a worker: its window, its buttons, its checkbox and its Close
     onDeath: (error) => void deaths.push(error),
   });
   try {
-    const instance = handle.module.create!(desktop.context);
-    await instance.show!();
+    const instance = requiredFixtureProperty(
+      handle.module,
+      "create",
+      "Missing test capability: create",
+    ).create(desktop.context);
+    await requiredFixtureProperty(instance, "show", "Missing test capability: show").show();
     expect(desktop.log).toEqual(["mounted", "show"]);
-    const win = desktop.windows[0]!;
+    const win = desktop.windows[0];
     await until(() => find(win, (n) => n.state.content.text === "Did You Know…") !== null);
-    const next = find(win, (n) => n.kind === "button" && n.state.content.text === "Next Tip")!;
-    const tip = find(win, (n) => n.kind === "text" && (n.state.content.text?.length ?? 0) > 40)!;
+    const next = requireFixture(
+      find(win, (n) => n.kind === "button" && n.state.content.text === "Next Tip"),
+      'app-worker-client.test.ts:190: expected find(win, (n) => n.kind === "button" && n.state.content.text === "Next Tip")',
+    );
+    const tip = requiredFixture(
+      find(win, (n) => n.kind === "text" && (n.state.content.text?.length ?? 0) > 40),
+      'Missing test fixture: find(win, (n) => n.kind === "text" && (n.state.content.text?.length ?? 0) > 40)',
+    );
     const before = tip.state.content.text;
     desktop.renderer.emit(press(next.id));
     await until(() => tip.state.content.text !== before);
     expect(tip.state.content.text).not.toBe(before);
-    expect(instance.isVisible!()).toBe(true);
+    expect(
+      requiredFixtureProperty(
+        instance,
+        "isVisible",
+        "Missing test capability: isVisible",
+      ).isVisible(),
+    ).toBe(true);
 
     // The checkbox: main's controller toggles it, the worker writes the alias.
-    const box = find(win, (n) => n.kind === "checkbox")!;
-    const inputs = desktop.renderer.mounts[0]!.inputs;
+    const box = requireFixture(
+      find(win, (n) => n.kind === "checkbox"),
+      'app-worker-client.test.ts:199: expected find(win, (n) => n.kind === "checkbox")',
+    );
+    const inputs = desktop.renderer.mounts[0].inputs;
     const operation = inputs.beginCheckOperation(box.id, "pointer");
     const sample = {
       pointerId: 1,
@@ -233,16 +277,19 @@ test("Tips runs in a worker: its window, its buttons, its checkbox and its Close
       sample: { ...sample, buttons: 0, pressure: 0 },
     });
     await until(() => desktop.writes.length === 1);
-    expect(desktop.writes[0]![0]).toBe("/Home/Library/Startup/Tips");
+    expect(desktop.writes[0][0]).toBe("/Home/Library/Startup/Tips");
     expect(box.state.control.checked).toBe(true);
 
     // Close quits through the apps service on main.
-    const close = find(win, (n) => n.kind === "button" && n.state.content.text === "Close")!;
+    const close = requireFixture(
+      find(win, (n) => n.kind === "button" && n.state.content.text === "Close"),
+      'app-worker-client.test.ts:240: expected find(win, (n) => n.kind === "button" && n.state.content.text === "Close")',
+    );
     desktop.renderer.emit(press(close.id));
     await until(() => desktop.quits.length === 1);
     expect(desktop.quits).toEqual(["tips"]);
 
-    await instance.onQuit!();
+    await requiredFixtureProperty(instance, "onQuit", "Missing test capability: onQuit").onQuit();
     expect(handle.stats.hops.length).toBeGreaterThan(0);
     expect(handle.stats.eventHops.length).toBeGreaterThanOrEqual(2);
     expect(handle.stats.notResponding).toBe(false);
@@ -279,27 +326,35 @@ test("a slow await is not a stall; a spinning timer after its ack is, and the wo
     onResponding: () => void stalls.push("responding"),
   });
   try {
-    const instance = handle.module.create!(desktop.context) as unknown as Record<
+    const instance = requiredFixtureProperty(
+      handle.module,
+      "create",
+      "Missing test capability: create",
+    ).create(desktop.context) as unknown as Record<
       string,
       (...args: unknown[]) => Promise<unknown>
     >;
-    await instance.show!();
+    await instance.show();
     // Control: a handler that awaits three budgets is never flagged.
-    expect(await instance.slow!(2000)).toBe("done");
+    expect(await instance.slow(2000)).toBe("done");
     expect(stalls).toEqual([]);
     // A timer that spins after its request was acknowledged is flagged.
-    expect(await instance.later!()).toBe("scheduled");
+    expect(await instance.later()).toBe("scheduled");
     await until(() => stalls.includes("not-responding"));
     expect(handle.stats.notResponding).toBe(true);
     // Wait keeps its Quit App: the prompt is offered again a budget later.
-    control!.wait();
+    requireFixture(control, "app-worker-client.test.ts:295: expected control").wait();
     await until(() => stalls.filter((s) => s === "not-responding").length >= 2);
     expect(handle.stats.stalls).toBe(1);
-    control!.quit();
+    requireFixture(control, "app-worker-client.test.ts:298: expected control").quit();
     expect(stalls).toEqual(["not-responding", "not-responding", "killed"]);
     const ended = Promise.race([
       handle.terminate().then(() => "ended"),
-      new Promise((resolve) => setTimeout(() => resolve("stuck"), 10_000)),
+      new Promise((resolve) =>
+        setTimeout(() => {
+          resolve("stuck");
+        }, 10_000),
+      ),
     ]);
     expect(await ended).toBe("ended");
     expect(handle.alive).toBe(false);
@@ -325,15 +380,19 @@ test("the instance is ready with its published methods; its reads keep their typ
   });
   try {
     await handle.ready;
-    const instance = handle.module.create!(desktop.context) as unknown as Record<
+    const instance = requiredFixtureProperty(
+      handle.module,
+      "create",
+      "Missing test capability: create",
+    ).create(desktop.context) as unknown as Record<
       string,
       (...args: unknown[]) => Promise<unknown>
     >;
     expect(typeof instance.visibility).toBe("function");
     expect(typeof instance.armLateKill).toBe("function");
-    await instance.show!();
+    await instance.show();
     expect(desktop.windows).toHaveLength(1);
-    expect(await instance.visibility!()).toEqual({
+    expect(await instance.visibility()).toEqual({
       visibleType: "boolean",
       visible: true,
       windows: 1,
@@ -345,12 +404,12 @@ test("the instance is ready with its published methods; its reads keep their typ
         () => "resolved",
         (e: Error) => e.message,
       );
-    expect(await refusal(instance.unsupportedRuntime!())).toContain(
+    expect(await refusal(instance.unsupportedRuntime())).toContain(
       "apps.listRunningProcesses is not available in an app worker",
     );
-    expect(await refusal(instance.catalog!())).toContain("catalog.list is not available");
-    expect(await refusal(instance.suspend!())).toContain("lifecycle.onSuspend is not available");
-    expect(await refusal(instance.bus!())).toContain("the system bus is not available");
+    expect(await refusal(instance.catalog())).toContain("catalog.list is not available");
+    expect(await refusal(instance.suspend())).toContain("lifecycle.onSuspend is not available");
+    expect(await refusal(instance.bus())).toContain("the system bus is not available");
   } finally {
     await handle.terminate();
     for (const win of desktop.windows.slice()) win.dispose();
@@ -376,14 +435,18 @@ test("a SplitView in a worker window keeps its state in the page's storage, unde
   });
   try {
     await handle.ready;
-    const instance = handle.module.create!(desktop.context) as unknown as Record<
+    const instance = requiredFixtureProperty(
+      handle.module,
+      "create",
+      "Missing test capability: create",
+    ).create(desktop.context) as unknown as Record<
       string,
       (...args: unknown[]) => Promise<unknown>
     >;
     // Restored from the storage the worker was started with.
-    expect(await instance.split!()).toEqual({ position: 240, shownB: true });
+    expect(await instance.split()).toEqual({ position: 240, shownB: true });
     // A change is written to the worker's map and mirrored to the page's.
-    await instance.hideSplitDetail!();
+    await instance.hideSplitDetail();
     await until(() => values.get("yore-splitter.fixture.split.showB") === "0");
   } finally {
     await handle.terminate();
@@ -440,12 +503,16 @@ test("mailbox drain ownership ends on close, worker death, and HMR retirement", 
         onDeath: (error) => void deaths.push(error),
       });
       try {
-        const instance = handle.module.create!(desktop.context) as unknown as Record<
+        const instance = requiredFixtureProperty(
+          handle.module,
+          "create",
+          "Missing test capability: create",
+        ).create(desktop.context) as unknown as Record<
           string,
           (...args: unknown[]) => Promise<unknown>
         >;
-        await instance.show!();
-        const win = desktop.windows[0]!;
+        await instance.show();
+        const win = desktop.windows[0];
         const id = windowFrameNode(win).id;
         expect(handle.stats.frameMailboxEnabled).toBe(true);
         expect(() => ownFrameEndPatchDrain(id, () => false)).toThrow(
@@ -454,7 +521,7 @@ test("mailbox drain ownership ends on close, worker death, and HMR retirement", 
         if (ending === "close") win.dispose();
         else if (ending === "handoff") handle.retireForHandoff(win);
         else {
-          await instance.crash!();
+          await instance.crash();
           await until(() => !handle.alive);
           expect(deaths.length).toBe(1);
         }

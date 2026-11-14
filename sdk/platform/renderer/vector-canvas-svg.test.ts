@@ -60,7 +60,7 @@ test("the export writes theme colours as they paint in the mode asked for", () =
     resolveThemeColor(color, dark, dark.foreground, "dark"),
   );
   const [r, g, b] = dark.accent.rgb;
-  expect(svg).toContain(`fill="rgb(${r}, ${g}, ${b})"`);
+  expect(svg).toContain(`fill="rgb(${String(r)}, ${String(g)}, ${String(b)})"`);
 });
 
 test("a live layer keeps theme colours as retained paint and fixed ones as attributes", () => {

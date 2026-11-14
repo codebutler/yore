@@ -1,3 +1,4 @@
+import { required as requireFixture } from "../../std/testing/required.ts";
 import { Color } from "../../std/color.ts";
 import { expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
@@ -21,7 +22,10 @@ function fixture() {
   const canvas = new Canvas().backing(4, 3).w(4).h(3).pixelated();
   claimCanvasDrawing(canvas);
   const root = new Box().flow("column").w(4).h(3).child(canvas);
-  const surface = kit.MakeSurface(4, 3)!;
+  const surface = requireFixture(
+    kit.MakeSurface(4, 3),
+    "skia-canvas.test.ts:24: expected kit.MakeSurface(4, 3)",
+  );
   const text = new SkiaText(kit, {
     ui: new Uint8Array(readFileSync(new URL("../../../fonts/gf-22.woff2", import.meta.url))).buffer,
   });
@@ -61,13 +65,16 @@ function fixture() {
       const image = surface.makeImageSnapshot();
       try {
         return Array.from(
-          image.readPixels(0, 0, {
-            width: 4,
-            height: 3,
-            colorType: kit.ColorType.RGBA_8888,
-            alphaType: kit.AlphaType.Unpremul,
-            colorSpace: kit.ColorSpace.SRGB,
-          })!,
+          requireFixture(
+            image.readPixels(0, 0, {
+              width: 4,
+              height: 3,
+              colorType: kit.ColorType.RGBA_8888,
+              alphaType: kit.AlphaType.Unpremul,
+              colorSpace: kit.ColorSpace.SRGB,
+            }),
+            "skia-canvas.test.ts:64: expected image.readPixels(0, 0, { width: 4, height: 3, colorType: kit.ColorType.RGBA_8888, alphaType: kit.AlphaType.Unpremul, colorSpace: kit.ColorSpace.SRGB, ",
+          ),
         );
       } finally {
         image.delete();
@@ -85,7 +92,9 @@ test("Skia paints Painter values and rejects operations after detach", async () 
   const current = fixture();
   expect(current.tree.canvasSurfaces.size).toBe(0);
   const receipt = canvasDrawing(current.canvas);
-  receipt.paint((p) => p.clear(Color.hex("#cc2244")));
+  receipt.paint((p) => {
+    p.clear(Color.hex("#cc2244"));
+  });
   expect(current.tree.canvasSurfaces.size).toBe(1);
   expect(current.invalidations()).toBe(1);
   const frame = current.frame();
@@ -102,7 +111,9 @@ test("Skia paints Painter values and rejects operations after detach", async () 
 test("Skia Canvas drawing resolves the current backing after resize", () => {
   const current = fixture();
   const old = canvasDrawing(current.canvas);
-  old.paint((p) => p.clear(Color.hex("#123456")));
+  old.paint((p) => {
+    p.clear(Color.hex("#123456"));
+  });
 
   current.canvas.backing(8, 6);
   expect([old.width, old.height]).toEqual([8, 6]);
@@ -134,8 +145,12 @@ test("Skia Canvas reports old-generation cleanup failure as an accepted resize",
     () => {},
   );
 
-  expect(() => owner.resize(8, 6)).toThrow(CanvasBackingCommittedError);
-  expect(() => owner.resize(8, 6)).not.toThrow();
+  expect(() => {
+    owner.resize(8, 6);
+  }).toThrow(CanvasBackingCommittedError);
+  expect(() => {
+    owner.resize(8, 6);
+  }).not.toThrow();
   expect(surfaces).toHaveLength(0);
   owner.dispose();
 });
@@ -156,7 +171,10 @@ test("pointer lock without a host fails without claiming a Skia Canvas surface",
 
 test("host image ingress paints directly and consumes images on replacement and retirement", async () => {
   const current = fixture();
-  const source = kit.MakeSurface(8, 6)!;
+  const source = requireFixture(
+    kit.MakeSurface(8, 6),
+    "skia-canvas.test.ts:159: expected kit.MakeSurface(8, 6)",
+  );
   source.getCanvas().clear(kit.parseColorString("#cc2244"));
   const image = source.makeImageSnapshot();
   source.dispose();
@@ -176,13 +194,13 @@ test("host image ingress paints directly and consumes images on replacement and 
   await Promise.resolve();
   expect(releases).toBe(1);
   let rejectedReleases = 0;
-  expect(() =>
+  expect(() => {
     canvas.presentImage({
       delete() {
         rejectedReleases++;
       },
-    } as never),
-  ).toThrow("stale");
+    } as never);
+  }).toThrow("stale");
   expect(rejectedReleases).toBe(1);
   current.dispose();
 });
@@ -192,24 +210,26 @@ test("persistent Painter resolves theme colors and rejects unavailable drawing b
   const current = fixture();
   const drawing = canvasDrawing(current.canvas);
   try {
-    drawing.paint((p) => p.clear(Color.accent));
+    drawing.paint((p) => {
+      p.clear(Color.accent);
+    });
     const accent = themePalette("light").accent;
     expect(Array.from(drawing.readPixels(0, 0, 1, 1).data)).toEqual([
       ...accent.rgb,
       Math.round(accent.opacity * 255),
     ]);
     const before = drawing.encodePng();
-    expect(() =>
+    expect(() => {
       drawing.paint((p) => {
         p.clear(Color.hex("#ffffff"));
         p.drawPath(new Path().moveTo(0, 0).lineTo(1, 1), new Paint());
-      }),
-    ).toThrow("does not support drawPath");
+      });
+    }).toThrow("does not support drawPath");
     expect(drawing.encodePng()).toEqual(before);
     expect(() => drawing.readPixels(-1, 0, 1, 1)).toThrow("out of bounds");
-    expect(() =>
-      drawing.writePixels({ width: 2, height: 1, data: new Uint8ClampedArray(4) }),
-    ).toThrow("dimensions");
+    expect(() => {
+      drawing.writePixels({ width: 2, height: 1, data: new Uint8ClampedArray(4) });
+    }).toThrow("dimensions");
   } finally {
     current.dispose();
   }

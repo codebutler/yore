@@ -93,7 +93,9 @@ export const bindings: readonly ServiceBinding[] = [
         },
         { signal: c.signal },
       );
-      wrapFileWatch.after(r, "cancel", () => a.fn.release());
+      wrapFileWatch.after(r, "cancel", () => {
+        a.fn.release();
+      });
       return wrapFileWatch.wrap(r);
     },
     list: async (a, _c) => {
@@ -114,7 +116,7 @@ export const bindings: readonly ServiceBinding[] = [
         a.path,
         ((r) => ({
           ...compact(r),
-          icon: r?.icon == null ? undefined : ((r) => ({ ...compact(r) }))(r.icon),
+          icon: r.icon == null ? undefined : ((r) => ({ ...compact(r) }))(r.icon),
         }))(a.record),
         { ...((r) => ({ ...compact(r) }))(a.opts), window: c.window },
       ),
@@ -145,7 +147,7 @@ export const bindings: readonly ServiceBinding[] = [
         a.path,
         ((r) => ({
           ...compact(r),
-          icon: r?.icon == null ? undefined : ((r) => ({ ...compact(r) }))(r.icon),
+          icon: r.icon == null ? undefined : ((r) => ({ ...compact(r) }))(r.icon),
         }))(a.partial),
         { ...((r) => ({ ...compact(r) }))(a.opts), window: c.window },
       ),
@@ -185,7 +187,7 @@ export const bindings: readonly ServiceBinding[] = [
         a.id,
         ((r) => ({
           ...compact(r),
-          icon: r?.icon == null ? undefined : ((r) => ({ ...compact(r) }))(r.icon),
+          icon: r.icon == null ? undefined : ((r) => ({ ...compact(r) }))(r.icon),
         }))(a.record),
         { ...((r) => ({ ...compact(r) }))(a.opts), window: c.window },
       ),
@@ -194,7 +196,7 @@ export const bindings: readonly ServiceBinding[] = [
         a.id,
         ((r) => ({
           ...compact(r),
-          icon: r?.icon == null ? undefined : ((r) => ({ ...compact(r) }))(r.icon),
+          icon: r.icon == null ? undefined : ((r) => ({ ...compact(r) }))(r.icon),
         }))(a.partial),
         { ...((r) => ({ ...compact(r) }))(a.opts), window: c.window },
       ),

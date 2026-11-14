@@ -1,3 +1,4 @@
+import { defined } from "../../invariants.ts";
 // Control registry — every control the Toolbox offers, as a generic control
 // type over a toolkit widget's generated designer metadata
 // (widget-control.ts). Nothing else in the app switches on control type.
@@ -178,7 +179,7 @@ const placeholders = new Map<string, ControlType>();
 function placeholderType(type: string): ControlType {
   let found = placeholders.get(type);
   if (found) return found;
-  const box = builtinControlType("Box")!;
+  const box = defined(builtinControlType("Box"), 'builtinControlType("Box") must exist');
   const missing = () =>
     new Error(`${type} is not a control this project has: no UserControl or library provides it.`);
   found = {

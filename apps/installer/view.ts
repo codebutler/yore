@@ -25,6 +25,7 @@ import {
 import { mountView, type ViewCx } from "../../sdk/gui/view.ts";
 import { isMobile } from "../../sdk/system/environment.ts";
 import { bindWidget } from "../../sdk/gui/reactive.ts";
+import { itemAt } from "../../sdk/std/array.ts";
 
 class InstallerPage extends Widget {
   constructor(kind: "welcome" | "finish" | "progress" | "components") {
@@ -128,9 +129,15 @@ function installerView(cx: ViewCx): { root: Window } & Omit<InstallerView, "disp
     pending = null;
     resolve(key);
   }
-  cx.action("back", () => clicked("back"));
-  cx.action("next", () => clicked("next"));
-  cx.action("cancel", () => clicked("cancel"));
+  cx.action("back", () => {
+    clicked("back");
+  });
+  cx.action("next", () => {
+    clicked("next");
+  });
+  cx.action("cancel", () => {
+    clicked("cancel");
+  });
 
   // ── Pages ─────────────────────────────────────────────────────────────
 
@@ -229,7 +236,7 @@ function installerView(cx: ViewCx): { root: Window } & Omit<InstallerView, "disp
       .minH(0)
       .picking(false)
       .onRowNeeded(({ index, row }) => {
-        const c = rows[index];
+        const c = itemAt(rows, index);
         if (!c) return;
         const note =
           c.state === "current"
@@ -241,7 +248,9 @@ function installerView(cx: ViewCx): { root: Window } & Omit<InstallerView, "disp
                 : "";
         const check = new Checkbox().enabled(!c.locked);
         check.checked(c.checked.get());
-        check.onChange((on) => c.checked.set(on));
+        check.onChange((on) => {
+          c.checked.set(on);
+        });
         // The native <label>-wraps-<input> click-to-toggle the classic row got
         // for free is replicated explicitly here since ListRow is a plain div;
         // the checkbox's own click is stopped from also bubbling into the
@@ -292,7 +301,7 @@ function installerView(cx: ViewCx): { root: Window } & Omit<InstallerView, "disp
         // Absent AND false both hide (classic setFooter semantics).
         .bindHidden(computed(() => !cfg.get()))
         .bindEnabled(computed(() => (cfg.get() || {}).enabled !== false))
-        .bindText(computed(() => ((cfg.get() || {}) as FooterBtn).label ?? defLabel))
+        .bindText(computed(() => (cfg.get() || {}).label ?? defLabel))
         .onClick(() => {
           cx.dispatch(key);
         })
@@ -321,8 +330,10 @@ function installerView(cx: ViewCx): { root: Window } & Omit<InstallerView, "disp
 
   return {
     retitle: (t) => cx.window.title(t),
-    showBanner: (role, title, text) => page.set({ kind: "banner", role, title, text }),
-    showComponents: (title, text, components) =>
+    showBanner: (role, title, text) => {
+      page.set({ kind: "banner", role, title, text });
+    },
+    showComponents: (title, text, components) => {
       page.set({
         kind: "components",
         title,
@@ -334,7 +345,8 @@ function installerView(cx: ViewCx): { root: Window } & Omit<InstallerView, "disp
           locked: !c.optional || c.state === "current",
           checked: signal(!c.optional || c.state !== "missing"),
         })),
-      }),
+      });
+    },
     checkedComponents: () => {
       const p = page.get();
       return p.kind === "components"
@@ -358,7 +370,7 @@ function installerView(cx: ViewCx): { root: Window } & Omit<InstallerView, "disp
       if (!progressTotal) return;
       const frac = Math.min(1, loaded / progressTotal);
       bar.fraction(frac);
-      statsPct.set(`${Math.round(frac * 100)}%`);
+      statsPct.set(`${String(Math.round(frac * 100))}%`);
       statsBytes.set(`${fmtBytes(loaded)} / ${fmtBytes(progressTotal)}`);
     },
     beginInstalling: () => {
@@ -371,7 +383,9 @@ function installerView(cx: ViewCx): { root: Window } & Omit<InstallerView, "disp
       // sweeping on the error page) — pin it to whatever was reached.
       if (bar.isIndeterminate()) bar.value(0);
     },
-    setFooter: (cfg) => footer.set(cfg),
+    setFooter: (cfg) => {
+      footer.set(cfg);
+    },
     awaitClick: (map) =>
       new Promise<string>((resolve) => {
         pending = { map, resolve };

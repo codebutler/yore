@@ -8,6 +8,7 @@
 // both drive these signals. No module-level mutable state — createButlerStore()
 // builds a fresh instance per launch (the factory-closure rule).
 
+import { isUnknownArray } from "../../sdk/std/array.ts";
 import { computed, signal, type ReadSignal, type Signal } from "../../sdk/std/signal.ts";
 import { makeFreshChat } from "./storage.ts";
 import { statusLabelText } from "./butler-model.ts";
@@ -48,6 +49,26 @@ export interface ButlerPrefs {
   dismissedTips?: string[];
 }
 
+// Stored JSON is foreign input; only the preference fields consumed by the
+// controller are admitted. Extra metadata on a valid record remains intact.
+function isButlerPrefs(value: unknown): value is ButlerPrefs {
+  if (typeof value !== "object" || value === null || Array.isArray(value)) return false;
+  return (
+    (!("model" in value) || typeof value.model === "string") &&
+    (!("voice" in value) || typeof value.voice === "boolean") &&
+    (!("tools" in value) || typeof value.tools === "boolean") &&
+    (!("engine" in value) || typeof value.engine === "string") &&
+    (!("proactive" in value) ||
+      value.proactive === "off" ||
+      value.proactive === "tray" ||
+      value.proactive === "tips") &&
+    (!("proactiveVoice" in value) || typeof value.proactiveVoice === "boolean") &&
+    (!("dismissedTips" in value) ||
+      (isUnknownArray(value.dismissedTips) &&
+        value.dismissedTips.every((tip) => typeof tip === "string")))
+  );
+}
+
 export interface ButlerStore {
   // Reactive UI state (the view binds these).
   loading: Signal<boolean>;
@@ -68,24 +89,24 @@ export interface ButlerStore {
 
   // Conversation (plain state — context only, not reactive markup).
   chat: Chat | null;
-  newChat(opts?: { model?: string; voice?: boolean; tools?: boolean }): void;
-  pushUser(content: string): void;
-  pushAssistant(content: string): void;
+  newChat(opts?: { model?: string; voice?: boolean; tools?: boolean }): undefined;
+  pushUser(content: string): undefined;
+  pushAssistant(content: string): undefined;
   messagesForModel(): { role: string; content: string }[];
   model(): string;
   voiceOn(): boolean;
-  setVoice(on: boolean): void;
+  setVoice(on: boolean): undefined;
   toolsOn(): boolean;
-  setTools(on: boolean): void;
+  setTools(on: boolean): undefined;
 
   // Generation lifecycle helpers (drive `generating` + the spinner interval).
-  setGenerating(on: boolean): void;
+  setGenerating(on: boolean): undefined;
 
   // Prefs.
   loadPrefs(): ButlerPrefs;
-  savePrefs(prefs: ButlerPrefs): void;
+  savePrefs(prefs: ButlerPrefs): undefined;
 
-  dispose(): void;
+  dispose(): undefined;
 }
 
 export function createButlerStore(): ButlerStore {
@@ -187,7 +208,9 @@ export function createButlerStore(): ButlerStore {
       generating.set(on);
       if (on) {
         if (!spinnerTimer) {
-          spinnerTimer = setInterval(() => thinkingTick.set(thinkingTick.get() + 1), 100);
+          spinnerTimer = setInterval(() => {
+            thinkingTick.set(thinkingTick.get() + 1);
+          }, 100);
         }
       } else {
         stopSpinner();
@@ -196,7 +219,8 @@ export function createButlerStore(): ButlerStore {
 
     loadPrefs() {
       try {
-        return JSON.parse(readLocalStorage(PREFS_KEY) ?? "{}");
+        const stored: unknown = JSON.parse(readLocalStorage(PREFS_KEY) ?? "{}");
+        return isButlerPrefs(stored) ? stored : {};
       } catch {
         return {};
       }

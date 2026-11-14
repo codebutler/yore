@@ -1,3 +1,4 @@
+import { defined } from "./invariants.ts";
 import { createModuleWorker, terminateWorker } from "../platform/make-worker.ts";
 import { postDrawingTarget } from "../platform/drawing/drawing-target.ts";
 import type { DrawingSurfaceEvents, DrawingThread } from "../platform/drawing/thread.ts";
@@ -103,7 +104,9 @@ export async function createWorkerVM(
     watchdogOpts && words
       ? createWatchdog({
           budgetMs: watchdogOpts.budgetMs ?? DEFAULT_BUDGET_MS,
-          onNotResponding: () => watchdogOpts.onNotResponding(watchdogControl!),
+          onNotResponding: () => {
+            watchdogOpts.onNotResponding(defined(watchdogControl, "watchdogControl must exist"));
+          },
           onResponding: () => watchdogOpts.onResponding?.(),
           ...(watchdogOpts.timers ? { timers: watchdogOpts.timers } : {}),
         })
@@ -132,11 +135,11 @@ export async function createWorkerVM(
   }
 
   function settle(message: Settling): Promise<Settled> {
-    if (!worker) return Promise.reject(death!);
+    if (!worker) return Promise.reject(defined(death, "death must exist"));
     return new Promise((resolve, reject) => {
       pending.set(message.id, { resolve, reject });
       try {
-        worker!.postMessage(message);
+        defined(worker, "worker must exist").postMessage(message);
       } catch (error) {
         die(new Error(errorMessage(error)));
       }
@@ -222,20 +225,20 @@ export async function createWorkerVM(
             const now = wallMs();
             const ran = "ran" in data && data.ran;
             wdbg(
-              `result #${data.id}`,
+              `result #${String(data.id)}`,
               ran
                 ? `worker ran ${(ran[1] - ran[0]).toFixed(1)} ms, started ${(ran[0] - (sent.get(data.id) ?? ran[0])).toFixed(1)} ms after send, read ${(now - ran[1]).toFixed(1)} ms after it finished`
                 : "",
             );
           }
           if ("bridge" in data && data.bridge) {
-            performance.mark(`wren-bridge:${data.id}:worker-start`, {
+            performance.mark(`wren-bridge:${String(data.id)}:worker-start`, {
               startTime: data.bridge.started - performance.timeOrigin,
             });
-            performance.mark(`wren-bridge:${data.id}:result`);
+            performance.mark(`wren-bridge:${String(data.id)}:result`);
             console.log(
               "[wren-bridge]",
-              `interpret #${data.id}`,
+              `interpret #${String(data.id)}`,
               JSON.stringify({
                 calls: data.bridge.calls,
                 posts: data.bridge.posts,
@@ -319,12 +322,16 @@ export async function createWorkerVM(
     event.preventDefault();
     die(new Error(event.message || "wren: worker failed"));
   };
-  worker.onmessageerror = () => die(new Error("wren: worker message could not be decoded"));
+  worker.onmessageerror = () => {
+    die(new Error("wren: worker message could not be decoded"));
+  };
 
   const debuggerControl: EngineDebugger | undefined =
     words && debug
       ? {
-          setBreakpoints: (lines) => writeBreakpoints(words, lines),
+          setBreakpoints: (lines) => {
+            writeBreakpoints(words, lines);
+          },
           pause: () => Atomics.store(words, PAUSE, 1),
           resume(action) {
             if (!paused || !worker) return;
@@ -377,7 +384,9 @@ export async function createWorkerVM(
             if (running.done) return;
             Atomics.store(words, ABORT, running.value + 1);
           },
-          wait: () => clock.wait(),
+          wait: () => {
+            clock.wait();
+          },
           notResponding: () => clock.notResponding(),
         }
       : undefined;
@@ -411,11 +420,15 @@ export async function createWorkerVM(
         });
       return surface;
     },
-    resize: (surface, size) => post({ type: "surface", op: "resize", surface, size }),
-    picture: (surface, frame, picture) =>
-      post({ type: "surface", op: "picture", surface, frame, picture }),
-    appearance: (surface, appearance) =>
-      post({ type: "surface", op: "appearance", surface, appearance }),
+    resize: (surface, size) => {
+      post({ type: "surface", op: "resize", surface, size });
+    },
+    picture: (surface, frame, picture) => {
+      post({ type: "surface", op: "picture", surface, frame, picture });
+    },
+    appearance: (surface, appearance) => {
+      post({ type: "surface", op: "appearance", surface, appearance });
+    },
     detach(surface) {
       surfaceEvents.delete(surface);
       post({ type: "surface", op: "detach", surface });
@@ -455,7 +468,7 @@ export async function createWorkerVM(
         timed.add(id);
         if (watchdogDebugEnabled()) {
           sent.set(id, wallMs());
-          wdbg(`interpret #${id} sent: ${JSON.stringify(source.trim().slice(0, 40))}`);
+          wdbg(`interpret #${String(id)} sent: ${JSON.stringify(source.trim().slice(0, 40))}`);
         }
         clock.interpretStarted();
       }
@@ -506,7 +519,11 @@ export async function createWorkerVM(
     });
     return vm;
   } catch (error) {
-    vm.dispose();
+    try {
+      await vm.dispose();
+    } catch (cleanupError) {
+      throw new AggregateError([error, cleanupError], "Wren startup and cleanup both failed");
+    }
     throw error;
   }
 }

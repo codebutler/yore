@@ -1,3 +1,5 @@
+import { required as requiredFixtureValue } from "../../../std/testing/required.ts";
+import { widgetKernel } from "../widget-kernel-access.ts";
 import { describe, expect, test } from "bun:test";
 import { RecordingRenderer } from "../../widget-kernel.ts";
 import { signal } from "../../../std/signal.ts";
@@ -29,7 +31,9 @@ function setup(
     .bindSurfaceSize(signal({ width: 200, height: 150 }))
     .grid(10)
     .bindSelection(selection)
-    .onSelectionChange((ids) => selection.set([...ids]))
+    .onSelectionChange((ids) => {
+      selection.set([...ids]);
+    })
     .bindTool(tool)
     .onItemNeeded((item) => {
       mounts++;
@@ -39,7 +43,7 @@ function setup(
     .onChange((change) => changes.push(change))
     .onGesture((phase) => phases.push(phase));
   const renderer = new RecordingRenderer();
-  const mounted = surface.mount(renderer, "test");
+  const mounted = widgetKernel(surface).mount(renderer, "test");
   const capture = surface.childNodes[3];
   const bounds = { left: 0, top: 0, width: 200, height: 150, right: 200, bottom: 150 };
   function pointer(
@@ -82,10 +86,10 @@ function setup(
 
 test("capture reserves touch gestures and corner handles use both diagonal cursors", () => {
   const s = setup();
-  expect(s.surface.childNodes[3].state.paint.ownsTouch).toBe(true);
+  expect(widgetKernel(s.surface.childNodes[3]).state.paint.ownsTouch).toBe(true);
   s.selection.set(["a"]);
   const handles = s.surface.childNodes[2].childNodes.slice(1);
-  expect(handles.map((handle) => handle.state.paint.cursor)).toEqual([
+  expect(handles.map((handle) => widgetKernel(handle).state.paint.cursor)).toEqual([
     "nwse-resize",
     "ns-resize",
     "nesw-resize",
@@ -108,13 +112,13 @@ test("selection retains real inert widgets; interact releases exactly one subtre
   expect(s.selection.get()).toEqual(["a", "b"]);
   expect(s.mounts()).toBe(2);
   const wrappers = s.surface.childNodes[1].childNodes;
-  expect(wrappers.map((node) => node.state.semantics.inert)).toEqual([true, true]);
+  expect(wrappers.map((node) => widgetKernel(node).state.semantics.inert)).toEqual([true, true]);
   s.tool.set({ kind: "interact", id: "b" });
-  expect(wrappers.map((node) => node.state.semantics.inert)).toEqual([true, false]);
-  expect(s.surface.childNodes[3].state.paint.pointerEvents).toBe("none");
-  expect(s.surface.childNodes[1].state.paint.pointerEvents).toBe("auto");
+  expect(wrappers.map((node) => widgetKernel(node).state.semantics.inert)).toEqual([true, false]);
+  expect(widgetKernel(s.surface.childNodes[3]).state.paint.pointerEvents).toBe("none");
+  expect(widgetKernel(s.surface.childNodes[1]).state.paint.pointerEvents).toBe("auto");
   s.tool.set({ kind: "pointer" });
-  expect(wrappers.map((node) => node.state.semantics.inert)).toEqual([true, true]);
+  expect(wrappers.map((node) => widgetKernel(node).state.semantics.inert)).toEqual([true, true]);
   expect(s.changes).toEqual([]);
   s.mounted.dispose();
 });
@@ -126,14 +130,14 @@ test("group move previews real children, emits one frozen proposal, never edits 
   s.pointer("move", 48, 59);
   expect(s.changes).toEqual([]);
   expect(s.items.get()[0].x).toBe(20);
-  expect(s.surface.childNodes[1].childNodes[0].state.layout.left).toEqual({
+  expect(widgetKernel(s.surface.childNodes[1].childNodes[0]).state.layout.left).toEqual({
     unit: "px",
     value: 30,
   });
   s.pointer("up", 48, 59);
   expect(s.changes).toEqual([{ type: "move", ids: ["a", "b"], dx: 10, dy: 20 }]);
   expect(Object.isFrozen(s.changes[0])).toBe(true);
-  expect(s.surface.childNodes[1].childNodes[0].state.layout.left).toEqual({
+  expect(widgetKernel(s.surface.childNodes[1].childNodes[0]).state.layout.left).toEqual({
     unit: "px",
     value: 20,
   });
@@ -235,13 +239,13 @@ test("retained content owns its reactive scope across item reconciliation", () =
     .onItemNeeded((item) => surface.itemContent(item.id, child.bindText(label)))
     .bindDesignItems(items);
   const renderer = new RecordingRenderer();
-  const mounted = surface.mount(renderer, "test");
+  const mounted = widgetKernel(surface).mount(renderer, "test");
   items.set([item]);
   label.set("after");
-  expect(child.state.content.text).toBe("after");
+  expect(widgetKernel(child).state.content.text).toBe("after");
   mounted.dispose();
   label.set("disposed");
-  expect(child.state.content.text).toBe("after");
+  expect(widgetKernel(child).state.content.text).toBe("after");
 });
 
 test("topmost selectable content wins regardless of inertness or lock; only nonselectable content falls through", () => {
@@ -251,7 +255,9 @@ test("topmost selectable content wins regardless of inertness or lock; only nons
   const s = setup([underneath, top, decoration]);
   // Pointer mode makes every content subtree inert; inert does not mean
   // unselectable. A locked item must still occlude selection beneath it.
-  expect(s.surface.childNodes[1].childNodes.every((node) => node.state.semantics.inert)).toBe(true);
+  expect(
+    s.surface.childNodes[1].childNodes.every((node) => widgetKernel(node).state.semantics.inert),
+  ).toBe(true);
   s.pointer("down", 50, 45);
   s.pointer("up", 50, 45);
   expect(s.selection.get()).toEqual(["top"]);
@@ -267,9 +273,9 @@ test("interact un-clips the artboard and the designated item's own press never d
   const s = setup();
   let dismissed = 0;
   s.surface.onDismiss(() => dismissed++);
-  expect(s.surface.state.layout.overflowX).toBe("hidden");
+  expect(widgetKernel(s.surface).state.layout.overflowX).toBe("hidden");
   s.tool.set({ kind: "interact", id: "a" });
-  expect(s.surface.state.layout.overflowX).toBe("visible");
+  expect(widgetKernel(s.surface).state.layout.overflowX).toBe("visible");
   const bounds = { left: 0, top: 0, width: 200, height: 150, right: 200, bottom: 150 };
   const press = (id: number, x: number, y: number) => {
     s.renderer.commandResults.push({ type: "rect", rect: bounds });
@@ -297,7 +303,7 @@ test("interact un-clips the artboard and the designated item's own press never d
   press(s.surface.id, 150, 120);
   expect(dismissed).toBe(1);
   s.tool.set({ kind: "pointer" });
-  expect(s.surface.state.layout.overflowX).toBe("hidden");
+  expect(widgetKernel(s.surface).state.layout.overflowX).toBe("hidden");
   s.mounted.dispose();
 });
 
@@ -306,7 +312,7 @@ test("a 50-item switch is one renderer batch even with a Slider in the window", 
   // so replacing 50 children ran 154 flushes. Guard the count, not the clock.
   const make = (prefix: string) =>
     Array.from({ length: 50 }, (_, i) => ({
-      id: `${prefix}${i}`,
+      id: `${prefix}${String(i)}`,
       x: (i % 10) * 20,
       y: Math.floor(i / 10) * 20,
       width: 18,
@@ -322,7 +328,7 @@ test("a 50-item switch is one renderer batch even with a Slider in the window", 
     .bindDesignItems(items);
   const root = new Box().children([new Slider(1, 1, 40), surface]);
   const renderer = new RecordingRenderer();
-  const mounted = root.mount(renderer, "test");
+  const mounted = widgetKernel(root).mount(renderer, "test");
   mounted.flush();
   const before = renderer.batches.length;
   items.set(make("b"));
@@ -356,8 +362,8 @@ test("an overlay sits above capture, takes the pointer, and is disposed when rep
   const first = new Box();
   s.surface.overlay(first);
   expect(s.surface.childNodes.at(-1)).toBe(first);
-  expect(first.state.layout.zIndex).toBe(3);
-  expect(first.state.layout.position).toBe("absolute");
+  expect(widgetKernel(first).state.layout.zIndex).toBe(3);
+  expect(widgetKernel(first).state.layout.position).toBe("absolute");
   const second = new Box();
   s.surface.overlay(second);
   expect(first.lifecycle).toBe("disposed");
@@ -373,7 +379,10 @@ test("hidden items are not drawn, hit, swept or moved, yet stay selectable from 
   const hid = { ...under, id: "hid", hidden: true };
   const s = setup([under, hid]);
   const wrappers = s.surface.childNodes[1].childNodes;
-  expect(wrappers.map((node) => node.state.layout.hidden === true)).toEqual([false, true]);
+  expect(wrappers.map((node) => widgetKernel(node).state.layout.hidden === true)).toEqual([
+    false,
+    true,
+  ]);
   // The hidden item is on top, but the click reaches the one beneath it.
   s.pointer("down", 50, 45);
   s.pointer("up", 50, 45);
@@ -419,8 +428,11 @@ describe("nested items", () => {
     expect(top).toHaveLength(2);
     const frameWrapper = top[0];
     expect(frameWrapper.childNodes).toHaveLength(2);
-    expect(frameWrapper.childNodes[1].state.layout.left).toEqual({ unit: "px", value: 10 });
-    expect(frameWrapper.state.layout.overflowX).toBe("hidden");
+    expect(widgetKernel(frameWrapper.childNodes[1]).state.layout.left).toEqual({
+      unit: "px",
+      value: 10,
+    });
+    expect(widgetKernel(frameWrapper).state.layout.overflowX).toBe("hidden");
     // Reparent to the surface: the wrapper (same widget) moves out.
     const moved = frameWrapper.childNodes[1];
     // A store keeps the item's identity and rewrites its fields.
@@ -438,8 +450,8 @@ describe("nested items", () => {
     s.pointer("up", 35, 35);
     expect(s.selection.get()).toEqual(["child"]);
     const box = s.surface.childNodes[2].childNodes[0];
-    expect(box.state.layout.left).toEqual({ unit: "px", value: 28 });
-    expect(box.state.layout.top).toEqual({ unit: "px", value: 28 });
+    expect(widgetKernel(box).state.layout.left).toEqual({ unit: "px", value: 28 });
+    expect(widgetKernel(box).state.layout.top).toEqual({ unit: "px", value: 28 });
     s.mounted.dispose();
   });
 
@@ -543,7 +555,10 @@ describe("flow containers", () => {
       command: Parameters<RecordingRenderer["command"]>[1],
     ) {
       if (command.type === "measure" && this.rects.has(command.id)) {
-        const r = this.rects.get(command.id)!;
+        const r = requiredFixtureValue(
+          this.rects.get(command.id),
+          "sdk/gui/internal/widgets/design-surface.test.ts requires this.rects.get(command.id)",
+        );
         return {
           type: "rect" as const,
           rect: { ...r, right: r.left + r.width, bottom: r.top + r.height },
@@ -588,13 +603,15 @@ describe("flow containers", () => {
       .bindSurfaceSize(signal({ width: 200, height: 150 }))
       .grid(10)
       .bindSelection(selection)
-      .onSelectionChange((ids) => selection.set([...ids]))
+      .onSelectionChange((ids) => {
+        selection.set([...ids]);
+      })
       .bindTool(tool)
       .onItemNeeded((item) => surface.itemContent(item.id, new Button(item.id)))
       .bindDesignItems(items)
       .onChange((change) => changes.push(change));
     const renderer = new LayoutRenderer();
-    const mounted = surface.mount(renderer, "test");
+    const mounted = widgetKernel(surface).mount(renderer, "test");
     const rowWrapper = surface.childNodes[1].childNodes[0];
     const layer = rowWrapper.childNodes[1];
     const [wa, wb] = layer.childNodes;
@@ -624,12 +641,12 @@ describe("flow containers", () => {
 
   test("children sit in a row box: Fixed along the flow, or Fill grown and stretched", () => {
     const s = flowSetup();
-    expect(s.layer.state.layout.mode).toBe("row");
-    expect(s.layer.state.layout.gap).toBe(10);
-    expect(s.wa.state.layout.position).toBe("relative");
-    expect(s.wa.state.layout.width).toEqual({ unit: "px", value: 40 });
-    expect(s.wb.state.layout.grow).toBe(1);
-    expect(s.wb.state.layout.alignSelf).toBe("stretch");
+    expect(widgetKernel(s.layer).state.layout.mode).toBe("row");
+    expect(widgetKernel(s.layer).state.layout.gap).toBe(10);
+    expect(widgetKernel(s.wa).state.layout.position).toBe("relative");
+    expect(widgetKernel(s.wa).state.layout.width).toEqual({ unit: "px", value: 40 });
+    expect(widgetKernel(s.wb).state.layout.grow).toBe(1);
+    expect(widgetKernel(s.wb).state.layout.alignSelf).toBe("stretch");
     s.mounted.dispose();
   });
 
@@ -639,8 +656,8 @@ describe("flow containers", () => {
     s.items.set([grid, { ...a, span: 2 }, { ...b, span: 0 }]);
     const layer = s.surface.childNodes[1].childNodes[0].childNodes[1];
     const [wa, wb] = layer.childNodes;
-    expect(wa.state.layout.columnSpan).toBe(2);
-    expect(wb.state.layout.columnSpan).toBeUndefined();
+    expect(widgetKernel(wa).state.layout.columnSpan).toBe(2);
+    expect(widgetKernel(wb).state.layout.columnSpan).toBeUndefined();
     s.mounted.dispose();
   });
 
@@ -649,18 +666,18 @@ describe("flow containers", () => {
     const grid = { ...row, flow: { ...row.flow, direction: "grid" as const, columns: 2 } };
     s.items.set([grid, { ...a }, { ...b }]);
     const layer = () => s.surface.childNodes[1].childNodes[0].childNodes[1];
-    expect(layer().state.layout.rowTracks).toBeUndefined();
+    expect(widgetKernel(layer()).state.layout.rowTracks).toBeUndefined();
     s.items.set([{ ...grid, flow: { ...grid.flow, rowSizes: "1 1" } }, { ...a }, { ...b }]);
-    expect(layer().state.layout.rowTracks).toEqual([
+    expect(widgetKernel(layer()).state.layout.rowTracks).toEqual([
       { unit: "fraction", value: 1 },
       { unit: "fraction", value: 1 },
     ]);
     // A value a script hands in that is not shares gives automatic rows, not an error.
     s.items.set([{ ...grid, flow: { ...grid.flow, rowSizes: "1 x" } }, { ...a }, { ...b }]);
-    expect(layer().state.layout.rowTracks).toBeUndefined();
+    expect(widgetKernel(layer()).state.layout.rowTracks).toBeUndefined();
     // Back to automatic rows.
     s.items.set([grid, { ...a }, { ...b }]);
-    expect(layer().state.layout.rowTracks).toBeUndefined();
+    expect(widgetKernel(layer()).state.layout.rowTracks).toBeUndefined();
     s.mounted.dispose();
   });
 
@@ -669,23 +686,30 @@ describe("flow containers", () => {
     const grid = { ...row, flow: { ...row.flow, direction: "grid" as const, columns: 3 } };
     s.items.set([{ ...row }, { ...a, span: 2 }, { ...b, span: 2 }]);
     let layer = s.surface.childNodes[1].childNodes[0].childNodes[1];
-    expect(layer.childNodes[0].state.layout.columnSpan).toBeUndefined();
+    expect(widgetKernel(layer.childNodes[0]).state.layout.columnSpan).toBeUndefined();
     s.items.set([
       { ...row, flow: { ...row.flow, direction: "column" as const } },
       { ...a, span: 2 },
       { ...b },
     ]);
     layer = s.surface.childNodes[1].childNodes[0].childNodes[1];
-    expect(layer.childNodes[0].state.layout.columnSpan).toBeUndefined();
+    expect(widgetKernel(layer.childNodes[0]).state.layout.columnSpan).toBeUndefined();
     // A grid child that leaves for the surface keeps no span.
     s.items.set([grid, { ...a, span: 2 }, { ...b }]);
     const view = s.surface.childNodes[1];
     const wrapper = view.childNodes[0].childNodes[1].childNodes[0];
-    expect(wrapper.state.layout.columnSpan).toBe(2);
+    expect(widgetKernel(wrapper).state.layout.columnSpan).toBe(2);
     s.items.set([grid, { ...a, parent: undefined, span: 2 }, { ...b }]);
     const moved = s.surface.childNodes[1].childNodes.find((n) => n.id === wrapper.id);
     expect(moved).toBeDefined();
-    expect(moved!.state.layout.columnSpan).toBeUndefined();
+    expect(
+      widgetKernel(
+        requiredFixtureValue(
+          moved,
+          "only a grid's children span; a row's or column's do not, and leaving a grid clears it requires moved",
+        ),
+      ).state.layout.columnSpan,
+    ).toBeUndefined();
     s.mounted.dispose();
   });
 
@@ -700,9 +724,9 @@ describe("flow containers", () => {
     const layer = s.surface.childNodes[1].childNodes[0].childNodes[1];
     const wa = layer.childNodes[0];
     // The flow box is in flow, Filling — which in a Hug row means Hugging.
-    expect(layer.state.layout.position).toBe("relative");
-    expect(layer.state.layout.grow).toBe(0);
-    expect(wa.state.layout.width).toEqual({ unit: "auto" });
+    expect(widgetKernel(layer).state.layout.position).toBe("relative");
+    expect(widgetKernel(layer).state.layout.grow).toBe(0);
+    expect(widgetKernel(wa).state.layout.width).toEqual({ unit: "auto" });
     const view = s.surface.childNodes[1];
     s.renderer.rects.set(view.id, { left: 0, top: 0, width: 200, height: 150 });
     s.renderer.rects.set(view.childNodes[0].id, { left: 20, top: 20, width: 100, height: 40 });
@@ -712,8 +736,8 @@ describe("flow containers", () => {
     expect(s.surface.placed().find((i) => i.id === "a")).toMatchObject({ width: 36 });
     // The selection outline follows the measured (Hug) box, not the stored one.
     s.selection.set(["row"]);
-    const outline = s.surface.childNodes[2].childNodes[0]!;
-    expect(outline.state.layout.width).toEqual({ unit: "px", value: 104 });
+    const outline = s.surface.childNodes[2].childNodes[0];
+    expect(widgetKernel(outline).state.layout.width).toEqual({ unit: "px", value: 104 });
     s.mounted.dispose();
   });
 
@@ -727,16 +751,16 @@ describe("flow containers", () => {
         surface.itemContent(item.id, item.id === "row" ? box : new Button(item.id)),
       )
       .bindDesignItems(items);
-    const mounted = surface.mount(new RecordingRenderer(), "test");
+    const mounted = widgetKernel(surface).mount(new RecordingRenderer(), "test");
     const rowWrapper = surface.childNodes[1].childNodes[0];
     // The Box itself lays the children out (its border insets them), as a
     // running form's Box does: there is no flow box over it.
     expect(rowWrapper.childNodes).toEqual([box]);
     expect(box.childNodes.length).toBe(2);
     const [wa, wb] = box.childNodes;
-    expect(box.state.layout.mode).toBe("row");
-    expect(box.state.layout.position).toBe("relative");
-    expect(wa.state.layout.position).toBe("relative");
+    expect(widgetKernel(box).state.layout.mode).toBe("row");
+    expect(widgetKernel(box).state.layout.position).toBe("relative");
+    expect(widgetKernel(wa).state.layout.position).toBe("relative");
     // Another Box takes the children over.
     const next = new Box();
     surface.itemContent("row", next);
@@ -749,7 +773,7 @@ describe("flow containers", () => {
     surface.itemContent("row", face);
     expect(rowWrapper.childNodes.length).toBe(2);
     expect(rowWrapper.childNodes[0]).toBe(face);
-    expect(face.state.layout.position).toBe("absolute");
+    expect(widgetKernel(face).state.layout.position).toBe("absolute");
     expect(rowWrapper.childNodes[1].childNodes).toEqual([wa, wb]);
     // And back to a Box: the children leave the flow box for it.
     const last = new Box();
@@ -827,7 +851,10 @@ describe("flow containers", () => {
     s.pointer("down", 40, 35);
     s.pointer("move", 40, 110);
     s.pointer("up", 40, 110);
-    const out = s.changes.at(-1)!;
+    const out = requiredFixtureValue(
+      s.changes.at(-1),
+      "dragging within the row reorders by index; dragging out gives positions requires s.changes.at(-1)",
+    );
     expect(out).toMatchObject({ type: "move", ids: ["a"], parent: null });
     if (out.type !== "move") throw new Error("not a move");
     // Laid out at 25,25; dragged 75 down, snapped to the grid.
@@ -837,14 +864,14 @@ describe("flow containers", () => {
 
   test("an item taken out of the row is placed at its x/y again", () => {
     const s = flowSetup();
-    expect(s.wa.state.layout.position).toBe("relative");
+    expect(widgetKernel(s.wa).state.layout.position).toBe("relative");
     // The store keeps the item's identity and rewrites its fields.
-    const moved = s.items.get()[1]!;
+    const moved = s.items.get()[1];
     Object.assign(moved, { parent: undefined, x: 30, y: 100 });
     s.items.set([...s.items.get()]);
-    expect(s.wa.state.layout.position).toBe("absolute");
-    expect(s.wa.state.layout.left).toEqual({ unit: "px", value: 30 });
-    expect(s.wa.state.layout.grow).toBe(0);
+    expect(widgetKernel(s.wa).state.layout.position).toBe("absolute");
+    expect(widgetKernel(s.wa).state.layout.left).toEqual({ unit: "px", value: 30 });
+    expect(widgetKernel(s.wa).state.layout.grow).toBe(0);
     s.mounted.dispose();
   });
 
@@ -866,11 +893,11 @@ test("an item keeps its widget by id while its contentKey stays; a new key rebui
   const surface = makeDesignSurface();
   surface
     .onItemNeeded((item) => {
-      built.push(`${item.id}@${item.contentKey}`);
+      built.push(`${item.id}@${String(item.contentKey)}`);
       surface.itemContent(item.id, new Button(item.id));
     })
     .bindDesignItems(items);
-  const mounted = surface.mount(new RecordingRenderer(), "test");
+  const mounted = widgetKernel(surface).mount(new RecordingRenderer(), "test");
   // A new record for the same id and key (a move) keeps the widget.
   items.set([{ id: "a", x: 30, y: 10, width: 40, height: 20, contentKey: "1" }]);
   expect(built).toEqual(["a@1"]);
@@ -904,7 +931,10 @@ describe("slots", () => {
       command: Parameters<RecordingRenderer["command"]>[1],
     ) {
       if (command.type === "measure" && this.rects.has(command.id)) {
-        const r = this.rects.get(command.id)!;
+        const r = requiredFixtureValue(
+          this.rects.get(command.id),
+          "sdk/gui/internal/widgets/design-surface.test.ts requires this.rects.get(command.id)",
+        );
         return {
           type: "rect" as const,
           rect: { ...r, right: r.left + r.width, bottom: r.top + r.height },
@@ -931,7 +961,9 @@ describe("slots", () => {
       .bindSurfaceSize(signal({ width: 300, height: 200 }))
       .grid(1)
       .bindSelection(selection)
-      .onSelectionChange((ids) => selection.set([...ids]))
+      .onSelectionChange((ids) => {
+        selection.set([...ids]);
+      })
       .bindTool(tool)
       .onItemNeeded((item) => {
         if (item.id !== "split") return surface.itemContent(item.id, new Button(item.id));
@@ -941,7 +973,7 @@ describe("slots", () => {
       .bindDesignItems(items)
       .onChange((change) => changes.push(change));
     const renderer = new LayoutRenderer();
-    const mounted = surface.mount(renderer, "test");
+    const mounted = widgetKernel(surface).mount(renderer, "test");
     renderer.rects.set(surface.id, { left: 0, top: 0, width: 300, height: 200 });
     renderer.rects.set(surface.childNodes[1].id, { left: 0, top: 0, width: 300, height: 200 });
     const splitWrapper = surface.childNodes[1].childNodes[0];
@@ -973,7 +1005,10 @@ describe("slots", () => {
     await Promise.resolve();
     expect(s.panes.a.childNodes.length).toBe(2);
     expect(s.panes.b.childNodes.length).toBe(1);
-    expect(s.panes.a.childNodes[0]!.state.layout.left).toEqual({ unit: "px", value: 5 });
+    expect(widgetKernel(s.panes.a.childNodes[0]).state.layout.left).toEqual({
+      unit: "px",
+      value: 5,
+    });
     expect(s.surface.placed().find((i) => i.id === "c2")).toMatchObject({
       parent: "split",
       slot: "b",
@@ -1031,7 +1066,7 @@ describe("slots", () => {
   test("new content keeps the children alive until its slots are given", async () => {
     const s = slotSetup();
     await Promise.resolve();
-    const child = s.panes.a.childNodes[0]!;
+    const child = s.panes.a.childNodes[0];
     const next = new Box().relative();
     s.surface.itemContent("split", new Box().child(next));
     expect(child.lifecycle).not.toBe("disposed");
@@ -1084,21 +1119,30 @@ describe("a slot that lays out its own children", () => {
       }
     }
     const renderer = new LayoutRenderer();
-    const mounted = surface.mount(renderer, "test");
+    const mounted = widgetKernel(surface).mount(renderer, "test");
     await Promise.resolve();
-    rects.set(surface.childNodes[1]!.childNodes[0]!.id, {
+    rects.set(surface.childNodes[1].childNodes[0].id, {
       left: 0,
       top: 0,
       width: 200,
       height: 30,
     });
     rects.set(bar.id, { left: 0, top: 0, width: 200, height: 30 });
-    rects.set(bar.childNodes.at(-1)!.id, { left: 4, top: 4, width: 24, height: 22 });
+    rects.set(
+      requiredFixtureValue(
+        bar.childNodes.at(-1),
+        "children flow in the widget; a create there carries its place requires bar.childNodes.at(-1)",
+      ).id,
+      { left: 4, top: 4, width: 24, height: 22 },
+    );
     // The item's wrapper is in the bar itself, in its flow.
-    const wrapper = bar.childNodes.at(-1)!;
-    expect(wrapper.state.layout.position).toBe("relative");
+    const wrapper = requiredFixtureValue(
+      bar.childNodes.at(-1),
+      "children flow in the widget; a create there carries its place requires bar.childNodes.at(-1)",
+    );
+    expect(widgetKernel(wrapper).state.layout.position).toBe("relative");
     tool.set({ kind: "create", token: "control" });
-    const capture = surface.childNodes[3]!;
+    const capture = surface.childNodes[3];
     const bounds = { left: 0, top: 0, width: 300, height: 200, right: 300, bottom: 200 };
     for (const phase of ["down", "up"] as const) {
       renderer.emit({

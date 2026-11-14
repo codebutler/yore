@@ -43,6 +43,6 @@ export function wrenServiceName(tsPath: string): string {
   return base
     .split(/[^A-Za-z0-9]+/)
     .filter(Boolean)
-    .map((w) => w[0]!.toUpperCase() + w.slice(1))
+    .map((w) => w[0].toUpperCase() + w.slice(1))
     .join("");
 }

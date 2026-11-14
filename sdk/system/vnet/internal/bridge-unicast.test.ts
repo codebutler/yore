@@ -1,4 +1,4 @@
-// @ts-nocheck
+import { loadTcpipTestModule, type TcpipTestModule, type NetworkStack } from "./tcpip-test.ts";
 // bridge-unicast.test.ts — does the vendored tcpip.js bridge SWITCH a unicast
 // frame from one tap port to ANOTHER tap port? It does NOT: a tap can reach the
 // bridge's own gateway interface but not a sibling tap (proven below). This was
@@ -18,15 +18,15 @@ import { test, expect, beforeAll } from "bun:test";
 
 const MAC_A = "52:54:00:cb:02:01"; // "guest" tap
 const MAC_B = "52:54:00:cb:00:03"; // "wan" tap (== WAN_ROUTER_MAC)
-const hexMac = (m) => Uint8Array.from(m.split(":").map((b) => parseInt(b, 16)));
+const hexMac = (m: string) => Uint8Array.from(m.split(":").map((b) => parseInt(b, 16)));
 
-let createStack;
+let createStack: TcpipTestModule["createStack"];
 beforeAll(async () => {
-  ({ createStack } = await import("../../../../vendor/tcpip/tcpip.mjs"));
+  ({ createStack } = await loadTcpipTestModule());
 });
 
 /** Minimal ethernet frame: dst[6] src[6] ethertype[2] + payload. */
-function ethFrame(dstMac, srcMac, ethertype, payload = new Uint8Array(46)) {
+function ethFrame(dstMac: string, srcMac: string, ethertype: number, payload = new Uint8Array(46)) {
   const f = new Uint8Array(14 + payload.length);
   f.set(hexMac(dstMac), 0);
   f.set(hexMac(srcMac), 6);
@@ -37,22 +37,23 @@ function ethFrame(dstMac, srcMac, ethertype, payload = new Uint8Array(46)) {
 }
 
 /** Wrap a tap: inject frames via write(), collect received frames in `got`. */
-function drive(tap) {
+function drive(tap: Awaited<ReturnType<NetworkStack["interfaces"]["createTap"]>>) {
   const writer = tap.writable.getWriter();
-  const got = [];
-  (async () => {
+  const got: Uint8Array[] = [];
+  // The fixture pump runs independently; unhandled failures still fail the test.
+  void (async () => {
     const reader = tap.readable.getReader();
     for (;;) {
       const { value, done } = await reader.read();
       if (done) break;
-      if (value) got.push(value);
+      got.push(value);
     }
   })();
-  return { inject: (f) => writer.write(f), got };
+  return { inject: (f: Uint8Array) => writer.write(f), got };
 }
 
-const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-const dstMacOf = (f) =>
+const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
+const dstMacOf = (f: Uint8Array) =>
   Array.from(f.subarray(0, 6), (b) => b.toString(16).padStart(2, "0")).join(":");
 
 async function makeBridged() {
@@ -72,7 +73,7 @@ test("bridge FLOODS a broadcast from tap A to tap B", async () => {
   await a.inject(ethFrame("ff:ff:ff:ff:ff:ff", MAC_A, 0x0806)); // broadcast ARP
   await sleep(200);
   console.log(
-    `broadcast → tap B got ${b.got.length}: ${b.got.map(dstMacOf).join(", ") || "(none)"}`,
+    `broadcast → tap B got ${String(b.got.length)}: ${b.got.map(dstMacOf).join(", ") || "(none)"}`,
   );
   expect(b.got.length).toBeGreaterThan(0); // baseline: taps ARE bridged for broadcast
 });
@@ -100,6 +101,8 @@ test("bridge does NOT switch tap→tap unicast (documented bridge limitation)", 
   await sleep(200);
 
   const reachedB = b.got.some((f) => dstMacOf(f) === MAC_B.toLowerCase());
-  console.log(`unicast → tap B got ${b.got.length}: ${b.got.map(dstMacOf).join(", ") || "(none)"}`);
+  console.log(
+    `unicast → tap B got ${String(b.got.length)}: ${b.got.map(dstMacOf).join(", ") || "(none)"}`,
+  );
   expect(reachedB).toBe(false); // still broken; egress no longer depends on it (pc#714)
 });

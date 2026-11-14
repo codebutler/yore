@@ -1,3 +1,4 @@
+import { fixturePromise } from "../../../sdk/std/testing/promise.ts";
 import { describe, expect, test } from "bun:test";
 import {
   absolutizeItemHtml,
@@ -139,13 +140,15 @@ describe("entryMetaMarkdown", () => {
 describe("fetchRssFeed", () => {
   test("dereferences Atom content@src as Markdown with its resource base", async () => {
     const origFetch = globalThis.fetch;
-    globalThis.fetch = (async (input: RequestInfo | URL) => {
-      const u = String(input);
-      if (u.includes("feed.xml")) return new Response(ATOM, { status: 200 });
-      if (u.includes("2026-08-01-example.md")) {
-        return new Response("---\ntitle: Example\n---\n\nHello **world**\n", { status: 200 });
-      }
-      return new Response("missing", { status: 404 });
+    globalThis.fetch = ((input: RequestInfo | URL) => {
+      return fixturePromise(() => {
+        const u = String(input);
+        if (u.includes("feed.xml")) return new Response(ATOM, { status: 200 });
+        if (u.includes("2026-08-01-example.md")) {
+          return new Response("---\ntitle: Example\n---\n\nHello **world**\n", { status: 200 });
+        }
+        return new Response("missing", { status: 404 });
+      });
     }) as typeof fetch;
     try {
       const feed = await fetchRssFeed("blog/feed.xml");
@@ -193,4 +196,27 @@ describe("the desktop blog feed", () => {
     expect(item.categories).toEqual(["wasm", "toolkit"]);
     expect(item.body).toBe("A short blurb.");
   });
+});
+
+test("foreign feed input normalization preserves existing text and coercion timing", () => {
+  let conversions = 0;
+  const source = {
+    toString() {
+      conversions++;
+      return FEED;
+    },
+  };
+  expect(parseRssFeed(source, "https://example.test/feed.xml")).toEqual(
+    parseRssFeed(FEED, "https://example.test/feed.xml"),
+  );
+  expect(conversions).toBe(1);
+  expect(parseRssFeed(null, "https://example.test/feed.xml")).toEqual(
+    parseRssFeed("", "https://example.test/feed.xml"),
+  );
+  expect(looksLikeFeedUrl({ toString: () => "https://example.test/feed.xml" })).toBe(true);
+  expect(looksLikeFeedUrl(null)).toBe(false);
+  expect(absolutizeItemHtml(null, (url) => url)).toBe("");
+  expect(
+    absolutizeItemHtml({ toString: () => '<a href="story">Original</a>' }, (url) => "/" + url),
+  ).toBe('<a href="/story">Original</a>');
 });

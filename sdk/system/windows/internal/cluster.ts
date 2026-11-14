@@ -1,3 +1,4 @@
+import { propertyAt } from "../../../std/record.ts";
 import { widgetKernel } from "../../../gui/internal/widget-kernel-access.ts";
 // Semantic cluster policy. Dock placement and drag values are expressed in
 // Window operations; the renderer owns all native frame realization.
@@ -22,7 +23,8 @@ const docks = new WeakMap<Window, DockState>();
 function dock(win: Window): DockState {
   let state = docks.get(win);
   if (!state) {
-    const options = widgetKernel(windowFrameNode(win)).state.content.windowFrame!;
+    const options = widgetKernel(windowFrameNode(win)).state.content.windowFrame;
+    if (!options) throw new Error("A cluster member must have a window frame");
     state = {
       target: options.dockTo ?? null,
       side: options.dockSide ?? "bottom",
@@ -49,10 +51,10 @@ const CELL = 10;
 const DOCKS_KEY = (group: string) => `yore-docks:${group}`;
 const OPEN_KEY = (group: string) => `yore-open:${group}`;
 type DockSnapshot = Record<string, { dockTo: string; dockSide: string; dockAlign?: string }>;
-function getJson<T>(key: string): T | null {
+function getJson(key: string): unknown {
   try {
     const value = readLocalStorage(key);
-    return value == null ? null : (JSON.parse(value) as T);
+    return value == null ? null : JSON.parse(value);
   } catch {
     return null;
   }
@@ -73,10 +75,22 @@ function title(frame: Window): string {
 
 export function restoreClusterDocks(group: string | null | undefined): void {
   if (!group) return;
-  const saved = getJson<DockSnapshot>(DOCKS_KEY(group));
-  if (!saved) return;
+  const saved = getJson(DOCKS_KEY(group));
+  if (!saved || typeof saved !== "object" || Array.isArray(saved)) return;
   const all = members(group);
-  for (const [name, savedDock] of Object.entries(saved)) {
+  for (const [name, value] of Object.entries(saved)) {
+    const savedDock: unknown = value;
+    if (
+      !savedDock ||
+      typeof savedDock !== "object" ||
+      !("dockTo" in savedDock) ||
+      typeof savedDock.dockTo !== "string"
+    )
+      continue;
+    const side = "dockSide" in savedDock ? savedDock.dockSide : undefined;
+    const align = "dockAlign" in savedDock ? savedDock.dockAlign : undefined;
+    if (side != null && typeof side !== "string") continue;
+    if (align != null && typeof align !== "string") continue;
     const frame = all.find((m) => title(m) === name);
     if (
       !frame ||
@@ -84,7 +98,7 @@ export function restoreClusterDocks(group: string | null | undefined): void {
       !all.some((m) => title(m) === savedDock.dockTo)
     )
       continue;
-    setDock(frame, savedDock.dockTo, savedDock.dockSide, savedDock.dockAlign);
+    setDock(frame, savedDock.dockTo, side ?? "bottom", align ?? undefined);
   }
 }
 export function saveClusterOpenState(group: string | null | undefined): void {
@@ -96,11 +110,12 @@ export function saveClusterOpenState(group: string | null | undefined): void {
 }
 export function restoreClusterOpenState(group: string | null | undefined): void {
   if (!group) return;
-  const saved = getJson<Record<string, number>>(OPEN_KEY(group));
-  if (!saved) return;
+  const saved = getJson(OPEN_KEY(group));
+  if (!saved || typeof saved !== "object" || Array.isArray(saved)) return;
+  const openState = saved as Record<string, unknown>;
   for (const frame of members(group))
-    if (!windowSystem(frame).isGroupLead() && saved[title(frame)] != null) {
-      const closed = !!saved[title(frame)];
+    if (!windowSystem(frame).isGroupLead() && propertyAt(openState, title(frame)) != null) {
+      const closed = !!openState[title(frame)];
       setWindowUserClosed(frame, closed);
       windowSystem(frame).applyFrameState({ closed });
     }
@@ -128,7 +143,8 @@ export function isDescendantOf(candidate: Window, ancestor: Window): boolean {
   while (current && dock(current).target && !seen.has(current)) {
     if (dock(current).target === wanted) return true;
     seen.add(current);
-    current = members(group).find((m) => title(m) === dock(current!).target);
+    const member: Window = current;
+    current = members(group).find((m) => title(m) === dock(member).target);
   }
   return false;
 }
@@ -174,13 +190,15 @@ export function findDockTarget(
 }
 export function saveClusterDocks(group: string): void {
   const snapshot: DockSnapshot = {};
-  for (const frame of members(group))
-    if (!windowSystem(frame).isGroupLead() && dock(frame).target)
+  for (const frame of members(group)) {
+    const state = dock(frame);
+    if (!windowSystem(frame).isGroupLead() && state.target)
       snapshot[title(frame)] = {
-        dockTo: dock(frame).target!,
-        dockSide: dock(frame).side ?? "bottom",
-        dockAlign: dock(frame).align,
+        dockTo: state.target,
+        dockSide: state.side,
+        dockAlign: state.align,
       };
+  }
   setJson(DOCKS_KEY(group), snapshot);
 }
 
@@ -191,7 +209,7 @@ const size = (frame: Window) => {
 function placeDocked(child: Window, parent: Window): void {
   const p = parent.frame(),
     c = size(child),
-    side = dock(child).side ?? "bottom",
+    side = dock(child).side,
     align = dock(child).align;
   if (side === "top" || side === "bottom") {
     const left =
@@ -252,7 +270,7 @@ function coverEdge(win: Window, side: string | null): void {
   }
 }
 function markEdgeCoverage(child: Window, all: Window[]): void {
-  const side = dock(child).side ?? "bottom",
+  const side = dock(child).side,
     c = child.frame(),
     horiz = side === "top" || side === "bottom",
     start = horiz ? c.left : c.top,
@@ -337,7 +355,8 @@ export function reflowCluster(group: string | null | undefined): void {
   const placed = new Set([lead]),
     queue = [lead];
   while (queue.length) {
-    const parent = queue.shift()!;
+    const parent = queue.shift();
+    if (!parent) break;
     for (const child of all)
       if (!placed.has(child) && dock(child).target === title(parent)) {
         placeDocked(child, parent);
@@ -399,9 +418,9 @@ export function bindClusterDrag(frame: Window): void {
             s.frame.setGeometry({ left: s.left + delta.x, top: s.top + delta.y });
             windowSystem(s.frame).setCarried("settling");
             s.frame.own(
-              widgetKernel(s.frame).environment!.services.scheduler.delay(200, () =>
-                windowSystem(s.frame).setCarried(null),
-              ),
+              widgetKernel(s.frame)
+                .requireEnvironment()
+                .services.scheduler.delay(200, () => windowSystem(s.frame).setCarried(null)),
             );
           }
         }

@@ -101,8 +101,9 @@
 // is resolved from a path→id map built in depth order. The root inode
 // (id: ROOT_ID, parentId: null, name: '') is always inserted first.
 
+import { promiseFrom } from "../../../std/promise.ts";
 import type { RecordVersionState, SessionRow } from "./versions-policy.ts";
-import { pruneRecord, type LedgerStore, type LedgerVersion } from "./version-ledger.ts";
+import { pruneRecord, type LedgerStore } from "./version-ledger.ts";
 import {
   commitPack,
   flatParts,
@@ -114,7 +115,6 @@ import {
   unpackSnapshot,
   type ChunkRow,
   type PackStore,
-  type PackableRow,
   type StreamRef,
 } from "./version-pack.ts";
 import { decodeChunk } from "./chunk-codec.ts";
@@ -206,7 +206,8 @@ export function closeUserFileSystem(): Promise<void> {
       failures.push(error);
     }
     closed = true;
-    for (const stop of [
+    // Retain asynchronous cleanup results in this heterogeneous list.
+    const stops: readonly (() => void | Promise<void>)[] = [
       disposeChunkWorker,
       async () => {
         if (dbPromise) (await dbPromise).close();
@@ -215,7 +216,8 @@ export function closeUserFileSystem(): Promise<void> {
         releaseTabLock?.();
         await tabLockTask;
       },
-    ]) {
+    ];
+    for (const stop of stops) {
       try {
         await stop();
       } catch (error) {
@@ -233,9 +235,15 @@ function openDB() {
   if (dbPromise) return dbPromise;
   dbPromise = new Promise((resolve, reject) => {
     const req = indexedDB.open(DB_NAME, DB_VERSION);
-    req.onupgradeneeded = (e) => upgradeFn(e);
-    req.onsuccess = () => resolve(req.result);
-    req.onerror = () => reject(req.error || new Error("IDB open failed"));
+    req.onupgradeneeded = (e) => {
+      upgradeFn(e);
+    };
+    req.onsuccess = () => {
+      resolve(req.result);
+    };
+    req.onerror = () => {
+      reject(req.error || new Error("IDB open failed"));
+    };
   });
   return dbPromise;
 }
@@ -244,6 +252,7 @@ function upgradeFn(e: IDBVersionChangeEvent) {
   const req = e.target as IDBOpenDBRequest;
   const db = req.result;
   const upgradeTx = req.transaction;
+  if (!upgradeTx) throw new Error("IndexedDB upgrade has no transaction");
 
   // The v1→v2 keyPath migration only applies when coming from v1 — a v2
   // store also `contains(STORE)`, but its records carry no `path` field,
@@ -254,10 +263,10 @@ function upgradeFn(e: IDBVersionChangeEvent) {
       // tear down + recreate. The chained .onsuccess handlers all run
       // within the same upgrade tx so they complete atomically.
       // upgradeTx is always non-null inside onupgradeneeded.
-      const oldStore = upgradeTx!.objectStore(STORE);
+      const oldStore = upgradeTx.objectStore(STORE);
       const getAll = oldStore.getAll();
       getAll.onsuccess = () => {
-        const oldRecords = getAll.result;
+        const oldRecords = getAll.result as V1Record[];
         db.deleteObjectStore(STORE);
         const next = createV2Store(db);
         migrateRecordsInto(next, oldRecords);
@@ -301,7 +310,7 @@ function upgradeFn(e: IDBVersionChangeEvent) {
   }
   if (!db.objectStoreNames.contains(PACK_QUEUE)) {
     const queue = db.createObjectStore(PACK_QUEUE, { keyPath: "vid" });
-    const keys = upgradeTx!.objectStore(VERSIONS).getAllKeys();
+    const keys = upgradeTx.objectStore(VERSIONS).getAllKeys();
     keys.onsuccess = () => {
       for (const vid of keys.result) queue.put({ vid });
     };
@@ -327,7 +336,7 @@ function migrateRecordsInto(store: IDBObjectStore, oldRecords: V1Record[]) {
     type: "folder",
     modifiedAt: Date.now(),
   });
-  if (!oldRecords || oldRecords.length === 0) return;
+  if (oldRecords.length === 0) return;
   // Map sub-path → assigned id. Build it in depth order so parents are
   // resolved before children. Root is '/'.
   const byPath = new Map<string, string>();
@@ -336,7 +345,7 @@ function migrateRecordsInto(store: IDBObjectStore, oldRecords: V1Record[]) {
     return (a.path || "").split("/").length - (b.path || "").split("/").length;
   });
   for (const r of records) {
-    if (!r || !r.path) continue;
+    if (!r.path) continue;
     const id = newId();
     byPath.set(r.path, id);
     const parentPath = r.parent || dirname(r.path);
@@ -374,30 +383,46 @@ async function tx<T>(
   const db = await openDB();
   return new Promise<T>((resolve, reject) => {
     const t = db.transaction(ALL_STORES, mode);
-    const store = t.objectStore(STORE);
+    const store = databaseStore(t, STORE);
     let result: T;
     Promise.resolve(fn(store, t))
       .then((r) => {
         result = r;
       })
-      .catch((error) => {
+      .catch((error: unknown) => {
         try {
           t.abort();
         } catch {
           /* transaction already retired */
         }
+        // Propagate the original acquired failure; wrapping would change error identity.
+        // oxlint-disable-next-line typescript/prefer-promise-reject-errors
         reject(error);
       });
-    t.oncomplete = () => resolve(result);
-    t.onerror = () => reject(t.error);
-    t.onabort = () => reject(t.error || new Error("IDB tx aborted"));
+    t.oncomplete = () => {
+      resolve(result);
+    };
+    t.onerror = () => {
+      // Preserve the native IndexedDB failure, including its nullable error value.
+      // oxlint-disable-next-line typescript/prefer-promise-reject-errors
+      reject(t.error);
+    };
+    t.onabort = () => {
+      reject(t.error || new Error("IDB tx aborted"));
+    };
   });
 }
 
 function reqAsync<T>(req: IDBRequest<T>): Promise<T> {
   return new Promise((resolve, reject) => {
-    req.onsuccess = () => resolve(req.result);
-    req.onerror = () => reject(req.error);
+    req.onsuccess = () => {
+      resolve(req.result);
+    };
+    req.onerror = () => {
+      // Preserve the native IndexedDB failure, including its nullable error value.
+      // oxlint-disable-next-line typescript/prefer-promise-reject-errors
+      reject(req.error);
+    };
   });
 }
 
@@ -416,45 +441,85 @@ function dirname(path: string) {
 // captured since v5 and not yet packed has `pending: true` and its payload
 // in the pendingPayload store; one from before v5 still carries its whole
 // snapshot inline until the packer converts it.
-type StoredVersion = LedgerVersion & { streams?: StreamRef[]; pending?: boolean };
+// Unlike the generic ledger, this database always snapshots complete UserRecords;
+// packing removes byte payloads, but retains all inode metadata.
+type StoredVersion = VersionRow & {
+  streams?: StreamRef[];
+  pending?: boolean;
+  [key: string]: unknown;
+};
 type PendingPayload = { vid: number; payload: Record<string, unknown> };
+
+// IndexedDB's DOM declarations erase every object-store result to any. These
+// are this adapter's own persisted schemas (including the v1 migration above),
+// not a generic caller-selected assertion about an arbitrary database.
+interface DatabaseRows {
+  files: UserRecord;
+  versions: StoredVersion;
+  sessions: SessionRow;
+  versionState: RecordVersionState;
+  chunks: ChunkRow;
+  packQueue: { vid: number };
+  pendingPayload: PendingPayload;
+}
+type TypedIndex<Row> = Omit<IDBIndex, "get" | "getAll"> & {
+  get(query: IDBValidKey | IDBKeyRange): IDBRequest<Row | undefined>;
+  getAll(query?: IDBValidKey | IDBKeyRange | null, count?: number): IDBRequest<Row[]>;
+};
+type TypedStore<Row> = Omit<IDBObjectStore, "get" | "getAll" | "index"> & {
+  get(query: IDBValidKey | IDBKeyRange): IDBRequest<Row | undefined>;
+  getAll(query?: IDBValidKey | IDBKeyRange | null, count?: number): IDBRequest<Row[]>;
+  index(name: string): TypedIndex<Row>;
+};
+function databaseStore<K extends keyof DatabaseRows>(
+  transaction: IDBTransaction,
+  name: K,
+): TypedStore<DatabaseRows[K]> {
+  return transaction.objectStore(name) as TypedStore<DatabaseRows[K]>;
+}
+function webLocks(): LockManager | undefined {
+  const host = globalThis as { navigator?: { locks?: LockManager } };
+  return host.navigator?.locks;
+}
 
 // A version's full snapshot while it waits to be packed.
 async function pendingSnapshot(t: IDBTransaction, row: StoredVersion) {
   if (!row.pending) return row.snapshot as Record<string, unknown>;
-  const p = await reqAsync<PendingPayload | undefined>(t.objectStore(PENDING).get(row.vid));
+  const p = await reqAsync<PendingPayload | undefined>(databaseStore(t, PENDING).get(row.vid));
   return { ...row.snapshot, ...p?.payload } as Record<string, unknown>;
 }
 
 // The chunk store's side of packing over one transaction.
 function packStore(t: IDBTransaction): PackStore {
-  const versions = () => t.objectStore(VERSIONS);
-  const chunks = () => t.objectStore(CHUNKS);
+  const versions = () => databaseStore(t, VERSIONS);
+  const chunks = () => databaseStore(t, CHUNKS);
   return {
-    getVersion: (vid) => reqAsync<PackableRow | undefined>(versions().get(vid)),
+    getVersion: (vid) => reqAsync(versions().get(vid)),
     putVersion: async (row) => void (await reqAsync(versions().put(row))),
     getChunk: (hash) => reqAsync<ChunkRow | undefined>(chunks().get(hash)),
     putChunk: async (row) => void (await reqAsync(chunks().put(row))),
-    deleteChunk: async (hash) => void (await reqAsync(chunks().delete(hash))),
+    deleteChunk: async (hash) => {
+      await reqAsync(chunks().delete(hash));
+    },
   };
 }
 
 // Delete a version row, releasing its chunks and its queue entry — the one
 // way a version leaves the store (prune, delete, purge).
 async function deleteVersionRow(t: IDBTransaction, vid: number) {
-  const row = await reqAsync<StoredVersion | undefined>(t.objectStore(VERSIONS).get(vid));
+  const row = await reqAsync<StoredVersion | undefined>(databaseStore(t, VERSIONS).get(vid));
   if (!row) return;
   await releaseChunks(packStore(t), row.streams);
-  await reqAsync(t.objectStore(PACK_QUEUE).delete(vid));
-  await reqAsync(t.objectStore(PENDING).delete(vid));
-  await reqAsync(t.objectStore(VERSIONS).delete(vid));
+  await reqAsync(databaseStore(t, PACK_QUEUE).delete(vid));
+  await reqAsync(databaseStore(t, PENDING).delete(vid));
+  await reqAsync(databaseStore(t, VERSIONS).delete(vid));
 }
 
 // The version ledger's store over one transaction.
 function ledger(t: IDBTransaction): LedgerStore {
-  const versions = () => t.objectStore(VERSIONS);
-  const sessions = () => t.objectStore(SESSIONS);
-  const state = () => t.objectStore(STATE);
+  const versions = () => databaseStore(t, VERSIONS);
+  const sessions = () => databaseStore(t, SESSIONS);
+  const state = () => databaseStore(t, STATE);
   return {
     newId,
     getState: (id) => reqAsync<RecordVersionState | undefined>(state().get(id)),
@@ -470,12 +535,12 @@ function ledger(t: IDBTransaction): LedgerStore {
       const vid = (await reqAsync(
         versions().add({ ...row, snapshot: meta, pending: true }),
       )) as number;
-      await reqAsync(t.objectStore(PENDING).put({ vid, payload }));
-      await reqAsync(t.objectStore(PACK_QUEUE).put({ vid }));
+      await reqAsync(databaseStore(t, PENDING).put({ vid, payload }));
+      await reqAsync(databaseStore(t, PACK_QUEUE).put({ vid }));
       schedulePack();
       return vid;
     },
-    getVersion: (vid) => reqAsync<LedgerVersion | undefined>(versions().get(vid)),
+    getVersion: (vid) => reqAsync(versions().get(vid)),
     putVersion: async (row) => void (await reqAsync(versions().put(row))),
     deleteVersion: (vid) => deleteVersionRow(t, vid),
     versionMeta: async (id) => {
@@ -492,7 +557,9 @@ function ledger(t: IDBTransaction): LedgerStore {
     },
     getSession: (sid) => reqAsync<SessionRow | undefined>(sessions().get(sid)),
     putSession: async (row) => void (await reqAsync(sessions().put(row))),
-    deleteSession: async (sid) => void (await reqAsync(sessions().delete(sid))),
+    deleteSession: async (sid) => {
+      await reqAsync(sessions().delete(sid));
+    },
     sessionsOf: (id) => reqAsync<SessionRow[]>(sessions().index(INDEX_BY_RECORD).getAll(id)),
   };
 }
@@ -501,13 +568,13 @@ function ledger(t: IDBTransaction): LedgerStore {
 // wherever the record itself is deleted (remove/removeById and clobbering
 // move/renameById).
 async function purgeVersions(t: IDBTransaction, recordId: string) {
-  const versions = t.objectStore(VERSIONS);
+  const versions = databaseStore(t, VERSIONS);
   const keys = await reqAsync(versions.index(INDEX_BY_RECORD).getAllKeys(recordId));
   for (const k of keys) await deleteVersionRow(t, k as number);
-  const sessions = t.objectStore(SESSIONS);
+  const sessions = databaseStore(t, SESSIONS);
   const sids = await reqAsync(sessions.index(INDEX_BY_RECORD).getAllKeys(recordId));
   for (const k of sids) await reqAsync(sessions.delete(k));
-  await reqAsync(t.objectStore(STATE).delete(recordId));
+  await reqAsync(databaseStore(t, STATE).delete(recordId));
 }
 
 // Hold this tab's lock for the page's lifetime (see TAB_ID); resolves once
@@ -518,8 +585,11 @@ let tabLockTask: Promise<unknown> | null = null;
 function holdTabLock(): Promise<boolean> {
   if (tabLock) return tabLock;
   tabLock = new Promise((resolve) => {
-    const locks = globalThis.navigator?.locks;
-    if (!locks) return resolve(false);
+    const locks = webLocks();
+    if (!locks) {
+      resolve(false);
+      return;
+    }
     tabLockTask = locks
       .request(TAB_LOCK_PREFIX + TAB_ID, () => {
         resolve(true);
@@ -528,13 +598,15 @@ function holdTabLock(): Promise<boolean> {
           if (closing) release();
         });
       })
-      .catch(() => resolve(false));
+      .catch(() => {
+        resolve(false);
+      });
   });
   return tabLock;
 }
 
 async function aliveTabs(): Promise<Set<string> | null> {
-  const locks = globalThis.navigator?.locks;
+  const locks = webLocks();
   if (!locks || !(await holdTabLock())) return null;
   const q = await locks.query();
   const out = new Set<string>();
@@ -573,13 +645,14 @@ function packAll(): Promise<void> {
   if (packing) return packing;
   packing = (async () => {
     try {
-      for (; !closing; ) {
+      const isClosing = () => closing;
+      for (; !isClosing(); ) {
         const vids = await tx("readonly", async (_s, t) =>
-          reqAsync(t.objectStore(PACK_QUEUE).getAllKeys()),
+          reqAsync(databaseStore(t, PACK_QUEUE).getAllKeys()),
         );
         if (!vids.length) break;
         for (const vid of vids) {
-          if (closing) return;
+          if (isClosing()) return;
           // A capture arrived meanwhile: step aside; its timer resumes us.
           if (packTimer && Date.now() - lastCaptureAt < PACK_IDLE_MS) return;
           await packOne(vid as number);
@@ -597,11 +670,11 @@ function packAll(): Promise<void> {
 async function packOne(vid: number) {
   const started = performance.now();
   const got = await tx("readonly", async (_s, t) => {
-    const row = await reqAsync<StoredVersion | undefined>(t.objectStore(VERSIONS).get(vid));
+    const row = await reqAsync<StoredVersion | undefined>(databaseStore(t, VERSIONS).get(vid));
     return row ? { row, snapshot: await pendingSnapshot(t, row) } : null;
   });
   if (!got || got.row.streams || !shouldPack(got.snapshot)) {
-    await tx("readwrite", async (_s, t) => reqAsync(t.objectStore(PACK_QUEUE).delete(vid)));
+    await tx("readwrite", async (_s, t) => reqAsync(databaseStore(t, PACK_QUEUE).delete(vid)));
     return;
   }
   const { row, snapshot } = got;
@@ -615,8 +688,8 @@ async function packOne(vid: number) {
       vid,
       sources.map((source, i) => ({ source, chunks: encoded[i] })),
     );
-    await reqAsync(t.objectStore(PACK_QUEUE).delete(vid));
-    await reqAsync(t.objectStore(PENDING).delete(vid));
+    await reqAsync(databaseStore(t, PACK_QUEUE).delete(vid));
+    await reqAsync(databaseStore(t, PENDING).delete(vid));
     if (done) await pruneRecord(ledger(t), row.recordId, Date.now());
   });
   dbg("pack", vid, {
@@ -629,14 +702,14 @@ async function packOne(vid: number) {
 
 async function readStoredVersion(vid: number): Promise<VersionRow | null> {
   const got = await tx("readonly", async (_store, t) => {
-    const stored = await reqAsync<StoredVersion | undefined>(t.objectStore(VERSIONS).get(vid));
+    const stored = await reqAsync<StoredVersion | undefined>(databaseStore(t, VERSIONS).get(vid));
     if (!stored) return null;
     const v = stored.pending ? { ...stored, snapshot: await pendingSnapshot(t, stored) } : stored;
     const chunks = new Map<string, ChunkRow>();
     for (const s of v.streams ?? []) {
       for (const c of s.chunks) {
         if (chunks.has(c.hash)) continue;
-        const row = await reqAsync<ChunkRow | undefined>(t.objectStore(CHUNKS).get(c.hash));
+        const row = await reqAsync<ChunkRow | undefined>(databaseStore(t, CHUNKS).get(c.hash));
         if (row) chunks.set(c.hash, row);
       }
     }
@@ -650,7 +723,7 @@ async function readStoredVersion(vid: number): Promise<VersionRow | null> {
   }
   const snapshot = await unpackSnapshot(v.snapshot, v.streams, async (hash) => {
     const c = chunks.get(hash);
-    if (!c) throw new Error("ENOENT: chunk " + hash + " of version " + vid);
+    if (!c) throw new Error("ENOENT: chunk " + hash + " of version " + String(vid));
     return decodeChunk(c.data, c.enc);
   });
   const { streams: _streams, pending: _pending, ...row } = v;
@@ -668,7 +741,7 @@ function transactionStore(t: IDBTransaction, writable: boolean): UserFsWriteTran
   const check = () => {
     if (!active) throw new UserFsTransactionInactiveError();
   };
-  const files = t.objectStore(STORE);
+  const files = databaseStore(t, STORE);
   const rawLedger = ledger(t);
   const wrappedLedger = Object.fromEntries(
     Object.entries(rawLedger).map(([name, fn]) => [
@@ -690,26 +763,33 @@ function transactionStore(t: IDBTransaction, writable: boolean): UserFsWriteTran
           const request = files.openCursor();
           request.onsuccess = () => {
             const cursor = request.result;
-            if (!cursor) return resolve(headers);
+            if (!cursor) {
+              resolve(headers);
+              return;
+            }
             const { id, parentId, name, type, modifiedAt } = cursor.value as UserRecord;
             headers.push({ id, parentId, name, type, modifiedAt });
             cursor.continue();
           };
-          request.onerror = () => reject(request.error);
+          request.onerror = () => {
+            // Preserve the native IndexedDB failure, including its nullable error value.
+            // oxlint-disable-next-line typescript/prefer-promise-reject-errors
+            reject(request.error);
+          };
         },
       );
     },
     allVersionIds: async () => {
       check();
-      return reqAsync<number[]>(t.objectStore(VERSIONS).getAllKeys() as IDBRequest<number[]>);
+      return reqAsync<number[]>(databaseStore(t, VERSIONS).getAllKeys() as IDBRequest<number[]>);
     },
     allVersionStates: async () => {
       check();
-      return reqAsync<RecordVersionState[]>(t.objectStore(STATE).getAll());
+      return reqAsync<RecordVersionState[]>(databaseStore(t, STATE).getAll());
     },
     allSessions: async () => {
       check();
-      return reqAsync<SessionRow[]>(t.objectStore(SESSIONS).getAll());
+      return reqAsync<SessionRow[]>(databaseStore(t, SESSIONS).getAll());
     },
     getRecord: async (id) => {
       check();
@@ -729,11 +809,11 @@ function transactionStore(t: IDBTransaction, writable: boolean): UserFsWriteTran
     },
     getVersion: async (vid) => {
       check();
-      return (await reqAsync<VersionRow | undefined>(t.objectStore(VERSIONS).get(vid))) ?? null;
+      return (await reqAsync<VersionRow | undefined>(databaseStore(t, VERSIONS).get(vid))) ?? null;
     },
     listVersions: async (id) => {
       check();
-      return reqAsync<VersionRow[]>(t.objectStore(VERSIONS).index(INDEX_BY_RECORD).getAll(id));
+      return reqAsync<VersionRow[]>(databaseStore(t, VERSIONS).index(INDEX_BY_RECORD).getAll(id));
     },
     putRecord: async (rec) => {
       check();
@@ -760,7 +840,7 @@ const storage: UserFsStorage = {
   ready: async () => {
     await openDB();
   },
-  prepareInput: async (input) => structuredClone(input) as Record<string, unknown>,
+  prepareInput: (input) => promiseFrom(() => structuredClone(input) as Record<string, unknown>),
   read: (operation) => tx("readonly", async (_store, t) => operation(transactionStore(t, false))),
   write: (operation) => tx("readwrite", async (_store, t) => operation(transactionStore(t, true))),
   readVersion: readStoredVersion,
@@ -789,8 +869,8 @@ export const userFS = {
     rawBytes: number;
   }> {
     return tx("readonly", async (_store, t) => {
-      const vs = await reqAsync<StoredVersion[]>(t.objectStore(VERSIONS).getAll());
-      const cs = await reqAsync<ChunkRow[]>(t.objectStore(CHUNKS).getAll());
+      const vs = await reqAsync<StoredVersion[]>(databaseStore(t, VERSIONS).getAll());
+      const cs = await reqAsync<ChunkRow[]>(databaseStore(t, CHUNKS).getAll());
       return {
         versions: vs.length,
         packed: vs.filter((v) => v.streams).length,

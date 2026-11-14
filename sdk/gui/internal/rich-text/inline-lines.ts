@@ -15,7 +15,7 @@ export function splitRichInlineLines(
   targetTag?: string,
 ) {
   const points = [selection.anchor, selection.focus].map((point) => ({
-    node: resolveRichTreePoint(root, point) as RichHtmlNode,
+    node: resolveRichTreePoint(root, point),
     offset: point.offset,
   }));
   const mapped = points.map((point) => ({ ...point }));

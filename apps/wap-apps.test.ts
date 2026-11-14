@@ -1,3 +1,4 @@
+import { required as requiredFixtureValue } from "../sdk/std/testing/required.ts";
 // The shipped .wap apps keep the contracts the form conversion could break:
 // every scripting verb an app declares is answered by a `static` in its
 // `Verbs` class (the dispatcher calls `Verbs.<name>`), and Tasks and Porthole
@@ -28,19 +29,22 @@ describe("shipped .wap apps", () => {
   for (const path of WAPS) {
     test(`${path.split("/").slice(-2).join("/")}: every declared verb has a static in Verbs`, () => {
       const project = load(path);
-      const verbs = project.project.app?.verbs ?? [];
+      const verbs = project.project.app.verbs;
       if (!verbs.length) return;
       const code = [...project.modules.map((m) => m.code), ...project.forms.map((f) => f.doc.code)];
       const source = code.find((c) => /\bclass Verbs\b/.test(c));
       expect(source).toBeDefined();
-      for (const verb of verbs) expect(source!).toMatch(new RegExp(`\\bstatic ${verb.name}\\(`));
+      for (const verb of verbs)
+        expect(requiredFixtureValue(source, "apps/wap-apps.test.ts requires source")).toMatch(
+          new RegExp(`\\bstatic ${verb.name}\\(`),
+        );
     });
   }
 
   function form(file: string, name: string) {
     const doc = load(join(import.meta.dir, file)).forms.find((f) => f.doc.form.name === name)?.doc;
     expect(doc).toBeDefined();
-    return doc!;
+    return requiredFixtureValue(doc, "apps/wap-apps.test.ts requires doc");
   }
 
   test("Tasks: its commands fill the toolbar slot, handlers are Run methods", () => {

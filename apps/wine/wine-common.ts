@@ -190,12 +190,12 @@ export interface WineExports {
   // WM_COPY/WM_CUT/WM_PASTE the Edit menu sends; these read/replace it so Yore can
   // mirror it to sdk/system/clipboard.ts. Optional — a runtime re-vendored without the
   // patch simply disables the bridge.
-  get_clipboard_ptr?(): number;
-  get_clipboard_len?(): number;
-  set_clipboard?(ptr: number, len: number): void;
-  guest_alloc?(size: number): number;
-  get_image_base?(): number;
-  get_guest_base?(): number;
+  get_clipboard_ptr?: () => number;
+  get_clipboard_len?: () => number;
+  set_clipboard?: (ptr: number, len: number) => void;
+  guest_alloc?: (size: number) => number;
+  get_image_base?: () => number;
+  get_guest_base?: () => number;
   /** Turn USER trace categories on (1 = non-client/system commands, 2 = menus). */
   set_user_trace?(mask: number): void;
   /** The icon Win98's taskbar would show for a window (small, big, class), 0 if none drawable. */
@@ -455,13 +455,16 @@ export async function loadBundledRuntimeDll(
 export async function resolveDllSet(opts: {
   wanted: Set<string>;
   byBase: Map<string, Uint8Array>;
-  detect: (bytes: Uint8Array) => string[];
+  detect: (bytes: Uint8Array) => string[] | null | undefined;
   runtimeDllBase: string;
 }): Promise<Map<string, Uint8Array>> {
   const resolved = new Map<string, Uint8Array>();
   const queue = Array.from(opts.wanted);
   while (queue.length) {
-    const name = queue.shift()!;
+    // This private dense queue is nonempty here; read its head before
+    // removing it so the existing length proof also covers the value's type.
+    const name = queue[0];
+    queue.shift();
     if (resolved.has(name)) continue;
     const bytes =
       opts.byBase.get(name) ??
@@ -488,7 +491,7 @@ export async function resolveDllSet(opts: {
  *  the `visiting` guard. */
 export function orderDllsByDeps(
   resolved: Map<string, Uint8Array>,
-  detect: (bytes: Uint8Array) => string[],
+  detect: (bytes: Uint8Array) => string[] | null | undefined,
 ): Array<{ name: string; bytes: Uint8Array }> {
   const order: Array<{ name: string; bytes: Uint8Array }> = [];
   const done = new Set<string>();

@@ -4,7 +4,7 @@
 // presence within the room), the latest topic, room-meta (founder + ops),
 // password (for private rooms), and an event bus for the view layer.
 
-import { joinChatRoom, leaveChatRoom } from "./room-transport.ts";
+import { joinChatRoom, leaveChatRoom, type JoinedRoomEntry } from "./room-transport.ts";
 import { verify, newMsgId, checkRoomLine, checkRoomPresence } from "./protocol.ts";
 import type { Signed } from "./protocol.ts";
 import {
@@ -68,6 +68,7 @@ import {
 } from "./room-records.ts";
 import { roomAuthDebug, shortPub } from "./room-auth-debug.ts";
 import { PendingRoomJoins } from "./pending-room-joins.ts";
+import { promiseFrom } from "../../../std/promise.ts";
 
 type RoomMeta = {
   rv?: 2;
@@ -106,22 +107,7 @@ export type RoomEventData = {
 
 type RoomListener = (event: string, data: RoomEventData) => void;
 
-type RoomActions = {
-  sendChat: (payload: unknown) => Promise<void>;
-  recvChat: (fn: (payload: unknown, peerId: string) => void) => void;
-  sendPresence: (payload: unknown) => Promise<void>;
-  recvPresence: (fn: (payload: unknown, peerId: string) => void) => void;
-  sendTopic: (payload: unknown) => Promise<void>;
-  recvTopic: (fn: (payload: unknown) => void) => void;
-  sendKick: (payload: unknown) => Promise<void>;
-  recvKick: (fn: (payload: unknown) => void) => void;
-  sendBackfillReq: (payload: unknown, target?: string) => Promise<void>;
-  recvBackfillReq: (fn: (payload: unknown, peerId: string) => void) => void;
-  sendBackfillResp: (payload: unknown, target: string) => Promise<void>;
-  recvBackfillResp: (fn: (payload: unknown, peerId: string) => void) => void;
-  sendRoomMeta: (payload: unknown, target?: string) => Promise<void>;
-  recvRoomMeta: (fn: (payload: unknown) => void) => void;
-};
+type RoomActions = JoinedRoomEntry["actions"];
 
 type RoomEntry = {
   slug: string;
@@ -194,15 +180,29 @@ type RoomBackfillRespPayload = {
   ts: number;
 };
 
+// Room operations require the identity loaded by desktop startup. Fail at the
+// boundary rather than dereferencing a missing identity deep in signing work.
+function requireRoomIdentity() {
+  const identity = currentIdentity();
+  if (!identity) throw new Error("Room identity is not loaded");
+  return identity;
+}
+
+function requireRoomSender() {
+  const identity = requireRoomIdentity();
+  if (identity.screenName === null) throw new Error("Choose a screen name before sending chat");
+  return { ...identity, screenName: identity.screenName };
+}
+
 const rooms = new Map<string, RoomState>(); // slug -> RoomState
 
 /** Install a synthetic coordinator state for headless lifecycle tests. */
 export function installRoomStateForTest(state: RoomState): void {
   rooms.set(state.slug, state);
 }
-const pendingJoins = new PendingRoomJoins<RoomState>((slug, mode) =>
-  roomAuthDebug("join-mismatch", { slug, mode }),
-);
+const pendingJoins = new PendingRoomJoins<RoomState>((slug, mode) => {
+  roomAuthDebug("join-mismatch", { slug, mode });
+});
 const PEER_SYNC_RETRY_DELAYS_MS = [100, 1_500, 5_000];
 
 function scopeFor(slug: string) {
@@ -346,11 +346,7 @@ function serialize<T>(
   return next;
 }
 
-async function openAction(
-  state: RoomState,
-  payload: unknown,
-  action: string,
-): Promise<unknown | null> {
+async function openAction(state: RoomState, payload: unknown, action: string): Promise<unknown> {
   const opened = await openRoomPayload(payload, state.password, state.slug, action);
   if (opened.reason) {
     traceReject(state, opened.reason);
@@ -379,17 +375,17 @@ function busEventFor(slug: string, event: string, data: RoomEventData) {
     // Own outbound messages also emit "message" with fromSelf: true —
     // skip those so a Chat.on("text") { Chat.msg(...) } handler can't
     // trivially infinite-loop on itself. Matches mIRC convention.
-    if (data?.fromSelf) return null;
+    if (data.fromSelf) return null;
     return {
-      topic: data?.body?.action ? "buzz.action" : "buzz.text",
-      payload: { chan: slug, nick: data?.screenName ?? "", text: data?.body?.text ?? "" },
+      topic: data.body?.action ? "buzz.action" : "buzz.text",
+      payload: { chan: slug, nick: data.screenName ?? "", text: data.body?.text ?? "" },
     };
   }
-  if (event === "system" && data?.kind === "joined") {
-    return { topic: "buzz.join", payload: { chan: slug, nick: data?.screenName ?? "", text: "" } };
+  if (event === "system" && data.kind === "joined") {
+    return { topic: "buzz.join", payload: { chan: slug, nick: data.screenName ?? "", text: "" } };
   }
-  if (event === "system" && data?.kind === "left") {
-    return { topic: "buzz.part", payload: { chan: slug, nick: data?.screenName ?? "", text: "" } };
+  if (event === "system" && data.kind === "left") {
+    return { topic: "buzz.part", payload: { chan: slug, nick: data.screenName ?? "", text: "" } };
   }
   return null;
 }
@@ -421,7 +417,7 @@ export function roomMembers(slug: string): RoomMember[] {
 
 export function roomTopic(slug: string) {
   const state = rooms.get(slug);
-  return state?.meta?.latestTopic || null;
+  return state?.meta.latestTopic || null;
 }
 
 export function roomMeta(slug: string) {
@@ -468,7 +464,7 @@ async function finishJoinRoom(slug: string, password: string | null): Promise<Ro
   if (secrets)
     roomAuthDebug("kdf-ms", { slug, mode: "private", ms: Math.round(performance.now() - start) });
   const entry = await joinChatRoom(slug, secrets ?? undefined);
-  const me = currentIdentity()!.pubkey;
+  const me = requireRoomIdentity().pubkey;
   const loaded = await loadOrCreateMeta(slug, password, me);
 
   const state: RoomState = {
@@ -505,7 +501,7 @@ async function finishJoinRoom(slug: string, password: string | null): Promise<Ro
   state.presence = installPresenceProtocol(state.entry.room, {
     action: "presence",
     build: async () => {
-      const id = currentIdentity()!;
+      const id = requireRoomIdentity();
       const payload = {
         pubkey: id.pubkey,
         screenName: id.screenName,
@@ -555,7 +551,7 @@ export async function leaveRoom(slug: string) {
 async function broadcastRoomPresence(state: RoomState, leaving = false) {
   try {
     const peerId = selfPeerId();
-    const id = currentIdentity()!;
+    const id = requireRoomIdentity();
     const payload = {
       pubkey: id.pubkey,
       screenName: id.screenName,
@@ -571,7 +567,7 @@ async function broadcastRoomPresence(state: RoomState, leaving = false) {
 }
 
 async function requestBackfill(state: RoomState, peerId?: string) {
-  const id = currentIdentity()!;
+  const id = requireRoomIdentity();
   const sc = scopeFor(state.slug);
   const msgs = matchingMessages(state, await messagesFor(sc, { limit: Infinity }));
   const sinceTs = msgs.length > 0 ? msgs[msgs.length - 1].ts : 0;
@@ -594,7 +590,7 @@ async function maybeClaimFounder(
 ) {
   if (state.auth.founder || state.meta.isCurated) return;
   state.discovering = false;
-  const id = currentIdentity()!;
+  const id = requireRoomIdentity();
   const mode = modeFor(state);
   const rec: FounderRecord = {
     rv: 2,
@@ -640,7 +636,7 @@ async function applyRecordNow(
   const ctx = {
     slug: state.slug,
     mode: modeFor(state),
-    me: currentIdentity()!.pubkey,
+    me: requireRoomIdentity().pubkey,
     now: Date.now(),
     curatedOwner: curatedFor(state.slug, state.password),
     curated: state.meta.isCurated,
@@ -691,7 +687,7 @@ async function applyRecordNow(
       reason: kick.reason,
       signerPubkey: kick.signer,
     });
-    if (kick.target === currentIdentity()!.pubkey)
+    if (kick.target === requireRoomIdentity().pubkey)
       emit(state, "kicked-self", {
         targetPubkey: kick.target,
         reason: kick.reason,
@@ -763,7 +759,7 @@ async function handleChat(state: RoomState, payload: unknown, _peerId: string) {
   const { proof, ...rest } = plain as RoomChatPayload;
   const inner = rest as RoomChatInner;
   // Honor mute list.
-  if ((state.meta.mutedPubkeys || []).includes(inner.fromPubkey)) return;
+  if (state.meta.mutedPubkeys.includes(inner.fromPubkey)) return;
 
   await ingestRoomChat(state, inner, proof);
 }
@@ -785,7 +781,7 @@ async function ingestRoomChatNow(
   inner: RoomChatInner,
   proof?: SignedProof,
 ): Promise<void> {
-  if ((state.meta.mutedPubkeys || []).includes(inner.fromPubkey)) return;
+  if (state.meta.mutedPubkeys.includes(inner.fromPubkey)) return;
   const body = sanitizeMessageBody(inner.body);
   const sc = scopeFor(state.slug);
   const existing = await getMessage(sc, inner.ts);
@@ -829,18 +825,23 @@ export async function ingestProxyRoomChat(
 }
 
 /** Keep the complete signed line when the local proxy hands it to Buzz. */
-export function proxyRoomChatFromBus(ev: {
-  slug?: string;
-  msgId?: string;
-  ts?: number;
-  fromPubkey?: string;
-  screenName?: string;
-  body?: MessageBody;
-  proofVersion?: number;
-  room?: string;
-  sigv?: 2;
-  proof?: SignedProof;
-}): { slug: string; inner: RoomChatInner & { proof?: SignedProof } } | null {
+export function proxyRoomChatFromBus(
+  ev:
+    | {
+        slug?: string;
+        msgId?: string;
+        ts?: number;
+        fromPubkey?: string;
+        screenName?: string;
+        body?: MessageBody;
+        proofVersion?: number;
+        room?: string;
+        sigv?: 2;
+        proof?: SignedProof;
+      }
+    | null
+    | undefined,
+): { slug: string; inner: RoomChatInner & { proof?: SignedProof } } | null {
   if (!ev?.slug || !ev.fromPubkey || !ev.body || !ev.msgId) return null;
   return {
     slug: ev.slug,
@@ -898,13 +899,18 @@ function ensureProxyBusWired(): void {
   });
   busOn(
     TOPIC_PROXY_ROOM_PRESENCE,
-    (ev: {
-      slug?: string;
-      pubkey?: string;
-      screenName?: string;
-      ts?: number;
-      leaving?: boolean;
-    }) => {
+    (
+      ev:
+        | {
+            slug?: string;
+            pubkey?: string;
+            screenName?: string;
+            ts?: number;
+            leaving?: boolean;
+          }
+        | null
+        | undefined,
+    ) => {
       if (!ev?.slug || !ev.pubkey) return;
       ingestProxyRoomPresence(ev.slug, {
         pubkey: ev.pubkey,
@@ -989,7 +995,10 @@ async function handleBackfillReq(state: RoomState, payload: unknown, peerId: str
 async function handleBackfillResp(state: RoomState, payload: unknown, _peerId: string) {
   const plain = await openAction(state, payload, "bfResp");
   if (!plain || typeof plain !== "object") return;
-  const resp = plain as Partial<RoomBackfillRespPayload>;
+  const resp = plain as Omit<Partial<RoomBackfillRespPayload>, "messages"> & {
+    // The peer has not yet passed the per-line shape and proof checks below.
+    messages?: ((Partial<RoomChatInner> & { proof?: SignedProof }) | null)[];
+  };
   if (state.password !== null && (resp.rv !== 2 || "roomMeta" in resp || "topic" in resp)) {
     traceReject(state, "legacy-shape");
     return;
@@ -1028,7 +1037,10 @@ async function handleBackfillResp(state: RoomState, payload: unknown, _peerId: s
       continue;
     }
     if (have.has(m.msgId)) continue;
-    const backfillReject = await checkRoomBackfillLine(m, state.slug);
+    // Preserve the original field order for proof verification. Required line
+    // fields were checked above; optional proof fields are verified below.
+    const line = m as RoomChatInner & { proof?: SignedProof };
+    const backfillReject = await checkRoomBackfillLine(line, state.slug);
     if (backfillReject) {
       traceReject(state, backfillReject, m.fromPubkey);
       continue;
@@ -1052,50 +1064,56 @@ async function handleRoomMeta(state: RoomState, payload: unknown) {
   if (plain !== null) await applyRecord(state, plain, "live");
 }
 
-async function wireActions(state: RoomState) {
-  const a = state.entry.actions;
-  a.recvPresence((p, peerId) => {
-    roomAuthDebug("recv-presence", { slug: state.slug, mode: modeFor(state) });
-    void handlePresence(state, p, peerId);
-  });
-  a.recvChat((p, peerId) => handleChat(state, p, peerId));
-  a.recvTopic((p) => handleTopic(state, p));
-  a.recvKick((p) => handleKick(state, p));
-  a.recvBackfillReq((p, peerId) => handleBackfillReq(state, p, peerId));
-  a.recvBackfillResp((p, peerId) => handleBackfillResp(state, p, peerId));
-  a.recvRoomMeta((p) => handleRoomMeta(state, p));
-  state.entry.room.onPeerJoin((peerId) => {
-    console.log("[Buzz] room", state.slug, "peer joined:", peerId);
-    // Data channels can settle after onPeerJoin. Retry a bounded number of
-    // times, including after the discovery window may have minted our claim.
-    if (state.peerSyncTimers.has(peerId)) return;
-    const timers = PEER_SYNC_RETRY_DELAYS_MS.map((delay) =>
-      setTimeout(() => {
-        if (rooms.get(state.slug) !== state) return;
-        void requestBackfill(state, peerId);
-        if (state.auth.founder)
-          void sendAction(
-            state,
-            state.auth.founder,
-            (value) => state.entry.actions.sendRoomMeta(value, peerId),
-            "rmeta",
-          ).catch(() => {});
-      }, delay),
-    );
-    state.peerSyncTimers.set(peerId, timers);
-  });
-  state.entry.room.onPeerLeave((peerId) => {
-    console.log("[Buzz] room", state.slug, "peer left:", peerId);
-    for (const timer of state.peerSyncTimers.get(peerId) ?? []) clearTimeout(timer);
-    state.peerSyncTimers.delete(peerId);
-    const member = state.members.get(peerId);
-    if (!member) return;
-    state.members.delete(peerId);
-    const stillHere = [...state.members.values()].some((m) => m.pubkey === member.pubkey);
-    if (!stillHere) {
-      emit(state, "system", { kind: "left", pubkey: member.pubkey, screenName: member.screenName });
-    }
-    emit(state, "members");
+function wireActions(state: RoomState) {
+  return promiseFrom(() => {
+    const a = state.entry.actions;
+    a.recvPresence((p, peerId) => {
+      roomAuthDebug("recv-presence", { slug: state.slug, mode: modeFor(state) });
+      return handlePresence(state, p, peerId);
+    });
+    a.recvChat((p, peerId) => handleChat(state, p, peerId));
+    a.recvTopic((p) => handleTopic(state, p));
+    a.recvKick((p) => handleKick(state, p));
+    a.recvBackfillReq((p, peerId) => handleBackfillReq(state, p, peerId));
+    a.recvBackfillResp((p, peerId) => handleBackfillResp(state, p, peerId));
+    a.recvRoomMeta((p) => handleRoomMeta(state, p));
+    state.entry.room.onPeerJoin((peerId) => {
+      console.log("[Buzz] room", state.slug, "peer joined:", peerId);
+      // Data channels can settle after onPeerJoin. Retry a bounded number of
+      // times, including after the discovery window may have minted our claim.
+      if (state.peerSyncTimers.has(peerId)) return;
+      const timers = PEER_SYNC_RETRY_DELAYS_MS.map((delay) =>
+        setTimeout(() => {
+          if (rooms.get(state.slug) !== state) return;
+          void requestBackfill(state, peerId);
+          if (state.auth.founder)
+            void sendAction(
+              state,
+              state.auth.founder,
+              (value) => state.entry.actions.sendRoomMeta(value, peerId),
+              "rmeta",
+            ).catch(() => {});
+        }, delay),
+      );
+      state.peerSyncTimers.set(peerId, timers);
+    });
+    state.entry.room.onPeerLeave((peerId) => {
+      console.log("[Buzz] room", state.slug, "peer left:", peerId);
+      for (const timer of state.peerSyncTimers.get(peerId) ?? []) clearTimeout(timer);
+      state.peerSyncTimers.delete(peerId);
+      const member = state.members.get(peerId);
+      if (!member) return;
+      state.members.delete(peerId);
+      const stillHere = [...state.members.values()].some((m) => m.pubkey === member.pubkey);
+      if (!stillHere) {
+        emit(state, "system", {
+          kind: "left",
+          pubkey: member.pubkey,
+          screenName: member.screenName,
+        });
+      }
+      emit(state, "members");
+    });
   });
 }
 
@@ -1106,7 +1124,7 @@ type ChatSendOptions = { action?: boolean; style?: MessageStyle };
 export async function sendChatMessage(slug: string, text: string, opts: ChatSendOptions = {}) {
   const state = rooms.get(slug);
   if (!state) return;
-  const id = currentIdentity()!;
+  const id = requireRoomSender();
   const body: MessageBody = { text };
   if (opts.action) body.action = true;
   const style = outgoingMessageStyle(opts.style);
@@ -1117,7 +1135,7 @@ export async function sendChatMessage(slug: string, text: string, opts: ChatSend
     msgId,
     ts,
     fromPubkey: id.pubkey,
-    screenName: id.screenName!,
+    screenName: id.screenName,
     body,
     proofVersion: 1,
     room: state.slug,
@@ -1133,13 +1151,13 @@ export async function sendChatMessage(slug: string, text: string, opts: ChatSend
     direction: "out",
     fromPubkey: id.pubkey,
     body,
-    screenName: id.screenName!,
+    screenName: id.screenName,
     proof,
     ...(state.password !== null ? { privateRoom: true } : {}),
   });
   emit(state, "message", {
     fromPubkey: id.pubkey,
-    screenName: id.screenName!,
+    screenName: id.screenName,
     body,
     ts,
     msgId,
@@ -1151,7 +1169,7 @@ export async function sendChatMessage(slug: string, text: string, opts: ChatSend
   // for plaintext rooms only: legacy proxies deliberately do not participate
   // in password-room encryption and must not see those messages locally.
   if (!state.password) {
-    deliverLocalRoomChatToGuests(slug, id.pubkey, id.screenName!, text, !!opts.action);
+    deliverLocalRoomChatToGuests(slug, id.pubkey, id.screenName, text, !!opts.action);
   }
   try {
     await state.entry.actions.sendChat(payload);
@@ -1167,7 +1185,7 @@ export async function sendChatMessage(slug: string, text: string, opts: ChatSend
 export async function localEcho(slug: string, text: string) {
   const state = rooms.get(slug);
   if (!state) return;
-  const id = currentIdentity()!;
+  const id = requireRoomSender();
   const body = { text, style: { italic: true } };
   const msgId = newMsgId();
   const ts = Date.now();
@@ -1177,13 +1195,13 @@ export async function localEcho(slug: string, text: string) {
     direction: "out",
     fromPubkey: id.pubkey,
     body,
-    screenName: id.screenName!,
+    screenName: id.screenName,
     local: true,
     ...(state.password !== null ? { privateRoom: true } : {}),
   });
   emit(state, "message", {
     fromPubkey: id.pubkey,
-    screenName: id.screenName!,
+    screenName: id.screenName,
     body,
     ts,
     msgId,
@@ -1195,7 +1213,7 @@ export async function localEcho(slug: string, text: string) {
 export async function setTopic(slug: string, text: string) {
   const state = rooms.get(slug);
   if (!state) return false;
-  const id = currentIdentity()!;
+  const id = requireRoomIdentity();
   if (!isAuthorityOp(state.auth, id.pubkey, curatedFor(state.slug, state.password))) return false;
   const mode = modeFor(state);
   const ts = Date.now();
@@ -1218,7 +1236,7 @@ export async function setTopic(slug: string, text: string) {
 export async function kickFromRoom(slug: string, targetPubkey: string, reason = "") {
   const state = rooms.get(slug);
   if (!state) return false;
-  const id = currentIdentity()!;
+  const id = requireRoomIdentity();
   if (!isAuthorityOp(state.auth, id.pubkey, curatedFor(state.slug, state.password))) return false;
   const mode = modeFor(state);
   const ts = Math.max(Date.now(), (state.auth.kickTsByTarget[targetPubkey] ?? -1) + 1);

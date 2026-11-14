@@ -26,7 +26,7 @@ export class CommandSurface implements DrawingSurface {
   #resourceKey(value: object): string {
     let key = this.#resourceKeys.get(value);
     if (key === undefined) {
-      key = `${this.#resourceNamespace}:${++this.#nextResource}`;
+      key = `${this.#resourceNamespace}:${String(++this.#nextResource)}`;
       this.#resourceKeys.set(value, key);
     }
     return key;
@@ -38,49 +38,96 @@ export class CommandSurface implements DrawingSurface {
     readonly present: (picture: DrawingPicture) => void,
   ) {
     const record = (command: PictureCommand) => {
-      this.#commands!.push(command);
+      const commands = this.#commands;
+      if (!commands) throw new Error("Drawing commands require an active frame");
+      commands.push(command);
     };
     this.#backend = {
-      clear: (...args) => record({ op: "clear", args }),
-      drawPaint: (...args) => record({ op: "drawPaint", args }),
-      drawRect: (...args) => record({ op: "drawRect", args }),
-      drawRRect: (...args) => record({ op: "drawRRect", args }),
-      drawOval: (...args) => record({ op: "drawOval", args }),
-      drawArc: (...args) => record({ op: "drawArc", args }),
-      drawCircle: (...args) => record({ op: "drawCircle", args }),
-      drawLine: (...args) => record({ op: "drawLine", args }),
-      drawPoints: (mode, points, paint) =>
-        record({ op: "drawPoints", args: [mode, [...points], paint] }),
-      drawPath: (path, paint, key) =>
-        record({ op: "drawPath", args: [path, paint, key ?? this.#resourceKey(path)] }),
-      drawQuad: (...args) => record({ op: "drawQuad", args }),
-      drawImage: (bytes, x, y, width, height, paint, key) =>
+      clear: (...args) => {
+        record({ op: "clear", args });
+      },
+      drawPaint: (...args) => {
+        record({ op: "drawPaint", args });
+      },
+      drawRect: (...args) => {
+        record({ op: "drawRect", args });
+      },
+      drawRRect: (...args) => {
+        record({ op: "drawRRect", args });
+      },
+      drawOval: (...args) => {
+        record({ op: "drawOval", args });
+      },
+      drawArc: (...args) => {
+        record({ op: "drawArc", args });
+      },
+      drawCircle: (...args) => {
+        record({ op: "drawCircle", args });
+      },
+      drawLine: (...args) => {
+        record({ op: "drawLine", args });
+      },
+      drawPoints: (mode, points, paint) => {
+        record({ op: "drawPoints", args: [mode, [...points], paint] });
+      },
+      drawPath: (path, paint, key) => {
+        record({ op: "drawPath", args: [path, paint, key ?? this.#resourceKey(path)] });
+      },
+      drawQuad: (...args) => {
+        record({ op: "drawQuad", args });
+      },
+      drawImage: (bytes, x, y, width, height, paint, key) => {
         record({
           op: "drawImage",
           args: [bytes, x, y, width, height, paint, key ?? this.#resourceKey(bytes)],
-        }),
+        });
+      },
       // Copied now: the caller may refill its buffer before the frame is sent.
-      drawPixels: (pixels, ...rest) =>
+      drawPixels: (pixels, ...rest) => {
         record({
           op: "drawPixels",
           args: [
             { width: pixels.width, height: pixels.height, data: pixels.data.slice() },
             ...rest,
           ],
-        }),
-      drawText: (...args) => record({ op: "drawText", args }),
-      save: (...args) => record({ op: "save", args }),
-      saveLayer: (...args) => record({ op: "saveLayer", args }),
-      restore: (...args) => record({ op: "restore", args }),
-      translate: (...args) => record({ op: "translate", args }),
-      rotate: (...args) => record({ op: "rotate", args }),
-      scale: (...args) => record({ op: "scale", args }),
-      skew: (...args) => record({ op: "skew", args }),
-      concat: (...args) => record({ op: "concat", args }),
-      clipRect: (...args) => record({ op: "clipRect", args }),
-      clipRRect: (...args) => record({ op: "clipRRect", args }),
-      clipPath: (path, subtract, key) =>
-        record({ op: "clipPath", args: [path, subtract, key ?? this.#resourceKey(path)] }),
+        });
+      },
+      drawText: (...args) => {
+        record({ op: "drawText", args });
+      },
+      save: (...args) => {
+        record({ op: "save", args });
+      },
+      saveLayer: (...args) => {
+        record({ op: "saveLayer", args });
+      },
+      restore: (...args) => {
+        record({ op: "restore", args });
+      },
+      translate: (...args) => {
+        record({ op: "translate", args });
+      },
+      rotate: (...args) => {
+        record({ op: "rotate", args });
+      },
+      scale: (...args) => {
+        record({ op: "scale", args });
+      },
+      skew: (...args) => {
+        record({ op: "skew", args });
+      },
+      concat: (...args) => {
+        record({ op: "concat", args });
+      },
+      clipRect: (...args) => {
+        record({ op: "clipRect", args });
+      },
+      clipRRect: (...args) => {
+        record({ op: "clipRRect", args });
+      },
+      clipPath: (path, subtract, key) => {
+        record({ op: "clipPath", args: [path, subtract, key ?? this.#resourceKey(path)] });
+      },
       measureText: (text, font) => metrics.measureText(text, font),
       textAscent: (font) => metrics.textAscent(font),
     };

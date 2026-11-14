@@ -1,3 +1,4 @@
+import { requiredValue } from "../invariant.ts";
 import {
   buildOffsetMap,
   type OffsetMapOpts,
@@ -78,7 +79,7 @@ export function replaceRichRange(
   };
   const result = clone(root);
   const position = (point: OffsetPoint): Position => ({
-    node: copies.get(point.node)!,
+    node: requiredValue(copies.get(point.node), "range.ts: expected copies.get(point.node)"),
     offset: point.offset,
   });
   let start = position(
@@ -105,7 +106,10 @@ export function replaceRichRange(
   };
   index(result, cursor);
   const rank = (point: Position): number => {
-    const location = order.get(point.node)!;
+    const location = requiredValue(
+      order.get(point.node),
+      "range.ts: expected order.get(point.node)",
+    );
     return point.node.nodeType === 3 || point.node.nodeType === 8
       ? location.points[0] + point.offset
       : location.points[point.offset];
@@ -126,9 +130,15 @@ export function replaceRichRange(
   let collapsed = { ...start };
   if (!collapseAtStart && start.node !== end.node && !contains(start.node, end.node)) {
     let branch = start.node;
-    while (parents.get(branch) && !contains(parents.get(branch)!, end.node))
-      branch = parents.get(branch)!;
-    const parent = parents.get(branch)!;
+    while (
+      parents.get(branch) &&
+      !contains(
+        requiredValue(parents.get(branch), "range.ts: expected parents.get(branch)"),
+        end.node,
+      )
+    )
+      branch = requiredValue(parents.get(branch), "range.ts: expected parents.get(branch)");
+    const parent = requiredValue(parents.get(branch), "range.ts: expected parents.get(branch)");
     collapsed = { node: parent, offset: parent.childNodes.indexOf(branch) + 1 };
   }
   const remove = (node: MutableNode): void => {
@@ -141,7 +151,7 @@ export function replaceRichRange(
     }
     const kept: MutableNode[] = [];
     node.childNodes.forEach((child) => {
-      const span = order.get(child)!;
+      const span = requiredValue(order.get(child), "range.ts: expected order.get(child)");
       if (!(from < to && from <= span.before && span.after <= to)) {
         remove(child);
         kept.push(child);
@@ -166,7 +176,10 @@ export function replaceRichRange(
   if (replacement.length) {
     if (collapsed.node.nodeType === 3) {
       const textNode = collapsed.node;
-      const parent = parents.get(textNode)!;
+      const parent = requiredValue(
+        parents.get(textNode),
+        "range.ts: expected parents.get(textNode)",
+      );
       const index = parent.childNodes.indexOf(textNode);
       const tail: MutableNode = {
         ...textNode,
@@ -187,7 +200,13 @@ export function replaceRichRange(
   const mapped = buildOffsetMap(result, {
     ...options,
     ...(options.isEmbed
-      ? { isEmbed: (node: OffsetNode) => options.isEmbed!(originals.get(node) ?? node) }
+      ? {
+          isEmbed: (node: OffsetNode) =>
+            requiredValue(options.isEmbed, "Rich replacement embed callback is unavailable").call(
+              options,
+              originals.get(node) ?? node,
+            ),
+        }
       : {}),
   });
   const caret = mapped.offsetOf(collapsed.node, collapsed.offset);

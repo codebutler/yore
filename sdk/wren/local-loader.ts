@@ -1,3 +1,4 @@
+import { propertyAt } from "../std/record.ts";
 // Loads the VM-thread bindings (`@wren-thread vm`, sdk/wren/bindings/local.ts)
 // one module at a time, on the module's FIRST call, so a program that never
 // draws — or never asks a Color anything — loads none of it.
@@ -74,7 +75,7 @@ export function localLoader(
       const wire = args[0];
       if (typeof wire === "string") {
         const module = moduleOfWire(wire);
-        if (!loaded.has(module) && modules[module]) throw new LocalMiss(module);
+        if (!loaded.has(module) && propertyAt(modules, module)) throw new LocalMiss(module);
       }
       if (!bound) throw new Error(`wren: nothing in this thread answers ${String(wire)}.`);
       return bound.call(args);
@@ -84,7 +85,7 @@ export function localLoader(
     loaded: () => [...loaded],
     load(module) {
       if (loaded.has(module)) return Promise.resolve();
-      const loader = modules[module];
+      const loader = propertyAt(modules, module);
       if (!loader) return Promise.reject(new Error(`wren: no VM-thread module ${module}.`));
       let pending = loading.get(module);
       if (!pending) {

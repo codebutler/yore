@@ -79,7 +79,7 @@ export function frameQueries(commands: readonly PainterCommand[]): FrameQueries 
     paths,
     textAt(x, y) {
       for (let i = texts.length - 1; i >= 0; i--) {
-        const t = texts[i]!;
+        const t = texts[i];
         const width = t.text.length * t.size * 0.5;
         if (x >= t.x && x <= t.x + width && y >= t.y - t.size * 0.8 && y <= t.y) return t.text;
       }

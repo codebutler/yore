@@ -26,6 +26,60 @@ export const DEFAULT_CONFIG = {
   dnsRecords: [{ name: "gateway.internal", ip: "10.0.2.1" }],
 };
 
+/** Storage is an untyped boundary. Merge old partial records before checking
+ * their shape; malformed storage falls back exactly like invalid JSON. CIDR
+ * policy remains validateConfig's responsibility, not this decoder's. */
+export function storedConfig(raw: string | null): typeof DEFAULT_CONFIG {
+  try {
+    const value: unknown = raw ? JSON.parse(raw) : {};
+    if (typeof value !== "object" || value === null || Array.isArray(value)) {
+      return { ...DEFAULT_CONFIG };
+    }
+    const cfg: Record<string, unknown> = { ...DEFAULT_CONFIG, ...value };
+    const strings = (v: unknown): v is string[] =>
+      Array.isArray(v) && v.every((s: unknown) => typeof s === "string");
+    const records = (v: unknown): v is { name: string; ip: string }[] =>
+      Array.isArray(v) &&
+      v.every(
+        (r: unknown) =>
+          typeof r === "object" &&
+          r !== null &&
+          "name" in r &&
+          typeof r.name === "string" &&
+          "ip" in r &&
+          typeof r.ip === "string",
+      );
+    if (
+      typeof cfg.gatewayCidr !== "string" ||
+      typeof cfg.dhcpStart !== "string" ||
+      typeof cfg.dhcpEnd !== "string" ||
+      typeof cfg.dhcpServerEnabled !== "boolean" ||
+      typeof cfg.routerAdvertisementsEnabled !== "boolean" ||
+      !strings(cfg.dnsServers) ||
+      !records(cfg.dnsRecords)
+    )
+      return { ...DEFAULT_CONFIG };
+    return {
+      ...cfg,
+      gatewayCidr: cfg.gatewayCidr,
+      gatewayCidr6: migrateGatewayCidr6(cfg.gatewayCidr6),
+      dhcpStart: cfg.dhcpStart,
+      dhcpEnd: cfg.dhcpEnd,
+      dhcpServerEnabled: cfg.dhcpServerEnabled,
+      routerAdvertisementsEnabled: cfg.routerAdvertisementsEnabled,
+      dnsServers: cfg.dnsServers,
+      dnsRecords: cfg.dnsRecords,
+    };
+  } catch {
+    return { ...DEFAULT_CONFIG };
+  }
+}
+
+// Preserve JS callers' text coercion without claiming storage is typed.
+function configText(value: unknown): string {
+  return String(value);
+}
+
 const toLong = (ip: string) => {
   const p = ip.split(".");
   if (p.length !== 4) throw new Error(`bad ip: ${ip}`);
@@ -40,7 +94,7 @@ const toLong = (ip: string) => {
 const toIp = (n: number) => [24, 16, 8, 0].map((s) => (n >>> s) & 0xff).join(".");
 
 export function parseCidr(cidr: string) {
-  const [ip, prefixStr] = String(cidr).split("/");
+  const [ip, prefixStr] = configText(cidr).split("/");
   const prefix = Number(prefixStr);
   if (!Number.isInteger(prefix) || prefix < 0 || prefix > 32) throw new Error(`bad cidr: ${cidr}`);
   const mask = prefix === 0 ? 0 : (0xffffffff << (32 - prefix)) >>> 0;
@@ -59,7 +113,7 @@ export function parseCidr(cidr: string) {
  * length, and the /prefix network address (host bits cleared) as 16 bytes + text.
  */
 export function parseCidr6(cidr: string) {
-  const raw = String(cidr).trim();
+  const raw = configText(cidr).trim();
   const slash = raw.lastIndexOf("/");
   if (slash < 0) throw new Error(`bad ipv6 cidr: ${cidr}`);
   const ip = raw.slice(0, slash);
@@ -92,7 +146,7 @@ export function resolveGatewayCidr6(
   cfg: Pick<VnetConfig, "gatewayCidr6">,
   identityPubkey: string | null,
 ): string {
-  const raw = String(cfg.gatewayCidr6 || GATEWAY_CIDR6_AUTO).trim();
+  const raw = configText(cfg.gatewayCidr6 || GATEWAY_CIDR6_AUTO).trim();
   if (raw !== GATEWAY_CIDR6_AUTO) return raw;
   if (!identityPubkey) return LEGACY_GATEWAY_CIDR6;
   try {
@@ -141,12 +195,12 @@ export function validateConfig(cfg: VnetConfig) {
       g = toLong(gw);
     if (s > e) return { ok: false, error: "DHCP start is after end" };
     if (g >= s && g <= e) return { ok: false, error: "DHCP range must not include the gateway" };
-    for (const d of cfg.dnsServers || []) toLong(d);
+    for (const d of cfg.dnsServers) toLong(d);
     for (const r of cfg.dnsRecords || []) toLong(r.ip);
 
     // "auto" derives a /64 from the identity key at enable time — nothing to
     // parse here; only an explicit CIDR is validated.
-    const raw6 = String(cfg.gatewayCidr6 || GATEWAY_CIDR6_AUTO).trim();
+    const raw6 = configText(cfg.gatewayCidr6 || GATEWAY_CIDR6_AUTO).trim();
     if (raw6 !== GATEWAY_CIDR6_AUTO) {
       const v6 = parseCidr6(raw6);
       // Guests SLAAC on a /64; anything else is almost certainly a misconfig.

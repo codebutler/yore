@@ -1,3 +1,5 @@
+import { fixturePromise } from "../../../std/testing/promise.ts";
+import { required as requireFixture } from "../../../std/testing/required.ts";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { describe, expect, test } from "bun:test";
@@ -50,9 +52,13 @@ function deferred<T>(): Deferred<T> {
 function runtimeScheduling(): AppRuntimeScheduling {
   return {
     setTimeout: (callback, milliseconds) => globalThis.setTimeout(callback, milliseconds),
-    clearTimeout: (timer) => globalThis.clearTimeout(timer),
+    clearTimeout: (timer) => {
+      globalThis.clearTimeout(timer);
+    },
     setInterval: (callback, milliseconds) => globalThis.setInterval(callback, milliseconds),
-    clearInterval: (timer) => globalThis.clearInterval(timer),
+    clearInterval: (timer) => {
+      globalThis.clearInterval(timer);
+    },
     scheduleFrame: () => () => {},
   };
 }
@@ -96,12 +102,13 @@ async function contextHarness(options: {
         callback: () => {},
       },
     },
-    module: async () => ({
-      create: (value) => {
-        context = value;
-        return options.create?.(value) ?? {};
-      },
-    }),
+    module: () =>
+      fixturePromise(() => ({
+        create: (value) => {
+          context = value;
+          return options.create?.(value) ?? {};
+        },
+      })),
   };
   const runtime = createDesktopAppRuntime({
     catalog: { probe },
@@ -124,12 +131,16 @@ async function contextHarness(options: {
       mounts,
       windowSystem,
       show: (window) => windowSystem.show(window),
-      hide: (window) => windowSystem.hide(window),
+      hide: (window) => {
+        windowSystem.hide(window);
+      },
       close: async (window) => windowSystem.close(window),
       onBeforeClose: () => () => {},
     },
-    loadDevelopmentHost: async () => {
-      throw new Error("Context tests do not load a development host");
+    loadDevelopmentHost: () => {
+      return fixturePromise(() => {
+        throw new Error("Context tests do not load a development host");
+      });
     },
   });
   await runtime.loadAppModule("probe");
@@ -157,22 +168,26 @@ async function contextHarness(options: {
   };
 }
 
-const unusedRead = async () => new Uint8Array();
-const unavailableUrl = async () =>
-  Object.freeze({
-    disposition: "unavailable" as const,
-    reason: "web-content-unavailable" as const,
-  });
+const unusedRead = () => fixturePromise(() => new Uint8Array());
+const unavailableUrl = () =>
+  fixturePromise(() =>
+    Object.freeze({
+      disposition: "unavailable" as const,
+      reason: "web-content-unavailable" as const,
+    }),
+  );
 
 describe("process-owned desktop application context", () => {
   test("same-id runtimes isolate catalog overlays and concrete content services", async () => {
     const a = await contextHarness({
-      read: async (path) => new TextEncoder().encode(`a:${path}`),
-      openHttp: async () =>
-        Object.freeze({ disposition: "delegated" as const, target: "external-os" as const }),
+      read: (path) => fixturePromise(() => new TextEncoder().encode(`a:${path}`)),
+      openHttp: () =>
+        fixturePromise(() =>
+          Object.freeze({ disposition: "delegated" as const, target: "external-os" as const }),
+        ),
     });
     const b = await contextHarness({
-      read: async (path) => new TextEncoder().encode(`b:${path}`),
+      read: (path) => fixturePromise(() => new TextEncoder().encode(`b:${path}`)),
       openHttp: unavailableUrl,
     });
     try {
@@ -183,15 +198,16 @@ describe("process-owned desktop application context", () => {
         icon: "",
         fileIcon: "",
         description: "Runtime A only",
-        module: async () => ({
-          create: () => ({
-            show: async () => {},
-            hide: () => {},
-            isVisible: () => false,
-            openFile: async () => {},
-            onQuit: () => {},
-          }),
-        }),
+        module: () =>
+          fixturePromise(() => ({
+            create: () => ({
+              show: async () => {},
+              hide: () => {},
+              isVisible: () => false,
+              openFile: async () => {},
+              onQuit: () => {},
+            }),
+          })),
       });
       expect({
         aDynamic: a.context.catalog.list().some(({ id }) => id === "dynamic:only-a"),
@@ -260,7 +276,10 @@ describe("process-owned desktop application context", () => {
         hasScripting: false,
       });
 
-      const sourceVerb = owned.manifest.verbs!.inspect as {
+      const sourceVerb = requireFixture(
+        owned.manifest.verbs,
+        "desktop-runtime-context.test.ts:263: expected owned.manifest.verbs",
+      ).inspect as {
         description: string;
         args: { id: { type: string } };
         returns: { type: string };
@@ -281,15 +300,16 @@ describe("process-owned desktop application context", () => {
         icon: "",
         fileIcon: "",
         description: "Runtime-local",
-        module: async () => ({
-          create: () => ({
-            show: async () => {},
-            hide: () => {},
-            isVisible: () => false,
-            openFile: async () => {},
-            onQuit: () => {},
-          }),
-        }),
+        module: () =>
+          fixturePromise(() => ({
+            create: () => ({
+              show: async () => {},
+              hide: () => {},
+              isVisible: () => false,
+              openFile: async () => {},
+              onQuit: () => {},
+            }),
+          })),
       });
       expect(owned.context.catalog.list().find(({ id }) => id === "dynamic:probe")).toEqual(
         expect.objectContaining({ label: "Dynamic Probe", dynamic: true }),
@@ -308,29 +328,41 @@ describe("process-owned desktop application context", () => {
     const sdkFailure = new Error("SDK index is absent");
     const seen: string[] = [];
     const owned = await contextHarness({
-      read: async (path) => {
-        seen.push(path);
-        if (path === "docs/valid.md") return new TextEncoder().encode("Hello, \u4e16\u754c");
-        if (path === "docs/large.md") return new Uint8Array(APP_CONTENT_MAX_TEXT_BYTES + 1);
-        if (path === "docs/invalid.md") return Uint8Array.of(0xc3, 0x28);
-        if (path === "apps/help/sdk-index.json") throw sdkFailure;
-        throw new Error(`unexpected path: ${path}`);
+      read: (path) => {
+        return fixturePromise(() => {
+          seen.push(path);
+          if (path === "docs/valid.md") return new TextEncoder().encode("Hello, \u4e16\u754c");
+          if (path === "docs/large.md") return new Uint8Array(APP_CONTENT_MAX_TEXT_BYTES + 1);
+          if (path === "docs/invalid.md") return Uint8Array.of(0xc3, 0x28);
+          if (path === "apps/help/sdk-index.json") throw sdkFailure;
+          throw new Error(`unexpected path: ${path}`);
+        });
       },
       openHttp: unavailableUrl,
     });
     try {
-      await expect(owned.context.content.readText("docs/valid.md")).resolves.toBe(
-        "Hello, \u4e16\u754c",
-      );
-      await expect(owned.context.content.readText("docs/large.md")).rejects.toBeInstanceOf(
-        AppContentTooLargeError,
-      );
-      await expect(owned.context.content.readText("docs/invalid.md")).rejects.toBeInstanceOf(
-        AppContentEncodingError,
-      );
-      await expect(owned.context.content.readText("apps/help/sdk-index.json")).rejects.toBe(
-        sdkFailure,
-      );
+      {
+        expect(owned.context.content.readText("docs/valid.md")).resolves.toBe(
+          "Hello, \u4e16\u754c",
+        );
+        await Promise.resolve();
+      }
+      {
+        expect(owned.context.content.readText("docs/large.md")).rejects.toBeInstanceOf(
+          AppContentTooLargeError,
+        );
+        await Promise.resolve();
+      }
+      {
+        expect(owned.context.content.readText("docs/invalid.md")).rejects.toBeInstanceOf(
+          AppContentEncodingError,
+        );
+        await Promise.resolve();
+      }
+      {
+        expect(owned.context.content.readText("apps/help/sdk-index.json")).rejects.toBe(sdkFailure);
+        await Promise.resolve();
+      }
       for (const path of [
         "",
         "/docs/a.md",
@@ -341,9 +373,10 @@ describe("process-owned desktop application context", () => {
         "docs/a.md?raw=1",
         "docs/%2e%2e/a.md",
       ]) {
-        await expect(owned.context.content.readText(path)).rejects.toBeInstanceOf(
-          AppContentPathError,
-        );
+        {
+          expect(owned.context.content.readText(path)).rejects.toBeInstanceOf(AppContentPathError);
+          await Promise.resolve();
+        }
       }
       expect(seen).toEqual([
         "docs/valid.md",
@@ -363,12 +396,29 @@ describe("process-owned desktop application context", () => {
     const owned = await contextHarness({
       read: (path, signal) => {
         if (path === "docs/retire.md") {
-          retirementSignal = signal!;
+          retirementSignal = requireFixture(
+            signal,
+            "desktop-runtime-context.test.ts:366: expected signal",
+          );
           return retirementRead.promise;
         }
         if (path === "docs/ignored-caller.md") return ignoredCallerRead.promise;
         return new Promise<Uint8Array>((_resolve, reject) => {
-          signal!.addEventListener("abort", () => reject(signal!.reason), { once: true });
+          requireFixture(
+            signal,
+            "desktop-runtime-context.test.ts:371: expected signal",
+          ).addEventListener(
+            "abort",
+            () => {
+              // Retain the original failure value in this propagation/cleanup regression.
+              // oxlint-disable-next-line typescript/prefer-promise-reject-errors
+              reject(
+                requireFixture(signal, "desktop-runtime-context.test.ts:371: expected signal")
+                  .reason,
+              );
+            },
+            { once: true },
+          );
         });
       },
       openHttp: unavailableUrl,
@@ -378,7 +428,10 @@ describe("process-owned desktop application context", () => {
       const callerFailure = new Error("caller stopped");
       const callerRead = owned.context.content.readText("docs/caller.md", caller.signal);
       caller.abort(callerFailure);
-      await expect(callerRead).rejects.toBe(callerFailure);
+      {
+        expect(callerRead).rejects.toBe(callerFailure);
+        await Promise.resolve();
+      }
 
       const ignoredCaller = new AbortController();
       const ignoredCallerFailure = new Error("ignored caller stopped");
@@ -388,16 +441,25 @@ describe("process-owned desktop application context", () => {
       );
       ignoredCaller.abort(ignoredCallerFailure);
       ignoredCallerRead.resolve(new TextEncoder().encode("must not publish"));
-      await expect(ignoredPending).rejects.toBe(ignoredCallerFailure);
+      {
+        expect(ignoredPending).rejects.toBe(ignoredCallerFailure);
+        await Promise.resolve();
+      }
 
       const pending = owned.context.content.readText("docs/retire.md");
       owned.runtime.killApp("probe");
       expect(retirementSignal.aborted).toBe(true);
       retirementRead.resolve(new TextEncoder().encode("late data"));
-      await expect(pending).rejects.toBeInstanceOf(AppRuntimeStaleOperationError);
-      await expect(owned.context.content.readText("docs/late.md")).rejects.toBeInstanceOf(
-        AppRuntimeStaleOperationError,
-      );
+      {
+        expect(pending).rejects.toBeInstanceOf(AppRuntimeStaleOperationError);
+        await Promise.resolve();
+      }
+      {
+        expect(owned.context.content.readText("docs/late.md")).rejects.toBeInstanceOf(
+          AppRuntimeStaleOperationError,
+        );
+        await Promise.resolve();
+      }
     } finally {
       await owned.dispose();
     }
@@ -405,7 +467,7 @@ describe("process-owned desktop application context", () => {
 
   test("a recreated same-id process cannot revive its retired context", async () => {
     const owned = await contextHarness({
-      read: async (path) => new TextEncoder().encode(path),
+      read: (path) => fixturePromise(() => new TextEncoder().encode(path)),
       openHttp: unavailableUrl,
     });
     try {
@@ -415,19 +477,31 @@ describe("process-owned desktop application context", () => {
       const current = owned.context;
       expect(current).not.toBe(retired);
       expect(current.catalog.list().map(({ id }) => id)).toEqual(["probe"]);
-      await expect(current.content.readText("docs/current.md")).resolves.toBe("docs/current.md");
-      await expect(current.urls.openHttp("https://example.com/current")).resolves.toEqual({
-        disposition: "unavailable",
-        reason: "web-content-unavailable",
-      });
+      {
+        expect(current.content.readText("docs/current.md")).resolves.toBe("docs/current.md");
+        await Promise.resolve();
+      }
+      {
+        expect(current.urls.openHttp("https://example.com/current")).resolves.toEqual({
+          disposition: "unavailable",
+          reason: "web-content-unavailable",
+        });
+        await Promise.resolve();
+      }
 
       expect(() => retired.catalog.list()).toThrow(AppRuntimeStaleOperationError);
-      await expect(retired.content.readText("docs/stale.md")).rejects.toBeInstanceOf(
-        AppRuntimeStaleOperationError,
-      );
-      await expect(retired.urls.openHttp("https://example.com/stale")).rejects.toBeInstanceOf(
-        AppRuntimeStaleOperationError,
-      );
+      {
+        expect(retired.content.readText("docs/stale.md")).rejects.toBeInstanceOf(
+          AppRuntimeStaleOperationError,
+        );
+        await Promise.resolve();
+      }
+      {
+        expect(retired.urls.openHttp("https://example.com/stale")).rejects.toBeInstanceOf(
+          AppRuntimeStaleOperationError,
+        );
+        await Promise.resolve();
+      }
     } finally {
       await owned.dispose();
     }
@@ -441,8 +515,8 @@ describe("process-owned desktop application context", () => {
     });
     await ownedVfs.init();
     const source = applicationVfs(ownedVfs);
-    const writeEntered = deferred<void>();
-    const releaseWrite = deferred<void>();
+    const writeEntered = deferred<undefined>();
+    const releaseWrite = deferred<undefined>();
     const delayedVfs = Object.freeze({
       ...source,
       async write(...args: Parameters<AppVfs["write"]>) {
@@ -467,6 +541,8 @@ describe("process-owned desktop application context", () => {
             });
             // Deliberately prove falsey lifecycle failures survive the
             // quiescence boundary without skipping resource cleanup.
+            // Retain the original failure value in this propagation/cleanup regression.
+            // oxlint-disable-next-line typescript/only-throw-error
             throw 0;
           },
         };
@@ -486,7 +562,10 @@ describe("process-owned desktop application context", () => {
       await writeEntered.promise;
       // Public runtime admission is closed, but this captured hook's exact
       // scope remains current until its accepted save settles.
-      await expect(hookContext.vfs.stat("/Home/Documents")).resolves.toBeTruthy();
+      {
+        expect(hookContext.vfs.stat("/Home/Documents")).resolves.toBeTruthy();
+        await Promise.resolve();
+      }
       expect(owned.runtime.appWindows("probe")).toHaveLength(1);
       releaseWrite.resolve(undefined);
 
@@ -541,9 +620,12 @@ describe("process-owned desktop application context", () => {
       expect(() => retired.stat("/Home/Documents/generation.txt")).toThrow(
         AppRuntimeStaleOperationError,
       );
-      await expect(current.read("/Home/Documents/generation.txt")).resolves.toMatchObject({
-        body: "first",
-      });
+      {
+        expect(current.read("/Home/Documents/generation.txt")).resolves.toMatchObject({
+          body: "first",
+        });
+        await Promise.resolve();
+      }
     } finally {
       await owned.dispose();
       await ownedVfs.dispose();
@@ -561,7 +643,8 @@ describe("process-owned desktop application context", () => {
         routed.push(url);
         if (mode === "throw") throw routeFailure;
         if (mode === "invalid") {
-          return { disposition: "opened", target: "external-os" } as AppUrlIntentResult;
+          // Deliberately malformed host result exercises the runtime rejection boundary.
+          return { disposition: "opened", target: "external-os" } as unknown as AppUrlIntentResult;
         }
         if (mode === "defer") return route.promise;
         return {
@@ -577,26 +660,36 @@ describe("process-owned desktop application context", () => {
       expect(Object.isFrozen(result)).toBe(true);
       expect(routed).toEqual(["https://example.com/help"]);
 
-      await expect(owned.context.urls.openHttp("file:///etc/passwd")).rejects.toBeInstanceOf(
-        AppUrlIntentContractError,
-      );
+      {
+        expect(owned.context.urls.openHttp("file:///etc/passwd")).rejects.toBeInstanceOf(
+          AppUrlIntentContractError,
+        );
+        await Promise.resolve();
+      }
       expect(routed).toHaveLength(1);
 
       mode = "throw";
-      await expect(owned.context.urls.openHttp("https://example.com/error")).rejects.toBe(
-        routeFailure,
-      );
+      {
+        expect(owned.context.urls.openHttp("https://example.com/error")).rejects.toBe(routeFailure);
+        await Promise.resolve();
+      }
 
       mode = "invalid";
-      await expect(
-        owned.context.urls.openHttp("https://example.com/invalid-result"),
-      ).rejects.toBeInstanceOf(AppUrlIntentContractError);
+      {
+        expect(
+          owned.context.urls.openHttp("https://example.com/invalid-result"),
+        ).rejects.toBeInstanceOf(AppUrlIntentContractError);
+        await Promise.resolve();
+      }
 
       mode = "defer";
       const pending = owned.context.urls.openHttp("https://example.com/late");
       owned.runtime.killApp("probe");
       route.resolve(Object.freeze({ disposition: "opened", target: "in-process-content" }));
-      await expect(pending).rejects.toBeInstanceOf(AppRuntimeStaleOperationError);
+      {
+        expect(pending).rejects.toBeInstanceOf(AppRuntimeStaleOperationError);
+        await Promise.resolve();
+      }
     } finally {
       await owned.dispose();
     }

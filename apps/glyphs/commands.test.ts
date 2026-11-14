@@ -1,3 +1,4 @@
+import { required as requiredFixtureValue } from "../../sdk/std/testing/required.ts";
 import { expect, test } from "bun:test";
 import { RecordingRenderer } from "../../sdk/gui/widget-kernel.ts";
 import { Window } from "../../sdk/gui/toolkit.ts";
@@ -7,7 +8,9 @@ import { buildGlyphsView } from "./view.ts";
 function recordingWindow(): Window {
   const root = new Window({ frame: { name: "glyphs-commands", noTitlebar: true, noResize: true } });
   const mounted = root.mount(new RecordingRenderer(), "glyphs-commands");
-  root.own(() => mounted.unmount());
+  root.own(() => {
+    mounted.unmount();
+  });
   windowSystem(root).reveal(false);
   return root;
 }
@@ -15,7 +18,10 @@ function recordingWindow(): Window {
 test("Glyphs declares its search command, an empty title list and the search field as default", () => {
   const win = recordingWindow();
   const view = buildGlyphsView(win);
-  const search = win.command("glyphs.focus-search")!;
+  const search = requiredFixtureValue(
+    win.command("glyphs.focus-search"),
+    'Glyphs declares its search command, an empty title list and the search field as default requires win.command("glyphs.focus-search")',
+  );
   expect([search.getLabel(), search.getIcon(), search.getShortcuts()]).toEqual([
     "Search",
     "search",

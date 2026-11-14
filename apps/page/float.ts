@@ -171,7 +171,9 @@ function ensurePopover(entry: PageEntry): FloatState {
   }
 
   popover
-    .onOutsidePress(() => dismiss(entry, state))
+    .onOutsidePress(() => {
+      dismiss(entry, state);
+    })
     .bindOutsidePress(computed(() => !hidden.get()));
 
   entry.view.mountFloat(popover);

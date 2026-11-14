@@ -10,7 +10,7 @@
 // multi-GB models don't read as "~2200 MB".
 export function formatSize(mb: number | undefined): string {
   if (!mb) return "";
-  return mb >= 1024 ? `~${(mb / 1024).toFixed(1)} GB` : `~${Math.round(mb)} MB`;
+  return mb >= 1024 ? `~${(mb / 1024).toFixed(1)} GB` : `~${String(Math.round(mb))} MB`;
 }
 
 // The 10-frame braille spinner shown next to "Thinking" while generateText
@@ -34,7 +34,7 @@ export interface StatusState {
 // Loading NN% → ⠋ Thinking → Synthesizing → Speaking → Ready → Asleep.
 export function statusLabelText(s: StatusState): string {
   if (s.loading) {
-    const pct = typeof s.loadProgress === "number" ? ` ${Math.round(s.loadProgress)}%` : "";
+    const pct = typeof s.loadProgress === "number" ? ` ${String(Math.round(s.loadProgress))}%` : "";
     return `Loading${pct}`;
   }
   if (s.generating) return `${spinnerFrame(s.thinkingTick)} Thinking`;
@@ -61,7 +61,7 @@ export function splitStageDirections(text: string): ReplySegment[] {
   const segments: ReplySegment[] = [];
   let last = 0;
   for (const m of text.matchAll(/\*([^*\n]+)\*/g)) {
-    const start = m.index ?? 0;
+    const start = m.index;
     if (start > last) {
       segments.push({ text: text.slice(last, start), em: false, start: last, end: start });
     }

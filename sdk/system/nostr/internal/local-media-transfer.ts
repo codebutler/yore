@@ -80,7 +80,7 @@ export function mediaHashFromUrl(value: unknown, origin: string): string {
     !match
   )
     throw new TypeError("Invalid local media URL");
-  return match[1]!;
+  return match[1];
 }
 
 export function validLocalMediaMime(value: unknown): value is string {

@@ -1,3 +1,4 @@
+import { required as requireFixture } from "../../std/testing/required.ts";
 import { bindWorkerHost } from "../worker-host.ts";
 import { nativeWorkerHost } from "../native/worker-host.ts";
 let releaseWorkers: (() => Promise<void>) | undefined;
@@ -31,7 +32,10 @@ async function until(ready: () => boolean) {
 test("a Skia Terminal runs its real VT worker and paints ANSI, cursor, selection and Kitty images", async () => {
   const terminal = new TerminalSurface();
   const root = new Box().flow("column").w(320).h(160).child(terminal);
-  const surface = kit.MakeSurface(320, 160)!;
+  const surface = requireFixture(
+    kit.MakeSurface(320, 160),
+    "skia-terminal.test.ts:34: expected kit.MakeSurface(320, 160)",
+  );
   const bytes = new Uint8Array(readFileSync(new URL("../../../fonts/gf-22.woff2", import.meta.url)))
     .buffer;
   const text = new SkiaText(kit, { ui: bytes, mono: bytes });
@@ -69,13 +73,16 @@ test("a Skia Terminal runs its real VT worker and paints ANSI, cursor, selection
     const image = surface.makeImageSnapshot();
     try {
       return Array.from(
-        image.readPixels(x, y, {
-          width: 1,
-          height: 1,
-          colorType: kit.ColorType.RGBA_8888,
-          alphaType: kit.AlphaType.Unpremul,
-          colorSpace: kit.ColorSpace.SRGB,
-        })!,
+        requireFixture(
+          image.readPixels(x, y, {
+            width: 1,
+            height: 1,
+            colorType: kit.ColorType.RGBA_8888,
+            alphaType: kit.AlphaType.Unpremul,
+            colorSpace: kit.ColorSpace.SRGB,
+          }),
+          "skia-terminal.test.ts:72: expected image.readPixels(x, y, { width: 1, height: 1, colorType: kit.ColorType.RGBA_8888, alphaType: kit.AlphaType.Unpremul, colorSpace: kit.ColorSpace.SRGB, ",
+        ),
       );
     } finally {
       image.delete();
@@ -206,7 +213,7 @@ test("a Skia Terminal runs its real VT worker and paints ANSI, cursor, selection
       renderer.pointer(tree, { type: "down", x: 2, y: 2, button, buttons });
       renderer.pointer(tree, { type: "move", x: 2, y: 2, buttons });
       renderer.pointer(tree, { type: "up", x: 2, y: 2, button, buttons: 0 });
-      await until(() => data.includes(`\x1b[<${32 + button};1;1M`));
+      await until(() => data.includes(`\x1b[<${String(32 + button)};1;1M`));
     }
     terminal.write(new TextEncoder().encode("\x1b[?1002l\x1b[?1006l"));
     port.sync({ left: 30, top: 20, width: 250, height: 100, right: 280, bottom: 120 });
@@ -227,13 +234,16 @@ test("a Skia Terminal runs its real VT worker and paints ANSI, cursor, selection
     const cursorImage = surface.makeImageSnapshot();
     const cw = port.session.cellWidth,
       ch = port.session.cellHeight;
-    const cursorPixels = cursorImage.readPixels(0, 0, {
-      width: cw,
-      height: ch,
-      colorType: kit.ColorType.RGBA_8888,
-      alphaType: kit.AlphaType.Unpremul,
-      colorSpace: kit.ColorSpace.SRGB,
-    })!;
+    const cursorPixels = requireFixture(
+      cursorImage.readPixels(0, 0, {
+        width: cw,
+        height: ch,
+        colorType: kit.ColorType.RGBA_8888,
+        alphaType: kit.AlphaType.Unpremul,
+        colorSpace: kit.ColorSpace.SRGB,
+      }),
+      "skia-terminal.test.ts:230: expected cursorImage.readPixels(0, 0, { width: cw, height: ch, colorType: kit.ColorType.RGBA_8888, alphaType: kit.AlphaType.Unpremul, colorSpace: kit.ColorSpac",
+    );
     cursorImage.delete();
     // A hidden M leaves a uniform rectangle. A visible M has ink inside it.
     const colors = new Set<string>();
@@ -243,7 +253,10 @@ test("a Skia Terminal runs its real VT worker and paints ANSI, cursor, selection
 
     terminal.write(new TextEncoder().encode("\x1b[?25l\r\n" + "scroll\r\n".repeat(2000)));
     await until(() => (port.session.grid?.scrollback ?? 0) >= 1900);
-    const grid = port.session.grid!;
+    const grid = requireFixture(
+      port.session.grid,
+      "skia-terminal.test.ts:246: expected port.session.grid",
+    );
     expect(grid.top).toBe(grid.scrollback);
     // The history is the shared scroll bar's: a 16px gutter beside the cells
     // (x 304–320), end buttons at 0–16 and 144–160, and at the bottom the
@@ -253,16 +266,26 @@ test("a Skia Terminal runs its real VT worker and paints ANSI, cursor, selection
     expect(pixel(312, 136)).not.toEqual(track);
     expect(pixel(312, 120)).toEqual(track);
     // Pressing the thumb without moving leaves the history where it is.
-    const bottom = port.session.grid!.top;
+    const bottom = requireFixture(
+      port.session.grid,
+      "skia-terminal.test.ts:256: expected port.session.grid",
+    ).top;
     renderer.pointer(tree, { type: "down", x: 312, y: 136 });
     renderer.pointer(tree, { type: "up", x: 312, y: 136, buttons: 0 });
     await Bun.sleep(30);
-    expect(port.session.grid!.top).toBe(bottom);
+    expect(
+      requireFixture(port.session.grid, "skia-terminal.test.ts:260: expected port.session.grid")
+        .top,
+    ).toBe(bottom);
     // Dragging it to the top scrolls to the oldest line.
     renderer.pointer(tree, { type: "down", x: 312, y: 136 });
     renderer.pointer(tree, { type: "move", x: 312, y: 0, buttons: 1 });
     renderer.pointer(tree, { type: "up", x: 312, y: 0, buttons: 0 });
-    await until(() => port.session.grid!.top === 0);
+    await until(
+      () =>
+        requireFixture(port.session.grid, "skia-terminal.test.ts:265: expected port.session.grid")
+          .top === 0,
+    );
     expect(pixel(312, 24)).not.toEqual(track);
     expect(pixel(312, 136)).toEqual(track);
   } finally {

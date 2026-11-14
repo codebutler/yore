@@ -16,8 +16,8 @@ import { readLocalStorage } from "../../../platform/storage.ts";
 
 /** A guest-facing TCP connection as tcpip.js yields it from a listener. */
 export interface TcpConn {
-  readable: ReadableStream;
-  writable: WritableStream;
+  readable: ReadableStream<Uint8Array>;
+  writable: WritableStream<Uint8Array>;
   /** Endpoints supplied by tcpip.js for real lwIP connections. Synthetic
    * local-service pairs omit them. */
   readonly local?: { address: string; port: number };
@@ -113,15 +113,16 @@ export function registerService({
   onConnection: (conn: TcpConn) => void;
 }): { port: number; unregister: () => void } {
   if (!Number.isInteger(port) || port <= 0 || port > 65535) {
-    throw new Error(`vnet service: invalid port ${port}`);
+    throw new Error(`vnet service: invalid port ${String(port)}`);
   }
-  if (services.has(port)) {
-    throw new Error(`vnet service: port ${port} already registered (${services.get(port)!.label})`);
+  const existing = services.get(port);
+  if (existing) {
+    throw new Error(`vnet service: port ${String(port)} already registered (${existing.label})`);
   }
   /** @type {ServiceEntry} */
   const entry: ServiceEntry = {
     port,
-    label: label || `port ${port}`,
+    label: label || `port ${String(port)}`,
     onConnection,
     listening: false,
     listenStarting: false,
@@ -131,8 +132,8 @@ export function registerService({
   if (liveStack) {
     // Skip if a listen is already running / in flight for this entry.
     if (!entry.listening && !entry.listenStarting) {
-      startListener(liveStack, entry, generation).catch((err) => {
-        console.warn(`vnet: service ${entry.label} failed to listen on :${port}:`, err);
+      startListener(liveStack, entry, generation).catch((err: unknown) => {
+        console.warn(`vnet: service ${entry.label} failed to listen on :${String(port)}:`, err);
       });
     }
   }
@@ -161,16 +162,17 @@ export function registerUdpService({
   onDatagram: (datagram: UdpServiceDatagram) => void | Promise<void>;
 }): { port: number; unregister: () => void } {
   if (!Number.isInteger(port) || port <= 0 || port > 65535) {
-    throw new Error(`vnet UDP service: invalid port ${port}`);
+    throw new Error(`vnet UDP service: invalid port ${String(port)}`);
   }
-  if (udpServices.has(port)) {
+  const existing = udpServices.get(port);
+  if (existing) {
     throw new Error(
-      `vnet UDP service: port ${port} already registered (${udpServices.get(port)!.label})`,
+      `vnet UDP service: port ${String(port)} already registered (${existing.label})`,
     );
   }
   const entry: UdpServiceEntry = {
     port,
-    label: label || `UDP port ${port}`,
+    label: label || `UDP port ${String(port)}`,
     onDatagram,
     listening: false,
     listenStarting: false,
@@ -179,8 +181,8 @@ export function registerUdpService({
   };
   udpServices.set(port, entry);
   if (liveStack) {
-    void startUdpListener(liveStack, entry, generation).catch((err) => {
-      console.warn(`vnet: UDP service ${entry.label} failed to listen on :${port}:`, err);
+    void startUdpListener(liveStack, entry, generation).catch((err: unknown) => {
+      console.warn(`vnet: UDP service ${entry.label} failed to listen on :${String(port)}:`, err);
     });
   }
   return {
@@ -216,7 +218,7 @@ async function startListener(stack: ServiceStack, entry: ServiceEntry, gen: numb
   // Accept loop: runs until the stack is torn down (the iterator dies with the
   // stack) or the generation / listen epoch moves on. Per-connection handler
   // errors must not kill the loop.
-  (async () => {
+  void (async () => {
     try {
       for await (const conn of listener) {
         if (gen !== generation) return;
@@ -278,7 +280,7 @@ async function startUdpListener(stack: ServiceStack, entry: UdpServiceEntry, gen
             });
           },
         };
-        void Promise.resolve(current.onDatagram(delivered)).catch((err) => {
+        void Promise.resolve(current.onDatagram(delivered)).catch((err: unknown) => {
           console.warn(`vnet: UDP service ${entry.label} datagram handler threw:`, err);
         });
       }
@@ -322,7 +324,7 @@ export function setServiceHandler(
 ): void {
   const existing = services.get(port);
   if (!existing) {
-    throw new Error(`vnet service: no service registered on :${port}`);
+    throw new Error(`vnet service: no service registered on :${String(port)}`);
   }
   existing.onConnection = onConnection;
   if (label) existing.label = label;
@@ -345,7 +347,7 @@ export async function attachAll(stack: ServiceStack) {
     try {
       await startListener(stack, entry, gen);
     } catch (err) {
-      console.warn(`vnet: service ${entry.label} failed to listen on :${entry.port}:`, err);
+      console.warn(`vnet: service ${entry.label} failed to listen on :${String(entry.port)}:`, err);
     }
   }
   for (const entry of udpServices.values()) {
@@ -353,7 +355,10 @@ export async function attachAll(stack: ServiceStack) {
     try {
       await startUdpListener(stack, entry, gen);
     } catch (err) {
-      console.warn(`vnet: UDP service ${entry.label} failed to listen on :${entry.port}:`, err);
+      console.warn(
+        `vnet: UDP service ${entry.label} failed to listen on :${String(entry.port)}:`,
+        err,
+      );
     }
   }
 }
@@ -392,13 +397,13 @@ export function connSurface(conn: TcpConn) {
     closed = true;
     onClose?.();
   };
-  (async () => {
+  void (async () => {
     const reader = conn.readable.getReader();
     try {
       for (;;) {
         const { value, done } = await reader.read();
         if (done) break;
-        if (value && value.length)
+        if (value.length)
           (onData as ((b: Uint8Array) => void) | null)?.(
             value instanceof Uint8Array ? value : new Uint8Array(value),
           );
@@ -408,7 +413,9 @@ export function connSurface(conn: TcpConn) {
     } finally {
       fireClose();
     }
-  })();
+  })().catch((error: unknown) => {
+    console.warn("vnet: connection close callback failed:", error);
+  });
   return {
     /** @param {(b: Uint8Array) => void} cb */
     onData(cb: (b: Uint8Array) => void) {
@@ -426,7 +433,7 @@ export function connSurface(conn: TcpConn) {
           if (readLocalStorage("yore.guestCtl.debug") === "1")
             console.debug("[guest-ctl] tcp-written", bytes.length);
         },
-        (error) => {
+        (error: unknown) => {
           if (readLocalStorage("yore.guestCtl.debug") === "1")
             console.debug("[guest-ctl] tcp-write-failed", String(error));
           fireClose();

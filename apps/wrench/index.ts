@@ -26,6 +26,7 @@ import { CONTROLS_FOLDER, watchControlPacks, watchLibraries } from "./library-wa
 import * as verbs from "./verbs.ts";
 import { madeVersionLabel } from "./made-version.ts";
 import { followById } from "../../sdk/system/files/follow.ts";
+import { AsyncRetirement } from "../../sdk/std/async-retirement.ts";
 import { YoreError } from "../../sdk/std/errors.ts";
 import { terminalIO } from "../../sdk/wren/runtime/terminal-io.ts";
 import { bootPreview } from "./live-preview.ts";
@@ -167,6 +168,8 @@ import {
 import { SAVE_DEBOUNCE_MS, pathLabel } from "../../sdk/wren/runtime/form-model.ts";
 import { trashedDraftsNotice } from "./draft-recovery.ts";
 import { TEMPLATES } from "./sample-catalog.ts";
+import { propertyAt } from "../../sdk/std/record.ts";
+import { itemAt } from "../../sdk/std/array.ts";
 
 type WinHandle = DocWin;
 
@@ -341,9 +344,9 @@ function isWinVisible(win: WinHandle): boolean {
 // live in a blob).
 async function readFileBody(id: string, path: string): Promise<string> {
   const rec = await readById(id);
-  if (rec && typeof rec.body === "string") return rec.body;
+  if (typeof rec.body === "string") return rec.body;
   const blob = await vfsReadBlob(path);
-  return blob ? await blob.text() : "";
+  return await blob.text();
 }
 
 /** Read + parse, never collapsing a failed read into a blank project. */
@@ -362,6 +365,9 @@ async function loadDocument(
 }
 
 export function create() {
+  // Closed designers may still be saving or disposing native VMs. Retain
+  // those exact completions until this application retires.
+  const retirement = new AsyncRetirement();
   // App-wide state every Wrench window shares: ONE designer clipboard (so a
   // paste can land in another open project), the Options, and whether the
   // Format toolbar shows.
@@ -439,12 +445,14 @@ export function create() {
       if (!entry.path) continue;
       if (entry.type === "folder") items.push(...(await installedApps(entry.path)));
       else if (entry.type === "wap") {
-        const app = typeof entry.appId === "string" ? APPS[entry.appId] : null;
+        const app = typeof entry.appId === "string" ? propertyAt(APPS, entry.appId) : null;
+        const sourceTitle: unknown = entry.label || entry.name || "App";
+        const sourceIcon: { base?: string } | null | undefined = entry.icon;
         items.push({
           path: entry.path,
-          title: String(entry.label || entry.name || "App"),
+          title: String(sourceTitle),
           description: app?.description || "Editable Wrench app.",
-          icon: entry.icon?.base?.replace(/^px-/, "") || "wrench",
+          icon: sourceIcon?.base?.replace(/^px-/, "") || "wrench",
           group: folder === "/Apps" ? "Apps" : folder.slice("/Apps/".length),
         });
       }
@@ -463,13 +471,14 @@ export function create() {
     if (beforeCloseUnsub) return;
     beforeCloseUnsub = onAppWindowClose("wrench", (win) => {
       const entry = entryOf(win);
-      if (!entry || win?.app() !== "wrench") return;
+      if (!entry || win.app() !== "wrench") return;
       // Closing the designer stops its run, its tests and its YoreLink session.
       entry.run?.end();
       stopTests(entry);
-      if (sharing(entry)) void import("./share.ts").then((m) => m.stopSharing(shareEntryOf(entry)));
+      if (sharing(entry))
+        retirement.own(import("./share.ts").then((m) => m.stopSharing(shareEntryOf(entry))));
       entry.diagnostics.dispose();
-      flushSave(entry);
+      ownSave(entry);
       entry.unfollow?.();
       entry.unfollow = null;
       entry.unlistenEdit?.();
@@ -478,7 +487,7 @@ export function create() {
       // when its native frame disconnects (see Text's spine).
     });
     unbindPageHide = onPageHide(() => {
-      for (const win of liveWindows()) flushSave(entryOf(win));
+      for (const win of liveWindows()) ownSave(entryOf(win));
     });
   }
 
@@ -506,7 +515,7 @@ export function create() {
     if (path) {
       const installed = await vfsStat(path);
       if (installed?.type === "wap" && installed.writable === false) {
-        if (typeof installed?.sourceId === "string") {
+        if (typeof installed.sourceId === "string") {
           const sourcePath = await vfs.pathFor(installed.sourceId);
           if (sourcePath && (await vfsStat(sourcePath))) return openFileAt(sourcePath);
         }
@@ -533,7 +542,7 @@ export function create() {
         }
         let copyPath = `${selectedPath.slice(0, -copyName.length)}${stem}.wrench`;
         for (let suffix = 2; await vfsStat(copyPath); suffix++)
-          copyPath = `${selectedPath.slice(0, -copyName.length)}${stem} (${suffix}).wrench`;
+          copyPath = `${selectedPath.slice(0, -copyName.length)}${stem} (${String(suffix)}).wrench`;
         let body = await vfsReadText(path);
         const snapshots = installed.libraries;
         if (
@@ -545,7 +554,7 @@ export function create() {
         ) {
           let libraryFolder = copyPath.slice(0, -".wrench".length) + " Libraries";
           for (let suffix = 2; await vfsStat(libraryFolder); suffix++)
-            libraryFolder = copyPath.slice(0, -".wrench".length) + ` Libraries (${suffix})`;
+            libraryFolder = copyPath.slice(0, -".wrench".length) + ` Libraries (${String(suffix)})`;
           const copy = editableInstalledCopy(
             body,
             installed.sourcePath,
@@ -627,8 +636,10 @@ export function create() {
       await ensureParentFolders(target).catch(() => null);
       entryStat = await vfsWrite(target, { ...WRENCH_RECORD, body: "" });
     }
-    const id = entryStat.id!;
-    const startPath = entryStat.path!;
+    const id = entryStat.id;
+    const startPath = entryStat.path;
+    if (id == null || startPath == null)
+      throw new Error("Wrench document has no VFS identity or path");
 
     // The model is built BEFORE the window: index.ts constructs it and hands
     // it to the view. A cache hit (window already open) reuses the entry's.
@@ -805,13 +816,14 @@ export function create() {
     const { store, view } = init;
     /** The live checks' last marks, on the project's one text. */
     let live: readonly CodeEditorDiagnostic[] = [];
-    const showMarks = () =>
+    const showMarks = () => {
       view.setDiagnostics(
         withTestMarks(
           marksByUnit(init.units(), live),
           untrack(() => init.tests.failureMarks.get()),
         ),
       );
+    };
     const review = snapshotReview(store, init.tests);
     /** A refused review step, said in Output. */
     const told = (refused: string | null): string | null => {
@@ -865,7 +877,9 @@ export function create() {
           live = list;
           showMarks();
         },
-        onFailure: (error) => console.warn("[wrench] compile check failed:", error),
+        onFailure: (error) => {
+          console.warn("[wrench] compile check failed:", error);
+        },
       }),
     };
   }
@@ -917,7 +931,7 @@ export function create() {
       appliedCode,
       onApplyCode: () => {
         const entry = entryOf();
-        if (entry) void applyCode(entry, true);
+        if (entry) return applyCode(entry, true);
       },
       library,
       watchLibraries: () =>
@@ -926,8 +940,12 @@ export function create() {
           path,
           read: (p) => vfsReadText(p).catch(() => null),
           watch: (p, changed) => {
-            const w = vfsWatch(p, () => changed());
-            return () => w.cancel();
+            const w = vfsWatch(p, () => {
+              changed();
+            });
+            return () => {
+              w.cancel();
+            };
           },
         }),
       watchControlPacks: () =>
@@ -938,8 +956,12 @@ export function create() {
             ),
           read: (p) => vfsReadText(p).catch(() => null),
           watch: (changed) => {
-            const w = vfsWatch(CONTROLS_FOLDER, () => changed());
-            return () => w.cancel();
+            const w = vfsWatch(CONTROLS_FOLDER, () => {
+              changed();
+            });
+            return () => {
+              w.cancel();
+            };
           },
         }),
       onOpenLibrary: (p, at) => void openLibrary(p, at),
@@ -949,19 +971,19 @@ export function create() {
       isPeer,
       onMakeApp: () => {
         const entry = entryOf();
-        if (entry) void openMakeApp(entry);
+        if (entry) return openMakeApp(entry);
       },
       onRemove: (unit) => {
         const entry = entryOf();
-        if (entry) void removeUnit(entry, unit);
+        if (entry) return removeUnit(entry, unit);
       },
       onRunTests: (filter) => {
         const entry = entryOf();
-        if (entry) void runProjectTests(entry, filter);
+        if (entry) return runProjectTests(entry, filter);
       },
       onDebugTest: (filter) => {
         const entry = entryOf();
-        if (entry) void debugProjectTest(entry, filter);
+        if (entry) return debugProjectTest(entry, filter);
       },
       onTestsOnSave: (on) => {
         const entry = entryOf();
@@ -972,9 +994,9 @@ export function create() {
         );
         entry.tests.testsOnSave.set(on);
       },
-      onAcceptSnapshot: (rowId, name) => void entryOf()?.snapshots.accept(rowId, name),
-      onRejectSnapshot: (rowId, name) => void entryOf()?.snapshots.reject(rowId, name),
-      onAcceptAllSnapshots: () => void entryOf()?.snapshots.acceptAll(),
+      onAcceptSnapshot: (rowId, name) => entryOf()?.snapshots.accept(rowId, name),
+      onRejectSnapshot: (rowId, name) => entryOf()?.snapshots.reject(rowId, name),
+      onAcceptAllSnapshots: () => entryOf()?.snapshots.acceptAll(),
       onStopTests: () => {
         const entry = entryOf();
         if (entry?.testRun && "stop" in entry.testRun) entry.testRun.stop();
@@ -988,8 +1010,8 @@ export function create() {
           const entry = entryOf();
           const tests = testDebug(entry);
           if (tests) {
-            if (!tests.breakNow())
-              entry!.view.output({ kind: "info", text: "// Break: no test is running." });
+            if (!tests.breakNow() && entry)
+              entry.view.output({ kind: "info", text: "// Break: no test is running." });
             return;
           }
           if (!entry?.run) return;
@@ -1057,19 +1079,21 @@ export function create() {
             : project?.project.app.entries.find((item) => item.id === id);
         if (entry && target) run(entry, false, target);
       },
-      onEnd: () => endSession(entryOf()),
+      onEnd: () => {
+        endSession(entryOf());
+      },
       onRestart: () => {
         const entry = entryOf();
-        if (entry) void restart(entry, selectedRunTarget(entry));
+        if (entry) return restart(entry, selectedRunTarget(entry));
       },
       onHelpClass: (help) => void openHelp(help),
       onAddResource: () => {
         const entry = entryOf();
-        if (entry) void addResource(entry);
+        if (entry) return addResource(entry);
       },
       onRemoveResource: (name) => {
         const entry = entryOf();
-        if (entry) void removeResource(entry, name);
+        if (entry) return removeResource(entry, name);
       },
       onRejected: (message) => void alertDialog(message, { title: "Wrench" }),
       promptHandlerName: (event, suggestion) =>
@@ -1086,13 +1110,13 @@ export function create() {
       pickPath: (_key, current) => pickPicture(current, winOf()),
       onOptions: () => {
         const win = winOf();
-        if (win) void openOptions(win);
+        if (win) return openOptions(win);
       },
       onPrint: () => {
         const win = winOf();
-        if (win) void openPrint(win);
+        if (win) return openPrint(win);
       },
-      onSave: () => void saveNow(entryOf() ?? undefined),
+      onSave: () => saveNow(entryOf() ?? undefined),
       settings,
       saveSettings,
       historyPanel: (window) => buildDocumentHistoryPanel(window),
@@ -1103,7 +1127,7 @@ export function create() {
       onShareStatusClick: () => entryOf()?.shareInfo?.toggle(),
       onShare: () => {
         const entry = entryOf();
-        if (entry) void onShareClick(entry);
+        if (entry) return onShareClick(entry);
       },
       sharing: computed(() => {
         shareChanged.get();
@@ -1111,9 +1135,9 @@ export function create() {
       }),
       onPrintSetup: () => {
         const win = winOf();
-        if (win) void openPrintSetup(win);
+        if (win) return openPrintSetup(win);
       },
-      onHelp: () => void openHelp(),
+      onHelp: () => openHelp(),
     };
   }
 
@@ -1128,7 +1152,7 @@ export function create() {
     if (!path) return null;
     try {
       const blob = await vfsReadBlob(path);
-      return blob ? await blob.text() : null;
+      return await blob.text();
     } catch (error) {
       await alertDialog(`Wrench can't read ${pathLabel(path)}.\n\n${String(error)}`, {
         title: "Insert File",
@@ -1163,7 +1187,6 @@ export function create() {
     try {
       const name = path.slice(path.lastIndexOf("/") + 1);
       const blob = await vfsReadBlob(path);
-      if (!blob) throw new Error("The resource could not be read.");
       if (blob.size > 8 * 1024 * 1024) throw new Error("Resource exceeds 8 MiB.");
       const refused = entry.store.addResource(name, new Uint8Array(await blob.arrayBuffer()));
       if (refused) throw new Error(refused);
@@ -1306,7 +1329,9 @@ export function create() {
       extraButtons: installed ? [{ label: "Uninstall", value: "uninstall" }] : [],
       parent: entry.win,
     });
-    const gate = effect(() => pending.setPrimaryEnabled(dialog.problem.get() === null));
+    const gate = effect(() => {
+      pending.setPrimaryEnabled(dialog.problem.get() === null);
+    });
     const choice = await pending.result();
     gate();
     try {
@@ -1324,7 +1349,7 @@ export function create() {
       const icon = picked.icon === "wrench" ? "" : picked.icon;
       const selected = project.project.app.entries.find((item) => item.id === picked.target);
       let id = selected?.id;
-      if (!id || (APPS[id] && !ownIds.has(id))) {
+      if (!id || (propertyAt(APPS, id) && !ownIds.has(id))) {
         const stem =
           picked.name
             .toLowerCase()
@@ -1332,7 +1357,8 @@ export function create() {
             .replace(/[^a-z0-9]+/g, "-")
             .replace(/^-|-$/g, "") || "app";
         id = stem;
-        for (let suffix = 2; APPS[id] && !ownIds.has(id); suffix++) id = `${stem}-${suffix}`;
+        for (let suffix = 2; propertyAt(APPS, id) && !ownIds.has(id); suffix++)
+          id = `${stem}-${String(suffix)}`;
       }
       const kind = selected?.kind ?? project.project.app.kind;
       if (kind === "terminal")
@@ -1349,7 +1375,7 @@ export function create() {
       };
       const appEntries = project.project.app.entries.filter((item) => item.id !== selected?.id);
       for (const other of appEntries)
-        if (APPS[other.id] && !ownIds.has(other.id))
+        if (propertyAt(APPS, other.id) && !ownIds.has(other.id))
           throw new Error(`Entry ${other.id} already belongs to another installed app.`);
       const packaged: ProjectDoc = {
         ...project,
@@ -1459,8 +1485,11 @@ export function create() {
       if (ok) entry.store.removeRecord(unit);
       return;
     }
-    if (!form && !control && !mod) return;
-    const name = form ? form.doc.form.name : control ? control.doc.form.name : mod!.name;
+    let name: string;
+    if (form) name = form.doc.form.name;
+    else if (control) name = control.doc.form.name;
+    else if (mod) name = mod.name;
+    else return;
     const placed = control
       ? [...project.forms, ...project.userControls].reduce(
           (n, f) => n + f.doc.controls.filter((c) => c.type === name).length,
@@ -1473,7 +1502,7 @@ export function create() {
         : control
           ? `Remove the UserControl ${name} from the project? Its controls and its code go with it.${
               placed
-                ? ` The ${placed === 1 ? "one" : placed} placed on forms stay${placed === 1 ? "s" : ""}, shown as "${name} (not available)".`
+                ? ` The ${String(placed === 1 ? "one" : placed)} placed on forms stay${placed === 1 ? "s" : ""}, shown as "${name} (not available)".`
                 : ""
             }`
           : `Remove the module ${name} from the project? Its code goes with it.`,
@@ -1562,14 +1591,17 @@ export function create() {
         win: entry.win,
         store: entry.store,
         role: entry.isPeer ? "peer" : "host",
-        setCodeCollaboration: (provider) => entry.view.setCodeCollaboration(provider),
-        onSyncError: (error) =>
+        setCodeCollaboration: (provider) => {
+          entry.view.setCodeCollaboration(provider);
+        },
+        onSyncError: (error) => {
           entry.view.output({
             kind: "error",
             text: `YoreLink: a change from the session could not be read and was not applied — ${
               error instanceof Error ? error.message : String(error)
             }`,
-          }),
+          });
+        },
       };
       shareEntries.set(entry, shared);
     }
@@ -1578,7 +1610,9 @@ export function create() {
   /** Bumped whenever a session starts, changes or stops: the YoreLink
    *  command's label reads `sharing` again. */
   const shareChanged = signal(0);
-  const noteShareChange = () => shareChanged.set(untrack(() => shareChanged.get()) + 1);
+  const noteShareChange = () => {
+    shareChanged.set(untrack(() => shareChanged.get()) + 1);
+  };
   function sharing(entry: WrenchEntry | undefined): boolean {
     return !!entry && !!shareMod?.isSharing(shareEntryOf(entry));
   }
@@ -1634,8 +1668,12 @@ export function create() {
       return;
     }
     const link = await mod.startHost(shared, {
-      onStatus: (s) => onShareStatus(entry, s as ShareStatusPayload),
-      onStop: () => onShareStopped(entry),
+      onStatus: (s) => {
+        onShareStatus(entry, s as ShareStatusPayload);
+      },
+      onStop: () => {
+        onShareStopped(entry);
+      },
     });
     noteShareChange();
     if (!link) return;
@@ -1644,9 +1682,11 @@ export function create() {
       role: "host",
       link,
       parentWin: entry.win,
-      onStop: () => mod.stopSharing(shared),
+      onStop: () => {
+        retirement.own(mod.stopSharing(shared));
+      },
     });
-    entry.shareInfo.open();
+    await entry.shareInfo.open();
   }
 
   /** Join a session: a fresh window with no file and no doc.* commands, read
@@ -1747,11 +1787,15 @@ export function create() {
         secret: descriptor.secret,
         hostPubkey: descriptor.hostPubkey,
       }),
-      onStop: () => mod.stopSharing(shared),
+      onStop: () => {
+        retirement.own(mod.stopSharing(shared));
+      },
     });
     try {
       await mod.startPeer(shared, descriptor, {
-        onStatus: (s) => onShareStatus(entry, s as ShareStatusPayload),
+        onStatus: (s) => {
+          onShareStatus(entry, s as ShareStatusPayload);
+        },
         onStop: () => {
           entry.shareInfo?.close();
           entry.shareInfo = null;
@@ -1850,7 +1894,17 @@ export function create() {
     entry.tests.debugging.set(false);
   }
 
-  async function runProjectTests(
+  function runProjectTests(
+    entry: WrenchEntry,
+    filter?: TestFilter | readonly TestFilter[],
+    how: { debug?: boolean; onSave?: boolean } = {},
+  ): Promise<void> {
+    const completion = runProjectTestsBody(entry, filter, how);
+    retirement.own(completion);
+    return completion;
+  }
+
+  async function runProjectTestsBody(
     entry: WrenchEntry,
     filter?: TestFilter | readonly TestFilter[],
     how: { debug?: boolean; onSave?: boolean } = {},
@@ -1868,7 +1922,10 @@ export function create() {
       return;
     }
     if (plan.raise) entry.view.dock.show("tests").activatePanel("tests");
-    const filters = filter === undefined ? undefined : Array.isArray(filter) ? filter : [filter];
+    const isFilterList = (
+      value: TestFilter | readonly TestFilter[],
+    ): value is readonly TestFilter[] => Array.isArray(value);
+    const filters = filter === undefined ? undefined : isFilterList(filter) ? filter : [filter];
     let mine: TestRunHandle | TestRunStarting = { starting: true };
     entry.testRun = mine;
     if (how.debug) entry.tests.debugging.set(true);
@@ -1880,6 +1937,7 @@ export function create() {
     const model = entry.tests;
     let begun = false;
     let stopped = false;
+    const wasStopped = () => stopped;
     /** A Run-time error sheet still up when the run ends goes with it. */
     const sheets = new AbortController();
     try {
@@ -1893,8 +1951,8 @@ export function create() {
       if (entry.testRun !== mine) return;
       if (plan.clear) entry.view.clearOutput();
       if (plan.separator) show({ kind: "info", text: TEST_OUTPUT_SEPARATOR });
-      const only =
-        filters?.length === 1 && !filters[0]!.path ? testName(snapshot, filters[0]!.file) : null;
+      const firstFilter = filters?.length === 1 ? itemAt(filters, 0) : undefined;
+      const only = firstFilter && !firstFilter.path ? testName(snapshot, firstFilter.file) : null;
       show({
         kind: "info",
         text: `// Running ${filters && !only ? "the selected tests" : `tests${only ? ` in ${only}` : ""}`}…`,
@@ -1919,9 +1977,15 @@ export function create() {
           if (r.failure?.line) entry.showMarks();
           show(testResultLine(snapshot, r));
         },
-        onOutput: (text) => show(testStdoutLine(text)),
-        onProblem: (p) => show(testProblemLine(snapshot, p)),
-        onWaiting: () => model.waiting(),
+        onOutput: (text) => {
+          show(testStdoutLine(text));
+        },
+        onProblem: (p) => {
+          show(testProblemLine(snapshot, p));
+        },
+        onWaiting: () => {
+          model.waiting();
+        },
         // Each snapshot is the resource snapshots/<name>.png: a new one is
         // added to the project (and saved with it).
         snapshots: projectSnapshots(entry.store),
@@ -1962,15 +2026,17 @@ export function create() {
       });
       // Continue and the steps leave break mode: the panels clear until the
       // next stop.
-      const debug: TestRunDebug | null = handle.debug && {
-        ...handle.debug,
+      const handleDebug = handle.debug;
+      const debug: TestRunDebug | null = handleDebug && {
+        ...handleDebug,
         resume(action) {
           entry.pause.set(null);
-          handle.debug!.resume(action);
+          handleDebug.resume(action);
         },
       };
       // The panel's Stop ends the run but keeps it this window's, so its
       // summary (what ran before Stop) still lands.
+      retirement.own(handle.done);
       entry.testRun = mine = {
         done: handle.done,
         debug,
@@ -1985,7 +2051,7 @@ export function create() {
       // A stopped run (the window closed) sums nothing up: show() drops it.
       show({
         kind: summary.failed ? "error" : "info",
-        text: `// ${stopped ? "Stopped. " : ""}${summary.passed} passed, ${summary.failed} failed, ${summary.skipped} skipped (${Math.round(summary.ms)} ms)`,
+        text: `// ${wasStopped() ? "Stopped. " : ""}${String(summary.passed)} passed, ${String(summary.failed)} failed, ${String(summary.skipped)} skipped (${String(Math.round(summary.ms))} ms)`,
       });
     } catch (error) {
       show({
@@ -2057,7 +2123,9 @@ export function create() {
                 target,
               );
               if (!handle) return 1;
-              const stop = () => handle.end();
+              const stop = () => {
+                handle.end();
+              };
               context.signal.addEventListener("abort", stop, { once: true });
               if (context.signal.aborted) stop();
               try {
@@ -2069,7 +2137,7 @@ export function create() {
             },
           },
         });
-      })().catch((error) => {
+      })().catch((error: unknown) => {
         entry.runState.set("idle");
         entry.view.output({ kind: "error", text: `The terminal could not open: ${String(error)}` });
       });
@@ -2124,7 +2192,9 @@ export function create() {
           entry.view.print(line);
           terminal?.write(`${line.text}\n`);
         },
-        settled: () => refreshWatches(entry),
+        settled: () => {
+          refreshWatches(entry);
+        },
         paused: (stop) => {
           entry.pause.set(stop);
           if (stop) refreshWatches(entry);
@@ -2150,9 +2220,15 @@ export function create() {
             combinedMarks(current ? entry.units : units, list),
           );
         },
-        showCode: (unit, line) => entry.view.showCode(unit, line),
-        bindingPushed: (formId, controlId, key) => entry.view.bindingPushed(formId, controlId, key),
-        bindingFailed: (formId, label) => entry.view.bindingFailed(formId, label),
+        showCode: (unit, line) => {
+          entry.view.showCode(unit, line);
+        },
+        bindingPushed: (formId, controlId, key) => {
+          entry.view.bindingPushed(formId, controlId, key);
+        },
+        bindingFailed: (formId, label) => {
+          entry.view.bindingFailed(formId, label);
+        },
         code: (unit) => unitCode(entry, unit),
         projectName: () => projectTitle(entry.store.snapshot(), entry.path),
       },
@@ -2175,6 +2251,7 @@ export function create() {
           : {}),
       },
     );
+    retirement.own(handle.ended);
     // A run that ended before startRun returned (no class to run) is over.
     if (handle.state() !== "ended") {
       entry.run = handle;
@@ -2265,7 +2342,7 @@ export function create() {
         const name = entry.store.storeOf(unit)?.formName.get() ?? "";
         entry.view.output({
           kind: "error",
-          text: `Compile error${line !== null ? ` (${name}, line ${line})` : ""}: ${message} — the program keeps running the old code.`,
+          text: `Compile error${line !== null ? ` (${name}, line ${String(line)})` : ""}: ${message} — the program keeps running the old code.`,
           ...(line !== null ? { unit, line } : {}),
         });
         if (line !== null) entry.view.showCode(unit, line);
@@ -2313,7 +2390,9 @@ export function create() {
   function scheduleSave(entry: WrenchEntry): void {
     if (entry.isPeer || !isWritablePath(entry.path)) return;
     if (entry.saveTimer) clearTimeout(entry.saveTimer);
-    entry.saveTimer = setTimeout(() => flushSave(entry), SAVE_DEBOUNCE_MS);
+    entry.saveTimer = setTimeout(() => {
+      ownSave(entry);
+    }, SAVE_DEBOUNCE_MS);
   }
 
   /** Save Now (Ctrl+S): write what is pending, and keep the project as it is
@@ -2333,7 +2412,12 @@ export function create() {
       void runProjectTests(entry, undefined, { onSave: true });
   }
 
-  function flushSave(entry: WrenchEntry | undefined): Promise<void> | void {
+  function ownSave(entry: WrenchEntry | undefined): void {
+    const saving = flushSave(entry);
+    if (saving) retirement.own(saving);
+  }
+
+  function flushSave(entry: WrenchEntry | undefined): Promise<unknown> | undefined {
     if (!entry) return;
     if (entry.saveTimer) {
       clearTimeout(entry.saveTimer);
@@ -2347,14 +2431,14 @@ export function create() {
       (e: unknown) => {
         console.error("[wrench] save failed:", e);
       },
-    ) as Promise<void>;
+    );
   }
 
   // ── Lifecycle ────────────────────────────────────────────────────────────
   function hide(): void {
     for (const win of liveWindows()) {
       if (isWinVisible(win)) {
-        flushSave(entryOf(win));
+        ownSave(entryOf(win));
         hideWindowGroup(win);
       }
     }
@@ -2368,26 +2452,44 @@ export function create() {
     return entry?.path ? show(entry.path) : Promise.resolve();
   }
 
-  function onQuit(): void {
-    void import("./share.ts").then((m) => m.stopActive());
-    for (const win of liveWindows()) {
-      const entry = entryOf(win);
-      if (!entry) continue;
-      entry.run?.end();
-      stopTests(entry);
-      entry.diagnostics.dispose();
-      flushSave(entry);
-      entry.unfollow?.();
-      entry.unlistenEdit?.();
+  async function onQuit(): Promise<void> {
+    let failed = false;
+    let primary: unknown;
+    try {
+      retirement.own(import("./share.ts").then((m) => m.stopActive()));
+      for (const win of liveWindows()) {
+        const entry = entryOf(win);
+        if (!entry) continue;
+        entry.run?.end();
+        stopTests(entry);
+        entry.diagnostics.dispose();
+        ownSave(entry);
+        entry.unfollow?.();
+        entry.unlistenEdit?.();
+      }
+      try {
+        beforeCloseUnsub?.();
+      } catch {
+        /* ignore */
+      }
+      beforeCloseUnsub = null;
+      unbindPageHide?.();
+      unbindPageHide = null;
+    } catch (error) {
+      failed = true;
+      primary = error;
     }
     try {
-      beforeCloseUnsub?.();
-    } catch {
-      /* ignore */
+      await retirement.settled();
+    } catch (cleanup) {
+      if (failed && cleanup !== primary)
+        throw new AggregateError(
+          [primary, cleanup],
+          "Wrench shutdown and resource retirement failed",
+        );
+      throw cleanup;
     }
-    beforeCloseUnsub = null;
-    unbindPageHide?.();
-    unbindPageHide = null;
+    if (failed) throw primary;
   }
 
   // ── Scripting verbs (manifest `verbs:`) — act on the frontmost window ─────
@@ -2397,7 +2499,7 @@ export function create() {
     const win =
       (front && wins.includes(front) ? front : null) ||
       wins.find((w) => w.isActive()) ||
-      wins[wins.length - 1];
+      itemAt(wins, wins.length - 1);
     if (!win) throw new YoreError("No Wrench window is open", "APP_NOT_RUNNING");
     const entry = entryOf(win);
     if (!entry) throw new YoreError("Wrench window has no application state", "APP_NOT_RUNNING");

@@ -1,3 +1,4 @@
+import type { ModuleWorker } from "../../platform/make-worker.ts";
 import { expect, test } from "bun:test";
 import { EditorSyntax } from "./editor-syntax.ts";
 import { EditorSyntaxTask } from "./editor-syntax-task.ts";
@@ -29,9 +30,9 @@ const controlledWorker = () => {
     postMessage(value: (typeof sent)[number]) {
       sent.push(value);
     },
-    terminate: () => {},
+    terminate: (): ReturnType<ModuleWorker["terminate"]> => {},
   };
-  const respond = (index: number) =>
+  const respond = (index: number): unknown =>
     worker.onmessage?.call(
       worker as unknown as Worker,
       {
@@ -80,7 +81,11 @@ test("cancellation and awaited idempotent disposal preserve exact failure identi
   let finish!: () => void;
   worker.terminate = () =>
     new Promise<void>((_resolve, reject) => {
-      finish = () => reject(failure);
+      finish = () => {
+        // Preserve the deliberate non-Error sentinel identity asserted by this failure oracle.
+        // oxlint-disable-next-line typescript/prefer-promise-reject-errors
+        reject(failure);
+      };
     });
   const task = new EditorSyntaxTask(spawn);
   const pending = task.run("source", "wren").catch((error: unknown) => error);
@@ -98,5 +103,6 @@ test("cancellation and awaited idempotent disposal preserve exact failure identi
   expect(settled).toBe(false);
   finish();
   expect(await rejected).toBe(failure);
-  await expect(task.run("late", "wren")).rejects.toThrow("disposed");
+  expect(task.run("late", "wren")).rejects.toThrow("disposed");
+  await Promise.resolve();
 });

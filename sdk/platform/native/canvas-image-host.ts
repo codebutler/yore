@@ -28,7 +28,7 @@ async function imageSource(
   if (url.protocol !== "http:" && url.protocol !== "https:")
     throw new Error("Native image dimensions require a data URL or absolute HTTP(S) URL");
   const response = await request(url);
-  if (!response.ok) throw new Error(`Native image source returned HTTP ${response.status}`);
+  if (!response.ok) throw new Error(`Native image source returned HTTP ${String(response.status)}`);
   return {
     mime: response.headers.get("content-type")?.split(";", 1)[0]?.trim().toLowerCase() ?? "",
     bytes: new Uint8Array(await response.arrayBuffer()),

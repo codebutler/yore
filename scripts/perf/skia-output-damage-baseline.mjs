@@ -87,11 +87,41 @@
 //
 // Wrench opens a New-or-Open dialog that agentOpen awaits, so it is opened
 // without awaiting and its "Open" button is clicked.
+import { z } from "zod";
+const recordValue = z.record(z.string(), z.unknown());
+const frameSchema = z.looseObject({
+  start: z.number(),
+  interval: z.number().nullish(),
+  duration: z.number().nullish(),
+  outcome: z.string(),
+  compose: z.number().nullish(),
+  present: z.number().nullish(),
+  acquire: z.number().nullish(),
+  patch: z.number().nullish(),
+  observe: z.number().nullish(),
+  submit: z.number().nullish(),
+  post: z.number().nullish(),
+  scheduleDelay: z.number().nullish(),
+  damage: z.looseObject({ bufferAge: z.number(), fraction: z.number() }).nullish(),
+});
+const traceSchema = z.looseObject({
+  summary: z.unknown(),
+  frameCauses: z.looseObject({ frames: z.number(), causeKinds: z.record(z.string(), z.number()) }),
+  moving: z.record(z.string(), z.looseObject({ tally: z.unknown() })).optional(),
+});
+const gpuSchema = z.looseObject({
+  times: z.array(z.looseObject({ start: z.number(), gpuMs: z.number().nullish() })),
+  timer: recordValue.nullable(),
+});
+/** @param {unknown} text @returns {unknown} */
+const parseJson = (text) => JSON.parse(z.string().parse(text));
+/** @param {string} name @param {string} [fallback] */
 const arg = (name, fallback) => {
   const i = process.argv.indexOf(name);
   return i < 0 ? fallback : process.argv[i + 1];
 };
-/** Every value of a repeatable option (`--local a=1 --local b=2`). */
+/** Every value of a repeatable option (`--local a=1 --local b=2`).
+ * @param {string} name */
 const args = (name) =>
   process.argv.flatMap((value, i) =>
     value === name && i + 1 < process.argv.length ? [process.argv[i + 1]] : [],
@@ -111,52 +141,94 @@ const cdp = arg("--cdp"),
   noSnap = process.argv.includes("--no-snap"),
   dumpGlobal = arg("--dump"),
   rafTally = process.argv.includes("--raf-tally"),
-  loads = new Set(arg("--loads", "hover,idle,drag").split(","));
+  loads = new Set((arg("--loads", "hover,idle,drag") ?? "hover,idle,drag").split(","));
 if (!cdp || !url)
   throw new Error("usage: --cdp <ws url> --url <desktop url> [--label x] [--out f]");
 
 const ws = new WebSocket(cdp);
 await new Promise((resolve, reject) => {
   ws.onopen = resolve;
-  ws.onerror = reject;
+  ws.onerror = (event) => {
+    reject(new Error("CDP connection failed", { cause: event }));
+  };
 });
 let nextId = 1;
+/** @type {Map<number,{resolve:(value:unknown)=>void,reject:(error:Error)=>void}>} */
 const pending = new Map();
+/** @type {Error|null} */
+let transportFailure = null;
+/** @param {unknown} failure */
+function failTransport(failure) {
+  if (transportFailure) return;
+  transportFailure =
+    failure instanceof Error ? failure : new Error("CDP transport failed", { cause: failure });
+  for (const operation of pending.values()) operation.reject(transportFailure);
+  pending.clear();
+  ws.close();
+}
+ws.onerror = failTransport;
+ws.onclose = () => {
+  failTransport(new Error("CDP connection closed"));
+};
+/** @param {MessageEvent<unknown>} event */
 ws.onmessage = (event) => {
-  const message = JSON.parse(event.data);
-  if (message.id && pending.has(message.id)) {
-    const { resolve, reject } = pending.get(message.id);
-    pending.delete(message.id);
-    if (message.error) reject(new Error(JSON.stringify(message.error)));
-    else resolve(message.result);
+  try {
+    const message = z
+      .looseObject({ id: z.number().optional(), error: z.unknown(), result: z.unknown() })
+      .parse(parseJson(event.data));
+    const operation = message.id ? pending.get(message.id) : undefined;
+    if (operation && message.id) {
+      pending.delete(message.id);
+      if (message.error) operation.reject(new Error(JSON.stringify(message.error)));
+      else operation.resolve(message.result);
+    }
+  } catch (error) {
+    failTransport(error);
   }
 };
+/** @param {string} method @param {Record<string,unknown>} [params] @param {string} [sessionId] @returns {Promise<unknown>} */
 const send = (method, params = {}, sessionId) =>
   new Promise((resolve, reject) => {
+    if (transportFailure) {
+      reject(transportFailure);
+      return;
+    }
     const id = nextId++;
     pending.set(id, { resolve, reject });
     ws.send(JSON.stringify({ id, method, params, sessionId }));
   });
+/** @param {number} ms @returns {Promise<void>} */
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
-const { targetInfos } = await send("Target.getTargets");
+const { targetInfos } = z
+  .object({ targetInfos: z.array(z.looseObject({ type: z.string(), targetId: z.string() })) })
+  .parse(await send("Target.getTargets"));
 const page = targetInfos.find((t) => t.type === "page");
 if (!page) throw new Error("no page target");
-const { sessionId } = await send("Target.attachToTarget", {
-  targetId: page.targetId,
-  flatten: true,
-});
+const { sessionId } = z.object({ sessionId: z.string() }).parse(
+  await send("Target.attachToTarget", {
+    targetId: page.targetId,
+    flatten: true,
+  }),
+);
+/** @param {string} method @param {Record<string,unknown>} [params] */
 const call = (method, params) => send(method, params, sessionId);
+/** @param {string} expression @returns {Promise<unknown>} */
 const evaluate = async (expression) => {
-  const result = await call("Runtime.evaluate", {
-    expression,
-    awaitPromise: true,
-    returnByValue: true,
-  });
+  const result = z
+    .looseObject({ exceptionDetails: z.unknown(), result: z.looseObject({ value: z.unknown() }) })
+    .parse(
+      await call("Runtime.evaluate", {
+        expression,
+        awaitPromise: true,
+        returnByValue: true,
+      }),
+    );
   if (result.exceptionDetails)
     throw new Error(JSON.stringify(result.exceptionDetails).slice(0, 400));
   return result.result.value;
 };
+/** @param {string} type @param {number} x @param {number} y @param {Record<string,unknown>} [extra] */
 const mouse = (type, x, y, extra = {}) =>
   call("Input.dispatchMouseEvent", { type, x, y, button: "none", ...extra });
 
@@ -232,18 +304,20 @@ if (Object.keys(local).length)
 await call("Page.navigate", { url });
 await sleep(9000);
 
-const environment = await evaluate(`(() => {
+const environment = z.looseObject({ viewport: z.tuple([z.number(), z.number()]) }).parse(
+  await evaluate(`(() => {
   const c = document.createElement('canvas');
   const g = c.getContext('webgl2') || c.getContext('webgl');
   const e = g && g.getExtension('WEBGL_debug_renderer_info');
   return { renderer: e ? g.getParameter(e.UNMASKED_RENDERER_WEBGL) : 'unknown', dpr: devicePixelRatio,
     cores: navigator.hardwareConcurrency, viewport: [innerWidth, innerHeight], ua: navigator.userAgent };
-})()`);
+})()`),
+);
 
 // Open the app set. Wrench goes first: it raises a New-or-Open dialog that
 // agentOpen awaits, so it is opened without awaiting and the dialog's "Open"
 // button (centred in the work area above the 28px taskbar, at +250,+215) is clicked until it opens.
-const skip = new Set(arg("--skip", "").split(",").filter(Boolean));
+const skip = new Set((arg("--skip", "") ?? "").split(",").filter(Boolean));
 const wrenchWindows = () =>
   evaluate(`import('/sdk/system/apps.ts').then((a) => a.appWindows('wrench').length)`);
 const [vw, vh] = environment.viewport;
@@ -281,13 +355,17 @@ await evaluate(`(async () => {
 })()`);
 await sleep(4000);
 
-const filer = await evaluate(`(async () => {
+const filer = z
+  .looseObject({ left: z.number(), top: z.number(), width: z.number(), height: z.number() })
+  .parse(
+    await evaluate(`(async () => {
   const apps = await import('/sdk/system/apps.ts');
   const windows = apps.appWindows('filer');
   const r = windows[windows.length - 1].rect();
   return { left: r.left, top: r.top, width: r.width, height: r.height, windows: Object.fromEntries(
     ['text','calc','clock','glyphs','help','settings-display','tasks','mail','wrench','filer'].map((id) => [id, apps.appWindows(id).length])) };
-})()`);
+})()`),
+  );
 
 await evaluate(`(() => {
   window.__damageFrames = [];
@@ -325,6 +403,7 @@ await evaluate(`(async () => {
     return damage;
   };
 })()`);
+/** @param {string} name @param {()=>Promise<void>} drive */
 const record = async (name, drive) => {
   const stateBefore = await networkState();
   await evaluate(`window.__effectsDamage = { bounded: 0, full: 0 }`);
@@ -381,7 +460,7 @@ const record = async (name, drive) => {
   const verified = damageVerify ? await evaluate(`JSON.stringify(window.__damageVerify)`) : null;
   // The output-damage frames (with either output-damage flag on): the poll's,
   // plus the ring's last ones.
-  const outputDamage = JSON.parse(
+  const outputDamage = parseJson(
     await evaluate(`JSON.stringify((() => {
       if (!window.yoreOutputDamage) return null;
       const seen = new Set(window.__outputFrames.map((f) => f.frame));
@@ -404,12 +483,12 @@ const record = async (name, drive) => {
       return { ...t, oracle: window.__outputDamageVerify ?? null, list };
     })())`),
   );
-  const effectsDamage = JSON.parse(await evaluate(`JSON.stringify(window.__effectsDamage)`));
+  const effectsDamage = parseJson(await evaluate(`JSON.stringify(window.__effectsDamage)`));
   const dumped = dumpGlobal
-    ? JSON.parse(await evaluate(`JSON.stringify(window[${JSON.stringify(dumpGlobal)}] ?? null)`))
+    ? parseJson(await evaluate(`JSON.stringify(window[${JSON.stringify(dumpGlobal)}] ?? null)`))
     : undefined;
   const rafCallers = rafTally
-    ? JSON.parse(
+    ? parseJson(
         await evaluate(`JSON.stringify(Object.fromEntries(Object.entries(window.__rafTally.callers)
           .map(([k, c]) => { const g = c.gaps.slice().sort((a, b) => a - b);
             return [k, { n: c.n, gapP50: g[Math.floor(g.length / 2)] ?? null, gapMin: g[0] ?? null }]; })))`),
@@ -418,19 +497,24 @@ const record = async (name, drive) => {
   const trayFlashes = {
     stateBefore,
     stateAfter: await networkState(),
-    flashes: JSON.parse(await evaluate(`JSON.stringify(window.__flashes)`)),
+    flashes: z
+      .array(z.object({ topic: z.string(), at: z.number() }))
+      .parse(parseJson(await evaluate(`JSON.stringify(window.__flashes)`))),
   };
   // Read before stop(): the GPU times of the last frames arrived during the sleep.
   const gpuTimes = gpu
-    ? JSON.parse(
-        await evaluate(`JSON.stringify({ times: window.yoreSkiaPerformance.gpu(),
+    ? gpuSchema.parse(
+        parseJson(
+          await evaluate(`JSON.stringify({ times: window.yoreSkiaPerformance.gpu(),
           timer: window.yoreSkiaGpuTimer ? window.yoreSkiaGpuTimer.dump() : null })`),
+        ),
       )
     : null;
-  if (gpu && !gpuTimes.timer)
+  if (gpu && !gpuTimes?.timer)
     throw new Error("--gpu: the page made no GPU timer (no WebGL2 or no timer query)");
-  const frames = JSON.parse(
-    await evaluate(`(() => { const f = window.yoreSkiaPerformance.stop(); const seen = new Set(window.__damageFrames.map((x) => x.start));
+  const frames = z.array(frameSchema).parse(
+    parseJson(
+      await evaluate(`(() => { const f = window.yoreSkiaPerformance.stop(); const seen = new Set(window.__damageFrames.map((x) => x.start));
       for (const x of f) if (!seen.has(x.start)) window.__damageFrames.push(x);
       window.__damageFrames.sort((a, b) => a.start - b.start);
       return JSON.stringify(window.__damageFrames.map((x) => ({ start: x.start, interval: x.interval, duration: x.duration, outcome: x.outcome,
@@ -439,6 +523,7 @@ const record = async (name, drive) => {
         observe: x.phases.observe && x.phases.observe.duration, submit: x.phases.submit && x.phases.submit.duration,
         post: x.phases.post && x.phases.post.duration,
         scheduleDelay: x.scheduleDelay, damage: x.damage }))); })()`),
+    ),
   );
   return {
     name,
@@ -448,18 +533,24 @@ const record = async (name, drive) => {
     effectsDamage,
     ...(dumped !== undefined ? { dumped } : {}),
     ...(rafCallers ? { rafTally: rafCallers } : {}),
-    ...(trace ? { paintTrace: JSON.parse(trace) } : {}),
-    ...(verified ? { damageVerify: JSON.parse(verified) } : {}),
+    ...(trace ? { paintTrace: traceSchema.parse(parseJson(trace)) } : {}),
+    ...(verified ? { damageVerify: parseJson(verified) } : {}),
     ...(outputDamage ? { outputDamage } : {}),
     ...(gpuTimes ? { gpu: gpuTimes } : {}),
   };
 };
+/** @param {readonly (number|null|undefined)[]} values @param {number} q */
 const percentile = (values, q) => {
-  const v = values.filter((x) => typeof x === "number" && Number.isFinite(x)).sort((a, b) => a - b);
+  const v = values
+    .filter((x) => typeof x === "number")
+    .filter(Number.isFinite)
+    .sort((a, b) => a - b);
   if (!v.length) return null;
   return v[Math.min(v.length - 1, Math.floor(q * v.length))];
 };
-const round = (x) => (x === null ? null : Math.round(x * 100) / 100);
+/** @param {number|null|undefined} x */
+const round = (x) => (x == null ? null : Math.round(x * 100) / 100);
+/** @param {Awaited<ReturnType<typeof record>>} result */
 const summarize = ({
   name,
   wallMs,
@@ -472,6 +563,7 @@ const summarize = ({
   outputDamage,
   gpu: timed,
 }) => {
+  /** @param {"interval"|"duration"|"compose"|"present"} key */
   const stat = (key) => ({
     p50: round(
       percentile(
@@ -486,6 +578,7 @@ const summarize = ({
       ),
     ),
   });
+  /** @param {z.infer<typeof frameSchema>} f */
   const afterFlash = (f) =>
     trayFlashes.flashes.some((x) => f.start >= x.at - 1 && f.start <= x.at + 300);
   const flashFrames = frames.filter(afterFlash);
@@ -501,6 +594,7 @@ const summarize = ({
       stateAfter: trayFlashes.stateAfter,
       count: trayFlashes.flashes.length,
       topics: trayFlashes.flashes.reduce(
+        /** @param {Record<string,number>} t */
         (t, x) => ({ ...t, [x.topic]: (t[x.topic] || 0) + 1 }),
         {},
       ),
@@ -523,14 +617,13 @@ const summarize = ({
     // note): frames drawn at buffer age 1, full frames, and the mean damaged
     // fraction of the surface.
     damage: (() => {
-      const noted = frames.filter((f) => f.damage);
+      const noted = frames.flatMap((f) => (f.damage ? [f.damage] : []));
       return {
         noted: noted.length,
-        age1: noted.filter((f) => f.damage.bufferAge === 1).length,
-        full: noted.filter((f) => f.damage.fraction >= 1).length,
+        age1: noted.filter((f) => f.bufferAge === 1).length,
+        full: noted.filter((f) => f.fraction >= 1).length,
         meanFraction: noted.length
-          ? Math.round((noted.reduce((n, f) => n + f.damage.fraction, 0) / noted.length) * 1e4) /
-            1e4
+          ? Math.round((noted.reduce((n, f) => n + f.fraction, 0) / noted.length) * 1e4) / 1e4
           : null,
       };
     })(),
@@ -565,9 +658,9 @@ const summarize = ({
           timed = { ...timed, times: timed.times.filter((t) => starts.has(t.start)) };
           // The load's frame span: first frame start to last frame end.
           const ordered = frames.slice().sort((a, b) => a.start - b.start);
-          const spanMs = ordered.length
-            ? ordered.at(-1).start + (ordered.at(-1).duration ?? 0) - ordered[0].start
-            : 0;
+          const first = ordered.at(0),
+            last = ordered.at(-1);
+          const spanMs = first && last ? last.start + (last.duration ?? 0) - first.start : 0;
           const gpuSum = timed.times.reduce((n, t) => n + (t.gpuMs ?? 0), 0);
           return {
             gpuMsPerSecond: spanMs > 0 ? round((gpuSum * 1000) / spanMs) : null,
@@ -594,15 +687,27 @@ const summarize = ({
   };
 };
 
+/** @param {(t:number)=>[number,number]} points @param {Record<string,unknown>} [extra] @param {number} [stepMs] */
 const sweep = async (points, extra = {}, stepMs = 16) => {
+  /** @type {Promise<unknown>[]} */
+  const moves = [];
   const start = Date.now();
   while (Date.now() - start < loadMs) {
     const t = (Date.now() - start) / 1000;
     const [x, y] = points(t);
     // Not awaited: a round trip per move would cap the input rate near 30 Hz.
-    void mouse("mouseMoved", fractional ? x : Math.round(x), fractional ? y : Math.round(y), extra);
+    const move = mouse(
+      "mouseMoved",
+      fractional ? x : Math.round(x),
+      fractional ? y : Math.round(y),
+      extra,
+    );
+    moves.push(move);
+    // Observe rejection immediately while retaining the original promise for the final join.
+    move.catch(() => {});
     await sleep(stepMs);
   }
+  await Promise.all(moves);
 };
 const results = [];
 // Hover: sweep up and down the Filer places tree, left edge of the window.
@@ -622,7 +727,7 @@ if (loads.has("idle"))
     await record("idle", async () => {
       if (flashMs > 0)
         await evaluate(`import('/sdk/system/bus.ts').then((bus) => {
-          window.__flashTimer = setInterval(() => bus.emit('yore.network.activity', 'rx'), ${flashMs});
+          window.__flashTimer = setInterval(() => bus.emit('yore.network.activity', 'rx'), ${String(flashMs)});
         })`);
       await sleep(idleMs);
       if (flashMs > 0) await evaluate(`clearInterval(window.__flashTimer)`);
@@ -871,6 +976,7 @@ if (presentVerify) {
       filer.top + 90 + 100 * (0.5 + 0.5 * Math.sin(t * 2.1)),
     ]);
   // Read the visible canvas into the page (`which`), or diff it against `against`.
+  /** @param {string} which @param {string} [against] */
   const grab = (which, against) =>
     evaluate(`(() => {
       const c = document.getElementById("yore-skia-desktop");
@@ -894,6 +1000,7 @@ if (presentVerify) {
           : `return { width: t.width, height: t.height };`
       }
     })()`);
+  /** @param {boolean} on */
   const killSwitch = (on) =>
     evaluate(
       on
@@ -923,7 +1030,7 @@ if (presentVerify) {
   await sleep(300);
   await mouse("mouseMoved", row[0], row[1]);
   await sleep(800);
-  presentCheck = await grab("__presentFull", "__presentPartial");
+  presentCheck = recordValue.parse(await grab("__presentFull", "__presentPartial"));
   presentCheck.markGone = await evaluate(`(() => { const d = window.__presentFull;
     return !(d[0] === 255 && d[1] === 0 && d[2] === 255); })()`);
   await killSwitch(false);

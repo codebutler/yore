@@ -8,6 +8,7 @@
 // model in `../sheet-grid.ts`. Formula policy stays with the program: the
 // sheet shows a document and reports what the user does.
 
+import { requiredValue } from "../invariant.ts";
 import type { WidgetEventResponse } from "../../../platform/renderer/types.ts";
 import { Color } from "../../../std/color.ts";
 import { widgetKernel } from "../widget-kernel-access.ts";
@@ -40,6 +41,7 @@ import { Input } from "./input.ts";
 import { ScrollView } from "./scroll-view.ts";
 import { Text } from "./text.ts";
 import { type PointerSample, Widget } from "./widget.ts";
+import { propertyAt } from "../../../std/record.ts";
 
 /** What a cell shows: text, a number, a truth value, or nothing. */
 export type SheetCellValue = string | number | boolean | null;
@@ -502,7 +504,9 @@ export class Sheet extends Widget {
       .spellcheck(false)
       .autocomplete("off")
       .hidden();
-    this.#editor.onBlurValue(() => this.#commitEdit(0, 0, false));
+    this.#editor.onBlurValue(() => {
+      this.#commitEdit(0, 0, false);
+    });
 
     this.#content = new Box()
       .relative()
@@ -771,6 +775,7 @@ export class Sheet extends Widget {
     switch (intent.type) {
       case "history": {
         let prevented = false;
+        const wasPrevented = () => prevented;
         const request: SheetHistoryRequest = {
           action: intent.action,
           preventDefault: () => {
@@ -778,7 +783,7 @@ export class Sheet extends Widget {
           },
         };
         for (const handler of this.#historyHandlers) handler(request);
-        return prevented ? { type: "consume" } : undefined;
+        return wasPrevented() ? { type: "consume" } : undefined;
       }
       case "select":
         this.#select(intent.state.active, intent.state.selection);
@@ -787,7 +792,12 @@ export class Sheet extends Widget {
         this.#beginEdit(this.#active, intent.initial);
         return { type: "consume" };
       case "clear": {
-        const clear: SheetClear = { selection: copySelection(intent.selection)! };
+        const clear: SheetClear = {
+          selection: requiredValue(
+            copySelection(intent.selection),
+            "sheet.ts: expected copySelection(intent.selection)",
+          ),
+        };
         for (const handler of this.#clearHandlers) handler(clear);
         return { type: "consume" };
       }
@@ -808,13 +818,14 @@ export class Sheet extends Widget {
       this.#select({ col: point.col, row: point.row }, null);
     else this.#reveal(point);
     this.#editing = { col: point.col, row: point.row };
-    const text = initial ?? editText(this.#document.cells[columnLetter(point.col) + point.row]);
+    const text =
+      initial ?? editText(this.#document.cells[columnLetter(point.col) + String(point.row)]);
     const rect = cellRect(this.#axes, point);
     this.#editor
       .move(rect.left, rect.top, Math.max(rect.width, 60), rect.height)
       // The line fills the box inside the 2px border, so the text sits in the
       // middle on a renderer that does not centre a field's line itself.
-      .lineHeight(`${Math.max(0, rect.height - 4)}px`)
+      .lineHeight(`${String(Math.max(0, rect.height - 4))}px`)
       .value(text)
       .hidden(false);
     if (this.lifecycle === "mounted") {
@@ -906,7 +917,10 @@ export class Sheet extends Widget {
         if (gesture.type === "fill" && event.phase === "up" && this.#selection) {
           const fill: SheetFill = {
             origin: copyPosition(gesture.origin),
-            selection: copySelection(this.#selection)!,
+            selection: requiredValue(
+              copySelection(this.#selection),
+              "sheet.ts: expected copySelection(this.#selection)",
+            ),
           };
           for (const handler of this.#fillHandlers) handler(fill);
         }
@@ -1085,11 +1099,15 @@ export class Sheet extends Widget {
   #renderCells(c0: number, c1: number, r0: number, r1: number): void {
     const wanted = new Map<string, { col: number; row: number }>();
     for (let row = r0; row <= r1; row++)
-      for (let col = c0; col <= c1; col++) wanted.set(`${col},${row}`, { col, row });
+      for (let col = c0; col <= c1; col++)
+        wanted.set(`${String(col)},${String(row)}`, { col, row });
     const free: CellView[] = [];
     for (const view of this.#cells) {
       if (wanted.has(view.key)) {
-        const point = wanted.get(view.key)!;
+        const point = requiredValue(
+          wanted.get(view.key),
+          "sheet.ts: expected wanted.get(view.key)",
+        );
         wanted.delete(view.key);
         this.#paintCell(view, point.col, point.row);
       } else free.push(view);
@@ -1131,7 +1149,7 @@ export class Sheet extends Widget {
       view.text.move(rect.left, rect.top, rect.width, rect.height);
       view.rect = rect;
     }
-    const cell = this.#document.cells[columnLetter(col) + row];
+    const cell = propertyAt(this.#document.cells, columnLetter(col) + String(row));
     const shown = displayText(cell);
     if (shown !== view.shown) {
       view.text.text(shown);

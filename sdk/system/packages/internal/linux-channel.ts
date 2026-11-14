@@ -138,7 +138,7 @@ export class EngineTooOldError extends Error {
   constructor(have: number, need: number) {
     super(
       `A newer Linux system is available — reload YoreOS to update. ` +
-        `(engine ABI ${have}, image needs ${need})`,
+        `(engine ABI ${String(have)}, image needs ${String(need)})`,
     );
     this.name = "EngineTooOldError";
     this.have = have;
@@ -154,7 +154,7 @@ export class ImageTooOldError extends Error {
   constructor(have: number, imageAbi: number) {
     super(
       `The Linux system image is out of date for this version of pc and needs to ` +
-        `be rebuilt — please try again later. (engine ABI ${have}, image ABI ${imageAbi})`,
+        `be rebuilt — please try again later. (engine ABI ${String(have)}, image ABI ${String(imageAbi)})`,
     );
     this.name = "ImageTooOldError";
     this.have = have;
@@ -196,7 +196,7 @@ export async function resolveLinuxChannel({
 } = {}): Promise<ResolvedLinuxChannel> {
   try {
     const resp = await fetchImpl(CHANNEL_URL, { cache: "no-store" });
-    if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
+    if (!resp.ok) throw new Error(`HTTP ${String(resp.status)}`);
     const m = (await resp.json()) as LinuxLatestPointer;
     // Schema 3 publishes browser-ready installed baselines beside the legacy
     // variants. Old clients ignore installedVariants and keep receiving their

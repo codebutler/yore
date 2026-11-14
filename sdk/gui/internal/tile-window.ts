@@ -87,7 +87,9 @@ export class TileWindow<T> {
 
   render(): void {
     // A caller's reactive effect must not subscribe to the content factory.
-    untrack(() => this.#render());
+    untrack(() => {
+      this.#render();
+    });
   }
 
   #render(): void {
@@ -140,7 +142,7 @@ export class TileWindow<T> {
       indexes.sort((a, b) => Number(visible(b)) - Number(visible(a)) || a - b);
     }
     for (const index of indexes) {
-      const record = items[index]!;
+      const record = items[index];
       let entry = retained.get(index);
       if (!entry) {
         const content = this.make(record);

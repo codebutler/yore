@@ -94,8 +94,8 @@ export function buildPerformanceTab(): Box {
       const n = numbers.get();
       return (
         `frame ${n.lastFrame.toFixed(1)}ms (${n.fps.toFixed(0)} fps) · ` +
-        `60s peak ${n.peak.toFixed(1)}ms · ${n.cores || "?"} cores · ` +
-        `${n.longTaskCount} long task${n.longTaskCount === 1 ? "" : "s"}`
+        `60s peak ${n.peak.toFixed(1)}ms · ${String(n.cores || "?")} cores · ` +
+        `${String(n.longTaskCount)} long task${n.longTaskCount === 1 ? "" : "s"}`
       );
     }),
   );
@@ -110,7 +110,7 @@ export function buildPerformanceTab(): Box {
         );
       }
       return n.deviceMemory
-        ? `~${n.deviceMemory} GB device memory · JS heap stats unavailable in this browser`
+        ? `~${String(n.deviceMemory)} GB device memory · JS heap stats unavailable in this browser`
         : "memory stats unavailable in this browser";
     }),
   );
@@ -135,8 +135,12 @@ export function buildPerformanceTab(): Box {
   const root = new Box().flexCol().fill().minH(0).child(scroll).child(footer);
 
   const stop = startPerfMonitor({
-    onSample: (s: Sample) => sample.set(s),
-    onNumbers: (n: Numbers) => numbers.set(n),
+    onSample: (s: Sample) => {
+      sample.set(s);
+    },
+    onNumbers: (n: Numbers) => {
+      numbers.set(n);
+    },
   });
   root.own(stop);
 
@@ -186,7 +190,11 @@ function pictured(
   picture: ReadSignal<readonly PictureCommand[]>,
 ): Canvas {
   canvas.backing(width, height);
-  canvas.own(effect(() => canvasPicture(canvas, picture.get())));
+  canvas.own(
+    effect(() => {
+      canvasPicture(canvas, picture.get());
+    }),
+  );
   return canvas;
 }
 

@@ -1,10 +1,12 @@
 #!/usr/bin/env bun
+import { z } from "zod";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
+const resultRecord = z.record(z.string(), z.unknown());
 const repository = resolve(fileURLToPath(new URL("../..", import.meta.url)));
 const sources = resolve(repository, "sdk/platform/native/macos-helper");
 const outputDirectory = "/private/tmp/yore-native-input-slice1";
@@ -19,6 +21,7 @@ assert.equal(process.platform, "darwin");
 assert.equal(process.arch, "arm64");
 await mkdir(outputDirectory, { recursive: true });
 
+/** @param {string[]} command */
 function run(command) {
   const result = Bun.spawnSync(command, {
     cwd: repository,
@@ -34,7 +37,9 @@ function run(command) {
   return result.stdout.toString().trim();
 }
 
-const sdlBuild = JSON.parse(await readFile(resolve(sdlBuildDirectory, "build.json"), "utf8"));
+const sdlBuild = z
+  .looseObject({ classification: z.string(), version: z.string(), deploymentTarget: z.string() })
+  .parse(JSON.parse(await readFile(resolve(sdlBuildDirectory, "build.json"), "utf8")));
 assert.equal(sdlBuild.classification, "pinned-sdl3-source-build");
 assert.equal(sdlBuild.version, "3.4.16");
 assert.equal(sdlBuild.deploymentTarget, "macOS 14.0 arm64");
@@ -87,19 +92,20 @@ const compileSanitized = [
 run(compile);
 run(compileSanitized);
 
-const result = JSON.parse(run([testBinary]));
-const sanitizedResult = JSON.parse(run([sanitizedBinary]));
+const result = resultRecord.parse(JSON.parse(run([testBinary])));
+const sanitizedResult = resultRecord.parse(JSON.parse(run([sanitizedBinary])));
 assert.deepEqual(sanitizedResult, result);
 assert.equal(result.status, "pass");
 assert.equal(result.classification, "private-native-input-codec-state");
 for (let iteration = 0; iteration < 50; iteration++)
-  assert.deepEqual(JSON.parse(run([testBinary])), result);
+  assert.deepEqual(resultRecord.parse(JSON.parse(run([testBinary]))), result);
 
+/** @param {string} binary */
 function dependencies(binary) {
   return run(["/usr/bin/otool", "-L", binary])
     .split("\n")
     .slice(1)
-    .map((line) => line.trim().split(" (")[0])
+    .map(/** @param {string} line */ (line) => line.trim().split(" (")[0])
     .filter(Boolean);
 }
 const binaryDependencies = dependencies(testBinary);
@@ -111,7 +117,9 @@ for (const dependency of binaryDependencies) {
 }
 assert.ok(!binaryDependencies.some((dependency) => dependency.includes("SDL")));
 
+/** @param {string | NodeJS.ArrayBufferView} bytes */
 const sha256 = (bytes) => createHash("sha256").update(bytes).digest("hex");
+/** @type {Record<string,string>} */
 const sourceHashes = {};
 for (const name of [...headers, ...sourceFiles])
   sourceHashes[name] = sha256(await readFile(resolve(sources, name)));

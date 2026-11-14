@@ -38,7 +38,9 @@ export class RemoteDesktopDiscovery {
   /** Begins watching advertisements; a viewer may outlive this picker. */
   async start(): Promise<void> {
     if (this.#closed || this.#release) return;
-    const { directory, release } = await acquireRemoteDesktopDirectory();
+    const lease = await acquireRemoteDesktopDirectory();
+    const { directory } = lease;
+    const release = lease.release.bind(lease);
     if (this.#closed) return release();
     this.#release = release;
     this.#stopHosts = directory.onHosts((hosts) => {
@@ -97,7 +99,9 @@ export class RemoteDesktopViewer {
 
   /** An empty viewer; add it to a pane before opening an address. */
   constructor() {
-    this.#root = new ViewerPane(() => this.#mountSurface());
+    this.#root = new ViewerPane(() => {
+      this.#mountSurface();
+    });
   }
 
   /** The retained widget to put in a document pane. */

@@ -1,3 +1,5 @@
+import { fixturePromise } from "../../std/testing/promise.ts";
+import { required as requireFixture } from "../../std/testing/required.ts";
 // A copy of a form the host made first (a document app's window for one
 // file): the copy the program constructs next takes that run id, so the
 // file travels with the id and never through state read by whichever copy
@@ -49,7 +51,14 @@ async function booted() {
       "wrench.leave": () => "null",
     },
   });
-  expect(await vm.interpret(runnableFormCode(CODE, "Form1")!)).toBe(0);
+  expect(
+    await vm.interpret(
+      requireFixture(
+        runnableFormCode(CODE, "Form1"),
+        'new-copy.test.ts:52: expected runnableFormCode(CODE, "Form1")',
+      ),
+    ),
+  ).toBe(0);
   expect(
     await vm.interpret(
       bootSource([{ id: "f_1", name: "Form1", userConstructor: true, handlers: [], objects: [] }]),
@@ -75,7 +84,7 @@ test("a copy made for a run id the host made takes that id, not a new one", asyn
     expect(await vm.interpret("Forms.Form1.title", { library: true })).toBe(0);
     expect(holds("f_1")).toBe(true);
   } finally {
-    vm.dispose();
+    await vm.dispose();
   }
 });
 
@@ -92,7 +101,7 @@ test("a copy whose construction fails leaves no id waiting for the next one", as
     expect(adopted).toEqual(["f_1~1"]);
     expect(holds("f_1~d1")).toBe(false);
   } finally {
-    vm.dispose();
+    await vm.dispose();
   }
 });
 
@@ -110,10 +119,10 @@ function steps(vm: Awaited<ReturnType<typeof booted>>["vm"], adopted: boolean) {
       seen.ran.push(source);
       const rc = await vm.interpret(source, { library: true });
       const reports: ErrorReport[] =
-        rc === 2 ? [{ kind: "runtime", message: `rc ${rc}`, line: null }] : [];
+        rc === 2 ? [{ kind: "runtime", message: `rc ${String(rc)}`, line: null }] : [];
       return { rc, reports };
     },
-    reportRuntime: async (r) => void seen.reported.push(r.message),
+    reportRuntime: (r) => fixturePromise(() => void seen.reported.push(r.message)),
     adopted: () => adopted,
     drop: (id) => void seen.dropped.push(id),
     close: () => void seen.closed++,
@@ -137,7 +146,7 @@ test("a document's copy whose constructor fails is dropped whole: its claim, its
     expect(await vm.interpret(held, { library: true })).toBe(0);
     expect(holds("f_1~d1")).toBe(false);
   } finally {
-    vm.dispose();
+    await vm.dispose();
   }
 });
 
@@ -151,7 +160,7 @@ test("a claim a failed construction left is held until the host lets it go", asy
     expect(await vm.interpret(unclaim, { library: true })).toBe(0);
     expect(await vm.interpret(unclaim, { library: true })).not.toBe(0);
   } finally {
-    vm.dispose();
+    await vm.dispose();
   }
 });
 
@@ -161,9 +170,9 @@ test("a document's copy the program takes is kept, and its file stays open", asy
     const { run, seen } = steps(vm, true);
     const copy = { formName: "Form1", docId: "f_1", id: "f_1~d1" };
     expect(await constructDocumentCopy(run, copy)).toBe(true);
-    expect(seen).toEqual({ ran: [seen.ran[0]!], reported: [], dropped: [], closed: 0 });
+    expect(seen).toEqual({ ran: [seen.ran[0]], reported: [], dropped: [], closed: 0 });
     expect(holds("f_1~d1")).toBe(true);
   } finally {
-    vm.dispose();
+    await vm.dispose();
   }
 });

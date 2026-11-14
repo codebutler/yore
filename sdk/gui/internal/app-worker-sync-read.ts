@@ -34,12 +34,12 @@ export function waitForSyncRectRead(buffer: SharedArrayBuffer): RenderResult {
   return {
     type: "rect",
     rect: {
-      left: values[0]!,
-      top: values[1]!,
-      right: values[2]!,
-      bottom: values[3]!,
-      width: values[4]!,
-      height: values[5]!,
+      left: values[0],
+      top: values[1],
+      right: values[2],
+      bottom: values[3],
+      width: values[4],
+      height: values[5],
     },
   };
 }

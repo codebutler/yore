@@ -10,7 +10,7 @@ export function prepareWebDocument(html: string): string {
   marker.name = "yore-document";
   marker.content = "2";
   doc.head.append(marker);
-  if (!doc.title.trim()) doc.title = doc.querySelector("h1")?.textContent?.trim() || "YoreNet";
+  if (!doc.title.trim()) doc.title = doc.querySelector("h1")?.textContent.trim() || "YoreNet";
   let fontLink = doc.querySelector<HTMLLinkElement>("link[data-yore-fonts]");
   if (!fontLink) {
     fontLink = doc.createElement("link");
@@ -31,8 +31,8 @@ export function rewriteWebDocumentLinks(doc: Document): void {
     ["form[action]", "action"],
     ["button[formaction],input[formaction]", "formaction"],
   ]) {
-    for (const el of doc.querySelectorAll(selector!)) {
-      el.setAttribute(attr!, gatewayWebUrl(el.getAttribute(attr!) || "", attr !== "href"));
+    for (const el of doc.querySelectorAll(selector)) {
+      el.setAttribute(attr, gatewayWebUrl(el.getAttribute(attr) || "", attr !== "href"));
     }
   }
 }

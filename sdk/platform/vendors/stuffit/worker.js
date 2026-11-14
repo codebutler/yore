@@ -14,9 +14,18 @@
 
 import { openWasmArchive } from "./wasm-abi.js";
 
-const scope = /** @type {any} */ (self);
+/** @import { StuffitRequest, StuffitResponse } from "./protocol.ts" */
+// This entry runs only as the decoder's dedicated worker. Its own request
+// handler catches failures and posts them through the closed response protocol.
+const scope = /** @type {unknown} */ (self);
+const worker =
+  /** @type {{onmessage: ((e: MessageEvent<StuffitRequest>) => Promise<void>) | null, postMessage(message: StuffitResponse, transfer?: Transferable[]): void}} */ (
+    scope
+  );
 
+/** @type {WebAssembly.Exports | null} */
 let wasm = null;
+/** @type {Promise<WebAssembly.Exports> | null} */
 let wasmPromise = null;
 
 async function ensureWasm() {
@@ -33,16 +42,19 @@ async function ensureWasm() {
   return wasmPromise;
 }
 
+/** @type {Map<number, ReturnType<typeof openWasmArchive>>} */
 const handles = new Map(); // handleId → archive handle (from openWasmArchive)
 let handleSeq = 0;
 
-function opOpen(buf) {
-  const arc = openWasmArchive(wasm, new Uint8Array(buf));
+/** @param {WebAssembly.Exports} module @param {ArrayBuffer} buf */
+function opOpen(module, buf) {
+  const arc = openWasmArchive(module, new Uint8Array(buf));
   const handleId = ++handleSeq;
   handles.set(handleId, arc);
   return { result: { handleId, entries: arc.entries }, transfer: [] };
 }
 
+/** @param {number} handleId @param {number} index @param {0|1} fork */
 function opFork(handleId, index, fork) {
   const arc = handles.get(handleId);
   if (!arc) throw new Error("stale StuffIt handle");
@@ -50,6 +62,7 @@ function opFork(handleId, index, fork) {
   return { result: out.buffer, transfer: [out.buffer] };
 }
 
+/** @param {number} handleId */
 function opClose(handleId) {
   const arc = handles.get(handleId);
   if (arc) {
@@ -59,17 +72,30 @@ function opClose(handleId) {
   return { result: null, transfer: [] };
 }
 
-scope.onmessage = async (e) => {
-  const { reqId, op } = e.data;
+worker.onmessage = async (e) => {
+  const { reqId } = e.data;
+  const op = e.data.op;
   try {
-    await ensureWasm();
+    const module = await ensureWasm();
     let out;
-    if (op === "open") out = opOpen(e.data.buf);
-    else if (op === "fork") out = opFork(e.data.handleId, e.data.index, e.data.fork);
-    else if (op === "close") out = opClose(e.data.handleId);
-    else throw new Error(`unknown op ${op}`);
-    scope.postMessage({ reqId, result: out.result }, out.transfer);
+    switch (e.data.op) {
+      case "open":
+        out = opOpen(module, e.data.buf);
+        break;
+      case "fork":
+        out = opFork(e.data.handleId, e.data.index, e.data.fork);
+        break;
+      case "close":
+        out = opClose(e.data.handleId);
+        break;
+      default:
+        throw new Error(`unknown op ${op}`);
+    }
+    worker.postMessage({ reqId, result: out.result }, out.transfer);
   } catch (err) {
-    scope.postMessage({ reqId, error: String((err && err.message) || err) });
+    worker.postMessage({
+      reqId,
+      error: String((err && typeof err === "object" && "message" in err && err.message) || err),
+    });
   }
 };

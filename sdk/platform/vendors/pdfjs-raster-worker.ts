@@ -115,7 +115,7 @@ async function open(
 ): Promise<PdfDoc> {
   let opened = documents.get(doc);
   if (!opened) {
-    if (!bytes) throw new Error(`PDF document ${doc} is not open in the raster worker`);
+    if (!bytes) throw new Error(`PDF document ${String(doc)} is not open in the raster worker`);
     opened = pdfjs().then(
       ({ getDocument }) =>
         getDocument({

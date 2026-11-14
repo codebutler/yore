@@ -60,7 +60,7 @@ function key(x: number, y: number) {
 }
 
 function pickColor(): Color {
-  return COLORS[Math.floor(Math.random() * COLORS.length)]!;
+  return COLORS[Math.floor(Math.random() * COLORS.length)];
 }
 
 function freshState(): PipesState {
@@ -79,7 +79,7 @@ function spawnPipe(s: PipesState) {
     const x = Math.floor(Math.random() * s.cols);
     const y = Math.floor(Math.random() * s.rows);
     if (s.occupied.has(key(x, y))) continue;
-    const dir = DIRS[Math.floor(Math.random() * 4)]!;
+    const dir = DIRS[Math.floor(Math.random() * 4)];
     s.occupied.add(key(x, y));
     s.pipes.push({ x, y, dir, color: pickColor(), alive: true });
     return;
@@ -99,11 +99,11 @@ function step(s: PipesState) {
       dir =
         dir.dx !== 0
           ? Math.random() < 0.5
-            ? DIRS[2]!
-            : DIRS[3]!
+            ? DIRS[2]
+            : DIRS[3]
           : Math.random() < 0.5
-            ? DIRS[0]!
-            : DIRS[1]!;
+            ? DIRS[0]
+            : DIRS[1];
     }
 
     // Try the chosen direction; if blocked, try the other three.

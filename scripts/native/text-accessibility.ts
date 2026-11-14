@@ -42,23 +42,24 @@ export function createNativeTextAccessibility(
         wire = null;
         return;
       }
-      const changedOwner =
-        !published || next.session !== published.session || next.field !== published.field;
+      const changedOwner = !published || next.session !== published.session;
       const nextToken = changedOwner ? token + 1 : token;
       if (!Number.isSafeInteger(nextToken)) throw new Error("Native accessibility token exhausted");
       let selections: NativeTextAccessibility["selections"] = [
         next.selections[next.primarySelection],
         ...next.selections.filter((_, index) => index !== next.primarySelection),
       ].map((range) => [range.anchor, range.focus] as const);
+      const previousWire = wire;
       if (
-        wire &&
-        selections.length === wire.selections.length &&
+        previousWire &&
+        selections.length === previousWire.selections.length &&
         selections.every(
           (range, index) =>
-            range[0] === wire!.selections[index][0] && range[1] === wire!.selections[index][1],
+            range[0] === previousWire.selections[index][0] &&
+            range[1] === previousWire.selections[index][1],
         )
       )
-        selections = wire.selections;
+        selections = previousWire.selections;
       const snapshot: NativeTextAccessibility = {
         lines: next.lines,
         selections,
@@ -78,9 +79,9 @@ export function createNativeTextAccessibility(
         composing: next.composing,
       };
       if (
-        !wire ||
+        !previousWire ||
         (Object.keys(snapshot) as (keyof NativeTextAccessibility)[]).some(
-          (key) => snapshot[key] !== wire![key],
+          (key) => snapshot[key] !== previousWire[key],
         )
       )
         window.textAccessibility(snapshot);
@@ -113,10 +114,12 @@ export function createNativeTextAccessibility(
         if (
           !Array.isArray(ranges) ||
           !ranges.every(
-            (range) =>
+            (range: unknown): range is { anchor: number; focus: number } =>
               range !== null &&
               typeof range === "object" &&
+              "anchor" in range &&
               typeof range.anchor === "number" &&
+              "focus" in range &&
               typeof range.focus === "number",
           )
         )

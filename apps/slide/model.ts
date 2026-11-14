@@ -5,6 +5,7 @@
 // creating one empty background and assigning every card to it.
 
 import type { SlideStack, SlideCard, SlideBackground, SlideObj } from "./slide-types.ts";
+import { itemAt } from "../../sdk/std/array.ts";
 
 const DEFAULT_W = 640;
 const DEFAULT_H = 400;
@@ -238,7 +239,7 @@ export function cleanupOrphanBgs(stack: SlideStack) {
 // any background left with no cards pointing at it. No-op if cardIndex
 // or bgId is invalid.
 export function assignBg(stack: SlideStack, cardIndex: number, bgId: string) {
-  const card = stack.cards[cardIndex];
+  const card = itemAt(stack.cards, cardIndex);
   if (!card) return;
   if (!stack.backgrounds.some((b) => b.id === bgId)) return;
   card.bgId = bgId;

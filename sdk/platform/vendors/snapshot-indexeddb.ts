@@ -1,3 +1,4 @@
+import { itemAt } from "../../std/array.ts";
 // The IndexedDB subset Emscripten IDBFS-style stores use (open, one object
 // store with a "timestamp" index, get/put/delete, a key cursor, transactions
 // that complete), served from an in-memory snapshot. Engines that persist
@@ -112,7 +113,7 @@ export function createSnapshotIndexedDB(options: SnapshotIndexedDBOptions) {
           const keys = [...records.keys()].sort();
           let at = 0;
           const step = () => {
-            const key = keys[at++];
+            const key = itemAt(keys, at++);
             tx.deliver(
               request,
               key === undefined

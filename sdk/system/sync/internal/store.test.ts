@@ -1,18 +1,23 @@
+import { fixturePromise } from "../../../std/testing/promise.ts";
 import { expect, mock, test } from "bun:test";
 import { roomIdForSecret } from "../invite.ts";
 
 const files = new Map<string, string>();
 mock.module("../../files.ts", () => ({
   mkdir: async () => {},
-  write: async (path: string, opts: { body: string }) => {
-    files.set(path, opts.body);
+  write: (path: string, opts: { body: string }) => {
+    return fixturePromise(() => {
+      files.set(path, opts.body);
+    });
   },
-  readBlob: async (path: string) => {
-    const body = files.get(path);
-    if (body === undefined) throw new Error("missing");
-    return new Blob([body]);
+  readBlob: (path: string) => {
+    return fixturePromise(() => {
+      const body = files.get(path);
+      if (body === undefined) throw new Error("missing");
+      return new Blob([body]);
+    });
   },
-  list: async () => [],
+  list: () => fixturePromise(() => []),
   remove: async () => {},
   moveToTrash: async () => {},
   appFolderIcon: () => ({}),

@@ -21,7 +21,7 @@ export async function inflateTiles(bytes: Uint8Array, limit: number): Promise<Ui
     const reader = stream.getReader();
     const chunks: Uint8Array[] = [];
     let total = 0;
-    while (true) {
+    for (;;) {
       const { done, value } = await reader.read();
       if (done) break;
       if (!(value instanceof Uint8Array) || total + value.length > limit) {

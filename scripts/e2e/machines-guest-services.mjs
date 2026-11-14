@@ -1,3 +1,5 @@
+/** @import {getStatus} from "../../sdk/system/vnet.ts" */
+import { installBrowserInspection } from "./lib/browser-inspection.mjs";
 // machines-guest-services.mjs — end-to-end proof of Machines guest/host
 // integration over the virtual LAN (sdk/system/vnet/internal/guest-services.js).
 //
@@ -35,6 +37,7 @@ const CLIP_TOKEN = `guest-${Math.random().toString(36).slice(2, 8)}`;
 const FILE_TOKEN = `hello-from-guest-${Math.random().toString(36).slice(2, 8)}`;
 const VIRTIO_TOKEN = `hello-over-virtio-${Math.random().toString(36).slice(2, 8)}`;
 
+/** @param {string} msg */
 function fail(msg) {
   console.error(`E2E FAIL: ${msg}`);
   process.exit(1);
@@ -55,6 +58,7 @@ const page = await browser.newPage({
 // Boot windows (Tips / welcome sticky) composite above app windows and eat
 // clicks; sweep them continuously instead of once (see lib/quiet-desktop.mjs).
 await suppressBootWindows(page);
+await page.addInitScript(installBrowserInspection);
 page.on("console", (m) => {
   const t = m.text();
   if (/error|warn/i.test(m.type()) && !/favicon|Autoplay/.test(t))
@@ -87,7 +91,8 @@ await page.waitForTimeout(1500);
 const status = await page.evaluate(async () => {
   const vnet = await import("/sdk/system/vnet.ts");
   await vnet.enable({ persist: false });
-  const listening = (s) => Object.fromEntries((s.services || []).map((x) => [x.port, x.listening]));
+  /** @param {ReturnType<typeof getStatus>} s */
+  const listening = (s) => Object.fromEntries(s.services.map((x) => [x.port, x.listening]));
   let s = vnet.getStatus();
   for (let i = 0; i < 60; i++) {
     const l = listening(s);
@@ -99,7 +104,7 @@ const status = await page.evaluate(async () => {
 });
 console.log("vnet status:", JSON.stringify(status));
 if (!status.enabled) fail("vnet did not enable");
-const svc = Object.fromEntries((status.services || []).map((s) => [s.port, s.listening]));
+const svc = Object.fromEntries(status.services.map((s) => [s.port, s.listening]));
 if (!svc[564]) fail("9P service not listening on 564");
 if (!svc[1024]) fail("/Ctl service not listening on 1024");
 console.log("OK: services listening on 564 (9P) + 1024 (/Ctl)");
@@ -145,11 +150,14 @@ await manager.getByText("Start", { exact: true }).click();
 await page.locator('.yore-window[app="machines"] canvas').waitFor({ timeout: 30_000 });
 await page.evaluate(() => {
   const vm = [...document.querySelectorAll('.yore-window[app="machines"]')].find((w) =>
-    w.$root?.querySelector("canvas"),
+    window.__pcE2E?.root(w)?.querySelector("canvas"),
   );
   if (!vm) throw new Error("no canvas in VM window");
+  const mountedCanvas = window.__pcE2E?.root(vm)?.querySelector("canvas");
+  if (!(vm instanceof HTMLElement) || !mountedCanvas)
+    throw new Error("VM window/canvas is missing");
   window.__vmWin = vm;
-  window.__vmCanvas = vm.$root.querySelector("canvas");
+  window.__vmCanvas = mountedCanvas;
 });
 console.log("v86 worker constructed; waiting for guest boot…");
 
@@ -188,6 +196,7 @@ console.log("guest console settled; screenshot: guest-booted.png");
 // Typed once each, after the shell has proved it is reading: a settled screen
 // is not a live shell, and keys typed into the rest of boot are dropped.
 const guest = guestConsole(page);
+/** @param {string} cmd @param {number} [settleMs] */
 async function guestRun(cmd, settleMs = 1500) {
   await guest.line(cmd);
   await page.waitForTimeout(settleMs);
@@ -239,7 +248,7 @@ await guestRun(`ifconfig eth0 ${GUEST_IP} netmask 255.255.255.0 up`, 2500);
 // /Ctl CLIPSET
 // This buildroot image ships socat (no nc) — same raw-TCP one-liner shape.
 await guestRun(
-  `printf 'CLIPSET ${CLIP_TOKEN.length}\\n${CLIP_TOKEN}' | socat - TCP:${GATEWAY}:1024`,
+  `printf 'CLIPSET ${String(CLIP_TOKEN.length)}\\n${CLIP_TOKEN}' | socat - TCP:${GATEWAY}:1024`,
   3000,
 );
 let clip = "";

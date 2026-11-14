@@ -24,7 +24,7 @@ interface LegacyDatabase {
       {
         readonly to: ServiceStoreName;
         readonly key?: (key: IDBValidKey, value: unknown) => string;
-        readonly value?: (value: unknown) => unknown | Promise<unknown>;
+        readonly value?: (value: unknown) => unknown;
       }
     >
   >;
@@ -118,16 +118,20 @@ function openBrowserDatabase(name: ServiceDatabaseName): Promise<IDBDatabase> {
           if (!database.objectStoreNames.contains(store)) database.createObjectStore(store);
       }
     };
-    request.onsuccess = () => resolve(request.result);
-    request.onerror = () => reject(request.error ?? new Error("Service database open failed"));
+    request.onsuccess = () => {
+      resolve(request.result);
+    };
+    request.onerror = () => {
+      reject(request.error ?? new Error("Service database open failed"));
+    };
   }).then(async (database) => {
     const legacy = LEGACY[name];
     // A failed copy must never keep the program's database from opening:
     // it is retried on the next open (no marker was written).
     if (legacy)
-      await migrateLegacy(database, legacy).catch((error) =>
-        console.warn(`[service-storage] copying ${legacy.name} failed; retrying next open`, error),
-      );
+      await migrateLegacy(database, legacy).catch((error: unknown) => {
+        console.warn(`[service-storage] copying ${legacy.name} failed; retrying next open`, error);
+      });
     return database;
   });
 }
@@ -137,7 +141,7 @@ function openBrowserDatabase(name: ServiceDatabaseName): Promise<IDBDatabase> {
  *  repeated (every write is a put) rather than half-recorded. A browser that
  *  never had the legacy database copies nothing and is not given one. */
 async function migrateLegacy(database: IDBDatabase, legacy: LegacyDatabase): Promise<void> {
-  const done = await requestResult(
+  const done: unknown = await requestResult(
     database.transaction(MIGRATION_STORE, "readonly").objectStore(MIGRATION_STORE).get("done"),
   );
   if (done) return;
@@ -150,8 +154,12 @@ async function migrateLegacy(database: IDBDatabase, legacy: LegacyDatabase): Pro
       const request = indexedDB.open(legacy.name);
       // Opening a name that does not exist would create it: abort that.
       request.onupgradeneeded = () => request.transaction?.abort();
-      request.onsuccess = () => resolve(request.result);
-      request.onerror = () => reject(request.error ?? new Error("Legacy database open failed"));
+      request.onsuccess = () => {
+        resolve(request.result);
+      };
+      request.onerror = () => {
+        reject(request.error ?? new Error("Legacy database open failed"));
+      };
     }).catch(() => null);
     if (source) {
       try {
@@ -159,17 +167,24 @@ async function migrateLegacy(database: IDBDatabase, legacy: LegacyDatabase): Pro
           source.objectStoreNames.contains(store),
         );
         for (const store of names) {
-          const spec = legacy.stores[store]!;
+          const spec = legacy.stores[store];
           const read = await new Promise<Array<[IDBValidKey, unknown]>>((resolve, reject) => {
             const out: Array<[IDBValidKey, unknown]> = [];
             const cursor = source.transaction(store, "readonly").objectStore(store).openCursor();
             cursor.onsuccess = () => {
               const at = cursor.result;
-              if (!at) return resolve(out);
+              if (!at) {
+                resolve(out);
+                return;
+              }
               out.push([at.primaryKey, at.value]);
               at.continue();
             };
-            cursor.onerror = () => reject(cursor.error);
+            cursor.onerror = () => {
+              // IndexedDB owns the rejection, including null on explicit abort; keep its identity.
+              // oxlint-disable-next-line typescript/prefer-promise-reject-errors
+              reject(cursor.error);
+            };
           });
           for (const [key, value] of read) {
             // One row that cannot be carried over (an old message with no
@@ -177,6 +192,8 @@ async function migrateLegacy(database: IDBDatabase, legacy: LegacyDatabase): Pro
             try {
               rows.push({
                 to: spec.to,
+                // Preserve the legacy IndexedDB key spelling, including compound/binary keys.
+                // oxlint-disable-next-line typescript/no-base-to-string
                 key: spec.key ? spec.key(key, value) : String(key),
                 value: spec.value ? await spec.value(value) : value,
               });
@@ -195,11 +212,19 @@ async function migrateLegacy(database: IDBDatabase, legacy: LegacyDatabase): Pro
   for (const row of rows) write.objectStore(row.to).put(row.value, row.key);
   write.objectStore(MIGRATION_STORE).put({ from: legacy.name, rows: rows.length, skipped }, "done");
   if (skipped)
-    console.warn(`[service-storage] ${legacy.name}: ${skipped} rows could not be copied`);
+    console.warn(`[service-storage] ${legacy.name}: ${String(skipped)} rows could not be copied`);
   await new Promise<void>((resolve, reject) => {
-    write.oncomplete = () => resolve();
-    write.onerror = () => reject(write.error);
-    write.onabort = () => reject(write.error ?? new Error("Legacy copy aborted"));
+    write.oncomplete = () => {
+      resolve();
+    };
+    write.onerror = () => {
+      // IndexedDB owns the rejection, including null on explicit abort; keep its identity.
+      // oxlint-disable-next-line typescript/prefer-promise-reject-errors
+      reject(write.error);
+    };
+    write.onabort = () => {
+      reject(write.error ?? new Error("Legacy copy aborted"));
+    };
   });
 }
 
@@ -216,8 +241,14 @@ function databaseHandle(name: ServiceDatabaseName): Promise<IDBDatabase> {
 
 function requestResult<T>(request: IDBRequest<T>): Promise<T> {
   return new Promise((resolve, reject) => {
-    request.onsuccess = () => resolve(request.result);
-    request.onerror = () => reject(request.error);
+    request.onsuccess = () => {
+      resolve(request.result);
+    };
+    request.onerror = () => {
+      // IndexedDB owns the rejection, including null on explicit abort; keep its identity.
+      // oxlint-disable-next-line typescript/prefer-promise-reject-errors
+      reject(request.error);
+    };
   });
 }
 
@@ -233,6 +264,7 @@ async function runTransaction<T>(
   let admitting = true;
   let callbackSettled = false;
   let completedBeforeCallback = false;
+  const completedEarly = () => completedBeforeCallback;
   const finished = new Promise<void>((resolve, reject) => {
     transaction.oncomplete = () => {
       admitting = false;
@@ -241,10 +273,14 @@ async function runTransaction<T>(
     };
     transaction.onerror = () => {
       admitting = false;
+      // IndexedDB owns the rejection, including null on explicit abort; keep its identity.
+      // oxlint-disable-next-line typescript/prefer-promise-reject-errors
       reject(transaction.error);
     };
     transaction.onabort = () => {
       admitting = false;
+      // IndexedDB owns the rejection, including null on explicit abort; keep its identity.
+      // oxlint-disable-next-line typescript/prefer-promise-reject-errors
       reject(transaction.error);
     };
   });
@@ -257,7 +293,7 @@ async function runTransaction<T>(
   };
   const api: ServiceStorageTransaction = {
     async get(store, key) {
-      const value = await requestResult(access(store).get(key));
+      const value: unknown = await requestResult(access(store).get(key));
       return value === undefined ? null : value;
     },
     async put(store, key, value) {
@@ -282,11 +318,20 @@ async function runTransaction<T>(
         const request = access(store).openCursor(range);
         request.onsuccess = () => {
           const cursor = request.result;
-          if (!cursor) return resolve(rows);
+          if (!cursor) {
+            resolve(rows);
+            return;
+          }
+          // The service adapter historically exposes every IndexedDB key with String(key).
+          // oxlint-disable-next-line typescript/no-base-to-string
           rows.push([String(cursor.key), cursor.value]);
           cursor.continue();
         };
-        request.onerror = () => reject(request.error);
+        request.onerror = () => {
+          // IndexedDB owns the rejection, including null on explicit abort; keep its identity.
+          // oxlint-disable-next-line typescript/prefer-promise-reject-errors
+          reject(request.error);
+        };
       });
     },
   };
@@ -295,7 +340,7 @@ async function runTransaction<T>(
     callbackSettled = true;
     admitting = false;
     await finished;
-    if (completedBeforeCallback)
+    if (completedEarly())
       throw new Error("Browser service transaction completed before callback finished");
     return result;
   } catch (error) {
@@ -326,7 +371,9 @@ export const browserServiceStorage: ServiceStorageHost = {
             .objectStore(MIGRATION_STORE)
             .get("done"),
         )) as { from?: unknown; skipped?: unknown } | undefined;
-        if (marker?.from !== LEGACY[name]!.name || marker.skipped !== 0)
+        const legacy = LEGACY[name];
+        if (!legacy) throw new Error(`Missing legacy database mapping: ${name}`);
+        if (marker?.from !== legacy.name || marker.skipped !== 0)
           throw new Error(`Cannot export ${name}: legacy database copy is incomplete`);
       }
     })();
@@ -348,11 +395,13 @@ export function retireBrowserServiceStorage(): Promise<void> {
   return (retiring ??= Promise.resolve().then(async () => {
     const results = await Promise.allSettled(active);
     const handles = await Promise.allSettled(opens.values());
-    const failures = results.flatMap((result) =>
+    const failures = results.flatMap((result): unknown[] =>
       result.status === "rejected" ? [result.reason] : [],
     );
     failures.push(
-      ...handles.flatMap((handle) => (handle.status === "rejected" ? [handle.reason] : [])),
+      ...handles.flatMap((handle): unknown[] =>
+        handle.status === "rejected" ? [handle.reason] : [],
+      ),
     );
     for (const handle of handles) {
       if (handle.status !== "fulfilled") continue;

@@ -32,7 +32,9 @@ page.on("console", (m) => {
     console.log("PAGE>", t);
   }
 });
-page.on("pageerror", (e) => console.log("PAGEERR>", e.message));
+page.on("pageerror", (e) => {
+  console.log("PAGEERR>", e instanceof Error ? e.message : String(e));
+});
 
 await page.addInitScript(() => {
   window.__linuxWlDebug = true;
@@ -43,7 +45,9 @@ await page.waitForTimeout(2000);
 await page.evaluate(async () => {
   const reg = await import("/sdk/system/apps.ts");
   const linux = await reg.loadAppModule("linux");
-  const sess = await linux.openConsole();
+  const { admitLinuxProbeConsole } = await import("/scripts/linux-demo/probe-console.ts");
+  if (!linux.openConsole) throw new Error("Linux app has no openConsole intent");
+  const sess = admitLinuxProbeConsole(await linux.openConsole());
   let buf = "";
   sess.onData((b) => {
     buf += typeof b === "string" ? b : new TextDecoder().decode(b);
@@ -53,10 +57,16 @@ await page.evaluate(async () => {
   window.__wlOut = "";
 });
 
+/** @param {string} line @param {number} [waitMs] */
 async function sh(line, waitMs = 1500) {
-  await page.evaluate((l) => window.__wlSess.write(l + "\n"), line);
+  await page.evaluate((l) => {
+    const sess = window.__wlSess;
+    if (!sess) throw new Error("Linux console session is absent");
+    sess.write(l + "\n");
+  }, line);
   await page.waitForTimeout(waitMs);
 }
+/** @param {number} n @param {number} [ms] */
 async function pump(n, ms = 600) {
   for (let i = 0; i < n; i++) {
     await sh("true", 200);
@@ -103,7 +113,20 @@ for (let i = 0; i < 14; i++) {
   info = await page.evaluate(() => {
     const wins = [...document.querySelectorAll('.yore-window[app="linux"]')];
     return wins.map((w) => {
-      const root = w.$root || w.shadowRoot;
+      /** @type {unknown} */
+      const legacyRoot_root = Reflect.get(w, "$root");
+      if (
+        legacyRoot_root &&
+        !(legacyRoot_root instanceof Element) &&
+        !(legacyRoot_root instanceof DocumentFragment)
+      )
+        throw new TypeError("Diagnostic requires a DOM window root");
+      const root =
+        legacyRoot_root instanceof Element || legacyRoot_root instanceof DocumentFragment
+          ? legacyRoot_root
+          : w instanceof Element
+            ? w.shadowRoot
+            : null;
       const c = root && root.querySelector("canvas");
       return c ? { w: c.width, h: c.height } : null;
     });
@@ -117,13 +140,27 @@ console.log("WINDOWS>", JSON.stringify(info));
 // --- 3a: dispatch REAL DOM pointer events on each canvas, at DIFFERENT spots,
 // so each wl-eyes' pupils point in a different direction. Then pump the guest
 // so each repaints + commits a fresh frame Greenfield draws.
+/** @param {number} winIndex @param {number} fracX @param {number} fracY */
 async function pointAt(winIndex, fracX, fracY) {
   await page.evaluate(
     ({ winIndex, fracX, fracY }) => {
       const wins = [...document.querySelectorAll('.yore-window[app="linux"]')];
-      const w = wins[winIndex];
+      const w = wins.at(winIndex);
       if (!w) return false;
-      const root = w.$root || w.shadowRoot;
+      /** @type {unknown} */
+      const legacyRoot_root = Reflect.get(w, "$root");
+      if (
+        legacyRoot_root &&
+        !(legacyRoot_root instanceof Element) &&
+        !(legacyRoot_root instanceof DocumentFragment)
+      )
+        throw new TypeError("Diagnostic requires a DOM window root");
+      const root =
+        legacyRoot_root instanceof Element || legacyRoot_root instanceof DocumentFragment
+          ? legacyRoot_root
+          : w instanceof Element
+            ? w.shadowRoot
+            : null;
       const c = root && root.querySelector("canvas");
       if (!c) return false;
       const r = c.getBoundingClientRect();
@@ -157,10 +194,24 @@ function sampleCanvases() {
   return page.evaluate(() => {
     const wins = [...document.querySelectorAll('.yore-window[app="linux"]')];
     return wins.map((w) => {
-      const root = w.$root || w.shadowRoot;
+      /** @type {unknown} */
+      const legacyRoot_root = Reflect.get(w, "$root");
+      if (
+        legacyRoot_root &&
+        !(legacyRoot_root instanceof Element) &&
+        !(legacyRoot_root instanceof DocumentFragment)
+      )
+        throw new TypeError("Diagnostic requires a DOM window root");
+      const root =
+        legacyRoot_root instanceof Element || legacyRoot_root instanceof DocumentFragment
+          ? legacyRoot_root
+          : w instanceof Element
+            ? w.shadowRoot
+            : null;
       const c = root && root.querySelector("canvas");
       if (!c || c.width <= 1) return { none: true };
       const ctx = c.getContext("2d");
+      if (!ctx) throw new Error("Wayland canvas has no 2D context");
       const d = ctx.getImageData(0, 0, c.width, c.height).data;
       let sum = 0,
         nz = 0;
@@ -195,25 +246,32 @@ for (let i = 0; i < nWins; i++) {
     await page
       .locator('.yore-window[app="linux"]')
       .nth(i)
-      .screenshot({ path: `${PREFIX}-3a-win${i}.png`, timeout: 8000 });
-    console.log("per-window:", `${PREFIX}-3a-win${i}.png`);
+      .screenshot({ path: `${PREFIX}-3a-win${String(i)}.png`, timeout: 8000 });
+    console.log("per-window:", `${PREFIX}-3a-win${String(i)}.png`);
   } catch (e) {
-    console.log(`per-window ${i} shot failed:`, e.message);
+    console.log(`per-window ${String(i)} shot failed:`, e instanceof Error ? e.message : String(e));
   }
 }
 await page.screenshot({ path: `${PREFIX}-3a-pointer-tracking.png` });
 
 // --- 3b: close window 0 via its × button → closeClient → guest exits →
 // surfaceDestroyed → window count drops to 1.
-await page.evaluate(() => {
+await page.evaluate(async () => {
   const wins = [...document.querySelectorAll('.yore-window[app="linux"]')];
-  const w = wins[0];
+  const w = wins.at(0);
+  if (!w) throw new Error("Wayland window is absent");
   // The close glyph is light-DOM chrome on the window.
   const close = w.querySelector(".yore-close, .yore-close, [data-action='close']");
-  if (close) close.click();
+  if (close instanceof HTMLElement) close.click();
   else {
     // Fallback: drive the action directly.
-    import("/sdk/system/windows.ts").then((m) => m.closeWindow(w));
+    const { Window } = await import("/sdk/gui/toolkit.ts");
+    if (!(w instanceof Window))
+      throw new Error(
+        "Direct close fallback requires a semantic Window; DOM window compatibility is unavailable",
+      );
+    const { closeWindow } = await import("/sdk/system/windows.ts");
+    await closeWindow(w);
   }
 });
 await pump(6, 700);
@@ -229,7 +287,7 @@ console.log("screenshot:", `${PREFIX}-3b-lifecycle.png`);
 console.log(
   "RESULT>",
   JSON.stringify({
-    multiwindow: samples.filter((s) => s.nonzero > 0).length,
+    multiwindow: samples.filter((s) => typeof s.nonzero === "number" && s.nonzero > 0).length,
     samples,
     closedFrom: winCount,
     closedTo: winCountAfter,

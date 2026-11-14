@@ -1,64 +1,69 @@
 import type { ThemeColor } from "./types.ts";
 
-const channels = new Set([
-  "accent",
-  "foreground",
-  "background",
-  "warning",
-  "success",
-  "danger",
-  "share",
-]);
-const unit = (value: number): boolean => Number.isFinite(value) && value >= 0 && value <= 1;
+type ThemeChannel = Extract<ThemeColor, { token: string; opacity: number }>["token"];
+
+function isChannel(value: unknown): value is ThemeChannel {
+  return (
+    value === "accent" ||
+    value === "foreground" ||
+    value === "background" ||
+    value === "warning" ||
+    value === "success" ||
+    value === "danger" ||
+    value === "share"
+  );
+}
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+function unit(value: unknown): value is number {
+  return typeof value === "number" && Number.isFinite(value) && value >= 0 && value <= 1;
+}
+function rgbChannel(value: unknown): value is number {
+  return typeof value === "number" && Number.isFinite(value) && value >= 0 && value <= 255;
+}
 
 /** Persisted rich-document colors retain semantic theme references. Validate and
  * copy before a caller can mutate an accepted caret override. */
-export function normalizeRichTextColor(value: ThemeColor): ThemeColor {
+export function normalizeRichTextColor(value: unknown): ThemeColor {
   const active = new Set<object>();
-  const visit = (color: ThemeColor, nested = false): ThemeColor => {
-    if (!color || typeof color !== "object" || active.has(color))
-      throw new Error("Invalid rich text color");
+  const visit = (color: unknown, nested = false): ThemeColor => {
+    if (!isRecord(color) || active.has(color)) throw new Error("Invalid rich text color");
     active.add(color);
     try {
       if ("mix" in color) {
         if (!Array.isArray(color.mix) || color.mix.length !== 2 || !unit(color.ratio))
           throw new Error("Invalid rich text color mix");
+        const parts: readonly unknown[] = color.mix;
         return Object.freeze({
-          mix: Object.freeze([visit(color.mix[0], true), visit(color.mix[1], true)]) as readonly [
-            ThemeColor,
-            ThemeColor,
-          ],
+          mix: Object.freeze([visit(parts[0], true), visit(parts[1], true)] as const),
           ratio: color.ratio,
         });
       }
       if ("light" in color)
         return Object.freeze({ light: visit(color.light, true), dark: visit(color.dark, true) });
       if ("rgb" in color) {
-        if (
-          !Array.isArray(color.rgb) ||
-          color.rgb.length !== 3 ||
-          !color.rgb.every(
-            (channel) => Number.isFinite(channel) && channel >= 0 && channel <= 255,
-          ) ||
-          !unit(color.opacity)
-        )
+        if (!Array.isArray(color.rgb)) throw new Error("Invalid rich text RGB color");
+        const rgb: readonly unknown[] = color.rgb;
+        if (rgb.length !== 3 || !rgb.every(rgbChannel) || !unit(color.opacity))
           throw new Error("Invalid rich text RGB color");
         return Object.freeze({
-          rgb: Object.freeze([...color.rgb]) as readonly [number, number, number],
+          rgb: Object.freeze([rgb[0], rgb[1], rgb[2]] as const),
           opacity: color.opacity,
         });
       }
       if ("opacity" in color) {
-        if (!channels.has(color.token) || !unit(color.opacity))
+        if (!isChannel(color.token) || !unit(color.opacity))
           throw new Error("Invalid rich text theme color");
         return Object.freeze({ token: color.token, opacity: color.opacity });
       }
+      const token = color.token;
       if (
-        !["window", "button", "input", "inherit"].includes(color.token) ||
-        (nested && color.token === "inherit")
+        (token !== "window" && token !== "button" && token !== "input" && token !== "inherit") ||
+        (nested && token === "inherit")
       )
         throw new Error("Invalid rich text color token");
-      return Object.freeze({ token: color.token });
+      return Object.freeze({ token });
     } finally {
       active.delete(color);
     }

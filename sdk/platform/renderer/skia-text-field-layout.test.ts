@@ -1,3 +1,4 @@
+import { required as requireFixture } from "../../std/testing/required.ts";
 // A one-line text field's intrinsic height on the Skia renderer. A native
 // <input> is one line of its own type tall plus its padding and border, so a
 // field with no height of its own (a bare field, or `h(auto)`) is a real box
@@ -36,7 +37,10 @@ const WIDTH = 320;
 const HEIGHT = 200;
 
 function fixture(children: Widget[], degradations: SkiaDegradation[] = []) {
-  const surface = kit.MakeSurface(WIDTH, HEIGHT)!;
+  const surface = requireFixture(
+    kit.MakeSurface(WIDTH, HEIGHT),
+    "skia-text-field-layout.test.ts:39: expected kit.MakeSurface(WIDTH, HEIGHT)",
+  );
   const text = new SkiaText(kit, { ui: uiFont, mono: uiFont });
   const renderer = new SkiaWidgetRenderer("direct", undefined, (value) => degradations.push(value));
   const root = new Window({
@@ -79,13 +83,16 @@ function fixture(children: Widget[], degradations: SkiaDegradation[] = []) {
         height = Math.max(1, Math.round(rect.height));
       const image = surface.makeImageSnapshot();
       try {
-        const pixels = image.readPixels(left, top, {
-          width,
-          height,
-          colorType: kit.ColorType.RGBA_8888,
-          alphaType: kit.AlphaType.Unpremul,
-          colorSpace: kit.ColorSpace.SRGB,
-        })!;
+        const pixels = requireFixture(
+          image.readPixels(left, top, {
+            width,
+            height,
+            colorType: kit.ColorType.RGBA_8888,
+            alphaType: kit.AlphaType.Unpremul,
+            colorSpace: kit.ColorSpace.SRGB,
+          }),
+          "skia-text-field-layout.test.ts:82: expected image.readPixels(left, top, { width, height, colorType: kit.ColorType.RGBA_8888, alphaType: kit.AlphaType.Unpremul, colorSpace: kit.ColorSpace.SRGB, }",
+        );
         let ink = 0;
         for (let i = 0; i < pixels.length; i += 4)
           if (pixels[i] + pixels[i + 1] + pixels[i + 2] < 600) ink++;
@@ -99,16 +106,19 @@ function fixture(children: Widget[], degradations: SkiaDegradation[] = []) {
       const rect = tree.layout.get(widget.id).contentRect;
       const image = surface.makeImageSnapshot();
       try {
-        const pixels = image.readPixels(Math.round(rect.left), Math.round(rect.top), {
-          width: Math.max(1, Math.round(rect.width)),
-          height: Math.max(1, Math.round(rect.height)),
-          colorType: kit.ColorType.RGBA_8888,
-          alphaType: kit.AlphaType.Unpremul,
-          colorSpace: kit.ColorSpace.SRGB,
-        })!;
+        const pixels = requireFixture(
+          image.readPixels(Math.round(rect.left), Math.round(rect.top), {
+            width: Math.max(1, Math.round(rect.width)),
+            height: Math.max(1, Math.round(rect.height)),
+            colorType: kit.ColorType.RGBA_8888,
+            alphaType: kit.AlphaType.Unpremul,
+            colorSpace: kit.ColorSpace.SRGB,
+          }),
+          "skia-text-field-layout.test.ts:102: expected image.readPixels(Math.round(rect.left), Math.round(rect.top), { width: Math.max(1, Math.round(rect.width)), height: Math.max(1, Math.round(rect.height",
+        );
         let red = 0;
         for (let i = 0; i < pixels.length; i += 4)
-          if (pixels[i]! > pixels[i + 1]! + 60 && pixels[i]! > pixels[i + 2]! + 60) red++;
+          if (pixels[i] > pixels[i + 1] + 60 && pixels[i] > pixels[i + 2] + 60) red++;
         return red;
       } finally {
         image.delete();

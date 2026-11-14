@@ -18,6 +18,7 @@
 //   'netfs:<pubkey>:/'               → /Neighbors/<hostname>
 //   'netfs:<pubkey>:<remotePath>'    → file/folder inside that peer
 
+import { promiseFrom } from "../std/promise.ts";
 import * as client from "./neighbors/internal/client.ts";
 import { getRoster } from "./neighbors/internal/lobby.ts";
 import { buildNameIndex, listingPeers, type Peer } from "./neighbors/internal/peer-names.ts";
@@ -89,7 +90,9 @@ type RemoteEntry = { path?: string; name?: string } & Record<string, unknown>;
 
 function shapeRemoteEntry(remoteEntry: RemoteEntry, pubkey: string, hostname: string) {
   const remotePath =
-    remoteEntry.path && remoteEntry.path !== "/" ? remoteEntry.path : "/" + remoteEntry.name;
+    remoteEntry.path && remoteEntry.path !== "/"
+      ? remoteEntry.path
+      : "/" + String(remoteEntry.name);
   const localSub = "/" + hostname + (remotePath === "/" ? "" : remotePath);
   return {
     ...remoteEntry,
@@ -130,8 +133,12 @@ function rootEntry() {
 // can't loop.
 function kickNetworkForBrowse() {
   import("./neighbors/internal/bootstrap.ts")
-    .then((m) => m.ensureNetworkForBrowse())
-    .catch((e) => console.warn("[net-fs] ensureNetworkForBrowse failed:", e));
+    .then((m) => {
+      m.ensureNetworkForBrowse();
+    })
+    .catch((e: unknown) => {
+      console.warn("[net-fs] ensureNetworkForBrowse failed:", e);
+    });
 }
 
 // ── Backend interface ────────────────────────────────────────────────
@@ -250,21 +257,29 @@ export const netFS = {
     };
   },
 
-  async mkdir(sub: string) {
-    // No remote mkdir in v1.
-    throwErofs(sub);
+  mkdir(sub: string) {
+    return promiseFrom(() => {
+      // No remote mkdir in v1.
+      throwErofs(sub);
+    });
   },
 
-  async patch(sub: string) {
-    throwErofs(sub);
+  patch(sub: string) {
+    return promiseFrom(() => {
+      throwErofs(sub);
+    });
   },
 
-  async move(srcSub: string) {
-    throwErofs(srcSub);
+  move(srcSub: string) {
+    return promiseFrom(() => {
+      throwErofs(srcSub);
+    });
   },
 
-  async remove(sub: string) {
-    throwErofs(sub);
+  remove(sub: string) {
+    return promiseFrom(() => {
+      throwErofs(sub);
+    });
   },
 
   // ── Id-keyed ──────────────────────────────────────────────────────
@@ -291,26 +306,36 @@ export const netFS = {
     return r;
   },
 
-  async writeById(id: string) {
-    throwErofs("id " + id);
+  writeById(id: string) {
+    return promiseFrom(() => {
+      throwErofs("id " + id);
+    });
   },
-  async patchById(id: string) {
-    throwErofs("id " + id);
+  patchById(id: string) {
+    return promiseFrom(() => {
+      throwErofs("id " + id);
+    });
   },
-  async removeById(id: string) {
-    throwErofs("id " + id);
+  removeById(id: string) {
+    return promiseFrom(() => {
+      throwErofs("id " + id);
+    });
   },
-  async renameById(id: string) {
-    throwErofs("id " + id);
+  renameById(id: string) {
+    return promiseFrom(() => {
+      throwErofs("id " + id);
+    });
   },
 
-  async pathFor(id: string) {
-    const parsed = parseId(id);
-    if (!parsed) return null;
-    if (parsed.pubkey == null) return "/";
-    const folderName = folderNameForPubkey(parsed.pubkey);
-    if (!folderName) return null;
-    return "/" + folderName + (parsed.remotePath === "/" ? "" : parsed.remotePath);
+  pathFor(id: string) {
+    return promiseFrom(() => {
+      const parsed = parseId(id);
+      if (!parsed) return null;
+      if (parsed.pubkey == null) return "/";
+      const folderName = folderNameForPubkey(parsed.pubkey);
+      if (!folderName) return null;
+      return "/" + folderName + (parsed.remotePath === "/" ? "" : parsed.remotePath);
+    });
   },
 };
 

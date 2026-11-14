@@ -1,3 +1,5 @@
+import { defined } from "../invariants.ts";
+import { itemAt } from "../../std/array.ts";
 // Wrench runtime — one Run of a project. DOM-free orchestration (the no-DOM
 // gate covers it): one VM, a window per shown form, and the
 // host bridge the generated prelude calls.
@@ -392,7 +394,7 @@ export function reportEventSampleError(
     wiring && (wiring.object === "" || wiring.object === "Form")
       ? (formName ?? "Form")
       : wiring?.object;
-  const where = wiring ? `${object}.${wiring.event}` : `callback ${id}`;
+  const where = wiring ? `${String(object)}.${wiring.event}` : `callback ${String(id)}`;
   const message = error instanceof Error ? error.message : String(error);
   output({ kind: "error", text: `Event sample error in ${where}: ${message}` });
 }
@@ -506,7 +508,9 @@ function programTerminal(terminal: NonNullable<RunInfo["terminal"]>): ProgramTer
   return {
     args: () => terminal.args,
     readLine: () => terminal.readLine(),
-    write: (text) => terminal.write(text),
+    write: (text) => {
+      terminal.write(text);
+    },
   };
 }
 
@@ -629,7 +633,7 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
   /** Step Into from design, until the first stop (see interpret). */
   let stepPending = false;
   let records: WrenErrorRecord[] = [];
-  let resolveEnded: () => void = () => {};
+  let resolveEnded: (completion: void | PromiseLike<void>) => void = () => {};
   const ended = new Promise<void>((resolve) => {
     resolveEnded = resolve;
   });
@@ -655,9 +659,12 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
    *  its run id, made with the document before any Wren runs, so the copy
    *  the program constructs next (newCopySource) takes it. */
   function newDocumentCopy(open: OpenDocument, inode: string | null): string {
-    const id = copyFormId(docForm!.id, `d${++documentCopies}`);
+    const id = copyFormId(
+      defined(docForm, "docForm must exist").id,
+      `d${String(++documentCopies)}`,
+    );
     pendingDocuments.set(id, { open, inode });
-    dbg("document copy", docForm!.doc.form.name, id);
+    dbg("document copy", defined(docForm, "docForm must exist").doc.form.name, id);
     return id;
   }
   /** Construct the document form's copy for run id `id` (made for `open`):
@@ -682,8 +689,8 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
         close: () => void open.close(),
       },
       {
-        formName: docForm!.doc.form.name,
-        docId: docForm!.id,
+        formName: defined(docForm, "docForm must exist").doc.form.name,
+        docId: defined(docForm, "docForm must exist").id,
         id,
         document: {
           label: documentTitle(open.document.path) || "Connecting…",
@@ -713,7 +720,7 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
           open: (path) => (inStartup ? openDocumentNow(path) : openDocumentPath(path)),
           export: (win, format) => {
             const doc = [...forms.values()].find((g) => g.host === win)?.document;
-            if (!doc || !docSpec) return Promise.reject(new Error("The window has no document."));
+            if (!doc) return Promise.reject(new Error("The window has no document."));
             return buildDocumentExport(docSpec.content, doc.document.value, format, {
               answers: (format) => answersAsk(program, "export", format),
               call: (name, value) => callExport(name, value),
@@ -742,7 +749,9 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
         onPath: (path) => {
           if (path) on.onPath(path);
         },
-        onGone: on.onGone,
+        onGone: () => {
+          on.onGone();
+        },
       }),
     isDraftPath: (path: string) => (docCfg ? isDraftPath(docCfg, path) : false),
     isWritable: (path: string) => isWritablePath(path),
@@ -755,7 +764,9 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
     },
     isEdited: (win: Window) => isDocumentEdited(win),
     setTimeout: (fn: () => void, ms: number) => later(ms, fn),
-    clearTimeout: (handle: unknown) => (handle as Timer).cancel(),
+    clearTimeout: (handle: unknown) => {
+      (handle as Timer).cancel();
+    },
   };
 
   const errorText = (error: unknown) => (error instanceof Error ? error.message : String(error));
@@ -777,7 +788,10 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
   const shareHooks: DocumentShareHooks = {
     async share(open) {
       if (!docSpec?.share) throw new Error("This app's documents are not shared.");
-      if (open.session()) return shareHooks.showShareInfo(open);
+      if (open.session()) {
+        shareHooks.showShareInfo(open);
+        return;
+      }
       const session = await hostSession({
         name: open.document.name,
         ...(shareScheme ? { scheme: shareScheme } : {}),
@@ -849,7 +863,7 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
     if (!docSpec || !docForm || state !== "running") return false;
     const entry = await vfsStat(path).catch(() => null);
     if (!entry?.id) return false;
-    const inode = String(entry.id);
+    const inode = entry.id;
     const showing = [...forms.values()].find(
       (f) => f.inode === inode && f.host.isLoaded() && !f.host.isClosed(),
     );
@@ -935,7 +949,9 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
     if (!f.host.isClosed()) windowSystem(f.host).pressCloseBox();
   }
 
-  const entered = createEnteredForms((fid, block) => currentDbg("dropped-stale", fid, block));
+  const entered = createEnteredForms((fid, block) => {
+    currentDbg("dropped-stale", fid, block);
+  });
   // Edit and Continue: the code each form and module runs and an apply in flight.
   const live = new Map<string, string>([
     ...project.forms.map((f) => [f.id, f.doc.code] as const),
@@ -949,8 +965,8 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
   const page: PageSetup = info.page ?? DEFAULT_PAGE_SETUP;
   let applying: Promise<ApplyResult> | null = null;
   let pendingIdleApply: {
-    resolve(result: ApplyResult): void;
-    reject(error: unknown): void;
+    resolve(this: void, result: ApplyResult): void;
+    reject(this: void, error: unknown): void;
   } | null = null;
   let errorSheetOpen = false;
   /** Lines each applied edit's class compiled at (see applyNow). */
@@ -958,7 +974,10 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
   /** Whether each form's class declared `construct new()` at boot (its boot
    *  class calls super() then; a re-swap keeps it that way). */
   const userConstructors = new Map<string, boolean>();
-  const unregister = proc.registerTeardown(() => end());
+  const unregister = proc.registerTeardown(() => {
+    end();
+    return ended;
+  });
   // The run is an explicit process service while its VM is alive. A form can
   // close during a waiting handler, which may still show another form. The
   // registry releases a windowless process only after this run ends.
@@ -966,6 +985,7 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
 
   /** Read through a call: an await may have ended the run meanwhile. */
   const over = () => state === "ended";
+  const currentState = (): RunState => state;
 
   function setState(next: RunState) {
     state = next;
@@ -996,9 +1016,9 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
     }
     abandonAsks(program, () => new Error("The app has ended."));
     startupDone();
-    vm?.dispose();
+    const disposal = vm?.dispose();
     vm = null;
-    resolveEnded();
+    resolveEnded(disposal);
   }
 
   /** Run `fn` once, `ms` from now, unless the run has ended by then. */
@@ -1066,12 +1086,16 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
     // on its desktop, so a draft the user closed goes by the document
     // chrome's rule), or — disposed without a close (its sheet's owner
     // went) — once the Unload that disposal runs has finished.
-    windowSystem(host).onLeave(() => teardownForm(f));
+    windowSystem(host).onLeave(() => {
+      teardownForm(f);
+    });
     host.own(() => {
       void host
         .close()
         .catch(() => {})
-        .finally(() => teardownForm(f));
+        .finally(() => {
+          teardownForm(f);
+        });
     });
   }
 
@@ -1084,7 +1108,9 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
       .group("Share")
       .onRun(() => {
         void (open.session() ? shareHooks.stopSharing(open) : shareHooks.share(open)).catch(
-          (error: unknown) => cb.output({ kind: "error", text: `YoreLink: ${errorText(error)}` }),
+          (error: unknown) => {
+            cb.output({ kind: "error", text: `YoreLink: ${errorText(error)}` });
+          },
         );
       });
     const relabel = () => share.label(open.session() ? "Stop YoreLink" : "YoreLink…");
@@ -1253,7 +1279,10 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
     if (over()) return;
     const startup = project.project.startup;
     const design = startup === STARTUP_MAIN ? undefined : designs.get(startup);
-    if (!design) return raise();
+    if (!design) {
+      raise();
+      return;
+    }
     const name = design.doc.form.name;
     guard(async () => {
       if (state !== "running") return;
@@ -1281,7 +1310,9 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
     if (win.lifecycle !== "mounted") return;
     // It answers once the window is up; a show that fails (the window was
     // closed meanwhile) is no error of the program's.
-    win.show().catch((error: unknown) => dbg("reshow failed", errorText(error)));
+    win.show().catch((error: unknown) => {
+      dbg("reshow failed", errorText(error));
+    });
   }
 
   /** The windows the program's code showed (`Window.new()…show()`, a form's
@@ -1328,7 +1359,7 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
   }
   function titleFor(formId?: unknown): string {
     const f = (typeof formId === "string" ? forms.get(formId) : null) ?? currentForm();
-    return (f ? f.host.getTitle() : null) ?? info.title ?? "Wrench";
+    return (f ? f.host.getTitle() : null) ?? info.title;
   }
 
   // ── Who calls the generated services (Dialog, Timer, Bus…) ───────────
@@ -1363,11 +1394,14 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
     : externalResource;
   // The program Program answers for: the project (a made app's, too).
   const program = makeProgram({
-    title: info.title ?? project.forms[0]?.doc.form.name ?? "",
-    path: info.path ?? "",
+    title: info.title,
+    path: info.path,
     app: info.app,
     // After the host call that asked returns: ending disposes the VM.
-    end: () => void later(0, () => end()),
+    end: () =>
+      void later(0, () => {
+        end();
+      }),
     ...(docForm
       ? {
           openFile: (path: string) => {
@@ -1461,7 +1495,7 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
     async (arg: string): Promise<string> => {
       const parsed: unknown = JSON.parse(arg);
       const value = await (fn as (...a: unknown[]) => unknown)(
-        ...(Array.isArray(parsed) ? parsed : [parsed]),
+        ...(Array.isArray(parsed) ? Array.from<unknown>(parsed) : [parsed]),
       );
       return JSON.stringify(value ?? null);
     };
@@ -1578,14 +1612,14 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
       const at = lib && r.line !== null ? locateLibraryLine(lib, r.line) : null;
       const label = r.kind === "compile" ? "Compile error" : "Runtime error";
       const loc = at
-        ? ` (${lib!.title} › ${at.module}, line ${at.line})`
+        ? ` (${defined(lib, "lib must exist").title} › ${at.module}, line ${String(at.line)})`
         : ` (${lib?.title ?? r.module})`;
       cb.output({ kind: "error", text: `${label}${where}${loc}: ${r.message}` });
       return null;
     }
     const at = place(r.line);
     const label = r.kind === "compile" ? "Compile error" : "Runtime error";
-    const loc = at ? ` (${unitName(at.unit)}, line ${at.line})` : "";
+    const loc = at ? ` (${unitName(at.unit)}, line ${String(at.line)})` : "";
     cb.output({
       kind: "error",
       text: `${label}${where}${loc}: ${r.message}`,
@@ -1607,10 +1641,12 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
       if (seen === "print") report(r, "");
       else if (typeof seen === "number") {
         const at = r.module ? null : place(r.line);
-        const where = at ? `${unitName(at.unit)}, line ${at.line}` : (r.module ?? "the program");
+        const where = at
+          ? `${unitName(at.unit)}, line ${String(at.line)}`
+          : (r.module ?? "the program");
         cb.output({
           kind: "error",
-          text: `(the same error at ${where}, ${seen} times: ${r.message})`,
+          text: `(the same error at ${where}, ${String(seen)} times: ${r.message})`,
           ...(at ? { unit: at.unit, line: at.line } : {}),
         });
       }
@@ -1639,7 +1675,7 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
       errorAsked = false;
       return;
     }
-    const loc = at ? ` at line ${at.line} of ${unitName(at.unit)}` : "";
+    const loc = at ? ` at line ${String(at.line)} of ${unitName(at.unit)}` : "";
     errorSheetOpen = true;
     const choice = await messageDialog(
       `${r.message}\n\nIn ${where.replace(/^ in /, "") || "the program"}${loc}.`,
@@ -1761,7 +1797,7 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
       const values: WatchValue[] = [];
       for (const expr of expressions) {
         const running = vm;
-        if (state !== "running" || !running) break;
+        if (currentState() !== "running" || !running) break;
         // Counted as running code, so the run cannot end under it.
         busy++;
         try {
@@ -1778,7 +1814,7 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
       }
       // An edit applied while the watches ran waits for the VM to go
       // quiet, which it now is.
-      if (state === "running" && !vmBusy()) {
+      if (currentState() === "running" && !vmBusy()) {
         maybeEnd();
         void applyWhenIdle();
       }
@@ -2035,7 +2071,7 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
         vm?.debugger?.resume("continue");
         return;
       }
-      const loc = next.unit ? ` at line ${next.line} of ${unitName(next.unit)}` : "";
+      const loc = next.unit ? ` at line ${String(next.line)} of ${unitName(next.unit)}` : "";
       // Raised inside a library: say where there, then the call that got it.
       const lib = libraryFrame(raw.frames);
       const where = lib
@@ -2104,7 +2140,7 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
       // The file's newest lines first: after an edit, the stopped call moves
       // onto the new body there ("edit the line and run it again").
       const lines = combinedLines(unit, line);
-      const newest = lines[lines.length - 1];
+      const newest = itemAt(lines, lines.length - 1);
       let result: WrenSetLineResult = "no-statement";
       if (newest !== undefined) result = await debuggerApi.setNextStatement(newest);
       if (result !== "no-statement" || unit !== stopped.unit) return moved(result);
@@ -2141,7 +2177,7 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
     setState("starting");
     const runnableCode = new Map<string, string>();
     cb.diagnostics([]);
-    cb.output({ kind: "info", text: `// Run ${info.title ?? "the project"}` });
+    cb.output({ kind: "info", text: `// Run ${info.title}` });
     const boot: BootForm[] = [];
     for (const { id, doc } of project.forms) {
       const cls = findClass(outline(doc.code), doc.form.name);
@@ -2170,7 +2206,9 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
         id,
         name: doc.form.name,
         userConstructor,
-        handlers: [...designs.get(id)!.handlers].map(([method, arity]) => ({ method, arity })),
+        handlers: [...defined(designs.get(id), "designs.get(id) must exist").handlers].map(
+          ([method, arity]) => ({ method, arity }),
+        ),
         objects: formObjects(doc),
       });
     }
@@ -2231,7 +2269,7 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
     resolved = await resolveLibraries(project, info.file ?? "", info.readLibrary ?? readVfsText);
     if (over()) return;
     libraryUnits = libraryControlsOf(resolved);
-    const bad = resolved.problems[0];
+    const bad = itemAt(resolved.problems, 0);
     if (bad) {
       const lib = bad.from ? resolved.libraries.get(bad.from) : null;
       if (bad.from === null) refuse(`Compile error: ${bad.message}`, bad.unit, bad.line);
@@ -2256,7 +2294,7 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
           {
             closeToTray: project.project.app.closeToTray,
             rowsDebug: storage.get("yore.wrench.rowsDebug") === "1",
-            run: `wrench-run:${serial}`,
+            run: `wrench-run:${String(serial)}`,
             placeKey: info.placeKey,
             desktop: !!info.desktop,
           },
@@ -2271,7 +2309,15 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
           onEventError: (id, error) => {
             const owner = blockOwners.get(id);
             const form = owner ? forms.get(owner) : null;
-            reportEventSampleError(cb.output, id, blockEvents.get(id), form?.doc.form.name, error);
+            reportEventSampleError(
+              (entry) => {
+                cb.output(entry);
+              },
+              id,
+              blockEvents.get(id),
+              form?.doc.form.name,
+              error,
+            );
           },
           // An event block belongs to the form its object is on (the form,
           // a control, a row control); any other block to the form whose
@@ -2340,7 +2386,13 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
                 stopOnErrors: true,
                 onPause: (p) => void onPause(p),
                 blocks: { stepInto: () => stepPending },
-                ...(debugTraceOn() ? { trace: (line: string) => dtrace("engine:", line) } : {}),
+                ...(debugTraceOn()
+                  ? {
+                      trace: (line: string) => {
+                        dtrace("engine:", line);
+                      },
+                    }
+                  : {}),
               },
             }
           : {}),
@@ -2353,7 +2405,7 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
         }),
       });
       if (over()) {
-        created.dispose();
+        await created.dispose();
         return;
       }
       vm = created;
@@ -2415,7 +2467,7 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
       } else {
         // The boot source is generated; a compile error in it is Wrench's
         // bug, and must never leave a run that looks alive but hears nothing.
-        const first = booted.reports[0];
+        const first = itemAt(booted.reports, 0);
         cb.output({
           kind: "error",
           text: `The run could not start: ${first ? first.message : "the forms could not be created."}`,
@@ -2469,7 +2521,7 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
         busy--;
         startedUp = true;
         startupDone();
-        if (state === "running" && !vmBusy()) {
+        if (currentState() === "running" && !vmBusy()) {
           cb.settled?.();
           maybeEnd();
           void applyWhenIdle();

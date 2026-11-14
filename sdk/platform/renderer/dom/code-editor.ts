@@ -1,3 +1,4 @@
+import { itemAt } from "../../../std/array.ts";
 import { prefersReducedMotion } from "../../preferences.ts";
 import { prepareCopiedText, preparePastedText } from "../../clipboard.ts";
 import type { EditorChrome } from "../editor-chrome-contract.ts";
@@ -106,6 +107,11 @@ export class CodeEditorSurface {
   #atomicHit = false;
   #state: CodeEditorState;
   #view: EditingPresentation | null = null;
+  #currentView(): EditingPresentation {
+    const view = this.#view;
+    if (!view) throw new TypeError("Code editor view is unavailable");
+    return view;
+  }
   readonly #frame = document.createElement("div");
   /** The focus ring, over the editor's own layers (an outline on the host
    *  would paint under them). */
@@ -186,8 +192,8 @@ export class CodeEditorSurface {
       style.outlineOffset = "";
       return;
     }
-    style.outline = `${value.width}px ${value.pattern ?? "solid"} ${cssColor(value.color)}`;
-    style.outlineOffset = `${value.offset}px`;
+    style.outline = `${String(value.width)}px ${value.pattern ?? "solid"} ${cssColor(value.color)}`;
+    style.outlineOffset = `${String(value.offset)}px`;
   }
 
   /** The private element that holds the keyboard focus for the editor:
@@ -241,7 +247,7 @@ export class CodeEditorSurface {
       minHeight: "100%",
       minWidth: "100%",
       boxSizing: "border-box",
-      padding: `${EDITOR.contentInsetY}px ${EDITOR.contentInsetX}px`,
+      padding: `${String(EDITOR.contentInsetY)}px ${String(EDITOR.contentInsetX)}px`,
       tabSize: "4",
       cursor: "text",
       userSelect: "none",
@@ -263,8 +269,8 @@ export class CodeEditorSurface {
       overflow: "hidden",
       pointerEvents: "none",
       color: "rgb(var(--c-fg))",
-      background: `color-mix(in srgb, var(--bg-input, var(--bg-window)) ${(1 - EDITOR.gutterAccentMix) * 100}%, rgb(var(--c-accent)))`,
-      borderRight: `1px solid rgb(var(--c-fg) / ${EDITOR.gutterBorderOpacity})`,
+      background: `color-mix(in srgb, var(--bg-input, var(--bg-window)) ${String((1 - EDITOR.gutterAccentMix) * 100)}%, rgb(var(--c-accent)))`,
+      borderRight: `1px solid rgb(var(--c-fg) / ${String(EDITOR.gutterBorderOpacity)})`,
       fontFamily: domFontFamily("code"),
     });
     Object.assign(this.#gutterMarks.style, {
@@ -326,8 +332,20 @@ export class CodeEditorSurface {
       },
       options,
     );
-    this.#input.addEventListener("keydown", (event) => this.#keydown(event), options);
-    this.#input.addEventListener("beforeinput", (event) => this.#beforeinput(event), options);
+    this.#input.addEventListener(
+      "keydown",
+      (event) => {
+        this.#keydown(event);
+      },
+      options,
+    );
+    this.#input.addEventListener(
+      "beforeinput",
+      (event) => {
+        this.#beforeinput(event);
+      },
+      options,
+    );
     this.#input.addEventListener(
       "compositionstart",
       () => {
@@ -482,7 +500,9 @@ export class CodeEditorSurface {
     );
     this.#text.addEventListener(
       "pointerleave",
-      () => this.callbacks.onHoverPosition(null),
+      () => {
+        this.callbacks.onHoverPosition(null);
+      },
       options,
     );
     for (const type of ["pointerup", "pointercancel"] as const)
@@ -518,31 +538,48 @@ export class CodeEditorSurface {
       },
       options,
     );
-    this.#viewport.addEventListener("scroll", () => this.#render(), options);
-    document.fonts.addEventListener("loadingdone", () => this.#render(), options);
+    this.#viewport.addEventListener(
+      "scroll",
+      () => {
+        this.#render();
+      },
+      options,
+    );
+    document.fonts.addEventListener(
+      "loadingdone",
+      () => {
+        this.#render();
+      },
+      options,
+    );
     this.#applyType();
     const stopType = onCoreCodeFontChange(() => {
       this.#applyType();
       this.#render();
     });
     this.#abort.signal.addEventListener("abort", stopType, { once: true });
-    this.#observer = new ResizeObserver(() => this.#render());
+    this.#observer = new ResizeObserver(() => {
+      this.#render();
+    });
     this.#observer.observe(host);
     this.#observer.observe(this.#viewport);
-    queueMicrotask(() => this.#render());
+    queueMicrotask(() => {
+      this.#render();
+    });
   }
 
   /** Set the text in the selected code face's type (codeEditorType),
    *  again whenever that face changes. */
   #applyType(): void {
-    const transparent = this.#state.transparentBackground === true;
+    const transparent = this.#state.transparentBackground;
     const { size, lineHeight } = codeEditorType(transparent);
-    const leading = typeof lineHeight === "number" ? String(lineHeight) : `${lineHeight.value}px`;
+    const leading =
+      typeof lineHeight === "number" ? String(lineHeight) : `${String(lineHeight.value)}px`;
     for (const element of [this.#viewport, this.#gutter]) {
-      element.style.fontSize = `${size}px`;
+      element.style.fontSize = `${String(size)}px`;
       element.style.lineHeight = leading;
     }
-    this.#input.style.height = `${Math.round(codeEditorLinePitch(transparent))}px`;
+    this.#input.style.height = `${String(Math.round(codeEditorLinePitch(transparent)))}px`;
   }
 
   update(state: CodeEditorState): void {
@@ -724,7 +761,9 @@ export class CodeEditorSurface {
   }
 
   #deferredClipboard(cut: boolean): void {
-    if (!navigator.clipboard?.write || typeof ClipboardItem === "undefined")
+    const browser: { readonly clipboard?: Partial<Clipboard> } = navigator;
+    const clipboard = browser.clipboard;
+    if (!clipboard?.write || typeof ClipboardItem === "undefined")
       throw new Error("Deferred editor clipboard writes are unavailable");
     const accepted = this.#applyNow({ type: "read" });
     let copiedAt: EditingPresentation | null = null;
@@ -751,8 +790,10 @@ export class CodeEditorSurface {
     void data.catch(() => {});
     let write: Promise<void>;
     try {
-      write = navigator.clipboard.write([new ClipboardItem({ "text/plain": data })]);
+      write = clipboard.write([new ClipboardItem({ "text/plain": data })]);
     } catch (error) {
+      // Propagate the original host/operation rejection identity, including nullable or non-Error reasons.
+      // oxlint-disable-next-line typescript/prefer-promise-reject-errors
       write = Promise.reject(error);
     }
     let written = false;
@@ -761,7 +802,11 @@ export class CodeEditorSurface {
     });
     this.#trackInput(ready);
     this.#dispatchInput(() => {
-      if (!written) throw new EditorInputPending(ready);
+      if (!written) {
+        // The input queue catches this exact pending token to resume its operation.
+        // oxlint-disable-next-line typescript/only-throw-error
+        throw new EditorInputPending(ready);
+      }
       if (!cut || !copiedAt) return;
       const current = this.#applyNow({ type: "read" });
       if (
@@ -804,7 +849,7 @@ export class CodeEditorSurface {
   #trackInput(work: Promise<void>): void {
     const tracked = work.then(
       () => {},
-      (error) => {
+      (error: unknown) => {
         this.#inputFailures.add(error);
       },
     );
@@ -814,7 +859,7 @@ export class CodeEditorSurface {
 
   async inputSettled(): Promise<void> {
     while (this.#inputEffects.size) await Promise.all(this.#inputEffects);
-    await this.#inputQueue.settled().catch((error) => {
+    await this.#inputQueue.settled().catch((error: unknown) => {
       this.#inputFailures.add(error);
     });
     if (this.#inputFailures.size === 1) throw this.#inputFailures.values().next().value;
@@ -954,7 +999,7 @@ export class CodeEditorSurface {
     };
     const pending = this.#dispatchInput(() => {
       if (cancelled) return;
-      const view = this.#view!;
+      const view = this.#currentView();
       const m = shortcut.modifiers;
       if (
         this.inputServices.prepareNavigation &&
@@ -965,6 +1010,8 @@ export class CodeEditorSurface {
         !m.ctrl &&
         !m.alt
       ) {
+        // The input queue catches this exact pending token to resume its operation.
+        // oxlint-disable-next-line typescript/only-throw-error
         throw new EditorInputPending(
           this.inputServices
             .prepareNavigation(view.session, shortcut.key === "ArrowRight", m.shift)
@@ -972,7 +1019,7 @@ export class CodeEditorSurface {
               () => {
                 preparedRevision = view.state.revision;
               },
-              (error) => {
+              (error: unknown) => {
                 if (!(error instanceof EditingNavigationCancelled)) throw error;
                 cancelled = true;
               },
@@ -1036,13 +1083,13 @@ export class CodeEditorSurface {
       }
     }
     const caretAt = (offset: number, association: -1 | 0 | 1 = 0) => {
-      const key = `${offset}:${association}`;
+      const key = `${String(offset)}:${String(association)}`;
       let rect = geometry.carets.get(key);
       if (!rect) geometry.carets.set(key, (rect = this.#caret(offset, association)));
       return rect;
     };
     const hitAt = (x: number, y: number) => {
-      const key = `${x}:${y}`;
+      const key = `${String(x)}:${String(y)}`;
       let offset = geometry.hits.get(key);
       if (offset === undefined) geometry.hits.set(key, (offset = this.#hit(x, y, true, caretAt)));
       return offset;
@@ -1122,7 +1169,8 @@ export class CodeEditorSurface {
         if (this.#runs[middle].end <= offset) low = middle + 1;
         else high = middle;
       }
-      const run = this.#runs[low] ?? this.#runs.at(-1)!;
+      const run = this.#runs.at(low) ?? this.#runs.at(-1);
+      if (!run) throw new TypeError("Code editor has no rendered text run");
       return {
         node: run.node,
         offset: run.folded ? 0 : Math.max(0, Math.min(run.node.length, offset - run.start)),
@@ -1154,7 +1202,7 @@ export class CodeEditorSurface {
     const rectangles = this.#range(offset, offset).getClientRects();
     // At a bidi boundary Chromium returns the preceding and following
     // insertion points separately. Their union is not a caret rectangle.
-    const rect = rectangles[association > 0 ? rectangles.length - 1 : 0];
+    const rect = rectangles.item(association > 0 ? rectangles.length - 1 : 0);
     if (rect?.height) return new DOMRect(rect.left, rect.top, 1, rect.height);
     const prior = this.#range(Math.max(0, offset - 1), offset).getBoundingClientRect();
     if (prior.height) return new DOMRect(prior.right, prior.top, 1, prior.height);
@@ -1239,7 +1287,7 @@ export class CodeEditorSurface {
 
   #pointerHit(x: number, y: number) {
     const offset = this.#hit(x, y, true);
-    const view = this.#view!;
+    const view = this.#currentView();
     if (!this.inputServices.preparePointer || view.state.composing || this.#atomicHit)
       return { offset, bidi: undefined };
     return this.#directionalHit(offset, x, y);
@@ -1252,7 +1300,7 @@ export class CodeEditorSurface {
     caret: (offset: number, association?: -1 | 0 | 1) => DOMRect = (offset, association) =>
       this.#caret(offset, association),
   ) {
-    const view = this.#view!;
+    const view = this.#currentView();
     const cached = this.#pointerRuns.find(
       (entry) =>
         entry.document === view.document &&
@@ -1260,8 +1308,12 @@ export class CodeEditorSurface {
           entry.runs.some((run) => run.from <= offset && offset <= run.to)),
     );
     if (!cached) {
+      const preparePointer = this.inputServices.preparePointer?.bind(this.inputServices);
+      if (!preparePointer) throw new TypeError("Code editor pointer preparation is unavailable");
+      // The input queue catches this exact pending token to resume its operation.
+      // oxlint-disable-next-line typescript/only-throw-error
       throw new EditorInputPending(
-        this.inputServices.preparePointer!(view.session, offset).then(
+        preparePointer(view.session, offset).then(
           (runs) => {
             this.#pointerRuns = this.#pointerRuns.filter(
               (entry) => entry.document === view.document,
@@ -1272,7 +1324,7 @@ export class CodeEditorSurface {
             if (this.#pointerRuns.length > limit)
               this.#pointerRuns.splice(0, this.#pointerRuns.length - limit);
           },
-          (error) => {
+          (error: unknown) => {
             if (!(error instanceof EditingNavigationCancelled)) throw error;
             this.#pointerRuns = [];
           },
@@ -1286,7 +1338,9 @@ export class CodeEditorSurface {
       };
     return editorPointerHit(cached.runs, x, y, caret, (at) => {
       if (at === view.document.length) return [at];
-      const segment = this.#pointerSegments!.segments.containing(at);
+      const segments = this.#pointerSegments;
+      if (!segments) throw new TypeError("Code editor pointer segments were released");
+      const segment = segments.segments.containing(at);
       return segment ? [segment.index, segment.index + segment.segment.length] : [at];
     });
   }
@@ -1299,8 +1353,8 @@ export class CodeEditorSurface {
     // box: opening windows also have a perspective rotation. Keep the probes
     // in the visible scrollport so they never enlarge the document extent.
     this.#planeProbes.forEach((probe, i) => {
-      probe.style.left = `${this.#viewport.scrollLeft + planePoints[i].x}px`;
-      probe.style.top = `${this.#viewport.scrollTop + planePoints[i].y}px`;
+      probe.style.left = `${String(this.#viewport.scrollLeft + planePoints[i].x)}px`;
+      probe.style.top = `${String(this.#viewport.scrollTop + planePoints[i].y)}px`;
     });
     const screenPoints = this.#planeProbes.map((probe) => {
       const rect = probe.getBoundingClientRect();
@@ -1315,7 +1369,10 @@ export class CodeEditorSurface {
     } catch (error) {
       if (!(error instanceof Error) || error.message !== "Editor presentation plane is singular")
         throw error;
-      if (this.#projectionRetries++ < 60) requestAnimationFrame(() => this.#render());
+      if (this.#projectionRetries++ < 60)
+        requestAnimationFrame(() => {
+          this.#render();
+        });
       return null;
     }
   }
@@ -1377,14 +1434,14 @@ export class CodeEditorSurface {
         codeActions: this.#state.codeActions !== null,
       });
       this.#gutter.style.display = gutter ? "block" : "none";
-      this.#gutter.style.width = `${gutter}px`;
-      this.#gutter.style.height = `${this.#viewport.clientHeight}px`;
+      this.#gutter.style.width = `${String(gutter)}px`;
+      this.#gutter.style.height = `${String(this.#viewport.clientHeight)}px`;
       // Compact command lines use 2px above and below each line.
       // Keep the content padding in step or even an empty prompt scrolls.
       const inset = codeEditorInsets(this.#state.transparentBackground, this.#state.commandLine);
-      this.#text.style.paddingTop = `${inset.y}px`;
-      this.#text.style.paddingBottom = `${inset.y}px`;
-      this.#text.style.paddingLeft = `${inset.x + gutter}px`;
+      this.#text.style.paddingTop = `${String(inset.y)}px`;
+      this.#text.style.paddingBottom = `${String(inset.y)}px`;
+      this.#text.style.paddingLeft = `${String(inset.x + gutter)}px`;
       const lineHeight = Number.parseFloat(getComputedStyle(this.#text).lineHeight);
       const visible =
         !this.#state.wrap && !view.hiddenFolds.length && !view.inlayHints.length
@@ -1445,7 +1502,7 @@ export class CodeEditorSurface {
         const to = visible?.to ?? view.state.text.length;
         if (visible && visible.first) {
           const spacer = document.createElement("div");
-          spacer.style.height = `${visible.first * lineHeight}px`;
+          spacer.style.height = `${String(visible.first * lineHeight)}px`;
           this.#text.append(spacer);
         }
         const boundaries = new Set([from, to]);
@@ -1516,7 +1573,7 @@ export class CodeEditorSurface {
             // The shared session resolves overlays into ordered, disjoint
             // ranges. Advance once rather than rescanning them for each span.
             while (syntaxIndex < syntax.length && syntax[syntaxIndex].end <= start) syntaxIndex++;
-            const range = syntax[syntaxIndex];
+            const range = itemAt(syntax, syntaxIndex);
             for (let part = start; part < end; ) {
               let next = Math.min(end, part + 4_096);
               if (next < end && /[\uDC00-\uDFFF]/.test(view.state.text[next])) next++;
@@ -1554,7 +1611,7 @@ export class CodeEditorSurface {
         });
         if (visible && visible.last < visible.total) {
           const spacer = document.createElement("div");
-          spacer.style.height = `${(visible.total - visible.last) * lineHeight}px`;
+          spacer.style.height = `${String((visible.total - visible.last) * lineHeight)}px`;
           this.#text.append(spacer);
         }
         if (!view.state.text && this.#state.placeholder) {
@@ -1627,10 +1684,10 @@ export class CodeEditorSurface {
         const element = document.createElement("div");
         Object.assign(element.style, {
           position: "absolute",
-          left: `${rect.left - box.left + this.#viewport.scrollLeft}px`,
-          top: `${rect.top - box.top + this.#viewport.scrollTop}px`,
-          width: `${caret ? 1 : rect.width}px`,
-          height: `${rect.height}px`,
+          left: `${String(rect.left - box.left + this.#viewport.scrollLeft)}px`,
+          top: `${String(rect.top - box.top + this.#viewport.scrollTop)}px`,
+          width: `${String(caret ? 1 : rect.width)}px`,
+          height: `${String(rect.height)}px`,
           background: color,
         });
         if (blink) {
@@ -1708,10 +1765,10 @@ export class CodeEditorSurface {
           Object.assign(number.style, {
             position: "absolute",
             left: view.diagnostics.length ? "16px" : "0",
-            width: `${codeEditorLineNumberWidth(lineCount)}px`,
+            width: `${String(codeEditorLineNumberWidth(lineCount))}px`,
             textAlign: "right",
             opacity: String(EDITOR.lineNumberOpacity),
-            top: `${row.top - box.top}px`,
+            top: `${String(row.top - box.top)}px`,
           });
           this.#gutterMarks.append(number);
         }
@@ -1750,7 +1807,7 @@ export class CodeEditorSurface {
             left: "0",
             width: "16px",
             textAlign: "center",
-            top: `${row.top}px`,
+            top: `${String(row.top)}px`,
             color: `rgb(var(--c-${severity}))`,
           });
           this.#gutterMarks.append(marker);
@@ -1761,11 +1818,11 @@ export class CodeEditorSurface {
           const decoration = document.createElement("div");
           Object.assign(decoration.style, {
             position: "absolute",
-            left: `${gutter + 14}px`,
+            left: `${String(gutter + 14)}px`,
             right: "0",
-            top: `${row.top - (execution ? (lineHeight - row.height) / 2 : 0) - box.top + this.#viewport.scrollTop}px`,
+            top: `${String(row.top - (execution ? (lineHeight - row.height) / 2 : 0) - box.top + this.#viewport.scrollTop)}px`,
             height: execution
-              ? `${last.bottom - row.top + lineHeight - (row.height + last.height) / 2}px`
+              ? `${String(last.bottom - row.top + lineHeight - (row.height + last.height) / 2)}px`
               : "1px",
             background: execution ? "rgb(var(--c-accent) / .15)" : "rgb(var(--c-accent) / .4)",
           });
@@ -1779,7 +1836,7 @@ export class CodeEditorSurface {
         ) => {
           const control = document.createElement("button");
           control.type = "button";
-          control.setAttribute("aria-label", `${label} on line ${line}`);
+          control.setAttribute("aria-label", `${label} on line ${String(line)}`);
           if (typeof glyph === "string") control.textContent = glyph;
           else {
             control.style.display = "grid";
@@ -1789,10 +1846,10 @@ export class CodeEditorSurface {
           control.disabled = view.state.composing !== null;
           Object.assign(control.style, {
             position: "absolute",
-            left: `${left}px`,
-            top: `${row.top - box.top}px`,
+            left: `${String(left)}px`,
+            top: `${String(row.top - box.top)}px`,
             width: "16px",
-            height: `${row.height}px`,
+            height: `${String(row.height)}px`,
             border: "0",
             padding: "0",
             background: "transparent",
@@ -1831,7 +1888,7 @@ export class CodeEditorSurface {
         const testMark = this.#state.testMarks?.find((mark) => mark.line === line);
         if (testMark) {
           const icon = document.createElement("span");
-          const mask = `url("${iconAsset("play")}") center / contain no-repeat`;
+          const mask = `url("${String(iconAsset("play"))}") center / contain no-repeat`;
           Object.assign(icon.style, {
             display: "block",
             width: "12px",
@@ -1857,7 +1914,7 @@ export class CodeEditorSurface {
         const button = document.createElement("button");
         button.type = "button";
         const icon = document.createElement("span");
-        const mask = `url("${iconAsset(fold.collapsed ? "chevron-right" : "chevron-down")}") center / contain no-repeat`;
+        const mask = `url("${String(iconAsset(fold.collapsed ? "chevron-right" : "chevron-down"))}") center / contain no-repeat`;
         Object.assign(icon.style, {
           display: "block",
           width: "12px",
@@ -1873,10 +1930,10 @@ export class CodeEditorSurface {
           position: "absolute",
           display: "grid",
           placeItems: "center",
-          left: `${gutter - EDITOR.foldGutterWidth}px`,
-          top: `${row.top - box.top}px`,
+          left: `${String(gutter - EDITOR.foldGutterWidth)}px`,
+          top: `${String(row.top - box.top)}px`,
           width: "14px",
-          height: `${row.height}px`,
+          height: `${String(row.height)}px`,
           padding: "0",
           border: "0",
           background: "transparent",
@@ -1933,8 +1990,8 @@ export class CodeEditorSurface {
         Object.assign(label.style, {
           position: "absolute",
           color,
-          left: `${caret.left - box.left + this.#viewport.scrollLeft + 2}px`,
-          top: `${Math.max(0, caret.top - box.top + this.#viewport.scrollTop - 14)}px`,
+          left: `${String(caret.left - box.left + this.#viewport.scrollLeft + 2)}px`,
+          top: `${String(Math.max(0, caret.top - box.top + this.#viewport.scrollTop - 14))}px`,
           fontSize: "11px",
         });
         this.#marks.append(label);
@@ -1968,8 +2025,8 @@ export class CodeEditorSurface {
       }
       const caret = caretAt(view.state.selection.focus, view.state.selection.bidi?.association);
       Object.assign(this.#input.style, {
-        left: `${caret.left - box.left + this.#viewport.scrollLeft}px`,
-        top: `${caret.top - box.top + this.#viewport.scrollTop}px`,
+        left: `${String(caret.left - box.left + this.#viewport.scrollLeft)}px`,
+        top: `${String(caret.top - box.top + this.#viewport.scrollTop)}px`,
       });
       this.#input.readOnly = this.#state.readOnly;
       const bounds = (rect: { left: number; top: number; right: number; bottom: number }) => ({
@@ -2019,10 +2076,13 @@ export class CodeEditorSurface {
           view.document === this.#inputDocument ? this.#inputWindow : null,
           selection.anchor,
         );
+        const currentInputWindow = (): TextareaWindow | null => this.#inputWindow;
+        const previousWindow = currentInputWindow();
         if (
           view.document !== this.#inputDocument ||
-          inputWindow.from !== this.#inputWindow?.from ||
-          inputWindow.to !== this.#inputWindow?.to
+          !previousWindow ||
+          inputWindow.from !== previousWindow.from ||
+          inputWindow.to !== previousWindow.to
         ) {
           this.#input.value = inputWindow.text;
           this.#inputDocument = view.document;

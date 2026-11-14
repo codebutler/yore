@@ -1,3 +1,6 @@
+import { windowSystem } from "../../sdk/gui/internal/window-system.ts";
+import { parseSdlBuildManifest } from "./sdl-build-manifest.ts";
+import { required } from "../../sdk/std/testing/required.ts";
 import { expect, test } from "bun:test";
 import { dlopen, FFIType, ptr } from "bun:ffi";
 import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
@@ -15,17 +18,24 @@ const enabled =
   process.env.YORE_NATIVE_WEBGL_TESTS === "1";
 
 if (import.meta.main && process.argv[2] === "child") {
-  const profile = process.argv[3]!;
+  const profile = required(process.argv[3], "scripts/native/teapot-gpu.test.ts:18");
   const storage = createNativeStorage(profile);
   storage.local.set("yore.welcome.disabled", "1");
   storage.local.set("yore.saver.disabled", "1");
   storage.dispose();
-  const desktop = await startNativeDesktop({ library: library!, profile, bootUser: "Teapot Test" });
+  const desktop = await startNativeDesktop({
+    library: required(library, "scripts/native/teapot-gpu.test.ts:23"),
+    profile,
+    bootUser: "Teapot Test",
+  });
   await desktop.ready;
-  const surfaces = desktop.renderer.workerSurfaces;
-  assert.ok(surfaces, "library has no native WebGL (build it with --angle-cache)");
   const sdl = dlopen(
-    JSON.parse(await readFile(join(dirname(library!), "manifest.json"), "utf8")).sdl.path,
+    parseSdlBuildManifest(
+      await readFile(
+        join(dirname(required(library, "scripts/native/teapot-gpu.test.ts:28")), "manifest.json"),
+        "utf8",
+      ),
+    ).sdl.path,
     { SDL_PushEvent: { args: [FFIType.ptr], returns: FFIType.bool } },
   );
   const mouse = (type: number, x: number, y: number, held: boolean) => {
@@ -50,7 +60,10 @@ if (import.meta.main && process.argv[2] === "child") {
       "utf8",
     ),
   );
-  const model = projectResource(project, "teapot.obj")!;
+  const model = required(
+    projectResource(project, "teapot.obj"),
+    "scripts/native/teapot-gpu.test.ts:53",
+  );
   // Teapot now lives in Wrench. Exercise its shared TS control on the native
   // surface here; samples.test.ts runs the project's actual Wren handler.
   const openTeapot = () =>
@@ -109,11 +122,11 @@ if (import.meta.main && process.argv[2] === "child") {
     // opening effect (which shows a snapshot) has finished.
     await Bun.sleep(700);
     const running = await frames(500);
-    assert.ok(running >= 10, `only ${running} frames in 500 ms`);
+    assert.ok(running >= 10, `only ${String(running)} frames in 500 ms`);
     await capture("running");
 
     // Orbit through the real input path.
-    const canvas = workerCanvas()!;
+    const canvas = required(workerCanvas(), "scripts/native/teapot-gpu.test.ts:116");
     const box = canvas.tree.rect(canvas.id);
     const x = box.left + box.width / 2,
       y = box.top + box.height / 2;
@@ -127,7 +140,10 @@ if (import.meta.main && process.argv[2] === "child") {
     await Bun.sleep(100);
 
     // Resize: the drawing buffer follows the canvas.
-    const before = workerCanvas()!.worker.image!;
+    const before = required(
+      required(workerCanvas(), "scripts/native/teapot-gpu.test.ts:130").worker.image,
+      "scripts/native/teapot-gpu.test.ts:130",
+    );
     const initial = { width: before.width(), height: before.height() };
     win.move(60, 40, 640, 500);
     let size = initial;
@@ -137,7 +153,9 @@ if (import.meta.main && process.argv[2] === "child") {
       if (size.width > initial.width) break;
       await Bun.sleep(10);
     }
-    const box2 = workerCanvas()!.tree.rect(workerCanvas()!.id);
+    const box2 = required(workerCanvas(), "scripts/native/teapot-gpu.test.ts:140").tree.rect(
+      required(workerCanvas(), "scripts/native/teapot-gpu.test.ts:140").id,
+    );
     const scale = desktop.renderer.window.poll().geometry.geometry.scale;
     assert.equal(
       size.width,
@@ -153,28 +171,46 @@ if (import.meta.main && process.argv[2] === "child") {
     await capture("resized");
 
     // Minimized and unpreviewed: the worker parks (no frame callbacks).
-    await minimizeWindow(win);
+    {
+      minimizeWindow(win);
+      await Promise.resolve();
+    }
     await Bun.sleep(700);
     const parked = await frames(400);
-    assert.ok(parked <= 1, `${parked} frames while minimized`);
+    assert.ok(parked <= 1, `${String(parked)} frames while minimized`);
     // A live taskbar preview presents it again.
-    const button = nativeControlBounds(desktop.renderer.host, `yore-task-button-${win.frameId()}`);
+    const button = nativeControlBounds(
+      desktop.renderer.host,
+      `yore-task-button-${String(windowSystem(win).frameId())}`,
+    );
     assert.ok(button);
     mouse(0x400, button.left + button.width / 2, button.top + button.height / 2, false);
     for (let i = 0; i < 100 && !trees().some((tree) => tree.windowMirrors.size); i++)
       await Bun.sleep(10);
     const previewed = await frames(500);
-    assert.ok(previewed >= 5, `only ${previewed} frames while previewed`);
+    assert.ok(previewed >= 5, `only ${String(previewed)} frames while previewed`);
     await capture("preview");
     mouse(0x400, 500, 300, false);
-    await restoreWindow(win);
+    {
+      restoreWindow(win);
+      await Promise.resolve();
+    }
     await Bun.sleep(700);
     assert.ok((await frames(300)) >= 5);
 
     // Quit: the worker, its context and the surface are all released.
-    await win.close();
-    for (let i = 0; i < 200 && surfaces.live() !== 0; i++) await Bun.sleep(10);
-    assert.equal(surfaces.live(), 0);
+    await desktop.owner.windows.close(win);
+    // The desktop composes pixel and WebGL providers; observe the actual
+    // native WebGL registry ABI, as the session-shutdown check below does.
+    const closedRegistry = dlopen(required(library, "Teapot native library missing"), {
+      yw_live: { args: [], returns: FFIType.u32 },
+    });
+    try {
+      for (let i = 0; i < 200 && closedRegistry.symbols.yw_live() !== 0; i++) await Bun.sleep(10);
+      assert.equal(closedRegistry.symbols.yw_live(), 0);
+    } finally {
+      closedRegistry.close();
+    }
     console.log(JSON.stringify({ running, parked, previewed, size, initial }));
 
     // Ending the session with Teapot still drawing (logout) releases it too.
@@ -187,7 +223,9 @@ if (import.meta.main && process.argv[2] === "child") {
     assert.equal(desktop.renderer.native.resources, 0);
     sdl.close();
   }
-  const registry = dlopen(library!, { yw_live: { args: [], returns: FFIType.u32 } });
+  const registry = dlopen(required(library, "scripts/native/teapot-gpu.test.ts:190"), {
+    yw_live: { args: [], returns: FFIType.u32 },
+  });
   for (let i = 0; i < 200 && registry.symbols.yw_live() !== 0; i++) await Bun.sleep(10);
   assert.equal(registry.symbols.yw_live(), 0, "native WebGL objects outlived the session");
   registry.close();

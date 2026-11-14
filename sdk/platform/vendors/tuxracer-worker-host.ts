@@ -1,3 +1,21 @@
+import {
+  eventSurface,
+  installWorkerGlobal,
+  removeWorkerGlobal,
+  workerGlobal,
+  workerText,
+  workerTemplate,
+  workerStack,
+  workerProperty,
+  workerRecord,
+  workerFailure,
+  isWorkerNativeWebGLSurface,
+  workerDrawingCanvas,
+  type WorkerDrawingCanvas,
+} from "./worker-host-values.ts";
+import type { LegacyWorkerInputValues } from "./legacy-worker-input-event.ts";
+import type { WorkerWebGL } from "../renderer/worker-surface-contract.ts";
+import type { KitCanvasSurface } from "./kit-offscreen-canvas.ts";
 // Tux Racer's worker-only browser compatibility host.
 //
 // The vendored game is an ES module written for a page: WebGL2 on
@@ -9,9 +27,6 @@
 // each frame into a second transferred 2D canvas laid over the game, images
 // decoded in the worker, and HTML5 audio elements whose sound the session
 // plays through the desktop's media transport. The session exchanges only plain values.
-
-/* eslint-disable */
-// @ts-nocheck — compatibility adapter for the vendored Tux Racer build.
 
 import { watchCanvasCommits } from "../worker-canvas-commits.ts";
 import { NativeWorkerWebGLCanvas } from "../native/webgl/worker-canvas.ts";
@@ -45,7 +60,7 @@ export interface TuxracerHostOptions {
   readonly height: number;
   onAudio(request: TuxracerAudioRequest): void;
   /** A trace line (the session's debug flag). */
-  log?(text: string): void;
+  log?(this: void, text: string): void;
   /** A frame threw: the game's loop has stopped. */
   onFatal(message: string): void;
 }
@@ -56,7 +71,14 @@ export interface TuxracerWorkerHost {
   /** The HUD's 2D surface; `onFrame` fires after each frame drawn into it. */
   hudCanvas(value: unknown, onFrame: () => void): unknown;
   start(): Promise<void>;
-  dispatchInput(data: { readonly ev: "mouse" | "key"; readonly kind: string }): void;
+  dispatchInput(
+    data: LegacyWorkerInputValues & {
+      readonly ev: "mouse" | "key";
+      readonly kind: string;
+      readonly fx?: number;
+      readonly fy?: number;
+    },
+  ): void;
   resize(width: number, height: number): void;
   audio(reply: TuxracerAudioReply): void;
   stop(): void;
@@ -64,22 +86,12 @@ export interface TuxracerWorkerHost {
 
 const noop = () => {};
 
-function eventSurface(extra) {
-  const events = new EventTarget();
-  return Object.assign(events, {
-    addEventListener: events.addEventListener.bind(events),
-    removeEventListener: events.removeEventListener.bind(events),
-    dispatchEvent: events.dispatchEvent.bind(events),
-    ...extra,
-  });
-}
-
-function rect(width, height) {
+function rect(width: number, height: number) {
   return { x: 0, y: 0, left: 0, top: 0, width, height, right: width, bottom: height };
 }
 
 /** One HUD text: the vendor sets innerText, the HUD draws it. */
-function hudText(initial) {
+function hudText(initial: string) {
   return { innerText: initial, textContent: initial, style: {} };
 }
 
@@ -95,17 +107,25 @@ export async function installTuxracerWorkerHost(
   const { root, scale } = options;
   let cssWidth = options.width;
   let cssHeight = options.height;
-  let game = null;
-  let webglView = null;
-  let hud = null;
+  let game: ReturnType<typeof surfaceOf> | null = null;
+  const activeGame = (): ReturnType<typeof surfaceOf> => {
+    if (!game) throw new Error("Tux Racer has no game canvas");
+    return game;
+  };
+  let webglView: WorkerWebGL | null = null;
+  let hud: OffscreenCanvas | KitCanvasSurface | null = null;
   let onHudFrame = noop;
-  let running = null;
+  let running: { stop(): void } | null = null;
+  const isRunningGame = (value: unknown): value is { stop(): void } =>
+    workerRecord(value) && typeof value.stop === "function";
   let stopped = false;
+  const isStopped = (): boolean => stopped;
   let frames = 0;
   const log = options.log ?? noop;
 
-  if (typeof XMLHttpRequest === "undefined") self.XMLHttpRequest = FetchXmlHttpRequest;
-  if (!self.location)
+  if (typeof XMLHttpRequest === "undefined")
+    installWorkerGlobal("XMLHttpRequest", FetchXmlHttpRequest);
+  if (!workerGlobal("location"))
     Object.defineProperty(self, "location", {
       configurable: true,
       value: { href: root, protocol: new URL(root).protocol, hash: "", search: "" },
@@ -118,9 +138,18 @@ export async function installTuxracerWorkerHost(
     : null;
   const Offscreen = kit ? kit.OffscreenCanvas : OffscreenCanvas;
   const fontFamily = kit ? "sans-serif" : "Verdana, sans-serif";
-  if (kit) self.OffscreenCanvas = kit.OffscreenCanvas;
-  if (kit) self.Image = kit.Image;
-  else {
+  interface HudImage {
+    readonly width: number;
+    readonly height: number;
+    readonly complete: boolean;
+    src: string;
+  }
+  let Image: new () => HudImage;
+  if (kit) installWorkerGlobal("OffscreenCanvas", kit.OffscreenCanvas);
+  if (kit) {
+    Image = kit.Image;
+    installWorkerGlobal("Image", kit.Image);
+  } else {
     // A browser worker has no Image: decode with createImageBitmap, and let
     // drawImage and texImage2D take the element by its bitmap.
     const BITMAP = Symbol("bitmap");
@@ -128,9 +157,10 @@ export async function installTuxracerWorkerHost(
       width = 0;
       height = 0;
       complete = false;
-      crossOrigin = null;
-      onload = null;
-      onerror = null;
+      crossOrigin: string | null = null;
+      onload: ((event: Event) => void) | null = null;
+      onerror: ((event: Event) => void) | null = null;
+      declare [BITMAP]?: ImageBitmap;
       #src = "";
       get naturalWidth() {
         return this.width;
@@ -141,12 +171,12 @@ export async function installTuxracerWorkerHost(
       get src() {
         return this.#src;
       }
-      set src(url) {
+      set src(url: string) {
         this.#src = url;
         void (async () => {
           try {
             const response = await fetch(new URL(url, root));
-            if (!response.ok) throw new Error(`${url}: ${response.status}`);
+            if (!response.ok) throw new Error(`${url}: ${String(response.status)}`);
             const bitmap = await createImageBitmap(await response.blob());
             this[BITMAP] = bitmap;
             this.width = bitmap.width;
@@ -160,39 +190,62 @@ export async function installTuxracerWorkerHost(
             this.dispatchEvent(event);
             this.onerror?.(event);
           }
-        })();
+        })().catch(workerFailure);
       }
     }
-    const unwrap = (source) => (source && source[BITMAP]) || source;
-    const draw = OffscreenCanvasRenderingContext2D.prototype.drawImage;
-    OffscreenCanvasRenderingContext2D.prototype.drawImage = function (source, ...rest) {
-      return draw.call(this, unwrap(source), ...rest);
-    };
-    for (const Context of [self.WebGL2RenderingContext, self.WebGLRenderingContext]) {
+    const unwrap = (source: unknown): unknown =>
+      (source && workerProperty(source, BITMAP)) || source;
+    const context = workerGlobal("OffscreenCanvasRenderingContext2D");
+    if (typeof context !== "function")
+      throw new TypeError("Tux Racer has no canvas context constructor");
+    const prototype: unknown = Reflect.get(context, "prototype");
+    if (!workerRecord(prototype)) throw new TypeError("Tux Racer canvas context has no prototype");
+    const draw = prototype.drawImage;
+    if (typeof draw !== "function")
+      throw new TypeError("Tux Racer canvas context has no drawImage");
+    Object.defineProperty(prototype, "drawImage", {
+      value: function (this: object, source: unknown, ...rest: unknown[]): unknown {
+        const result: unknown = Reflect.apply(draw, this, [unwrap(source), ...rest]);
+        return result;
+      },
+    });
+    for (const Context of [
+      workerGlobal("WebGL2RenderingContext"),
+      workerGlobal("WebGLRenderingContext"),
+    ]) {
       if (!Context) continue;
-      const upload = Context.prototype.texImage2D;
-      Context.prototype.texImage2D = function (...args) {
-        args[args.length - 1] = unwrap(args[args.length - 1]);
-        return upload.apply(this, args);
-      };
+      if (typeof Context !== "function")
+        throw new TypeError("Tux Racer WebGL constructor is not callable");
+      const proto: unknown = Reflect.get(Context, "prototype");
+      if (!workerRecord(proto) || typeof proto.texImage2D !== "function")
+        throw new TypeError("Tux Racer WebGL context has no texture upload");
+      const upload = proto.texImage2D;
+      Object.defineProperty(proto, "texImage2D", {
+        value: function (this: object, ...args: unknown[]): unknown {
+          args[args.length - 1] = unwrap(args[args.length - 1]);
+          const result: unknown = Reflect.apply(upload, this, args);
+          return result;
+        },
+      });
     }
-    self.Image = WorkerImage;
+    Image = WorkerImage;
+    installWorkerGlobal("Image", WorkerImage);
   }
 
   // Howler: no AudioContext in a worker, so it takes its HTML5 path; these
   // elements report what the session's media found and keep their own clock.
   // Volume is not carried: the desktop's media transport has none, and the
   // game plays every sound at full volume.
-  delete self.AudioContext;
-  delete self.webkitAudioContext;
-  const audios = new Map();
+  removeWorkerGlobal("AudioContext");
+  removeWorkerGlobal("webkitAudioContext");
+  const audios = new Map<number, WorkerAudio>();
   let nextAudio = 1;
   class WorkerAudio extends EventTarget {
     #id = nextAudio++;
     #src = "";
     #offset = 0;
     #startedAt = 0;
-    #timer = 0;
+    #timer: ReturnType<typeof setTimeout> | 0 = 0;
     duration = NaN;
     readyState = 0;
     paused = true;
@@ -204,20 +257,20 @@ export async function installTuxracerWorkerHost(
     preload = "auto";
     // Howler listens for canplaythrough only on elements that have the
     // handler property (it falls back to "canplay" otherwise).
-    oncanplaythrough = null;
+    oncanplaythrough: ((event: Event) => void) | null = null;
     _unlocked = false;
-    constructor(src) {
+    constructor(src?: string) {
       super();
       audios.set(this.#id, this);
       if (src) this.src = src;
     }
-    canPlayType(type) {
-      return /mpeg|mp3|wav|ogg/.test(String(type)) ? "probably" : "";
+    canPlayType(type: unknown) {
+      return /mpeg|mp3|wav|ogg/.test(workerText(type)) ? "probably" : "";
     }
     get src() {
       return this.#src;
     }
-    set src(url) {
+    set src(url: string) {
       if (!url || url === this.#src) return;
       this.#src = url;
       // Howler's unlock probe is a tiny inline WAV: nothing to play.
@@ -226,29 +279,29 @@ export async function installTuxracerWorkerHost(
       options.onAudio({ op: "load", id: this.#id, url: new URL(url, root).href });
     }
     load() {}
-    get volume() {
+    get volume(): number {
       return this.#volume;
     }
-    set volume(value) {
+    set volume(value: unknown) {
       this.#volume = Math.min(1, Math.max(0, Number(value) || 0));
       this.#sendVolume();
     }
-    get muted() {
+    get muted(): boolean {
       return this.#muted;
     }
-    set muted(value) {
+    set muted(value: unknown) {
       this.#muted = !!value;
       this.#sendVolume();
     }
     #sendVolume() {
       options.onAudio({ op: "volume", id: this.#id, volume: this.#muted ? 0 : this.#volume });
     }
-    get currentTime() {
+    get currentTime(): number {
       if (this.paused) return this.#offset;
       const played = ((performance.now() - this.#startedAt) / 1000) * this.playbackRate;
       return Math.min(this.duration || 0, this.#offset + played);
     }
-    set currentTime(value) {
+    set currentTime(value: unknown) {
       this.#offset = Math.max(0, Number(value) || 0);
       if (!this.paused) this.#start();
     }
@@ -261,7 +314,12 @@ export async function installTuxracerWorkerHost(
         offset: this.#offset,
       });
       const left = ((this.duration || 0) - this.#offset) / this.playbackRate;
-      this.#timer = setTimeout(() => this.#finish(), Math.max(0, left * 1000));
+      this.#timer = setTimeout(
+        () => {
+          this.#finish();
+        },
+        Math.max(0, left * 1000),
+      );
     }
     #finish() {
       this.#offset = this.duration || 0;
@@ -285,7 +343,7 @@ export async function installTuxracerWorkerHost(
       options.onAudio({ op: "stop", id: this.#id });
       this.dispatchEvent(new Event("pause"));
     }
-    loaded(reply) {
+    loaded(reply: TuxracerAudioReply) {
       if ("error" in reply) {
         this.dispatchEvent(new Event("error"));
         return;
@@ -302,7 +360,7 @@ export async function installTuxracerWorkerHost(
       this.paused = true;
     }
   }
-  self.Audio = WorkerAudio;
+  installWorkerGlobal("Audio", WorkerAudio);
 
   // The HUD: what the vendor addresses by id, and the 2D canvases it draws.
   const text = {
@@ -322,23 +380,22 @@ export async function installTuxracerWorkerHost(
     style: {},
     getBoundingClientRect: () => rect(cssWidth, cssHeight),
   });
-  const icon = (path) => {
-    const image = new self.Image();
+  const icon = (path: string): HudImage => {
+    const image = new Image();
     image.src = new URL(`vendor/tuxracer/assets/hud/${path}`, root).href;
     return image;
   };
   const timeIcon = icon("time.webp");
   const pointsIcon = icon("herring.webp");
 
-  self.document = eventSurface({
-    getElementById: (id) =>
-      id === "game-canvas"
-        ? game
-        : id === "game-speed-canvas"
-          ? speedCanvas
-          : id === "game-touch-stick-canvas"
-            ? stickCanvas
-            : (text[id] ?? null),
+  const document = eventSurface({
+    getElementById: (id: string): unknown => {
+      if (id === "game-canvas") return game;
+      if (id === "game-speed-canvas") return speedCanvas;
+      if (id === "game-touch-stick-canvas") return stickCanvas;
+      const value: unknown = Object.hasOwn(text, id) ? Reflect.get(text, id) : null;
+      return value;
+    },
     createElement: () => ({ style: {}, addEventListener: noop, setAttribute: noop }),
     documentElement: { style: {} },
     body: { style: {}, appendChild: noop },
@@ -346,46 +403,75 @@ export async function installTuxracerWorkerHost(
     visibilityState: "visible",
     hasFocus: () => true,
   });
-  self.window = self;
+  installWorkerGlobal("document", document);
+  installWorkerGlobal("window", self);
   for (const [name, value] of Object.entries({
     devicePixelRatio: scale,
     innerWidth: cssWidth,
     innerHeight: cssHeight,
     // Howler sniffs these; Bun's navigator has only some of them.
     navigator: {
-      userAgent: self.navigator?.userAgent ?? "",
-      appVersion: self.navigator?.appVersion ?? "",
-      vendor: self.navigator?.vendor ?? "",
-      platform: self.navigator?.platform ?? "",
-      language: self.navigator?.language ?? "en-US",
+      userAgent: workerProperty(workerGlobal("navigator"), "userAgent") ?? "",
+      appVersion: workerProperty(workerGlobal("navigator"), "appVersion") ?? "",
+      vendor: workerProperty(workerGlobal("navigator"), "vendor") ?? "",
+      platform: workerProperty(workerGlobal("navigator"), "platform") ?? "",
+      language: workerProperty(workerGlobal("navigator"), "language") ?? "en-US",
     },
   }))
     Object.defineProperty(self, name, { value, configurable: true, writable: true });
   if (typeof self.requestAnimationFrame !== "function") {
-    self.requestAnimationFrame = (callback) => setTimeout(() => callback(performance.now()), 16);
-    self.cancelAnimationFrame = clearTimeout;
+    installWorkerGlobal("requestAnimationFrame", (callback: (time: number) => void) =>
+      setTimeout(() => {
+        callback(performance.now());
+      }, 16),
+    );
+    installWorkerGlobal("cancelAnimationFrame", clearTimeout);
   }
   // Each frame the game draws, the HUD is drawn after it.
-  const frame = self.requestAnimationFrame.bind(self);
-  self.requestAnimationFrame = (callback) =>
-    frame((time) => {
-      if (stopped) return;
-      frames++;
-      if (frames % 120 === 1) log(`frame ${frames} (${game?.width}x${game?.height})`);
-      try {
-        callback(time);
-        drawHud();
-      } catch (error) {
-        // The game schedules its next frame last, so it has stopped: say so
-        // rather than leave a frozen picture.
-        log(`frame ${frames} threw: ${error?.stack ?? error}`);
-        stopped = true;
-        options.onFatal(error instanceof Error ? error.message : String(error));
-      }
-    });
+  const frame = workerGlobal("requestAnimationFrame");
+  if (typeof frame !== "function") throw new TypeError("Tux Racer has no frame scheduler");
+  installWorkerGlobal("requestAnimationFrame", (callback: (time: number) => void): unknown => {
+    const result: unknown = Reflect.apply(frame, self, [
+      (time: number) => {
+        if (isStopped()) return;
+        frames++;
+        if (frames % 120 === 1)
+          log(
+            `frame ${String(frames)} (${workerTemplate(game?.width)}x${workerTemplate(game?.height)})`,
+          );
+        try {
+          callback(time);
+          drawHud();
+        } catch (error) {
+          log(`frame ${String(frames)} threw: ${workerTemplate(workerStack(error) ?? error)}`);
+          stopped = true;
+          options.onFatal(error instanceof Error ? error.message : workerText(error));
+        }
+      },
+    ]);
+    return result;
+  });
 
-  function outlined(context, value, x, y, size, stroke) {
-    context.font = `bold ${size}px ${fontFamily}`;
+  function drawImage(
+    context: CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D,
+    image: unknown,
+    ...coordinates: number[]
+  ): void {
+    const draw: unknown = Reflect.get(context, "drawImage");
+    if (typeof draw !== "function")
+      throw new TypeError("Tux Racer HUD has no image drawing method");
+    Reflect.apply(draw, context, [image, ...coordinates]);
+  }
+
+  function outlined(
+    context: CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D,
+    value: string,
+    x: number,
+    y: number,
+    size: number,
+    stroke: number,
+  ) {
+    context.font = `bold ${String(size)}px ${fontFamily}`;
     context.lineJoin = "round";
     context.fillStyle = "#fff";
     context.fillText(value, x, y);
@@ -395,7 +481,7 @@ export async function installTuxracerWorkerHost(
     return context.measureText(value).width;
   }
 
-  function iconWidth(image) {
+  function iconWidth(image: HudImage) {
     if (!image.complete || !image.height) return 0;
     return Math.min(ICON, (image.width / image.height) * ICON);
   }
@@ -418,6 +504,7 @@ export async function installTuxracerWorkerHost(
     shown = key;
     pointerMoved = false;
     const context = hud.getContext("2d");
+    if (!context) throw new Error("Tux Racer HUD has no 2D context");
     if (
       hud.width !== Math.round(cssWidth * scale) ||
       hud.height !== Math.round(cssHeight * scale)
@@ -436,7 +523,7 @@ export async function installTuxracerWorkerHost(
     // Time, top left: the clock icon, MM:SS, then the deciseconds smaller.
     let x = 5;
     const timeWidth = iconWidth(timeIcon);
-    if (timeWidth) context.drawImage(timeIcon, x, line - ICON / 2, timeWidth, ICON);
+    if (timeWidth) drawImage(context, timeIcon, x, line - ICON / 2, timeWidth, ICON);
     x += timeWidth + 4;
     const clock = `${text["game-time-minutes"].innerText}:${text["game-time-seconds"].innerText}`;
     x += outlined(context, clock, x, line, big, 0.1 * REM) + 0.2 * REM;
@@ -454,7 +541,7 @@ export async function installTuxracerWorkerHost(
     let right = cssWidth - 5;
     if (pointsWidth) {
       right -= pointsWidth;
-      context.drawImage(pointsIcon, right, line - ICON / 2, pointsWidth, ICON);
+      drawImage(context, pointsIcon, right, line - ICON / 2, pointsWidth, ICON);
       right -= 4;
     }
     context.textAlign = "right";
@@ -463,7 +550,7 @@ export async function installTuxracerWorkerHost(
     // Speed, bottom right: the gauge the vendor drew, the number centred on it.
     const gx = cssWidth - GAUGE;
     const gy = cssHeight - GAUGE;
-    if (speedCanvas.width > 1) context.drawImage(speedCanvas, gx, gy, GAUGE, GAUGE);
+    if (speedCanvas.width > 1) drawImage(context, speedCanvas, gx, gy, GAUGE, GAUGE);
     context.textAlign = "center";
     outlined(
       context,
@@ -475,14 +562,15 @@ export async function installTuxracerWorkerHost(
     );
 
     // The touch stick, over everything.
-    if (stickCanvas.width > 1) context.drawImage(stickCanvas, 0, 0, cssWidth, cssHeight);
+    if (stickCanvas.width > 1) drawImage(context, stickCanvas, 0, 0, cssWidth, cssHeight);
     onHudFrame();
   }
 
-  function surfaceOf(value) {
+  function surfaceOf(value: WorkerDrawingCanvas) {
+    const style: unknown = Reflect.get(value, "style");
     return Object.assign(value, {
       id: "game-canvas",
-      style: value.style ?? {},
+      style: style ?? {},
       getBoundingClientRect: () => rect(cssWidth, cssHeight),
       focus: noop,
     });
@@ -490,37 +578,52 @@ export async function installTuxracerWorkerHost(
 
   return {
     async gameCanvas(value, onCommit) {
-      if (value.type === "native-webgl-surface") {
+      if (isWorkerNativeWebGLSurface(value)) {
         const { openPlatformWorkerWebGL } = await import("../webgl-worker.ts");
         webglView = await openPlatformWorkerWebGL(value, { alpha: false, antialias: false });
         if (!webglView) throw new Error("Tux Racer requires a WebGL2 worker surface");
         // The game reads GL constants off the global constructor.
-        self.WebGL2RenderingContext = webglView.gl.constructor;
+        installWorkerGlobal("WebGL2RenderingContext", webglView.gl.constructor);
         game = surfaceOf(new NativeWorkerWebGLCanvas(webglView));
         watchCanvasCommits(game, () => {
           if (webglView?.commit()) onCommit();
         });
       } else {
-        game = surfaceOf(value);
+        game = surfaceOf(workerDrawingCanvas(value));
         watchCanvasCommits(game, onCommit);
       }
       return game;
     },
     hudCanvas(value, onFrame) {
-      hud =
-        value.type === "native-pixel-surface" ? new Offscreen(value.width, value.height) : value;
+      if (
+        workerRecord(value) &&
+        value.type === "native-pixel-surface" &&
+        typeof value.width === "number" &&
+        typeof value.height === "number"
+      )
+        hud = new Offscreen(value.width, value.height);
+      else if (value instanceof Offscreen) hud = value;
+      else
+        throw new TypeError("Tux Racer HUD requires a transferred canvas or native pixel surface");
       onHudFrame = onFrame;
       return hud;
     },
     async start() {
       // The vendor builds its projection matrix only when the backing store
       // differs from the box it measures, so its first frame must see one.
-      game.width = 1;
-      game.height = 1;
-      const { startGame } = await import(new URL("vendor/tuxracer/tuxracer.mjs", root).href);
-      if (stopped) return;
-      running = await startGame({ assetBase: new URL("vendor/tuxracer/", root).href });
-      if (stopped) running.stop();
+      activeGame().width = 1;
+      activeGame().height = 1;
+      const module: unknown = await import(new URL("vendor/tuxracer/tuxracer.mjs", root).href);
+      if (!workerRecord(module) || typeof module.startGame !== "function")
+        throw new TypeError("Tux Racer module has no startGame");
+      if (isStopped()) return;
+      const result: unknown = await Reflect.apply(module.startGame, undefined, [
+        { assetBase: new URL("vendor/tuxracer/", root).href },
+      ]);
+      if (!isRunningGame(result))
+        throw new TypeError("Tux Racer module returned no stop capability");
+      running = result;
+      if (isStopped()) running.stop();
     },
     dispatchInput(data) {
       const x = data.fx != null ? data.fx * cssWidth : 0;
@@ -532,14 +635,14 @@ export async function installTuxracerWorkerHost(
       );
       Object.assign(event, { x, y });
       if (data.ev === "mouse") pointerMoved = true;
-      self.document.dispatchEvent(event);
+      document.dispatchEvent(event);
     },
     resize(width, height) {
       if (width < 1 || height < 1) return;
       cssWidth = width;
       cssHeight = height;
-      self.innerWidth = width;
-      self.innerHeight = height;
+      installWorkerGlobal("innerWidth", width);
+      installWorkerGlobal("innerHeight", height);
     },
     audio(reply) {
       audios.get(reply.id)?.loaded(reply);

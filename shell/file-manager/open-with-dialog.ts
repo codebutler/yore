@@ -6,6 +6,7 @@
 // files. This replaces the old silent browser-download fallback in
 // file-opener.js — an unknown double-click now asks instead of downloading.
 
+import { propertyAt } from "../../sdk/std/record.ts";
 import { APPS, type AppManifest } from "../../sdk/system/apps.ts";
 import { type DialogParent } from "../../sdk/system/dialog.ts";
 import { customDialog } from "../../sdk/system/dialog.ts";
@@ -57,9 +58,12 @@ interface OpenableEntry extends FileOpenerEntry {
   path: string;
 }
 
-function entryName(entry: Pick<OpenableEntry, "label" | "origName" | "name">): string {
+function entryName(
+  entry: Pick<OpenableEntry, "label" | "origName" | "name"> | null | undefined,
+): string {
   // `label` is `unknown` on the shared entry shape — coerce to a display string.
-  return String(entry?.label || entry?.origName || entry?.name || "this file");
+  const label: unknown = entry?.label || entry?.origName || entry?.name || "this file";
+  return String(label);
 }
 
 async function saveToDisk(entry: Pick<OpenableEntry, "path" | "origName" | "name">) {
@@ -76,7 +80,7 @@ async function saveToDisk(entry: Pick<OpenableEntry, "path" | "origName" | "name
 // `parent` is the window the file was opened from (a Filer folder); a desktop
 // double-click has no window and keeps the centered screen modal.
 export async function openWithDialog(
-  entry: FileOpenerEntry,
+  entry: FileOpenerEntry | null | undefined,
   parent: DialogParent = null,
 ): Promise<void> {
   if (!entry || entry.path == null) return;
@@ -85,7 +89,7 @@ export async function openWithDialog(
 
   // Candidate handlers first (these actually claim the entry), then the rest
   // of the file-capable apps so the user can still force-open with anything.
-  const candidates = (await candidateAppsFor(entry)).filter((c) => AppsMap[c.id]);
+  const candidates = (await candidateAppsFor(entry)).filter((c) => propertyAt(AppsMap, c.id));
   const seen = new Set(candidates.map((c) => c.id));
   const rest = fileCapableApps()
     .filter((a) => !seen.has(a.id))
@@ -127,7 +131,9 @@ export async function openWithDialog(
       .hover(new Style().background(fg(0.08)))
       .bindSelected(computed(() => selectedId.get() === app.id))
       .selectedStyle(new Style().background(accent(0.3)))
-      .onClick(() => selectedId.set(app.id));
+      .onClick(() => {
+        selectedId.set(app.id);
+      });
     // Double-click opens immediately through the dialog's retained primary
     // control, without querying its rendered button.
     row.onDoubleClick(() => {
@@ -146,7 +152,9 @@ export async function openWithDialog(
     // Sheets onto the folder window the file was opened from; a desktop or URL
     // open passes no parent and this stays a centered screen modal.
   });
-  acceptDialog = () => dialog.accept();
+  acceptDialog = () => {
+    dialog.accept();
+  };
   const result = await dialog.result();
 
   if (result === "__save") return saveToDisk(withPath);

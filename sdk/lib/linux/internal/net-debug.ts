@@ -49,19 +49,20 @@ try {
 
 /** A compact one-line classification of an ethernet frame. */
 function classify(f: Uint8Array): string {
-  if (f.length < 14) return `runt ${f.length}B`;
+  if (f.length < 14) return `runt ${String(f.length)}B`;
   const ethertype = (f[12] << 8) | f[13];
   if (ethertype === 0x0806) {
     // ARP: opcode at bytes 20-21 (1 = request, 2 = reply); target IP at 38-41.
     const op = (f[20] << 8) | f[21];
-    const tip = f.length >= 42 ? `${f[38]}.${f[39]}.${f[40]}.${f[41]}` : "?";
-    return `ARP ${op === 1 ? "who-has" : op === 2 ? "reply" : "op" + op} ${tip}`;
+    const tip =
+      f.length >= 42 ? `${String(f[38])}.${String(f[39])}.${String(f[40])}.${String(f[41])}` : "?";
+    return `ARP ${op === 1 ? "who-has" : op === 2 ? "reply" : "op" + String(op)} ${tip}`;
   }
-  if (ethertype !== 0x0800) return `ethertype 0x${ethertype.toString(16)} ${f.length}B`;
+  if (ethertype !== 0x0800) return `ethertype 0x${ethertype.toString(16)} ${String(f.length)}B`;
   const ihl = (f[14] & 0x0f) * 4;
   const proto = f[14 + 9];
-  const src = `${f[14 + 12]}.${f[14 + 13]}.${f[14 + 14]}.${f[14 + 15]}`;
-  const dst = `${f[14 + 16]}.${f[14 + 17]}.${f[14 + 18]}.${f[14 + 19]}`;
+  const src = `${String(f[14 + 12])}.${String(f[14 + 13])}.${String(f[14 + 14])}.${String(f[14 + 15])}`;
+  const dst = `${String(f[14 + 16])}.${String(f[14 + 17])}.${String(f[14 + 18])}.${String(f[14 + 19])}`;
   const l4 = 14 + ihl;
   if (proto === 1) return `ICMP ${src} → ${dst}`;
   if (proto === 6 || proto === 17) {
@@ -78,9 +79,9 @@ function classify(f: Uint8Array): string {
     // packet — the wan gateway MAC (52:54:00:cb:00:03) means it's using the
     // uplink default route.
     const dmac = Array.from(f.subarray(0, 6), (b) => b.toString(16).padStart(2, "0")).join(":");
-    return `${kind}${dns} ${src}:${sp} → ${dst}:${dp} ${f.length}B dmac ${dmac}`;
+    return `${kind}${dns} ${src}:${String(sp)} → ${dst}:${String(dp)} ${String(f.length)}B dmac ${dmac}`;
   }
-  return `IP proto ${proto} ${src} → ${dst} ${f.length}B`;
+  return `IP proto ${String(proto)} ${src} → ${dst} ${String(f.length)}B`;
 }
 
 /** The subset of the guest NIC device this tap forwards. */
@@ -110,7 +111,7 @@ export function wrapNetForDebug(net: NetDevice): NetDevice {
   const readable = net.readable.pipeThrough(
     new TransformStream<Uint8Array, Uint8Array>({
       transform(chunk, ctrl) {
-        if (logging) console.log(`${PREFIX} TX#${++tx} ${classify(chunk)}`);
+        if (logging) console.log(`${PREFIX} TX#${String(++tx)} ${classify(chunk)}`);
         ctrl.enqueue(chunk);
       },
     }),
@@ -119,7 +120,7 @@ export function wrapNetForDebug(net: NetDevice): NetDevice {
   const netWriter = net.writable.getWriter();
   const writable = new WritableStream<Uint8Array>({
     write(chunk) {
-      if (logging) console.log(`${PREFIX} RX#${++rx} ${classify(chunk)}`);
+      if (logging) console.log(`${PREFIX} RX#${String(++rx)} ${classify(chunk)}`);
       return netWriter.write(chunk);
     },
     close() {

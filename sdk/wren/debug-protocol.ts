@@ -131,8 +131,8 @@ export function writeMailbox(mailbox: SharedArrayBuffer, bytes: Uint8Array, flag
 /** A copy of the message in the mailbox. */
 export function readMailbox(mailbox: SharedArrayBuffer): { bytes: Uint8Array; flags: number } {
   const header = new Int32Array(mailbox, 0, 2);
-  const length = Math.max(0, Math.min(header[0]!, mailbox.byteLength - HEADER));
-  return { bytes: new Uint8Array(mailbox, HEADER, length).slice(), flags: header[1]! };
+  const length = Math.max(0, Math.min(header[0], mailbox.byteLength - HEADER));
+  return { bytes: new Uint8Array(mailbox, HEADER, length).slice(), flags: header[1] };
 }
 
 export function writeMailboxJSON(mailbox: SharedArrayBuffer, value: unknown): void {
@@ -168,7 +168,7 @@ export type RawDebugPause = {
 export function writeBreakpoints(words: Int32Array, lines: readonly number[]): void {
   const unique = [...new Set(lines.filter((line) => Number.isInteger(line) && line > 0))];
   const kept = unique.slice(0, MAX_BREAKPOINTS);
-  for (let i = 0; i < kept.length; i++) Atomics.store(words, LINES + i, kept[i]!);
+  for (let i = 0; i < kept.length; i++) Atomics.store(words, LINES + i, kept[i]);
   Atomics.store(words, COUNT, kept.length);
   // The version is bumped last: a reader that copied a half-written set sees
   // a newer version on its next poll and copies again.

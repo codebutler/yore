@@ -1,3 +1,5 @@
+import { propertyAt } from "../../std/record.ts";
+import { itemAt } from "../../std/array.ts";
 import type { RichTextTreeNode } from "./rich-text-contract.ts";
 import {
   RICH_TEXT_PAGE_BLOCKS as B,
@@ -61,12 +63,12 @@ function admit(root: RichTextTreeNode): void {
     if (node.nodeType !== 11) {
       if (node.namespace !== html || !PAGE_VOCABULARY.tags.has(node.tagName ?? ""))
         throw new Error(
-          `Native rich document layout is not implemented for ${node.tagName ?? node.nodeType}`,
+          `Native rich document layout is not implemented for ${String(node.tagName ?? node.nodeType)}`,
         );
       for (const name of Object.keys(node.attributes))
         if (!PAGE_VOCABULARY.attributes.has(name) && !INERT_ATTRIBUTES.has(name))
           throw new Error(`Native rich document attribute is not implemented: ${name}`);
-      for (const declaration of parseRichStyle(node.attributes.style ?? ""))
+      for (const declaration of parseRichStyle(propertyAt(node.attributes, "style") ?? ""))
         if (
           declaration.validity !== "invalid" &&
           !PAGE_VOCABULARY.properties.has(declaration.property)
@@ -253,7 +255,7 @@ function authoredMargins(
   size: number,
   base: Edges,
 ): Edges {
-  const declarations = parseRichStyle(attributes.style ?? "");
+  const declarations = parseRichStyle(propertyAt(attributes, "style") ?? "");
   const length = (value: string): number => {
     const match = /^(-?(?:\d+\.?\d*|\.\d+))(px|pt|em)?$/i.exec(value.trim());
     if (!match || (!match[2] && Number(match[1]) !== 0))
@@ -280,7 +282,7 @@ function authoredMargins(
         values[0],
         values[1] ?? values[0],
         values[2] ?? values[0],
-        values[3] ?? values[1] ?? values[0],
+        itemAt(values, 3) ?? itemAt(values, 1) ?? values[0],
       ];
       result[side] = length(pick[sidesOrder.indexOf(side)]);
     } else throw new Error("Native rich margin is not resolved");
@@ -470,7 +472,9 @@ export async function prepareSkiaRichProfile(
     let pending: TableItem[] = [];
     const stray = (child: RichStyleFlow, what: string): TableItem => {
       if (child.kind === "block")
-        throw new Error(`Native rich table layout is not implemented for ${child.node.tagName}`);
+        throw new Error(
+          `Native rich table layout is not implemented for ${String(child.node.tagName)}`,
+        );
       // The parser keeps white space between a table's parts and cells;
       // anything else there is fostered out of the table by the browser.
       if (!/^[ \t\n\r\f]*$/.test(child.source.text))
@@ -518,8 +522,8 @@ export async function prepareSkiaRichProfile(
     const tag = node.nodeType === 1 ? (node.tagName ?? "") : "";
     const size = item.computed.size;
     const own = parent ? recipe(tag, size, paint) : null;
-    const margin = parent ? authoredMargins(node.attributes, size, own!.margin) : none;
-    const boxPadding = parent ? own!.padding : padding;
+    const margin = own ? authoredMargins(node.attributes, size, own.margin) : none;
+    const boxPadding = own ? own.padding : padding;
     const border = own?.border ?? none;
     const left = (parent?.left ?? 0) + margin.left;
     const right = (parent?.right ?? 0) + margin.right;
@@ -542,12 +546,14 @@ export async function prepareSkiaRichProfile(
       }
       if (child.kind === "block") {
         const childNode = child.node;
+        if (childNode.tagName === "LI" && tag === "OL" && !ordinals)
+          throw new Error("Ordered list has no marker ordinals");
         const childMarker: Marker | null =
           childNode.tagName === "LI"
             ? tag === "OL"
               ? {
                   kind: "text",
-                  text: `${ordinals!.get(child.path[child.path.length - 1]) ?? index + 1}. `,
+                  text: `${String(ordinals?.get(child.path[child.path.length - 1]) ?? index + 1)}. `,
                 }
               : { kind: "symbol", shape: list ? symbol : "disc" }
             : null;
@@ -657,7 +663,11 @@ export async function prepareSkiaRichProfile(
     const available = Math.max(0, width - left - right - spacing * (count + 1));
     // Column edges, so placing a cell is constant time whatever it spans.
     const edges = [0];
-    for (const value of widths ?? []) edges.push(edges.at(-1)! + value + spacing);
+    let edge = 0;
+    for (const value of widths ?? []) {
+      edge = edge + value + spacing;
+      edges.push(edge);
+    }
     const place = (column: number, span: number) =>
       widths
         ? {
@@ -762,7 +772,8 @@ export async function prepareSkiaRichProfile(
         let low = 0,
           high = 0;
         for (const { index, inset } of cell.plans) {
-          const size = intrinsic.get(index)!;
+          const size = intrinsic.get(index);
+          if (!size) throw new Error("Rich table cell has no intrinsic metrics");
           low = Math.max(low, size.min + inset);
           high = Math.max(high, size.max + inset);
         }
@@ -794,7 +805,9 @@ export async function prepareSkiaRichProfile(
         grow(max, high);
         for (const column of spanned) max[column] = Math.max(max[column], min[column]);
       }
-      const available = Math.max(0, tableAvailable.get(node)! - spacing * (table.count + 1));
+      const tableWidth = tableAvailable.get(node);
+      if (tableWidth === undefined) throw new Error("Rich table has no available width");
+      const available = Math.max(0, tableWidth - spacing * (table.count + 1));
       const sumMin = min.reduce((a, b) => a + b, 0);
       const sumMax = max.reduce((a, b) => a + b, 0);
       const share =
@@ -1075,7 +1088,8 @@ export async function prepareSkiaRichProfile(
     try {
       for (const { box, para } of markers) {
         const computed = box.computed;
-        const marker = box.marker!;
+        const marker = box.marker;
+        if (!marker) throw new Error("Rich list marker has no marker content");
         const { style, missingFamilies } = skiaRichTypography(computed, fonts);
         missingFamilies.forEach((name) => missing.add(name));
         const label = marker.kind === "text" ? marker.text : "x";

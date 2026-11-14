@@ -1,3 +1,4 @@
+import { itemAt } from "../../std/array.ts";
 import { createModuleWorker, hasModuleWorkerFactory, terminateWorker } from "../make-worker.ts";
 import { buildRichClipboardPayload } from "./rich-clipboard-serialize.ts";
 import type { RichTextTreeNode } from "./rich-text-contract.ts";
@@ -68,7 +69,7 @@ export async function mapRichClipboardTree(
   while (stack.length) {
     check();
     const frame = stack[stack.length - 1];
-    const child = frame.source.childNodes[frame.index++];
+    const child = itemAt(frame.source.childNodes, frame.index++);
     if (child) {
       const target = copy(child);
       frame.target.childNodes.push(target);
@@ -103,7 +104,11 @@ export async function prepareRichClipboardPayload(
   const worker = createModuleWorker(new URL("./rich-clipboard-payload-worker.ts", import.meta.url));
   try {
     return await new Promise<RichClipboardPayload>((resolve, reject) => {
-      const abort = () => reject(signal?.reason);
+      const abort = () => {
+        // Preserve the original native cancellation or operation failure identity for the owner.
+        // oxlint-disable-next-line typescript/prefer-promise-reject-errors
+        reject(signal?.reason);
+      };
       signal?.addEventListener("abort", abort, { once: true });
       if (signal?.aborted) {
         abort();
@@ -117,13 +122,16 @@ export async function prepareRichClipboardPayload(
       >) => {
         debug("reply", performance.now() - requested);
         signal?.removeEventListener("abort", abort);
-        if (data.type === "result")
-          resolve(
-            data.sourceText
-              ? { ...data.payload, text: singleRichParagraphText(root)! }
-              : data.payload,
-          );
-        else reject(new Error(data.message));
+        if (data.type === "result") {
+          if (data.sourceText) {
+            const text = singleRichParagraphText(root);
+            if (text === null) {
+              reject(new Error("Rich clipboard worker requested unavailable source text"));
+              return;
+            }
+            resolve({ ...data.payload, text });
+          } else resolve(data.payload);
+        } else reject(new Error(data.message));
       };
       worker.onerror = (event) => {
         signal?.removeEventListener("abort", abort);
@@ -139,6 +147,8 @@ export async function prepareRichClipboardPayload(
         debug("post", performance.now() - requested);
       } catch (error) {
         signal?.removeEventListener("abort", abort);
+        // Preserve the original native cancellation or operation failure identity for the owner.
+        // oxlint-disable-next-line typescript/prefer-promise-reject-errors
         reject(error);
       }
     });

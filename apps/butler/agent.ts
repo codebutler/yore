@@ -1,4 +1,5 @@
 import type { AssistantGesture } from "../../sdk/gui/pictures.ts";
+import { propertyAt } from "../../sdk/std/record.ts";
 // Microsoft Agent-compatible character controller for Butler.
 //
 // This recreates the scripting surface of the classic Microsoft Agent
@@ -202,11 +203,11 @@ const ANIMATION_MAP: Record<string, AssistantGesture> = {
  * @param {string} name
  * @returns {string|null}
  */
-export function resolveAnimation(name?: string): AssistantGesture | null {
+export function resolveAnimation(name?: unknown): AssistantGesture | null {
   if (typeof name !== "string") return null;
   const key = name.trim().toLowerCase();
   if (!key) return null;
-  if (ANIMATION_MAP[key]) return ANIMATION_MAP[key];
+  if (propertyAt(ANIMATION_MAP, key)) return ANIMATION_MAP[key];
   // Fall back to a trailing/embedded direction word for non-standard names
   // ("PointLeft", "glance_up", …).
   if (/left/.test(key)) return "gesture-left";
@@ -234,7 +235,7 @@ export function directionFromTo(cx: number, cy: number, x: number, y: number) {
  * The classic default is 1000; 0 (or anything non-positive) means jump
  * instantly. Pure.
  */
-export function durationForSpeed(speed?: number | null) {
+export function durationForSpeed(speed?: unknown) {
   if (speed == null) return 1000;
   const n = Number(speed);
   if (!Number.isFinite(n) || n <= 0) return 0;

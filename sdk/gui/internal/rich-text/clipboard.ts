@@ -1,3 +1,4 @@
+import { requiredValue } from "../invariant.ts";
 export type { RichSelectionFragment } from "../../../platform/renderer/rich-editing-contract.ts";
 import { BLOCK_TAGS, type OffsetMapOpts } from "../../../platform/text-offsets.ts";
 import type { RichTextTreeSelection } from "../../../platform/renderer/rich-text-contract.ts";
@@ -26,7 +27,7 @@ export function cloneRichSelection(
   };
   index(root, 0);
   const rank = (node: RichHtmlNode, offset: number) => {
-    const span = order.get(node)!;
+    const span = requiredValue(order.get(node), "clipboard.ts: expected order.get(node)");
     return node.nodeType === 3 || node.nodeType === 8
       ? span.points[0] + offset
       : span.points[offset];
@@ -52,7 +53,7 @@ export function cloneRichSelection(
     common = common.childNodes[selection.anchor.path[depth]];
   }
   const clone = (node: RichHtmlNode): RichHtmlNode | null => {
-    const span = order.get(node)!;
+    const span = requiredValue(order.get(node), "clipboard.ts: expected order.get(node)");
     if (span.after <= from || span.before >= to) return null;
     if (node.nodeType === 3 || node.nodeType === 8) {
       const text = node.data ?? "";
@@ -73,7 +74,8 @@ export function cloneRichSelection(
       }),
     };
   };
-  if (common.nodeType === 3 || common.nodeType === 8) return fragment([clone(common)!]);
+  if (common.nodeType === 3 || common.nodeType === 8)
+    return fragment([requiredValue(clone(common), "clipboard.ts: expected clone(common)")]);
   return fragment(
     common.childNodes.flatMap((child) => {
       const value = clone(child);

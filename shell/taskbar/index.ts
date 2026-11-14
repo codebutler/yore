@@ -44,7 +44,7 @@ export function createDesktopShell(options: Omit<DesktopSessionOptions, "service
   const unbindMenu = bindStartMenu(session.menu);
   return {
     ...session,
-    dispose() {
+    dispose(this: void) {
       unbind();
       unbindMenu();
       session.dispose();

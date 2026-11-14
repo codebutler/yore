@@ -1,3 +1,5 @@
+import { fixturePromise } from "../../../std/testing/promise.ts";
+import { widgetKernel } from "../widget-kernel-access.ts";
 import { expect, test } from "bun:test";
 import { signal } from "../../../std/signal.ts";
 import { Image } from "./image.ts";
@@ -6,7 +8,7 @@ import { recordingEnvironment, testFileHost } from "../../test-environment.ts";
 test("Image retains source, alternative text, and fit policy", () => {
   const image = new Image("img/clipart/cat.svg", "Cat").fit("contain");
 
-  expect(image.snapshot().state.content).toMatchObject({
+  expect(widgetKernel(image).snapshot().state.content).toMatchObject({
     imageSource: "img/clipart/cat.svg",
     imageAlt: "Cat",
     imageFit: "contain",
@@ -18,7 +20,7 @@ test("Image binds fit policy without exposing a native image", () => {
   const image = new Image().bindFit(fit);
 
   fit.set("cover");
-  expect(image.snapshot().state.content.imageFit).toBe("cover");
+  expect(widgetKernel(image).snapshot().state.content.imageFit).toBe("cover");
 });
 
 const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
@@ -32,7 +34,7 @@ test("Image.file shows the URL its host's files give, once it has a host", async
     await settle();
     expect(image.getSource()).toBeNull(); // detached: nothing to read yet
     expect(image.getFile()).toBe("/Home/cat.png");
-    image.mount(host.renderer, "root", host.environment);
+    widgetKernel(image).mount(host.renderer, "root", host.environment);
     await settle();
     expect(image.getSource()).toBe("blob:cat");
     image.file("/Home/dog.png");
@@ -52,16 +54,16 @@ test("Image.file shows nothing where the host has no files, or cannot read one",
     host: {
       files: {
         fileUrl: () => Promise.reject(new Error("gone")),
-        listFolder: async () => [],
+        listFolder: () => fixturePromise(() => []),
       },
     },
   });
   try {
     const a = new Image("img/x.svg");
-    a.mount(none.renderer, "a", none.environment);
+    widgetKernel(a).mount(none.renderer, "a", none.environment);
     a.file("/Home/cat.png");
     const b = new Image("img/x.svg");
-    b.mount(failing.renderer, "b", failing.environment);
+    widgetKernel(b).mount(failing.renderer, "b", failing.environment);
     b.file("/Home/cat.png");
     await settle();
     expect(a.getSource()).toBeNull();

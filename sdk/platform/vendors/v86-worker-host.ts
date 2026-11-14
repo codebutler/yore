@@ -1,16 +1,22 @@
+import {
+  installWorkerGlobal,
+  workerGlobal,
+  workerConcat,
+  workerMessage,
+  workerRecord,
+  sendWorkerMessage,
+  evaluateWorkerScript,
+} from "./worker-host-values.ts";
 // v86's worker-only platform adapter. The vendored classic build still gets
 // the compatibility objects it expects, but the application worker sees only
 // typed emulator values and opaque rendering capabilities.
-
-/* eslint-disable */
-// @ts-nocheck — native compatibility adapter for the vendored v86 build.
 
 import { SoftwareCanvas } from "../../std/software-canvas2d.ts";
 import { FetchXmlHttpRequest } from "./fetch-xml-http-request.ts";
 
 const noop = () => {};
 
-function rectFor(el) {
+function rectFor(el: { readonly width: number; readonly height: number }) {
   return () => ({
     width: el.width || 0,
     height: el.height || 0,
@@ -25,50 +31,53 @@ function fakeEl() {
   const el = {
     style: {},
     classList: { add: noop, remove: noop, toggle: noop, contains: () => false },
-    childNodes: [],
+    childNodes: [] as unknown[],
     get firstChild() {
-      return this.childNodes[0] || null;
+      return this.childNodes.at(0) || null;
     },
     appendChild: noop,
     removeChild: noop,
     replaceChild: noop,
-    parentNode: null,
+    parentNode: null as { replaceChild(): void } | null,
     textContent: "",
     width: 0,
     height: 0,
     addEventListener: noop,
     removeEventListener: noop,
   };
-  el.getBoundingClientRect = rectFor(el);
+  const sized = Object.assign(el, { getBoundingClientRect: rectFor(el) });
   el.parentNode = { replaceChild: noop };
-  return el;
+  return sized;
 }
 
-function wrapCanvas(surface) {
+function wrapCanvas(surface: OffscreenCanvas | SoftwareCanvas) {
   const style = {};
   const wrapped = {
     get width() {
       return surface.width;
     },
-    set width(value) {
+    set width(value: number) {
       surface.width = value;
     },
     get height() {
       return surface.height;
     },
-    set height(value) {
+    set height(value: number) {
       surface.height = value;
     },
     style,
     classList: { add: noop, remove: noop },
-    getContext: (type, attrs) => surface.getContext(type, attrs),
+    getContext: (type: string, attrs?: unknown): unknown => {
+      const getContext: unknown = Reflect.get(surface, "getContext");
+      if (typeof getContext !== "function") throw new TypeError("v86 canvas has no getContext");
+      return Reflect.apply(getContext, surface, [type, attrs]);
+    },
     toDataURL: () => "",
     addEventListener: noop,
     removeEventListener: noop,
     _surface: surface,
   };
-  wrapped.getBoundingClientRect = rectFor(wrapped);
-  return wrapped;
+  return Object.assign(wrapped, { getBoundingClientRect: rectFor(wrapped) });
 }
 
 declare const v86CanvasCapability: unique symbol;
@@ -104,11 +113,7 @@ export interface V86ConfigRecord {
 export interface V86Bus {
   send(event: string, data?: V86BusValue): void;
 }
-export type V86BusValue =
-  | V86ConfigPrimitive
-  | Uint8Array<ArrayBufferLike>
-  | Float32Array<ArrayBufferLike>
-  | readonly V86BusValue[];
+export type V86BusValue = V86ConfigPrimitive | Uint8Array | Float32Array | readonly V86BusValue[];
 
 export interface V86DiskBuffer {
   readonly get_state?: () => V86DiskState;
@@ -146,7 +151,10 @@ export interface V86DownloadProgress {
 export interface V86Emulator {
   readonly bus?: V86Bus;
   readonly v86?: V86Core;
-  add_listener(event: "net0-send", handler: (data: Uint8Array) => void): void;
+  add_listener(
+    event: "net0-send" | "virtio-vsock-tx" | `virtio-console${number}-output-bytes`,
+    handler: (data: Uint8Array) => void,
+  ): void;
   add_listener(
     event: "dac-send-data",
     handler: (data: readonly [Float32Array, Float32Array]) => void,
@@ -155,16 +163,14 @@ export interface V86Emulator {
     event: "ide-read-end" | "ide-write-end",
     handler: (data: readonly [number]) => void,
   ): void;
-  add_listener(event: "vmware-absolute-mouse", handler: (data: boolean) => void): void;
-  add_listener(event: "virtio-vsock-tx", handler: (data: Uint8Array) => void): void;
-  add_listener(event: "download-progress", handler: (data: V86DownloadProgress) => void): void;
-  add_listener(event: "download-error", handler: (data: V86DownloadProgress) => void): void;
+  // Snapshot restore re-emits the raw saved absolute slot without coercion.
+  add_listener(event: "vmware-absolute-mouse", handler: (data: unknown) => void): void;
+  add_listener(
+    event: "download-progress" | "download-error",
+    handler: (data: V86DownloadProgress) => void,
+  ): void;
   add_listener(event: "emulator-loaded", handler: () => void): void;
   add_listener(event: `serial${number}-output-byte`, handler: (data: number) => void): void;
-  add_listener(
-    event: `virtio-console${number}-output-bytes`,
-    handler: (data: Uint8Array) => void,
-  ): void;
   add_listener(event: string, handler: (data: V86EventValue) => void): void;
   keyboard_send_scancodes(codes: readonly number[]): void;
   serial_send_bytes(uart: number, data: Uint8Array): void;
@@ -178,8 +184,8 @@ export interface V86Emulator {
 }
 export type V86EventValue =
   | V86ConfigPrimitive
-  | Uint8Array<ArrayBufferLike>
-  | Float32Array<ArrayBufferLike>
+  | Uint8Array
+  | Float32Array
   | V86DownloadProgress
   | readonly V86BusValue[];
 export interface V86EmulatorConfig extends V86ConfigRecord {
@@ -207,11 +213,18 @@ export interface V86WorkerHost {
 }
 
 export function installV86WorkerHost(): V86WorkerHost {
-  if (typeof OffscreenCanvas === "undefined") self.OffscreenCanvas = SoftwareCanvas;
-  let canvas = null;
+  if (typeof OffscreenCanvas === "undefined")
+    installWorkerGlobal("OffscreenCanvas", SoftwareCanvas);
+  const Canvas = typeof OffscreenCanvas === "undefined" ? SoftwareCanvas : OffscreenCanvas;
+  const canvases = new WeakMap<V86CanvasCapability, OffscreenCanvas | SoftwareCanvas>();
+  const canvasOf = (capability: V86CanvasCapability) => {
+    const surface = canvases.get(capability);
+    if (!surface) throw new TypeError("Unknown v86 canvas capability");
+    return surface;
+  };
   let rafId = 1;
-  const rafCbs = new Map();
-  const containerFor = (surface) => {
+  const rafCbs = new Map<number, ReturnType<typeof setTimeout>>();
+  const containerFor = (surface: OffscreenCanvas | SoftwareCanvas) => {
     const canvasWrap = wrapCanvas(surface);
     const textDiv = fakeEl();
     return {
@@ -223,18 +236,18 @@ export function installV86WorkerHost(): V86WorkerHost {
       appendChild: noop,
       addEventListener: noop,
       removeEventListener: noop,
-      getElementsByTagName: (tag) =>
+      getElementsByTagName: (tag: string) =>
         tag === "canvas" ? [canvasWrap] : tag === "div" ? [textDiv] : [],
     };
   };
 
   self.addEventListener("error", (ev) => {
-    self.postMessage({ type: "worker-log", message: "error: " + (ev.message || ev) });
+    sendWorkerMessage({ type: "worker-log", message: workerConcat("error: ", ev.message || ev) });
   });
   self.addEventListener("unhandledrejection", (ev) => {
-    self.postMessage({
+    sendWorkerMessage({
       type: "worker-log",
-      message: "unhandledrejection: " + (ev.reason?.message || ev.reason),
+      message: workerConcat("unhandledrejection: ", workerMessage(ev.reason) || ev.reason),
     });
   });
   self.requestAnimationFrame = (cb) => {
@@ -252,50 +265,56 @@ export function installV86WorkerHost(): V86WorkerHost {
     clearTimeout(rafCbs.get(id));
     rafCbs.delete(id);
   };
-  self.window = self;
-  self.devicePixelRatio = 1;
-  self.innerWidth = 1024;
-  self.innerHeight = 768;
-  self.getComputedStyle = () => ({ font: "16px monospace" });
-  self.document = {
+  installWorkerGlobal("window", self);
+  installWorkerGlobal("devicePixelRatio", 1);
+  installWorkerGlobal("innerWidth", 1024);
+  installWorkerGlobal("innerHeight", 768);
+  installWorkerGlobal("getComputedStyle", () => ({ font: "16px monospace" }));
+  installWorkerGlobal("document", {
     pointerLockElement: null,
     body: fakeEl(),
-    createElement: (tag) => (tag === "canvas" ? wrapCanvas(new OffscreenCanvas(8, 8)) : fakeEl()),
+    createElement: (tag: unknown) => (tag === "canvas" ? wrapCanvas(new Canvas(8, 8)) : fakeEl()),
     getElementById: () => null,
     getElementsByClassName: () => [],
     addEventListener: noop,
     removeEventListener: noop,
     exitPointerLock: noop,
-  };
+  });
 
   return {
     async loadV86(url) {
-      if (typeof importScripts === "function") importScripts(url);
+      const importScripts = workerGlobal("importScripts");
+      if (typeof importScripts === "function") Reflect.apply(importScripts, undefined, [url]);
       else {
         const response = await fetch(url);
-        if (!response.ok) throw new Error(`Failed to load v86: ${response.status}`);
+        if (!response.ok) throw new Error(`Failed to load v86: ${String(response.status)}`);
         const source = await response.text();
         // These explicit parameters keep the browser asset loader selected.
         // The source is a pinned, local vendored file, never guest content.
-        new Function("process", "module", "XMLHttpRequest", source).call(
+        evaluateWorkerScript(
+          source,
+          ["process", "module", "XMLHttpRequest"],
+          [undefined, undefined, FetchXmlHttpRequest],
           self,
-          undefined,
-          undefined,
-          FetchXmlHttpRequest,
         );
       }
     },
     createCanvas(width, height) {
-      canvas = new OffscreenCanvas(width, height);
-      return canvas;
+      const canvas = new Canvas(width, height);
+      // Opaque producer handle; every later operation resolves this same retained canvas.
+      const capability = canvas as unknown as V86CanvasCapability;
+      canvases.set(capability, canvas);
+      return capability;
     },
     createScreenContainer(surface) {
-      return containerFor(surface);
+      return containerFor(canvasOf(surface)) as unknown as V86ContainerCapability;
     },
-    canvasSize(surface) {
+    canvasSize(capability) {
+      const surface = canvasOf(capability);
       return { width: surface.width, height: surface.height };
     },
-    captureFrame(surface) {
+    captureFrame(capability) {
+      const surface = canvasOf(capability);
       if (surface instanceof SoftwareCanvas)
         return Promise.resolve({
           width: surface.width,
@@ -318,7 +337,31 @@ export function installV86WorkerHost(): V86WorkerHost {
       });
     },
     createEmulator(config) {
-      return new self.V86(config);
+      const constructor = workerGlobal("V86");
+      if (typeof constructor !== "function")
+        throw new TypeError("v86 bundle did not publish its constructor");
+      const emulator: unknown = Reflect.construct(constructor, [config]);
+      if (!isV86Emulator(emulator))
+        throw new TypeError("v86 constructor did not return its emulator interface");
+      return emulator;
     },
   };
+}
+
+/** Required methods of the pinned v86 public emulator API; retain the original object. */
+function isV86Emulator(value: unknown): value is V86Emulator {
+  return (
+    workerRecord(value) &&
+    [
+      "add_listener",
+      "keyboard_send_scancodes",
+      "serial_send_bytes",
+      "eject_cdrom",
+      "set_cdrom",
+      "save_state",
+      "stop",
+      "run",
+      "restart",
+    ].every((name) => typeof value[name] === "function")
+  );
 }

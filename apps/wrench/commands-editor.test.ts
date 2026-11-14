@@ -1,8 +1,10 @@
+import { required as requiredFixtureValue } from "../../sdk/std/testing/required.ts";
 // The Commands panel. These tests build their own forms (blankForm + the
 // store's commands), so they do not depend on the shipped project fixtures.
 
 import { afterEach, expect, test } from "bun:test";
 import { blankForm } from "../../sdk/wren/runtime/form-model.ts";
+import { TestWidgetNode } from "../../sdk/gui/internal/test-widget-node.ts";
 import { RecordingRenderer, WidgetNode } from "../../sdk/gui/widget-kernel.ts";
 import { recordingEnvironment } from "../../sdk/gui/test-environment.ts";
 import { signal } from "../../sdk/std/signal.ts";
@@ -52,7 +54,10 @@ function setup2(store: WrenchStore): CommandsEditor {
 
 /** A command with the given text (and so the name its text suggests). */
 function add(store: WrenchStore, text: string, group = ""): string {
-  const id = store.addCommand(null, store.commands.get().length)!;
+  const id = requiredFixtureValue(
+    store.addCommand(null, store.commands.get().length),
+    "apps/wrench/commands-editor.test.ts requires store.addCommand(null, store.commands.get().length)",
+  );
   store.setCommandProp(id, "text", text);
   if (group) store.setCommandProp(id, "group", group);
   return id;
@@ -65,7 +70,10 @@ const labels = (editor: CommandsEditor) =>
  *  onto another (rows are 20px tall from y=0, in their listed order). */
 function dragging(editor: CommandsEditor) {
   const renderer = new RecordingRenderer();
-  const mounted = new WidgetNode("column").append(editor.root).mount(renderer, "window");
+  const mounted = new TestWidgetNode("box")
+    .layout({ mode: "column" })
+    .append(editor.root)
+    .mount(renderer, "window");
   const rect = (top: number, height: number) => ({
     type: "rect" as const,
     rect: { left: 0, top, right: 200, bottom: top + height, width: 200, height },
@@ -78,7 +86,10 @@ function dragging(editor: CommandsEditor) {
     }
     renderer.emit({
       type: "drag",
-      id: editor.tree.childNodes.find((r) => r.state.semantics.label === label)!.id,
+      id: requiredFixtureValue(
+        editor.tree.childNodes.find((r) => r.state.semantics.label === label),
+        "apps/wrench/commands-editor.test.ts requires editor.tree.childNodes.find((r) => r.state.semantics.label === label)",
+      ).id,
       phase,
       pointerId: 1,
       pointerType: "mouse",
@@ -101,15 +112,21 @@ function dragging(editor: CommandsEditor) {
     emit(from, "start", 30, 0);
     emit(from, "end", y, at + 1);
   };
-  return { rows, drag, dispose: () => mounted.dispose() };
+  return {
+    rows,
+    drag,
+    dispose: () => {
+      mounted.dispose();
+    },
+  };
 }
 
 test("adding a command shows it under its group", () => {
   const { store, editor } = setup();
   editor.command("add-command").run();
-  const first = store.commands.get()[0]!;
+  const first = store.commands.get()[0];
   // It is the selection, and a command with no group sits under "(No group)".
-  expect(labels(editor)).toEqual(expect.arrayContaining(["(No group)", first.text]));
+  expect(labels(editor)).toEqual<unknown>(expect.arrayContaining(["(No group)", first.text]));
   store.setCommandProp(first.id, "group", "File");
   expect(labels(editor)).toContain("File");
   expect(labels(editor)).not.toContain("(No group)");
@@ -118,11 +135,16 @@ test("adding a command shows it under its group", () => {
   const before = store.history.timeline().steps.length;
   editor.command("add-command").run();
   expect(store.commands.get()).toHaveLength(2);
-  expect(store.commands.get()[1]!.group).toBe("File");
+  expect(store.commands.get()[1].group).toBe("File");
   // The add and its group are one step: one Undo takes the command away.
   const steps = store.history.timeline().steps;
   expect(steps).toHaveLength(before + 1);
-  expect(steps.at(-1)!.label).toMatch(/^Add Command/);
+  expect(
+    requiredFixtureValue(
+      steps.at(-1),
+      "adding a command shows it under its group requires steps.at(-1)",
+    ).label,
+  ).toMatch(/^Add Command/);
   store.history.undo();
   expect(store.commands.get()).toHaveLength(1);
 });
@@ -134,13 +156,16 @@ test("a submenu command is added inside the selected command", () => {
   editor.select(file);
   expect(editor.command("add-submenu").isEnabled()).toBe(true);
   editor.command("add-submenu").run();
-  expect(store.commands.get()[1]!.parent).toBe(file);
+  expect(store.commands.get()[1].parent).toBe(file);
 });
 
 test("dragging a command onto a popup adds a reference", () => {
   const { store, editor, rejected } = setup();
   add(store, "Save");
-  const popup = store.addPopup()!;
+  const popup = requiredFixtureValue(
+    store.addPopup(),
+    "dragging a command onto a popup adds a reference requires store.addPopup()",
+  );
   const pointer = dragging(editor);
   expect(pointer.rows()).toEqual([
     "(No group)",
@@ -152,14 +177,19 @@ test("dragging a command onto a popup adds a reference", () => {
   ]);
   // Onto the lower half of the (empty, open) popup: its first row.
   pointer.drag("Save", "popup", "lower");
-  expect(store.popups.get()[0]!.items).toEqual(["save"]);
-  expect(store.history.timeline().steps.at(-1)!.label).toBe("Edit Popup popup");
+  expect(store.popups.get()[0].items).toEqual(["save"]);
+  expect(
+    requiredFixtureValue(
+      store.history.timeline().steps.at(-1),
+      "dragging a command onto a popup adds a reference requires store.history.timeline().steps.at(-1)",
+    ).label,
+  ).toBe("Edit Popup popup");
   // The command stays where it was, and the popup now has a row.
   expect(store.commands.get()).toHaveLength(1);
   expect(pointer.rows().filter((label) => label === "Save")).toHaveLength(2);
   // The same one twice is refused with a reason.
-  editor.drop({ id: store.commands.get()[0]!.id, parent: `p:${popup}`, index: 1 });
-  expect(store.popups.get()[0]!.items).toEqual(["save"]);
+  editor.drop({ id: store.commands.get()[0].id, parent: `p:${popup}`, index: 1 });
+  expect(store.popups.get()[0].items).toEqual(["save"]);
   expect(rejected.at(-1)).toMatch(/already in that popup/);
   pointer.dispose();
 });
@@ -180,7 +210,12 @@ test("dragging a command into the title list adds it", () => {
   // Open onto the lower half of Title List (an empty open branch): its first row.
   pointer.drag("Open", "Title List", "lower");
   expect(store.titleCommands.get()).toEqual(["open"]);
-  expect(store.history.timeline().steps.at(-1)!.label).toBe("Title List");
+  expect(
+    requiredFixtureValue(
+      store.history.timeline().steps.at(-1),
+      "dragging a command into the title list adds it requires store.history.timeline().steps.at(-1)",
+    ).label,
+  ).toBe("Title List");
   // The command is still a command; the list now has a row.
   expect(store.commands.get().map((c) => c.id)).toEqual([open, save]);
   expect(pointer.rows().filter((label) => label === "Open")).toHaveLength(2);
@@ -215,13 +250,28 @@ test("dragging a command into another group files it there as ONE undoable step"
   const before = steps().length;
   // Undo onto the upper half of Close: between Open and Close.
   pointer.drag("Undo", "Close", "upper");
-  expect(store.commands.get().find((x) => x.id === c)!.group).toBe("File");
+  expect(
+    requiredFixtureValue(
+      store.commands.get().find((x) => x.id === c),
+      "dragging a command into another group files it there as ONE undoable step requires store.commands.get().find((x) => x.id === c)",
+    ).group,
+  ).toBe("File");
   expect(store.commands.get().map((x) => x.id)).toEqual([a, c, b]);
   expect(steps()).toHaveLength(before + 1);
-  expect(steps().at(-1)!.label).toBe("Move undo");
+  expect(
+    requiredFixtureValue(
+      steps().at(-1),
+      "dragging a command into another group files it there as ONE undoable step requires steps().at(-1)",
+    ).label,
+  ).toBe("Move undo");
   // One Undo puts back both the place and the group.
   store.history.undo();
-  expect(store.commands.get().find((x) => x.id === c)!.group).toBe("Edit");
+  expect(
+    requiredFixtureValue(
+      store.commands.get().find((x) => x.id === c),
+      "dragging a command into another group files it there as ONE undoable step requires store.commands.get().find((x) => x.id === c)",
+    ).group,
+  ).toBe("Edit");
   expect(store.commands.get().map((x) => x.id)).toEqual([a, b, c]);
   pointer.dispose();
 });
@@ -231,8 +281,18 @@ test("a move that only files a command in a group is named for that", () => {
   const a = add(store, "Open", "File");
   add(store, "Undo", "Edit");
   expect(store.moveCommand(a, null, 0, "Edit")).toBe(true);
-  expect(store.commands.get().find((x) => x.id === a)!.group).toBe("Edit");
-  expect(store.history.timeline().steps.at(-1)!.label).toBe("open Group → Edit");
+  expect(
+    requiredFixtureValue(
+      store.commands.get().find((x) => x.id === a),
+      "a move that only files a command in a group is named for that requires store.commands.get().find((x) => x.id === a)",
+    ).group,
+  ).toBe("Edit");
+  expect(
+    requiredFixtureValue(
+      store.history.timeline().steps.at(-1),
+      "a move that only files a command in a group is named for that requires store.history.timeline().steps.at(-1)",
+    ).label,
+  ).toBe("open Group → Edit");
   // Neither moved nor regrouped: no step.
   const before = store.history.timeline().steps.length;
   expect(store.moveCommand(a, null, 0, "Edit")).toBe(false);
@@ -258,10 +318,10 @@ test("a command dropped inside its own submenu is refused", () => {
   const file = add(store, "File");
   editor.select(file);
   editor.command("add-submenu").run();
-  const child = store.commands.get()[1]!.id;
+  const child = store.commands.get()[1].id;
   const before = store.history.timeline().steps.length;
   editor.drop({ id: file, parent: child, index: 0 });
-  expect(store.commands.get()[0]!.parent).toBeUndefined();
+  expect(store.commands.get()[0].parent).toBeUndefined();
   expect(store.history.timeline().steps).toHaveLength(before);
 });
 
@@ -270,17 +330,17 @@ test("editing Shortcut keeps its chord, and says why a bad one is refused", () =
   const save = add(store, "Save");
   editor.select(save);
   editor.edit("shortcut", "Ctrl+Shift+S");
-  expect(store.commands.get()[0]!.shortcut).toBe("mod+shift+s");
+  expect(store.commands.get()[0].shortcut).toBe("mod+shift+s");
   editor.edit("shortcut", "⌥⌘S");
-  expect(store.commands.get()[0]!.shortcut).toBe("mod+alt+s");
+  expect(store.commands.get()[0].shortcut).toBe("mod+alt+s");
   editor.edit("shortcut", "Alt+S");
-  expect(store.commands.get()[0]!.shortcut).toBe("mod+alt+s");
+  expect(store.commands.get()[0].shortcut).toBe("mod+alt+s");
   expect(rejected.at(-1)).toMatch(/Alt\+S can't be a shortcut/);
   editor.edit("shortcut", "s");
-  expect(store.commands.get()[0]!.shortcut).toBe("mod+alt+s");
+  expect(store.commands.get()[0].shortcut).toBe("mod+alt+s");
   expect(rejected.at(-1)).toMatch(/needs Ctrl or Alt/);
   editor.edit("shortcut", "");
-  expect(store.commands.get()[0]!.shortcut).toBeNull();
+  expect(store.commands.get()[0].shortcut).toBeNull();
 });
 
 test("a shortcut the window already uses, or another command has, is warned about", () => {
@@ -313,7 +373,7 @@ test("View Code asks for the command's handler", () => {
   editor.command("view-code").run();
   expect(viewed).toEqual([save]);
   // The handler was written and wired (the view's showCommandHandler does this).
-  expect(store.commands.get()[0]!.handler).toBe("saveRun");
+  expect(store.commands.get()[0].handler).toBe("saveRun");
   expect(store.doc.get().code).toContain("saveRun(e as CommandRunEvent)");
 });
 
@@ -322,13 +382,19 @@ test("a command's right-click menu adds it only to the lists that lack it", () =
   const open = add(store, "Open");
   store.setTitleCommands(["open"]);
   editor.command("add-popup").run();
-  const popup = store.popups.get()[0]!;
+  const popup = store.popups.get()[0];
   const rows = (id: string) =>
-    editor
-      .contextMenu(id)!
+    requiredFixtureValue(
+      editor.contextMenu(id),
+      "a command's right-click menu adds it only to the lists that lack it requires editor .contextMenu(id)",
+    )
       .items()
       .filter((row) => !row.isSeparator());
-  const row = (id: string, text: string) => rows(id).find((r) => r.getText() === text)!;
+  const row = (id: string, text: string) =>
+    requiredFixtureValue(
+      rows(id).find((r) => r.getText() === text),
+      "a command's right-click menu adds it only to the lists that lack it requires rows(id).find((r) => r.getText() === text)",
+    );
   expect(rows(open).map((r) => r.getText())).toEqual([
     "View Code",
     "Add Submenu Command",
@@ -343,10 +409,10 @@ test("a command's right-click menu adds it only to the lists that lack it", () =
   row(open, "Add to Toolbar").click();
   expect(store.toolbar.get().entries).toEqual(["open"]);
   expect(row(open, "Add to Toolbar").isEnabled()).toBe(false);
-  const toPopup = () => row(open, "Add to Popup").items()[0]!;
+  const toPopup = () => row(open, "Add to Popup").items()[0];
   expect(toPopup().isEnabled()).toBe(true);
   toPopup().click();
-  expect(store.popups.get()[0]!.items).toEqual(["open"]);
+  expect(store.popups.get()[0].items).toEqual(["open"]);
   expect(toPopup().isEnabled()).toBe(false);
   // The rows that do what the panel's commands do are those commands' rows.
   row(open, "View Code").click();
@@ -365,9 +431,19 @@ test("the toolbar buttons move, indent and outdent the selected command", () => 
   expect(store.commands.get().map((c) => c.id)).toEqual([b, a]);
   editor.select(a);
   editor.command("indent").run();
-  expect(store.commands.get().find((c) => c.id === a)!.parent).toBe(b);
+  expect(
+    requiredFixtureValue(
+      store.commands.get().find((c) => c.id === a),
+      "the toolbar buttons move, indent and outdent the selected command requires store.commands.get().find((c) => c.id === a)",
+    ).parent,
+  ).toBe(b);
   editor.command("outdent").run();
-  expect(store.commands.get().find((c) => c.id === a)!.parent).toBeUndefined();
+  expect(
+    requiredFixtureValue(
+      store.commands.get().find((c) => c.id === a),
+      "the toolbar buttons move, indent and outdent the selected command requires store.commands.get().find((c) => c.id === a)",
+    ).parent,
+  ).toBeUndefined();
 });
 
 test("Delete removes a command from its lists too, or a reference from one list", () => {
@@ -391,15 +467,15 @@ test("popups are added, renamed through the grid and deleted", () => {
   add(store, "Open");
   expect(editor.command("delete-popup").isEnabled()).toBe(false);
   editor.command("add-popup").run();
-  const popup = store.popups.get()[0]!;
+  const popup = store.popups.get()[0];
   expect(editor.command("delete-popup").isEnabled()).toBe(true);
   editor.edit("name", "context");
-  expect(store.popups.get()[0]!.name).toBe("context");
+  expect(store.popups.get()[0].name).toBe("context");
   // A command's name is taken.
   editor.edit("name", "open");
   expect(rejected.at(-1)).toMatch(/command/);
   editor.command("add-separator").run();
-  expect(store.popups.get()[0]!.items).toEqual(["separator"]);
+  expect(store.popups.get()[0].items).toEqual(["separator"]);
   editor.command("delete-popup").run();
   expect(store.popups.get()).toEqual([]);
   expect(popup.id).toMatch(/^pp_/);
@@ -413,7 +489,7 @@ test("the toolbar's labels are edited on its row, and the toolbar's rules join i
   expect(store.toolbar.get().labels).toBe("icons-and-text");
   editor.command("add-separator").run();
   expect(store.toolbar.get().entries).toEqual(["separator"]);
-  editor.drop({ id: store.commands.get()[0]!.id, parent: TREE_TOOLBAR, index: 1 });
+  editor.drop({ id: store.commands.get()[0].id, parent: TREE_TOOLBAR, index: 1 });
   expect(store.toolbar.get().entries).toEqual(["separator", "open"]);
   editor.select(TREE_POPUPS);
   expect(editor.command("delete").isEnabled()).toBe(false);
@@ -422,7 +498,10 @@ test("the toolbar's labels are edited on its row, and the toolbar's rules join i
 test("a locked panel (a run, a peer with no host) makes no edit", () => {
   const { store, editor, locked } = setup();
   const renderer = new RecordingRenderer();
-  const mounted = new WidgetNode("column").append(editor.root).mount(renderer, "window");
+  const mounted = new TestWidgetNode("box")
+    .layout({ mode: "column" })
+    .append(editor.root)
+    .mount(renderer, "window");
   locked.set(true);
   expect(editor.root.state.semantics.inert).toBe(true);
   // The store itself refuses a read-only form.
@@ -436,10 +515,13 @@ test("F2 in the tree renames a command's text or a popup's name; a refusal says 
   const { store, editor, rejected } = setup();
   const open = add(store, "Open");
   editor.command("add-popup").run();
-  const popup = store.popups.get()[0]!;
+  const popup = store.popups.get()[0];
   const renderer = new RecordingRenderer();
-  const mounted = new WidgetNode("column").append(editor.root).mount(renderer, "window");
-  const inputs = renderer.mounts[0]!.inputs;
+  const mounted = new TestWidgetNode("box")
+    .layout({ mode: "column" })
+    .append(editor.root)
+    .mount(renderer, "window");
+  const inputs = renderer.mounts[0].inputs;
   const enter = {
     kind: "down" as const,
     key: "Enter",
@@ -457,20 +539,28 @@ test("F2 in the tree renames a command's text or a popup's name; a refusal says 
   /** Rename the row `id` in place to `text`, as F2 then typing does. */
   const rename = (id: string, text: string) => {
     expect(editor.tree.beginRename(id)).toBe(true);
-    const field = descendantsOf(editor.tree).find(
-      (node): node is Input => node instanceof Input && node.state.semantics.label === "Name",
-    )!;
+    const field = requiredFixtureValue(
+      descendantsOf(editor.tree).find(
+        (node): node is Input => node instanceof Input && node.state.semantics.label === "Name",
+      ),
+      "F2 in the tree renames a command's text or a popup's name; a refusal says why requires descendantsOf(editor.tree).find( (node): node is Input => node instanceof Input && node.state.semant",
+    );
     inputs.observeFocus({ id: field.id, focused: true });
     field.value(text);
     inputs.key(enter);
   };
   rename(open, "Launch");
-  expect(store.commands.get().find((c) => c.id === open)!.text).toBe("Launch");
+  expect(
+    requiredFixtureValue(
+      store.commands.get().find((c) => c.id === open),
+      "F2 in the tree renames a command's text or a popup's name; a refusal says why requires store.commands.get().find((c) => c.id === open)",
+    ).text,
+  ).toBe("Launch");
   rename(`p:${popup.id}`, "context");
-  expect(store.popups.get()[0]!.name).toBe("context");
+  expect(store.popups.get()[0].name).toBe("context");
   rename(`p:${popup.id}`, "space");
   expect(rejected.at(-1)).toBe("space is a word toolbars and title lists use for rules and gaps.");
-  expect(store.popups.get()[0]!.name).toBe("context");
+  expect(store.popups.get()[0].name).toBe("context");
   mounted.dispose();
 });
 

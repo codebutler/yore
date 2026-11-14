@@ -1,3 +1,4 @@
+import { required as requireFixture } from "../std/testing/required.ts";
 import { expect, test } from "bun:test";
 import {
   tokenize,
@@ -36,7 +37,7 @@ test("separators sit above each later member, over its comment", () => {
 });
 
 test("members read as written", () => {
-  const members = outline(SOURCE).classes[0]!.members;
+  const members = outline(SOURCE).classes[0].members;
   expect(members.map((m) => memberHead(SOURCE, m))).toEqual([
     "new(name)",
     "greet()",
@@ -51,13 +52,16 @@ test("the code outline lists classes over their members and finds the caret's ro
     ["Greeter", ["new(name)", "greet()", "static helper", "name=(value)"]],
     ["Solo", []],
   ]);
-  const greet = o.nodes[0]!.children![1]!.id;
+  const greet = requireFixture(
+    o.nodes[0].children,
+    "outline.test.ts:54: expected o.nodes[0].children",
+  )[1].id;
   expect(o.lines.get(greet)).toBe(6);
   expect(o.rowAt(7)).toBe(greet);
   // Between members: the class itself.
-  expect(o.rowAt(5)).toBe(o.nodes[0]!.id);
+  expect(o.rowAt(5)).toBe(o.nodes[0].id);
   expect(o.rowAt(12)).toBe(null);
-  expect(o.rowAt(13)).toBe(o.nodes[1]!.id);
+  expect(o.rowAt(13)).toBe(o.nodes[1].id);
 });
 
 test("attributes belong to what follows them, never a member of their own", () => {
@@ -76,8 +80,8 @@ var x = 1
 class Tagged {}
 `;
   const [old, tagged] = outline(source).classes;
-  expect(old!.attributes).toEqual([{ name: "deprecated", value: "Use Card", runtime: false }]);
-  expect(old!.members.map((m) => [m.name, m.attributes])).toEqual([
+  expect(old.attributes).toEqual([{ name: "deprecated", value: "Use Card", runtime: false }]);
+  expect(old.members.map((m) => [m.name, m.attributes])).toEqual([
     ["make", [{ name: "deprecated", value: null, runtime: false }]],
     [
       "a",
@@ -88,7 +92,7 @@ class Tagged {}
     ],
     ["b", [{ name: "group", value: null, runtime: false }]],
   ]);
-  expect(tagged!.attributes.map((a) => a.name)).toEqual(["tag"]);
+  expect(tagged.attributes.map((a) => a.name)).toEqual(["tag"]);
 });
 
 test("outline rows keep their ids when lines are added above them", () => {
@@ -132,7 +136,7 @@ class Stack(of T, V as Widget) is Store(of T) {
 `;
 
 test("a generic class is outlined, with its type parameters and superclass", () => {
-  const [cls] = outline(TYPED).classes;
+  const cls = outline(TYPED).classes.at(0);
   expect(cls?.name).toBe("Stack");
   expect(cls?.superclass).toBe("Store");
   expect(cls?.superclassType?.text).toBe("Store(of T)");
@@ -143,7 +147,7 @@ test("a generic class is outlined, with its type parameters and superclass", () 
 });
 
 test("field declarations are fields, not members", () => {
-  const [cls] = outline(TYPED).classes;
+  const cls = outline(TYPED).classes.at(0);
   expect(cls?.fields.map((f) => [f.name, f.isStatic, f.type?.text, f.line])).toEqual([
     ["_items", false, "List(of T)", 8],
     ["__made", true, "Num", 9],
@@ -152,7 +156,7 @@ test("field declarations are fields, not members", () => {
 });
 
 test("a member's head reads its parameters, their types and its return", () => {
-  const [cls] = outline(TYPED).classes;
+  const cls = outline(TYPED).classes.at(0);
   const row = (m: NonNullable<typeof cls>["members"][number]) => [
     m.signature,
     m.kind,
@@ -174,8 +178,11 @@ test("a member's head reads its parameters, their types and its return", () => {
     ["now()", "static", "", "", "Num", false],
   ]);
   // Each parameter's offset is its name's, not a same-named type's.
-  const pick = cls!.members.find((m) => m.name === "pick")!;
-  expect(TYPED.slice(pick.parameters[0]!.start, pick.parameters[0]!.start + 1)).toBe("a");
+  const pick = requireFixture(
+    cls.members.find((m) => m.name === "pick"),
+    'outline.test.ts:177: expected cls.members.find((m) => m.name === "pick")',
+  );
+  expect(TYPED.slice(pick.parameters[0].start, pick.parameters[0].start + 1)).toBe("a");
 });
 
 test("records are outlined with their fields", () => {
@@ -183,7 +190,7 @@ test("records are outlined with their fields", () => {
     outline(TYPED).records.map((r) => ({
       name: r.name,
       typeParams: r.typeParams.map((p) => p.name),
-      fields: r.fields.map((f) => `${f.name}: ${f.type?.text}`),
+      fields: r.fields.map((f) => `${f.name}: ${String(f.type?.text)}`),
       lines: [r.startLine, r.endLine],
     })),
   ).toEqual([
@@ -232,7 +239,7 @@ test("the outline tree shows annotated members by their names", () => {
 });
 
 test("a parameter named `of` is still a parameter", () => {
-  const [cls] = outline("class A {\n  one(of) { of }\n  two(of, or) { of }\n}").classes;
+  const cls = outline("class A {\n  one(of) { of }\n  two(of, or) { of }\n}").classes.at(0);
   expect(cls?.members.map((m) => [m.signature, m.params.join(","), m.typeParams.length])).toEqual([
     ["one(_)", "of", 0],
     ["two(_,_)", "of,or", 0],

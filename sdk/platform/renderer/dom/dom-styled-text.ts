@@ -34,7 +34,7 @@ export function rangeCss(format: TextRangeFormat): [string, string][] {
   }
   if (format.foreground) out.push(["color", cssColor(format.foreground)]);
   if (format.background) out.push(["background-color", cssColor(format.background)]);
-  if (format.scale !== undefined) out.push(["font-size", `${format.scale}em`]);
+  if (format.scale !== undefined) out.push(["font-size", `${String(format.scale)}em`]);
   if (format.family) {
     const family = domFontFamily(format.family);
     if (family) out.push(["font-family", family], ...fauxBoldFaceCss(format.family));
@@ -90,9 +90,15 @@ function linkAnchor(
     };
     // pointermove as well as pointerenter: Chromium sends no enter to an
     // anchor rebuilt under a resting pointer (interaction-events.ts).
-    anchor.addEventListener("pointerenter", () => show(true));
-    anchor.addEventListener("pointermove", () => show(true));
-    anchor.addEventListener("pointerleave", () => show(false));
+    anchor.addEventListener("pointerenter", () => {
+      show(true);
+    });
+    anchor.addEventListener("pointermove", () => {
+      show(true);
+    });
+    anchor.addEventListener("pointerleave", () => {
+      show(false);
+    });
   }
   return anchor;
 }

@@ -32,7 +32,11 @@ export function create(context: AppFactoryContext) {
       height: 320,
     },
     (window) => buildInstallerView(window),
-    { onQuit: (view) => view.dispose() },
+    {
+      onQuit: (view) => {
+        view.dispose();
+      },
+    },
   );
 
   // Step changes reuse the active view. Showing an already-mounted window
@@ -90,7 +94,9 @@ export function create(context: AppFactoryContext) {
           cancel: { enabled: true },
         });
         // Cancel now aborts the in-flight download instead of resolving a wait.
-        void view.awaitClick({ cancel: "cancel" }).then(() => controller.abort());
+        void view.awaitClick({ cancel: "cancel" }).then(() => {
+          controller.abort();
+        });
         return { signal: controller.signal };
       },
 
@@ -191,7 +197,9 @@ export function create(context: AppFactoryContext) {
       next: false,
       cancel: { enabled: true, label: "Close" },
     });
-    void view.awaitClick({ cancel: "close" }).then(() => app.hide());
+    void view.awaitClick({ cancel: "close" }).then(() => {
+      app.hide();
+    });
   }
 
   return { ...app, show, installerUI };

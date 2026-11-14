@@ -24,7 +24,7 @@ test("the sheet defines every cursor, and a dark override for each dark variant"
   const [light, dark] = css.split("@media (prefers-color-scheme: dark)");
   for (const [name, entry] of Object.entries(CURSOR_SET)) {
     expect(light).toContain(`--cursor-${name}:url(`);
-    expect(dark!.includes(`--cursor-${name}:url(`)).toBe(Boolean(entry.dark));
+    expect(dark.includes(`--cursor-${name}:url(`)).toBe(Boolean(entry.dark));
     expect(light).toMatch(
       new RegExp(`--cursor-${name}:url\\("[^"]+"\\) ${entry.hotspot.join(" ")}, ${name};`),
     );

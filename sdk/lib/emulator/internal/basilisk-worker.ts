@@ -4,6 +4,7 @@
 // Host→guest paths that the blocked emul thread must read (ether RX, clipboard,
 // CD media, ExtFS seed) arrive via SharedArrayBuffer; guest→host uses postMessage.
 import {
+  type BasiliskWorkerEvent,
   INPUT,
   DISK_BLOCK_SIZE,
   tryAcquireEmulLock,
@@ -18,7 +19,7 @@ import { prepareEmscriptenWorker } from "./emscripten-worker-env.ts";
 const CDROM_NAME = "/cdrom0";
 
 /** Worker postMessage with transfer list (DOM typings bind bare postMessage to Window). */
-function postToHost(msg: unknown, transfer?: Transferable[]): void {
+function postToHost(msg: BasiliskWorkerEvent, transfer?: Transferable[]): void {
   const w = self as unknown as {
     postMessage: (m: unknown, t?: Transferable[]) => void;
   };
@@ -222,7 +223,10 @@ async function boot({
   dirtyBits = new Uint8Array(dirtyBitmapSAB);
   audioPort = ap ?? null;
   clipboardSAB = clipSAB ?? null;
-  if (etherSAB) etherRead = createEtherRingReader(etherSAB).pop;
+  if (etherSAB) {
+    const reader = createEtherRingReader(etherSAB);
+    etherRead = reader.pop.bind(reader);
+  }
   if (cdCtrlSAB) cdCtrl = new Int32Array(cdCtrlSAB);
   if (cdImageSAB) cdImage = new Uint8Array(cdImageSAB);
 
@@ -272,7 +276,7 @@ async function boot({
         for (const f of extfsSeed ?? []) {
           const parts = f.relPath.split("/").filter(Boolean);
           if (!parts.length) continue;
-          const fileName = parts[parts.length - 1]!;
+          const fileName = parts[parts.length - 1];
           const parent = parts.length === 1 ? "/Shared" : "/Shared/" + parts.slice(0, -1).join("/");
           ensureDir(module.FS, parent);
           try {
@@ -285,7 +289,9 @@ async function boot({
         module.FS.createDataFile("/", "prefs", new TextEncoder().encode(prefs), true, false);
       },
     ],
-    onExit: () => postToHost({ type: "exit" }),
+    onExit: () => {
+      postToHost({ type: "exit" });
+    },
   } as EmuModule;
 
   (self as unknown as { workerApi: unknown }).workerApi = {
@@ -325,7 +331,9 @@ async function boot({
       return 1;
     },
 
-    releaseInputLock: () => releaseEmulLock(control),
+    releaseInputLock: () => {
+      releaseEmulLock(control);
+    },
 
     idleWait: () => {
       try {
@@ -426,7 +434,7 @@ async function boot({
       if (!Atomics.load(control, INPUT.audioContextRunningFlag)) return 0;
       if (!audioPort || len <= 0) return 0;
       const bytes = module.HEAPU8.slice(ptr, ptr + len);
-      audioPort.postMessage({ type: "pcm", bytes }, [bytes.buffer as ArrayBuffer]);
+      audioPort.postMessage({ type: "pcm", bytes }, [bytes.buffer]);
       audioQueued += len;
       // Decay the queued estimate so audioBufferSize stays finite.
       if (audioQueued > len * 8) audioQueued = len * 4;
@@ -440,7 +448,7 @@ async function boot({
     etherSeed: () => {
       const buf = new Uint32Array(1);
       crypto.getRandomValues(buf);
-      return buf[0]!;
+      return buf[0];
     },
     etherInit: (mac: string) => {
       postToHost({ type: "ether-init", mac });
@@ -448,7 +456,7 @@ async function boot({
     etherWrite: (_dest: string, ptr: number, len: number) => {
       if (len <= 0) return;
       const frameBytes = module.HEAPU8.slice(ptr, ptr + len);
-      postToHost({ type: "net-send", frame: frameBytes }, [frameBytes.buffer as ArrayBuffer]);
+      postToHost({ type: "net-send", frame: frameBytes }, [frameBytes.buffer]);
     },
     etherRead: (ptr: number, max: number) => {
       if (!etherRead || etherReadBudget <= 0) return 0;

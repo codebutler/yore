@@ -24,7 +24,7 @@ let installed: boolean | undefined;
 function percentile(values: readonly number[], p: number): number {
   if (!values.length) return 0;
   const sorted = [...values].sort((a, b) => a - b);
-  return sorted[Math.min(sorted.length - 1, Math.floor(p * sorted.length))]!;
+  return sorted[Math.min(sorted.length - 1, Math.floor(p * sorted.length))];
 }
 const round = (ms: number) => Math.round(ms * 10) / 10;
 
@@ -40,11 +40,15 @@ export function layoutThreadDebug(): boolean {
   if (!installed) return false;
   const windows = new Set<ThreadedLayoutStats>();
   let verify = false;
-  const trace = (line: string) => console.info(`[skia-layoutThread] ${line}`);
+  const trace = (line: string) => {
+    console.info(`[skia-layoutThread] ${line}`);
+  };
   setLayoutThreadTrace(trace);
   const observe = (_: unknown, stats: ThreadedLayoutStats) => {
     windows.add(stats);
-    trace(`window #${stats.window} lays out on worker ${stats.thread} (${stats.nodes} nodes)`);
+    trace(
+      `window #${String(stats.window)} lays out on worker ${String(stats.thread)} (${String(stats.nodes)} nodes)`,
+    );
   };
   setThreadedLayoutDebug(observe, verify);
   const rows = () =>
@@ -74,8 +78,8 @@ export function layoutThreadDebug(): boolean {
     rows,
     dump() {
       console.log(
-        `[skia-layoutThread] mode ${layoutThreadMode()}, ${layoutThreadCount()} worker(s), ` +
-          `${windows.size} threaded window(s)`,
+        `[skia-layoutThread] mode ${layoutThreadMode()}, ${String(layoutThreadCount())} worker(s), ` +
+          `${String(windows.size)} threaded window(s)`,
       );
       console.table(rows());
       return rows();

@@ -22,6 +22,7 @@
 // box: the text beside them wraps around them and runs the full width below
 // them, as a browser float does, in both renderers.
 
+import { requiredValue } from "../invariant.ts";
 import { Color } from "../../../std/color.ts";
 import { effect, type ReadSignal } from "../../../std/signal.ts";
 import type { Length } from "../../../platform/renderer/types.ts";
@@ -36,7 +37,8 @@ import {
 import { run, type Run, type RunFont } from "../../styled-text.ts";
 import { Box } from "./box.ts";
 import { Checkbox } from "./checkbox.ts";
-import { Text } from "./text.ts";
+import { Text, type TextStyle } from "./text.ts";
+
 import { HEADING_SIZES } from "../type-scale.ts";
 import { Link } from "./link.ts";
 import { Image } from "./image.ts";
@@ -48,6 +50,14 @@ import { makeTableHeaderCell } from "./table-header-cell.ts";
 import { makeTableRow } from "./table-row.ts";
 import { accentColor, foregroundColor, Widget } from "./widget.ts";
 import { widgetKernel } from "../widget-kernel-access.ts";
+const HEADING_STYLES: Record<1 | 2 | 3 | 4 | 5 | 6, TextStyle> = {
+  1: "heading1",
+  2: "heading2",
+  3: "heading3",
+  4: "heading4",
+  5: "heading5",
+  6: "heading6",
+};
 
 /** Some of a document's look: the fields given replace the default's. */
 export type DocumentLookOverrides = Partial<DocumentLook>;
@@ -396,22 +406,22 @@ export class MarkdownView extends Widget {
   #rebuildOffsets(): void {
     this.#offsets = [0];
     this.#document.blocks.forEach((block, index) => {
-      this.#offsets.push(this.#offsets[index]! + this.#estimate(block));
+      this.#offsets.push(this.#offsets[index] + this.#estimate(block));
     });
-    this.#corrections = Array(this.#document.blocks.length + 1).fill(0);
+    this.#corrections = Array.from({ length: this.#document.blocks.length + 1 }, () => 0);
     this.#measured.clear();
     this.#anchorDelta = 0;
   }
 
   #offsetAt(index: number): number {
-    let offset = this.#offsets[index]!;
-    for (let i = index; i > 0; i -= i & -i) offset += this.#corrections[i]!;
+    let offset = this.#offsets[index];
+    for (let i = index; i > 0; i -= i & -i) offset += this.#corrections[i];
     return offset;
   }
 
   #recordHeight(index: number, height: number): void {
     if (!this.#isWindowed() || height <= 0) return;
-    const previous = this.#measured.get(index) ?? this.#offsets[index + 1]! - this.#offsets[index]!;
+    const previous = this.#measured.get(index) ?? this.#offsets[index + 1] - this.#offsets[index];
     const delta = height - previous;
     if (Math.abs(delta) < 0.5) return;
     const aboveViewport = index < this.#indexAt(this.#scrollTop);
@@ -466,14 +476,14 @@ export class MarkdownView extends Widget {
       this.#document.blocks.slice(start, end),
       "body",
       false,
-      start ? this.#spaceAbove(this.#document.blocks[start]!) : 0,
+      start ? this.#spaceAbove(this.#document.blocks[start]) : 0,
     );
     if (end < count && blocks.length) {
-      const last = blocks.at(-1)!;
+      const last = requiredValue(blocks.at(-1), "markdown-view.ts: expected blocks.at(-1)");
       last.mB(
         Math.max(
           widgetKernel(last).state.layout.margin?.bottom ?? 0,
-          this.#spaceAbove(this.#document.blocks[end]!),
+          this.#spaceAbove(this.#document.blocks[end]),
         ),
       );
     }
@@ -620,7 +630,7 @@ export class MarkdownView extends Widget {
       }
       case "heading": {
         const index = block.level - 1;
-        const heading = this.#text(new Text().style(`heading${block.level}`), block.text)
+        const heading = this.#text(new Text().style(HEADING_STYLES[block.level]), block.text)
           .size(look.headingSizes[index])
           .weight("bold");
         if (look.headingTracking !== null) heading.letterSpacing(look.headingTracking);
@@ -737,7 +747,7 @@ export class MarkdownView extends Widget {
       if (item.checked !== undefined) {
         marker.child(new Checkbox(undefined, item.checked).enabled(false));
       } else if (block.ordered) {
-        marker.child(new Text(`${(block.start ?? 1) + index}.`).flexNone());
+        marker.child(new Text(`${String((block.start ?? 1) + index)}.`).flexNone());
       } else {
         const shape = new Box()
           .flexNone()

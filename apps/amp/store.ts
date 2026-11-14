@@ -48,19 +48,19 @@ export interface AmpStore {
 
   // Library (plain state — the playlist is driver-rendered).
   library: Track[];
-  setLibrary(items: Track[]): void;
-  reorderLibrary(order: string[]): void;
+  setLibrary(items: Track[]): undefined;
+  reorderLibrary(order: string[]): undefined;
   currentIndex(): number;
 
   // Persistence.
-  setShuffle(on: boolean): void;
-  cycleRepeat(): void;
-  setShowRemaining(on: boolean): void;
-  setBackend(name: string, soundfont: string | null): void;
+  setShuffle(on: boolean): undefined;
+  cycleRepeat(): undefined;
+  setShowRemaining(on: boolean): undefined;
+  setBackend(name: string, soundfont: string | null): undefined;
   backendKey(): string;
-  setMilkdropShuffle(on: boolean): void;
-  setMilkdropLocked(on: boolean): void;
-  setMilkdropPreset(name: string): void;
+  setMilkdropShuffle(on: boolean): undefined;
+  setMilkdropLocked(on: boolean): undefined;
+  setMilkdropPreset(name: string): undefined;
   /** `localStorage["yore.amp.milkdropDebug"]="1"`: trace MilkDrop as `[amp-milkdrop]` lines. */
   milkdropDebug(): boolean;
 }
@@ -70,18 +70,7 @@ const MILKDROP_LOCKED_KEY = "yore-amp-milkdrop-locked";
 const MILKDROP_PRESET_KEY = "yore-amp-milkdrop-preset";
 const MILKDROP_DEBUG_KEY = "yore.amp.milkdropDebug";
 
-// app-state.js is untyped JS with null-default params, so its inferred
-// `get`/`getJson` signatures don't accept a non-null default at the call
-// site (same gap documented in js/midi-fluidsynth.ts's `getStoredString`) —
-// cast the module to the structural shape this file actually calls.
-interface AmpStorage {
-  get(key: string, defaultValue: string): string;
-  getBool(key: string, defaultValue?: boolean): boolean;
-  set(key: string, value: string): void;
-  setBool(key: string, value: boolean): void;
-  remove(key: string): void;
-}
-const storage = rawStorage as unknown as AmpStorage;
+const storage = rawStorage;
 
 export function createAmpStore(): AmpStore {
   const playing = signal(false);
@@ -93,11 +82,14 @@ export function createAmpStore(): AmpStore {
 
   const vizMode = signal<VizMode>("wave");
   const shuffle = signal<boolean>(storage.getBool("yore-shuffle"));
-  const repeatMode = signal<RepeatMode>((storage.get("yore-repeat", "off") as RepeatMode) || "off");
+  const storedRepeat = storage.get("yore-repeat") || "off";
+  const repeatMode = signal<RepeatMode>(
+    storedRepeat === "one" || storedRepeat === "all" ? storedRepeat : "off",
+  );
   const showRemaining = signal<boolean>(storage.getBool("yore-show-remaining"));
 
-  const backendName = signal<string>(storage.get("yore-backend", "fluidsynth"));
-  const soundfont = signal<string>(storage.get("yore-soundfont", ""));
+  const backendName = signal<string>(storage.get("yore-backend") ?? "fluidsynth");
+  const soundfont = signal<string>(storage.get("yore-soundfont") ?? "");
   const isCatMode = computed(() => backendName.get() === "hybrid");
 
   const muted = signal(false);
@@ -111,7 +103,7 @@ export function createAmpStore(): AmpStore {
 
   const milkdropShuffle = signal<boolean>(storage.getBool(MILKDROP_SHUFFLE_KEY, true));
   const milkdropLocked = signal<boolean>(storage.getBool(MILKDROP_LOCKED_KEY, false));
-  const milkdropPreset = signal<string | null>(storage.get(MILKDROP_PRESET_KEY, "") || null);
+  const milkdropPreset = signal<string | null>(storage.get(MILKDROP_PRESET_KEY) || null);
 
   let library: Track[] = [];
 
@@ -193,7 +185,7 @@ export function createAmpStore(): AmpStore {
       storage.set(MILKDROP_PRESET_KEY, name);
     },
     milkdropDebug() {
-      return storage.get(MILKDROP_DEBUG_KEY, "") === "1";
+      return storage.get(MILKDROP_DEBUG_KEY) === "1";
     },
   };
 }

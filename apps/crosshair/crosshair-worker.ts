@@ -11,6 +11,8 @@ import { Paint, type Painter } from "../../sdk/gui/drawing.ts";
 import { Color } from "../../sdk/std/color.ts";
 import { Font } from "../../sdk/std/font.ts";
 import type { JsonValue } from "../../sdk/std/json-value.ts";
+import { itemAt, isUnknownArray } from "../../sdk/std/array.ts";
+import { propertyAt } from "../../sdk/std/record.ts";
 
 const CELL = 10; // the desktop's blueprint grid
 const CHAR_ANIM_MS = 200;
@@ -60,11 +62,11 @@ type LabelChar = {
   removing?: boolean;
 };
 
-const isRect = (v: JsonValue): v is Rect =>
-  Array.isArray(v) && v.length === 4 && v.every((n) => typeof n === "number");
+const isRect = (v: unknown): v is Rect =>
+  isUnknownArray(v) && v.length === 4 && v.every((n) => typeof n === "number");
 const isRecord = (v: JsonValue): v is { readonly [key: string]: JsonValue } =>
   typeof v === "object" && v !== null && !Array.isArray(v);
-const num = (v: JsonValue | undefined) => (typeof v === "number" ? v : 0);
+const num = (v: unknown) => (typeof v === "number" ? v : 0);
 const sameRect = (a: Rect, b: Rect) =>
   a[0] === b[0] && a[1] === b[1] && a[2] === b[2] && a[3] === b[3];
 
@@ -170,16 +172,19 @@ workerCanvas()
   .onMessage((data) => {
     if (!isRecord(data)) return;
     switch (data.kind) {
-      case "obstacles":
+      case "obstacles": {
         if (Array.isArray(data.rects)) rects = data.rects.filter(isRect);
         // A hovered obstacle that moved or went is let go until the pointer
         // moves again (the old per-frame re-query by geometry).
-        if (hovered && !rects.some((r) => sameRect(r, hovered!))) hovered = null;
+        const obstacle = hovered;
+        if (obstacle && !rects.some((r) => sameRect(r, obstacle))) hovered = null;
         break;
+      }
       case "move": {
         resizing = data.resizing === true;
-        hovered = data.rect !== undefined && isRect(data.rect) ? data.rect : null;
-        if (Array.isArray(data.area)) {
+        const rect = propertyAt(data, "rect");
+        hovered = rect !== undefined && isRect(rect) ? rect : null;
+        if (isUnknownArray(data.area)) {
           areaRight = num(data.area[0]);
           areaBottom = num(data.area[1]);
         }
@@ -255,7 +260,7 @@ function draw(p: Painter, now: number) {
   // Click pulses along the click's row + column. Each pulse expands at
   // PULSE_SPEED cells/ms and fades over PULSE_LIFE.
   for (let i = pulses.length - 1; i >= 0; i--) {
-    const pulse = pulses[i]!;
+    const pulse = pulses[i];
     const age = now - pulse.time;
     if (age > PULSE_LIFE) {
       pulses.splice(i, 1);
@@ -307,8 +312,8 @@ function draw(p: Painter, now: number) {
 
   // Lerp crosshairs toward targets (or snap during resize).
   for (let i = 0; i < 4; i++) {
-    const ch = crosshairs[i]!;
-    const target = crosshairTargets[i]!;
+    const ch = crosshairs[i];
+    const target = crosshairTargets[i];
     if (resizing) {
       ch.x = target.x;
       ch.y = target.y;
@@ -319,8 +324,12 @@ function draw(p: Painter, now: number) {
   }
 
   // The crosshair lines: one cell wide, centred on their cell.
-  const vertical = (x: number) => p.drawRect(x - CELL / 2, 0, CELL, H, CROSSHAIR);
-  const horizontal = (y: number) => p.drawRect(0, y - CELL / 2, W, CELL, CROSSHAIR);
+  const vertical = (x: number) => {
+    p.drawRect(x - CELL / 2, 0, CELL, H, CROSSHAIR);
+  };
+  const horizontal = (y: number) => {
+    p.drawRect(0, y - CELL / 2, W, CELL, CROSSHAIR);
+  };
   if (crosshairsActive || hovered) {
     for (const x of new Set(crosshairs.map((ch) => Math.round(ch.x)))) vertical(x);
     for (const y of new Set(crosshairs.map((ch) => Math.round(ch.y)))) horizontal(y);
@@ -333,7 +342,7 @@ function draw(p: Painter, now: number) {
   let newLabelText: string;
   if (hovered) {
     const [left, top, right, bottom] = hovered;
-    newLabelText = `[${Math.round((right - left) / CELL)}×${Math.round((bottom - top) / CELL)}]`;
+    newLabelText = `[${String(Math.round((right - left) / CELL))}×${String(Math.round((bottom - top) / CELL))}]`;
     // Position the label by the rect's geometry and the working area's
     // bounds: below the rect unless that leaves the area, right-aligned to
     // its right edge unless that does.
@@ -348,7 +357,7 @@ function draw(p: Painter, now: number) {
       labelAlign = "right";
     }
   } else {
-    newLabelText = `[${hoverCol}, ${hoverRow}]`;
+    newLabelText = `[${String(hoverCol)}, ${String(hoverRow)}]`;
     const tw = p.measureText(newLabelText, MEASURE);
     labelAlign = "left";
     labelTargetX = mouseX > W / 2 ? mouseX - 8 - tw : mouseX + 8;
@@ -425,14 +434,14 @@ function relabel(text: string, now: number) {
     const leftAdds = Math.ceil(diff / 2);
     const rightAdds = Math.floor(diff / 2);
     for (let i = 0; i < leftAdds; i++)
-      builtInner.push(fresh(newInner[i]!, now + (leftAdds - 1 - i) * SIDE_REVEAL_STAGGER));
+      builtInner.push(fresh(newInner[i], now + (leftAdds - 1 - i) * SIDE_REVEAL_STAGGER));
     for (let i = 0; i < oldInner.length; i++) {
-      retarget(oldInner[i]!, newInner[leftAdds + i]!);
-      builtInner.push(oldInner[i]!);
+      retarget(oldInner[i], newInner[leftAdds + i]);
+      builtInner.push(oldInner[i]);
     }
     for (let i = 0; i < rightAdds; i++)
       builtInner.push(
-        fresh(newInner[leftAdds + oldInner.length + i]!, now + i * SIDE_REVEAL_STAGGER),
+        fresh(newInner[leftAdds + oldInner.length + i], now + i * SIDE_REVEAL_STAGGER),
       );
   } else {
     const removeTotal = -diff;
@@ -443,11 +452,11 @@ function relabel(text: string, now: number) {
       ch.scaleStartTime = now + stagger;
       ch.removing = true;
     };
-    for (let i = 0; i < leftRemoves; i++) remove(oldInner[i]!, i * SIDE_REVEAL_STAGGER);
-    for (let i = 0; i < newInner.length; i++) retarget(oldInner[leftRemoves + i]!, newInner[i]!);
+    for (let i = 0; i < leftRemoves; i++) remove(oldInner[i], i * SIDE_REVEAL_STAGGER);
+    for (let i = 0; i < newInner.length; i++) retarget(oldInner[leftRemoves + i], newInner[i]);
     for (let i = 0; i < rightRemoves; i++)
       remove(
-        oldInner[leftRemoves + newInner.length + i]!,
+        oldInner[leftRemoves + newInner.length + i],
         (rightRemoves - 1 - i) * SIDE_REVEAL_STAGGER,
       );
     builtInner.push(...oldInner);
@@ -465,14 +474,14 @@ function relabel(text: string, now: number) {
     display: c,
     settled: true,
   });
-  const first = labelChars[0];
-  const last = labelChars[labelChars.length - 1];
+  const first = itemAt(labelChars, 0);
+  const last = itemAt(labelChars, labelChars.length - 1);
   const leftBracket = first ?? bracket("[");
   const rightBracket = last && !last.removing ? last : bracket("]");
-  leftBracket.target = text[0]!;
+  leftBracket.target = text[0];
   leftBracket.targetCode = text.charCodeAt(0);
   leftBracket.targetScale = 1;
-  rightBracket.target = text[text.length - 1]!;
+  rightBracket.target = text[text.length - 1];
   rightBracket.targetCode = text.charCodeAt(text.length - 1);
   rightBracket.targetScale = 1;
   labelChars = [leftBracket, ...builtInner, rightBracket];
@@ -481,7 +490,7 @@ function relabel(text: string, now: number) {
 // Step each character's scale and typewriter code.
 function animateLabel(now: number) {
   for (let i = labelChars.length - 1; i >= 0; i--) {
-    const ch = labelChars[i]!;
+    const ch = labelChars[i];
     if (ch.scale !== ch.targetScale && now >= ch.scaleStartTime) {
       const t = Math.min(1, (now - ch.scaleStartTime) / SCALE_ANIM_MS);
       const startScale = ch.targetScale === 0 ? 1 : 0;

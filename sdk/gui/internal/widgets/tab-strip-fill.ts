@@ -54,11 +54,13 @@ export class TabStripFill<T extends string> {
       tabs: () =>
         this.#tabs.map((widget, index) => ({
           widget,
-          label: this.#options[index]!.label,
-          icon: this.#options[index]!.icon,
+          label: this.#options[index].label,
+          icon: this.#options[index].icon,
         })),
       selected: () => this.#options.findIndex((option) => option.value === current.get()),
-      activate: (index) => this.#activate(index),
+      activate: (index) => {
+        this.#activate(index);
+      },
     });
     // Synchronous, so a key that selects a tab past the edge can focus it.
     this.#own(
@@ -136,7 +138,7 @@ export class TabStripFill<T extends string> {
                   : null;
         if (next === null) return;
         this.#activate(next);
-        this.#tabs[next]!.focus();
+        this.#tabs[next].focus();
         return { type: "consume" };
       });
       this.#strip.insert(tab, index);
@@ -146,7 +148,7 @@ export class TabStripFill<T extends string> {
   }
 
   #activate(index: number): void {
-    const value = this.#options[index]!.value;
+    const value = this.#options[index].value;
     if (this.#current.get() !== value) {
       this.#current.set(value);
       this.#onActivate?.(value);

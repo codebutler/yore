@@ -1,3 +1,5 @@
+import { fixturePromise } from "../../sdk/std/testing/promise.ts";
+import { required as requiredFixtureValue } from "../../sdk/std/testing/required.ts";
 import { expect, test } from "bun:test";
 import { RecordingRenderer } from "../../sdk/gui/widget-kernel.ts";
 import { Window } from "../../sdk/gui/toolkit.ts";
@@ -11,7 +13,9 @@ function recordingWindow(): Window {
     frame: { name: "executor-commands", noTitlebar: true, noResize: true },
   });
   const mounted = root.mount(new RecordingRenderer(), "executor-commands");
-  root.own(() => mounted.unmount());
+  root.own(() => {
+    mounted.unmount();
+  });
   windowSystem(root).reveal(false);
   return root;
 }
@@ -42,7 +46,7 @@ function build(apps: HubApp[], calls: string[]) {
     decorations: "frameless",
     prefs: DEFAULT_PREFS,
     onPrefs: () => {},
-    onSwitchMode: async (mode) => mode,
+    onSwitchMode: (mode) => fixturePromise(() => mode),
   });
   return { win, list };
 }
@@ -58,7 +62,10 @@ test("the hub declares executor.open-selected, an empty title list and it as the
 test("Open follows the selected row: Open for an installed app, Get for an available one", () => {
   const calls: string[] = [];
   const { win } = build([INSTALLED], calls);
-  const command = win.command("executor.open-selected")!;
+  const command = requiredFixtureValue(
+    win.command("executor.open-selected"),
+    'Open follows the selected row: Open for an installed app, Get for an available one requires win.command("executor.open-selected")',
+  );
   expect([command.getLabel(), command.getIcon(), command.isEnabled()]).toEqual([
     "Open Paint",
     "folder",
@@ -68,7 +75,10 @@ test("Open follows the selected row: Open for an installed app, Get for an avail
   expect(calls).toEqual(["launch:Paint"]);
 
   const available = build([AVAILABLE], calls);
-  const get = available.win.command("executor.open-selected")!;
+  const get = requiredFixtureValue(
+    available.win.command("executor.open-selected"),
+    'Open follows the selected row: Open for an installed app, Get for an available one requires available.win.command("executor.open-selected")',
+  );
   expect([get.getLabel(), get.getIcon()]).toEqual(["Get Wallops", "download"]);
   get.run();
   expect(calls).toEqual(["launch:Paint", "get:Wallops"]);
@@ -76,6 +86,9 @@ test("Open follows the selected row: Open for an installed app, Get for an avail
 
 test("with no applications there is no selection and the command is disabled", () => {
   const { win } = build([], []);
-  const command = win.command("executor.open-selected")!;
+  const command = requiredFixtureValue(
+    win.command("executor.open-selected"),
+    'with no applications there is no selection and the command is disabled requires win.command("executor.open-selected")',
+  );
   expect([command.getLabel(), command.isEnabled()]).toEqual(["Open", false]);
 });

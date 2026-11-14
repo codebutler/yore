@@ -1,3 +1,4 @@
+import { defined } from "../invariants.ts";
 // A running project's lines as the debugger sees them (F18). The project
 // compiles as ONE text (projectSource): the forms' generated base classes,
 // then every module, UserControl and form. Breakpoints are set per file and
@@ -40,7 +41,7 @@ export function placeLine(
   if (line === null) return null;
   const swaps = lines.swaps ?? [];
   for (let i = swaps.length - 1; i >= 0; i--) {
-    const w = swaps[i]!;
+    const w = swaps[i];
     if (line >= w.start && line < w.end) return { unit: w.unit, line: line - w.start + 1 };
   }
   const at = locateLine(lines.units, line);
@@ -125,7 +126,9 @@ export function libraryFrame(
   if (!written || !isLibraryModule(written.module)) return null;
   const lib = lines.libraries?.get(written.module);
   const at = lib ? locateLibraryLine(lib, written.line) : null;
-  return at ? `${lib!.title} › ${at.module}, line ${at.line}` : written.module;
+  return at
+    ? `${defined(lib, "lib must exist").title} › ${at.module}, line ${String(at.line)}`
+    : written.module;
 }
 
 /** A step that landed in a form's generated base class — lines of the

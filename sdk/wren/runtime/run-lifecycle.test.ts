@@ -1,3 +1,4 @@
+import { fixturePromise } from "../../std/testing/promise.ts";
 // A form's lifecycle on the real run host (runtime.ts, real windows on a
 // recorded desktop): inside its own Unload — and in another form's code
 // while that Unload runs — `Forms.X` is still the closing form, never a
@@ -42,11 +43,13 @@ beforeAll(() => {
           clearInterval,
           scheduleFrame: () => () => {},
         },
-        windows: { showHideMilliseconds: 0, close: async () => true },
+        windows: { showHideMilliseconds: 0, close: () => fixturePromise(() => true) },
         // The run's process record only: nothing here launches an app.
         createFactoryContext: (scope) => ({ appId: scope.appId }) as AppFactoryContext,
-        loadDevelopmentHost: async () => {
-          throw new Error("No development host");
+        loadDevelopmentHost: () => {
+          return fixturePromise(() => {
+            throw new Error("No development host");
+          });
         },
       }),
     ),
@@ -59,8 +62,12 @@ beforeAll(() => {
   });
   releases.push(
     bindWindowMounts(mounts),
-    () => mounts.dispose(),
-    () => system.dispose(),
+    () => {
+      mounts.dispose();
+    },
+    () => {
+      system.dispose();
+    },
   );
 });
 afterAll(() => {
@@ -70,8 +77,8 @@ afterAll(() => {
 function project(code1: string, code2: string): ProjectDoc {
   let p = blankProject();
   p = addForm(p, "f_2").project;
-  p = replaceForm(p, "f_1", setCode(p.forms[0]!.doc, code1));
-  const two = addControl(p.forms[1]!.doc, "Button", { rect: { x: 10, y: 10 }, id: "c_2" });
+  p = replaceForm(p, "f_1", setCode(p.forms[0].doc, code1));
+  const two = addControl(p.forms[1].doc, "Button", { rect: { x: 10, y: 10 }, id: "c_2" });
   p = replaceForm(p, "f_2", setCode(two.doc, code2));
   return wireByName(p);
 }

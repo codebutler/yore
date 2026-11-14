@@ -44,7 +44,10 @@ import {
 } from "../../sdk/system/yorenet.ts";
 
 function openContextMenu(x: number, y: number, menu: Menu) {
-  import("../../sdk/gui/menu.ts").then((m) => m.openContextMenu(x, y, menu, desktopEnvironment()));
+  const environment = desktopEnvironment();
+  environment.retirement.own(
+    import("../../sdk/gui/menu.ts").then((m) => m.openContextMenu(x, y, menu, environment)),
+  );
 }
 
 // ── Tray icon ───────────────────────────────────────────────────────────
@@ -84,7 +87,7 @@ function updateTrayForState() {
     label =
       peerCount === 0
         ? "YoreNet — online (no peers found yet)"
-        : `YoreNet — online (${peerCount} peer${peerCount === 1 ? "" : "s"})`;
+        : `YoreNet — online (${String(peerCount)} peer${peerCount === 1 ? "" : "s"})`;
   } else {
     color = state === "connecting" ? TRAY_COLOR.connecting : TRAY_COLOR.offline;
     label = LABEL_PER_STATE[state] || LABEL_PER_STATE.offline;
@@ -128,20 +131,24 @@ function trayClick() {
   // click never auto-dials — Connect (in Status) / tray Connect… /
   // ensureOnline() from apps are the dial paths.
   if (statusIsVisible()) statusMod?.hideStatusWindow();
-  else openNetworkStatus();
+  else desktopEnvironment().retirement.own(openNetworkStatus());
 }
 
 function trayContext(e: { x: number; y: number }) {
   const state = getState();
   const menu = new Menu();
   if (state === "online") {
-    menu.add(new Menu("Disconnect").onClick(() => void disconnect()));
+    menu.add(new Menu("Disconnect").onClick(() => disconnect()));
   } else if (state === "connecting") {
-    menu.add(new Menu("Cancel").onClick(() => void cancelConnect()));
+    menu.add(
+      new Menu("Cancel").onClick(() => {
+        cancelConnect();
+      }),
+    );
   } else {
-    menu.add(new Menu("Connect…").onClick(() => void ensureOnline().catch(() => {})));
+    menu.add(new Menu("Connect…").onClick(() => ensureOnline().catch(() => {})));
   }
-  menu.add(new Menu("Status…").onClick(() => void openNetworkStatus()));
+  menu.add(new Menu("Status…").onClick(() => openNetworkStatus()));
   openContextMenu(e.x, e.y, menu);
 }
 
@@ -162,9 +169,9 @@ function dismissConnectToast() {
 
 function beginConnectToast() {
   dismissConnectToast();
-  connectToast = notifyProgress("Connecting…", { title: "YoreNet", actions: ["Cancel"] }, () =>
-    cancelConnect(),
-  );
+  connectToast = notifyProgress("Connecting…", { title: "YoreNet", actions: ["Cancel"] }, () => {
+    cancelConnect();
+  });
 }
 
 function onProgress({ text, frac }: NetworkProgress) {
@@ -188,9 +195,9 @@ function onStateChange(next: string) {
   const err = getLastError();
   // Status already shows the error + a Retry button, so don't double up.
   if (err && !statusIsRequested()) {
-    notify(err.message || err.code, { title: "YoreNet", timeout: 8000, actions: ["Retry"] }, () =>
-      ensureOnline().catch(() => {}),
-    );
+    notify(err.message || err.code, { title: "YoreNet", timeout: 8000, actions: ["Retry"] }, () => {
+      ensureOnline().catch(() => {});
+    });
   }
 }
 
@@ -206,10 +213,16 @@ export function initNetwork() {
   onTrayContextMenu(TRAY_ID, trayContext);
   updateTray(TRAY_ID, { color: TRAY_COLOR.offline });
   const stops = [
-    networkState.on((next: string) => onStateChange(next)),
-    peerStats.on(() => updateTrayForState()),
+    networkState.on((next: string) => {
+      onStateChange(next);
+    }),
+    peerStats.on(() => {
+      updateTrayForState();
+    }),
     busOn<NetworkProgress>(TOPIC_NETWORK_PROGRESS, onProgress),
-    busOn(TOPIC_NETWORK_ACTIVITY, () => flashTrayActivity(TRAY_ID)),
+    busOn(TOPIC_NETWORK_ACTIVITY, () => {
+      flashTrayActivity(TRAY_ID);
+    }),
   ];
   if (getAutoConnect()) {
     ensureOnline().catch(() => {
@@ -222,7 +235,13 @@ export function initNetwork() {
     active = false;
     const leaving = disconnect();
     const failures: unknown[] = [];
-    for (const stop of [...stops.reverse(), dismissConnectToast, () => removeTray(TRAY_ID)]) {
+    for (const stop of [
+      ...stops.reverse(),
+      dismissConnectToast,
+      () => {
+        removeTray(TRAY_ID);
+      },
+    ]) {
       try {
         stop();
       } catch (error) {

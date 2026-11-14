@@ -1,12 +1,14 @@
+import { required as requiredFixtureValue } from "../../sdk/std/testing/required.ts";
 import { Color } from "../../sdk/std/color.ts";
 import { CORE_FONT_ASSETS, WINDOW_TYPOGRAPHY } from "../../sdk/platform/font-assets.ts";
 import { expect, setDefaultTimeout, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import init from "../../vendor/canvaskit/canvaskit.cjs";
-import { Box, Button, Window, Text } from "../../sdk/gui/toolkit.ts";
+import { Box, Button, Window, Text, Widget } from "../../sdk/gui/toolkit.ts";
 import { WindowBody } from "../../sdk/gui/internal/widgets/window-body.ts";
 import { WidgetNode } from "../../sdk/gui/widget-kernel.ts";
+import { TestWidgetNode } from "../../sdk/gui/internal/test-widget-node.ts";
 import { Engine } from "./engine.ts";
 import { CALC_FRAME_OPTIONS, mountCalc } from "./view.ts";
 import { YogaLayoutBox } from "../../sdk/platform/renderer/yoga-layout.ts";
@@ -52,7 +54,10 @@ const palette: ThemePalette = {
 
 function calculator() {
   const text = new SkiaText(kit, { ui: font, mono: font, display: displayFont });
-  const surface = kit.MakeSurface(320, 480)!;
+  const surface = requiredFixtureValue(
+    kit.MakeSurface(320, 480),
+    "apps/calc/skia-renderer.test.ts requires kit.MakeSurface(320, 480)",
+  );
   const renderer = new SkiaWidgetRenderer();
   let invalidations = 0;
   const root = new Window({ frame: CALC_FRAME_OPTIONS });
@@ -100,7 +105,7 @@ function calculator() {
       }
     };
     const found = visit(root);
-    if (!found) throw new Error(`Missing mounted widget ${id}`);
+    if (!found) throw new Error(`Missing mounted widget ${String(id)}`);
     return found;
   };
   const click = (label: string) => {
@@ -134,14 +139,22 @@ function calculator() {
 test("Skia rejects invalid initial Window geometry before tree registration or insertion", () => {
   const app = calculator();
   try {
-    const invalid = new Window({ frame: { name: "direct-invalid" } }).snapshot();
+    const invalid = widgetKernel(
+      frameOf(new Window({ frame: { name: "direct-invalid" } })),
+    ).snapshot();
     const snapshot = {
       ...invalid,
       state: {
         ...invalid.state,
         content: {
           ...invalid.state.content,
-          windowFrame: { ...invalid.state.content.windowFrame!, width: Number.NaN },
+          windowFrame: {
+            ...requiredFixtureValue(
+              invalid.state.content.windowFrame,
+              "Skia rejects invalid initial Window geometry before tree registration or insertion requires invalid.state.content.windowFrame",
+            ),
+            width: Number.NaN,
+          },
         },
       },
     };
@@ -188,7 +201,9 @@ test("Skia rejects unsupported domain surfaces without poisoning later valid con
     const editor = new WidgetNode("code-editor");
     expect(() => editor.mount(app.renderer, app.target)).toThrow(SkiaCapabilityAdmissionError);
     expect(editor.lifecycle).toBe("detached");
-    expect(() => app.renderer.tree(editor.id)).toThrow(`No Skia tree mounted for ${editor.id}`);
+    expect(() => app.renderer.tree(editor.id)).toThrow(
+      `No Skia tree mounted for ${String(editor.id)}`,
+    );
 
     const revision = app.tree.scene.revision;
     const size = app.tree.scene.size;
@@ -234,7 +249,7 @@ test("direct mixed Skia batches reject before scene, resources, or raster change
     const imageJobs = app.tree.imageJobs.size;
     const invalidations = app.invalidations();
     const gap = app.tree.scene.get(app.root.id).state.layout.gap;
-    const unsupported = new WidgetNode("media-player").snapshot();
+    const unsupported = new TestWidgetNode("media-player").snapshot();
 
     expect(() =>
       app.renderer.apply(app.tree, [
@@ -472,7 +487,10 @@ test("collapsed or detached calculator content cannot retain focus or activate",
     app.click("7");
     expect(app.engine.display.get()).toBe("77");
     const detached = app.node(id);
-    detached.parent!.remove(detached);
+    requiredFixtureValue(
+      detached.parent,
+      "collapsed or detached calculator content cannot retain focus or activate requires detached.parent",
+    ).remove(detached);
     app.root.flush();
     expect(app.tree.focus).toBeNull();
     expect(() => detached.activate()).toThrow("not mounted");
@@ -487,11 +505,16 @@ test("an inert ancestor cancels a press and is not a hit target", () => {
   try {
     const id = app.button("7");
     const button = app.node(id);
-    const parent = button.parent!;
+    const parent = requiredFixtureValue(
+      button.parent,
+      "an inert ancestor cancels a press and is not a hit target requires button.parent",
+    );
     const rect = app.tree.rect(id);
     const point = { x: rect.left + 2, y: rect.top + 2 };
     app.renderer.pointer(app.tree, { type: "down", ...point });
     expect(app.tree.focus).toBe(id);
+    if (!(parent instanceof Widget))
+      throw new Error("calculator button parent must support inert state");
     parent.inert(true);
     app.root.flush();
     expect(app.tree.focus).toBeNull();
@@ -525,7 +548,10 @@ test("disabling a pressed ancestor cancels activation and focus", () => {
   try {
     const id = app.button("7");
     const button = app.node(id);
-    const parent = button.parent!;
+    const parent = requiredFixtureValue(
+      button.parent,
+      "disabling a pressed ancestor cancels activation and focus requires button.parent",
+    );
     const rect = app.tree.rect(id);
     const point = { x: rect.left + 2, y: rect.top + 2 };
     app.renderer.pointer(app.tree, { type: "down", ...point });
@@ -551,7 +577,10 @@ test("same-parent Button reinsertion retires Skia focus before a coalesced flush
   try {
     app.click("7");
     const button = app.node(app.button("7"));
-    const parent = button.parent!;
+    const parent = requiredFixtureValue(
+      button.parent,
+      "same-parent Button reinsertion retires Skia focus before a coalesced flush requires button.parent",
+    );
     expect(app.tree.focus).toBe(button.id);
     parent.remove(button);
     parent.append(button);

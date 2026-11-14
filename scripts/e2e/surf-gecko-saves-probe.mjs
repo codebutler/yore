@@ -1,4 +1,11 @@
 #!/usr/bin/env node
+import { z } from "zod";
+import { geckoPointerSchema, geckoRectSchema } from "./lib/gecko-report-schemas.mjs";
+const fileSchema = z.looseObject({
+  bytes: z.array(z.number().int().min(0).max(255)),
+  text: z.string(),
+  size: z.number(),
+});
 // Native save dialogs through real guest input and the pinned agent-browser CLI.
 // BASE POINTER OUTPUT [baseline]; GECKO_PROBE_ISO_URL can select a local exact ISO.
 import { spawnSync } from "node:child_process";
@@ -11,18 +18,20 @@ const [base, pointerPath, output, mode] = process.argv.slice(2);
 if (!base || !pointerPath || !output) throw Error("Expected BASE POINTER OUTPUT [baseline]");
 const out = resolve(output);
 mkdirSync(out, { recursive: true });
-const pointer = JSON.parse(readFileSync(pointerPath, "utf8"));
+const pointer = geckoPointerSchema.parse(JSON.parse(readFileSync(pointerPath, "utf8")));
 const fixture = readFileSync(new URL("./fixtures/gecko-saves.html", import.meta.url), "utf8");
 const cli = resolve("node_modules/.bin/agent-browser");
 const scope = spawnSync(cli, ["session", "id", "--scope", "worktree", "--prefix", "saves"], {
   encoding: "utf8",
 });
 if (scope.status !== 0) throw Error(scope.stderr);
-const session = `${scope.stdout.trim()}-${process.pid}`;
+const session = `${scope.stdout.trim()}-${String(process.pid)}`;
 const browserArgs = [process.env.AGENT_BROWSER_ARGS, "--enable-features=CanvasDrawElement"]
   .filter(Boolean)
   .join(",");
+/** @type {Record<string,unknown>&{session:string,mode:string,image:z.infer<typeof geckoPointerSchema>["image"],checks:{name:string,ok:boolean,detail?:unknown}[],errors:string[],origins?:string[],lastOrigin?:string,driverRestarts?:unknown[],menuGeometry?:unknown[]}} */
 const report = { session, mode: mode || "full", image: pointer.image, checks: [], errors: [] };
+/** @param {string[]} args @param {string} [input] */
 function command(args, input) {
   const r = spawnSync(
     cli,
@@ -38,9 +47,27 @@ function command(args, input) {
   if (r.status !== 0) throw Error(r.stderr || r.stdout || String(r.error));
   return r.stdout.trim();
 }
+/** @param {string} source @returns {unknown} */
 function evaluate(source) {
-  const r = JSON.parse(command(["--json", "eval", "--stdin"], source));
+  const r = z
+    .looseObject({
+      success: z.boolean(),
+      data: z
+        .looseObject({
+          result: z.unknown().optional(),
+          origin: z.string().optional(),
+          lifecycle: z
+            .looseObject({
+              relaunchedBrowser: z.boolean().optional(),
+              restartedBackground: z.boolean().optional(),
+            })
+            .optional(),
+        })
+        .optional(),
+    })
+    .parse(JSON.parse(command(["--json", "eval", "--stdin"], source)));
   if (!r.success) throw Error(JSON.stringify(r));
+  if (!r.data) throw new Error("agent-browser evaluation omitted its data envelope");
   const origin = r.data.origin;
   if (origin && report.lastOrigin !== origin) {
     (report.origins ??= []).push(origin);
@@ -51,11 +78,14 @@ function evaluate(source) {
   }
   return r.data.result;
 }
+/** @param {string} source */
 const guest = (source) =>
   evaluate(
     `geckoProbeEngine.evalChrome(${JSON.stringify(`JSON.stringify(${source})`)}).then(JSON.parse)`,
   );
+/** @param {number} ms */
 const pause = (ms) => new Promise((r) => setTimeout(r, ms));
+/** @param {()=>unknown} fn @param {number} [timeout] */
 async function until(fn, timeout = 15000) {
   const end = Date.now() + timeout;
   while (Date.now() < end) {
@@ -65,18 +95,23 @@ async function until(fn, timeout = 15000) {
   }
   throw Error("Timed out waiting for native save state");
 }
+/** @param {string} name @param {unknown} ok @param {unknown} [detail] */
 function check(name, ok, detail) {
   report.checks.push({ name, ok: !!ok, detail });
   if (!ok) throw Error(name);
   console.log(JSON.stringify(report.checks.at(-1)));
 }
+/** @param {string} selector */
 function point(selector) {
-  const r = guest(
-    `document.querySelector(${JSON.stringify(selector)}).getBoundingClientRect().toJSON()`,
+  const r = geckoRectSchema.parse(
+    guest(`document.querySelector(${JSON.stringify(selector)}).getBoundingClientRect().toJSON()`),
   );
-  const h = evaluate("geckoProbeEngine.canvas.getBoundingClientRect().toJSON()");
+  const h = geckoRectSchema.parse(
+    evaluate("geckoProbeEngine.canvas.getBoundingClientRect().toJSON()"),
+  );
   return { x: Math.round(h.x + r.x + r.width / 2), y: Math.round(h.y + r.y + r.height / 2) };
 }
+/** @param {string} selector @param {string} [button] */
 function mouse(selector, button = "left") {
   const p = point(selector);
   command(["mouse", "move", String(p.x), String(p.y)]);
@@ -84,19 +119,24 @@ function mouse(selector, button = "left") {
   command(["mouse", "up", button]);
 }
 const snapshot = () => command(["snapshot"]);
+/** @param {string} name */
 const shot = (name) => {
   // Parent-owned sheets animate into place; capture their settled geometry.
   command(["wait", "400"]);
   return command(["screenshot", join(out, `${name}.png`)]);
 };
+/** @param {string} name */
 const click = (name) =>
   hostAction(command, ["find", "role", "button", "click", "--name", name, "--exact"], report);
 // Menu rows appear as StaticText in AX and agent-browser's role/text finders
 // cannot locate these open-shadow-root rows. Read their bounds, then send real
 // pointer input; do not invoke handlers or bypass hit testing.
+/** @param {string} label */
 function clickMenu(label) {
-  const rect = evaluate(
-    `(()=>{const menu=document.querySelector('[role="menu"]');const text=[...menu.shadowRoot.querySelectorAll('span')].find(e=>e.textContent===${JSON.stringify(label)});if(!text)throw Error('Missing menu row');return text.parentElement.getBoundingClientRect().toJSON();})()`,
+  const rect = geckoRectSchema.parse(
+    evaluate(
+      `(()=>{const menu=document.querySelector('[role="menu"]');const text=[...menu.shadowRoot.querySelectorAll('span')].find(e=>e.textContent===${JSON.stringify(label)});if(!text)throw Error('Missing menu row');return text.parentElement.getBoundingClientRect().toJSON();})()`,
+    ),
   );
   report.menuGeometry ??= [];
   report.menuGeometry.push({ label, rect });
@@ -109,6 +149,7 @@ function clickMenu(label) {
   command(["mouse", "down", "left"]);
   command(["mouse", "up", "left"]);
 }
+/** @param {string} selector @param {string} label */
 async function menuSave(selector, label) {
   report.phase = `${label} ${selector}`;
   mouse(selector, "right");
@@ -118,18 +159,25 @@ async function menuSave(selector, label) {
 async function chooser() {
   await until(() => snapshot().includes('textbox "File name"'));
 }
+/** @param {string} name */
 async function saveAs(name) {
   report.phase = `save ${name}`;
   await chooser();
   command(["find", "role", "textbox", "fill", name, "--name", "File name", "--exact"]);
   click("Save");
 }
+/** @param {string} name */
 const file = (name) =>
-  evaluate(
-    `(async()=>{const f=await import('/sdk/system/files.ts');const p='/Home/Documents/'+${JSON.stringify(name)};if(!await f.stat(p))return null;const b=await f.readBlob(p);return {bytes:[...new Uint8Array(await b.arrayBuffer())],text:await b.text(),size:b.size};})()`,
-  );
+  fileSchema
+    .nullable()
+    .parse(
+      evaluate(
+        `(async()=>{const f=await import('/sdk/system/files.ts');const p='/Home/Documents/'+${JSON.stringify(name)};if(!await f.stat(p))return null;const b=await f.readBlob(p);return {bytes:[...new Uint8Array(await b.arrayBuffer())],text:await b.text(),size:b.size};})()`,
+      ),
+    );
+/** @param {string} name */
 async function saved(name) {
-  return until(() => file(name), 30000);
+  return fileSchema.parse(await until(() => file(name), 30000));
 }
 try {
   report.phase = "open";
@@ -203,12 +251,14 @@ try {
           ),
         60000,
       );
-      const digest = evaluate(`(async()=>{
+      const digest = z.looseObject({ size: z.number(), hash: z.string() }).parse(
+        evaluate(`(async()=>{
         const f=await import('/sdk/system/files.ts');
         const b=await f.readBlob('/Home/Documents/saved-large.bin');
         const hash=await crypto.subtle.digest('SHA-256',await b.arrayBuffer());
         return {size:b.size,hash:[...new Uint8Array(hash)].map(n=>n.toString(16).padStart(2,'0')).join('')};
-      })()`);
+      })()`),
+      );
       const expectedHash = createHash("sha256")
         .update(Uint8Array.from({ length: 8 * 1024 * 1024 }, (_, i) => i % 256))
         .digest("hex");
@@ -259,7 +309,7 @@ try {
     shot("overwrite-confirmation");
     click("Cancel");
     await until(() => evaluate("geckoProbeEngine.saves.size") === 0);
-    check("declining overwrite retains the original", file("saved-text.txt").text === "keep me");
+    check("declining overwrite retains the original", file("saved-text.txt")?.text === "keep me");
     await menuSave("#text", "Save Link As…");
     await saveAs("saved-text.txt");
     await until(() => snapshot().includes('button "Replace"'));

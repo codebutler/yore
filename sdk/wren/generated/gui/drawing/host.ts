@@ -6,8 +6,9 @@ import {
   constructorsOf,
   type ClassImpl,
   type ServiceBinding,
+  type FieldsOf,
 } from "../../../bindings/define.ts";
-import { compact, handleClass, opt, revive } from "../../../bindings/marshal.ts";
+import { compact, handleClass, opt, revive, valueFields } from "../../../bindings/marshal.ts";
 import * as M from "../../../../gui/drawing.ts";
 import * as D from "./index.ts";
 import { Color as T_Color } from "../../../../std/color.ts";
@@ -50,9 +51,7 @@ export const membersPath = (o: M.Path): ClassImpl<typeof D.Path> => {
           a.y,
           a.width,
           a.height,
-          typeof a.radius === "object" && a.radius !== null
-            ? revive(M.Corners, a.radius)
-            : a.radius,
+          typeof a.radius === "object" ? revive(M.Corners, a.radius) : a.radius,
         );
       },
       addOval: (a, _c) => {
@@ -153,27 +152,33 @@ export const bindings: readonly ServiceBinding[] = [
   }),
   implement(D.Dash, {
     statics: {},
-    constructors: { new: (a, _c) => ({ ...new M.Dash([...a.intervals], opt(a.phase)) }) },
+    constructors: {
+      new: (a, _c) =>
+        valueFields(new M.Dash([...a.intervals], opt(a.phase))) as FieldsOf<typeof D.Dash>,
+    },
   }),
   implement(D.Corner, {
     statics: {},
-    constructors: { new: (a, _c) => ({ ...new M.Corner(a.radius) }) },
+    constructors: {
+      new: (a, _c) => valueFields(new M.Corner(a.radius)) as FieldsOf<typeof D.Corner>,
+    },
   }),
   implement(D.Blur, {
     statics: {},
-    constructors: { new: (a, _c) => ({ ...new M.Blur(a.sigma) }) },
+    constructors: { new: (a, _c) => valueFields(new M.Blur(a.sigma)) as FieldsOf<typeof D.Blur> },
   }),
   implement(D.Shadow, {
     statics: {},
     constructors: {
-      new: (a, _c) => ({
-        ...new M.Shadow(a.dx, a.dy, a.sigma, revive(T_Color, a.color), opt(a.only)),
-      }),
+      new: (a, _c) =>
+        valueFields(
+          new M.Shadow(a.dx, a.dy, a.sigma, revive(T_Color, a.color), opt(a.only)),
+        ) as FieldsOf<typeof D.Shadow>,
     },
   }),
   implement(D.Paint, {
     statics: {},
-    constructors: { new: (_a, _c) => ({ ...new M.Paint() }) },
+    constructors: { new: (_a, _c) => valueFields(new M.Paint()) as FieldsOf<typeof D.Paint> },
     methods: {
       color: (a, _c) => revive(M.Paint, a.self).color(revive(T_Color, a.color)),
       alpha: (a, _c) => revive(M.Paint, a.self).alpha(a.alpha),
@@ -203,7 +208,10 @@ export const bindings: readonly ServiceBinding[] = [
   }),
   implement(D.Bounds, {
     statics: {},
-    constructors: { new: (a, _c) => ({ ...new M.Bounds(a.x, a.y, a.width, a.height) }) },
+    constructors: {
+      new: (a, _c) =>
+        valueFields(new M.Bounds(a.x, a.y, a.width, a.height)) as FieldsOf<typeof D.Bounds>,
+    },
     methods: {
       inset: (a, _c) => revive(M.Bounds, a.self).inset(a.d),
       contains: (a, _c) => revive(M.Bounds, a.self).contains(a.x, a.y),
@@ -212,12 +220,18 @@ export const bindings: readonly ServiceBinding[] = [
   implement(D.Corners, {
     statics: {},
     constructors: {
-      new: (a, _c) => ({ ...new M.Corners(a.topLeft, a.topRight, a.bottomRight, a.bottomLeft) }),
+      new: (a, _c) =>
+        valueFields(new M.Corners(a.topLeft, a.topRight, a.bottomRight, a.bottomLeft)) as FieldsOf<
+          typeof D.Corners
+        >,
     },
   }),
   implement(D.Border, {
     statics: {},
-    constructors: { new: (a, _c) => ({ ...new M.Border(a.width, revive(T_Color, a.color)) }) },
+    constructors: {
+      new: (a, _c) =>
+        valueFields(new M.Border(a.width, revive(T_Color, a.color))) as FieldsOf<typeof D.Border>,
+    },
   }),
   constructorsOf(D.Path, { new: (_a, _c) => wrapPath.wrap(new M.Path()) }),
   constructorsOf(D.Bitmap, {
@@ -241,9 +255,7 @@ export const bindings: readonly ServiceBinding[] = [
           a.y,
           a.width,
           a.height,
-          typeof a.radius === "object" && a.radius !== null
-            ? revive(M.Corners, a.radius)
-            : a.radius,
+          typeof a.radius === "object" ? revive(M.Corners, a.radius) : a.radius,
           revive(M.Paint, a.paint),
         );
       },
@@ -277,14 +289,12 @@ export const bindings: readonly ServiceBinding[] = [
       drawQuad: (a, _c) => {
         revive(M.Painter, a.self).drawQuad(
           revive(M.Bounds, a.bounds),
-          typeof a.radius === "object" && a.radius !== null
-            ? revive(M.Corners, a.radius)
-            : a.radius,
+          typeof a.radius === "object" ? revive(M.Corners, a.radius) : a.radius,
           a.fill == null
             ? null
-            : typeof a.fill === "object" && a.fill !== null && "token" in a.fill
+            : typeof a.fill === "object" && "token" in a.fill
               ? revive(T_Color, a.fill)
-              : typeof a.fill === "object" && a.fill !== null
+              : typeof a.fill === "object"
                 ? revive(M.Gradient, a.fill)
                 : a.fill,
           a.border == null ? undefined : revive(M.Border, a.border),
@@ -369,9 +379,7 @@ export const bindings: readonly ServiceBinding[] = [
           a.y,
           a.width,
           a.height,
-          typeof a.radius === "object" && a.radius !== null
-            ? revive(M.Corners, a.radius)
-            : a.radius,
+          typeof a.radius === "object" ? revive(M.Corners, a.radius) : a.radius,
         );
       },
       clipPath: (a, _c) => {

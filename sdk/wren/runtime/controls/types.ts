@@ -174,6 +174,7 @@ export interface ControlType {
    *  the other rows (a tool Button with a glyph has no padding). Absent: no
    *  derived rows, so `defaultProps` is it. */
   propDefaults?(
+    this: void,
     props: Readonly<Record<string, PropValue>>,
     name: string,
   ): Record<string, PropValue>;

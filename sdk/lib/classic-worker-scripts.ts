@@ -15,7 +15,8 @@ export async function loadClassicWorkerScripts(urls: readonly string[]): Promise
   };
   for (const url of urls) {
     const response = await fetch(url);
-    if (!response.ok) throw new Error(`Failed to load classic script ${url}: ${response.status}`);
+    if (!response.ok)
+      throw new Error(`Failed to load classic script ${url}: ${String(response.status)}`);
     runInThisContext(await response.text(), { filename: url });
   }
 }

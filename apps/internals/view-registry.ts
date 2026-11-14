@@ -85,7 +85,9 @@ export function buildRegistryTab(win: Window): Box {
     .size(12)
     .opacity(0.6)
     .padR(4)
-    .bindText(computed(() => `${keys.get().length} key${keys.get().length === 1 ? "" : "s"}`));
+    .bindText(
+      computed(() => `${String(keys.get().length)} key${keys.get().length === 1 ? "" : "s"}`),
+    );
 
   // The classic disabled Delete face: base.css button:disabled's bg-button
   // + not-allowed cursor won over .mon-btn's class rules, and
@@ -152,7 +154,9 @@ export function buildRegistryTab(win: Window): Box {
     const leaves = regLeavesUnder(tree.get(), path);
     const wrap = new Box().flexCol().gap(8);
     wrap.child(keyPath(path.split("|").join(" › ")));
-    wrap.child(meta(`${leaves.length} key${leaves.length === 1 ? "" : "s"} under this branch`));
+    wrap.child(
+      meta(`${String(leaves.length)} key${leaves.length === 1 ? "" : "s"} under this branch`),
+    );
     // .mon-reg-branch-list
     const list = new Box().size(13);
     for (const k of leaves) {
@@ -223,7 +227,11 @@ export function buildRegistryTab(win: Window): Box {
             refresh();
           }),
         )
-        .child(monBtn("Cancel").onClick(() => editing.set(false)));
+        .child(
+          monBtn("Cancel").onClick(() => {
+            editing.set(false);
+          }),
+        );
       wrap.child(ta).child(actions);
       return wrap;
     }
@@ -251,7 +259,11 @@ export function buildRegistryTab(win: Window): Box {
         .justify("end")
         .gap(6)
         .flexNone()
-        .child(monBtn("Edit").onClick(() => editing.set(true))),
+        .child(
+          monBtn("Edit").onClick(() => {
+            editing.set(true);
+          }),
+        ),
     );
     return wrap;
   }

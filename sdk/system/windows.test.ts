@@ -1,3 +1,5 @@
+import { required as requireFixture } from "../std/testing/required.ts";
+import { fixturePromise } from "../std/testing/promise.ts";
 import { registerWindowEffects, windowEffects } from "../platform/renderer/window-effects.ts";
 import { windowAnimationState } from "./windows/internal/window-state.ts";
 import { afterAll, afterEach, beforeAll, expect, test } from "bun:test";
@@ -276,7 +278,9 @@ test("showSingleWindow stops when activation disposes its exact registration", (
   });
   registration = created.registration;
 
-  expect(() => showSingleWindow(created.window)).not.toThrow();
+  expect(() => {
+    showSingleWindow(created.window);
+  }).not.toThrow();
   expect(windowSystem.windows()).not.toContain(created.window);
 });
 
@@ -285,12 +289,12 @@ test("close publishes its semantic close event only after the shared prompt acce
   const closing: unknown[] = [];
   const stop = on(TOPIC_BEFORE_CLOSE, (value) => closing.push(value));
   try {
-    setWindowClosePrompt(win, async () => false);
+    setWindowClosePrompt(win, () => fixturePromise(() => false));
     expect(await closeWindow(win)).toBe(false);
     expect(closing).toEqual([]);
     expect(win.lifecycle).toBe("mounted");
 
-    setWindowClosePrompt(win, async () => true);
+    setWindowClosePrompt(win, () => fixturePromise(() => true));
     expect(await closeWindow(win)).toBe(true);
     expect(closing).toEqual([win]);
     // The close effect still plays: the window leaves after it.
@@ -320,11 +324,15 @@ test("an accepted native dismissal action reuses low-level detach without prompt
   const closing: unknown[] = [];
   const stop = on(TOPIC_BEFORE_CLOSE, (value) => closing.push(value));
   try {
-    setWindowClosePrompt(win, async () => {
-      prompts++;
-      return true;
+    setWindowClosePrompt(win, () => {
+      return fixturePromise(() => {
+        prompts++;
+        return true;
+      });
     });
-    setWindowCloseAction(win, () => destroyWindowGroup(win));
+    setWindowCloseAction(win, () => {
+      destroyWindowGroup(win);
+    });
 
     expect(await closeWindow(win)).toBe(true);
     expect(prompts).toBe(1);
@@ -447,14 +455,14 @@ test("workspace changes during flip minimize release animation state without sta
     minimizeWindow(win);
     expect(windowAnimationState(win).animating).toBe(true);
     win.applyFrameState({ offDesktop: true });
-    complete!();
+    requireFixture(complete, "windows.test.ts:451: expected complete")();
     expect(windowAnimationState(win).animating).toBe(false);
     expect(win.frameState()).toMatchObject({ offDesktop: true, minimized: false });
     win.applyFrameState({ offDesktop: false });
     complete = undefined;
     minimizeWindow(win);
     expect(complete).toBeDefined();
-    complete!();
+    requireFixture(complete, "windows.test.ts:458: expected complete")();
     expect(win.frameState().minimized).toBe(true);
     expect(windowAnimationState(win).animating).toBe(false);
   } finally {

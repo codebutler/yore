@@ -37,7 +37,7 @@ import { readLocalStorage } from "../../../platform/storage.ts";
 import { getTurnServer } from "../../yorenet-turn.ts";
 import { withRelayConfig, YORENET_RELAYS } from "./relays.ts";
 import { firstDeliveredRelay, probeRelayDelivery } from "./relay-probe.ts";
-import { createRelayObserver } from "./relay-observer.ts";
+import { createRelayObserver, type RelaySocket } from "./relay-observer.ts";
 
 // ── State ───────────────────────────────────────────────────────────────
 
@@ -139,10 +139,36 @@ let connectReject: ((reason?: unknown) => void) | null = null;
 
 let trysteroMod: typeof trystero | null = null;
 
+/** Pinned Trystero exposes its live WebSocket registry through an untyped
+ * bound manager method. Check that boundary without cloning or rebinding sockets. */
+function relaySockets(module: typeof trystero): Record<string, RelaySocket> {
+  const read: unknown = module.getRelaySockets;
+  if (typeof read !== "function") throw new TypeError("Trystero relay registry is unavailable");
+  const sockets: unknown = Reflect.apply(read, module, []);
+  if (!sockets || typeof sockets !== "object")
+    throw new TypeError("Invalid Trystero relay registry");
+  for (const socket of Object.values(sockets) as unknown[]) {
+    if (
+      !socket ||
+      typeof socket !== "object" ||
+      !("readyState" in socket) ||
+      typeof socket.readyState !== "number" ||
+      !("addEventListener" in socket) ||
+      typeof socket.addEventListener !== "function" ||
+      !("removeEventListener" in socket) ||
+      typeof socket.removeEventListener !== "function"
+    )
+      throw new TypeError("Invalid Trystero relay socket");
+  }
+  return sockets as Record<string, RelaySocket>;
+}
+
 const relayObserver = createRelayObserver(
-  () => trystero.getRelaySockets() as Record<string, WebSocket>,
+  () => relaySockets(trystero),
   () => readLocalStorage("yore.network.relayDebug") === "1",
-  (event, detail) => console.debug("[network-relay]", event, detail),
+  (event, detail) => {
+    console.debug("[network-relay]", event, detail);
+  },
 );
 (globalThis as { yoreNetRelays?: { dump: typeof relayObserver.dump } }).yoreNetRelays = {
   dump: relayObserver.dump,
@@ -156,9 +182,7 @@ function discoveryDebug(event: string, detail: Record<string, unknown> = {}) {
     console.debug("[network-discovery]", event, {
       ...detail,
       relays: Object.fromEntries(
-        Object.entries(trystero.getRelaySockets() as Record<string, { readyState: number }>).map(
-          ([url, socket]) => [url, socket.readyState],
-        ),
+        Object.entries(relaySockets(trystero)).map(([url, socket]) => [url, socket.readyState]),
       ),
     });
   } catch {}
@@ -211,7 +235,7 @@ export function getTrystero() {
 // stays intact.
 export const SELF = Symbol("yore.network.self");
 
-function cloneForLoopback(data: unknown) {
+function cloneForLoopback(data: unknown): unknown {
   try {
     return structuredClone(data);
   } catch {
@@ -245,7 +269,7 @@ type TrysteroAdapter = Pick<typeof trystero, "selfId"> & {
 };
 
 let trysteroProxy: TrysteroAdapter | null = null;
-const trackedRooms = new Map(); // room -> { roomId, joinedAt }
+const trackedRooms = new Map<InstrumentedRoom, { roomId: string; joinedAt: number }>();
 let peerStatsTimer: number | null = null;
 const leavingRooms = new Set<Promise<void>>();
 let disconnectPromise: Promise<void> | null = null;
@@ -298,8 +322,9 @@ const TEST_RELAY = (() => {
 })();
 
 function withHostConfig(args: JoinRoomArgs): JoinRoomArgs {
+  const supplied: unknown = args[0];
+  if (!supplied || typeof supplied !== "object") return args;
   const [config, ...rest] = args;
-  if (!config || typeof config !== "object") return args;
   const turnServer = getTurnServer();
   // Loopback signaling tests avoid external ICE traffic. An explicitly
   // configured loopback TURN server is safe to use for relay-only tests.
@@ -341,11 +366,14 @@ function instrumentedJoinRoom(...args: JoinRoomArgs) {
   const roomId = typeof args[1] === "string" ? args[1] : "(unknown)";
   const mod = trysteroMod;
   if (!mod) throw new Error("network: not online — call ensureOnline() first");
-  discoveryDebug("room-join", { appId: (args[0] as { appId?: string })?.appId, roomId });
+  discoveryDebug("room-join", {
+    appId: (args[0] as { appId?: unknown } | null | undefined)?.appId,
+    roomId,
+  });
   const nativeRoom = mod.joinRoom(...withHostConfig(args));
   relayObserver.observe();
   const room = new Proxy(nativeRoom, {
-    get(target, key) {
+    get(target, key): unknown {
       if (key === "makeAction") return instrumentedMakeAction;
       if (key === "onPeerJoin") return addJoinSubscriber;
       if (key === "onPeerLeave") return addLeaveSubscriber;
@@ -386,7 +414,7 @@ function instrumentedJoinRoom(...args: JoinRoomArgs) {
   function addJoinSubscriber(fn: (peerId: string) => void) {
     joinSubs.add(fn);
     try {
-      for (const peerId of Object.keys(room.getPeers?.() || {})) {
+      for (const peerId of peerIds(room)) {
         try {
           fn(peerId);
         } catch (e) {
@@ -416,8 +444,10 @@ function instrumentedJoinRoom(...args: JoinRoomArgs) {
           const copy = cloneForLoopback(data);
           queueMicrotask(() => {
             try {
-              Promise.resolve(handler(copy, SELF as unknown as string, meta)).catch((e) =>
-                console.error("[network] loopback handler threw:", actionName, e),
+              Promise.resolve(handler(copy, SELF as unknown as string, meta)).catch(
+                (e: unknown) => {
+                  console.error("[network] loopback handler threw:", actionName, e);
+                },
               );
             } catch (e) {
               console.error("[network] loopback handler threw:", actionName, e);
@@ -488,9 +518,10 @@ function instrumentedJoinRoom(...args: JoinRoomArgs) {
     // Leave synchronously: Trystero returns its cached room to a join of the
     // same id until leave runs, so an immediate rejoin (Buzz's rejoinLobby)
     // must find it gone. The async wrapper only turns a throw into a rejection.
-    leaving = (async () => nativeRoom.leave())();
-    leavingRooms.add(leaving);
-    const settled = () => leavingRooms.delete(leaving!);
+    const task = (async () => nativeRoom.leave())();
+    leaving = task;
+    leavingRooms.add(task);
+    const settled = () => leavingRooms.delete(task);
     void leaving.then(settled, settled);
     notifyPeerStats();
     return leaving;
@@ -506,13 +537,17 @@ function instrumentedJoinRoom(...args: JoinRoomArgs) {
 // Aggregate live peer count across every tracked room. De-duplicate by
 // peerId since one peer often sits in multiple rooms (Buzz lobby +
 // DOOM lobby etc.). `peerStats` carries it on the bus.
+function peerIds(room: { getPeers?(): object | null | undefined }): string[] {
+  return Object.keys(room.getPeers?.() || {});
+}
+
 function currentPeerStats(): PeerStats {
   const peers = new Set();
   let roomCount = 0;
   for (const room of trackedRooms.keys()) {
     roomCount++;
     try {
-      const ids = Object.keys(room.getPeers?.() || {});
+      const ids = peerIds(room);
       for (const id of ids) peers.add(id);
     } catch {
       /* ignore */
@@ -544,7 +579,7 @@ export function getConnections(): JoinedRoom[] {
   for (const [room, meta] of trackedRooms) {
     let peers: string[] = [];
     try {
-      peers = Object.keys(room.getPeers?.() || {});
+      peers = peerIds(room);
     } catch {}
     out.push({ roomId: meta.roomId, joinedAt: meta.joinedAt, peers });
   }
@@ -643,14 +678,16 @@ export interface MessageLogOptions {
 function jsonSafe(v: unknown, depth = 0): JsonValue {
   if (v == null) return null;
   if (typeof v === "string" || typeof v === "number" || typeof v === "boolean") return v;
-  if (v instanceof ArrayBuffer) return `<${v.byteLength} bytes>`;
-  if (ArrayBuffer.isView(v)) return `<${v.byteLength} bytes>`;
+  if (v instanceof ArrayBuffer) return `<${String(v.byteLength)} bytes>`;
+  if (ArrayBuffer.isView(v)) return `<${String(v.byteLength)} bytes>`;
   if (depth > 8) return "…";
   if (Array.isArray(v)) return v.map((x) => jsonSafe(x, depth + 1));
   if (typeof v === "object")
     return Object.fromEntries(
       Object.entries(v as Record<string, unknown>).map(([k, x]) => [k, jsonSafe(x, depth + 1)]),
     );
+  // Log otherwise non-JSON primitives/callables using their existing diagnostic spelling.
+  // eslint-disable-next-line typescript/no-base-to-string
   return String(v);
 }
 
@@ -702,7 +739,7 @@ function startPeerStatsPolling() {
   let lastKey = "";
   peerStatsTimer = setInterval(() => {
     const stats = currentPeerStats();
-    const key = stats.peerCount + ":" + stats.roomCount;
+    const key = String(stats.peerCount) + ":" + String(stats.roomCount);
     if (key !== lastKey) {
       lastKey = key;
       notifyPeerStats();
@@ -741,7 +778,7 @@ async function probeWebrtc(opts: {
   onSrflx?: (s: string) => void;
 }) {
   if (MOCK_NET) return { ok: true, reason: "mock-network", candidates: [] };
-  const { timeoutMs = 5000, attempts = 2, onHost, onSrflx } = opts || {};
+  const { timeoutMs = 5000, attempts = 2, onHost, onSrflx } = opts;
   for (let i = 0; i < attempts; i++) {
     const result = await probeWebRtcConnectivity(STUN_URLS, timeoutMs, {
       onHostCandidate: onHost,
@@ -755,7 +792,7 @@ async function probeWebrtc(opts: {
       "·",
       result.reason,
       "·",
-      (result.candidates || []).length,
+      result.candidates.length,
       "candidates",
     );
     if (result.ok || result.unavailable || i === attempts - 1) return result;
@@ -772,7 +809,7 @@ async function probeRelays(
   trysteroModule: typeof trystero,
   opts: { timeoutMs?: number; onProgress?: (p: { openCount: number; total: number }) => void },
 ) {
-  const { timeoutMs = 4000, onProgress } = opts || {};
+  const { timeoutMs = 4000, onProgress } = opts;
   if (MOCK_NET) {
     discoveryDebug("relay-probe-bypassed");
     try {
@@ -803,7 +840,9 @@ async function probeRelays(
           (target) => new WebSocket(target),
           timeoutMs,
         ),
-      (url, result) => relayObserver.recordProbe(url, result),
+      (url, result) => {
+        relayObserver.recordProbe(url, result);
+      },
       onProgress,
     );
   } finally {
@@ -819,6 +858,7 @@ async function probeRelays(
 // ── Connect sequence ────────────────────────────────────────────────────
 
 let cancelRequested = false;
+const isConnectCancelled = () => cancelRequested;
 
 /**
  * Stops coming online, if the desktop is still connecting.
@@ -840,41 +880,55 @@ async function runConnect() {
   setConnectProgress("Checking WebRTC…", 0.2);
   const webrtc = await probeWebrtc({
     onHost: () => {
-      if (cancelRequested) return;
+      if (isConnectCancelled()) return;
       console.log("[network] WebRTC: local host candidate up");
     },
     onSrflx: (cand: string) => {
-      if (cancelRequested) return;
+      if (isConnectCancelled()) return;
       const m = / typ srflx raddr ([^ ]+)/.exec(cand);
       console.log("[network] STUN-derived endpoint", m?.[0]?.trim() || "(parsed)");
     },
   });
-  if (cancelRequested) return cancelledConnect();
+  if (isConnectCancelled()) {
+    cancelledConnect();
+    return;
+  }
   if (!webrtc.ok) {
-    if (webrtc.unavailable)
-      return failConnect("webrtc-unavailable", "YoreNet is not supported by this host yet.");
-    return failConnect(
-      "webrtc-blocked",
-      "YoreNet could not establish a WebRTC connection. Check your network and try again.",
-    );
+    if (webrtc.unavailable) {
+      failConnect("webrtc-unavailable", "YoreNet is not supported by this host yet.");
+      return;
+    }
+    {
+      failConnect(
+        "webrtc-blocked",
+        "YoreNet could not establish a WebRTC connection. Check your network and try again.",
+      );
+      return;
+    }
   }
 
   setConnectProgress("Reaching relays…", 0.7);
   const relaysOk = await probeRelays(trystero, {
     onProgress: ({ openCount, total }) => {
-      if (cancelRequested) return;
+      if (isConnectCancelled()) return;
       setConnectProgress(
-        `Reaching relays (${openCount}/${total})…`,
+        `Reaching relays (${String(openCount)}/${String(total)})…`,
         0.7 + 0.25 * (total ? openCount / total : 0),
       );
     },
   });
-  if (cancelRequested) return cancelledConnect();
+  if (isConnectCancelled()) {
+    cancelledConnect();
+    return;
+  }
   if (!relaysOk) {
-    return failConnect(
-      "relays-unreachable",
-      "Could not reach any signaling relay. YoreNet is unreachable from here.",
-    );
+    {
+      failConnect(
+        "relays-unreachable",
+        "Could not reach any signaling relay. YoreNet is unreachable from here.",
+      );
+      return;
+    }
   }
 
   trysteroMod = trystero;
@@ -940,7 +994,9 @@ export async function ensureOnline(): Promise<void> {
   // Fire-and-forget the connect sequence; consumers await connectPromise.
   // Progress is narrated on the bus — the tray turns it into a toast, and
   // the Status window is only shown when the user opens it.
-  runConnect().catch((e) => console.error("[network] connect threw:", e));
+  runConnect().catch((e: unknown) => {
+    console.error("[network] connect threw:", e);
+  });
   return promise;
 }
 
@@ -983,7 +1039,7 @@ async function disconnectNetwork(): Promise<void> {
   relayObserver.stop();
   const failures = settled
     .filter((result) => result.status === "rejected")
-    .map((result) => result.reason);
+    .map((result): unknown => result.reason);
   if (failures.length) throw new AggregateError(failures, "YoreNet disconnect failed");
 }
 
@@ -1006,11 +1062,8 @@ export function noteActivity(direction?: string): void {
 /** How many of the relays that introduce peers to each other are connected (0 offline). */
 export function getRelayCount(): number {
   try {
-    const sockets = (trysteroMod?.getRelaySockets?.() || {}) as Record<
-      string,
-      { readyState?: number }
-    >;
-    return Object.values(sockets).filter((s) => s && s.readyState === 1).length;
+    const sockets = trysteroMod ? relaySockets(trysteroMod) : {};
+    return Object.values(sockets).filter((socket) => socket.readyState === 1).length;
   } catch {
     return 0;
   }

@@ -1,3 +1,4 @@
+import { required as requireFixture } from "../../std/testing/required.ts";
 // core.wren is the core's types, never its members: every head in it must
 // name a member the VM has, with the same signature and superclass, and
 // every annotation in it must parse. So the file cannot invent a member,
@@ -45,10 +46,16 @@ describe("core.wren", () => {
   test("every annotation parses", () => {
     const unread: string[] = [];
     for (const cls of outline(SOURCE).classes) {
-      const types = declared.get(cls.name)!;
+      const types = requireFixture(
+        declared.get(cls.name),
+        "core.test.ts:48: expected declared.get(cls.name)",
+      );
       for (const m of cls.members) {
-        const sig = [...types.members.keys()][cls.members.indexOf(m)]!;
-        const t = types.members.get(sig)!;
+        const sig = [...types.members.keys()][cls.members.indexOf(m)];
+        const t = requireFixture(
+          types.members.get(sig),
+          "core.test.ts:51: expected types.members.get(sig)",
+        );
         if (m.returns && !t.returns) unread.push(`${cls.name}.${sig} returns ${m.returns.text}`);
         m.parameters.forEach((p, i) => {
           if (p.type && !t.params[i]) unread.push(`${cls.name}.${sig} ${p.name} as ${p.type.text}`);

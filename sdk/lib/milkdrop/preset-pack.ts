@@ -1,3 +1,4 @@
+import { itemAt } from "../../std/array.ts";
 // The MilkDrop preset pack: thousands of `.milk` files (and, optionally, the
 // textures they sample) in ONE buffer, so a visualizer fetches a single file
 // instead of ten thousand. Pure and headless: it imports nothing, so a worker
@@ -66,7 +67,9 @@ export function encodePresetPack(entries: readonly PackEntry[]): Uint8Array {
   view.setUint32(8, index.length, true);
   out.set(index, HEADER);
   const base = HEADER + index.length;
-  ordered.forEach((e, i) => out.set(e.bytes, base + rows[i]!.offset));
+  ordered.forEach((e, i) => {
+    out.set(e.bytes, base + rows[i].offset);
+  });
   return out;
 }
 
@@ -77,7 +80,7 @@ export function decodePresetPack(bytes: Uint8Array): PresetPack {
   }
   const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
   const version = view.getUint32(4, true);
-  if (version !== VERSION) throw new Error(`unsupported preset pack version ${version}`);
+  if (version !== VERSION) throw new Error(`unsupported preset pack version ${String(version)}`);
   const indexLength = view.getUint32(8, true);
   const base = HEADER + indexLength;
   if (base > bytes.length) throw new Error("preset pack index runs past the end");
@@ -103,8 +106,8 @@ export function decodePresetPack(bytes: Uint8Array): PresetPack {
       };
     }),
     presetText(index) {
-      const row = presetRows[index];
-      if (!row) throw new Error(`no preset at index ${index}`);
+      const row = itemAt(presetRows, index);
+      if (!row) throw new Error(`no preset at index ${String(index)}`);
       return decoder.decode(slice(row));
     },
     textures: rows

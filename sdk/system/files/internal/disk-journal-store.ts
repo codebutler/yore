@@ -34,7 +34,11 @@ export async function closeDiskJournalDatabases(): Promise<void> {
   retired = true;
   const pending = [...connections.values()];
   connections.clear();
-  const results = await Promise.allSettled(pending.map(async (db) => (await db).close()));
+  const results = await Promise.allSettled(
+    pending.map(async (db) => {
+      (await db).close();
+    }),
+  );
   const failures = results.flatMap((result) =>
     result.status === "rejected" ? [result.reason] : [],
   );
@@ -66,7 +70,9 @@ function openDatabase(mode: string): Promise<IDBDatabase> {
       };
       resolve(db);
     };
-    request.onerror = () => reject(request.error || new Error("Linux disk database open failed"));
+    request.onerror = () => {
+      reject(request.error || new Error("Linux disk database open failed"));
+    };
   });
   connections.set(mode, pending);
   void pending.catch(() => {
@@ -77,9 +83,12 @@ function openDatabase(mode: string): Promise<IDBDatabase> {
 
 function requestResult<T>(request: IDBRequest<T>): Promise<T> {
   return new Promise((resolve, reject) => {
-    request.onsuccess = () => resolve(request.result);
-    request.onerror = () =>
+    request.onsuccess = () => {
+      resolve(request.result);
+    };
+    request.onerror = () => {
       reject(request.error || new Error("Linux disk database request failed"));
+    };
   });
 }
 
@@ -91,9 +100,15 @@ async function transaction<T>(
   const db = await openDatabase(mode);
   const tx = db.transaction(STORE, access);
   const complete = new Promise<void>((resolve, reject) => {
-    tx.oncomplete = () => resolve();
-    tx.onerror = () => reject(tx.error || new Error("Linux disk database transaction failed"));
-    tx.onabort = () => reject(tx.error || new Error("Linux disk database transaction aborted"));
+    tx.oncomplete = () => {
+      resolve();
+    };
+    tx.onerror = () => {
+      reject(tx.error || new Error("Linux disk database transaction failed"));
+    };
+    tx.onabort = () => {
+      reject(tx.error || new Error("Linux disk database transaction aborted"));
+    };
   });
   const [result] = await Promise.all([requestResult(operation(tx.objectStore(STORE))), complete]);
   return result;
@@ -118,9 +133,15 @@ export async function writeLinuxDiskChunks(
   const db = await openDatabase(mode);
   const tx = db.transaction(STORE, "readwrite");
   const complete = new Promise<void>((resolve, reject) => {
-    tx.oncomplete = () => resolve();
-    tx.onerror = () => reject(tx.error || new Error("Linux disk database transaction failed"));
-    tx.onabort = () => reject(tx.error || new Error("Linux disk database transaction aborted"));
+    tx.oncomplete = () => {
+      resolve();
+    };
+    tx.onerror = () => {
+      reject(tx.error || new Error("Linux disk database transaction failed"));
+    };
+    tx.onabort = () => {
+      reject(tx.error || new Error("Linux disk database transaction aborted"));
+    };
   });
   const store = tx.objectStore(STORE);
   await Promise.all([
@@ -145,10 +166,14 @@ export async function deleteLinuxDiskChunks(mode: string): Promise<void> {
 
   await new Promise<void>((resolve, reject) => {
     const request = indexedDB.deleteDatabase(dbName(mode));
-    request.onsuccess = () => resolve();
-    request.onerror = () =>
+    request.onsuccess = () => {
+      resolve();
+    };
+    request.onerror = () => {
       reject(request.error || new Error(`Linux ${mode} disk database delete failed`));
-    request.onblocked = () =>
+    };
+    request.onblocked = () => {
       reject(new Error(`Linux ${mode} disk database is open in another tab`));
+    };
   });
 }

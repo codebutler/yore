@@ -16,13 +16,14 @@ const HOUR = 3_600_000;
 const DECAY_HOURS = 10;
 const PER_WARN_PCT = 10;
 
-const recentlyWarned = new Map(); // targetPubkey -> lastTs (issued by us)
+const recentlyWarned = new Map<string, number>(); // targetPubkey -> lastTs (issued by us)
 
 export async function issueWarn(targetPubkey: string) {
   if (!targetPubkey) return false;
   const last = recentlyWarned.get(targetPubkey) || 0;
   if (Date.now() - last < HOUR) return false;
-  const id = currentIdentity()!;
+  const id = currentIdentity();
+  if (!id) throw new TypeError("Cannot issue a warning without a current identity");
   if (id.pubkey === targetPubkey) return false;
   const payload = { targetPubkey, signerPubkey: id.pubkey, ts: Date.now() };
   const sig = await signAsMe(payload);

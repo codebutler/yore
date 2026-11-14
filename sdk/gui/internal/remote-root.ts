@@ -13,6 +13,8 @@
 // item content is a second admitted subtree in the frame; other frame chrome
 // stays on main.
 
+import { requiredValue } from "./invariant.ts";
+import { isWidgetEventResponse } from "./widget-event-response.ts";
 import type { UiHostServices } from "./host-services.ts";
 import type {
   RenderCommand,
@@ -90,7 +92,12 @@ function commandMirror(command: Command, tokenFor: (menu: Menu) => number): Mirr
     checked: command.isChecked(),
     indicator: command.getIndicator(),
     children: command.getChildren().map((child) => commandMirror(child, tokenFor)),
-    menu: command.getSubmenu() ? menuMirror(command.getSubmenu()!, tokenFor) : null,
+    menu: command.getSubmenu()
+      ? menuMirror(
+          requiredValue(command.getSubmenu(), "remote-root.ts: expected command.getSubmenu()"),
+          tokenFor,
+        )
+      : null,
   };
 }
 
@@ -140,12 +147,8 @@ const stopsPropagation = (response: WidgetEventResponse): boolean =>
   response.type === "file-drag-start" ||
   response.type === "file-drop-over";
 
-function stronger(
-  current: WidgetEventResponse,
-  next: WidgetEventResponse | void,
-): WidgetEventResponse {
-  if (!next || typeof next !== "object" || !("type" in next) || next.type === "ignored")
-    return current;
+function stronger(current: WidgetEventResponse, next: unknown): WidgetEventResponse {
+  if (!isWidgetEventResponse(next) || next.type === "ignored") return current;
   if (current.type === "ignored") return next;
   if (current.type === next.type) return current;
   return { type: "consume" };
@@ -310,7 +313,12 @@ export class RemoteRoot implements WidgetRoot {
     };
     const commands = this.#content.commands();
     for (const command of commands) visitCommand(command);
-    for (const menu of menus) this.#menuStops.push(watchMenu(menu, () => this.#scheduleChrome()));
+    for (const menu of menus)
+      this.#menuStops.push(
+        watchMenu(menu, () => {
+          this.#scheduleChrome();
+        }),
+      );
     const toolbar = windowSystem(this.#content).toolbarDeclaration();
     this.#toolbarRoots.clear();
     const items = this.#content.toolbarItems().map((item) => {
@@ -453,8 +461,8 @@ export class RemoteRoot implements WidgetRoot {
     // The route is root first; the path target first.
     if (path.length !== route.length) return { type: "ignored" };
     for (let index = 0; index < path.length; index++) {
-      const node = path[index]!;
-      const entry = route[route.length - 1 - index]!;
+      const node = path[index];
+      const entry = route[route.length - 1 - index];
       if (node.id !== entry.id || node._attachmentGeneration !== entry.generation)
         return { type: "ignored" };
     }
@@ -462,9 +470,9 @@ export class RemoteRoot implements WidgetRoot {
       if (this.#stopped || target.lifecycle !== "mounted") return false;
       let current: WidgetNode | null = target;
       for (let index = 0; index < path.length; index++) {
-        const expected = path[index]!;
+        const expected = path[index];
         if (current !== expected || current.lifecycle !== "mounted") return false;
-        if (current._attachmentGeneration !== route[route.length - 1 - index]!.generation)
+        if (current._attachmentGeneration !== route[route.length - 1 - index].generation)
           return false;
         current = current.parent;
       }
@@ -473,7 +481,7 @@ export class RemoteRoot implements WidgetRoot {
     let response: WidgetEventResponse = { type: "ignored" };
     for (let index = path.length - 1; index >= 0; index--) {
       if (!isCurrent()) return response;
-      response = stronger(response, path[index]!._dispatch(event, "capture", isCurrent));
+      response = stronger(response, path[index]._dispatch(event, "capture", isCurrent));
       if (stopsPropagation(response)) return response;
     }
     const bubblePath =
@@ -529,7 +537,7 @@ export class RemoteRoot implements WidgetRoot {
       return;
     }
     this.#childrenSources.set(parent.id, parent);
-    this.#coalesced.set(`${parent.id}:children`, {
+    this.#coalesced.set(`${String(parent.id)}:children`, {
       type: "children",
       id: parent.id,
       children: [],
@@ -545,16 +553,16 @@ export class RemoteRoot implements WidgetRoot {
       this.#childrenSources.delete(patch.id);
       // The patch vocabulary is fixed: remove this node's coalesced entries
       // directly instead of scanning the entire map for every disposed tile.
-      for (const area of PATCH_AREAS) this.#coalesced.delete(`${patch.id}:${area}`);
+      for (const area of PATCH_AREAS) this.#coalesced.delete(`${String(patch.id)}:${area}`);
       // A preceding release remains ordered. Main treats it as a no-op, and
       // dropping it here would require a per-dispose scan of #ordered.
       this.#ordered.push(patch);
     } else if (patch.type === "children") {
-      this.#coalesced.set(`${patch.id}:children`, patch);
+      this.#coalesced.set(`${String(patch.id)}:children`, patch);
     } else if (patch.type === "release") {
       this.#ordered.push(patch);
     } else {
-      const key = `${patch.id}:${patch.type}`;
+      const key = `${String(patch.id)}:${patch.type}`;
       const state = this.#snapshotStates.get(patch.id);
       if (
         !this.#coalesced.has(key) &&
@@ -607,7 +615,7 @@ export class RemoteRoot implements WidgetRoot {
       const batch: WorkerPatch[] = [];
       for (const patch of coalesced.values()) {
         if (patch.type !== "children") {
-          batch.push(patch as Exclude<RenderPatch, { type: "children" }>);
+          batch.push(patch);
           continue;
         }
         const parent = this.#childrenSources.get(patch.id);
@@ -734,7 +742,7 @@ export class RemoteRoot implements WidgetRoot {
       // mirror: a first drag, window move, or scroll needs the live rect.
       const result = this.#measure(command);
       if (result.type === "rect") return result;
-      throw new Error(`app worker ${command.type} could not measure widget ${command.id}`);
+      throw new Error(`app worker ${command.type} could not measure widget ${String(command.id)}`);
     }
     if (command.type === "scroll-metrics" || command.type === "read-text-selection") {
       flagLog(APP_WORKER_DEBUG, "apps-worker", "unanswered read", command.type, command.id);

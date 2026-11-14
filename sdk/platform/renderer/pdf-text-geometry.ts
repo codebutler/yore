@@ -39,8 +39,8 @@ export function rangeText(runs: readonly PdfTextRun[], range: PdfTextRange): str
   const starts = runStarts(runs);
   let text = "";
   for (let i = 0; i < runs.length; i++) {
-    const run = runs[i]!;
-    const start = starts[i]!;
+    const run = runs[i];
+    const start = starts[i];
     const end = start + run.text.length;
     // A run that ends where the range starts adds nothing, not even its
     // line break (a drag from a line's first character).
@@ -69,11 +69,11 @@ export function rangeBoxes(
   const boxes: TextBox[] = [];
   const starts = runStarts(runs);
   for (let i = 0; i < runs.length; i++) {
-    const run = runs[i]!;
+    const run = runs[i];
     const length = run.text.length;
     if (!length) continue;
-    const from = Math.max(range.start, starts[i]!) - starts[i]!;
-    const to = Math.min(range.end, starts[i]! + length) - starts[i]!;
+    const from = Math.max(range.start, starts[i]) - starts[i];
+    const to = Math.min(range.end, starts[i] + length) - starts[i];
     if (to <= from) continue;
     const x0 = edge(run, from),
       x1 = edge(run, to);
@@ -98,7 +98,7 @@ export function offsetAt(runs: readonly PdfTextRun[], x: number, y: number, scal
   let best = -1;
   let bestScore = Infinity;
   for (let i = 0; i < runs.length; i++) {
-    const run = runs[i]!;
+    const run = runs[i];
     if (!run.text.length) continue;
     const [lx, ly] = local(run, px, py);
     const dy = ly < 0 ? -ly : ly > run.height ? ly - run.height : 0;
@@ -111,12 +111,12 @@ export function offsetAt(runs: readonly PdfTextRun[], x: number, y: number, scal
     }
   }
   if (best < 0) return 0;
-  const run = runs[best]!;
+  const run = runs[best];
   const [along] = local(run, px, py);
   let index = 0;
   for (let i = 1; i <= run.text.length; i++)
     if (Math.abs(edge(run, i) - along) < Math.abs(edge(run, index) - along)) index = i;
-  return starts[best]! + index;
+  return starts[best] + index;
 }
 
 /** A point in a run's own frame: along its baseline from its corner, and
@@ -133,6 +133,6 @@ function local(run: PdfTextRun, x: number, y: number): [number, number] {
 /** Where character boundary `i` of a run falls, from its left. */
 function edge(run: PdfTextRun, i: number): number {
   const edges = run.edges;
-  if (edges && edges.length === run.text.length + 1) return edges[i]!;
+  if (edges && edges.length === run.text.length + 1) return edges[i];
   return run.text.length ? (run.width * i) / run.text.length : 0;
 }

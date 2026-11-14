@@ -1,4 +1,8 @@
-import { expect, test } from "bun:test";
+import { arrayContaining } from "../testing/matchers.test.ts";
+import { required as requiredFixtureValue } from "../../../std/testing/required.ts";
+import { optionalTestKernel } from "../test-widget-node.ts";
+import { widgetKernel } from "../widget-kernel-access.ts";
+import { expect, spyOn, test } from "bun:test";
 import { RecordingRenderer, type WidgetNode } from "../../widget-kernel.ts";
 import type { WidgetEvent, WidgetId } from "../../../platform/renderer/types.ts";
 import type { DiffImage, ImageDiffValue } from "../image-diff-model.ts";
@@ -48,11 +52,16 @@ function setup(value: ImageDiffValue) {
     .onAccept(() => log.push("accept"))
     .onReject(() => log.push("reject"));
   const renderer = new RecordingRenderer();
-  view.mount(renderer, "root");
+  widgetKernel(view).mount(renderer, "root");
   const find = <T extends WidgetNode>(kind: abstract new (...args: never[]) => T) =>
     all(view).filter((n): n is T => n instanceof kind);
   const button = (label: string) =>
-    find(Button).find((b) => b.getText() === label || b.state.semantics.label === label)!;
+    requiredFixtureValue(
+      find(Button).find(
+        (b) => b.getText() === label || widgetKernel(b).state.semantics.label === label,
+      ),
+      "sdk/gui/internal/widgets/image-diff-view.test.ts requires find(Button).find((b) => b.getText() === label || widgetKernel(b).state.semantics.label === label)",
+    );
   const click = (b: WidgetNode) => renderer.emit(press(b.id));
   return { view, renderer, log, find, button, click };
 }
@@ -71,7 +80,8 @@ test("the header counts the differing pixels and offers the five modes", () => {
   expect(view.getMode()).toBe("side");
   // Side by side: Expected, Actual and Difference, each a canvas.
   expect(find(Canvas)).toHaveLength(3);
-  expect(texts).toEqual(expect.arrayContaining(["Expected", "Actual", "Difference"]));
+  const actualTexts: unknown = texts;
+  expect(actualTexts).toEqual(arrayContaining(["Expected", "Actual", "Difference"]));
 });
 
 test("Onion skin shows its opacity slider; Zoom its zoom and readout", () => {
@@ -141,7 +151,7 @@ test("a change of size says both sizes and offers no blending", () => {
     differing: 0,
   });
   const label = find(Text).find((t) => t.getText() === "Expected 4×4, actual 4×3");
-  expect(label?.state.layout.hidden).toBeFalsy();
+  expect(optionalTestKernel(label)?.state.layout.hidden).toBeFalsy();
   expect(view.getModes()).toEqual(["side", "zoom"]);
   expect(find(Canvas)).toHaveLength(2);
 });
@@ -160,7 +170,7 @@ test("Skia admits every mode's pictures (fixed drawing surfaces, not blits)", ()
   for (const mode of ["side", "difference", "onion", "swipe", "zoom"] as const) {
     view.mode(mode);
     for (const canvas of find(Canvas))
-      expect(admitSkiaSnapshots([canvas.snapshot()], "inserted-subtree").type).toBe(
+      expect(admitSkiaSnapshots([widgetKernel(canvas).snapshot()], "inserted-subtree").type).toBe(
         "admitted-for-current-checks",
       );
   }
@@ -179,7 +189,7 @@ function onEnvironment(value: ImageDiffValue) {
     return () => listeners.delete(listener);
   };
   const view = new ImageDiffView().value(value);
-  view.mount(host.renderer, "root", host.environment);
+  widgetKernel(view).mount(host.renderer, "root", host.environment);
   const writes = () =>
     host.renderer.commands.flatMap((c) =>
       c.type === "canvas-surface" && c.action.type === "write-pixels" ? [c.action.pixels] : [],
@@ -204,13 +214,25 @@ test("Difference follows the accent: a theme change repaints the tint; disposal 
   const { view, listeners, writes, settle, setAccent } = onEnvironment(different());
   view.mode("difference");
   await settle();
-  const first = writes().at(-1)!;
+  const first = requiredFixtureValue(
+    writes().at(-1),
+    "Difference follows the accent: a theme change repaints the tint; disposal stops it requires writes().at(-1)",
+  );
   // (50, 50) is a changed pixel: drawn in the accent.
   const accent = themePalette("light").accent.rgb;
   expect(rgbaAt(first, 50, 50)).toEqual([...accent, 255]);
   setAccent([1, 2, 3]);
   await settle();
-  expect(rgbaAt(writes().at(-1)!, 50, 50)).toEqual([1, 2, 3, 255]);
+  expect(
+    rgbaAt(
+      requiredFixtureValue(
+        writes().at(-1),
+        "Difference follows the accent: a theme change repaints the tint; disposal stops it requires writes().at(-1)",
+      ),
+      50,
+      50,
+    ),
+  ).toEqual([1, 2, 3, 255]);
   expect(listeners.size).toBe(1);
   view.dispose();
   expect(listeners.size).toBe(0);
@@ -221,9 +243,15 @@ test("a slider's moves are composed once a display frame", async () => {
   view.mode("onion");
   await settle();
   const before = writes().length;
-  const slider = all(view).find((n): n is Slider => n instanceof Slider)!;
+  const slider = requiredFixtureValue(
+    all(view).find((n): n is Slider => n instanceof Slider),
+    "a slider's moves are composed once a display frame requires all(view).find((n): n is Slider => n instanceof Slider)",
+  );
   // Drag the thumb: four native inputs inside one display frame.
-  const inputs = host.renderer.mounts.at(-1)!.inputs;
+  const inputs = requiredFixtureValue(
+    host.renderer.mounts.at(-1),
+    "a slider's moves are composed once a display frame requires host.renderer.mounts.at(-1)",
+  ).inputs;
   const operation = inputs.beginSliderOperation(slider.id, "pointer");
   for (const observedValue of ["10", "20", "30", "40"])
     inputs.slider({
@@ -246,13 +274,25 @@ test("Swipe draws its divider; Next Change outlines the change in every picture"
   await settle();
   const accent = [...themePalette("light").accent.rgb, 255];
   // The divider at 50 % of 64 px.
-  expect(rgbaAt(writes().at(-1)!, 32, 10)).toEqual(accent);
+  expect(
+    rgbaAt(
+      requiredFixtureValue(
+        writes().at(-1),
+        "Swipe draws its divider; Next Change outlines the change in every picture requires writes().at(-1)",
+      ),
+      32,
+      10,
+    ),
+  ).toEqual(accent);
   view.mode("side");
   await settle();
   const count = writes().length;
-  const next = all(view).find(
-    (n) => n instanceof Button && n.state.semantics.label === "Next Change",
-  )!;
+  const next = requiredFixtureValue(
+    all(view).find(
+      (n) => n instanceof Button && widgetKernel(n).state.semantics.label === "Next Change",
+    ),
+    'Swipe draws its divider; Next Change outlines the change in every picture requires all(view).find( (n) => n instanceof Button && widgetKernel(n).state.semantics.label === "Next Change',
+  );
   host.renderer.emit(press(next.id));
   await settle();
   // The 0,0 16×16 area's frame, on Expected, Actual and Difference alike.
@@ -262,5 +302,135 @@ test("Swipe draws its divider; Next Change outlines the change in every picture"
     expect(rgbaAt(pixels, 0, 0)).toEqual(accent);
     expect(rgbaAt(pixels, 15, 15)).toEqual(accent);
     expect(rgbaAt(pixels, 8, 8)).not.toEqual(accent);
+  }
+});
+
+test("snapshot requests retain exact completion ownership when a callback disposes the view", async () => {
+  const { view, host } = onEnvironment(different());
+  const accept = requiredFixtureValue(
+    all(view).find((node): node is Button => node instanceof Button && node.getText() === "Accept"),
+    "snapshot review requires its Accept button",
+  );
+  const pending = Promise.withResolvers<number>();
+  const failure = { snapshot: "save failed" };
+  const order: string[] = [];
+  const own = spyOn(host.environment.retirement, "own");
+  view
+    .onAccept(() => {
+      order.push("save");
+      view.dispose();
+      return pending.promise;
+    })
+    .onAccept(() => order.push("after disposal"));
+  try {
+    host.renderer.emit(press(accept.id));
+    expect(order).toEqual(["save", "after disposal"]);
+    expect(own).toHaveBeenCalledWith(pending.promise);
+    let finished = false;
+    const retirement = host.environment.retirement.settled().then(
+      () => {
+        finished = true;
+      },
+      (error: unknown) => {
+        finished = true;
+        return error;
+      },
+    );
+    await Promise.resolve();
+    expect(finished).toBe(false);
+    pending.reject(failure);
+    expect(await retirement).toBe(failure);
+  } finally {
+    pending.resolve(42);
+    own.mockRestore();
+    view.dispose();
+    host.environment.dispose();
+  }
+});
+
+test("request callbacks preserve eager order, bare receivers, and forEach additions and throws", () => {
+  const { view, button, click } = setup(different());
+  const order: string[] = [];
+  const late = () => order.push("late");
+  view
+    .onAccept(function (this: unknown) {
+      expect(this).toBeUndefined();
+      order.push("first");
+      view.onAccept(late);
+      return 42;
+    })
+    .onAccept(() => order.push("second"));
+  const failure = new Error("snapshot rejection callback");
+  view
+    .onReject(() => {
+      order.push("throw");
+      throw failure;
+    })
+    .onReject(() => order.push("not reached"));
+  try {
+    click(button("Accept"));
+    expect(order).toEqual(["first", "second"]);
+    click(button("Accept"));
+    expect(order).toEqual(["first", "second", "first", "second", "late"]);
+    expect(() => click(button("Reject"))).toThrow(failure);
+    expect(order.at(-1)).toBe("throw");
+    expect(order).not.toContain("not reached");
+  } finally {
+    view.dispose();
+  }
+});
+
+test("mounted Reject callbacks deduplicate one original pending failure", async () => {
+  const { view, host } = onEnvironment(different());
+  const reject = requiredFixtureValue(
+    all(view).find((node): node is Button => node instanceof Button && node.getText() === "Reject"),
+    "snapshot review requires its Reject button",
+  );
+  const pending = Promise.withResolvers<number>();
+  const failure = { snapshot: "discard failed" };
+  const synchronousFailure = new Error("later reject callback failed");
+  let reachedAfterThrow = false;
+  view
+    .onReject(() => pending.promise)
+    .onReject(() => pending.promise)
+    .onReject(() => {
+      throw synchronousFailure;
+    })
+    .onReject(() => {
+      reachedAfterThrow = true;
+    });
+  try {
+    expect(() => host.renderer.emit(press(reject.id))).toThrow(synchronousFailure);
+    expect(reachedAfterThrow).toBe(false);
+    const retirement = host.environment.retirement.settled().then(
+      () => ({ kind: "resolved" as const }),
+      (error: unknown) => ({ kind: "rejected" as const, error }),
+    );
+    pending.reject(failure);
+    expect(await retirement).toEqual({ kind: "rejected", error: failure });
+  } finally {
+    pending.resolve(42);
+    view.dispose();
+    host.environment.dispose();
+  }
+});
+
+test("headless Accept and Reject observe a shared failure once", async () => {
+  const { view, button, click } = setup(different());
+  const pending = Promise.withResolvers<number>();
+  const failure = { snapshot: "unavailable" };
+  const log = spyOn(console, "error").mockImplementation(() => {});
+  view.onAccept(() => pending.promise).onReject(() => pending.promise);
+  try {
+    click(button("Accept"));
+    click(button("Reject"));
+    pending.reject(failure);
+    await Bun.sleep(0);
+    expect(log).toHaveBeenCalledTimes(1);
+    expect(log).toHaveBeenCalledWith("[image-diff] action rejected:", failure);
+  } finally {
+    pending.resolve(42);
+    log.mockRestore();
+    view.dispose();
   }
 });

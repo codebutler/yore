@@ -1,3 +1,4 @@
+import { itemAt } from "../../sdk/std/array.ts";
 import { signal, computed } from "../../sdk/std/signal.ts";
 import { createHistory } from "../../sdk/lib/history.ts";
 import {
@@ -27,7 +28,7 @@ export function createEditor(initial: Song, onChange: () => void) {
     () =>
       parts.get().find((p) => key(p) === laneKey.get()) ??
       parts.get().find((p) => p.notes.length) ??
-      parts.get()[0],
+      itemAt(parts.get(), 0),
   );
   const selectedIds = computed(() => new Set(selection.get()));
   const selected = computed(
@@ -62,7 +63,7 @@ export function createEditor(initial: Song, onChange: () => void) {
     onChange();
   }
   function key(part: Lane) {
-    return `${part.track}:${part.channel}`;
+    return `${String(part.track)}:${String(part.channel)}`;
   }
   function pickLane(value: string) {
     laneKey.set(value);
@@ -114,8 +115,9 @@ export function createEditor(initial: Song, onChange: () => void) {
       for (const patch of updates) {
         const note = byId.get(patch.id);
         if (!note) continue;
-        const on = events.get(note.id)!;
-        const off = events.get(note.offId)!;
+        const on = events.get(note.id);
+        const off = events.get(note.offId);
+        if (!on || !off) throw new TypeError("MIDI note is missing its paired source events");
         on.tick = Math.max(0, Math.round(patch.tick ?? note.tick));
         off.tick = on.tick + Math.max(1, Math.round(patch.duration ?? note.duration));
         on.data[0] = off.data[0] = Math.max(
@@ -211,12 +213,14 @@ export function createEditor(initial: Song, onChange: () => void) {
           tick: 0,
           status: 0xff,
           meta: 3,
-          data: Array.from(new TextEncoder().encode(drums ? "Drums" : `Track ${track + 1}`)),
+          data: Array.from(
+            new TextEncoder().encode(drums ? "Drums" : `Track ${String(track + 1)}`),
+          ),
         },
         { id: id + 1, tick: 0, status: 0xc0 | channel, data: [0] },
       ]);
     });
-    laneKey.set(`${track}:${channel}`);
+    laneKey.set(`${String(track)}:${String(channel)}`);
     selection.set([]);
   }
   function rename(name: string) {
@@ -274,5 +278,5 @@ export function createEditor(initial: Song, onChange: () => void) {
 }
 export type Editor = ReturnType<typeof createEditor>;
 export function noteName(pitch: number): string {
-  return `${["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"][pitch % 12]}${Math.floor(pitch / 12) - 1}`;
+  return `${["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"][pitch % 12]}${String(Math.floor(pitch / 12) - 1)}`;
 }

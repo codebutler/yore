@@ -1,3 +1,4 @@
+import { required as requireFixture } from "../std/testing/required.ts";
 import { afterAll, beforeAll, expect, test } from "bun:test";
 import { add, flashActivity, has, onClick, remove, setPixels, update } from "./tray.ts";
 import { trayIcons } from "./tray/internal/model.ts";
@@ -20,12 +21,12 @@ test("the tray model keeps one icon per id, in insertion order", () => {
     // identity, so the taskbar keeps its row.
     add({ id: "model-a", label: "A2" });
     update("model-a", { attention: true });
-    expect(trayIcons.get()[0]).toBe(a!);
-    expect(a!.spec.get()).toEqual({ id: "model-a", label: "A2", attention: true });
+    expect(trayIcons.get()[0]).toBe(a);
+    expect(a.spec.get()).toEqual({ id: "model-a", label: "A2", attention: true });
 
     flashActivity("model-b");
     flashActivity("model-b");
-    expect(b!.activity.get()).toBe(2);
+    expect(b.activity.get()).toBe(2);
 
     remove("model-a");
     expect(has("model-a")).toBe(false);
@@ -42,7 +43,9 @@ test("the tray model keeps one icon per id, in insertion order", () => {
 });
 
 test("add requires an id", () => {
-  expect(() => add({ id: "" })).toThrow("tray.add: id required");
+  expect(() => {
+    add({ id: "" });
+  }).toThrow("tray.add: id required");
 });
 
 test("a program's icons are named under its app and go when it ends", () => {
@@ -54,7 +57,10 @@ test("a program's icons are named under its app and go when it ends", () => {
     expect(has("main", opts)).toBe(true);
     // Another program's "main" is another icon.
     expect(has("main")).toBe(false);
-    const icon = trayIcons.get().find((i) => i.id === "droplet:Notes:main")!;
+    const icon = requireFixture(
+      trayIcons.get().find((i) => i.id === "droplet:Notes:main"),
+      'tray.test.ts:57: expected trayIcons.get().find((i) => i.id === "droplet:Notes:main")',
+    );
     const clicks: number[] = [];
     onClick("main", (e) => clicks.push(e.clickCount), opts);
     icon.handlers.get().click?.({ clickCount: 2 } as never);

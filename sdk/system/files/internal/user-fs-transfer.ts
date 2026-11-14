@@ -1,3 +1,4 @@
+import { isUnknownArray } from "../../../std/array.ts";
 import type { UserFsInventory } from "./user-fs-inventory.ts";
 
 /** A streamable VFS-only section. Each Blob is split into bounded chunks;
@@ -9,7 +10,8 @@ const MAX_LINE_LENGTH = 64 * 1024 * 1024;
 const encoder = new TextEncoder();
 
 type Encoded =
-  | ["null" | "undefined"]
+  | ["null"]
+  | ["undefined"]
   | ["boolean", boolean]
   | ["number", number | "-0"]
   | ["string", string]
@@ -69,7 +71,7 @@ function encodeValue(value: unknown, blobs: Blob[], seen: Set<object>, depth = 0
   }
   if (seen.has(value)) throw new TypeError("VFS transfer value is cyclic or shared");
   seen.add(value);
-  if (Array.isArray(value)) {
+  if (isUnknownArray(value)) {
     if (
       Object.getPrototypeOf(value) !== Array.prototype ||
       Reflect.ownKeys(value).length !== value.length + 1
@@ -84,7 +86,7 @@ function encodeValue(value: unknown, blobs: Blob[], seen: Set<object>, depth = 0
     }
     return ["array", values];
   }
-  const prototype = Object.getPrototypeOf(value);
+  const prototype: unknown = Object.getPrototypeOf(value);
   if (prototype !== Object.prototype && prototype !== null)
     throw new TypeError("Unsupported VFS transfer object type");
   if (Reflect.ownKeys(value).length !== Object.keys(value).length)
@@ -109,7 +111,7 @@ function canonicalLedgerRow(value: unknown): unknown {
 }
 
 function inspectEncoded(value: unknown, blobs: BlobDefinition[], depth = 0): void {
-  if (depth > 128 || !Array.isArray(value)) throw new TypeError("Invalid VFS transfer value");
+  if (depth > 128 || !isUnknownArray(value)) throw new TypeError("Invalid VFS transfer value");
   const [tag, data] = value;
   if ((tag === "null" || tag === "undefined") && value.length === 1) return;
   if (tag === "boolean" && value.length === 2 && typeof data === "boolean") return;
@@ -133,15 +135,15 @@ function inspectEncoded(value: unknown, blobs: BlobDefinition[], depth = 0): voi
     blobs.push({ mime, size, chunks });
     return;
   }
-  if (tag === "array" && value.length === 2 && Array.isArray(data)) {
+  if (tag === "array" && value.length === 2 && isUnknownArray(data)) {
     for (const part of data) inspectEncoded(part, blobs, depth + 1);
     return;
   }
-  if ((tag === "object" || tag === "object-null") && value.length === 2 && Array.isArray(data)) {
+  if ((tag === "object" || tag === "object-null") && value.length === 2 && isUnknownArray(data)) {
     let previous: string | null = null;
     for (const entry of data) {
       if (
-        !Array.isArray(entry) ||
+        !isUnknownArray(entry) ||
         entry.length !== 2 ||
         typeof entry[0] !== "string" ||
         (previous !== null && entry[0] <= previous)
@@ -164,8 +166,8 @@ function decodeValue(value: Encoded, blobs: Blob[], depth = 0): unknown {
   if (tag === "number") return data === "-0" ? -0 : data;
   if (tag === "blob") return blobs[data];
   if (tag === "array") return data.map((part) => decodeValue(part, blobs, depth + 1));
-  if (tag !== "object" && tag !== "object-null") throw new TypeError("Invalid VFS transfer value");
-  const output: Record<string, unknown> = tag === "object-null" ? Object.create(null) : {};
+  const output: Record<string, unknown> =
+    tag === "object-null" ? (Object.create(null) as Record<string, unknown>) : {};
   for (const [key, part] of data)
     Object.defineProperty(output, key, {
       value: decodeValue(part, blobs, depth + 1),
@@ -183,7 +185,7 @@ async function hash(previous: string, line: string): Promise<string> {
 }
 
 function validatedCounts(value: unknown): Counts {
-  if (!value || typeof value !== "object" || Array.isArray(value))
+  if (!value || typeof value !== "object" || isUnknownArray(value))
     throw new TypeError("Invalid VFS transfer counts");
   const counts = value as Partial<Counts>;
   if (
@@ -221,7 +223,7 @@ export async function* exportUserFsTransfer(
       const encoded = encodeValue(value, blobs, new Set());
       yield await line([kind, encoded]);
       for (let id = 0; id < blobs.length; id++) {
-        const blob = blobs[id]!;
+        const blob = blobs[id];
         for (let offset = 0, index = 0; offset < blob.size; offset += CHUNK_SIZE, index++) {
           const bytes = new Uint8Array(await blob.slice(offset, offset + CHUNK_SIZE).arrayBuffer());
           yield await line(["chunk", id, index, base64(bytes)]);
@@ -248,12 +250,16 @@ export async function* exportUserFsTransfer(
   );
   yield* entries(
     "session",
+    // Keep asynchronous iteration/scheduling at the transfer boundary, even for in-memory rows.
+    // eslint-disable-next-line typescript/require-await
     (async function* () {
       for (const session of inventory.sessions) yield canonicalLedgerRow(session);
     })(),
   );
   yield* entries(
     "state",
+    // Keep the same asynchronous iterator contract as records and sessions.
+    // eslint-disable-next-line typescript/require-await
     (async function* () {
       for (const state of inventory.states) yield canonicalLedgerRow(state);
     })(),
@@ -304,9 +310,10 @@ export async function* parseUserFsTransfer(
     index: number;
   } | null = null;
   const finish = () => {
-    if (!pending) return null;
-    const blobs = pending.defs.map((definition, id) => {
-      const parts = pending!.parts[id]!;
+    const current = pending;
+    if (!current) return null;
+    const blobs = current.defs.map((definition, id) => {
+      const parts = current.parts[id];
       const size = parts.reduce((total, bytes) => total + bytes.length, 0);
       if (size !== definition.size) throw new TypeError("VFS transfer Blob size mismatch");
       return new Blob(
@@ -315,15 +322,15 @@ export async function* parseUserFsTransfer(
         { type: definition.mime },
       );
     });
-    const result = { kind: pending.kind, value: decodeValue(pending.value, blobs) };
-    actual[`${pending.kind}s` as keyof Counts]++;
+    const result = { kind: current.kind, value: decodeValue(current.value, blobs) };
+    actual[`${current.kind}s` as keyof Counts]++;
     pending = null;
     return result;
   };
   for await (const raw of lines(source)) {
     if (ended) throw new TypeError("VFS transfer has trailing data");
     const line = JSON.parse(raw) as unknown;
-    if (!Array.isArray(line) || typeof line[0] !== "string")
+    if (!isUnknownArray(line) || typeof line[0] !== "string")
       throw new TypeError("Invalid VFS transfer line");
     if (line[0] === "end") {
       const completed = finish();
@@ -363,15 +370,15 @@ export async function* parseUserFsTransfer(
       const bytes = unbase64(line[3]);
       if (
         bytes.length > CHUNK_SIZE ||
-        (pending.index < pending.defs[pending.blob]!.chunks - 1 && bytes.length !== CHUNK_SIZE)
+        (pending.index < pending.defs[pending.blob].chunks - 1 && bytes.length !== CHUNK_SIZE)
       )
         throw new TypeError("Invalid VFS transfer Blob chunk length");
-      pending.parts[pending.blob]!.push(bytes);
+      pending.parts[pending.blob].push(bytes);
       pending.index++;
-      if (pending.index === pending.defs[pending.blob]!.chunks) {
+      if (pending.index === pending.defs[pending.blob].chunks) {
         pending.blob++;
         pending.index = 0;
-        while (pending.blob < pending.defs.length && pending.defs[pending.blob]!.chunks === 0)
+        while (pending.blob < pending.defs.length && pending.defs[pending.blob].chunks === 0)
           pending.blob++;
       }
       continue;
@@ -394,7 +401,7 @@ export async function* parseUserFsTransfer(
       blob: 0,
       index: 0,
     };
-    while (pending.blob < defs.length && defs[pending.blob]!.chunks === 0) pending.blob++;
+    while (pending.blob < defs.length && defs[pending.blob].chunks === 0) pending.blob++;
   }
   if (!ended) throw new TypeError("VFS transfer is incomplete");
 }

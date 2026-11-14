@@ -1,3 +1,5 @@
+import { required as requiredFixtureValue } from "../../std/testing/required.ts";
+import { widgetKernel } from "./widget-kernel-access.ts";
 import { expect, test } from "bun:test";
 import type { KeyInput } from "../../platform/keyboard.ts";
 import { RecordingRenderer } from "../widget-kernel.ts";
@@ -41,7 +43,10 @@ test("an explicit held key replays only after its answer", () => {
     control: "replay",
     replay: () => replayed.push("a"),
   });
-  const answer = withKeyHold(hold, () => deferKeyDefault({ origin: "widget" }))!;
+  const answer = requiredFixtureValue(
+    withKeyHold(hold, () => deferKeyDefault({ origin: "widget" })),
+    'an explicit held key replays only after its answer requires withKeyHold(hold, () => deferKeyDefault({ origin: "widget" }))',
+  );
   expect(hold.commit()).toEqual({ held: true, prevented: false });
   expect(replayed).toEqual([]);
   answer.answer("default");
@@ -99,12 +104,13 @@ test("Window and widget replay Enter, Escape, access and command keys only after
     }
   })();
   renderer.focusOutcome = "confirmed";
-  const mounted = win.mount(renderer, "desktop");
+  const mounted = widgetKernel(win).mount(renderer, "desktop");
   windowSystem(win).reveal(false);
   mounted.selectInputLead(true);
-  const inputs = renderer.mounts[0]!.inputs;
+  const inputs = renderer.mounts[0].inputs;
   inputs.observeFocus({ id: field.id, focused: true });
   let answer: KeyDeferral | null = null;
+  const readAnswer = (): KeyDeferral | null => answer;
   field.onKeyDown((e) => {
     if (["a", "Enter", "Escape", "s"].includes(e.key) || e.alt) answer = deferKeyDefault();
   });
@@ -119,7 +125,10 @@ test("Window and widget replay Enter, Escape, access and command keys only after
   try {
     expect(send("a")).toMatchObject({ held: true, nativeDefault: "suppress" });
     expect(field.getValue()).toBe("");
-    answer!.answer("default");
+    requiredFixtureValue(
+      readAnswer(),
+      "Window and widget replay Enter, Escape, access and command keys only after answers requires answer",
+    ).answer("default");
     expect(field.getValue()).toBe("a");
     for (const [name, over, action] of [
       ["Enter", {}, "default:a"],
@@ -132,7 +141,10 @@ test("Window and widget replay Enter, Escape, access and command keys only after
       const result = send(name, over);
       expect(result).toMatchObject({ held: true });
       expect(actions).not.toContain(action);
-      answer!.answer("default");
+      requiredFixtureValue(
+        readAnswer(),
+        "Window and widget replay Enter, Escape, access and command keys only after answers requires answer",
+      ).answer("default");
       expect(actions).toContain(action);
     }
   } finally {
@@ -148,9 +160,23 @@ test("a Window shortcut hold keeps its Default action ahead of a later field cha
     field,
     new Button("OK").defaultButton(true).onClick(() => void pressedWith.push(field.getValue())),
   ]);
-  field.onKeyDown(() => void answers.push(deferKeyDefault()!));
+  field.onKeyDown(
+    () =>
+      void answers.push(
+        requiredFixtureValue(
+          deferKeyDefault(),
+          "a Window shortcut hold keeps its Default action ahead of a later field character requires deferKeyDefault()",
+        ),
+      ),
+  );
   win.onKey((e) => {
-    if (e.key === "Enter") answers.push(deferKeyDefault({ origin: "window" })!);
+    if (e.key === "Enter")
+      answers.push(
+        requiredFixtureValue(
+          deferKeyDefault({ origin: "window" }),
+          'a Window shortcut hold keeps its Default action ahead of a later field character requires deferKeyDefault({ origin: "window" })',
+        ),
+      );
   });
   const renderer = new (class extends RecordingRenderer {
     override command(
@@ -162,18 +188,18 @@ test("a Window shortcut hold keeps its Default action ahead of a later field cha
       return super.command(tree, command);
     }
   })();
-  const mounted = win.mount(renderer, "desktop");
+  const mounted = widgetKernel(win).mount(renderer, "desktop");
   windowSystem(win).reveal(false);
   mounted.selectInputLead(true);
-  const inputs = renderer.mounts[0]!.inputs;
+  const inputs = renderer.mounts[0].inputs;
   inputs.observeFocus({ id: field.id, focused: true });
   try {
     expect(inputs.key(key("Enter", { code: "Enter", inText: true }))).toMatchObject({ held: true });
     expect(inputs.key(key("b", { inText: true }))).toMatchObject({ held: true });
-    answers[0]!.answer("default");
+    answers[0].answer("default");
     expect(answers).toHaveLength(3);
-    answers[1]!.answer("default");
-    answers[2]!.answer("default");
+    answers[1].answer("default");
+    answers[2].answer("default");
     expect(pressedWith).toEqual([""]);
     expect(field.getValue()).toBe("b");
   } finally {
@@ -185,6 +211,7 @@ test("a Window command deferred beside a TypeScript prevent still runs once", ()
   const runs: string[] = [];
   const field = new Input();
   let answer: KeyDeferral | null = null;
+  const readAnswer = (): KeyDeferral | null => answer;
   field.onKeyDown((e) => {
     answer = deferKeyDefault();
     e.preventDefault();
@@ -192,15 +219,18 @@ test("a Window command deferred beside a TypeScript prevent still runs once", ()
   const win = new Window({ frame: { name: "key-hold-command" } }).child(field);
   win.addCommand(new Command("save").shortcut("ctrl+s").onRun(() => void runs.push("save")));
   const renderer = new RecordingRenderer();
-  const mounted = win.mount(renderer, "desktop");
+  const mounted = widgetKernel(win).mount(renderer, "desktop");
   windowSystem(win).reveal(false);
   mounted.selectInputLead(true);
-  const inputs = renderer.mounts[0]!.inputs;
+  const inputs = renderer.mounts[0].inputs;
   inputs.observeFocus({ id: field.id, focused: true });
   try {
     inputs.key(key("s", { code: "KeyS", ctrl: true, inText: true }));
     expect(runs).toEqual(["save"]);
-    answer!.answer("default");
+    requiredFixtureValue(
+      readAnswer(),
+      "a Window command deferred beside a TypeScript prevent still runs once requires answer",
+    ).answer("default");
     expect(runs).toEqual(["save"]);
   } finally {
     mounted.dispose();
@@ -216,6 +246,7 @@ test("Window command and Escape shortcut respect a Wren-style prevent answer", (
   ]);
   win.addCommand(new Command("save").shortcut("ctrl+s").onRun(() => void actions.push("save")));
   let answer: KeyDeferral | null = null;
+  const readAnswer = (): KeyDeferral | null => answer;
   field.onKeyDown((e) => {
     if (e.key === "s") answer = deferKeyDefault();
   });
@@ -223,21 +254,27 @@ test("Window command and Escape shortcut respect a Wren-style prevent answer", (
     if (e.key === "Escape") answer = deferKeyDefault({ origin: "window" });
   });
   const renderer = new RecordingRenderer();
-  const mounted = win.mount(renderer, "desktop");
+  const mounted = widgetKernel(win).mount(renderer, "desktop");
   windowSystem(win).reveal(false);
   mounted.selectInputLead(true);
-  const inputs = renderer.mounts[0]!.inputs;
+  const inputs = renderer.mounts[0].inputs;
   inputs.observeFocus({ id: field.id, focused: true });
   try {
     expect(inputs.key(key("s", { code: "KeyS", ctrl: true, inText: true }))).toMatchObject({
       held: true,
     });
-    answer!.answer("prevent");
+    requiredFixtureValue(
+      readAnswer(),
+      "Window command and Escape shortcut respect a Wren-style prevent answer requires answer",
+    ).answer("prevent");
     expect(actions).toEqual([]);
     expect(inputs.key(key("Escape", { code: "Escape", inText: true }))).toMatchObject({
       held: true,
     });
-    answer!.answer("prevent");
+    requiredFixtureValue(
+      readAnswer(),
+      "Window command and Escape shortcut respect a Wren-style prevent answer requires answer",
+    ).answer("prevent");
     expect(actions).toEqual([]);
   } finally {
     mounted.dispose();
@@ -248,9 +285,9 @@ test("native, composing and key-up samples do not hold a focused Input", () => {
   const field = new Input();
   field.onKeyDown(() => void deferKeyDefault());
   const renderer = new RecordingRenderer();
-  const mounted = field.mount(renderer, "root");
+  const mounted = widgetKernel(field).mount(renderer, "root");
   mounted.selectInputLead(true);
-  const inputs = renderer.mounts[0]!.inputs;
+  const inputs = renderer.mounts[0].inputs;
   inputs.observeFocus({ id: field.id, focused: true });
   try {
     for (const sample of [

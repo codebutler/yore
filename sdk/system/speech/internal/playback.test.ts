@@ -1,3 +1,4 @@
+import { required as requireFixture } from "../../../std/testing/required.ts";
 import { expect, test } from "bun:test";
 import { createSpeechPlayback } from "./playback.ts";
 import type { SpeechAudio } from "../../../platform/speech.ts";
@@ -45,10 +46,13 @@ function fixture() {
   });
   return {
     voice,
-    finish: () => complete!(),
-    completion: () => complete!,
+    finish: () => requireFixture(complete, "playback.test.ts:49: expected complete")(),
+    completion: () => requireFixture(complete, "playback.test.ts:49: expected complete"),
     samples() {
-      render!({ pcm: new Float32Array([0.2]), sampleRate: 8000, energy: new Float32Array(257) });
+      requireFixture(
+        render,
+        "playback.test.ts:52: expected render",
+      )({ pcm: new Float32Array([0.2]), sampleRate: 8000, energy: new Float32Array(257) });
     },
     counts: () => ({ plays, stops, cancelled, disposed }),
   };
@@ -98,7 +102,10 @@ test("onStart can dispose the voice without leaving a live source", async () => 
   expect(await result).toBe(false);
   await f.voice.dispose();
   expect(f.counts().stops).toBe(1);
-  await expect(f.voice.speak("late", "sam", 1)).rejects.toThrow("disposed");
+  {
+    expect(f.voice.speak("late", "sam", 1)).rejects.toThrow("disposed");
+    await Promise.resolve();
+  }
 });
 test("callback failure keeps its identity and closes playback", async () => {
   const f = fixture(),
@@ -108,7 +115,7 @@ test("callback failure keeps its identity and closes playback", async () => {
       throw error;
     },
   });
-  const check = result.catch((error) => error);
+  const check = result.catch((error: unknown) => error);
   f.samples();
   expect(await check).toBe(error);
   expect(f.counts().stops).toBe(1);

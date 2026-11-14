@@ -40,14 +40,14 @@ test("designed columns and static rows survive serialization and configure the r
   });
   const saved = serializeForm(doc);
   const reopened = parseFormRecord(readYaml(saved) as Record<string, unknown>);
-  expect(reopened.controls[0]!.table).toEqual(doc.controls[0]!.table);
+  expect(reopened.controls[0].table).toEqual(doc.controls[0].table);
   const run = await startTestRun(replaceForm(blankProject(), "f_1", reopened));
   try {
     await run.vm.interpret("System.print(Forms.Form1.people.visibleRowIds())");
     expect(run.vm.output().trim().split("\n").at(-1)).toBe("[ada, grace]");
     expect(run.vm.errors()).toEqual([]);
   } finally {
-    run.vm.dispose();
+    await run.vm.dispose();
   }
 });
 
@@ -94,7 +94,7 @@ test("Items binding projects live rows and keeps IDs across reorder", async () =
     await run.vm.interpret("Forms.Form1.picked.set(Forms.Form1.names.value[0])");
     expect(run.vm.errors()).toEqual([]);
   } finally {
-    run.vm.dispose();
+    await run.vm.dispose();
   }
 });
 
@@ -134,6 +134,6 @@ test("a Record Store supplies designed columns and its selection cell", async ()
     );
     expect(run.vm.errors()).toEqual([]);
   } finally {
-    run.vm.dispose();
+    await run.vm.dispose();
   }
 });

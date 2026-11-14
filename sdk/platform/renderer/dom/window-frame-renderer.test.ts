@@ -1,3 +1,4 @@
+import { required as requireFixture } from "../../../std/testing/required.ts";
 import { FRAME_CONTROL_PATHS } from "../frame-defaults.ts";
 import { FRAME_RESIZE_GRIP } from "./frame-grip.ts";
 import { WINDOW_BODY_HOST_SELECTOR } from "./host-classes.ts";
@@ -63,7 +64,7 @@ test("resize grip and body edge paint from frame defaults, not stylesheet art", 
 test("collapse height transition runs on the host frame, not only the child", async () => {
   const source = await Bun.file(new URL("./window-frame-renderer.ts", import.meta.url)).text();
   expect(source).toContain(
-    "frame.style.transition = `height ${WINDOW_FRAME_MOTION.collapseMs}ms ease`",
+    "frame.style.transition = `height ${String(WINDOW_FRAME_MOTION.collapseMs)}ms ease`",
   );
   expect(source).toContain("void frame.offsetHeight");
   expect(source).toContain("clearHeightTransition");
@@ -75,7 +76,7 @@ test("window frame bind paints the body edge and resize grip inline", async () =
   expect(source).toContain("function paintResizeGrip");
   expect(source).toContain("light-dark(${FRAME_RESIZE_GRIP.light}, ${FRAME_RESIZE_GRIP.dark})");
   expect(source).toContain("edge.dataset.yoreFrameEdge");
-  expect(source).toContain("${FRAME_EDGE.width}px");
+  expect(source).toContain("${String(FRAME_EDGE.width)}px");
 });
 
 test("document titles can distinguish clicks from native frame drags", () => {
@@ -224,7 +225,10 @@ test("a title-icon press released off the titlebar still ends the hold", () => {
   expect([...listeners.keys()].sort()).toEqual(["pointercancel", "pointerup"]);
   doc.activeElement = body;
   // The release lands elsewhere on the page: the document hears it.
-  listeners.get("pointerup")!();
+  requireFixture(
+    listeners.get("pointerup"),
+    'window-frame-renderer.test.ts:227: expected listeners.get("pointerup")',
+  )();
   expect(focused).toEqual(["field"]);
   expect(listeners.size).toBe(0);
   // Nothing is held any more: a later titlebar release puts nothing back.
@@ -234,7 +238,10 @@ test("a title-icon press released off the titlebar still ends the hold", () => {
   // A cancelled press ends the hold as well.
   doc.activeElement = field;
   keeper.hold(asDoc);
-  listeners.get("pointercancel")!();
+  requireFixture(
+    listeners.get("pointercancel"),
+    'window-frame-renderer.test.ts:237: expected listeners.get("pointercancel")',
+  )();
   expect(listeners.size).toBe(0);
 });
 

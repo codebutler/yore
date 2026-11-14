@@ -39,8 +39,12 @@ export function createBrowserCanvasKitLoader(document: Document): CanvasKitLoade
         await new Promise<void>((resolve, reject) => {
           const script = document.createElement("script");
           script.src = new URL("../../../../vendor/canvaskit/canvaskit.cjs", import.meta.url).href;
-          script.onload = () => resolve();
-          script.onerror = () => reject(new Error("CanvasKit script failed to load"));
+          script.onload = () => {
+            resolve();
+          };
+          script.onerror = () => {
+            reject(new Error("CanvasKit script failed to load"));
+          };
           document.head.append(script);
         });
       }
@@ -49,7 +53,7 @@ export function createBrowserCanvasKitLoader(document: Document): CanvasKitLoade
       return initialize({
         locateFile: (name) => new URL(`../../../../vendor/canvaskit/${name}`, import.meta.url).href,
       });
-    })().catch((error) => {
+    })().catch((error: unknown) => {
       pending = null;
       throw error;
     });
@@ -134,9 +138,11 @@ export function createCanvasPresentation(
     releaseGpu();
     throw new Error("Unable to create canvas presentation surface");
   }
+  const lost = events.lost.bind(events);
+  const restored = events.restored.bind(events);
   if (context) {
-    backing.addEventListener("webglcontextlost", events.lost);
-    backing.addEventListener("webglcontextrestored", events.restored);
+    backing.addEventListener("webglcontextlost", lost);
+    backing.addEventListener("webglcontextrestored", restored);
   }
   let disposed = false;
   // Whether the visible canvas holds the last presented frame.
@@ -190,8 +196,22 @@ export function createCanvasPresentation(
       // CanvasKit made this context; asking again returns it, or null when
       // it is WebGL1.
       const gl = context ? backing.getContext("webgl2") : null;
-      const ext = gl?.getExtension("EXT_disjoint_timer_query_webgl2");
-      timer = gl && ext ? new GpuFrameTimer(gl, ext, deliver, log) : null;
+      const ext: unknown = gl?.getExtension("EXT_disjoint_timer_query_webgl2");
+      timer =
+        gl &&
+        ext &&
+        typeof ext === "object" &&
+        "TIME_ELAPSED_EXT" in ext &&
+        typeof ext.TIME_ELAPSED_EXT === "number" &&
+        "GPU_DISJOINT_EXT" in ext &&
+        typeof ext.GPU_DISJOINT_EXT === "number"
+          ? new GpuFrameTimer(
+              gl,
+              { TIME_ELAPSED_EXT: ext.TIME_ELAPSED_EXT, GPU_DISJOINT_EXT: ext.GPU_DISJOINT_EXT },
+              deliver,
+              log,
+            )
+          : null;
       return timer;
     },
     dispose() {
@@ -201,8 +221,8 @@ export function createCanvasPresentation(
       if (diagnostics.get(canvas) === describe) diagnostics.delete(canvas);
       canvas.removeEventListener("contextlost", outputLost);
       canvas.removeEventListener("contextrestored", outputLost);
-      backing.removeEventListener("webglcontextlost", events.lost);
-      backing.removeEventListener("webglcontextrestored", events.restored);
+      backing.removeEventListener("webglcontextlost", lost);
+      backing.removeEventListener("webglcontextrestored", restored);
       try {
         surface.dispose();
       } finally {

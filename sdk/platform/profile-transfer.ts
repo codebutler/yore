@@ -1,3 +1,4 @@
+import { isUnknownArray } from "../std/array.ts";
 import {
   STORES,
   type ServiceDatabaseName,
@@ -41,6 +42,10 @@ export interface ProfileStorageSnapshot {
   readonly sha256: string;
 }
 
+function isObject(value: unknown): value is Record<string, unknown> {
+  return value !== null && typeof value === "object";
+}
+
 const encoder = new TextEncoder();
 
 async function hash(value: unknown): Promise<string> {
@@ -56,7 +61,7 @@ function base64(bytes: Uint8Array): string {
   return btoa(parts.join(""));
 }
 
-function unbase64(text: string): Uint8Array {
+function unbase64(text: string): Uint8Array<ArrayBuffer> {
   if (!/^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/.test(text))
     throw new TypeError("Invalid profile bytes");
   const binary = atob(text);
@@ -90,7 +95,7 @@ async function encodeValue(value: unknown, seen: Set<object>, depth = 0): Promis
     ];
   if (value instanceof Blob)
     return ["blob", value.type, base64(new Uint8Array(await value.arrayBuffer()))];
-  if (Array.isArray(value)) {
+  if (isUnknownArray(value)) {
     if (
       Object.getPrototypeOf(value) !== Array.prototype ||
       Reflect.ownKeys(value).length !== value.length + 1
@@ -105,7 +110,7 @@ async function encodeValue(value: unknown, seen: Set<object>, depth = 0): Promis
     }
     return ["array", values];
   }
-  const prototype = Object.getPrototypeOf(value);
+  const prototype: unknown = Object.getPrototypeOf(value);
   if (prototype !== Object.prototype && prototype !== null)
     throw new TypeError("Unsupported profile object type");
   if (Reflect.ownKeys(value).length !== Object.keys(value).length)
@@ -122,7 +127,7 @@ async function encodeValue(value: unknown, seen: Set<object>, depth = 0): Promis
 
 function decodeValue(value: unknown, depth = 0): unknown {
   if (depth > 128) throw new TypeError("Profile value is too deep");
-  if (!Array.isArray(value)) throw new TypeError("Invalid profile value");
+  if (!isUnknownArray(value)) throw new TypeError("Invalid profile value");
   const [kind, data, extra] = value;
   switch (kind) {
     case "null":
@@ -148,7 +153,7 @@ function decodeValue(value: unknown, depth = 0): unknown {
       break;
     case "blob":
       if (value.length === 3 && typeof data === "string" && typeof extra === "string")
-        return new Blob([unbase64(extra).buffer as ArrayBuffer], { type: data });
+        return new Blob([unbase64(extra).buffer], { type: data });
       break;
     case "file":
       if (
@@ -159,22 +164,23 @@ function decodeValue(value: unknown, depth = 0): unknown {
         Number.isFinite(value[3]) &&
         typeof value[4] === "string"
       )
-        return new File([unbase64(value[4]).buffer as ArrayBuffer], data, {
+        return new File([unbase64(value[4]).buffer], data, {
           type: extra,
           lastModified: value[3],
         });
       break;
     case "array":
-      if (value.length === 2 && Array.isArray(data))
+      if (value.length === 2 && isUnknownArray(data))
         return data.map((part) => decodeValue(part, depth + 1));
       break;
     case "object":
     case "object-null": {
-      if (value.length !== 2 || !Array.isArray(data)) break;
-      const result: Record<string, unknown> = kind === "object-null" ? Object.create(null) : {};
+      if (value.length !== 2 || !isUnknownArray(data)) break;
+      const result: Record<string, unknown> =
+        kind === "object-null" ? (Object.create(null) as Record<string, unknown>) : {};
       let previous: string | null = null;
       for (const entry of data) {
-        if (!Array.isArray(entry) || entry.length !== 2 || typeof entry[0] !== "string")
+        if (!isUnknownArray(entry) || entry.length !== 2 || typeof entry[0] !== "string")
           throw new TypeError("Invalid profile object entry");
         if (previous !== null && entry[0] <= previous)
           throw new TypeError("Unsorted or duplicate profile object key");
@@ -223,11 +229,11 @@ export async function exportProfileStorage(
     const stores: ProfileStorageSnapshot["databases"][number]["stores"][number][] = [];
     for (let index = 0; index < names.length; index++) {
       const rows = [];
-      for (const [key, value] of raw[index]!) {
+      for (const [key, value] of raw[index]) {
         const portable = await encodeValue(value, new Set());
         rows.push({ key, value: portable, sha256: await hash([key, portable]) });
       }
-      stores.push({ name: names[index]!, rows });
+      stores.push({ name: names[index], rows });
     }
     databases.push({ name, stores });
   }
@@ -244,12 +250,12 @@ export async function validateProfileStorage(source: unknown): Promise<{
     stores: { name: ServiceStoreName; rows: [string, unknown][] }[];
   }[];
 }> {
-  const snapshot = source as ProfileStorageSnapshot;
+  const snapshot = source;
   if (
-    !snapshot ||
+    !isObject(snapshot) ||
     snapshot.schema !== PROFILE_STORAGE_SCHEMA ||
-    !Array.isArray(snapshot.settings) ||
-    !Array.isArray(snapshot.databases) ||
+    !isUnknownArray(snapshot.settings) ||
+    !isUnknownArray(snapshot.databases) ||
     typeof snapshot.sha256 !== "string"
   )
     throw new TypeError("Invalid profile storage schema");
@@ -257,7 +263,7 @@ export async function validateProfileStorage(source: unknown): Promise<{
   let priorSetting: string | null = null;
   for (const entry of snapshot.settings) {
     if (
-      !Array.isArray(entry) ||
+      !isUnknownArray(entry) ||
       entry.length !== 2 ||
       typeof entry[0] !== "string" ||
       typeof entry[1] !== "string" ||
@@ -270,22 +276,30 @@ export async function validateProfileStorage(source: unknown): Promise<{
   const names = Object.keys(STORES) as ServiceDatabaseName[];
   if (snapshot.databases.length !== names.length) throw new TypeError("Missing profile database");
   const databases = [];
+  const manifestDatabases: [ServiceDatabaseName, [ServiceStoreName, [string, string][]][]][] = [];
   for (let index = 0; index < names.length; index++) {
     const db = snapshot.databases[index];
-    const name = names[index]!;
-    if (db?.name !== name || !Array.isArray(db.stores) || db.stores.length !== STORES[name].length)
+    const name = names[index];
+    if (
+      !isObject(db) ||
+      db.name !== name ||
+      !isUnknownArray(db.stores) ||
+      db.stores.length !== STORES[name].length
+    )
       throw new TypeError("Invalid profile database");
     const stores = [];
+    const manifestStores: [ServiceStoreName, [string, string][]][] = [];
     for (let storeIndex = 0; storeIndex < STORES[name].length; storeIndex++) {
       const store = db.stores[storeIndex];
-      const storeName = STORES[name][storeIndex]!;
-      if (store?.name !== storeName || !Array.isArray(store.rows))
+      const storeName = STORES[name][storeIndex];
+      if (!isObject(store) || store.name !== storeName || !isUnknownArray(store.rows))
         throw new TypeError("Invalid profile store");
       const rows: [string, unknown][] = [];
+      const manifestRows: [string, string][] = [];
       let priorKey: string | null = null;
       for (const row of store.rows) {
         if (
-          !row ||
+          !isObject(row) ||
           typeof row.key !== "string" ||
           typeof row.sha256 !== "string" ||
           (priorKey !== null && row.key <= priorKey) ||
@@ -293,13 +307,16 @@ export async function validateProfileStorage(source: unknown): Promise<{
         )
           throw new TypeError("Invalid or corrupt profile row");
         rows.push([row.key, decodeValue(row.value)]);
+        manifestRows.push([row.key, row.sha256]);
         priorKey = row.key;
       }
       stores.push({ name: storeName, rows });
+      manifestStores.push([storeName, manifestRows]);
     }
     databases.push({ name, stores });
+    manifestDatabases.push([name, manifestStores]);
   }
-  if (snapshot.sha256 !== (await hash(manifest(snapshot))))
+  if (snapshot.sha256 !== (await hash([snapshot.schema, snapshot.settings, manifestDatabases])))
     throw new TypeError("Corrupt profile storage manifest");
   return { settings, databases };
 }

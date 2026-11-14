@@ -185,7 +185,7 @@ export function formTypes(ydoc: Y.Doc, formId: string): FormTypes | null {
   const commandOrder = fy.get("commandOrder");
   const titleCommands = fy.get("titleCommands");
   const toolbar = fy.get("toolbar");
-  const toolbarEntries = toolbar instanceof Y.Map ? toolbar.get("entries") : undefined;
+  const toolbarEntries: unknown = toolbar instanceof Y.Map ? toolbar.get("entries") : undefined;
   const popups = fy.get("popups");
   const popupOrder = fy.get("popupOrder");
   const tray = fy.get("tray");
@@ -318,7 +318,7 @@ function flatten(record: object): Map<string, unknown> {
 function unflatten(map: Field): Record<string, unknown> {
   const out: Record<string, unknown> = {};
   const bagOf = (into: Record<string, unknown>, field: string): Record<string, unknown> =>
-    (isPlainObject(into[field]) ? into[field] : (into[field] = {})) as Record<string, unknown>;
+    isPlainObject(into[field]) ? into[field] : (into[field] = {});
   for (const [key, value] of map.entries()) {
     const at = key.indexOf(SEP);
     if (at < 0) {
@@ -363,7 +363,7 @@ function wholeDeepEntry(key: string, value: unknown): boolean {
   const parts = key.split(SEP);
   return (
     parts.length === 2 &&
-    DEEP_FIELDS.has(parts[0]!) &&
+    DEEP_FIELDS.has(parts[0]) &&
     isPlainObject(value) &&
     Object.keys(value).length > 0
   );
@@ -389,7 +389,7 @@ function writeOrder(arr: Y.Array<string>, next: readonly string[]): void {
   for (const [kind, index] of diffSequence(current, next as string[])) {
     if (kind === "keep") at++;
     else if (kind === "del") arr.delete(at, 1);
-    else arr.insert(at++, [next[index]!]);
+    else arr.insert(at++, [next[index]]);
   }
 }
 
@@ -423,7 +423,7 @@ function writeCode(text: Y.Text, next: string, tight = false): void {
 }
 
 function sameIds(a: readonly { id: string }[], b: readonly { id: string }[]): boolean {
-  return a.length === b.length && a.every((x, i) => x.id === b[i]!.id);
+  return a.length === b.length && a.every((x, i) => x.id === b[i].id);
 }
 
 function newForm(forms: Y.Map<Field>, id: string): Field {
@@ -536,7 +536,8 @@ function writeForm(
   next: FormDoc,
   tight: boolean,
 ): void {
-  const t = formTypes(ydoc, id)!;
+  const t = formTypes(ydoc, id);
+  if (!t) throw new TypeError(`Shared form is not initialized: ${id}`);
   if (!prev || prev.form !== next.form)
     writeRecord(t.spec, prev && formSpecRecord(prev.form), formSpecRecord(next.form));
   if (!prev || prev.controls !== next.controls) {
@@ -790,7 +791,8 @@ function orderedIds(arr: Y.Array<string>, existing: readonly string[]): string[]
   return out;
 }
 
-function readControl(id: string, cy: Field): Record<string, unknown> {
+function readControl(id: string, cy: Field | undefined): Record<string, unknown> {
+  if (!cy) throw new TypeError(`Shared control record is missing: ${id}`);
   return { id, ...unflatten(cy) };
 }
 
@@ -805,9 +807,9 @@ function readForm(ydoc: Y.Doc, id: string, userControl = false): FormDoc | null 
   return parseFormRecord(
     {
       form: unflatten(t.spec),
-      controls: ids.map((cid) => readControl(cid, t.controls.get(cid)!)),
-      ...(trayIds.length ? { tray: trayIds.map((tid) => readControl(tid, t.tray.get(tid)!)) } : {}),
-      commands: commandIds.map((cid) => readControl(cid, t.commands.get(cid)!)),
+      controls: ids.map((cid) => readControl(cid, t.controls.get(cid))),
+      ...(trayIds.length ? { tray: trayIds.map((tid) => readControl(tid, t.tray.get(tid))) } : {}),
+      commands: commandIds.map((cid) => readControl(cid, t.commands.get(cid))),
       ...(refs.titleCommands.length
         ? { titleCommands: refs.titleCommands.map((r) => r.name) }
         : {}),
@@ -817,11 +819,15 @@ function readForm(ydoc: Y.Doc, id: string, userControl = false): FormDoc | null 
       },
       ...(popupIds.length
         ? {
-            popups: popupIds.map((pid) => ({
-              id: pid,
-              name: t.popups.get(pid)!.get("name"),
-              items: (refs.popups.get(pid) ?? []).map((r) => r.name),
-            })),
+            popups: popupIds.map((pid) => {
+              const popup = t.popups.get(pid);
+              if (!popup) throw new TypeError(`Shared popup record is missing: ${pid}`);
+              return {
+                id: pid,
+                name: popup.get("name"),
+                items: (refs.popups.get(pid) ?? []).map((r) => r.name),
+              };
+            }),
           }
         : {}),
       code: t.code.toString(),
@@ -850,7 +856,8 @@ export function readProject(ydoc: Y.Doc): ProjectDoc | null {
   }
   const codeUnits = (map: Y.Map<Field>, order: Y.Array<string>): ModuleDoc[] =>
     orderedIds(order, [...map.keys()]).flatMap((id) => {
-      const my = map.get(id)!;
+      const my = map.get(id);
+      if (!my) throw new TypeError(`Shared code record is missing: ${id}`);
       const name = my.get("name");
       const code = my.get("code");
       return typeof name === "string" && code instanceof Y.Text
@@ -860,7 +867,8 @@ export function readProject(ydoc: Y.Doc): ProjectDoc | null {
   const modules = codeUnits(r.modules, r.moduleOrder);
   const tests = codeUnits(r.tests, r.testOrder);
   const records: RecordUnit[] = orderedIds(r.recordOrder, [...r.records.keys()]).flatMap((id) => {
-    const my = r.records.get(id)!;
+    const my = r.records.get(id);
+    if (!my) throw new TypeError(`Shared record definition is missing: ${id}`);
     const name = my.get("name");
     const fields = my.get("fields");
     const rules = my.get("rules");
@@ -924,6 +932,7 @@ export function readProject(ydoc: Y.Doc): ProjectDoc | null {
  */
 export function repairRenames(before: ProjectDoc, after: ProjectDoc): ProjectDoc {
   let changed = false;
+  const wasChanged = () => changed;
   const renames = (pairs: Array<[string, string]>, code: string) => {
     let out = code;
     for (const [lost, won] of pairs) out = fixConcatenations(out, lost, won);
@@ -948,7 +957,7 @@ export function repairRenames(before: ProjectDoc, after: ProjectDoc): ProjectDoc
     });
   const modules = codeUnits(before.modules, after.modules);
   const tests = codeUnits(before.tests, after.tests);
-  return changed ? { ...after, forms, modules, tests } : after;
+  return wasChanged() ? { ...after, forms, modules, tests } : after;
 }
 
 /** One peer's `lost` rename concatenated with the winner's `won` in a class
@@ -956,6 +965,7 @@ export function repairRenames(before: ProjectDoc, after: ProjectDoc): ProjectDoc
 function fixConcatenations(code: string, lost: string, won: string): string {
   const tokens = codeTokens(code);
   let hit = false;
+  const hadHit = () => hit;
   let prevWord = "";
   const out = tokens.map((t) => {
     const fixed = prevWord === "class" && (t === lost + won || t === won + lost) ? won : t;
@@ -963,7 +973,7 @@ function fixConcatenations(code: string, lost: string, won: string): string {
     if (!/^\s+$/.test(t)) prevWord = t;
     return fixed;
   });
-  return hit ? out.join("") : code;
+  return hadHit() ? out.join("") : code;
 }
 
 /**
@@ -976,6 +986,7 @@ function fixConcatenations(code: string, lost: string, won: string): string {
  */
 export function rescueOrphans(before: ProjectDoc, after: ProjectDoc): ProjectDoc {
   let changed = false;
+  const wasChanged = () => changed;
   const forms = after.forms.map((f) => {
     const was = before.forms.find((b) => b.id === f.id)?.doc;
     if (!was) return f;
@@ -1006,7 +1017,7 @@ export function rescueOrphans(before: ProjectDoc, after: ProjectDoc): ProjectDoc
     if (controls.some((c, i) => c !== f.doc.controls[i])) doc = { ...f.doc, controls };
     return doc === f.doc ? f : { id: f.id, doc };
   });
-  return changed ? { ...after, forms } : after;
+  return wasChanged() ? { ...after, forms } : after;
 }
 
 /**
@@ -1040,9 +1051,9 @@ export function uniqueNames(p: ProjectDoc, ydoc?: Y.Doc): ProjectDoc {
       const sorted = [...owners].sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
       for (const owner of sorted.slice(1)) {
         let n = 1;
-        while (taken.has(`${stem}${n}`) || !ok(`${stem}${n}`)) n++;
-        taken.add(`${stem}${n}`);
-        renamed.set(owner.id, `${stem}${n}`);
+        while (taken.has(`${stem}${String(n)}`) || !ok(`${stem}${String(n)}`)) n++;
+        taken.add(`${stem}${String(n)}`);
+        renamed.set(owner.id, `${stem}${String(n)}`);
       }
     }
   };
@@ -1141,13 +1152,14 @@ function followRenames(
 ): readonly string[] {
   if (refs.length !== names.length || refs.some((r, i) => r.name !== names[i])) return names;
   let changed = false;
+  const wasChanged = () => changed;
   const out = names.map((n, i) => {
-    const to = refs[i]!.id === null ? undefined : renamed.get(refs[i]!.id!);
+    const to = refs[i].id === null ? undefined : renamed.get(refs[i].id);
     if (to === undefined) return n;
     changed = true;
     return to;
   });
-  return changed ? out : names;
+  return wasChanged() ? out : names;
 }
 
 /** A new control's text is its name (button3) — every prop its descriptor

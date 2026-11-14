@@ -1,3 +1,4 @@
+import { required as requireFixture } from "../../../std/testing/required.ts";
 // Mechanical forbid: the host must not type guest env or daemons onto an hvc.
 // Full rule: `.claude/rules/linux.md` ("NO host-typed guest input").
 import { expect, test } from "bun:test";
@@ -38,19 +39,43 @@ test("installed metadata commits only after its disk frames", () => {
     /async function persistStateDiskBody\(\): Promise<void> \{([\s\S]*?)\n  \}/,
   )?.[1];
   expect(body).toBeDefined();
-  expect(body!.indexOf("await prepareBootMirrorState()")).toBeGreaterThan(-1);
-  expect(body!.indexOf("await appendStateDiskOverlay")).toBeGreaterThan(-1);
-  expect(body!.indexOf("await appendStateDiskOverlay")).toBeLessThan(
-    body!.indexOf("await saveLinuxState(preparedInstall.state"),
+  expect(
+    requireFixture(body, "no-typed-guest-env.test.ts:41: expected body").indexOf(
+      "await prepareBootMirrorState()",
+    ),
+  ).toBeGreaterThan(-1);
+  expect(
+    requireFixture(body, "no-typed-guest-env.test.ts:42: expected body").indexOf(
+      "await appendStateDiskOverlay",
+    ),
+  ).toBeGreaterThan(-1);
+  expect(
+    requireFixture(body, "no-typed-guest-env.test.ts:43: expected body").indexOf(
+      "await appendStateDiskOverlay",
+    ),
+  ).toBeLessThan(
+    requireFixture(body, "no-typed-guest-env.test.ts:44: expected body").indexOf(
+      "await saveLinuxState(preparedInstall.state",
+    ),
   );
 });
 
 test("pagehide snapshots the worker disk synchronously before persistence", () => {
   const body = kernel.match(/function flushCachedDiskOnPageHide\(\) \{([\s\S]*?)\n  \}/)?.[1];
   expect(body).toBeDefined();
-  expect(body!.indexOf("captureStateDiskDelta()")).toBeGreaterThan(-1);
-  expect(body!.indexOf("captureStateDiskDelta()")).toBeLessThan(
-    body!.indexOf("persistStateDisk()"),
+  expect(
+    requireFixture(body, "no-typed-guest-env.test.ts:51: expected body").indexOf(
+      "captureStateDiskDelta()",
+    ),
+  ).toBeGreaterThan(-1);
+  expect(
+    requireFixture(body, "no-typed-guest-env.test.ts:52: expected body").indexOf(
+      "captureStateDiskDelta()",
+    ),
+  ).toBeLessThan(
+    requireFixture(body, "no-typed-guest-env.test.ts:53: expected body").indexOf(
+      "persistStateDisk()",
+    ),
   );
 });
 

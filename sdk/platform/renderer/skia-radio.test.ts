@@ -1,3 +1,4 @@
+import { required as requireFixture } from "../../std/testing/required.ts";
 import { expect, test } from "bun:test";
 import { fileURLToPath } from "node:url";
 import init from "../../../vendor/canvaskit/canvaskit.cjs";
@@ -20,7 +21,10 @@ const kit = await init({
 
 function fixture(multipleChecked = false, direct = false, scope?: SemanticGroupScope) {
   const { root, radios } = radioFixture(multipleChecked);
-  const surface = kit.MakeSurface(80, 80)!;
+  const surface = requireFixture(
+    kit.MakeSurface(80, 80),
+    "skia-radio.test.ts:23: expected kit.MakeSurface(80, 80)",
+  );
   const text = new SkiaText(kit, {});
   const renderer = new SkiaWidgetRenderer();
   let invalidations = 0;
@@ -109,13 +113,16 @@ function fixture(multipleChecked = false, direct = false, scope?: SemanticGroupS
       const image = surface.makeImageSnapshot();
       try {
         return Array.from(
-          image.readPixels(7, 7 + 20 * index, {
-            width: 1,
-            height: 1,
-            colorType: kit.ColorType.RGBA_8888,
-            alphaType: kit.AlphaType.Unpremul,
-            colorSpace: kit.ColorSpace.SRGB,
-          })!,
+          requireFixture(
+            image.readPixels(7, 7 + 20 * index, {
+              width: 1,
+              height: 1,
+              colorType: kit.ColorType.RGBA_8888,
+              alphaType: kit.AlphaType.Unpremul,
+              colorSpace: kit.ColorSpace.SRGB,
+            }),
+            "skia-radio.test.ts:112: expected image.readPixels(7, 7 + 20 * index, { width: 1, height: 1, colorType: kit.ColorType.RGBA_8888, alphaType: kit.AlphaType.Unpremul, colorSpace: kit.Colo",
+          ),
         );
       } finally {
         image.delete();
@@ -542,7 +549,9 @@ test("check projection invalidates only after the coordinator publishes", () => 
     expect(host.invalidations()).toBe(0);
     projection.publish();
     expect(host.invalidations()).toBe(1);
-    expect(() => projection.rollback()).toThrow("cannot roll back");
+    expect(() => {
+      projection.rollback();
+    }).toThrow("cannot roll back");
   } finally {
     host.dispose();
   }
@@ -576,7 +585,9 @@ test("prepared check projection rejects stale revisions and detached lifetimes",
     ]),
   ).toThrow("revision must advance");
   host.dispose();
-  expect(() => projection.rollback()).toThrow("unmounted");
+  expect(() => {
+    projection.rollback();
+  }).toThrow("unmounted");
 });
 
 test("coordinator can roll back a partially failed check projection commit", () => {
@@ -593,7 +604,9 @@ test("coordinator can roll back a partially failed check projection commit", () 
       apply(patches.slice(0, 1));
       throw new Error("scripted projection failure");
     };
-    expect(() => projection.commit()).toThrow("scripted projection failure");
+    expect(() => {
+      projection.commit();
+    }).toThrow("scripted projection failure");
     host.tree.scene.apply = apply;
     projection.rollback();
     projection.rollback();
@@ -618,10 +631,14 @@ test("superseded prepared projections cannot commit or revive through rollback",
     const newer = host.renderer.prepareCheckProjection(host.tree, revision + 1, [
       { id: first.id, checked: false, group: "newer" },
     ]);
-    expect(() => older.commit()).toThrow("superseded");
+    expect(() => {
+      older.commit();
+    }).toThrow("superseded");
     newer.commit();
     newer.rollback();
-    expect(() => older.rollback()).toThrow("superseded");
+    expect(() => {
+      older.rollback();
+    }).toThrow("superseded");
     expect(host.tree.scene.get(first.id).state.control.group).toBe("fixture-radio-group");
   } finally {
     host.dispose();

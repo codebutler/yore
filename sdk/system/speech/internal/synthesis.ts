@@ -23,10 +23,12 @@ export function createSynthesis() {
     if (!current) return;
     current.onmessage = current.onerror = current.onmessageerror = null;
     const task = Promise.resolve()
-      .then(() => current.terminate())
+      .then(() => {
+        current.terminate();
+      })
       .then(
         () => {},
-        (error) => {
+        (error: unknown) => {
           failures.push(error);
         },
       );
@@ -64,8 +66,12 @@ export function createSynthesis() {
               retire();
               request?.reject(error);
             };
-            current.onerror = (event) => fail(new Error(event.message || "Speech worker failed"));
-            current.onmessageerror = () => fail(new Error("Invalid speech worker message"));
+            current.onerror = (event) => {
+              fail(new Error(event.message || "Speech worker failed"));
+            };
+            current.onmessageerror = () => {
+              fail(new Error("Invalid speech worker message"));
+            };
             current.onmessage = (event) => {
               if (worker !== current || event.data.id !== pending?.id) return;
               const request = pending!;
@@ -80,6 +86,8 @@ export function createSynthesis() {
         } catch (error) {
           pending = null;
           retire();
+          // Propagate the original acquired failure; wrapping would change error identity.
+          // oxlint-disable-next-line typescript/prefer-promise-reject-errors
           reject(error);
         }
       });

@@ -12,9 +12,15 @@ function decimal(value: number) {
  * https://html.spec.whatwg.org/multipage/input.html#range-state-(type=range)
  */
 export function sliderState(control: Readonly<ControlState>) {
-  const min = Number.isFinite(control.min) ? control.min! : 0;
-  const max = Number.isFinite(control.max) ? control.max! : 100;
-  const step = Number.isFinite(control.step) && control.step! > 0 ? control.step! : 1;
+  const authoredMin = control.min,
+    authoredMax = control.max,
+    authoredStep = control.step;
+  const min = authoredMin !== undefined && Number.isFinite(authoredMin) ? authoredMin : 0;
+  const max = authoredMax !== undefined && Number.isFinite(authoredMax) ? authoredMax : 100;
+  const step =
+    authoredStep !== undefined && Number.isFinite(authoredStep) && authoredStep > 0
+      ? authoredStep
+      : 1;
   const source = control.value ?? "";
   const parsed = /^-?(?:\d+(?:\.\d+)?|\.\d+)(?:[eE][+-]?\d+)?$/.test(source) ? Number(source) : NaN;
   const initial = Number.isFinite(parsed) ? parsed : min / 2 + max / 2;
@@ -32,6 +38,6 @@ export function sliderState(control: Readonly<ControlState>) {
   const nearest = distance / increment + ((distance % increment) * 2n >= increment ? 1n : 0n);
   const last = (hi - lo) / increment;
   const snapped = lo + (nearest > last ? last : nearest) * increment;
-  const value = Number(`${snapped}e${exponent}`);
+  const value = Number(`${String(snapped)}e${String(exponent)}`);
   return { min, max, step, value };
 }

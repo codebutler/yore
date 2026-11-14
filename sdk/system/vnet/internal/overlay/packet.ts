@@ -15,13 +15,13 @@ export interface Ipv6Packet {
 
 export function parseIpv6Packet(packet: Uint8Array): Ipv6Packet | null {
   if (packet.length < IPV6_HEADER_BYTES || packet.length > OVERLAY_MTU) return null;
-  if (packet[0]! >> 4 !== 6) return null;
-  const payloadLength = (packet[4]! << 8) | packet[5]!;
+  if (packet[0] >> 4 !== 6) return null;
+  const payloadLength = (packet[4] << 8) | packet[5];
   if (payloadLength + IPV6_HEADER_BYTES !== packet.length) return null;
   return {
     bytes: packet,
-    nextHeader: packet[6]!,
-    hopLimit: packet[7]!,
+    nextHeader: packet[6],
+    hopLimit: packet[7],
     src: packet.slice(8, 24),
     dest: packet.slice(24, 40),
     payload: packet.slice(IPV6_HEADER_BYTES),

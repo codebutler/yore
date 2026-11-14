@@ -1,3 +1,4 @@
+import { itemAt } from "../../sdk/std/array.ts";
 // The Make App dialog's body (F10) — widgets only. index.ts opens it in the
 // toolkit dialog (`customDialog`) on the IDE window and hands what comes back
 // to the droplet registry (sdk/wren/droplets.ts, makeApp).
@@ -94,18 +95,22 @@ export function makeAppBody(
   },
 ): MakeAppBody {
   const name = signal(initial.name);
-  const icon = signal(initial.icon || MADE_APP_ICONS[0]!.id);
-  const target = signal(initial.target ?? opts.targets[0]?.id ?? "");
+  const icon = signal(initial.icon || MADE_APP_ICONS[0].id);
+  const target = signal(initial.target ?? itemAt(opts.targets, 0)?.id ?? "");
   let startMenu = initial.startMenu;
   let desktop = initial.desktop;
   const problem = computed(() => opts.validate(name.get()));
 
   const nameField = new Input().w(240).value(initial.name).ariaLabel("App name");
-  nameField.onInput((raw) => name.set(raw));
+  nameField.onInput((raw) => {
+    name.set(raw);
+  });
   const icons = new ToolPalette({ label: "App icon", columns: 10 })
     .groups([{ items: MADE_APP_ICONS.map((i) => ({ id: i.id, icon: i.id, label: i.label })) }])
     .bindValue(icon)
-    .onPick((id) => icon.set(id));
+    .onPick((id) => {
+      icon.set(id);
+    });
   const row = (label: string, control: Widget) =>
     new FormRow(label, control, { labelWidth: 90, labelAlign: "left", gap: 8, align: "start" });
   const where = new Box()
@@ -143,7 +148,9 @@ export function makeAppBody(
                 .bindValue(target)
                 .w(240)
                 .ariaLabel("App run target")
-                .onChange((value) => target.set(value)),
+                .onChange((value) => {
+                  target.set(value);
+                }),
             ),
           ]
         : []),

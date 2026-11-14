@@ -1,3 +1,4 @@
+import { required as requireFixture } from "../../std/testing/required.ts";
 // Type annotations in the language service (T2 of
 // docs/superpowers/plans/2026-09-29-wren-type-hints.md): annotated Wren is
 // read correctly, and nothing is inferred from it yet. The words of the
@@ -15,7 +16,11 @@ import { ROOT } from "../corpus.test.ts";
 import { parseWrenClasses } from "../reference.ts";
 import { loadWrenLibrary, type WrenLibrary } from "./library.ts";
 import { analyzeUnit } from "./scopes.ts";
-import { parseType } from "../typing/parse.ts";
+import { parseType as parseOptionalType, type ParseOptions } from "../typing/parse.ts";
+
+function parseType(text: string, options?: ParseOptions) {
+  return requireFixture(parseOptionalType(text, options), `Invalid expected type: ${text}`);
+}
 import { createWrenLanguageService } from "./service.ts";
 
 const SOURCE = `record Contact { name as String, phone as String or Null }
@@ -78,7 +83,7 @@ var ratio as 0.5 or 1.5 = 0.5
 `;
   expect(await checkWren(source)).toEqual([]);
   const scopes = analyzeUnit(source);
-  expect(scopes.outline.classes[0]!.members[0]!.parameters[0]!.type?.text).toBe("1 or 2 or 3");
+  expect(scopes.outline.classes[0].members[0].parameters[0].type?.text).toBe("1 or 2 or 3");
 });
 
 describe("scopes", () => {
@@ -134,13 +139,22 @@ describe("scopes", () => {
   test("the notation's words are listed, and nothing else", () => {
     const words = [...scopes.typeWords]
       .sort((a, b) => a - b)
-      .map((start) => scopes.tokens.find((t) => t.start === start)!.text);
+      .map(
+        (start) =>
+          requireFixture(
+            scopes.tokens.find((t) => t.start === start),
+            "annotations.test.ts:137: expected scopes.tokens.find((t) => t.start === start)",
+          ).text,
+      );
     // record Contact { name … phone … or }, Store(of K), Stack(of T) is
     // Store(of T), List(of T), T or Null, map(of U)… List(of U),
     // Contact or Null, Stack(of Num), Num or Null, Stack(of Num).
     expect(words.join(" ")).toBe("record name phone or of of of of or of of or of or of");
     // `name` above is the record's field; the parameter `name` is a name.
-    const param = local("name", "param")!;
+    const param = requireFixture(
+      local("name", "param"),
+      'annotations.test.ts:143: expected local("name", "param")',
+    );
     expect(scopes.typeWords.has(param.at.start)).toBe(false);
   });
 });
@@ -154,7 +168,7 @@ describe("the service", () => {
     const lines = SOURCE.split("\n");
     const words = service()
       .semanticTokens("s")
-      .map((t) => lines[t.line - 1]!.slice(t.col - 1, t.endCol - 1));
+      .map((t) => lines[t.line - 1].slice(t.col - 1, t.endCol - 1));
     for (const word of ["of", "or", "as", "record"]) expect(words).not.toContain(word);
   });
 
@@ -170,7 +184,7 @@ describe("the service", () => {
 
   test("renames a parameter in its body, never in a type", () => {
     const line = lineOf("find(name");
-    const col = SOURCE.split("\n")[line - 1]!.indexOf("name") + 1;
+    const col = SOURCE.split("\n")[line - 1].indexOf("name") + 1;
     const plan = service().rename("s", { line, col }, "who");
     expect(plan.ok).toBe(true);
     if (plan.ok) expect(plan.units[0]?.edits.map((e) => [e.line, e.text])).toEqual([[line, "who"]]);
@@ -179,9 +193,9 @@ describe("the service", () => {
 
 test("Help's reference parser reads annotated heads by their names", () => {
   const [store, stack] = parseWrenClasses(SOURCE, { includePrivate: true });
-  expect(store?.name).toBe("Store");
-  expect(stack?.superclass).toBe("Store");
-  expect(stack?.members.map((m) => `${m.kind} ${m.display}`)).toEqual([
+  expect(store.name).toBe("Store");
+  expect(stack.superclass).toBe("Store");
+  expect(stack.members.map((m) => `${m.kind} ${m.display}`)).toEqual([
     "constructor new()",
     "method push(item)",
     "method pop()",
@@ -192,7 +206,7 @@ test("Help's reference parser reads annotated heads by their names", () => {
   const [ops] = parseWrenClasses(
     "class V {\n  +(other as V) as V { this }\n  - as V { this }\n  [i as Num, j as Map(of String, Num)] as Num { i }\n  [i as Num]=(v as Num) { v }\n  static empty(of X) as List(of X) { [] }\n}",
   );
-  expect(ops?.members.map((m) => `${m.kind} ${m.signature}`)).toEqual([
+  expect(ops.members.map((m) => `${m.kind} ${m.signature}`)).toEqual([
     "operator +(_)",
     "operator -",
     "method [_,_]",
@@ -214,7 +228,8 @@ describe("annotated parameters are typed", () => {
   };
 
   // An annotation's type is exactly what it says (T5c: no narrowing edge).
-  const T = (text: string) => parseType(text)!;
+  const T = (text: string) =>
+    requireFixture(parseType(text), "annotations.test.ts:217: expected parseType(text)");
 
   test("a class, with or without type arguments", () => {
     expect(typed("f(e as PressSample)")?.type).toEqual(T("PressSample"));
@@ -277,7 +292,8 @@ describe("every annotation is a type (T5a)", () => {
     const before = source.slice(0, source.indexOf(marker)).split("\n");
     return svcOf(source).resolve("u", expression, {
       line: before.length,
-      col: before.at(-1)!.length + 1,
+      col:
+        requireFixture(before.at(-1), "annotations.test.ts:280: expected before.at(-1)").length + 1,
     })?.type;
   };
   const IMPORT = 'import "gui/toolkit" for Button, Text\n';
@@ -426,7 +442,8 @@ describe("only what is certain (T5b)", () => {
     const before = source.slice(0, source.indexOf(marker)).split("\n");
     return svcOf(source).resolve("u", expression, {
       line: before.length,
-      col: before.at(-1)!.length + 1,
+      col:
+        requireFixture(before.at(-1), "annotations.test.ts:429: expected before.at(-1)").length + 1,
     })?.type;
   };
 
@@ -510,7 +527,8 @@ m.each {|e| /*block*/ }
     const before = source.slice(0, source.indexOf("/*here*/")).split("\n");
     const found = svcOf(source).resolve("u", "_items", {
       line: before.length,
-      col: before.at(-1)!.length + 1,
+      col:
+        requireFixture(before.at(-1), "annotations.test.ts:513: expected before.at(-1)").length + 1,
     });
     expect(found?.definition).toMatchObject({ kind: "source", line: 2, col: 3 });
   });
@@ -526,7 +544,11 @@ describe("the resolver speaks Type (T5c)", () => {
     });
   const place = (source: string, marker: string) => {
     const before = source.slice(0, source.indexOf(marker)).split("\n");
-    return { line: before.length, col: before.at(-1)!.length + 1 };
+    return {
+      line: before.length,
+      col:
+        requireFixture(before.at(-1), "annotations.test.ts:529: expected before.at(-1)").length + 1,
+    };
   };
   const membersAt = (source: string, marker: string, chain: string[]) =>
     (
@@ -634,7 +656,7 @@ class Book {
   const lines = SOURCE_T.split("\n");
   const at = (line: number, word: string, nth = 0) => {
     let col = -1;
-    for (let i = 0; i <= nth; i++) col = lines[line - 1]!.indexOf(word, col + 1);
+    for (let i = 0; i <= nth; i++) col = lines[line - 1].indexOf(word, col + 1);
     return { line, col: col + 1 };
   };
   const svc = () =>
@@ -654,16 +676,21 @@ class Book {
       line: 1,
       col: 8,
     });
-    const refs = s.references("u", at(8, "Contact"))!;
+    const refs = requireFixture(
+      s.references("u", at(8, "Contact")),
+      'annotations.test.ts:657: expected s.references("u", at(8, "Contact"))',
+    );
     expect(refs.symbol.key).toBe("record:Contact");
-    expect(refs.references.map((r) => `${r.line}:${r.col}`)).toEqual(["1:8", "8:34"]);
+    expect(refs.references.map((r) => `${String(r.line)}:${String(r.col)}`)).toEqual([
+      "1:8",
+      "8:34",
+    ]);
     const plan = s.rename("u", at(1, "Contact"), "Person");
     expect(plan.ok).toBe(true);
     if (plan.ok)
-      expect(plan.units.flatMap((u) => u.edits.map((e) => `${e.line}:${e.col}`))).toEqual([
-        "1:8",
-        "8:34",
-      ]);
+      expect(
+        plan.units.flatMap((u) => u.edits.map((e) => `${String(e.line)}:${String(e.col)}`)),
+      ).toEqual(["1:8", "8:34"]);
   });
 
   test("a type parameter: hover, definition and its uses in its class", () => {
@@ -675,8 +702,15 @@ class Book {
       line: 2,
       col: 16,
     });
-    const refs = s.references("u", at(2, "T"))!;
-    expect(refs.references.map((r) => `${r.line}:${r.col}`)).toEqual(["2:16", "4:16", "5:12"]);
+    const refs = requireFixture(
+      s.references("u", at(2, "T")),
+      'annotations.test.ts:678: expected s.references("u", at(2, "T"))',
+    );
+    expect(refs.references.map((r) => `${String(r.line)}:${String(r.col)}`)).toEqual([
+      "2:16",
+      "4:16",
+      "5:12",
+    ]);
     expect(s.rename("u", at(2, "T"), "item")).toMatchObject({ ok: false });
   });
 
@@ -730,7 +764,12 @@ describe("writing types (T5d)", () => {
     const before = source.slice(0, source.indexOf("|")).split("\n");
     return {
       source: source.replace("|", ""),
-      at: { line: before.length, col: before.at(-1)!.length + 1 },
+      at: {
+        line: before.length,
+        col:
+          requireFixture(before.at(-1), "annotations.test.ts:733: expected before.at(-1)").length +
+          1,
+      },
     };
   };
   const typeLabels = (text: string) => {
@@ -748,9 +787,14 @@ class Stack(of T) {
   push(item as |) {}
 }
 `;
-    const names = typeLabels(text)!;
+    const names = requireFixture(
+      typeLabels(text),
+      "annotations.test.ts:751: expected typeLabels(text)",
+    );
     expect(names[0]).toBe("T");
-    expect(names).toEqual(expect.arrayContaining(["Contact", "Any", "Int", "Stack", "List"]));
+    expect(names).toEqual<unknown>(
+      expect.arrayContaining(["Contact", "Any", "Int", "Stack", "List"]),
+    );
     expect(typeLabels("class F {\n  f(a as List(of |)) {}\n}\n")).toContain("String");
     expect(typeLabels("class F {\n  f(a as Num or N|) {}\n}\n")).toContain("Null");
   });
@@ -796,7 +840,11 @@ describe("library sources (T6)", () => {
     return createWrenLanguageService({
       library: () => library,
       provider: { units: () => [{ id: "u", source }] },
-    }).resolve("u", expression, { line: before.length, col: before.at(-1)!.length + 1 })?.type;
+    }).resolve("u", expression, {
+      line: before.length,
+      col:
+        requireFixture(before.at(-1), "annotations.test.ts:799: expected before.at(-1)").length + 1,
+    })?.type;
   };
   const T = (text: string) => parseType(text);
 
@@ -880,7 +928,8 @@ describe("generated VM rules (T6b)", () => {
     const before = source.slice(0, source.indexOf(marker)).split("\n");
     return svcOf(source).resolve("u", expression, {
       line: before.length,
-      col: before.at(-1)!.length + 1,
+      col:
+        requireFixture(before.at(-1), "annotations.test.ts:883: expected before.at(-1)").length + 1,
     })?.type;
   };
 
@@ -900,7 +949,13 @@ Box.new().flow("column").each(Signal.new([])) {|item| /*unknown*/ }
   });
 
   test("bind<X> takes a Signal, a Computed or a block of what the setter takes", () => {
-    const member = library.classes.get("Widget")!.members.find((m) => m.name === "bindTooltip")!;
+    const member = requireFixture(
+      requireFixture(
+        library.classes.get("Widget"),
+        'annotations.test.ts:903: expected library.classes.get("Widget")',
+      ).members.find((m) => m.name === "bindTooltip"),
+      'annotations.test.ts:903: expected library.classes.get("Widget")!.members.find((m) => m.name === "bindTooltip")',
+    );
     expect(member.params?.[0]?.type).toEqual(
       parseType("Signal(of String) or Computed(of String) or Fn() as String"),
     );
@@ -919,7 +974,7 @@ describe("checking (T8)", () => {
     svcOf(source)
       .diagnostics("u")
       .filter((d) => d.code === code)
-      .map((d) => `${d.line}:${d.col} ${d.message}`);
+      .map((d) => `${String(d.line)}:${String(d.col)} ${d.message}`);
   const CONTACT = `class Contact {
   construct new() {}
   name as String { "Ada" }
@@ -1074,7 +1129,7 @@ describe("records (T9)", () => {
     svcOf(source)
       .diagnostics("u")
       .filter((d) => codes.includes(d.code))
-      .map((d) => `${d.line}:${d.col} ${d.code} ${d.message}`);
+      .map((d) => `${String(d.line)}:${String(d.col)} ${d.code} ${d.message}`);
   const typeAt = (source: string, expression: string) => {
     const lines = source.split("\n");
     return svcOf(source).resolve("u", expression, { line: lines.length, col: 1 })?.type;

@@ -69,6 +69,7 @@ export function createDesktopBackground(environment: UiEnvironment): { dispose()
     .background(Color.button);
   let lines: Box[] = [];
   let spec: DesktopPicture | null = null;
+  const currentPicture = () => spec;
   // The picture file on screen now: the light or the dark one.
   let shown: { path: string; image: Image } | null = null;
   // Files that failed to load (or are gone): the lines show in their place
@@ -141,7 +142,7 @@ export function createDesktopBackground(environment: UiEnvironment): { dispose()
         onPath: (next) => {
           if (!next || !spec) return;
           if (spec.path === path) setDesktopPicture(next, spec.fit);
-          if (spec?.dark === path) setDarkDesktopPicture(next);
+          if (currentPicture()?.dark === path) setDarkDesktopPicture(next);
         },
         onGone: () => {
           failed.add(path);
@@ -214,10 +215,20 @@ export function createDesktopBackground(environment: UiEnvironment): { dispose()
       shown = null;
     });
     const mount = environment.mount(root);
-    cleanups.push(() => mount.dispose());
+    cleanups.push(() => {
+      mount.dispose();
+    });
     // A colour-scheme change repaints the lines and may swap the picture.
-    cleanups.push(environment.services.preferences.subscribe(() => !disposed && update()));
-    cleanups.push(environment.services.geometry.subscribe(() => !disposed && paint()));
+    cleanups.push(
+      environment.services.preferences.subscribe(() => {
+        if (!disposed) update();
+      }),
+    );
+    cleanups.push(
+      environment.services.geometry.subscribe(() => {
+        if (!disposed) paint();
+      }),
+    );
     return { dispose };
   } catch (error) {
     dispose();

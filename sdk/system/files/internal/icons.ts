@@ -10,7 +10,7 @@ import type { FileIcon } from "./entries.ts";
 
 /** An icon value from any record or xattr, as a FileIcon (null/absent kept). */
 export function toVfsIcon(icon: unknown): FileIcon | null | undefined {
-  if (icon == null) return icon as null | undefined;
+  if (icon == null) return icon;
   if (typeof icon === "string") return icon ? { base: icon } : null;
   if (typeof icon === "object" && typeof (icon as { base?: unknown }).base === "string") {
     const { base, inside } = icon as { base: string; inside?: unknown };

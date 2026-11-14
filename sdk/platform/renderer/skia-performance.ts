@@ -1,3 +1,4 @@
+import { propertyAt } from "../../std/record.ts";
 // Opt-in bounded CPU frame capture. This measures submission, NOT GPU completion;
 // a host that can time its GPU attaches that later (`noteSkiaGpuTime`).
 import { storageHost } from "../storage-host.ts";
@@ -115,7 +116,7 @@ export class SkiaFrameProfiler {
     const i = this.#samples.findIndex((sample) => sample.start === time.start);
     if (i >= 0)
       this.#samples[i] = {
-        ...this.#samples[i]!,
+        ...this.#samples[i],
         gpuMs: time.gpuMs,
         ...(time.gpuSpanMs !== undefined ? { gpuSpanMs: time.gpuSpanMs } : {}),
       };
@@ -199,7 +200,9 @@ export function installSkiaPerformance(): void {
       skiaFrameProfiler.enabled = false;
       return skiaFrameProfiler.frames();
     },
-    reset: () => skiaFrameProfiler.reset(),
+    reset: () => {
+      skiaFrameProfiler.reset();
+    },
     frames: () => skiaFrameProfiler.frames(),
     gpu: () => skiaFrameProfiler.gpuTimes(),
     trace: () => skiaFrameProfiler.trace(),
@@ -243,7 +246,8 @@ export function profileSkiaPhase<T>(phase: SkiaFramePhase, run: () => T): T {
 export function noteSkiaPicture(id: number, kind: SkiaPictureKind, outcome: string): void {
   if (!active) return;
   active.pictures[outcome] = (active.pictures[outcome] ?? 0) + 1;
-  const root = (active.pictureRoots[id] ??= { kind, outcomes: {} });
+  const root = propertyAt(active.pictureRoots, String(id)) ?? { kind, outcomes: {} };
+  active.pictureRoots[id] = root;
   root.outcomes[outcome] = (root.outcomes[outcome] ?? 0) + 1;
 }
 

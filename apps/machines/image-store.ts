@@ -95,7 +95,7 @@ export function partUrlFor(url: string, chunkSize: number, n: number): string {
   let base = url.slice(0, url.length - ext.length);
   if (!base.endsWith("/")) base += "-";
   const start = n * chunkSize;
-  return `${base}${start}-${start + chunkSize}${ext}`;
+  return `${base}${String(start)}-${String(start + chunkSize)}${ext}`;
 }
 
 /** Total number of parts for an image. */
@@ -193,20 +193,37 @@ async function mkdirp(v: Vfs, dir: string): Promise<void> {
   }
 }
 
+/** Admit persisted image metadata before it controls disk size or part arithmetic.
+ * Older writers also omitted the display name, which still falls back to URL. */
+export function parseImageManifest(value: unknown): Manifest | null {
+  if (
+    value === null ||
+    typeof value !== "object" ||
+    !("url" in value) ||
+    typeof value.url !== "string" ||
+    !("size" in value) ||
+    typeof value.size !== "number" ||
+    !(value.size > 0) ||
+    !("chunkSize" in value) ||
+    typeof value.chunkSize !== "number" ||
+    !(value.chunkSize > 0)
+  )
+    return null;
+  return {
+    url: value.url,
+    size: value.size,
+    chunkSize: value.chunkSize,
+    name: "name" in value && typeof value.name === "string" ? value.name : imageName(value.url),
+  };
+}
+
 async function readManifest(v: Vfs, dir: string): Promise<Manifest | null> {
   const entry = await v.stat(`${dir}/image.json`);
   if (!entry) return null;
   try {
     const blob = await v.readBlob(`${dir}/image.json`);
-    const m = JSON.parse(await blob.text());
-    if (typeof m?.url === "string" && m.size > 0 && m.chunkSize > 0) {
-      return {
-        url: m.url,
-        size: m.size,
-        chunkSize: m.chunkSize,
-        name: typeof m.name === "string" ? m.name : imageName(m.url),
-      };
-    }
+    const metadata: unknown = JSON.parse(await blob.text());
+    return parseImageManifest(metadata);
   } catch {
     /* corrupt manifest → treat as not installed */
   }
@@ -232,9 +249,12 @@ async function imageBytesPresent(v: Vfs, dir: string): Promise<number> {
  */
 async function migrateLegacySegments(v: Vfs, dir: string, manifest: Manifest): Promise<void> {
   if (await v.stat(imagePath(dir))) return;
-  const entries = await v.list(dir).catch(() => []);
-  const segs = (entries as { name: string; size?: number }[])
-    .filter((e) => /^seg-\d+\.bin$/.test(e.name))
+  const entries: VfsModule.FileEntry[] = await v.list(dir).catch(() => []);
+  const segs = entries
+    .filter(
+      (e): e is VfsModule.FileEntry & { name: string } =>
+        typeof e.name === "string" && /^seg-\d+\.bin$/.test(e.name),
+    )
     .sort((a, b) => {
       const ai = Number(a.name.slice(4, -4));
       const bi = Number(b.name.slice(4, -4));
@@ -359,15 +379,16 @@ export async function downloadImage(
       return;
     }
 
-    const fetchPart = async (n: number): Promise<Uint8Array> => {
+    const fetchPart = async (n: number): Promise<Uint8Array<ArrayBuffer>> => {
       const r = await fetch(partUrlFor(asset.url, asset.chunkSize, n), {
         referrerPolicy: "no-referrer",
         signal,
       });
-      if (!r.ok) throw new Error(`part ${n}: HTTP ${r.status}`);
+      if (!r.ok) throw new Error(`part ${String(n)}: HTTP ${String(r.status)}`);
       const buf = new Uint8Array(await r.arrayBuffer());
       const expected = expectedPartBytes(asset.size, asset.chunkSize, n);
-      if (buf.length < expected) throw new Error(`part ${n}: short response (${buf.length} bytes)`);
+      if (buf.length < expected)
+        throw new Error(`part ${String(n)}: short response (${String(buf.length)} bytes)`);
       return buf.length > expected ? buf.subarray(0, expected) : buf;
     };
 
@@ -377,7 +398,7 @@ export async function downloadImage(
       const batchEnd = Math.min(nextPart + PARTS_PER_WRITE, partsTotal);
       const partIdxs: number[] = [];
       for (let n = nextPart; n < batchEnd; n++) partIdxs.push(n);
-      const chunks: Uint8Array[] = Array.from({ length: partIdxs.length });
+      const chunks: Uint8Array<ArrayBuffer>[] = Array.from({ length: partIdxs.length });
       let cursor = 0;
       const runner = async (): Promise<void> => {
         while (cursor < partIdxs.length) {
@@ -391,12 +412,14 @@ export async function downloadImage(
       await Promise.all(
         Array.from({ length: Math.min(PART_PARALLELISM, partIdxs.length) }, runner),
       );
-      const batch = new Blob(chunks as BlobPart[], { type: "application/octet-stream" });
+      const batch = new Blob(chunks, { type: "application/octet-stream" });
       await writer.write(batch);
       nextPart = batchEnd;
     }
     if (writer.size !== asset.size) {
-      throw new Error(`image size mismatch: wrote ${writer.size}, expected ${asset.size}`);
+      throw new Error(
+        `image size mismatch: wrote ${String(writer.size)}, expected ${String(asset.size)}`,
+      );
     }
   } finally {
     await writer.close();
@@ -409,8 +432,8 @@ export async function listInstalledImages(): Promise<InstalledImageRow[]> {
   if (!(await v.stat(MACHINES_DIR))) return [];
   const entries = await v.list(MACHINES_DIR).catch(() => []);
   const out: InstalledImageRow[] = [];
-  for (const e of entries as { name: string; type?: string }[]) {
-    if (e.type !== "folder") continue;
+  for (const e of entries) {
+    if (e.type !== "folder" || typeof e.name !== "string") continue;
     // Skip the per-VM tree once it exists (persistent disks / snapshots).
     if (e.name === "vms") continue;
     const dir = `${MACHINES_DIR}/${e.name}`;

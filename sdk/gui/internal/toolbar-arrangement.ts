@@ -115,9 +115,9 @@ export function parseSavedToolbar(raw: string | null): SavedToolbar {
   const hiddenOk = hidden === null || typeof hidden === "boolean";
   if (!entriesOk || !labelsOk || !hiddenOk) return NOTHING_SAVED;
   return {
-    entries: entries as ToolbarEntry[] | null,
+    entries: entries,
     labels: labels as ToolbarLabels | null,
-    hidden: hidden as boolean | null,
+    hidden: hidden,
   };
 }
 

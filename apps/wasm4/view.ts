@@ -58,7 +58,9 @@ function wasm4View(cx: ViewCx): Wasm4View {
     if (noticeTimer) clearTimeout(noticeTimer);
   });
   const store = createWasm4Store();
-  cx.window.own(() => store.dispose());
+  cx.window.own(() => {
+    store.dispose();
+  });
   const player = new Wasm4Console()
     .absolute()
     .inset(0)
@@ -69,7 +71,9 @@ function wasm4View(cx: ViewCx): Wasm4View {
     .onNotice((message) => {
       notice.set(message);
       if (noticeTimer) clearTimeout(noticeTimer);
-      noticeTimer = setTimeout(() => notice.set(""), 2_000);
+      noticeTimer = setTimeout(() => {
+        notice.set("");
+      }, 2_000);
     });
   const grid = new IconGrid().tileWidth(104).gridAutoColumns(104).gap(6).p(8).alignContent("start");
   const launch = (game: CatalogGame) => {
@@ -99,7 +103,9 @@ function wasm4View(cx: ViewCx): Wasm4View {
         .background(hexColor(COLORS[store.games.get().indexOf(game) % COLORS.length]))
         .w("100%")
         .tooltip(game.label)
-        .onClick(() => launch(game))
+        .onClick(() => {
+          launch(game);
+        })
         .children([
           image,
           new Text(game.label)
@@ -136,9 +142,9 @@ function wasm4View(cx: ViewCx): Wasm4View {
     .bindHidden(computed(() => store.mode.get() !== "catalog"))
     .children([
       new Toolbar().children([
-        new SearchField({ placeholder: "Search games…" })
-          .grow()
-          .onInput((value) => store.query.set(value)),
+        new SearchField({ placeholder: "Search games…" }).grow().onInput((value) => {
+          store.query.set(value);
+        }),
       ]),
       new Box()
         .grow()
@@ -245,7 +251,7 @@ function wasm4View(cx: ViewCx): Wasm4View {
   // Save/Load/Restart were text buttons: no glyph, so the toolbar shows their
   // label as before. They (and the disk commands) need a running cartridge.
   const playing = computed(() => store.mode.get() === "playing");
-  const commands: Wasm4Commands = {
+  const commands = {
     open: new Command("wasm4.open", "Open Cartridge…")
       .group("File")
       .icon("folder")
@@ -277,20 +283,20 @@ function wasm4View(cx: ViewCx): Wasm4View {
     screenshot: new Command("wasm4.screenshot", "Save Screenshot…")
       .group("File")
       .bindEnabled(playing)
-      .onRun(() => void exportFrame()),
+      .onRun(() => exportFrame()),
     importDisk: new Command("wasm4.import-disk", "Import Disk…")
       .group("Disk")
       .bindEnabled(playing)
-      .onRun(() => void importDisk()),
+      .onRun(() => importDisk()),
     exportDisk: new Command("wasm4.export-disk", "Export Disk…")
       .group("Disk")
       .bindEnabled(playing)
-      .onRun(() => void exportDisk()),
+      .onRun(() => exportDisk()),
     clearDisk: new Command("wasm4.clear-disk", "Clear Disk…")
       .group("Disk")
       .bindEnabled(playing)
-      .onRun(() => void clearDisk()),
-  };
+      .onRun(() => clearDisk()),
+  } satisfies Wasm4Commands;
   for (const command of Object.values(commands)) cx.window.addCommand(command);
   cx.window.titleCommands([
     "wasm4.open",

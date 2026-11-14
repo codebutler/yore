@@ -43,22 +43,22 @@ export interface SlideViewOpts {
   onNewCard: () => void;
   onNewBg: () => void;
   onDuplicateCard: () => void;
-  onDeleteCard: () => void;
+  onDeleteCard: () => unknown;
   onPrint: () => void;
   /** Starts or stops sharing the stack. */
-  onShare: () => void;
+  onShare: (() => void) | (() => Promise<void> | undefined);
   /** Whether this window may start a share (a joining peer's cannot). */
   canShare: boolean;
   onPlay: () => void;
   onPresent: () => void;
-  onPlayStop: () => void;
-  onPrev: () => void;
-  onNext: () => void;
+  onPlayStop: () => unknown;
+  onPrev: () => unknown;
+  onNext: () => unknown;
   /** The card label was clicked — open the jump menu anchored at its bounds. */
-  onCardLabelClick: (e: PressSample) => void;
+  onCardLabelClick: (e: PressSample) => unknown;
   onPaintToolPick: (tool: string) => void;
   onPaintSize: (size: number) => void;
-  onShareStatusClick: () => void;
+  onShareStatusClick: (() => void) | (() => Promise<void> | undefined);
 }
 
 export interface SlideViewHandle {
@@ -115,44 +115,60 @@ function slideView(window: Window, opts: SlideViewOpts): SlideViewHandle {
     .icon("section-copy")
     .group("Card")
     .bindChecked(bgActive)
-    .onRun(() => opts.onBgToggle());
+    .onRun(() => {
+      opts.onBgToggle();
+    });
   const newCard = new Command("slide.new-card", "New Card")
     .icon("plus")
     .group("Card")
     .bindEnabled(authoringEnabled)
-    .onRun(() => opts.onNewCard());
+    .onRun(() => {
+      opts.onNewCard();
+    });
   const newBackground = new Command("slide.new-background", "New Background")
     .icon("section-plus")
     .group("Card")
     .bindEnabled(authoringEnabled)
-    .onRun(() => opts.onNewBg());
+    .onRun(() => {
+      opts.onNewBg();
+    });
   const duplicateCard = new Command("slide.duplicate-card", "Duplicate Card")
     .icon("copy")
     .group("Card")
     .shortcut("mod+d")
     .bindEnabled(computed(() => authoringEnabled.get() && !editingText.get()))
-    .onRun(() => opts.onDuplicateCard());
+    .onRun(() => {
+      opts.onDuplicateCard();
+    });
   const deleteCard = new Command("slide.delete-card", "Delete Card")
     .icon("trash")
     .group("Card")
     .bindEnabled(computed(() => authoringEnabled.get() && cardCount.get() > 1))
-    .onRun(() => opts.onDeleteCard());
+    .onRun(() => {
+      return opts.onDeleteCard();
+    });
   const cardCommand = new Command("slide.card", "Card")
     .group("Card")
     .submenu([newCard, duplicateCard, deleteCard]);
   const playCommand = new Command("slide.play", "Play")
     .icon("play")
     .group("Show")
-    .onRun(() => opts.onPlay());
+    .onRun(() => {
+      opts.onPlay();
+    });
   const presentCommand = new Command("slide.present", "Present")
     .icon("expand")
     .group("Show")
-    .onRun(() => opts.onPresent());
+    .onRun(() => {
+      opts.onPresent();
+    });
   const printCommand = new Command("slide.print", "Print…")
     .icon("printer")
     .group("File")
     .shortcut("mod+p")
-    .onRun(() => opts.onPrint());
+    .onRun(() => {
+      opts.onPrint();
+    });
   // A joining peer's window has no YoreLink command: it leaves by closing.
   const shareCommand = opts.canShare
     ? new Command("slide.share", "YoreLink…")
@@ -211,7 +227,9 @@ function slideView(window: Window, opts: SlideViewOpts): SlideViewHandle {
     .m(0)
     .w("100%")
     .tooltip("Size")
-    .onInput((v) => opts.onPaintSize(v));
+    .onInput((v) => {
+      opts.onPaintSize(v);
+    });
   const paintOptions = new Box().flexCol().gap(6).children([paintColorHost, paintSize]);
   const palette = new ToolPalette()
     .groups([
@@ -220,9 +238,15 @@ function slideView(window: Window, opts: SlideViewOpts): SlideViewHandle {
       { id: "paint", own: true, items: PAINT_TOOLS.map(asTool) },
     ])
     .bindValue(activeTool)
-    .onPick((tool) => opts.onToolPick(tool))
-    .onAction(() => opts.onClipart())
-    .onGroupPick(({ tool }) => opts.onPaintToolPick(tool))
+    .onPick((tool) => {
+      opts.onToolPick(tool);
+    })
+    .onAction(() => {
+      opts.onClipart();
+    })
+    .onGroupPick(({ tool }) => {
+      opts.onPaintToolPick(tool);
+    })
     .options(paintOptions)
     .bindOptionsVisible(paintActive)
     .m(6)
@@ -349,21 +373,47 @@ function slideView(window: Window, opts: SlideViewOpts): SlideViewHandle {
     stageHost,
     author,
     paintColorHost,
-    setActiveTool: (tool) => activeTool.set(tool),
-    setActivePaintTool: (tool) => activePaintTool.set(tool),
-    setPaintActive: (active) => paintActive.set(active),
-    setPlayActive: (active) => playActive.set(active),
-    setBgActive: (active) => bgActive.set(active),
-    setSharing: (on) => sharing.set(on),
-    setCardLabel: (text) => cardLabel.set(text),
-    setCardCount: (count) => cardCount.set(count),
-    setLayerChip: (text) => layerChip.set(text),
-    setSizeReadout: (text) => sizeReadout.set(text),
+    setActiveTool: (tool) => {
+      activeTool.set(tool);
+    },
+    setActivePaintTool: (tool) => {
+      activePaintTool.set(tool);
+    },
+    setPaintActive: (active) => {
+      paintActive.set(active);
+    },
+    setPlayActive: (active) => {
+      playActive.set(active);
+    },
+    setBgActive: (active) => {
+      bgActive.set(active);
+    },
+    setSharing: (on) => {
+      sharing.set(on);
+    },
+    setCardLabel: (text) => {
+      cardLabel.set(text);
+    },
+    setCardCount: (count) => {
+      cardCount.set(count);
+    },
+    setLayerChip: (text) => {
+      layerChip.set(text);
+    },
+    setSizeReadout: (text) => {
+      sizeReadout.set(text);
+    },
     setShareStatus: (info) => shareStatus.show(info),
     clearShareStatus: () => shareStatus.clear(),
-    setBanner: (text) => bannerText.set(text),
-    setAuthoringEnabled: (enabled) => authoringEnabled.set(enabled),
-    setEditingText: (editing) => editingText.set(editing),
+    setBanner: (text) => {
+      bannerText.set(text);
+    },
+    setAuthoringEnabled: (enabled) => {
+      authoringEnabled.set(enabled);
+    },
+    setEditingText: (editing) => {
+      editingText.set(editing);
+    },
   };
 }
 

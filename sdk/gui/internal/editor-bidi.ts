@@ -1,3 +1,4 @@
+import { requiredValue } from "./invariant.ts";
 import { EditorSelection } from "../../../vendor/editor-state/editor-state.mjs";
 import { computeOrder, Direction, moveVisually } from "../../../vendor/editor-bidi/editor-bidi.mjs";
 import { validEditingBidi, type EditingSelection } from "./editing-session-contract.ts";
@@ -43,7 +44,10 @@ export class EditorBidiLine {
     return {
       anchor: next.head,
       focus: next.head,
-      bidi: { level: next.bidiLevel!, association: next.assoc },
+      bidi: {
+        level: requiredValue(next.bidiLevel, "editor-bidi.ts: expected next.bidiLevel"),
+        association: next.assoc,
+      },
     };
   }
 
@@ -67,7 +71,11 @@ export class EditorBidiLine {
         association < 0
           ? span.from < offset && span.to >= offset
           : span.from <= offset && span.to > offset,
-      ) ?? this.#order.find((span) => span.from <= offset && span.to >= offset)!;
+      ) ??
+      requiredValue(
+        this.#order.find((span) => span.from <= offset && span.to >= offset),
+        "editor-bidi.ts: expected this.#order.find((span) => span.from <= offset && span.to >= offset)",
+      );
     const focus = end ? span.to : span.from;
     return { anchor: focus, focus, bidi: { level: span.level, association: end ? -1 : 1 } };
   }

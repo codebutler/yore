@@ -19,9 +19,15 @@ describe("adaptByteStream", () => {
       readable,
       writable,
       written,
-      push: (bytes: Uint8Array) => ctrl.enqueue(bytes),
-      end: () => ctrl.close(),
-      error: () => ctrl.error(new Error("reset")),
+      push: (bytes: Uint8Array) => {
+        ctrl.enqueue(bytes);
+      },
+      end: () => {
+        ctrl.close();
+      },
+      error: () => {
+        ctrl.error(new Error("reset"));
+      },
     };
   }
 

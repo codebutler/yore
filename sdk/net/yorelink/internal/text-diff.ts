@@ -115,9 +115,9 @@ function myers(a: readonly string[], b: readonly string[], maxEdits: number) {
     const next = v.slice();
     for (let k = -d; k <= d; k += 2) {
       let x =
-        k === -d || (k !== d && v[offset + k - 1]! < v[offset + k + 1]!)
-          ? v[offset + k + 1]!
-          : v[offset + k - 1]! + 1;
+        k === -d || (k !== d && v[offset + k - 1] < v[offset + k + 1])
+          ? v[offset + k + 1]
+          : v[offset + k - 1] + 1;
       let y = x - k;
       while (x < n && y < m && a[x] === b[y]) {
         x++;
@@ -144,11 +144,11 @@ function backtrack(trace: Int32Array[], offset: number, n: number, m: number): S
   let y = m;
   // trace[d] is V before round d; trace[d + 1] is V after it.
   for (let d = trace.length - 2; d >= 0 && (x > 0 || y > 0); d--) {
-    const v = trace[d]!;
+    const v = trace[d];
     const k = x - y;
-    const down = k === -d || (k !== d && v[offset + k - 1]! < v[offset + k + 1]!);
+    const down = k === -d || (k !== d && v[offset + k - 1] < v[offset + k + 1]);
     const prevK = down ? k + 1 : k - 1;
-    const prevX = d === 0 ? 0 : v[offset + prevK]!;
+    const prevX = d === 0 ? 0 : v[offset + prevK];
     const prevY = d === 0 ? 0 : prevX - prevK;
     while (x > prevX && y > prevY) {
       out.push(["keep", --x]);
@@ -189,7 +189,7 @@ export function tokenSplices(prev: string, next: string, maxEdits = 2000): TextS
   const midA = a.slice(head, tailA);
   const midB = b.slice(head, tailB);
   let at = 0;
-  for (let i = 0; i < head; i++) at += a[i]!.length;
+  for (let i = 0; i < head; i++) at += a[i].length;
   const script = myers(midA, midB, maxEdits);
   if (!script) {
     const del = midA.join("").length;
@@ -201,14 +201,14 @@ export function tokenSplices(prev: string, next: string, maxEdits = 2000): TextS
     if (kind === "keep") {
       if (open) out.push(open);
       open = null;
-      at += midA[index]!.length;
+      at += midA[index].length;
     } else if (kind === "del") {
       open ??= { at, del: 0, ins: "" };
-      open.del += midA[index]!.length;
-      at += midA[index]!.length;
+      open.del += midA[index].length;
+      at += midA[index].length;
     } else {
       open ??= { at, del: 0, ins: "" };
-      open.ins += midB[index]!;
+      open.ins += midB[index];
     }
   }
   if (open) out.push(open);
@@ -222,7 +222,7 @@ export function applyTokenSplices(
   splices: readonly TextSplice[],
 ): void {
   for (let i = splices.length - 1; i >= 0; i--) {
-    const s = splices[i]!;
+    const s = splices[i];
     if (s.del > 0) yText.delete(s.at, s.del);
     if (s.ins) yText.insert(s.at, s.ins);
   }

@@ -1,3 +1,4 @@
+import { widgetKernel } from "./internal/widget-kernel-access.ts";
 import { expect, test } from "bun:test";
 import { resolveSizing, Sizing, type SizingContext } from "./sizing.ts";
 import { Box } from "./internal/widgets/box.ts";
@@ -100,17 +101,17 @@ test("the kernel re-resolves when the child moves or the container turns", () =>
   const container = new Box().flexRow();
   container.child(child);
   const renderer = new RecordingRenderer();
-  container.mount(renderer, "root");
-  expect(child.state.layout.grow).toBe(1);
+  widgetKernel(container).mount(renderer, "root");
+  expect(widgetKernel(child).state.layout.grow).toBe(1);
   container.flexCol();
   // Width is now across a column: stretched, not grown.
-  expect(child.state.layout.alignSelf).toBe("stretch");
+  expect(widgetKernel(child).state.layout.alignSelf).toBe("stretch");
   const other = new Box().absolute();
   other.child(child);
   container.child(child);
-  expect(child.state.layout.alignSelf).toBe("stretch");
+  expect(widgetKernel(child).state.layout.alignSelf).toBe("stretch");
   child.absolute();
-  expect(child.state.layout.width).toEqual({ unit: "auto" });
+  expect(widgetKernel(child).state.layout.width).toEqual({ unit: "auto" });
 });
 
 // ── Real geometry (the Yoga layout the Skia renderer uses) ─────────────────
@@ -134,7 +135,7 @@ const environment: SceneLayoutEnvironment = {
 };
 
 function laidOut(root: Box, widgets: readonly Box[] | readonly Text[]) {
-  const scene = new RetainedScene(root.snapshot());
+  const scene = new RetainedScene(widgetKernel(root).snapshot());
   const layout = new SceneLayout();
   try {
     layout.flush(scene, environment);
@@ -168,8 +169,8 @@ test("layout: min and max clamp Fill", () => {
   const root = new Box().flexRow().w(400).h(20);
   root.children([a, b]);
   const [ra, rb] = laidOut(root, [a, b]);
-  expect(ra!.w).toBe(50);
-  expect(rb!.w).toBe(350);
+  expect(ra.w).toBe(50);
+  expect(rb.w).toBe(350);
 });
 
 test("layout: a Hug container sizes to its children; nested Fill fills a Fill column", () => {
@@ -198,8 +199,8 @@ test("layout: a Fill child of a Hug row Hugs instead of collapsing", () => {
   const root = new Box().flexRow().items("start").w(300).h(100);
   root.child(hugRow);
   const [r, t] = laidOut(root, [hugRow, text]);
-  expect(t!.w).toBe(50);
-  expect(r!.w).toBe(50);
+  expect(t.w).toBe(50);
+  expect(r.w).toBe(50);
 });
 
 test("layout: a Hug child of a stretching grid keeps its content height, as in a column", () => {

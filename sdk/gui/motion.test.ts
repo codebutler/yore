@@ -1,3 +1,4 @@
+import { widgetKernel } from "./internal/widget-kernel-access.ts";
 import { signal } from "../std/signal.ts";
 import { expect, test } from "bun:test";
 import { sampleMotion, validateMotion, type MotionSequence } from "./motion.ts";
@@ -21,8 +22,12 @@ test("keyframe easing applies per interval with exact endpoints", () => {
   expect(sampleMotion(motion, 500).translateY).toBe(10);
   expect(sampleMotion(motion, 750).opacity).toBeCloseTo(0.75);
   expect(sampleMotion(motion, 1000).translateY).toBe(0);
-  expect(() => validateMotion({ ...motion, durationMs: 0 })).toThrow();
-  expect(() => validateMotion({ ...motion, frames: [{ offset: 0 }, { offset: 0 }] })).toThrow();
+  expect(() => {
+    validateMotion({ ...motion, durationMs: 0 });
+  }).toThrow();
+  expect(() => {
+    validateMotion({ ...motion, frames: [{ offset: 0 }, { offset: 0 }] });
+  }).toThrow();
 });
 test("cancelling pending and playing motion restores paint and releases the host clock", () => {
   const { environment, scheduler } = recordingEnvironment(320, false);
@@ -33,11 +38,11 @@ test("cancelling pending and playing motion restores paint and releases the host
   expect(scheduler.pending).toBe(0);
   box.keyframes(motion);
   scheduler.advance(500);
-  expect(box.state.paint.opacity).toBeCloseTo(0.3);
+  expect(widgetKernel(box).state.paint.opacity).toBeCloseTo(0.3);
   box.stopKeyframes();
   scheduler.flush();
-  expect(box.state.paint.opacity).toBe(0.6);
-  expect(box.state.paint.transform?.rotateDegrees).toBe(10);
+  expect(widgetKernel(box).state.paint.opacity).toBe(0.6);
+  expect(widgetKernel(box).state.paint.transform?.rotateDegrees).toBe(10);
   expect(scheduler.pending).toBe(0);
   box.keyframes(motion);
   scheduler.flush();
@@ -72,22 +77,22 @@ test("bindings and authored transforms changed during motion survive completion 
   scheduler.advance(500);
   opacity.set(0.8);
   box.rotate(25).translate(4, 5).saturate(0.7).motion(["transform"], 80, "linear");
-  expect(box.state.paint.opacity).toBeCloseTo(0.4);
+  expect(widgetKernel(box).state.paint.opacity).toBeCloseTo(0.4);
   scheduler.advance(500);
-  expect(box.state.paint).toMatchObject({
+  expect(widgetKernel(box).state.paint).toMatchObject({
     opacity: 0.8,
     saturation: 0.7,
     transform: { rotateDegrees: 25, translateX: 4, translateY: 5 },
     motion: { properties: ["transform"], durationMs: 80, easing: "linear" },
   });
-  expect(box.state.paint.transform?.scaleX).toBeUndefined();
+  expect(widgetKernel(box).state.paint.transform?.scaleX).toBeUndefined();
   box.keyframes(motion);
   scheduler.advance(250);
   box.scale(2).rotate(40);
   opacity.set(0.3);
   box.stopKeyframes();
-  expect(box.state.paint.opacity).toBe(0.3);
-  expect(box.state.paint.transform).toEqual({
+  expect(widgetKernel(box).state.paint.opacity).toBe(0.3);
+  expect(widgetKernel(box).state.paint.transform).toEqual({
     rotateDegrees: 40,
     translateX: 4,
     translateY: 5,

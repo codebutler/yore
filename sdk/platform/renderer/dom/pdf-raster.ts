@@ -41,10 +41,22 @@ async function awaitImages(element: HTMLElement): Promise<void> {
   await Promise.all(
     [...element.querySelectorAll("img")].map((image) =>
       image.complete
-        ? undefined
+        ? Promise.resolve()
         : new Promise<void>((resolve) => {
-            image.addEventListener("load", () => resolve(), { once: true });
-            image.addEventListener("error", () => resolve(), { once: true });
+            image.addEventListener(
+              "load",
+              () => {
+                resolve();
+              },
+              { once: true },
+            );
+            image.addEventListener(
+              "error",
+              () => {
+                resolve();
+              },
+              { once: true },
+            );
           }),
     ),
   );
@@ -163,12 +175,14 @@ function computedStyles(element: Element, scale: number): (clone: Document) => v
     const sources = clonedChildren(source);
     const targets = [...target.children].filter((child) => !skipped(child));
     if (sources.length !== targets.length) return;
-    sources.forEach((child, index) => copy(child, targets[index]));
+    sources.forEach((child, index) => {
+      copy(child, targets[index]);
+    });
   };
   return (clone) => {
     let target: Element | undefined = clone.documentElement;
     for (const index of path)
-      target = target && [...target.children].filter((child) => !skipped(child))[index];
+      target = target && [...target.children].filter((child) => !skipped(child)).at(index);
     // A missed path would draw the unstyled clone: refuse instead.
     if (!target || target.localName !== element.localName)
       throw new Error("PDF export could not find its element in html2canvas's clone");
@@ -199,14 +213,16 @@ export async function pdfBytesFromTallElement(
     context.fillRect(0, 0, slice.width, slice.height);
     if (height > 0 && canvas.width > 0)
       context.drawImage(canvas, 0, top, canvas.width, height, 0, 0, canvas.width, height);
-    const jpeg = await new Promise<Blob>((resolve, reject) =>
+    const jpeg = await new Promise<Blob>((resolve, reject) => {
       slice.toBlob(
-        (blob) =>
-          blob ? resolve(blob) : reject(new Error("PDF raster canvas could not encode JPEG")),
+        (blob) => {
+          if (blob) resolve(blob);
+          else reject(new Error("PDF raster canvas could not encode JPEG"));
+        },
         "image/jpeg",
         1,
-      ),
-    );
+      );
+    });
     pages.push({
       jpeg: new Uint8Array(await jpeg.arrayBuffer()),
       width: slice.width,

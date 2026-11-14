@@ -35,7 +35,10 @@ export class MediaElementPlayer {
       this.#emit?.({ type: "media-loaded", id: this.#id });
       this.time();
     });
-    for (const name of ["timeupdate", "durationchange", "emptied"]) on(name, () => this.time());
+    for (const name of ["timeupdate", "durationchange", "emptied"])
+      on(name, () => {
+        this.time();
+      });
     on("play", () => this.#emit?.({ type: "media-playing", id: this.#id, playing: true }));
     for (const name of ["pause", "ended", "error"])
       on(name, () => this.#emit?.({ type: "media-playing", id: this.#id, playing: false }));
@@ -78,8 +81,12 @@ export class MediaElementPlayer {
           });
       };
       void media.play().then(
-        () => result(null),
-        (error: unknown) => result(error instanceof Error ? error.message : String(error)),
+        () => {
+          result(null);
+        },
+        (error: unknown) => {
+          result(error instanceof Error ? error.message : String(error));
+        },
       );
     } else if (action.type === "pause") {
       this.#generation++;

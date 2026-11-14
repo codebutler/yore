@@ -1,3 +1,4 @@
+import { required } from "../../sdk/std/testing/required.ts";
 import { describe, expect, test } from "bun:test";
 
 import {
@@ -32,7 +33,7 @@ function observation(
     phase: 1,
     location: 0,
     scancode: 4,
-    keycode: "a".codePointAt(0)!,
+    keycode: required("a".codePointAt(0), "scripts/native/native-sdl-shortcut-key.test.ts:35"),
     raw: 0,
     modifiers: 0,
     repeat: false,
@@ -61,7 +62,7 @@ const physicalRows: readonly PhysicalRow[] = (() => {
   for (let scancode = 4; scancode <= 29; scancode++)
     rows.push([scancode, `Key${String.fromCharCode(65 + scancode - 4)}`, 0]);
   for (let scancode = 30; scancode <= 38; scancode++)
-    rows.push([scancode, `Digit${scancode - 29}`, 0]);
+    rows.push([scancode, `Digit${String(scancode - 29)}`, 0]);
   rows.push([39, "Digit0", 0]);
   rows.push(
     [40, "Enter", 0],
@@ -82,7 +83,8 @@ const physicalRows: readonly PhysicalRow[] = (() => {
     [56, "Slash", 0],
     [57, "CapsLock", 0],
   );
-  for (let scancode = 58; scancode <= 69; scancode++) rows.push([scancode, `F${scancode - 57}`, 0]);
+  for (let scancode = 58; scancode <= 69; scancode++)
+    rows.push([scancode, `F${String(scancode - 57)}`, 0]);
   rows.push(
     [70, "PrintScreen", 0],
     [71, "ScrollLock", 0],
@@ -105,7 +107,7 @@ const physicalRows: readonly PhysicalRow[] = (() => {
     [88, "NumpadEnter", 3],
   );
   for (let scancode = 89; scancode <= 97; scancode++)
-    rows.push([scancode, `Numpad${scancode - 88}`, 3]);
+    rows.push([scancode, `Numpad${String(scancode - 88)}`, 3]);
   rows.push(
     [98, "Numpad0", 3],
     [99, "NumpadDecimal", 3],
@@ -114,7 +116,7 @@ const physicalRows: readonly PhysicalRow[] = (() => {
     [103, "NumpadEqual", 3],
   );
   for (let scancode = 104; scancode <= 115; scancode++)
-    rows.push([scancode, `F${scancode - 91}`, 0]);
+    rows.push([scancode, `F${String(scancode - 91)}`, 0]);
   rows.push(
     [133, "NumpadComma", 3],
     [224, "ControlLeft", 1],
@@ -224,38 +226,70 @@ describe("native SDL shortcut key mapper", () => {
 
   test("maps every supported named, function, modifier, and keypad key row", () => {
     for (const [scancode, key, keyCode] of namedRows) {
-      const physical = physicalRows.find(([candidate]) => candidate === scancode)!;
+      const physical = required(
+        physicalRows.find(([candidate]) => candidate === scancode),
+        "scripts/native/native-sdl-shortcut-key.test.ts:228",
+      );
       const value = mapped({ scancode, location: physical[2], keycode: named(scancode) });
       expect([scancode, value.key, value.keyCode]).toEqual([scancode, key, keyCode]);
     }
 
     for (let scancode = 59; scancode <= 68; scancode++) {
       const value = mapped({ scancode, keycode: named(scancode) });
-      expect([value.key, value.keyCode]).toEqual([`F${scancode - 57}`, 111 + scancode - 57]);
+      expect([value.key, value.keyCode]).toEqual([
+        `F${String(scancode - 57)}`,
+        111 + scancode - 57,
+      ]);
     }
     for (let scancode = 105; scancode <= 114; scancode++) {
       const value = mapped({ scancode, keycode: named(scancode) });
-      expect([value.key, value.keyCode]).toEqual([`F${scancode - 91}`, 111 + scancode - 91]);
+      expect([value.key, value.keyCode]).toEqual([
+        `F${String(scancode - 91)}`,
+        111 + scancode - 91,
+      ]);
     }
   });
 
   test("keeps physical code separate from the exact SDL-reported Unicode scalar", () => {
-    expect(mapped({ scancode: 20, keycode: "a".codePointAt(0)! })).toMatchObject({
+    expect(
+      mapped({
+        scancode: 20,
+        keycode: required("a".codePointAt(0), "scripts/native/native-sdl-shortcut-key.test.ts:250"),
+      }),
+    ).toMatchObject({
       code: "KeyQ",
       key: "a",
       keyCode: 65,
     });
-    expect(mapped({ scancode: 4, keycode: "é".codePointAt(0)! })).toMatchObject({
+    expect(
+      mapped({
+        scancode: 4,
+        keycode: required("é".codePointAt(0), "scripts/native/native-sdl-shortcut-key.test.ts:255"),
+      }),
+    ).toMatchObject({
       code: "KeyA",
       key: "é",
       keyCode: 0,
     });
-    expect(mapped({ scancode: 4, keycode: "ф".codePointAt(0)! })).toMatchObject({
+    expect(
+      mapped({
+        scancode: 4,
+        keycode: required("ф".codePointAt(0), "scripts/native/native-sdl-shortcut-key.test.ts:260"),
+      }),
+    ).toMatchObject({
       code: "KeyA",
       key: "ф",
       keyCode: 0,
     });
-    expect(mapped({ scancode: 4, keycode: "😀".codePointAt(0)! })).toMatchObject({
+    expect(
+      mapped({
+        scancode: 4,
+        keycode: required(
+          "😀".codePointAt(0),
+          "scripts/native/native-sdl-shortcut-key.test.ts:265",
+        ),
+      }),
+    ).toMatchObject({
       code: "KeyA",
       key: "😀",
       keyCode: 0,
@@ -264,7 +298,15 @@ describe("native SDL shortcut key mapper", () => {
 
   test("does not transform SDL's reported key with Shift, Caps Lock, Num Lock, or Mode", () => {
     for (const modifiers of [1, 16, 32, 64, 1 | 16 | 32 | 64])
-      expect(mapped({ keycode: "é".codePointAt(0)!, modifiers }).key).toBe("é");
+      expect(
+        mapped({
+          keycode: required(
+            "é".codePointAt(0),
+            "scripts/native/native-sdl-shortcut-key.test.ts:274",
+          ),
+          modifiers,
+        }).key,
+      ).toBe("é");
   });
 
   test("maps the finite legacy compatibility table and otherwise returns zero", () => {
@@ -300,11 +342,29 @@ describe("native SDL shortcut key mapper", () => {
       ["'", 222],
     ] as const;
     for (const [key, legacy] of punctuation)
-      expect(mapped({ keycode: key.codePointAt(0)! }).keyCode).toBe(legacy);
+      expect(
+        mapped({
+          keycode: required(
+            key.codePointAt(0),
+            "scripts/native/native-sdl-shortcut-key.test.ts:310",
+          ),
+        }).keyCode,
+      ).toBe(legacy);
 
     for (const key of ["!", "@", "#", "$", "%", "^", "&", "*", "(", ")", "+", "_"])
-      expect(mapped({ keycode: key.codePointAt(0)! }).keyCode).toBe(0);
-    expect(mapped({ keycode: "é".codePointAt(0)! }).keyCode).toBe(0);
+      expect(
+        mapped({
+          keycode: required(
+            key.codePointAt(0),
+            "scripts/native/native-sdl-shortcut-key.test.ts:313",
+          ),
+        }).keyCode,
+      ).toBe(0);
+    expect(
+      mapped({
+        keycode: required("é".codePointAt(0), "scripts/native/native-sdl-shortcut-key.test.ts:314"),
+      }).keyCode,
+    ).toBe(0);
   });
 
   test("preserves repeat only for key down and maps key up", () => {

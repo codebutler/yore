@@ -9,19 +9,32 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { spawnSync } from "node:child_process";
 
+import { z } from "zod";
+import { shellSurfaceSchema } from "./shell-manifest.mjs";
+/** @import * as ZodTypes from "zod" */
 import { appCapturePlan } from "./app-capture-plan.mjs";
 import { initScript } from "./init-script.mjs";
+
+const collectedSceneSchema = z.looseObject({
+  scene: z.string(),
+  surfaces: z.record(z.string(), shellSurfaceSchema),
+});
+/** @typedef {{scene:string,pixelCompare?:boolean,surfaces?:Record<string,ZodTypes.infer<typeof shellSurfaceSchema>>,screenshot?:string|null,desktopScreenshot?:string|null,interactions?:Record<string,unknown>,errors?:string[],appId?:string,appKind?:string,captureMode?:string}} CaptureScene */
+/** @typedef {{id:string,label?:string,kind:string,status:string,errors:string[],scene?:string}} AppDisposition */
+/** @typedef {{command?:string,detail?:string,phase?:string,error?:string}} CaptureError */
 
 const WIDTH = 1280;
 const HEIGHT = 800;
 const GPU_ARGS = "--no-sandbox,--use-angle=swiftshader,--enable-unsafe-swiftshader";
 const DEFAULT_USER = "Eric";
 const COMMAND_TIMEOUT_MS = 20_000;
+/** @type {Record<string,string[]|undefined>} */
 const APP_LAUNCH_ARGS = {
   filer: ["/Home"],
   sheet: ["/Home/Visual Regression.sheet"],
   slide: ["/Home/Visual Regression.slide"],
 };
+/** @type {Record<string,string|undefined>} */
 const APP_PRIMARY_WINDOW_LABELS = {
   amp: "Amp",
 };
@@ -29,9 +42,11 @@ const APP_PRIMARY_WINDOW_LABELS = {
 // Terminal window whose first tab owns the Linux console. Keep that ownership
 // distinction explicit so the app gallery waits for and crops the deterministic
 // window that the registry actually launches on both revisions.
+/** @type {Record<string,string|undefined>} */
 const APP_WINDOW_IDS = {
   linux: "terminal",
 };
+/** @type {Record<string,string|undefined>} */
 const APP_WINDOW_SELECTORS = {
   linux: "[app='terminal'], [data-app='terminal'], .yore-window[app='terminal']",
 };
@@ -39,6 +54,7 @@ const APP_WINDOW_SELECTORS = {
 // companion. Wait for that companion before choosing/activating the primary,
 // otherwise a timing difference can make the two revisions capture different
 // focus/stacking states (Linux's installer is the reference case).
+/** @type {Record<string,string|undefined>} */
 const APP_READY_WINDOW_IDS = {
   linux: "installer",
 };
@@ -102,13 +118,16 @@ const STYLE_KEYS = [
   "transform",
 ];
 
+/** @param {string} message @returns {never} */
 function usage(message) {
   throw new Error(
     `${message}\nUsage: bun scripts/visual/capture-shell.mjs --url URL --out DIR --session SESSION [--user NAME] [--apps ID[,ID...]|all] [--scenes all|apps|secondary]`,
   );
 }
 
+/** @param {string[]} argv */
 function parseArgs(argv) {
+  /** @type {Record<string, string | undefined>} */
   const args = {};
   for (let i = 0; i < argv.length; i++) {
     const token = argv[i];
@@ -130,6 +149,7 @@ function parseArgs(argv) {
   return args;
 }
 
+/** @param {string|undefined} raw */
 function appIds(raw) {
   if (!raw) return [];
   const ids = raw
@@ -147,6 +167,7 @@ function gitRoot() {
   return result.stdout.trim();
 }
 
+/** @param {string} root */
 function cliPath(root) {
   const cli = join(root, "node_modules", ".bin", "agent-browser");
   if (!existsSync(cli)) {
@@ -155,6 +176,7 @@ function cliPath(root) {
   return cli;
 }
 
+/** @param {string} raw @param {string} user */
 function targetUrl(raw, user) {
   const url = new URL(raw);
   url.searchParams.set("user", user);
@@ -301,7 +323,9 @@ function collectorScript() {
 }`;
 }
 
+/** @param {string} raw @returns {unknown} */
 function parseJsonOutput(raw) {
+  /** @type {unknown} */
   let value;
   try {
     value = JSON.parse(raw);
@@ -310,8 +334,8 @@ function parseJsonOutput(raw) {
   }
   for (let i = 0; i < 4; i++) {
     if (!value || typeof value !== "object") break;
-    if (Object.hasOwn(value, "data")) value = value.data;
-    else if (Object.hasOwn(value, "result")) value = value.result;
+    if (Object.hasOwn(value, "data") && "data" in value) value = value.data;
+    else if (Object.hasOwn(value, "result") && "result" in value) value = value.result;
     else break;
   }
   if (typeof value === "string") {
@@ -322,7 +346,9 @@ function parseJsonOutput(raw) {
   return value;
 }
 
+/** @param {string} cli @param {string} session @param {CaptureError[]} errors */
 function makeRunner(cli, session, errors) {
+  /** @param {string[]} args @param {{optional?:boolean}} [options] */
   const run = (args, { optional = false } = {}) => {
     const result = spawnSync(cli, ["--session", session, ...args], {
       cwd: process.cwd(),
@@ -331,13 +357,14 @@ function makeRunner(cli, session, errors) {
       timeout: COMMAND_TIMEOUT_MS,
     });
     if (result.status === 0) return result.stdout.trim();
-    const detail = (result.stderr || result.stdout || `exit ${result.status}`).trim();
+    const detail = (result.stderr || result.stdout || `exit ${String(result.status)}`).trim();
     if (optional) {
       errors.push({ command: args.join(" "), detail });
       return null;
     }
     throw new Error(`agent-browser ${args.join(" ")} failed: ${detail}`);
   };
+  /** @param {string} expression @param {{optional?:boolean}} [options] */
   const evaluate = (expression, options) => {
     const raw = run(["--json", "eval", expression], options);
     return raw == null ? null : parseJsonOutput(raw);
@@ -345,6 +372,7 @@ function makeRunner(cli, session, errors) {
   return { run, evaluate };
 }
 
+/** @param {number} milliseconds */
 function sleep(milliseconds) {
   return new Promise((resolvePromise) => setTimeout(resolvePromise, milliseconds));
 }
@@ -355,11 +383,13 @@ async function main() {
   const cli = cliPath(root);
   const out = resolve(args.out);
   mkdirSync(out, { recursive: true });
+  /** @type {CaptureError[]} */
   const errors = [];
   const runner = makeRunner(cli, args.session, errors);
   const tempRoot = mkdtempSync(join(tmpdir(), "pc-agent-browser-"));
   const initPath = join(tempRoot, "init.js");
   writeFileSync(initPath, initScript());
+  /** @type {{schemaVersion:number,viewport:{width:number,height:number},scenes:Record<string,CaptureScene|undefined>,apps:Record<string,AppDisposition|undefined>,errors:CaptureError[],appInventory?:Record<string,unknown>}} */
   const manifest = {
     schemaVersion: 1,
     viewport: { width: WIDTH, height: HEIGHT },
@@ -387,9 +417,12 @@ async function main() {
       `(()=>{const errors=globalThis.__pcVisualPageErrors;if(!Array.isArray(errors))return [];return errors.splice(0,errors.length)})()`,
       { optional: true },
     );
-    return Array.isArray(errors) ? errors : [];
+    return Array.isArray(errors) ? z.array(z.string()).parse(errors) : [];
   };
 
+  /** @param {string} name @param {string|null} [target]
+   * @param {(()=>unknown)|null} [action]
+   * @param {boolean} [optional] @param {string|null} [targetSurfaceSelector] @param {boolean} [pixelCompare] @returns {Promise<CaptureScene|null>} */
   const capture = async (
     name,
     target,
@@ -422,16 +455,19 @@ async function main() {
           sceneErrors.push(`target not present: ${target}`);
         }
       }
-      const scene = runner.evaluate(
+      const collected = runner.evaluate(
         `(${collectorScript()})(${JSON.stringify(name)}, ${JSON.stringify(targetSurfaceSelector)})`,
         { optional },
       );
+      /** @type {CaptureScene|null} */
+      const scene = collected ? collectedSceneSchema.parse(collected) : null;
       for (const error of takePageErrors()) sceneErrors.push(`pageerror: ${error}`);
       if (scene) {
         scene.screenshot = targetCaptured ? `${name}.png` : null;
         scene.desktopScreenshot = desktopCaptured ? `${name}__desktop.png` : null;
         scene.pixelCompare = pixelCompare;
-        if (actionResult && typeof actionResult === "object") scene.interactions = actionResult;
+        if (actionResult && typeof actionResult === "object")
+          scene.interactions = z.record(z.string(), z.unknown()).parse(actionResult);
         scene.errors = sceneErrors;
         manifest.scenes[name] = scene;
       } else {
@@ -445,24 +481,29 @@ async function main() {
       manifest.scenes[name] = { scene: name, pixelCompare, errors: sceneErrors };
       if (!optional) throw error;
     }
-    return manifest.scenes[name] || null;
+    return manifest.scenes[name];
   };
 
+  /** @param {string} expression @param {boolean} [optional] */
   const waitFor = (expression, optional = false) =>
     runner.run(["wait", "--fn", expression], { optional });
   const waitForReady = () =>
     waitFor(
       `Boolean(document.querySelector(${JSON.stringify(SELECTORS.taskbar)})) && Boolean(document.querySelector(${JSON.stringify(SELECTORS.clock)})) && (!document.fonts || document.fonts.status === "loaded")`,
     );
+  /** @param {string} selector */
   const click = (selector) => runner.run(["click", selector]);
+  /** @param {string} id */
   const appWindowVisibleExpression = (id) =>
     APP_WINDOW_SELECTORS[id]
       ? `(()=>{const selector=${JSON.stringify(APP_WINDOW_SELECTORS[id])};return [...document.querySelectorAll(selector)].some((element)=>{const style=getComputedStyle(element),rect=element.getBoundingClientRect();return style.display!=="none"&&style.visibility!=="hidden"&&style.opacity!=="0"&&rect.width>0&&rect.height>0&&!element.classList.contains("minimized")})})()`
       : `(async()=>{const m=await import("/sdk/system/apps.ts");return typeof m.isAppWindowVisible==="function"?m.isAppWindowVisible(${JSON.stringify(id)}):m.appWindows(${JSON.stringify(id)}).length>0;})()`;
+  /** @param {string} id */
   const activateAppWindow = (id) =>
     evalPage(
       `(async()=>{const [m,wm]=await Promise.all([import("/sdk/system/apps.ts"),import("/sdk/system/windows/internal/index.ts")]);const windowId=${JSON.stringify(APP_WINDOW_IDS[id] || id)};const windows=m.appWindows(windowId);const target=windows.find((window)=>{if(typeof window.frameState==="function"){const state=window.frameState();return state.visible&&!state.minimized;}return !window.classList?.contains("minimized");})||windows.at(-1);if(!target)return false;wm.activateWindow(target);return true;})()`,
     );
+  /** @param {string} id */
   const waitForAppWindowVisible = (id) => {
     for (let attempt = 0; attempt < 100; attempt++) {
       if (evalPage(appWindowVisibleExpression(id))) return;
@@ -470,8 +511,10 @@ async function main() {
     }
     throw new Error(`app window did not become active: ${id}`);
   };
+  /** @param {string} id */
   const appWindowStateExpression = (id) =>
     `(async()=>{const m=await import("/sdk/system/apps.ts");return m.appWindows(${JSON.stringify(APP_WINDOW_IDS[id] || id)}).map((window)=>{if(typeof window.frameState==="function"&&typeof window.frame==="function")return {frame:window.frame(),state:window.frameState()};const rect=window.getBoundingClientRect?.();return {className:window.className,rect:rect?{x:rect.x,y:rect.y,width:rect.width,height:rect.height}:null};});})()`;
+  /** @param {string} id */
   const waitForStableAppWindow = (id) => {
     let previous = null;
     let stableSamples = 0;
@@ -485,14 +528,17 @@ async function main() {
     }
     throw new Error(`app window did not reach a stable resting state: ${id}`);
   };
+  /** @param {string} selector */
   const hoverOne = (selector) => {
-    const point = evalPage(
+    const pointValue = evalPage(
       `(()=>{const el=document.querySelector(${JSON.stringify(selector)});if(!el)return null;const r=el.getBoundingClientRect();return {x:r.left+r.width/2,y:r.top+r.height/2}})()`,
     );
-    if (!point) throw new Error(`hover target not found: ${selector}`);
+    if (!pointValue) throw new Error(`hover target not found: ${selector}`);
+    const point = z.looseObject({ x: z.number(), y: z.number() }).parse(pointValue);
     runner.run(["mouse", "move", String(Math.round(point.x)), String(Math.round(point.y))]);
   };
   const movePointerAway = () => runner.run(["mouse", "move", String(WIDTH / 2), "40"]);
+  /** @param {string} expression @param {{optional?:boolean}} [options] */
   const evalPage = (expression, options) => runner.evaluate(expression, options);
   const closeMenus = () => {
     runner.run(["press", "Escape"], { optional: true });
@@ -509,24 +555,33 @@ async function main() {
     );
     waitFor(`!Boolean(document.querySelector(${JSON.stringify(SELECTORS.quickLook)}))`, true);
   };
+  /** @param {string} id @param {string[]} [appArgs] */
   const openApp = (id, appArgs = []) =>
     evalPage(
       `(async()=>{const m=await import("/sdk/system/apps.ts");await m.openApp(${JSON.stringify(id)},...${JSON.stringify(appArgs)});return true})()`,
     );
+  /** @param {string} id */
   const killApp = (id) =>
     evalPage(
       `(async()=>{const m=await import("/sdk/system/apps.ts");await m.killApp(${JSON.stringify(id)});return true})()`,
     );
+  /** @param {string} id */
   const stopApp = (id) =>
     evalPage(
       `(async()=>{const m=await import("/sdk/system/apps.ts");m.stopApp(${JSON.stringify(id)});return true})()`,
     );
   const appInventory = () =>
-    evalPage(
-      `(async()=>{const m=await import("/sdk/system/apps.ts");return Object.entries(m.APPS).map(([id,entry])=>({id,label:entry.label,kind:entry.kind}));})()`,
-    );
+    z
+      .array(z.looseObject({ id: z.string(), label: z.string(), kind: z.string() }))
+      .parse(
+        evalPage(
+          `(async()=>{const m=await import("/sdk/system/apps.ts");return Object.entries(m.APPS).map(([id,entry])=>({id,label:entry.label,kind:entry.kind}));})()`,
+        ),
+      );
+  /** @param {string} id */
   const appActiveExpression = (id) =>
     `(async()=>{const m=await import("/sdk/system/apps.ts");return m.isAppActive(${JSON.stringify(id)});})()`;
+  /** @param {string} id */
   const waitForAppActive = (id) => {
     for (let attempt = 0; attempt < 100; attempt++) {
       if (evalPage(appActiveExpression(id))) return;
@@ -534,6 +589,7 @@ async function main() {
     }
     throw new Error(`visual app did not become active: ${id}`);
   };
+  /** @param {string} id @param {boolean} [mark] */
   const visibleAppWindowExpression = (id, mark = false) =>
     APP_WINDOW_SELECTORS[id]
       ? `(()=>{
@@ -629,8 +685,17 @@ async function main() {
       target.setAttribute("data-pc-visual-secondary-window","1");
       return true;
     })()`);
+  const secondaryInfoSchema = z
+    .looseObject({
+      visible: z.boolean(),
+      active: z.boolean(),
+      rect: z.looseObject({ x: z.number(), y: z.number(), width: z.number(), height: z.number() }),
+    })
+    .nullable();
+  const pointSchema = z.looseObject({ x: z.number(), y: z.number() }).nullable();
   const secondaryInfo = () =>
-    evalPage(`(()=>{
+    secondaryInfoSchema.parse(
+      evalPage(`(()=>{
       const el=document.querySelector(${JSON.stringify(secondaryMarker)});
       if(!el)return null;
       const rect=el.getBoundingClientRect();
@@ -641,14 +706,17 @@ async function main() {
         current=current.shadowRoot.activeElement;
       }
       return {visible:getComputedStyle(el).visibility!=="hidden"&&rect.width>0&&rect.height>0,active,rect:{x:rect.x,y:rect.y,width:rect.width,height:rect.height}};
-    })()`);
+    })()`),
+    );
   const secondaryPoint = (edge = "center") =>
-    evalPage(`(()=>{
+    pointSchema.parse(
+      evalPage(`(()=>{
       const el=document.querySelector(${JSON.stringify(secondaryMarker)});if(!el)return null;
       const r=el.getBoundingClientRect();
       const p=${JSON.stringify(edge)}==="resize"?{x:r.right-4,y:r.bottom-4}:{x:r.left+r.width/2,y:r.top+12};
       return {x:Math.round(p.x),y:Math.round(p.y)};
-    })()`);
+    })()`),
+    );
   const waitForSecondaryGeometry = async () => {
     let previous = null;
     let stableSamples = 0;
@@ -677,6 +745,7 @@ async function main() {
     if (!centered) throw new Error("modal secondary window could not be centered");
     await waitForSecondaryGeometry();
   };
+  /** @param {{x:number,y:number}|null} from @param {number} dx @param {number} dy */
   const pointerDrag = (from, dx, dy) => {
     if (!from) return false;
     runner.run(["mouse", "move", String(from.x), String(from.y)]);
@@ -735,6 +804,7 @@ async function main() {
     preparePage();
     waitForStartupTransients();
   };
+  /** @param {string|undefined} app */
   const closeSecondary = async (app) => {
     runner.run(["press", "Escape"], { optional: true });
     runner.run(["wait", "180"], { optional: true });
@@ -768,7 +838,7 @@ async function main() {
         optional: true,
       });
     }
-    return closed;
+    return Promise.resolve(closed);
   };
   const secondaryScenes = [
     {
@@ -924,6 +994,7 @@ async function main() {
       interact: () => interactSecondary({ drag: true, resize: true }),
     },
   ];
+  /** @param {(typeof secondaryScenes)[number]} spec */
   const captureSecondary = async (spec) => {
     const scene = await capture(
       spec.name,
@@ -937,7 +1008,7 @@ async function main() {
         runner.run(["wait", "250"]);
         await waitForSecondaryGeometry();
         if (spec.modal) await centerModalSecondary();
-        return spec.interact ? await spec.interact() : null;
+        return await spec.interact();
       },
       true,
       secondaryMarker,
@@ -1042,9 +1113,9 @@ async function main() {
         );
         waitFor(`document.querySelectorAll(${JSON.stringify(SELECTORS.taskButtons)}).length >= 1`);
       });
-      await capture("taskbar-window-hover", SELECTORS.taskbar, () =>
-        hoverOne(SELECTORS.taskButtons),
-      );
+      await capture("taskbar-window-hover", SELECTORS.taskbar, () => {
+        hoverOne(SELECTORS.taskButtons);
+      });
 
       await capture("taskbar-rich-context", SELECTORS.contextMenu, () => {
         openRichContextMenu();
@@ -1168,12 +1239,10 @@ async function main() {
       const plan = appCapturePlan(disposition.kind);
       if (plan.mode === "unsupported") {
         disposition.status = "fail";
-        disposition.errors = [
-          `unsupported app kind for visual capture: ${String(disposition.kind)}`,
-        ];
+        disposition.errors = [`unsupported app kind for visual capture: ${disposition.kind}`];
         continue;
       }
-      let appStarted = false;
+      const launchState = { appStarted: false };
       const volatileButler = appId === "butler";
       const appTarget =
         plan.mode === "window" ? (volatileButler ? SELECTORS.butler : appWindowMarker) : null;
@@ -1189,7 +1258,7 @@ async function main() {
           appTarget,
           () => {
             openApp(appId, APP_LAUNCH_ARGS[appId] || []);
-            appStarted = true;
+            launchState.appStarted = true;
             // Some apps asynchronously open a package/setup companion during
             // launch. Let that mount first, then select the requested app's
             // primary window so both revisions capture the same surface.
@@ -1209,9 +1278,14 @@ async function main() {
               }
               waitForAppWindowVisible(appId);
               waitForStableAppWindow(appId);
-              const crash = evalPage(
-                `(()=>{const bsod=document.querySelector("#bsod");if(!bsod)return null;const style=getComputedStyle(bsod);return style.display!=="none"&&style.visibility!=="hidden"?bsod.innerText:null})()`,
-              );
+              const crash = z
+                .string()
+                .nullable()
+                .parse(
+                  evalPage(
+                    `(()=>{const bsod=document.querySelector("#bsod");if(!bsod)return null;const style=getComputedStyle(bsod);return style.display!=="none"&&style.visibility!=="hidden"?bsod.innerText:null})()`,
+                  ),
+                );
               if (crash) throw new Error(`desktop crash while opening ${appId}: ${crash}`);
             } else {
               waitForAppActive(appId);
@@ -1239,7 +1313,7 @@ async function main() {
         disposition.errors = sceneErrors;
         disposition.scene = sceneName;
       } finally {
-        if (appStarted) {
+        if (launchState.appStarted) {
           if (plan.cleanup === "stopApp") stopApp(appId);
           else killApp(appId);
         }

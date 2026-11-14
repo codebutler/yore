@@ -9,7 +9,7 @@ const clock = () =>
 
 test("Clock's design picture gets literal, deterministic data from its UserControl", () => {
   const project = clock();
-  const unit = project.userControls[0]!;
+  const unit = project.userControls[0];
   expect(controlPreview(unit, {})).toEqual({
     canvas: "face",
     data: { hour: 10, minute: 8, second: 30 },

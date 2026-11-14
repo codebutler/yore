@@ -1,3 +1,4 @@
+import { fixturePromise } from "../../std/testing/promise.ts";
 import { expect, test } from "bun:test";
 import { parseRichHtml } from "./rich-text-html.ts";
 import { wordProcessorPolicy } from "./rich-text-policy.ts";
@@ -83,25 +84,30 @@ test("rich plan reports missing inline families while preserving inherited fallb
 test("tree compilation rejects unresolved objects and inline direction before allocating shapes", async () => {
   let shapes = 0;
   const text = {
-    editingLayoutAsync: async () => {
-      shapes++;
-      throw new Error("Unexpected shaping");
+    editingLayoutAsync: () => {
+      return fixturePromise(() => {
+        shapes++;
+        throw new Error("Unexpected shaping");
+      });
     },
   };
   for (const [html, error] of [
     ['<p>first</p><p><img src="/img/clipart/a.svg"></p>', "requires object layout"],
     ['<p>first</p><p><span dir="rtl">second</span></p>', "requires bidi context"],
   ]) {
-    await expect(
-      SkiaRichDocument.prepareTree(text, flow(html), {
-        width: 200,
-        signal: new AbortController().signal,
-        fonts,
-        paint,
-        isEmbed,
-        place: () => placement,
-      }),
-    ).rejects.toThrow(error);
+    {
+      expect(
+        SkiaRichDocument.prepareTree(text, flow(html), {
+          width: 200,
+          signal: new AbortController().signal,
+          fonts,
+          paint,
+          isEmbed,
+          place: () => placement,
+        }),
+      ).rejects.toThrow(error);
+      await Promise.resolve();
+    }
   }
   expect(shapes).toBe(0);
 });
@@ -112,9 +118,11 @@ test("tree compilation preserves block ancestry and exact placement failure", as
   const seen: (string | undefined)[][] = [];
   const pending = SkiaRichDocument.prepareTree(
     {
-      editingLayoutAsync: async () => {
-        shapes++;
-        throw new Error("Unexpected shaping");
+      editingLayoutAsync: () => {
+        return fixturePromise(() => {
+          shapes++;
+          throw new Error("Unexpected shaping");
+        });
       },
     },
     flow("<blockquote><p>before</p><table><tr><td>cell</td></tr></table></blockquote>"),
@@ -126,12 +134,14 @@ test("tree compilation preserves block ancestry and exact placement failure", as
       isEmbed,
       place: (_paragraph, ancestors) => {
         seen.push(ancestors.map((block) => block.node.tagName));
+        // Preserve the deliberately non-Error failure identity asserted by this oracle.
+        // oxlint-disable-next-line typescript/only-throw-error
         if (ancestors.some((block) => block.node.tagName === "TABLE")) throw failure;
         return placement;
       },
     },
   );
-  expect(await pending.catch((error) => error)).toBe(failure);
+  expect(await pending.catch((error: unknown) => error)).toBe(failure);
   expect(seen).toEqual([
     [undefined, "BLOCKQUOTE", "P"],
     [undefined, "BLOCKQUOTE", "TABLE", "TBODY", "TR", "TD"],

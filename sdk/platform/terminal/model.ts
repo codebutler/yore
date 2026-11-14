@@ -1,6 +1,11 @@
+import { itemAt } from "../../std/array.ts";
 import { terminalLinks } from "./links.ts";
 import { kittyPlaceholder } from "./kitty-placeholders.ts";
-import { Ghostty, trackPoint, type Vt } from "../vendors/ghostty-vt.ts";
+import { Ghostty, trackPoint, typedTerminal, type Vt } from "../vendors/ghostty-vt.ts";
+import type {
+  TerminalConsoleState,
+  InteractiveTerminalState,
+} from "../renderer/terminal-surface-contract.ts";
 import { TerminalKeyEncoder, type TerminalKeyModes } from "./key-encoder.ts";
 import {
   createProtocolWriter,
@@ -96,14 +101,18 @@ export class TerminalModel {
   readonly #blink: boolean;
   constructor(
     ghostty: InstanceType<typeof Ghostty>,
-    init: Extract<TerminalInput, { type: "init" }>,
-    readonly emit: (event: TerminalOutput) => void,
+    init: Omit<Extract<TerminalInput, { type: "init" }>, "options"> & {
+      readonly options: Partial<TerminalConsoleState> | InteractiveTerminalState;
+    },
+    readonly emit: (event: TerminalOutput) => unknown,
     readonly changed: () => void,
   ) {
     const interactive = isInteractiveTerminal(init.options);
-    this.vt = ghostty.createTerminal(init.cols, init.rows, {
-      scrollbackLimit: interactive ? 2000 : (init.options.scrollback ?? 1000),
-    });
+    this.vt = typedTerminal(
+      ghostty.createTerminal(init.cols, init.rows, {
+        scrollbackLimit: interactive ? 2000 : (init.options.scrollback ?? 1000),
+      }),
+    );
     this.#encoder = new TerminalKeyEncoder(ghostty);
     this.#convertEol = interactive || (init.options.convertEol ?? false);
     this.#blink = init.options.cursorBlink ?? interactive;
@@ -134,7 +143,9 @@ export class TerminalModel {
         return { line, track: (id: number) => this.#marks.set(id, trackPoint(this.vt, line)) };
       },
     });
-    this.#write = createProtocolWriter((bytes) => this.vt.write(bytes), this.#protocol);
+    this.#write = createProtocolWriter((bytes) => {
+      this.vt.write(bytes);
+    }, this.#protocol);
     this.#search = new ScrollbackSearch({
       buffer: () => ({
         length: this.vt.getScrollbackLength() + this.vt.rows,
@@ -149,7 +160,7 @@ export class TerminalModel {
                 ? this.vt.isScrollbackRowWrapped(row)
                 : this.vt.isRowWrapped(row - history)),
             getCell: (column) => {
-              const cell = cells[column];
+              const cell = itemAt(cells, column);
               return cell ? { getChars: () => cell.text, getWidth: () => cell.width } : undefined;
             },
           };
@@ -157,14 +168,15 @@ export class TerminalModel {
       }),
       cols: () => this.vt.cols,
       top: () => this.top,
-      select: (match) =>
+      select: (match) => {
         this.#select(
           { row: match.row, column: match.column },
           {
             row: match.row + Math.floor((match.column + match.length) / this.vt.cols),
             column: (match.column + match.length) % this.vt.cols,
           },
-        ),
+        );
+      },
       clear: () => {
         this.#clearSelection();
         this.invalidate();
@@ -258,7 +270,7 @@ export class TerminalModel {
           : this.vt.getHyperlinkUri(row - history, column)
         : null,
     };
-    const key = `${value.text}:${value.width}:${value.foreground}:${value.background}:${value.flags}:${value.foregroundDefault}:${value.backgroundDefault}:${value.link}`;
+    const key = `${value.text}:${String(value.width)}:${String(value.foreground)}:${String(value.background)}:${String(value.flags)}:${String(value.foregroundDefault)}:${String(value.backgroundDefault)}:${String(value.link)}`;
     const cached = this.#cells.get(key);
     if (cached) return cached;
     if (this.#cells.size >= 8192) this.#cells.clear();
@@ -465,7 +477,9 @@ export class TerminalModel {
             ((distance < 0 && this.top > 0) ||
               (distance > 0 && this.top < this.vt.getScrollbackLength()))
           )
-            this.#autoScroll = setTimeout(() => this.input(input), 50);
+            this.#autoScroll = setTimeout(() => {
+              this.input(input);
+            }, 50);
         }
         break;
       }

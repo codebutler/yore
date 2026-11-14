@@ -68,8 +68,9 @@ export function createTcpTransport(connect: ConnectFn) {
     scopeId = 0,
   ): TcpTransportHandle {
     const stream = ++nextStream;
-    const trace = (event: string, detail?: unknown) =>
+    const trace = (event: string, detail?: unknown) => {
       dbg("transport", JSON.stringify({ transport, stream, host, port, scopeId, event, detail }));
+    };
     let sock: GeckoHostSocket | null = null;
     let closed = false;
     let callbacks: TcpTransportHandlers | null = handlers;
@@ -80,6 +81,8 @@ export function createTcpTransport(connect: ConnectFn) {
     void (
       scopeIsValid
         ? connect(host, port, scopeId === 0 ? undefined : scopeId)
+        // The transport consumes this errno envelope; preserve its existing code and shape.
+        // oxlint-disable-next-line typescript/prefer-promise-reject-errors
         : Promise.reject({ code: "EINVAL" })
     )
       .then((s) => {
@@ -130,7 +133,7 @@ export function createTcpTransport(connect: ConnectFn) {
         }
         pending.length = 0;
       })
-      .catch((error) => {
+      .catch((error: unknown) => {
         trace("connect error", String(error));
         if (closed) return;
         closed = true;

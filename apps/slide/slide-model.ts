@@ -90,6 +90,6 @@ export function slideObjectName(object: { kind: string; label?: string }): strin
 
 // …and for a selection: the one object's name, or "3 objects".
 export function slideObjectsName(objects: readonly { kind: string; label?: string }[]): string {
-  if (objects.length === 1) return slideObjectName(objects[0]!);
-  return `${objects.length} objects`;
+  if (objects.length === 1) return slideObjectName(objects[0]);
+  return `${String(objects.length)} objects`;
 }

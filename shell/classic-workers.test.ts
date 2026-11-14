@@ -45,7 +45,7 @@ function classicWorkerSources(source: string): string[] {
   const moduleText = calls.filter(isModule).join("\n");
   const targets = new Set<string>();
   for (const match of source.matchAll(WORKER_URL)) {
-    const target = match[1] ?? "";
+    const target = match[1];
     if (!moduleText.includes(target)) targets.add(target);
   }
   return [...targets];

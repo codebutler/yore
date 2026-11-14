@@ -1,11 +1,23 @@
 import assert from "node:assert/strict";
+import { z } from "zod";
+const librarySchema = z.looseObject({ path: z.string(), sha256: z.string() });
+const recordSchema = z.looseObject({ fingerprint: z.string(), library: librarySchema });
+const artifactsSchema = z.object({
+  artifacts: z.array(z.object({ path: z.string(), sha256: z.string() })),
+});
+/** @param {unknown} error */
+function missing(error) {
+  return typeof error === "object" && error !== null && "code" in error && error.code === "ENOENT";
+}
 import { createHash } from "node:crypto";
 import { mkdir, readdir, readFile, rename, writeFile } from "node:fs/promises";
 import { resolve } from "node:path";
 
+/** @param {Uint8Array | string} bytes */
 const hash = (bytes) => createHash("sha256").update(bytes).digest("hex");
 
 /** App source/assets remain live. Only compiled native inputs invalidate this cache. */
+/** @param {{repository:string,cache:string,sdl:string,toolchain:string | readonly string[],angleCache?:string | null}} options */
 export async function nativeDesktopBuildFingerprint({
   repository,
   cache,
@@ -13,7 +25,9 @@ export async function nativeDesktopBuildFingerprint({
   toolchain,
   angleCache = null,
 }) {
+  /** @type {Record<string,unknown>} */
   const inputs = { toolchain, platform: process.platform, arch: process.arch, angleCache };
+  /** @param {string} path */
   const add = async (path) => {
     inputs[path] = hash(await readFile(path));
   };
@@ -35,7 +49,7 @@ export async function nativeDesktopBuildFingerprint({
   await add(resolve(repository, "vendor/skia/manifest.json"));
   const manifestPath = resolve(cache, "verified-manifest.json");
   await add(manifestPath);
-  const manifest = JSON.parse(await readFile(manifestPath, "utf8"));
+  const manifest = artifactsSchema.parse(JSON.parse(await readFile(manifestPath, "utf8")));
   for (const artifact of manifest.artifacts) {
     if (!artifact.path.startsWith("skia/") || !artifact.path.endsWith(".a")) continue;
     const path = resolve(cache, artifact.path);
@@ -55,38 +69,42 @@ export async function nativeDesktopBuildFingerprint({
   return hash(JSON.stringify(inputs));
 }
 
+/** @param {string} path */
 async function readRecord(path) {
   try {
-    return JSON.parse(await readFile(path, "utf8"));
+    const parsed = recordSchema.safeParse(JSON.parse(await readFile(path, "utf8")));
+    return parsed.success ? parsed.data : null;
   } catch (error) {
-    if (error.code === "ENOENT" || error instanceof SyntaxError) return null;
+    if (missing(error) || error instanceof SyntaxError) return null;
     throw error;
   }
 }
 
-async function outputCurrent(library) {
-  if (!library?.path || !library.sha256) return false;
+/** @param {unknown} input */
+async function outputCurrent(input) {
+  const parsed = librarySchema.safeParse(input);
+  if (!parsed.success) return false;
+  const library = parsed.data;
+  if (!library.path || !library.sha256) return false;
   try {
     return hash(await readFile(library.path)) === library.sha256;
   } catch (error) {
-    if (error.code === "ENOENT") return false;
+    if (missing(error)) return false;
     throw error;
   }
 }
 
 /** The record is published only after a successful, verified native build. */
+/** @param {{fingerprint:string,outputDirectory:string,build:()=>unknown}} options */
 export async function prepareNativeDesktopDevelopment({ fingerprint, outputDirectory, build }) {
   const cachePath = resolve(outputDirectory, "development-build.json");
   const cached = await readRecord(cachePath);
   if (cached?.fingerprint === fingerprint && (await outputCurrent(cached.library)))
     return { library: cached.library, rebuilt: false };
-  const result = await build();
-  assert.ok(
-    await outputCurrent(result?.library),
-    "Native build did not produce a verified library",
-  );
+  const result = z.object({ library: librarySchema }).parse(await build());
+  assert.ok(await outputCurrent(result.library), "Native build did not produce a verified library");
   await mkdir(outputDirectory, { recursive: true });
-  const temporary = `${cachePath}.${process.pid}.tmp`;
+  const temporary = `${cachePath}.${String(process.pid)}.tmp`;
   await writeFile(
     temporary,
     `${JSON.stringify({ fingerprint, library: result.library }, null, 2)}\n`,

@@ -74,13 +74,15 @@ class SliderHarness implements MountedSliderHooks {
     return { type: "ignored" };
   };
   dispatchChange = (): WidgetEventResponse => {
-    this.events.push(`change:${this.semantic.value}:${this.projected.value}:${this.active}`);
+    this.events.push(
+      `change:${this.semantic.value}:${this.projected.value}:${String(this.active)}`,
+    );
     this.onChange?.();
     return { type: "ignored" };
   };
   projectActive = (active: boolean) => {
     this.active = active;
-    this.events.push(`active:${active}`);
+    this.events.push(`active:${String(active)}`);
   };
   releaseLogicalCapture = (operation: number, pointerId: number) => {
     this.releases.push({ operation, pointerId });
@@ -377,7 +379,9 @@ describe("MountedSliderController", () => {
     hooks.semantic = { ...hooks.semantic, value: "75" };
     hooks.authoredRevision++;
     hooks.failCommit = true;
-    expect(() => controller.authored()).toThrow("projection failed");
+    expect(() => {
+      controller.authored();
+    }).toThrow("projection failed");
     expect(hooks.semantic.value).toBe("50");
     hooks.failCommit = false;
 
@@ -400,9 +404,9 @@ describe("MountedSliderController", () => {
     startShared(controller);
     controller.receive({ type: "key-start", operation: 2 });
     hooks.failRelease = true;
-    expect(() => controller.retire(new Error("disposed"))).toThrow(
-      "Slider lifetime retirement failed",
-    );
+    expect(() => {
+      controller.retire(new Error("disposed"));
+    }).toThrow("Slider lifetime retirement failed");
     expect(controller.pendingRouteCount).toBe(0);
     expect(hooks.releases).toEqual([{ operation: 1, pointerId: 7 }]);
     expect(hooks.alive).toBeFalse();

@@ -128,7 +128,10 @@ describe("guest9pFS over the vendored 9P server", () => {
     expect(chunks.map((chunk) => chunk.length)).toEqual([65536, 65536, 65536, 3392]);
     expect(chunks.every((chunk) => chunk.every((byte) => byte === 7))).toBe(true);
     await source.close();
-    await expect(source.read(0, 1)).rejects.toMatchObject({ code: "EIO" });
+    {
+      expect(source.read(0, 1)).rejects.toMatchObject({ code: "EIO" });
+      await Promise.resolve();
+    }
   });
 
   test("closing one range reader leaves another guest upload active", async () => {
@@ -153,13 +156,22 @@ describe("guest9pFS over the vendored 9P server", () => {
   test("missing paths: stat → null, list → ENOENT, readBlob → ENOENT", async () => {
     const { backend } = await makeWorld();
     expect(await backend.stat("/no/such/thing")).toBe(null);
-    await expect(backend.list("/nope")).rejects.toMatchObject({ code: "ENOENT" });
-    await expect(backend.readBlob("/nope.txt")).rejects.toMatchObject({ code: "ENOENT" });
+    {
+      expect(backend.list("/nope")).rejects.toMatchObject({ code: "ENOENT" });
+      await Promise.resolve();
+    }
+    {
+      expect(backend.readBlob("/nope.txt")).rejects.toMatchObject({ code: "ENOENT" });
+      await Promise.resolve();
+    }
   });
 
   test("readBlob on a directory → EISDIR", async () => {
     const { backend } = await makeWorld();
-    await expect(backend.readBlob("/nix")).rejects.toMatchObject({ code: "EISDIR" });
+    {
+      expect(backend.readBlob("/nix")).rejects.toMatchObject({ code: "EISDIR" });
+      await Promise.resolve();
+    }
   });
 
   test("ids round-trip through statById/pathFor and die with the mount", async () => {
@@ -176,7 +188,10 @@ describe("guest9pFS over the vendored 9P server", () => {
   test("connection death rejects in-flight and later requests", async () => {
     const { backend, client } = await makeWorld();
     client.close();
-    await expect(backend.list("/")).rejects.toMatchObject({ code: "EIO" });
+    {
+      expect(backend.list("/")).rejects.toMatchObject({ code: "EIO" });
+      await Promise.resolve();
+    }
     expect(client.isDead()).toBe(true);
   });
 

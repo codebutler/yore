@@ -30,7 +30,7 @@ function drawn(source: string, options: InlayHintOptions = BOTH): string[] {
     byLine.set(h.line, list);
   }
   return [...byLine].map(([line, hints]) => {
-    let text = lines[line - 1]!;
+    let text = lines[line - 1];
     for (const h of [...hints].sort((a, b) => b.col - a.col))
       text =
         text.slice(0, h.col - 1) +

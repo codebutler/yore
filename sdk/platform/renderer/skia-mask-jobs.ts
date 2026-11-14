@@ -74,7 +74,9 @@ export class SkiaMaskJobs {
       const job: Job = {
         run,
         kind,
-        resolve: (value) => resolve(value as T),
+        resolve: (value) => {
+          resolve(value as T);
+        },
         reject,
         queuedAt: this.profiling ? this.now() : undefined,
       };
@@ -86,7 +88,9 @@ export class SkiaMaskJobs {
   #request(): void {
     if (this.#scheduled || !this.#jobs.length) return;
     this.#scheduled = true;
-    this.schedule(() => this.#drain());
+    this.schedule(() => {
+      this.#drain();
+    });
   }
   #drain(): void {
     const start = this.now();
@@ -97,7 +101,8 @@ export class SkiaMaskJobs {
       built < this.maxJobs &&
       (built === 0 || this.now() - start < this.budgetMs)
     ) {
-      const job = this.#jobs.shift()!;
+      const job = this.#jobs.shift();
+      if (!job) throw new Error("Mask job queue lost its waiting operation");
       const jobStart = this.profiling ? this.now() : 0;
       let stats: KindStats | undefined;
       if (this.profiling) {

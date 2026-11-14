@@ -39,7 +39,7 @@ export function geckoTheme(
         };
   const palette = themePalette(mode, accent);
   const color = (name: keyof typeof palette, opacity = 1) =>
-    `rgba(${palette[name].rgb.join(",")},${opacity})`;
+    `rgba(${palette[name].rgb.join(",")},${String(opacity)})`;
   const fg = color("foreground");
   const font = `"${CORE_FONT_FACES.vt323.family}", sans-serif`;
   const hex = (channels: readonly number[]) =>
@@ -52,7 +52,7 @@ export function geckoTheme(
     dark: mode === "dark",
     selection: {
       background: hex(
-        palette.accent.rgb.map((channel, i) => channel * 0.18 + palette.window.rgb[i]! * 0.82),
+        palette.accent.rgb.map((channel, i) => channel * 0.18 + palette.window.rgb[i] * 0.82),
       ),
       text: hex(palette.foreground.rgb),
     },
@@ -86,7 +86,7 @@ function fnv1a(text: string): string {
 /** Native anonymous parts keep Gecko scrolling and layout; colors match SCROLLBAR_CSS. */
 function geckoScrollbarCss(mode: ThemeMode, accent: AccentId, image: ThemeImage): string {
   const palette = themePalette(mode, accent);
-  const rgba = (opacity: number) => `rgba(${palette.accent.rgb.join(",")},${opacity})`;
+  const rgba = (opacity: number) => `rgba(${palette.accent.rgb.join(",")},${String(opacity)})`;
   const track = `rgb(${themeSurfaces(mode, accent).scrollTrack.join(",")})`;
   const arrow = (direction: keyof typeof SCROLLBAR_CHEVRONS) =>
     image(
@@ -128,7 +128,7 @@ export function connectGeckoTheme(
   const font = fetch(new URL(`../../../${CORE_FONT_FACES.vt323.path}`, import.meta.url), {
     signal: abort.signal,
   }).then(async (response) => {
-    if (!response.ok) throw new Error(`Could not load Gecko UI font: ${response.status}`);
+    if (!response.ok) throw new Error(`Could not load Gecko UI font: ${String(response.status)}`);
     const bytes = new Uint8Array(await response.arrayBuffer());
     return btoa(Array.from(bytes, (byte) => String.fromCharCode(byte)).join(""));
   });
@@ -143,7 +143,7 @@ export function connectGeckoTheme(
         );
       }
     })()
-      .catch((error) => {
+      .catch((error: unknown) => {
         dirty = false;
         throw error;
       })
@@ -156,7 +156,9 @@ export function connectGeckoTheme(
   }
   const changed = () => {
     if (!disposed)
-      void update().catch((error) => console.error("[gecko] Theme update failed", error));
+      void update().catch((error: unknown) => {
+        console.error("[gecko] Theme update failed", error);
+      });
   };
   const stopAccent = appearance.subscribe(changed);
   return {

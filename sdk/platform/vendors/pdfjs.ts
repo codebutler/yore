@@ -1,3 +1,4 @@
+import { itemAt } from "../../std/array.ts";
 // sdk/platform/vendors/pdfjs.ts — pdf.js, in two halves.
 //
 // The ENGINE (`pdfjsEngine`, bound by the browser host as its PdfEngine,
@@ -315,9 +316,9 @@ async function open(bytes: Uint8Array, options: PdfOpenOptions): Promise<PdfDocu
 
 function openDocument(id: PdfDocumentId, page: number): OpenDocument {
   const record = documents.get(id);
-  if (!record) throw new Error(`PDF document ${id} is not open`);
+  if (!record) throw new Error(`PDF document ${String(id)} is not open`);
   if (!Number.isInteger(page) || page < 0 || page >= record.doc.numPages)
-    throw new Error(`PDF document ${id} has no page ${page}`);
+    throw new Error(`PDF document ${String(id)} has no page ${String(page)}`);
   return record;
 }
 
@@ -453,7 +454,9 @@ function raster(): Worker {
   };
   signal.addEventListener(
     "abort",
-    () => retireRaster(owned, new Error("PDF raster worker stopped")),
+    () => {
+      retireRaster(owned, new Error("PDF raster worker stopped"));
+    },
     { once: true },
   );
   rasterWorker = owned;
@@ -566,8 +569,8 @@ export function createPdfPageSurface(
     canvas.style.display = "block";
     canvas.width = Math.max(1, Math.floor(vp.width * ratio));
     canvas.height = Math.max(1, Math.floor(vp.height * ratio));
-    canvas.style.width = `${vp.width}px`;
-    canvas.style.height = `${vp.height}px`;
+    canvas.style.width = `${String(vp.width)}px`;
+    canvas.style.height = `${String(vp.height)}px`;
     const rendering = page.render({
       canvasContext: canvas.getContext("2d", { alpha: false }),
       viewport: vp,
@@ -593,8 +596,8 @@ export function createPdfPageSurface(
     textDiv.className = "textLayer";
     textDiv.style.cssText =
       "position:absolute;inset:0;overflow:clip;line-height:1;transform-origin:0 0;z-index:2;";
-    textDiv.style.width = `${vp.width}px`;
-    textDiv.style.height = `${vp.height}px`;
+    textDiv.style.width = `${String(vp.width)}px`;
+    textDiv.style.height = `${String(vp.height)}px`;
     textDiv.style.setProperty("--scale-factor", String(scale));
     textDiv.style.setProperty("--total-scale-factor", String(scale));
     try {
@@ -628,7 +631,7 @@ export function createPdfPageSurface(
     const nodes = textNodes(layer);
     let currentMark: HTMLElement | null = null;
     for (let r = highlights.length - 1; r >= 0; r--) {
-      const mark = wrapRange(nodes, highlights[r]!);
+      const mark = wrapRange(nodes, highlights[r]);
       if (!mark) continue;
       mark.className = "viewer-hit";
       mark.style.cssText =
@@ -681,7 +684,7 @@ export function createPdfPageSurface(
       if (pos <= it.start + it.node.nodeValue!.length)
         return { node: it.node, offset: pos - it.start };
     }
-    const last = nodes[nodes.length - 1];
+    const last = itemAt(nodes, nodes.length - 1);
     return last ? { node: last.node, offset: last.node.nodeValue!.length } : null;
   }
 

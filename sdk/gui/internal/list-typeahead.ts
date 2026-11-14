@@ -19,7 +19,7 @@ export class ListTypeAhead {
     this.#at = time;
     for (let step = 1; step <= items.length; step++) {
       const index = (current + step) % items.length;
-      const item = items[index]!;
+      const item = items[index];
       if (selectable(item) && label(item).toLowerCase().startsWith(this.#prefix)) return index;
     }
     return -1;

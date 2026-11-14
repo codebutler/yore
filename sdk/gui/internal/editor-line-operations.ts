@@ -1,4 +1,5 @@
 import type { EditingSelection } from "./editing-session-contract.ts";
+import { itemAt } from "../../std/array.ts";
 
 interface Line {
   start: number;
@@ -76,7 +77,7 @@ export function editorLineOperation(
     };
     const ranges = selections.map((range, index) => {
       const row = lineAt(range.focus);
-      const next = lines[row + 1];
+      const next = itemAt(lines, row + 1);
       const supplied = nextRow?.[index];
       const target =
         supplied === null

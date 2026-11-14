@@ -1,3 +1,4 @@
+import { defined } from "../invariants.ts";
 // Binary envelope for top-level List(of String) binding parameters. The Wren
 // embedder writes the small JSON header and lengths, then concatenates UTF-8
 // string bytes. Decode the whole string region once, regardless of list size.
@@ -70,7 +71,7 @@ export function decodeStringLists(
       const start = index;
       let bytes = 0;
       while (bytes < length && index < decoded.length) {
-        const point = decoded.codePointAt(index)!;
+        const point = defined(decoded.codePointAt(index), "decoded.codePointAt(index) must exist");
         bytes += point < 0x80 ? 1 : point < 0x800 ? 2 : point < 0x10000 ? 3 : 4;
         index += point > 0xffff ? 2 : 1;
       }

@@ -53,6 +53,7 @@ import {
   type NetFormFields,
   type ServiceRow,
 } from "./store.ts";
+import { itemAt } from "../../sdk/std/array.ts";
 
 // vnet is an inferred-typed .js module — widen its shapes once at the boundary.
 interface VnetPort {
@@ -143,7 +144,7 @@ class IpInput {
         .padX(0)
         .maxLen(3)
         .inputMode("numeric")
-        .ariaLabel(`octet ${i + 1}`)
+        .ariaLabel(`octet ${String(i + 1)}`)
         .onKeys((event) => {
           if (event.kind === "down" && event.key === ".") {
             this.octets[i + 1]?.focus();
@@ -180,8 +181,8 @@ class IpInput {
   }
 
   setValue(s: string): void {
-    const parts = String(s).split(".");
-    this.octets.forEach((inp, i) => inp.value(parts[i] !== undefined ? parts[i] : ""));
+    const parts = s.split(".");
+    this.octets.forEach((inp, i) => inp.value(itemAt(parts, i) !== undefined ? parts[i] : ""));
   }
 }
 
@@ -328,7 +329,7 @@ function networkView(cx: ViewCx, hooks: Hooks): { root: Window } & Omit<NetworkV
     validation.set("");
     saveStatus.set("");
     renderStatus();
-    void refreshServiceRows();
+    refreshServiceRows();
   }
 
   function renderStatus(): void {
@@ -474,7 +475,7 @@ function networkView(cx: ViewCx, hooks: Hooks): { root: Window } & Omit<NetworkV
       buildServiceRows({
         gateway: s.gateway,
         gateway6: s.gateway6,
-        services: s.services ?? [],
+        services: s.services,
       }),
     );
   }
@@ -491,7 +492,9 @@ function networkView(cx: ViewCx, hooks: Hooks): { root: Window } & Omit<NetworkV
       computed(() =>
         serviceRows.get().map((r) => {
           const btn = new Button().text("Copy").tint().size(13).padY(1).padX(5).nowrap();
-          btn.onClick(() => onCopyText(r.ipv6 || r.ipv4, btn, "Copy"));
+          btn.onClick(() => {
+            onCopyText(r.ipv6 || r.ipv4, btn, "Copy");
+          });
           return {
             id: r.label,
             cells: [
@@ -517,7 +520,9 @@ function networkView(cx: ViewCx, hooks: Hooks): { root: Window } & Omit<NetworkV
     const timer = setTimeout(() => {
       btn.text(restore).enabled(true);
     }, 1200);
-    btn.own(() => clearTimeout(timer));
+    btn.own(() => {
+      clearTimeout(timer);
+    });
   }
 
   const LEASES_EMPTY: VnetLease = { ip: "\0empty", mac: "" };
@@ -639,14 +644,18 @@ function networkView(cx: ViewCx, hooks: Hooks): { root: Window } & Omit<NetworkV
   const tokenInput = new Input()
     .placeholder("Paste your API token")
     .value(wanInit.credentials?.password ?? "")
-    .onInput((v) => wanToken.set(v))
+    .onInput((v) => {
+      wanToken.set(v);
+    })
     .onBlur(() => void onEditToken());
   // Your own Wisp gateway (#799). Persisted on blur like the token field, so
   // the uplink isn't cycled on every keystroke of a half-typed URL.
   const customUrlInput = new Input()
     .placeholder("wss://relay.example.com/")
     .value(wanInit.custom?.url ?? "")
-    .onInput((v) => wanCustomUrl.set(v))
+    .onInput((v) => {
+      wanCustomUrl.set(v);
+    })
     .onBlur(() => void onEditCustom());
   const customVersionSelect = new Select([
     { value: "1", label: "Wisp v1" },
@@ -665,7 +674,7 @@ function networkView(cx: ViewCx, hooks: Hooks): { root: Window } & Omit<NetworkV
     if (s.wanError) return s.wanError;
     if (!w || !w.up) return "Uplink off.";
     const flows = w.tcpFlows + w.udpFlows;
-    if (w.connected) return `Connected — ${flows} active flow${flows !== 1 ? "s" : ""}.`;
+    if (w.connected) return `Connected — ${String(flows)} active flow${flows !== 1 ? "s" : ""}.`;
     if (w.phase === "dialing") return "Connecting to the gateway…";
     if (w.dialFailed) {
       return w.phase === "waiting"
@@ -882,9 +891,9 @@ function networkView(cx: ViewCx, hooks: Hooks): { root: Window } & Omit<NetworkV
     const portCount = s.ports.length;
     const leaseCount = s.leases.length;
     const waitingCount = s.ports.filter((p) => p.waiting).length;
-    const waitingNote = waitingCount ? `, ${waitingCount} waiting for a slot` : "";
+    const waitingNote = waitingCount ? `, ${String(waitingCount)} waiting for a slot` : "";
     const v6 = s.gateway6 ? ` · ${s.gateway6}` : "";
-    return `Gateway ${s.gateway}${v6} — ${portCount} port${portCount !== 1 ? "s" : ""}, ${leaseCount} lease${leaseCount !== 1 ? "s" : ""}${waitingNote}`;
+    return `Gateway ${s.gateway}${v6} — ${String(portCount)} port${portCount !== 1 ? "s" : ""}, ${String(leaseCount)} lease${leaseCount !== 1 ? "s" : ""}${waitingNote}`;
   });
 
   const root = cx.window;
@@ -899,7 +908,9 @@ function networkView(cx: ViewCx, hooks: Hooks): { root: Window } & Omit<NetworkV
     { variant: "connected" },
   )
     .bindValue(tab)
-    .onChange((value) => tab.set(value))
+    .onChange((value) => {
+      tab.set(value);
+    })
     .pane("general", generalPanel)
     .pane("lan", lanPanel)
     .pane("yorenet", yorenetPanel)
@@ -916,7 +927,7 @@ function networkView(cx: ViewCx, hooks: Hooks): { root: Window } & Omit<NetworkV
   onCleanup(
     on(TOPIC_VNET_STATE, () => {
       renderStatus();
-      void refreshServiceRows();
+      refreshServiceRows();
     }),
   );
   refresh();

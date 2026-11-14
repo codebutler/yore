@@ -1,4 +1,6 @@
 #!/usr/bin/env bun
+/** @import * as AgentBrowserJsonTypes from "./lib/agent-browser-json.ts" */
+/** @import * as SampleCatalogTypes from "../../apps/wrench/sample-catalog.ts" */
 // Browser smoke test for Wrench's samples (apps/wrench/samples/): each
 // committed project is opened in the real IDE, Run with F5, driven through
 // real keyboard/mouse input, and its visible result asserted. Uses the
@@ -12,41 +14,67 @@
 //   # For a focused repro: append a section name, such as chat-room.
 import { spawnSync } from "node:child_process";
 import assert from "node:assert/strict";
+import { z } from "zod";
+import { createJsonEvaluator } from "./lib/agent-browser-json.ts";
 
-const [session, only] = process.argv.slice(2);
+const session = process.argv.at(2);
+const only = process.argv.at(3);
 assert.ok(session, "Usage: wrench-samples-smoke.mjs <agent-browser session> [section]");
 
+/** @param {string[]} args */
 function ab(...args) {
   const run = spawnSync("bunx", ["agent-browser", "--session", session, "--json", ...args], {
     encoding: "utf8",
   });
   if (run.error) throw run.error;
-  const envelope = JSON.parse(run.stdout || "{}");
+  const envelope = z
+    .object({ success: z.boolean(), error: z.unknown().optional() })
+    .parse(JSON.parse(run.stdout || "{}"));
   assert.equal(envelope.success, true, envelope.error ?? run.stderr);
-  return envelope.data;
+  return run.stdout;
 }
-const evaluate = (fn, ...args) =>
-  ab("eval", `(${fn.toString()})(...${JSON.stringify(args)})`).result;
+// Audited inputs are finite field indexes, labels, IDs, paths, and explicit null.
+const evaluate = createJsonEvaluator((args) => ab(...args));
+const pointSchema = z.tuple([z.number(), z.number()]);
+const cdpResponseSchema = z.object({
+  data: z.object({ cdpUrl: z.string().optional(), url: z.string().optional() }),
+});
+function cdpUrl() {
+  const first = cdpResponseSchema.parse(JSON.parse(ab("get", "cdp-url"))).data;
+  return first.cdpUrl ?? cdpResponseSchema.parse(JSON.parse(ab("get", "cdp-url"))).data.url;
+}
+const pagesSchema = z.array(
+  z.looseObject({ type: z.string(), url: z.string(), webSocketDebuggerUrl: z.string() }),
+);
+/** @param {number} ms */
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 // A key with modifiers (Ctrl+S), as the OS sends it: agent-browser's `press`
 // leaves a chord's modifier held, so chords go through raw CDP on the same
 // session. Only key/code/windowsVirtualKeyCode — never nativeVirtualKeyCode.
+/** @param {string} key
+ * @param {string} code
+ * @param {number} keyCode
+ * @param {number} modifiers */
 async function chord(key, code, keyCode, modifiers) {
-  const cdp = ab("get", "cdp-url").cdpUrl ?? ab("get", "cdp-url").url;
+  const cdp = cdpUrl();
   const base = String(cdp)
     .replace(/^ws/, "http")
     .replace(/\/devtools\/.*$/, "");
-  const pages = await (await fetch(`${base}/json`)).json();
+  const pages = pagesSchema.parse(await (await fetch(`${base}/json`)).json());
   const page = pages.find((t) => t.type === "page" && /\?user=/.test(t.url)) ?? pages[0];
   const ws = new WebSocket(page.webSocketDebuggerUrl);
   await new Promise((resolve) => (ws.onopen = resolve));
   let id = 0;
+  /** @param {string} method
+   * @param {Record<string, AgentBrowserJsonTypes.JsonValue>} params */
   const send = (method, params) =>
     new Promise((resolve) => {
       const n = ++id;
-      ws.addEventListener("message", function on(m) {
-        if (JSON.parse(m.data).id === n) {
+      ws.addEventListener("message", function on(/** @type {MessageEvent<unknown>} */ m) {
+        if (typeof m.data !== "string") return;
+        const response = z.object({ id: z.number().optional() }).parse(JSON.parse(m.data));
+        if (response.id === n) {
           ws.removeEventListener("message", on);
           resolve();
         }
@@ -63,21 +91,27 @@ async function chord(key, code, keyCode, modifiers) {
 // A pointer drag with a held button (a right-button connect drag), through
 // raw CDP: agent-browser's `mouse down` takes a button but sends no
 // intermediate moves with it held as the browser would.
+/** @param {[number,number]} from
+ * @param {[number,number]} to */
 async function mouseDrag([x1, y1], [x2, y2], button = "left") {
-  const cdp = ab("get", "cdp-url").cdpUrl ?? ab("get", "cdp-url").url;
+  const cdp = cdpUrl();
   const base = String(cdp)
     .replace(/^ws/, "http")
     .replace(/\/devtools\/.*$/, "");
-  const pages = await (await fetch(`${base}/json`)).json();
+  const pages = pagesSchema.parse(await (await fetch(`${base}/json`)).json());
   const page = pages.find((t) => t.type === "page" && /\?user=/.test(t.url)) ?? pages[0];
   const ws = new WebSocket(page.webSocketDebuggerUrl);
   await new Promise((resolve) => (ws.onopen = resolve));
   let id = 0;
+  /** @param {string} method
+   * @param {Record<string, AgentBrowserJsonTypes.JsonValue>} params */
   const send = (method, params) =>
     new Promise((resolve) => {
       const n = ++id;
-      ws.addEventListener("message", function on(m) {
-        if (JSON.parse(m.data).id === n) {
+      ws.addEventListener("message", function on(/** @type {MessageEvent<unknown>} */ m) {
+        if (typeof m.data !== "string") return;
+        const response = z.object({ id: z.number().optional() }).parse(JSON.parse(m.data));
+        if (response.id === n) {
           ws.removeEventListener("message", on);
           resolve();
         }
@@ -118,6 +152,9 @@ async function mouseDrag([x1, y1], [x2, y2], button = "left") {
   await sleep(400);
 }
 
+/** @template {AgentBrowserJsonTypes.JsonValue | undefined} Result
+ * @param {string} what
+ * @param {() => Result | Promise<Result>} fn */
 async function until(what, fn, ms = 15000) {
   for (let i = 0; i < ms / 250; i++) {
     const value = evaluate(fn);
@@ -128,6 +165,7 @@ async function until(what, fn, ms = 15000) {
 }
 
 // ── Page-side probes (run inside the browser) ─────────────────────────────
+/** @param {string} file */
 async function openSample(file) {
   const vfs = await import("/sdk/system/files.ts");
   const fixtures = ["todo-form.wrench", "todo-code.wrench", "rolodex.wrench", "star-rating.wrench"];
@@ -157,6 +195,7 @@ async function openSample(file) {
       },
     });
   }
+  /** @type {Partial<Record<string, Record<string,string>>>} */
   const legacyLibraries = {
     "address-book.wrench": {
       "/Home/Library/Wrench/Libraries/Contacts.wrench": "contacts-library.wrench",
@@ -165,8 +204,10 @@ async function openSample(file) {
       "/Home/Library/Wrench/Controls/Review Controls.wrench": "review-controls.wrench",
     },
   };
+  /** @type {SampleCatalogTypes.SampleEntry | undefined} */
+  const selectedSample = SAMPLES.find((s) => s.file === file);
   for (const [path, source] of Object.entries(
-    SAMPLES.find((s) => s.file === file)?.libraries ?? legacyLibraries[file] ?? {},
+    selectedSample?.libraries ?? legacyLibraries[file] ?? {},
   )) {
     for (const folder of [
       "/Home/Library/Wrench",
@@ -198,14 +239,17 @@ function runWindow() {
   return !!document.querySelector('.yore-window[name^="wrench-run"]');
 }
 // A run window: the first, or one form's (its frame name ends ":<form id>").
+/** @param {string | null} [form] */
 function runText(form) {
   const win = document.querySelector(
     `.yore-window[name^="wrench-run"]${form ? `[name$=":${form}"]` : ""}`,
   );
-  return win ? win.innerText + "\n" + collectShadowText(win) : "";
+  return win instanceof HTMLElement ? win.innerText + "\n" + collectShadowText(win) : "";
+  /** @param {Element | ShadowRoot} node
+   * @returns {string} */
   function collectShadowText(node) {
     let text = "";
-    for (const child of node.children ?? []) {
+    for (const child of node.children) {
       if (child.shadowRoot) {
         text += child.shadowRoot.textContent + "\n";
         text += collectShadowText(child.shadowRoot);
@@ -215,14 +259,18 @@ function runText(form) {
     return text;
   }
 }
+/** @param {number} index
+ * @param {string | null} [form] */
 function focusField(index, form) {
   const win = document.querySelector(
     `.yore-window[name^="wrench-run"]${form ? `[name$=":${form}"]` : ""}`,
   );
+  /** @type {HTMLInputElement[]} */
   const inputs = [];
+  /** @param {Element | ShadowRoot} node */
   const walk = (node) => {
-    for (const child of node.children ?? []) {
-      if (child.tagName === "INPUT") inputs.push(child);
+    for (const child of node.children) {
+      if (child instanceof HTMLInputElement) inputs.push(child);
       walk(child);
       if (child.shadowRoot) walk(child.shadowRoot);
     }
@@ -233,40 +281,47 @@ function focusField(index, form) {
   input.select();
   return true;
 }
+/** @param {string} label
+ * @param {string | null} [form] */
 function centerOf(label, form) {
   const win = document.querySelector(
     `.yore-window[name^="wrench-run"]${form ? `[name$=":${form}"]` : ""}`,
   );
-  let found = null;
+  /** @type {{element:Element|null}} */
+  const found = { element: null };
+  /** @param {Element | ShadowRoot} node */
   const walk = (node) => {
-    for (const child of node.children ?? []) {
-      if (!found && child.tagName === "BUTTON" && child.textContent.trim() === label) found = child;
+    for (const child of node.children) {
+      if (!found.element && child.tagName === "BUTTON" && child.textContent.trim() === label)
+        found.element = child;
       walk(child);
       if (child.shadowRoot) walk(child.shadowRoot);
     }
   };
   walk(win);
   // Not a button (a RadioButton, a Label): the element showing that text.
-  if (!found) {
+  if (!found.element) {
+    /** @param {Element | ShadowRoot} node */
     const leaf = (node) => {
-      for (const child of node.children ?? []) {
-        if (!found && child.children.length === 0 && child.textContent.trim() === label)
-          found = child;
+      for (const child of node.children) {
+        if (!found.element && child.children.length === 0 && child.textContent.trim() === label)
+          found.element = child;
         leaf(child);
         if (child.shadowRoot) leaf(child.shadowRoot);
       }
     };
     leaf(win);
   }
-  const r = found.getBoundingClientRect();
+  const r = found.element.getBoundingClientRect();
   return [Math.round(r.left + r.width / 2), Math.round(r.top + r.height / 2)];
 }
 function dialogText() {
   const dialog = document.querySelector(".yore-dialog");
-  if (!dialog) return "";
+  if (!(dialog instanceof HTMLElement)) return "";
   let text = dialog.innerText;
+  /** @param {Element | ShadowRoot} node */
   const walk = (node) => {
-    for (const child of node.children ?? []) {
+    for (const child of node.children) {
       if (child.shadowRoot) text += child.shadowRoot.textContent;
       walk(child);
     }
@@ -345,12 +400,15 @@ class Form1 is Form {
   });
   return true;
 }
+/** @param {number} index */
 function fieldValue(index) {
   const win = document.querySelector('.yore-window[name^="wrench-run"]');
+  /** @type {HTMLInputElement[]} */
   const inputs = [];
+  /** @param {Element | ShadowRoot} node */
   const walk = (node) => {
-    for (const child of node.children ?? []) {
-      if (child.tagName === "INPUT") inputs.push(child);
+    for (const child of node.children) {
+      if (child instanceof HTMLInputElement) inputs.push(child);
       walk(child);
       if (child.shadowRoot) walk(child.shadowRoot);
     }
@@ -365,6 +423,7 @@ async function killWrench() {
 }
 
 // ── Driver ───────────────────────────────────────────────────────────────
+/** @param {string} file */
 async function start(file, resetPersisted = true) {
   evaluate((name) => {
     if (localStorage["yore.wrench.smokeDebug"] === "1") console.log(`[wrench-smoke] start ${name}`);
@@ -380,20 +439,24 @@ async function start(file, resetPersisted = true) {
     "bill-splitter.wrench": "/Home/Documents/Dinner.json",
   }[file];
   if (persisted && resetPersisted) {
-    await evaluate(async (path) => {
+    evaluate(async (path) => {
       const vfs = await import("/sdk/system/files.ts");
       if (await vfs.exists(path)) await vfs.remove(path);
     }, persisted);
+    await Promise.resolve();
   }
   if (file === "smoke-keys.wrench") {
-    await evaluate(writeKeysProject);
-    await evaluate(async (path) => {
+    evaluate(writeKeysProject);
+    await Promise.resolve();
+    evaluate(async (path) => {
       const registry = await import("/sdk/system/apps.ts");
       const app = await registry.loadAppModule("wrench");
       await app.openFile({ path });
       return true;
     }, "/Home/Documents/Wrench/smoke-keys.wrench");
-  } else await evaluate(openSample, file);
+    await Promise.resolve();
+  } else evaluate(openSample, file);
+  await Promise.resolve();
   await sleep(2500);
   ab("press", "F5");
   if (file === "chat-room.wrench") {
@@ -406,8 +469,10 @@ async function start(file, resetPersisted = true) {
   await until("the run window", runWindow);
   await sleep(800);
 }
+/** @param {string} label
+ * @param {string | null} [form] */
 async function click(label, form) {
-  const [x, y] = evaluate(centerOf, label, form ?? null);
+  const [x, y] = pointSchema.parse(evaluate(centerOf, label, form ?? null));
   ab("mouse", "move", String(Math.round(x)), String(Math.round(y)));
   ab("mouse", "down");
   ab("mouse", "up");
@@ -416,10 +481,12 @@ async function click(label, form) {
 
 const results = [];
 const failures = [];
-let matchedSection = false;
+const sections = { matched: false };
+/** @param {string} name
+ * @param {() => Promise<void>} run */
 async function check(name, run) {
   if (only !== undefined && name !== only) return;
-  matchedSection = true;
+  sections.matched = true;
   try {
     await run();
   } catch (error) {
@@ -457,11 +524,16 @@ assert.ok(desktopReady, "desktop did not finish booting");
 ab("set", "viewport", "1440", "900");
 // Page-side copies of the text probes, for the inline waits below (an
 // evaluated function cannot see this script's own functions).
-ab("eval", `window.__smokeRunText = ${runText}; window.__smokeDialogText = ${dialogText}; true`);
+ab(
+  "eval",
+  `window.__smokeRunText = ${String(runText)}; window.__smokeDialogText = ${String(dialogText)}; true`,
+);
 // The designer's visible text (the surface paints a bound row's formula).
+/** @param {Element | ShadowRoot} node
+ * @returns {string} */
 function collectAllShadowText(node) {
   let text = "";
-  for (const child of node.children ?? []) {
+  for (const child of node.children) {
     if (child.shadowRoot) {
       text += child.shadowRoot.textContent + "\n";
       text += collectAllShadowText(child.shadowRoot);
@@ -472,11 +544,13 @@ function collectAllShadowText(node) {
 }
 function designText() {
   const win = document.querySelector('.yore-window[app="wrench"]');
-  return win ? win.innerText + "\n" + window.__smokeCollectShadowText(win) : "";
+  return win instanceof HTMLElement
+    ? win.innerText + "\n" + window.__smokeCollectShadowText(win)
+    : "";
 }
 ab(
   "eval",
-  `window.__smokeCollectShadowText = ${collectAllShadowText}; window.__smokeDesignText = ${designText}; true`,
+  `window.__smokeCollectShadowText = ${String(collectAllShadowText)}; window.__smokeDesignText = ${String(designText)}; true`,
 );
 
 await check("hello", async () => {
@@ -486,12 +560,12 @@ await check("hello", async () => {
   await click("Say Hello");
   await until("the Dialog sheet", () => !!document.querySelector(".yore-dialog"));
   const greeting = evaluate(dialogText);
-  assert.match(greeting, /Hello, Ada!/, `Dialog.alert said: ${greeting}`);
+  assert.match(greeting, /Hello, Ada!/, `Dialog.alert said: ${String(greeting)}`);
   // Untitled, the sheet takes the title of the form whose code asked.
   const dialogTitle = evaluate(
     () => document.querySelector(".yore-dialog")?.getAttribute("label") ?? "",
   );
-  assert.equal(dialogTitle, "Hello", `the Dialog sheet's title: ${dialogTitle}`);
+  assert.equal(dialogTitle, "Hello", `the Dialog sheet's title: ${String(dialogTitle)}`);
   assert.match(evaluate(runText), /Hello, Ada!/, "the label shows the greeting");
   ab("press", "Enter");
   results.push("hello: label + Dialog.alert say Hello, Ada!");
@@ -527,7 +601,7 @@ await check("keys", async () => {
   );
   await sleep(600);
   assert.match(evaluate(runText), /clicks 4(?!\d)/, "exactly one Click each");
-  const [keysLeft, keysTop] = evaluate(formOrigin);
+  const [keysLeft, keysTop] = pointSchema.parse(evaluate(formOrigin));
   await mouseDrag([keysLeft + 100, keysTop + 143], [keysLeft + 100, keysTop + 143]);
   assert.doesNotMatch(
     evaluate(runText),
@@ -544,7 +618,7 @@ await check("stopwatch", async () => {
   ab("press", "Enter"); // the Default button: Start
   await sleep(1500);
   const ticked = evaluate(runText);
-  assert.match(ticked, /\b[1-9]\.\d\b|\b0\.[1-9]\b/, `the Timer ticks: ${ticked}`);
+  assert.match(ticked, /\b[1-9]\.\d\b|\b0\.[1-9]\b/, `the Timer ticks: ${String(ticked)}`);
   ab("press", "Escape"); // the Cancel button: Reset
   await sleep(400);
   results.push(
@@ -565,9 +639,11 @@ await check("todo-form", async () => {
   // The second row's Remove: the handler gets the row's item.
   const remove = evaluate(() => {
     const win = document.querySelector('.yore-window[name^="wrench-run"]');
+    /** @type {Element[]} */
     const hits = [];
+    /** @param {Element | ShadowRoot} node */
     const walk = (node) => {
-      for (const child of node.children ?? []) {
+      for (const child of node.children) {
         if (child.tagName === "BUTTON" && child.textContent.trim() === "Remove") hits.push(child);
         walk(child);
         if (child.shadowRoot) walk(child.shadowRoot);
@@ -608,35 +684,39 @@ await check("rolodex", async () => {
 await check("rolodex cords", async () => {
   evaluate(killWrench);
   await sleep(500);
-  await evaluate(openSample, "rolodex.wrench");
+  evaluate(openSample, "rolodex.wrench");
+  await Promise.resolve();
   await sleep(2500);
+  /** @param {string} match */
   const designRect = (match) =>
     evaluate((matcher) => {
       const win = document.querySelector('.yore-window[app="wrench"]');
       const re = new RegExp(matcher);
-      let found = null;
+      /** @type {{element:Element|null}} */
+      const found = { element: null };
+      /** @param {Element | ShadowRoot} node */
       const walk = (node) => {
-        for (const child of node.children ?? []) {
+        for (const child of node.children) {
           if (
-            !found &&
+            !found.element &&
             child.tagName === "BUTTON" &&
             re.test(child.getAttribute("aria-label") ?? child.textContent.trim())
           )
-            found = child;
+            found.element = child;
           walk(child);
           if (child.shadowRoot) walk(child.shadowRoot);
         }
       };
       walk(win);
-      if (!found) return null;
-      const r = found.getBoundingClientRect();
+      if (!found.element) return null;
+      const r = found.element.getBoundingClientRect();
       return [Math.round(r.left + r.width / 2), Math.round(r.top + r.height / 2)];
     }, match);
   const chip = designRect("^rolodex — Store$");
   const addButton = designRect("^Add$");
   assert.ok(
     chip && addButton,
-    `the Store chip and the Add button are on screen: ${chip} ${addButton}`,
+    `the Store chip and the Add button are on screen: ${String(chip)} ${String(addButton)}`,
   );
   await mouseDrag(chip, addButton, "right");
   await until("the compatible-bindings popup", () =>
@@ -645,22 +725,24 @@ await check("rolodex cords", async () => {
     ),
   );
   const row = evaluate(() => {
-    let found = null;
+    /** @type {{element:Element|null}} */
+    const found = { element: null };
+    /** @param {Element | ShadowRoot} node */
     const walk = (node) => {
-      for (const child of node.children ?? []) {
+      for (const child of node.children) {
         if (
-          !found &&
+          !found.element &&
           child.children.length === 0 &&
           child.textContent.trim() === "Text ← rolodex.state"
         )
-          found = child;
+          found.element = child;
         walk(child);
         if (child.shadowRoot) walk(child.shadowRoot);
       }
     };
     walk(document.body);
-    if (!found) return null;
-    const r = found.getBoundingClientRect();
+    if (!found.element) return null;
+    const r = found.element.getBoundingClientRect();
     return [Math.round(r.left + r.width / 2), Math.round(r.top + r.height / 2)];
   });
   assert.ok(row, "the popup lists Text ← rolodex.state");
@@ -723,10 +805,12 @@ await check("address-book Card", async () => {
 // button shows, in the file's order, side by side on one row inside the bar.
 function toolbarButtons() {
   const win = document.querySelector('.yore-window[name^="wrench-run"]');
+  /** @type {{label:string,left:number,top:number}[]} */
   const found = [];
+  /** @param {Element | ShadowRoot} node */
   const walk = (node) => {
-    for (const child of node.children ?? []) {
-      if (child.getAttribute?.("data-yore-recipe") === "tool-button") {
+    for (const child of node.children) {
+      if (child.getAttribute("data-yore-recipe") === "tool-button") {
         const rect = child.getBoundingClientRect();
         found.push({
           label: child.getAttribute("aria-label") ?? child.getAttribute("title") ?? "",
@@ -763,6 +847,7 @@ await check("address-book print", async () => {
     localStorage["yore.print.hold"] = "1";
   });
   await start("address-book.wrench", false);
+  /** @param {string} label */
   async function paletteCommand(label) {
     // The title opens the window's Command Palette; typing the row's label
     // finds it (the form's File ▸ commands are searchable as "File ▸ Print …"), Enter runs it.
@@ -777,7 +862,9 @@ await check("address-book print", async () => {
     if (label === "Print Contact") await click("Ada Lovelace");
     await paletteCommand(label);
     await until("the held print job", () => window.yorePrint?.held());
-    evaluate(() => window.yorePrint.release());
+    evaluate(() => {
+      window.yorePrint.release();
+    });
   }
   evaluate(() => {
     delete localStorage["yore.print.hold"];
@@ -793,8 +880,10 @@ function formOrigin() {
   const r = (body ?? win).getBoundingClientRect();
   return [Math.round(r.left), Math.round(r.top)];
 }
+/** @param {number} x
+ * @param {number} y */
 async function clickAt(x, y) {
-  const [left, top] = evaluate(formOrigin);
+  const [left, top] = pointSchema.parse(evaluate(formOrigin));
   ab("mouse", "move", String(left + x), String(top + y));
   ab("mouse", "down");
   ab("mouse", "up");
@@ -809,7 +898,10 @@ await check("analog-clock", async () => {
   );
   await sleep(2200);
   const later = evaluate(runText).match(/\d\d:\d\d:\d\d/)?.[0];
-  assert.ok(later && later !== first, `Timers.every repaints the face: ${first} → ${later}`);
+  assert.ok(
+    later && later !== first,
+    `Timers.every repaints the face: ${first} → ${String(later)}`,
+  );
   results.push(
     `analog-clock: Paint draws Date.now() (${first}), Timers.every refreshes it (${later})`,
   );
@@ -823,6 +915,7 @@ await check("animated canvases", async () => {
     localStorage.setItem("yore.wrench.frameDebug", "1");
     window.__smokeFrames = { paints: 0, done: 0 };
     const log = console.log.bind(console);
+    /** @param {unknown[]} a */
     console.log = (...a) => {
       const line = a.join(" ");
       if (/\[wrench-frame\].* paint frame=/.test(line)) window.__smokeFrames.paints++;
@@ -846,7 +939,7 @@ await check("animated canvases", async () => {
     );
     assert.doesNotMatch(evaluate(runText), /Error|error:/, `no error in the ${file} run`);
     results.push(
-      `${file.replace(".wrench", "")}: ${what} (${painted.paints} Paints, ${painted.done} frames done)`,
+      `${file.replace(".wrench", "")}: ${what} (${String(painted.paints)} Paints, ${String(painted.done)} frames done)`,
     );
   }
 });
@@ -859,10 +952,12 @@ await check("sketchbook", async () => {
   });
   await start("sketchbook.wrench");
   await until("the pad's first Paint", () => window.__smokeFrames.paints > 0);
-  const pad = evaluate(() => {
-    const r = document.querySelector('.yore-window[name^="wrench-run"]').getBoundingClientRect();
-    return { x: r.x, y: r.y };
-  });
+  const pad = z.object({ x: z.number(), y: z.number() }).parse(
+    evaluate(() => {
+      const r = document.querySelector('.yore-window[name^="wrench-run"]').getBoundingClientRect();
+      return { x: r.x, y: r.y };
+    }),
+  );
   const before = evaluate(() => window.__smokeFrames.paints);
   ab("mouse", "move", String(pad.x + 60), String(pad.y + 100));
   ab("mouse", "down");
@@ -873,12 +968,17 @@ await check("sketchbook", async () => {
     window.__smokeFrames.paints >= 4 ? window.__smokeFrames.paints : null,
   );
   // (until's probe runs in the page: `before` is only this script's.)
-  assert.ok(after - before >= 3, `the drag repainted the pad (${before} → ${after} Paints)`);
+  assert.ok(
+    after - before >= 3,
+    `the drag repainted the pad (${String(before)} → ${String(after)} Paints)`,
+  );
   assert.doesNotMatch(evaluate(runText), /Error|error:/, "no error in the Sketchbook run");
   results.push(
-    `sketchbook: a mouse drag is a stroke, repainted by Paint (${after - before} Paints)`,
+    `sketchbook: a mouse drag is a stroke, repainted by Paint (${String(after - before)} Paints)`,
   );
-  evaluate(() => localStorage.removeItem("yore.wrench.frameDebug"));
+  evaluate(() => {
+    localStorage.removeItem("yore.wrench.frameDebug");
+  });
 });
 
 await check("tic-tac-toe", async () => {
@@ -890,7 +990,7 @@ await check("tic-tac-toe", async () => {
       row = Math.floor(cell / 3);
     await clickAt(30 + col * 80 + 40, 20 + row * 80 + 40);
   }
-  assert.match(evaluate(runText), /X wins/, `three in a row: ${evaluate(runText)}`);
+  assert.match(evaluate(runText), /X wins/, `three in a row: ${String(evaluate(runText))}`);
   await click("New Game");
   assert.match(evaluate(runText), /X to play/, "New Game clears the board");
   results.push("tic-tac-toe: clicks on Labels inside the PictureBox board play; X wins; New Game");
@@ -902,9 +1002,11 @@ await check("address-book resize", async () => {
   // The run window's resize grip, dragged 120 × 80 bigger.
   function grip() {
     const win = document.querySelector('.yore-window[name^="wrench-run"]');
+    /** @type {Element[]} */
     const all = [];
+    /** @param {Element | ShadowRoot} node */
     const walk = (node) => {
-      for (const child of node.children ?? []) {
+      for (const child of node.children) {
         all.push(child);
         walk(child);
         if (child.shadowRoot) walk(child.shadowRoot);
@@ -915,7 +1017,7 @@ await check("address-book resize", async () => {
     const r = handle.getBoundingClientRect();
     return [Math.round(r.left + r.width / 2), Math.round(r.top + r.height / 2)];
   }
-  const [gx, gy] = evaluate(grip);
+  const [gx, gy] = pointSchema.parse(evaluate(grip));
   ab("mouse", "move", String(gx), String(gy));
   ab("mouse", "down");
   for (let i = 1; i <= 6; i++) ab("mouse", "move", String(gx + i * 20), String(gy + i * 14));
@@ -951,8 +1053,10 @@ await check("star-rating", async () => {
 // ── F17: drag and drop ───────────────────────────────────────────────────
 // A pointer drag in form coordinates: press, move in steps with the button
 // held (Draggable starts after 4 px), let go.
+/** @param {[number,number]} from
+ * @param {[number,number]} to */
 async function dragAt(from, to) {
-  const [left, top] = evaluate(formOrigin);
+  const [left, top] = pointSchema.parse(evaluate(formOrigin));
   await mouseDrag(
     [Math.round(left + from[0]), Math.round(top + from[1])],
     [Math.round(left + to[0]), Math.round(top + to[1])],
@@ -969,9 +1073,11 @@ await check("drag-and-drop", async () => {
   );
   // The Fruit list let go of it (its DragEnd ran after the Basket's Drop).
   const fruitRows = evaluate(() => {
+    /** @type {string[]} */
     const found = [];
+    /** @param {Element | ShadowRoot} node */
     const walk = (node) => {
-      for (const el of node.querySelectorAll?.("*") ?? []) {
+      for (const el of node.querySelectorAll("*")) {
         if (el.getAttribute("role") === "listbox") found.push(el.textContent);
         if (el.shadowRoot) walk(el.shadowRoot);
       }
@@ -980,23 +1086,26 @@ await check("drag-and-drop", async () => {
     return found;
   });
   assert.equal(fruitRows.length >= 2, true, `the lists: ${JSON.stringify(fruitRows)}`);
-  assert.doesNotMatch(fruitRows[0], /Banana/, `Fruit: ${fruitRows[0]}`);
-  assert.match(fruitRows[1], /Banana/, `Basket: ${fruitRows[1]}`);
+  assert.doesNotMatch(fruitRows[0], /Banana/, `Fruit: ${String(fruitRows[0])}`);
+  assert.match(fruitRows[1], /Banana/, `Basket: ${String(fruitRows[1])}`);
   // The note (Draggable Label at 20, 222, 110 x 30) dropped on the form's
   // background lands centred on the pointer.
   function noteAt() {
     const win = document.querySelector('.yore-window[name^="wrench-run"]');
     const origin = (win.querySelector(".yore-window-body") ?? win).getBoundingClientRect();
-    let note = null;
+    /** @type {{element:Element|null}} */
+    const note = { element: null };
+    /** @param {Element | ShadowRoot} node */
     const walk = (node) => {
-      for (const el of node.querySelectorAll?.("*") ?? []) {
-        if (!note && el.children.length === 0 && el.textContent === "Drag me") note = el;
+      for (const el of node.querySelectorAll("*")) {
+        if (!note.element && el.children.length === 0 && el.textContent === "Drag me")
+          note.element = el;
         if (el.shadowRoot) walk(el.shadowRoot);
       }
     };
     walk(win);
-    if (!note) return null;
-    const box = note.closest("[data-yore-widget]") ?? note;
+    if (!note.element) return null;
+    const box = note.element.closest("[data-yore-widget]") ?? note.element;
     const r = box.getBoundingClientRect();
     return [Math.round(r.left - origin.left), Math.round(r.top - origin.top)];
   }
@@ -1004,10 +1113,10 @@ await check("drag-and-drop", async () => {
   await dragAt([75, 237], [400, 285]);
   await sleep(400);
   const noteAfter = evaluate(noteAt);
-  assert.ok(noteBefore && noteAfter, `the note: ${noteBefore} → ${noteAfter}`);
+  assert.ok(noteBefore && noteAfter, `the note: ${String(noteBefore)} → ${String(noteAfter)}`);
   assert.ok(
     noteAfter[0] - noteBefore[0] > 250 && noteAfter[1] - noteBefore[1] > 30,
-    `the note moved: ${noteBefore} → ${noteAfter}`,
+    `the note moved: ${String(noteBefore)} → ${String(noteAfter)}`,
   );
   // A handler's crash shows a BSOD over the desktop, not in the run window.
   assert.doesNotMatch(
@@ -1015,20 +1124,22 @@ await check("drag-and-drop", async () => {
     /A problem has been detected/,
   );
   results.push(
-    `drag-and-drop: a pressed ListBox row drags to the other list; the note drags ${noteBefore} → ${noteAfter}`,
+    `drag-and-drop: a pressed ListBox row drags to the other list; the note drags ${String(noteBefore)} → ${String(noteAfter)}`,
   );
 });
 
 // ── Bill Splitter: people, items, tip, save / new / open, the clipboard ──
 await check("bill-splitter", async () => {
-  await evaluate(async () => {
+  evaluate(async () => {
     const vfs = await import("/sdk/system/files.ts");
     try {
       await vfs.moveToTrash("/Home/Documents/Bill.json");
     } catch {}
     return true;
   });
+  await Promise.resolve();
   await start("bill-splitter.wrench");
+  /** @param {string} text */
   const money = (text) =>
     [...text.matchAll(/: \$(\d+\.\d\d)/g)].map((m) => Math.round(Number(m[1]) * 100));
   const grandTotal = () =>
@@ -1047,7 +1158,7 @@ await check("bill-splitter", async () => {
   await click("20%");
   await until("20% tip", () => /Tip \$15\.90/.test(window.__smokeRunText()));
   const shares = money(evaluate(runText).split("Items")[0]);
-  assert.equal(shares.length, 4, `four people: ${shares}`);
+  assert.equal(shares.length, 4, `four people: ${String(shares)}`);
   assert.equal(
     shares.reduce((a, b) => a + b, 0),
     grandTotal(),
@@ -1067,9 +1178,11 @@ await check("bill-splitter", async () => {
   await sleep(800);
   const picked = evaluate(() => {
     const picker = document.querySelector(".yore-dialog-resizable");
+    /** @type {Element[]} */
     const all = [];
+    /** @param {Element | ShadowRoot} node */
     const walk = (node) => {
-      for (const child of node.children ?? []) {
+      for (const child of node.children) {
         all.push(child);
         walk(child);
         if (child.shadowRoot) walk(child.shadowRoot);
@@ -1092,7 +1205,7 @@ await check("bill-splitter", async () => {
   await click("Copy Summary");
   await until("copied", () => /Copied the summary|Clipboard/.test(window.__smokeRunText()));
   results.push(
-    `bill-splitter: add a person (Enter), a shared item, 20% tip; ${shares.length} shares sum to the total; Save / New / Open round trip; Copy Summary (${/Copied/.test(evaluate(runText)) ? "copied" : "clipboard refused by the browser"})`,
+    `bill-splitter: add a person (Enter), a shared item, 20% tip; ${String(shares.length)} shares sum to the total; Save / New / Open round trip; Copy Summary (${/Copied/.test(evaluate(runText)) ? "copied" : "clipboard refused by the browser"})`,
   );
 });
 
@@ -1110,7 +1223,9 @@ await check("glyph-finder", async () => {
     const n = Number(window.__smokeRunText().match(/(\d+) glyphs?/)?.[1] ?? 0);
     return n > 0 && n < 1000 ? n : null;
   });
-  results.push(`glyph-finder: Http.fetch lists ${all} glyphs; typing "search" leaves ${found}`);
+  results.push(
+    `glyph-finder: Http.fetch lists ${all} glyphs; typing "search" leaves ${String(found)}`,
+  );
 });
 
 // ── G6c: Audio.tone on the audio clock, Audio.spectrum ──────────────────
@@ -1126,24 +1241,29 @@ await check("beat-box", async () => {
   assert.doesNotMatch(evaluate(runText), /A problem has been detected/);
   ab("press", "Enter");
   await until("stopped", () => /Play/.test(window.__smokeRunText()));
-  results.push(`beat-box: Play schedules the drums (audio context ${audioState}), Stop stops`);
+  results.push(
+    `beat-box: Play schedules the drums (audio context ${String(audioState)}), Stop stops`,
+  );
 });
 
 // ── G1.4: Todo (Code) — no designed form; Main.run() builds its window ──
 // The window has no run-window frame name: it is found by its title.
+/** @param {string} label */
 function codeWindow(label) {
   return [...document.querySelectorAll(".yore-window")].find(
     (w) => (w.getAttribute("label") ?? "") === label,
   );
 }
+/** @param {string} label */
 function codeWindowText(label) {
   const win = [...document.querySelectorAll(".yore-window")].find(
     (w) => (w.getAttribute("label") ?? "") === label,
   );
-  if (!win) return "";
+  if (!(win instanceof HTMLElement)) return "";
   let text = win.innerText + "\n";
+  /** @param {Element | ShadowRoot} node */
   const walk = (node) => {
-    for (const child of node.children ?? []) {
+    for (const child of node.children) {
       if (child.shadowRoot) {
         text += child.shadowRoot.textContent + "\n";
         walk(child.shadowRoot);
@@ -1155,18 +1275,23 @@ function codeWindowText(label) {
   return text;
 }
 // The centre of the n-th element in window `label` that `match` picks.
+/** @param {string} label
+ * @param {string} kind
+ * @param {number} nth */
 function codeWindowPoint(label, kind, nth) {
   const win = [...document.querySelectorAll(".yore-window")].find(
     (w) => (w.getAttribute("label") ?? "") === label,
   );
+  /** @type {Element[]} */
   const found = [];
+  /** @param {Element | ShadowRoot} node */
   const walk = (node) => {
-    for (const child of node.children ?? []) {
+    for (const child of node.children) {
       const hit =
         kind === "input"
-          ? child.tagName === "INPUT" && child.type !== "checkbox"
+          ? child instanceof HTMLInputElement && child.type !== "checkbox"
           : kind === "checkbox"
-            ? child.tagName === "INPUT" && child.type === "checkbox"
+            ? child instanceof HTMLInputElement && child.type === "checkbox"
             : child.tagName === "BUTTON" && child.textContent.trim() === kind;
       if (hit) found.push(child);
       walk(child);
@@ -1174,22 +1299,25 @@ function codeWindowPoint(label, kind, nth) {
     }
   };
   walk(win);
-  const r = found[nth]?.getBoundingClientRect();
+  const r = found.find((_, index) => index === nth)?.getBoundingClientRect();
   return r ? [Math.round(r.left + r.width / 2), Math.round(r.top + r.height / 2)] : null;
 }
+/** @param {string} label
+ * @param {string} kind */
 async function clickCode(label, kind, nth = 0) {
-  const at = evaluate(codeWindowPoint, label, kind, nth);
-  assert.ok(at, `no ${kind} #${nth} in ${label}`);
+  const at = pointSchema.parse(evaluate(codeWindowPoint, label, kind, nth));
+  assert.ok(at, `no ${kind} #${String(nth)} in ${label}`);
   ab("mouse", "move", String(at[0]), String(at[1]));
   ab("mouse", "down");
   ab("mouse", "up");
   await sleep(500);
 }
 await check("todo-code", async () => {
-  ab("eval", `window.__smokeCodeText = ${codeWindowText}; true`);
+  ab("eval", `window.__smokeCodeText = ${String(codeWindowText)}; true`);
   evaluate(killWrench);
   await sleep(500);
-  await evaluate(openSample, "todo-code.wrench");
+  evaluate(openSample, "todo-code.wrench");
+  await Promise.resolve();
   await sleep(2500);
   ab("press", "F5");
   await until("the Todo window", () => /3 things left/.test(window.__smokeCodeText("Todo")));
@@ -1259,7 +1387,7 @@ await check("chat-room", async () => {
 
 // ── Dinner Review (F15.5): UserControls from a Controls pack ──────────
 await check("dinner-review", async () => {
-  await evaluate(async () => {
+  evaluate(async () => {
     const vfs = await import("/sdk/system/files.ts");
     for (const folder of ["/Home/Library/Wrench", "/Home/Library/Wrench/Controls"])
       if (!(await vfs.exists(folder))) await vfs.mkdir(folder);
@@ -1273,6 +1401,7 @@ await check("dinner-review", async () => {
     });
     return true;
   });
+  await Promise.resolve();
   await start("dinner-review.wrench");
   // Service's stored value (3) and Noise's (4) reached them before Load.
   assert.match(evaluate(runText), /0 \/ 5[\s\S]*3 \/ 5[\s\S]*Noise/, "the pack's controls, stored");
@@ -1287,43 +1416,58 @@ await check("dinner-review", async () => {
 // Notes' document host opens new windows from its URL and verb.
 await check("notes verbs", async () => {
   evaluate(killWrench);
-  const made = await evaluate(async () => {
-    const text = await (await fetch("/test-fixtures/wrench/legacy-samples/notes.wrench")).text();
-    const pm = await import("/sdk/wren/runtime/project-model.ts");
-    const dr = await import("/sdk/wren/droplets.ts");
-    const project = pm.parseProject(text);
-    const result = await dr.makeApp({
-      sourceId: "smoke-notes",
-      name: "Notes",
-      body: text,
-      icon: "note",
-      startMenu: false,
-      desktop: false,
-      app: pm.appSpecRecord(project.project.app),
-    });
-    await (await import("/sdk/system/urls.ts")).dispatchUrl("notes:new");
-    return result.id;
-  });
+  const made = z.string().parse(
+    await Promise.resolve(
+      evaluate(async () => {
+        const text = await (
+          await fetch("/test-fixtures/wrench/legacy-samples/notes.wrench")
+        ).text();
+        const pm = await import("/sdk/wren/runtime/project-model.ts");
+        const dr = await import("/sdk/wren/droplets.ts");
+        const project = pm.parseProject(text);
+        const result = await dr.makeApp({
+          sourceId: "smoke-notes",
+          name: "Notes",
+          body: text,
+          icon: "note",
+          startMenu: false,
+          desktop: false,
+          app: pm.appSpecRecord(project.project.app),
+        });
+        await (await import("/sdk/system/urls.ts")).dispatchUrl("notes:new");
+        return result.id;
+      }),
+    ),
+  );
   await until("notes:new opened a document", () =>
     [...document.querySelectorAll(".yore-window")].some((w) =>
       /:f_memo~/.test(w.getAttribute("name") ?? ""),
     ),
   );
-  const answer = await evaluate(async (id) => {
-    const scripting = await import("/sdk/system/scripting/apps.ts");
-    await (await import("/sdk/system/scripting.ts")).setPermission(id, "always");
-    return scripting.tell(id, "newNote", { text: "from the smoke" });
-  }, made);
+  const answer = await Promise.resolve(
+    evaluate(async (id) => {
+      const scripting = await import("/sdk/system/scripting/apps.ts");
+      await (await import("/sdk/system/scripting.ts")).setPermission(id, "always");
+      const reply = await scripting.tell(id, "newNote", { text: "from the smoke" });
+      if (typeof reply !== "string") throw new Error("newNote must return its document path");
+      return reply;
+    }, made),
+  );
   assert.match(String(answer), /\/Notes\/Note \d+\.wrennote$/);
-  await evaluate(async (id) => (await import("/sdk/system/apps.ts")).killApp(id), made);
+  evaluate(async (id) => {
+    (await import("/sdk/system/apps.ts")).killApp(id);
+  }, made);
+  await Promise.resolve();
   results.push("notes: URL and newNote verb open document windows");
 });
 
 evaluate(killWrench);
-if (only !== undefined && !matchedSection)
+if (only !== undefined && !sections.matched)
   failures.push({ name: only, detail: `unknown smoke section "${only}"` });
-for (const line of results) console.log(`PASS ${line}`);
-console.log(`Wrench samples smoke: ${results.length} passed, ${failures.length} failed`);
+for (const line of results) console.log(`PASS ${String(line)}`);
+console.log(
+  `Wrench samples smoke: ${String(results.length)} passed, ${String(failures.length)} failed`,
+);
 if (failures.length) {
   for (const { name, detail } of failures) console.error(`FAIL ${name}: ${detail}`);
   process.exitCode = 1;

@@ -61,8 +61,12 @@ export function acquireNativeDesktopFrame<TPixels, TSurface extends { dispose():
       if (disposed) return;
       disposed = true;
       attemptNativeDesktopCleanups("Native desktop frame disposal failed", [
-        () => surface.dispose(),
-        () => options.freePixels(pixels),
+        () => {
+          surface.dispose();
+        },
+        () => {
+          options.freePixels(pixels);
+        },
       ]);
     },
   });

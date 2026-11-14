@@ -1,3 +1,4 @@
+import { widgetKernel } from "../widget-kernel-access.ts";
 import { expect, test } from "bun:test";
 import { signal } from "../../../std/signal.ts";
 import { Select } from "./select.ts";
@@ -16,7 +17,7 @@ test("Select binds a non-first value into its custom trigger and visible label",
   ]).bindValue(value);
 
   expect(select.getValue()).toBe("second");
-  expect(select.snapshot().children).toMatchObject([
+  expect(widgetKernel(select).snapshot().children).toMatchObject([
     { kind: "text", state: { content: { text: "Second", textStyle: "inline" } } },
     {
       kind: "icon",
@@ -26,7 +27,7 @@ test("Select binds a non-first value into its custom trigger and visible label",
 
   value.set("first");
   expect(select.getValue()).toBe("first");
-  expect(select.snapshot()).toMatchObject({
+  expect(widgetKernel(select).snapshot()).toMatchObject({
     kind: "box",
     state: {
       paint: { recipe: "select" },
@@ -43,7 +44,7 @@ test("Select preserves its subtle caret and disabled trigger contracts", () => {
     .popupStyle("context")
     .enabled(false);
 
-  expect(select.snapshot()).toMatchObject({
+  expect(widgetKernel(select).snapshot()).toMatchObject({
     state: {
       layout: { mode: "row", align: "center" },
       paint: { opacity: 0.55, cursor: "default", pointerEvents: "none" },
@@ -93,11 +94,11 @@ const layoutEnvironment: SceneLayoutEnvironment = {
 };
 
 function labelWidth(select: Select, root: Box): number {
-  const scene = new RetainedScene(root.snapshot());
+  const scene = new RetainedScene(widgetKernel(root).snapshot());
   const layout = new SceneLayout();
   try {
     layout.flush(scene, layoutEnvironment);
-    const label = select.snapshot().children[0];
+    const label = widgetKernel(select).snapshot().children[0];
     return layout.get(label.id).rect.width;
   } finally {
     layout.dispose();

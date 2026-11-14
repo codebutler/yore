@@ -126,7 +126,9 @@ export async function bootEngine({ host }: BootEngineOptions): Promise<EngineIns
     const ready = new Promise<void>((res, rej) => {
       readyResolve = res;
       readyReject = rej;
-      setTimeout(() => rej(new Error("tic80: worker never became ready")), 60_000);
+      setTimeout(() => {
+        rej(new Error("tic80: worker never became ready"));
+      }, 60_000);
     });
     token.abort = () => {
       readyReject(new BootCancelledError("tic80"));
@@ -163,8 +165,12 @@ export async function bootEngine({ host }: BootEngineOptions): Promise<EngineIns
       if (e.path) localBacking.invalidatePath(e.path);
     });
     cleanups.push(
-      () => ticWatch.cancel(),
-      () => libraryWatch.cancel(),
+      () => {
+        ticWatch.cancel();
+      },
+      () => {
+        libraryWatch.cancel();
+      },
     );
 
     worker.onmessage = (e: MessageEvent) => {
@@ -220,7 +226,9 @@ export async function bootEngine({ host }: BootEngineOptions): Promise<EngineIns
     cleanups.push(
       bindLegacyWorkerInput(host, worker, {
         release: "desktop",
-        onDesktopPointer: (handler, signal) => onPointer(handler, { signal }),
+        onDesktopPointer: (handler, signal) => {
+          onPointer(handler, { signal });
+        },
       }),
     );
 

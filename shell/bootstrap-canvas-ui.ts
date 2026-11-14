@@ -74,7 +74,9 @@ export async function bootstrapCanvasUi() {
       owner.windows,
       skiaKeyboardIngress(host, desktop.keyboard, desktop.keyDelivery),
     );
-    cleanups.push(() => router.dispose());
+    cleanups.push(() => {
+      router.dispose();
+    });
     let active = true;
     cleanups.push(() => {
       active = false;
@@ -149,8 +151,12 @@ export async function bootstrapCanvasUi() {
           if (sample.kind === "down") revokeRemoteDesktopControl();
           return router.key(sample, admission);
         },
-        cancelPointer: (id) => router.cancelPointer(id),
-        blur: () => router.blur(),
+        cancelPointer: (id) => {
+          router.cancelPointer(id);
+        },
+        blur: () => {
+          router.blur();
+        },
         resize: (publish) => router.recoverGeometry(publish),
       }),
     );

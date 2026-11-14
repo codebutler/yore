@@ -28,6 +28,7 @@ import type { Transport } from "./transport.ts";
 import { createRoll } from "./piano-roll.ts";
 import { INSTRUMENTS } from "./instruments.ts";
 import { grooveContextMenu } from "./context-menu.ts";
+import { itemAt } from "../../sdk/std/array.ts";
 
 export interface GrooveViewOptions {
   editor: Editor;
@@ -77,18 +78,25 @@ function grooveView(cx: ViewCx, options: GrooveViewOptions) {
     return new Box().flexRow().items("center").gap(4).child(new Text(label).size(13)).child(input);
   }
   const instrument = new Select(
-    INSTRUMENTS.map((name, index) => ({ value: String(index), label: `${index + 1}. ${name}` })),
+    INSTRUMENTS.map((name, index) => ({
+      value: String(index),
+      label: `${String(index + 1)}. ${name}`,
+    })),
   )
     .ariaLabel("Instrument")
     .bindEnabled(computed(() => e.active.get()?.channel !== 9))
     .w(210)
     .bindValue(computed(() => String(e.active.get()?.program ?? 0)))
-    .onChange((value) => e.instrument(Number(value)));
+    .onChange((value) => {
+      e.instrument(Number(value));
+    });
   // ── Commands ──────────────────────────────────────────────────────────────
   const libraryCommand = new Command("groove.library", "Library…")
     .group("File")
     .tooltip("Open a MIDI from your music library")
-    .onRun(() => options.library());
+    .onRun(() => {
+      options.library();
+    });
   const playCommand = new Command("groove.play", "Play / Pause")
     .icon("play")
     .group("Transport")
@@ -109,26 +117,36 @@ function grooveView(cx: ViewCx, options: GrooveViewOptions) {
     .group("Tool")
     .indicator("radio")
     .bindChecked(computed(() => roll.tool.get() === "select"))
-    .onRun(() => roll.tool.set("select"));
+    .onRun(() => {
+      roll.tool.set("select");
+    });
   const drawToolCommand = new Command("groove.tool-draw", "Draw")
     .group("Tool")
     .indicator("radio")
     .bindChecked(computed(() => roll.tool.get() === "draw"))
-    .onRun(() => roll.tool.set("draw"));
+    .onRun(() => {
+      roll.tool.set("draw");
+    });
   const octaveDownCommand = new Command("groove.octave-down", "Oct −")
     .group("View")
     .tooltip("Lower octave")
-    .onRun(() => e.topPitch.set(Math.max(35, e.topPitch.get() - 12)));
+    .onRun(() => {
+      e.topPitch.set(Math.max(35, e.topPitch.get() - 12));
+    });
   const octaveUpCommand = new Command("groove.octave-up", "Oct +")
     .group("View")
     .tooltip("Higher octave")
-    .onRun(() => e.topPitch.set(Math.min(127, e.topPitch.get() + 12)));
+    .onRun(() => {
+      e.topPitch.set(Math.min(127, e.topPitch.get() + 12));
+    });
   const deleteCommand = new Command("groove.delete", "Delete Notes")
     .icon("trash")
     .group("Edit")
     .shortcut("delete", "backspace")
     .bindEnabled(hasSelection)
-    .onRun(() => e.remove());
+    .onRun(() => {
+      e.remove();
+    });
   for (const command of [
     libraryCommand,
     playCommand,
@@ -197,12 +215,12 @@ function grooveView(cx: ViewCx, options: GrooveViewOptions) {
             .child(new Text(part.name).size(15))
             .child(
               new Text(
-                `CH ${part.channel + 1} · ${part.channel === 9 ? "Drums" : INSTRUMENTS[part.program]}`,
+                `CH ${String(part.channel + 1)} · ${part.channel === 9 ? "Drums" : INSTRUMENTS[part.program]}`,
               )
                 .size(12)
                 .opacity(0.65),
             )
-            .child(new Text(`${part.notes.length} notes`).size(12).opacity(0.5)),
+            .child(new Text(`${String(part.notes.length)} notes`).size(12).opacity(0.5)),
         )
         .bindSelected(computed(() => e.active.get() === part))
         .selectedStyle(
@@ -210,7 +228,9 @@ function grooveView(cx: ViewCx, options: GrooveViewOptions) {
             .background(Color.accent.withOpacity(0.14))
             .border(Color.accent.withOpacity(0.4)),
         )
-        .onClick(() => e.pickLane(e.key(part))),
+        .onClick(() => {
+          e.pickLane(e.key(part));
+        }),
     new Box().flexCol().gap(2).scrollY().grow(),
   );
   const trackMenu = new Menu().replaceItems([
@@ -221,7 +241,9 @@ function grooveView(cx: ViewCx, options: GrooveViewOptions) {
         options.report(error);
       }
     }),
-    new Menu("Add drum track").onClick(() => e.addTrack(true)),
+    new Menu("Add drum track").onClick(() => {
+      e.addTrack(true);
+    }),
     new Menu("Rename track…").onClick(async () => {
       const name = await promptDialog("Track name", {
         title: "Rename Track",
@@ -264,7 +286,9 @@ function grooveView(cx: ViewCx, options: GrooveViewOptions) {
         .ariaLabel("Snap")
         .w(78)
         .bindValue(computed(() => String(e.snap.get())))
-        .onChange((v) => e.snap.set(Number(v))),
+        .onChange((v) => {
+          e.snap.set(Number(v));
+        }),
     )
     .child(new Box().grow())
     // The captions are short; the buttons are named as before.
@@ -283,22 +307,38 @@ function grooveView(cx: ViewCx, options: GrooveViewOptions) {
   // track row's button just pressed): the body declares them too, and the
   // roll, nearer the focus, wins while it has it.
   const historyTick = signal(0);
-  onCleanup(e.history.subscribe(() => historyTick.set(historyTick.get() + 1)));
+  onCleanup(
+    e.history.subscribe(() => {
+      historyTick.set(historyTick.get() + 1);
+    }),
+  );
   const noteOperations = computed(() => {
     const operations: EditOperation[] = ["select-all", "paste"];
     if (hasSelection.get()) operations.push("cut", "copy");
     return operations;
   });
   const runEdit = (operation: EditOperation) => {
-    if (operation === "undo") e.history.undo();
-    else if (operation === "redo") e.history.redo();
-    else if (operation === "select-all")
-      e.selection.set(e.active.get()?.notes.map((n) => n.id) ?? []);
-    else if (operation === "copy") e.copy();
-    else if (operation === "cut") {
-      e.copy();
-      e.remove();
-    } else if (operation === "paste") e.paste();
+    switch (operation) {
+      case "undo":
+        e.history.undo();
+        break;
+      case "redo":
+        e.history.redo();
+        break;
+      case "select-all":
+        e.selection.set(e.active.get()?.notes.map((n) => n.id) ?? []);
+        break;
+      case "copy":
+        e.copy();
+        break;
+      case "cut":
+        e.copy();
+        e.remove();
+        break;
+      case "paste":
+        e.paste();
+        break;
+    }
   };
   canvas
     .takeFocusOnPress()
@@ -325,13 +365,17 @@ function grooveView(cx: ViewCx, options: GrooveViewOptions) {
       new Button("Previous")
         .look("tool")
         .ariaLabel("Previous beats")
-        .onClick(() => e.page.set(Math.max(0, e.page.get() - e.span.get()))),
+        .onClick(() => {
+          e.page.set(Math.max(0, e.page.get() - e.span.get()));
+        }),
     )
     .child(
       numberField(
         "First beat",
         computed(() => short(e.page.get() + 1)),
-        (n) => e.page.set(n - 1),
+        (n) => {
+          e.page.set(n - 1);
+        },
         1,
         1e7,
         1,
@@ -342,15 +386,19 @@ function grooveView(cx: ViewCx, options: GrooveViewOptions) {
       new Button("Next")
         .look("tool")
         .ariaLabel("Next beats")
-        .onClick(() => e.page.set(e.page.get() + e.span.get())),
+        .onClick(() => {
+          e.page.set(e.page.get() + e.span.get());
+        }),
     )
     .child(new Text("Zoom").size(13))
     .child(
-      new Select([4, 8, 16, 32, 64].map((n) => ({ value: String(n), label: `${n} beats` })))
+      new Select([4, 8, 16, 32, 64].map((n) => ({ value: String(n), label: `${String(n)} beats` })))
         .w(95)
         .ariaLabel("Visible beats")
         .bindValue(computed(() => String(e.span.get())))
-        .onChange((v) => e.span.set(Number(v))),
+        .onChange((v) => {
+          e.span.set(Number(v));
+        }),
     )
     .child(new Box().grow())
     .child(
@@ -359,7 +407,8 @@ function grooveView(cx: ViewCx, options: GrooveViewOptions) {
         .opacity(0.65)
         .bindText(
           computed(
-            () => `${Math.ceil(e.end.get() / e.song.get().ppq)} beats · ${e.song.get().ppq} PPQ`,
+            () =>
+              `${String(Math.ceil(e.end.get() / e.song.get().ppq))} beats · ${String(e.song.get().ppq)} PPQ`,
           ),
         ),
     );
@@ -373,7 +422,7 @@ function grooveView(cx: ViewCx, options: GrooveViewOptions) {
         .bindText(
           computed(() =>
             e.selected.get().length > 1
-              ? `${e.selected.get().length} notes`
+              ? `${String(e.selected.get().length)} notes`
               : e.selected.get()[0]
                 ? noteName(e.selected.get()[0].pitch)
                 : "No note",
@@ -384,7 +433,9 @@ function grooveView(cx: ViewCx, options: GrooveViewOptions) {
       numberField(
         "Pitch",
         computed(() => String(e.selected.get()[0]?.pitch ?? 60)),
-        (pitch) => e.update(e.selected.get().map((n) => ({ id: n.id, pitch }))),
+        (pitch) => {
+          e.update(e.selected.get().map((n) => ({ id: n.id, pitch })));
+        },
         0,
         127,
       ),
@@ -394,7 +445,7 @@ function grooveView(cx: ViewCx, options: GrooveViewOptions) {
         "Start beat",
         computed(() => short((e.selected.get()[0]?.tick ?? 0) / e.song.get().ppq + 1)),
         (beat) => {
-          const first = e.selected.get()[0];
+          const first = itemAt(e.selected.get(), 0);
           if (first)
             e.update(
               e.selected.get().map((n) => ({
@@ -413,8 +464,9 @@ function grooveView(cx: ViewCx, options: GrooveViewOptions) {
       numberField(
         "Length",
         computed(() => short((e.selected.get()[0]?.duration ?? 120) / e.song.get().ppq)),
-        (beats) =>
-          e.update(e.selected.get().map((n) => ({ id: n.id, duration: beats * e.song.get().ppq }))),
+        (beats) => {
+          e.update(e.selected.get().map((n) => ({ id: n.id, duration: beats * e.song.get().ppq })));
+        },
         1 / e.song.get().ppq,
         1e7,
         0.25,
@@ -425,7 +477,9 @@ function grooveView(cx: ViewCx, options: GrooveViewOptions) {
       numberField(
         "Velocity",
         computed(() => String(e.selected.get()[0]?.velocity ?? 100)),
-        (velocity) => e.update(e.selected.get().map((n) => ({ id: n.id, velocity }))),
+        (velocity) => {
+          e.update(e.selected.get().map((n) => ({ id: n.id, velocity })));
+        },
         1,
         127,
       ),

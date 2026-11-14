@@ -97,7 +97,7 @@ export function monthGridDays(d: Date) {
 // Format helpers — all use Intl-free locale-agnostic output so the
 // retro VT323 chrome stays stable across browsers.
 export function formatMonthYear(d: Date) {
-  return MONTH_LABELS[d.getMonth()] + " " + d.getFullYear();
+  return MONTH_LABELS[d.getMonth()] + " " + String(d.getFullYear());
 }
 
 export function formatDateLong(d: Date) {
@@ -106,14 +106,14 @@ export function formatDateLong(d: Date) {
     ", " +
     MONTH_LABELS[d.getMonth()] +
     " " +
-    d.getDate() +
+    String(d.getDate()) +
     ", " +
-    d.getFullYear()
+    String(d.getFullYear())
   );
 }
 
 export function formatDateShort(d: Date) {
-  return d.getMonth() + 1 + "/" + d.getDate();
+  return String(d.getMonth() + 1) + "/" + String(d.getDate());
 }
 
 export function formatTime(d: Date) {
@@ -121,7 +121,7 @@ export function formatTime(d: Date) {
   const m = d.getMinutes();
   const ampm = h >= 12 ? "PM" : "AM";
   h = h % 12 || 12;
-  return h + ":" + String(m).padStart(2, "0") + " " + ampm;
+  return String(h) + ":" + String(m).padStart(2, "0") + " " + ampm;
 }
 
 export function formatTimeRange(start: Date, end: Date, allDay: boolean) {
@@ -143,7 +143,7 @@ export function toDateInput(d: Date) {
   const y = d.getFullYear();
   const m = String(d.getMonth() + 1).padStart(2, "0");
   const dd = String(d.getDate()).padStart(2, "0");
-  return `${y}-${m}-${dd}`;
+  return `${String(y)}-${m}-${dd}`;
 }
 
 // "HH:MM" 24h for <input type="time">.

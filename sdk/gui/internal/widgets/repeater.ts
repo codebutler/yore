@@ -4,6 +4,7 @@
 // made of, and which item it stands for, is its caller's (a program's `each`
 // block, or Wrench's row template over `WrenchRepeat_`).
 
+import { requiredValue } from "../invariant.ts";
 import { Style } from "../style.ts";
 import { flagLog } from "../../../platform/perf-debug.ts";
 import {
@@ -18,6 +19,7 @@ import type { WidgetNode } from "../../widget-kernel.ts";
 import { Box } from "./box.ts";
 import { EmptyNote } from "./empty-note.ts";
 import { Widget } from "./widget.ts";
+import { itemAt } from "../../../std/array.ts";
 
 /** Which way a Repeater stacks its rows. */
 export type RepeaterDirection = "column" | "row";
@@ -182,7 +184,9 @@ export class Repeater extends Widget {
       this.#releaseFrames();
       for (const row of this.#allRows) if (row.lifecycle !== "disposed") row.dispose();
     });
-    this.afterMount(() => this.#sizeSpacer());
+    this.afterMount(() => {
+      this.#sizeSpacer();
+    });
   }
 
   #releaseFrames(): void {
@@ -208,7 +212,7 @@ export class Repeater extends Widget {
     this.#virtual = true;
     this.#allRows = [...rows];
     this.#resetMeasurements();
-    const note = this.#emptyNote.children[0];
+    const note = itemAt(this.#emptyNote.children, 0);
     for (const row of rows) if (row.parent === this) super.remove(row);
     this.#spacer = new Box().relative().minW(0);
     this.#sizeSpacer();
@@ -264,8 +268,12 @@ export class Repeater extends Widget {
         continue;
       }
       const row = this.#lazyItems
-        ? this.#makeRow!(this.#lazyItems[index], index)
-        : this.#allRows[index]!;
+        ? requiredValue(this.#makeRow, "Repeater lazy row factory is unavailable").call(
+            this,
+            this.#lazyItems[index],
+            index,
+          )
+        : this.#allRows[index];
       const frame = horizontal
         ? new Box().absolute().left(this.#offset(index)).top(0)
         : new Box().absolute().left(0).right(0).top(this.#offset(index));
@@ -494,7 +502,7 @@ export class Repeater extends Widget {
         this.#startVirtual(children);
         return this;
       }
-      const note = this.#emptyNote.children[0];
+      const note = itemAt(this.#emptyNote.children, 0);
       const rows = note ? children.filter((child) => child !== note) : children;
       this.#replacing = true;
       try {
@@ -524,7 +532,7 @@ export class Repeater extends Widget {
         this.#startVirtual([...this.#rows.get(), child]);
         return this;
       }
-      const note = this.#emptyNote.children[0];
+      const note = itemAt(this.#emptyNote.children, 0);
       if (note && child !== note) super.insert(child, this.childNodes.indexOf(note));
       else super.append(child);
       if (!this.#replacing) this.#syncRows();
@@ -545,7 +553,7 @@ export class Repeater extends Widget {
         this.#renderWindow();
         return this;
       }
-      const note = this.#emptyNote.children[0];
+      const note = itemAt(this.#emptyNote.children, 0);
       const at = note ? Math.min(index, this.childNodes.indexOf(note)) : index;
       super.insert(child, at);
       if (!this.#replacing) this.#syncRows();

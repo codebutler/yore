@@ -14,6 +14,7 @@ import {
 import type { CodeEditorLanguage } from "../../platform/renderer/code-editor-contract.ts";
 import type { TextRangeState, TextRangeFormat } from "../../platform/renderer/types.ts";
 import type { EditorCommentKind, EditorCommentRegion } from "./editor-comments.ts";
+import { itemAt } from "../../std/array.ts";
 
 export interface EditorSyntaxSnapshot {
   readonly nodes: readonly EditorSyntaxNode[];
@@ -205,7 +206,7 @@ export class EditorSyntax {
         if (this.#nodes[children[middle]].to <= offset) low = middle + 1;
         else high = middle;
       }
-      const child = children[low];
+      const child = itemAt(children, low);
       if (child === undefined || this.#nodes[child].from >= offset) break;
       current = child;
     }
@@ -270,7 +271,7 @@ export class EditorSyntax {
           if (side === 1 ? child.to <= from : child.to < from) low = middle + 1;
           else high = middle;
         }
-        const next = children[low];
+        const next = itemAt(children, low);
         if (next === undefined) return current;
         const node = this.#nodes[next];
         if (side === 1 ? node.from > from : node.from >= from) return current;
@@ -334,7 +335,7 @@ export class EditorSyntax {
         if (this.#literals[middle].start <= at) low = middle + 1;
         else high = middle;
       }
-      const range = this.#literals[low - 1];
+      const range = itemAt(this.#literals, low - 1);
       return range && at < range.end;
     };
     const candidates = navigation
@@ -363,7 +364,9 @@ export class EditorSyntax {
       if (!"()[]{}".includes(character) || literal(at)) continue;
       if (starts.includes(character)) stack.push(character);
       else {
-        const matched = starts.indexOf(stack.pop()!) === ends.indexOf(character);
+        const opening = stack.pop();
+        const matched =
+          opening !== undefined && starts.indexOf(opening) === ends.indexOf(character);
         if (!matched || !stack.length)
           return [
             { offset: from, matched },
@@ -464,11 +467,10 @@ export class EditorSyntax {
       highlightTree(this.#tree, highlighter, (start, end, kinds) => {
         if (kinds.split(" ").some((kind) => kind === "comment" || kind === "string"))
           this.#literals.push({ start, end });
-        ranges.push({
-          start,
-          end,
-          format: Object.assign({}, ...kinds.split(" ").map((kind) => formats[kind] ?? {})),
-        });
+        const sources = kinds.split(" ").map((kind) => formats[kind] ?? {});
+        const format: TextRangeFormat = {};
+        for (const source of sources) Object.assign(format, source);
+        ranges.push({ start, end, format });
       });
     if (language === "html" || language === "markdown") {
       const islands: { start: number; end: number }[] = [];

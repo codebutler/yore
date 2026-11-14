@@ -116,7 +116,7 @@ export function buildConsoleView(
         const nodes: TreeNode[] = value.map((item, index) => ({
           id: String(index),
           label: `${item.name}: ${item.type}`,
-          children: [{ id: `${index}/value`, label: item.value }],
+          children: [{ id: `${String(index)}/value`, label: item.value }],
         }));
         inspector.nodes(nodes);
       },

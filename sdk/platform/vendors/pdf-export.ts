@@ -1,3 +1,4 @@
+import { propertyAt } from "../../std/record.ts";
 // PDF generation for the document-window Export feature. Thin wrappers
 // over the vendored jsPDF (document model) + html2canvas (DOM → raster
 // snapshot). This module statically imports the ~1 MB vendored bundle, so
@@ -260,7 +261,7 @@ export function pdfFromSheet(sheet: PrintableSheet, opts: RasterOpts = {}) {
     const row = document.createElement("tr");
     row.append(sheetHeaderCell(String(rowNumber)));
     for (let column = 1; column <= bounds.maxColumn; column++) {
-      const cell = normalizedSheet.cells[sheetColumnName(column) + rowNumber];
+      const cell = propertyAt(normalizedSheet.cells, sheetColumnName(column) + String(rowNumber));
       const element = document.createElement("td");
       const styles: Record<string, string> = {
         border: "1px solid #ccc",
@@ -328,7 +329,7 @@ function addImagePage(
   } else {
     doc.addPage("letter", landscape ? "landscape" : "portrait");
   }
-  const d = doc as PdfDoc;
+  const d = doc;
   const pageW = d.internal.pageSize.getWidth();
   const pageH = d.internal.pageSize.getHeight();
   const availW = pageW - MARGIN * 2;

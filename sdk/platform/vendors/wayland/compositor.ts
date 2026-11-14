@@ -226,8 +226,9 @@ async function boot(host: WaylandWindowHost): Promise<WaylandCompositor> {
   const worker = new Worker(new URL("./greenfield-worker.ts", import.meta.url), {
     type: "module",
   });
-  const send = (command: GreenfieldCommand, transfer: Transferable[] = []) =>
+  const send = (command: GreenfieldCommand, transfer: Transferable[] = []) => {
     worker.postMessage(command, transfer);
+  };
 
   // What wl_output advertises: the desktop. Rootless Xwayland derives the X
   // screen from it and X clamps windows to the screen, so an output that is
@@ -308,14 +309,20 @@ async function boot(host: WaylandWindowHost): Promise<WaylandCompositor> {
     };
     worker.onmessage = ({ data }: MessageEvent<GreenfieldEvent>) => {
       switch (data.type) {
-        case "ready":
-          return resolve();
-        case "failed":
-          return reject(new Error(`Wayland compositor failed to start: ${data.message}`));
-        case "notify":
-          return console.warn("[greenfield]", data.variant, data.message);
-        case "cursor":
-          return showCursor(
+        case "ready": {
+          resolve();
+          return;
+        }
+        case "failed": {
+          reject(new Error(`Wayland compositor failed to start: ${data.message}`));
+          return;
+        }
+        case "notify": {
+          console.warn("[greenfield]", data.variant, data.message);
+          return;
+        }
+        case "cursor": {
+          showCursor(
             "name" in data.cursor
               ? { name: data.cursor.name }
               : {
@@ -328,17 +335,21 @@ async function boot(host: WaylandWindowHost): Promise<WaylandCompositor> {
                   hotspotY: data.cursor.hotspotY,
                 },
           );
-        case "log":
-          return console.debug("[linux-wl] worker", data.text);
+          return;
+        }
+        case "log": {
+          console.debug("[linux-wl] worker", data.text);
+          return;
+        }
         case "push-in":
           if (!pushIn) {
             console.warn(
-              `[wayland] server→client (${data.bytes.length}B, ${data.fds?.length ?? 0} fd) but no pushIn sink yet; dropping`,
+              `[wayland] server→client (${String(data.bytes.length)}B, ${String(data.fds?.length ?? 0)} fd) but no pushIn sink yet; dropping`,
             );
             return;
           }
           if (wlDebug)
-            console.debug(`[wayland] pushIn client=${data.clientId} ${data.bytes.length}B`);
+            console.debug(`[wayland] pushIn client=${data.clientId} ${String(data.bytes.length)}B`);
           return pushIn(data.clientId, data.bytes, data.fds);
         case "guest-pipe-write":
           return guestPipes?.write(data.pipe, data.bytes);
@@ -348,11 +359,16 @@ async function boot(host: WaylandWindowHost): Promise<WaylandCompositor> {
         // Greenfield reads it at start-up and lets any client set a
         // selection, focused or not, so the desktop is the one that asks.
         case "clipboard-read":
-          if (!guestFocused()) return send({ type: "clipboard-text", id: data.id, text: null });
+          if (!guestFocused()) {
+            send({ type: "clipboard-text", id: data.id, text: null });
+            return;
+          }
           return void host
             .readClipboard()
             .catch(() => null)
-            .then((text) => send({ type: "clipboard-text", id: data.id, text }));
+            .then((text) => {
+              send({ type: "clipboard-text", id: data.id, text });
+            });
         case "clipboard-write":
           if (!guestFocused()) {
             if (wlDebug) console.debug("[wayland] clipboard write from an unfocused guest refused");
@@ -536,7 +552,7 @@ async function boot(host: WaylandWindowHost): Promise<WaylandCompositor> {
         if (pending) for (const content of pending) paintSurface(record, content, host);
         placeTrayPopup(record);
       })
-      .catch((e) => {
+      .catch((e: unknown) => {
         record._mapping = false;
         console.error("[greenfield] mountWindow failed", e);
       });
@@ -669,7 +685,9 @@ async function boot(host: WaylandWindowHost): Promise<WaylandCompositor> {
       pressAt();
       send({ type: "pointer-button", surface: ref, button: code, released: true });
     });
-    surface.onKey((ev) => send({ type: "key", code: ev.code, down: ev.kind === "down" }));
+    surface.onKey((ev) => {
+      send({ type: "key", code: ev.code, down: ev.kind === "down" });
+    });
   }
 
   // --- 3b: window lifecycle (yore-window × ⇄ guest xdg_toplevel) ----------------
@@ -842,7 +860,10 @@ async function boot(host: WaylandWindowHost): Promise<WaylandCompositor> {
         return;
       }
       record.destroying = true;
-      if (!record.ref) return destroyNow();
+      if (!record.ref) {
+        destroyNow();
+        return;
+      }
       send({ type: "request-close", surface: record.ref });
       // Safety net: if the client ignores xdg_toplevel.close (wedged, or a
       // silent X11 client with no WM_DELETE_WINDOW), drop THIS pc window
@@ -879,7 +900,7 @@ async function boot(host: WaylandWindowHost): Promise<WaylandCompositor> {
       pending: null,
       ref: undefined,
       isPopup: true,
-      parentKey: `${parent.client}:${parent.id}`,
+      parentKey: `${parent.client}:${String(parent.id)}`,
     };
     surfaces.set(key, record);
     return record;
@@ -908,7 +929,10 @@ async function boot(host: WaylandWindowHost): Promise<WaylandCompositor> {
     };
     popup.onPointer((ev) => {
       notePointer(ev, record);
-      if (ev.phase === "move") return motion(ev);
+      if (ev.phase === "move") {
+        motion(ev);
+        return;
+      }
       if (ev.phase !== "down" && ev.phase !== "up") return;
       motion(ev);
       if (ev.button > 2) return;
@@ -1256,7 +1280,7 @@ async function boot(host: WaylandWindowHost): Promise<WaylandCompositor> {
       fn: ((clientId: string | number, bytes: Uint8Array, fds?: WaylandGuestFd[]) => void) | null,
     ) {
       pushIn = fn;
-      if (wlDebug) console.debug(`[wayland] setPushIn installed=${!!fn}`);
+      if (wlDebug) console.debug(`[wayland] setPushIn installed=${String(!!fn)}`);
     },
     setGuestPipes(pipes) {
       guestPipes = pipes;

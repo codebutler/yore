@@ -379,6 +379,7 @@ const TEST_ROOTS = ["apps", "sdk", "shell", "scripts"];
 const TEST_FILE = /\.test\.[cm]?[jt]sx?$/;
 const TITLE = /\b(?:describe|test|it)(?:\.\w+)*\(\s*(["'`])((?:\\.|(?!\1)[^\\])*)\1/g;
 
+/** @param {string} dir @returns {Generator<string,undefined,unknown>} */
 function* testFiles(dir) {
   for (const entry of readdirSync(dir, { withFileTypes: true })) {
     if (entry.name === "node_modules" || entry.name.startsWith(".")) continue;

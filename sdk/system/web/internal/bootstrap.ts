@@ -37,7 +37,9 @@ export async function start() {
 
   // Warm the machine identity so self-listing (getServers includes us) and
   // loopback self-detection work before the first announce.
-  await getWebIdentity().catch((e) => console.warn("[net-web] identity load failed:", e));
+  await getWebIdentity().catch((e: unknown) => {
+    console.warn("[net-web] identity load failed:", e);
+  });
 
   registerService("web-server", {
     label: "Web Server",
@@ -49,7 +51,9 @@ export async function start() {
     networkState.on((next: string, prev: string) => {
       if (prev === undefined) return;
       if (next === "online" && prev !== "online") {
-        startAll().catch((e) => console.warn("[net-web] start failed:", e));
+        startAll().catch((e: unknown) => {
+          console.warn("[net-web] start failed:", e);
+        });
       }
       if (prev === "online" && next !== "online") stopAll();
     }),

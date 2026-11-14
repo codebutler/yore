@@ -2,10 +2,19 @@
 // change the TypeScript (types, JSDoc, @wren-* tags) and regenerate.
 
 import { constructorsOf, type ClassImpl, type ServiceBinding } from "../../../bindings/define.ts";
-import { compact, handleClass, nul, opt, prefixed, revive } from "../../../bindings/marshal.ts";
+import {
+  compact,
+  handleClass,
+  nul,
+  opt,
+  prefixed,
+  revive,
+  type VariantFields,
+} from "../../../bindings/marshal.ts";
 import * as M from "../../../../gui/pictures.ts";
 import * as D from "./index.ts";
 import { Color as T_Color } from "../../../../std/color.ts";
+import type { CanvasTextInput as U_CanvasTextInput } from "../../../../platform/renderer/types.ts";
 import { membersWidget } from "../toolkit/host.ts";
 
 export const membersCanvas = (o: M.Canvas): ClassImpl<typeof D.Canvas> => {
@@ -42,12 +51,13 @@ export const membersCanvas = (o: M.Canvas): ClassImpl<typeof D.Canvas> => {
       ...base.events,
       TextInput: (fire) => {
         o.onTextInput((p0) => {
+          const sample = p0 as VariantFields<U_CanvasTextInput>;
           fire({
             e: {
-              type: (p0 as unknown as Readonly<Record<string, never>>).type,
-              text: nul((p0 as unknown as Readonly<Record<string, never>>).text),
-              start: nul((p0 as unknown as Readonly<Record<string, never>>).start),
-              length: nul((p0 as unknown as Readonly<Record<string, never>>).length),
+              type: sample.type,
+              text: nul(sample.text),
+              start: nul(sample.start),
+              length: nul(sample.length),
             },
           });
         });
@@ -96,12 +106,12 @@ export const membersIcon = (o: M.Icon): ClassImpl<typeof D.Icon> => {
         o.spec(
           a.value == null
             ? null
-            : typeof a.value === "object" && a.value !== null
+            : typeof a.value === "object"
               ? ((r) => ({
                   ...compact(r),
-                  base: r?.base == null ? undefined : prefixed(r.base, "px-"),
-                  inside: r?.inside == null ? undefined : prefixed(r.inside, "px-"),
-                  overlay: r?.overlay == null ? undefined : prefixed(r.overlay, "px-"),
+                  base: r.base == null ? undefined : prefixed(r.base, "px-"),
+                  inside: r.inside == null ? undefined : prefixed(r.inside, "px-"),
+                  overlay: r.overlay == null ? undefined : prefixed(r.overlay, "px-"),
                 }))(a.value)
               : typeof a.value === "string"
                 ? prefixed(a.value, "px-")
@@ -240,12 +250,12 @@ export const bindings: readonly ServiceBinding[] = [
         new M.Icon(
           a.spec == null
             ? undefined
-            : typeof a.spec === "object" && a.spec !== null
+            : typeof a.spec === "object"
               ? ((r) => ({
                   ...compact(r),
-                  base: r?.base == null ? undefined : prefixed(r.base, "px-"),
-                  inside: r?.inside == null ? undefined : prefixed(r.inside, "px-"),
-                  overlay: r?.overlay == null ? undefined : prefixed(r.overlay, "px-"),
+                  base: r.base == null ? undefined : prefixed(r.base, "px-"),
+                  inside: r.inside == null ? undefined : prefixed(r.inside, "px-"),
+                  overlay: r.overlay == null ? undefined : prefixed(r.overlay, "px-"),
                 }))(a.spec)
               : a.spec,
           ((r) =>

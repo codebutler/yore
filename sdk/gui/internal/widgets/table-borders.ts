@@ -1,3 +1,4 @@
+import { requiredValue } from "../invariant.ts";
 import { plainEqual } from "../../../platform/renderer/plain-equal.ts";
 import type {
   BorderState,
@@ -111,7 +112,9 @@ export function projectTableBorders(table: WidgetNode, rows: readonly WidgetNode
         rowStrokes[side] = {
           ...stroke,
           startOutset: (painted[0].borders.left?.width ?? 0) / 2,
-          endOutset: (painted.at(-1)!.borders.right?.width ?? 0) / 2,
+          endOutset:
+            (requiredValue(painted.at(-1), "table-borders.ts: expected painted.at(-1)").borders
+              .right?.width ?? 0) / 2,
         };
         for (const item of painted) item.strokes[side] = undefined;
       }

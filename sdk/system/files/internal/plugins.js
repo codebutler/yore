@@ -29,29 +29,35 @@
 // cleanly under `bun test`. Plugin modules load only through the dynamic
 // `module()` thunks.
 
+/** @import { GlyphSpec } from "../../../platform/renderer/glyph-contract.ts" */
+/** @import * as ClassicMac from "./plugins/classic-mac/index.ts" */
+
 /**
  * @typedef {{
  *   mime?: string,
  *   description?: string,
  *   kind?: string|null,
- *   icon?: any,
+ *   icon?: GlyphSpec|null,
  *   openWith?: string,
  *   section?: { title: string, fields: Record<string, string>, covers?: string[] },
  * }} Inspection
  *
  * @typedef {{
  *   id: string,
- *   claims: (entry: any) => boolean,
+ *   claims: (entry: Parameters<typeof ClassicMac.inspect>[0]|null|undefined) => boolean,
  *   foldClaims?: (name: string) => boolean,
- *   module: () => Promise<any>,
+ *   module: () => Promise<PluginModule>,
  * }} VfsPluginManifest
+ * @typedef {{inspect?:typeof ClassicMac.inspect,foldIngest?:typeof ClassicMac.foldIngest}} PluginModule
  */
 
 // Case-insensitive extension test against the entry's imported filename
 // (origName survives VFS writes; name is the fallback for read-only
 // mounts). Shared by plugin manifests so each claims() stays a one-liner.
+/** @param {Parameters<typeof ClassicMac.inspect>[0]|null|undefined} entry
+ * @param {readonly string[]} exts */
 export function entryHasExt(entry, exts) {
-  const name = String(entry?.origName || entry?.name || "").toLowerCase();
+  const name = (entry?.origName || entry?.name || "").toLowerCase();
   return exts.some((e) => name.endsWith("." + e));
 }
 
@@ -87,6 +93,7 @@ const PLUGINS = [
   },
 ];
 
+/** @type {Map<string,Promise<PluginModule>>} */
 const loaded = new Map(); // id → Promise<module>
 
 /** @param {VfsPluginManifest} p */
@@ -95,12 +102,13 @@ export function loadPlugin(p) {
   if (!hit) {
     hit = p.module();
     loaded.set(p.id, hit);
-    hit.catch(() => loaded.delete(p.id));
+    void hit.catch(() => loaded.delete(p.id));
   }
   return hit;
 }
 
 /** Manifests whose claims() passes for this entry, in table order. */
+/** @param {Parameters<typeof ClassicMac.inspect>[0]|null|undefined} entry */
 export function pluginsClaiming(entry) {
   return PLUGINS.filter((p) => {
     try {
@@ -112,6 +120,7 @@ export function pluginsClaiming(entry) {
 }
 
 /** Manifests whose foldClaims() passes for this incoming filename. */
+/** @param {string} name */
 export function pluginsFoldClaiming(name) {
   return PLUGINS.filter((p) => {
     try {

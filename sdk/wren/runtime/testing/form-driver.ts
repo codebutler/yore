@@ -1,3 +1,5 @@
+import { propertyAt } from "../../../std/record.ts";
+import { itemAt } from "../../../std/array.ts";
 // A FormDriver (sdk/system/testing/internal/host.ts) over a running program:
 // what a Wren test's TestForm does to one form (or one window code built,
 // `createWindowDriver`), as its user would. Controls
@@ -17,6 +19,7 @@
 // and KeyUp to the focused control's (or the form's) handler route only, so
 // Enter or Space on a focused Button or Checkbox does not click it.
 
+import { promiseFrom } from "../../../std/promise.ts";
 import type { FormDriver, FrameData } from "../../../system/testing/internal/host.ts";
 import type { DriverModifiers } from "../../../system/testing.ts";
 import { ListView } from "../../../gui/lists.ts";
@@ -46,7 +49,7 @@ export function createFormDriver(
   raster: Rasterizer,
 ): FormDriver {
   let drivers = driversOf.get(host);
-  if (!drivers) driversOf.set(host, (drivers = new Map()));
+  if (!drivers) driversOf.set(host, (drivers = new Map<string, FormDriver>()));
   let driver = drivers.get(formName);
   if (!driver) drivers.set(formName, (driver = makeDriver(host, formName, raster)));
   return driver;
@@ -61,7 +64,7 @@ export function createWindowDriver(
   raster: Rasterizer,
 ): FormDriver {
   let drivers = windowDriversOf.get(host);
-  if (!drivers) windowDriversOf.set(host, (drivers = new Map()));
+  if (!drivers) windowDriversOf.set(host, (drivers = new Map<number, FormDriver>()));
   let driver = drivers.get(index);
   if (!driver) drivers.set(index, (driver = makeWindowDriver(host, index, raster)));
   return driver;
@@ -82,10 +85,12 @@ export function frameData(frame: PaintedFrame, raster: Rasterizer): FrameData {
       const across = Math.max(1, Math.round(width));
       const down = Math.max(1, Math.round(height));
       if (!(x >= 0 && y >= 0 && x < across && y < down))
-        throw new Error(`pixel(${x}, ${y}) is outside the ${across}×${down} frame`);
+        throw new Error(
+          `pixel(${String(x)}, ${String(y)}) is outside the ${String(across)}×${String(down)} frame`,
+        );
       const img = await (image ??= raster.rasterize(commands, { width, height }, "light"));
       const i = (Math.floor(y) * img.width + Math.floor(x)) * 4;
-      return [img.rgba[i]!, img.rgba[i + 1]!, img.rgba[i + 2]!, img.rgba[i + 3]!];
+      return [img.rgba[i], img.rgba[i + 1], img.rgba[i + 2], img.rgba[i + 3]];
     },
   };
 }
@@ -104,7 +109,7 @@ async function actOn(host: ProgramHost, what: string, step: () => Promise<number
   const runtime = added.filter((e) => e.type === 1);
   const messages = (runtime.length ? runtime : added).map((e) => e.message);
   throw new ProgramFailure(
-    `${what} failed: ${messages.join("; ") || `result ${rc}`}`,
+    `${what} failed: ${messages.join("; ") || `result ${String(rc)}`}`,
     host.shownStop(added),
   );
 }
@@ -113,7 +118,7 @@ async function actOn(host: ProgramHost, what: string, step: () => Promise<number
  *  advance with its message (the fake clock's own failure, the same one
  *  Fake.clock.advance raises). */
 function advanceOn(host: ProgramHost, ms: number): Promise<void> {
-  return actOn(host, `advance ${ms}`, async () => {
+  return actOn(host, `advance ${String(ms)}`, async () => {
     await host.fakes.clock.advance(ms);
     return 0;
   });
@@ -232,8 +237,8 @@ function makeDriver(host: ProgramHost, formName: string, raster: Rasterizer): Fo
       const id = reachable(name);
       const releaseAll = phase === "up" && given === undefined;
       const button = releaseAll ? lastPressed : (given ?? "left");
-      const bit = BUTTON_BITS[button];
-      if (bit === undefined) throw new Error(`pointer ${name}: no button "${String(button)}"`);
+      const bit = propertyAt(BUTTON_BITS, button);
+      if (bit === undefined) throw new Error(`pointer ${name}: no button "${button}"`);
       if (phase === "down") {
         held |= bit;
         lastPressed = button;
@@ -282,11 +287,13 @@ function makeDriver(host: ProgramHost, formName: string, raster: Rasterizer): Fo
 }
 
 function makeWindowDriver(host: ProgramHost, index: number, raster: Rasterizer): FormDriver {
-  const shown = host.windows[index];
-  if (!shown) throw new Error(`the program showed no window ${index}`);
+  const shown = itemAt(host.windows, index);
+  if (!shown) throw new Error(`the program showed no window ${String(index)}`);
   const { window } = shown;
-  const refuse = async (): Promise<void> => {
-    throw new Error(NO_NAMED_CONTROLS);
+  const refuse = (): Promise<void> => {
+    return promiseFrom(() => {
+      throw new Error(NO_NAMED_CONTROLS);
+    });
   };
   const key = (kind: "down" | "up", name: string, modifiers: DriverModifiers) =>
     host.emit({
@@ -318,8 +325,10 @@ function makeWindowDriver(host: ProgramHost, index: number, raster: Rasterizer):
     select: refuse,
     drag: refuse,
     pointer: refuse,
-    async paint() {
-      throw new Error(NO_NAMED_CONTROLS);
+    paint() {
+      return promiseFrom(() => {
+        throw new Error(NO_NAMED_CONTROLS);
+      });
     },
     documentValue: () => host.document()?.value ?? null,
     async exportAs(format) {
@@ -331,8 +340,10 @@ function makeWindowDriver(host: ProgramHost, index: number, raster: Rasterizer):
     },
     cellCommit: refuse,
     frame: refuse,
-    async snapshot() {
-      throw new Error(NO_WINDOW_SNAPSHOT);
+    snapshot() {
+      return promiseFrom(() => {
+        throw new Error(NO_WINDOW_SNAPSHOT);
+      });
     },
     async press(name, modifiers = {}) {
       if (!host.windowOpen(index))

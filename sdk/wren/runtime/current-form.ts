@@ -1,3 +1,4 @@
+import { defined } from "../invariants.ts";
 /** The forms Wren entered, innermost last, with the block active at entry. */
 export interface EnteredForms {
   enter(fid: string, block: number | null): void;
@@ -16,7 +17,7 @@ export function createEnteredForms(onDrop?: (fid: string, block: number) => void
     },
     leave(fid) {
       for (let i = entries.length - 1; i >= 0; i--)
-        if (entries[i]!.fid === fid) {
+        if (entries[i].fid === fid) {
           entries.splice(i);
           break;
         }
@@ -24,18 +25,21 @@ export function createEnteredForms(onDrop?: (fid: string, block: number) => void
     current(running, ownerOf) {
       const live = new Set(running);
       for (let i = entries.length - 1; i >= 0; i--)
-        if (entries[i]!.block !== null && !live.has(entries[i]!.block!)) {
+        if (
+          entries[i].block !== null &&
+          !live.has(defined(entries[i].block, "entries[i].block must exist"))
+        ) {
           const [dropped] = entries.splice(i, 1);
-          onDrop?.(dropped!.fid, dropped!.block!);
+          onDrop?.(dropped.fid, defined(dropped.block, "dropped.block must exist"));
         }
       const inner = running.at(-1) ?? null;
       for (let i = entries.length - 1; i >= 0; i--)
-        if (entries[i]!.block === inner) return entries[i]!.fid;
+        if (entries[i].block === inner) return entries[i].fid;
       return inner === null ? null : ownerOf(inner);
     },
     interpretSettled() {
       for (let i = entries.length - 1; i >= 0; i--)
-        if (entries[i]!.block === null) entries.splice(i, 1);
+        if (entries[i].block === null) entries.splice(i, 1);
     },
   };
 }

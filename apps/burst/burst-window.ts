@@ -3,7 +3,7 @@
 // SVG scene and returns semantic pointer/text events; native SVG nodes, pointer
 // capture, measurement, and the floating textarea remain renderer-private.
 
-import { nextFrame } from "../../sdk/gui/environment.ts";
+import { mountedEnvironmentOf, nextFrame } from "../../sdk/gui/environment.ts";
 import {
   newDoc,
   bbox,
@@ -79,6 +79,7 @@ import { promptDialog, openFileDialog, saveFileDialog } from "../../sdk/system/d
 import type { BurstViewHandle } from "./view.ts";
 import { createWindowInstanceKey } from "../../sdk/system/windows/internal/window-instance.ts";
 import { setWindowHistory } from "../../sdk/system/windows/internal/window-policy-state.ts";
+import type { ShareInfo } from "../../sdk/net/yorelink/share.ts";
 
 export type {
   BurstBox,
@@ -125,24 +126,19 @@ export interface BurstShareModule {
   broadcastDoc?(entry: BurstEntry): void;
   stopSharing(entry: BurstEntry): unknown;
 }
-export interface BurstShareInfo {
-  open(): void;
-  toggle(): void;
-  update(s: unknown): void;
-  close(): void;
-}
+export type BurstShareInfo = Pick<ShareInfo, "open" | "toggle" | "update" | "close">;
 // The yore-window handle as Burst uses it (methods/state are stamped by
 // app-mount / index.ts and are deliberately local to window-shaped values).
-export interface BurstWin extends DocWin {}
+export type BurstWin = DocWin;
 
 // The shared mutable per-window record. share.js reads .share/.serializeDoc/.win.
 export interface BurstEntry {
   win: BurstWin;
   view: BurstViewHandle;
   driver: BurstDriver | null;
-  path: string | null;
-  id: string | null;
-  doc: BurstDoc;
+  path: string | null | undefined;
+  id: string | null | undefined;
+  doc: BurstDoc | null;
   panels: BurstPanelsHandle | null;
   tool: string;
   snap: boolean;
@@ -158,8 +154,8 @@ export interface BurstEntry {
   editing: { obj: BurstObj; isNew: boolean } | null;
   symbolEdit: {
     symbol: BurstSymbol;
-    mainDoc: BurstDoc;
-    mainHistory: ReturnType<typeof createHistory>;
+    mainDoc: BurstDoc | null;
+    mainHistory: ReturnType<typeof createHistory> | null;
     mainActiveLayerId: BurstId | null;
   } | null;
   share: unknown;
@@ -169,7 +165,7 @@ export interface BurstEntry {
   isPeer: boolean;
   serializeDoc: (() => string) | null;
   _nudgeAt?: number;
-  ready?: Promise<void>;
+  ready?: Promise<unknown>;
 }
 
 export const burstWindowInstanceKey = createWindowInstanceKey<BurstEntry>("burst");
@@ -193,11 +189,32 @@ export interface BurstDriver {
     height: number;
     phase: "preview" | "commit" | "cancel";
   }): void;
-  flushSave(): void;
+  flushSave(): Promise<unknown> | undefined;
   getHistory(): ReturnType<typeof createHistory> | null;
   revertApply(): Promise<void>;
   applyRemoteDoc(docStr: string): void;
-  getDoc(): BurstDoc;
+  getDoc(): BurstDoc | null;
+}
+
+/** The pending window starts with doc:null until loadDoc finishes. Model
+ * operations require that loaded document; read it anew at each operation so
+ * callbacks can replace it without a stale controller-wide snapshot. */
+function documentFor(entry: BurstEntry): BurstDoc {
+  const doc = entry.doc;
+  if (doc === null) throw new TypeError("Burst document is not loaded");
+  return doc;
+}
+
+/** Detached document work retains its original failure in Burst's diagnostic route. */
+function observeBurstFailure(completion: Promise<unknown>, label: string): void {
+  void completion.then(undefined, async (error: unknown) => {
+    const logger: { error(...args: unknown[]): unknown } = console;
+    try {
+      await logger.error(label, error);
+    } catch {
+      // A failed diagnostic sink must not create a detached rejection.
+    }
+  });
 }
 
 export function createBurstDriver(
@@ -211,9 +228,15 @@ export function createBurstDriver(
   entry.panels = panelsView;
   entry.serializeDoc = () => serialize(entry.doc);
   hosts.canvas
-    .onVectorPointer((sample) => onCanvasPointer(entry, sample))
-    .onVectorDoubleClick((click) => onDoubleClick(entry, click))
-    .onTextEdit((edit) => onTextEdit(entry, edit));
+    .onVectorPointer((sample) => {
+      onCanvasPointer(entry, sample);
+    })
+    .onVectorDoubleClick((click) => {
+      onDoubleClick(entry, click);
+    })
+    .onTextEdit((edit) => {
+      onTextEdit(entry, edit);
+    });
 
   entry.win.onKey((e) => {
     if (onKey(entry, e)) e.consume();
@@ -221,12 +244,12 @@ export function createBurstDriver(
 
   const ready = (async () => {
     await loadDoc(entry);
-    entry.activeLayerId = entry.doc.layers[entry.doc.layers.length - 1].id;
+    entry.activeLayerId = documentFor(entry).layers[documentFor(entry).layers.length - 1].id;
     entry.history = createHistory({
       snapshot: () => serialize(entry.doc),
       restore: (state: string) => {
         entry.doc = parse(state) as BurstDoc;
-        const live = [...entry.selectedIds].filter((id) => findById(entry.doc, id));
+        const live = [...entry.selectedIds].filter((id) => findById(documentFor(entry), id));
         entry.selectedIds = new Set(live);
         entry.selectedId = live.length ? live[live.length - 1] : null;
         renderAll(entry);
@@ -253,7 +276,10 @@ export function createBurstDriver(
     },
     placeImage() {
       entry.win.activate();
-      placeImage(entry);
+      const owner = mountedEnvironmentOf(entry.win);
+      const placing = placeImage(entry);
+      if (owner) owner.retirement.own(placing);
+      else observeBurstFailure(placing, "[burst] image placement failed:");
     },
     exitSymbolEdit() {
       exitSymbolEdit(entry);
@@ -284,15 +310,22 @@ export function createBurstDriver(
       // habit). A commit is one undo step, anchored top-left: objects keep
       // their document coordinates, so nothing on the canvas moves.
       if (phase !== "commit") {
-        entry.view.setCoords(phase === "preview" ? `${width} × ${height}` : "");
+        entry.view.setCoords(phase === "preview" ? `${String(width)} × ${String(height)}` : "");
         return;
       }
       entry.view.setCoords("");
-      if (entry.readOnly || (width === entry.doc.width && height === entry.doc.height)) return;
-      panelCallbacks(entry).commitDoc((doc) => {
-        doc.width = width;
-        doc.height = height;
-      }, `Resize Document → ${width} × ${height}`);
+      if (
+        entry.readOnly ||
+        (width === documentFor(entry).width && height === documentFor(entry).height)
+      )
+        return;
+      panelCallbacks(entry).commitDoc(
+        (doc) => {
+          doc.width = width;
+          doc.height = height;
+        },
+        `Resize Document → ${String(width)} × ${String(height)}`,
+      );
     },
     flushSave() {
       return flushSave(entry);
@@ -321,18 +354,34 @@ export function createBurstDriver(
 // The Properties/Layers panel callback surface (unchanged from classic).
 function panelCallbacks(entry: BurstEntry): BurstPanelsCallbacks {
   return {
-    onSelect: (id: BurstId | null) => selectObject(entry, id),
-    addLayer: () => addLayerAction(entry),
-    deleteLayer: () => deleteLayerAction(entry),
-    toggleLayerVisible: (id: BurstId) => toggleLayerFlag(entry, id, "visible"),
-    toggleLayerLocked: (id: BurstId) => toggleLayerFlag(entry, id, "locked"),
+    onSelect: (id: BurstId | null) => {
+      selectObject(entry, id);
+    },
+    addLayer: () => {
+      addLayerAction(entry);
+    },
+    deleteLayer: () => {
+      deleteLayerAction(entry);
+    },
+    toggleLayerVisible: (id: BurstId) => {
+      toggleLayerFlag(entry, id, "visible");
+    },
+    toggleLayerLocked: (id: BurstId) => {
+      toggleLayerFlag(entry, id, "locked");
+    },
     activateLayer: (id: BurstId) => {
       entry.activeLayerId = id;
       renderAll(entry);
     },
-    beginEdit: (label) => !entry.readOnly && entry.history?.record(label),
-    preview: () => renderCanvasOnly(entry),
-    endEdit: () => !entry.readOnly && scheduleSave(entry),
+    beginEdit: (label) => {
+      if (!entry.readOnly) entry.history?.record(label);
+    },
+    preview: () => {
+      renderCanvasOnly(entry);
+    },
+    endEdit: () => {
+      if (!entry.readOnly) scheduleSave(entry);
+    },
     commit: (fn: (obj: BurstObj) => void, label?: HistoryLabel) => {
       const obj = selectedObj(entry);
       if (!obj || entry.readOnly) return;
@@ -344,7 +393,7 @@ function panelCallbacks(entry: BurstEntry): BurstPanelsCallbacks {
     commitDoc: (fn: (doc: BurstDoc) => void, label?: HistoryLabel) => {
       if (entry.readOnly) return;
       entry.history?.record(label);
-      fn(entry.doc);
+      fn(documentFor(entry));
       renderAll(entry);
       scheduleSave(entry);
     },
@@ -352,16 +401,24 @@ function panelCallbacks(entry: BurstEntry): BurstPanelsCallbacks {
       const objs = selectedObjs(entry);
       if (!objs.length || entry.readOnly) return;
       entry.history?.record(label);
-      fn(objs, entry.doc);
+      fn(objs, documentFor(entry));
       renderAll(entry);
       scheduleSave(entry);
     },
     saveStyle: () => saveStyleFromSelection(entry),
-    applyStyle: (style: BurstStyle) => applyStyleToSelection(entry, style),
+    applyStyle: (style: BurstStyle) => {
+      applyStyleToSelection(entry, style);
+    },
     booleanOp: (op: string) => booleanSelection(entry, op),
-    createSymbol: () => createSymbolAction(entry),
-    placeInstance: (symbolId: BurstId) => placeInstanceAction(entry, symbolId),
-    deleteSymbol: (symbolId: BurstId) => deleteSymbolAction(entry, symbolId),
+    createSymbol: () => {
+      createSymbolAction(entry);
+    },
+    placeInstance: (symbolId: BurstId) => {
+      placeInstanceAction(entry, symbolId);
+    },
+    deleteSymbol: (symbolId: BurstId) => {
+      deleteSymbolAction(entry, symbolId);
+    },
     editSymbol: () => {
       const obj = selectedObj(entry);
       if (obj?.kind === "instance") enterSymbolEdit(entry, obj);
@@ -369,7 +426,7 @@ function panelCallbacks(entry: BurstEntry): BurstPanelsCallbacks {
     exportSlice: (slice: BurstSlice) => exportSlice(entry, slice),
     deleteSlice: (id: BurstId) => {
       entry.history?.record("Delete Slice");
-      removeSlice(entry.doc, id);
+      removeSlice(documentFor(entry), id);
       renderAll(entry);
       scheduleSave(entry);
     },
@@ -379,7 +436,7 @@ function panelCallbacks(entry: BurstEntry): BurstPanelsCallbacks {
 // Apply a document published by the host (peer side): replace + re-render.
 function applyRemoteDoc(entry: BurstEntry, docStr: string): void {
   entry.doc = parse(docStr) as BurstDoc;
-  entry.activeLayerId = entry.doc.layers[entry.doc.layers.length - 1]?.id ?? null;
+  entry.activeLayerId = documentFor(entry).layers[documentFor(entry).layers.length - 1]?.id ?? null;
   entry.selectedIds = new Set();
   entry.selectedId = null;
   renderAll(entry);
@@ -388,13 +445,13 @@ function applyRemoteDoc(entry: BurstEntry, docStr: string): void {
 // ── Selection helpers ─────────────────────────────────────────────────
 function selectedObj(entry: BurstEntry): BurstObj | null {
   return entry.selectedId != null
-    ? ((findById(entry.doc, entry.selectedId)?.obj as BurstObj | undefined) ?? null)
+    ? (findById(documentFor(entry), entry.selectedId)?.obj ?? null)
     : null;
 }
 function selectedObjs(entry: BurstEntry): BurstObj[] {
   const out: BurstObj[] = [];
   for (const id of entry.selectedIds) {
-    const o = findById(entry.doc, id)?.obj as BurstObj | undefined;
+    const o = findById(documentFor(entry), id)?.obj;
     if (o) out.push(o);
   }
   return out;
@@ -419,30 +476,34 @@ function toggleSelection(entry: BurstEntry, id: BurstId): void {
 
 function renderAll(entry: BurstEntry): void {
   renderCanvasOnly(entry);
-  entry.panels!.renderProps(selectedObjs(entry), entry.doc);
-  entry.panels!.renderLayers(entry.doc, entry.selectedId, entry.activeLayerId);
+  const propsPanels = entry.panels;
+  if (!propsPanels) throw new TypeError("Burst properties panels are unavailable");
+  propsPanels.renderProps(selectedObjs(entry), documentFor(entry));
+  const layerPanels = entry.panels;
+  if (!layerPanels) throw new TypeError("Burst layer panels are unavailable");
+  layerPanels.renderLayers(documentFor(entry), entry.selectedId, entry.activeLayerId);
   entry.view.setStatus(statusText(entry));
 }
 
 function renderCanvasOnly(entry: BurstEntry): void {
-  entry.view.setDocSize(entry.doc.width, entry.doc.height);
+  entry.view.setDocSize(documentFor(entry).width, documentFor(entry).height);
   entry.view.setDocResizable(!entry.readOnly);
   entry.view.setEditable(!entry.readOnly);
   entry.view.setHistoryState(!!entry.history?.canUndo(), !!entry.history?.canRedo());
   const surface = createVectorSurface();
-  renderDoc(surface, entry.doc);
+  renderDoc(surface, documentFor(entry));
   if (entry.pen) {
     drawPenPreview(entry, surface);
   } else if (entry.tool === "subselect") {
     const obj = selectedObj(entry);
     if (obj?.kind === "path") {
-      drawPathEdit(surface, entry.doc, obj, 1);
+      drawPathEdit(surface, documentFor(entry), obj, 1);
     } else {
-      drawSelection(surface, entry.doc, [], null, 1, entry.doc.slices);
+      drawSelection(surface, documentFor(entry), [], null, 1, documentFor(entry).slices);
     }
   } else {
     const objs = entry.tool === "select" ? selectedObjs(entry) : [];
-    drawSelection(surface, entry.doc, objs, entry.marquee, 1, entry.doc.slices);
+    drawSelection(surface, documentFor(entry), objs, entry.marquee, 1, documentFor(entry).slices);
   }
   const editing = entry.editing;
   entry.view.canvas.scene(
@@ -470,18 +531,18 @@ function renderCanvasOnly(entry: BurstEntry): void {
   );
 }
 
-function saveStyleFromSelection(entry: BurstEntry): void {
+function saveStyleFromSelection(entry: BurstEntry): Promise<void> | undefined {
   const obj = selectedObj(entry);
   if (!obj) return;
   // The style-name prompt is about the drawing in THIS window — a sheet.
-  promptDialog("Style name:", {
+  return promptDialog("Style name:", {
     parent: entry.win,
     title: "Save Style",
     defaultValue: obj.styleRef || "",
   }).then((name: string | null) => {
     if (!name) return;
     entry.history?.record(`Save Style “${name}”`);
-    addStyle(entry.doc, styleFromObject(name, obj));
+    addStyle(documentFor(entry), styleFromObject(name, obj));
     obj.styleRef = name;
     renderAll(entry);
     scheduleSave(entry);
@@ -502,7 +563,7 @@ async function exportSlice(entry: BurstEntry, slice: BurstSlice): Promise<void> 
       region: { x: slice.x, y: slice.y, width: slice.w, height: slice.h },
     });
     const { write: vfsWrite } = await import("../../sdk/system/files.ts");
-    const blob = new Blob([bytes.slice().buffer as ArrayBuffer], { type: "image/png" });
+    const blob = new Blob([bytes.slice().buffer], { type: "image/png" });
     await vfsWrite(target, {
       type: "image",
       creator: "burst",
@@ -526,7 +587,9 @@ function applyStyleToSelection(entry: BurstEntry, style: BurstStyle): void {
 
 function drawPenPreview(entry: BurstEntry, surface: VectorSurfaceBuilder): void {
   const doc = entry.doc;
-  const pts = entry.pen!.points;
+  const pen = entry.pen;
+  if (!pen) throw new TypeError("Burst pen preview has no active path");
+  const pts = pen.points;
   const nodes: VectorCanvasNode[] = [];
   const line = (x1: number, y1: number, x2: number, y2: number, color: Color) => ({
     kind: "line" as const,
@@ -544,7 +607,9 @@ function drawPenPreview(entry: BurstEntry, surface: VectorSurfaceBuilder): void 
     } as VectorCanvasNode;
     nodes.push(path);
     const lastPt = pts[pts.length - 1];
-    const cursor = entry.pen!.cursor;
+    const cursorPen = entry.pen;
+    if (!cursorPen) throw new TypeError("Burst pen path disappeared before reading its cursor");
+    const cursor = cursorPen.cursor;
     if (cursor) nodes.push(line(lastPt.x, lastPt.y, cursor.x, cursor.y, Color.hex("#9ec5ff")));
     for (const p of pts) {
       if (p.h2) nodes.push(line(p.x, p.y, p.h2[0], p.h2[1], Color.hex("#1e90ff")));
@@ -573,17 +638,18 @@ function drawPenPreview(entry: BurstEntry, surface: VectorSurfaceBuilder): void 
       });
     }
   }
+  if (doc === null) throw new TypeError("Burst pen preview has no loaded document");
   surface.setOverlay(nodes, doc.width, doc.height);
 }
 
 function statusText(entry: BurstEntry): string {
-  if (entry.selectedIds.size > 1) return `${entry.selectedIds.size} objects selected`;
+  if (entry.selectedIds.size > 1) return `${String(entry.selectedIds.size)} objects selected`;
   const obj = selectedObj(entry);
   if (obj) {
     const b = bbox(obj);
-    return `${obj.name}  ${Math.round(b.w)} × ${Math.round(b.h)}`;
+    return `${String(obj.name)}  ${String(Math.round(b.w))} × ${String(Math.round(b.h))}`;
   }
-  return `${entry.doc.width} × ${entry.doc.height}`;
+  return `${String(documentFor(entry).width)} × ${String(documentFor(entry).height)}`;
 }
 
 function selectObject(entry: BurstEntry, id: BurstId | null): void {
@@ -598,7 +664,7 @@ function onCanvasPointer(entry: BurstEntry, sample: VectorCanvasPointerSample): 
 
 function onDoubleClick(entry: BurstEntry, click: VectorCanvasDoubleClick): void {
   if (entry.tool !== "select") return;
-  const hit = topmostAt(entry.doc, click.x, click.y) as BurstObj | null;
+  const hit = topmostAt(documentFor(entry), click.x, click.y);
   if (hit?.kind === "text") {
     selOnly(entry, hit.id);
     entry.history?.record(`Edit ${objectStepName(hit)}`);
@@ -643,10 +709,10 @@ function onPointerDown(entry: BurstEntry, e: VectorCanvasPointerSample): void {
     const handle = e.hit?.kind === "handle" ? e.hit.key : null;
     if (handle && obj && entry.selectedIds.size === 1) {
       entry.history?.record(`Resize ${objectStepName(obj)}`);
-      entry.drag = { mode: "resize", handle, startBox: bbox(obj) as BurstBox, recorded: true };
+      entry.drag = { mode: "resize", handle, startBox: bbox(obj), recorded: true };
       return;
     }
-    const hit = topmostAt(entry.doc, p.x, p.y) as BurstObj | null;
+    const hit = topmostAt(documentFor(entry), p.x, p.y);
     if (hit) {
       if (e.modifiers.shift) {
         toggleSelection(entry, hit.id);
@@ -675,13 +741,11 @@ function onPointerDown(entry: BurstEntry, e: VectorCanvasPointerSample): void {
     const hpt = e.hit?.kind === "control" ? e.hit.hpt : undefined;
     if (obj?.kind === "path" && (anchorIdx !== undefined || hpt !== undefined)) {
       entry.history?.record({ label: `Edit Points of ${objectStepName(obj)}`, icon: "node" });
-      entry.drag =
-        hpt !== undefined
-          ? { mode: "handle", idx: hpt.index, which: hpt.which }
-          : { mode: "anchor", idx: anchorIdx! };
+      if (hpt !== undefined) entry.drag = { mode: "handle", idx: hpt.index, which: hpt.which };
+      else if (anchorIdx !== undefined) entry.drag = { mode: "anchor", idx: anchorIdx };
       return;
     }
-    const hit = topmostAt(entry.doc, p.x, p.y) as BurstObj | null;
+    const hit = topmostAt(documentFor(entry), p.x, p.y);
     selectObject(entry, hit && hit.kind === "path" ? hit.id : null);
     entry.drag = null;
     return;
@@ -701,7 +765,10 @@ function onPointerDown(entry: BurstEntry, e: VectorCanvasPointerSample): void {
     }
     const anchor = { x: pt.x, y: pt.y };
     if (!entry.pen) entry.pen = { points: [anchor], cursor: pt };
-    else pts!.push(anchor);
+    else {
+      if (!pts) throw new TypeError("Burst pen points disappeared before adding an anchor");
+      pts.push(anchor);
+    }
     entry.pen.activeIndex = entry.pen.points.length - 1;
     renderAll(entry);
     return;
@@ -711,7 +778,7 @@ function onPointerDown(entry: BurstEntry, e: VectorCanvasPointerSample): void {
     const x = maybeSnap(entry, p.x);
     const y = maybeSnap(entry, p.y);
     entry.history?.record({ label: "New Text", icon: "text-box" });
-    const obj = createText(entry.doc, x, y, "") as BurstObj;
+    const obj = createText(documentFor(entry), x, y, "");
     addToActiveLayer(entry, obj);
     selOnly(entry, obj.id);
     openTextEditor(entry, obj, true);
@@ -738,7 +805,7 @@ function finishPen(entry: BurstEntry, closed: boolean): void {
     return;
   }
   entry.history?.record({ label: "New Path", icon: "pen-square" });
-  const obj = createPath(entry.doc, pen.points, closed) as BurstObj;
+  const obj = createPath(documentFor(entry), pen.points, closed);
   addToActiveLayer(entry, obj);
   selOnly(entry, obj.id);
   setTool(entry, "select");
@@ -749,9 +816,9 @@ function beginShape(entry: BurstEntry, drag: Extract<DragState, { mode: "create"
   entry.history?.record(SHAPE_STEPS[entry.tool] ?? SHAPE_STEPS.line);
   const { originX: x, originY: y } = drag;
   let obj: BurstObj;
-  if (entry.tool === "rect") obj = createRect(entry.doc, x, y, 0, 0) as BurstObj;
-  else if (entry.tool === "ellipse") obj = createEllipse(entry.doc, x, y, 0, 0) as BurstObj;
-  else obj = createLine(entry.doc, x, y, x, y) as BurstObj;
+  if (entry.tool === "rect") obj = createRect(documentFor(entry), x, y, 0, 0) as BurstObj;
+  else if (entry.tool === "ellipse") obj = createEllipse(documentFor(entry), x, y, 0, 0);
+  else obj = createLine(documentFor(entry), x, y, x, y);
   addToActiveLayer(entry, obj);
   selOnly(entry, obj.id);
   drag.created = true;
@@ -760,7 +827,7 @@ function beginShape(entry: BurstEntry, drag: Extract<DragState, { mode: "create"
 
 function onPointerMove(entry: BurstEntry, e: VectorCanvasPointerSample): void {
   const p = e;
-  entry.view.setCoords(`${Math.round(p.x)}, ${Math.round(p.y)}`);
+  entry.view.setCoords(`${String(Math.round(p.x))}, ${String(Math.round(p.y))}`);
   if (entry.pen) {
     entry.pen.cursor = { x: maybeSnap(entry, p.x), y: maybeSnap(entry, p.y) };
     const ai = entry.pen.activeIndex;
@@ -776,16 +843,16 @@ function onPointerMove(entry: BurstEntry, e: VectorCanvasPointerSample): void {
   if (!drag) return;
 
   if (drag.mode === "slice") {
-    drag.rect = normalizeBox(drag.originX, drag.originY, snapPx(p.x), snapPx(p.y)) as BurstBox;
+    drag.rect = normalizeBox(drag.originX, drag.originY, snapPx(p.x), snapPx(p.y));
     entry.marquee = drag.rect;
     renderCanvasOnly(entry);
     return;
   }
 
   if (drag.mode === "marquee") {
-    const rect = normalizeBox(drag.originX, drag.originY, p.x, p.y) as BurstBox;
+    const rect = normalizeBox(drag.originX, drag.originY, p.x, p.y);
     entry.marquee = rect;
-    const inside = (objectsInRect(entry.doc, rect) as BurstObj[]).map((o) => o.id);
+    const inside = objectsInRect(documentFor(entry), rect).map((o) => o.id);
     const ids = drag.add ? new Set([...drag.base, ...inside]) : new Set(inside);
     entry.selectedIds = ids;
     entry.selectedId = ids.size ? [...ids][ids.size - 1] : null;
@@ -818,7 +885,7 @@ function onPointerMove(entry: BurstEntry, e: VectorCanvasPointerSample): void {
       obj.x2 = x;
       obj.y2 = y;
     } else {
-      const box = normalizeBox(drag.originX, drag.originY, x, y) as BurstBox;
+      const box = normalizeBox(drag.originX, drag.originY, x, y);
       obj.x = box.x;
       obj.y = box.y;
       obj.w = box.w;
@@ -832,7 +899,9 @@ function onPointerMove(entry: BurstEntry, e: VectorCanvasPointerSample): void {
     if (entry.snap || e.modifiers.shift) rot = Math.round(rot / 15) * 15;
     obj.rotation = ((rot % 360) + 360) % 360;
   } else if (drag.mode === "anchor" && obj.kind === "path") {
-    const a = obj.points![drag.idx];
+    const points = obj.points;
+    if (!points) throw new TypeError("Burst path has no editable points");
+    const a = points[drag.idx];
     const nx = maybeSnap(entry, p.x);
     const ny = maybeSnap(entry, p.y);
     const dx = nx - a.x;
@@ -849,7 +918,9 @@ function onPointerMove(entry: BurstEntry, e: VectorCanvasPointerSample): void {
     }
     syncPathBox(obj);
   } else if (drag.mode === "handle" && obj.kind === "path") {
-    const a = obj.points![drag.idx];
+    const points = obj.points;
+    if (!points) throw new TypeError("Burst path has no editable points");
+    const a = points[drag.idx];
     const key: "h1" | "h2" = drag.which === 1 ? "h1" : "h2";
     const other: "h1" | "h2" = drag.which === 1 ? "h2" : "h1";
     a[key] = [p.x, p.y];
@@ -877,7 +948,7 @@ function applyResize(
   if (h.includes("e")) x2 = px;
   if (h.includes("n")) y1 = py;
   if (h.includes("s")) y2 = py;
-  const box = normalizeBox(x1, y1, x2, y2) as BurstBox;
+  const box = normalizeBox(x1, y1, x2, y2);
   if (box.w < MIN_SIZE) box.w = MIN_SIZE;
   if (box.h < MIN_SIZE) box.h = MIN_SIZE;
   setBox(obj, box);
@@ -903,7 +974,7 @@ function onPointerUp(entry: BurstEntry): void {
     entry.marquee = null;
     if (drag.rect && drag.rect.w >= MIN_SIZE && drag.rect.h >= MIN_SIZE) {
       entry.history?.record({ label: "New Slice", icon: "scissors" });
-      addSlice(entry.doc, drag.rect, "");
+      addSlice(documentFor(entry), drag.rect, "");
       scheduleSave(entry);
     }
     setTool(entry, "select");
@@ -926,7 +997,7 @@ function onPointerUp(entry: BurstEntry): void {
   if (drag.mode === "create" && obj) {
     setTool(entry, "select");
   }
-  if (obj && entry.snap) setBox(obj, snapBox(bbox(obj)) as BurstBox);
+  if (obj && entry.snap) setBox(obj, snapBox(bbox(obj)));
   renderAll(entry);
   scheduleSave(entry);
 }
@@ -942,7 +1013,7 @@ function commitText(entry: BurstEntry, text: string): void {
   if (!ed) return;
   entry.editing = null;
   if (!text.trim()) {
-    removeById(entry.doc, ed.obj.id);
+    removeById(documentFor(entry), ed.obj.id);
     entry.selectedIds.delete(ed.obj.id);
     if (entry.selectedId === ed.obj.id) entry.selectedId = null;
     renderAll(entry);
@@ -980,13 +1051,13 @@ async function placeImage(entry: BurstEntry): Promise<void> {
   const dims = await imageSize(dataUrl).catch(() => ({ w: 100, h: 100 }));
   let w = dims.w;
   let h = dims.h;
-  const maxW = entry.doc.width * 0.9;
-  const maxH = entry.doc.height * 0.9;
+  const maxW = documentFor(entry).width * 0.9;
+  const maxH = documentFor(entry).height * 0.9;
   const scale = Math.min(1, maxW / w, maxH / h);
   w = Math.round(w * scale);
   h = Math.round(h * scale);
   entry.history?.record({ label: "Place Image", icon: "image" });
-  const obj = createBitmap(entry.doc, 10, 10, w, h, dataUrl) as BurstObj;
+  const obj = createBitmap(documentFor(entry), 10, 10, w, h, dataUrl);
   addToActiveLayer(entry, obj);
   selOnly(entry, obj.id);
   setTool(entry, "select");
@@ -1012,7 +1083,12 @@ async function imageSize(src: string): Promise<{ w: number; h: number }> {
 async function loadDoc(entry: BurstEntry): Promise<void> {
   let body = "";
   try {
-    const rec = await readById(entry.id!);
+    const id = entry.id;
+    const reading =
+      id == null
+        ? Promise.reject(new TypeError("Burst peer document has no file id"))
+        : readById(id);
+    const rec = await reading;
     body = rec.body || "";
   } catch {
     body = "";
@@ -1020,7 +1096,7 @@ async function loadDoc(entry: BurstEntry): Promise<void> {
   entry.doc = (body ? parse(body) : newDoc()) as BurstDoc;
 }
 
-function flushSave(entry: BurstEntry): Promise<unknown> | void {
+function flushSave(entry: BurstEntry): Promise<unknown> | undefined {
   if (entry.saveTimer) {
     clearTimeout(entry.saveTimer);
     entry.saveTimer = null;
@@ -1029,11 +1105,12 @@ function flushSave(entry: BurstEntry): Promise<unknown> | void {
   if (!entry.doc || !entry.path) return;
   if (!isWritablePath(entry.path)) return;
   const body = serialize(entry.doc);
-  return writeById(
-    entry.id!,
-    { type: "burst", creator: "burst", body },
-    { window: entry.win },
-  ).catch((err: unknown) => {
+  const id = entry.id;
+  const saving =
+    id == null
+      ? Promise.reject(new TypeError("Burst document has no file id"))
+      : writeById(id, { type: "burst", creator: "burst", body }, { window: entry.win });
+  return saving.catch((err: unknown) => {
     console.error("[burst] save failed:", err);
   });
 }
@@ -1044,7 +1121,14 @@ function scheduleSave(entry: BurstEntry): void {
   if (entry.isPeer) return;
   markDocumentEdited(entry.win);
   if (entry.saveTimer) clearTimeout(entry.saveTimer);
-  entry.saveTimer = setTimeout(() => flushSave(entry), SAVE_DEBOUNCE_MS);
+  entry.saveTimer = setTimeout(() => {
+    const owner = mountedEnvironmentOf(entry.win);
+    const saving = flushSave(entry);
+    if (saving) {
+      if (owner) owner.retirement.own(saving);
+      else observeBurstFailure(saving, "[burst] detached save failed:");
+    }
+  }, SAVE_DEBOUNCE_MS);
 }
 
 // ── UI plumbing ───────────────────────────────────────────────────────
@@ -1058,7 +1142,7 @@ function setTool(entry: BurstEntry, tool: string): void {
 function deleteSelection(entry: BurstEntry): void {
   if (!entry.selectedIds.size) return;
   entry.history?.record(`Delete ${objectsStepName(selectedObjs(entry))}`);
-  for (const id of entry.selectedIds) removeById(entry.doc, id);
+  for (const id of entry.selectedIds) removeById(documentFor(entry), id);
   selOnly(entry, null);
   renderAll(entry);
   scheduleSave(entry);
@@ -1067,7 +1151,7 @@ function deleteSelection(entry: BurstEntry): void {
 function reorderSelection(entry: BurstEntry, where: string): void {
   if (!entry.selectedIds.size) return;
   entry.history?.record(reorderStepName(where));
-  for (const id of entry.selectedIds) reorder(entry.doc, id, where);
+  for (const id of entry.selectedIds) reorder(documentFor(entry), id, where);
   renderAll(entry);
   scheduleSave(entry);
 }
@@ -1084,40 +1168,41 @@ function nudgeSelection(entry: BurstEntry, dx: number, dy: number): void {
 }
 
 function addToActiveLayer(entry: BurstEntry, obj: BurstObj): void {
-  let idx = layerIndex(entry.doc, entry.activeLayerId as BurstId);
-  if (idx < 0) idx = entry.doc.layers.length - 1;
-  addObject(entry.doc, obj, idx);
+  let idx = layerIndex(documentFor(entry), entry.activeLayerId as BurstId);
+  if (idx < 0) idx = documentFor(entry).layers.length - 1;
+  addObject(documentFor(entry), obj, idx);
 }
 
 function addLayerAction(entry: BurstEntry): void {
   if (entry.readOnly) return;
   entry.history?.record("New Layer");
-  const layer = addLayer(entry.doc, undefined) as BurstLayer;
+  const layer = addLayer(documentFor(entry), undefined);
   entry.activeLayerId = layer.id;
   renderAll(entry);
   scheduleSave(entry);
 }
 
 function deleteLayerAction(entry: BurstEntry): void {
-  if (entry.readOnly || entry.doc.layers.length <= 1) return;
+  if (entry.readOnly || documentFor(entry).layers.length <= 1) return;
   entry.history?.record("Delete Layer");
-  const layer = entry.doc.layers.find((l) => l.id === entry.activeLayerId);
+  const layer = documentFor(entry).layers.find((l) => l.id === entry.activeLayerId);
   if (layer) for (const o of layer.objects) entry.selectedIds.delete(o.id);
-  removeLayer(entry.doc, entry.activeLayerId as BurstId);
-  entry.activeLayerId = entry.doc.layers[entry.doc.layers.length - 1].id;
-  if (entry.selectedId != null && !findById(entry.doc, entry.selectedId)) entry.selectedId = null;
+  removeLayer(documentFor(entry), entry.activeLayerId as BurstId);
+  entry.activeLayerId = documentFor(entry).layers[documentFor(entry).layers.length - 1].id;
+  if (entry.selectedId != null && !findById(documentFor(entry), entry.selectedId))
+    entry.selectedId = null;
   renderAll(entry);
   scheduleSave(entry);
 }
 
 function toggleLayerFlag(entry: BurstEntry, layerId: BurstId, flag: "visible" | "locked"): void {
   if (entry.readOnly) return;
-  const layer = entry.doc.layers.find((l) => l.id === layerId);
+  const layer = documentFor(entry).layers.find((l) => l.id === layerId);
   if (!layer) return;
   entry.history?.record(
     flag === "visible"
-      ? `${layer.visible ? "Hide" : "Show"} ${layer.name}`
-      : `${layer.locked ? "Unlock" : "Lock"} ${layer.name}`,
+      ? `${layer.visible ? "Hide" : "Show"} ${String(layer.name)}`
+      : `${layer.locked ? "Unlock" : "Lock"} ${String(layer.name)}`,
   );
   layer[flag] = !layer[flag];
   renderAll(entry);
@@ -1130,10 +1215,10 @@ async function booleanSelection(entry: BurstEntry, op: string): Promise<void> {
   if (ordered.length < 2) return;
   const { canBoolean, booleanOp } = await import("./boolean.ts");
   if (!ordered.every(canBoolean)) return;
-  const result = booleanOp(entry.doc, ordered, op) as BurstObj | null;
+  const result = booleanOp(documentFor(entry), ordered, op) as BurstObj | null;
   if (!result) return;
   entry.history?.record(op.charAt(0).toUpperCase() + op.slice(1));
-  for (const o of ordered) removeById(entry.doc, o.id);
+  for (const o of ordered) removeById(documentFor(entry), o.id);
   addToActiveLayer(entry, result);
   selOnly(entry, result.id);
   renderAll(entry);
@@ -1146,9 +1231,11 @@ function createSymbolAction(entry: BurstEntry): void {
   const ordered = orderedSelection(entry);
   if (!ordered.length) return;
   entry.history?.record("Create Symbol");
-  const res = createSymbolFromSelection(entry.doc, ordered, "") as { instance: BurstObj } | null;
+  const res = createSymbolFromSelection(documentFor(entry), ordered, "") as {
+    instance: BurstObj;
+  } | null;
   if (!res) return;
-  for (const o of ordered) removeById(entry.doc, o.id);
+  for (const o of ordered) removeById(documentFor(entry), o.id);
   addToActiveLayer(entry, res.instance);
   selOnly(entry, res.instance.id);
   renderAll(entry);
@@ -1157,10 +1244,10 @@ function createSymbolAction(entry: BurstEntry): void {
 
 function placeInstanceAction(entry: BurstEntry, symbolId: BurstId): void {
   if (entry.readOnly) return;
-  const sym = findSymbol(entry.doc, symbolId) as BurstSymbol | null;
+  const sym = findSymbol(documentFor(entry), symbolId);
   if (!sym) return;
   entry.history?.record(`Place ${sym.name}`);
-  const inst = createInstance(entry.doc, symbolId, 10, 10, sym.w, sym.h) as BurstObj;
+  const inst = createInstance(documentFor(entry), symbolId, 10, 10, sym.w, sym.h);
   inst.name = sym.name;
   addToActiveLayer(entry, inst);
   selOnly(entry, inst.id);
@@ -1171,23 +1258,23 @@ function placeInstanceAction(entry: BurstEntry, symbolId: BurstId): void {
 function deleteSymbolAction(entry: BurstEntry, symbolId: BurstId): void {
   if (entry.readOnly) return;
   entry.history?.record("Delete Symbol");
-  entry.doc.symbols = (entry.doc.symbols || []).filter((s) => s.id !== symbolId);
+  documentFor(entry).symbols = (documentFor(entry).symbols || []).filter((s) => s.id !== symbolId);
   renderAll(entry);
   scheduleSave(entry);
 }
 
 function enterSymbolEdit(entry: BurstEntry, instance: BurstObj): void {
   if (entry.readOnly || entry.symbolEdit) return;
-  const symbol = findSymbol(entry.doc, instance.symbolId as BurstId) as BurstSymbol | null;
+  const symbol = findSymbol(documentFor(entry), instance.symbolId as BurstId);
   if (!symbol) return;
   entry.history?.record(`Edit Symbol “${symbol.name}”`);
   entry.symbolEdit = {
     symbol,
     mainDoc: entry.doc,
-    mainHistory: entry.history!,
+    mainHistory: entry.history,
     mainActiveLayerId: entry.activeLayerId,
   };
-  const sdoc = newDoc(Math.max(1, symbol.w), Math.max(1, symbol.h)) as BurstDoc;
+  const sdoc = newDoc(Math.max(1, symbol.w), Math.max(1, symbol.h));
   sdoc.bg = null;
   sdoc.layers = [
     {
@@ -1198,9 +1285,9 @@ function enterSymbolEdit(entry: BurstEntry, instance: BurstObj): void {
       objects: structuredClone(symbol.children),
     },
   ];
-  sdoc.styles = entry.doc.styles;
-  sdoc.symbols = entry.doc.symbols;
-  sdoc.nextId = entry.doc.nextId;
+  sdoc.styles = documentFor(entry).styles;
+  sdoc.symbols = documentFor(entry).symbols;
+  sdoc.nextId = documentFor(entry).nextId;
   entry.doc = sdoc;
   entry.activeLayerId = -1;
   entry.selectedIds = new Set();
@@ -1209,7 +1296,12 @@ function enterSymbolEdit(entry: BurstEntry, instance: BurstObj): void {
     snapshot: () => serialize(entry.doc),
     restore: (s: string) => {
       entry.doc = parse(s) as BurstDoc;
-      entry.doc.symbols = entry.symbolEdit!.mainDoc.symbols;
+      const editingSymbol = entry.symbolEdit;
+      if (!editingSymbol)
+        throw new TypeError("Burst symbol edit ended before restoring its history");
+      const mainDoc = editingSymbol.mainDoc;
+      if (!mainDoc) throw new TypeError("Burst symbol history has no parent document");
+      documentFor(entry).symbols = mainDoc.symbols;
       entry.selectedIds = new Set();
       entry.selectedId = null;
       renderAll(entry);
@@ -1227,9 +1319,11 @@ function enterSymbolEdit(entry: BurstEntry, instance: BurstObj): void {
 function exitSymbolEdit(entry: BurstEntry): void {
   const se = entry.symbolEdit;
   if (!se) return;
-  se.symbol.children = entry.doc.layers[0].objects;
+  se.symbol.children = documentFor(entry).layers[0].objects;
   syncSymbolBox(se.symbol);
-  se.mainDoc.nextId = Math.max(se.mainDoc.nextId, entry.doc.nextId);
+  const mainDoc = se.mainDoc;
+  if (!mainDoc) throw new TypeError("Burst symbol edit has no parent document");
+  mainDoc.nextId = Math.max(mainDoc.nextId, documentFor(entry).nextId);
   entry.doc = se.mainDoc;
   entry.history = se.mainHistory;
   setWindowHistory(entry.win, entry.history);
@@ -1244,7 +1338,7 @@ function exitSymbolEdit(entry: BurstEntry): void {
 
 function orderedSelection(entry: BurstEntry): BurstObj[] {
   const out: BurstObj[] = [];
-  for (const layer of entry.doc.layers) {
+  for (const layer of documentFor(entry).layers) {
     for (const o of layer.objects) if (entry.selectedIds.has(o.id)) out.push(o);
   }
   return out;
@@ -1254,7 +1348,7 @@ function groupSelection(entry: BurstEntry): void {
   const objs = selectedObjs(entry);
   if (objs.length < 2) return;
   entry.history?.record("Group");
-  const group = groupObjects(entry.doc, objs) as BurstObj | null;
+  const group = groupObjects(documentFor(entry), objs);
   if (!group) return;
   selOnly(entry, group.id);
   renderAll(entry);
@@ -1266,14 +1360,14 @@ function ungroupSelection(entry: BurstEntry): void {
   if (!groups.length) return;
   entry.history?.record("Ungroup");
   const childIds: BurstId[] = [];
-  for (const gr of groups) childIds.push(...(ungroupObject(entry.doc, gr.id) as BurstId[]));
+  for (const gr of groups) childIds.push(...ungroupObject(documentFor(entry), gr.id));
   setSelection(entry, childIds);
   scheduleSave(entry);
 }
 
 function selectAll(entry: BurstEntry): void {
   const ids: BurstId[] = [];
-  for (const layer of entry.doc.layers) {
+  for (const layer of documentFor(entry).layers) {
     if (!layer.visible || layer.locked) continue;
     for (const o of layer.objects) ids.push(o.id);
   }

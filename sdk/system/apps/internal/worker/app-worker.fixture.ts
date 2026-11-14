@@ -1,3 +1,5 @@
+import { itemAt } from "../../../../std/array.ts";
+import { required as requireFixture } from "../../../../std/testing/required.ts";
 // Test fixture (not a *.test.ts): an app whose program misbehaves or probes
 // on request, for app-worker-client.test.ts.
 
@@ -22,13 +24,14 @@ export function create(context: AppFactoryContext) {
       const win = await context.windows.mount({
         app: context.appId,
         title: "Split",
-        setup: (win) => void win.child(split!),
+        setup: (win) =>
+          void win.child(requireFixture(split, "app-worker.fixture.ts:25: expected split")),
       });
       context.windows.show(win);
       return { position: split.getPosition(), shownB: split.isShowB() };
     },
     hideSplitDetail: () => {
-      split!.showB(false);
+      requireFixture(split, "app-worker.fixture.ts:31: expected split").showB(false);
     },
     show: async () => {
       const win = await context.windows.mount({
@@ -46,7 +49,7 @@ export function create(context: AppFactoryContext) {
       context.windows.show(win);
     },
     frameState: () => {
-      const win = context.windows.windows()[0];
+      const win = itemAt(context.windows.windows(), 0);
       return win
         ? { minimized: win.isMinimized(), active: win.isActive(), suspended: win.isSuspended() }
         : null;
@@ -78,7 +81,12 @@ export function create(context: AppFactoryContext) {
       context.windows.windows()[0]?.removeCommand("fixture.throw");
     },
     /** A handler that awaits longer than the budget: never flagged. */
-    slow: (ms: number) => new Promise<string>((resolve) => setTimeout(() => resolve("done"), ms)),
+    slow: (ms: number) =>
+      new Promise<string>((resolve) =>
+        setTimeout(() => {
+          resolve("done");
+        }, ms),
+      ),
     /** A timer that spins after its request was acknowledged: flagged. */
     later: () => {
       setTimeout(() => {

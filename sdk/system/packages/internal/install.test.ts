@@ -1,3 +1,5 @@
+import { promiseFrom } from "../../../std/promise.ts";
+import { fixturePromise } from "../../../std/testing/promise.ts";
 import { test, expect } from "bun:test";
 import {
   downloadStream,
@@ -34,7 +36,7 @@ function fakeResponse(
 test("downloadStream concatenates chunks into a Blob and reports progress", async () => {
   const chunks = [new Uint8Array([1, 2, 3]), new Uint8Array([4, 5])];
   const progress: number[][] = [];
-  const fetchImpl = async () => fakeResponse(chunks, { total: 5 });
+  const fetchImpl = () => fixturePromise(() => fakeResponse(chunks, { total: 5 }));
   const out = await downloadStream(fetchImpl, "x", { onProgress: (l, t) => progress.push([l, t]) });
   // Returns a Blob (disk-backed, no >2GB single-ArrayBuffer cap), not a Uint8Array.
   expect(out).toBeInstanceOf(Blob);
@@ -47,8 +49,11 @@ test("downloadStream concatenates chunks into a Blob and reports progress", asyn
 });
 
 test("downloadStream throws on a non-ok response", async () => {
-  const fetchImpl = async () => fakeResponse([], { ok: false, status: 404 });
-  await expect(downloadStream(fetchImpl, "x")).rejects.toThrow("HTTP 404");
+  const fetchImpl = () => fixturePromise(() => fakeResponse([], { ok: false, status: 404 }));
+  {
+    expect(downloadStream(fetchImpl, "x")).rejects.toThrow("HTTP 404");
+    await Promise.resolve();
+  }
 });
 
 test("CancelError is an Error subclass", () => {
@@ -89,16 +94,20 @@ function fakeUi() {
     events: [] as unknown[][],
     // installCore now always shows a single-row Choose Components page; the
     // lone component is required, so simulate Next with it checked.
-    async chooseComponents(o: {
+    chooseComponents(o: {
       appTitle: string;
       components: ComponentSpec[];
     }): Promise<string[] | null> {
-      this.events.push(["chooseComponents", o.components.map((c) => c.pkgId)]);
-      return o.components.map((c) => c.pkgId);
+      return fixturePromise(() => {
+        this.events.push(["chooseComponents", o.components.map((c) => c.pkgId)]);
+        return o.components.map((c) => c.pkgId);
+      });
     },
-    async begin(o: { title: string; totalBytes: number; isUpdate?: boolean }) {
-      this.events.push(["begin", o.title]);
-      return { signal: new AbortController().signal };
+    begin(o: { title: string; totalBytes: number; isUpdate?: boolean }) {
+      return fixturePromise(() => {
+        this.events.push(["begin", o.title]);
+        return { signal: new AbortController().signal };
+      });
     },
     progress(l: number) {
       this.events.push(["progress", l]);
@@ -106,12 +115,16 @@ function fakeUi() {
     beginInstalling() {
       this.events.push(["beginInstalling"]);
     },
-    async fail(m: string) {
-      this.events.push(["fail", m]);
-      return "cancel";
+    fail(m: string) {
+      return fixturePromise(() => {
+        this.events.push(["fail", m]);
+        return "cancel";
+      });
     },
-    async finish() {
-      this.events.push(["finish"]);
+    finish() {
+      return fixturePromise(() => {
+        this.events.push(["finish"]);
+      });
     },
   };
 }
@@ -122,16 +135,18 @@ function fakeUi() {
 // installAppCore call site below).
 function baseDeps(over: Partial<InstallDeps> = {}) {
   return {
-    stat: async () => null,
+    stat: () => fixturePromise(() => null),
     mkdirp: async () => {},
-    write: async (path: string, rec: DiscWriteRecord): Promise<DiscRecord> => ({
-      ...rec,
-      id: "id1",
-      path,
-    }),
-    mountIso: async (rec: DiscRecord, { base }: { base: string }) => `${base}/${ENTRY.volumeName}`,
-    verify: async () => true,
-    fetchImpl: async () => bytesResponse([1, 2, 3]),
+    write: (path: string, rec: DiscWriteRecord): Promise<DiscRecord> =>
+      fixturePromise(() => ({
+        ...rec,
+        id: "id1",
+        path,
+      })),
+    mountIso: async (rec: DiscRecord, { base }: { base: string }) =>
+      `${base}/${String(ENTRY.volumeName)}`,
+    verify: () => fixturePromise(() => true),
+    fetchImpl: () => fixturePromise(() => bytesResponse([1, 2, 3])),
     ui: fakeUi(),
     ...over,
   };
@@ -153,10 +168,13 @@ test("fresh install: fetch → verify → write → mount", async () => {
 test("already installed, same version: mounts without fetching", async () => {
   let fetched = false;
   const deps = baseDeps({
-    stat: async () => ({ id: "id1", path: "/Home/Library/Discs/sample.iso", pkgVersion: 2 }),
-    fetchImpl: async () => {
-      fetched = true;
-      return bytesResponse([1, 2, 3]);
+    stat: () =>
+      fixturePromise(() => ({ id: "id1", path: "/Home/Library/Discs/sample.iso", pkgVersion: 2 })),
+    fetchImpl: () => {
+      return fixturePromise(() => {
+        fetched = true;
+        return bytesResponse([1, 2, 3]);
+      });
     },
   });
   const path = await installCore(ENTRY, deps);
@@ -168,13 +186,18 @@ test("already installed, same version: mounts without fetching", async () => {
 test("checksum mismatch then cancel: rejects with CancelError, nothing written", async () => {
   let wrote = false;
   const deps = baseDeps({
-    verify: async () => false,
-    write: async (p: string, r: DiscWriteRecord) => {
-      wrote = true;
-      return { ...r, id: "x", path: p };
+    verify: () => fixturePromise(() => false),
+    write: (p: string, r: DiscWriteRecord) => {
+      return fixturePromise(() => {
+        wrote = true;
+        return { ...r, id: "x", path: p };
+      });
     },
   });
-  await expect(installCore(ENTRY, deps)).rejects.toBeInstanceOf(CancelError);
+  {
+    expect(installCore(ENTRY, deps)).rejects.toBeInstanceOf(CancelError);
+    await Promise.resolve();
+  }
   expect(wrote).toBe(false);
 });
 
@@ -183,14 +206,19 @@ test("stale version: goes straight to update (no confirm screen), unmount + fetc
   let fetched = false;
   let wrote = false;
   const deps = baseDeps({
-    stat: async () => ({ id: "id1", path: "/Home/Library/Discs/sample.iso", pkgVersion: 1 }),
-    fetchImpl: async () => {
-      fetched = true;
-      return bytesResponse([1, 2, 3]);
+    stat: () =>
+      fixturePromise(() => ({ id: "id1", path: "/Home/Library/Discs/sample.iso", pkgVersion: 1 })),
+    fetchImpl: () => {
+      return fixturePromise(() => {
+        fetched = true;
+        return bytesResponse([1, 2, 3]);
+      });
     },
-    write: async (p: string, r: DiscWriteRecord) => {
-      wrote = true;
-      return { ...r, id: "id1", path: p };
+    write: (p: string, r: DiscWriteRecord) => {
+      return fixturePromise(() => {
+        wrote = true;
+        return { ...r, id: "id1", path: p };
+      });
     },
     unmountExisting: (id: string) => {
       unmountCalledWith = id;
@@ -215,18 +243,25 @@ test("stale version: goes straight to update (no confirm screen), unmount + fetc
 test("cancel on the Choose Components page rejects with CancelError, nothing fetched", async () => {
   let fetched = false;
   const ui = fakeUi();
-  ui.chooseComponents = async function () {
-    this.events.push(["chooseComponents"]);
-    return null; // user hit Cancel
+  ui.chooseComponents = function () {
+    return promiseFrom(() => {
+      this.events.push(["chooseComponents"]);
+      return null; // user hit Cancel
+    });
   };
   const deps = baseDeps({
     ui,
-    fetchImpl: async () => {
-      fetched = true;
-      return bytesResponse([1, 2, 3]);
+    fetchImpl: () => {
+      return fixturePromise(() => {
+        fetched = true;
+        return bytesResponse([1, 2, 3]);
+      });
     },
   });
-  await expect(installCore(ENTRY, deps)).rejects.toBeInstanceOf(CancelError);
+  {
+    expect(installCore(ENTRY, deps)).rejects.toBeInstanceOf(CancelError);
+    await Promise.resolve();
+  }
   expect(fetched).toBe(false);
   expect(ui.events.map((e) => e[0])).toEqual(["chooseComponents"]);
 });
@@ -253,7 +288,7 @@ test("planComponents classifies missing / current / stale", async () => {
   const plans = await planComponents(
     [CORE, EXTRA, { ...ENTRY, pkgId: "more", isoName: "more.iso" }],
     [{ optional: false }, { optional: true }, { optional: true }],
-    async (p) => installed[p] ?? null,
+    (p) => fixturePromise(() => installed[p] ?? null),
   );
   expect(plans.map((p) => p.state)).toEqual(["current", "stale", "missing"]);
   expect(plans.map((p) => p.optional)).toEqual([false, true, true]);
@@ -264,23 +299,31 @@ test("planComponents classifies missing / current / stale", async () => {
 function fakeAppUi(selected: string[] | null) {
   return {
     events: [] as unknown[][],
-    async chooseComponents(o: {
+    chooseComponents(o: {
       appTitle: string;
       components: ComponentSpec[];
     }): Promise<string[] | null> {
-      this.events.push(["chooseComponents", o.components.map((c) => c.pkgId)]);
-      return selected;
+      return fixturePromise(() => {
+        this.events.push(["chooseComponents", o.components.map((c) => c.pkgId)]);
+        return selected;
+      });
     },
-    async begin(o: { title: string; totalBytes: number; isUpdate?: boolean }) {
-      this.events.push(["begin", o.title, o.isUpdate]);
-      return { signal: new AbortController().signal };
+    begin(o: { title: string; totalBytes: number; isUpdate?: boolean }) {
+      return fixturePromise(() => {
+        this.events.push(["begin", o.title, o.isUpdate]);
+        return { signal: new AbortController().signal };
+      });
     },
     progress() {},
-    async fail() {
-      return "cancel";
+    fail() {
+      return fixturePromise(() => {
+        return "cancel";
+      });
     },
-    async finish() {
-      this.events.push(["finish"]);
+    finish() {
+      return fixturePromise(() => {
+        this.events.push(["finish"]);
+      });
     },
     close() {
       this.events.push(["close"]);
@@ -293,7 +336,7 @@ test("installAppCore: installs picked missing components, single finish", async 
   const components = await planComponents(
     [CORE, EXTRA],
     [{ optional: false }, { optional: true }],
-    async () => null,
+    () => fixturePromise(() => null),
   );
   const deps = baseDeps({ ui });
   const out = await installAppCore({ appTitle: "App", appId: "app", components }, deps);
@@ -308,7 +351,7 @@ test("installAppCore: deselected optional component is skipped", async () => {
   const components = await planComponents(
     [CORE, EXTRA],
     [{ optional: false }, { optional: true }],
-    async () => null,
+    () => fixturePromise(() => null),
   );
   const out = await installAppCore({ appTitle: "App", appId: "app", components }, baseDeps({ ui }));
   expect(Object.keys(out)).toEqual(["core"]);
@@ -318,16 +361,20 @@ test("installAppCore: deselected optional component is skipped", async () => {
 test("installAppCore: all-current selection mounts without fetching, no finish", async () => {
   let fetched = false;
   const ui = fakeAppUi(["core"]);
-  const components = await planComponents([CORE], [{ optional: false }], async () => ({
-    id: "c",
-    path: "/Home/Library/Discs/core.iso",
-    pkgVersion: 1,
-  }));
+  const components = await planComponents([CORE], [{ optional: false }], () =>
+    fixturePromise(() => ({
+      id: "c",
+      path: "/Home/Library/Discs/core.iso",
+      pkgVersion: 1,
+    })),
+  );
   const deps = baseDeps({
     ui,
-    fetchImpl: async () => {
-      fetched = true;
-      return bytesResponse([1, 2, 3]);
+    fetchImpl: () => {
+      return fixturePromise(() => {
+        fetched = true;
+        return bytesResponse([1, 2, 3]);
+      });
     },
   });
   const out = await installAppCore({ appTitle: "App", appId: "app", components }, deps);
@@ -340,11 +387,13 @@ test("installAppCore: all-current selection mounts without fetching, no finish",
 test("installAppCore: stale picked component updates (begin isUpdate, unmount called)", async () => {
   let unmounted: string | null = null;
   const ui = fakeAppUi(["extra"]);
-  const components = await planComponents([EXTRA], [{ optional: true }], async () => ({
-    id: "e",
-    path: "/Home/Library/Discs/extra.iso",
-    pkgVersion: 0,
-  }));
+  const components = await planComponents([EXTRA], [{ optional: true }], () =>
+    fixturePromise(() => ({
+      id: "e",
+      path: "/Home/Library/Discs/extra.iso",
+      pkgVersion: 0,
+    })),
+  );
   const deps = baseDeps({
     ui,
     unmountExisting: (id: string) => {
@@ -359,10 +408,15 @@ test("installAppCore: stale picked component updates (begin isUpdate, unmount ca
 
 test("installAppCore: cancel on the components page rejects with CancelError", async () => {
   const ui = fakeAppUi(null);
-  const components = await planComponents([CORE], [{ optional: false }], async () => null);
-  await expect(
-    installAppCore({ appTitle: "App", appId: "app", components }, baseDeps({ ui })),
-  ).rejects.toBeInstanceOf(CancelError);
+  const components = await planComponents([CORE], [{ optional: false }], () =>
+    fixturePromise(() => null),
+  );
+  {
+    expect(
+      installAppCore({ appTitle: "App", appId: "app", components }, baseDeps({ ui })),
+    ).rejects.toBeInstanceOf(CancelError);
+    await Promise.resolve();
+  }
 });
 
 // Generic pre-install hook (#401): a registry row's preflight can veto the
@@ -370,15 +424,20 @@ test("installAppCore: cancel on the components page rejects with CancelError", a
 test("installCore: a throwing preflight blocks the install before wizard/fetch", async () => {
   let fetched = false;
   const deps = baseDeps({
-    fetchImpl: async () => {
-      fetched = true;
-      return bytesResponse([1, 2, 3]);
+    fetchImpl: () => {
+      return fixturePromise(() => {
+        fetched = true;
+        return bytesResponse([1, 2, 3]);
+      });
     },
   });
   const boom = new Error("engine too old");
-  await expect(
-    installCore({ ...ENTRY, preflight: async () => Promise.reject(boom) }, deps),
-  ).rejects.toBe(boom);
+  {
+    expect(
+      installCore({ ...ENTRY, preflight: async () => Promise.reject(boom) }, deps),
+    ).rejects.toBe(boom);
+    await Promise.resolve();
+  }
   expect(fetched).toBe(false);
   expect(deps.ui.events).toEqual([]);
 });
@@ -389,8 +448,10 @@ test("installCore: a passing preflight installs normally", async () => {
   const path = await installCore(
     {
       ...ENTRY,
-      preflight: async () => {
-        ran = true;
+      preflight: () => {
+        return fixturePromise(() => {
+          ran = true;
+        });
       },
     },
     deps,
@@ -402,9 +463,11 @@ test("installCore: a passing preflight installs normally", async () => {
 test("installAppCore: a picked component's throwing preflight vetoes before ANY download", async () => {
   let fetched = false;
   const deps = baseDeps({
-    fetchImpl: async () => {
-      fetched = true;
-      return bytesResponse([1, 2, 3]);
+    fetchImpl: () => {
+      return fixturePromise(() => {
+        fetched = true;
+        return bytesResponse([1, 2, 3]);
+      });
     },
   });
   const boom = new Error("blocked");
@@ -414,15 +477,18 @@ test("installAppCore: a picked component's throwing preflight vetoes before ANY 
     state: "missing" as const,
     existing: null,
   });
-  await expect(
-    installAppCore(
-      {
-        appTitle: "App",
-        appId: "app",
-        components: [mk("a"), mk("b", async () => Promise.reject(boom))],
-      },
-      deps,
-    ),
-  ).rejects.toBe(boom);
+  {
+    expect(
+      installAppCore(
+        {
+          appTitle: "App",
+          appId: "app",
+          components: [mk("a"), mk("b", async () => Promise.reject(boom))],
+        },
+        deps,
+      ),
+    ).rejects.toBe(boom);
+    await Promise.resolve();
+  }
   expect(fetched).toBe(false);
 });

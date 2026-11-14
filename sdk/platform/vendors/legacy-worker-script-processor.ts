@@ -5,7 +5,7 @@ export interface LegacyScriptProcessorOptions {
   readonly bufferSize: number;
   readonly outputChannels: number;
   readonly dropSilent?: boolean;
-  readonly onFrame: (channels: Float32Array[]) => void;
+  readonly onFrame: (channels: Float32Array<ArrayBuffer>[]) => void;
   readonly onError: (error: unknown) => void;
 }
 
@@ -43,7 +43,7 @@ export function createLegacyScriptProcessor(options: LegacyScriptProcessorOption
           numberOfChannels: channels,
           length: bufferSize,
           sampleRate,
-          getChannelData: (channel) => planar[channel]!,
+          getChannelData: (channel) => planar[channel],
         },
         playbackTime: 0,
       });
@@ -66,5 +66,10 @@ export function createLegacyScriptProcessor(options: LegacyScriptProcessorOption
     }
     options.onFrame(planar);
   }, period);
-  return { node, stop: () => clearInterval(timer) };
+  return {
+    node,
+    stop: () => {
+      clearInterval(timer);
+    },
+  };
 }

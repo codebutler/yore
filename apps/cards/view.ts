@@ -50,6 +50,7 @@ import {
   navigateId,
 } from "./store.ts";
 import { loadAppModule } from "../../sdk/system/apps.ts";
+import { itemAt } from "../../sdk/std/array.ts";
 
 export interface CardsView {
   focusTitle(): void;
@@ -75,7 +76,7 @@ function cardsView(cx: ViewCx): {
   const refresh = (): void => {
     deck.set(getAllSync().slice());
     if (!getCard(activeId.get())) {
-      const first = sortedDeck(getAllSync())[0];
+      const first = itemAt(sortedDeck(getAllSync()), 0);
       activeId.set(first ? first.id : null);
     }
   };
@@ -105,12 +106,16 @@ function cardsView(cx: ViewCx): {
       .icon("chevron-left")
       .group("Cards")
       .shortcut("pageup", "[")
-      .onRun(() => navigate(-1)),
+      .onRun(() => {
+        navigate(-1);
+      }),
     new Command("cards.next", "Next Card")
       .icon("chevron-right")
       .group("Cards")
       .shortcut("pagedown", "]")
-      .onRun(() => navigate(1)),
+      .onRun(() => {
+        navigate(1);
+      }),
     new Command("cards.add", "Add Card").group("Cards").onRun(() => {
       const card = addCard(activeId.get());
       activeId.set(card.id);

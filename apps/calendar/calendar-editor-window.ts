@@ -143,8 +143,8 @@ function buildForm(
   readOnly: boolean,
   seed: EventSeed,
   calendars: CalendarFolder[],
-  onFindTime?: () => void,
-  onOpenRoom?: () => void,
+  onFindTime?: () => unknown,
+  onOpenRoom?: () => unknown,
   roomTime?: { dtStart: number; dtEnd: number },
 ): FormWidgets {
   const root = new Box()
@@ -257,7 +257,8 @@ function buildForm(
     : null;
   const meetingPresence = seed.meeting ? new Text("").size(12).foreground(fg(0.65)) : null;
   const meetingControls = new Box().flexRow().flexWrap("wrap").items("center").gap(6).grow();
-  meetingControls.child(attendeeCopy ? new Text("Buzz room") : meetIn!);
+  if (attendeeCopy) meetingControls.child(new Text("Buzz room"));
+  else if (meetIn) meetingControls.child(meetIn);
   if (meetingButton) meetingControls.child(meetingButton);
   if (meetingPresence) meetingControls.child(meetingPresence);
   const meetingRow = formRow("Meet in", meetingControls).setHidden(
@@ -331,7 +332,7 @@ function buildForm(
   const rowByday = formRow("On", byday).setHidden(true);
 
   let recurrenceEnd: RecurrenceEnd = "never";
-  const recurrenceEndGroup = `calendar-recurrence-end-${++recurrenceEndGroupSequence}`;
+  const recurrenceEndGroup = `calendar-recurrence-end-${String(++recurrenceEndGroupSequence)}`;
   const never = new Radio(true).group(recurrenceEndGroup);
   const on = new Radio().group(recurrenceEndGroup);
   const after = new Radio().group(recurrenceEndGroup);
@@ -347,7 +348,9 @@ function buildForm(
     radio.onChange((checked) => {
       if (checked) setRend(value);
     });
-    const labelWidget = new Text(label).style("inline").onClick(() => setRend(value));
+    const labelWidget = new Text(label).style("inline").onClick(() => {
+      setRend(value);
+    });
     const choice = new Box()
       .flexRow()
       .items("center")
@@ -355,7 +358,9 @@ function buildForm(
       .size(12)
       .cursor("pointer")
       .children([radio, labelWidget])
-      .onClick(() => setRend(value));
+      .onClick(() => {
+        setRend(value);
+      });
     if (extra) choice.child(extra);
     return choice;
   };
@@ -498,8 +503,8 @@ export function createEditorDriver(
     attendeeCopy?: boolean;
     readOnly?: boolean;
     calendars?: CalendarFolder[];
-    onFindTime?: () => void;
-    onOpenRoom?: () => void;
+    onFindTime?: () => unknown;
+    onOpenRoom?: () => unknown;
     roomTime?: { dtStart: number; dtEnd: number };
     me?: string;
   } = {},
@@ -527,8 +532,12 @@ export function createEditorDriver(
     form.categorySwatch.background(hex(category.color));
   };
   form.category.onChange(applyCategory);
-  form.freq.onChange(() => applyRecurUI(form));
-  form.allDay.onChange(() => applyAllDay(form));
+  form.freq.onChange(() => {
+    applyRecurUI(form);
+  });
+  form.allDay.onChange(() => {
+    applyAllDay(form);
+  });
 
   populate(form, seed);
   applyCategory(form.category.getValue());

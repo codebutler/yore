@@ -26,7 +26,9 @@ export function create(context: AppFactoryContext) {
         // First open (or reopened with nothing scanned yet) → kick a scan.
         if (!rootNode.get() && !scanning.get()) view.rescan();
       },
-      onQuit: (view) => view.dispose(),
+      onQuit: (view) => {
+        view.dispose();
+      },
     },
   );
 }

@@ -1,3 +1,4 @@
+import { promiseFrom } from "../../../std/promise.ts";
 import { PcmProducer } from "./producer.ts";
 import type { SpeechAudio, SpeechPlayback } from "../../speech.ts";
 import type { createAudioOutput } from "./output.ts";
@@ -12,9 +13,11 @@ export function createNativeSpeechAudio(host: ReturnType<typeof createAudioOutpu
     state: () => (disposed ? "closed" : host.state),
     currentTime: () => position,
     waveform: () => wave?.() ?? null,
-    async resume() {
-      if (disposed) throw new Error("Speech audio disposed");
-      host.ensure();
+    resume() {
+      return promiseFrom(() => {
+        if (disposed) throw new Error("Speech audio disposed");
+        host.ensure();
+      });
     },
     unlock() {
       if (!disposed) host.ensure();
@@ -55,7 +58,9 @@ export function createNativeSpeechAudio(host: ReturnType<typeof createAudioOutpu
       const playback: SpeechPlayback = {
         duration,
         startedAt: 0,
-        stop: () => producer.close(),
+        stop: () => {
+          producer.close();
+        },
         disconnect() {
           playback.stop();
         },

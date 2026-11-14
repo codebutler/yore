@@ -1,4 +1,5 @@
 // Run through the repository-pinned agent-browser in an initialized desktop.
+/** @param {{onCheck?:(check:string)=>void}} [options] */
 export async function verifyTerminalBusybox({ onCheck = () => {} } = {}) {
   const { openShSession } = await import("/sdk/lib/sh/internal/ash/sh-session.ts");
   const { writeBlob, readBlob } = await import("/sdk/system/files.ts");
@@ -10,15 +11,20 @@ export async function verifyTerminalBusybox({ onCheck = () => {} } = {}) {
       Array.from({ length: 80 }, (_, i) => "line " + String(i).padStart(2, "0")).join("\n") + "\n",
     ),
   );
+  /** @type {string[]} */
   const checks = [];
+  /** @param {number} ms */
   const delay = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
-  for (const [name, open] of [["ash", openShSession]]) {
+  /** @type {[string,typeof openShSession][]} */
+  const shells = [["ash", openShSession]];
+  for (const [name, open] of shells) {
     let output = "";
     const session = await open({ cwd: "/Home/Documents", winsize: { cols: 80, rows: 24 } });
     const decoder = new TextDecoder();
     session.onData((bytes) => {
       output += decoder.decode(bytes, { stream: true });
     });
+    /** @param {string} command @param {number} [timeoutMs] */
     const run = async (command, timeoutMs = 15000) => {
       output = "";
       session.write(enc.encode(command + "; printf '\\n__BUSYBOX_DONE__\\n'\r"));
@@ -29,10 +35,12 @@ export async function verifyTerminalBusybox({ onCheck = () => {} } = {}) {
       }
       return output.replace(/\r/g, "");
     };
+    /** @param {boolean} ok @param {string} label */
     const check = (ok, label) => {
       if (!ok) throw new Error(name + ": " + label + "\n" + output);
-      checks.push(name + ": " + label);
-      onCheck(checks.at(-1));
+      const message = name + ": " + label;
+      checks.push(message);
+      onCheck(message);
     };
     try {
       await delay(300);

@@ -7,7 +7,11 @@ const scope = globalThis as unknown as {
 };
 scope.onmessage = (event) => {
   void encodeTransferZip(event.data).then(
-    (file) => scope.postMessage({ file }, [file.bytes.buffer as ArrayBuffer]),
-    (error) => scope.postMessage({ error: error instanceof Error ? error.message : String(error) }),
+    (file) => {
+      scope.postMessage({ file }, [file.bytes.buffer as ArrayBuffer]);
+    },
+    (error: unknown) => {
+      scope.postMessage({ error: error instanceof Error ? error.message : String(error) });
+    },
   );
 };

@@ -1,3 +1,4 @@
+import { requiredValue } from "./internal/invariant.ts";
 import { motionEase } from "../platform/renderer/motion-easing.ts";
 
 /** A pose in a finite motion sequence. Omitted components use the identity pose. */
@@ -66,7 +67,8 @@ export function validateMotion(sequence: MotionSequence): void {
     sequence.durationMs <= 0 ||
     sequence.frames.length < 2 ||
     sequence.frames[0].offset !== 0 ||
-    sequence.frames.at(-1)!.offset !== 1 ||
+    requiredValue(sequence.frames.at(-1), "motion.ts: expected sequence.frames.at(-1)").offset !==
+      1 ||
     sequence.frames.some(
       (frame, i) =>
         Object.values(frame).some((value) => !Number.isFinite(value)) ||

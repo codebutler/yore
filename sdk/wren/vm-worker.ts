@@ -67,12 +67,20 @@ let local: LocalLoader | null = null;
 // Drawing surfaces (sdk/platform/drawing/surface-host.ts): CanvasKit loads
 // with the first one, and work waits for a surface still being attached.
 const surfaces = createSurfaceHost({
-  picture: (surface, value) => scope.postMessage({ type: "drawing-picture", surface, value }),
-  trace: (text) => scope.postMessage({ type: "drawTrace", text }),
-  pictureDrawn: (surface) => scope.postMessage({ type: "pictureDrawn", surface }),
+  picture: (surface, value) => {
+    scope.postMessage({ type: "drawing-picture", surface, value });
+  },
+  trace: (text) => {
+    scope.postMessage({ type: "drawTrace", text });
+  },
+  pictureDrawn: (surface) => {
+    scope.postMessage({ type: "pictureDrawn", surface });
+  },
   // A program's canvases are not read back (DrawingThread.read is absent).
   pixels: () => {},
-  failed: (message) => scope.postMessage({ type: "write", text: `[drawing] ${message}\n` }),
+  failed: (message) => {
+    scope.postMessage({ type: "write", text: `[drawing] ${message}\n` });
+  },
 });
 
 function surfaceMessage(data: SurfaceRequest): void {
@@ -129,7 +137,7 @@ scope.onmessage = ({ data }) => {
       scope.postMessage({
         type: "result",
         id: data.id,
-        error: `drawing: no recording surface ${data.surface}`,
+        error: `drawing: no recording surface ${String(data.surface)}`,
       });
     return;
   }
@@ -187,7 +195,9 @@ scope.onmessage = ({ data }) => {
               GENERATED_LOCAL_MODULES,
               [],
               data.localTrace
-                ? (text) => scope.postMessage({ type: "localTrace", text })
+                ? (text) => {
+                    scope.postMessage({ type: "localTrace", text });
+                  }
                 : undefined,
             )
           : null;
@@ -198,13 +208,18 @@ scope.onmessage = ({ data }) => {
               ? {
                   local: (args) => loader.call(args),
                   localBinary: (wire) => loader.binary(wire),
-                  releaseLocal: (id) => loader.release(id),
+                  releaseLocal: (id) => {
+                    loader.release(id);
+                  },
                   loadLocal: (module) => loader.load(module),
                 }
               : {}),
-            write: (text) => scope.postMessage({ type: "write", text }),
-            onError: (kind, module, line, message) =>
-              scope.postMessage({ type: "error", kind, module, line, message }),
+            write: (text) => {
+              scope.postMessage({ type: "write", text });
+            },
+            onError: (kind, module, line, message) => {
+              scope.postMessage({ type: "error", kind, module, line, message });
+            },
             call: async (name, arg) => (await call(name, arg)) as string,
             callBin: async (name, arg) => (await call(name, arg)) as Uint8Array,
             post: (name, arg, frames) => {
@@ -219,7 +234,9 @@ scope.onmessage = ({ data }) => {
               control: data.control,
               mailbox: data.mailbox,
               offset: data.debug.offset,
-              send: (message) => scope.postMessage(message),
+              send: (message) => {
+                scope.postMessage(message);
+              },
               stopOnErrors: data.debug.stopOnErrors === true,
               trace: data.debug.trace === true,
             },
@@ -228,8 +245,12 @@ scope.onmessage = ({ data }) => {
           data.mainPath,
           data.checkAnnotations === true,
           data.randomSeed,
-          () => scope.postMessage({ type: "post", name: BLOCK, arg: "0" }),
-          () => scope.postMessage({ type: "post", name: ENDED, arg: "0" }),
+          () => {
+            scope.postMessage({ type: "post", name: BLOCK, arg: "0" });
+          },
+          () => {
+            scope.postMessage({ type: "post", name: ENDED, arg: "0" });
+          },
         );
       } else {
         if (!vm) throw new Error("wren: worker not initialized");

@@ -32,9 +32,9 @@ export interface NavController {
   goBack(): Promise<void>;
   goForward(): Promise<void>;
   goUp(): Promise<void>;
-  canGoBack(): boolean;
-  canGoForward(): boolean;
-  canGoUp(): boolean;
+  canGoBack(this: void): boolean;
+  canGoForward(this: void): boolean;
+  canGoUp(this: void): boolean;
   currentPath(): string;
   currentId(): string;
   /** Inode ids in traversal order — for pruning dead entries (recoverPath). */
@@ -83,7 +83,7 @@ export function createNav(
     if (index <= 0) return;
     index -= 1;
     const id = history[index];
-    const p = (await pathFor(id)) as string | null;
+    const p = await pathFor(id);
     if (!p) return;
     curId = id;
     curPath = p;
@@ -93,7 +93,7 @@ export function createNav(
     if (index >= history.length - 1) return;
     index += 1;
     const id = history[index];
-    const p = (await pathFor(id)) as string | null;
+    const p = await pathFor(id);
     if (!p) return;
     curId = id;
     curPath = p;

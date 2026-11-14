@@ -48,14 +48,25 @@ export function createPdfKitEngine(library: string): {
     event.preventDefault();
     fail(new Error(`PDFKit worker failed: ${event.message || "unknown error"}`));
   };
-  owned.signal.addEventListener("abort", () => fail(new Error("PDFKit worker stopped")), {
-    once: true,
-  });
+  owned.signal.addEventListener(
+    "abort",
+    () => {
+      fail(new Error("PDFKit worker stopped"));
+    },
+    {
+      once: true,
+    },
+  );
   function ask<T>(value: Record<string, unknown>): Promise<T> {
     if (closed) return Promise.reject(new Error("PDFKit engine is disposed"));
     const id = ++nextRequest;
     return new Promise<T>((resolve, reject) => {
-      pending.set(id, { resolve: (result) => resolve(result as T), reject });
+      pending.set(id, {
+        resolve: (result) => {
+          resolve(result as T);
+        },
+        reject,
+      });
       owned.worker.postMessage({ id, ...value });
     });
   }
@@ -63,9 +74,9 @@ export function createPdfKitEngine(library: string): {
   void ready.catch(() => {}); // opening a PDF reports an initialization failure to its caller
   const openPage = (id: PdfDocumentId, page: number): void => {
     const sizes = documents.get(id);
-    if (!sizes) throw new Error(`PDF document ${id} is not open`);
+    if (!sizes) throw new Error(`PDF document ${String(id)} is not open`);
     if (!Number.isInteger(page) || page < 0 || page >= sizes.length)
-      throw new Error(`PDF document ${id} has no page ${page}`);
+      throw new Error(`PDF document ${String(id)} has no page ${String(page)}`);
   };
   const engine: PdfEngine = {
     async open(bytes: Uint8Array, options: PdfOpenOptions): Promise<PdfDocument> {

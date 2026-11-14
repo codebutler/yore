@@ -48,6 +48,7 @@ import {
   Menu,
   Style,
 } from "../../sdk/gui/toolkit.ts";
+import { itemAt } from "../../sdk/std/array.ts";
 
 const PIN_DIR = "/Home/Library/Launcher";
 const REORDER_MIME = "application/x-yore-ql-reorder";
@@ -95,6 +96,7 @@ export function createQuickLaunchInstance(dependencies: QuickLaunchDependencies)
     watch: vfsWatch,
   } = dependencies.vfs;
   let retired = false;
+  const readRetired = () => retired;
   const views = new Set<Box>();
   const initialReads: Promise<void>[] = [];
   const cleanupFailures: unknown[] = [];
@@ -148,8 +150,8 @@ export function createQuickLaunchInstance(dependencies: QuickLaunchDependencies)
     if (refIdx < 0) return;
     const insertIdx = after ? refIdx + 1 : refIdx;
     if (insertIdx === srcIdx) return;
-    const leftN = others[insertIdx - 1];
-    const rightN = others[insertIdx];
+    const leftN = itemAt(others, insertIdx - 1);
+    const rightN = itemAt(others, insertIdx);
     const leftOrd = leftN ? (leftN.ordinal ?? 0) : 0;
     const rightOrd = rightN ? (rightN.ordinal ?? leftOrd + 200) : leftOrd + 200;
     const newOrd = (leftOrd + rightOrd) / 2;
@@ -201,7 +203,7 @@ export function createQuickLaunchInstance(dependencies: QuickLaunchDependencies)
     let name = baseName;
     let n = 2;
     while (names.has(name)) {
-      name = baseName + " " + n;
+      name = baseName + " " + String(n);
       n++;
     }
     const maxOrd = entries.reduce((m, e) => Math.max(m, e.ordinal ?? 0), 0);
@@ -259,6 +261,7 @@ export function createQuickLaunchInstance(dependencies: QuickLaunchDependencies)
     const narrowViewport = signal(isNarrowViewport());
     let revision = 0;
     let disposed = false;
+    const readDisposed = () => disposed;
     let bootstrapFrame: Dispose | null = null;
 
     const makeModel = (entry: PinEntry): PinModel => ({
@@ -331,7 +334,7 @@ export function createQuickLaunchInstance(dependencies: QuickLaunchDependencies)
             await openEntry(resolved.entry as OpenableEntry);
           }
         } catch (error) {
-          if (!disposed && !retired) onError("Open pin", error);
+          if (!readDisposed() && !readRetired()) onError("Open pin", error);
         }
       };
       root.onClick((event) => {
@@ -358,7 +361,7 @@ export function createQuickLaunchInstance(dependencies: QuickLaunchDependencies)
                     if (resolved.appId && appsById[resolved.appId]) await openApp(resolved.appId);
                     else await openEntry(resolved.entry as OpenableEntry);
                   } catch (error) {
-                    if (!disposed && !retired) onError("Open pin", error);
+                    if (!readDisposed() && !readRetired()) onError("Open pin", error);
                   }
                 }),
               );
@@ -371,7 +374,7 @@ export function createQuickLaunchInstance(dependencies: QuickLaunchDependencies)
             );
             openContextMenu(x, y, menu);
           })
-          .catch((error) => {
+          .catch((error: unknown) => {
             if (!disposed && !retired) onError("Pin menu", error);
           });
         return { type: "consume" };
@@ -397,7 +400,7 @@ export function createQuickLaunchInstance(dependencies: QuickLaunchDependencies)
       const resolved = await Promise.all(
         entries.map(async (entry) => [entry, await resolvePin(entry)] as const),
       );
-      if (disposed || retired || token !== revision) return;
+      if (readDisposed() || readRetired() || token !== revision) return;
       const previous = models.get();
       const next = new Set<string>();
       const active: PinModel[] = [];
@@ -492,7 +495,7 @@ export function createQuickLaunchInstance(dependencies: QuickLaunchDependencies)
         .reorderable({ axis: vertical ? "y" : "x", mime: REORDER_MIME })
         .onItemReorder(({ item: srcPath, target: refPath, after }) => {
           if (disposed || retired) return;
-          void reorder(srcPath, refPath, after, () => !disposed).catch((error) => {
+          void reorder(srcPath, refPath, after, () => !disposed).catch((error: unknown) => {
             if (!disposed && !retired) onError("Reorder pins", error);
           });
         });
@@ -533,17 +536,19 @@ export function createQuickLaunchInstance(dependencies: QuickLaunchDependencies)
         if (!disposed && !retired) narrowViewport.set(matches);
       });
       const pinWatch = vfsWatch(PIN_DIR, () => {
-        void rebuild().catch((error) => {
+        void rebuild().catch((error: unknown) => {
           if (!disposed && !retired) onError("Read pins", error);
         });
       });
-      stopWatch = () => pinWatch.cancel();
+      stopWatch = () => {
+        pinWatch.cancel();
+      };
     } catch (error) {
       host.dispose();
       throw error;
     }
     const initialRead = rebuild()
-      .catch((error) => {
+      .catch((error: unknown) => {
         if (!disposed && !retired) onError("Read pins", error);
       })
       .finally(() => {

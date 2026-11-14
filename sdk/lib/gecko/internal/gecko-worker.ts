@@ -21,6 +21,8 @@ import {
 import { createScopeIndexLookup } from "../scope-catalogue.ts";
 import { installGeckoThreadDebug } from "./thread-debug.ts";
 import type {
+  GeckoWorkerMessage,
+  GeckoSessionMessage,
   GeckoBoot,
   GeckoCallMethod,
   GeckoCommand,
@@ -48,6 +50,7 @@ type GeckoConstructor = new (options: Record<string, unknown>) => GeckoInstance;
 let host: GeckoWorkerHost | undefined;
 let engine: GeckoInstance | undefined;
 let stopped = false;
+const isStopped = (): boolean => stopped;
 let debug = false;
 let threadDebug = false;
 let scopes: readonly { name: string; index: number }[] = [];
@@ -57,21 +60,25 @@ const commandWatch = setInterval(() => {
   if (debug) {
     const wrapper = engine as unknown as { queue?: unknown[]; running?: boolean } | undefined;
     log(
-      `commands pending=${pendingCommands.size} wrapperQueue=${wrapper?.queue?.length ?? "?"} wrapperRunning=${wrapper?.running ?? "?"} oldest=${Math.round(performance.now() - Math.min(...[...pendingCommands.values()].map((v) => v.started)))}ms`,
+      `commands pending=${String(pendingCommands.size)} wrapperQueue=${String(wrapper?.queue?.length ?? "?")} wrapperRunning=${String(wrapper?.running ?? "?")} oldest=${String(Math.round(performance.now() - Math.min(...[...pendingCommands.values()].map((v) => v.started))))}ms`,
     );
   }
   if (threadDebug) {
     const state = engine?.diagnostics?.();
     if (state)
-      self.postMessage({
+      post({
         type: "thread-log",
         text: `[gecko-thread] state ${JSON.stringify(state)}`,
       });
   }
 }, 2000);
 
+const post = (message: GeckoSessionMessage) => {
+  self.postMessage(message);
+};
+
 const log = (text: string) => {
-  if (debug) self.postMessage({ type: "log", text });
+  if (debug) post({ type: "log", text });
 };
 
 function pageConsoleLevel(text: string): "log" | "error" | null {
@@ -88,40 +95,64 @@ let frameSecond = 0;
 const countFrame = () => {
   const second = Math.floor(performance.now() / 1000);
   if (second !== frameSecond) {
-    if (framesThisSecond) log(`frames ${framesThisSecond}/s`);
+    if (framesThisSecond) log(`frames ${String(framesThisSecond)}/s`);
     frameSecond = second;
     framesThisSecond = 0;
   }
   framesThisSecond++;
 };
-const emit = (event: GeckoEvent) => self.postMessage({ type: "event", event });
+const emit = (event: GeckoEvent) => {
+  post({ type: "event", event });
+};
 
 // Requests the page answers.
 let nextCall = 1;
 const calls = new Map<number, { resolve(value: unknown): void; reject(error: Error): void }>();
-function call<T>(method: GeckoCallMethod, args: unknown[], signal?: AbortSignal): Promise<T> {
+function call(method: "connect", args: unknown[], signal?: AbortSignal): Promise<number>;
+function call(method: "clipboard-read", args: unknown[], signal?: AbortSignal): Promise<string>;
+function call(method: "picker-read", args: unknown[], signal?: AbortSignal): Promise<Uint8Array>;
+function call(
+  method: "save",
+  args: unknown[],
+  signal?: AbortSignal,
+): Promise<{ id: number; name: string } | null>;
+function call(
+  method: "picker-close" | "clipboard-write" | "save-write" | "save-error",
+  args: unknown[],
+  signal?: AbortSignal,
+): Promise<void>;
+function call(method: GeckoCallMethod, args: unknown[], signal?: AbortSignal): Promise<unknown>;
+function call(method: GeckoCallMethod, args: unknown[], signal?: AbortSignal): Promise<unknown> {
   const id = nextCall++;
-  return new Promise<T>((resolve, reject) => {
-    calls.set(id, { resolve: resolve as (value: unknown) => void, reject });
-    signal?.addEventListener("abort", () => self.postMessage({ type: "abort", id }), {
-      once: true,
-    });
-    self.postMessage({ type: "call", id, method, args });
+  return new Promise<unknown>((resolve, reject) => {
+    calls.set(id, { resolve, reject });
+    signal?.addEventListener(
+      "abort",
+      () => {
+        post({ type: "abort", id });
+      },
+      {
+        once: true,
+      },
+    );
+    post({ type: "call", id, method, args });
   });
 }
 
 // Sockets the page opened on the desktop's network.
 const sockets = new Map<number, GeckoHostSocket & { early: Uint8Array[] }>();
 async function connect(host: string, port: number, scope?: number): Promise<GeckoHostSocket> {
-  const sid = await call<number>("connect", [host, port, scope]);
+  const sid = await call("connect", [host, port, scope]);
   const early: Uint8Array[] = [];
   let onData: ((bytes: Uint8Array) => void) | null = null;
   const socket: GeckoHostSocket & { early: Uint8Array[] } = {
     early,
-    send: (bytes) => self.postMessage({ type: "sock", sid, op: "send", bytes }),
+    send: (bytes) => {
+      post({ type: "sock", sid, op: "send", bytes });
+    },
     close: () => {
       sockets.delete(sid);
-      self.postMessage({ type: "sock", sid, op: "close" });
+      post({ type: "sock", sid, op: "close" });
     },
     get onData() {
       return onData;
@@ -143,9 +174,8 @@ function revivePickerReply(reply: unknown): unknown {
     const { remote, size } = source as GeckoRemoteSource;
     return {
       size,
-      read: (offset: number, length: number) =>
-        call<Uint8Array>("picker-read", [remote, offset, length]),
-      close: () => call<void>("picker-close", [remote]),
+      read: (offset: number, length: number) => call("picker-read", [remote, offset, length]),
+      close: () => call("picker-close", [remote]),
     };
   };
   if (!reply || typeof reply !== "object") return reply;
@@ -223,7 +253,9 @@ async function boot(message: GeckoBoot): Promise<void> {
     () => engine?.diagnostics?.() ?? null,
     message.debug,
   );
-  installGeckoAudioWorker((data) => self.postMessage(data));
+  installGeckoAudioWorker((data) => {
+    self.postMessage(data);
+  });
   const gpu = gpuCapable(message);
   const exported =
     gpu && !isNativeWebGLWorkerSurface(message.canvas) && framesOverPort(message, "canvas");
@@ -238,20 +270,22 @@ async function boot(message: GeckoBoot): Promise<void> {
     engineUrl: import.meta.url,
     displayPaced: message.displayPaced,
     gpu,
-    onCursor: (cursor) => emit({ name: "cursor", cursor }),
+    onCursor: (cursor) => {
+      emit({ name: "cursor", cursor });
+    },
     onOverlayCommit: () => {
       publishOverlay?.();
-      if (message.displayPaced) self.postMessage({ type: "overlay-frame" });
+      if (message.displayPaced) post({ type: "overlay-frame" });
     },
     onRenderFrame: forward ?? undefined,
     onCommit: () => {
       if (debug) countFrame();
       publish?.();
-      if (message.displayPaced) self.postMessage({ type: "frame" });
+      if (message.displayPaced) post({ type: "frame" });
     },
     clipboard: {
-      readText: () => call<string>("clipboard-read", []),
-      writeText: (text) => call<void>("clipboard-write", [text]),
+      readText: () => call("clipboard-read", []),
+      writeText: (text) => call("clipboard-write", [text]),
     },
     glTrace: message.glTrace,
     nativeWebGL: isNativeWebGLWorkerSurface(message.canvas) ? message.canvas.module : undefined,
@@ -263,7 +297,7 @@ async function boot(message: GeckoBoot): Promise<void> {
   const publish = gpu ? null : workerFramePublisher(message, "canvas", surface);
   if (gpu && overlay) publishOverlay = workerFramePublisher(message, "overlay", overlay);
   const { Gecko } = (await import(/* @vite-ignore */ engineUrl)) as { Gecko: GeckoConstructor };
-  if (stopped) return;
+  if (isStopped()) return;
   const lookupScope = createScopeIndexLookup(() => scopes);
   engine = new Gecko({
     canvas,
@@ -276,19 +310,25 @@ async function boot(message: GeckoBoot): Promise<void> {
     tcpTransport: createTcpTransport(connect),
     scopeIndex: (name: string) => lookupScope(name),
     onFrame: gpu ? () => host?.presented() : () => {},
-    onLocationChange: (href: string) => emit({ name: "location", href }),
-    onContextMenu: (info: unknown) => emit({ name: "context-menu", info }),
-    onNewWindow: (info: { url: string }) => emit({ name: "new-window", url: info.url }),
+    onLocationChange: (href: string) => {
+      emit({ name: "location", href });
+    },
+    onContextMenu: (info: unknown) => {
+      emit({ name: "context-menu", info });
+    },
+    onNewWindow: (info: { url: string }) => {
+      emit({ name: "new-window", url: info.url });
+    },
     onPrompt: (request: unknown) => call("prompt", [request]),
     onPicker: async (request: unknown, { signal }: { signal: AbortSignal }) =>
       revivePickerReply(await call("picker", [request], signal)),
     onSave: async (request: unknown, { signal }: { signal: AbortSignal }) => {
-      const target = await call<{ id: number; name: string } | null>("save", [request], signal);
+      const target = await call("save", [request], signal);
       if (!target) return null;
       return {
         name: target.name,
-        write: (data: Blob) => call<void>("save-write", [target.id, data]),
-        error: (text: string) => call<void>("save-error", [target.id, text]),
+        write: (data: Blob) => call("save-write", [target.id, data]),
+        error: (text: string) => call("save-error", [target.id, text]),
       };
     },
     print: (text: string) => {
@@ -303,10 +343,10 @@ async function boot(message: GeckoBoot): Promise<void> {
     },
   });
   await engine.init();
-  if (stopped) return;
+  if (isStopped()) return;
   exposeGeckoAudioWindow();
   const themeAssetBase = typeof engine.themeAssetBase === "string" ? engine.themeAssetBase : null;
-  self.postMessage({ type: "ready", themeAssetBase });
+  post({ type: "ready", themeAssetBase });
 }
 
 async function command(message: GeckoCommand): Promise<unknown> {
@@ -329,29 +369,31 @@ async function command(message: GeckoCommand): Promise<unknown> {
   }
 }
 
-self.onmessage = ({ data }) => {
+self.onmessage = ({ data }: MessageEvent<GeckoWorkerMessage | null | undefined>) => {
   switch (data?.type) {
     case "boot":
-      void boot(data).catch((error: unknown) =>
-        self.postMessage({
+      void boot(data).catch((error: unknown) => {
+        post({
           type: "fatal",
           text: error instanceof Error ? error.message : String(error),
-        }),
-      );
+        });
+      });
       break;
     case "cmd":
       pendingCommands.set(data.id, { op: data.op, started: performance.now() });
-      log(`cmd ${data.id} ${data.op} pending=${pendingCommands.size}`);
+      log(`cmd ${String(data.id)} ${data.op} pending=${String(pendingCommands.size)}`);
       void command(data).then(
         (value) => {
           const started = pendingCommands.get(data.id)?.started ?? performance.now();
           pendingCommands.delete(data.id);
-          log(`done ${data.id} ${data.op} ${Math.round(performance.now() - started)}ms`);
-          self.postMessage({ type: "done", id: data.id, value });
+          log(
+            `done ${String(data.id)} ${data.op} ${String(Math.round(performance.now() - started))}ms`,
+          );
+          post({ type: "done", id: data.id, value });
         },
         (error: unknown) => {
           pendingCommands.delete(data.id);
-          self.postMessage({
+          post({
             type: "done",
             id: data.id,
             error: error instanceof Error ? error.message : String(error),
@@ -372,7 +414,7 @@ self.onmessage = ({ data }) => {
       if (data.op === "data") {
         if (socket.onData) socket.onData(data.bytes);
         else socket.early.push(data.bytes);
-      } else if (data.op === "close") {
+      } else {
         sockets.delete(data.sid);
         socket.onClose?.(!!data.error);
       }
@@ -388,7 +430,7 @@ self.onmessage = ({ data }) => {
       host?.frameDue();
       break;
     case "park":
-      host?.park(!!data.parked);
+      host?.park(data.parked);
       break;
     case "quit":
       stopped = true;
@@ -399,7 +441,7 @@ self.onmessage = ({ data }) => {
       } catch {
         // Teardown of a half-started engine.
       }
-      self.postMessage({ type: "quit-done" });
+      post({ type: "quit-done" });
       break;
   }
 };

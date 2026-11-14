@@ -1,10 +1,12 @@
 #!/usr/bin/env bun
+import { z } from "zod";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { access, mkdir, readFile, writeFile } from "node:fs/promises";
 import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
+const resultRecord = z.record(z.string(), z.unknown());
 const repository = resolve(fileURLToPath(new URL("../..", import.meta.url)));
 const outputDirectory = "/private/tmp/yore-native-helper-phase1";
 const sources = resolve(repository, "sdk/platform/native/macos-helper");
@@ -12,6 +14,7 @@ assert.equal(process.platform, "darwin", "The helper phase-1 spike builds only o
 assert.equal(process.arch, "arm64", "This feasibility record targets Apple silicon");
 await mkdir(outputDirectory, { recursive: true });
 
+/** @param {string[]} command */
 function run(command) {
   const result = Bun.spawnSync(command, {
     cwd: repository,
@@ -21,7 +24,7 @@ function run(command) {
   });
   if (result.exitCode !== 0) {
     throw new Error(
-      `${command.join(" ")} failed (${result.exitCode}):\n${result.stdout.toString()}${result.stderr.toString()}`,
+      `${command.join(" ")} failed (${String(result.exitCode)}):\n${result.stdout.toString()}${result.stderr.toString()}`,
     );
   }
   return result.stdout.toString().trim();
@@ -134,13 +137,14 @@ const commands = {
   ],
 };
 run(commands.protocolTest);
-const protocolResult = JSON.parse(run([protocolTest]));
+const protocolResult = resultRecord.parse(JSON.parse(run([protocolTest])));
 assert.equal(protocolResult.status, "pass");
 run(commands.transportCoreTest);
 run(commands.transportCoreSanitized);
-const transportCoreResult = JSON.parse(run([transportCoreTest]));
-const transportCoreSanitizedResult = JSON.parse(run([transportCoreSanitized]));
+const transportCoreResult = resultRecord.parse(JSON.parse(run([transportCoreTest])));
+const transportCoreSanitizedResult = resultRecord.parse(JSON.parse(run([transportCoreSanitized])));
 assert.equal(transportCoreResult.status, "pass");
+/** @param {Record<string,unknown>} result */
 const stableCoreResult = ({ realSmallSocketWouldBlock: _observation, ...stable }) => stable;
 assert.deepEqual(
   stableCoreResult(transportCoreSanitizedResult),
@@ -151,18 +155,19 @@ const realBackpressureObservations = [
   transportCoreSanitizedResult.realSmallSocketWouldBlock,
 ];
 for (let iteration = 0; iteration < 20; iteration++) {
-  const repeated = JSON.parse(run([transportCoreTest]));
+  const repeated = resultRecord.parse(JSON.parse(run([transportCoreTest])));
   assert.deepEqual(stableCoreResult(repeated), stableCoreResult(transportCoreResult));
   realBackpressureObservations.push(repeated.realSmallSocketWouldBlock);
 }
 run(commands.addon);
 run(commands.helper);
 
+/** @param {string} binary */
 function dependencies(binary) {
   return run(["/usr/bin/otool", "-L", binary])
     .split("\n")
     .slice(1)
-    .map((line) => line.trim().split(" (")[0])
+    .map(/** @param {string} line */ (line) => line.trim().split(" (")[0])
     .filter(Boolean);
 }
 
@@ -180,6 +185,7 @@ assert.equal(
   "The transport addon must remain AppKit-free",
 );
 
+/** @param {string | NodeJS.ArrayBufferView} bytes */
 const sha256 = (bytes) => createHash("sha256").update(bytes).digest("hex");
 const sourceFiles = [
   "transport-core.h",
@@ -218,6 +224,7 @@ const sourceFiles = [
   "transport-addon.cc",
   "helper-main.mm",
 ];
+/** @type {Record<string,string>} */
 const sourceHashes = {};
 for (const name of sourceFiles) sourceHashes[name] = sha256(await readFile(resolve(sources, name)));
 const evidence = {

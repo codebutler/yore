@@ -19,6 +19,7 @@ process.on("exit", () => {
     server.kill();
   } catch {}
 });
+/** @param {number} ms @returns {Promise<void>} */
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 await sleep(900);
 const CHROME =
@@ -29,13 +30,15 @@ const browser = await chromium.launch({
   args: ["--no-sandbox", "--disable-dev-shm-usage"],
 });
 const page = await browser.newPage({ viewport: { width: 1200, height: 760 } });
-page.on("pageerror", (e) => console.log("[pageerror]", e.message.split("\n")[0]));
+page.on("pageerror", (e) => {
+  console.log("[pageerror]", e.message.split("\n")[0]);
+});
 await page.addInitScript(() => {
   try {
     localStorage.setItem("yore.boot.mobileWarningDismissed", "1");
   } catch {}
 });
-await page.goto(`http://localhost:${port}/?user=tux`, { waitUntil: "domcontentloaded" });
+await page.goto(`http://localhost:${String(port)}/?user=tux`, { waitUntil: "domcontentloaded" });
 await page.waitForSelector("#yore-taskbar", { timeout: 20000 });
 console.log("[maxmin] desktop up");
 
@@ -49,7 +52,15 @@ const r = await page.evaluate(async () => {
     width: 320,
     height: 220,
     noTitlebar: true,
+    /** @param {unknown} win @param {unknown} [root] */
     setup(win, root) {
+      if (
+        !(win instanceof HTMLElement) ||
+        (!(root instanceof Element) && !(root instanceof DocumentFragment))
+      )
+        throw new Error(
+          "Historical Wayland DOM probe requires DOM setup arguments; mountWindow now supplies a semantic Window",
+        );
       win.classList.add("wl-csd");
       const c = document.createElement("canvas");
       c.width = 320;
@@ -58,9 +69,15 @@ const r = await page.evaluate(async () => {
       c.style.height = "100%";
       c.setAttribute("data-no-drag", "");
       root.appendChild(c);
-      c.getContext("2d").fillRect(0, 0, 320, 220);
+      const ctx = c.getContext("2d");
+      if (!ctx) throw new Error("Probe canvas has no 2D context");
+      ctx.fillRect(0, 0, 320, 220);
     },
   });
+  if (!(win instanceof HTMLElement))
+    throw new Error(
+      "Historical Wayland DOM probe requires a DOM window; mountWindow now returns a semantic Window",
+    );
   win.style.left = "180px";
   win.style.top = "150px";
   win.classList.add("fade-in", "visible");
@@ -116,7 +133,11 @@ const r = await page.evaluate(async () => {
 
 console.log("[maxmin] before     :", JSON.stringify(r.before));
 console.log("[maxmin] working    :", JSON.stringify(r.area));
-console.log("[maxmin] maximized  :", JSON.stringify(r.maxed), "class.maximized=" + r.maximized);
+console.log(
+  "[maxmin] maximized  :",
+  JSON.stringify(r.maxed),
+  "class.maximized=" + String(r.maximized),
+);
 console.log(
   "[maxmin] (1) maximize fills working area + .maximized => " +
     (r.maximized && r.fillsArea ? "✓" : "✗"),

@@ -52,7 +52,15 @@ export async function applyLinuxStateBaseline(
   try {
     await new Promise<void>((resolve, reject) => {
       signal.throwIfAborted();
-      signal.addEventListener("abort", () => reject(signal.reason), { once: true });
+      signal.addEventListener(
+        "abort",
+        () => {
+          // AbortSignal.reason may be any value; preserve the cancellation reason exactly.
+          // oxlint-disable-next-line typescript/prefer-promise-reject-errors
+          reject(signal.reason);
+        },
+        { once: true },
+      );
       worker.onmessage = (event: MessageEvent<BaselineWorkerReply>) => {
         if (event.data.type === "progress") {
           onProgress?.(event.data.written, event.data.total);

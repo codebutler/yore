@@ -14,10 +14,10 @@
 import { beforeAll, describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { createDetectors } from "./detectors.mjs";
-import { coveredApps, openGapIds, overallSummary } from "./closure.mjs";
+import { coveredApps, openGapIds, overallSummary, ledgerSchema } from "./closure.mjs";
 
-const ledger = JSON.parse(
-  readFileSync(`${import.meta.dir}/../../docs/wrench/app-coverage.json`, "utf8"),
+const ledger = ledgerSchema.parse(
+  JSON.parse(readFileSync(`${import.meta.dir}/../../docs/wrench/app-coverage.json`, "utf8")),
 );
 
 let detectors: ReturnType<typeof createDetectors>;

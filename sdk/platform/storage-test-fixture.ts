@@ -11,7 +11,9 @@ function memoryStore(values: Map<string, string>): KeyValueStorage {
     delete: (key) => {
       values.delete(key);
     },
-    clear: () => values.clear(),
+    clear: () => {
+      values.clear();
+    },
   };
 }
 

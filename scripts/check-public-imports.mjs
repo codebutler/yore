@@ -69,12 +69,14 @@ const PUBLIC_WREN = new Set(
     "runtime/testing/snapshots",
   ].map((m) => `sdk/wren/${m}.ts`),
 );
+/** @param {string} to */
 const isPublicWren = (to) => PUBLIC_WREN.has(to) || to.startsWith("sdk/wren/language/");
 
 /** Why `to` is not importable from `from`, or null. */
+/** @param {string} from @param {string} to */
 export function publicImportViolation(from, to) {
   const app = /^apps\/([^/]+)\//.exec(from)?.[1];
-  if (to.startsWith(`apps/${app}/`) || to.startsWith("vendor/")) return null;
+  if (to.startsWith(`apps/${String(app)}/`) || to.startsWith("vendor/")) return null;
   if (to.startsWith("apps/")) return "another app's module";
   if (to.split("/").includes("internal")) return "an internal/ module";
   if (PUBLIC_AREA.test(to)) return null;
@@ -87,7 +89,7 @@ export function publicImportViolation(from, to) {
 
 if (import.meta.main) {
   const root = process.cwd();
-  const violations = collectEdges(root, (f) => f.startsWith("apps/"))
+  const violations = collectEdges(root, /** @param {string} f */ (f) => f.startsWith("apps/"))
     .map((e) => ({ ...e, why: publicImportViolation(e.from, e.to) }))
     .filter((e) => e.why);
   const ok = runLedgerGate({
@@ -98,7 +100,7 @@ if (import.meta.main) {
     explain:
       "a program imports a module that is not public. Import the area's public file (sdk/{std,gui,system,net,lib}, no internal/) instead.",
     ok: (n) =>
-      `✓ public-imports gate: apps import public modules only, apart from ${n} ledgered edges (delete-only).`,
+      `✓ public-imports gate: apps import public modules only, apart from ${String(n)} ledgered edges (delete-only).`,
   });
   if (!ok) process.exit(1);
 }

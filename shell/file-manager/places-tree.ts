@@ -125,7 +125,7 @@ export interface TreeStoreController {
   /** Open the right-click menu for a node — the same folder-icon menu Filer
    *  uses (Open / New alias / Eject / Info), or a Connect item for the Host
    *  slot. `onOpen(path)` is invoked when the user picks Open (or mounts). */
-  openNodeMenu(x: number, y: number, id: string, onOpen: (path: string) => void): Promise<void>;
+  openNodeMenu(x: number, y: number, id: string, onOpen: (path: string) => unknown): Promise<void>;
   destroy(): void;
 }
 
@@ -361,7 +361,7 @@ export function createTreeStore(opts: {
     x: number,
     y: number,
     id: string,
-    onOpen: (path: string) => void,
+    onOpen: (path: string) => unknown,
   ): Promise<void> {
     if (id === HOST_SLOT_ID) {
       const { openMenu } = await import("../../sdk/gui/menu.ts");
@@ -369,8 +369,8 @@ export function createTreeStore(opts: {
         {
           menu: new Menu().add(
             new Menu("Connect Host Folder…").icon(HOST_ICON).onClick(() => {
-              void activate(id).then((p) => {
-                if (p) onOpen(p);
+              return activate(id).then((p) => {
+                if (p) return onOpen(p);
               });
             }),
           ),
@@ -389,7 +389,7 @@ export function createTreeStore(opts: {
     }
     if (!entry) return;
     const { openIconMenu } = await import("./icon-menu.ts");
-    if (typeof entry !== "object" || entry === null) return;
+    if (typeof entry !== "object") return;
     const value = entry as { id: string; type: string; path: string };
     await openIconMenu(x, y, value, {
       onOpen: () => onOpen(value.path),

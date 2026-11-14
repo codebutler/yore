@@ -1,5 +1,6 @@
 import { matchEditorSearch } from "./editor-search-matcher.ts";
 import { EditorSearchTask } from "./editor-search-task.ts";
+import { itemAt } from "../../std/array.ts";
 
 /** Shared search policy. Hosts provide fields and buttons; matching and
  * replacement edits use the committed document and UTF-16 transaction offsets. */
@@ -56,7 +57,11 @@ export class EditorSearch {
     if (this.#disposed) return;
     this.#disposed = true;
     this.#revision++;
-    if (this.#task) this.asyncOwner!.retire(this.#task.dispose());
+    if (this.#task) {
+      const owner = this.asyncOwner;
+      if (!owner) throw new Error("Editor search worker has no asynchronous owner");
+      owner.retire(this.#task.dispose());
+    }
   }
   open = false;
   #query: EditorSearchQuery = {
@@ -85,22 +90,29 @@ export class EditorSearch {
       this.#error = null;
       this.#pending = false;
       if (this.#query.text && this.#task && !this.#paused) {
+        const owner = this.asyncOwner;
+        if (!owner) throw new Error("Editor search worker has no asynchronous owner");
         this.#pending = true;
-        void this.#task.run(document, this.#query).then(
+        const settled = this.#task.run(document, this.#query).then(
           (result) => {
             if (this.#disposed || revision !== this.#revision) return;
             this.#matches = result.matches;
             this.#error = result.error;
             this.#pending = false;
-            this.asyncOwner!.changed();
+            owner.changed();
           },
           (error: unknown) => {
             if (this.#disposed || revision !== this.#revision) return;
             this.#error = error instanceof Error ? error.message : String(error);
             this.#pending = false;
-            this.asyncOwner!.changed();
+            owner.changed();
           },
         );
+        void settled.catch((error: unknown) => {
+          // A host callback failure retains identity through the same awaited owner.
+          // oxlint-disable-next-line typescript/prefer-promise-reject-errors
+          owner.retire(Promise.reject(error));
+        });
       } else if (this.#query.text && !this.#paused) {
         try {
           this.#matches = matchEditorSearch(document, this.#query);
@@ -130,7 +142,7 @@ export class EditorSearch {
     if (current >= 0)
       return matches[(current + (forward ? 1 : matches.length - 1)) % matches.length];
     return forward
-      ? (matches.find((match) => match.from >= end) ?? matches[0] ?? null)
+      ? (matches.find((match) => match.from >= end) ?? itemAt(matches, 0) ?? null)
       : ([...matches].reverse().find((match) => match.to <= start) ?? matches.at(-1) ?? null);
   }
 }

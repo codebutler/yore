@@ -1,3 +1,5 @@
+import { fixturePromise } from "../../../std/testing/promise.ts";
+import { required as requireFixture } from "../../../std/testing/required.ts";
 import { test, expect } from "bun:test";
 import {
   installFilesCore,
@@ -12,6 +14,7 @@ import {
 } from "./files-install.ts";
 import { CancelError } from "./install.ts";
 import type { PackageEntry } from "./registry.ts";
+import { promiseFrom } from "../../../std/promise.ts";
 
 const ENTRY: PackageEntry = {
   pkgId: "butler-test",
@@ -59,20 +62,33 @@ function fakeStore(seed: Record<string, Record<string, Blob>> = {}): FakeStore {
   for (const [scope, entries] of Object.entries(seed)) {
     scopes.set(scope, new Map(Object.entries(entries)));
   }
-  const scopeMap = (s: string) => scopes.get(s) ?? scopes.set(s, new Map()).get(s)!;
+  const scopeMap = (s: string) =>
+    scopes.get(s) ??
+    requireFixture(
+      scopes.set(s, new Map()).get(s),
+      "files-install.test.ts:62: expected scopes.set(s, new Map()).get(s)",
+    );
   return {
     scopes,
-    async has(scope: string, key: string) {
-      return scopeMap(scope).has(key);
+    has(scope: string, key: string) {
+      return fixturePromise(() => {
+        return scopeMap(scope).has(key);
+      });
     },
-    async put(scope: string, key: string, blob: Blob) {
-      scopeMap(scope).set(key, blob);
+    put(scope: string, key: string, blob: Blob) {
+      return fixturePromise(() => {
+        scopeMap(scope).set(key, blob);
+      });
     },
-    async read(scope: string, key: string) {
-      return scopeMap(scope).get(key) ?? null;
+    read(scope: string, key: string) {
+      return fixturePromise(() => {
+        return scopeMap(scope).get(key) ?? null;
+      });
     },
-    async delete(scope: string, key: string) {
-      return scopeMap(scope).delete(key);
+    delete(scope: string, key: string) {
+      return fixturePromise(() => {
+        return scopeMap(scope).delete(key);
+      });
     },
   };
 }
@@ -80,9 +96,11 @@ function fakeStore(seed: Record<string, Record<string, Blob>> = {}): FakeStore {
 function fakeUi() {
   return {
     events: [] as [string, unknown?][],
-    async begin(o: { title: string; totalBytes: number; isUpdate?: boolean }) {
-      this.events.push(["begin", o.isUpdate]);
-      return { signal: new AbortController().signal };
+    begin(o: { title: string; totalBytes: number; isUpdate?: boolean }) {
+      return fixturePromise(() => {
+        this.events.push(["begin", o.isUpdate]);
+        return { signal: new AbortController().signal };
+      });
     },
     progress(l: number) {
       this.events.push(["progress", l]);
@@ -90,43 +108,49 @@ function fakeUi() {
     beginInstalling() {
       this.events.push(["beginInstalling"]);
     },
-    async fail(m: string) {
-      this.events.push(["fail", m]);
+    fail(m: string) {
+      return fixturePromise(() => {
+        this.events.push(["fail", m]);
+      });
     },
-    async finish(o: { isUpdate?: boolean } = {}) {
-      this.events.push(["finish", o.isUpdate]);
+    finish(o: { isUpdate?: boolean } = {}) {
+      return promiseFrom(() => {
+        this.events.push(["finish", o.isUpdate]);
+      });
     },
   };
 }
 
 // fetch fake: serves each url with `bytes` matching the manifest row.
 function fakeFetch(log: string[] = []) {
-  return (async (url: string) => {
-    log.push(url);
-    const row = MANIFEST.files.find((f) => f.url === url);
-    const body = new Uint8Array(row ? row.bytes : 1);
-    return {
-      ok: true,
-      status: 200,
-      headers: { get: () => String(body.length) },
-      body: new ReadableStream({
-        start(c) {
-          c.enqueue(body);
-          c.close();
-        },
-      }),
-    };
+  return ((url: string) => {
+    return fixturePromise(() => {
+      log.push(url);
+      const row = MANIFEST.files.find((f) => f.url === url);
+      const body = new Uint8Array(row ? row.bytes : 1);
+      return {
+        ok: true,
+        status: 200,
+        headers: { get: () => String(body.length) },
+        body: new ReadableStream({
+          start(c) {
+            c.enqueue(body);
+            c.close();
+          },
+        }),
+      };
+    });
   }) as unknown as typeof fetch;
 }
 
 // verify fake: accepts when the expected sha matches the manifest row's.
-const verifyBySize = async (blob: { size: number }, sha: string) =>
-  MANIFEST.files.some((f) => f.sha256 === sha && f.bytes === blob.size);
+const verifyBySize = (blob: { size: number }, sha: string) =>
+  fixturePromise(() => MANIFEST.files.some((f) => f.sha256 === sha && f.bytes === blob.size));
 
 // No explicit FilesInstallDeps return annotation — tests read d.ui.events,
 // a fakeUi()-only field not on the FilesInstallerUI interface, so this stays
 // inferred (still assignable to FilesInstallDeps at every call site below).
-function deps(store: FakeStore, over: Partial<FilesInstallDeps> = {}) {
+function deps(store: FakeStore, over: Omit<Partial<FilesInstallDeps>, "ui"> = {}) {
   return {
     store,
     verify: verifyBySize,
@@ -197,8 +221,11 @@ test("stale receipt: update flow re-fetches everything", async () => {
 
 test("checksum mismatch fails the install and writes no receipt", async () => {
   const store = fakeStore();
-  const d = deps(store, { verify: async () => false });
-  await expect(installFilesCore(ENTRY, MANIFEST, d)).rejects.toBeInstanceOf(CancelError);
+  const d = deps(store, { verify: () => fixturePromise(() => false) });
+  {
+    expect(installFilesCore(ENTRY, MANIFEST, d)).rejects.toBeInstanceOf(CancelError);
+    await Promise.resolve();
+  }
   expect(d.ui.events.some((e) => e[0] === "fail")).toBe(true);
   expect(await readReceipt(store, ENTRY.pkgId)).toBe(null);
 });

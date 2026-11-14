@@ -11,10 +11,16 @@ export function requestFrame(callback: (time: number) => void): number {
   };
   if (typeof globalThis.requestAnimationFrame === "function") {
     const id = globalThis.requestAnimationFrame(run);
-    pending.set(token, () => globalThis.cancelAnimationFrame(id));
+    pending.set(token, () => {
+      globalThis.cancelAnimationFrame(id);
+    });
   } else {
-    const id = setTimeout(() => run(performance.now()), 16);
-    pending.set(token, () => clearTimeout(id));
+    const id = setTimeout(() => {
+      run(performance.now());
+    }, 16);
+    pending.set(token, () => {
+      clearTimeout(id);
+    });
   }
   return token;
 }

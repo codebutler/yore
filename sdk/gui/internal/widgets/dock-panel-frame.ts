@@ -100,7 +100,7 @@ export class DockPanelFrame extends Widget {
     super("box");
     if (!items.length) throw new Error("DockPanelFrame needs at least one panel");
     this.#items = items.map((item) => ({ ...item }));
-    this.#active = signal(items.some((item) => item.id === active) ? active : items[0]!.id);
+    this.#active = signal(items.some((item) => item.id === active) ? active : items[0].id);
     this.flexCol().items("stretch").grow().minW(0).minH(0).paintBackground(buttonColor());
 
     this.#close = new Button("Close panel")
@@ -165,7 +165,7 @@ export class DockPanelFrame extends Widget {
   setItemTools(panel: string, tools: readonly Widget[]): this {
     const index = this.#items.findIndex((item) => item.id === panel);
     if (index < 0) return this;
-    const current = this.#items[index]!;
+    const current = this.#items[index];
     if (current.tools !== tools) this.#items[index] = { ...current, tools };
     this.#syncTrailing();
     return this;
@@ -287,7 +287,9 @@ export class DockPanelFrame extends Widget {
           .semantics({ role: "tab", focusable: true, label: item.title })
           .bindSelected({ get: () => this.#active.get() === item.id })
           .reorderItem(item.id)
-          .onClick(() => this.#pick(item.id)),
+          .onClick(() => {
+            this.#pick(item.id);
+          }),
       ).onKeyEvent((event) => {
         if (event.kind !== "down" || (event.key !== "Enter" && event.key !== " ")) return;
         this.#pick(item.id);
@@ -357,7 +359,7 @@ export class DockPanelFrame extends Widget {
   }
 
   #activeItem(): DockPanelFrameItem {
-    return this.#items.find((item) => item.id === this.#active.get()) ?? this.#items[0]!;
+    return this.#items.find((item) => item.id === this.#active.get()) ?? this.#items[0];
   }
 
   #syncTrailing(): void {

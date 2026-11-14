@@ -1,3 +1,4 @@
+import { required as requireFixture } from "../../../std/testing/required.ts";
 import { afterAll, beforeAll, expect, test } from "bun:test";
 import { readFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
@@ -28,7 +29,10 @@ const kit = await init({
 function guestCanvas(width: number, height: number) {
   const canvas = new Canvas().backing(width, height).w("auto").h("auto");
   const root = new Box().w(width).h(height).child(canvas);
-  const surface = kit.MakeSurface(width, height)!;
+  const surface = requireFixture(
+    kit.MakeSurface(width, height),
+    "classic-mac-frame.test.ts:31: expected kit.MakeSurface(width, height)",
+  );
   const text = new SkiaText(kit, {});
   const renderer = new SkiaWidgetRenderer();
   const mounted = root.mount(renderer, {

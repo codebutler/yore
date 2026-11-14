@@ -20,7 +20,7 @@ export class Wasm4InputLatch {
   }
 
   sample(): { gamepads: number[]; x: number; y: number; buttons: number } {
-    const gamepads = this.#held.map((value, index) => value | this.#pressed[index]!);
+    const gamepads = this.#held.map((value, index) => value | this.#pressed[index]);
     const buttons = this.#buttons | this.#pressedButtons;
     this.#pressed.fill(0);
     this.#pressedButtons = 0;

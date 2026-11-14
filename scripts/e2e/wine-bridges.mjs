@@ -12,11 +12,13 @@
 // with it. Audio: assert the page wired the shared AudioContext only if the
 // guest emitted audio ops (no crash either way — beeps are program-dependent).
 
+import { installBrowserInspection } from "./lib/browser-inspection.mjs";
 import { chromium } from "playwright";
 import { readFile, mkdir } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 
+/** @param {string} name @param {string} dflt @returns {string} */
 const arg = (name, dflt) => {
   const i = process.argv.indexOf("--" + name);
   return i > 0 && process.argv[i + 1] ? process.argv[i + 1] : dflt;
@@ -25,6 +27,7 @@ const BASE = arg("base", "http://localhost:8791");
 const EXE = arg("exe", "");
 const SHOTS = arg("shots", path.join(tmpdir(), "wine-bridges-shots"));
 
+/** @param {string} msg @returns {never} */
 const fail = (msg) => {
   console.error("FAIL:", msg);
   process.exit(1);
@@ -35,20 +38,25 @@ await mkdir(SHOTS, { recursive: true });
 
 const browser = await chromium.launch({ args: ["--no-sandbox"] });
 const page = await browser.newPage({ viewport: { width: 1280, height: 800 } });
-page.on("pageerror", (e) => console.log("[pageerror]", e.message));
+await page.addInitScript(installBrowserInspection);
+page.on("pageerror", (e) => {
+  console.log("[pageerror]", e.message);
+});
 page.on("console", (m) => {
   const t = m.text();
   if (/wine|audio|upload|ERROR/i.test(t)) console.log("[console]", t.slice(0, 200));
 });
 
 await page.goto(BASE + "/?user=E2E");
-await page.waitForFunction(() => navigator.serviceWorker?.controller != null, null, {
+await page.waitForFunction(() => navigator.serviceWorker.controller != null, null, {
   timeout: 30000,
 });
 // Managed decorations: the menu bar sits at the top of the view canvas.
-await page.evaluate(() => localStorage.setItem("yore.wine.decorations", "managed"));
+await page.evaluate(() => {
+  localStorage.setItem("yore.wine.decorations", "managed");
+});
 await page.reload();
-await page.waitForFunction(() => navigator.serviceWorker?.controller != null, null, {
+await page.waitForFunction(() => navigator.serviceWorker.controller != null, null, {
   timeout: 30000,
 });
 
@@ -83,15 +91,15 @@ await page.evaluate(
 
 console.log(`[e2e] launching ${exeName}…`);
 await page.evaluate(async (name) => {
-  const reg = await import("/sdk/system/apps.ts");
-  const wine = await reg.loadAppModule("wine");
+  const { loadWineApp } = await import("/scripts/e2e/lib/wine-app.ts");
+  const wine = await loadWineApp();
   await wine.openExe("/Home/Programs/" + name);
 }, exeName);
 
 await page.waitForFunction(
   () => {
     const win = document.querySelector('.yore-window[app="wine"]');
-    const cv = win?.$root?.querySelector("canvas");
+    const cv = window.__pcE2E?.root(win)?.querySelector("canvas");
     if (!cv) return false;
     const r = cv.getBoundingClientRect();
     return r.width > 50 && r.height > 30;
@@ -104,7 +112,8 @@ await page.waitForTimeout(1500);
 const cvBox = async () =>
   page.evaluate(() => {
     const win = document.querySelector('.yore-window[app="wine"]');
-    const cv = win.$root.querySelector("canvas");
+    const cv = window.__pcE2E?.root(win)?.querySelector("canvas");
+    if (!cv) throw new Error("Wine canvas is unavailable");
     const r = cv.getBoundingClientRect();
     return { x: r.left, y: r.top, w: r.width, h: r.height };
   });
@@ -139,12 +148,12 @@ await page.screenshot({ path: path.join(SHOTS, "2-open-dialog.png") });
 const dlgBox = await page.evaluate(() => {
   const wins = [...document.querySelectorAll('.yore-window[app="wine"]')];
   const cvs = wins
-    .map((w) => w.$root?.querySelector("canvas"))
-    .filter(Boolean)
+    .map((w) => window.__pcE2E?.root(w)?.querySelector("canvas"))
+    .filter((cv) => cv !== null && cv !== undefined)
     .map((cv) => cv.getBoundingClientRect())
     .filter((r) => r.width > 50);
   // The dialog is the most recently mounted (last) wine canvas.
-  const r = cvs[cvs.length - 1];
+  const r = cvs.at(-1);
   return r ? { x: r.left, y: r.top, w: r.width, h: r.height } : null;
 });
 if (!dlgBox) fail("guest Open dialog window not found");
@@ -169,11 +178,12 @@ await page.screenshot({ path: path.join(SHOTS, "3-pc-picker.png") });
 console.log("[e2e] guest Upload button → pc file picker ✓");
 
 // Pick /Home/upload-me.txt: double-click its tile/row inside the picker.
-const picked = await page.evaluate(async () => {
+const picked = await page.evaluate(() => {
   const dlg = document.querySelector(".yore-dialog-resizable");
-  const root = dlg?.$root ?? dlg;
+  const root = window.__pcE2E?.root(dlg);
+  if (!root) throw new Error("Wine file picker root is unavailable");
   const rows = [...root.querySelectorAll("*")].filter(
-    (el) => el.textContent?.trim() === "upload-me.txt" && el.children.length === 0,
+    (el) => el.textContent.trim() === "upload-me.txt" && el.children.length === 0,
   );
   if (!rows.length) return false;
   rows[0].dispatchEvent(new MouseEvent("click", { bubbles: true, composed: true }));
@@ -184,7 +194,8 @@ await page.waitForTimeout(300);
 // Choose button (enabled once a file is selected).
 const chose = await page.evaluate(() => {
   const dlg = document.querySelector(".yore-dialog-resizable");
-  const root = dlg?.$root ?? dlg;
+  const root = window.__pcE2E?.root(dlg);
+  if (!root) throw new Error("Wine file picker root is unavailable");
   const btns = [...root.querySelectorAll("button")];
   const ok = btns.find((b) => /choose|ok|open/i.test(b.textContent || ""));
   if (!ok || ok.disabled) return false;

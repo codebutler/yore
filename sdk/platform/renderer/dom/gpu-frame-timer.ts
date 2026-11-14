@@ -58,7 +58,9 @@ export class GpuFrameTimer {
     if (this.#active) this.end(false);
     if (this.#pending.length >= MAX_PENDING) {
       this.counts.skipped++;
-      this.log(`[skia-gpu-timer] skipped frame ${key}: ${this.#pending.length} queries pending`);
+      this.log(
+        `[skia-gpu-timer] skipped frame ${String(key)}: ${String(this.#pending.length)} queries pending`,
+      );
       return;
     }
     const query = this.#free.pop() ?? this.gl.createQuery();
@@ -89,7 +91,7 @@ export class GpuFrameTimer {
     if (this.#disposed || !this.#pending.length) return;
     if (this.gl.getParameter(this.ext.GPU_DISJOINT_EXT)) {
       this.counts.disjoint++;
-      this.log(`[skia-gpu-timer] disjoint: dropped ${this.#pending.length} results`);
+      this.log(`[skia-gpu-timer] disjoint: dropped ${String(this.#pending.length)} results`);
       for (const entry of this.#pending.splice(0)) {
         this.counts.dropped++;
         this.#free.push(entry.query);
@@ -97,7 +99,7 @@ export class GpuFrameTimer {
       return;
     }
     while (this.#pending.length) {
-      const entry = this.#pending[0]!;
+      const entry = this.#pending[0];
       if (!this.gl.getQueryParameter(entry.query, this.gl.QUERY_RESULT_AVAILABLE)) break;
       this.#pending.shift();
       const ns = Number(this.gl.getQueryParameter(entry.query, this.gl.QUERY_RESULT));

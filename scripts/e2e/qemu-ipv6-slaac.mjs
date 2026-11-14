@@ -1,7 +1,9 @@
+import { installBrowserInspection } from "./lib/browser-inspection.mjs";
 import { chromium } from "playwright";
 const PORT = process.argv[2] || "8934";
 const browser = await chromium.launch({ args: ["--no-sandbox"] });
 const page = await browser.newPage({ viewport: { width: 1280, height: 900 } });
+await page.addInitScript(installBrowserInspection);
 // Bust any HTTP cache on the kernel
 await page.route("**/vendor/qemu/bzImage", async (route) => {
   const resp = await route.fetch();
@@ -24,7 +26,8 @@ await page.evaluate(async () => {
   const reg = await import("/sdk/system/apps.ts");
   for (const id of ["tips", "stickies"]) {
     try {
-      await reg.killApp(id);
+      reg.killApp(id);
+      await Promise.resolve();
     } catch {}
   }
   const vnet = await import("/sdk/system/vnet.ts");
@@ -42,15 +45,21 @@ await manager.getByText("Start", { exact: true }).click();
 await page.locator('.yore-window[app="machines"] canvas').waitFor({ timeout: 60_000 });
 await page.evaluate(() => {
   const vm = [...document.querySelectorAll('.yore-window[app="machines"]')].find((w) =>
-    w.$root?.querySelector("canvas"),
+    window.__pcE2E?.root(w)?.querySelector("canvas"),
   );
+  const mountedCanvas = window.__pcE2E?.root(vm)?.querySelector("canvas");
+  if (!(vm instanceof HTMLElement) || !mountedCanvas)
+    throw new Error("VM window/canvas is missing");
   window.__vmWin = vm;
-  window.__vmCanvas = vm.$root.querySelector("canvas");
+  window.__vmCanvas = mountedCanvas;
 });
 async function canvasHash() {
   return page.evaluate(() => {
     const c = window.__vmCanvas;
-    const d = c.getContext("2d").getImageData(0, 0, c.width, c.height).data;
+    if (!c) throw new Error("VM canvas is missing");
+    const context = c.getContext("2d");
+    if (!context) throw new Error("VM canvas context is missing");
+    const d = context.getImageData(0, 0, c.width, c.height).data;
     let h = 0;
     for (let i = 0; i < d.length; i += 4) h = (h * 31 + d[i]) | 0;
     return h;
@@ -59,8 +68,8 @@ async function canvasHash() {
 let interactive = false;
 for (const end = Date.now() + 240000; Date.now() < end; ) {
   await page.evaluate(() => {
-    window.__vmWin.classList.add("active");
-    window.__vmCanvas.focus();
+    window.__vmWin?.classList.add("active");
+    window.__vmCanvas?.focus();
   });
   const pre = await canvasHash();
   await page.keyboard.press("Enter");
@@ -74,6 +83,7 @@ if (!interactive) {
   console.error("E2E FAIL: not interactive");
   process.exit(1);
 }
+/** @type {Partial<Record<string,string>>} */
 const SHIFTED = {
   "|": "Backslash",
   "!": "Digit1",
@@ -87,6 +97,7 @@ const SHIFTED = {
   "{": "BracketLeft",
   "}": "BracketRight",
 };
+/** @param {string} s */
 async function guestType(s) {
   for (const ch of s) {
     if (/[A-Z]/.test(ch)) await page.keyboard.press(`Shift+Key${ch}`);
@@ -95,10 +106,11 @@ async function guestType(s) {
     await page.waitForTimeout(30);
   }
 }
+/** @param {string} cmd @param {number} [settleMs] */
 async function guestRun(cmd, settleMs = 1500) {
   await page.evaluate(() => {
-    window.__vmWin.classList.add("active");
-    window.__vmCanvas.focus();
+    window.__vmWin?.classList.add("active");
+    window.__vmCanvas?.focus();
   });
   await guestType(cmd);
   await page.keyboard.press("Enter");
@@ -115,11 +127,12 @@ await page.locator("canvas").last().screenshot({ path: "/tmp/qemu-slaac.png" });
 
 const files = await page.evaluate(async () => {
   const vfs = await import("/sdk/system/files.ts");
+  /** @param {string} p */
   const read = async (p) => {
     try {
       return await (await vfs.readBlob(p)).text();
     } catch (e) {
-      return `ERR ${e}`;
+      return `ERR ${String(e)}`;
     }
   };
   return {

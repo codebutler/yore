@@ -1,3 +1,4 @@
+import { requiredValue } from "../invariant.ts";
 import { editRichListItems } from "./list-items.ts";
 import { convertRichLists } from "./list-conversion.ts";
 import { richListOrdinals } from "../../../platform/renderer/rich-list-numbering.ts";
@@ -32,7 +33,12 @@ export function outdentRichList(
     "Outdent list",
     ({ root, selected, parents, currentNode, replaceChildren }) => {
       if (!selected.size) return root;
-      const top = [...selected].filter((item) => parents.get(parents.get(item)!)?.tagName !== "LI");
+      const top = [...selected].filter(
+        (item) =>
+          parents.get(
+            requiredValue(parents.get(item), "list-outdent.ts: expected parents.get(item)"),
+          )?.tagName !== "LI",
+      );
       const visit = (node: RichHtmlNode): RichHtmlNode[] => {
         if (options.offsets?.isEmbed?.(node)) return [node];
         if (node.tagName !== "LI") return [replaceChildren(node, node.childNodes.flatMap(visit))];
@@ -41,7 +47,10 @@ export function outdentRichList(
         ];
         for (const child of node.childNodes) {
           if (!isList(child) || !child.childNodes.some((item) => selected.has(item))) {
-            segments.at(-1)!.children.push(...visit(child));
+            requiredValue(
+              segments.at(-1),
+              "list-outdent.ts: expected segments.at(-1)",
+            ).children.push(...visit(child));
             continue;
           }
           const ordinals = richListOrdinals(child);
@@ -54,7 +63,10 @@ export function outdentRichList(
             if (fragments++) delete attributes.id;
             const firstOrdinal = [...ordinals.keys()].find((index) => index >= firstIndex);
             if (firstOrdinal !== undefined) attributes.start = String(ordinals.get(firstOrdinal));
-            segments.at(-1)!.children.push({ ...child, attributes, childNodes: fragment });
+            requiredValue(
+              segments.at(-1),
+              "list-outdent.ts: expected segments.at(-1)",
+            ).children.push({ ...child, attributes, childNodes: fragment });
             fragment = [];
           };
           child.childNodes.forEach((item, index) => {
@@ -80,7 +92,10 @@ export function outdentRichList(
             node.childNodes.flatMap((item, index) => (top.includes(item) ? [index] : [])),
           );
           if (indices.size) {
-            const originalList = parents.get(node.childNodes[[...indices][0]])!;
+            const originalList = requiredValue(
+              parents.get(node.childNodes[[...indices][0]]),
+              "list-outdent.ts: expected parents.get(node.childNodes[[...indices][0]])",
+            );
             const oldOrdinals = richListOrdinals(originalList);
             const ordinals = new Map<number, number>();
             originalList.childNodes.forEach((item, index) => {
@@ -90,7 +105,7 @@ export function outdentRichList(
             });
             topLevel.push({
               path: richTreePoint(changed, node, 0).path,
-              kind: node.tagName!,
+              kind: requiredValue(node.tagName, "list-outdent.ts: expected node.tagName"),
               count: node.childNodes.length,
               indices,
               ordinals,
@@ -112,7 +127,7 @@ export function outdentRichList(
     const list = resolveRichTreePoint(result.current.root, {
       path: target.path,
       offset: 0,
-    }) as RichHtmlNode;
+    });
     if (
       list.tagName !== target.kind ||
       list.childNodes.length !== target.count ||

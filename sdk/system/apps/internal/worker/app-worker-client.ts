@@ -1,3 +1,4 @@
+import { propertyAt } from "../../../../std/record.ts";
 // app-worker-client.ts — main's side of an app that runs in a worker
 // (#1973 § 2.2, § 6, § 7). `spawnAppWorker` starts the worker, binds the
 // services it calls (windows, vfs, apps, storage…) to this process's
@@ -18,6 +19,7 @@
 // threads as `[apps-worker]`; `globalThis.yoreAppWorkers.dump()` tables each
 // app's messages, bytes, hop latency and stalls (§ 8.4).
 
+import { promiseFrom } from "../../../../std/promise.ts";
 import { createModuleWorker, terminateWorker } from "../../../../platform/make-worker.ts";
 import {
   canDrainHeldWindowPatch,
@@ -66,9 +68,18 @@ function sample(history: number[], value: number): void {
   if (history.length > SAMPLE_HISTORY) history.splice(0, history.length - SAMPLE_HISTORY);
 }
 
+// The RPC returns the actual host result. Its synchronous storage contract
+// ignores these values, but the transport must not erase an injected result.
+interface RpcStorage {
+  set(key: string, value: string): unknown;
+  delete(key: string): unknown;
+  clear(): unknown;
+}
+
 export interface AppWorkerApps {
   quitApp(id: string): Promise<void>;
-  killApp(id: string): void;
+  /** The RPC forwards the actual host result, including an awaitable completion. */
+  killApp(id: string): unknown;
   openApp(id: string, ...args: unknown[]): Promise<void>;
   isAppWindowVisible(id: string): boolean;
 }
@@ -157,10 +168,15 @@ interface Registry {
   dump(): Record<string, unknown>[];
 }
 
+declare global {
+  /** Optional diagnostics installed when the app-worker host is loaded. */
+  var yoreAppWorkers: Registry | undefined;
+}
+
 function quantile(values: readonly number[], q: number): number | null {
   if (!values.length) return null;
   const sorted = [...values].sort((a, b) => a - b);
-  return sorted[Math.min(sorted.length - 1, Math.floor(q * sorted.length))]!;
+  return sorted[Math.min(sorted.length - 1, Math.floor(q * sorted.length))];
 }
 
 const registry: Registry = {
@@ -198,7 +214,7 @@ const registry: Registry = {
     return rows;
   },
 };
-(globalThis as { yoreAppWorkers?: Registry }).yoreAppWorkers = registry;
+globalThis.yoreAppWorkers = registry;
 
 const SITE_ROOT = new URL("../../../../../", import.meta.url).href;
 
@@ -324,7 +340,10 @@ export function spawnAppWorker(options: AppWorkerOptions): AppWorkerHandle {
 
   const rpc = <T>(method: string, args: readonly unknown[] = []): Promise<T> =>
     new Promise<T>((resolve, reject) => {
-      if (death) return reject(death);
+      if (death) {
+        reject(death);
+        return;
+      }
       const id = post({ kind: "rpc", method, args });
       pending.set(id, { resolve: resolve as (value: unknown) => void, reject });
     });
@@ -339,7 +358,7 @@ export function spawnAppWorker(options: AppWorkerOptions): AppWorkerHandle {
     options.apps.killApp(app);
   };
   const frontWindow = (): Window | null =>
-    context.windows.frontmost() ?? context.windows.windows()[0] ?? null;
+    context.windows.frontmost() ?? context.windows.windows().at(0) ?? null;
   /** The window system's own question (#1986), asked over the app's
    *  frontmost window; Quit App ends the worker at once, since a hung
    *  program cannot answer onQuit. */
@@ -355,8 +374,14 @@ export function spawnAppWorker(options: AppWorkerOptions): AppWorkerHandle {
       if (!win || signal.aborted) return Promise.resolve(null);
       return messageDialog(message, { title, buttons, owner: win, modal: false, signal });
     },
-    quit: async () => quit(),
-    wait: () => armStall(),
+    quit: () => {
+      return promiseFrom(() => {
+        quit();
+      });
+    },
+    wait: () => {
+      armStall();
+    },
   });
   /** The typed Not Responding state on every window of the app. */
   const markWindows = (notResponding: boolean): void => {
@@ -370,16 +395,25 @@ export function spawnAppWorker(options: AppWorkerOptions): AppWorkerHandle {
   const offer = (): void => {
     if (!worker || !options.current()) return;
     if (options.onNotResponding) {
-      options.onNotResponding({ quit, wait: () => armStall() });
+      options.onNotResponding({
+        quit,
+        wait: () => {
+          armStall();
+        },
+      });
       return;
     }
     // Already flagged by the window's own budget detector: its prompt is
     // the one on screen.
     const win = frontWindow();
     if (win && windowSystem(win).frameState().notResponding && !stats.notResponding) return;
-    void prompt.offer().catch((error: unknown) => dbg("prompt failed", error));
+    void prompt.offer().catch((error: unknown) => {
+      dbg("prompt failed", error);
+    });
   };
-  const dismissPrompt = (): void => prompt.cancel();
+  const dismissPrompt = (): void => {
+    prompt.cancel();
+  };
   const stalled = (): void => {
     if (!stats.notResponding) {
       offer();
@@ -558,9 +592,10 @@ export function spawnAppWorker(options: AppWorkerOptions): AppWorkerHandle {
     "apps.killApp": (id) => options.apps.killApp(id as string),
     "apps.openApp": (id, ...args) => options.apps.openApp(id as string, ...args),
     "apps.isAppWindowVisible": (id) => options.apps.isAppWindowVisible(id as string),
-    "storage.set": (key, value) => storageHost().local.set(key as string, value as string),
-    "storage.delete": (key) => storageHost().local.delete(key as string),
-    "storage.clear": () => storageHost().local.clear(),
+    "storage.set": (key, value) =>
+      (storageHost().local as RpcStorage).set(key as string, value as string),
+    "storage.delete": (key) => (storageHost().local as RpcStorage).delete(key as string),
+    "storage.clear": () => (storageHost().local as RpcStorage).clear(),
   };
   // A frame-state change is also a roster change (activation moves the
   // frontmost): the roster rides right behind it.
@@ -570,32 +605,34 @@ export function spawnAppWorker(options: AppWorkerOptions): AppWorkerHandle {
     return id;
   };
 
-  const callService = async (
+  const callService = (
     service: string,
     method: string,
     args: readonly unknown[],
   ): Promise<unknown> => {
-    // The old worker may finish onQuit after the new tree is visible. Its
-    // cleanup may still ask to hide or close its former frame; those calls
-    // must not change the replacement generation's window.
-    if (retired && service === "windows") {
-      if (method === "close") return false;
-      if (["show", "hide", "onBeforeClose", "offBeforeClose"].includes(method)) return;
-      throw new Error(`${app}'s retired worker cannot call windows.${method}`);
-    }
-    if (service === "vfs") {
-      // Fenced by the process context itself (createProcessVfs).
-      const operation = (context.vfs as unknown as Record<string, unknown>)[method];
-      if (typeof operation !== "function") throw new Error(`vfs has no ${method}`);
-      return (operation as (...a: unknown[]) => unknown)(...args);
-    }
-    // `windows.*` is fenced by the context too (ownsWindow); everything that
-    // acts by app id or on the desktop is refused once the generation is gone.
-    if (service !== "windows" && !options.current())
-      throw new Error(`${app}'s process is retired: ${service}.${method} refused`);
-    const handler = services[`${service}.${method}`];
-    if (!handler) throw new Error(`${service}.${method} is not available to an app worker`);
-    return handler(...args);
+    return promiseFrom(() => {
+      // The old worker may finish onQuit after the new tree is visible. Its
+      // cleanup may still ask to hide or close its former frame; those calls
+      // must not change the replacement generation's window.
+      if (retired && service === "windows") {
+        if (method === "close") return false;
+        if (["show", "hide", "onBeforeClose", "offBeforeClose"].includes(method)) return;
+        throw new Error(`${app}'s retired worker cannot call windows.${method}`);
+      }
+      if (service === "vfs") {
+        // Fenced by the process context itself (createProcessVfs).
+        const operation = (context.vfs as unknown as Record<string, unknown>)[method];
+        if (typeof operation !== "function") throw new Error(`vfs has no ${method}`);
+        return (operation as (...a: unknown[]) => unknown)(...args);
+      }
+      // `windows.*` is fenced by the context too (ownsWindow); everything that
+      // acts by app id or on the desktop is refused once the generation is gone.
+      if (service !== "windows" && !options.current())
+        throw new Error(`${app}'s process is retired: ${service}.${method} refused`);
+      const handler = propertyAt(services, `${service}.${method}`);
+      if (!handler) throw new Error(`${service}.${method} is not available to an app worker`);
+      return handler(...args);
+    });
   };
 
   // ── Messages from the worker ──────────────────────────────────────
@@ -688,8 +725,11 @@ export function spawnAppWorker(options: AppWorkerOptions): AppWorkerHandle {
           // immediately so a synchronous worker read cannot stall the handoff.
           if (message.sync) answerSyncRectRead(message.sync, { type: "none" });
           else post({ kind: "result", to: message.seq, result: { type: "none" } });
-        } else if (staged.has(message.window)) staged.get(message.window)!.updates.push(message);
-        else applyWindowUpdate(message);
+        } else {
+          const pendingStage = staged.get(message.window);
+          if (pendingStage) pendingStage.updates.push(message);
+          else applyWindowUpdate(message);
+        }
         return;
       case "reply": {
         const waiting = pending.get(message.to);
@@ -709,7 +749,7 @@ export function spawnAppWorker(options: AppWorkerOptions): AppWorkerHandle {
             post({
               kind: "reply",
               to: message.seq,
-              error: String((error as Error)?.message ?? error),
+              error: String((error as { message?: unknown } | null | undefined)?.message ?? error),
             }),
         );
         return;
@@ -850,7 +890,7 @@ export function spawnAppWorker(options: AppWorkerOptions): AppWorkerHandle {
       if (death || !worker) return Promise.resolve();
       // Bounded: a hung worker never answers, and the sweep then terminates it.
       return Promise.race([
-        createdPromise.then(() => rpc<void>("onQuit")),
+        createdPromise.then(() => rpc<undefined>("onQuit")),
         new Promise<void>((resolve) => setTimeout(resolve, budget)),
       ]).catch(() => undefined);
     },

@@ -12,6 +12,7 @@
 
 import { escapeHtml } from "../../../sdk/lib/markdown.ts";
 import { parseFrontmatter } from "../../../sdk/lib/blog/posts.ts";
+import { itemAt } from "../../../sdk/std/array.ts";
 
 export interface RssRelatedLink {
   href: string;
@@ -51,8 +52,9 @@ export interface RssFeed {
 }
 
 /** True when a "Follow Feed" input looks like a feed URL, not a pubkey. */
-export function looksLikeFeedUrl(raw: string): boolean {
-  const s = String(raw || "").trim();
+export function looksLikeFeedUrl(raw: unknown): boolean {
+  const feedTarget: unknown = raw || "";
+  const s = String(feedTarget).trim();
   if (!s) return false;
   if (/^https?:\/\//i.test(s)) return true;
   // A relative same-origin path to an XML feed (the built-in dev blog).
@@ -60,7 +62,7 @@ export function looksLikeFeedUrl(raw: string): boolean {
 }
 
 function decodeEntities(s: string): string {
-  return String(s ?? "")
+  return s
     .replace(/&#x([0-9a-f]+);/gi, (_, h: string) => String.fromCodePoint(parseInt(h, 16)))
     .replace(/&#(\d+);/g, (_, d: string) => String.fromCodePoint(parseInt(d, 10)))
     .replace(/&lt;/g, "<")
@@ -151,15 +153,15 @@ function dateLabel(ts: number, guid?: string): string {
   if (!Number.isFinite(d.getTime())) return "";
   const mo = String(d.getUTCMonth() + 1).padStart(2, "0");
   const day = String(d.getUTCDate()).padStart(2, "0");
-  return `${d.getUTCFullYear()}-${mo}-${day}`;
+  return `${String(d.getUTCFullYear())}-${mo}-${day}`;
 }
 
 /** Metadata remains Markdown too, so the article has one document pipeline. */
 export function entryMetaMarkdown(item: RssItem): string {
   const literal = (text: string) => escapeHtml(text).replace(/[\\`*_[\]]/g, "\\$&");
   const meta = [dateLabel(item.ts, item.guid), item.creator]
-    .filter(Boolean)
-    .map((text) => literal(text!));
+    .filter((text): text is string => Boolean(text))
+    .map((text) => literal(text));
   for (const link of item.related || []) {
     if (link.href)
       meta.push(`[${literal(link.title || link.href)}](<${link.href.replace(/>/g, "%3E")}>)`);
@@ -180,8 +182,9 @@ function looksLikeMarkdown(type: string, src: string): boolean {
  * <item>/<entry>s yields an empty list rather than throwing. Out-of-line
  * Atom `<content src>` is recorded on the item; `fetchRssFeed` dereferences it.
  */
-export function parseRssFeed(xml: string, feedUrl: string): RssFeed {
-  const src = String(xml ?? "");
+export function parseRssFeed(xml: unknown, feedUrl: string): RssFeed {
+  const feedSource: unknown = xml ?? "";
+  const src = String(feedSource);
   const items: RssItem[] = [];
   const itemRe = /<(item|entry)(?:\s[^>]*)?>([\s\S]*?)<\/\1\s*>/gi;
   let m: RegExpExecArray | null;
@@ -190,7 +193,7 @@ export function parseRssFeed(xml: string, feedUrl: string): RssFeed {
     const title = tagText(it, "title");
     const guid = tagText(it, "guid") || tagText(it, "id");
     const links = parseLinks(it);
-    const alternate = links.find((l) => l.rel === "alternate") || links[0];
+    const alternate = links.find((l) => l.rel === "alternate") || itemAt(links, 0);
     const link = tagText(it, "link") || alternate?.href || "";
     const outOfLine = parseContentSrc(it);
     const body = outOfLine
@@ -239,8 +242,9 @@ export function parseRssFeed(xml: string, feedUrl: string): RssFeed {
  * `resolve` function is injected: the app passes a location-aware resolver,
  * tests pass a pure one.
  */
-export function absolutizeItemHtml(html: string, resolve: (rel: string) => string): string {
-  return String(html ?? "").replace(
+export function absolutizeItemHtml(html: unknown, resolve: (rel: string) => string): string {
+  const itemContent: unknown = html ?? "";
+  return String(itemContent).replace(
     /\b(src|href)=(["'])([^"']+)\2/gi,
     (full, attrName: string, quote: string, url: string) => {
       if (/^(https?:|data:|mailto:|blob:|#|\/\/)/i.test(url)) return full;
@@ -304,7 +308,7 @@ export async function fetchRssFeed(url: string): Promise<RssFeed> {
   // the page. The native desktop has no page, and its fetch refused it.
   const base = new URL(url, SITE_ROOT);
   const res = await fetch(base, { cache: "no-cache" });
-  if (!res.ok) throw new Error(`HTTP ${res.status} loading ${url}`);
+  if (!res.ok) throw new Error(`HTTP ${String(res.status)} loading ${url}`);
   const feed = parseRssFeed(await res.text(), url);
   await Promise.all(feed.items.map((item) => fillOutOfLineContent(item, base)));
   const resolve = (rel: string) => resolveUrl(rel, base);

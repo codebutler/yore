@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+/** @import * as PlaywrightTypes from "playwright" */
 // cut1-driver-smoke.mjs — runtime smoke test for the driver-to-Widget stage
 // migration. `bun run typecheck` proves a driver's call sites still RESOLVE;
 // only a real boot proves its retained Widget still drives the DOM. Earlier
@@ -85,6 +86,7 @@
 //    regression. Confirm by opening the FLAGGED app in total isolation
 //    (its own fresh page, nothing else touched) before concluding its own
 //    driver is at fault.
+import { installBrowserInspection } from "./lib/browser-inspection.mjs";
 import { chromium } from "playwright";
 import { suppressBootWindows } from "./lib/quiet-desktop.mjs";
 
@@ -123,22 +125,28 @@ const MAIN = [
 ];
 const ALL = [...MAIN, ...SOLO, ...PACKAGE, ...HEAVY];
 
+/** @typedef {{ok:false,why:string}|{ok:true,windowCount:number,kids:number,w:number,h:number,opacity:string}} PaintSignature */
+/** @type {WeakMap<PlaywrightTypes.Page,{pageErrors:string[],consoleErrors:string[]}>} */
+const observations = new WeakMap();
+/** @param {PlaywrightTypes.Page} page */
+function observationsFor(page) {
+  const value = observations.get(page);
+  if (!value) throw new Error("Page error observation was not wired");
+  return value;
+}
+
 // ── Helpers ──────────────────────────────────────────────────────────────
 
+/** @param {PlaywrightTypes.Page} page */
 function wireErrors(page) {
-  page.__pageErrors = []; // uncaught exceptions/rejections — the real crash signal
-  page.__consoleErrors = []; // console.error — context only, never gates pass/fail
+  observations.set(page, { pageErrors: [], consoleErrors: [] }); // Real crashes stay distinct from console context.
   page.on("pageerror", (e) =>
-    page.__pageErrors.push(
-      String(e.stack || e.message)
-        .split("\n")
-        .slice(0, 8)
-        .join(" | ")
-        .slice(0, 900),
+    observationsFor(page).pageErrors.push(
+      (e.stack || e.message).split("\n").slice(0, 8).join(" | ").slice(0, 900),
     ),
   );
   page.on("console", (m) => {
-    if (m.type() === "error") page.__consoleErrors.push(m.text().slice(0, 300));
+    if (m.type() === "error") observationsFor(page).consoleErrors.push(m.text().slice(0, 300));
   });
 }
 
@@ -160,9 +168,10 @@ function wireErrors(page) {
  *       forever for a "visible" state it will never reach BY DESIGN. Scope
  *       the locator to `:not(.minimized)` so "first" means "first window
  *       actually meant to be shown", the same thing a human looks at. */
+/** @param {PlaywrightTypes.Page} page @param {string} id @param {{timeout?:number,settleMs?:number}} [options] */
 async function openAndCheck(page, id, { timeout = 20000, settleMs = 1200 } = {}) {
-  const pageErrBefore = page.__pageErrors.length;
-  const consoleErrBefore = page.__consoleErrors.length;
+  const pageErrBefore = observationsFor(page).pageErrors.length;
+  const consoleErrBefore = observationsFor(page).consoleErrors.length;
   let openErr = null;
   try {
     await page.evaluate(async (appId) => {
@@ -177,6 +186,7 @@ async function openAndCheck(page, id, { timeout = 20000, settleMs = 1200 } = {})
   } catch (e) {
     openErr = String(e).slice(0, 300);
   }
+  /** @type {PaintSignature} */
   let info = { ok: false, why: "no window" };
   try {
     await page.locator(`.yore-window[app="${id}"]:not(.minimized)`).first().waitFor({ timeout });
@@ -193,7 +203,7 @@ async function openAndCheck(page, id, { timeout = 20000, settleMs = 1200 } = {})
       .waitForFunction(
         (appId) => {
           const wins = document.querySelectorAll(`.yore-window[app="${appId}"]`);
-          const win = [...wins].find((w) => !w.classList.contains("minimized")) ?? wins[0];
+          const win = [...wins].find((w) => !w.classList.contains("minimized")) ?? [...wins].at(0);
           if (!win) return false;
           return parseFloat(getComputedStyle(win).opacity) >= 0.9;
         },
@@ -205,23 +215,26 @@ async function openAndCheck(page, id, { timeout = 20000, settleMs = 1200 } = {})
       // diagnosed with its measurements rather than a bare Playwright error.
       .catch(() => {});
     await page.waitForTimeout(settleMs);
-    info = await page.evaluate((appId) => {
-      const wins = document.querySelectorAll(`.yore-window[app="${appId}"]`);
-      const win = [...wins].find((w) => !w.classList.contains("minimized")) ?? wins[0];
-      if (!win) return { ok: false, why: "no window" };
-      const root = win.$root || win.shadowRoot || win;
-      const kids = root ? root.querySelectorAll("*").length : 0;
-      const r = win.getBoundingClientRect();
-      const opacity = getComputedStyle(win).opacity;
-      return {
-        ok: true,
-        windowCount: wins.length,
-        kids,
-        w: Math.round(r.width),
-        h: Math.round(r.height),
-        opacity,
-      };
-    }, id);
+    info = await page.evaluate(
+      /** @returns {PaintSignature} */ (appId) => {
+        const wins = document.querySelectorAll(`.yore-window[app="${appId}"]`);
+        const win = [...wins].find((w) => !w.classList.contains("minimized")) ?? [...wins].at(0);
+        if (!win) return { ok: false, why: "no window" };
+        const root = window.__pcE2E?.root(win) ?? win;
+        const kids = root.querySelectorAll("*").length;
+        const r = win.getBoundingClientRect();
+        const opacity = getComputedStyle(win).opacity;
+        return {
+          ok: true,
+          windowCount: wins.length,
+          kids,
+          w: Math.round(r.width),
+          h: Math.round(r.height),
+          opacity,
+        };
+      },
+      id,
+    );
   } catch (e) {
     info = { ok: false, why: String(e).slice(0, 200) };
   }
@@ -233,20 +246,21 @@ async function openAndCheck(page, id, { timeout = 20000, settleMs = 1200 } = {})
   // elsewhere), so both 1 and 0.92 are legitimate "fully painted" states;
   // only something short of that (still literally fading in, or hidden)
   // means it didn't paint.
-  const opacityNum = Number(info.opacity);
-  const painted = !!(info.ok && info.kids > 3 && info.w > 20 && info.h > 20 && opacityNum >= 0.9);
+  const opacityNum = info.ok ? Number(info.opacity) : Number.NaN;
+  const painted = info.ok && info.kids > 3 && info.w > 20 && info.h > 20 && opacityNum >= 0.9;
   return {
     id,
     painted,
     openErr,
     info,
-    newPageErrors: page.__pageErrors.slice(pageErrBefore),
-    newConsoleErrors: page.__consoleErrors.slice(consoleErrBefore),
+    newPageErrors: observationsFor(page).pageErrors.slice(pageErrBefore),
+    newConsoleErrors: observationsFor(page).consoleErrors.slice(consoleErrBefore),
   };
 }
 
 /** Close every window of `id` so the shared MAIN page starts clean for the
  *  next app (killApp tears down services/tray too, not just windows). */
+/** @param {PlaywrightTypes.Page} page @param {string} id */
 async function closeApp(page, id) {
   await page.evaluate(async (appId) => {
     const reg = await import("/sdk/system/apps.ts");
@@ -258,7 +272,9 @@ async function closeApp(page, id) {
   }, id);
 }
 
+/** @param {PlaywrightTypes.Page} page */
 async function bootDesktop(page) {
+  await page.addInitScript(installBrowserInspection);
   await suppressBootWindows(page);
   await page.goto(BASE + URL_PARAMS, { waitUntil: "domcontentloaded" });
   await page.waitForSelector("#yore-taskbar", { timeout: 60000 });
@@ -284,6 +300,7 @@ async function bootDesktop(page) {
  *  window at `opacity: 0` forever, which is a documented way to make an entire
  *  screenshot harness silently compare two blank frames (see CLAUDE.md). Only
  *  the durations change. */
+/** @param {PlaywrightTypes.Page} page */
 async function freezeTransitions(page) {
   await page.addStyleTag({
     content: `*, *::before, *::after {
@@ -328,8 +345,10 @@ const browser = await chromium.launch({
 const results = [];
 /** Pre-existing-race pageerrors seen, misattributed to whatever app was open
  *  at the time — reported separately, never silently dropped. */
+/** @type {{landedOn:string,message:string}[]} */
 const knownRaceHits = [];
 
+/** @param {string} id @param {"PASS"|"FAIL"|"EXCLUDED"} status @param {string} detail */
 function record(id, status, detail) {
   results.push({ id, status, detail });
   console.log(`${status.padEnd(8)} ${id.padEnd(12)} ${detail}`);
@@ -340,6 +359,7 @@ function record(id, status, detail) {
  *  visibility but never flips the verdict. The one named exception is
  *  CHIRP_HOOKS_RACE (see above) — set aside into knownRaceHits instead of
  *  failing whatever app it landed on. */
+/** @param {string} id @param {Awaited<ReturnType<typeof openAndCheck>>} r */
 function standardVerdict(id, r) {
   const raceHit = r.newPageErrors.find((e) => CHIRP_HOOKS_RACE.test(e));
   const otherPageErrors = r.newPageErrors.filter((e) => e !== raceHit);
@@ -348,12 +368,13 @@ function standardVerdict(id, r) {
   if (r.openErr) {
     record(id, "FAIL", `openApp threw: ${r.openErr}`);
   } else if (otherPageErrors.length) {
-    record(id, "FAIL", `${otherPageErrors.length} pageerror(s): ${otherPageErrors[0]}`);
+    record(id, "FAIL", `${String(otherPageErrors.length)} pageerror(s): ${otherPageErrors[0]}`);
   } else if (!r.painted) {
     record(id, "FAIL", `did not paint (0 pageerrors): ${JSON.stringify(r.info)}`);
   } else {
+    if (!r.info.ok) throw new Error("Painted app has no paint signature");
     const noise = r.newConsoleErrors.length
-      ? `, ${r.newConsoleErrors.length} console.error (noise)`
+      ? `, ${String(r.newConsoleErrors.length)} console.error (noise)`
       : "";
     const raceNote = raceHit
       ? " [chirp/net.ts hooks race landed here, see below — not this app's fault]"
@@ -361,7 +382,7 @@ function standardVerdict(id, r) {
     record(
       id,
       "PASS",
-      `painted ${r.info.w}x${r.info.h}, ${r.info.kids} nodes, ${r.info.windowCount} window(s), 0 pageerrors${noise}${raceNote}`,
+      `painted ${String(r.info.w)}x${String(r.info.h)}, ${String(r.info.kids)} nodes, ${String(r.info.windowCount)} window(s), 0 pageerrors${noise}${raceNote}`,
     );
   }
 }
@@ -371,7 +392,7 @@ function standardVerdict(id, r) {
   const page = await browser.newPage({ viewport: { width: 1400, height: 900 } });
   wireErrors(page);
   await bootDesktop(page);
-  console.log(`\n=== MAIN group (${MAIN.length} apps, shared page) ===`);
+  console.log(`\n=== MAIN group (${String(MAIN.length)} apps, shared page) ===`);
   for (const id of MAIN) {
     const r = await openAndCheck(page, id);
     standardVerdict(id, r);
@@ -382,7 +403,7 @@ function standardVerdict(id, r) {
 
 // ---- SOLO group: exclusive emscripten slot — own fresh page each ----
 console.log(
-  `\n=== SOLO group (${SOLO.length} apps, own page each — exclusive emscripten slot) ===`,
+  `\n=== SOLO group (${String(SOLO.length)} apps, own page each — exclusive emscripten slot) ===`,
 );
 for (const id of SOLO) {
   const page = await browser.newPage({ viewport: { width: 1400, height: 900 } });
@@ -395,16 +416,23 @@ for (const id of SOLO) {
 
 // ---- PACKAGE group: pulls a disc/model on open — no CORP host reachable
 // in this sandbox. Still report a real disposition, never silently drop. ----
-console.log(`\n=== PACKAGE group (${PACKAGE.length} apps, disc/model host likely unreachable) ===`);
+console.log(
+  `\n=== PACKAGE group (${String(PACKAGE.length)} apps, disc/model host likely unreachable) ===`,
+);
 for (const id of PACKAGE) {
   const page = await browser.newPage({ viewport: { width: 1400, height: 900 } });
   wireErrors(page);
   await bootDesktop(page);
   const r = await openAndCheck(page, id, { timeout: 20000, settleMs: 2000 });
   if (r.newPageErrors.length) {
-    record(id, "FAIL", `${r.newPageErrors.length} pageerror(s): ${r.newPageErrors[0]}`);
+    record(id, "FAIL", `${String(r.newPageErrors.length)} pageerror(s): ${r.newPageErrors[0]}`);
   } else if (r.painted) {
-    record(id, "PASS", `painted ${r.info.w}x${r.info.h}, ${r.info.kids} nodes, 0 pageerrors`);
+    if (!r.info.ok) throw new Error("Painted package app has no paint signature");
+    record(
+      id,
+      "PASS",
+      `painted ${String(r.info.w)}x${String(r.info.h)}, ${String(r.info.kids)} nodes, 0 pageerrors`,
+    );
   } else {
     const networkish =
       r.newConsoleErrors.some((e) => NETWORK_NOISE.test(e)) ||
@@ -413,7 +441,7 @@ for (const id of PACKAGE) {
       record(
         id,
         "EXCLUDED",
-        `package host unreachable in this sandbox (0 pageerrors): ${r.newConsoleErrors.find((e) => NETWORK_NOISE.test(e)) || r.openErr}`,
+        `package host unreachable in this sandbox (0 pageerrors): ${String(r.newConsoleErrors.find((e) => NETWORK_NOISE.test(e)) || r.openErr)}`,
       );
     } else {
       // FAIL, not EXCLUDED. EXCLUDED is reserved for a failure positively
@@ -436,7 +464,9 @@ for (const id of PACKAGE) {
 
 // ---- HEAVY group: wine/executor open a hub/catalog by default (fast,
 // real signal); the hub check is the baseline this script verifies. ----
-console.log(`\n=== HEAVY group (${HEAVY.length} apps — hub check is the baseline signal) ===`);
+console.log(
+  `\n=== HEAVY group (${String(HEAVY.length)} apps — hub check is the baseline signal) ===`,
+);
 for (const id of HEAVY) {
   const page = await browser.newPage({ viewport: { width: 1400, height: 900 } });
   wireErrors(page);
@@ -445,20 +475,24 @@ for (const id of HEAVY) {
   if (r.openErr) {
     record(id, "FAIL", `hub openApp threw: ${r.openErr}`);
   } else if (r.newPageErrors.length) {
-    record(id, "FAIL", `${r.newPageErrors.length} pageerror(s) opening hub: ${r.newPageErrors[0]}`);
+    record(
+      id,
+      "FAIL",
+      `${String(r.newPageErrors.length)} pageerror(s) opening hub: ${r.newPageErrors[0]}`,
+    );
   } else if (!r.painted) {
     record(id, "FAIL", `hub did not paint (0 pageerrors): ${JSON.stringify(r.info)}`);
   } else {
     record(
       id,
       "PASS",
-      `hub/catalog painted ${r.info.w}x${r.info.h}, ${r.info.kids} nodes, 0 pageerrors (hub only — see report for guest-boot coverage)`,
+      `hub/catalog painted ${String(r.info.w)}x${String(r.info.h)}, ${String(r.info.kids)} nodes, 0 pageerrors (hub only — see report for guest-boot coverage)`,
     );
   }
   await page.close();
 }
 
-console.log(`\n=== ${results.length}/${ALL.length} apps accounted for ===`);
+console.log(`\n=== ${String(results.length)}/${String(ALL.length)} apps accounted for ===`);
 const missing = ALL.filter((id) => !results.some((r) => r.id === id));
 if (missing.length) {
   console.log(`MISSING (no disposition recorded!): ${missing.join(", ")}`);
@@ -466,7 +500,7 @@ if (missing.length) {
 
 if (knownRaceHits.length) {
   console.log(
-    `\n${knownRaceHits.length} known-unrelated chirp/net.ts hooks-race pageerror(s) observed ` +
+    `\n${String(knownRaceHits.length)} known-unrelated chirp/net.ts hooks-race pageerror(s) observed ` +
       "(pre-existing, confirmed by opening the landed-on app in isolation with zero pageerrors — " +
       "see the script header's trap #6). Excluded from the landed-on app's verdict, not swept under the rug:",
   );
@@ -476,7 +510,9 @@ if (knownRaceHits.length) {
 const pass = results.filter((r) => r.status === "PASS").length;
 const fail = results.filter((r) => r.status === "FAIL").length;
 const excluded = results.filter((r) => r.status === "EXCLUDED").length;
-console.log(`\nPASS=${pass}  FAIL=${fail}  EXCLUDED=${excluded}  (of ${results.length})`);
+console.log(
+  `\nPASS=${String(pass)}  FAIL=${String(fail)}  EXCLUDED=${String(excluded)}  (of ${String(results.length)})`,
+);
 
 await browser.close();
 process.exit(fail > 0 || missing.length > 0 ? 1 : 0);

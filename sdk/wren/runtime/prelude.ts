@@ -1,3 +1,4 @@
+import { defined } from "../invariants.ts";
 // Wrench run-time object model — pure Wren source generation, bun-tested as
 // strings and executed against the real VM. No DOM/VFS at load.
 //
@@ -76,6 +77,7 @@ import type {
   PopupSpec,
   RaisedEvent,
 } from "./form-model.ts";
+import { propertyAt } from "../../std/record.ts";
 import { recordSource, type RecordUnit } from "./record-model.ts";
 import { wrenLiteral, wrenString } from "./wren-literal.ts";
 export { wrenLiteral, wrenString };
@@ -188,7 +190,10 @@ function parsed(kind: string, expr: string): string {
 /** A Box's Visible, Enabled and Tag rows: what a UserControl's surface
  *  takes from the form that places it. */
 const SURFACE_ROWS = (() => {
-  const box = DESIGNER_CONTROLS.find((d) => d.widget === "Box")!;
+  const box = defined(
+    DESIGNER_CONTROLS.find((d) => d.widget === "Box"),
+    'DESIGNER_CONTROLS.find((d) => d.widget === "Box") must exist',
+  );
   return ["visible", "enabled", "tag"].map((key) => {
     const row = box.rows.find((r) => r.key === key);
     if (!row) throw new Error(`Box has no ${key} row.`);
@@ -420,9 +425,9 @@ export function formDataTables(controls: readonly PreludeControl[]): BootDataTab
     .map((c) => ({
       id: c.id,
       name: c.name,
-      spec: c.table!,
-      items: c.binds?.items?.formula ?? null,
-      selected: c.binds?.selected?.formula ?? null,
+      spec: defined(c.table, "c.table must exist"),
+      items: (c.binds && propertyAt(c.binds, "items"))?.formula ?? null,
+      selected: (c.binds && propertyAt(c.binds, "selected"))?.formula ?? null,
     }));
 }
 
@@ -510,7 +515,7 @@ export function preludeForms(forms: readonly { readonly id: string; readonly doc
             chrome: {
               label: f.doc.form.text,
               flags: formFrameFlags(f.doc.form),
-              allowDrop: f.doc.form.allowDrop === true,
+              allowDrop: f.doc.form.allowDrop,
               remember: f.doc.form.startPosition === "remember",
             },
           }),
@@ -808,7 +813,7 @@ class WrenchForms_ {
   // formula leaves the others.
   static preview_(form) {
     WrenchBind_.isolate_ = true
-    WrenchRepeat_.limit_ = ${REPEATER_GHOST_ROWS}
+    WrenchRepeat_.limit_ = ${String(REPEATER_GHOST_ROWS)}
     form.loaded_ = true
     form.commands_()
     form.build_()
@@ -1525,7 +1530,7 @@ function chromeClass(forms: readonly PreludeForm[], opts: PreludeOptions): strin
     "    return __of[docId]",
     "  }",
     "}",
-    `class WrenchDesktop_ { static on { ${opts.desktop === true} } }`,
+    `class WrenchDesktop_ { static on { ${String(opts.desktop === true)} } }`,
   ].join("\n");
 }
 
@@ -1561,7 +1566,7 @@ export function preludeSource(
       : ["class WrenchCloseBox_ {", "  static toTray_ { false }", "}"]),
     chromeClass(forms, opts),
     "class DesignContext { static isDesignMode { false } }",
-    `class WrenchRowsDebug_ { static on { ${opts.rowsDebug === true} } }`,
+    `class WrenchRowsDebug_ { static on { ${String(opts.rowsDebug === true)} } }`,
     // `live { … }` on a form or a UserControl, a Record's cells and a bound
     // row's computed are std/signal values (F16 § 2.1, § 3, § 5); the
     // prelude's own WrenchBind_ names both classes, so the import is
@@ -1792,7 +1797,7 @@ function bindingLine(target: string, b: BootBinding): string {
   const pulse = `[${wrenString(b.id)}, ${wrenString(b.key)}]`;
   if (!b.twoWay)
     return `${target}.${b.setter} = Signal.computed(Fn.new { WrenchBind_.read_(Fn.new { ${b.formula} }, ${fallback}, ${label}, fid_, ${pulse}) }, ${label})`;
-  const stem = `${b.setter[0]!.toUpperCase()}${b.setter.slice(1)}`;
+  const stem = `${b.setter[0].toUpperCase()}${b.setter.slice(1)}`;
   return `WrenchBind_.link_(${target}, ${wrenString(b.setter)}, ${label}, Fn.new { ${b.formula} }, Fn.new {|w, cell| w.link${stem}(cell) }, Fn.new {|w| w.${b.setter} = ${fallback} }, fid_, ${pulse})`;
 }
 
@@ -1800,11 +1805,11 @@ function bindingLine(target: string, b: BootBinding): string {
 function tableProjectionSource(table: BootDataTable): string {
   const lines = table.spec.columns.map((column, i) => {
     const cell = column.cell.trim() || '""';
-    return `var cell${i} = ${cell}`;
+    return `var cell${String(i)} = ${cell}`;
   });
-  const cells = table.spec.columns.map((_, i) => `cell${i}`).join(", ");
+  const cells = table.spec.columns.map((_, i) => `cell${String(i)}`).join(", ");
   const sorts = table.spec.columns
-    .map((column, i) => (column.sort?.trim() ? column.sort : `cell${i}`))
+    .map((column, i) => (column.sort?.trim() ? column.sort : `cell${String(i)}`))
     .join(", ");
   return `Fn.new {|item, index|\n        ${lines.join("\n        ")}\n        return [[${cells}], [${sorts}]]\n      }`;
 }
@@ -1901,7 +1906,7 @@ export function runClassName(formName: string): string {
 export function runnableFormCode(code: string, formName: string): string | null {
   const tokens = tokenize(code);
   for (let i = 0; i + 3 < tokens.length; i++) {
-    const [c, n, is, sup] = [tokens[i]!, tokens[i + 1]!, tokens[i + 2]!, tokens[i + 3]!];
+    const [c, n, is, sup] = [tokens[i], tokens[i + 1], tokens[i + 2], tokens[i + 3]];
     if (c.text !== "class" || n.text !== formName || is.text !== "is") continue;
     if (sup.text !== "Form") return null;
     return code.slice(0, sup.start) + formBaseName(formName) + code.slice(sup.end);
@@ -1996,7 +2001,10 @@ export function formBaseSource(form: Omit<BootForm, "userConstructor">): string 
   // The form's handlers by name (the toolkit Form has none of its own).
   lines.push("  raise_(method, args) {");
   for (const h of form.handlers) {
-    const args = Array.from({ length: h.arity }, (_, i) => `args.count > ${i} ? args[${i}] : null`);
+    const args = Array.from(
+      { length: h.arity },
+      (_, i) => `args.count > ${String(i)} ? args[${String(i)}] : null`,
+    );
     // `this.` is required: a capitalised bare name (`Loaded`) is a
     // module variable.
     lines.push(
@@ -2148,14 +2156,14 @@ function formCommandLines(
   const varOf = new Map<string, string>();
   const build = (parent: string | null): string[] =>
     commandChildren(commands, parent).map((spec) => {
-      const v = `c${varOf.size}`;
+      const v = `c${String(varOf.size)}`;
       varOf.set(spec.name, v);
       const chain = [
         `WrenchCommand_.new(${wrenString(spec.name)}, ${wrenString(spec.text)})`,
         ...(spec.icon ? [`icon(${wrenString(spec.icon)})`] : []),
         `group(${wrenString(spec.group)})`,
-        `enabled(${spec.enabled})`,
-        ...(spec.toggle ? [`checked(${spec.checked})`] : []),
+        `enabled(${String(spec.enabled)})`,
+        ...(spec.toggle ? [`checked(${String(spec.checked)})`] : []),
         `tag(${wrenString(spec.tag)})`,
         ...(spec.shortcut ? [`shortcut(${wrenString(spec.shortcut)})`] : []),
       ];
@@ -2183,7 +2191,9 @@ function formCommandLines(
       (item) => item === "separator",
     );
     const rows = items.map((item) =>
-      item === "separator" ? "WrenchMenu_.new().separator()" : `${varOf.get(item)}.menuItem()`,
+      item === "separator"
+        ? "WrenchMenu_.new().separator()"
+        : `${String(varOf.get(item))}.menuItem()`,
     );
     body.push(
       `    _commands[${wrenString(popup.id)}] = WrenchMenu_.new().replaceItems([${rows.join(", ")}])`,
@@ -2228,7 +2238,7 @@ export function userControlBaseName(name: string): string {
 export function runnableUserControlCode(code: string, name: string): string | null {
   const tokens = tokenize(code);
   for (let i = 0; i + 3 < tokens.length; i++) {
-    const [c, n, is, sup] = [tokens[i]!, tokens[i + 1]!, tokens[i + 2]!, tokens[i + 3]!];
+    const [c, n, is, sup] = [tokens[i], tokens[i + 1], tokens[i + 2], tokens[i + 3]];
     if (c.text !== "class" || n.text !== name || is.text !== "is") continue;
     if (sup.text !== "UserControl") return null;
     return code.slice(0, sup.start) + userControlBaseName(name) + code.slice(sup.end);
@@ -2344,7 +2354,10 @@ export function userControlBaseSource(
     "  raise_(method, args) {",
   ];
   for (const h of u.handlers) {
-    const args = Array.from({ length: h.arity }, (_, i) => `args.count > ${i} ? args[${i}] : null`);
+    const args = Array.from(
+      { length: h.arity },
+      (_, i) => `args.count > ${String(i)} ? args[${String(i)}] : null`,
+    );
     lines.push(
       `    if (method == ${wrenString(h.method)}) return this.${h.method}(${args.join(", ")})`,
     );

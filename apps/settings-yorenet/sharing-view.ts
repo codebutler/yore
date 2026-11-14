@@ -109,7 +109,11 @@ function peerLists(
   grants: Readonly<Record<string, string>>,
 ): Box {
   const state = signal(peers.get());
-  onCleanup(peers.on(() => state.set(peers.get())));
+  onCleanup(
+    peers.on(() => {
+      state.set(peers.get());
+    }),
+  );
   const who = (peer: { name: string; pubkey: string }) =>
     `${peer.name || "Unnamed"} · ${peer.pubkey.slice(0, 12)}…`;
   const list = (
@@ -286,11 +290,25 @@ export function buildSharingTabs(): SharingTabsHandle {
   const folders = signal<string[]>([]);
   let noticeListener: ((text: string) => void) | null = null;
 
-  onCleanup(sharingEnabledProp.on(() => enabled.set(getSharingEnabledSync())));
-  onCleanup(shellServingEnabledProp.on(() => shellOn.set(getShellServingSync())));
-  onCleanup(remoteDesktopEnabled.on(() => remoteOn.set(remoteDesktopEnabled.get())));
   onCleanup(
-    onRemoteDesktopAvailabilityChanged(() => remoteAvailability.set(remoteDesktopAvailability())),
+    sharingEnabledProp.on(() => {
+      enabled.set(getSharingEnabledSync());
+    }),
+  );
+  onCleanup(
+    shellServingEnabledProp.on(() => {
+      shellOn.set(getShellServingSync());
+    }),
+  );
+  onCleanup(
+    remoteDesktopEnabled.on(() => {
+      remoteOn.set(remoteDesktopEnabled.get());
+    }),
+  );
+  onCleanup(
+    onRemoteDesktopAvailabilityChanged(() => {
+      remoteAvailability.set(remoteDesktopAvailability());
+    }),
   );
 
   function notify(text: string): void {
@@ -364,7 +382,9 @@ export function buildSharingTabs(): SharingTabsHandle {
                 await copyText(link);
                 notify("Remote Desktop invite copied. Viewing still needs your approval.");
               })
-              .catch((error: unknown) => notify(String(error)));
+              .catch((error: unknown) => {
+                notify(String(error));
+              });
           }),
         )
         .child(
@@ -479,7 +499,9 @@ export function buildSharingTabs(): SharingTabsHandle {
     desc: "Guests telnet (:23) / ssh (:22) in; peers open a Remote tab (consent required).",
     on: shellOn,
     tooltip: "Allow remote shell",
-    onToggle: (on) => toggleShell(on),
+    onToggle: (on) => {
+      toggleShell(on);
+    },
   });
 
   const shellAccessPanel = new Box()

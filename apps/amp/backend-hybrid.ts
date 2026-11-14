@@ -29,7 +29,7 @@ import {
   workletLatencySec,
 } from "../../sdk/platform/audio.ts";
 import { storage } from "../../sdk/system/prefs/app-state.ts";
-import type { AmpMidi } from "./backend.ts";
+import { observeSeekCompletion, type AmpMidi } from "./backend.ts";
 
 // Structural view of the vendored js-synthesizer surface this backend uses
 // (window.JSSynth is a UMD global realized by the platform bundle loader). `ctx`/`dest` stay
@@ -120,7 +120,7 @@ const BASS_PROGRAMS_HI = 39;
 function aggregateByChannel(midi: ParsedMidi): Map<number, ChannelAggregate> {
   const out = new Map<number, ChannelAggregate>();
   for (const t of midi.tracks) {
-    if (!t.notes || t.notes.length === 0) continue;
+    if (t.notes.length === 0) continue;
     if (typeof t.channel !== "number") continue;
     let e = out.get(t.channel);
     if (!e) {
@@ -179,15 +179,19 @@ function scoreChannel(e: ChannelAggregate) {
   const range = Math.max(...e.notes.map((n) => n.midi)) - Math.min(...e.notes.map((n) => n.midi));
   if (range < 4) score -= 30; // single-pitch ostinato
 
-  const why = `prog=${e.programs.join("/")} notes=${count} avgPitch=${avgPitch.toFixed(0)} avgDur=${avgDur.toFixed(2)} mono=${(overlapRatio * 100).toFixed(0)}%`;
+  const why = `prog=${e.programs.join("/")} notes=${String(count)} avgPitch=${avgPitch.toFixed(0)} avgDur=${avgDur.toFixed(2)} mono=${(overlapRatio * 100).toFixed(0)}%`;
   return { score, why };
 }
 
 // Pick the single best vocal channel by scoring every channel and taking
 // the highest. Returns { chans: Set<number>, mode, why } so the caller can
 // log what was picked and why.
-function findVocalChannels(midi: ParsedMidi): { chans: Set<number>; mode: string; why: string } {
-  if (!midi || !midi.tracks) return { chans: new Set<number>(), mode: "none", why: "" };
+function findVocalChannels(midi: ParsedMidi | null | undefined): {
+  chans: Set<number>;
+  mode: string;
+  why: string;
+} {
+  if (!midi) return { chans: new Set<number>(), mode: "none", why: "" };
   const byChan = aggregateByChannel(midi);
   let best = { channel: -1, score: -Infinity, why: "" };
   for (const e of byChan.values()) {
@@ -209,7 +213,7 @@ function findVocalChannels(midi: ParsedMidi): { chans: Set<number>; mode: string
 // Persists across sessions.
 function manualOverride(file: string): Set<number> | null {
   if (!file) return null;
-  const arr = storage.getJson("yore-hybrid-channels:" + file, null);
+  const arr: unknown = storage.getJson("yore-hybrid-channels:" + file, null);
   if (!Array.isArray(arr) || !arr.every((n) => typeof n === "number")) return null;
   return new Set(arr);
 }
@@ -250,7 +254,14 @@ async function loadSynth(
     return { synth, node };
   } catch (error) {
     const errors = [error];
-    for (const release of [() => node.disconnect(), () => synth.close()]) {
+    for (const release of [
+      () => {
+        node.disconnect();
+      },
+      () => {
+        synth.close();
+      },
+    ]) {
       try {
         release();
       } catch (cleanup) {
@@ -263,6 +274,7 @@ async function loadSynth(
 }
 
 export class HybridBackend {
+  declare onError?: (error: unknown) => unknown;
   constructor(private readonly override: (file: string) => Set<number> | null = manualOverride) {}
   main: SynthPair | null = null;
   cat: SynthPair | null = null;
@@ -288,7 +300,12 @@ export class HybridBackend {
     ]);
     this.main = results[0].status === "fulfilled" ? results[0].value : null;
     this.cat = results[1].status === "fulfilled" ? results[1].value : null;
-    const errors = results.filter((r) => r.status === "rejected").map((r) => r.reason);
+    const errors: unknown[] = results
+      .filter((r) => r.status === "rejected")
+      .map((r) => {
+        const reason: unknown = r.reason;
+        return reason;
+      });
     if (errors.length) {
       try {
         this.dispose();
@@ -310,8 +327,12 @@ export class HybridBackend {
       if (!owner) continue;
       for (const release of [
         () => owner.synth.stopPlayer(),
-        () => owner.node.disconnect(),
-        () => owner.synth.close(),
+        () => {
+          owner.node.disconnect();
+        },
+        () => {
+          owner.synth.close();
+        },
       ]) {
         try {
           release();
@@ -475,10 +496,10 @@ export class HybridBackend {
     if (wasPlaying) {
       this.playStartTime = audioNow() - toSec;
       try {
-        this.main.synth.playPlayer();
+        observeSeekCompletion(this, this.main.synth.playPlayer());
       } catch {}
       try {
-        this.cat.synth.playPlayer();
+        observeSeekCompletion(this, this.cat.synth.playPlayer());
       } catch {}
     } else {
       this.pausedAt = toSec;

@@ -44,7 +44,7 @@ function grid(tiles: number) {
   const sidebar = new Box()
     .flexCol()
     .w(160)
-    .children(Array.from({ length: 12 }, (_, i) => new Text(`Category ${i}`)));
+    .children(Array.from({ length: 12 }, (_, i) => new Text(`Category ${String(i)}`)));
   const root = new Box().w(640).h(480).flexRow().children([sidebar, scroller]);
   return { root, cells, scroller, scene: new RetainedScene(root.snapshot()) };
 }
@@ -97,15 +97,15 @@ test("a hover restyles the hovered tile, not the tree", () => {
     layout.flush(scene, environment(state));
     const coldMs = performance.now() - t;
     const cold = layout.lastFlushStyled;
-    state.hovered = new Set([cells[700]!.id]);
+    state.hovered = new Set([cells[700].id]);
     t = performance.now();
     layout.flush(scene, environment(state));
     const hoverMs = performance.now() - t;
     const hovered = layout.lastFlushStyled;
     console.log(
-      `[scene-layout-incremental] ${scene.size} nodes: cold ${coldMs.toFixed(1)} ms ` +
-        `(${cold} styled), hover ${hoverMs.toFixed(1)} ms (${hovered} styled, ` +
-        `${layout.lastFlushVisited} visited)`,
+      `[scene-layout-incremental] ${String(scene.size)} nodes: cold ${coldMs.toFixed(1)} ms ` +
+        `(${String(cold)} styled), hover ${hoverMs.toFixed(1)} ms (${String(hovered)} styled, ` +
+        `${String(layout.lastFlushVisited)} visited)`,
     );
     expect(cold).toBeGreaterThanOrEqual(scene.size);
     // The tile and the text inheriting its paint, per pass.
@@ -166,8 +166,8 @@ test("a filter restyles what it changes, not the tiles it keeps", () => {
     const narrowed = layout.lastFlushStyled;
     exact("narrowed");
     console.log(
-      `[scene-layout-incremental] filter ${cells.length} → ${kept.length} tiles: ${filtered} styled; ` +
-        `→ ${kept.length - 100}: ${narrowed} styled`,
+      `[scene-layout-incremental] filter ${String(cells.length)} → ${String(kept.length)} tiles: ${String(filtered)} styled; ` +
+        `→ ${String(kept.length - 100)}: ${String(narrowed)} styled`,
     );
     // The grid, the sidebar's neighbour it is, and the first and last kept
     // tiles (their sibling flags), per pass.
@@ -183,39 +183,47 @@ test("an incremental layout equals a fresh one after every kind of change", () =
   const state = { width: 640, hovered: new Set<WidgetId>(), scroll: new Map() };
   const layout = new SceneLayout();
   const changes: Array<[string, () => void]> = [
-    ["hover", () => (state.hovered = new Set([cells[10]!.id]))],
-    ["hover moves", () => (state.hovered = new Set([cells[11]!.id]))],
-    ["text", () => scene.apply([{ type: "content", id: cells[3]!.id, changes: {} }])],
+    ["hover", () => (state.hovered = new Set([cells[10].id]))],
+    ["hover moves", () => (state.hovered = new Set([cells[11].id]))],
+    [
+      "text",
+      () => {
+        scene.apply([{ type: "content", id: cells[3].id, changes: {} }]);
+      },
+    ],
     [
       "a tile grows",
-      () =>
+      () => {
         scene.apply([
-          { type: "layout", id: cells[5]!.id, changes: { width: { unit: "px", value: 64 } } },
-        ]),
+          { type: "layout", id: cells[5].id, changes: { width: { unit: "px", value: 64 } } },
+        ]);
+      },
     ],
     [
       "inherited typography",
-      () =>
+      () => {
         scene.apply([
           {
             type: "paint",
             id: scroller.id,
             changes: { typography: { family: "ui", size: 20 } },
           },
-        ]),
+        ]);
+      },
     ],
     ["scroll", () => state.scroll.set(scroller.id, { left: 0, top: 50 })],
     ["host resize", () => (state.width = 500)],
     [
       "a tile leaves",
-      () =>
+      () => {
         scene.apply([
           {
             type: "children",
             id: scroller.id,
             children: cells.slice(1).map((cell) => cell.snapshot()),
           },
-        ]),
+        ]);
+      },
     ],
     ["unhover", () => (state.hovered = new Set())],
   ];
@@ -250,13 +258,13 @@ function mixedWindow(withFlow: boolean) {
     new Text("Text that wraps beside a float."),
   ]);
   const image = new Image().w(48);
-  const innerRows = Array.from({ length: 8 }, (_, i) => new Text(`inner ${i}`));
+  const innerRows = Array.from({ length: 8 }, (_, i) => new Text(`inner ${String(i)}`));
   const inner = new Box().h(60).scrollY().children(innerRows);
   const buttons = Array.from({ length: 6 }, (_, i) =>
     new Box()
       .p(4)
       .hover(new Style().background(Color.accent, 0.2))
-      .child(new Text(`B${i}`)),
+      .child(new Text(`B${String(i)}`)),
   );
   const row = new Box().flexRow().children(buttons);
   // Lengths that resolve against the containing block — a calculation the
@@ -344,7 +352,7 @@ function mixedWindow(withFlow: boolean) {
       "hover",
       () => {
         const current = buttons.findIndex((b) => state.hovered.has(b.id));
-        state.hovered = new Set([buttons[other(buttons.length, Math.max(0, current))]!.id]);
+        state.hovered = new Set([buttons[other(buttons.length, Math.max(0, current))].id]);
         return true;
       },
     ],
@@ -352,7 +360,7 @@ function mixedWindow(withFlow: boolean) {
       "unhover",
       () => {
         const had = state.hovered.size > 0;
-        state.hovered = had ? new Set() : new Set([buttons[0]!.id]);
+        state.hovered = had ? new Set() : new Set([buttons[0].id]);
         return true;
       },
     ],
@@ -387,8 +395,8 @@ function mixedWindow(withFlow: boolean) {
         scene.apply([
           {
             type: "content",
-            id: inlineRuns[1]!.id,
-            changes: { text: `two ${"x".repeat(1 + random(20))} ${scene.revision}` },
+            id: inlineRuns[1].id,
+            changes: { text: `two ${"x".repeat(1 + random(20))} ${String(scene.revision)}` },
           },
         ]);
         return scene.revision !== before;
@@ -532,8 +540,8 @@ function mixedWindow(withFlow: boolean) {
         // keeps (fresh snapshots of unchanged widgets) and drops the rest.
         const before = scene.revision;
         const kept = buttons.slice(0, 5).filter(() => random(3) > 0);
-        if (!kept.length) kept.push(buttons[random(5)]!);
-        if (rowChildren().includes(buttons[5]!.id)) kept.push(buttons[5]!);
+        if (!kept.length) kept.push(buttons[random(5)]);
+        if (rowChildren().includes(buttons[5].id)) kept.push(buttons[5]);
         scene.apply([{ type: "children", id: row.id, children: kept.map((b) => b.snapshot()) }]);
         return scene.revision !== before;
       },
@@ -551,7 +559,7 @@ function mixedWindow(withFlow: boolean) {
       "reparent",
       () => {
         const before = scene.revision;
-        const moving = buttons[5]!;
+        const moving = buttons[5];
         const inRow = rowChildren().includes(moving.id);
         const without = (ids: readonly WidgetId[]) => ids.filter((id) => id !== moving.id);
         // Out of its parent first (it stays in the scene, detached), then in
@@ -594,7 +602,7 @@ function mixedWindow(withFlow: boolean) {
       const count = step < kinds.length || random(3) > 0 ? 1 : 2 + random(3);
       const names: string[] = [];
       for (let i = 0; i < count; i++) {
-        const [name, change] = kinds[step < kinds.length ? step : random(kinds.length)]!;
+        const [name, change] = kinds[step < kinds.length ? step : random(kinds.length)];
         expect({ name, changed: change() }).toEqual({ name, changed: true });
         ran.set(name, (ran.get(name) ?? 0) + 1);
         names.push(name);
@@ -641,7 +649,7 @@ test("a window with a flow container stays exact under every kind of change", ()
 
 test("a window without one visits only what changed, and stays exact under every kind of change", () => {
   const sparse = mixedWindow(false);
-  console.log(`[scene-layout-incremental] sparse flushes: ${sparse} of 320`);
+  console.log(`[scene-layout-incremental] sparse flushes: ${String(sparse)} of 320`);
 });
 
 test("a transition started earlier in a flush is presented, not skipped, in a later pass", () => {

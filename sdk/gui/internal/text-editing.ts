@@ -1,3 +1,5 @@
+import { itemAt } from "../../std/array.ts";
+import { requiredValue } from "./invariant.ts";
 import { EditorIndentationTask } from "./editor-indentation-task.ts";
 import { EditorBidiTask } from "./editor-bidi-task.ts";
 import { prepareBidiNavigation } from "./editor-bidi-navigation.ts";
@@ -338,14 +340,22 @@ export class TextEditingSession {
   dispose(): void {
     this.#preparedNavigation = null;
     this.#bidiTask?.cancel(new EditingNavigationCancelled("Editing session disposed"));
-    if (this.#bidiTask) this.#retire!(this.#bidiTask.dispose());
+    if (this.#bidiTask)
+      requiredValue(this.#retire, "Editing bidi worker has no retirement owner").call(
+        this,
+        this.#bidiTask.dispose(),
+      );
     this.#graphemeSegments = null;
     this.#wordSegments = null;
     this.#pendingSyntaxCommands = null;
     this.#syntax.dispose();
     this.#search.dispose();
     this.#pendingIndent = null;
-    if (this.#indentTask) this.#retire!(this.#indentTask.dispose());
+    if (this.#indentTask)
+      requiredValue(this.#retire, "Editing indentation worker has no retirement owner").call(
+        this,
+        this.#indentTask.dispose(),
+      );
     this.#closeLine();
     this.#buffer.onMap = null;
     this.#bookmarks.clear();
@@ -353,6 +363,11 @@ export class TextEditingSession {
     this.#collaboration?.dispose();
     this.#collaboration = null;
     this.#buffer.onChange = null;
+  }
+
+  // Async preparations must re-read the current protocol after worker replies.
+  #hasEnded(): boolean {
+    return this.#protocol.ended;
   }
 
   #range(): [number, number] {
@@ -376,7 +391,7 @@ export class TextEditingSession {
     this.#bidiTask ??= new EditorBidiTask();
     const result = await this.#bidiTask.run(plan.request);
     if (
-      this.#protocol.ended ||
+      this.#hasEnded() ||
       this.#protocol.semantic.revision !== revision ||
       this.#replacementIdentity !== replacement
     )
@@ -409,15 +424,18 @@ export class TextEditingSession {
       runsForLine: 0,
     });
     if (
-      this.#protocol.ended ||
+      this.#hasEnded() ||
       document !== this.#document ||
       replacement !== this.#replacementIdentity
     )
       throw new EditingNavigationCancelled("Pointer document changed");
     return result.map((range) => ({
-      from: from + range!.anchor,
-      to: from + range!.focus,
-      level: range!.bidi!.level,
+      from: from + requiredValue(range, "text-editing.ts: expected range").anchor,
+      to: from + requiredValue(range, "text-editing.ts: expected range").focus,
+      level: requiredValue(
+        requiredValue(range, "text-editing.ts: expected range").bidi,
+        "Editing bidi run has no visual level",
+      ).level,
     }));
   }
   #select(anchor: number, focus = anchor): void {
@@ -449,7 +467,7 @@ export class TextEditingSession {
         pending.result = result;
         this.#remote({ type: "indent-ready" });
       },
-      (error) => {
+      (error: unknown) => {
         if (this.#pendingIndent !== pending || this.#protocol.ended) return;
         pending.failure = { error };
         this.#remote({ type: "indent-ready" });
@@ -757,7 +775,7 @@ export class TextEditingSession {
       this.#focused &&
       !readOnly &&
       context &&
-      (oldContext?.line !== context.line || oldContext?.col !== context.col)
+      (oldContext?.line !== context.line || oldContext.col !== context.col)
     ) {
       this.#completion = editorCompletion(
         this.#document,
@@ -801,7 +819,9 @@ export class TextEditingSession {
         this.#collaboration = binding;
         this.#buffer.remote([{ from: 0, to: this.#document.length, text: binding.document }]);
         this.#buffer.collaborative = true;
-        this.#buffer.onChange = (edits) => binding.edit(edits);
+        this.#buffer.onChange = (edits) => {
+          binding.edit(edits);
+        };
       }
     }
     let input = request.input;
@@ -1248,13 +1268,17 @@ export class TextEditingSession {
         } else if (this.#dragRectangle) {
           const rectangle = editorRectangle(
             this.#document,
-            this.#dragAnchor!,
+            requiredValue(this.#dragAnchor, "text-editing.ts: expected this.#dragAnchor"),
             input.offset,
             this.#dragColumn,
             input.extraColumns,
           );
           const primary =
-            this.#dragBase.length + (input.offset < this.#dragAnchor! ? 0 : rectangle.length - 1);
+            this.#dragBase.length +
+            (input.offset <
+            requiredValue(this.#dragAnchor, "text-editing.ts: expected this.#dragAnchor")
+              ? 0
+              : rectangle.length - 1);
           this.#buffer.select([...this.#dragBase, ...rectangle], primary, "pointer");
         } else {
           const extent = this.#pointerExtent(input.offset, this.#dragUnit);
@@ -1263,7 +1287,10 @@ export class TextEditingSession {
           ranges[this.#buffer.primarySelection] =
             this.#dragUnit === "character"
               ? {
-                  anchor: this.#dragAnchor!,
+                  anchor: requiredValue(
+                    this.#dragAnchor,
+                    "text-editing.ts: expected this.#dragAnchor",
+                  ),
                   focus: extent.to,
                   ...(input.bidi ? { bidi: input.bidi } : {}),
                 }
@@ -1605,7 +1632,7 @@ export class TextEditingSession {
                 !m.ctrl &&
                 !m.meta &&
                 pairs[this.#document[from - 1]] === this.#document[from] &&
-                this.#document[from] !== undefined
+                itemAt(this.#document, from) !== undefined
               ) {
                 from--;
                 to++;

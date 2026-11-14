@@ -1,3 +1,5 @@
+/** @import {Locator} from "playwright" */
+import { installBrowserInspection } from "./lib/browser-inspection.mjs";
 // Real-input, popup-anchor, lifecycle, and visual proof for Mail's retained compose window (#950).
 
 import assert from "node:assert/strict";
@@ -5,22 +7,26 @@ import { chromium } from "playwright";
 
 const base = (process.env.YORE_E2E_URL || "http://127.0.0.1:8000").replace(/\/$/, "");
 const out = process.env.YORE_E2E_SHOT_DIR || "/tmp";
+/** @type {string[]} */
 const errors = [];
 const browser = await chromium.launch({
   args: ["--no-sandbox", "--use-angle=swiftshader", "--enable-unsafe-swiftshader"],
 });
 const page = await browser.newPage({ viewport: { width: 1050, height: 740 } });
-page.on("pageerror", (error) => errors.push(String(error?.stack || error?.message || error)));
+await page.addInitScript(installBrowserInspection);
+page.on("pageerror", (error) => errors.push(String(error.stack || error.message || error)));
 
+/** @param {Locator} locator */
 async function waitForStableBounds(locator) {
+  /** @type {Awaited<ReturnType<Locator["boundingBox"]>>} */
   let previous = null;
   let stableSamples = 0;
   for (let attempt = 0; attempt < 100; attempt++) {
     const current = await locator.boundingBox();
     if (current && previous) {
-      const moving = ["x", "y", "width", "height"].some(
-        (key) => Math.abs(current[key] - previous[key]) > 0.05,
-      );
+      /** @type {(keyof NonNullable<typeof current>)[]} */
+      const dimensions = ["x", "y", "width", "height"];
+      const moving = dimensions.some((key) => Math.abs(current[key] - previous[key]) > 0.05);
       stableSamples = moving ? 0 : stableSamples + 1;
       if (stableSamples >= 3) return;
     }
@@ -37,8 +43,8 @@ try {
   });
   await page.waitForSelector("#yore-taskbar", { timeout: 20_000 });
   await page.evaluate(async () => {
-    const registry = await import("/sdk/system/apps.ts");
-    const mail = await registry.loadAppModule("mail");
+    const { loadMailApp } = await import("/scripts/e2e/lib/mail-app.ts");
+    const mail = await loadMailApp();
     await mail.show();
   });
   const mail = page.locator('.yore-window[app="mail"][name="Mail"]');
@@ -60,15 +66,23 @@ try {
 
   await subject.fill("Retained compose proof");
   await body.fill("The compose owner keeps native input identity and caret state.");
-  await body.evaluate((input) => (window.__retainedMailBody = input));
+  await body.evaluate((input) => {
+    if (!(input instanceof HTMLTextAreaElement)) throw new Error("Mail body is not a textarea");
+    window.__retainedMailBody = input;
+  });
   assert.deepEqual(
-    await body.evaluate((input) => ({
-      same: input === window.__retainedMailBody,
-      focused: input.getRootNode().activeElement === input,
-      value: input.value,
-      start: input.selectionStart,
-      end: input.selectionEnd,
-    })),
+    await body.evaluate((input) => {
+      if (!(input instanceof HTMLTextAreaElement)) throw new Error("Mail body is not a textarea");
+      const root = input.getRootNode();
+      return {
+        same: input === window.__retainedMailBody,
+        focused:
+          (root instanceof Document || root instanceof ShadowRoot) && root.activeElement === input,
+        value: input.value,
+        start: input.selectionStart,
+        end: input.selectionEnd,
+      };
+    }),
     {
       same: true,
       focused: true,
@@ -85,20 +99,23 @@ try {
   await recipient.click();
   const menu = page.locator('.yore-surface[role="menu"]:visible');
   await menu.waitFor();
-  const menuPosition = await menu.evaluate((element) => ({
-    left: Number.parseFloat(element.style.left),
-    top: Number.parseFloat(element.style.top),
-  }));
+  const menuPosition = await menu.evaluate((element) => {
+    if (!(element instanceof HTMLElement)) throw new Error("Menu is not HTML");
+    return {
+      left: Number.parseFloat(element.style.left),
+      top: Number.parseFloat(element.style.top),
+    };
+  });
   assert.ok(
     // The attached window can advance a few subpixels between the pre-click
     // sample and menu placement under parallel load. The old child-bounds bug
     // was a full 9px inset and remains covered exactly by the DOM contract.
     Math.abs(menuPosition.left - recipientBox.x) <= 4,
-    `${recipientBox.x} -> ${menuPosition.left}`,
+    `${String(recipientBox.x)} -> ${String(menuPosition.left)}`,
   );
   assert.ok(
     Math.abs(menuPosition.top - (recipientBox.y + recipientBox.height + 2)) <= 4,
-    `${recipientBox.y + recipientBox.height + 2} -> ${menuPosition.top}`,
+    `${String(recipientBox.y + recipientBox.height + 2)} -> ${String(menuPosition.top)}`,
   );
   await page.keyboard.press("Escape");
   await menu.waitFor({ state: "hidden" });
@@ -106,9 +123,7 @@ try {
 
   await compose.screenshot({ path: `${out}/pc-950-retained-mail-compose.png` });
   await compose.evaluate((windowElement) => {
-    window.__retainedMailComposeRoot = windowElement.$root.querySelector(
-      '[data-yore-recipe="window"]',
-    );
+    window.__retainedMailComposeRoot = window.__pcE2E?.root(windowElement);
   });
 
   // Discard is the app-driven one-shot close path: it must release the retained owner.
@@ -126,16 +141,12 @@ try {
   assert.equal(await body.inputValue(), "");
   assert.equal(
     await compose.evaluate(
-      (windowElement) =>
-        windowElement.$root.querySelector('[data-yore-recipe="window"]') ===
-        window.__retainedMailComposeRoot,
+      (windowElement) => window.__pcE2E?.root(windowElement) === window.__retainedMailComposeRoot,
     ),
     false,
   );
   await compose.evaluate((windowElement) => {
-    window.__retainedMailComposeSecondRoot = windowElement.$root.querySelector(
-      '[data-yore-recipe="window"]',
-    );
+    window.__retainedMailComposeSecondRoot = window.__pcE2E?.root(windowElement);
   });
   await compose.locator(".yore-close").click();
   await compose.waitFor({ state: "hidden" });

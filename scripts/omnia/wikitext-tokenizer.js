@@ -20,11 +20,19 @@
 // re-tokenizes only what it needs — a template body for nested File refs, a
 // caption for its display text. `table`/`gallery` keep raw inner likewise.
 
+/**
+ * @typedef {{type:"text" | "nowiki",value:string} | {type:"comment" | "ref"} |
+ * {type:"link",target:string,args:string[],raw:string} |
+ * {type:"template",name:string,args:string[],raw:string} |
+ * {type:"table",raw:string} | {type:"gallery",entries:{file:string,caption:string}[],raw:string}} WikiNode
+ */
+
 // Find the end index (exclusive) of the brace/bracket construct that OPENS at
 // `start` ("{{", "{|", or "[["), honoring every nested construct so the close
 // we return is the matching one, not the first stray delimiter. Mutually
 // recursive: any nested opener is skipped as a whole unit. Returns -1 if the
 // construct is unbalanced (caller then treats the opener as literal text).
+/** @param {string} src @param {number} start @returns {number} */
 export function boundOf(src, start) {
   const open = src.slice(start, start + 2);
   const close = open === "{{" ? "}}" : open === "{|" ? "|}" : open === "[[" ? "]]" : null;
@@ -48,11 +56,12 @@ export function boundOf(src, start) {
 // Case-insensitive: does `src` at `i` begin an HTML-ish tag `<name` …? Returns
 // the char after the tag name if so (so the caller can read attrs / the ">"),
 // else -1. Matches an opening tag only (`<name` not `</name`).
+/** @param {string} src @param {number} i @param {string} name */
 function tagOpenAt(src, i, name) {
   if (src[i] !== "<") return -1;
   const slice = src.slice(i + 1, i + 1 + name.length).toLowerCase();
   if (slice !== name) return -1;
-  const after = src[i + 1 + name.length];
+  const after = src.at(i + 1 + name.length);
   // Next char must delimit the tag name (space, >, / …) so <references> ≠ <ref>.
   if (after === undefined) return -1;
   if (/[a-z0-9]/i.test(after)) return -1;
@@ -61,6 +70,7 @@ function tagOpenAt(src, i, name) {
 
 // Split a link/template inner on TOP-LEVEL "|" only, so a pipe inside a nested
 // [[…]] / {{…}} / {|…|} isn't treated as an argument separator.
+/** @param {string} inner */
 export function splitTopLevel(inner) {
   const parts = [];
   let cur = "";
@@ -91,6 +101,7 @@ export function splitTopLevel(inner) {
 // Parse a <gallery> body into { file, caption } entries. Each non-blank line is
 // "Filename|optional caption"; the filename may omit the File:/Image: prefix
 // (galleries usually do). Caller canonicalizes the file name.
+/** @param {string} inner */
 function parseGallery(inner) {
   const entries = [];
   for (const rawLine of inner.split("\n")) {
@@ -108,9 +119,10 @@ function parseGallery(inner) {
 /**
  * Tokenize wikitext into a flat list of top-level nodes.
  * @param {string} src
- * @returns {Array<object>}
+ * @returns {WikiNode[]}
  */
 export function tokenize(src) {
+  /** @type {WikiNode[]} */
   const nodes = [];
   let text = "";
   let i = 0;

@@ -270,7 +270,9 @@ export async function send(letter: MailDraft, options: SendOptions = {}): Promis
   busEmit(TOPIC_OUTBOX);
   void connect()
     .then(() => retryAllPending())
-    .catch((e: unknown) => console.error("[mail] deliver after send:", e));
+    .catch((e: unknown) => {
+      console.error("[mail] deliver after send:", e);
+    });
   return { id, msgId: envelope.msgId! };
 }
 
@@ -346,21 +348,32 @@ export class MailWatch {
       if (this.#active) fn(change);
     };
     this.#offs = [
-      busOn(TOPIC_RECEIVED, (p: { id?: string; envelope?: StoredEnvelope }) =>
+      busOn(TOPIC_RECEIVED, (p: { id?: string; envelope?: StoredEnvelope }) => {
         tell({
           kind: "received",
           item: p?.id && p.envelope ? item(p.id, p.envelope) : null,
           msgId: null,
-        }),
-      ),
-      busOn(TOPIC_SENT, (p: { msgId?: string }) =>
-        tell({ kind: "sent", item: null, msgId: p?.msgId ?? null }),
-      ),
-      busOn(TOPIC_OUTBOX, () => tell({ kind: "outbox", item: null, msgId: null })),
-      busOn(TOPIC_ROSTER, () => tell({ kind: "peers", item: null, msgId: null })),
+        });
+      }),
+      busOn(TOPIC_SENT, (p: { msgId?: string }) => {
+        tell({ kind: "sent", item: null, msgId: p?.msgId ?? null });
+      }),
+      busOn(TOPIC_OUTBOX, () => {
+        tell({ kind: "outbox", item: null, msgId: null });
+      }),
+      busOn(TOPIC_ROSTER, () => {
+        tell({ kind: "peers", item: null, msgId: null });
+      }),
     ];
     if (signal?.aborted) this.cancel();
-    else signal?.addEventListener("abort", () => this.cancel(), { once: true });
+    else
+      signal?.addEventListener(
+        "abort",
+        () => {
+          this.cancel();
+        },
+        { once: true },
+      );
   }
 
   /** Whether it still watches. */

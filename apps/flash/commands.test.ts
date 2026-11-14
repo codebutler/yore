@@ -1,3 +1,4 @@
+import { required as requiredFixtureValue } from "../../sdk/std/testing/required.ts";
 import { afterAll, beforeAll, expect, test } from "bun:test";
 import { RecordingRenderer } from "../../sdk/gui/widget-kernel.ts";
 import { Window } from "../../sdk/gui/toolkit.ts";
@@ -34,7 +35,9 @@ afterAll(() => {
 function build() {
   const root = new Window({ frame: { name: "flash-commands", noTitlebar: true, noResize: true } });
   const mounted = root.mount(new RecordingRenderer(), "flash-commands");
-  root.own(() => mounted.unmount());
+  root.own(() => {
+    mounted.unmount();
+  });
   windowSystem(root).reveal(false);
   const view = buildFlashView(root);
   const driver = createFlashDriver(
@@ -64,7 +67,10 @@ test("Flash declares its commands, the title list and the movie toolbar as defau
     ["flash.about", "About Flash", "info-box", []],
   ];
   for (const [id, label, icon, chords] of spec) {
-    const command = win.command(id)!;
+    const command = requiredFixtureValue(
+      win.command(id),
+      "Flash declares its commands, the title list and the movie toolbar as default requires win.command(id)",
+    );
     expect([id, command.getLabel(), command.getIcon(), command.getShortcuts()]).toEqual([
       id,
       label,
@@ -72,7 +78,12 @@ test("Flash declares its commands, the title list and the movie toolbar as defau
       chords,
     ]);
   }
-  expect(win.command("flash.about")!.getGroup()).toBe("Help");
+  expect(
+    requiredFixtureValue(
+      win.command("flash.about"),
+      'Flash declares its commands, the title list and the movie toolbar as default requires win.command("flash.about")',
+    ).getGroup(),
+  ).toBe("Help");
   expect(win.getTitleCommands()).toEqual([
     "flash.open",
     "flash.open-recent",
@@ -117,9 +128,15 @@ test("open-recent lists recents and Clear Recent empties it", async () => {
     JSON.stringify(["/Home/Games/pong.swf", "/Home/Games/snake.swf"]),
   );
   const { win, done } = build();
-  const recent = win.command("flash.open-recent")!;
+  const recent = requiredFixtureValue(
+    win.command("flash.open-recent"),
+    'open-recent lists recents and Clear Recent empties it requires win.command("flash.open-recent")',
+  );
   expect(recent.isEnabled()).toBe(true);
-  const menu = recent.getSubmenu()!;
+  const menu = requiredFixtureValue(
+    recent.getSubmenu(),
+    "open-recent lists recents and Clear Recent empties it requires recent.getSubmenu()",
+  );
   await sourceRows(menu);
   expect(menu.items().map((row) => row.getText())).toEqual([
     "pong.swf",
@@ -127,8 +144,18 @@ test("open-recent lists recents and Clear Recent empties it", async () => {
     "",
     "Clear Recent Movies",
   ]);
-  menu.items().at(-1)!.click();
-  expect(JSON.parse(local.get("yore.document.recents:Flash")!)).toEqual([]);
+  requiredFixtureValue(
+    menu.items().at(-1),
+    "open-recent lists recents and Clear Recent empties it requires menu.items().at(-1)",
+  ).click();
+  expect(
+    JSON.parse(
+      requiredFixtureValue(
+        local.get("yore.document.recents:Flash"),
+        'open-recent lists recents and Clear Recent empties it requires local.get("yore.document.recents:Flash")',
+      ),
+    ),
+  ).toEqual([]);
   expect(recent.isEnabled()).toBe(false);
   await sourceRows(menu);
   expect(menu.items()).toHaveLength(0);

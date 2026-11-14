@@ -1,3 +1,5 @@
+import { required as requireFixture } from "../std/testing/required.ts";
+import { fixturePromise } from "../std/testing/promise.ts";
 import { expect, mock, test } from "bun:test";
 import { Window } from "../gui/toolkit.ts";
 import { RecordingRenderer } from "../gui/widget-kernel.ts";
@@ -48,7 +50,7 @@ test("RemoteDesktopViewer reports the first frame and a later control grant", as
     },
   } as unknown as RemoteDesktopDirectory;
   mock.module("./remote-desktop-directory.ts", () => ({
-    acquireRemoteDesktopDirectory: async () => ({ directory, release: () => {} }),
+    acquireRemoteDesktopDirectory: () => fixturePromise(() => ({ directory, release: () => {} })),
   }));
   const { RemoteDesktopViewer } = await import("./remote-desktop-client.ts");
   const viewer = new RemoteDesktopViewer();
@@ -61,14 +63,20 @@ test("RemoteDesktopViewer reports the first frame and a later control grant", as
     expect(viewer.open(key)).toBe(true);
     await until(() => !!receiveFrame && !!receiveControl);
     expect([viewer.hasFrame, viewer.controlling]).toEqual([false, false]);
-    receiveFrame!({
+    requireFixture(
+      receiveFrame,
+      "remote-desktop-client.test.ts:65: expected receiveFrame",
+    )({
       pixels: { width: 1, height: 1, data: new Uint8ClampedArray(4) },
       logicalWidth: 1,
       logicalHeight: 1,
       number: 1,
     });
     expect([viewer.hasFrame, viewer.controlling]).toEqual([true, false]);
-    receiveControl!(true);
+    requireFixture(
+      receiveControl,
+      "remote-desktop-client.test.ts:72: expected receiveControl",
+    )(true);
     expect([viewer.hasFrame, viewer.controlling]).toEqual([true, true]);
     expect(changes).toContainEqual([true, false]);
     expect(changes).toContainEqual([true, true]);

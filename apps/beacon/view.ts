@@ -1,3 +1,4 @@
+import { mountedEnvironmentOf } from "../../sdk/gui/environment.ts";
 import { desktopEnvironment } from "../../sdk/system/environment.ts";
 // Beacon view (sdk/gui toolkit, DOM-free) — a feed reader with two backends.
 // P2P feeds: a "feed" is a peer's pubkey; subscribing means following that
@@ -162,6 +163,14 @@ function articleBody(body: string, format: string | undefined, baseUrl?: string)
 
 import type { BeaconEvent } from "./service/feed-store.ts";
 import { bindWidget } from "../../sdk/gui/reactive.ts";
+import { itemAt } from "../../sdk/std/array.ts";
+
+// Promise rejection handlers forward the logger's opaque completion; keep
+// runtime console member lookup, receiver and promise adoption unchanged.
+declare const console: Omit<typeof globalThis.console, "warn" | "error"> & {
+  warn(...args: unknown[]): unknown;
+  error(...args: unknown[]): unknown;
+};
 interface RosterPeer {
   pubkey: string;
   screenName?: string;
@@ -181,8 +190,33 @@ export function parseFollowTarget(raw: string | null | undefined): string | null
 
 function beaconView(
   cx: ViewCx,
-  hooks: { requestShow(): void },
-): { root: Window; openUrl(url: string): Promise<void>; refreshTray(): void; cleanup(): void } {
+  hooks: { requestShow(): unknown },
+): {
+  root: Window;
+  openUrl(this: void, url: string): Promise<void>;
+  refreshTray(this: void): void;
+  cleanup(this: void): void;
+} {
+  let cleaned = false;
+  const isLive = (): boolean => !cleaned;
+  const lifetimeOwner = mountedEnvironmentOf(cx.window);
+  let postRequest = 0;
+  // Event ports are synchronous. Retain eager invocation and claim only
+  // native Promise completion with the window's captured lifetime owner.
+  function ownAction(start: () => unknown): void {
+    const owner = mountedEnvironmentOf(cx.window) ?? lifetimeOwner;
+    const completion = start();
+    if (!(completion instanceof Promise)) return;
+    if (owner) owner.retirement.own(completion);
+    else
+      void completion.catch(async (error: unknown) => {
+        try {
+          await console.warn("[beacon] action failed:", error);
+        } catch {
+          /* Headless diagnostics cannot create another failed action. */
+        }
+      });
+  }
   // Every dialog Beacon raises is about this window's own feed/post — sheets,
   // not desktop-wide modals.
   const knownEvents = new Map<string, BeaconEvent>();
@@ -203,7 +237,10 @@ function beaconView(
   // Monotonic tick — bumped whenever list/sidebar data changed (classic
   // renderList/renderSidebar call sites map to bumps).
   const dataTick = signal(0);
-  const bump = () => dataTick.set(dataTick.get() + 1);
+  const bump = () => {
+    if (!isLive()) return;
+    dataTick.set(dataTick.get() + 1);
+  };
   const statusText = signal("offline");
   // Toolbar full-text filter over the headline list (title + body).
   const searchQuery = signal("");
@@ -229,10 +266,10 @@ function beaconView(
   }
   function relTime(ts: number): string {
     const secs = Math.max(0, Math.round((now() - ts) / 1000));
-    if (secs < 60) return `${secs}s`;
-    if (secs < 3600) return `${Math.floor(secs / 60)}m`;
-    if (secs < 86400) return `${Math.floor(secs / 3600)}h`;
-    return `${Math.floor(secs / 86400)}d`;
+    if (secs < 60) return `${String(secs)}s`;
+    if (secs < 3600) return `${String(Math.floor(secs / 60))}m`;
+    if (secs < 86400) return `${String(Math.floor(secs / 3600))}h`;
+    return `${String(Math.floor(secs / 86400))}d`;
   }
   // RSS items carry real-world publish instants that need not relate to the
   // desktop's own (mockable) clock — show their calendar day, not an "ago".
@@ -280,8 +317,8 @@ function beaconView(
   function updateStatus(): void {
     const peers = rosterRef.length;
     const unread = totalUnread();
-    const bits = [networkState.get(), `${peers} feed${peers === 1 ? "" : "s"} online`];
-    if (unread) bits.push(`${unread} unread`);
+    const bits = [networkState.get(), `${String(peers)} feed${peers === 1 ? "" : "s"} online`];
+    if (unread) bits.push(`${String(unread)} unread`);
     statusText.set(bits.join(" · "));
   }
 
@@ -292,14 +329,19 @@ function beaconView(
       label: "Beacon",
       icon: "px-rss-square",
     });
-    tray.onClick(TRAY_ID, () => hooks.requestShow());
+    tray.onClick(TRAY_ID, () => {
+      ownAction(() => hooks.requestShow());
+    });
   }
   function updateTrayBadge(): void {
     if (!tray.has(TRAY_ID)) return;
     const attention = totalUnread() > 0 && !cx.window.isShowing();
-    untrack(() => tray.update(TRAY_ID, { attention }));
+    untrack(() => {
+      tray.update(TRAY_ID, { attention });
+    });
   }
   const refresh = () => {
+    if (!isLive()) return;
     bump();
     updateStatus();
     updateTrayBadge();
@@ -314,7 +356,7 @@ function beaconView(
       readIds.delete(id);
       await storeMarkUnread(id);
     }
-    refresh();
+    if (isLive()) refresh();
   }
 
   async function copyPostLink(ev: BeaconEvent): Promise<void> {
@@ -323,9 +365,12 @@ function beaconView(
       ? toExternalLink(`beacon:post?k=${ev.author}&id=${ev.id}`)
       : ev.link || ev.author;
     const nav = globalThis.navigator as { clipboard?: { writeText(s: string): Promise<void> } };
+    let copiedNotice: Promise<void> | undefined;
     try {
-      await nav.clipboard!.writeText(link);
-      alertDialog("A link to this post has been copied to the clipboard.", {
+      const clipboard = nav.clipboard;
+      if (!clipboard) throw new Error("Clipboard unavailable");
+      await clipboard.writeText(link);
+      copiedNotice = alertDialog("A link to this post has been copied to the clipboard.", {
         parent: cx.window,
         title: "Copy Link",
       });
@@ -336,6 +381,9 @@ function beaconView(
         defaultValue: link,
       });
     }
+    // The clipboard fallback handles clipboard failure, while the notice's
+    // own asynchronous failure remains with the invoking action's owner.
+    if (copiedNotice) await copiedNotice;
   }
 
   async function deletePost(ev: BeaconEvent): Promise<void> {
@@ -345,6 +393,7 @@ function beaconView(
     );
     if (!ok) return;
     await deleteMyEvent(ev.id);
+    if (!isLive()) return;
     knownEvents.delete(ev.id);
     readIds.delete(ev.id);
     if (selectedPostId.get() === ev.id) clearArticle();
@@ -352,18 +401,23 @@ function beaconView(
   }
 
   async function openPost(id: string): Promise<void> {
+    if (!isLive()) return;
     const ev = knownEvents.get(id);
     if (!ev) return;
+    const request = ++postRequest;
     selectedPostId.set(id);
     if (!readIds.has(id)) {
       readIds.add(id);
       await storeMarkRead(id);
     }
+    if (!isLive() || request !== postRequest) return;
     readerMode.set("article");
     refresh();
   }
 
   function clearArticle(): void {
+    if (!isLive()) return;
+    postRequest++;
     selectedPostId.set(null);
     readerMode.set("empty");
   }
@@ -384,15 +438,17 @@ function beaconView(
 
   // ---- network event handling ---------------------------------------
   function onEvent(event: BeaconEvent): void {
+    if (!isLive()) return;
     if (knownEvents.has(event.id)) return;
     knownEvents.set(event.id, event);
     refresh();
   }
   function onRoster(r: RosterPeer[]): void {
+    if (!isLive()) return;
     rosterRef = r;
     bump();
     updateStatus();
-    void maybeBackfill(r);
+    ownAction(() => maybeBackfill(r));
   }
   async function maybeBackfill(roster: RosterPeer[]): Promise<void> {
     await maybeBackfillPure(roster, subSet, eventsSnapshot(), backfilled, netBackfillFrom);
@@ -404,7 +460,9 @@ function beaconView(
 
   // ---- subscriptions ------------------------------------------------
   async function refreshSubs(): Promise<void> {
-    subs = await getSubs();
+    const fresh = await getSubs();
+    if (!isLive()) return;
+    subs = fresh;
     subSet = new Set(subs.map((s) => s.id));
     bump();
     updateStatus();
@@ -416,11 +474,14 @@ function beaconView(
   async function refreshRssFeeds(): Promise<number> {
     let added = 0;
     for (const sub of subs.filter((s) => s.kind === "rss")) {
+      if (!isLive()) break;
       rssLoading.set([...rssLoading.get(), sub.id]);
       try {
         const feed = await fetchRssFeed(sub.id);
+        if (!isLive()) break;
         // Adopt the channel title when the subscription doesn't have one yet.
         if (feed.title && !sub.title) await doSubscribe(sub.id, feed.title, "rss");
+        if (!isLive()) break;
         const changed: BeaconEvent[] = [];
         for (const item of feed.items) {
           // A stable guid can carry edited content (the blog's guid is the
@@ -451,10 +512,11 @@ function beaconView(
       } finally {
         const loading = rssLoading.get();
         const at = loading.indexOf(sub.id);
-        if (at >= 0) rssLoading.set([...loading.slice(0, at), ...loading.slice(at + 1)]);
+        if (isLive() && at >= 0)
+          rssLoading.set([...loading.slice(0, at), ...loading.slice(at + 1)]);
       }
     }
-    if (added) refresh();
+    if (isLive() && added) refresh();
     return added;
   }
 
@@ -490,23 +552,24 @@ function beaconView(
       title: "Follow Feed",
       okLabel: "Follow",
     });
-    if (raw == null) return;
+    if (!isLive() || raw == null) return;
     if (looksLikeFeedUrl(raw)) {
       await subscribeRss(raw.trim());
+      if (!isLive()) return;
       selectedFeed.set(raw.trim());
       clearArticle();
       return;
     }
     const pubkey = parseFollowTarget(raw);
     if (!pubkey) {
-      alertDialog("That doesn't look like a feed pubkey, follow link, or RSS URL.", {
+      await alertDialog("That doesn't look like a feed pubkey, follow link, or RSS URL.", {
         parent: cx.window,
         title: "Follow Feed",
       });
       return;
     }
     if (pubkey === myPubkey()) {
-      alertDialog("That's your own feed.", { parent: cx.window, title: "Follow Feed" });
+      await alertDialog("That's your own feed.", { parent: cx.window, title: "Follow Feed" });
       return;
     }
     await subscribeTo(pubkey);
@@ -517,9 +580,12 @@ function beaconView(
     if (!pk) return;
     const link = toExternalLink(`beacon:follow?k=${pk}`);
     const nav = globalThis.navigator as { clipboard?: { writeText(s: string): Promise<void> } };
+    let copiedNotice: Promise<void> | undefined;
     try {
-      await nav.clipboard!.writeText(link);
-      alertDialog("A link to your feed has been copied to the clipboard.", {
+      const clipboard = nav.clipboard;
+      if (!clipboard) throw new Error("Clipboard unavailable");
+      await clipboard.writeText(link);
+      copiedNotice = alertDialog("A link to your feed has been copied to the clipboard.", {
         parent: cx.window,
         title: "Share Feed",
       });
@@ -530,6 +596,9 @@ function beaconView(
         defaultValue: link,
       });
     }
+    // The clipboard fallback handles clipboard failure, while the notice's
+    // own asynchronous failure remains with the invoking action's owner.
+    if (copiedNotice) await copiedNotice;
   }
 
   async function markFeedRead(feed: string): Promise<void> {
@@ -549,27 +618,29 @@ function beaconView(
       .group("Feed")
       .tooltip("Refresh — catch up from online feeds")
       .onRun(() => {
-        void refreshAll();
-        void refreshRssFeeds();
+        ownAction(() => refreshAll());
+        ownAction(() => refreshRssFeeds());
       }),
     new Command("beacon.compose", "New Post")
       .icon("edit")
       .group("Feed")
       .tooltip("New post to your feed")
-      .onRun(() => openComposer()),
+      .onRun(() => {
+        openComposer();
+      }),
     new Command("beacon.follow", "Follow…")
       .icon("plus")
       .group("Feed")
       .tooltip("Follow a feed by pubkey, link, or RSS URL")
-      .onRun(() => void promptFollow()),
+      .onRun(() => promptFollow()),
     new Command("beacon.mark-all-read", "Mark All Read")
       .icon("check")
       .group("Feed")
-      .onRun(() => void markFeedRead(selectedFeed.get())),
+      .onRun(() => markFeedRead(selectedFeed.get())),
     new Command("beacon.share-feed", "Copy Feed Link")
       .icon("link")
       .group("Share")
-      .onRun(() => void shareMyFeed()),
+      .onRun(() => shareMyFeed()),
   ];
   for (const command of commands) cx.window.addCommand(command);
   cx.window.titleCommands(["beacon.share-feed"]);
@@ -578,7 +649,9 @@ function beaconView(
   // Search sits at the trailing edge of the toolbar, after a flexible space.
   const searchField = new SearchField({ placeholder: "Search posts…" })
     .bindValue(searchQuery)
-    .onInput((v) => searchQuery.set(v))
+    .onInput((v) => {
+      searchQuery.set(v);
+    })
     .w(240)
     .minW(120)
     .h(22)
@@ -686,8 +759,12 @@ function beaconView(
     return (
       new Sidebar(groups)
         .bindValue(railValue)
-        .onChange((value) => railValue.set(value))
-        .onChange((v) => void onSidebarPick(v))
+        .onChange((value) => {
+          railValue.set(value);
+        })
+        .onChange((v) => {
+          ownAction(() => onSidebarPick(v));
+        })
         // Feeds (not Discover's suggestions) have a Mark read / Unsubscribe menu.
         .onItemContextMenu((context) => {
           if (!context.id.startsWith("discover:")) feedContextMenu(context.id)(context);
@@ -708,6 +785,7 @@ function beaconView(
       const pubkey = value.slice("discover:".length);
       await subscribeTo(pubkey);
       // After subscribing, switch to that feed.
+      if (!isLive()) return;
       selectedFeed.set(pubkey);
       clearArticle();
       return;
@@ -791,7 +869,7 @@ function beaconView(
     const feed = selectedFeed.get();
     if (feed !== "all" && !loading.includes(feed)) return null;
     dataTick.get(); // a feed's title can land while it loads
-    return nameForAuthor(feed === "all" ? loading[0]! : feed);
+    return nameForAuthor(feed === "all" ? loading[0] : feed);
   });
   const listRows = new ListView<string>()
     // Rows are a program's two-line posts, so the list windows only when
@@ -802,9 +880,11 @@ function beaconView(
     .thinScrollbar()
     .bindEmpty(emptyMessage)
     .bindValue(selectedPostId)
-    .onChange((id) => void openPost(id))
+    .onChange((id) => {
+      ownAction(() => openPost(id));
+    })
     .onRowNeeded(({ index, row }) => {
-      const ev = feedEvents.get()[index];
+      const ev = itemAt(feedEvents.get(), index);
       if (ev) renderRow(ev, row);
     })
     .bindRows(computed(() => feedEvents.get().map((ev) => ({ id: ev.id, label: ev.title || "" }))))
@@ -902,7 +982,9 @@ function beaconView(
       .border(fg(0.2))
       .background(bgWindow());
     const canPublish = signal(false);
-    const sync = () => canPublish.set(titleInput.getValue().trim().length > 0);
+    const sync = () => {
+      canPublish.set(titleInput.getValue().trim().length > 0);
+    };
     titleInput.onInput(sync);
     body.onInput(sync);
 
@@ -960,7 +1042,9 @@ function beaconView(
             { variant: "subtle" },
           )
             .bindValue(composeTab)
-            .onChange((value) => composeTab.set(value)),
+            .onChange((value) => {
+              composeTab.set(value);
+            }),
         ),
       )
       .child(body)
@@ -970,7 +1054,11 @@ function beaconView(
           .flexRow()
           .justify("end")
           .gap(8)
-          .child(new Button().text("Cancel").onClick(() => closeComposer()))
+          .child(
+            new Button().text("Cancel").onClick(() => {
+              closeComposer();
+            }),
+          )
           .child(publish),
       );
     queueMicrotask(() => titleInput.focus());
@@ -978,6 +1066,7 @@ function beaconView(
   }
 
   function openComposer(): void {
+    postRequest++;
     readerMode.set("compose");
   }
   function closeComposer(): void {
@@ -1015,6 +1104,7 @@ function beaconView(
   // ---- deep links -----------------------------------------------------
   async function openUrl(url: string): Promise<void> {
     // beacon:post?k=<hex>&id=<id> — open a specific post (deep link).
+    if (!isLive()) return;
     const postId = /[?&]id=([0-9a-f]{64})/.exec(url || "")?.[1];
     const author = parseFollowTarget(url);
     if (postId) {
@@ -1024,8 +1114,10 @@ function beaconView(
         // Don't have it cached — subscribe to the author so it backfills,
         // then open it once it arrives.
         await doSubscribe(author, "");
+        if (!isLive()) return;
         backfilled.delete(author);
         await maybeBackfill(rosterRef);
+        if (!isLive()) return;
         if (knownEvents.has(postId)) await openPost(postId);
         else selectedFeed.set(author);
         bump();
@@ -1035,14 +1127,19 @@ function beaconView(
     // beacon:follow?k=<hex> — subscribe to a feed by pubkey.
     if (author && author !== myPubkey()) {
       await subscribeTo(author);
+      if (!isLive()) return;
       selectedFeed.set(author);
       bump();
     }
   }
 
   // ---- start ----------------------------------------------------------
-  const offSubs = busOn(TOPIC_SUBS_CHANGED, () => void refreshSubs());
-  const offNet = networkState.on(() => updateStatus());
+  const offSubs = busOn(TOPIC_SUBS_CHANGED, () => {
+    ownAction(() => refreshSubs());
+  });
+  const offNet = networkState.on(() => {
+    updateStatus();
+  });
   // Badge follows window visibility (tray attention clears when visible).
   effect(() => {
     cx.window.isShowing();
@@ -1052,25 +1149,34 @@ function beaconView(
 
   async function startNetwork(): Promise<void> {
     // Hydrate from cache first so the reader isn't empty pre-connect.
-    readIds = (await getReadIds()) as Set<string>;
+    const freshReadIds = await getReadIds();
+    if (!isLive()) return;
+    readIds = freshReadIds;
     const cached = (await getSeen({ limit: 500 })) as BeaconEvent[];
+    if (!isLive()) return;
     for (const ev of cached) knownEvents.set(ev.id, ev);
     await seedDefaultFeeds();
+    if (!isLive()) return;
     await refreshSubs();
+    if (!isLive()) return;
     refresh();
     // RSS feeds poll over plain fetch — no P2P network needed, so kick this
     // off before (and regardless of) the Trystero connect below.
-    void refreshRssFeeds();
+    ownAction(() => refreshRssFeeds());
     if (netStarted) return;
     netStarted = true;
     // The net module's JSDoc types the callbacks loosely (object) — adapt.
     await netStart({
-      onEvent: (e: object) => onEvent(e as BeaconEvent),
-      onRoster: (r: object[]) => onRoster(r as RosterPeer[]),
+      onEvent: (e: object) => {
+        onEvent(e as BeaconEvent);
+      },
+      onRoster: (r: object[]) => {
+        onRoster(r as RosterPeer[]);
+      },
     });
-    updateStatus();
+    if (isLive()) updateStatus();
   }
-  void startNetwork().catch((e: unknown) => console.warn("[beacon] start:", e));
+  ownAction(() => startNetwork().catch((e: unknown) => console.warn("[beacon] start:", e)));
 
   // ---- assembly ---------------------------------------------------------
   // The headline list and reader share a plain SplitView (`slotPx` is the
@@ -1108,21 +1214,20 @@ function beaconView(
   const root = cx.window;
   root.fill().minH(0).child(dock).child(status);
 
-  let cleaned = false;
   function cleanup(): void {
     if (cleaned) return;
     cleaned = true;
     tray.remove(TRAY_ID);
-    offSubs?.();
-    offNet?.();
-    netStop();
+    offSubs();
+    offNet();
+    ownAction(() => netStop());
     netStarted = false;
   }
 
   return { root, openUrl, refreshTray: updateTrayBadge, cleanup };
 }
 
-export function buildBeaconView(window: Window, hooks: { requestShow(): void }): BeaconView {
+export function buildBeaconView(window: Window, hooks: { requestShow(): unknown }): BeaconView {
   const { openUrl, refreshTray, cleanup, dispose } = mountView(window, (cx) =>
     beaconView(cx, hooks),
   );

@@ -11,6 +11,7 @@
 // change hooks — plumbing for the window system and embedders, not program
 // API.
 
+import { observeActionFailure } from "./action-completion.ts";
 import type { Color } from "../../std/color.ts";
 import type { JsonValue } from "../../std/json-value.ts";
 import { effect, type ReadSignal } from "../../std/signal.ts";
@@ -70,7 +71,7 @@ export class Menu {
   #palette = true;
   readonly #items: Menu[] = [];
   #parent: Menu | null = null;
-  readonly #clicks: (() => void)[] = [];
+  readonly #clicks: (() => unknown)[] = [];
   readonly #opens: (() => void)[] = [];
   readonly #watchers = new Set<() => void>();
   /** Whether the menu this item sits in last drew it as a submenu. */
@@ -388,7 +389,7 @@ export class Menu {
   }
 
   /** The item was picked. */
-  onClick(handler: () => void): this {
+  onClick(handler: () => unknown): this {
     this.#clicks.push(handler);
     return this;
   }
@@ -396,7 +397,7 @@ export class Menu {
   /** Picks the item from code: its Click handlers run. */
   click(): this {
     for (const fn of this.#clicks.slice()) {
-      void Promise.resolve(fn()).catch((error) => console.error("[menu] action rejected:", error));
+      observeActionFailure(Promise.resolve(fn()), "[menu] action rejected:");
     }
     return this;
   }
@@ -410,6 +411,8 @@ export class Menu {
         if (result !== undefined) pending.push(result);
       } catch (error) {
         // Retain work already admitted before a later synchronous failure.
+        // Preserve the original worker, host callback, or retirement failure identity for its owner.
+        // oxlint-disable-next-line typescript/prefer-promise-reject-errors
         pending.push(Promise.reject(error));
         break;
       }
@@ -421,7 +424,7 @@ export class Menu {
       });
       // A menu click may have no awaiting caller. Observe failure as main's
       // fluent click() does, while returning the original completion to owners.
-      void completion.catch((error) => console.error("[menu] action rejected:", error));
+      observeActionFailure(completion, "[menu] action rejected:");
       return completion;
     }
   }
@@ -491,7 +494,7 @@ export class Menu {
     for (const item of this.#items) {
       if (!item.#visible) continue;
       if (item.#separator) {
-        if (out.length && !out[out.length - 1]!.separator) out.push({ separator: true });
+        if (out.length && !out[out.length - 1].separator) out.push({ separator: true });
         continue;
       }
       if (item.#header) {
@@ -520,7 +523,7 @@ export class Menu {
           ...(item.#clicks.length ? { action: () => item.#invoke() } : {}),
         });
     }
-    while (out.length && out[out.length - 1]!.separator) out.pop();
+    while (out.length && out[out.length - 1].separator) out.pop();
     return out;
   }
 }

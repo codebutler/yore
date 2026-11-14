@@ -58,7 +58,7 @@ function inside(rect: DropCandidate<unknown>["rect"], x: number, y: number): boo
 /** Tree order: a later sibling (and so its subtree) paints over an earlier
  *  one; a descendant is deeper than its ancestor. */
 function comparePaths(a: readonly number[], b: readonly number[]): number {
-  for (let i = 0; i < Math.min(a.length, b.length); i++) if (a[i] !== b[i]) return a[i]! - b[i]!;
+  for (let i = 0; i < Math.min(a.length, b.length); i++) if (a[i] !== b[i]) return a[i] - b[i];
   return a.length - b.length;
 }
 

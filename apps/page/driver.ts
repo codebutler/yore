@@ -61,25 +61,21 @@ import {
   sanitizeLinkUrl as modelSanitizeLinkUrl,
 } from "./page-model.ts";
 import { colorPaint } from "../../sdk/gui/canvas-surface.ts";
-import { environmentOf } from "../../sdk/gui/environment.ts";
+import { environmentOf, mountedEnvironmentOf } from "../../sdk/gui/environment.ts";
+import type { ShareInfo } from "../../sdk/net/yorelink/share.ts";
 
 /** The yore-window handle as this app uses it. `DocWin` is the document-window
  *  layer's own typed shape — document history/version policy is installed by
  *  the owning lifecycle, never re-declared locally. */
-export interface PageWin extends DocWin {}
+export type PageWin = DocWin;
 
 // Structural slices of the collab seam (share.ts).
 export interface PageShareModule {
   isSharing(entry: PageEntry): boolean;
-  stopSharing(entry: PageEntry): unknown;
+  stopSharing(entry: PageEntry): Promise<void>;
   pushLocal(entry: PageEntry): Promise<void>;
 }
-export interface PageShareInfo {
-  open(): void;
-  toggle(): void;
-  update(s: unknown): void;
-  close(): void;
-}
+export type PageShareInfo = Pick<ShareInfo, "open" | "toggle" | "update" | "close">;
 export type PageHistory = Pick<
   ReturnType<typeof createHistory>,
   "isEnabled" | "canUndo" | "canRedo" | "timeline" | "subscribe"
@@ -113,7 +109,7 @@ export interface PageEntry {
   view: PageViewHandle;
   driver: PageDriver | null;
   id: string | null;
-  path: string | null;
+  path: string | null | undefined;
   surface: RichTextEditor | null;
   history: PageHistory | null;
   saveTimer: ReturnType<typeof setTimeout> | null;
@@ -149,7 +145,7 @@ export interface PageDriver {
   insertClipart(): void;
   openFind(focusReplace?: boolean): void;
   print(): void;
-  flushSave(): Promise<unknown> | void;
+  flushSave(): Promise<void>;
   scheduleSave(): void;
   loadInto(): Promise<void>;
   /** Document-menu "Revert to ▸": reload the record, refresh status + history. */
@@ -174,6 +170,30 @@ const attrEsc = (s: string): string =>
 
 export function createPageDriver(entry: PageEntry, initial?: string): PageDriver {
   const view = entry.view;
+  function ownPageOperation(run: () => Promise<unknown> | undefined): void {
+    const owner = mountedEnvironmentOf(entry.win);
+    const completion = run();
+    if (!completion) return;
+    if (owner) owner.retirement.own(completion);
+    else {
+      // An unmounted editor has no retirement owner. Report the original
+      // failure and contain any failure of the diagnostic sink itself.
+      void completion.then(undefined, (error: unknown) => {
+        try {
+          console.error("[page] detached editor action failed:", error);
+        } catch {
+          /* diagnostic sink */
+        }
+      });
+    }
+  }
+  const currentHistory = (): PageHistory | null => entry.history;
+  function persistedId(): string {
+    const id = entry.id;
+    if (typeof id !== "string") throw new YoreError("Page identity unavailable", "ENOENT");
+    return id;
+  }
+
   const customLinkAllowed = (raw: string): boolean => {
     const parsed = parseSchemeUrl(raw);
     return !!parsed && hasScheme(parsed.scheme);
@@ -184,6 +204,7 @@ export function createPageDriver(entry: PageEntry, initial?: string): PageDriver
   const documentPolicy = richTextDocumentPolicy(customLinkAllowed);
   entry.surface = surface;
   let retired = false;
+  const readRetired = () => retired;
   const retiredError = new YoreError("Page editing owner retired", "EDITOR_RETIRED");
   let awarenessTimer: ReturnType<typeof setTimeout> | null = null;
   function cancelPendingUi(): void {
@@ -232,16 +253,16 @@ export function createPageDriver(entry: PageEntry, initial?: string): PageDriver
 
   let loaded = false;
   const persistence = createPagePersistence((body) =>
-    writeById(entry.id!, { type: "page", creator: "page", body }, { window: entry.win }),
+    writeById(persistedId(), { type: "page", creator: "page", body }, { window: entry.win }),
   );
 
   async function loadInto(): Promise<void> {
     await persistence.settled();
     if (retired) throw retiredError;
-    const rec = await readById(entry.id!);
-    if (!rec || typeof rec.body !== "string")
-      throw new YoreError(`Page content unavailable: ${entry.path ?? entry.id}`, "ENOENT");
-    if (retired) throw retiredError;
+    const rec = await readById(persistedId());
+    if (typeof rec.body !== "string")
+      throw new YoreError(`Page content unavailable: ${String(entry.path ?? entry.id)}`, "ENOENT");
+    if (readRetired()) throw retiredError;
     const admitted = await loadPageDocument(rec.body, surface, documentPolicy);
     if (!active()) throw retiredError;
     persistence.loaded(admitted);
@@ -255,35 +276,30 @@ export function createPageDriver(entry: PageEntry, initial?: string): PageDriver
     }
     // A failed initial read cannot turn the empty editor into a write. Closed
     // draft windows may already have had their records deleted by close policy.
-    if (
-      retired ||
-      !loaded ||
-      entry.win.isClosed() ||
-      !entry.id ||
-      entry.writable === false ||
-      entry.isPeer
-    )
+    if (retired || !loaded || entry.win.isClosed() || !entry.id || !entry.writable || entry.isPeer)
       return persistence.settled();
     return persistence.save(checkpointPageDocument(surface, documentPolicy));
   }
 
   function saveInBackground(): void {
-    void flushSave().catch((err: unknown) => {
-      console.error("[page] save failed:", err);
-      const readonly = !!err && typeof err === "object" && "code" in err && err.code === "EROFS";
-      notify(
-        readonly
-          ? `"${entry.path}" is read-only — changes not saved.`
-          : `Could not save "${entry.path}".`,
-        { title: "Page", timeout: 5000 },
-      );
-    });
+    ownPageOperation(() =>
+      flushSave().catch((err: unknown) => {
+        console.error("[page] save failed:", err);
+        const readonly = !!err && typeof err === "object" && "code" in err && err.code === "EROFS";
+        notify(
+          readonly
+            ? `"${String(entry.path)}" is read-only — changes not saved.`
+            : `Could not save "${String(entry.path)}".`,
+          { title: "Page", timeout: 5000 },
+        );
+      }),
+    );
   }
 
   // `label` names the history step this change records (the History panel).
   function scheduleSave(label?: HistoryLabel): void {
     if (!active()) return;
-    if (entry.shareMod?.isSharing(entry)) entry.shareMod.pushLocal(entry);
+    if (entry.shareMod?.isSharing(entry)) ownPageOperation(() => entry.shareMod?.pushLocal(entry));
     entry.history?.commit?.(label);
     entry.history?.changed?.();
     if (entry.saveTimer) clearTimeout(entry.saveTimer);
@@ -460,6 +476,7 @@ export function createPageDriver(entry: PageEntry, initial?: string): PageDriver
     // that a DOM-free program cannot do and should not want to. `customDialog`
     // exposes `.primary.accept()` on the promise it returns for precisely this.
     let removeRequested = false;
+    const readRemoveRequested = () => removeRequested;
     const pending = customDialog({
       parent: entry.win,
       title: anchor ? "Edit Link" : "Insert Link",
@@ -513,7 +530,7 @@ export function createPageDriver(entry: PageEntry, initial?: string): PageDriver
         if (active()) notify("Could not update the link.", { title: "Page", timeout: 5000 });
       }
     };
-    if (anchor && removeRequested) {
+    if (anchor && readRemoveRequested()) {
       await applyLink({ href: null }, "Remove Link");
       return;
     }
@@ -540,7 +557,7 @@ export function createPageDriver(entry: PageEntry, initial?: string): PageDriver
 
   // ── writability ───────────────────────────────────────────────────────────
   function applyWritability(): void {
-    const writable = isWritablePath(entry.path!);
+    const writable = entry.path ? isWritablePath(entry.path) : false;
     entry.writable = writable;
     view.setEditable(writable);
     view.setBanner(writable ? null : "Read only — this file lives on another machine.");
@@ -610,7 +627,7 @@ export function createPageDriver(entry: PageEntry, initial?: string): PageDriver
   });
 
   surface.onPaste((sample) => {
-    if (entry.writable === false) return "default";
+    if (!entry.writable) return "default";
     const plain = plainPasteVerdict(sample, (message) =>
       notify(message, { title: "Page", timeout: 4000 }),
     );
@@ -632,7 +649,9 @@ export function createPageDriver(entry: PageEntry, initial?: string): PageDriver
     return { insertHtml: sample.html };
   });
 
-  surface.onSelectionChange(() => refreshActiveState());
+  surface.onSelectionChange(() => {
+    refreshActiveState();
+  });
 
   // ── context menu ──────────────────────────────────────────────────────────
   // Every row runs a command the window has (Edit, Bold, Italic, Link), so the
@@ -655,11 +674,12 @@ export function createPageDriver(entry: PageEntry, initial?: string): PageDriver
   surface.onLinkClick((href) => {
     const parsed = parseSchemeUrl(href);
     if (!parsed || !hasScheme(parsed.scheme)) return false;
-    void dispatchUrl(href);
+    ownPageOperation(() => dispatchUrl(href));
     return true;
   });
 
-  surface.onEmbedClick(async (e) => {
+  type EmbedClick = Parameters<Parameters<RichTextEditor["onEmbedClick"]>[0]>[0];
+  const onEmbedClick = async (e: EmbedClick): Promise<void> => {
     if (e?.double) {
       if (e.kind !== "fancytext") return;
       const original = surface.getHtml();
@@ -711,6 +731,9 @@ export function createPageDriver(entry: PageEntry, initial?: string): PageDriver
       if (!active()) return;
       hideFloatPopover(entry);
     }
+  };
+  surface.onEmbedClick((e) => {
+    ownPageOperation(() => onEmbedClick(e));
   });
 
   // Save hooks the find/float helpers call after their own mutations.
@@ -785,7 +808,7 @@ export function createPageDriver(entry: PageEntry, initial?: string): PageDriver
     applyWritability();
     updateStatus();
     refreshActiveState();
-    entry.history?.sync?.();
+    currentHistory()?.sync?.();
   })();
 
   const driver: PageDriver = {
@@ -807,7 +830,7 @@ export function createPageDriver(entry: PageEntry, initial?: string): PageDriver
     revert: async () => {
       await loadInto();
       updateStatus();
-      entry.history?.sync?.();
+      currentHistory()?.sync?.();
     },
     cancelPendingUi,
     focus: () => {

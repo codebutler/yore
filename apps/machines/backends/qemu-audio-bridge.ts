@@ -52,7 +52,7 @@ export function createAudioBridge(): QemuAudioBridge {
       const chans: Float32Array<ArrayBuffer>[] = [];
       for (let ch = 0; ch < channels; ch++) {
         const cd = new Float32Array(frames);
-        for (let i = 0; i < frames; i++) cd[i] = pcm[i * channels + ch]! / 32768;
+        for (let i = 0; i < frames; i++) cd[i] = pcm[i * channels + ch] / 32768;
         chans.push(cd);
       }
       const now = bus.now();
@@ -61,9 +61,9 @@ export function createAudioBridge(): QemuAudioBridge {
       if (dur) cursor = at + dur;
       if (dbg && chunks++ % 25 === 0) {
         let peak = 0;
-        for (let i = 0; i < pcm.length; i += 7) peak = Math.max(peak, Math.abs(pcm[i]!));
+        for (let i = 0; i < pcm.length; i += 7) peak = Math.max(peak, Math.abs(pcm[i]));
         dbg(
-          `chunk ${chunks}: ${frames} frames @${freq}, peak ${peak}, now ${now}, scheduled ${dur}`,
+          `chunk ${String(chunks)}: ${String(frames)} frames @${String(freq)}, peak ${String(peak)}, now ${String(now)}, scheduled ${String(dur)}`,
         );
       }
     },

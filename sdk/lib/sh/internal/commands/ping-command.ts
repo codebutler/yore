@@ -203,7 +203,10 @@ function fmtMs(ms: number): string {
 
 function sleep(ms: number, signal?: AbortSignal): Promise<void> {
   return new Promise((resolve) => {
-    if (signal?.aborted) return resolve();
+    if (signal?.aborted) {
+      resolve();
+      return;
+    }
     const t = setTimeout(done, ms);
     function done() {
       clearTimeout(t);
@@ -236,8 +239,12 @@ async function ensureOverlay(): Promise<void> {
  * statistics for what ran.
  */
 export async function runPing(ctx: PingCtx): Promise<number> {
-  const out = (s: string) => ctx.stdout.write(enc.encode(s));
-  const err = (s: string) => ctx.stderr.write(enc.encode(s));
+  const out = (s: string) => {
+    ctx.stdout.write(enc.encode(s));
+  };
+  const err = (s: string) => {
+    ctx.stderr.write(enc.encode(s));
+  };
 
   const args = parsePingArgv(ctx.argv);
   if (!args) {
@@ -358,7 +365,8 @@ export async function runPing(ctx: PingCtx): Promise<number> {
     };
   } else {
     const vnet = await import("../../../../system/vnet.ts");
-    const ip = resolvedIp!; // resolved (and error-handled) in the plan step
+    const ip = resolvedIp;
+    if (!ip) throw new Error("Ping plan has no resolved IPv4 address");
     // lwIP's default echo payload is 56 bytes → 64 with the ICMP header.
     header = `PING ${target} (${ip}): 56 data bytes\n`;
     probe = async () => {
@@ -389,17 +397,19 @@ export async function runPing(ctx: PingCtx): Promise<number> {
       max = Math.max(max, reply.rttMs);
       sum += reply.rttMs;
       out(
-        `64 bytes from ${reply.from}: icmp_seq=${seq} time=${fmtMs(reply.rttMs)} ms${reply.tag}\n`,
+        `64 bytes from ${reply.from}: icmp_seq=${String(seq)} time=${fmtMs(reply.rttMs)} ms${reply.tag}\n`,
       );
     } else {
-      out(`Request timeout for seq ${seq}\n`);
+      out(`Request timeout for seq ${String(seq)}\n`);
     }
     if (seq < count - 1 && !ctx.signal?.aborted) await sleep(intervalMs, ctx.signal);
   }
 
   const loss = sent === 0 ? 100 : Math.round(((sent - received) / sent) * 100);
   out(`--- ${target} ping statistics ---\n`);
-  out(`${sent} packets transmitted, ${received} packets received, ${loss}% packet loss\n`);
+  out(
+    `${String(sent)} packets transmitted, ${String(received)} packets received, ${String(loss)}% packet loss\n`,
+  );
   if (received > 0) {
     out(`round-trip min/avg/max = ${fmtMs(min)}/${fmtMs(sum / received)}/${fmtMs(max)} ms\n`);
   }

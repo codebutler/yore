@@ -13,6 +13,7 @@ import {
 import { signal, type Signal } from "../../../std/signal.ts";
 import { Widget, accentColor, px } from "./widget.ts";
 import { widgetKernel } from "../widget-kernel-access.ts";
+import { itemAt } from "../../../std/array.ts";
 
 /** A press outside an open listbox, where it would dismiss it. */
 export interface ListboxDismissRequest {
@@ -100,6 +101,7 @@ export class Listbox extends Widget {
     if (options.maxHeight !== undefined) this.maxH(options.maxHeight);
     this.onOutsidePressEvent((event) => {
       let kept = false;
+      const wasKept = () => kept;
       this.#dismissRequest?.({
         x: event.clientX,
         y: event.clientY,
@@ -107,7 +109,7 @@ export class Listbox extends Widget {
           kept = true;
         },
       });
-      if (kept) return;
+      if (wasKept()) return;
       this.#dismiss?.();
       this.close();
     });
@@ -119,7 +121,9 @@ export class Listbox extends Widget {
       throw new Error("only a detached root listbox can open as an overlay");
     }
     const mounted = environment.mount(this);
-    this.#unmountOverlay = () => mounted.dispose();
+    this.#unmountOverlay = () => {
+      mounted.dispose();
+    };
     return this;
   }
 
@@ -195,8 +199,10 @@ export class Listbox extends Widget {
   #applyHighlight(): void {
     this.#cancelHighlight?.();
     this.#cancelHighlight = null;
-    this.#highlights.forEach((value, index) => value.set(index === this.#highlightIndex));
-    const row = this.#rows[this.#highlightIndex];
+    this.#highlights.forEach((value, index) => {
+      value.set(index === this.#highlightIndex);
+    });
+    const row = itemAt(this.#rows, this.#highlightIndex);
     if (!row) return;
     if (!this.environment) return;
     this.#cancelHighlight = this.environment.services.scheduler.microtask(() => {

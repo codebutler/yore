@@ -1,3 +1,4 @@
+import { required as requireFixture } from "../../std/testing/required.ts";
 import { expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
@@ -25,7 +26,10 @@ const face = new Uint8Array(readFileSync(new URL("../../../fonts/gf-22.woff2", i
   .buffer;
 
 test("a completed reveal requests a live frame after snapshot content changes", async () => {
-  const surface = kit.MakeSurface(100, 100)!;
+  const surface = requireFixture(
+    kit.MakeSurface(100, 100),
+    "skia-window-effects.test.ts:21: expected kit.MakeSurface(100, 100)",
+  );
   const text = new SkiaText(kit, { ui: face });
   const renderer = new SkiaWidgetRenderer();
   const root = new Box().w(100).h(100);
@@ -65,8 +69,9 @@ test("a completed reveal requests a live frame after snapshot content changes", 
     () => now,
     () => false,
   );
-  const paint = () =>
+  const paint = () => {
     effects.paint(surface.getCanvas(), [tree], 1, 100, 100, () => painted.push(version));
+  };
   try {
     tree.flush();
     paint(); // Establish a frame target before asking for effects.
@@ -96,7 +101,10 @@ test("a wobble leaves out companions that are not shown, and drops one that clos
   // Amp's drag carries its whole docked tree, the closed Sequencer included.
   // Only the grabbed window is required; a hidden companion must not end the
   // wobble for the windows that are on screen.
-  const surface = kit.MakeSurface(300, 100)!;
+  const surface = requireFixture(
+    kit.MakeSurface(300, 100),
+    "skia-window-effects.test.ts:92: expected kit.MakeSurface(300, 100)",
+  );
   const text = new SkiaText(kit, { ui: face });
   const renderer = new SkiaWidgetRenderer();
   const mountBox = (left: number) => {
@@ -172,7 +180,10 @@ test("a wobble leaves out companions that are not shown, and drops one that clos
 });
 
 function mountTree(width = 100, height = 100) {
-  const surface = kit.MakeSurface(width, height)!;
+  const surface = requireFixture(
+    kit.MakeSurface(width, height),
+    "skia-window-effects.test.ts:168: expected kit.MakeSurface(width, height)",
+  );
   const text = new SkiaText(kit, { ui: face });
   const renderer = new SkiaWidgetRenderer();
   const root = new Box().w(width).h(height);
@@ -230,10 +241,11 @@ test("a running genie reports full", () => {
   const view = mountTree();
   const clock = { now: 0 };
   const { effects } = effectsFor(view.tree, clock);
-  const paint = () =>
-    effects.paint(view.surface.getCanvas(), [view.tree], 1, 100, 100, (tree, canvas) =>
-      tree.paintCached(canvas),
-    );
+  const paint = () => {
+    effects.paint(view.surface.getCanvas(), [view.tree], 1, 100, 100, (tree, canvas) => {
+      tree.paintCached(canvas);
+    });
+  };
   try {
     paint();
     expect(effects.outputDamage()).toBe(NO_DAMAGE);
@@ -285,10 +297,11 @@ test("the frame after a run finishes repaints its last draw and window exactly o
   const view = mountTree();
   const clock = { now: 0 };
   const { effects } = effectsFor(view.tree, clock);
-  const paint = () =>
-    effects.paint(view.surface.getCanvas(), [view.tree], 1, 100, 100, (tree, canvas) =>
-      tree.paintCached(canvas),
-    );
+  const paint = () => {
+    effects.paint(view.surface.getCanvas(), [view.tree], 1, 100, 100, (tree, canvas) => {
+      tree.paintCached(canvas);
+    });
+  };
   try {
     paint();
     const revealed = effects.reveal([view.root.id]);
@@ -316,11 +329,12 @@ test("idle effects with a genie-minimized window report no damage", async () => 
   const clock = { now: 0 };
   const { effects, counts } = effectsFor(view.tree, clock);
   const painted: number[] = [];
-  const paint = () =>
+  const paint = () => {
     effects.paint(view.surface.getCanvas(), [view.tree], 1, 100, 100, (tree, canvas) => {
       painted.push(tree.scene.rootId);
       tree.paintCached(canvas);
     });
+  };
   try {
     paint();
     const minimized = effects.genieMinimize(
@@ -360,13 +374,14 @@ test("a pending close capture is full; the held close snapshot damages nothing",
   const view = mountTree();
   const clock = { now: 0 };
   const { effects, counts } = effectsFor(view.tree, clock);
-  const paint = () =>
-    effects.paint(view.surface.getCanvas(), [view.tree], 1, 100, 100, (tree, canvas) =>
-      tree.paintCached(canvas),
-    );
+  const paint = () => {
+    effects.paint(view.surface.getCanvas(), [view.tree], 1, 100, 100, (tree, canvas) => {
+      tree.paintCached(canvas);
+    });
+  };
   try {
     paint(); // `hostsEnabled` needs a painted frame.
-    const captured = effects.prepareCloseCapture!([view.root.id]);
+    const captured = effects.prepareCloseCapture([view.root.id]);
     expect(effects.outputDamage()).toBe(FULL_DAMAGE);
     paint(); // Captures off screen.
     const release = await captured;
@@ -386,13 +401,17 @@ test("a wobble cancelled between frames repaints its mesh once", () => {
   const view = mountTree();
   const clock = { now: 0 };
   const { effects } = effectsFor(view.tree, clock);
-  const paint = () =>
-    effects.paint(view.surface.getCanvas(), [view.tree], 1, 100, 100, (tree, canvas) =>
-      tree.paintCached(canvas),
-    );
+  const paint = () => {
+    effects.paint(view.surface.getCanvas(), [view.tree], 1, 100, 100, (tree, canvas) => {
+      tree.paintCached(canvas);
+    });
+  };
   try {
     paint();
-    const gesture = effects.wobble([view.root.id], { x: 10, y: 5 })!;
+    const gesture = requireFixture(
+      effects.wobble([view.root.id], { x: 10, y: 5 }),
+      "skia-window-effects.test.ts:353: expected effects.wobble([view.root.id], { x: 10, y: 5 })",
+    );
     expect(effects.outputDamage()).toBe(FULL_DAMAGE);
     paint(); // Draws the warped mesh.
     gesture.cancel();
@@ -421,8 +440,9 @@ test("cube reports full while running and once after", async () => {
     () => now,
     () => false,
   );
-  const paint = () =>
+  const paint = () => {
     desktop.paint(view.surface.getCanvas(), () => view.surface.makeImageSnapshot(), 100, 100, 1);
+  };
   try {
     paint();
     expect(desktop.outputDamage()).toBe(NO_DAMAGE);

@@ -1,7 +1,7 @@
 // Worker-side frame export. A browser worker snapshots its OffscreenCanvas;
 // native software workers copy their RGBA buffer. Both paths use one in-flight
 // frame and coalesce dirty commits while waiting for the renderer's ack.
-import { WORKER_FRAME_PORTS, type WorkerFrameAck } from "../std/worker-frame-protocol.ts";
+import { WORKER_FRAME_PORTS } from "../std/worker-frame-protocol.ts";
 
 interface PixelCanvas {
   readonly width: number;
@@ -36,6 +36,8 @@ export function workerFramePublisher(
   let awaitingAck = false;
   let dirty = false;
 
+  const isClosed = () => closed;
+  const needsSend = () => !awaitingAck && dirty;
   const send = async () => {
     if (closed || awaitingAck || !dirty) return;
     dirty = false;
@@ -44,13 +46,13 @@ export function workerFramePublisher(
     try {
       if (browserCanvas) {
         bitmap = await createImageBitmap(browserCanvas);
-        if (closed) return;
+        if (isClosed()) return;
         port.postMessage({ type: "frame", bitmap }, [bitmap]);
         bitmap = null;
       } else if (pixelCanvas) {
         const { width, height } = pixelCanvas;
         const pixels = pixelCanvas.pixels().slice();
-        if (closed) return;
+        if (isClosed()) return;
         port.postMessage({ type: "frame", width, height, pixels }, [pixels.buffer]);
       }
     } catch (error) {
@@ -59,9 +61,9 @@ export function workerFramePublisher(
     } finally {
       bitmap?.close();
     }
-    if (!awaitingAck && dirty) void send();
+    if (needsSend()) void send();
   };
-  port.onmessage = (event: MessageEvent<WorkerFrameAck>) => {
+  port.onmessage = (event: MessageEvent<{ readonly type?: unknown } | null>) => {
     if (event.data?.type === "stop") {
       closed = true;
       port.close();
@@ -102,7 +104,7 @@ export function workerBitmapForwarder(
     awaitingAck = true;
     port.postMessage({ type: "frame", bitmap }, [bitmap]);
   };
-  port.onmessage = (event: MessageEvent<WorkerFrameAck>) => {
+  port.onmessage = (event: MessageEvent<{ readonly type?: unknown } | null>) => {
     if (event.data?.type === "stop") {
       closed = true;
       waiting?.close();
@@ -116,7 +118,10 @@ export function workerBitmapForwarder(
   };
   port.start();
   return (bitmap) => {
-    if (closed) return void bitmap.close();
+    if (closed) {
+      bitmap.close();
+      return;
+    }
     waiting?.close();
     waiting = bitmap;
     send();

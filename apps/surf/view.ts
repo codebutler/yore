@@ -79,7 +79,7 @@ function initialDockLayout() {
  *  moving to another window gets that window's home. */
 export interface TabHome {
   readonly window: Window;
-  openBeside(url: string, after: string): void;
+  openBeside(url: string, after: string): unknown;
 }
 
 /** One tab's record: what the layout draws, and the live page. */
@@ -105,6 +105,7 @@ export interface SurfViewOpts {
 }
 
 export interface SurfView {
+  readonly root: Window;
   /** A new tab in this window: at the end, or right after `after` (in its
    *  group); in front unless `background`. */
   openTab(
@@ -136,7 +137,7 @@ function surfView(cx: ViewCx, opts: SurfViewOpts): Omit<SurfView, "dispose"> & {
   });
   const home: TabHome = {
     window: cx.window,
-    openBeside: (url, after) => void openTab(url, { after, background: true }),
+    openBeside: (url, after) => openTab(url, { after, background: true }),
   };
 
   let editing = false;
@@ -202,7 +203,7 @@ function surfView(cx: ViewCx, opts: SurfViewOpts): Omit<SurfView, "dispose"> & {
     const strip = layout.focusedTabs();
     const at = strip.indexOf(tabs.active.get() ?? "");
     if (strip.length < 2 || at < 0) return;
-    tabs.active.set(strip[(at + step + strip.length) % strip.length]!);
+    tabs.active.set(strip[(at + step + strip.length) % strip.length]);
   }
 
   // ── URL bar ─────────────────────────────────────────────────────────
@@ -251,7 +252,9 @@ function surfView(cx: ViewCx, opts: SurfViewOpts): Omit<SurfView, "dispose"> & {
     urlInput.blur();
     void navigate(value);
   }
-  urlInput.onEnter(() => submit());
+  urlInput.onEnter(() => {
+    submit();
+  });
 
   // The window title and the bookmark highlight: the focused tab's.
   effect(() => {
@@ -263,7 +266,9 @@ function surfView(cx: ViewCx, opts: SurfViewOpts): Omit<SurfView, "dispose"> & {
     view?.address.get();
     const host = view?.host.get() ?? null;
     const saved = bookmarks.entries.get().find((entry) => entry.url === view?.currentUrl());
-    untrack(() => activeValue.set(host ?? (saved ? `bookmark:${saved.url}` : null)));
+    untrack(() => {
+      activeValue.set(host ?? (saved ? `bookmark:${saved.url}` : null));
+    });
   });
 
   // ── Bookmarks (saved links and discovered servers) ──────────────────
@@ -394,7 +399,9 @@ function surfView(cx: ViewCx, opts: SurfViewOpts): Omit<SurfView, "dispose"> & {
 
     return new Sidebar(groups)
       .bindValue(activeValue)
-      .onChange((value) => activeValue.set(value))
+      .onChange((value) => {
+        activeValue.set(value);
+      })
       .onChange(
         (value) =>
           void navigate(
@@ -424,7 +431,9 @@ function surfView(cx: ViewCx, opts: SurfViewOpts): Omit<SurfView, "dispose"> & {
         new Box()
           .grow()
           .minH(0)
-          .onRightClick(({ x, y }) => addBookmarkMenu(x, y)),
+          .onRightClick(({ x, y }) => {
+            addBookmarkMenu(x, y);
+          }),
       );
   })
     .flexCol()
@@ -455,7 +464,9 @@ function surfView(cx: ViewCx, opts: SurfViewOpts): Omit<SurfView, "dispose"> & {
     .minW(0)
     .bindTabs(tabs.tabs)
     .bindActiveTab(tabs.active)
-    .onClose((id) => closeTab(id))
+    .onClose((id) => {
+      closeTab(id);
+    })
     .onEmpty(() => opts.onEmpty())
     .onAdopt((request) => opts.adopt(request))
     .onTearOff(opts.windowHost)
@@ -503,7 +514,9 @@ function surfView(cx: ViewCx, opts: SurfViewOpts): Omit<SurfView, "dispose"> & {
   const goCommand = new Command("surf.go", "Go")
     .icon("enter-key")
     .group("Navigate")
-    .onRun(() => submit());
+    .onRun(() => {
+      submit();
+    });
   const newTabCommand = new Command("surf.new-tab", "New Tab")
     .group("Tabs")
     .shortcut("mod+t")
@@ -519,15 +532,21 @@ function surfView(cx: ViewCx, opts: SurfViewOpts): Omit<SurfView, "dispose"> & {
   const newWindowCommand = new Command("surf.new-window", "New Window")
     .group("Tabs")
     .shortcut("mod+n")
-    .onRun(() => opts.newWindow());
+    .onRun(() => {
+      opts.newWindow();
+    });
   const nextTabCommand = new Command("surf.next-tab", "Next Tab")
     .group("Tabs")
     .shortcut("ctrl+tab")
-    .onRun(() => cycle(1));
+    .onRun(() => {
+      cycle(1);
+    });
   const previousTabCommand = new Command("surf.previous-tab", "Previous Tab")
     .group("Tabs")
     .shortcut("ctrl+shift+tab")
-    .onRun(() => cycle(-1));
+    .onRun(() => {
+      cycle(-1);
+    });
   const consoleCommand = new Command("surf.console", "Console")
     .icon("terminal")
     .group("View")
@@ -703,7 +722,11 @@ function surfView(cx: ViewCx, opts: SurfViewOpts): Omit<SurfView, "dispose"> & {
 
   // Live sidebar/server updates. Surf is multi-instance (each window has its
   // own subscription), so cleanup rides the view's own ownership root.
-  onCleanup(onServersChanged(() => serversTick.set(serversTick.get() + 1)));
+  onCleanup(
+    onServersChanged(() => {
+      serversTick.set(serversTick.get() + 1);
+    }),
+  );
   // The window closing takes the pages still in it (a page that moved to
   // another window left this list first).
   onCleanup(() => {

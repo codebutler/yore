@@ -15,7 +15,7 @@ const results = [];
 for (const theme of ["light", "dark"])
   for (const scale of [1, 2])
     for (const scenario of ["arithmetic", "keyboard", "operations", "frame"]) {
-      const name = `${theme}-${scale}-${scenario}`;
+      const name = `${theme}-${String(scale)}-${scenario}`;
       // In-process, so the sixteen scenarios share one CanvasKit compile
       // instead of sixteen cold `bun` processes.
       const summary = await renderCalculatorScenario({

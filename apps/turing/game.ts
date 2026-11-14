@@ -29,17 +29,24 @@ import type { CanvasPixels } from "../../sdk/platform/renderer/canvas-values-con
 
 export function createGame(host: ToyHost) {
   let paused = false;
-  let imageData: CanvasPixels | null = null;
   let cancelFrame: (() => void) | null = null;
   let destroyed = false;
   let preset = PRESETS[0];
   let cols = 0,
     rows = 0;
-  let U: Float32Array<ArrayBuffer> | null = null,
-    V: Float32Array<ArrayBuffer> | null = null,
-    U2: Float32Array<ArrayBuffer> | null = null,
-    V2: Float32Array<ArrayBuffer> | null = null;
-  let mask: Uint8Array<ArrayBuffer> | null = null;
+  interface Buffers {
+    U: Float32Array<ArrayBuffer>;
+    V: Float32Array<ArrayBuffer>;
+    U2: Float32Array<ArrayBuffer>;
+    V2: Float32Array<ArrayBuffer>;
+    mask: Uint8Array<ArrayBuffer>;
+    imageData: CanvasPixels;
+  }
+  let buffers: Buffers | null = null;
+  function liveBuffers(): Buffers {
+    if (!buffers) throw new Error("Turing simulation buffers are not allocated");
+    return buffers;
+  }
 
   function allocate() {
     cols = Math.max(2, Math.ceil(host.getWidth() / SIM_SCALE));
@@ -50,13 +57,15 @@ export function createGame(host: ToyHost) {
     // transform (the DPR one the host applied is meaningless here — we
     // write the backing buffer directly); restate identity for clarity.
     host.surface.setBacking(cols, rows);
-    imageData = { width: cols, height: rows, data: new Uint8ClampedArray(cols * rows * 4) };
     const N = cols * rows;
-    U = new Float32Array(N);
-    V = new Float32Array(N);
-    U2 = new Float32Array(N);
-    V2 = new Float32Array(N);
-    mask = new Uint8Array(N);
+    buffers = {
+      imageData: { width: cols, height: rows, data: new Uint8ClampedArray(N * 4) },
+      U: new Float32Array(N),
+      V: new Float32Array(N),
+      U2: new Float32Array(N),
+      V2: new Float32Array(N),
+      mask: new Uint8Array(N),
+    };
   }
 
   function getSimObstacleRects() {
@@ -71,7 +80,7 @@ export function createGame(host: ToyHost) {
   }
 
   function updateMask() {
-    const m = mask!;
+    const m = liveBuffers().mask;
     m.fill(0);
     const obs = getSimObstacleRects();
     for (const o of obs) {
@@ -88,11 +97,7 @@ export function createGame(host: ToyHost) {
 
   function resetSim() {
     allocate();
-    const uArr = U!,
-      vArr = V!,
-      u2Arr = U2!,
-      v2Arr = V2!,
-      m = mask!;
+    const { U: uArr, V: vArr, U2: u2Arr, V2: v2Arr, mask: m } = liveBuffers();
     uArr.fill(1);
     vArr.fill(0);
     u2Arr.fill(1);
@@ -144,11 +149,8 @@ export function createGame(host: ToyHost) {
     const k = preset.k;
     const cols_ = cols,
       rows_ = rows;
-    const _U = U!,
-      _V = V!,
-      _U2 = U2!,
-      _V2 = V2!,
-      _mask = mask!;
+    const live = liveBuffers();
+    const { U: _U, V: _V, U2: _U2, V2: _V2, mask: _mask } = live;
     for (let y = 1; y < rows_ - 1; y++) {
       const yi = y * cols_;
       const yu = yi - cols_;
@@ -176,12 +178,12 @@ export function createGame(host: ToyHost) {
       }
     }
     let t;
-    t = U;
-    U = U2;
-    U2 = t;
-    t = V;
-    V = V2;
-    V2 = t;
+    t = live.U;
+    live.U = live.U2;
+    live.U2 = t;
+    t = live.V;
+    live.V = live.V2;
+    live.V2 = t;
   }
 
   function render() {
@@ -189,9 +191,8 @@ export function createGame(host: ToyHost) {
     const r = dark ? 150 : 95;
     const g = dark ? 200 : 145;
     const b = dark ? 255 : 220;
-    const data = imageData!.data;
-    const v = V!;
-    const m = mask!;
+    const { imageData, V: v, mask: m } = liveBuffers();
+    const data = imageData.data;
     const N: number = v.length;
     const GAIN = 450;
     const ALPHA_CAP = 170;
@@ -209,7 +210,7 @@ export function createGame(host: ToyHost) {
       data[off + 2] = b;
       data[off + 3] = a;
     }
-    host.surface.blitPixels(imageData!, 0, 0);
+    host.surface.blitPixels(imageData, 0, 0);
   }
 
   function loop() {
@@ -228,10 +229,9 @@ export function createGame(host: ToyHost) {
   }
 
   function seedAt(localX: number, localY: number) {
-    if (!U || !V || !mask) return false;
-    const uArr = U,
-      vArr = V,
-      m = mask;
+    const live = buffers;
+    if (!live) return false;
+    const { U: uArr, V: vArr, mask: m } = live;
     const cx = Math.floor(localX / SIM_SCALE);
     const cy = Math.floor(localY / SIM_SCALE);
     if (cx < 0 || cx >= cols || cy < 0 || cy >= rows) return false;
@@ -310,7 +310,7 @@ export function createGame(host: ToyHost) {
         cancelFrame();
         cancelFrame = null;
       }
-      U = V = U2 = V2 = mask = imageData = null;
+      buffers = null;
     },
   };
 }

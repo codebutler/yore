@@ -250,7 +250,7 @@ export function dropletRegistration(entry: DropletRecord, hidden: boolean) {
             : "app",
       icon,
       fileIcon: icon,
-      description: `Made with Wrench (${entry.name})`,
+      description: `Made with Wrench (${String(entry.name)})`,
       // A hidden (ad-hoc) run claims nothing: only the installed app does.
       ...(hidden ? {} : madeAppRegistryFields(entry.app, dropletIdForStem(label))),
     } as const;
@@ -261,7 +261,7 @@ export function dropletRegistration(entry: DropletRecord, hidden: boolean) {
     category: hidden ? "shell" : "droplet",
     icon: "px-script",
     fileIcon: "px-script",
-    description: `Wren droplet (${entry.name})`,
+    description: `Wren droplet (${String(entry.name)})`,
   } as const;
 }
 
@@ -389,5 +389,5 @@ export function dropletProblem(source: unknown): string | null {
     /class\s+Main\b(\s+is\s+[A-Za-z_][A-Za-z0-9_]*)?/,
     "class Main is Droplet",
   );
-  return `Main is not a Droplet, so the droplet did not run. Change line ${line} to:\n  ${fixed.trim()}\nDroplet declares onRun, onOpen, onIdle and onQuit; no import is needed.`;
+  return `Main is not a Droplet, so the droplet did not run. Change line ${String(line)} to:\n  ${fixed.trim()}\nDroplet declares onRun, onOpen, onIdle and onQuit; no import is needed.`;
 }

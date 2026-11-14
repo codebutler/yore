@@ -1,4 +1,3 @@
-// @ts-nocheck
 import { test, expect, describe } from "bun:test";
 import { LineDiscipline } from "./line-discipline.ts";
 
@@ -22,8 +21,12 @@ function harness(opts = {}) {
   });
   return {
     ld,
-    type: (s) => ld.write(enc(s)),
-    byte: (n) => ld.write(Uint8Array.of(n)),
+    type: (s) => {
+      ld.write(enc(s));
+    },
+    byte: (n) => {
+      ld.write(Uint8Array.of(n));
+    },
     echo: () => echo.join(""),
     lines,
     raw: () => raw.join(""),
@@ -231,7 +234,9 @@ describe("raw mode", () => {
 describe("setMode validation", () => {
   test("unknown mode throws", () => {
     const h = harness();
-    expect(() => h.ld.setMode("bogus")).toThrow();
+    expect(() => {
+      h.ld.setMode("bogus");
+    }).toThrow();
   });
 });
 

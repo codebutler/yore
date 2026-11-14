@@ -1,3 +1,4 @@
+import { itemAt } from "../../sdk/std/array.ts";
 // Appearance control panel — a property sheet of three tabs: Theme (the
 // system accent color and monospace font), Desktop (the desktop picture) and Windows (window
 // effects — Compiz-era html-in-canvas extras — and snap-to-grid). Texture effects
@@ -145,7 +146,7 @@ function fontPickerButton(
             .w(50)
             .textAlign("right")
             .opacity(0.7)
-            .bindText(computed(() => `${size.get()} px ▾`)),
+            .bindText(computed(() => `${String(size.get())} px ▾`)),
         ]),
     );
   let close: (() => void) | null = null;
@@ -177,7 +178,9 @@ function fontPickerButton(
       .onInput((raw) => {
         const value = Number(raw);
         if (!Number.isInteger(value) || value < FONT_SIZE_MIN || value > FONT_SIZE_MAX) return;
-        void setSize(value).then(() => size.set(value));
+        void setSize(value).then(() => {
+          size.set(value);
+        });
       });
     const content = new Box()
       .flexCol()
@@ -198,7 +201,9 @@ function fontPickerButton(
     ).onDismiss(() => {
       close = null;
     });
-    close = () => handle.close();
+    close = () => {
+      handle.close();
+    };
     familySelect.focus();
   });
   onCleanup(() => close?.());
@@ -214,7 +219,11 @@ function fileName(path: string): string {
 // optional other picture for dark mode, and the fit.
 function pictureSection(cx: ViewCx): Frame {
   const current = signal<DesktopPicture | null>(desktopPicture.get());
-  onCleanup(desktopPicture.on((next) => current.set(next)));
+  onCleanup(
+    desktopPicture.on((next) => {
+      current.set(next);
+    }),
+  );
   const choices = desktopPictures();
   const hasDark = computed(() => !!current.get()?.dark);
 
@@ -223,7 +232,7 @@ function pictureSection(cx: ViewCx): Frame {
     label: string,
     selected: () => string | null,
     allowNone: boolean,
-    pick: (path: string | null) => void,
+    pick: (path: string | null) => unknown,
   ): Select {
     const value = computed(() => selected() ?? NO_PICTURE);
     const entries = computed(() => {
@@ -262,13 +271,20 @@ function pictureSection(cx: ViewCx): Frame {
     "Desktop Picture",
     () => current.get()?.path ?? null,
     true,
-    (path) => (path ? setDesktopPicture(path) : clearDesktopPicture()),
+    (path) => {
+      if (path) setDesktopPicture(path);
+      else clearDesktopPicture();
+    },
   );
   const darkSelect = pictureSelect(
     "Dark Mode Picture",
     () => current.get()?.dark ?? null,
     false,
-    (path) => path && setDarkDesktopPicture(path),
+    (path) => {
+      if (!path) return path;
+      setDarkDesktopPicture(path);
+      return undefined;
+    },
   );
 
   // Turning it on starts dark mode on the same picture, ready to change.
@@ -317,9 +333,11 @@ function pictureSection(cx: ViewCx): Frame {
       const at = ++checked;
       missing.set(false);
       const paths = [next?.path, next?.dark].filter((p): p is string => !!p);
-      void Promise.all(paths.map((p) => stat(p).catch(() => null))).then(
-        (entries) => at === checked && missing.set(entries.some((e) => !e)),
-      );
+      void Promise.all(paths.map((p) => stat(p).catch(() => null))).then((entries) => {
+        if (at !== checked) return false;
+        missing.set(entries.some((e) => !e));
+        return undefined;
+      });
     }),
   );
 
@@ -500,7 +518,7 @@ function displayView(cx: ViewCx): { root: Window } & Omit<DisplayView, "dispose"
   const fxBoxes = FX_ROWS.map((row, i) =>
     new Checkbox(row.label)
       .enabled(!row.needsTextures || canFx)
-      .bindChecked(computed(() => !!fx.get()[i]))
+      .bindChecked(computed(() => !!itemAt(fx.get(), i)))
       .onChange((on) => {
         setFxEnabled(row.id, on);
         const next = fx.get().slice();
@@ -601,7 +619,7 @@ function displayView(cx: ViewCx): { root: Window } & Omit<DisplayView, "dispose"
     .children(fxBoxes.slice(0, 2))
     .child(openRow)
     .child(closeRow)
-    .child(fxBoxes[2]!);
+    .child(fxBoxes[2]);
 
   const snapBox = new Checkbox("Snap windows to grid").bindChecked(snap).onChange((on) => {
     setSnapEnabled(on);
@@ -623,7 +641,9 @@ function displayView(cx: ViewCx): { root: Window } & Omit<DisplayView, "dispose"
   const tab = signal<AppearanceTab>("theme");
   const tabs = new TabbedPane<AppearanceTab>(TABS, { variant: "connected" })
     .bindValue(tab)
-    .onChange((value) => tab.set(value))
+    .onChange((value) => {
+      tab.set(value);
+    })
     .pane("theme", page(theme, typography))
     .pane("desktop", page(pictureSection(cx)))
     .pane("windows", page(effects, placement));

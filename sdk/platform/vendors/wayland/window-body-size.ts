@@ -21,7 +21,7 @@ export function applyWaylandBodySize<WindowIdentity extends object>(
   const win = record.win;
   if (!win || record.destroying || host.isMaximized(win) || host.isResizing(win)) return;
 
-  const framed = `${width}x${height}`;
+  const framed = `${String(width)}x${String(height)}`;
   if (
     record._framedSize?.win === win &&
     record._framedSize.framed === framed &&

@@ -1,3 +1,7 @@
+function isReply(value: unknown): value is Record<string, unknown> {
+  return value !== null && typeof value === "object" && !Array.isArray(value);
+}
+import { required } from "../../sdk/std/testing/required.ts";
 import { expect, test } from "bun:test";
 import { createNativeSkia } from "../../sdk/platform/native/skia/ffi.ts";
 import { verifyAngleArtifacts } from "../../sdk/platform/native/webgl/artifacts.ts";
@@ -21,20 +25,30 @@ const BROWSER = {
 };
 
 async function run(url: string, surfaces: ReturnType<typeof createNativeWorkerSurfaces>) {
-  const lease = surfaces.open(16, 16, "webgl");
+  const lease = surfaces.open(16, 16, "webgl", () => {});
   const worker = new Worker(new URL(url, import.meta.url).href);
-  const exited = new Promise<void>((resolve) => worker.addEventListener("close", () => resolve()));
+  const exited = new Promise<void>((resolve) => {
+    worker.addEventListener("close", () => {
+      resolve();
+    });
+  });
   const messages: Array<Record<string, unknown>> = [];
   try {
     await new Promise<void>((resolve, reject) => {
-      worker.onmessage = ({ data }) => {
+      worker.onmessage = ({ data }: MessageEvent<unknown>) => {
+        if (!isReply(data)) {
+          reject(new TypeError("Native GL worker reply is not a record"));
+          return;
+        }
         messages.push(data);
         const done = data.step
           ? data.step === "restored" || data.step === "error"
           : "results" in data || "error" in data;
         if (done) resolve();
       };
-      worker.onerror = (event) => reject(new Error(event.message));
+      worker.onerror = (event) => {
+        reject(new Error(event.message));
+      };
       postCanvasBindingsToWorker(worker, {}, { canvas: lease.transfer });
     });
     const frame = lease.take();
@@ -50,10 +64,16 @@ async function run(url: string, surfaces: ReturnType<typeof createNativeWorkerSu
 gpuTest(
   "native WebGL 1 matches the browser on the parity scenes and survives context loss",
   async () => {
-    const angleDirectory = await verifyAngleArtifacts(angleCache!);
-    const owner = createNativeSkia(library!);
+    const angleDirectory = await verifyAngleArtifacts(
+      required(angleCache, "scripts/native/webgl-parity-gpu.test.ts:53"),
+    );
+    const owner = createNativeSkia(required(library, "scripts/native/webgl-parity-gpu.test.ts:54"));
     const window = owner.createWindow(64, 64);
-    const surfaces = createNativeWorkerSurfaces({ library: library!, angleDirectory, window });
+    const surfaces = createNativeWorkerSurfaces({
+      library: required(library, "scripts/native/webgl-parity-gpu.test.ts:56"),
+      angleDirectory,
+      window,
+    });
     try {
       const parity = await run("../../docs/repros/webgl-parity-worker.ts", surfaces);
       expect(parity.messages.at(-1)).toEqual({ results: BROWSER });

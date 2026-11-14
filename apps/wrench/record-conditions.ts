@@ -26,19 +26,19 @@ function literal(text: string): string | null {
 function parseOne(text: string): RecordCondition | null {
   const m = /^([a-z][A-Za-z0-9_]*)\.value(\.trim\(\))?\s*(==|!=)\s*(.+)$/.exec(text);
   if (m) {
-    const value = literal(m[4]!.trim());
+    const value = literal(m[4].trim());
     if (value === null) return null;
     if (value === "" && m[3] === "!=")
-      return { field: m[1]!, check: "not-empty", value: "", trim: !!m[2] };
+      return { field: m[1], check: "not-empty", value: "", trim: !!m[2] };
     if (value === "" && m[3] === "==")
-      return { field: m[1]!, check: "empty", value: "", trim: !!m[2] };
+      return { field: m[1], check: "empty", value: "", trim: !!m[2] };
     if (m[2]) return null;
-    return { field: m[1]!, check: m[3] === "==" ? "equals" : "not-equals", value };
+    return { field: m[1], check: m[3] === "==" ? "equals" : "not-equals", value };
   }
   const contains = /^([a-z][A-Za-z0-9_]*)\.value\.contains\(("(?:[^"\\]|\\.)*")\)$/.exec(text);
   if (contains) {
-    const value = literal(contains[2]!);
-    return value === null ? null : { field: contains[1]!, check: "contains", value };
+    const value = literal(contains[2]);
+    return value === null ? null : { field: contains[1], check: "contains", value };
   }
   return null;
 }

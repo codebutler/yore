@@ -53,6 +53,7 @@ const DEFAULT_TIMEOUT = "--timeout=15000";
 const IDLE_TIMEOUT_MS = Number(process.env.BUN_TEST_IDLE_TIMEOUT_MS ?? 180_000);
 
 /** Runs `bun test` with output streamed through and returns it with the exit code. */
+/** @param {string[]} args */
 async function bunTest(args) {
   return runWithIdleWatchdog("bun", ["test", ...args], {
     idleTimeoutMs: IDLE_TIMEOUT_MS,
@@ -63,9 +64,10 @@ async function bunTest(args) {
 }
 
 /** A GitHub workflow-command property/message, escaped. */
-const escapeCommand = (text) =>
+const escapeCommand = /** @param {string} text */ (text) =>
   text.replaceAll("%", "%25").replaceAll("\r", "%0D").replaceAll("\n", "%0A");
 
+/** @param {string} title @param {string[]} lines */
 function report(title, lines) {
   const text = lines.join("\n");
   console.error(`\n${"=".repeat(72)}\n${text}\n${"=".repeat(72)}\n`);
@@ -84,8 +86,10 @@ function report(title, lines) {
  * was read, never a flaky test: it stops the run with that said, instead of
  * reporting a rerun that "failed" without running anything.
  */
+/** @param {string[]} extra @param {string[]} files */
 async function rerun(extra, files) {
   const missing = files.filter((f) => !existsSync(f));
+  /** @param {string} output */
   const noMatches = (output) => /Test filter .* had no matches|No tests found/.test(output);
   if (missing.length === 0) {
     const result = await bunTest([...extra, ...files.map((f) => `./${f}`)]);
@@ -104,20 +108,22 @@ const serial = process.argv.includes("--serial");
 const args = process.argv.slice(2).filter((a) => a !== "--serial");
 // The flags stay (write them as --flag=value), except --shard: a retry must
 // run its exact failed files rather than apply a second partition to them.
-const flags = args.filter((a) => a.startsWith("-") && !a.startsWith("--shard="));
+const flags = args.filter(
+  /** @param {string} a */ (a) => a.startsWith("-") && !a.startsWith("--shard="),
+);
 
 const first = await bunTest(
   serial ? [DEFAULT_TIMEOUT, ...args] : [PARALLEL, DEFAULT_TIMEOUT, ...args],
 );
 if (first.idle) {
   report("bun test shard stopped after no output", [
-    `No output for ${IDLE_TIMEOUT_MS / 1000} seconds; stopped this shard and its child processes.`,
+    `No output for ${String(IDLE_TIMEOUT_MS / 1000)} seconds; stopped this shard and its child processes.`,
     "Retrying this shard once in a fresh serial process.",
   ]);
   const retry = await bunTest([DEFAULT_TIMEOUT, ...args]);
   report("bun test shard serial retry", [
     retry.idle
-      ? `No output for another ${IDLE_TIMEOUT_MS / 1000} seconds; stopped the serial retry.`
+      ? `No output for another ${String(IDLE_TIMEOUT_MS / 1000)} seconds; stopped the serial retry.`
       : `Serial retry ${retry.code === 0 ? "passed" : "failed"}.`,
   ]);
   process.exit(retry.idle ? 1 : retry.code);
@@ -135,13 +141,13 @@ if (crashed) {
   report("bun test worker crashed", [
     ...crashes.crashed.map((c) => `A test worker crashed (${c.signal}) while running ${c.file}.`),
     ...crashes.reports.map((url) => `Crash report: ${url}`),
-    `${crashes.aborted.length} file(s) queued on the dead worker never ran.`,
+    `${String(crashes.aborted.length)} file(s) queued on the dead worker never ran.`,
   ]);
 }
 if (hard.length > 0) {
   // A real failure is not retried: a rerun could only hide it.
   console.error(
-    `\nNot rerunning anything: ${hard.length} failure(s) other than a timeout:\n` +
+    `\nNot rerunning anything: ${String(hard.length)} failure(s) other than a timeout:\n` +
       hard.map((h) => `  ${h}`).join("\n"),
   );
   process.exit(1);
@@ -149,12 +155,14 @@ if (hard.length > 0) {
 
 let ok = true;
 if (crashed) {
-  console.error(`Running the ${crashFiles.length} crashed and aborted file(s) in one worker.`);
+  console.error(
+    `Running the ${String(crashFiles.length)} crashed and aborted file(s) in one worker.`,
+  );
   const second = await rerun(["--parallel=1", DEFAULT_TIMEOUT, ...flags], crashFiles);
   const again = parseWorkerCrashes(second.output);
   ok &&= second.code === 0;
   report("bun test worker crash: second pass", [
-    `Second pass over ${crashFiles.length} file(s): ${second.code === 0 ? "passed" : "FAILED"}.`,
+    `Second pass over ${String(crashFiles.length)} file(s): ${second.code === 0 ? "passed" : "FAILED"}.`,
     ...again.crashed.map((c) => `It crashed again in ${c.file}.`),
   ]);
 }
@@ -163,15 +171,19 @@ if (crashed) {
 const slow = timedOut.filter((f) => !crashFiles.includes(f.file));
 if (slow.length > 0) {
   const files = filesOf(slow);
-  console.error(`\nRunning the ${files.length} file(s) with timed-out tests again, serially.`);
+  console.error(
+    `\nRunning the ${String(files.length)} file(s) with timed-out tests again, serially.`,
+  );
   const retry = await rerun([DEFAULT_TIMEOUT, ...flags], files);
   ok &&= retry.code === 0;
   report("bun test retried after timeout under load", [
-    `Retried after timeout under load: ${slow.length} test(s) in ${files.length} file(s).`,
+    `Retried after timeout under load: ${String(slow.length)} test(s) in ${String(files.length)} file(s).`,
     ...slow.map(
       (f) =>
         `  ${f.file}: ${f.title}` +
-        (f.ms !== null && f.timeoutMs !== null ? ` (${f.ms} ms, limit ${f.timeoutMs} ms)` : ""),
+        (f.ms !== null && f.timeoutMs !== null
+          ? ` (${String(f.ms)} ms, limit ${String(f.timeoutMs)} ms)`
+          : ""),
     ),
     `Serial rerun: ${retry.code === 0 ? "passed" : "FAILED"}.`,
   ]);

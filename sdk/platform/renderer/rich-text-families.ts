@@ -30,7 +30,10 @@ export function parseRichFontFamilies(value: string): readonly RichFontFamily[] 
   const ast = parse(value, { context: "value" }) as ValueNode;
   const nodes: ValueNode[] = [];
   ast.children?.forEach((node) => {
-    if (node.type === "Identifier") node.name = encodeIdentifier(decodeIdentifier(node.name!));
+    if (node.type === "Identifier") {
+      if (node.name === undefined) throw new Error("CSS identifier has no name");
+      node.name = encodeIdentifier(decodeIdentifier(node.name));
+    }
     nodes.push(node);
   });
   if (matchProperty("font-family", ast).error)
@@ -43,8 +46,14 @@ export function parseRichFontFamilies(value: string): readonly RichFontFamily[] 
     if (!quoted && group.some((node) => node.type !== "Identifier"))
       throw new Error("Unresolved rich font family");
     const name = quoted
-      ? group[0].value!
-      : group.map((node) => decodeIdentifier(node.name!)).join(" ");
+      ? group[0].value
+      : group
+          .map((node) => {
+            if (node.name === undefined) throw new Error("CSS identifier has no name");
+            return decodeIdentifier(node.name);
+          })
+          .join(" ");
+    if (name === undefined) throw new Error("CSS string has no value");
     const lower = name.toLowerCase();
     if (!quoted && wide.has(lower))
       throw new Error("CSS-wide font family needs inheritance context");

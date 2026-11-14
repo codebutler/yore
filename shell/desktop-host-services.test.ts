@@ -1,3 +1,5 @@
+import { requiredProperty } from "../sdk/std/testing/required.ts";
+import { required as requiredFixtureValue } from "../sdk/std/testing/required.ts";
 // The desktop's window host closing a window a program closed: through the
 // window system's animated close, and never leaving a window behind.
 
@@ -48,7 +50,14 @@ test("a window the desktop knows leaves through its close, not at once", async (
       { app: "probe", title: "Probe", width: 300, height: 200 },
       null,
     );
-    desktopHostServices().windows!.close!(win);
+    requiredProperty(
+      requiredFixtureValue(
+        desktopHostServices().windows,
+        "a window the desktop knows leaves through its close, not at once requires desktopHostServices().windows",
+      ),
+      "close",
+      "a window the desktop knows leaves through its close, not at once requires stable method close",
+    ).close(win);
     expect(win.lifecycle).toBe("mounted");
     expect(windowSystem(win).frameState().closed).toBe(true);
     expect(windowDeparture(win)).not.toBeNull();
@@ -63,7 +72,14 @@ test("a window the close declines still goes", () => {
     // Mounted, but not a window the desktop placed: nothing to animate.
     const win = new Window({ frame: { name: "Loose" } }).child(new Box());
     desk.host.environment.mount(win);
-    desktopHostServices().windows!.close!(win);
+    requiredProperty(
+      requiredFixtureValue(
+        desktopHostServices().windows,
+        "a window the close declines still goes requires desktopHostServices().windows",
+      ),
+      "close",
+      "a window the close declines still goes requires stable method close",
+    ).close(win);
     expect(win.lifecycle).toBe("disposed");
   } finally {
     desk.dispose();

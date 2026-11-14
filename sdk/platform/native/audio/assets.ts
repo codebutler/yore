@@ -14,7 +14,7 @@ export function nativeAudioAssets(repository: string) {
     if (!["http:", "https:", "data:", "blob:"].includes(target.protocol))
       throw new Error("Unsupported audio asset protocol");
     const response = await fetch(url instanceof Request ? url : target, { signal });
-    if (!response.ok) throw new Error(`Audio asset HTTP ${response.status}`);
+    if (!response.ok) throw new Error(`Audio asset HTTP ${String(response.status)}`);
     return new Uint8Array(await response.arrayBuffer());
   };
 }

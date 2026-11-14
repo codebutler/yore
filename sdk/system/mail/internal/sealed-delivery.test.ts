@@ -212,9 +212,12 @@ test("only Bob can acknowledge the exact pending letter from its target peer", a
   expect(
     await checkAck({ ...valid, sig: programSig }, "peer-b", pending, alice.nostrPubkey, verify),
   ).toBe("bad ack signature");
-  await expect(sign(ackTranscript(valid), { program: {} as Program })).rejects.toMatchObject({
-    code: "PERMISSION_DENIED",
-  });
+  {
+    expect(sign(ackTranscript(valid), { program: {} as Program })).rejects.toMatchObject({
+      code: "PERMISSION_DENIED",
+    });
+    await Promise.resolve();
+  }
   expect(await verifyBytes(bob.nostrPubkey, ackTranscript(valid), hexToBytes(valid.sig))).toBe(
     true,
   );

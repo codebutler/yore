@@ -214,7 +214,7 @@ test("sanitizeProfile enforces the length and count caps", () => {
   const out = sanitizeProfile({
     name: "x".repeat(100),
     bio: "y".repeat(500),
-    links: Array.from({ length: 10 }, (_, i) => `https://e.com/${i}`),
+    links: Array.from({ length: 10 }, (_, i) => `https://e.com/${String(i)}`),
   });
   expect(out.name.length).toBe(PROFILE_LIMITS.name);
   expect(out.bio.length).toBe(PROFILE_LIMITS.bio);

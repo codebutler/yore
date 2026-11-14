@@ -1,3 +1,4 @@
+import { required as requireFixture } from "../../../std/testing/required.ts";
 import { expect, test } from "bun:test";
 import { fileURLToPath } from "node:url";
 import init from "../../../../vendor/canvaskit/canvaskit.cjs";
@@ -37,7 +38,10 @@ function key(kind: "down" | "up") {
 test("desktop recovery fail-closes a same-widget key reacquired by real renderer cleanup", async () => {
   const servicesOwner = recordingEnvironment(160);
   const { geometry: _geometry, ...services } = servicesOwner.environment.services;
-  const surface = kit.MakeSurface(160, 100)!;
+  const surface = requireFixture(
+    kit.MakeSurface(160, 100),
+    "desktop-input-router-skia.test.ts:40: expected kit.MakeSurface(160, 100)",
+  );
   const text = new SkiaText(kit, {});
   const host = await createSkiaDesktopEnvironment({
     kit,
@@ -93,7 +97,7 @@ test("desktop recovery fail-closes a same-widget key reacquired by real renderer
     button.focus();
     servicesOwner.keyboard.dispatch(key("down"));
     const tree = host.renderer.tree(window.frameId());
-    const originalOperation = tree.inputs.heldKeyOperations(button.id)[0]!.operation;
+    const originalOperation = tree.inputs.heldKeyOperations(button.id)[0].operation;
 
     // DesktopInputRoots.snapshot is a callback-free identity/order capture.
     const focusBeforeSnapshot = [...focus];
@@ -114,7 +118,7 @@ test("desktop recovery fail-closes a same-widget key reacquired by real renderer
     servicesOwner.keyboard.dispatch(key("down"));
     expect(tree.keyPressed).toBe(button.id);
     expect(tree.inputs.heldKeyOperations(button.id)).toHaveLength(1);
-    expect(tree.inputs.heldKeyOperations(button.id)[0]!.operation).not.toBe(originalOperation);
+    expect(tree.inputs.heldKeyOperations(button.id)[0].operation).not.toBe(originalOperation);
     expect(servicesOwner.keyboard.activeSequenceCount).toBe(1);
 
     servicesOwner.keyboard.dispatch(key("up"));

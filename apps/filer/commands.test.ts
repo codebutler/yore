@@ -1,14 +1,18 @@
+import { required as requiredFixtureValue } from "../../sdk/std/testing/required.ts";
 import { expect, test } from "bun:test";
 import { RecordingRenderer } from "../../sdk/gui/widget-kernel.ts";
 import { Box, Window } from "../../sdk/gui/toolkit.ts";
 import { windowSystem } from "../../sdk/gui/internal/window-system.ts";
 import { signal } from "../../sdk/std/signal.ts";
 import { buildFilerView, type FilerDocumentTab } from "./view.ts";
+import { recordingEnvironment } from "../../sdk/gui/test-environment.ts";
 
 function recordingWindow(): Window {
   const root = new Window({ frame: { name: "filer-commands", noTitlebar: true, noResize: true } });
   const mounted = root.mount(new RecordingRenderer(), "filer-commands");
-  root.own(() => mounted.unmount());
+  root.own(() => {
+    mounted.unmount();
+  });
   windowSystem(root).reveal(false);
   return root;
 }
@@ -60,7 +64,10 @@ test("Filer declares its commands, an empty title list and the old toolbar as de
     ["filer.view-columns", "as Columns", []],
   ];
   for (const [id, label, chords] of spec) {
-    const command = win.command(id)!;
+    const command = requiredFixtureValue(
+      win.command(id),
+      "Filer declares its commands, an empty title list and the old toolbar as default requires win.command(id)",
+    );
     expect([id, command.getLabel(), command.getShortcuts()]).toEqual([id, label, chords]);
   }
   expect(win.getTitleCommands()).toEqual([]);
@@ -78,15 +85,24 @@ test("Filer declares its commands, an empty title list and the old toolbar as de
 test("navigation commands call the tab's history and follow what it allows", () => {
   const calls: string[] = [];
   const { win, navState } = build(calls);
-  const back = win.command("filer.back")!;
-  const up = win.command("filer.up")!;
+  const back = requiredFixtureValue(
+    win.command("filer.back"),
+    'navigation commands call the tab\'s history and follow what it allows requires win.command("filer.back")',
+  );
+  const up = requiredFixtureValue(
+    win.command("filer.up"),
+    'navigation commands call the tab\'s history and follow what it allows requires win.command("filer.up")',
+  );
   expect([back.isEnabled(), up.isEnabled()]).toEqual([false, false]);
   navState.set({ back: true, forward: false, up: true });
-  expect([back.isEnabled(), win.command("filer.forward")!.isEnabled(), up.isEnabled()]).toEqual([
-    true,
-    false,
-    true,
-  ]);
+  expect([
+    back.isEnabled(),
+    requiredFixtureValue(
+      win.command("filer.forward"),
+      'navigation commands call the tab\'s history and follow what it allows requires win.command("filer.forward")',
+    ).isEnabled(),
+    up.isEnabled(),
+  ]).toEqual([true, false, true]);
   back.run();
   up.run();
   expect(calls).toEqual(["back", "up"]);
@@ -96,7 +112,10 @@ test("Find opens the closed Find panel and leaves an open one open", () => {
   const { win, view } = build([]);
   expect(view.findVisible.get()).toBe(false);
   expect(view.dock.isPanelVisible("places")).toBe(true);
-  const find = win.command("filer.find")!;
+  const find = requiredFixtureValue(
+    win.command("filer.find"),
+    'Find opens the closed Find panel and leaves an open one open requires win.command("filer.find")',
+  );
   find.run();
   expect(view.findVisible.get()).toBe(true);
   find.run();
@@ -117,22 +136,137 @@ test("Find opens the closed Find panel and leaves an open one open", () => {
 test("view commands are radios that follow and set the view mode", () => {
   const { win, view } = build([]);
   const ids = ["filer.view-list", "filer.view-icons", "filer.view-columns"];
-  expect(ids.map((id) => win.command(id)!.getIndicator())).toEqual(["radio", "radio", "radio"]);
-  expect(ids.map((id) => win.command(id)!.isChecked())).toEqual([false, true, false]);
-  win.command("filer.view-columns")!.run();
+  expect(
+    ids.map((id) =>
+      requiredFixtureValue(
+        win.command(id),
+        "view commands are radios that follow and set the view mode requires win.command(id)",
+      ).getIndicator(),
+    ),
+  ).toEqual(["radio", "radio", "radio"]);
+  expect(
+    ids.map((id) =>
+      requiredFixtureValue(
+        win.command(id),
+        "view commands are radios that follow and set the view mode requires win.command(id)",
+      ).isChecked(),
+    ),
+  ).toEqual([false, true, false]);
+  requiredFixtureValue(
+    win.command("filer.view-columns"),
+    'view commands are radios that follow and set the view mode requires win.command("filer.view-columns")',
+  ).run();
   expect(view.viewMode.get()).toBe("columns");
-  expect(ids.map((id) => win.command(id)!.isChecked())).toEqual([false, false, true]);
+  expect(
+    ids.map((id) =>
+      requiredFixtureValue(
+        win.command(id),
+        "view commands are radios that follow and set the view mode requires win.command(id)",
+      ).isChecked(),
+    ),
+  ).toEqual([false, false, true]);
 });
 
 test("tab commands open, close and step through the tabs", () => {
   const calls: string[] = [];
   const { win, activeTab } = build(calls);
-  win.command("filer.new-tab")!.run();
-  win.command("filer.close-tab")!.run();
+  requiredFixtureValue(
+    win.command("filer.new-tab"),
+    'tab commands open, close and step through the tabs requires win.command("filer.new-tab")',
+  ).run();
+  requiredFixtureValue(
+    win.command("filer.close-tab"),
+    'tab commands open, close and step through the tabs requires win.command("filer.close-tab")',
+  ).run();
   expect(calls).toEqual(["new", "close:a"]);
-  win.command("filer.next-tab")!.run();
+  requiredFixtureValue(
+    win.command("filer.next-tab"),
+    'tab commands open, close and step through the tabs requires win.command("filer.next-tab")',
+  ).run();
   expect(activeTab.get()).toBe("b");
-  win.command("filer.previous-tab")!.run();
-  win.command("filer.previous-tab")!.run();
+  requiredFixtureValue(
+    win.command("filer.previous-tab"),
+    'tab commands open, close and step through the tabs requires win.command("filer.previous-tab")',
+  ).run();
+  requiredFixtureValue(
+    win.command("filer.previous-tab"),
+    'tab commands open, close and step through the tabs requires win.command("filer.previous-tab")',
+  ).run();
   expect(activeTab.get()).toBe("c");
 });
+
+for (const route of ["back", "new-tab"] as const) {
+  test(`Filer ${route} retains native callback completion through window disposal`, async () => {
+    const host = recordingEnvironment();
+    const window = new Window({ frame: { name: `filer-${route}-completion` } });
+    host.environment.mount(window);
+    const { promise: completion, reject } = Promise.withResolvers<undefined>();
+    const receivers: unknown[] = [];
+    function action(this: unknown) {
+      receivers.push(this);
+      return completion;
+    }
+    const callbacks = {
+      treeRoots: () => [],
+      treeExpanded: () => new Set<string>(),
+      onTreeSelect() {},
+      onTreeToggle() {},
+      onTreeContext() {},
+      initialPath: "/",
+      tabs: signal<readonly FilerDocumentTab[]>([tab("a")]),
+      activeTab: signal<string | null>("a"),
+      onNewTab: action,
+      onCloseTab() {},
+      onAdoptTab() {},
+      windowHost() {},
+      preview: new Box(),
+      onBack: action,
+      onForward() {},
+      onUp() {},
+      navState: signal({ back: true, forward: false, up: false }),
+    };
+    buildFilerView(window, callbacks);
+    windowSystem(window).reveal(false);
+    window.setVisibility(true).activate();
+    window.flush();
+    const button = requiredFixtureValue(
+      window.command(`filer.${route}`),
+      "Filer declares its navigation command",
+    ).toolButton();
+    window.child(button);
+    window.flush();
+    try {
+      host.renderer.emit({
+        type: "press",
+        id: button.id,
+        button: 0,
+        clientX: 0,
+        clientY: 0,
+        clickCount: 1,
+        pointerType: "mouse",
+        bounds: { left: 0, top: 0, right: 32, bottom: 32, width: 32, height: 32 },
+        modifiers: { shift: false, alt: false, ctrl: false, meta: false },
+      });
+      expect(receivers).toEqual([callbacks]);
+      let finished = false;
+      const settled = host.environment.retirement.settled().then(
+        () => {
+          finished = true;
+        },
+        (error: unknown) => {
+          finished = true;
+          return error;
+        },
+      );
+      await Promise.resolve();
+      expect(finished).toBe(false);
+      window.dispose();
+      const failure = new Error(`Filer ${route} failed`);
+      reject(failure);
+      expect(await settled).toBe(failure);
+    } finally {
+      window.dispose();
+      host.environment.dispose();
+    }
+  });
+}

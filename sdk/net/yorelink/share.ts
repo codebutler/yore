@@ -172,7 +172,9 @@ export function makeShareInfo({
         height: 260,
         // The × hides (like toggling the chip), it doesn't end the session —
         // reopen from the statusbar. Real teardown happens in close().
-        onClose: () => hide(),
+        onClose: () => {
+          hide();
+        },
       },
       (dialog) => {
         dialog.child(root);

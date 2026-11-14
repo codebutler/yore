@@ -1,3 +1,4 @@
+import { itemAt } from "../std/array.ts";
 import { afterEach, beforeEach, expect, test } from "bun:test";
 import { RecordingRenderer } from "../gui/widget-kernel.ts";
 import { Canvas } from "../gui/toolkit.ts";
@@ -24,7 +25,10 @@ class FakeWorker {
   }
   postMessage(data: Posted["data"], transfer: Transferable[] = []): void {
     this.posted.push({ data, transfer });
-    if (data.type === "quit") queueMicrotask(() => this.emit({ type: "quit-done" }));
+    if (data.type === "quit")
+      queueMicrotask(() => {
+        this.emit({ type: "quit-done" });
+      });
   }
   terminate(): void {
     this.terminated = true;
@@ -93,7 +97,7 @@ async function started(displayPaced = true) {
 
 test("boot names the engine and the pack and carries the canvas", async () => {
   const { fake, session } = await started();
-  const boot = fake.sent("boot")[0]?.data;
+  const boot = itemAt(fake.sent("boot"), 0)?.data;
   expect(boot?.moduleUrl).toEndWith("/vendor/projectm/projectm.mjs");
   expect(boot?.packUrl).toEndWith("/vendor/projectm/cream-of-the-crop.pack");
   expect(boot?.canvas).toEqual({ fake: "surface" });
@@ -147,7 +151,7 @@ test("pushAudio trims to fresh samples", async () => {
   // Display-paced: the samples wait for the frame callback.
   expect(fake.sent("frame")).toHaveLength(0);
   renderer.emit({ type: "canvas-worker-frame", id: canvas.id });
-  const frame = fake.sent("frame")[0];
+  const frame = itemAt(fake.sent("frame"), 0);
   const pcm = frame?.data.pcm as Uint8Array;
   const fresh = freshSampleCount(1 / 60, 48000, 2048);
   expect(pcm.length).toBe(fresh);
@@ -277,12 +281,12 @@ test("display-paced and suspended, a frame callback is still the worker's cue to
   const frames = fake.sent("frame");
   expect(frames).toHaveLength(1);
   // The audio handed over while suspended was dropped: an empty cue.
-  expect((frames[0]!.data.pcm as Uint8Array).length).toBe(0);
+  expect((frames[0].data.pcm as Uint8Array).length).toBe(0);
   // Resuming needs nothing further: the next callback carries audio again.
   session.suspend(false);
   session.pushAudio(new Uint8Array(2048).fill(200), 1 / 60);
   renderer.emit({ type: "canvas-worker-frame", id: canvas.id });
-  expect((fake.sent("frame")[1]!.data.pcm as Uint8Array).length).toBeGreaterThan(0);
+  expect((fake.sent("frame")[1].data.pcm as Uint8Array).length).toBeGreaterThan(0);
   await session.dispose();
 });
 

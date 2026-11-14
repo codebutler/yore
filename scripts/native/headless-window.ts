@@ -87,7 +87,8 @@ export function createHeadlessWindow(
     surface?.dispose();
     complete = false;
     surface = kit.MakeSurface(pixels.width, pixels.height);
-    if (!surface) throw new Error(`Headless raster ${pixels.width}×${pixels.height} failed`);
+    if (!surface)
+      throw new Error(`Headless raster ${String(pixels.width)}×${String(pixels.height)} failed`);
     return surface;
   };
 

@@ -1,3 +1,4 @@
+import { propertyAt } from "../../../std/record.ts";
 import type { DesktopKeySample } from "../../remote-desktop.ts";
 
 type Modifier = "ctrl" | "alt" | "shift" | "meta";
@@ -38,11 +39,16 @@ function modifier(token: string): Modifier | null {
 
 function identity(token: string, shifted: boolean): KeyIdentity | null {
   const name = token === "esc" ? "escape" : token === "return" ? "enter" : token;
-  const special = specialKeys[name];
+  const special = propertyAt(specialKeys, name);
   if (special) return special;
   if (/^f(?:[1-9]|1[0-2])$/.test(name)) {
     const number = Number(name.slice(1));
-    return { key: `F${number}`, code: `F${number}`, keyCode: 111 + number, location: 0 };
+    return {
+      key: `F${String(number)}`,
+      code: `F${String(number)}`,
+      keyCode: 111 + number,
+      location: 0,
+    };
   }
   if (/^[a-z]$/.test(name)) {
     const upper = name.toUpperCase();
@@ -56,7 +62,7 @@ function identity(token: string, shifted: boolean): KeyIdentity | null {
   if (/^[0-9]$/.test(name)) {
     const number = Number(name);
     return {
-      key: shifted ? ")!@#$%^&*("[number]! : name,
+      key: shifted ? ")!@#$%^&*("[number] : name,
       code: `Digit${name}`,
       keyCode: 48 + number,
       location: 0,

@@ -81,12 +81,12 @@ function procedureName(fn: string): string {
 export function frameLabel(frame: RunFrame, unitName: (unit: string) => string): string {
   const lib = frame.imported;
   if (lib)
-    return `${lib.title} › ${lib.module}${frame.function === "(script)" ? " (top level)" : `.${procedureName(frame.function)}`}, line ${frame.line}`;
+    return `${lib.title} › ${lib.module}${frame.function === "(script)" ? " (top level)" : `.${procedureName(frame.function)}`}, line ${String(frame.line)}`;
   if (frame.library || !frame.unit) return "[Library code]";
   const name = unitName(frame.unit);
   return frame.function === "(script)"
-    ? `${name} (top level), line ${frame.line}`
-    : `${name}.${procedureName(frame.function)}, line ${frame.line}`;
+    ? `${name} (top level), line ${String(frame.line)}`
+    : `${name}.${procedureName(frame.function)}, line ${String(frame.line)}`;
 }
 
 /** Innermost first; each run of library frames (Wren's stdlib, Wrench's
@@ -97,10 +97,14 @@ export function stackRows(pause: RunPause, unitName: (unit: string) => string): 
   for (const frame of pause.frames) {
     if (frame.library && !frame.imported) {
       if (rows[rows.length - 1]?.frame === null) continue;
-      rows.push({ id: `lib${frame.index}`, label: "[Library code]", frame: null });
+      rows.push({ id: `lib${String(frame.index)}`, label: "[Library code]", frame: null });
       continue;
     }
-    rows.push({ id: `f${frame.index}`, label: frameLabel(frame, unitName), frame: frame.index });
+    rows.push({
+      id: `f${String(frame.index)}`,
+      label: frameLabel(frame, unitName),
+      frame: frame.index,
+    });
   }
   // Under Debug Test, a stop in the program: the test waiting on it is the
   // last row. Its frames are not available while it waits inside a driver
@@ -123,11 +127,11 @@ export const GLOBALS_NODE = "globals";
 const PLACEHOLDER = "…";
 
 export function frameKey(frame: number, index: number): string {
-  return `f${frame}.${index}`;
+  return `f${String(frame)}.${String(index)}`;
 }
 
 export function globalKey(index: number): string {
-  return `g.${index}`;
+  return `g.${String(index)}`;
 }
 
 /** The value a Locals node id names, or null for anything else. */
@@ -135,10 +139,10 @@ export function refOfKey(key: string): WrenValueRef | null {
   const [head, ...rest] = key.split("/");
   const path = rest.map(Number);
   if (path.some((n) => !Number.isInteger(n) || n < 0)) return null;
-  const frame = /^f(\d+)\.(\d+)$/.exec(head ?? "");
+  const frame = /^f(\d+)\.(\d+)$/.exec(head);
   if (frame)
     return { root: { kind: "frame", frame: Number(frame[1]), index: Number(frame[2]) }, path };
-  const global = /^g\.(\d+)$/.exec(head ?? "");
+  const global = /^g\.(\d+)$/.exec(head);
   if (global) return { root: { kind: "global", index: Number(global[1]) }, path };
   return null;
 }
@@ -181,7 +185,7 @@ export function valueNode(
     id: key,
     label: variableLabel(v),
     children: children
-      ? children.map((child, i) => valueNode(`${key}/${i}`, child, loaded))
+      ? children.map((child, i) => valueNode(`${key}/${String(i)}`, child, loaded))
       : [{ id: `${key}/${PLACEHOLDER}`, label: PLACEHOLDER, muted: true }],
   };
 }
@@ -222,7 +226,7 @@ export function stopWhere(pause: RunPause, unitName: (unit: string) => string): 
   if (!frame) return "In the test.";
   const name = frame.unit ? unitName(frame.unit) : "";
   const fn = `${name ? `${name}.` : ""}${frame.function.replace(/\(.*\)$/, "")}`;
-  const loc = pause.unit ? ` at line ${pause.line} of ${unitName(pause.unit)}` : "";
+  const loc = pause.unit ? ` at line ${String(pause.line)} of ${unitName(pause.unit)}` : "";
   return `In ${fn}${loc}.`;
 }
 

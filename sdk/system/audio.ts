@@ -403,7 +403,13 @@ export class SoundStream {
       throw new Error("Audio.stream takes 1 (mono) or 2 (stereo) channels.");
     this.#rate = sampleRate;
     this.#channels = channels;
-    signal?.addEventListener("abort", () => this.close(), { once: true });
+    signal?.addEventListener(
+      "abort",
+      () => {
+        this.close();
+      },
+      { once: true },
+    );
   }
 
   /** Samples per second. */
@@ -428,7 +434,7 @@ export class SoundStream {
     const channels = Array.from({ length: this.#channels }, () => new Float32Array(n));
     for (let i = 0; i < n; i++)
       for (let c = 0; c < this.#channels; c++)
-        channels[c]![i] = Math.max(-1, Math.min(1, samples[i * this.#channels + c] ?? 0));
+        channels[c][i] = Math.max(-1, Math.min(1, samples[i * this.#channels + c] ?? 0));
     this.#player.play(this.#rate, channels);
   }
 
@@ -634,7 +640,14 @@ export async function synth(options: { signal?: AbortSignal } = {}): Promise<Syn
   }
   const s = makeSynth(backend);
   if (options.signal?.aborted) s.close();
-  else options.signal?.addEventListener("abort", () => s.close(), { once: true });
+  else
+    options.signal?.addEventListener(
+      "abort",
+      () => {
+        s.close();
+      },
+      { once: true },
+    );
   return s;
 }
 

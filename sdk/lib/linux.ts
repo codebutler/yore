@@ -448,14 +448,15 @@ export function createKernelService(
         mode,
         state.base ? img.stateBaseline : undefined,
         state.base
-          ? (written, total) =>
+          ? (written, total) => {
               reportBootProgress({
                 stage: "restoring",
                 mode,
                 installed: state.installed,
                 written,
                 total,
-              })
+              });
+            }
           : undefined,
       );
       await advertiseGuestBootDurability();
@@ -554,7 +555,9 @@ export function createKernelService(
         squashfs: img.squashfs,
         stateDisk: {
           image: stateImage,
-          onDirty: () => scheduleDiskAutosave(),
+          onDirty: () => {
+            scheduleDiskAutosave();
+          },
         },
         nixCacheBaseUrl: img.nixCacheBaseUrl ?? undefined,
         vfs: ninePVfs(guestVfs),
@@ -708,7 +711,7 @@ export function createKernelService(
       }
       return h;
     })();
-    const guarded = attempt.catch(async (error) => {
+    const guarded = attempt.catch(async (error: unknown) => {
       const mode = activeMode ?? opts.mode?.() ?? "mmu";
       reportBootProgress({
         stage: "error",
@@ -965,7 +968,7 @@ export function createKernelService(
     let vt;
     if (freeList.length) vt = freeList.pop() as number;
     else if (nextConsole < userConsoleCount()) vt = nextConsole++;
-    else throw new Error(`Linux: all ${userConsoleCount()} terminals are already open`);
+    else throw new Error(`Linux: all ${String(userConsoleCount())} terminals are already open`);
 
     const session: NixConsoleSession = makeConsoleSession(h.console(vt), {
       // Closing a window frees its console for reuse; the kernel stays running.
@@ -1016,7 +1019,7 @@ export function createKernelService(
       if (!compositorReady) {
         compositorReady = await getWaylandCompositor(waylandWindowHost);
       }
-    })().catch((e) => {
+    })().catch((e: unknown) => {
       // Reset so a later attempt can retry (e.g. transient compositor load fail).
       wlProxyPromise = null;
       throw e;

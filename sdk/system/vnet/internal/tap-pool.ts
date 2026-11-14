@@ -17,13 +17,14 @@ function frameSummary(f: Uint8Array): string | null {
   if (f.length < 34 || f[12] !== 0x08 || f[13] !== 0x00) return null; // not IPv4
   const ihl = (f[14] & 0x0f) * 4;
   const proto = f[14 + 9];
-  const dip = `${f[14 + 16]}.${f[14 + 17]}.${f[14 + 18]}.${f[14 + 19]}`;
+  const dip = `${String(f[14 + 16])}.${String(f[14 + 17])}.${String(f[14 + 18])}.${String(f[14 + 19])}`;
   const l4 = 14 + ihl;
   if (proto === 6 && f.length >= l4 + 14) {
     const dport = (f[l4 + 2] << 8) | f[l4 + 3];
-    return `TCP → ${dip}:${dport} flags 0x${f[l4 + 13].toString(16)}`;
+    return `TCP → ${dip}:${String(dport)} flags 0x${f[l4 + 13].toString(16)}`;
   }
-  if (proto === 17 && f.length >= l4 + 4) return `UDP → ${dip}:${(f[l4 + 2] << 8) | f[l4 + 3]}`;
+  if (proto === 17 && f.length >= l4 + 4)
+    return `UDP → ${dip}:${String((f[l4 + 2] << 8) | f[l4 + 3])}`;
   return null;
 }
 

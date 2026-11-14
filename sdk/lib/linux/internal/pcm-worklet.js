@@ -18,7 +18,7 @@
 // ordinary page module.
 const workletScope = /** @type {{
  * AudioWorkletProcessor: new () => { port: MessagePort },
- * registerProcessor: (name: string, ctor: new () => { process(...args: unknown[]): boolean }) => void,
+ * registerProcessor: (name: string, ctor: new () => { process(inputs:Float32Array[][],outputs:Float32Array[][]): boolean }) => void,
  * sampleRate: number,
  * }} */ (/** @type {unknown} */ (globalThis));
 
@@ -33,10 +33,15 @@ class GuestPcmProcessor extends workletScope.AudioWorkletProcessor {
     this.queuedFrames = 0;
     this.cursor = 0; // fractional frame position within queue[0]
     this.port.onmessage = (e) => {
+      /** @type {unknown} */
       const m = e.data;
-      if (!m) return;
-      if (m.type === "pcm" && m.buf) {
-        const channels = m.channels === 1 ? 1 : 2;
+      if (typeof m !== "object" || m === null || !("type" in m)) return;
+      if (
+        m.type === "pcm" &&
+        "buf" in m &&
+        (m.buf instanceof ArrayBuffer || m.buf instanceof SharedArrayBuffer)
+      ) {
+        const channels = "channels" in m && m.channels === 1 ? 1 : 2;
         const data = new Int16Array(m.buf);
         const frames = Math.floor(data.length / channels);
         if (this.queuedFrames + frames > MAX_BUFFERED_FRAMES) {
@@ -53,7 +58,12 @@ class GuestPcmProcessor extends workletScope.AudioWorkletProcessor {
     };
   }
 
-  /** Read (frame, ch) from the head chunk with linear interpolation. */
+  /** Read (frame, ch) from the head chunk with linear interpolation.
+   * @param {{data:Int16Array,channels:number}} chunk
+   * @param {number} frame
+   * @param {number} frac
+   * @param {number} ch
+   */
   _sample(chunk, frame, frac, ch) {
     const channels = chunk.channels;
     const frames = Math.floor(chunk.data.length / channels);
@@ -66,13 +76,15 @@ class GuestPcmProcessor extends workletScope.AudioWorkletProcessor {
     return a + (b - a) * frac;
   }
 
+  /** @param {Float32Array[][]} _inputs
+   * @param {Float32Array[][]} outputs */
   process(_inputs, outputs) {
     const out = outputs[0];
     const left = out[0];
     const right = out.length > 1 ? out[1] : out[0];
     const step = GUEST_RATE / workletScope.sampleRate;
     for (let i = 0; i < left.length; i++) {
-      const head = this.queue[0];
+      const head = this.queue.at(0);
       if (!head) {
         left[i] = 0;
         right[i] = 0;

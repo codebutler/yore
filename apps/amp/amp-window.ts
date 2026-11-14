@@ -22,7 +22,7 @@ import {
 } from "../../sdk/gui/toolkit.ts";
 import { pushHandler } from "../../sdk/system/keyboard.ts";
 import { openContextMenu } from "../../sdk/gui/menu.ts";
-import { environmentOf } from "../../sdk/gui/environment.ts";
+import { environmentOf, mountedEnvironmentOf } from "../../sdk/gui/environment.ts";
 import {
   startMilkdrop,
   type MilkdropOptions,
@@ -45,9 +45,10 @@ import { createSeekBar } from "../../sdk/gui/seek-bar.ts";
 import { mountSequencer, type SequencerHandle } from "./sequencer.ts";
 import type { AmpStore, VizMode } from "./store.ts";
 import type { Track } from "./amp-model.ts";
-import type { AmpMidi } from "./backend.ts";
+import { observeAmpFailure, type AmpMidi } from "./backend.ts";
 import { canvasPainterWorker, type PainterWorker } from "../../sdk/gui/canvas-surface.ts";
 import type { VizFrame } from "./viz-frame.ts";
+import { itemAt } from "../../sdk/std/array.ts";
 
 const NOW_PLAYING_SEPARATOR = "   •   ";
 const STEP_MS = 350;
@@ -63,7 +64,7 @@ const VIZ_LABELS: Readonly<Record<VizMode, string>> = {
 
 export interface AmpDriverCallbacks {
   onSeek: (sec: number) => void;
-  onPlayTrack: (track: Track) => void;
+  onPlayTrack: (track: Track) => unknown;
   onReorder: () => void;
   onVizFrame?: () => void;
   onBackendMenu: (x: number, y: number) => void;
@@ -197,20 +198,25 @@ export function createAmpDriver(
       const charCount = (text + NOW_PLAYING_SEPARATOR).length;
       span.marquee(charCount * STEP_MS, charCount);
     };
-    fontsReady().then(() =>
+    const owner = mountedEnvironmentOf(host);
+    const fontCompletion = fontsReady().then(() =>
       desktopEnvironment().services.scheduler.frame(() => {
         if (nowPlayingText !== span) return;
         if (span.lifecycle === "disposed" || host.lifecycle === "disposed") return;
         measure();
       }),
     );
+    if (owner) owner.retirement.own(fontCompletion);
+    else observeAmpFailure(fontCompletion, "[amp] font measurement failed:");
   }
 
   // ── seek bar ────────────────────────────────────────────────────────────
   function attachSeek(host: Box): void {
     seek = createSeekBar({
       ariaLabel: "Track position",
-      onScrub: (ms: number) => cb.onSeek(ms * 0.001),
+      onScrub: (ms: number) => {
+        cb.onSeek(ms * 0.001);
+      },
     });
     host.child(seek);
   }
@@ -320,7 +326,7 @@ export function createAmpDriver(
     });
   }
 
-  function seqInit(midi: AmpMidi): void {
+  function seqInit(midi: AmpMidi | null | undefined): void {
     if (!seqHandle || !midi) return;
     seqHandle.resetMutes();
     seqHandle.init(midi, { onMuteToggle: cb.onMuteToggle });
@@ -406,15 +412,19 @@ export function createAmpDriver(
     statusText = status;
     vizCanvas = canvas;
     vizWorker = canvasPainterWorker(canvas, new URL("./viz-worker.ts", import.meta.url));
-    canvas.onClick(() => cycleVizMode());
+    canvas.onClick(() => {
+      cycleVizMode();
+    });
     // The Viz's own menu: which visualizer, then the current one's options.
     // The marquee and the sequencer keep the backend menu.
-    host.onRightClick((event) => openVizMenu(event.x, event.y));
+    host.onRightClick((event) => {
+      openVizMenu(event.x, event.y);
+    });
   }
 
   function cycleVizMode(): void {
     const before = store.vizMode.get();
-    setVizMode(VIZ_CYCLE[(VIZ_CYCLE.indexOf(before) + 1) % VIZ_CYCLE.length] as VizMode);
+    setVizMode(VIZ_CYCLE[(VIZ_CYCLE.indexOf(before) + 1) % VIZ_CYCLE.length]);
   }
 
   function setVizMode(next: VizMode): void {
@@ -461,6 +471,9 @@ export function createAmpDriver(
         barPeakVel = new Float32Array(N_BARS);
         barPeakHold = new Uint8Array(N_BARS);
       }
+      const velocity = barPeakVel;
+      const hold = barPeakHold;
+      if (!velocity || !hold) throw new Error("Spectrum peak buffers must initialize together");
       const HOLD_FRAMES = 18;
       const GRAVITY = 0.00045;
       const levels: number[] = [];
@@ -474,13 +487,13 @@ export function createAmpDriver(
         levels.push(v);
         if (v >= barPeaks[i]) {
           barPeaks[i] = v;
-          barPeakVel![i] = 0;
-          barPeakHold![i] = HOLD_FRAMES;
-        } else if (barPeakHold![i] > 0) {
-          barPeakHold![i]--;
+          velocity[i] = 0;
+          hold[i] = HOLD_FRAMES;
+        } else if (hold[i] > 0) {
+          hold[i]--;
         } else {
-          barPeakVel![i] += GRAVITY;
-          barPeaks[i] = Math.max(0, barPeaks[i] - barPeakVel![i]);
+          velocity[i] += GRAVITY;
+          barPeaks[i] = Math.max(0, barPeaks[i] - velocity[i]);
         }
         peaks.push(barPeaks[i] > v + 0.02 ? barPeaks[i] : -1);
       }
@@ -611,8 +624,12 @@ export function createAmpDriver(
       clicks.dispose();
       if (milkdropPointer === pointer) milkdropPointer = null;
     });
-    canvas.onClick((e) => pointer.press(e.clickCount, e.activatedWindow));
-    canvas.onDoubleClick(() => pointer.doubleClick());
+    canvas.onClick((e) => {
+      pointer.press(e.clickCount, e.activatedWindow);
+    });
+    canvas.onDoubleClick(() => {
+      pointer.doubleClick();
+    });
     // onResize bubbles: only this canvas's own size is the session's.
     canvas.onResize((e) => {
       if (e.id !== canvas.id) return;
@@ -766,7 +783,8 @@ export function createAmpDriver(
 
   /** "Loading MilkDrop… 42%", or the megabytes so far when the size is unknown. */
   function loadingText({ loaded, total }: MilkdropProgress): string {
-    if (total) return `Loading MilkDrop… ${Math.min(100, Math.floor((loaded / total) * 100))}%`;
+    if (total)
+      return `Loading MilkDrop… ${String(Math.min(100, Math.floor((loaded / total) * 100)))}%`;
     // Nothing yet (the engine came first): no "0.0 MB".
     if (!loaded) return "Loading MilkDrop…";
     return `Loading MilkDrop… ${(loaded / 1_000_000).toFixed(1)} MB`;
@@ -800,7 +818,7 @@ export function createAmpDriver(
     session.onPresetLoaded((index) => {
       if (!live()) return;
       list.noteChanged(scheduler().now());
-      const name = names[index];
+      const name = itemAt(names, index);
       dbg("preset", index, name ?? "?");
       if (name === undefined) return;
       store.setMilkdropPreset(name);
@@ -905,7 +923,9 @@ export function createAmpDriver(
       new Menu(VIZ_LABELS[value])
         .indicator("radio")
         .checked(value === mode)
-        .onClick(() => setVizMode(value)),
+        .onClick(() => {
+          setVizMode(value);
+        }),
     );
     const options = mode === "milkdrop" ? [new Menu().separator(), ...milkdropMenuItems()] : [];
     openMenu(x, y, new Menu().replaceItems([...modes, ...options]), host);
@@ -914,7 +934,9 @@ export function createAmpDriver(
   function milkdropMenuItems(): Menu[] {
     const running = !!milkdrop?.session;
     const row = (text: string, hint: string, action: MilkdropKeyAction) =>
-      new Menu(text).shortcutHint(hint).onClick(() => milkdropAction(action));
+      new Menu(text).shortcutHint(hint).onClick(() => {
+        milkdropAction(action);
+      });
     return [
       row("Next Preset", "Space", "next").enabled(running),
       row("Previous Preset", "Backspace", "previous").enabled(running),

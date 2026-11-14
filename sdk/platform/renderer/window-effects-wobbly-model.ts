@@ -1,3 +1,4 @@
+import { itemAt } from "../../std/array.ts";
 // Wobbly windows — the spring lattice, with no DOM or GL in sight.
 //
 // Straight port of Compiz's `wobbly.c` model: a 4×4 grid of mass points
@@ -103,7 +104,7 @@ export function setAnchor(model: WobbleModel, anchor: number) {
  */
 export function setRect(model: WobbleModel, rect: Rect) {
   model.rect = { ...rect };
-  const a = model.points[model.anchor];
+  const a = itemAt(model.points, model.anchor);
   if (a) {
     const rest = restPoint(rect, Math.floor(model.anchor / GRID), model.anchor % GRID);
     a.x = rest.x;
@@ -117,7 +118,7 @@ export function setRect(model: WobbleModel, rect: Rect) {
 export function snapToRest(model: WobbleModel) {
   for (let r = 0; r < GRID; r++) {
     for (let c = 0; c < GRID; c++) {
-      const p = model.points[r * GRID + c];
+      const p = itemAt(model.points, r * GRID + c);
       if (!p) continue;
       const rest = restPoint(model.rect, r, c);
       p.x = rest.x;
@@ -131,8 +132,8 @@ export function snapToRest(model: WobbleModel) {
 }
 
 function exertSpring(model: WobbleModel, ai: number, bi: number, offX: number, offY: number) {
-  const a = model.points[ai];
-  const b = model.points[bi];
+  const a = itemAt(model.points, ai);
+  const b = itemAt(model.points, bi);
   if (!a || !b) return;
   // Compiz's springExertForces: each end is pulled halfway toward closing the
   // gap between the actual separation and the rest offset.
@@ -155,7 +156,7 @@ function substep(model: WobbleModel) {
     }
   }
   for (let i = 0; i < model.points.length; i++) {
-    const p = model.points[i];
+    const p = itemAt(model.points, i);
     if (!p) continue;
     if (i === model.anchor) {
       p.vx = 0;
@@ -196,7 +197,7 @@ export function stepModel(model: WobbleModel, elapsedMs: number) {
 export function isSettled(model: WobbleModel) {
   for (let r = 0; r < GRID; r++) {
     for (let c = 0; c < GRID; c++) {
-      const p = model.points[r * GRID + c];
+      const p = itemAt(model.points, r * GRID + c);
       if (!p) continue;
       if (Math.abs(p.vx) > SETTLE_VELOCITY || Math.abs(p.vy) > SETTLE_VELOCITY) return false;
       const rest = restPoint(model.rect, r, c);
@@ -221,9 +222,9 @@ export function patchPoint(model: WobbleModel, u: number, v: number) {
   let y = 0;
   for (let r = 0; r < GRID; r++) {
     for (let c = 0; c < GRID; c++) {
-      const p = model.points[r * GRID + c];
+      const p = itemAt(model.points, r * GRID + c);
       if (!p) continue;
-      const w = (bv[r] as number) * (bu[c] as number);
+      const w = bv[r] * bu[c];
       x += p.x * w;
       y += p.y * w;
     }
@@ -280,16 +281,16 @@ export function evaluateSubMesh(
   for (let r = 0; r <= rows; r++) {
     const bv = bernstein(v0 + ((v1 - v0) * r) / rows);
     for (let c = 0; c <= cols; c++) {
-      const wu = bu[c] as number[];
+      const wu = bu[c];
       let x = 0;
       let y = 0;
       for (let gr = 0; gr < GRID; gr++) {
-        const wv = bv[gr] as number;
+        const wv = bv[gr];
         if (wv === 0) continue;
         for (let gc = 0; gc < GRID; gc++) {
-          const p = model.points[gr * GRID + gc];
+          const p = itemAt(model.points, gr * GRID + gc);
           if (!p) continue;
-          const w = wv * (wu[gc] as number);
+          const w = wv * wu[gc];
           x += p.x * w;
           y += p.y * w;
         }

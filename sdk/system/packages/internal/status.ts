@@ -57,7 +57,7 @@ export async function pkgStatus(
     const receipt = st.state === "missing" ? null : await readReceipt(store, pkg.pkgId);
     return { state: st.state, rec: receipt ? { pkgVersion: receipt.version } : null };
   }
-  const rec = (await stat(`${DISCS_DIR}/${pkg.isoName}`)) as DiscRec | null;
+  const rec = (await stat(`${DISCS_DIR}/${String(pkg.isoName)}`)) as DiscRec | null;
   if (!rec) return { state: "missing", rec: null };
   return { state: rec.pkgVersion === pkg.version ? "current" : "stale", rec };
 }

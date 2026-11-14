@@ -1,3 +1,4 @@
+import { required as requireFixture } from "../../std/testing/required.ts";
 import { expect, test } from "bun:test";
 import { fileURLToPath } from "node:url";
 import init from "../../../vendor/canvaskit/canvaskit.cjs";
@@ -17,22 +18,20 @@ function reference(verbs: readonly number[]): string {
   for (let i = 0; i < verbs.length; ) {
     const op = verbs[i++];
     const a = (n: number) => verbs.slice((i += n) - n, i);
-    const [p, q, r, s, t, u, w, x] = a(
-      [2, 2, 4, 6, 5, 0, 5, 4, 4, 3, 8, 6][op as number] ?? 0,
-    ) as number[];
-    if (op === V.moveTo) b.moveTo(p!, q!);
-    else if (op === V.lineTo) b.lineTo(p!, q!);
-    else if (op === V.quadTo) b.quadTo(p!, q!, r!, s!);
-    else if (op === V.cubicTo) b.cubicTo(p!, q!, r!, s!, t!, u!);
-    else if (op === V.conicTo) b.conicTo(p!, q!, r!, s!, t!);
+    const [p, q, r, s, t, u, w, x] = a([2, 2, 4, 6, 5, 0, 5, 4, 4, 3, 8, 6][op] ?? 0);
+    if (op === V.moveTo) b.moveTo(p, q);
+    else if (op === V.lineTo) b.lineTo(p, q);
+    else if (op === V.quadTo) b.quadTo(p, q, r, s);
+    else if (op === V.cubicTo) b.cubicTo(p, q, r, s, t, u);
+    else if (op === V.conicTo) b.conicTo(p, q, r, s, t);
     else if (op === V.close) b.close();
-    else if (op === V.arcTo) b.arcToTangent(p!, q!, r!, s!, t!);
-    else if (op === V.addRect) b.addRect(kit.XYWHRect(p!, q!, r!, s!));
-    else if (op === V.addOval) b.addOval(kit.XYWHRect(p!, q!, r!, s!));
-    else if (op === V.addCircle) b.addCircle(p!, q!, r!);
+    else if (op === V.arcTo) b.arcToTangent(p, q, r, s, t);
+    else if (op === V.addRect) b.addRect(kit.XYWHRect(p, q, r, s));
+    else if (op === V.addOval) b.addOval(kit.XYWHRect(p, q, r, s));
+    else if (op === V.addCircle) b.addCircle(p, q, r);
     else if (op === V.addRRect)
-      b.addRRect(Float32Array.of(p!, q!, p! + r!, q! + s!, t!, t!, u!, u!, w!, w!, x!, x!));
-    else if (op === V.arc) b.addArc(kit.XYWHRect(p!, q!, r!, s!), t!, u!);
+      b.addRRect(Float32Array.of(p, q, p + r, q + s, t, t, u, u, w, w, x, x));
+    else if (op === V.arc) b.addArc(kit.XYWHRect(p, q, r, s), t, u);
   }
   const path = b.detachAndDelete();
   const svg = path.toSVGString();
@@ -172,7 +171,10 @@ const library = process.env.YORE_SKIA_FFI_LIBRARY;
 const nativeTest = library ? test : test.skip;
 
 function pixels(api: SkiaApi, build: (api: SkiaApi) => ReturnType<typeof buildKitPath>): number[] {
-  const surface = api.MakeSurface(128, 128)!;
+  const surface = requireFixture(
+    api.MakeSurface(128, 128),
+    "skia-path.test.ts:175: expected api.MakeSurface(128, 128)",
+  );
   const paint = new api.Paint();
   paint.setColor(api.Color(0, 0, 0, 1));
   paint.setAntiAlias(true);
@@ -184,13 +186,16 @@ function pixels(api: SkiaApi, build: (api: SkiaApi) => ReturnType<typeof buildKi
     paint.setStrokeWidth(1.5);
     surface.getCanvas().drawPath(path, paint);
     return Array.from(
-      surface.getCanvas().readPixels(0, 0, {
-        width: 128,
-        height: 128,
-        colorType: api.ColorType.RGBA_8888,
-        alphaType: api.AlphaType.Unpremul,
-        colorSpace: api.ColorSpace.SRGB,
-      })!,
+      requireFixture(
+        surface.getCanvas().readPixels(0, 0, {
+          width: 128,
+          height: 128,
+          colorType: api.ColorType.RGBA_8888,
+          alphaType: api.AlphaType.Unpremul,
+          colorSpace: api.ColorSpace.SRGB,
+        }),
+        "skia-path.test.ts:187: expected surface.getCanvas().readPixels(0, 0, { width: 128, height: 128, colorType: api.ColorType.RGBA_8888, alphaType: api.AlphaType.Unpremul, colorSpace: api",
+      ),
     );
   } finally {
     path.delete();
@@ -204,15 +209,15 @@ function perVerb(api: SkiaApi, verbs: readonly number[]) {
   const b = new api.PathBuilder();
   for (let i = 0; i < verbs.length; ) {
     const op = verbs[i++];
-    if (op === V.moveTo) b.moveTo(verbs[i++]!, verbs[i++]!);
-    else if (op === V.lineTo) b.lineTo(verbs[i++]!, verbs[i++]!);
-    else if (op === V.quadTo) b.quadTo(verbs[i++]!, verbs[i++]!, verbs[i++]!, verbs[i++]!);
+    if (op === V.moveTo) b.moveTo(verbs[i++], verbs[i++]);
+    else if (op === V.lineTo) b.lineTo(verbs[i++], verbs[i++]);
+    else if (op === V.quadTo) b.quadTo(verbs[i++], verbs[i++], verbs[i++], verbs[i++]);
     else if (op === V.cubicTo)
-      b.cubicTo(verbs[i++]!, verbs[i++]!, verbs[i++]!, verbs[i++]!, verbs[i++]!, verbs[i++]!);
+      b.cubicTo(verbs[i++], verbs[i++], verbs[i++], verbs[i++], verbs[i++], verbs[i++]);
     else if (op === V.conicTo)
-      b.conicTo(verbs[i++]!, verbs[i++]!, verbs[i++]!, verbs[i++]!, verbs[i++]!);
+      b.conicTo(verbs[i++], verbs[i++], verbs[i++], verbs[i++], verbs[i++]);
     else if (op === V.close) b.close();
-    else throw new Error(`perVerb: ${op} is not a point verb`);
+    else throw new Error(`perVerb: ${String(op)} is not a point verb`);
   }
   const path = b.detach();
   b.delete();
@@ -223,12 +228,14 @@ const small = [V.moveTo, 0, 64];
 for (let x = 1; x < 1024; x++) small.push(V.lineTo, x / 8, 64 + Math.sin(x / 9) * 40);
 const pointCases: Record<string, readonly number[]> = {
   "a long polyline": small,
-  "curves of every kind": cases["curves of every kind"]!,
-  "a line after a close": cases["a line after a close continues from the last move"]!,
+  "curves of every kind": cases["curves of every kind"],
+  "a line after a close": cases["a line after a close continues from the last move"],
 };
 for (const [name, verbs] of Object.entries(pointCases))
   nativeTest(`the native kit's bulk path draws as its per-verb path: ${name}`, () => {
-    const owner = createNativeSkia(library!);
+    const owner = createNativeSkia(
+      requireFixture(library, "skia-path.test.ts:231: expected library"),
+    );
     try {
       const native = owner.kit as unknown as SkiaApi;
       const bulk = pixels(native, (api) => buildKitPath(api, { kind: "verbs", verbs }));

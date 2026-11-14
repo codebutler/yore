@@ -1,4 +1,5 @@
 import { expect, test } from "bun:test";
+import { Script } from "node:vm";
 import { readFileSync } from "node:fs";
 import { transform } from "../vendor/sucrase/sucrase.mjs";
 
@@ -14,6 +15,7 @@ for (const path of [
       disableESTransforms: true,
       filePath: path,
     });
-    expect(() => new Function(code)).not.toThrow();
+    // Parse as a whole classic script without executing worker code.
+    expect(() => new Script(code, { filename: path })).not.toThrow();
   });
 }

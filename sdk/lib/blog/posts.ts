@@ -1,3 +1,4 @@
+import { itemAt } from "../../std/array.ts";
 // Pure blog-post helpers — frontmatter parsing, date normalization, catalog
 // shaping. The feed builder (`scripts/build-blog-feed.mjs`) walks posts at
 // build time; Beacon's Atom `<content src>` fetch uses `parseFrontmatter`
@@ -24,7 +25,7 @@ export interface BlogPostMeta {
 }
 
 export interface ParsedMarkdown {
-  meta: Record<string, unknown>;
+  meta: Record<string, string | string[] | undefined>;
   body: string;
 }
 
@@ -43,7 +44,9 @@ export function isBlogPostFilename(name: string): boolean {
  * Accepts date-only (`2026-07-31` → midnight UTC) and ISO-8601 with optional
  * offset. Invalid / empty input yields `""`.
  */
-export function normalizeBlogDate(raw: string): string {
+export function normalizeBlogDate(raw: unknown): string {
+  // Frontmatter normalization deliberately accepts legacy scalar/object text coercion.
+  // oxlint-disable-next-line typescript/no-base-to-string
   const s = String(raw ?? "").trim();
   if (!s) return "";
   const dateOnly = DATE_ONLY_RE.exec(s);
@@ -57,7 +60,7 @@ export function normalizeBlogDate(raw: string): string {
   const day = m[1];
   const hh = m[2];
   const mm = m[3];
-  const ss = m[4] ?? "00";
+  const ss = itemAt(m, 4) ?? "00";
   const tz = m[5] || "Z";
   if (tz === "Z") return `${day}T${hh}:${mm}:${ss}Z`;
   const ms = Date.parse(
@@ -74,7 +77,7 @@ function toUtcIsoSeconds(d: Date): string {
   const hh = String(d.getUTCHours()).padStart(2, "0");
   const mm = String(d.getUTCMinutes()).padStart(2, "0");
   const ss = String(d.getUTCSeconds()).padStart(2, "0");
-  return `${y}-${mo}-${day}T${hh}:${mm}:${ss}Z`;
+  return `${String(y)}-${mo}-${day}T${hh}:${mm}:${ss}Z`;
 }
 
 /**
@@ -83,12 +86,14 @@ function toUtcIsoSeconds(d: Date): string {
  * `2026-07-28-…` still shows that day even if the stored instant
  * (git add time) crossed UTC midnight.
  */
-export function formatBlogDate(iso: string, slug?: string): string {
+export function formatBlogDate(iso: unknown, slug?: string): string {
   if (slug) {
     const fromSlug = /^(\d{4}-\d{2}-\d{2})/.exec(slug);
     if (fromSlug) return fromSlug[1];
   }
   const n = normalizeBlogDate(iso);
+  // Preserve the original printable fallback for a non-date metadata value.
+  // oxlint-disable-next-line typescript/no-base-to-string
   return n ? n.slice(0, 10) : String(iso ?? "").slice(0, 10);
 }
 
@@ -112,7 +117,9 @@ export function comparePostsNewestFirst(a: BlogPostMeta, b: BlogPostMeta): numbe
  * Split a markdown document into YAML frontmatter + body. Missing or
  * malformed fences yield an empty meta object and the original text as body.
  */
-export function parseFrontmatter(source: string): ParsedMarkdown {
+export function parseFrontmatter(source: unknown): ParsedMarkdown {
+  // Public JS readers historically accept coercible text as well as strings.
+  // oxlint-disable-next-line typescript/no-base-to-string
   const text = String(source ?? "").replace(/^\uFEFF/, "");
   if (!text.startsWith("---\n") && !text.startsWith("---\r\n")) {
     return { meta: {}, body: text };
@@ -130,8 +137,8 @@ export function parseFrontmatter(source: string): ParsedMarkdown {
 }
 
 /** Tiny YAML subset used by `blog/*.md` frontmatter — no nested maps. */
-export function parseSimpleYaml(raw: string): Record<string, unknown> {
-  const meta: Record<string, unknown> = {};
+export function parseSimpleYaml(raw: string): Record<string, string | string[] | undefined> {
+  const meta: Record<string, string | string[] | undefined> = {};
   const lines = raw.replace(/\r\n/g, "\n").split("\n");
   let i = 0;
   while (i < lines.length) {
@@ -206,7 +213,7 @@ export function postMetaFromSource(filename: string, source: string): BlogPostMe
   const tags = Array.isArray(meta.tags)
     ? meta.tags.map(String)
     : typeof meta.tags === "string" && meta.tags
-      ? [String(meta.tags)]
+      ? [meta.tags]
       : [];
   const rawDate = String(meta.date || dateMatch?.[1] || "");
   return {

@@ -185,9 +185,8 @@ export class SkiaDrawingSurface implements DrawingSurface, DrawingBackend {
     const token = palette[text];
     if (token) return token.rgb;
     const halves = text.split("/");
-    const hex = (
-      halves.length === 2 && this.#appearance.colorScheme === "dark" ? halves[1] : halves[0]
-    )!;
+    const hex =
+      halves.length === 2 && this.#appearance.colorScheme === "dark" ? halves[1] : halves[0];
     const body = hex.replace(/^#/, "");
     const n = Number.parseInt(body.length === 3 ? [...body].map((d) => d + d).join("") : body, 16);
     if (!Number.isFinite(n)) return palette["foreground"]?.rgb ?? [0, 0, 0];
@@ -250,7 +249,9 @@ export class SkiaDrawingSurface implements DrawingSurface, DrawingBackend {
     if (spec.imageFilter) owned(p.setImageFilter.bind(p), this.#filter(spec.imageFilter));
     this.#paints.set(key, p);
     if (this.#paints.size > PAINT_CACHE) {
-      const [oldest, paint] = this.#paints.entries().next().value!;
+      const first = this.#paints.entries().next();
+      if (first.done) throw new Error("Nonempty paints cache lost its oldest entry");
+      const [oldest, paint] = first.value;
       this.#paints.delete(oldest);
       paint.delete();
     }
@@ -311,7 +312,7 @@ export class SkiaDrawingSurface implements DrawingSurface, DrawingBackend {
         const c = halftoneInk(x, y, spec.density) ? ink : surface;
         if (!c) continue;
         const i = (y * 4 + x) * 4;
-        for (let k = 0; k < 4; k++) bytes[i + k] = Math.round(c[k]! * 255);
+        for (let k = 0; k < 4; k++) bytes[i + k] = Math.round(c[k] * 255);
       }
     const image = kit.MakeImage(
       {
@@ -351,7 +352,9 @@ export class SkiaDrawingSurface implements DrawingSurface, DrawingBackend {
     const kit = this.#kit;
     if (spec.kind === "blur")
       return kit.ImageFilter.MakeBlur(spec.sigma, spec.sigma, kit.TileMode.Decal, null);
-    const make = spec.only ? kit.ImageFilter.MakeDropShadowOnly : kit.ImageFilter.MakeDropShadow;
+    const make = spec.only
+      ? kit.ImageFilter.MakeDropShadowOnly.bind(kit.ImageFilter)
+      : kit.ImageFilter.MakeDropShadow.bind(kit.ImageFilter);
     return make(spec.dx, spec.dy, spec.sigma, spec.sigma, this.#color(spec.color), null);
   }
 
@@ -365,7 +368,9 @@ export class SkiaDrawingSurface implements DrawingSurface, DrawingBackend {
     const path = this.#buildPath(spec);
     this.#paths.set(key, path);
     if (this.#paths.size > PATH_CACHE) {
-      const [oldest, gone] = this.#paths.entries().next().value!;
+      const first = this.#paths.entries().next();
+      if (first.done) throw new Error("Nonempty paths cache lost its oldest entry");
+      const [oldest, gone] = first.value;
       this.#paths.delete(oldest);
       gone.delete();
     }
@@ -508,7 +513,9 @@ export class SkiaDrawingSurface implements DrawingSurface, DrawingBackend {
     if (!Number.isInteger(w) || !Number.isInteger(h) || w < 0 || h < 0)
       throw new Error("Painter: pixels need a whole-number width and height");
     if (data.length !== w * h * 4)
-      throw new Error(`Painter: ${w}×${h} pixels need ${w * h * 4} bytes, not ${data.length}`);
+      throw new Error(
+        `Painter: ${String(w)}×${String(h)} pixels need ${String(w * h * 4)} bytes, not ${String(data.length)}`,
+      );
     if (!w || !h) return;
     const kit = this.#kit;
     const image = kit.MakeImage(
@@ -543,8 +550,8 @@ export class SkiaDrawingSurface implements DrawingSurface, DrawingBackend {
   }
 
   #image(bytes: Uint8Array, key: Uint8Array | string = bytes): KitImage | null {
-    if (this.#images.has(key)) {
-      const had = this.#images.get(key)!;
+    const had = this.#images.get(key);
+    if (had) {
       this.#images.delete(key);
       this.#images.set(key, had);
       return had;
@@ -552,7 +559,9 @@ export class SkiaDrawingSurface implements DrawingSurface, DrawingBackend {
     const image = this.#kit.MakeImageFromEncoded(bytes);
     this.#images.set(key, image);
     if (this.#images.size > IMAGE_CACHE) {
-      const [oldest, gone] = this.#images.entries().next().value!;
+      const first = this.#images.entries().next();
+      if (first.done) throw new Error("Nonempty images cache lost its oldest entry");
+      const [oldest, gone] = first.value;
       this.#images.delete(oldest);
       gone?.delete();
     }
@@ -728,15 +737,15 @@ export function buildKitPath(kit: CanvasKit, spec: PathSpec): KitPath {
   try {
     const v = spec.verbs;
     for (let i = 0; i < v.length; ) {
-      const op = v[i]!;
+      const op = v[i];
       if (op === PATH_VERBS.moveTo) {
         i = addRun(kit, b, v, i);
         continue;
       }
       i++;
       const count = VERB_ARGS[op];
-      if (count === undefined) throw new Error(`Path: unknown verb ${op}`);
-      const a = (k: number) => v[i + k]!;
+      if (count === undefined) throw new Error(`Path: unknown verb ${String(op)}`);
+      const a = (k: number) => v[i + k];
       switch (op) {
         case PATH_VERBS.lineTo:
           b.lineTo(a(0), a(1));
@@ -815,7 +824,7 @@ function addRun(kit: CanvasKit, b: SkiaPathBuilder, v: readonly number[], start:
     weights = 0;
   // Count first, so the arrays are made once at their size.
   for (; i < v.length; ) {
-    const count = RUN_ARGS[v[i]!] ?? -1;
+    const count = RUN_ARGS[v[i]] ?? -1;
     if (count < 0) break;
     if (count === 5) weights++;
     verbs++;
@@ -830,16 +839,16 @@ function addRun(kit: CanvasKit, b: SkiaPathBuilder, v: readonly number[], start:
     pi = 0,
     wi = 0;
   for (i = start; i < end; ) {
-    const op = v[i++]!;
-    const count = RUN_ARGS[op]!;
-    verbList[vi++] = codes[op]!;
+    const op = v[i++];
+    const count = RUN_ARGS[op];
+    verbList[vi++] = codes[op];
     if (count === 5) {
-      pointList[pi++] = v[i]!;
-      pointList[pi++] = v[i + 1]!;
-      pointList[pi++] = v[i + 2]!;
-      pointList[pi++] = v[i + 3]!;
-      weightList![wi++] = v[i + 4]!;
-    } else for (let k = 0; k < count; k++) pointList[pi++] = v[i + k]!;
+      pointList[pi++] = v[i];
+      pointList[pi++] = v[i + 1];
+      pointList[pi++] = v[i + 2];
+      pointList[pi++] = v[i + 3];
+      weightList![wi++] = v[i + 4];
+    } else for (let k = 0; k < count; k++) pointList[pi++] = v[i + k];
     i += count;
   }
   b.addVerbsPointsWeights(verbList, pointList, weightList);

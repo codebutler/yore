@@ -1,3 +1,5 @@
+import { loadTcpipTestModule, type TcpipTestModule } from "../tcpip-test.ts";
+import { required as requireFixture } from "../../../../std/testing/required.ts";
 // Integration: drive the REAL vendored tcpip.js stack to prove the pc#714
 // gateway-termination wiring end to end. The wan0 uplink is an L3 TUN (a /0
 // catch-all default route) created BEFORE the bridge; a guest's off-LAN frame,
@@ -44,29 +46,13 @@ const GUEST_MAC = "52:54:00:cb:02:01";
 const GUEST_IP = "10.0.2.100";
 const hexMac = (m: string) => Uint8Array.from(m.split(":").map((b) => parseInt(b, 16)));
 const ip = (s: string) => Uint8Array.from(s.split(".").map((b) => parseInt(b, 10)));
-const d4 = (a: Uint8Array) => `${a[0]}.${a[1]}.${a[2]}.${a[3]}`;
+const d4 = (a: Uint8Array) => `${String(a[0])}.${String(a[1])}.${String(a[2])}.${String(a[3])}`;
 
 type Tap = { readable: ReadableStream<Uint8Array>; writable: WritableStream<Uint8Array> };
-interface TcpConn {
-  readable: ReadableStream<Uint8Array>;
-  writable: WritableStream<Uint8Array>;
-}
-interface TestStack {
-  interfaces: {
-    createTap(o: { mac: string }): Promise<Tap>;
-    createTun(o: { ip: string }): Promise<Tap>;
-    createBridge(o: { ports: Tap[]; mac: string; ip: string }): Promise<unknown>;
-  };
-  tcp: { connect(o: { host: string; port: number }): Promise<TcpConn> };
-  udp: unknown;
-}
-let tcpip: {
-  createStack: () => Promise<TestStack>;
-  createDhcp: (t: unknown) => Promise<{ serve: (o: unknown) => Promise<unknown> }>;
-};
+let tcpip: TcpipTestModule;
 
 beforeAll(async () => {
-  tcpip = await import("../../../../../vendor/tcpip/tcpip.mjs");
+  tcpip = await loadTcpipTestModule();
 });
 
 class FakeStream implements WispStream {
@@ -93,7 +79,7 @@ class FakeClient implements WispClientLike {
 }
 
 const noTimers: WanDeps = {
-  setInterval: () => 0 as unknown as ReturnType<typeof setInterval>,
+  setInterval: () => 0,
   clearInterval: () => {},
 };
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
@@ -104,17 +90,20 @@ const enc = createEthEncoderBuf();
 function guestNic(tap: Tap) {
   const w = tap.writable.getWriter();
   const got: ParsedPacket[] = [];
-  (async () => {
+  void (async () => {
     const r = tap.readable.getReader();
     for (;;) {
       const { value, done } = await r.read();
       if (done) break;
-      if (!value) continue;
       const p = parseEthernet(value);
       if (p.arp && p.arp.oper === 1 && d4(p.arp.tpa) === GUEST_IP) {
         await w.write(
           makePacket(enc, {
-            eth: { ethertype: ETHERTYPE_ARP, src: hexMac(GUEST_MAC), dest: p.eth!.src },
+            eth: {
+              ethertype: ETHERTYPE_ARP,
+              src: hexMac(GUEST_MAC),
+              dest: requireFixture(p.eth, "integration.test.ts:117: expected p.eth").src,
+            },
             arp: {
               htype: 1,
               ptype: ETHERTYPE_IPV4,
@@ -145,6 +134,7 @@ test("guest off-LAN frame is forwarded to the wan0 TUN and the reply routes back
     mac: GW_MAC,
     ip: "10.0.2.1/24",
   });
+  if (!bridge) throw new Error("Expected the LAN bridge fixture");
   expect(bridge).toBeTruthy();
 
   // DHCP advertises the gateway itself as the default route (no separate wan IP).
@@ -183,19 +173,30 @@ test("guest off-LAN frame is forwarded to the wan0 TUN and the reply routes back
   expect(fc.opened.length).toBe(1);
   expect(fc.opened[0]).toMatchObject({ type: "tcp", host: "1.1.1.1", port: 443 });
   // …and its SYN/ACK was routed back through the bridge to the guest.
-  const synack = guest.got.filter((p) => p.tcp?.syn && p.tcp?.ack && d4(p.ipv4!.dest) === GUEST_IP);
+  const synack = guest.got.filter(
+    (p) =>
+      p.tcp?.syn &&
+      p.tcp.ack &&
+      d4(requireFixture(p.ipv4, "integration.test.ts:186: expected p.ipv4").dest) === GUEST_IP,
+  );
   expect(synack.length).toBeGreaterThan(0);
 
   // Direction B — internet → guest: server bytes arrive on the Wisp stream and
   // are routed back to the guest as a TCP segment.
   const body = new TextEncoder().encode("HTTP/1.1 200 OK");
-  fc.opened[0].stream.onData!(body);
+  const responseStream = fc.opened[0].stream;
+  requireFixture(responseStream.onData, "Wisp stream data handler").call(responseStream, body);
   await sleep(200);
   const seg = guest.got.filter(
-    (p) => p.tcp && d4(p.ipv4!.dest) === GUEST_IP && (p.tcp_data?.length ?? 0) > 0,
+    (p) =>
+      p.tcp &&
+      d4(requireFixture(p.ipv4, "integration.test.ts:195: expected p.ipv4").dest) === GUEST_IP &&
+      (p.tcp_data?.length ?? 0) > 0,
   );
   expect(seg.length).toBeGreaterThan(0);
-  expect([...(seg.at(-1)!.tcp_data ?? [])]).toEqual([...body]);
+  expect([
+    ...(requireFixture(seg.at(-1), "integration.test.ts:198: expected seg.at(-1)").tcp_data ?? []),
+  ]).toEqual([...body]);
 
   wan.disable();
 });
@@ -258,6 +259,7 @@ test("guest IPv6 off-LAN SYN egresses wan0 over Wisp with a compressed IPv6 host
     mac: GW_MAC,
     ip: "10.0.2.1/24",
   });
+  if (!bridge) throw new Error("Expected the LAN bridge fixture");
   await bridge.addAddress("fdcb:0:0:2::1/64");
 
   const fc = new FakeClient();
@@ -313,7 +315,7 @@ test("guest IPv6 off-LAN SYN egresses wan0 over Wisp with a compressed IPv6 host
   expect(fc.opened.length).toBe(1);
   expect(fc.opened[0]).toMatchObject({ type: "tcp", host: "2001:db8::53", port: 443 });
   const synack = guest.got.filter(
-    (p) => p.tcp?.syn && p.tcp?.ack && p.ipv6 && formatIp(p.ipv6.dest) === "fdcb:0:0:2::100",
+    (p) => p.tcp?.syn && p.tcp.ack && p.ipv6 && formatIp(p.ipv6.dest) === "fdcb:0:0:2::100",
   );
   expect(synack.length).toBeGreaterThan(0);
 
@@ -324,12 +326,11 @@ test("guest IPv6 off-LAN SYN egresses wan0 over Wisp with a compressed IPv6 host
 function guestNic6(tap: Tap, guestIp6: Uint8Array) {
   const w = tap.writable.getWriter();
   const got: ParsedPacket[] = [];
-  (async () => {
+  void (async () => {
     const r = tap.readable.getReader();
     for (;;) {
       const { value, done } = await r.read();
       if (done) break;
-      if (!value) continue;
       const p = parseEthernet(value);
       if (p.icmp && p.icmp.type === ICMPV6_NEIGHBOR_SOLICIT && p.ipv6 && p.icmp.data.length >= 20) {
         const target = p.icmp.data.subarray(4, 20);
@@ -344,7 +345,11 @@ function guestNic6(tap: Tap, guestIp6: Uint8Array) {
           withOpt.set(hexMac(GUEST_MAC), 26);
           await w.write(
             makePacket(enc, {
-              eth: { ethertype: ETHERTYPE_IPV6, src: hexMac(GUEST_MAC), dest: p.eth!.src },
+              eth: {
+                ethertype: ETHERTYPE_IPV6,
+                src: hexMac(GUEST_MAC),
+                dest: requireFixture(p.eth, "integration.test.ts:347: expected p.eth").src,
+              },
               ipv6: {
                 nextHeader: IPV6_NEXT_ICMPV6,
                 src: guestIp6,

@@ -106,5 +106,8 @@ if (
   /\/pr-\d+\//.test(location.pathname) ||
   new URLSearchParams(location.search).has("previewstamp")
 ) {
-  import("./preview-stamp.ts").then((m) => m.initPreviewStamp());
+  const previewEnvironment = desktopUi.environment;
+  previewEnvironment.retirement.own(
+    import("./preview-stamp.ts").then((m) => m.initPreviewStamp(previewEnvironment)),
+  );
 }

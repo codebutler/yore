@@ -20,7 +20,7 @@ export interface FaultHost {
   /** Promise rejections nobody handled. */
   onUnhandled(fn: (error: Error) => void): Dispose;
   /** Leave the crash screen: start the desktop over. */
-  restart(): void;
+  restart(this: void): void;
 }
 
 let shown = false;
@@ -41,7 +41,7 @@ const BSOD_WHITE = Color.hex("#FFFFFF");
 function fileLine(filename: string, line: number, column: number): string {
   if (!filename) return "";
   const short = filename.replace(pageOrigin() + "/", "");
-  const position = line ? `:${line}${column ? ":" + column : ""}` : "";
+  const position = line ? `:${String(line)}${column ? ":" + String(column) : ""}` : "";
   return short + position;
 }
 
@@ -158,7 +158,9 @@ function showBlueScreen(
       return { type: "consume" };
     })
     .open(desktopEnvironment());
-  surface.own(() => clearInterval(blink));
+  surface.own(() => {
+    clearInterval(blink);
+  });
   activeSurface = surface;
   surface.focus();
 }

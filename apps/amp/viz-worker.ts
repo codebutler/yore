@@ -26,8 +26,8 @@ const barFill = new Paint().shader(Gradient.halftone(ink, 0.5));
 const peakFill = new Paint().color(ink);
 
 function wavePath(points: readonly number[], closed: boolean): Path {
-  const path = new Path().moveTo(points[0]!, points[1]!);
-  for (let i = 2; i < points.length; i += 2) path.lineTo(points[i]!, points[i + 1]!);
+  const path = new Path().moveTo(points[0], points[1]);
+  for (let i = 2; i < points.length; i += 2) path.lineTo(points[i], points[i + 1]);
   return closed ? path.close() : path;
 }
 
@@ -51,7 +51,7 @@ workerCanvas()
         const x1 = Math.round(((i + 1) / n) * W);
         const w = Math.max(1, x1 - x0 - 1);
         p.drawRect(x0, H - v * H, w, v * H, barFill);
-        const peak = f.peaks[i]!;
+        const peak = f.peaks[i];
         if (peak >= 0) p.drawRect(x0, Math.round(H - peak * H), w, 2, peakFill);
       });
       return;
@@ -62,7 +62,7 @@ workerCanvas()
     // Newest first, as the trail has always drawn: an older waveform lands
     // on top, but it is fainter by then.
     for (let age = 0; age < trail.length; age++) {
-      const past = trail[age]!;
+      const past = trail[age];
       const k = age + 1;
       p.save();
       p.translate(cx, cy);

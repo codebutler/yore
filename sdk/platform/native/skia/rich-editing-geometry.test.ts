@@ -1,3 +1,6 @@
+import { requiredProperty as requiredFixtureProperty } from "../../../std/testing/required.ts";
+import { fixturePromise } from "../../../std/testing/promise.ts";
+import { required as requireFixture } from "../../../std/testing/required.ts";
 import { expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { RichEditingController } from "../../../gui/internal/rich-text/controller.ts";
@@ -23,7 +26,11 @@ const nativeTest = library ? test : test.skip;
 nativeTest(
   "native rich surface paints clipped selection and retains pointer geometry across reflow",
   async () => {
-    const native = createNativeSkia(library!, undefined, { systemFontFallback: true });
+    const native = createNativeSkia(
+      requireFixture(library, "rich-editing-geometry.test.ts:26: expected library"),
+      undefined,
+      { systemFontFallback: true },
+    );
     const face = new Uint8Array(
       readFileSync(new URL("../../../../fonts/MonaspaceKryptonVar.woff2", import.meta.url)),
     ).buffer;
@@ -44,7 +51,7 @@ nativeTest(
         },
         keyboard,
         scheduler,
-        assets: { read: async () => new Uint8Array() },
+        assets: { read: () => fixturePromise(() => new Uint8Array()) },
         fonts: { ready: async () => {} },
         links: { open: () => {} },
       },
@@ -64,7 +71,11 @@ nativeTest(
       native.kit,
       viewport,
       (prepare) => {
-        const host = renderer.mounts[0].inputs.attachRichEditing!(editor.id, prepare);
+        const host = requiredFixtureProperty(
+          renderer.mounts[0].inputs,
+          "attachRichEditing",
+          "Missing test capability: attachRichEditing",
+        ).attachRichEditing(editor.id, prepare);
         return {
           ...host,
           get presented() {
@@ -97,7 +108,10 @@ nativeTest(
         invalidations++;
       },
     );
-    const raster = native.kit.MakeSurface(240, 80)!;
+    const raster = requireFixture(
+      native.kit.MakeSurface(240, 80),
+      "rich-editing-geometry.test.ts:100: expected native.kit.MakeSurface(240, 80)",
+    );
     try {
       const original =
         '<p>alpha <b>beta</b> <em>gamma</em></p><p><span style="color:rgb(10,60,180);font-size:20px">delta</span></p><p>last</p>';
@@ -117,18 +131,31 @@ nativeTest(
         viewport.top + local.top + local.height / 2,
         true,
       );
-      expect(surface.owner.presented!.selection.focus).toEqual(point);
-      expect(surface.owner.presented!.history.undo).toEqual([]);
+      expect(
+        requireFixture(
+          surface.owner.presented,
+          "rich-editing-geometry.test.ts:120: expected surface.owner.presented",
+        ).selection.focus,
+      ).toEqual(point);
+      expect(
+        requireFixture(
+          surface.owner.presented,
+          "rich-editing-geometry.test.ts:121: expected surface.owner.presented",
+        ).history.undo,
+      ).toEqual([]);
       const canvas = raster.getCanvas();
       canvas.clear(native.kit.WHITE);
       surface.draw(canvas, native.kit.BLACK, native.kit.Color(255, 0, 0), true);
-      const pixels = canvas.readPixels(0, 0, {
-        width: 240,
-        height: 80,
-        colorType: native.kit.ColorType.RGBA_8888,
-        alphaType: native.kit.AlphaType.Unpremul,
-        colorSpace: native.kit.ColorSpace.SRGB,
-      })!;
+      const pixels = requireFixture(
+        canvas.readPixels(0, 0, {
+          width: 240,
+          height: 80,
+          colorType: native.kit.ColorType.RGBA_8888,
+          alphaType: native.kit.AlphaType.Unpremul,
+          colorSpace: native.kit.ColorSpace.SRGB,
+        }),
+        "rich-editing-geometry.test.ts:125: expected canvas.readPixels(0, 0, { width: 240, height: 80, colorType: native.kit.ColorType.RGBA_8888, alphaType: native.kit.AlphaType.Unpremul, colorSpace: nat",
+      );
       let red = 0,
         outside = 0;
       for (let y = 0; y < 80; y++)
@@ -147,10 +174,23 @@ nativeTest(
       const stale = surface.selectAt(initialCaret.left, initialCaret.top);
       const resize = surface.setViewport({ ...viewport, width: 100, right: 120 });
       void resize.catch(() => {});
-      await expect(stale).rejects.toThrow("geometry is stale");
+      {
+        expect(stale).rejects.toThrow("geometry is stale");
+        await Promise.resolve();
+      }
       await resize;
-      expect(surface.owner.presented!.current.source).toBe(original);
-      expect(surface.owner.presented!.history.undo).toEqual([]);
+      expect(
+        requireFixture(
+          surface.owner.presented,
+          "rich-editing-geometry.test.ts:152: expected surface.owner.presented",
+        ).current.source,
+      ).toBe(original);
+      expect(
+        requireFixture(
+          surface.owner.presented,
+          "rich-editing-geometry.test.ts:153: expected surface.owner.presented",
+        ).history.undo,
+      ).toEqual([]);
       await surface.moveBoundary("document", -1);
       const firstTop = layout.treeCaret({ path: [0, 0], offset: 0 }).top;
       // Queue both without awaiting: Down must observe the soft-wrap affinity
@@ -174,9 +214,12 @@ nativeTest(
       expect(last.selection.focus.path).toEqual([2, 0]);
       editor.setEditable(false);
       await surface.owner.refreshPresentation();
-      await expect(surface.owner.input({ type: "insert-text", text: "forbidden" })).rejects.toThrow(
-        "read only",
-      );
+      {
+        expect(surface.owner.input({ type: "insert-text", text: "forbidden" })).rejects.toThrow(
+          "read only",
+        );
+        await Promise.resolve();
+      }
       const up = await surface.moveVertical(-1, true);
       expect(up.snapshot.selection.anchor).toEqual(last.selection.anchor);
       expect(up.snapshot.selection.focus.path[0]).toBe(1);
@@ -203,7 +246,9 @@ nativeTest(
       const visualNext = await surface.moveVertical(1);
       expect(visualNext.snapshot.selection.focus).toEqual({ path: [2, 0], offset: 0 });
       const emptyPoint = { path: [1], offset: 0 };
-      await surface.owner.selectFromHost(async () => ({ anchor: emptyPoint, focus: emptyPoint }));
+      await surface.owner.selectFromHost(() =>
+        fixturePromise(() => ({ anchor: emptyPoint, focus: emptyPoint })),
+      );
       editor.setEditable(true);
       const filled = await surface.owner.input({ type: "insert-text", text: "middle" });
       expect(filled.current.html).toBe("<p>first</p><p>middle</p><p>last</p>");
@@ -221,7 +266,10 @@ nativeTest(
     } finally {
       environment.dispose();
       await environment.retirement.settled();
-      await expect(surface.owner.refreshPresentation()).rejects.toThrow("retired");
+      {
+        expect(surface.owner.refreshPresentation()).rejects.toThrow("retired");
+        await Promise.resolve();
+      }
       const disposal = surface.dispose();
       expect(surface.dispose()).toBe(disposal);
       await disposal;
@@ -240,7 +288,9 @@ nativeTest(
 nativeTest(
   "rich worker accepts native empty-paragraph navigation before typing and undo",
   async () => {
-    const owner = createNativeSkia(library!);
+    const owner = createNativeSkia(
+      requireFixture(library, "rich-editing-geometry.test.ts:243: expected library"),
+    );
     const face = new Uint8Array(
       readFileSync(new URL("../../../../fonts/MonaspaceKryptonVar.woff2", import.meta.url)),
     ).buffer;
@@ -279,11 +329,16 @@ nativeTest(
     const original = "<P>alpha</P><p></p><p>beta</p>";
     try {
       await controller.open(original);
-      const selected = await controller.selectFromHost(async (value) => {
-        expect(presentation.view?.revision).toBe(value.state.revision);
-        const point = layout!.treeVertical(value.selection.focus, 1).point;
-        expect(point).toEqual({ path: [1], offset: 0 });
-        return { anchor: point, focus: point };
+      const selected = await controller.selectFromHost((value) => {
+        return fixturePromise(() => {
+          expect(presentation.view?.revision).toBe(value.state.revision);
+          const point = requireFixture(
+            layout,
+            "rich-editing-geometry.test.ts:284: expected layout",
+          ).treeVertical(value.selection.focus, 1).point;
+          expect(point).toEqual({ path: [1], offset: 0 });
+          return { anchor: point, focus: point };
+        });
       });
       expect(selected.current.source).toBe(original);
       expect(selected.history.undo).toEqual([]);
@@ -299,16 +354,18 @@ nativeTest(
       expect(presentation.view?.selection).toEqual(undone.selection);
       const redo = await controller.input({ type: "redo" });
       expect(redo.current.html).toBe(edited.current.html);
-      const wide = layout!;
+      const wide = requireFixture(layout, "rich-editing-geometry.test.ts:302: expected layout");
       const wideHeight = wide.height;
       width = 40;
       const resized = await controller.refreshPresentation();
       expect(resized).toBe(redo);
-      expect(layout!.height).toBeGreaterThan(wideHeight);
+      expect(
+        requireFixture(layout, "rich-editing-geometry.test.ts:307: expected layout").height,
+      ).toBeGreaterThan(wideHeight);
       expect(presentation.view?.revision).toBe(redo.state.revision);
       expect(presentation.view?.selection).toEqual(redo.selection);
       expect(() => wide.treeCaret(redo.selection.focus)).toThrow("retired");
-      const retired = layout!;
+      const retired = requireFixture(layout, "rich-editing-geometry.test.ts:311: expected layout");
       const disposal = controller.dispose();
       expect(controller.dispose()).toBe(disposal);
       await disposal;

@@ -1,3 +1,4 @@
+import { fixturePromise } from "../../../std/testing/promise.ts";
 import { expect, test } from "bun:test";
 import { createAudioOutput, type AudioDriver } from "./output.ts";
 import { nativeAudioMedia } from "./media.ts";
@@ -85,9 +86,11 @@ test("audio sources reject host-file URLs before opening a decoder", async () =>
     dispose() {},
   });
   const media = nativeAudioMedia(host, {
-    async read() {
-      reads++;
-      throw new Error("unexpected asset read");
+    read() {
+      return fixturePromise(() => {
+        reads++;
+        throw new Error("unexpected asset read");
+      });
     },
   })(
     "file:///private/example.wav",
@@ -95,7 +98,7 @@ test("audio sources reject host-file URLs before opening a decoder", async () =>
     () => {},
   );
   try {
-    const failure = await media.play().catch((error) => error);
+    const failure = await media.play().catch((error: unknown) => error);
     expect(failure.message).toBe("Unsupported audio source protocol");
     expect(reads).toBe(0);
     expect(host.resources).toBe(0);
@@ -125,9 +128,11 @@ test("HTTP audio sources use the shared asset reader for migrated local URLs", a
     dispose() {},
   });
   const media = nativeAudioMedia(host, {
-    async read(path) {
-      requested = path;
-      throw new Error("asset reader reached");
+    read(path) {
+      return fixturePromise(() => {
+        requested = path;
+        throw new Error("asset reader reached");
+      });
     },
   })(
     source,
@@ -135,7 +140,7 @@ test("HTTP audio sources use the shared asset reader for migrated local URLs", a
     () => {},
   );
   try {
-    const failure = await media.play().catch((error) => error);
+    const failure = await media.play().catch((error: unknown) => error);
     expect(failure.message).toBe("asset reader reached");
     expect(requested).toBe(source);
     expect(host.resources).toBe(0);
@@ -189,7 +194,7 @@ test.skipIf(process.platform !== "darwin" || !process.env.YORE_SKIA_FFI_LIBRARY)
       media.setPlaybackRate(1);
       await waitFor(2);
       expect(opened.length).toBe(2);
-      expect(opened[0]).toBe(opened[1]! * 2);
+      expect(opened[0]).toBe(opened[1] * 2);
     } finally {
       await media.dispose();
       host.dispose();

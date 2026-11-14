@@ -31,6 +31,12 @@ import {
   type ScreensaverKeyboardShieldReceipt,
 } from "./screensaver-keyboard-shield.ts";
 
+// Promise rejection handlers forward the logger's opaque completion; keep
+// runtime console member lookup, receiver and promise adoption unchanged.
+declare const console: Omit<typeof globalThis.console, "error"> & {
+  error(...args: unknown[]): unknown;
+};
+
 async function closeAllMenus() {
   const m = await import("../sdk/gui/menu.ts");
   m.closeAllMenus(desktopEnvironment());
@@ -138,7 +144,9 @@ function installPointerDismiss(): (() => void) | null {
       run.movedSincePicked += Math.abs(movementX) + Math.abs(movementY);
       if (run.movedSincePicked >= POINTERMOVE_THRESHOLD) stopSaver();
     },
-    onPress: () => stopSaver(),
+    onPress: () => {
+      stopSaver();
+    },
   });
   run.pointerListeners = dispose;
   return dispose;
@@ -160,7 +168,7 @@ export async function runSaver(
   },
 ) {
   if (disposing || run.active || !id) return;
-  const setup = {};
+  const setup = new Error("Screensaver setup was superseded");
   run.setup = setup;
   let receipt: ScreensaverKeyboardShieldReceipt | null = null;
   let priorFocus: FocusRestoreToken | null = null;
@@ -382,25 +390,34 @@ export function stopSaver() {
       failures.push(error);
     }
   };
-  if (id) attempt(() => stopApp(id));
+  if (id)
+    attempt(() => {
+      stopApp(id);
+    });
   if (run.shellStateOwner === owner) {
     run.shellStateOwner = null;
-    attempt(() => setSaverPresentation(false));
+    attempt(() => {
+      setSaverPresentation(false);
+    });
   }
   attempt(() => pointer?.());
   if (run.activePropertyOwner === owner) {
     run.activePropertyOwner = null;
-    attempt(() => screensaverActive.set(false));
+    attempt(() => {
+      screensaverActive.set(false);
+    });
   }
   if (!run.active) {
-    attempt(() => restoreFocus(restoreTarget));
+    attempt(() => {
+      restoreFocus(restoreTarget);
+    });
     if (wasPreview) {
       const previewLifetime = lifetime;
       import("../sdk/system/apps.ts")
         .then((m) => {
           if (lifetime === previewLifetime) return m.openApp("settings-screensaver");
         })
-        .catch((error) => console.error("[screensaver] reopening settings failed", error));
+        .catch((error: unknown) => console.error("[screensaver] reopening settings failed", error));
     }
     if (cb) attempt(cb);
   }

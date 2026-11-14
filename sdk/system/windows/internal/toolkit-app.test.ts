@@ -1,3 +1,4 @@
+import { fixturePromise } from "../../../std/testing/promise.ts";
 import { expect, test } from "bun:test";
 import { Window } from "../../../gui/toolkit.ts";
 import type { AppFactoryContext } from "../../apps/internal/app-registry-types.ts";
@@ -12,9 +13,11 @@ test("toolkit app retirement waits for asynchronous guest cleanup", async () => 
   const context = {
     appId: "guest-test",
     windows: {
-      async mount(manifest: { setup(window: Window): void }) {
-        manifest.setup(window);
-        return window;
+      mount(manifest: { setup(window: Window): void }) {
+        return fixturePromise(() => {
+          manifest.setup(window);
+          return window;
+        });
       },
       show() {},
     },
@@ -43,9 +46,11 @@ test("hot replacement waits for guest cleanup before releasing its window", asyn
   const context = {
     appId: "guest-test",
     windows: {
-      async mount(manifest: { setup(window: Window): void }) {
-        manifest.setup(window);
-        return window;
+      mount(manifest: { setup(window: Window): void }) {
+        return fixturePromise(() => {
+          manifest.setup(window);
+          return window;
+        });
       },
       show() {},
     },

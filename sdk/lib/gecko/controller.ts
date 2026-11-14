@@ -70,9 +70,9 @@ export function createGeckoController(owner: () => Window | null): GeckoSurfaceC
     onPrompt: async (request, signal): Promise<GeckoPromptReply> =>
       (await import("./chrome.ts")).handlePrompt(request as GeckoPromptReq, owner(), signal),
     onContextMenu: (request: GeckoContextMenuRequest, actions: GeckoContextMenuActions) => {
-      void import("./chrome.ts").then((chrome) =>
-        chrome.showContextMenuAt(request.info, actions, request.point),
-      );
+      void import("./chrome.ts").then((chrome) => {
+        chrome.showContextMenuAt(request.info, actions, request.point);
+      });
     },
     keyboardHandler: (name, handler) => pushHandler(name, (event) => handler({ key: event.key })),
   };

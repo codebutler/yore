@@ -151,7 +151,7 @@ export function renderInviteCard(envUnknown: unknown): Widget {
 
   const catValue = new Box().flexRow().items("center");
   catValue.child(new Box().w(10).h(10).rounded(2).background(color).mR(2));
-  catValue.child(new Text(" " + (categoryFor(invite.category || "")?.label || "")).style("inline"));
+  catValue.child(new Text(" " + (categoryFor(invite.category || "").label || "")).style("inline"));
   appendRow(card, "Category", catValue);
 
   if (invite.notes) {
@@ -250,7 +250,7 @@ export function renderCalendarNotice(kind: string, envUnknown: unknown): Widget 
     .flexCol()
     .gap(5);
   const sender = env?.fromName || "A participant";
-  const subject = (env as EnvelopeSlice & { subject?: string })?.subject || "";
+  const subject = (env as EnvelopeSlice & { subject?: string }).subject || "";
   const title =
     message.kind === UPDATE_KIND
       ? message.payload.title || "(untitled event)"

@@ -6,15 +6,28 @@ import {
   constructorsOf,
   type ClassImpl,
   type ServiceBinding,
+  type FieldsOf,
 } from "../../../bindings/define.ts";
-import { compact, handleClass, nul, opt, variant } from "../../../bindings/marshal.ts";
+import {
+  compact,
+  handleClass,
+  nul,
+  opt,
+  type VariantFields,
+  variant,
+} from "../../../bindings/marshal.ts";
+import type { DockLayoutValue as V_DockLayoutValue } from "./DockLayoutValue.ts";
 import * as M from "../../../../gui/tools.ts";
 import * as D from "./index.ts";
 import type { DesignTool as S_DesignTool } from "../../../../gui/design-surface-geom.ts";
 import type { PropertySpec as S_PropertySpec } from "../../../../gui/internal/widgets/property-grid.ts";
+import type { DesignChange as U_DesignChange } from "../../../../gui/design-surface-geom.ts";
+import type { DesignItem as U_DesignItem } from "../../../../gui/design-surface-geom.ts";
 import type { DocTree as U_DocTree } from "../../../../gui/internal/document-layout-model.ts";
 import type { DockAnchor as U_DockAnchor } from "../../../../gui/internal/dock-layout-model.ts";
+import type { DockLayoutValue as U_DockLayoutValue } from "../../../../gui/internal/dock-layout-model.ts";
 import type { DockTree as U_DockTree } from "../../../../gui/internal/dock-layout-model.ts";
+import type { WindowFrameInsets as U_WindowFrameInsets } from "../../../../gui/internal/widgets/window-frame-preview.ts";
 import { membersWidget } from "../toolkit/host.ts";
 import { wrapButton } from "../toolkit/host.ts";
 import { wrapMenu } from "../toolkit/host.ts";
@@ -34,29 +47,29 @@ export const membersPropertyGrid = (o: M.PropertyGrid): ClassImpl<typeof D.Prope
           a.list.map((x) =>
             ((r) => ({
               ...compact(r),
-              tools: r?.tools == null ? undefined : r.tools.map((x) => wrapWidget.unwrap(x)),
+              tools: r.tools == null ? undefined : r.tools.map((x) => wrapWidget.unwrap(x)),
               specs:
-                r?.specs == null
+                r.specs == null
                   ? undefined
                   : r.specs.map(
                       (x) =>
                         ((r) => ({
                           ...compact(r),
                           modes:
-                            r?.modes == null
+                            r.modes == null
                               ? undefined
                               : r.modes.map((x) => ((r) => ({ ...compact(r) }))(x)),
                           options:
-                            r?.options == null
+                            r.options == null
                               ? undefined
                               : r.options.map((x) => ((r) => ({ ...compact(r) }))(x)),
                           families:
-                            r?.families == null
+                            r.families == null
                               ? undefined
                               : r.families.map((x) => ((r) => ({ ...compact(r) }))(x)),
                         }))(x) as S_PropertySpec,
                     ),
-              content: r?.content == null ? undefined : r.content.map((x) => wrapWidget.unwrap(x)),
+              content: r.content == null ? undefined : r.content.map((x) => wrapWidget.unwrap(x)),
             }))(x),
           ),
         );
@@ -308,12 +321,12 @@ export const membersWindowFramePreview = (
           ((r) => ({
             ...compact(r),
             toolbar:
-              r?.toolbar == null
+              r.toolbar == null
                 ? undefined
                 : ((r) => ({
                     ...compact(r),
                     entries: r.entries.map((x) =>
-                      ((r) => ({ ...compact(r), icon: r?.icon == null ? null : r.icon }))(x),
+                      ((r) => ({ ...compact(r), icon: r.icon == null ? null : r.icon }))(x),
                     ),
                   }))(r.toolbar),
           }))(a.look),
@@ -324,7 +337,7 @@ export const membersWindowFramePreview = (
       },
       getInsets: (_a, _c) => {
         const r = o.getInsets();
-        return (r == null ? r : out_WindowFrameInsets(r)) as never;
+        return out_WindowFrameInsets(r) as never;
       },
     },
     events: {
@@ -412,10 +425,10 @@ export const membersDockLayout = (o: M.DockLayout): ClassImpl<typeof D.DockLayou
         o.panel(
           ((r) => ({
             ...compact(r),
-            content: r?.content == null ? undefined : wrapWidget.unwrap(r.content),
+            content: r.content == null ? undefined : wrapWidget.unwrap(r.content),
             headerTools:
-              r?.headerTools == null ? undefined : r.headerTools.map((x) => wrapWidget.unwrap(x)),
-            menu: r?.menu == null ? undefined : wrapMenu.unwrap(r.menu),
+              r.headerTools == null ? undefined : r.headerTools.map((x) => wrapWidget.unwrap(x)),
+            menu: r.menu == null ? undefined : wrapMenu.unwrap(r.menu),
           }))(a.spec),
         );
       },
@@ -483,7 +496,7 @@ export const membersDockLayout = (o: M.DockLayout): ClassImpl<typeof D.DockLayou
       },
       value: (_a, _c) => {
         const r = o.value();
-        return (r == null ? r : out_DockLayoutValue(r)) as never;
+        return out_DockLayoutValue(r) as never;
       },
       layoutText: (_a, _c) => o.layoutText(),
       mode: (a, _c) => {
@@ -565,15 +578,15 @@ export const membersDesignSurface = (o: M.DesignSurface): ClassImpl<typeof D.Des
           a.list.map((x) =>
             ((r) => ({
               ...compact(r),
-              flow: r?.flow == null ? undefined : ((r) => ({ ...compact(r) }))(r.flow),
-              sizing: r?.sizing == null ? undefined : compact(r.sizing),
+              flow: r.flow == null ? undefined : ((r) => ({ ...compact(r) }))(r.flow),
+              sizing: r.sizing == null ? undefined : compact(r.sizing),
             }))(x),
           ),
         );
       },
       getDesignItems: (_a, _c) => {
         const r = o.getDesignItems();
-        return r.map((x) => (x == null ? x : out_DesignItem(x)) as never);
+        return r.map((x) => out_DesignItem(x) as never);
       },
       itemContent: (a, _c) => {
         o.itemContent(a.id, wrapWidget.unwrap(a.widget));
@@ -600,14 +613,14 @@ export const membersDesignSurface = (o: M.DesignSurface): ClassImpl<typeof D.Des
       createAt: (a, _c) => o.createAt(a.token, a.clientX, a.clientY),
       previewed: (_a, _c) => {
         const r = o.previewed();
-        return r.map((x) => (x == null ? x : out_DesignItem(x)) as never);
+        return r.map((x) => out_DesignItem(x) as never);
       },
       highlight: (a, _c) => {
         o.highlight([...a.ids], nul(a.active));
       },
       placed: (_a, _c) => {
         const r = o.placed();
-        return r.map((x) => (x == null ? x : out_DesignItem(x)) as never);
+        return r.map((x) => out_DesignItem(x) as never);
       },
       overlay: (a, _c) => {
         o.overlay(a.widget == null ? null : wrapWidget.unwrap(a.widget));
@@ -653,30 +666,25 @@ export const membersDesignSurface = (o: M.DesignSurface): ClassImpl<typeof D.Des
       },
       Change: (fire) => {
         o.onChange((p0) => {
+          const sample = p0 as VariantFields<U_DesignChange>;
           fire({
             e: {
-              type: (p0 as unknown as Readonly<Record<string, never>>).type,
-              token: nul((p0 as unknown as Readonly<Record<string, never>>).token),
-              dragged: nul((p0 as unknown as Readonly<Record<string, never>>).dragged),
-              parent: nul((p0 as unknown as Readonly<Record<string, never>>).parent),
-              slot: nul((p0 as unknown as Readonly<Record<string, never>>).slot),
-              index: nul((p0 as unknown as Readonly<Record<string, never>>).index),
-              x: nul((p0 as unknown as Readonly<Record<string, never>>).x),
-              y: nul((p0 as unknown as Readonly<Record<string, never>>).y),
-              width: nul((p0 as unknown as Readonly<Record<string, never>>).width),
-              height: nul((p0 as unknown as Readonly<Record<string, never>>).height),
-              ids:
-                (p0 as unknown as Readonly<Record<string, never>>).ids == null
-                  ? null
-                  : [...(p0 as unknown as Readonly<Record<string, never>>).ids],
-              dx: nul((p0 as unknown as Readonly<Record<string, never>>).dx),
-              dy: nul((p0 as unknown as Readonly<Record<string, never>>).dy),
-              positions:
-                (p0 as unknown as Readonly<Record<string, never>>).positions == null
-                  ? null
-                  : [...(p0 as unknown as Readonly<Record<string, never>>).positions],
-              id: nul((p0 as unknown as Readonly<Record<string, never>>).id),
-              handle: nul((p0 as unknown as Readonly<Record<string, never>>).handle),
+              type: sample.type,
+              token: nul(sample.token),
+              dragged: nul(sample.dragged),
+              parent: nul(sample.parent),
+              slot: nul(sample.slot),
+              index: nul(sample.index),
+              x: nul(sample.x),
+              y: nul(sample.y),
+              width: nul(sample.width),
+              height: nul(sample.height),
+              ids: sample.ids == null ? null : [...sample.ids],
+              dx: nul(sample.dx),
+              dy: nul(sample.dy),
+              positions: sample.positions == null ? null : [...sample.positions],
+              id: nul(sample.id),
+              handle: nul(sample.handle),
             },
           });
         });
@@ -929,32 +937,31 @@ export const wrapDocumentLayout = handleClass(
   membersDocumentLayout,
 );
 function in_DockLayoutValue(v: unknown): unknown {
-  const r = v as Record<string, never>;
+  const r = v as FieldsOf<typeof V_DockLayoutValue>;
   return compact({
     ...r,
-    root: r.root == null ? undefined : variant<U_DockTree>(compact(r.root)),
-    lastPosition:
-      r.lastPosition == null
-        ? undefined
-        : Object.fromEntries(
-            Object.entries(r.lastPosition as Record<string, never>).map(([k, x]) => [
-              k,
-              variant<U_DockAnchor>(compact(x)),
-            ]),
-          ),
+    root: variant<U_DockTree>(compact(r.root)),
+    lastPosition: Object.fromEntries(
+      Object.entries(r.lastPosition as Record<string, never>).map(([k, x]) => [
+        k,
+        variant<U_DockAnchor>(compact(x)),
+      ]),
+    ),
     source: r.source == null ? undefined : wrapDockLayout.unwrap(r.source),
   });
 }
 function out_DesignItem(v: unknown): unknown {
-  const r = v as Record<string, never>;
+  const r = v as U_DesignItem & { source?: Parameters<typeof wrapDesignSurface.wrap>[0] | null };
   return { ...r, source: r.source == null ? r.source : wrapDesignSurface.wrap(r.source) };
 }
 function out_DockLayoutValue(v: unknown): unknown {
-  const r = v as Record<string, never>;
+  const r = v as U_DockLayoutValue & { source?: Parameters<typeof wrapDockLayout.wrap>[0] | null };
   return { ...r, source: r.source == null ? r.source : wrapDockLayout.wrap(r.source) };
 }
 function out_WindowFrameInsets(v: unknown): unknown {
-  const r = v as Record<string, never>;
+  const r = v as U_WindowFrameInsets & {
+    source?: Parameters<typeof wrapWindowFramePreview.wrap>[0] | null;
+  };
   return { ...r, source: r.source == null ? r.source : wrapWindowFramePreview.wrap(r.source) };
 }
 
@@ -966,12 +973,12 @@ export const bindings: readonly ServiceBinding[] = [
         ((r) => ({
           ...compact(r),
           toolbar:
-            r?.toolbar == null
+            r.toolbar == null
               ? undefined
               : ((r) => ({
                   ...compact(r),
                   entries: r.entries.map((x) =>
-                    ((r) => ({ ...compact(r), icon: r?.icon == null ? null : r.icon }))(x),
+                    ((r) => ({ ...compact(r), icon: r.icon == null ? null : r.icon }))(x),
                   ),
                 }))(r.toolbar),
         }))(a.look),
@@ -981,26 +988,26 @@ export const bindings: readonly ServiceBinding[] = [
         ((r) => ({
           ...compact(r),
           toolbar:
-            r?.toolbar == null
+            r.toolbar == null
               ? undefined
               : ((r) => ({
                   ...compact(r),
                   entries: r.entries.map((x) =>
-                    ((r) => ({ ...compact(r), icon: r?.icon == null ? null : r.icon }))(x),
+                    ((r) => ({ ...compact(r), icon: r.icon == null ? null : r.icon }))(x),
                   ),
                 }))(r.toolbar),
         }))(a.look),
       );
-      return (r == null ? r : out_WindowFrameInsets(r)) as never;
+      return out_WindowFrameInsets(r) as never;
     },
     closePanel: (a, _c) => {
       const r = M.closePanel(in_DockLayoutValue(a.value) as never, a.panel);
-      return (r == null ? r : out_DockLayoutValue(r)) as never;
+      return out_DockLayoutValue(r) as never;
     },
     dockCenter: (_a, _c) => M.dockCenter(),
     dockLayout: (a, _c) => {
       const r = M.dockLayout(variant<U_DockTree>(compact(a.root)), opt(a.hidden));
-      return (r == null ? r : out_DockLayoutValue(r)) as never;
+      return out_DockLayoutValue(r) as never;
     },
     dockSplit: (a, _c) =>
       M.dockSplit(
@@ -1011,11 +1018,11 @@ export const bindings: readonly ServiceBinding[] = [
     dockTabs: (a, _c) => M.dockTabs([...a.panels], opt(a.active)),
     floatPanel: (a, _c) => {
       const r = M.floatPanel(in_DockLayoutValue(a.value) as never, a.panel, compact(a.rect));
-      return (r == null ? r : out_DockLayoutValue(r)) as never;
+      return out_DockLayoutValue(r) as never;
     },
     pinPanel: (a, _c) => {
       const r = M.pinPanel(in_DockLayoutValue(a.value) as never, a.panel, opt(a.side));
-      return (r == null ? r : out_DockLayoutValue(r)) as never;
+      return out_DockLayoutValue(r) as never;
     },
   }),
   constructorsOf(D.PropertyGrid, {

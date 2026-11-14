@@ -1,14 +1,24 @@
 // Early failure presentation is JavaScript so it works before SW TypeScript control.
+/** @param {string} title
+ * @param {string} detail */
 export function showBootFailure(title, detail) {
   // boot.js is a <head> script, so the early failures (no serviceWorker at
   // all; register() rejecting in a microtask) land while the parser hasn't
   // reached <body> yet — `document.body` is still null and the panel used to
   // die on `null.innerHTML`, leaving a blank white page. Defer until there's
   // a body to mount into.
-  if (!document.body) {
-    document.addEventListener("DOMContentLoaded", () => showBootFailure(title, detail), {
-      once: true,
-    });
+  // lib.dom assumes body exists; this module also runs during head parsing.
+  const hasBody = () => Boolean(document.body);
+  if (!hasBody()) {
+    document.addEventListener(
+      "DOMContentLoaded",
+      () => {
+        showBootFailure(title, detail);
+      },
+      {
+        once: true,
+      },
+    );
     return;
   }
   document.body.innerHTML = "";

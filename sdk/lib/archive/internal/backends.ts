@@ -9,6 +9,7 @@
 // libarchive.mjs, so the default Archive.init() (no workerUrl) is correct
 // here and everything stays same-origin under COOP/COEP isolation.
 
+import { promiseFrom } from "../../../std/promise.ts";
 import { Archive } from "../../../../vendor/libarchive/libarchive.mjs";
 import {
   openStuffit,
@@ -149,9 +150,11 @@ function makeStuffitHandle(sit: SitHandle): Backend {
     list,
     extract,
     resourceFork,
-    hasEncryptedData: async () => false,
-    async usePassword() {
-      throw new Error("Encrypted StuffIt archives aren’t supported");
+    hasEncryptedData: () => promiseFrom(() => false),
+    usePassword() {
+      return promiseFrom(() => {
+        throw new Error("Encrypted StuffIt archives aren’t supported");
+      });
     },
     close: () => sit.close(),
   };
@@ -242,5 +245,12 @@ function makeHandle(archive: {
     }
   }
 
-  return { list, extract, resourceFork: async () => null, hasEncryptedData, usePassword, close };
+  return {
+    list,
+    extract,
+    resourceFork: () => promiseFrom(() => null),
+    hasEncryptedData,
+    usePassword,
+    close,
+  };
 }

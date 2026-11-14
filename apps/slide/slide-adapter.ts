@@ -20,6 +20,7 @@ import type {
   SlideObj as ModelObject,
   SlideStack,
 } from "./slide-types.ts";
+import { propertyAt } from "../../sdk/std/record.ts";
 
 const DEFAULT_WIDTH = 640;
 const DEFAULT_HEIGHT = 400;
@@ -179,7 +180,7 @@ function mapCard(
   backgroundIds: ReadonlySet<string>,
   fallbackBackgroundId: string,
 ): RenderCard {
-  const id = string(card.id, `card-${index + 1}`);
+  const id = string(card.id, `card-${String(index + 1)}`);
   const backgroundId =
     typeof card.bgId === "string" && backgroundIds.has(card.bgId)
       ? card.bgId
@@ -199,7 +200,7 @@ export function mapSlideDocument(stack: SlideStack): SlideDocument {
     ? stack.backgrounds
     : [{ id: "bg-default", objects: [] }];
   const backgrounds = sourceBackgrounds.map((background, index) =>
-    mapBackground(background, `bg-${index + 1}`),
+    mapBackground(background, `bg-${String(index + 1)}`),
   );
   const backgroundIds = new Set(backgrounds.map((background) => background.id));
   const fallbackBackgroundId = backgrounds[0].id;
@@ -240,7 +241,7 @@ export interface SlideObjectSurfaceRef {
 
 /** DesignSurface identity for one model object. Unique even when persisted ids collide. */
 export function slideObjectSurfaceId(layer: SlideLayer, index: number, objectId: string): string {
-  return `object:${layer}:${index}:${objectId}`;
+  return `object:${layer}:${String(index)}:${objectId}`;
 }
 
 export function parseSlideObjectSurfaceId(id: string): SlideObjectSurfaceRef | null {
@@ -394,7 +395,7 @@ export function slideAuthorKeyCommand(event: SlideAuthorKey): SlideAuthorKeyComm
   const key = event.key.length === 1 ? event.key.toLowerCase() : event.key;
   if (event.meta) return null;
   if (!mod && (key === "Delete" || key === "Backspace")) return { type: "delete" };
-  const arrow = ARROWS[key];
+  const arrow = propertyAt(ARROWS, key);
   if (arrow)
     return { type: "nudge", dx: arrow[0], dy: arrow[1], resize: event.shift, fine: event.ctrl };
   return null;

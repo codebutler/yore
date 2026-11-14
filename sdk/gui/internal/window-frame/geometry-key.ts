@@ -4,5 +4,8 @@ export function setWindowGeometryKey(window: object, key: string | null): void {
   keys.set(window, key);
 }
 export function windowGeometryKey(window: object, fallback: string | null): string | null {
-  return keys.has(window) ? keys.get(window)! : fallback;
+  if (!keys.has(window)) return fallback;
+  const key = keys.get(window);
+  if (key === undefined) throw new Error("Window geometry key registration is missing");
+  return key;
 }

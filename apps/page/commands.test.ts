@@ -1,3 +1,4 @@
+import { required as requiredFixtureValue } from "../../sdk/std/testing/required.ts";
 import { expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { RecordingRenderer } from "../../sdk/gui/widget-kernel.ts";
@@ -8,7 +9,9 @@ import { buildPageView, type PageViewHandle, type PageViewOpts } from "./view.ts
 function recordingWindow(renderer: RecordingRenderer): Window {
   const root = new Window({ frame: { name: "page-commands", noTitlebar: true, noResize: true } });
   const mounted = root.mount(renderer, "page-commands");
-  root.own(() => mounted.unmount());
+  root.own(() => {
+    mounted.unmount();
+  });
   windowSystem(root).reveal(false);
   return root;
 }
@@ -106,7 +109,10 @@ test("Page declares its commands, a title list and the default toolbar", () => {
   expect(win.command("page.print")?.getIcon()).toBe("printer");
   expect(win.command("page.share")?.getIcon()).toBe("handshake");
   // Find reads as every editor's Find (find.find): "Find…", in Edit.
-  const find = win.command("page.find")!;
+  const find = requiredFixtureValue(
+    win.command("page.find"),
+    'Page declares its commands, a title list and the default toolbar requires win.command("page.find")',
+  );
   expect([find.getLabel(), find.getGroup(), find.getIcon()]).toEqual(["Find…", "Edit", "search"]);
   view.dispose();
 });
@@ -120,7 +126,10 @@ test("a format command is checked from the caret's active states", () => {
   const calls: string[] = [];
   const view = build(new RecordingRenderer(), opts(calls));
   const win = view.root;
-  const bold = win.command("page.bold")!;
+  const bold = requiredFixtureValue(
+    win.command("page.bold"),
+    'a format command is checked from the caret\'s active states requires win.command("page.bold")',
+  );
   expect(bold.isChecked()).toBe(false);
   view.setActiveCmds(new Set(["bold", "insertOrderedList"]));
   expect(bold.isChecked()).toBe(true);
@@ -129,7 +138,10 @@ test("a format command is checked from the caret's active states", () => {
   // Indent is a command, not a state the caret is in.
   expect(win.command("page.indent")?.isChecked()).toBeNull();
   bold.run();
-  win.command("page.indent")!.run();
+  requiredFixtureValue(
+    win.command("page.indent"),
+    'a format command is checked from the caret\'s active states requires win.command("page.indent")',
+  ).run();
   expect(calls).toEqual(["cmd:bold", "cmd:indent"]);
   view.dispose();
 });
@@ -161,7 +173,10 @@ test("each converted chord runs its command once, with the editor focused", () =
 
 test("the YoreLink command follows whether the document is shared", () => {
   const view = build(new RecordingRenderer(), opts([]));
-  const share = view.root.command("page.share")!;
+  const share = requiredFixtureValue(
+    view.root.command("page.share"),
+    'the YoreLink command follows whether the document is shared requires view.root.command("page.share")',
+  );
   expect(share.getLabel()).toBe("YoreLink…");
   view.setSharing(true);
   expect(share.getLabel()).toBe("Stop YoreLink");

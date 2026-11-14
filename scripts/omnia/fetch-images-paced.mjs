@@ -14,6 +14,7 @@ import { existsSync, statSync, writeFileSync, mkdirSync } from "node:fs";
 import { readFileSync } from "node:fs";
 import { dirname } from "node:path";
 
+/** @param {string} flag @param {string} dflt */
 function arg(flag, dflt) {
   const i = process.argv.indexOf(flag);
   return i !== -1 && process.argv[i + 1] ? process.argv[i + 1] : dflt;
@@ -36,15 +37,20 @@ const HEADERS = {
   Referer: "https://en.wikipedia.org/",
 };
 
+/** @param {number} ms */
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 // Parse the aria2 input file into { url, path } entries.
+/** @type {{url:string,path:string}[]} */
 const entries = [];
 {
   const lines = readFileSync(LIST, "utf8").split("\n");
-  let url = null,
-    dir = null,
-    out = null;
+  /** @type {string | null} */
+  let url = null;
+  /** @type {string | null} */
+  let dir = null;
+  /** @type {string | null} */
+  let out = null;
   const flush = () => {
     if (url && dir && out) entries.push({ url, path: `${dir}/${out}` });
     url = dir = out = null;
@@ -60,10 +66,13 @@ const entries = [];
 }
 
 const counts = { ok: 0, skip: 0, notfound: 0, throttled: 0, error: 0 };
+/** @type {string[]} */
 const notfound = [];
+/** @type {{url:string,path:string}[]} */
 const throttled = [];
 
 // Fetch one file. Returns "ok" | "skip" | "notfound" | "throttled" | "error".
+/** @param {string} url @param {string} path */
 async function fetchOne(url, path) {
   if (existsSync(path) && statSync(path).size > 0) return "skip";
   mkdirSync(dirname(path), { recursive: true });
@@ -102,6 +111,7 @@ async function fetchOne(url, path) {
   return "error";
 }
 
+/** @param {{url:string,path:string}[]} items @param {string} label */
 async function pass(items, label) {
   for (let i = 0; i < items.length; i++) {
     const { url, path } = items[i];
@@ -112,7 +122,7 @@ async function pass(items, label) {
     if (r === "throttled") throttled.push({ url, path });
     if ((i + 1) % 25 === 0 || i === items.length - 1) {
       process.stdout.write(
-        `\r[${label}] ${i + 1}/${items.length}  ok=${counts.ok} skip=${counts.skip} 404=${counts.notfound} throttled=${counts.throttled} err=${counts.error}   `,
+        `\r[${label}] ${String(i + 1)}/${String(items.length)}  ok=${String(counts.ok)} skip=${String(counts.skip)} 404=${String(counts.notfound)} throttled=${String(counts.throttled)} err=${String(counts.error)}   `,
       );
     }
     if (r !== "skip") {
@@ -124,12 +134,14 @@ async function pass(items, label) {
 }
 
 mkdirSync(OUT_DIR, { recursive: true });
-console.log(`${entries.length} files in list · pacing ${PACE}ms/request · Chrome-mimic headers`);
+console.log(
+  `${String(entries.length)} files in list · pacing ${String(PACE)}ms/request · Chrome-mimic headers`,
+);
 await pass(entries, "main");
 
 // One retry pass for anything deferred as throttled (throttle usually eased by now).
 if (throttled.length) {
-  console.log(`\nretrying ${throttled.length} throttled files …`);
+  console.log(`\nretrying ${String(throttled.length)} throttled files …`);
   const retry = throttled.splice(0);
   await pass(retry, "retry");
 }
@@ -139,14 +151,14 @@ if (throttled.length)
   writeFileSync(`${OUT_DIR}/throttled.txt`, throttled.map((t) => t.url).join("\n") + "\n");
 
 console.log(
-  `\nDONE — ok=${counts.ok} skipped=${counts.skip} notfound(404)=${counts.notfound} ` +
-    `stillThrottled=${throttled.length} errors=${counts.error}`,
+  `\nDONE — ok=${String(counts.ok)} skipped=${String(counts.skip)} notfound(404)=${String(counts.notfound)} ` +
+    `stillThrottled=${String(throttled.length)} errors=${String(counts.error)}`,
 );
 if (notfound.length)
   console.log(
-    `  ${notfound.length} genuine 404s → ${OUT_DIR}/notfound.txt (these need imageinfo resolve)`,
+    `  ${String(notfound.length)} genuine 404s → ${OUT_DIR}/notfound.txt (these need imageinfo resolve)`,
   );
 if (throttled.length)
   console.log(
-    `  ${throttled.length} still throttled → ${OUT_DIR}/throttled.txt (re-run to resume)`,
+    `  ${String(throttled.length)} still throttled → ${OUT_DIR}/throttled.txt (re-run to resume)`,
   );

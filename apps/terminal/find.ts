@@ -64,8 +64,12 @@ export function createTerminalFind(terminal: TerminalSurface, gutter: Box) {
     .children([
       input,
       count,
-      button("chevron-up", "Previous match", () => step(-1)).bindEnabled(available),
-      button("chevron-down", "Next match", () => step(1)).bindEnabled(available),
+      button("chevron-up", "Previous match", () => {
+        step(-1);
+      }).bindEnabled(available),
+      button("chevron-down", "Next match", () => {
+        step(1);
+      }).bindEnabled(available),
       button("close", "Close search", close),
     ]);
   input
@@ -93,7 +97,7 @@ export function createTerminalFind(terminal: TerminalSurface, gutter: Box) {
         : result.searching
           ? "Searching…"
           : result.total
-            ? `${result.current} of ${result.total}`
+            ? `${String(result.current)} of ${String(result.total)}`
             : "No matches",
     );
     unavailable.set(result.searching || result.total === 0);

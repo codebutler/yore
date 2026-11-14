@@ -40,14 +40,14 @@ export function resolveOverlayDestination(
     const owners = keys.filter((key) => matches(IDENTITY_YORE, key, addr));
     if (owners.length !== 1)
       return { kind: "drop", reason: owners.length ? "ambiguous owner" : "unknown owner" };
-    return { kind: "node", pubkey: owners[0]!, local: owners[0] === ownPubkey };
+    return { kind: "node", pubkey: owners[0], local: owners[0] === ownPubkey };
   }
   if (isKeyedLanAddress(addr)) {
     if (!fromLanAddress(addr)) return { kind: "drop", reason: "unknown identity" };
     const owners = keys.filter((key) => matchesLanPrefix(IDENTITY_YORE, key, addr));
     if (owners.length === 0) return { kind: "drop", reason: "unknown owner" };
     if (owners.length !== 1) return { kind: "drop", reason: "ambiguous prefix" };
-    const owner = owners[0]!;
+    const owner = owners[0];
     const host = parseIpv6Text(hostLanAddress(IDENTITY_YORE, owner));
     const node = bytesEqual(addr, host);
     return { kind: node ? "node" : "guest", pubkey: owner, local: owner === ownPubkey };

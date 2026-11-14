@@ -1,3 +1,4 @@
+import { required as requireFixture } from "../../../std/testing/required.ts";
 import { expect, test } from "bun:test";
 import { renderTone } from "../../tone-renderer.ts";
 import { createAudioOutput, type AudioDriver } from "./output.ts";
@@ -14,18 +15,18 @@ function fixture() {
     },
     format() {},
     put(id, data) {
-      const stream = streams.get(id)!;
+      const stream = requireFixture(streams.get(id), "output.test.ts:17: expected streams.get(id)");
       stream.data.push(data.slice());
       stream.queued += data.byteLength;
     },
     queued(id) {
-      return streams.get(id)!.queued;
+      return requireFixture(streams.get(id), "output.test.ts:22: expected streams.get(id)").queued;
     },
     gain(id, value) {
-      streams.get(id)!.gain = value;
+      requireFixture(streams.get(id), "output.test.ts:25: expected streams.get(id)").gain = value;
     },
     readGain(id) {
-      return streams.get(id)!.gain;
+      return requireFixture(streams.get(id), "output.test.ts:28: expected streams.get(id)").gain;
     },
     flush() {},
     close(id) {
@@ -57,23 +58,37 @@ test("native PCM owns independent streams, interleaves exact spans, changes queu
   a.close();
   a.close();
   expect(streams.size).toBe(1);
-  expect(() => a.play(48000, [new Float32Array([1])])).toThrow("closed");
+  expect(() => {
+    a.play(48000, [new Float32Array([1])]);
+  }).toThrow("closed");
   host.dispose();
   host.dispose();
   expect(host.resources).toBe(0);
-  expect(() => b.play(48000, [new Float32Array([1])])).toThrow("disposed");
+  expect(() => {
+    b.play(48000, [new Float32Array([1])]);
+  }).toThrow("disposed");
 });
 
 test("PCM bounds, malformed samples and queued format changes fail explicitly without additional native allocation", () => {
   const { host, streams } = fixture();
   const p = host.createPlayer();
-  expect(() => p.play(NaN, [new Float32Array([1])])).toThrow();
-  expect(() => p.play(48000, [new Float32Array([NaN])])).toThrow();
-  expect(() => p.play(48000, [new Float32Array(2), new Float32Array(1)])).toThrow();
+  expect(() => {
+    p.play(NaN, [new Float32Array([1])]);
+  }).toThrow();
+  expect(() => {
+    p.play(48000, [new Float32Array([NaN])]);
+  }).toThrow();
+  expect(() => {
+    p.play(48000, [new Float32Array(2), new Float32Array(1)]);
+  }).toThrow();
   expect(streams.size).toBe(0);
   p.play(8000, [new Float32Array(16000)]);
-  expect(() => p.play(8000, [new Float32Array(1)])).toThrow("queue");
-  expect(() => p.play(16000, [new Float32Array(1)])).toThrow("Drain");
+  expect(() => {
+    p.play(8000, [new Float32Array(1)]);
+  }).toThrow("queue");
+  expect(() => {
+    p.play(16000, [new Float32Array(1)]);
+  }).toThrow("Drain");
   [...streams.values()][0].queued = 0;
   p.play(16000, [new Float32Array([0.5])]);
   expect(streams.size).toBe(1);
@@ -114,9 +129,9 @@ test("finite PCM is queued completely, honors delay, overlaps, and retires on fa
   driver.put = () => {
     throw new Error("device write failed");
   };
-  expect(() => host.playPcm({ sampleRate: 48000, at: 0, data: first })).toThrow(
-    "device write failed",
-  );
+  expect(() => {
+    host.playPcm({ sampleRate: 48000, at: 0, data: first });
+  }).toThrow("device write failed");
   expect(host.resources).toBe(2);
   host.dispose();
   expect(host.resources).toBe(0);
@@ -163,7 +178,9 @@ test("audio acquisition preserves original and cleanup errors, and disposal atte
   p.play(48000, [new Float32Array([0])]);
   const q = host.createPlayer();
   q.play(48000, [new Float32Array([0])]);
-  expect(() => host.dispose()).toThrow(AggregateError);
+  expect(() => {
+    host.dispose();
+  }).toThrow(AggregateError);
   expect(streams.size).toBe(0);
   expect(host.resources).toBe(0);
 });
@@ -274,7 +291,11 @@ test("long finite clips queue fully without relaxing streaming limits or losing 
   host.pump();
   expect(stream.data).toHaveLength(1);
   const player = host.createPlayer();
-  expect(() => player.play(48000, [data])).toThrow("frame count");
-  expect(() => host.playPcm({ sampleRate: 48000, at: 26, data })).toThrow("thirty seconds");
+  expect(() => {
+    player.play(48000, [data]);
+  }).toThrow("frame count");
+  expect(() => {
+    host.playPcm({ sampleRate: 48000, at: 26, data });
+  }).toThrow("thirty seconds");
   host.dispose();
 });

@@ -97,7 +97,7 @@ export function storedPartsPayload(parts: readonly Blob[]): { blob?: Blob; blobs
 export function truncateParts(parts: readonly Blob[], size: number): Blob[] {
   const total = partsByteLength(parts);
   if (size < 0 || size > total) {
-    throw new RangeError(`truncateParts: size ${size} out of range 0..${total}`);
+    throw new RangeError(`truncateParts: size ${String(size)} out of range 0..${String(total)}`);
   }
   if (size === total) return parts.slice();
   if (size === 0) return [];

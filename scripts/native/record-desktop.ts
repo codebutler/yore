@@ -1,3 +1,4 @@
+import { required as requiredFixtureValue } from "../../sdk/std/testing/required.ts";
 // Records the native Skia desktop straight to a video file, with no window.
 // The desktop draws into a CPU raster (headless-window.ts); a scenario module
 // drives it with injected input, the same events SDL would deliver; every
@@ -83,7 +84,7 @@ const PUNCTUATION: Record<string, number> = {
   ".": 55,
   "/": 56,
 };
-const NAMED: Record<string, { scancode: number; keycode: number }> = {
+const NAMED: Record<string, { scancode: number; keycode: number } | undefined> = {
   Enter: { scancode: 40, keycode: 13 },
   Escape: { scancode: 41, keycode: 27 },
   Backspace: { scancode: 42, keycode: 8 },
@@ -106,7 +107,10 @@ export function keyForCharacter(char: string): {
   shift: boolean;
 } {
   if (NAMED[char]) return { ...NAMED[char], shift: false };
-  const code = char.codePointAt(0)!;
+  const code = requiredFixtureValue(
+    char.codePointAt(0),
+    "Expected fixture value: char.codePointAt(0)",
+  );
   if (/^[a-z]$/.test(char)) return { scancode: 4 + code - 97, keycode: code, shift: false };
   if (/^[A-Z]$/.test(char)) return { scancode: 4 + code - 65, keycode: code, shift: true };
   if (/^[1-9]$/.test(char)) return { scancode: 29 + code - 48, keycode: code, shift: false };
@@ -168,7 +172,7 @@ function startEncoder(out: string, width: number, height: number, fps: number, c
       "-pix_fmt",
       "rgba",
       "-s",
-      `${width}x${height}`,
+      `${String(width)}x${String(height)}`,
       "-r",
       String(fps),
       "-i",
@@ -180,7 +184,9 @@ function startEncoder(out: string, width: number, height: number, fps: number, c
   );
   const exited = new Promise<number>((resolve, reject) => {
     ffmpeg.once("error", reject);
-    ffmpeg.once("exit", (code) => resolve(code ?? 1));
+    ffmpeg.once("exit", (code) => {
+      resolve(code ?? 1);
+    });
   });
   return {
     /** Resolves once the encoder has taken `frame` (waits out backpressure). */
@@ -208,8 +214,14 @@ async function main() {
   const fps = Number(argument("--fps") ?? 30);
   const crf = Number(argument("--crf") ?? 18);
   const user = argument("--user") ?? "Eric";
-  const scenario = (await import(isAbsolute(scenarioPath) ? scenarioPath : resolve(scenarioPath)))
-    .default as (driver: RecorderDriver) => Promise<void>;
+  const scenarioModule: unknown = await import(
+    isAbsolute(scenarioPath) ? scenarioPath : resolve(scenarioPath)
+  );
+  if (scenarioModule === null || typeof scenarioModule !== "object")
+    throw new TypeError("Recorder scenario module is absent");
+  const scenario: unknown = Reflect.get(scenarioModule, "default");
+  if (typeof scenario !== "function")
+    throw new TypeError("Recorder scenario has no default function");
 
   const { startNativeDesktop, createNativeStorage } = await import("./desktop.ts");
   const profile = argument("--profile") ?? (await mkdtemp(join(tmpdir(), "yore-record-")));
@@ -271,7 +283,7 @@ async function main() {
       while (written <= due && latest) {
         if (latest.width !== width || latest.height !== height)
           throw new Error(
-            `Frame is ${latest.width}×${latest.height}, recording ${width}×${height}`,
+            `Frame is ${String(latest.width)}×${String(latest.height)}, recording ${String(width)}×${String(height)}`,
           );
         await ffmpeg.write(latest.pixels);
         written++;
@@ -291,7 +303,9 @@ async function main() {
 
   let buttons = 0;
   let modifiers = 0;
-  const inject = (values: number[], text = "") => headless.inject(values, text);
+  const inject = (values: number[], text = "") => {
+    headless.inject(values, text);
+  };
   const pump = () => Bun.sleep(1000 / fps);
   const at = () => headless.pointer();
   const keyEvent = (down: boolean, scancode: number, keycode: number, mods: number) => {
@@ -396,7 +410,7 @@ async function main() {
     },
     async screenshot(path) {
       desktop.renderer.host.drawNow();
-      const frame = latest as HeadlessFrame | null;
+      const frame = latest;
       if (!frame) throw new Error("No frame has been presented");
       const kit = desktop.renderer.native.kit;
       const image = kit.MakeImage(
@@ -424,7 +438,7 @@ async function main() {
   try {
     // The window is focused: text goes to whatever field has focus.
     inject([11]);
-    await scenario(driver);
+    await Reflect.apply(scenario, undefined, [driver]);
   } catch (error) {
     fail(error);
   }
@@ -433,15 +447,17 @@ async function main() {
   stopped = true;
   const code = await ffmpeg.finish();
   await desktop.dispose().catch(fail);
-  console.log(`[record] ${written} frames (${(written / fps).toFixed(1)} s) → ${out}`);
-  if (failed) throw failure;
-  if (code !== 0) throw new Error(`ffmpeg exited ${code}`);
+  console.log(`[record] ${String(written)} frames (${(written / fps).toFixed(1)} s) → ${out}`);
+  const readFailure = () => ({ failed, failure });
+  const outcome = readFailure();
+  if (outcome.failed) throw outcome.failure;
+  if (code !== 0) throw new Error(`ffmpeg exited ${String(code)}`);
 }
 
 if (import.meta.main) {
   main().then(
     () => process.exit(0),
-    (error) => {
+    (error: unknown) => {
       console.error("[record] failed:", error);
       process.exit(1);
     },

@@ -90,7 +90,7 @@ export function createSymbolFromSelection(doc: BurstDoc, objs: BurstObj[], name:
   if (!Array.isArray(doc.symbols)) doc.symbols = [];
   const symbol: BurstSymbol = {
     id: allocId(doc),
-    name: name || `Symbol ${doc.symbols.length + 1}`,
+    name: name || `Symbol ${String(doc.symbols.length + 1)}`,
     w: box.w,
     h: box.h,
     children,
@@ -147,7 +147,7 @@ export function addSlice(doc: BurstDoc, rect: BurstBox, name: string): BurstSlic
   const id = allocId(doc);
   const slice: BurstSlice = {
     id,
-    name: name || `Slice ${doc.slices.length + 1}`,
+    name: name || `Slice ${String(doc.slices.length + 1)}`,
     x: Math.round(rect.x),
     y: Math.round(rect.y),
     w: Math.round(rect.w),
@@ -280,7 +280,7 @@ function base(
   w: number,
   h: number,
   name: string,
-): BurstObj {
+): BurstObj & { id: number } {
   return {
     id: allocId(doc),
     kind,
@@ -603,7 +603,7 @@ export function addLayer(doc: BurstDoc, name?: string): BurstLayer {
   const id = allocId(doc);
   const layer: BurstLayer = {
     id,
-    name: name || `Layer ${doc.layers.length + 1}`,
+    name: name || `Layer ${String(doc.layers.length + 1)}`,
     visible: true,
     locked: false,
     objects: [],
@@ -863,8 +863,8 @@ export function objectStepName(obj: { kind: string; name?: string | null }): str
 
 /** …for a selection: the one object's name, or "3 objects". */
 export function objectsStepName(objs: readonly { kind: string; name?: string | null }[]): string {
-  if (objs.length === 1) return objectStepName(objs[0]!);
-  return `${objs.length} objects`;
+  if (objs.length === 1) return objectStepName(objs[0]);
+  return `${String(objs.length)} objects`;
 }
 
 const REORDER_NAMES: Record<string, string> = {

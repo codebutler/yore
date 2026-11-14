@@ -49,9 +49,9 @@ export function createFlapParser(onFrame: (f: FlapFrame) => void): {
           buf = buf.subarray(idx);
           if (buf.length < 6) return;
         }
-        const channel = buf[1]!;
-        const seq = (buf[2]! << 8) | buf[3]!;
-        const len = (buf[4]! << 8) | buf[5]!;
+        const channel = buf[1];
+        const seq = (buf[2] << 8) | buf[3];
+        const len = (buf[4] << 8) | buf[5];
         if (buf.length < 6 + len) return;
         const payload = buf.subarray(6, 6 + len);
         buf = buf.subarray(6 + len);

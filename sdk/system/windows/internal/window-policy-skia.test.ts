@@ -1,3 +1,5 @@
+import { fixturePromise } from "../../../std/testing/promise.ts";
+import { required as requireFixture } from "../../../std/testing/required.ts";
 // Window policy on the native (Skia) renderer, with no DOM in the process:
 // minimize and restore, the unsaved close mark, semantic close actions, a
 // progress dialog's cancel, virtual-desktop membership, a carried group
@@ -67,7 +69,10 @@ async function desktop() {
       Object.entries(CORE_FONT_ASSETS).map(([role, stack]) => [role, stack.map(({ id }) => id)]),
     ),
   };
-  const surface = kit.MakeSurface(width, height)!;
+  const surface = requireFixture(
+    kit.MakeSurface(width, height),
+    "window-policy-skia.test.ts:70: expected kit.MakeSurface(width, height)",
+  );
   const text = new SkiaText(kit, fonts);
   const scheduler = new ManualUiScheduler();
   const keyboard = new UiKeyboard();
@@ -75,11 +80,23 @@ async function desktop() {
   const host = await createSkiaDesktopEnvironment({
     kit,
     frame: {
-      surface: { ownership: "owned", value: surface, dispose: () => surface.dispose() },
+      surface: {
+        ownership: "owned",
+        value: surface,
+        dispose: () => {
+          surface.dispose();
+        },
+      },
       surfacePixels: { width, height },
       geometry: { width, height, scale: 1 },
     },
-    text: { ownership: "owned", value: text, dispose: () => text.dispose() },
+    text: {
+      ownership: "owned",
+      value: text,
+      dispose: () => {
+        text.dispose();
+      },
+    },
     services: {
       ownership: "owned",
       value: {
@@ -89,10 +106,18 @@ async function desktop() {
         },
         scheduler,
         keyboard,
-        fonts: { ready: async (roles) => requireNativeFontRoles(fonts, roles) },
+        fonts: {
+          ready: (roles) => {
+            return fixturePromise(() => {
+              requireNativeFontRoles(fonts, roles);
+            });
+          },
+        },
         assets: {
-          read: async () => {
-            throw new Error("No assets in this test");
+          read: () => {
+            return fixturePromise(() => {
+              throw new Error("No assets in this test");
+            });
           },
         },
       },
@@ -130,7 +155,13 @@ async function desktop() {
     const image = surface.makeImageSnapshot();
     try {
       await mkdir(output, { recursive: true });
-      await writeFile(join(output, `${name}.png`), image.encodeToBytes()!);
+      await writeFile(
+        join(output, `${name}.png`),
+        requireFixture(
+          image.encodeToBytes(),
+          "window-policy-skia.test.ts:133: expected image.encodeToBytes()",
+        ),
+      );
     } finally {
       image.delete();
     }
@@ -297,10 +328,14 @@ test("a progress dialog's titlebar close cancels it on the native renderer", asy
       dialog = d.system.windows().find((win) => win.app() === "dialog");
     }
     expect(dialog).toBeDefined();
-    expect(await closeWindow(dialog!)).toBe(true);
+    expect(
+      await closeWindow(requireFixture(dialog, "window-policy-skia.test.ts:300: expected dialog")),
+    ).toBe(true);
     await d.settle(300);
     expect(cancelled).toBe(1);
-    expect(dialog!.lifecycle).toBe("disposed");
+    expect(
+      requireFixture(dialog, "window-policy-skia.test.ts:303: expected dialog").lifecycle,
+    ).toBe("disposed");
   } finally {
     d.dispose();
   }
@@ -371,10 +406,13 @@ test("pressing a window's focused field takes the desktop's focus back from anot
     await d.settle();
     expect(focused()).toBe(second.id);
     const renderer = d.host.renderer;
-    const tree = d.host.inputRoots
-      .snapshot()
-      .roots.map((root) => renderer.tree(root.rootId))
-      .find((candidate) => candidate.focus === first.id)!;
+    const tree = requireFixture(
+      d.host.inputRoots
+        .snapshot()
+        .roots.map((root) => renderer.tree(root.rootId))
+        .find((candidate) => candidate.focus === first.id),
+      "window-policy-skia.test.ts:374: expected d.host.inputRoots .snapshot() .roots.map((root) => renderer.tree(root.rootId)) .find((candidate) => candidate.focus === first.id)",
+    );
     expect(tree).toBeDefined();
     const box = tree.visualRect(first.id);
     const at = { x: box.left + box.width / 2, y: box.top + box.height / 2 };
@@ -479,7 +517,7 @@ test("the native desktop's accessibility tree names a window and its controls", 
         walk(node.children);
       }
     };
-    walk(window!.children);
+    walk(requireFixture(window, "window-policy-skia.test.ts:482: expected window").children);
     expect(flat).toContainEqual({ role: "statictext", name: "Hello there" });
     expect(flat).toContainEqual({ role: "button", name: "Save" });
     expect(flat).toContainEqual({ role: "checkbox", name: "Agree", checked: true });
@@ -491,7 +529,10 @@ test("the native desktop's accessibility tree names a window and its controls", 
     });
     expect(flat).toContainEqual({ role: "button", name: "Close" });
     // Frames are where the widgets are drawn.
-    const save = window!.children.find((node) => node.name === "Save");
+    const save = requireFixture(
+      window,
+      "window-policy-skia.test.ts:494: expected window",
+    ).children.find((node) => node.name === "Save");
     expect(save?.frame?.width).toBeGreaterThan(0);
   } finally {
     d.dispose();

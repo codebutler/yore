@@ -49,7 +49,8 @@ function install(): void {
       stats = fresh();
     },
     dump() {
-      const s = stats!;
+      const s = stats;
+      if (!s) throw new Error("Skia flush diagnostics are not initialized");
       const callers = [...s.callers].sort((a, b) => b[1] - a[1]).slice(0, 20);
       const summary = {
         flushes: s.flushes,

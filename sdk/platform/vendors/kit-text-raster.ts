@@ -101,7 +101,7 @@ export async function loadKitTextRaster(root: string): Promise<SoftwareTextRaste
           colorSpace: kit.ColorSpace.SRGB,
         });
         const coverage = new Uint8Array(width * height);
-        if (pixels) for (let i = 0; i < coverage.length; i++) coverage[i] = pixels[i * 4 + 3]!;
+        if (pixels) for (let i = 0; i < coverage.length; i++) coverage[i] = pixels[i * 4 + 3];
         return { left: -1, top: top - 1, width, height, coverage };
       } finally {
         paint.delete();

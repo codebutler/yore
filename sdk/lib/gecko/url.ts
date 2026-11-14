@@ -32,7 +32,7 @@ export type DisplayUrl =
 
 /** Parse a display (or already-engine) URL into a tagged form. */
 export function parseDisplayUrl(url: string): DisplayUrl {
-  const raw = String(url || "").trim();
+  const raw = (url || "").trim();
   if (!raw) return { kind: "other", url: raw };
 
   if (/^yore:\/\//i.test(raw)) {
@@ -123,7 +123,7 @@ export type ReverseUrl =
  * `zones` is the list of proxy DNS zones (e.g. from listProxyDnsZones()).
  */
 export function fromEngineUrl(engineUrl: string, zones: string[]): ReverseUrl {
-  const raw = String(engineUrl || "").trim();
+  const raw = (engineUrl || "").trim();
   if (!/^https?:\/\//i.test(raw)) return { kind: "unknown", url: raw };
 
   let u: URL;
@@ -173,20 +173,17 @@ function parseKeyRest(rest: string): { pubkey: string; display?: string } | null
   if (!rest.includes(".")) return null;
   const pubkey = pubkeyFromSplitDnsRest(rest);
   if (!pubkey) return null;
-  const left = rest.split(".")[0]!;
+  const left = rest.split(".")[0];
   const m = /^(.+)-[0-9a-f]{32}$/i.exec(left);
   return { pubkey, display: m?.[1]?.toLowerCase() };
 }
 
 function normalizeZone(zone: string): string {
-  return String(zone || "")
-    .trim()
-    .toLowerCase()
-    .replace(/\.$/, "");
+  return (zone || "").trim().toLowerCase().replace(/\.$/, "");
 }
 
 function normalizePath(path: string): string {
-  let p = String(path || "/");
+  let p = path || "/";
   if (!p.startsWith("/")) p = "/" + p;
   return p || "/";
 }

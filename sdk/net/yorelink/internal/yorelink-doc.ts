@@ -260,11 +260,15 @@ export function createYoreLink<TEntry extends object>({
     try {
       work = Promise.resolve(session.binding.push?.());
     } catch (error) {
+      // Propagate the original acquired failure; wrapping would change error identity.
+      // oxlint-disable-next-line typescript/prefer-promise-reject-errors
       work = Promise.reject(error);
     }
     // Observe fire-and-forget callers while retaining the original rejection
     // for callers that await publication.
-    void work.catch((error) => console.error(`[${scheme}/collab] push failed:`, error));
+    void work.catch((error: unknown) => {
+      console.error(`[${scheme}/collab] push failed:`, error);
+    });
     return work;
   }
 

@@ -1,3 +1,4 @@
+import { itemAt } from "../../../std/array.ts";
 import type { RichTextFormatCommand } from "../../../platform/renderer/rich-text-contract.ts";
 import type { RichEditingInput } from "../../../platform/renderer/rich-editing-contract.ts";
 import type { RichParagraphTag } from "../../../platform/renderer/rich-editing-contract.ts";
@@ -39,7 +40,7 @@ export function richFormatInput(command: RichTextFormatCommand, value?: string):
       if (!match) throw new Error("Invalid rich paragraph format");
       return {
         type: "format-block",
-        tag: (match[1] ?? match[2]).toUpperCase() as RichParagraphTag,
+        tag: (itemAt(match, 1) ?? match[2]).toUpperCase() as RichParagraphTag,
       };
     }
     case "fontName": {

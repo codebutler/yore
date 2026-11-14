@@ -114,7 +114,9 @@ export function buildToyShell(): ToyShellFrame {
 // of the surface it is handed (sdk/gui/canvas-surface.ts).
 function surfaceOf(canvas: Canvas): ToySurface {
   return {
-    blitPixels: (data, x, y, dirty) => blitCanvasPixels(canvas, data, x, y, dirty),
+    blitPixels: (data, x, y, dirty) => {
+      blitCanvasPixels(canvas, data, x, y, dirty);
+    },
     setBacking: (width, height) => void canvas.backing(width, height),
     clientRect: () => canvas.measure(),
   };
@@ -222,12 +224,12 @@ export function makeWallpaperHost({
     ) {
       fillObstacleMask(buf, cell, cols, rows, kinds);
     },
-    registerKeyHandler(name: string, fn: (k: KeySample) => boolean | void): Dispose {
+    registerKeyHandler(name: string, fn: (k: KeySample) => boolean | undefined): Dispose {
       const off = pushHandler(name, (e) => fn(e));
       cleanups.push(off);
       return off;
     },
-    onClick(fn: (click: ToyClick) => boolean | void): Dispose {
+    onClick(fn: (click: ToyClick) => boolean | undefined): Dispose {
       // The fullscreen canvas lets desktop windows receive pointers. The host
       // action feed hears the actual click before its target does.
       const pointerActions = widgetKernel(canvas).requireEnvironment().services.pointerAction;
@@ -316,7 +318,7 @@ export function makeWindowedHost({
     fillObstacleMask(buf: Uint8Array | number[]) {
       buf.fill(0);
     },
-    registerKeyHandler(name: string, fn: (k: KeySample) => boolean | void): Dispose {
+    registerKeyHandler(name: string, fn: (k: KeySample) => boolean | undefined): Dispose {
       // The semantic window frame owns activation-scoped key routing. Convert
       // its renderer-neutral key value into the game host's platform sample at
       // this one program/platform seam.
@@ -334,8 +336,12 @@ export function makeWindowedHost({
           meta: event.meta,
           inText: event.inText,
           composing: false,
-          preventDefault: () => event.preventDefault(),
-          consume: () => event.consume(),
+          preventDefault: () => {
+            event.preventDefault();
+          },
+          consume: () => {
+            event.consume();
+          },
         });
         if (consumed) event.consume();
       };
@@ -344,7 +350,7 @@ export function makeWindowedHost({
       cleanups.push(off);
       return off;
     },
-    onClick(fn: (click: ToyClick) => boolean | void): Dispose {
+    onClick(fn: (click: ToyClick) => boolean | undefined): Dispose {
       // Scoped to the canvas, not document — clicks on the window chrome
       // (titlebar, resize handle) go to the window frame and not the game.
       let live = true;

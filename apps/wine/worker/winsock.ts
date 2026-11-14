@@ -111,7 +111,7 @@ export function addrToDotted(sAddr: number): string {
   const b = (sAddr >>> 8) & 0xff;
   const c = (sAddr >>> 16) & 0xff;
   const d = (sAddr >>> 24) & 0xff;
-  return `${a}.${b}.${c}.${d}`;
+  return `${String(a)}.${String(b)}.${String(c)}.${String(d)}`;
 }
 
 /** Parse "a.b.c.d" → s_addr (little-endian), or INADDR_NONE if malformed. */
@@ -504,57 +504,78 @@ export function createSockServicer(
         // (older encodeRequest tests omit type).
         let type = ctrl[I_B] | 0;
         if (type === 0) type = SOCK_STREAM;
-        if (type !== SOCK_STREAM && type !== SOCK_DGRAM) return respondInt(-WSA.EINVAL);
-        if (type === SOCK_DGRAM && !net.udpConnect) return respondInt(-WSA.EPROTOTYPE);
+        if (type !== SOCK_STREAM && type !== SOCK_DGRAM) {
+          respondInt(-WSA.EINVAL);
+          return;
+        }
+        if (type === SOCK_DGRAM && !net.udpConnect) {
+          respondInt(-WSA.EPROTOTYPE);
+          return;
+        }
         const id = nextFd++;
         fds.set(id, newFd(type));
-        debug?.(`socket fd=${id} type=${type}`);
+        debug?.(`socket fd=${String(id)} type=${String(type)}`);
         respondInt(id);
         return;
       }
       case SOCK_OP.CONNECT: {
         const s = fds.get(fd);
-        if (!s) return respondInt(-WSA.EINVAL);
+        if (!s) {
+          respondInt(-WSA.EINVAL);
+          return;
+        }
         const port = ctrl[I_A];
         const host = dec.decode(data.slice(0, ctrl[I_LEN]));
         try {
           await attachStream(fd, s, host, port);
-          debug?.(`connect fd=${fd} ${host}:${port} status=0`);
-          return respondInt(0);
+          debug?.(`connect fd=${String(fd)} ${host}:${String(port)} status=0`);
+          respondInt(0);
+          return;
         } catch (error) {
           s.closed = true;
           s.error = true;
-          debug?.(`connect fd=${fd} ${host}:${port} error=${String(error)}`);
-          return respondInt(-WSA.ECONNREFUSED);
+          debug?.(`connect fd=${String(fd)} ${host}:${String(port)} error=${String(error)}`);
+          respondInt(-WSA.ECONNREFUSED);
+          return;
         }
       }
       case SOCK_OP.SEND: {
         const s = fds.get(fd);
-        if (!s || !s.stream || s.closed) return respondInt(-WSA.ENOTCONN);
+        if (!s || !s.stream || s.closed) {
+          respondInt(-WSA.ENOTCONN);
+          return;
+        }
         const bytes = data.slice(0, ctrl[I_LEN]);
         s.stream.send(bytes);
-        debug?.(`send fd=${fd} bytes=${bytes.length}${preview(bytes)}`);
+        debug?.(`send fd=${String(fd)} bytes=${String(bytes.length)}${preview(bytes)}`);
         respondInt(ctrl[I_LEN]);
         return;
       }
       case SOCK_OP.RECV: {
         const s = fds.get(fd);
-        if (!s) return respondInt(-WSA.EINVAL);
+        if (!s) {
+          respondInt(-WSA.EINVAL);
+          return;
+        }
         const maxlen = Math.min(ctrl[I_A], capacity);
         const nonblock = ctrl[I_B] === 1;
         while (s.rxLen === 0 && !s.closed) {
-          if (nonblock) return respondInt(-WSA.EWOULDBLOCK);
+          if (nonblock) {
+            respondInt(-WSA.EWOULDBLOCK);
+            return;
+          }
           await new Promise<void>((res) => {
             s.waiter = res;
           });
         }
         if (s.rxLen === 0) {
           // Closed with nothing buffered: graceful EOF (0), or a reset error.
-          debug?.(`recv fd=${fd} ${s.error ? "reset" : "eof"}`);
-          return respondInt(s.error ? -WSA.ECONNRESET : 0);
+          debug?.(`recv fd=${String(fd)} ${s.error ? "reset" : "eof"}`);
+          respondInt(s.error ? -WSA.ECONNRESET : 0);
+          return;
         }
         const bytes = drain(s, maxlen);
-        debug?.(`recv fd=${fd} bytes=${bytes.length}`);
+        debug?.(`recv fd=${String(fd)} bytes=${String(bytes.length)}`);
         respondBytes(bytes);
         return;
       }
@@ -565,7 +586,7 @@ export function createSockServicer(
           fds.delete(fd);
         }
         lastPoll.delete(fd);
-        debug?.(`close fd=${fd}`);
+        debug?.(`close fd=${String(fd)}`);
         respondInt(0);
         return;
       }
@@ -580,7 +601,7 @@ export function createSockServicer(
         const ready = !s || s.closed ? 1 : (s.rxLen > 0 ? 1 : 0) | (s.stream ? 2 : 0);
         if (lastPoll.get(fd) !== ready) {
           lastPoll.set(fd, ready);
-          debug?.(`poll fd=${fd} ready=${ready}`);
+          debug?.(`poll fd=${String(fd)} ready=${String(ready)}`);
         }
         respondInt(ready);
         return;
@@ -594,7 +615,10 @@ export function createSockServicer(
   async function attachStream(fd: number, s: FdState, host: string, port: number): Promise<void> {
     const stream =
       s.type === SOCK_DGRAM
-        ? await (net.udpConnect ?? (() => Promise.reject(new Error("no udp"))))(host, port)
+        ? await (net.udpConnect?.bind(net) ?? (() => Promise.reject(new Error("no udp"))))(
+            host,
+            port,
+          )
         : await net.connect(host, port);
     // Fd may have been closed while we awaited.
     if (!fds.has(fd)) {
@@ -605,7 +629,9 @@ export function createSockServicer(
     stream.onData = (b) => {
       s.rx.push(b.slice());
       s.rxLen += b.length;
-      debug?.(`data fd=${fd} bytes=${b.length} buffered=${s.rxLen}${preview(b)}`);
+      debug?.(
+        `data fd=${String(fd)} bytes=${String(b.length)} buffered=${String(s.rxLen)}${preview(b)}`,
+      );
       wake(s);
       // Notify after the first byte of a burst; PuTTY's FD_READ handler
       // drains with recv() (non-blocking under WSAAsyncSelect).

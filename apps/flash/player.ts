@@ -24,7 +24,9 @@ export class FlashConsole extends Widget {
   constructor() {
     super("box");
     this.grow().minW(0).minH(0).relative().clip().background(hex("#000000"));
-    this.own(() => this.#end());
+    this.own(() => {
+      this.#end();
+    });
   }
 
   #report(state: FlashConsoleState, status: string): void {

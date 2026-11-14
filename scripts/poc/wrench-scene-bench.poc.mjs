@@ -19,8 +19,14 @@ import { registerSurface } from "../../sdk/platform/drawing/surfaces.ts";
 const N = Number(process.argv[2] ?? 2000);
 const FRAMES = 30;
 
-const med = (xs) => xs.toSorted((a, b) => a - b)[Math.floor(xs.length / 2)];
+/** @param {readonly number[]} xs */
+const med = (xs) => {
+  const value = xs.toSorted((a, b) => a - b).at(Math.floor(xs.length / 2));
+  if (value === undefined) throw new Error("No benchmark frames");
+  return value;
+};
 
+/** @param {string} s */
 function parseText(s) {
   const out = [];
   for (const line of s.split("\n")) {
@@ -37,7 +43,11 @@ function parseText(s) {
   return out;
 }
 
-function parseFlat(list) {
+/** @param {unknown} input */
+function parseFlat(input) {
+  if (!Array.isArray(input)) throw new TypeError("Flat scene must be an array");
+  /** @type {readonly unknown[]} */
+  const list = input;
   const out = [];
   for (let i = 0; i < list.length; i += 7) {
     out.push({
@@ -54,13 +64,13 @@ function parseFlat(list) {
 const scripts = {
   maps: `
     var scene = []
-    for (i in 0...${N}) {
+    for (i in 0...${String(N)}) {
       scene.add({"type": "line", "from": [i, i], "to": [i + 10, i + 5], "color": "#ffffff", "width": 1})
     }
     Host.callJSON("scene", scene)`,
   flat: `
     var scene = []
-    for (i in 0...${N}) {
+    for (i in 0...${String(N)}) {
       scene.add("line")
       scene.add(i)
       scene.add(i)
@@ -72,13 +82,13 @@ const scripts = {
     Host.callJSON("scene", scene)`,
   text: `
     var scene = ""
-    for (i in 0...${N}) {
+    for (i in 0...${String(N)}) {
       scene = scene + "L %(i) %(i) %(i + 10) %(i + 5) #ffffff 1\\n"
     }
     Host.call("scene", scene)`,
   textList: `
     var parts = []
-    for (i in 0...${N}) {
+    for (i in 0...${String(N)}) {
       parts.add("L %(i) %(i) %(i + 10) %(i + 5) #ffffff 1")
     }
     Host.call("scene", parts.join("\\n"))`,
@@ -93,8 +103,28 @@ const scripts = {
 // all told with a reused Paint).
 {
   const noop = () => {};
+  const unsupportedMetrics = () => {
+    throw new Error("Scene benchmark sink provides no font metrics");
+  };
   const backend = {
     clear: noop,
+    drawPaint: noop,
+    drawRRect: noop,
+    drawOval: noop,
+    drawArc: noop,
+    drawPoints: noop,
+    drawPath: noop,
+    drawQuad: noop,
+    drawImage: noop,
+    drawPixels: noop,
+    measureText: unsupportedMetrics,
+    textAscent: unsupportedMetrics,
+    saveLayer: noop,
+    skew: noop,
+    concat: noop,
+    clipRect: noop,
+    clipRRect: noop,
+    clipPath: noop,
     drawRect: noop,
     drawCircle: noop,
     drawLine: noop,
@@ -109,35 +139,39 @@ const scripts = {
   const vm = await createVM({
     stdlib: true,
     write: (s) => process.stdout.write(s),
-    onError: (...e) => console.error(...e),
+    onError: (...e) => {
+      console.error(...e);
+    },
   });
   const frames = [];
   const fresh = [];
   for (let f = 0; f < FRAMES; f++) {
-    const painter = `Painter.fromMap_({"width": 400, "height": 300, "density": 1, "surface": 1, "frame": ${f + 1}})`;
+    const painter = `Painter.fromMap_({"width": 400, "height": 300, "density": 1, "surface": 1, "frame": ${String(f + 1)}})`;
     let t = performance.now();
     await vm.interpret(`import "gui/drawing" for Painter, Paint
 import "std/color" for Color
 Fn.new {
   var p = ${painter}
   var paint = Paint.new().color(Color.accent)
-  for (i in 0...${N}) p.drawCircle(i, i, 3, paint)
+  for (i in 0...${String(N)}) p.drawCircle(i, i, 3, paint)
 }.call()`);
     frames.push(performance.now() - t);
     t = performance.now();
     await vm.interpret(`Fn.new {
   var p = ${painter}
-  for (i in 0...${N}) p.drawCircle(i, i, 3, Paint.new().color(Color.accent))
+  for (i in 0...${String(N)}) p.drawCircle(i, i, 3, Paint.new().color(Color.accent))
 }.call()`);
     fresh.push(performance.now() - t);
   }
-  vm.dispose();
+  await vm.dispose();
   console.log(
-    `main  painter  N=${N} frame(median)=${med(frames).toFixed(2)}ms (${((med(frames) / N) * 1000).toFixed(2)} µs a call; a fresh Paint each call: ${((med(fresh) / N) * 1000).toFixed(2)} µs)`,
+    `main  painter  N=${String(N)} frame(median)=${med(frames).toFixed(2)}ms (${((med(frames) / N) * 1000).toFixed(2)} µs a call; a fresh Paint each call: ${((med(fresh) / N) * 1000).toFixed(2)} µs)`,
   );
 }
 
-for (const thread of ["worker"]) {
+/** @type {Array<"worker">} */
+const threads = ["worker"];
+for (const thread of threads) {
   for (const [name, body] of Object.entries(scripts)) {
     let hostMs = 0;
     let count = 0;
@@ -145,9 +179,11 @@ for (const thread of ["worker"]) {
       thread,
       stdlib: true,
       write: (s) => process.stdout.write(s),
-      onError: (e) => console.error(e),
+      onError: (e) => {
+        console.error(e);
+      },
       methods: {
-        scene: (payload) => {
+        scene: /** @param {unknown} payload */ (payload) => {
           const t = performance.now();
           const prims =
             typeof payload === "string"
@@ -168,14 +204,14 @@ for (const thread of ["worker"]) {
       for (let f = 0; f < FRAMES; f++) {
         const t = performance.now();
         const rc = await vm.interpret(`Fn.new {${body}\n}.call()`);
-        if (rc) throw new Error(`${name}: interpret failed (${rc})`);
+        if (rc) throw new Error(`${name}: interpret failed (${String(rc)})`);
         frames.push(performance.now() - t);
       }
       console.log(
-        `${thread} ${name.padEnd(8)} N=${N} count=${count} frame(median)=${med(frames).toFixed(2)}ms host-parse(avg)=${(hostMs / FRAMES).toFixed(2)}ms`,
+        `${thread} ${name.padEnd(8)} N=${String(N)} count=${String(count)} frame(median)=${med(frames).toFixed(2)}ms host-parse(avg)=${(hostMs / FRAMES).toFixed(2)}ms`,
       );
     } finally {
-      vm.dispose();
+      await vm.dispose();
     }
   }
 }

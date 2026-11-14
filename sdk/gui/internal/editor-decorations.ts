@@ -90,10 +90,9 @@ export function mergeEditorRanges(overlays: readonly TextRangeState[]): readonly
   let previous = 0;
   for (const [position, event] of [...events].sort(([a], [b]) => a - b)) {
     if (position > previous && active.size) {
-      const format: TextRangeFormat = Object.assign(
-        {},
-        ...[...active].sort((a, b) => a - b).map((i) => overlays[i].format),
-      );
+      const sources = [...active].sort((a, b) => a - b).map((i) => overlays[i].format);
+      const format: TextRangeFormat = {};
+      for (const source of sources) Object.assign(format, source);
       ranges.push({ start: previous, end: position, format });
     }
     for (const i of event.remove) active.delete(i);

@@ -6,7 +6,7 @@ import type { BurstDoc, BurstStyle, BurstSlice, BurstSymbol, BurstId } from "./b
 import { newDoc, DOC_VERSION } from "./model.ts";
 
 /** Serialize a document to the string stored in the VFS record body. */
-export function serialize(doc: BurstDoc) {
+export function serialize(doc: BurstDoc | null) {
   return JSON.stringify(doc);
 }
 

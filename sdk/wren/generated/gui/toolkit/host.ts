@@ -22,6 +22,7 @@ import { Color as T_Color } from "../../../../std/color.ts";
 import { Font as T_Font } from "../../../../std/font.ts";
 import type { AxisSizing as S_AxisSizing } from "../../../../gui/sizing.ts";
 import type { Length as U_Length } from "../../../../platform/renderer/types.ts";
+import type { WindowFrameRect as U_WindowFrameRect } from "../../../../platform/renderer/window-frame-contract.ts";
 import { membersWidgetNode } from "../widget-kernel/host.ts";
 import { wrapCommand } from "../commands/host.ts";
 import { wrapDocument } from "../document/host.ts";
@@ -52,8 +53,8 @@ export const membersWidget = (o: M.Widget): ClassImpl<typeof D.Widget> => {
       text: (a, _c) => {
         o.text(
           Array.isArray(a.value)
-            ? a.value.map((x) => (typeof x === "object" && x !== null ? wrapRun.unwrap(x) : x))
-            : typeof a.value === "object" && a.value !== null && !Array.isArray(a.value)
+            ? a.value.map((x) => (typeof x === "object" ? wrapRun.unwrap(x) : x))
+            : typeof a.value === "object" && !Array.isArray(a.value)
               ? wrapRun.unwrap(a.value)
               : a.value,
         );
@@ -167,14 +168,14 @@ export const membersWidget = (o: M.Widget): ClassImpl<typeof D.Widget> => {
       },
       widthSizing: (a, _c) => {
         o.widthSizing(
-          typeof a.value === "object" && a.value !== null
+          typeof a.value === "object"
             ? (((r) => ({ ...compact(r) }))(a.value) as S_AxisSizing)
             : a.value,
         );
       },
       heightSizing: (a, _c) => {
         o.heightSizing(
-          typeof a.value === "object" && a.value !== null
+          typeof a.value === "object"
             ? (((r) => ({ ...compact(r) }))(a.value) as S_AxisSizing)
             : a.value,
         );
@@ -222,39 +223,19 @@ export const membersWidget = (o: M.Widget): ClassImpl<typeof D.Widget> => {
         o.inset(opt(a.value));
       },
       top: (a, _c) => {
-        o.top(
-          typeof a.value === "object" && a.value !== null
-            ? variant<U_Length>(compact(a.value))
-            : a.value,
-        );
+        o.top(typeof a.value === "object" ? variant<U_Length>(compact(a.value)) : a.value);
       },
       right: (a, _c) => {
-        o.right(
-          typeof a.value === "object" && a.value !== null
-            ? variant<U_Length>(compact(a.value))
-            : a.value,
-        );
+        o.right(typeof a.value === "object" ? variant<U_Length>(compact(a.value)) : a.value);
       },
       bottom: (a, _c) => {
-        o.bottom(
-          typeof a.value === "object" && a.value !== null
-            ? variant<U_Length>(compact(a.value))
-            : a.value,
-        );
+        o.bottom(typeof a.value === "object" ? variant<U_Length>(compact(a.value)) : a.value);
       },
       left: (a, _c) => {
-        o.left(
-          typeof a.value === "object" && a.value !== null
-            ? variant<U_Length>(compact(a.value))
-            : a.value,
-        );
+        o.left(typeof a.value === "object" ? variant<U_Length>(compact(a.value)) : a.value);
       },
       w: (a, _c) => {
-        o.w(
-          typeof a.value === "object" && a.value !== null
-            ? variant<U_Length>(compact(a.value))
-            : a.value,
-        );
+        o.w(typeof a.value === "object" ? variant<U_Length>(compact(a.value)) : a.value);
       },
       wFull: (_a, _c) => {
         o.wFull();
@@ -263,11 +244,7 @@ export const membersWidget = (o: M.Widget): ClassImpl<typeof D.Widget> => {
         o.hFull();
       },
       h: (a, _c) => {
-        o.h(
-          typeof a.value === "object" && a.value !== null
-            ? variant<U_Length>(compact(a.value))
-            : a.value,
-        );
+        o.h(typeof a.value === "object" ? variant<U_Length>(compact(a.value)) : a.value);
       },
       move: (a, _c) => {
         o.move(a.x, a.y, opt(a.width), opt(a.height));
@@ -292,32 +269,16 @@ export const membersWidget = (o: M.Widget): ClassImpl<typeof D.Widget> => {
         o.display(a.value);
       },
       minW: (a, _c) => {
-        o.minW(
-          typeof a.value === "object" && a.value !== null
-            ? variant<U_Length>(compact(a.value))
-            : a.value,
-        );
+        o.minW(typeof a.value === "object" ? variant<U_Length>(compact(a.value)) : a.value);
       },
       minH: (a, _c) => {
-        o.minH(
-          typeof a.value === "object" && a.value !== null
-            ? variant<U_Length>(compact(a.value))
-            : a.value,
-        );
+        o.minH(typeof a.value === "object" ? variant<U_Length>(compact(a.value)) : a.value);
       },
       maxW: (a, _c) => {
-        o.maxW(
-          typeof a.value === "object" && a.value !== null
-            ? variant<U_Length>(compact(a.value))
-            : a.value,
-        );
+        o.maxW(typeof a.value === "object" ? variant<U_Length>(compact(a.value)) : a.value);
       },
       maxH: (a, _c) => {
-        o.maxH(
-          typeof a.value === "object" && a.value !== null
-            ? variant<U_Length>(compact(a.value))
-            : a.value,
-        );
+        o.maxH(typeof a.value === "object" ? variant<U_Length>(compact(a.value)) : a.value);
       },
       gap: (a, _c) => {
         o.gap(a.value);
@@ -375,18 +336,10 @@ export const membersWidget = (o: M.Widget): ClassImpl<typeof D.Widget> => {
         o.mT(a.value);
       },
       mR: (a, _c) => {
-        o.mR(
-          typeof a.value === "object" && a.value !== null
-            ? variant<U_Length>(compact(a.value))
-            : a.value,
-        );
+        o.mR(typeof a.value === "object" ? variant<U_Length>(compact(a.value)) : a.value);
       },
       mL: (a, _c) => {
-        o.mL(
-          typeof a.value === "object" && a.value !== null
-            ? variant<U_Length>(compact(a.value))
-            : a.value,
-        );
+        o.mL(typeof a.value === "object" ? variant<U_Length>(compact(a.value)) : a.value);
       },
       mB: (a, _c) => {
         o.mB(a.value);
@@ -413,11 +366,7 @@ export const membersWidget = (o: M.Widget): ClassImpl<typeof D.Widget> => {
         o.gridRows(a.tracks.map((x) => variant<U_Length>(compact(x))));
       },
       gridAutoRows: (a, _c) => {
-        o.gridAutoRows(
-          typeof a.value === "object" && a.value !== null
-            ? variant<U_Length>(compact(a.value))
-            : a.value,
-        );
+        o.gridAutoRows(typeof a.value === "object" ? variant<U_Length>(compact(a.value)) : a.value);
       },
       colSpan: (a, _c) => {
         o.colSpan(a.value);
@@ -518,8 +467,8 @@ export const membersWidget = (o: M.Widget): ClassImpl<typeof D.Widget> => {
       },
       translate: (a, _c) => {
         o.translate(
-          typeof a.x === "object" && a.x !== null ? variant<U_Length>(compact(a.x)) : a.x,
-          typeof a.y === "object" && a.y !== null ? variant<U_Length>(compact(a.y)) : a.y,
+          typeof a.x === "object" ? variant<U_Length>(compact(a.x)) : a.x,
+          typeof a.y === "object" ? variant<U_Length>(compact(a.y)) : a.y,
         );
       },
       transformOrigin: (a, _c) => {
@@ -579,7 +528,7 @@ export const membersWidget = (o: M.Widget): ClassImpl<typeof D.Widget> => {
             ((r) => ({
               ...compact(r),
               color: revive(T_Color, r.color),
-              position: r?.position == null ? undefined : variant<U_Length>(compact(r.position)),
+              position: r.position == null ? undefined : variant<U_Length>(compact(r.position)),
             }))(x),
           ),
         );
@@ -605,10 +554,8 @@ export const membersWidget = (o: M.Widget): ClassImpl<typeof D.Widget> => {
         o.enter(
           ((r) => ({
             ...compact(r),
-            translateX:
-              r?.translateX == null ? undefined : variant<U_Length>(compact(r.translateX)),
-            translateY:
-              r?.translateY == null ? undefined : variant<U_Length>(compact(r.translateY)),
+            translateX: r.translateX == null ? undefined : variant<U_Length>(compact(r.translateX)),
+            translateY: r.translateY == null ? undefined : variant<U_Length>(compact(r.translateY)),
           }))(a.from),
           opt(a.durationMs),
         );
@@ -617,10 +564,8 @@ export const membersWidget = (o: M.Widget): ClassImpl<typeof D.Widget> => {
         await o.exit(
           ((r) => ({
             ...compact(r),
-            translateX:
-              r?.translateX == null ? undefined : variant<U_Length>(compact(r.translateX)),
-            translateY:
-              r?.translateY == null ? undefined : variant<U_Length>(compact(r.translateY)),
+            translateX: r.translateX == null ? undefined : variant<U_Length>(compact(r.translateX)),
+            translateY: r.translateY == null ? undefined : variant<U_Length>(compact(r.translateY)),
           }))(a.to),
           opt(a.durationMs),
         );
@@ -633,7 +578,7 @@ export const membersWidget = (o: M.Widget): ClassImpl<typeof D.Widget> => {
       },
       size: (a, _c) => {
         o.size(
-          typeof a.value === "object" && a.value !== null
+          typeof a.value === "object"
             ? variant<U_Length>(compact(a.value))
             : typeof a.value === "string"
               ? literal(a.value, ["inherit"] as const)
@@ -653,7 +598,7 @@ export const membersWidget = (o: M.Widget): ClassImpl<typeof D.Widget> => {
         o.codeFont();
       },
       font: (a, _c) => {
-        o.font(typeof a.value === "object" && a.value !== null ? revive(T_Font, a.value) : a.value);
+        o.font(typeof a.value === "object" ? revive(T_Font, a.value) : a.value);
       },
       getFont: (_a, _c) => o.getFont(),
       classicMono: (_a, _c) => {
@@ -728,11 +673,7 @@ export const membersWidget = (o: M.Widget): ClassImpl<typeof D.Widget> => {
         o.focusWithin(wrapStyle.unwrap(a.style));
       },
       lineHeight: (a, _c) => {
-        o.lineHeight(
-          typeof a.value === "object" && a.value !== null
-            ? variant<U_Length>(compact(a.value))
-            : a.value,
-        );
+        o.lineHeight(typeof a.value === "object" ? variant<U_Length>(compact(a.value)) : a.value);
       },
       getLineHeight: (_a, _c) => o.getLineHeight(),
       nowrap: (a, _c) => {
@@ -1334,7 +1275,7 @@ export const membersFrame = (o: M.Frame): ClassImpl<typeof D.Frame> => {
         o.headerBand(
           Array.isArray(a.children)
             ? a.children.map((x) => wrapWidgetNode.unwrap(x))
-            : typeof a.children === "object" && a.children !== null && !Array.isArray(a.children)
+            : typeof a.children === "object" && !Array.isArray(a.children)
               ? wrapWidgetNode.unwrap(a.children)
               : a.children,
           a.color == null ? undefined : revive(T_Color, a.color),
@@ -2018,7 +1959,7 @@ export const membersWindow = (o: M.Window): ClassImpl<typeof D.Window> => {
       isMaximized: (_a, _c) => o.isMaximized(),
       frame: (_a, _c) => {
         const r = o.frame();
-        return (r == null ? r : out_WindowFrameRect(r)) as never;
+        return out_WindowFrameRect(r) as never;
       },
       setGeometryPersistenceKey: (a, _c) => {
         o.setGeometryPersistenceKey(nul(a.key));
@@ -2037,7 +1978,7 @@ export const membersWindow = (o: M.Window): ClassImpl<typeof D.Window> => {
           ((r) => ({
             ...compact(r),
             contentSizeLimits:
-              r?.contentSizeLimits == null ? undefined : compact(r.contentSizeLimits),
+              r.contentSizeLimits == null ? undefined : compact(r.contentSizeLimits),
           }))(a.appearance),
         );
       },
@@ -2057,7 +1998,7 @@ export const membersWindow = (o: M.Window): ClassImpl<typeof D.Window> => {
         o.setPaperAppearance(
           ((r) => ({
             ...compact(r),
-            colorId: r?.colorId == null ? null : r.colorId,
+            colorId: r.colorId == null ? null : r.colorId,
             palette: ((r) => ({
               ...compact(r),
               accent: compact(r.accent) as never,
@@ -2405,7 +2346,7 @@ export const membersSplitView = (o: M.SplitView): ClassImpl<typeof D.SplitView> 
 };
 export const wrapSplitView = handleClass(D.SplitView, M.SplitView, membersSplitView);
 function out_WindowFrameRect(v: unknown): unknown {
-  const r = v as Record<string, never>;
+  const r = v as U_WindowFrameRect & { source?: Parameters<typeof wrapWindow.wrap>[0] | null };
   return { ...r, source: r.source == null ? r.source : wrapWindow.wrap(r.source) };
 }
 
@@ -2417,9 +2358,9 @@ export const bindings: readonly ServiceBinding[] = [
         ((r) => ({
           ...compact(r),
           anchor: compact(r.anchor),
-          boundary: r?.boundary == null ? undefined : compact(r.boundary),
+          boundary: r.boundary == null ? undefined : compact(r.boundary),
           content: wrapWidget.unwrap(r.content),
-          trigger: r?.trigger == null ? undefined : wrapWidget.unwrap(r.trigger),
+          trigger: r.trigger == null ? undefined : wrapWidget.unwrap(r.trigger),
         }))(a.options),
         c.environment,
       );
@@ -2445,7 +2386,7 @@ export const bindings: readonly ServiceBinding[] = [
           anchor: compact(r.anchor),
           items: r.items.map((x) => ((r) => ({ ...compact(r) }))(x)),
           modes:
-            r?.modes == null
+            r.modes == null
               ? undefined
               : r.modes.map((x) =>
                   ((r) => ({
@@ -2508,7 +2449,7 @@ export const bindings: readonly ServiceBinding[] = [
             ? undefined
             : Array.isArray(a.control)
               ? a.control.map((x) => wrapWidgetNode.unwrap(x))
-              : typeof a.control === "object" && a.control !== null && !Array.isArray(a.control)
+              : typeof a.control === "object" && !Array.isArray(a.control)
                 ? wrapWidgetNode.unwrap(a.control)
                 : a.control,
           ((r) =>
@@ -2577,7 +2518,7 @@ export const bindings: readonly ServiceBinding[] = [
             : a.options.map((x) =>
                 ((r) => ({
                   ...compact(r),
-                  trailing: r?.trailing == null ? undefined : wrapWidgetNode.unwrap(r.trailing),
+                  trailing: r.trailing == null ? undefined : wrapWidgetNode.unwrap(r.trailing),
                 }))(x),
               ),
           ((r) => (r == null ? undefined : { ...compact(r) }))(a.opts),
@@ -2603,13 +2544,13 @@ export const bindings: readonly ServiceBinding[] = [
                   frame: ((r) => ({
                     ...compact(r),
                     minWidth:
-                      r?.minWidth == null
+                      r.minWidth == null
                         ? undefined
                         : typeof r.minWidth === "string"
                           ? literal(r.minWidth, ["content"] as const)
                           : r.minWidth,
                     minHeight:
-                      r?.minHeight == null
+                      r.minHeight == null
                         ? undefined
                         : typeof r.minHeight === "string"
                           ? literal(r.minHeight, ["content"] as const)
@@ -2625,7 +2566,7 @@ export const bindings: readonly ServiceBinding[] = [
       wrapText.wrap(
         new M.Text(
           ...(a.parts == null ? [] : Array.isArray(a.parts) ? a.parts : [a.parts]).map((x) =>
-            typeof x === "object" && x !== null ? wrapRun.unwrap(x) : x,
+            typeof x === "object" ? wrapRun.unwrap(x) : x,
           ),
         ),
       ),

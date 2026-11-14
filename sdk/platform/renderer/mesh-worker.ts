@@ -178,7 +178,8 @@ async function init(msg: InitMessage): Promise<void> {
 function rebuild(): void {
   if (!view) return;
   const gl = view.gl;
-  const program = gl.createProgram();
+  const allocateProgram: () => WebGLProgram | null = gl.createProgram.bind(gl);
+  const program = allocateProgram();
   if (!program) throw new Error("createProgram failed");
   gl.attachShader(program, compile(gl, gl.VERTEX_SHADER, VERTEX_SHADER));
   gl.attachShader(program, compile(gl, gl.FRAGMENT_SHADER, FRAGMENT_SHADER));
@@ -270,10 +271,13 @@ function update(settings: Omit<MeshScene, "geometry">, replacement?: MeshScene["
   const { gl, program } = renderer;
   for (const buffer of renderer.buffers) gl.deleteBuffer(buffer);
   renderer.buffers = [];
+  const allocateBuffer: () => WebGLBuffer | null = gl.createBuffer.bind(gl);
   const bind = (name: string, data: ArrayLike<number>) => {
-    const buffer = gl.createBuffer();
+    const buffer = allocateBuffer();
     if (!buffer) throw new Error("Cannot allocate mesh buffer");
-    renderer!.buffers.push(buffer);
+    const activeRenderer = renderer;
+    if (!activeRenderer) throw new Error("Mesh renderer is not initialized");
+    activeRenderer.buffers.push(buffer);
     gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
     gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(data), gl.STATIC_DRAW);
     const loc = gl.getAttribLocation(program, name);
@@ -282,7 +286,7 @@ function update(settings: Omit<MeshScene, "geometry">, replacement?: MeshScene["
   };
   bind("aPosition", mesh.positions);
   bind("aNormal", mesh.normals);
-  const buffer = gl.createBuffer();
+  const buffer = allocateBuffer();
   if (!buffer) throw new Error("Cannot allocate mesh indices");
   renderer.buffers.push(buffer);
   gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, buffer);
@@ -295,9 +299,9 @@ scope.onmessage = (ev) => {
   try {
     switch (msg.type) {
       case "init":
-        void init(msg).catch((error) =>
-          scope.postMessage({ type: "error", message: String(error) }),
-        );
+        void init(msg).catch((error: unknown) => {
+          scope.postMessage({ type: "error", message: String(error) });
+        });
         break;
       case "resize":
         resize(msg);

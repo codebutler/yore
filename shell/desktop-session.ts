@@ -89,7 +89,9 @@ export function createDesktopSession({ environment, runtime, services }: Desktop
     const menu = createStartMenu({ ...services.startMenu, ...pins });
     cleanups.push(menu.dispose);
     const showDesktop = createShowDesktop(services.showDesktop);
-    cleanups.push(() => showDesktop.button.dispose());
+    cleanups.push(() => {
+      showDesktop.button.dispose();
+    });
     const tray = createTrayInstance(services.tray);
     cleanups.push(tray.dispose);
     const background = createDesktopBackground(environment);
@@ -112,7 +114,9 @@ export function createDesktopSession({ environment, runtime, services }: Desktop
       createClock: () => createClock(services.clock),
       createShowDesktop: () => showDesktop.button,
     });
-    cleanups.push(() => bar.dispose());
+    cleanups.push(() => {
+      bar.dispose();
+    });
     cleanups.push(screensaverActive.on((active) => bar.hidden(active)));
     cleanups.push(environment.services.geometry.subscribe(menu.closeStartMenu));
     cleanups.push(

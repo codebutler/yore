@@ -25,6 +25,7 @@ import type { PropertyBinding } from "../../sdk/gui/toolkit.ts";
 import type { BoundPreview, BoundPreviewOptions } from "../../sdk/wren/runtime/design-preview.ts";
 import { dbg } from "../../sdk/wren/runtime/design-preview-debug.ts";
 import type { ProjectDoc } from "../../sdk/wren/runtime/project-model.ts";
+import { propertyAt } from "../../sdk/std/record.ts";
 
 /** How long the project must sit still before it is previewed. */
 export const PREVIEW_DEBOUNCE_MS = 300;
@@ -92,7 +93,9 @@ export function createLivePreview(opts: LivePreviewOptions): LivePreview {
   const run = opts.preview ?? bootPreview;
   const timers = opts.timers ?? {
     set: (fn: () => void, ms: number) => setTimeout(fn, ms),
-    clear: (handle: unknown) => clearTimeout(handle as ReturnType<typeof setTimeout>),
+    clear: (handle: unknown) => {
+      clearTimeout(handle as ReturnType<typeof setTimeout>);
+    },
   };
   const debounceMs = opts.debounceMs ?? PREVIEW_DEBOUNCE_MS;
   let good: PreviewValues = new Map();
@@ -145,7 +148,11 @@ export function createLivePreview(opts: LivePreviewOptions): LivePreview {
         }
         const failed = result.failed ?? NO_FAILURES;
         good = keepLastGood(result.values, failed, good);
-        dbg("landed", `${Date.now() - started}ms`, failed.size ? `${failed.size} failed` : "");
+        dbg(
+          "landed",
+          `${String(Date.now() - started)}ms`,
+          failed.size ? `${String(failed.size)} failed` : "",
+        );
         // A failed row is told once, like a failed boot.
         const message = failureText(failed);
         if (message !== reported) {
@@ -154,7 +161,7 @@ export function createLivePreview(opts: LivePreviewOptions): LivePreview {
         }
         opts.onValues(good, failed);
       },
-      (error) => {
+      (error: unknown) => {
         // An aborted boot (superseded, cancelled, disposed) is no failure.
         if (disposed || mine !== generation || mineController.signal.aborted) return;
         controller = null;
@@ -218,9 +225,11 @@ export function staleBindings(
   selected: readonly { readonly id: string }[],
   failed: PreviewFailures | undefined,
 ): readonly PropertyBinding[] {
-  const rows = selected.length === 1 ? failed?.get(selected[0]!.id) : undefined;
+  const rows = selected.length === 1 ? failed?.get(selected[0].id) : undefined;
   if (!rows) return bound;
-  return bound.map((b) => (rows[b.key] === undefined ? b : { ...b, stale: rows[b.key]! }));
+  return bound.map((b) =>
+    propertyAt(rows, b.key) === undefined ? b : { ...b, stale: rows[b.key] },
+  );
 }
 
 /** The failed rows as one line (`status.Text: kaboom; …`), or null for none. */
@@ -294,8 +303,8 @@ export function previewNeeded(before: ProjectDoc | null, after: ProjectDoc): boo
   for (const key of new Set([...Object.keys(restA), ...Object.keys(restB)]))
     if ((restA as Fields)[key] !== (restB as Fields)[key]) return true;
   for (let i = 0; i < formsA.length; i++) {
-    const a = formsA[i]!;
-    const b = formsB[i]!;
+    const a = formsA[i];
+    const b = formsB[i];
     if (a === b) continue;
     if (a.id !== b.id) return true;
     const { form: specA, controls: controlsA, ...docA } = a.doc;

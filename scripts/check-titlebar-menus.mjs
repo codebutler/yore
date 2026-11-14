@@ -59,9 +59,11 @@ const WREN_MENUBAR = new RegExp(`\\bButton\\s*\\.\\s*new\\s*\\(\\s*(")(${LABELS}
 const NEW_WINDOW = /new\s+Window\s*\(/g;
 
 /** A comment line (`//`, a block comment's `*` or opener). */
+/** @param {string} line */
 const isComment = (line) => /^\s*(\/\/|\/\*|\*)/.test(line);
 
 /** Skips the string literal opening at `i`; returns the index of its closing quote. */
+/** @param {string} source @param {number} i */
 function skipString(source, i) {
   const quote = source[i];
   for (i++; i < source.length && source[i] !== quote; i++) if (source[i] === "\\") i++;
@@ -69,6 +71,7 @@ function skipString(source, i) {
 }
 
 /** The line without a trailing `//` comment (one inside a string stays). */
+/** @param {string} line */
 function stripLineComment(line) {
   for (let i = 0; i < line.length; i++) {
     const c = line[i];
@@ -79,6 +82,7 @@ function stripLineComment(line) {
 }
 
 /** The index just past the bracket matching the one at `open` ("(" or "{"), or -1. */
+/** @param {string} source @param {number} open */
 function pastBrackets(source, open) {
   const [opener, closer] = source[open] === "{" ? ["{", "}"] : ["(", ")"];
   let depth = 0;
@@ -94,6 +98,7 @@ function pastBrackets(source, open) {
 /** Whether the method chain that starts at `from` (just past a call) has a
  *  `.menu(…)` link (or, in Wren, `.menu = …`); it ends at the first
  *  character that is not `.name`, `.name(…)` or a Wren block `{ … }`. */
+/** @param {string} source @param {number} from */
 function chainHasMenu(source, from) {
   const link = /^\s*\??\.\s*([A-Za-z_$][\w$]*)\s*/;
   let at = from;
@@ -106,7 +111,7 @@ function chainHasMenu(source, from) {
     while (source[at] === "(" || source[at] === "{") {
       at = pastBrackets(source, at);
       if (at < 0) return false;
-      while (/\s/.test(source[at] ?? "")) at++;
+      while (/\s/.test(source.at(at) ?? "")) at++;
     }
   }
 }
@@ -125,10 +130,12 @@ export function findTitlebarMenuHooks(source, language = "ts") {
   const code = lines.join("\n");
   /** @type {{ line: number; message: string }[]} */
   const hits = [];
+  /** @param {number} line @param {string} message */
   const add = (line, message) => {
     if (hits.some((hit) => hit.line === line)) return;
     hits.push({ line, message: `${message} (${RULE})` });
   };
+  /** @param {number} index */
   const lineOf = (index) => code.slice(0, index).split("\n").length;
   const menubar = language === "wren" ? WREN_MENUBAR : TS_MENUBAR;
   if (language === "ts") {
@@ -171,7 +178,7 @@ if (import.meta.main) {
     for (const file of sources(dir)) {
       const language = WREN_EXTENSIONS.some((ext) => file.endsWith(ext)) ? "wren" : "ts";
       for (const hit of findTitlebarMenuHooks(readFileSync(file, "utf8"), language))
-        offenders.push(`${file.slice(ROOT.length)}:${hit.line}: ${hit.message}`);
+        offenders.push(`${file.slice(ROOT.length)}:${String(hit.line)}: ${hit.message}`);
     }
   }
   if (offenders.length) {

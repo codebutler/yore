@@ -1,3 +1,4 @@
+import type { MagicRequest, MagicReply } from "./magic-protocol.ts";
 // sdk/system/files/internal/magic-worker.js — the worker half of the libmagic sniffer. Persistent
 // module worker (one per page, spawned lazily by sdk/system/files/internal/magic.js): compiles
 // vendor/file/file.wasm ONCE, then services batched sniff requests. Each
@@ -15,13 +16,9 @@ import { sniffBatchSync } from "./magic-core.ts";
 // ambient `self`/`onmessage`/`postMessage` types resolve to the Window
 // overloads — narrow to the worker-global shape we actually use instead of
 // casting to `any`.
-interface MagicRequest {
-  id: number;
-  buffers: ArrayBuffer[];
-}
 const scope = self as unknown as {
   onmessage: ((e: MessageEvent<MagicRequest>) => unknown) | null;
-  postMessage(message: unknown): void;
+  postMessage(message: MagicReply): void;
 };
 
 scope.onmessage = async (e) => {

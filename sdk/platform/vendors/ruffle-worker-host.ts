@@ -1,3 +1,18 @@
+import {
+  installWorkerGlobal,
+  workerGlobal,
+  workerText,
+  workerTemplate,
+  workerMessage,
+  workerRecord,
+  evaluateWorkerScript,
+  isWorkerNativeWebGLSurface,
+  workerDrawingCanvas,
+  type WorkerDrawingCanvas,
+} from "./worker-host-values.ts";
+import { itemAt } from "../../std/array.ts";
+import type { LegacyWorkerInputValues } from "./legacy-worker-input-event.ts";
+import type { WorkerWebGL } from "../renderer/worker-surface-contract.ts";
 // Ruffle's worker-only host: runs the vendored Ruffle core (its wasm-bindgen
 // web build, without ruffle.js's custom element and page UI) in a worker.
 // The core expects a page: a container element it appends its own <canvas>
@@ -8,9 +23,6 @@
 // bridge on native), sound leaves as PCM (scheduled-audio-context.ts),
 // SharedObjects are a Storage the session seeds from and saves to the
 // desktop's files, and the session's input arrives as DOM-shaped events.
-
-/* eslint-disable */
-// @ts-nocheck — compatibility adapter for the vendored Ruffle core.
 
 import { watchCanvasCommits } from "../worker-canvas-commits.ts";
 import { NativeWorkerWebGLCanvas } from "../native/webgl/worker-canvas.ts";
@@ -37,8 +49,8 @@ export interface RuffleHostOptions {
   /** SharedObjects, as Ruffle keys them in localStorage. */
   readonly storage: ReadonlyMap<string, string>;
   onEvent(event: RuffleEvent): void;
-  onPcm(sampleRate: number, channels: Float32Array[]): void;
-  log?(text: string): void;
+  onPcm(this: void, sampleRate: number, channels: Float32Array<ArrayBuffer>[]): void;
+  log?(this: void, text: string): void;
 }
 
 export interface RuffleWorkerHost {
@@ -48,30 +60,51 @@ export interface RuffleWorkerHost {
   play(): void;
   pause(): void;
   setVolume(volume: number): void;
-  dispatchInput(data: { readonly ev: "mouse" | "key"; readonly kind: string }): void;
+  dispatchInput(
+    data: LegacyWorkerInputValues & {
+      readonly ev: "mouse" | "key";
+      readonly kind: string;
+      readonly fx?: number;
+      readonly fy?: number;
+    },
+  ): void;
   resize(width: number, height: number): void;
   stop(): void;
 }
 
 const noop = () => {};
 
+interface NodeParts {
+  style: unknown;
+  parentElement: NodeParts | null;
+  children: NodeParts[];
+  tagName?: string;
+  appendChild(child: NodeParts): NodeParts;
+  append(...children: NodeParts[]): void;
+  removeChild(child: NodeParts): NodeParts;
+  remove(): void;
+  contains(node: NodeParts | null): boolean;
+}
 function styleObject() {
-  const style = {
+  const style: Record<string, unknown> & {
+    setProperty(name: string, value: unknown): void;
+    removeProperty(name: string): void;
+    getPropertyValue(name: string): unknown;
+  } = {
     setProperty(name, value) {
       style[name] = value;
     },
     removeProperty(name) {
-      delete style[name];
+      if (!Reflect.deleteProperty(style, name)) throw new TypeError(`Cannot remove style ${name}`);
     },
     getPropertyValue: (name) => style[name] ?? "",
   };
   return style;
 }
-
-/** The DOM surface the core uses on the elements it holds. */
-function nodeLike(target, document) {
-  return Object.assign(target, {
-    style: target.style ?? styleObject(),
+function nodeLike<T extends object>(target: T, document: EventTarget) {
+  const currentStyle: unknown = Reflect.get(target, "style");
+  const parts: NodeParts = {
+    style: currentStyle ?? styleObject(),
     parentElement: null,
     children: [],
     appendChild(child) {
@@ -94,6 +127,8 @@ function nodeLike(target, document) {
       for (let at = node; at; at = at.parentElement) if (at === this) return true;
       return false;
     },
+  };
+  return Object.assign(target, parts, {
     getRootNode: () => document,
     setAttribute: noop,
     setAttributeNS: noop,
@@ -109,6 +144,48 @@ function nodeLike(target, document) {
     releasePointerCapture: noop,
   });
 }
+interface RuffleBuilder {
+  setPreferredRenderer(value: string): void;
+  setAllowNetworking(value: string): void;
+  setOpenUrlMode(value: string): void;
+  setShowMenu(value: boolean): void;
+  setLetterbox(value: string): void;
+  setBackgroundColor(value: number): void;
+  setVolume(value: number): void;
+  build(container: object, player: object): unknown;
+}
+interface RuffleHandle {
+  destroy(): void;
+  renderer_name(): unknown;
+  load_data(bytes: Uint8Array, parameters: object, name: string): void;
+  play(): void;
+  pause(): void;
+  set_volume(value: number): void;
+  is_playing(): boolean;
+}
+function isRuffleBuilder(value: unknown): value is RuffleBuilder {
+  return (
+    workerRecord(value) &&
+    [
+      "setPreferredRenderer",
+      "setAllowNetworking",
+      "setOpenUrlMode",
+      "setShowMenu",
+      "setLetterbox",
+      "setBackgroundColor",
+      "setVolume",
+      "build",
+    ].every((key) => typeof value[key] === "function")
+  );
+}
+function isRuffleHandle(value: unknown): value is RuffleHandle {
+  return (
+    workerRecord(value) &&
+    ["destroy", "renderer_name", "load_data", "play", "pause", "set_volume", "is_playing"].every(
+      (key) => typeof value[key] === "function",
+    )
+  );
+}
 
 export async function installRuffleWorkerHost(
   options: RuffleHostOptions,
@@ -117,22 +194,27 @@ export async function installRuffleWorkerHost(
   // The core reports through the console; under the debug trace those
   // reports reach the session too.
   if (options.log)
-    for (const level of ["log", "info", "warn", "error"]) {
+    for (const level of ["log", "info", "warn", "error"] as const) {
       const original = console[level].bind(console);
-      console[level] = (...args) => {
+      console[level] = (...args: unknown[]) => {
         original(...args);
         log(`${level}: ${args.map(String).join(" ")}`);
       };
     }
-  let surface = null;
-  let webglView = null;
-  let handle = null;
-  let builderClass = null;
+  let surface: WorkerDrawingCanvas | null = null;
+  const activeSurface = (): WorkerDrawingCanvas => {
+    if (!surface) throw new Error("Flash has no canvas");
+    return surface;
+  };
+  let canvasNode: (WorkerDrawingCanvas & ReturnType<typeof nodeLike<object>>) | null = null;
+  let webglView: WorkerWebGL | null = null;
+  let handle: RuffleHandle | null = null;
+  let builderClass: object | null = null;
   let cssWidth = options.width;
   let cssHeight = options.height;
   const elements = new WeakSet();
 
-  if (!self.location)
+  if (!workerGlobal("location"))
     Object.defineProperty(self, "location", {
       configurable: true,
       value: {
@@ -156,8 +238,14 @@ export async function installRuffleWorkerHost(
 
   const document = new EventTarget();
   if (options.log) {
-    const add = EventTarget.prototype.addEventListener;
-    EventTarget.prototype.addEventListener = function (type, ...rest) {
+    const add: unknown = Reflect.get(EventTarget.prototype, "addEventListener");
+    if (typeof add !== "function") throw new TypeError("EventTarget has no listener installer");
+    EventTarget.prototype.addEventListener = function (
+      this: EventTarget,
+      type: string,
+      ...rest: [EventListenerOrEventListenerObject | null, (AddEventListenerOptions | boolean)?]
+    ): void {
+      const tag: unknown = Reflect.get(this, "tagName");
       const name =
         this === self
           ? "window"
@@ -165,24 +253,28 @@ export async function installRuffleWorkerHost(
             ? "document"
             : this === surface
               ? "canvas"
-              : (this.tagName ?? "?");
-      log(`listen ${name} ${type}`);
-      return add.call(this, type, ...rest);
+              : (tag ?? "?");
+      log(`listen ${workerTemplate(name)} ${type}`);
+      Reflect.apply(add, this, [type, ...rest]);
     };
   }
-  const element = (tag) => {
-    const made =
-      String(tag).toLowerCase() === "canvas"
-        ? nodeLike(new Offscreen(1, 1), document)
-        : nodeLike(new EventTarget(), document);
-    made.tagName = String(tag).toUpperCase();
+  const eventElement = (tag: unknown) => {
+    const made = nodeLike(new EventTarget(), document);
+    made.tagName = workerText(tag).toUpperCase();
     elements.add(made);
     return made;
   };
-  const container = element("div");
-  const body = element("body");
+  const element = (tag: unknown): ReturnType<typeof nodeLike<object>> => {
+    if (workerText(tag).toLowerCase() !== "canvas") return eventElement(tag);
+    const made = nodeLike(new Offscreen(1, 1), document);
+    made.tagName = workerText(tag).toUpperCase();
+    elements.add(made);
+    return made;
+  };
+  const container = eventElement("div");
+  const body = eventElement("body");
   body.appendChild(container);
-  Object.assign(document, {
+  const domDocument = Object.assign(document, {
     body,
     documentElement: element("html"),
     baseURI: options.root,
@@ -192,7 +284,7 @@ export async function installRuffleWorkerHost(
     fullscreenElement: null,
     pointerLockElement: null,
     createElement: element,
-    createElementNS: (_ns, tag) => element(tag),
+    createElementNS: (_ns: unknown, tag: unknown) => element(tag),
     querySelector: () => null,
     querySelectorAll: () => [],
     hasFocus: () => true,
@@ -207,27 +299,29 @@ export async function installRuffleWorkerHost(
     get length() {
       return stored.size;
     },
-    key: (index) => [...stored.keys()][index] ?? null,
-    getItem: (key) => stored.get(String(key)) ?? null,
-    setItem(key, value) {
-      stored.set(String(key), String(value));
-      options.onEvent({ type: "storage", key: String(key), value: String(value) });
+    key: (index: number) => itemAt([...stored.keys()], index) ?? null,
+    getItem: (key: unknown) => stored.get(workerText(key)) ?? null,
+    setItem(key: unknown, value: unknown) {
+      stored.set(workerText(key), workerText(value));
+      options.onEvent({ type: "storage", key: workerText(key), value: workerText(value) });
     },
-    removeItem(key) {
-      if (stored.delete(String(key)))
-        options.onEvent({ type: "storage", key: String(key), value: null });
+    removeItem(key: unknown) {
+      if (stored.delete(workerText(key)))
+        options.onEvent({ type: "storage", key: workerText(key), value: null });
     },
     clear() {
-      for (const key of [...stored.keys()]) this.removeItem(key);
+      const keys = [...stored.keys()];
+      for (const key of keys) this.removeItem(key);
     },
   };
 
   // What the core tests with instanceof: the stand-ins must pass.
-  const is = (test) => ({ [Symbol.hasInstance]: test });
-  const isElement = (value) => elements.has(value) || value === surface;
-  self.window = self;
+  const is = (test: (value: unknown) => boolean) => ({ [Symbol.hasInstance]: test });
+  const isElement = (value: unknown) =>
+    (workerRecord(value) && elements.has(value)) || value === surface;
+  installWorkerGlobal("window", self);
   for (const [name, value] of Object.entries({
-    document,
+    document: domDocument,
     localStorage,
     devicePixelRatio: options.scale,
     innerWidth: 1920,
@@ -240,7 +334,9 @@ export async function installRuffleWorkerHost(
     Element: is(isElement),
     HTMLElement: is(isElement),
     HTMLCanvasElement: is(
-      (value) => value === surface || (elements.has(value) && value.tagName === "CANVAS"),
+      (value) =>
+        value === surface ||
+        (workerRecord(value) && elements.has(value) && value.tagName === "CANVAS"),
     ),
     HTMLDocument: is((value) => value === document),
     Document: is((value) => value === document),
@@ -250,9 +346,11 @@ export async function installRuffleWorkerHost(
     HTMLAnchorElement: is(() => false),
     HTMLButtonElement: is(() => false),
     HTMLFormElement: is(() => false),
-    WorkerGlobalScope: self.WorkerGlobalScope ?? is(() => false),
+    WorkerGlobalScope: workerGlobal("WorkerGlobalScope") ?? is(() => false),
     confirm: () => false,
-    alert: (text) => log(`alert: ${text}`),
+    alert: (text: unknown) => {
+      log(`alert: ${workerTemplate(text)}`);
+    },
     open: () => null,
     matchMedia: () => ({ matches: false, addEventListener: noop, removeEventListener: noop }),
     getComputedStyle: () => styleObject(),
@@ -260,62 +358,101 @@ export async function installRuffleWorkerHost(
     Object.defineProperty(self, name, { value, configurable: true, writable: true });
   // The core asks WebGPU first when the worker offers it; the desktop draws
   // through WebGL (setPreferredRenderer), so offer none.
-  if (self.navigator && "gpu" in self.navigator)
-    Object.defineProperty(self.navigator, "gpu", { value: undefined, configurable: true });
-  if (!self.navigator.getGamepads)
-    Object.defineProperty(self.navigator, "getGamepads", { value: () => [], configurable: true });
+  const navigator = workerGlobal("navigator");
+  if (!workerRecord(navigator)) throw new TypeError("Flash worker has no navigator");
+  if ("gpu" in navigator)
+    Object.defineProperty(navigator, "gpu", { value: undefined, configurable: true });
+  if (!navigator.getGamepads)
+    Object.defineProperty(navigator, "getGamepads", { value: () => [], configurable: true });
   if (typeof self.requestAnimationFrame !== "function") {
-    self.requestAnimationFrame = (callback) => setTimeout(() => callback(performance.now()), 16);
-    self.cancelAnimationFrame = clearTimeout;
+    installWorkerGlobal("requestAnimationFrame", (callback: (time: number) => void) =>
+      setTimeout(() => {
+        callback(performance.now());
+      }, 16),
+    );
+    installWorkerGlobal("cancelAnimationFrame", clearTimeout);
   }
   let frameRequests = 0;
-  const requestFrame = self.requestAnimationFrame.bind(self);
-  self.requestAnimationFrame = (callback) => {
+  const requestFrame = workerGlobal("requestAnimationFrame");
+  if (typeof requestFrame !== "function")
+    throw new TypeError("Flash worker has no frame scheduler");
+  installWorkerGlobal("requestAnimationFrame", (callback: (time: number) => void): unknown => {
     frameRequests++;
-    return requestFrame(callback);
-  };
+    const result: unknown = Reflect.apply(requestFrame, self, [callback]);
+    return result;
+  });
 
   async function loadCore() {
     // The chunk is a webpack chunk: give it the four runtime helpers it uses.
     const source = await (await fetch(new URL(CORE_CHUNK, options.root))).text();
-    const chunks = [];
-    self.webpackChunkruffle_selfhosted = chunks;
-    new Function("module", "process", source).call(self, undefined, undefined);
-    const modules = Object.assign({}, ...chunks.map((chunk) => chunk[1]));
-    const cache = {};
-    const require = (id) => {
-      if (cache[id]) return cache[id].exports;
-      const module = (cache[id] = { exports: {} });
-      modules[id](module, module.exports, require);
+    const chunks: unknown[] = [];
+    installWorkerGlobal("webpackChunkruffle_selfhosted", chunks);
+    evaluateWorkerScript(source, ["module", "process"], [undefined, undefined], self);
+    const modules: Record<string, unknown> = {};
+    for (const chunk of chunks) {
+      if (!Array.isArray(chunk)) throw new TypeError("Ruffle core chunk is not a tuple");
+      const entries: unknown = chunk[1];
+      if (!workerRecord(entries)) throw new TypeError("Ruffle core chunk has no module table");
+      Object.assign(modules, entries);
+    }
+    const cache = new Map<string, { exports: unknown }>();
+    const require = (id: string | number): unknown => {
+      const key = String(id),
+        existing = cache.get(key);
+      if (existing) return existing.exports;
+      const module: { exports: unknown } = { exports: {} };
+      cache.set(key, module);
+      const factory = modules[key];
+      if (typeof factory !== "function") throw new TypeError(`Ruffle core has no module ${key}`);
+      Reflect.apply(factory, modules, [module, module.exports, require]);
       return module.exports;
     };
-    require.d = (exports, getters) => {
-      for (const key in getters)
-        if (!Object.prototype.hasOwnProperty.call(exports, key))
-          Object.defineProperty(exports, key, { enumerable: true, get: getters[key] });
-    };
-    require.r = (exports) => Object.defineProperty(exports, "__esModule", { value: true });
-    require.g = globalThis;
-    require.b = options.root;
-    const entry = Object.keys(modules).find((id) =>
-      modules[id].toString().includes("RuffleHandle"),
-    );
+    Object.assign(require, {
+      d: (exports: object, getters: Record<string, () => unknown>) => {
+        for (const key in getters)
+          if (!Object.prototype.hasOwnProperty.call(exports, key))
+            Object.defineProperty(exports, key, { enumerable: true, get: getters[key] });
+      },
+      r: (exports: object) => Object.defineProperty(exports, "__esModule", { value: true }),
+      g: globalThis,
+      b: options.root,
+    });
+    const entry = Object.keys(modules).find((id) => {
+      const factory = modules[id];
+      return typeof factory === "function" && factory.toString().includes("RuffleHandle");
+    });
+    if (entry === undefined) throw new Error("Ruffle core has no RuffleHandle module");
     const core = require(entry);
+    if (!workerRecord(core)) throw new TypeError("Ruffle core has no exports");
+    const initialize = core.default;
+    if (typeof initialize !== "function") throw new TypeError("Ruffle core has no initializer");
     const wasm = await (await fetch(new URL(CORE_WASM, options.root))).arrayBuffer();
-    await core.default({ module_or_path: wasm });
-    return core.RuffleInstanceBuilder;
+    await Reflect.apply(initialize, core, [{ module_or_path: wasm }]);
+    const constructor = core.RuffleInstanceBuilder;
+    if (typeof constructor !== "function")
+      throw new TypeError("Ruffle core has no instance builder");
+    return constructor;
   }
 
   // The JavaScript player the core calls back.
   const player = {
     onCallbackAvailable: noop,
     getObjectId: () => "yore-flash",
-    setMetadata: () => options.onEvent({ type: "loaded" }),
-    panic: (error) => options.onEvent({ type: "panic", message: String(error?.message ?? error) }),
-    displayMessage: (message) => log(`message: ${message}`),
-    displayUnsupportedVideo: () => log("unsupported video"),
-    displayRootMovieDownloadFailedMessage: () =>
-      options.onEvent({ type: "panic", message: "The movie could not be read." }),
+    setMetadata: () => {
+      options.onEvent({ type: "loaded" });
+    },
+    panic: (error: unknown) => {
+      options.onEvent({ type: "panic", message: workerText(workerMessage(error) ?? error) });
+    },
+    displayMessage: (message: unknown) => {
+      log(`message: ${workerTemplate(message)}`);
+    },
+    displayUnsupportedVideo: () => {
+      log("unsupported video");
+    },
+    displayRootMovieDownloadFailedMessage: () => {
+      options.onEvent({ type: "panic", message: "The movie could not be read." });
+    },
     displayRestoredFromBfcacheMessage: noop,
     displayClipboardModal: noop,
     openVirtualKeyboard: noop,
@@ -348,39 +485,45 @@ export async function installRuffleWorkerHost(
       right: cssWidth,
       bottom: cssHeight,
     });
-    surface.getBoundingClientRect = rect;
-    container.getBoundingClientRect = rect;
+    Object.assign(surface, { getBoundingClientRect: rect });
+    Object.assign(container, { getBoundingClientRect: rect });
   }
 
   return {
     async canvas(value, onCommit) {
-      if (value.type === "native-webgl-surface") {
+      if (isWorkerNativeWebGLSurface(value)) {
         const { openPlatformWorkerWebGL } = await import("../webgl-worker.ts");
         webglView = await openPlatformWorkerWebGL(value, { alpha: false, antialias: true });
         if (!webglView) throw new Error("Flash requires a WebGL worker surface");
-        self.WebGLRenderingContext = webglView.gl.constructor;
+        installWorkerGlobal("WebGLRenderingContext", webglView.gl.constructor);
         surface = new NativeWorkerWebGLCanvas(webglView);
         watchCanvasCommits(surface, () => {
           if (webglView?.commit()) onCommit();
         });
       } else {
-        surface = value;
+        surface = workerDrawingCanvas(value);
         watchCanvasCommits(surface, onCommit);
       }
-      nodeLike(surface, document);
-      surface.tagName = "CANVAS";
+      canvasNode = nodeLike(surface, document);
+      canvasNode.tagName = "CANVAS";
       sizeSurface();
       // The core makes its own <canvas>; it is given this one.
-      const make = document.createElement;
-      document.createElement = (tag) =>
-        String(tag).toLowerCase() === "canvas" && !surface.parentElement ? surface : make(tag);
+      const make = domDocument.createElement;
+      domDocument.createElement = (tag: unknown) =>
+        workerText(tag).toLowerCase() === "canvas" && canvasNode && !canvasNode.parentElement
+          ? canvasNode
+          : make(tag);
       builderClass = await loadCore();
       return surface;
     },
     async load(swf, name) {
       handle?.destroy();
       handle = null;
-      const builder = new builderClass();
+      if (typeof builderClass !== "function") throw new Error("Flash core is not loaded");
+      const built: unknown = Reflect.construct(builderClass, []);
+      if (!isRuffleBuilder(built))
+        throw new TypeError("Ruffle constructor did not create its builder interface");
+      const builder = built;
       builder.setPreferredRenderer("webgl");
       builder.setAllowNetworking("none");
       builder.setOpenUrlMode("deny");
@@ -388,19 +531,22 @@ export async function installRuffleWorkerHost(
       builder.setLetterbox("on");
       builder.setBackgroundColor(0x000000);
       builder.setVolume(1);
-      handle = await builder.build(container, player);
-      log(`renderer: ${handle.renderer_name()}`);
-      setTimeout(
-        () => log(`canvas ${surface.width}x${surface.height} for ${cssWidth}x${cssHeight} css`),
-        5000,
-      );
+      const created: unknown = await builder.build(container, player);
+      if (!isRuffleHandle(created))
+        throw new TypeError("Ruffle builder did not create its handle interface");
+      handle = created;
+      log(`renderer: ${workerTemplate(handle.renderer_name())}`);
+      setTimeout(() => {
+        log(
+          `canvas ${String(activeSurface().width)}x${String(activeSurface().height)} for ${String(cssWidth)}x${String(cssHeight)} css`,
+        );
+      }, 5000);
       handle.load_data(swf, {}, name);
       // ruffle.js's autoplay: the core waits for play().
       handle.play();
-      setTimeout(
-        () => log(`playing: ${handle?.is_playing()}, frames asked: ${frameRequests}`),
-        2000,
-      );
+      setTimeout(() => {
+        log(`playing: ${String(handle?.is_playing())}, frames asked: ${String(frameRequests)}`);
+      }, 2000);
     },
     play() {
       handle?.play();
@@ -430,7 +576,7 @@ export async function installRuffleWorkerHost(
         isComposing: false,
       });
       if (data.ev === "key") {
-        log(`key ${kind} ${data.key} ${data.code}`);
+        log(`key ${kind} ${workerTemplate(data.key)} ${workerTemplate(data.code)}`);
         self.dispatchEvent(event);
         document.dispatchEvent(event);
       } else {
@@ -452,7 +598,7 @@ export async function installRuffleWorkerHost(
       }
     },
     resize(width, height) {
-      log(`resize ${width}x${height}`);
+      log(`resize ${String(width)}x${String(height)}`);
       if (width < 1 || height < 1) return;
       cssWidth = width;
       cssHeight = height;

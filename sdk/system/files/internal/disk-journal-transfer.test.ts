@@ -5,11 +5,18 @@ import {
   type DiskJournalChunk,
 } from "./disk-journal-transfer.ts";
 
+function record(line: string): Record<string, unknown> {
+  const value: unknown = JSON.parse(line);
+  if (!value || typeof value !== "object" || Array.isArray(value))
+    throw new Error("Expected a transfer record");
+  return value as Record<string, unknown>;
+}
+
 const mmu = "/Home/Library/Linux/disks/vdb.journal/frame-00000001/chunk-00000000";
 const nommu = "/Home/Library/Linux/disks/vdb-nommu.journal/frame-00000001/chunk-00000000";
 
 async function* source(rows: DiskJournalChunk[]) {
-  yield* rows;
+  for (const row of rows) yield Promise.resolve(row);
 }
 
 async function encode(rows: DiskJournalChunk[]): Promise<Uint8Array> {
@@ -19,7 +26,8 @@ async function encode(rows: DiskJournalChunk[]): Promise<Uint8Array> {
 }
 
 async function* sliced(bytes: Uint8Array): AsyncGenerator<Uint8Array> {
-  for (let index = 0; index < bytes.length; index += 13) yield bytes.subarray(index, index + 13);
+  for (let index = 0; index < bytes.length; index += 13)
+    yield Promise.resolve(bytes.subarray(index, index + 13));
 }
 
 async function consume(bytes: Uint8Array): Promise<void> {
@@ -38,6 +46,8 @@ test("Linux disk transfer streams two modes and verifies their bytes and final c
   const second = await parser.next();
   const end = await parser.next();
   expect(first.done).toBe(false);
+  if (first.done || second.done || !end.done)
+    throw new Error("Expected two chunks and a transfer receipt");
   expect([...new Uint8Array(await first.value.blob.arrayBuffer())]).toEqual([0, 255, 1]);
   expect(second.value.mode).toBe("nommu");
   expect(await second.value.blob.text()).toBe("another chunk");
@@ -49,25 +59,41 @@ test("Linux disk transfer streams two modes and verifies their bytes and final c
 test("a changed, truncated, duplicate or mislocated chunk cannot complete the transfer", async () => {
   const bytes = await encode([{ mode: "mmu", path: mmu, blob: new Blob(["record bytes"]) }]);
   const lines = new TextDecoder().decode(bytes).trimEnd().split("\n");
-  const changed = JSON.parse(lines[1]!);
+  const changed = record(lines[1]);
   changed.data = "ZGFtYWdlZA==";
   const damaged = new TextEncoder().encode(
     [lines[0], JSON.stringify(changed), lines[2]].join("\n"),
   );
-  await expect(consume(damaged)).rejects.toThrow("digest or size differs");
-  await expect(consume(new TextEncoder().encode(lines[0] + "\n"))).rejects.toThrow("incomplete");
-  const moved = JSON.parse(lines[1]!);
+  {
+    expect(consume(damaged)).rejects.toThrow("digest or size differs");
+    await Promise.resolve();
+  }
+  {
+    expect(consume(new TextEncoder().encode(lines[0] + "\n"))).rejects.toThrow("incomplete");
+    await Promise.resolve();
+  }
+  const moved = record(lines[1]);
+  if (typeof moved.path !== "string") throw new Error("Expected a chunk path");
   moved.path = moved.path.replace("frame-00000001", "frame-00000002");
-  await expect(
-    consume(new TextEncoder().encode([lines[0], JSON.stringify(moved), lines[2]].join("\n"))),
-  ).rejects.toThrow("digest or count differs");
-  await expect(
-    encode([
-      { mode: "mmu", path: mmu, blob: new Blob(["a"]) },
-      { mode: "mmu", path: mmu, blob: new Blob(["b"]) },
-    ]),
-  ).rejects.toThrow("duplicate");
-  await expect(encode([{ mode: "mmu", path: "..", blob: new Blob(["x"]) }])).rejects.toThrow(
-    "chunk path",
-  );
+  {
+    expect(
+      consume(new TextEncoder().encode([lines[0], JSON.stringify(moved), lines[2]].join("\n"))),
+    ).rejects.toThrow("digest or count differs");
+    await Promise.resolve();
+  }
+  {
+    expect(
+      encode([
+        { mode: "mmu", path: mmu, blob: new Blob(["a"]) },
+        { mode: "mmu", path: mmu, blob: new Blob(["b"]) },
+      ]),
+    ).rejects.toThrow("duplicate");
+    await Promise.resolve();
+  }
+  {
+    expect(encode([{ mode: "mmu", path: "..", blob: new Blob(["x"]) }])).rejects.toThrow(
+      "chunk path",
+    );
+    await Promise.resolve();
+  }
 });

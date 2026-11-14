@@ -1,3 +1,4 @@
+import { required as requiredFixtureValue } from "../../../sdk/std/testing/required.ts";
 import { expect, test } from "bun:test";
 import { RecordingRenderer, type WidgetNode } from "../../../sdk/gui/widget-kernel.ts";
 import { Tree, Window } from "../../../sdk/gui/toolkit.ts";
@@ -6,7 +7,9 @@ import { buildConsoleView } from "./console-view.ts";
 function recordingWindow(renderer: RecordingRenderer, target = "test-window"): Window {
   const root = new Window({ frame: { name: target, noTitlebar: true, noResize: true } });
   const mounted = root.mount(renderer, target);
-  root.own(() => mounted.unmount());
+  root.own(() => {
+    mounted.unmount();
+  });
   return root;
 }
 
@@ -36,7 +39,14 @@ test("Buzz Console renders VMs and an inspector tree and submits Wren", async ()
     "[10:00:01] [weather] ERROR: offline",
   );
   expect(nodes.map((node) => node.state.content.text)).toContain("counter: Num");
-  renderer.emit({ type: "code-editor-submit", id: editor!.id, document: "2 + 2" });
+  renderer.emit({
+    type: "code-editor-submit",
+    id: requiredFixtureValue(
+      editor,
+      "Buzz Console renders VMs and an inspector tree and submits Wren requires editor",
+    ).id,
+    document: "2 + 2",
+  });
   expect(submitted).toEqual(["2 + 2"]);
   expect(
     descendants(view.root).some((node) => node.state.content.text === "2 scripts loaded · 1 error"),

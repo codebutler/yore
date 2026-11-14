@@ -122,17 +122,17 @@ const listId = (list: ListRef) =>
   list.kind === "title" ? TREE_TITLE : list.kind === "toolbar" ? TREE_TOOLBAR : popupRowId(list.id);
 const refId = (list: ListRef, index: number) =>
   list.kind === "title"
-    ? `title:${index}`
+    ? `title:${String(index)}`
     : list.kind === "toolbar"
-      ? `toolbar:${index}`
-      : `p:${list.id}:${index}`;
+      ? `toolbar:${String(index)}`
+      : `p:${list.id}:${String(index)}`;
 
 /** The list and place a reference row names, or null for any other row. */
 function parseRef(id: string): { list: ListRef; index: number } | null {
   const plain = /^(title|toolbar):(\d+)$/.exec(id);
   if (plain) return { list: { kind: plain[1] as "title" | "toolbar" }, index: Number(plain[2]) };
   const popup = /^p:([^:]+):(\d+)$/.exec(id);
-  return popup ? { list: { kind: "popup", id: popup[1]! }, index: Number(popup[2]) } : null;
+  return popup ? { list: { kind: "popup", id: popup[1] }, index: Number(popup[2]) } : null;
 }
 
 /** The list a section row (or a popup's row) is, or null. */
@@ -140,7 +140,7 @@ function parseList(id: string): ListRef | null {
   if (id === TREE_TITLE) return { kind: "title" };
   if (id === TREE_TOOLBAR) return { kind: "toolbar" };
   const popup = /^p:([^:]+)$/.exec(id);
-  return popup ? { kind: "popup", id: popup[1]! } : null;
+  return popup ? { kind: "popup", id: popup[1] } : null;
 }
 
 const LIST_NAMES = {
@@ -511,7 +511,7 @@ export function buildCommandsEditor(
       const to = row.index + (s === "up" ? -1 : 1);
       if (to < 0 || to >= names.length) return;
       const [moved] = names.splice(row.index, 1);
-      names.splice(to, 0, moved!);
+      names.splice(to, 0, moved);
       if (setList(row.list, names)) pick(refId(row.list, to));
     }
   }
@@ -543,8 +543,8 @@ export function buildCommandsEditor(
     const rest = commands.get().filter((c) => !gone.has(c.id));
     const top = commandChildren(rest, null);
     const inGroup = top.filter((c) => c.group === group);
-    if (index < inGroup.length) return top.indexOf(inGroup[index]!);
-    return inGroup.length ? top.indexOf(inGroup[inGroup.length - 1]!) + 1 : top.length;
+    if (index < inGroup.length) return top.indexOf(inGroup[index]);
+    return inGroup.length ? top.indexOf(inGroup[inGroup.length - 1]) + 1 : top.length;
   }
 
   function drop({ id, parent, index }: CommandsDrop): void {
@@ -553,7 +553,10 @@ export function buildCommandsEditor(
     const ref = parseRef(id);
     const intoList = parseList(parent);
     if (item) {
-      if (intoList) return addRef(intoList, index, item.name);
+      if (intoList) {
+        addRef(intoList, index, item.name);
+        return;
+      }
       if (parent.startsWith("g:")) {
         const group = parent.slice(2);
         // Filing under a group changes the command's own Group as it is placed:
@@ -573,11 +576,14 @@ export function buildCommandsEditor(
     const names = listNames(ref.list);
     if (intoList) {
       const same = listId(intoList) === listId(ref.list);
-      if (!same) return addRef(intoList, index, names[ref.index]!);
+      if (!same) {
+        addRef(intoList, index, names[ref.index]);
+        return;
+      }
       // Within its list: the index counts the moving row already out.
       const rest = names.filter((_, i) => i !== ref.index);
       const at = Math.max(0, Math.min(rest.length, index));
-      if (setList(ref.list, [...rest.slice(0, at), names[ref.index]!, ...rest.slice(at)]))
+      if (setList(ref.list, [...rest.slice(0, at), names[ref.index], ...rest.slice(at)]))
         pick(refId(ref.list, at));
       return;
     }
@@ -631,22 +637,30 @@ export function buildCommandsEditor(
       .icon("arrow-up")
       .tooltip("Move Up")
       .bindEnabled(computed(() => canStep("up")))
-      .onRun(() => step("up")),
+      .onRun(() => {
+        step("up");
+      }),
     "move-down": new Command("commands.move-down", "Move Down")
       .icon("arrow-down")
       .tooltip("Move Down")
       .bindEnabled(computed(() => canStep("down")))
-      .onRun(() => step("down")),
+      .onRun(() => {
+        step("down");
+      }),
     outdent: new Command("commands.outdent", "Outdent")
       .icon("arrow-left")
       .tooltip("Outdent (out of its submenu)")
       .bindEnabled(computed(() => canStep("outdent")))
-      .onRun(() => step("outdent")),
+      .onRun(() => {
+        step("outdent");
+      }),
     indent: new Command("commands.indent", "Indent")
       .icon("arrow-right")
       .tooltip("Indent (into the submenu above)")
       .bindEnabled(computed(() => canStep("indent")))
-      .onRun(() => step("indent")),
+      .onRun(() => {
+        step("indent");
+      }),
     "view-code": new Command("commands.view-code", "View Code")
       .icon("script")
       .tooltip("View Code (the command's Run handler)")
@@ -679,7 +693,9 @@ export function buildCommandsEditor(
     .grow()
     .minH(0)
     .ariaLabel("Commands")
-    .onSelect((id) => selected.set(id))
+    .onSelect((id) => {
+      selected.set(id);
+    })
     .onToggle((id, open) => {
       if (open) collapsed.delete(id);
       else collapsed.add(id);
@@ -694,7 +710,9 @@ export function buildCommandsEditor(
       if (message) opts.onRejected(message);
     })
     .sortable({ topLevel: false })
-    .onReorder((move) => drop({ id: move.id, parent: move.parent, index: move.index }))
+    .onReorder((move) => {
+      drop({ id: move.id, parent: move.parent, index: move.index });
+    })
     .onKeys(({ key, preventDefault }) => {
       if (key === "Delete" || key === "Backspace") {
         const kind = current.get()?.kind;
@@ -721,9 +739,9 @@ export function buildCommandsEditor(
       // A list already holding the command offers no second copy.
       const addTo = (label: string, list: ListRef) => {
         const names = listNames(list);
-        return new Menu(label)
-          .enabled(!names.includes(item.name))
-          .onClick(() => addRef(list, names.length, item.name));
+        return new Menu(label).enabled(!names.includes(item.name)).onClick(() => {
+          addRef(list, names.length, item.name);
+        });
       };
       rows.push(
         actions["view-code"].menuItem(),
@@ -820,10 +838,7 @@ export function buildCommandsEditor(
     .onEdit((change) => {
       // Text fields preview every keystroke; the model changes on commit.
       if (change.phase !== "commit") return;
-      edit(
-        change.key,
-        typeof change.value === "boolean" ? change.value : String(change.value ?? ""),
-      );
+      edit(change.key, typeof change.value === "boolean" ? change.value : String(change.value));
     });
 
   // ── Frame ───────────────────────────────────────────────────────────────

@@ -38,10 +38,11 @@ export function createAskLedger(lastFired: () => FiredBlock | null): AskLedger {
   const byBlock = new Map<number, PendingAsk[]>();
   const drop = (block: number, pending: PendingAsk) => {
     const list = byBlock.get(block);
-    const at = list?.indexOf(pending) ?? -1;
+    if (!list) return;
+    const at = list.indexOf(pending);
     if (at < 0) return;
-    list!.splice(at, 1);
-    if (!list!.length) byBlock.delete(block);
+    list.splice(at, 1);
+    if (!list.length) byBlock.delete(block);
   };
   return {
     track(start) {
@@ -52,8 +53,10 @@ export function createAskLedger(lastFired: () => FiredBlock | null): AskLedger {
         const list = byBlock.get(fired.block) ?? [];
         list.push(pending);
         byBlock.set(fired.block, list);
-        const leave = () => drop(fired.block, pending);
-        pending.answer.then(leave, leave);
+        const leave = () => {
+          drop(fired.block, pending);
+        };
+        void pending.answer.then(leave, leave);
       }
       return pending.answer;
     },

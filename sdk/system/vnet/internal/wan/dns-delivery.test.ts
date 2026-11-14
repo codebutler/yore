@@ -1,4 +1,4 @@
-// @ts-nocheck
+import { loadTcpipTestModule, type TcpipTestModule, type DnsRequest } from "../tcpip-test.ts";
 // dns-delivery.test.ts — DECISIVE repro for nix-wasm#82's last hop: does the
 // vnet lwIP DNS server actually DELIVER a response back to a tap-connected
 // guest when the request handler is ASYNC (as the wan-forward path is — it
@@ -18,8 +18,12 @@
 import { test, expect, describe, beforeAll } from "bun:test";
 import { encodeQuery, parseFirstA } from "./dns.ts";
 
-const hex = (s) => Uint8Array.from(s.match(/../g).map((b) => parseInt(b, 16)));
-const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const hex = (s: string) => {
+  const bytes = s.match(/../g);
+  if (!bytes) throw new Error("Expected hexadecimal fixture bytes");
+  return Uint8Array.from(bytes.map((b) => parseInt(b, 16)));
+};
+const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
 
 const GUEST_MAC = hex("00221538b03d");
 const GW_MAC = hex("525400cb0001");
@@ -36,13 +40,13 @@ const ARP_REQ = hex(
     "0a000201",
 );
 
-let createStack, createDns;
+let createStack: TcpipTestModule["createStack"], createDns: TcpipTestModule["createDns"];
 beforeAll(async () => {
-  ({ createStack, createDns } = await import("../../../../../vendor/tcpip/tcpip.mjs"));
+  ({ createStack, createDns } = await loadTcpipTestModule());
 });
 
 /** One's-complement checksum over a byte range (IPv4 header). */
-function checksum16(bytes) {
+function checksum16(bytes: Uint8Array) {
   let sum = 0;
   for (let i = 0; i < bytes.length; i += 2) {
     sum += (bytes[i] << 8) | (bytes[i + 1] || 0);
@@ -52,7 +56,7 @@ function checksum16(bytes) {
 }
 
 /** Build an Ethernet+IPv4+UDP frame carrying `payload` from guest → gateway. */
-function udpFrame(srcPort, dstPort, payload) {
+function udpFrame(srcPort: number, dstPort: number, payload: Uint8Array) {
   const udp = new Uint8Array(8 + payload.length);
   const uv = new DataView(udp.buffer);
   uv.setUint16(0, srcPort);
@@ -84,7 +88,7 @@ function udpFrame(srcPort, dstPort, payload) {
 }
 
 /** Extract a UDP payload from a reply frame addressed to the guest, or null. */
-function udpPayloadToGuest(frame, wantSrcPort) {
+function udpPayloadToGuest(frame: Uint8Array, wantSrcPort?: number) {
   if (frame.length < 42) return null;
   // dst mac == guest, ethertype IPv4, proto UDP, src IP == gateway
   for (let i = 0; i < 6; i++) if (frame[i] !== GUEST_MAC[i]) return null;
@@ -101,7 +105,7 @@ function udpPayloadToGuest(frame, wantSrcPort) {
 }
 
 /** Gateway rig with a DNS server driven by `request`, plus a live tap for the guest. */
-async function makeDnsRig(request) {
+async function makeDnsRig(request: DnsRequest) {
   const stack = await createStack();
   const tap = await stack.interfaces.createTap({ mac: "52:54:00:cb:02:01" });
   await stack.interfaces.createBridge({
@@ -113,22 +117,28 @@ async function makeDnsRig(request) {
   await dns.serve({ request });
 
   // Guest side of the tap: inject frames, collect replies.
-  const got = [];
+  const got: Uint8Array[] = [];
   const writer = tap.writable.getWriter();
-  (async () => {
+  // The fixture pump runs independently; unhandled failures still fail the test.
+  void (async () => {
     const reader = tap.readable.getReader();
     for (;;) {
       const { value, done } = await reader.read();
       if (done) break;
-      if (value) got.push(value);
+      got.push(value);
     }
   })();
-  const inject = (f) => writer.write(f);
+  const inject = (f: Uint8Array) => writer.write(f);
   return { stack, inject, got };
 }
 
 /** Inject an A query for `name` and wait up to `ms` for the reply IP, or null. */
-async function askGuest(rig, name, srcPort = 5000, ms = 3000) {
+async function askGuest(
+  rig: Awaited<ReturnType<typeof makeDnsRig>>,
+  name: string,
+  srcPort = 5000,
+  ms = 3000,
+) {
   await rig.inject(ARP_REQ);
   await sleep(120);
   await rig.inject(udpFrame(srcPort, 53, encodeQuery(name, 0x1234)));

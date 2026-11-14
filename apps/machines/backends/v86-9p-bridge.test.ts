@@ -1,4 +1,3 @@
-// @ts-nocheck
 // Tests for the Machines virtio-9p pc-VFS bridge (#428-B) —
 // apps/machines/backends/v86-9p-bridge.js — driven end-to-end through the
 // same interfaces the real deployment uses: the WORKER side is simulated as
@@ -8,8 +7,13 @@
 // postMessage directions are modeled as direct calls, so the whole
 // T-message → server → R-message round-trip runs headless.
 import { test, expect, describe } from "bun:test";
+import assert from "node:assert/strict";
+import { required } from "../../../sdk/std/testing/required.ts";
 import { createNinePBridge } from "./v86-9p-bridge.ts";
-import { createNinePServer } from "../../../vendor/linux-wasm/runtime/ninep/server.ts";
+import {
+  createNinePServer,
+  type NinePVfs,
+} from "../../../vendor/linux-wasm/runtime/ninep/server.ts";
 import { MemVfs } from "../../../vendor/linux-wasm/runtime/ninep/mem-vfs.ts";
 import { createWriter } from "../../../sdk/system/files/internal/open-write.ts";
 import {
@@ -20,9 +24,12 @@ import {
   NOFID,
 } from "../../../vendor/linux-wasm/runtime/ninep/protocol.ts";
 
+type Bridge = ReturnType<typeof createNinePBridge>;
+type Server = Parameters<typeof createNinePBridge>[0]["server"];
+
 async function makeServer() {
-  const vfs = new MemVfs();
-  vfs.openWrite = async (path, opts = {}) =>
+  const vfs: MemVfs & Pick<NinePVfs, "openWrite"> = new MemVfs();
+  vfs.openWrite = async (path: string, opts: Parameters<typeof createWriter>[2] = {}) =>
     createWriter(
       path,
       {
@@ -47,21 +54,21 @@ async function makeServer() {
 }
 
 /** The worker half in miniature: v86-worker.js's handle9p + pending map. */
-function makeWorkerSide(bridge) {
-  const pending = new Map();
+function makeWorkerSide(bridge: Bridge) {
+  const pending = new Map<number, (bytes: Uint8Array) => void>();
   let seq = 0;
   return {
     // What v86's jd device would call with a raw T-message frame; resolves
     // with the R-message frame the way the device's `reply` callback gets it.
-    send(tBytes) {
-      return new Promise((resolve) => {
+    send(tBytes: Uint8Array) {
+      return new Promise<Uint8Array>((resolve, reject) => {
         const id = ++seq;
         pending.set(id, resolve);
         // host side: "9p-request" → bridge; bridge's postReply is our "9p-reply"
-        bridge.handleRequest(id, tBytes);
+        bridge.handleRequest(id, tBytes).catch(reject);
       });
     },
-    deliver(id, bytes) {
+    deliver(id: number, bytes: Uint8Array) {
       const reply = pending.get(id);
       pending.delete(id);
       reply?.(bytes);
@@ -70,19 +77,27 @@ function makeWorkerSide(bridge) {
   };
 }
 
-function wire(server, cid) {
-  let worker;
+function wire(server: Server, cid: number) {
+  let worker: ReturnType<typeof makeWorkerSide>;
   const bridge = createNinePBridge({
     server,
     cid,
-    postReply: (id, bytes) => worker.deliver(id, bytes),
+    postReply: (id, bytes) => {
+      worker.deliver(id, bytes);
+    },
     onError: () => {},
   });
   worker = makeWorkerSide(bridge);
   return { bridge, worker };
 }
 
-const attachMsgs = (fid) => [
+function writeReplyCount(bytes: Uint8Array): number {
+  const reply = decode(bytes);
+  assert(reply.type === P9.Rwrite);
+  return reply.count;
+}
+
+const attachMsgs = (fid: number): Parameters<typeof encode>[0][] => [
   { type: P9.Tversion, tag: NOTAG, msize: 65536, version: "9P2000.L" },
   { type: P9.Tattach, tag: 1, fid, afid: NOFID, uname: "root", aname: "/", n_uname: 0 },
 ];
@@ -104,6 +119,7 @@ describe("v86 virtio-9p bridge", () => {
       ),
     );
     expect(r.type).toBe(P9.Twalk + 1);
+    assert(r.type === P9.Rwalk);
     expect(r.qids.length).toBe(2);
 
     // open + read the content back
@@ -113,12 +129,13 @@ describe("v86 virtio-9p bridge", () => {
       await worker.send(encode({ type: P9.Tread, tag: 4, fid: 2, offset: 0n, count: 4096 })),
     );
     expect(r.type).toBe(P9.Tread + 1);
+    assert(r.type === P9.Rread);
     expect(new TextDecoder().decode(r.data)).toBe("hello 9p over virtio");
   });
 
   test("deferred writers on the same path preserve sequential cross-fid writes", async () => {
-    const vfs = new MemVfs();
-    vfs.openWrite = async (path, opts = {}) =>
+    const vfs: MemVfs & Pick<NinePVfs, "openWrite"> = new MemVfs();
+    vfs.openWrite = async (path: string, opts: Parameters<typeof createWriter>[2] = {}) =>
       createWriter(
         path,
         {
@@ -166,12 +183,14 @@ describe("v86 virtio-9p bridge", () => {
     const abc = new TextEncoder().encode("abc");
     const def = new TextEncoder().encode("def");
     expect(
-      decode(await worker.send(encode({ type: P9.Twrite, tag: 20, fid: 2, offset: 0n, data: abc })))
-        .count,
+      writeReplyCount(
+        await worker.send(encode({ type: P9.Twrite, tag: 20, fid: 2, offset: 0n, data: abc })),
+      ),
     ).toBe(3);
     expect(
-      decode(await worker.send(encode({ type: P9.Twrite, tag: 21, fid: 3, offset: 3n, data: def })))
-        .count,
+      writeReplyCount(
+        await worker.send(encode({ type: P9.Twrite, tag: 21, fid: 3, offset: 3n, data: def })),
+      ),
     ).toBe(3);
     await worker.send(encode({ type: P9.Tclunk, tag: 22, fid: 2 }));
     await worker.send(encode({ type: P9.Tclunk, tag: 23, fid: 3 }));
@@ -185,11 +204,13 @@ describe("v86 virtio-9p bridge", () => {
     // the id-keyed pending map (not arrival order) must route both correctly.
     let delayed = false;
     const slowFirst = {
-      async handle(bytes, cid) {
+      async handle(bytes: Uint8Array, cid: number) {
         const reply = await server.handle(bytes, cid);
         if (!delayed) {
           delayed = true;
-          await new Promise((r) => setTimeout(r, 30));
+          await new Promise<void>((r) => {
+            setTimeout(r, 30);
+          });
         }
         return reply;
       },
@@ -228,11 +249,13 @@ describe("v86 virtio-9p bridge", () => {
   test("close() drops late replies instead of posting to a dead worker", async () => {
     const server = await makeServer();
     let posted = 0;
-    let release;
+    const gate: { release?: () => void } = {};
     const gated = {
-      async handle(bytes, cid) {
+      async handle(bytes: Uint8Array, cid: number) {
         const reply = await server.handle(bytes, cid);
-        await new Promise((r) => (release = r));
+        await new Promise<void>((r) => {
+          gate.release = r;
+        });
         return reply;
       },
     };
@@ -247,15 +270,18 @@ describe("v86 virtio-9p bridge", () => {
       encode({ type: P9.Tversion, tag: NOTAG, msize: 65536, version: "9P2000.L" }),
     );
     // The gate is armed a few microtasks in (after the real handle resolves).
-    while (!release) await new Promise((r) => setTimeout(r, 1));
+    while (!gate.release)
+      await new Promise<void>((r) => {
+        setTimeout(r, 1);
+      });
     bridge.close(); // VM shut down while the request was in flight
-    release();
+    required(gate.release, "Server reply gate must be armed")();
     await p;
     expect(posted).toBe(0);
   });
 
   test("a server.handle throw is contained (no reply, no rejection)", async () => {
-    const errors = [];
+    const errors: unknown[][] = [];
     const bridge = createNinePBridge({
       server: {
         handle() {

@@ -23,7 +23,7 @@ export function openAudioDecoder(bytes: Uint8Array<ArrayBuffer>) {
     extended = 0,
     closed = false;
   const check = (status: number, operation: string) => {
-    if (status !== 0) throw new Error(`${operation}: AudioToolbox OSStatus ${status}`);
+    if (status !== 0) throw new Error(`${operation}: AudioToolbox OSStatus ${String(status)}`);
   };
   let read: InstanceType<typeof JSCallback> | null = null;
   let size: InstanceType<typeof JSCallback> | null = null;

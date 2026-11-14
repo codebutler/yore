@@ -20,7 +20,9 @@ export function create(context: AppFactoryContext) {
     { app: "atlas", title: "Atlas", singleton: true, width: 820, height: 580 },
     (window) => buildAtlasView(window),
     {
-      onQuit: (view) => view.onQuit(),
+      onQuit: (view) => {
+        view.onQuit();
+      },
     },
   );
 }

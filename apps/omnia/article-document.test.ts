@@ -1,3 +1,4 @@
+import { required as requiredFixtureValue } from "../../sdk/std/testing/required.ts";
 // Excerpts are real disc content (Omnia 1: EB1911, Bartlett, the Boston
 // Cooking-School Cook Book, Hone's Every-Day Book, the CIA Factbook).
 
@@ -36,16 +37,25 @@ describe("articleDocument", () => {
       "Fig. 1.—Roman Abacus.",
       "Fig. 1.—Roman Abacus.",
     ]);
-    const first = lowerStyledText(para(article.document.blocks[1]).text).styled!;
+    const first = requiredFixtureValue(
+      lowerStyledText(para(article.document.blocks[1]).text).styled,
+      "EB1911: a figure mid-paragraph splits it; the notice precedes the figure requires lowerStyledText(para(article.document.blocks[1]).text).styled",
+    );
     expect(
       first.ranges.slice(0, 2).map((r) => [first.text.slice(r.start, r.end), r.format]),
     ).toEqual([
       ["ABACUS", { weight: "bold" }],
       ["abaque", { italic: true }],
     ]);
-    const last = lowerStyledText(para(article.document.blocks[4]).text).styled!;
+    const last = requiredFixtureValue(
+      lowerStyledText(para(article.document.blocks[4]).text).styled,
+      "EB1911: a figure mid-paragraph splits it; the notice precedes the figure requires lowerStyledText(para(article.document.blocks[4]).text).styled",
+    );
     expect(last.links).toEqual([{ href: xrefHref("Capital") }]);
-    const xref = last.ranges.find((r) => r.link === 0)!;
+    const xref = requiredFixtureValue(
+      last.ranges.find((r) => r.link === 0),
+      "EB1911: a figure mid-paragraph splits it; the notice precedes the figure requires last.ranges.find((r) => r.link === 0)",
+    );
     expect(last.text.slice(xref.start, xref.end)).toBe("capital");
     expect(xref.format).toEqual({
       foreground: { token: "accent", opacity: 1 },
@@ -98,7 +108,10 @@ describe("articleDocument", () => {
     );
     const [, head, body] = article.document.blocks;
     expect(para(head).spacing).toEqual({ before: 16, after: 4 });
-    const lowered = lowerStyledText(para(body).text).styled!;
+    const lowered = requiredFixtureValue(
+      lowerStyledText(para(body).text).styled,
+      "Chronicle: heads get their space; sup is raised and smaller requires lowerStyledText(para(body).text).styled",
+    );
     expect(lowered.ranges).toEqual([
       { start: 8, end: 9, format: { baseline: "super", scale: 0.83 } },
     ]);

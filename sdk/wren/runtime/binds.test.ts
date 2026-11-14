@@ -49,7 +49,7 @@ describe("the file form", () => {
     let doc = fixture();
     doc = setBind(doc, "c_label", "text", { formula: '"%(count.value) left"' });
     doc = setBind(doc, "c_box", "checked", { formula: "done", twoWay: true });
-    const label = doc.controls[0]!;
+    const label = doc.controls[0];
     expect(label.binds).toEqual({ text: { formula: '"%(count.value) left"' } });
     // The stored Text went back to the type's default (the file leaves it out).
     expect(label.props.text).toBe("status");
@@ -62,7 +62,7 @@ describe("the file form", () => {
     // An unchanged write is identity; unbind drops the key (and `binds` when empty).
     expect(setBind(doc, "c_box", "checked", { formula: "done", twoWay: true })).toBe(doc);
     doc = setBind(doc, "c_box", "checked", null);
-    expect("binds" in doc.controls[1]!).toBe(false);
+    expect("binds" in doc.controls[1]).toBe(false);
     expect(setBind(doc, "c_box", "checked", null)).toBe(doc);
   });
 });
@@ -125,7 +125,10 @@ describe("a cycle", () => {
     };
     p = replaceForm(p, "f_1", setBind(doc, "c_label", "text", { formula: "a.value.toString" }));
     // The run refuses to start: the first flush finds the cycle and names it.
-    await expect(startRun(wireByName(p))).rejects.toThrow(/CycleError: a → b → a/);
+    {
+      expect(startRun(wireByName(p))).rejects.toThrow(/CycleError: a → b → a/);
+      await Promise.resolve();
+    }
   });
 });
 
@@ -164,7 +167,7 @@ class Form1 is Form {
       await run.vm.interpret("Forms.Form1.close()");
       expect(run.vm.errors()).toEqual([]);
     } finally {
-      run.vm.dispose();
+      await run.vm.dispose();
     }
   });
 });

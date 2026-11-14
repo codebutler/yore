@@ -45,7 +45,7 @@ export async function openFancyTextPicker(
     .scrollY();
   wrap.children([new Box().flexRow().gap(8).children([label, input]), grid]);
 
-  let selectedId = Number(initialStyle) || FANCY_TEXT_STYLES[0]!.id;
+  let selectedId = Number(initialStyle) || FANCY_TEXT_STYLES[0].id;
   let acceptDialog = () => {};
   const tiles = new Map<number, Button>();
 
@@ -58,12 +58,14 @@ export async function openFancyTextPicker(
       .h(72)
       .fit("contain");
     const tile = new Button()
-      .controlId(`ft-tile-${style.id}`)
+      .controlId(`ft-tile-${String(style.id)}`)
       .tooltip(style.name)
       .minW(0)
       .lineAlign("top");
     tile.child(canvas);
-    tile.onClick(() => selectTile(style.id));
+    tile.onClick(() => {
+      selectTile(style.id);
+    });
     tile.onDoubleClick(() => {
       selectTile(style.id);
       acceptDialog();
@@ -91,7 +93,9 @@ export async function openFancyTextPicker(
   });
 
   const dialog = customDialog({ parent, title: "Insert FancyText", body: wrap });
-  acceptDialog = () => dialog.accept();
+  acceptDialog = () => {
+    dialog.accept();
+  };
   const ok = await dialog.result();
   if (!ok) return null;
   return { text: input.getValue() || DEFAULT_TEXT, styleId: selectedId };

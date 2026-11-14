@@ -7,11 +7,11 @@ export interface ImageSize {
   readonly height: number;
 }
 
-const u16be = (b: Uint8Array, i: number) => (b[i]! << 8) | b[i + 1]!;
-const u16le = (b: Uint8Array, i: number) => b[i]! | (b[i + 1]! << 8);
-const u24le = (b: Uint8Array, i: number) => b[i]! | (b[i + 1]! << 8) | (b[i + 2]! << 16);
+const u16be = (b: Uint8Array, i: number) => (b[i] << 8) | b[i + 1];
+const u16le = (b: Uint8Array, i: number) => b[i] | (b[i + 1] << 8);
+const u24le = (b: Uint8Array, i: number) => b[i] | (b[i + 1] << 8) | (b[i + 2] << 16);
 const u32be = (b: Uint8Array, i: number) =>
-  b[i]! * 0x1000000 + (b[i + 1]! << 16) + (b[i + 2]! << 8) + b[i + 3]!;
+  b[i] * 0x1000000 + (b[i + 1] << 16) + (b[i + 2] << 8) + b[i + 3];
 const ascii = (b: Uint8Array, i: number, n: number) => String.fromCharCode(...b.subarray(i, i + n));
 
 /** The size the header declares, or null for bytes that are not a PNG,
@@ -25,7 +25,7 @@ export function imageSize(b: Uint8Array): ImageSize | null {
     // The first start-of-frame marker holds the size.
     for (let i = 2; i + 9 < b.length; ) {
       if (b[i] !== 0xff) return null;
-      const marker = b[i + 1]!;
+      const marker = b[i + 1];
       const length = u16be(b, i + 2);
       if (marker >= 0xc0 && marker <= 0xcf && marker !== 0xc4 && marker !== 0xc8 && marker !== 0xcc)
         return { width: u16be(b, i + 7), height: u16be(b, i + 5) };
@@ -37,7 +37,7 @@ export function imageSize(b: Uint8Array): ImageSize | null {
     const chunk = ascii(b, 12, 4);
     if (chunk === "VP8X") return { width: u24le(b, 24) + 1, height: u24le(b, 27) + 1 };
     if (chunk === "VP8L") {
-      const bits = b[21]! | (b[22]! << 8) | (b[23]! << 16) | (b[24]! << 24);
+      const bits = b[21] | (b[22] << 8) | (b[23] << 16) | (b[24] << 24);
       return { width: (bits & 0x3fff) + 1, height: ((bits >>> 14) & 0x3fff) + 1 };
     }
     if (chunk === "VP8 ") return { width: u16le(b, 26) & 0x3fff, height: u16le(b, 28) & 0x3fff };

@@ -1,3 +1,4 @@
+import { required as requireFixture } from "../../std/testing/required.ts";
 import { expect, spyOn, test } from "bun:test";
 import { fileURLToPath } from "node:url";
 import init from "../../../vendor/canvaskit/canvaskit.cjs";
@@ -26,7 +27,7 @@ function surface(scheme: "light" | "dark" = "light", density = 1) {
 }
 
 function pixel(s: KitSurface, x: number, y: number, width = 20): number[] {
-  const px = s.snapshot()!;
+  const px = requireFixture(s.snapshot(), "canvaskit-surface.test.ts:29: expected s.snapshot()");
   const i = (y * width + x) * 4;
   return Array.from(px.subarray(i, i + 4));
 }
@@ -62,7 +63,9 @@ test("each frame starts transparent; a painter from a shown frame is refused", (
   const first = makePainter(1, 1, 20, 10, 1);
   first.drawRect(0, 0, 20, 10, new Paint().color(Color.hex("#ff0000")));
   s.flush();
-  expect(() => first.drawRect(0, 0, 1, 1, new Paint())).toThrow(/frame has ended/);
+  expect(() => {
+    first.drawRect(0, 0, 1, 1, new Paint());
+  }).toThrow(/frame has ended/);
   makePainter(1, 2, 20, 10, 1).drawCircle(15, 5, 2, new Paint());
   s.flush();
   expect(pixel(s, 1, 1)[3]).toBe(0);
@@ -82,7 +85,9 @@ test("the device scale is applied under the painter's pixels", () => {
 });
 
 test("a surface this thread does not hold names the fix", () => {
-  expect(() => makePainter(99, 1, 1, 1, 1).clear()).toThrow(/Paint event/);
+  expect(() => {
+    makePainter(99, 1, 1, 1, 1).clear();
+  }).toThrow(/Paint event/);
 });
 
 // ── Slice 2: the full vocabulary ──────────────────────────────────────────
@@ -132,8 +137,8 @@ test("a gradient shades between its colours; a dash leaves gaps", async () => {
       .color(Color.hex("#00ff00")),
   );
   s.flush();
-  const dark = pixel(s, 1, 2)[0]!;
-  const light = pixel(s, 18, 2)[0]!;
+  const dark = pixel(s, 1, 2)[0];
+  const light = pixel(s, 18, 2)[0];
   expect(dark).toBeLessThan(40);
   expect(light).toBeGreaterThan(215);
   expect(pixel(s, 2, 8)[1]).toBe(255);
@@ -184,9 +189,9 @@ test("drawImage decodes a real PNG once and draws it, stretched or at its size",
   const p = makePainter(1, 1, 20, 10, 1);
   p.drawImageRect(bmp, new Bounds(0, 0, 20, 10), new Paint().antialias(false));
   s.flush();
-  const px = s.snapshot()!;
+  const px = requireFixture(s.snapshot(), "canvaskit-surface.test.ts:187: expected s.snapshot()");
   let opaque = 0;
-  for (let i = 3; i < px.length; i += 4) if (px[i]! > 0) opaque++;
+  for (let i = 3; i < px.length; i += 4) if (px[i] > 0) opaque++;
   expect(opaque).toBeGreaterThan(0);
   unregisterSurface(1);
   s.dispose();
@@ -200,7 +205,7 @@ test("a retained picture (a Shape's figure and line) replays through the backend
     ...linePicture({ direction: "horizontal", color: "foreground", width: 2 }, 20, 10),
   ];
   expect(picture.map((c) => c.op)).toEqual(["rect", "line"]);
-  expect(picture[1]!.paint.color).toBe("foreground");
+  expect(picture[1].paint.color).toBe("foreground");
   // drawPicture needs a surface attached through the thread; replay directly.
   const s = surface();
   const { replayPicture } = await import("./surfaces.ts");
@@ -436,11 +441,17 @@ test("a failed path operation draws and clips as an empty path", async () => {
   try {
     const shape = new Path().addRect(0, 0, 10, 10).xor(new Path().addRect(5, 0, 10, 10));
     const p = makePainter(1, 1, 20, 10, 1);
-    expect(() => p.drawPath(shape, new Paint())).not.toThrow();
+    expect(() => {
+      p.drawPath(shape, new Paint());
+    }).not.toThrow();
     p.clipPath(shape);
     p.drawRect(0, 0, 20, 10, new Paint());
     s.flush();
-    expect(s.snapshot()!.every((value) => value === 0)).toBe(true);
+    expect(
+      requireFixture(s.snapshot(), "canvaskit-surface.test.ts:443: expected s.snapshot()").every(
+        (value) => value === 0,
+      ),
+    ).toBe(true);
   } finally {
     operation.mockRestore();
     unregisterSurface(1);
@@ -482,9 +493,9 @@ test("drawPixels draws straight RGBA, stretched and mirrored, and copies the buf
   s.flush();
   expect(pixel(s, 15, 5)).toEqual([255, 0, 0, 255]);
   expect(pixel(s, 2, 5)).toEqual([0, 0, 255, 255]);
-  expect(() =>
-    makePainter(1, 3, 20, 10, 1).drawPixels({ width: 2, height: 2, data: new Uint8Array(4) }, 0, 0),
-  ).toThrow(/2×2 pixels need 16 bytes/);
+  expect(() => {
+    makePainter(1, 3, 20, 10, 1).drawPixels({ width: 2, height: 2, data: new Uint8Array(4) }, 0, 0);
+  }).toThrow(/2×2 pixels need 16 bytes/);
   unregisterSurface(1);
   s.dispose();
 });

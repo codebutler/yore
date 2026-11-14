@@ -1,3 +1,6 @@
+import type { SyncVfsClient as SyncClient } from "../../sdk/system/kernel/futex.ts";
+import type { createVfsFs as makeVfsFs } from "../../sdk/lib/emscripten-vfs-fs.ts";
+import type { workerFramePublisher as framePublisher } from "../../sdk/lib/worker-frame-publisher.ts";
 import type {
   ScummCanvasTransfer,
   ScummModuleConfig,
@@ -35,7 +38,20 @@ import type {
 let hostReady: Promise<ScummWorkerHost> | null = null;
 function loadHost(base: string): Promise<ScummWorkerHost> {
   hostReady ??= import(new URL("sdk/platform/vendors/scummvm-worker-host.ts", base).href).then(
-    ({ installScummWorkerHost }) => installScummWorkerHost(),
+    (namespace: unknown) => {
+      if (
+        namespace === null ||
+        typeof namespace !== "object" ||
+        !("installScummWorkerHost" in namespace) ||
+        typeof namespace.installScummWorkerHost !== "function"
+      ) {
+        throw new TypeError("Missing installScummWorkerHost worker entry point");
+      }
+      // This URL names our pinned worker host; validate its entry point before
+      // applying the host ABI, retaining the original factory and return value.
+      const install = namespace.installScummWorkerHost as () => ScummWorkerHost;
+      return install();
+    },
   );
   return hostReady;
 }
@@ -74,7 +90,7 @@ let liveSaves = false;
 
 async function fetchBytes(url: string): Promise<Uint8Array> {
   const r = await fetch(url);
-  if (!r.ok) throw new Error("fetch " + url + " (" + r.status + ")");
+  if (!r.ok) throw new Error("fetch " + url + " (" + String(r.status) + ")");
   return new Uint8Array(await r.arrayBuffer());
 }
 
@@ -101,22 +117,57 @@ function syncSaves(done: (() => void) | null): void {
 
 async function boot(msg: BootMessage): Promise<void> {
   const host = await loadHost(msg.base);
-  const { workerFramePublisher } = await import(
+  const publisherNamespace: unknown = await import(
     new URL("sdk/lib/worker-frame-publisher.ts", msg.base).href
   );
+  if (
+    publisherNamespace === null ||
+    typeof publisherNamespace !== "object" ||
+    !("workerFramePublisher" in publisherNamespace) ||
+    typeof publisherNamespace.workerFramePublisher !== "function"
+  ) {
+    throw new TypeError("Missing workerFramePublisher worker entry point");
+  }
+  const workerFramePublisher = publisherNamespace.workerFramePublisher as typeof framePublisher;
   const { base, args, games, dataFiles } = msg;
   // Live VFSFS mount for /vfs (#660): a classic worker can't static-import, so
   // dynamic-import the sync-VFS client and build it over the shared SAB. The
   // client blocks THIS worker on Atomics.wait while the host services the async
   // VFS — no bulk copy of the game folder.
   const here = msg.base;
-  const [{ SyncVfsClient }, { createVfsFs }] = await Promise.all([
+  const [clientNamespace, fsNamespace] = await Promise.all<[unknown, unknown]>([
     import(new URL("sdk/system/kernel/futex.ts", here).href),
     import(new URL("sdk/lib/wasm-fs/internal/emscripten-vfs-fs.ts", here).href),
   ]);
-  const client = new SyncVfsClient(msg.sab, { onGo: () => self.postMessage({ type: "go" }) });
+  if (
+    clientNamespace === null ||
+    typeof clientNamespace !== "object" ||
+    !("SyncVfsClient" in clientNamespace) ||
+    typeof clientNamespace.SyncVfsClient !== "function"
+  ) {
+    throw new TypeError("Missing SyncVfsClient worker entry point");
+  }
+  if (
+    fsNamespace === null ||
+    typeof fsNamespace !== "object" ||
+    !("createVfsFs" in fsNamespace) ||
+    typeof fsNamespace.createVfsFs !== "function"
+  ) {
+    throw new TypeError("Missing createVfsFs worker entry point");
+  }
+  const SyncVfsClient = clientNamespace.SyncVfsClient as typeof SyncClient;
+  const createVfsFs = fsNamespace.createVfsFs as typeof makeVfsFs;
+  const client = new SyncVfsClient(msg.sab, {
+    onGo: () => {
+      self.postMessage({ type: "go" });
+    },
+  });
   const saveClient = msg.saveSab
-    ? new SyncVfsClient(msg.saveSab, { onGo: () => self.postMessage({ type: "save-go" }) })
+    ? new SyncVfsClient(msg.saveSab, {
+        onGo: () => {
+          self.postMessage({ type: "save-go" });
+        },
+      })
     : null;
   liveSaves = saveClient !== null;
   // ScummVM is push-driven: it draws when the guest flushes and takes no frame
@@ -166,7 +217,9 @@ async function boot(msg: BootMessage): Promise<void> {
         }
       }
       FS.mkdir("/data");
-      dataFiles.forEach((name, i) => FS.createDataFile("/data", name, dataBytes[i], true, false));
+      dataFiles.forEach((name, i) => {
+        FS.createDataFile("/data", name, dataBytes[i], true, false);
+      });
       // User games: mount /vfs as a LIVE view of /Home/Games (#660). The host
       // services reads over the SAB, so game data is read on demand instead of
       // bulk-copied into MEMFS at boot.
@@ -195,8 +248,12 @@ async function boot(msg: BootMessage): Promise<void> {
         });
       }
     },
-    print: (t) => self.postMessage({ type: "log", text: t }),
-    printErr: (t) => self.postMessage({ type: "err", text: t }),
+    print: (t) => {
+      self.postMessage({ type: "log", text: t });
+    },
+    printErr: (t) => {
+      self.postMessage({ type: "err", text: t });
+    },
     setStatus: () => {},
     monitorRunDependencies: () => {},
     quit: (_status, toThrow) => {
@@ -207,7 +264,10 @@ async function boot(msg: BootMessage): Promise<void> {
 
   runtime = await createScummVMModule(config);
   // Periodic save flush.
-  if (!liveSaves) setInterval(() => syncSaves(null), 15000);
+  if (!liveSaves)
+    setInterval(() => {
+      syncSaves(null);
+    }, 15000);
   self.postMessage({ type: "ready" });
 }
 
@@ -237,7 +297,9 @@ self.onmessage = async (e: MessageEvent<ScummMessage>): Promise<void> => {
       }
       break;
     case "flush":
-      syncSaves(() => self.postMessage({ type: "flushed" }));
+      syncSaves(() => {
+        self.postMessage({ type: "flushed" });
+      });
       break;
     case "quit":
       try {
@@ -245,7 +307,9 @@ self.onmessage = async (e: MessageEvent<ScummMessage>): Promise<void> => {
         const host = await hostReady;
         host.stopAudio();
       } catch {}
-      syncSaves(() => self.postMessage({ type: "quit-done" }));
+      syncSaves(() => {
+        self.postMessage({ type: "quit-done" });
+      });
       break;
   }
 };

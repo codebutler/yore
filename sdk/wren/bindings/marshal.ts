@@ -1,3 +1,4 @@
+import { defined } from "../invariants.ts";
 // The generic conversions a GENERATED host adapter (sdk/wren/generated/**/
 // host.ts) uses between the binding layer's values and a TypeScript API's:
 // nulls become undefined, a value's fields become an instance of its class,
@@ -16,6 +17,23 @@ import {
   type ClassImpl,
   type Instance,
 } from "./define.ts";
+
+/** All possible own fields of a source union. A field absent from the
+ * current variant remains absent; adapters only convert the fields present. */
+type VariantKeys<T> = T extends unknown ? keyof T : never;
+export type VariantFields<T> = Pick<T, keyof T> & {
+  [K in Exclude<VariantKeys<T>, keyof T>]?: T extends unknown
+    ? K extends keyof T
+      ? T[K]
+      : never
+    : never;
+};
+
+/** Snapshot a native value's own enumerable fields for the wire. Prototype
+ * methods deliberately stay behind; the descriptor names the data fields. */
+export function valueFields(value: object): Record<string, unknown> {
+  return { ...value };
+}
 
 /** `null` (what an omitted optional arrives as) → `undefined` (what a
  *  TypeScript optional parameter means). */
@@ -60,6 +78,7 @@ export function literal<const L extends readonly (string | number)[]>(
 /** A record that contains itself (a tree's nodes), as its TypeScript type:
  *  plain data, so Wren's nulls are dropped all the way down and nothing
  *  else is converted. The generator allows it only for such records. */
+// oxlint-disable-next-line typescript/no-unnecessary-type-parameters -- The generated recursive descriptor determines this output type after wire fields are admitted.
 export function nested<T>(value: Record<string, unknown>): T {
   const strip = (v: unknown): unknown =>
     Array.isArray(v)
@@ -86,6 +105,7 @@ export function prefixed<const P extends string>(value: string, prefix: P): `${P
  *  crosses as the Map of ONE variant — the value a script got from the API's
  *  own functions (`px(10)`, `accentColor(0.5)`) — which the generated class
  *  cannot narrow further: the union's variants share one Wren class. */
+// oxlint-disable-next-line typescript/no-unnecessary-type-parameters -- The generated variant descriptor determines the output union after its fields are admitted.
 export function variant<T>(fields: object): T {
   return fields as T;
 }
@@ -137,7 +157,7 @@ export interface HandleWrapper<C extends ClassDesc, O extends object> {
   is(value: unknown): boolean;
   /** Run `fn` once, after `member` is next called on `object`'s handle (a
    *  block's reference released when its timer is cancelled). */
-  after(object: O, member: string, fn: () => void): void;
+  after(this: void, object: O, member: string, fn: () => void): void;
 }
 
 /** One handle class's instances over the host objects they stand for.
@@ -154,7 +174,7 @@ export function handleWrapper<C extends ClassDesc, O extends object>(
     const byMember = hooks.get(object);
     const list = byMember?.get(member);
     if (!list) return;
-    byMember!.delete(member);
+    defined(byMember, "byMember must exist").delete(member);
     for (const fn of list) fn();
   };
   return {
@@ -177,7 +197,10 @@ export function handleWrapper<C extends ClassDesc, O extends object>(
             runHooks(object, name);
             throw error;
           }
-          if (result instanceof Promise) return result.finally(() => runHooks(object, name));
+          if (result instanceof Promise)
+            return result.finally(() => {
+              runHooks(object, name);
+            });
           runHooks(object, name);
           return result;
         };
@@ -195,7 +218,10 @@ export function handleWrapper<C extends ClassDesc, O extends object>(
     is: (value) => typeof value === "object" && value !== null && objects.has(value),
     after(object, member, fn) {
       let byMember = hooks.get(object);
-      if (!byMember) hooks.set(object, (byMember = new Map()));
+      if (!byMember) {
+        byMember = new Map();
+        hooks.set(object, byMember);
+      }
       const list = byMember.get(member) ?? [];
       list.push(fn);
       byMember.set(member, list);

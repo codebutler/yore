@@ -99,17 +99,19 @@ export function createAddrLearner(
     if (ethertype !== ETHERTYPE_IPV4 && ethertype !== ETHERTYPE_IPV6) return;
 
     const p = parseEthernet(frame);
+    const eth = p.eth;
+    if (!eth) return;
     const ts = now();
     if (p.ipv4) {
       const src = p.ipv4.src;
       if (src[0] >= 224) return; // multicast (224-239) / reserved / broadcast
       if (isUnspecified(src)) return; // 0.0.0.0 (DHCP discover)
-      const e = entryFor(formatMac(p.eth!.src), ts);
+      const e = entryFor(formatMac(eth.src), ts);
       e.ip4.set(formatIp(src), ts);
       return;
     }
     if (!p.ipv6) return;
-    const e = entryFor(formatMac(p.eth!.src), ts);
+    const e = entryFor(formatMac(eth.src), ts);
     recordIp6(p.ipv6.src, e, ts);
     // NDP target learning. An NA's target is the SENDER's own address; an
     // NS's target is the address being LOOKED UP — someone else's, unless the

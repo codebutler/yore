@@ -12,13 +12,11 @@
 // helpers / the password prompts from here rather than keeping its own
 // copy — one extraction implementation, two entry points.
 
+import { mkdir, readBlob, stat as vfsStat, uniqueName } from "../../sdk/system/files.ts";
 import {
-  mkdir,
-  write as vfsWrite,
-  readBlob,
-  stat as vfsStat,
-  uniqueName,
-} from "../../sdk/system/files.ts";
+  writeImportedRecord as vfsWrite,
+  type WriteRecord,
+} from "../../sdk/system/files/import.ts";
 import { progressDialog, alertDialog, promptDialog } from "../../sdk/system/dialog.ts";
 import type { Window } from "../../sdk/gui/toolkit.ts";
 import { recordForFile } from "../../shell/file-manager/external-drop.ts";
@@ -68,12 +66,12 @@ export async function buildExtractRecord(
   handle: ArchiveHandle,
   e: ArchiveEntry,
   file: File,
-): Promise<object> {
+): Promise<WriteRecord> {
   const mac = e.mac;
   if (mac?.rsrcLen) {
     const rsrc = await handle.resourceFork(e.path);
     if (rsrc && rsrc.length) {
-      const record: Record<string, unknown> = {
+      const record: WriteRecord = {
         type: "file",
         kind: null,
         mime: "application/octet-stream",
@@ -92,10 +90,9 @@ export async function buildExtractRecord(
   }
   const { record } = await recordForFile(file);
   if (mac) {
-    const r = record as Record<string, unknown>;
-    if (isRealOsType(mac.type)) r.macType = mac.type;
-    if (isRealOsType(mac.creator)) r.macCreator = mac.creator;
-    if (mac.finderFlags) r.finderFlags = mac.finderFlags;
+    if (isRealOsType(mac.type)) record.macType = mac.type;
+    if (isRealOsType(mac.creator)) record.macCreator = mac.creator;
+    if (mac.finderFlags) record.finderFlags = mac.finderFlags;
   }
   return record;
 }
@@ -269,6 +266,7 @@ export async function extractArchiveInPlace(path: string): Promise<ExtractResult
     // may resolve after close() has already fired — the dialog then never
     // paints (its own settled-teardown), so small extracts don't flash.
     let cancelled = false;
+    const readCancelled = () => cancelled;
     const total = entries.length;
     const prog = progressDialog({ title: "Extract", message: `Extracting “${name}”…` }, () => {
       cancelled = true;
@@ -279,7 +277,7 @@ export async function extractArchiveInPlace(path: string): Promise<ExtractResult
     let failed = 0;
     try {
       for (const e of entries) {
-        if (cancelled) break;
+        if (readCancelled()) break;
         try {
           const file = await unlockedExtract(handle, e, null);
           const { dirSegs, name: outName } = targetFor(root, e, topRename);
@@ -291,7 +289,7 @@ export async function extractArchiveInPlace(path: string): Promise<ExtractResult
           console.warn("[archiver] extract failed for", e.path, err);
           failed += 1;
         }
-        prog.setMessage(`Extracting “${name}”…  ${done + failed}/${total}`);
+        prog.setMessage(`Extracting “${name}”…  ${String(done + failed)}/${String(total)}`);
         prog.setProgress((done + failed) / total);
       }
     } finally {

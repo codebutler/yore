@@ -79,7 +79,9 @@ export function richRenderedText(
           embeds.push({ at: whitespace.toDisplay(flow.source.offset(before)), node });
           return;
         }
-        node.childNodes.forEach((child, index) => find(child, [...path, index]));
+        node.childNodes.forEach((child, index) => {
+          find(child, [...path, index]);
+        });
       };
       for (let index = flow.from; index < flow.to; index++)
         find(container.childNodes[index], [...flow.path, index]);
@@ -96,7 +98,9 @@ export function richRenderedText(
     const tableInternal = cell || ["TR", "TBODY", "THEAD", "TFOOT", "COLGROUP"].includes(tag);
     const required = flow.node.nodeType === 11 || tableInternal ? 0 : tag === "P" ? 2 : 1;
     if (required) items.push(required);
-    flow.children.forEach((child) => visit(child, pre || tag === "PRE"));
+    flow.children.forEach((child) => {
+      visit(child, pre || tag === "PRE");
+    });
     if (required) items.push(required);
     const parentPath = flow.path.slice(0, -1);
     const index = flow.path[flow.path.length - 1];
@@ -140,7 +144,9 @@ export function richRangeText(root: RichTextTreeNode, selection: RichTextTreeSel
       pieces.push(value.slice(sameStart ? start.offset : 0, sameEnd ? end.offset : value.length));
       return;
     }
-    node.childNodes.forEach((child, index) => visit(child, [...path, index]));
+    node.childNodes.forEach((child, index) => {
+      visit(child, [...path, index]);
+    });
   };
   visit(root, []);
   return pieces.join("");

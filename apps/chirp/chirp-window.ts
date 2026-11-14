@@ -149,6 +149,7 @@ export async function openEditProfile(deps: EditProfileDeps): Promise<void> {
 
   let stagedAvatar: AvatarRef | null | undefined; // undefined = unchanged, null = reset, object = new ref
   let stagedUrl: string | null = null;
+  const readStagedUrl = () => stagedUrl;
   const changeBtn = new Button("Change…").minW(0);
   const clearBtn = new Button("Use identicon").minW(0);
   changeBtn.onClick(() => {
@@ -174,7 +175,7 @@ export async function openEditProfile(deps: EditProfileDeps): Promise<void> {
         // would destroy the half-filled profile form to show an error about it.
         if (err instanceof MediaTooLargeError) {
           await alertDialog(
-            `That image is too large. The limit is ${Math.round(MAX_MEDIA_BYTES / (1024 * 1024))} MB.`,
+            `That image is too large. The limit is ${String(Math.round(MAX_MEDIA_BYTES / (1024 * 1024)))} MB.`,
           );
         } else {
           await alertDialog("That file isn't a supported image.");
@@ -264,7 +265,8 @@ export async function openEditProfile(deps: EditProfileDeps): Promise<void> {
     cancelLabel: "Cancel",
     parent: deps.parentWin,
   }).result();
-  if (stagedUrl) URL.revokeObjectURL(stagedUrl);
+  const lastStagedUrl = readStagedUrl();
+  if (lastStagedUrl) URL.revokeObjectURL(lastStagedUrl);
   if (!ok) return;
 
   const newName = nameInputWidget.getValue().trim();
@@ -310,7 +312,7 @@ function shortHash(sha: string): string {
 
 function formatBytes(n: number): string {
   if (!Number.isFinite(n) || n < 0) return "—";
-  if (n < 1024) return `${n} B`;
+  if (n < 1024) return `${String(n)} B`;
   const units = ["KB", "MB", "GB", "TB"];
   let v = n;
   let i = -1;
@@ -318,7 +320,7 @@ function formatBytes(n: number): string {
     v /= 1024;
     i++;
   } while (v >= 1024 && i < units.length - 1);
-  return `${v < 10 ? v.toFixed(1) : Math.round(v)} ${units[i]}`;
+  return `${String(v < 10 ? v.toFixed(1) : Math.round(v))} ${units[i]}`;
 }
 
 function formatWhen(ts: number): string {
@@ -395,7 +397,9 @@ export async function openChirpSettings(deps: { parentWin?: Window } = {}): Prom
     relayInput.clear();
     renderRelays();
   }
-  relayInput.onEnter(() => addRelay());
+  relayInput.onEnter(() => {
+    addRelay();
+  });
 
   async function onPublishRelays(): Promise<void> {
     relayStatus.text("");
@@ -431,7 +435,9 @@ export async function openChirpSettings(deps: { parentWin?: Window } = {}): Prom
           new Button("Add")
             .tint()
             .nowrap()
-            .onClick(() => addRelay()),
+            .onClick(() => {
+              addRelay();
+            }),
         ),
     )
     .child(

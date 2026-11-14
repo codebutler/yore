@@ -16,7 +16,7 @@ export interface SheetContextMenuOpts {
   clear: () => void;
 }
 
-const plural = (n: number, one: string) => (n === 1 ? one : `${n} ${one}s`);
+const plural = (n: number, one: string) => (n === 1 ? one : `${String(n)} ${one}s`);
 
 export function sheetContextMenu(window: Window, opts: SheetContextMenuOpts): Menu {
   const rows: Menu[] = [];

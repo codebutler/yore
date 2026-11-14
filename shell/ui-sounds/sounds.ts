@@ -44,15 +44,31 @@ export function installUiSounds(openCuesReady: () => boolean = () => true): () =
   const offs = [
     // Not yore.window.opened: every frame registers minimized and shows
     // later, so arrival is the reveal, not the registration.
-    on(TOPIC_WINDOW_REVEALED, () => cue("open")),
-    on(TOPIC_BEFORE_CLOSE, () => cue("close")),
-    on(TOPIC_BEFORE_MINIMIZE, () => cue("minimize")),
-    on(TOPIC_WINDOW_RESTORED, () => cue("restore")),
-    on(TOPIC_START_MENU_OPENED, () => cue("menu")),
-    onMenuItemHover(() => cue("hover")),
+    on(TOPIC_WINDOW_REVEALED, () => {
+      cue("open");
+    }),
+    on(TOPIC_BEFORE_CLOSE, () => {
+      cue("close");
+    }),
+    on(TOPIC_BEFORE_MINIMIZE, () => {
+      cue("minimize");
+    }),
+    on(TOPIC_WINDOW_RESTORED, () => {
+      cue("restore");
+    }),
+    on(TOPIC_START_MENU_OPENED, () => {
+      cue("menu");
+    }),
+    onMenuItemHover(() => {
+      cue("hover");
+    }),
     on<{ name: string; on: boolean }>(TOPIC_FX_CHANGED, ({ name, on: enabled }) => {
       if (name === "uiSounds" && enabled) primeAudioForGesture();
     }),
   ];
-  return () => offs.forEach((off) => off());
+  return () => {
+    offs.forEach((off) => {
+      off();
+    });
+  };
 }

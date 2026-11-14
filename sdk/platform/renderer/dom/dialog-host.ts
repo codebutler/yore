@@ -51,15 +51,15 @@ const MODAL_HOST_STYLE = {
 const MODAL_BACKDROP_STYLE = {
   position: "absolute",
   inset: "0",
-  background: `rgb(0 0 0 / ${MODAL_BACKDROP_OPACITY})`,
+  background: `rgb(0 0 0 / ${String(MODAL_BACKDROP_OPACITY)})`,
   opacity: "0",
-  transition: `opacity ${MODAL_BACKDROP_FADE_MS}ms ease-out`,
+  transition: `opacity ${String(MODAL_BACKDROP_FADE_MS)}ms ease-out`,
 } as const;
 const SHEET_DIM_STYLE = {
   position: "absolute",
   background: cssColor({ token: "foreground", opacity: SHEET_DIM_OPACITY }),
   opacity: "0",
-  transition: `opacity ${SHEET_DIM_FADE_MS}ms ease-out`,
+  transition: `opacity ${String(SHEET_DIM_FADE_MS)}ms ease-out`,
   pointerEvents: "auto",
 } as const;
 
@@ -80,7 +80,11 @@ function sheetDbg(msg: string, data?: unknown) {
 }
 
 function nextFrame(): Promise<void> {
-  return new Promise((resolve) => requestAnimationFrame(() => resolve()));
+  return new Promise((resolve) =>
+    requestAnimationFrame(() => {
+      resolve();
+    }),
+  );
 }
 
 function snapshotOpaqueRatio(canvas: HTMLCanvasElement | null | undefined): number {
@@ -128,6 +132,8 @@ function modalBackdrop(host: HTMLElement): HTMLElement {
 }
 
 /** Opaque semantic host capability. Its native node never leaves this module. */
+// Keep the exported static constructor API and its identity.
+// oxlint-disable-next-line typescript/no-extraneous-class
 export class ModalHost {
   // Deliberately empty: the native node is held only in nativeHosts below.
 }
@@ -284,12 +290,14 @@ export function hostModal(
   return {
     place(rect) {
       if (finished || !backdrop) return;
-      backdrop.style.left = `${rect.left}px`;
-      backdrop.style.top = `${rect.top}px`;
-      backdrop.style.width = `${rect.width}px`;
-      backdrop.style.height = `${rect.height}px`;
+      backdrop.style.left = `${String(rect.left)}px`;
+      backdrop.style.top = `${String(rect.top)}px`;
+      backdrop.style.width = `${String(rect.width)}px`;
+      backdrop.style.height = `${String(rect.height)}px`;
     },
-    close: () => settle(release("close"), "Modal host teardown failed"),
+    close: () => {
+      settle(release("close"), "Modal host teardown failed");
+    },
     closed,
     dispose() {
       const failures = release("rollback");
@@ -414,7 +422,10 @@ export function attachSheet(
         sheetAuthored: motion?.sheetRect(),
         neck: motion?.neck(),
       });
-      if (!motion || !canGenie()) return slide();
+      if (!motion || !canGenie()) {
+        slide();
+        return;
+      }
       holdLiveHidden();
       let snapshot: Awaited<ReturnType<typeof captureWindow>> = null;
       let opaqueRatio = 0;
@@ -428,14 +439,21 @@ export function attachSheet(
         sheetDbg("appear capture", { attempt, opaqueRatio, canGenie: canGenie() });
         if (snapshot && opaqueRatio > 0.05) break;
       }
-      if (!snapshot || opaqueRatio <= 0.05 || !canGenie()) return slide();
-      const warped = await runGenie(nativeFrame, motion.neck, "restore", {
+      if (!snapshot || opaqueRatio <= 0.05 || !canGenie()) {
+        slide();
+        return;
+      }
+      const warped = await runGenie(nativeFrame, motion.neck.bind(motion), "restore", {
         snapshot,
-        rect: motion.sheetRect,
+        rect: motion.sheetRect.bind(motion),
         duration: genieDuration(),
         neck: "top",
-        onFrame: (raw) => motion.step(raw),
-        onBeforeFinish: () => motion.step(1),
+        onFrame: (raw) => {
+          motion.step(raw);
+        },
+        onBeforeFinish: () => {
+          motion.step(1);
+        },
         onFinish: () => {
           if (identitiesCurrent()) restoreNativePresentation();
         },
@@ -459,10 +477,9 @@ export function attachSheet(
     }
     const useGenie = !!motion && canGenie();
     sheetDbg("dismiss", { useGenie, visible: options.visibleCurrent() });
-    const snapshot =
-      useGenie && motion
-        ? await captureWindow(nativeFrame, { rect: motion.sheetRect() }).catch(() => null)
-        : null;
+    const snapshot = useGenie
+      ? await captureWindow(nativeFrame, { rect: motion.sheetRect() }).catch(() => null)
+      : null;
     let receipt: SheetHideReceipt | null;
     try {
       receipt = requestHide();
@@ -483,13 +500,17 @@ export function attachSheet(
     if (snapshot && motion && identitiesCurrent()) {
       nativeFrame.style.visibility = "hidden";
       setWindowHostSkipped(nativeFrame, true);
-      const warped = await runGenie(nativeFrame, motion.neck, "minimize", {
+      const warped = await runGenie(nativeFrame, motion.neck.bind(motion), "minimize", {
         snapshot,
-        rect: motion.sheetRect,
+        rect: motion.sheetRect.bind(motion),
         duration: genieDuration(),
         neck: "top",
-        onFrame: (raw) => motion.step(raw),
-        onBeforeFinish: () => motion.step(1),
+        onFrame: (raw) => {
+          motion.step(raw);
+        },
+        onBeforeFinish: () => {
+          motion.step(1);
+        },
       }).catch(() => false);
       if (!warped) await Promise.all([motion.slide(), faded]);
     } else {
@@ -509,10 +530,10 @@ export function attachSheet(
   return {
     backdrop(rect) {
       if (finished) return;
-      dim.style.left = `${rect.left}px`;
-      dim.style.top = `${rect.top}px`;
-      dim.style.width = `${rect.width}px`;
-      dim.style.height = `${rect.height}px`;
+      dim.style.left = `${String(rect.left)}px`;
+      dim.style.top = `${String(rect.top)}px`;
+      dim.style.width = `${String(rect.width)}px`;
+      dim.style.height = `${String(rect.height)}px`;
       dim.style.zIndex = String(rect.zIndex);
     },
     appear,

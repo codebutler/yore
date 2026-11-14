@@ -50,6 +50,7 @@ import { Menu } from "../menu-tree.ts";
 import type { WidgetEventResponse } from "../../../platform/renderer/types.ts";
 import { Widget, accentColor, buttonColor, foregroundColor, transparentColor } from "./widget.ts";
 import { widgetKernel } from "../widget-kernel-access.ts";
+import { itemAt } from "../../../std/array.ts";
 
 /** What pressing a palette item does. */
 export type ToolPaletteItemKind = "tool" | "action" | "toggle";
@@ -212,6 +213,9 @@ export class ToolPalette<T extends string = string> extends Widget {
   #onToggle: ((id: string) => void) | null = null;
   #onLock: ((tool: T) => void) | null = null;
   #onDrop: ((tool: T, clientX: number, clientY: number) => void) | null = null;
+  #dropHandler(): ((tool: T, clientX: number, clientY: number) => void) | null {
+    return this.#onDrop;
+  }
   /** The roving tab stop: the last cell the keyboard or a click landed on,
    *  stamped with the main tool active at the time. A tool change made
    *  elsewhere (a shortcut) moves the stop back to the new active tool. */
@@ -654,7 +658,7 @@ export class ToolPalette<T extends string = string> extends Widget {
             setTimeout(() => {
               suppressClick = false;
             }, 0);
-            this.#onDrop?.(id as T, event.clientX, event.clientY);
+            this.#dropHandler()?.call(this, id as T, event.clientX, event.clientY);
           }
           drag = null;
         }
@@ -686,7 +690,7 @@ export class ToolPalette<T extends string = string> extends Widget {
         if (sample.clickCount > 1 && (item.kind ?? "tool") === "tool" && run.selection === null)
           this.#onLock?.(item.id as T);
       }),
-    ).onKeyEvent((event): WidgetEventResponse | void => {
+    ).onKeyEvent((event): WidgetEventResponse | undefined => {
       if (event.kind !== "down" || event.composing) return;
       const { ctrl, meta, alt } = event.modifiers;
       if (ctrl || meta || alt) return;
@@ -735,7 +739,7 @@ export class ToolPalette<T extends string = string> extends Widget {
   }
 
   #activate(index: number): void {
-    const cell = this.#cells[index];
+    const cell = itemAt(this.#cells, index);
     if (!cell) return;
     const { item, run } = cell;
     if (item.kind === "action") this.#onAction?.(item.id);
@@ -757,7 +761,7 @@ export class ToolPalette<T extends string = string> extends Widget {
     const up = key === "ArrowUp";
     const runs = this.#runs.filter((run) => this.#runShown(run));
     const runIndex = runs.findIndex((run) => index >= run.start && index < run.start + run.count);
-    const run = runs[runIndex];
+    const run = itemAt(runs, runIndex);
     if (!run) return index;
     const columns = this.#columns.get();
     const offset = index - run.start;
@@ -767,7 +771,7 @@ export class ToolPalette<T extends string = string> extends Widget {
     const target = up ? row - 1 : row + 1;
     if (target >= 0 && target < rows)
       return run.start + Math.min(target * columns + column, run.count - 1);
-    const other = runs[runIndex + (up ? -1 : 1)];
+    const other = itemAt(runs, runIndex + (up ? -1 : 1));
     if (!other) return index;
     const base = up ? (Math.ceil(other.count / columns) - 1) * columns : 0;
     return other.start + Math.min(base + column, other.count - 1);

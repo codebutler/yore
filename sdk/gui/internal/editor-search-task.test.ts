@@ -65,5 +65,6 @@ test("cancellation preserves the exact reason and disposal is awaited and idempo
   const disposal = task.dispose();
   expect(task.dispose()).toBe(disposal);
   await disposal;
-  await expect(task.run("x", query)).rejects.toThrow("disposed");
+  expect(task.run("x", query)).rejects.toThrow("disposed");
+  await Promise.resolve();
 });

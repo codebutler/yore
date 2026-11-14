@@ -1,3 +1,11 @@
+import type { strict as strictAssert } from "node:assert";
+import type { WidgetId } from "../../sdk/platform/renderer/types.ts";
+import { z } from "zod";
+import { windowSystem } from "../../sdk/gui/internal/window-system.ts";
+import { widgetKernel } from "../../sdk/gui/internal/widget-kernel-access.ts";
+import { sourceRows } from "../../sdk/gui/internal/menu-tree.ts";
+import { promiseFrom } from "../../sdk/std/promise.ts";
+import { required } from "../../sdk/std/testing/required.ts";
 import { expect, test } from "bun:test";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -9,14 +17,14 @@ const phases = ["create-draft", "restore-draft", "reopen-promoted", "open-dialog
 const phase = process.argv[3];
 
 if (phases.includes(phase)) {
-  const { strict: assert } = await import("node:assert");
+  const assert: typeof strictAssert = (await import("node:assert")).strict;
   const { startNativeDesktop, createNativeStorage } = await import("./desktop.ts");
   const files = await import("../../sdk/system/files.ts");
   const { currentPath } = await import("../../sdk/system/documents.ts");
   const { titleMenuItems } = await import("./text-document-menu-test.ts");
   const { isWindowDocumentEdited, getWindowRevert, setWindowRevert } =
     await import("../../sdk/system/windows/internal/window-policy-state.ts");
-  const profile = process.argv[2]!;
+  const profile = required(process.argv[2], "scripts/native/text-drafts.test.ts:19");
   const storage = createNativeStorage(profile);
   storage.local.set("yore.welcome.disabled", "1");
   storage.local.set("yore.saver.disabled", "1");
@@ -24,7 +32,7 @@ if (phases.includes(phase)) {
   if (process.env.YORE_TEXT_DRAFT_DEBUG) storage.local.set("yore.window.presentationDebug", "1");
   storage.dispose();
   const desktop = await startNativeDesktop({
-    library: library!,
+    library: required(library, "scripts/native/text-drafts.test.ts:27"),
     profile,
     bootUser: "Native Draft Verification",
   });
@@ -32,22 +40,25 @@ if (phases.includes(phase)) {
   const identityFile = join(profile, "draft-identity.json");
   try {
     await desktop.ready;
-    const expected = phase === "create-draft" ? null : await Bun.file(identityFile).json();
+    const expected =
+      phase === "create-draft"
+        ? null
+        : z.object({ id: z.string(), path: z.string() }).parse(await Bun.file(identityFile).json());
     await desktop.owner.runtime.openApp(
       "text",
       ...(phase === "reopen-promoted" || phase === "open-dialog" || phase === "duplicate"
-        ? [expected.path]
+        ? [required(expected, "Saved draft identity missing").path]
         : []),
     );
     const windows = desktop.owner.windows.windows().filter((win) => win.app() === "text");
     assert.equal(windows.length, 1);
-    const win = windows[0]!;
-    await win.whenReady();
+    const win = required(windows[0], "scripts/native/text-drafts.test.ts:44");
+    await widgetKernel(win).whenReady();
     const awaitDirty = async (expected: boolean) => {
       const deadline = performance.now() + 2000;
       while (isWindowDocumentEdited(win) !== expected) {
         if (performance.now() > deadline)
-          throw new Error(`Draft dirty flag did not become ${expected}`);
+          throw new Error(`Draft dirty flag did not become ${String(expected)}`);
         await Bun.sleep(10);
       }
     };
@@ -56,10 +67,14 @@ if (phases.includes(phase)) {
     assert.ok(path);
     const entry = await files.stat(path);
     assert.ok(entry);
-    const tree = desktop.renderer.host.renderer.tree(win.frameId());
+    const tree = desktop.renderer.host.renderer.tree(windowSystem(win).frameId());
     const nodes = [tree.scene.get(tree.scene.rootId)];
     for (let i = 0; i < nodes.length; i++)
-      nodes.push(...nodes[i]!.children.map((id) => tree.scene.get(id)));
+      nodes.push(
+        ...required(nodes[i], "scripts/native/text-drafts.test.ts:62").children.map((id) =>
+          tree.scene.get(id),
+        ),
+      );
     const editor = nodes.find((node) => node.kind === "code-editor");
     assert.ok(editor);
     const input = desktop.renderer.host.renderer;
@@ -70,7 +85,7 @@ if (phases.includes(phase)) {
           settled = true;
           return { value };
         },
-        (error) => {
+        (error: unknown) => {
           settled = true;
           return { error };
         },
@@ -87,10 +102,10 @@ if (phases.includes(phase)) {
           .windows()
           .find((candidate) => candidate.label() === "Close Draft");
       }
-      await dialog.whenReady();
+      await widgetKernel(dialog).whenReady();
       await Bun.sleep(300);
-      const dialogTree = input.tree(dialog.frameId());
-      let button: number | undefined;
+      const dialogTree = input.tree(windowSystem(dialog).frameId());
+      let button: WidgetId | undefined;
       const labels: string[] = [];
       dialogTree.scene.walk((node) => {
         if (node.state.content.text) labels.push(node.state.content.text);
@@ -106,10 +121,16 @@ if (phases.includes(phase)) {
           `${process.env.YORE_TEXT_DRAFT_SCREENSHOT}.${choice}.png`,
           desktop.renderer.screenshot(),
         );
-      const rect = dialogTree.visualRect(button!);
+      const rect = dialogTree.visualRect(
+        required(button, "scripts/native/text-drafts.test.ts:109"),
+      );
       const root = desktop.renderer.host.inputRoots
         .snapshot()
-        .roots.find((root) => root.rootId === dialog!.frameId());
+        .roots.find(
+          (root) =>
+            root.rootId ===
+            windowSystem(required(dialog, "scripts/native/text-drafts.test.ts:112")).frameId(),
+        );
       assert.ok(root);
       for (const type of ["down", "up"] as const)
         root.pointer({
@@ -138,15 +159,18 @@ if (phases.includes(phase)) {
       assert.equal((await files.read(path)).body, body);
       await Bun.write(identityFile, JSON.stringify({ id: entry.id, path }));
     } else {
-      assert.equal(entry.id, expected.id);
-      assert.equal(path, expected.path);
+      assert.equal(entry.id, required(expected, "Saved draft identity missing").id);
+      assert.equal(path, required(expected, "Saved draft identity missing").path);
       assert.equal(tree.scene.get(editor.id).state.content.codeEditor?.document, body);
       if (phase === "restore-draft") {
         assert.equal(isWindowDocumentEdited(win), true);
         await closeDraft(win, "Cancel");
         assert.equal(win.lifecycle, "mounted");
         assert.equal((await files.read(path)).body, body);
-        assert.equal((await files.stat(path))?.id, expected.id);
+        assert.equal(
+          (await files.stat(path))?.id,
+          required(expected, "Saved draft identity missing").id,
+        );
         assert.equal(tree.scene.get(editor.id).state.content.codeEditor?.document, body);
         const folder = "/Home/Documents/Text";
         const promoted = folder + "/Preserved draft.txt";
@@ -154,7 +178,7 @@ if (phases.includes(phase)) {
         assert.ok(title);
         const root = desktop.renderer.host.inputRoots
           .snapshot()
-          .roots.find((root) => root.rootId === win.frameId());
+          .roots.find((root) => root.rootId === windowSystem(win).frameId());
         assert.ok(root);
         const bounds = tree.visualRect(title.id);
         const point = {
@@ -198,10 +222,19 @@ if (phases.includes(phase)) {
             throw new Error("Title edit did not promote draft");
           await Bun.sleep(10);
         }
-        assert.equal((await files.stat(promoted))?.id, expected.id);
+        assert.equal(
+          (await files.stat(promoted))?.id,
+          required(expected, "Saved draft identity missing").id,
+        );
         assert.equal(await currentPath(win), promoted);
         await awaitDirty(false);
-        await Bun.write(identityFile, JSON.stringify({ id: expected.id, path: promoted }));
+        await Bun.write(
+          identityFile,
+          JSON.stringify({
+            id: required(expected, "Saved draft identity missing").id,
+            path: promoted,
+          }),
+        );
         await desktop.owner.windows.close(win);
         assert.equal((await files.read(promoted)).body, body);
       } else if (phase === "open-dialog") {
@@ -226,10 +259,10 @@ if (phases.includes(phase)) {
             .windows()
             .find((candidate) => candidate.label() === "Open Text");
         }
-        await picker.whenReady();
+        await widgetKernel(picker).whenReady();
         await Bun.sleep(500);
-        const pickerTree = input.tree(picker.frameId());
-        let target: number | undefined;
+        const pickerTree = input.tree(windowSystem(picker).frameId());
+        let target: WidgetId | undefined;
         const labels: string[] = [];
         pickerTree.scene.walk((node) => {
           if (node.state.content.text) labels.push(node.state.content.text);
@@ -241,10 +274,16 @@ if (phases.includes(phase)) {
             `${process.env.YORE_TEXT_DRAFT_SCREENSHOT}.open.png`,
             desktop.renderer.screenshot(),
           );
-        const rect = pickerTree.visualRect(target!);
+        const rect = pickerTree.visualRect(
+          required(target, "scripts/native/text-drafts.test.ts:244"),
+        );
         const root = desktop.renderer.host.inputRoots
           .snapshot()
-          .roots.find((root) => root.rootId === picker!.frameId());
+          .roots.find(
+            (root) =>
+              root.rootId ===
+              windowSystem(required(picker, "scripts/native/text-drafts.test.ts:247")).frameId(),
+          );
         assert.ok(root);
         for (let click = 0; click < 2; click++)
           for (const type of ["down", "up"] as const)
@@ -259,12 +298,12 @@ if (phases.includes(phase)) {
         await pending;
         const opened = desktop.owner.windows
           .windows()
-          .find((candidate) => candidate.instanceKey() === pickedEntry.id);
+          .find((candidate) => windowSystem(candidate).instanceKey() === pickedEntry.id);
         assert.ok(opened, "Open must await the selected application document");
-        await opened.whenReady();
+        await widgetKernel(opened).whenReady();
         assert.equal(await currentPath(opened), pickedPath);
         let openedBody: string | undefined;
-        input.tree(opened.frameId()).scene.walk((node) => {
+        input.tree(windowSystem(opened).frameId()).scene.walk((node) => {
           if (node.kind === "code-editor") openedBody = node.state.content.codeEditor?.document;
         });
         assert.equal(openedBody, pickedBody);
@@ -274,7 +313,7 @@ if (phases.includes(phase)) {
           (item) => "label" in item && item.label === "Recents",
         );
         assert.ok(recents && "items" in recents && Array.isArray(recents.items));
-        const recent = recents.items.find(
+        const recent = (await sourceRows(recents.items)).find(
           (item) => "label" in item && item.label === "Preserved draft.txt",
         );
         assert.ok(recent && "action" in recent && recent.action);
@@ -285,7 +324,11 @@ if (phases.includes(phase)) {
         assert.equal(
           desktop.owner.windows
             .windows()
-            .filter((candidate) => candidate.instanceKey() === expected.id).length,
+            .filter(
+              (candidate) =>
+                windowSystem(candidate).instanceKey() ===
+                required(expected, "Saved draft identity missing").id,
+            ).length,
           1,
         );
         assert.ok(desktop.owner.windows.windows().includes(win));
@@ -300,9 +343,11 @@ if (phases.includes(phase)) {
         await desktop.owner.runtime.quitApp("text");
         if (process.env.YORE_TEXT_LIFECYCLE_DEBUG)
           console.log("[text/draft-test] after quit", {
-            windows: desktop.owner.windows
-              .windows()
-              .map((win) => ({ app: win.app(), id: win.instanceKey(), closed: win.isClosed() })),
+            windows: desktop.owner.windows.windows().map((win) => ({
+              app: win.app(),
+              id: windowSystem(win).instanceKey(),
+              closed: win.isClosed(),
+            })),
           });
         await files.remove(pickedPath);
         if (process.env.YORE_TEXT_LIFECYCLE_DEBUG)
@@ -318,13 +363,20 @@ if (phases.includes(phase)) {
         const draftsBefore = await files.list("/Home/Library/Text/Drafts");
         setWindowRevert(win, {
           ...revert,
-          flush: async () => {
-            throw failedSave;
+          flush: () => {
+            return promiseFrom(() => {
+              throw failedSave;
+            });
           },
         });
         try {
           await assert.rejects(
-            Promise.resolve().then(() => duplicate.action!()),
+            Promise.resolve().then(() => {
+              return required(
+                duplicate.action,
+                "scripts/native/text-drafts.test.ts: action handler",
+              ).call(duplicate);
+            }),
             (error) => error === failedSave,
           );
         } finally {
@@ -344,14 +396,14 @@ if (phases.includes(phase)) {
           .windows()
           .filter((candidate) => candidate.app() === "text" && candidate !== win);
         assert.equal(copies.length, 1);
-        const copy = copies[0]!;
-        await copy.whenReady();
+        const copy = required(copies[0], "scripts/native/text-drafts.test.ts:347");
+        await widgetKernel(copy).whenReady();
         const copyPath = await currentPath(copy);
-        assert.ok(copyPath?.startsWith("/Home/Library/Text/Drafts/"));
+        assert.ok(copyPath && copyPath.startsWith("/Home/Library/Text/Drafts/"));
         const copied = await files.read(copyPath);
-        assert.notEqual(copied.id, expected.id);
+        assert.notEqual(copied.id, required(expected, "Saved draft identity missing").id);
         assert.equal(copied.body, latest);
-        const copyTree = input.tree(copy.frameId());
+        const copyTree = input.tree(windowSystem(copy).frameId());
         let copyDocument: string | undefined;
         copyTree.scene.walk((node) => {
           if (node.kind === "code-editor") copyDocument = node.state.content.codeEditor?.document;
@@ -365,7 +417,10 @@ if (phases.includes(phase)) {
             desktop.renderer.screenshot(),
           );
         }
-        assert.equal((await files.stat(path))?.id, expected.id);
+        assert.equal(
+          (await files.stat(path))?.id,
+          required(expected, "Saved draft identity missing").id,
+        );
         assert.equal((await files.read(path)).body, latest);
         assert.equal(tree.scene.get(editor.id).state.content.codeEditor?.document, latest);
       } else {
@@ -377,19 +432,19 @@ if (phases.includes(phase)) {
           .windows()
           .find((candidate) => candidate.app() === "text");
         assert.ok(draft);
-        await draft.whenReady();
+        await widgetKernel(draft).whenReady();
         await Bun.sleep(400);
         const draftPath = await currentPath(draft);
-        assert.ok(draftPath?.startsWith("/Home/Library/Text/Drafts/"));
-        const draftTree = input.tree(draft.frameId());
-        let draftEditor: number | undefined;
+        assert.ok(draftPath && draftPath.startsWith("/Home/Library/Text/Drafts/"));
+        const draftTree = input.tree(windowSystem(draft).frameId());
+        let draftEditor: WidgetId | undefined;
         draftTree.scene.walk((node) => {
           if (node.kind === "code-editor") draftEditor = node.id;
         });
         assert.notEqual(draftEditor, undefined);
         input.command(draftTree, {
           type: "code-editor",
-          id: draftEditor!,
+          id: required(draftEditor, "scripts/native/text-drafts.test.ts:392"),
           action: { type: "focus" },
         });
         assert.equal(input.textInput({ type: "text", text: "Disposable draft" }), true);

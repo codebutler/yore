@@ -1,3 +1,4 @@
+import { installBrowserInspection } from "./lib/browser-inspection.mjs";
 // v86-clipboard.mjs — end-to-end proof of the BIDIRECTIONAL guest↔browser
 // clipboard on the v86 backend (#727), over the vsock /Ctl channel (#708) with
 // NO NIC in the path. #708's e2e already proved guest→browser (clipset); this
@@ -36,6 +37,7 @@ const SHOT_DIR = process.env.SHOT_DIR || "/tmp";
 const T1 = `clip-out-${Math.random().toString(36).slice(2, 8)}`; // guest → browser
 const T2 = `clip-in-${Math.random().toString(36).slice(2, 8)}`; // browser → guest
 
+/** @param {string} msg */
 function fail(msg) {
   console.error(`E2E FAIL: ${msg}`);
   process.exit(1);
@@ -56,6 +58,7 @@ const page = await browser.newPage({ viewport: { width: 1280, height: 900 } });
 // Boot windows (Tips / welcome sticky) composite above app windows and eat
 // clicks; sweep them continuously instead of once (see lib/quiet-desktop.mjs).
 await suppressBootWindows(page);
+await page.addInitScript(installBrowserInspection);
 page.on("console", (m) => {
   const t = m.text();
   if (/error/i.test(m.type()) && !/favicon|Autoplay/.test(t))
@@ -132,18 +135,24 @@ await manager.getByText("Start", { exact: true }).click({ timeout: 15_000 });
 await page.locator('.yore-window[app="machines"] canvas').waitFor({ timeout: 30_000 });
 await page.evaluate(() => {
   const vm = [...document.querySelectorAll('.yore-window[app="machines"]')].find((w) =>
-    w.$root?.querySelector("canvas"),
+    window.__pcE2E?.root(w)?.querySelector("canvas"),
   );
   if (!vm) throw new Error("no canvas in VM window");
+  const mountedCanvas = window.__pcE2E?.root(vm)?.querySelector("canvas");
+  if (!(vm instanceof HTMLElement) || !mountedCanvas)
+    throw new Error("VM window/canvas is missing");
   window.__vmWin = vm;
-  window.__vmCanvas = vm.$root.querySelector("canvas");
+  window.__vmCanvas = mountedCanvas;
 });
 console.log("v86 worker constructed; waiting for guest boot…");
 
 async function canvasHash() {
   return page.evaluate(() => {
     const c = window.__vmCanvas;
-    const d = c.getContext("2d").getImageData(0, 0, c.width, c.height).data;
+    if (!c) throw new Error("VM canvas is missing");
+    const context = c.getContext("2d");
+    if (!context) throw new Error("VM canvas context is missing");
+    const d = context.getImageData(0, 0, c.width, c.height).data;
     let h = 0;
     for (let i = 0; i < d.length; i += 97) h = (h * 31 + d[i]) | 0;
     return h;
@@ -168,6 +177,7 @@ console.log("guest console settled");
 const guest = guestConsole(page);
 const readClip = () =>
   page.evaluate(async () => (await import("/sdk/system/clipboard.ts")).getClipboardText());
+/** @param {string} t */
 const setClip = (t) =>
   page.evaluate(async (v) => (await import("/sdk/system/clipboard.ts")).copyText(v), t);
 
@@ -181,7 +191,7 @@ console.log("guest shell ready");
 await guest.line("sh /mnt/Home/clip1.sh");
 const done1 = await guest.waitForHostFile("/Home/clip1.done", 120_000);
 if (done1 === null) fail("clip1.sh never finished (no /Home/clip1.done)");
-if (done1 !== "0") fail(`pcctl clipset exited ${done1}`);
+if (done1 !== "0") fail(`pcctl clipset exited ${String(done1)}`);
 const clip = await readClip();
 if (clip !== T1) fail(`guest→browser: clipboard is ${JSON.stringify(clip)}, wanted ${T1}`);
 console.log(`OK: guest→browser clipboard over vsock → ${JSON.stringify(clip)}`);

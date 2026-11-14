@@ -8,6 +8,7 @@
     "module": "esnext",
     "moduleResolution": "bundler",
     "lib": ["esnext", "dom", "dom.iterable"],
+    "types": [],
 
     "strict": false,
     "noImplicitAny": false,

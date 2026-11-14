@@ -141,7 +141,7 @@ function decodeBase64(data: string) {
 export function createKittyNotifications(
   onComplete: (n: { title?: string; body?: string }) => void,
 ) {
-  const pending = new Map(); // id -> { title: string, body: string }
+  const pending = new Map<string, { title: string; body: string }>();
   return function handle(metadata: string, payload: string) {
     const meta: Record<string, string> = {};
     for (const kv of metadata.split(":")) {
@@ -208,7 +208,10 @@ export function encodeMouse({
   if (shift) cb += 4;
   if (alt) cb += 8;
   if (ctrl) cb += 16;
-  if (sgr) return enc.encode(`\x1b[<${cb};${col};${row}${type === "up" ? "m" : "M"}`);
+  if (sgr)
+    return enc.encode(
+      `\x1b[<${String(cb)};${String(col)};${String(row)}${type === "up" ? "m" : "M"}`,
+    );
   // Legacy X10: release is button 3; coordinates are a single byte (offset 32),
   // so they saturate at 223 — SGR is preferred whenever the program enables it.
   if (type === "up") cb |= 0b11;
@@ -239,10 +242,10 @@ export function createTerminalProtocol(events: {
   prompt(): { line: number; track?: (id: number) => void } | null;
 }) {
   const marks = createPromptMarks();
-  const kitty = createKittyNotifications(events.notify);
+  const kitty = createKittyNotifications(events.notify.bind(events));
   return {
     marks,
-    bell: events.bell,
+    bell: events.bell.bind(events),
     osc(code: string, payload: string): void {
       if (code === "0" || code === "2") events.title(payload);
       else if (code === "7") events.cwd(pathFromOsc7(payload));

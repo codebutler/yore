@@ -1,3 +1,4 @@
+import { required as requireFixture } from "../std/testing/required.ts";
 // The Wren formatter (./format.ts): the style on small cases, the survival
 // of everything that must pass through (comments, interpolation, attributes,
 // raw and multi-line strings), idempotence and the edits' minimality — and
@@ -47,7 +48,7 @@ async function compileDifferences(
       );
       results.forEach(([before, after], k) => {
         if (JSON.stringify(before) !== JSON.stringify(after))
-          differ.push(`${chunk[k]!.name}: ${JSON.stringify(before)} → ${JSON.stringify(after)}`);
+          differ.push(`${chunk[k].name}: ${JSON.stringify(before)} → ${JSON.stringify(after)}`);
       });
     }
   } finally {
@@ -59,7 +60,11 @@ async function compileDifferences(
 /** An example indented under a Markdown list item, as its fence was. */
 function dedent(source: string): string {
   const lines = source.split("\n");
-  const indents = lines.filter((l) => l.trim()).map((l) => /^ */.exec(l)![0].length);
+  const indents = lines
+    .filter((l) => l.trim())
+    .map(
+      (l) => requireFixture(/^ */.exec(l), "format.test.ts:62: expected /^ */.exec(l)")[0].length,
+    );
   const cut = indents.length ? Math.min(...indents) : 0;
   return cut ? lines.map((l) => l.slice(cut)).join("\n") : source;
 }
@@ -370,7 +375,7 @@ describe("every shipped Wren text", () => {
         changed += new Set(edits.map((e) => e.line)).size;
       }
       report.push(
-        `${group}: ${files}/${texts.length} texts, ${changed}/${lines} lines (${((100 * changed) / lines).toFixed(2)}%)`,
+        `${group}: ${String(files)}/${String(texts.length)} texts, ${String(changed)}/${String(lines)} lines (${((100 * changed) / lines).toFixed(2)}%)`,
       );
       // Chosen against these texts: under 3% of any group's lines move. The
       // stdlib group is four files now (its bindings are generated), and the

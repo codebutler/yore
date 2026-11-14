@@ -1,3 +1,4 @@
+import { itemAt } from "../../../std/array.ts";
 import { prepareCopiedText, preparePastedText } from "../../clipboard.ts";
 import { heldMouseButton } from "../../terminal/term-protocol.ts";
 // DOM realization of the shared worker-owned VT grid. No VT parser lives here.
@@ -48,8 +49,13 @@ export class TerminalSurface {
   readonly #canvas = document.createElement("canvas");
   readonly #input = document.createElement("textarea");
   readonly #ctx: CanvasRenderingContext2D;
-  readonly #measure = document.createElement("canvas").getContext("2d")!;
-  readonly #session: TerminalSession;
+  readonly #measure: CanvasRenderingContext2D;
+  readonly #session: TerminalSession | undefined;
+  get #sessionState(): TerminalSession {
+    const session = this.#session;
+    if (!session) throw new Error("Terminal session has not initialized");
+    return session;
+  }
   readonly #release: () => void;
   readonly #scroll: ScrollbackViewport;
   readonly #resize: ResizeObserver;
@@ -72,14 +78,20 @@ export class TerminalSurface {
     identity: TerminalSessionId = Symbol(),
   ) {
     this.#host = host;
-    this.#ctx = this.#canvas.getContext("2d")!;
+    const output = this.#canvas.getContext("2d");
+    const measure = document.createElement("canvas").getContext("2d");
+    if (!output || !measure) throw new Error("Terminal requires browser 2d canvas contexts");
+    this.#ctx = output;
+    this.#measure = measure;
     this.#scroll = new ScrollbackViewport(
       () => ({
-        top: this.#session.grid?.top ?? 0,
-        maxTop: this.#session.grid?.scrollback ?? 0,
-        cellHeight: this.#session.cellHeight,
+        top: this.#sessionState.grid?.top ?? 0,
+        maxTop: this.#sessionState.grid?.scrollback ?? 0,
+        cellHeight: this.#sessionState.cellHeight,
       }),
-      (line) => this.#session.send({ type: "scroll", line }),
+      (line) => {
+        this.#sessionState.send({ type: "scroll", line });
+      },
     );
     this.#canvas.style.display = "block";
     this.#input.setAttribute("aria-label", "Terminal input");
@@ -101,8 +113,10 @@ export class TerminalSurface {
       colors(),
     );
     this.#session = lease.session;
-    this.#release = lease.release;
-    this.#offTheme = onThemeChange(() => this.#session.send({ type: "colors", colors: colors() }));
+    this.#release = lease.release.bind(lease);
+    this.#offTheme = onThemeChange(() => {
+      this.#sessionState.send({ type: "colors", colors: colors() });
+    });
     // Cells are measured from the face, so a new face re-measures them, once
     // it has loaded (an unloaded face measures as its fallback).
     this.#offMonoFont = onCoreMonoFontChange(() => {
@@ -112,13 +126,15 @@ export class TerminalSurface {
         this.#fit();
       });
     });
-    this.#resize = new ResizeObserver(() => this.#fit());
+    this.#resize = new ResizeObserver(() => {
+      this.#fit();
+    });
     const signal = this.#listeners.signal;
     this.#input.addEventListener(
       "keydown",
       (event) => {
         const key = keySampleFrom(event, "down");
-        if (!this.#session.events.onKey(key)) {
+        if (!this.#sessionState.events.onKey(key)) {
           event.preventDefault();
           return;
         }
@@ -129,7 +145,7 @@ export class TerminalSurface {
         )
           return;
         event.preventDefault();
-        this.#session.send({
+        this.#sessionState.send({
           type: "key",
           key: {
             kind: key.kind,
@@ -153,8 +169,8 @@ export class TerminalSurface {
       "keyup",
       (event) => {
         const key = keySampleFrom(event, "up");
-        if (this.#session.events.onKey(key))
-          this.#session.send({
+        if (this.#sessionState.events.onKey(key))
+          this.#sessionState.send({
             type: "key",
             key: {
               kind: key.kind,
@@ -185,7 +201,7 @@ export class TerminalSurface {
       "compositionend",
       (event) => {
         this.#composing = false;
-        this.#session.send({ type: "text", text: event.data, paste: false });
+        this.#sessionState.send({ type: "text", text: event.data, paste: false });
         this.#input.value = "";
       },
       { signal },
@@ -196,7 +212,7 @@ export class TerminalSurface {
         if (this.#composing || event.isComposing) return;
         if (event.inputType === "insertText" && event.data) {
           event.preventDefault();
-          this.#session.send({ type: "text", text: event.data, paste: false });
+          this.#sessionState.send({ type: "text", text: event.data, paste: false });
         }
       },
       { signal },
@@ -208,7 +224,7 @@ export class TerminalSurface {
         const text = raw === undefined ? undefined : preparePastedText(raw);
         if (text !== undefined) {
           event.preventDefault();
-          this.#session.send({ type: "text", text, paste: true });
+          this.#sessionState.send({ type: "text", text, paste: true });
         }
       },
       { signal },
@@ -216,7 +232,7 @@ export class TerminalSurface {
     this.#input.addEventListener(
       "copy",
       (event) => {
-        const text = this.#session.grid?.selection?.text;
+        const text = this.#sessionState.grid?.selection?.text;
         if (text) {
           event.clipboardData?.setData("text/plain", prepareCopiedText(text));
           event.preventDefault();
@@ -233,14 +249,14 @@ export class TerminalSurface {
         () => {
           this.#focused = focused;
           this.#cursorOn = true;
-          this.#session.send({ type: "focus", focused });
+          this.#sessionState.send({ type: "focus", focused });
           clearInterval(this.#blink);
           if (focused)
             this.#blink = setInterval(() => {
               this.#cursorOn = !this.#cursorOn;
-              if (this.#session.grid) this.#paint(this.#session.grid);
+              if (this.#sessionState.grid) this.#paint(this.#sessionState.grid);
             }, 500);
-          if (this.#session.grid) this.#paint(this.#session.grid);
+          if (this.#sessionState.grid) this.#paint(this.#sessionState.grid);
         },
         { signal },
       );
@@ -260,10 +276,10 @@ export class TerminalSurface {
           }
           const point = this.#point(event);
           if (kind === "up" && (event.metaKey || event.ctrlKey)) {
-            const link = this.#session.grid?.lines[point.row]?.[point.column]?.link;
-            if (link) this.#session.events.onLink(link);
+            const link = this.#sessionState.grid?.lines[point.row]?.[point.column]?.link;
+            if (link) this.#sessionState.events.onLink(link);
           }
-          this.#session.send({
+          this.#sessionState.send({
             type: "pointer",
             kind,
             time: event.timeStamp,
@@ -283,11 +299,12 @@ export class TerminalSurface {
         const ticks = Math.max(
           1,
           Math.round(
-            Math.abs(event.deltaY) / (event.deltaMode === 0 ? this.#session.cellHeight * 3 : 3),
+            Math.abs(event.deltaY) /
+              (event.deltaMode === 0 ? this.#sessionState.cellHeight * 3 : 3),
           ),
         );
         for (let i = 0; i < Math.min(ticks, 100); i++)
-          this.#session.send({
+          this.#sessionState.send({
             type: "pointer",
             kind: "wheel",
             ...this.#point(event),
@@ -309,7 +326,7 @@ export class TerminalSurface {
   }
   #loadFont(): Promise<unknown> {
     return document.fonts
-      .load(`${this.#session.fontSize}px ${MONO_FONT_STACK}`, "M")
+      .load(`${String(this.#sessionState.fontSize)}px ${MONO_FONT_STACK}`, "M")
       .catch(() => undefined);
   }
   #point(event: MouseEvent) {
@@ -318,11 +335,11 @@ export class TerminalSurface {
       column: Math.max(
         0,
         Math.min(
-          this.#session.size.cols - 1,
-          Math.floor((event.clientX - rect.left) / this.#session.cellWidth),
+          this.#sessionState.size.cols - 1,
+          Math.floor((event.clientX - rect.left) / this.#sessionState.cellWidth),
         ),
       ),
-      row: Math.floor((event.clientY - rect.top) / this.#session.cellHeight),
+      row: Math.floor((event.clientY - rect.top) / this.#sessionState.cellHeight),
     };
   }
   #fit() {
@@ -332,17 +349,17 @@ export class TerminalSurface {
       height = this.#scroll.surface.clientHeight;
     if (!width || !height) return;
     const dpr = devicePixelRatio || 1;
-    this.#measure.font = `${this.#session.fontSize}px ${MONO_FONT_STACK}`;
+    this.#measure.font = `${String(this.#sessionState.fontSize)}px ${MONO_FONT_STACK}`;
     const m = this.#measure.measureText("M");
     const ascent =
-      m.fontBoundingBoxAscent || m.actualBoundingBoxAscent || this.#session.fontSize * 0.8;
+      m.fontBoundingBoxAscent || m.actualBoundingBoxAscent || this.#sessionState.fontSize * 0.8;
     const descent =
-      m.fontBoundingBoxDescent || m.actualBoundingBoxDescent || this.#session.fontSize * 0.2;
+      m.fontBoundingBoxDescent || m.actualBoundingBoxDescent || this.#sessionState.fontSize * 0.2;
     this.#baseline = Math.ceil(ascent * dpr) / dpr;
     const cw = Math.ceil(m.width * dpr) / dpr,
       ch = Math.ceil((ascent + descent) * dpr) / dpr;
-    this.#canvas.style.width = `${width}px`;
-    this.#canvas.style.height = `${height}px`;
+    this.#canvas.style.width = `${String(width)}px`;
+    this.#canvas.style.height = `${String(height)}px`;
     if (
       this.#canvas.width !== Math.round(width * dpr) ||
       this.#canvas.height !== Math.round(height * dpr)
@@ -351,13 +368,13 @@ export class TerminalSurface {
       this.#canvas.width = Math.round(width * dpr);
       this.#canvas.height = Math.round(height * dpr);
     }
-    this.#session.resize(
+    this.#sessionState.resize(
       Math.max(2, Math.floor(width / cw)),
       Math.max(1, Math.floor(height / ch)),
       cw,
       ch,
     );
-    if (this.#session.grid) this.#paint(this.#session.grid);
+    if (this.#sessionState.grid) this.#paint(this.#sessionState.grid);
   }
   #paint(grid: TerminalGrid) {
     const ctx = this.#ctx,
@@ -381,8 +398,8 @@ export class TerminalSurface {
     for (let y = 0; y < grid.rows; y++)
       if (
         all ||
-        grid.lines[y] !== before?.lines[y] ||
-        y === before?.cursor.row ||
+        itemAt(grid.lines, y) !== itemAt(before.lines, y) ||
+        y === before.cursor.row ||
         y === grid.cursor.row
       )
         dirty.add(y);
@@ -401,13 +418,13 @@ export class TerminalSurface {
       const canvas = document.createElement("canvas");
       canvas.width = image.width;
       canvas.height = image.height;
-      canvas
-        .getContext("2d")!
-        .putImageData(
-          new ImageData(new Uint8ClampedArray(image.pixels), image.width, image.height),
-          0,
-          0,
-        );
+      const context = canvas.getContext("2d");
+      if (!context) throw new Error("Terminal image context is unavailable");
+      context.putImageData(
+        new ImageData(new Uint8ClampedArray(image.pixels), image.width, image.height),
+        0,
+        0,
+      );
       this.#images.set(image.id, { generation: image.generation, canvas });
     }
     const paintImages = (layer: number) => {
@@ -443,7 +460,7 @@ export class TerminalSurface {
       // A pixel face has no bold cut: its bold is the glyphs drawn again one
       // pixel right (faux bold), as everywhere else on the desktop.
       const faux = run.bold && monoFaceFauxBold();
-      ctx.font = `${run.italic ? "italic " : ""}${run.bold && !faux ? "bold " : ""}${this.#session.fontSize}px ${MONO_FONT_STACK}`;
+      ctx.font = `${run.italic ? "italic " : ""}${run.bold && !faux ? "bold " : ""}${String(this.#sessionState.fontSize)}px ${MONO_FONT_STACK}`;
       ctx.fillStyle = terminalHex(run.foreground);
       ctx.globalAlpha = run.faint ? 0.5 : 1;
       ctx.fillText(run.text, x, y + this.#baseline);
@@ -470,8 +487,8 @@ export class TerminalSurface {
         ctx.fillRect((run?.column ?? c.column) * cw, y, (run?.width ?? 1) * cw, ch);
         if (run) drawRun(run);
       }
-      this.#input.style.left = `${x}px`;
-      this.#input.style.top = `${y}px`;
+      this.#input.style.left = `${String(x)}px`;
+      this.#input.style.top = `${String(y)}px`;
     }
   }
   rebind(host: HTMLElement, events: TerminalSurfaceEvents) {
@@ -479,7 +496,7 @@ export class TerminalSurface {
     this.#resize.unobserve(this.#host);
     this.#host = host;
     host.append(this.#scroll.element);
-    this.#session.rebind(events);
+    this.#sessionState.rebind(events);
     this.#resize.observe(host);
     this.#fit();
   }
@@ -489,7 +506,7 @@ export class TerminalSurface {
       return;
     }
     if (action.type === "fit") this.#fit();
-    return this.#session.command(action);
+    return this.#sessionState.command(action);
   }
   remoteKey(sample: DesktopKeySample): boolean {
     if (this.#disposed || !this.#focused) return false;
@@ -498,12 +515,12 @@ export class TerminalSurface {
       ...sample.modifiers,
       inText: true,
     };
-    if (this.#session.events.onKey(key)) this.#session.send({ type: "key", key });
+    if (this.#sessionState.events.onKey(key)) this.#sessionState.send({ type: "key", key });
     return true;
   }
   remoteText(text: string): boolean {
     if (this.#disposed || !this.#focused || !text) return false;
-    this.#session.send({ type: "text", text, paste: false });
+    this.#sessionState.send({ type: "text", text, paste: false });
     return true;
   }
   dispose() {
@@ -514,7 +531,7 @@ export class TerminalSurface {
     this.#offTheme();
     this.#offMonoFont();
     clearInterval(this.#blink);
-    this.#session.send({
+    this.#sessionState.send({
       type: "pointer",
       kind: "cancel",
       column: 0,

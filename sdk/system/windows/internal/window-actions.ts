@@ -108,7 +108,10 @@ export function createWindowActions(windowSystem: DesktopWindowSystem) {
     const shown = windowSystem.show(lead, { bringToFront: shouldBringToFront });
     playRevealEffect(shown);
     const group = frameSystem(lead).group();
-    if (group) import("./cluster.ts").then((module) => module.reflowCluster(group));
+    if (group)
+      import("./cluster.ts").then((module) => {
+        module.reflowCluster(group);
+      });
   }
 
   /**
@@ -460,7 +463,7 @@ export function createWindowActions(windowSystem: DesktopWindowSystem) {
           setAnimating(win, false);
           if (front) bringToFront(win, windowSystem);
         },
-        (error) => {
+        (error: unknown) => {
           if (current()) setAnimating(win, false);
           console.error("Window geometry animation failed", error);
         },
@@ -566,12 +569,12 @@ export function createWindowActions(windowSystem: DesktopWindowSystem) {
     // Undo, Redo, Cut, Copy, Paste and Select All, which act on the focus.
     const removeEditCommands = bindEditCommands(win);
     const removeToolbarCommands = addToolbarCommands(win);
-    const stopMenu = frameSystem(win).onFrameMenu(({ x, y }) =>
-      openMenuAt(windowFrameMenu(win), x, y),
-    );
-    const stopToolbarMenu = frameSystem(win).onToolbarMenu(({ x, y }) =>
-      openMenuAt(windowToolbarMenu(win), x, y),
-    );
+    const stopMenu = frameSystem(win).onFrameMenu(({ x, y }) => {
+      openMenuAt(windowFrameMenu(win), x, y);
+    });
+    const stopToolbarMenu = frameSystem(win).onToolbarMenu(({ x, y }) => {
+      openMenuAt(windowToolbarMenu(win), x, y);
+    });
     return () => {
       stopMenu();
       stopToolbarMenu();

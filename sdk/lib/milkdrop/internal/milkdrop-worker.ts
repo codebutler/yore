@@ -18,7 +18,9 @@ import { readBody, type BodyProgress } from "./read-body.ts";
 /** The boot message as it arrives: the canvas bridge attached the surface. */
 type BootWithSurface = MilkdropBootMessage & { readonly canvas: WorkerSurfaceValue };
 
-const post = (message: MilkdropOutMessage) => self.postMessage(message);
+const post = (message: MilkdropOutMessage) => {
+  self.postMessage(message);
+};
 
 let host: ProjectMWorkerHost | undefined;
 let pack: PresetPack | undefined;
@@ -53,7 +55,7 @@ function postProgress(progress: BodyProgress): void {
 async function loadPack(url: string, log: (text: string) => void): Promise<PresetPack> {
   const started = performance.now();
   const response = await fetch(url);
-  if (!response.ok) throw new Error(`MilkDrop's presets did not load (${response.status})`);
+  if (!response.ok) throw new Error(`MilkDrop's presets did not load (${String(response.status)})`);
   // Streamed, so the page sees it move (and can tell a stall from a slow link).
   let posted = -Infinity;
   const gz = await readBody(response, (progress) => {
@@ -68,16 +70,19 @@ async function loadPack(url: string, log: (text: string) => void): Promise<Prese
   const unpacked = performance.now();
   const decoded = decodePresetPack(raw);
   log(
-    `pack: fetch ${Math.round(fetched - started)} ms (${gz.byteLength} bytes), ` +
-      `gunzip ${Math.round(unpacked - fetched)} ms (${raw.length} bytes), ` +
-      `index ${Math.round(performance.now() - unpacked)} ms, ` +
-      `${decoded.presets.length} presets, ${decoded.textures.length} textures`,
+    `pack: fetch ${String(Math.round(fetched - started))} ms (${String(gz.byteLength)} bytes), ` +
+      `gunzip ${String(Math.round(unpacked - fetched))} ms (${String(raw.length)} bytes), ` +
+      `index ${String(Math.round(performance.now() - unpacked))} ms, ` +
+      `${String(decoded.presets.length)} presets, ${String(decoded.textures.length)} textures`,
   );
   return decoded;
 }
 
 async function boot(message: BootWithSurface): Promise<void> {
-  if (message.debug) log = (text: string) => post({ type: "log", text });
+  if (message.debug)
+    log = (text: string) => {
+      post({ type: "log", text });
+    };
   displayPaced = message.displayPaced;
   size = { width: message.width, height: message.height };
   // A Skia page shows the canvas through a frame port; DOM and native draw it
@@ -96,13 +101,17 @@ async function boot(message: BootWithSurface): Promise<void> {
       publish?.();
       if (displayPaced) post({ type: "frame" });
     },
-    onPresetLoaded: (index) => post({ type: "preset-loaded", index }),
-    onPresetFailed: (index, reason) => post({ type: "preset-failed", index, reason }),
+    onPresetLoaded: (index) => {
+      post({ type: "preset-loaded", index });
+    },
+    onPresetFailed: (index, reason) => {
+      post({ type: "preset-failed", index, reason });
+    },
     onFatal: fatal,
   });
   if (stopped) return installed.dispose();
   host = installed;
-  log(`engine ready in ${Math.round(performance.now() - started)} ms`);
+  log(`engine ready in ${String(Math.round(performance.now() - started))} ms`);
   // The engine is a step of its own: it keeps the page's stall timer alive.
   postProgress(lastProgress);
   if (size.width !== message.width || size.height !== message.height)
@@ -110,7 +119,7 @@ async function boot(message: BootWithSurface): Promise<void> {
   pack = await packing;
   if (stopped) return;
   host.setTextures(pack.textures);
-  log(`ready in ${Math.round(performance.now() - started)} ms`);
+  log(`ready in ${String(Math.round(performance.now() - started))} ms`);
   post({ type: "ready", presets: pack.presets });
   // The first frame: its commit starts the display's frame callbacks, so it
   // is drawn even while suspended (display-paced, no commit means no

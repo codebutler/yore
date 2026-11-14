@@ -1,3 +1,5 @@
+import { fixturePromise } from "../../../std/testing/promise.ts";
+import { required as requireFixture } from "../../../std/testing/required.ts";
 import { expect, test } from "bun:test";
 import { Button, Input, Window } from "../../../gui/toolkit.ts";
 import { windowSystem } from "../../../gui/internal/widgets/window.ts";
@@ -42,7 +44,7 @@ test("a held Enter replays its parent's Default while a sheet covers that form",
   try {
     windowSystem(parent).reveal(false);
     parentMount.selectInputLead(true);
-    const inputs = host.renderer.mounts[0]!.inputs;
+    const inputs = host.renderer.mounts[0].inputs;
     inputs.observeFocus({ id: field.id, focused: true });
     const result = inputs.key({
       kind: "down",
@@ -64,9 +66,9 @@ test("a held Enter replays its parent's Default while a sheet covers that form",
     releaseSheet = system.presentTransient(sheet, parent);
     expect(system.inputWindow(parent)).toBe(sheet);
     const answeredAt = performance.now();
-    answer!.answer("default");
+    requireFixture(answer, "desktop-window-binding.test.ts:67: expected answer").answer("default");
     expect(pressed).toHaveLength(1);
-    expect(pressed[0]! - answeredAt).toBeLessThan(20);
+    expect(pressed[0] - answeredAt).toBeLessThan(20);
   } finally {
     releaseSheet();
     sheetRegistration.unregister();
@@ -90,11 +92,11 @@ test("transient presence follows semantic sheets and modals without a renderer",
   let releaseModal = () => {};
   try {
     expect(hasOpenTransientWindow()).toBe(false);
-    releaseSheet = system.presentTransient(windows[1]!, windows[0]!);
+    releaseSheet = system.presentTransient(windows[1], windows[0]);
     expect(hasOpenTransientWindow()).toBe(true);
     releaseSheet();
     expect(hasOpenTransientWindow()).toBe(false);
-    releaseModal = system.presentTransient(windows[2]!, null);
+    releaseModal = system.presentTransient(windows[2], null);
     expect(hasOpenTransientWindow()).toBe(true);
     releaseModal();
     expect(hasOpenTransientWindow()).toBe(false);
@@ -237,9 +239,11 @@ test("close effects capture live content before the app's close action", async (
   const releaseEffects = registerWindowEffects({
     ...windowEffects(),
     hostsEnabled: () => true,
-    prepareCloseCapture: async () => {
-      events.push("capture");
-      return () => events.push("release");
+    prepareCloseCapture: () => {
+      return fixturePromise(() => {
+        events.push("capture");
+        return () => events.push("release");
+      });
     },
     dissolve: () => events.push("dissolve"),
   });

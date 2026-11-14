@@ -442,9 +442,9 @@ export function createMixBus(): AudioMixBus {
     },
     scheduleMultiChannel(channels, sampleRate, atSeconds) {
       const g = graph();
-      if (!g || !channels.length || !channels[0]!.length) return 0;
-      const buf = g.ctx.createBuffer(channels.length, channels[0]!.length, sampleRate);
-      for (let ch = 0; ch < channels.length; ch++) buf.copyToChannel(channels[ch]!, ch);
+      if (!g || !channels.length || !channels[0].length) return 0;
+      const buf = g.ctx.createBuffer(channels.length, channels[0].length, sampleRate);
+      for (let ch = 0; ch < channels.length; ch++) buf.copyToChannel(channels[ch], ch);
       const src = g.ctx.createBufferSource();
       src.buffer = buf;
       src.connect(g.out);
@@ -578,7 +578,8 @@ export function createDacToneBus(): DacToneBus {
         osc.start();
       }
       if (gain > 0) osc.frequency.value = freqHz;
-      oscGain!.gain.value = gain;
+      if (!oscGain) throw new Error("Guest oscillator has no gain node");
+      oscGain.gain.value = gain;
     },
     destroy() {
       for (const [src] of live) {
@@ -651,7 +652,8 @@ export function createPcmStream(): PcmStream {
     },
     close() {
       try {
-        ctx?.close();
+        // Already-closed failures may also arrive asynchronously.
+        void ctx?.close().catch(() => {});
       } catch {
         /* already closed */
       }

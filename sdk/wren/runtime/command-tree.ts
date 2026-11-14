@@ -40,9 +40,9 @@ export function commandChildren(
 export function tidySeparators<T>(entries: readonly T[], isSeparator: (entry: T) => boolean): T[] {
   const out: T[] = [];
   for (const entry of entries) {
-    if (isSeparator(entry) && (out.length === 0 || isSeparator(out.at(-1)!))) continue;
+    if (isSeparator(entry) && (out.length === 0 || isSeparator(out[out.length - 1]))) continue;
     out.push(entry);
   }
-  while (out.length && isSeparator(out.at(-1)!)) out.pop();
+  while (out.length && isSeparator(out[out.length - 1])) out.pop();
   return out;
 }

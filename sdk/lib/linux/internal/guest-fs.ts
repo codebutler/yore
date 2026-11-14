@@ -96,7 +96,7 @@ export function serveGuestFs(
       vfs.mount(mountPath, backend, { removable: true });
       mounted = true;
       onMount?.(mountPath);
-    })().catch((e) => {
+    })().catch((e: unknown) => {
       console.warn("[linux] guest fs mount failed:", e);
     });
   });

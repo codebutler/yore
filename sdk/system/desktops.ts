@@ -54,7 +54,10 @@ export interface DesktopInfo {
 export function desktopList(): readonly DesktopInfo[] {
   placement.get();
   const count = running ? NUM_DESKTOPS : 1;
-  return Array.from({ length: count }, (_, index) => ({ index, label: `Desktop ${index + 1}` }));
+  return Array.from({ length: count }, (_, index) => ({
+    index,
+    label: `Desktop ${String(index + 1)}`,
+  }));
 }
 
 /** The desktop a window is on, from 0. A reactive read. */
@@ -168,7 +171,7 @@ let pagerLabel: Signal<string> | null = null;
 
 function updatePager() {
   for (let i = 0; i < pagerActive.length; i++) pagerActive[i].set(i === current);
-  pagerLabel?.set(`Desktop ${current + 1} of ${NUM_DESKTOPS}`);
+  pagerLabel?.set(`Desktop ${String(current + 1)} of ${String(NUM_DESKTOPS)}`);
 }
 
 export function initVirtualDesktops() {
@@ -232,7 +235,7 @@ export function initVirtualDesktops() {
 
 export function createDesktopPager(): Box {
   const active = Array.from({ length: NUM_DESKTOPS }, (_, i) => signal(i === current));
-  const label = signal(`Desktop ${current + 1} of ${NUM_DESKTOPS}`);
+  const label = signal(`Desktop ${String(current + 1)} of ${String(NUM_DESKTOPS)}`);
   const grid = new Box().gridCols(2).gap(2).w(16).h(16).radioGroup();
   for (let i = 0; i < NUM_DESKTOPS; i++) {
     const hovered = signal(false);
@@ -244,7 +247,7 @@ export function createDesktopPager(): Box {
         .letterSpacing(0.05)
         .lineHeight("18px")
         .cursor("pointer")
-        .ariaLabel(`Desktop ${i + 1}`)
+        .ariaLabel(`Desktop ${String(i + 1)}`)
         .radioControl()
         .bindCheckedState(active[i])
         .tabIndex(0)
@@ -282,7 +285,7 @@ export function createDesktopPager(): Box {
         const menu = new Menu();
         for (let i = 0; i < NUM_DESKTOPS; i++)
           menu.add(
-            new Menu(`Desktop ${i + 1}`)
+            new Menu(`Desktop ${String(i + 1)}`)
               .indicator("radio")
               .checked(i === current)
               .onClick(() => void switchToDesktop(i)),

@@ -71,7 +71,9 @@ export interface OmniaView {
 function omniaView(cx: ViewCx): { root: Window; onShown(): void } {
   const SECTIONS = buildSections();
   const byKey = new Map(SECTIONS.map((s) => [s.key, s]));
-  const encyclopedia = byKey.get("encyclopedia")!;
+  const encyclopediaSection = byKey.get("encyclopedia");
+  if (!encyclopediaSection) throw new Error("Omnia has no encyclopedia section");
+  const encyclopedia = encyclopediaSection;
 
   // The section the search box / results list act on. `mode` decides whether
   // the reader shows the Home landing or a section entry.
@@ -132,7 +134,9 @@ function omniaView(cx: ViewCx): { root: Window; onShown(): void } {
   ];
   const sidebar = new Sidebar(groups)
     .bindValue(railValue)
-    .onChange((value) => railValue.set(value))
+    .onChange((value) => {
+      railValue.set(value);
+    })
     .onChange((value) => void selectSection(value))
     .wFull()
     .hFull()
@@ -156,7 +160,9 @@ function omniaView(cx: ViewCx): { root: Window; onShown(): void } {
     { variant: "pill" },
   )
     .bindValue(searchMode)
-    .onChange((value) => searchMode.set(value))
+    .onChange((value) => {
+      searchMode.set(value);
+    })
     .onChange(() => void renderList())
     .flexNone()
     .padX(4)
@@ -248,13 +254,18 @@ function omniaView(cx: ViewCx): { root: Window; onShown(): void } {
   // value-only resource and dictionary work.
   let host!: ReturnType<typeof createReaderHost>;
   const content = createOmniaContent({
-    onSection: (key: string) => void selectSection(key),
-    onRandom: () => void openRandom(),
-    onXref: (title: string) => void openXref(title),
-    onInstallFigures: () => void host.installFigures(reqToken),
+    onSection: (key: string) => selectSection(key),
+    onRandom: () => openRandom(),
+    onXref: (title: string) => openXref(title),
+    onInstallFigures: () => host.installFigures(reqToken),
   });
   host = createReaderHost(content, {
-    lookup: (word: string) => byKey.get("dictionary")!.lookup!(word),
+    lookup: (word: string) => {
+      const dictionary = byKey.get("dictionary");
+      if (!dictionary?.lookup)
+        throw new TypeError("Omnia's dictionary section has no lookup capability");
+      return dictionary.lookup(word);
+    },
     isCurrent: (token: number) => token === reqToken,
     activeKey: () => active.key,
     isHome: () => modeSig.get() === "home",
@@ -314,7 +325,9 @@ function omniaView(cx: ViewCx): { root: Window; onShown(): void } {
     let results: Entry[];
     if (fullText) {
       status.set(searchingFullTextStatus(q));
-      const r = await active.searchFull!(q);
+      if (!active.searchFull)
+        throw new TypeError("The active Omnia section has no full-text search capability");
+      const r = await active.searchFull(q);
       if (token !== listToken) return; // superseded by a newer keystroke
       if (r === null) {
         // This disc predates the full-text index — fall back to titles and
@@ -362,7 +375,9 @@ function omniaView(cx: ViewCx): { root: Window; onShown(): void } {
 
   async function openXref(title: string): Promise<void> {
     await encyclopedia.ensureIndex();
-    const entry = encyclopedia.resolveXref!(title);
+    if (!encyclopedia.resolveXref)
+      throw new TypeError("Omnia's encyclopedia has no cross-reference capability");
+    const entry = encyclopedia.resolveXref(title);
     if (!entry) return;
     modeSig.set("section");
     active = encyclopedia;
@@ -383,18 +398,22 @@ function omniaView(cx: ViewCx): { root: Window; onShown(): void } {
   }
 
   async function applyView(view: HistoryView): Promise<void> {
-    if (view.type === "home") {
-      await renderHome();
-    } else if (view.type === "section") {
-      await selectSection(view.key);
-    } else if (view.type === "entry") {
-      modeSig.set("section");
-      active = byKey.get(view.sectionKey) ?? encyclopedia;
-      railValue.set(active.key);
-      setQuery("");
-      await active.ensureIndex();
-      void renderList();
-      await openEntry(view.entry);
+    switch (view.type) {
+      case "home":
+        await renderHome();
+        break;
+      case "section":
+        await selectSection(view.key);
+        break;
+      case "entry":
+        modeSig.set("section");
+        active = byKey.get(view.sectionKey) ?? encyclopedia;
+        railValue.set(active.key);
+        setQuery("");
+        await active.ensureIndex();
+        void renderList();
+        await openEntry(view.entry);
+        break;
     }
   }
 
@@ -489,7 +508,9 @@ function omniaView(cx: ViewCx): { root: Window; onShown(): void } {
       .icon("home")
       .group("Navigate")
       .shortcut("mod+shift+h")
-      .onRun(() => goHome()),
+      .onRun(() => {
+        goHome();
+      }),
   );
   root.titleCommands([]);
   root.addToolbarItem(

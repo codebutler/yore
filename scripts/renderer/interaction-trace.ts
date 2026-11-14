@@ -1,3 +1,5 @@
+import { z } from "zod";
+import { required as requirePresent } from "../../sdk/std/testing/required.ts";
 import type { finishInteractionCapture } from "./browser-interaction.ts";
 import type { SkiaFrameSample } from "../../sdk/platform/renderer/skia-performance.ts";
 import {
@@ -17,6 +19,68 @@ type InteractionCapture = Pick<
   })[];
   controlDraws?: { start: number; duration: number; offset: number; workDuration?: number }[];
 };
+
+const phaseSchema = z.looseObject({ start: z.number(), duration: z.number() });
+const interactionCaptureSchema = z.looseObject({
+  schema: z.string(),
+  started: z.number(),
+  ended: z.number(),
+  phases: z.array(z.looseObject({ label: z.string(), at: z.number() })),
+  longTasks: z.array(phaseSchema),
+  inputs: z.array(
+    z.looseObject({
+      type: z.string(),
+      at: z.number(),
+      key: z.string().optional(),
+      code: z.string().optional(),
+      workDuration: z.number().optional(),
+    }),
+  ),
+  rendererFrames: z.array(
+    z.looseObject({
+      start: z.number(),
+      duration: z.number(),
+      roots: z.number(),
+      outcome: z.enum(["presented", "skipped", "error"]),
+      phases: z.partialRecord(
+        z.enum([
+          "observe",
+          "compose",
+          "patch",
+          "submit",
+          "acquire",
+          "effects",
+          "post",
+          "present",
+          "cursor",
+        ]),
+        phaseSchema,
+      ),
+      pictures: z.record(z.string(), z.number()),
+      pictureRoots: z.record(
+        z.string(),
+        z.looseObject({
+          kind: z.enum(["window", "displayList"]),
+          outcomes: z.record(z.string(), z.number()),
+        }),
+      ),
+    }),
+  ),
+  controlDraws: z
+    .array(
+      z.looseObject({
+        start: z.number(),
+        duration: z.number(),
+        offset: z.number(),
+        workDuration: z.number().optional(),
+      }),
+    )
+    .optional(),
+});
+/** Validate exported capture JSON before matching it to a Chrome trace interval. */
+export function parseInteractionCapture(value: unknown): InteractionCapture {
+  return interactionCaptureSchema.parse(value);
+}
 
 /** Map page performance times through the shared capture mark, never the driver
  * clock. Duration agreement catches mismatched artifacts; it is not an identity
@@ -49,7 +113,7 @@ export function interactionTracePhases(capture: InteractionCapture, start: numbe
   }
   const phases = [{ label: "capture", at: capture.started }, ...capture.phases];
   return phases.flatMap((phase, index) => {
-    const until = phases[index + 1]?.at ?? capture.ended;
+    const until = phases.at(index + 1)?.at ?? capture.ended;
     if (until === phase.at) return [];
     return [
       {
@@ -97,14 +161,14 @@ export function summarizeInteractionTrace(
     // Whole phases include a deliberate settle wait. Measure sustained update
     // cadence only between the first and last delivered inputs; this has a
     // presentation-latency edge bias and is not an input-to-frame identity join.
-    const inputStart = inputs[0]?.at;
+    const inputStart = inputs.at(0)?.at;
     const inputEnd = inputs.at(-1)?.at;
     let activeInput;
     if (inputStart !== undefined && inputEnd !== undefined && inputEnd > inputStart) {
       const activeFrames = (controlDraws ?? frames).filter(
         (frame) => frame.start >= inputStart && frame.start < inputEnd,
       );
-      const gaps = activeFrames.slice(1).map((frame, i) => frame.start - activeFrames[i]!.start);
+      const gaps = activeFrames.slice(1).map((frame, i) => frame.start - activeFrames[i].start);
       const presentation = summarizePresentation(
         events,
         start + (inputStart - capture.started) * 1000,
@@ -150,11 +214,12 @@ export function summarizeInteractionTrace(
     const full: SkiaFrameSample[] = [];
     const other: SkiaFrameSample[] = [];
     for (const frame of frames) {
-      const paintsWindow = Object.values(frame.pictureRoots).some(
-        (root) =>
-          root.kind === "window" &&
-          ((root.outcomes.recorded ?? 0) > 0 || (root.outcomes.direct ?? 0) > 0),
-      );
+      const paintsWindow = Object.values(frame.pictureRoots).some((root) => {
+        const outcomes: Partial<typeof root.outcomes> = root.outcomes;
+        return (
+          root.kind === "window" && ((outcomes.recorded ?? 0) > 0 || (outcomes.direct ?? 0) > 0)
+        );
+      });
       (paintsWindow ? full : other).push(frame);
     }
     return {
@@ -186,8 +251,8 @@ export function summarizeInteractionTrace(
       // phase gaps (which include deliberate settle waits) into input spacing.
       inputDelivery: Object.fromEntries(
         [...inputTimes].map(([type, times]) => {
-          const gaps = times.slice(1).map((at, i) => at - times[i]!);
-          const span = times.at(-1)! - times[0]!;
+          const gaps = times.slice(1).map((at, i) => at - times[i]);
+          const span = requirePresent(times.at(-1), "times.at(-1)") - times[0];
           return [
             type,
             {

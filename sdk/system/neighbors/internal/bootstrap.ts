@@ -50,7 +50,9 @@ function syncReason(reason: string, wanted: boolean) {
 function recomputeLobby() {
   const shouldRun = lobbyReasons.size > 0 && getState() === "online";
   if (shouldRun && !lobby.isStarted()) {
-    startLobby().catch((e) => console.warn("[net-fs] start lobby failed:", e));
+    startLobby().catch((e: unknown) => {
+      console.warn("[net-fs] start lobby failed:", e);
+    });
   } else if (!shouldRun && lobby.isStarted()) {
     stopLobby();
   }
@@ -75,7 +77,9 @@ export async function start() {
   booted = true;
   // Warm the machine identity so self-listing under /Neighbors and
   // client.resolvePeer → SELF work before the first announce.
-  await getIdentity().catch((e) => console.warn("[net-fs] identity load failed:", e));
+  await getIdentity().catch((e: unknown) => {
+    console.warn("[net-fs] identity load failed:", e);
+  });
 
   registerService("sharing", {
     label: "Sharing",
@@ -84,7 +88,9 @@ export async function start() {
   });
 
   // Re-render /Neighbors whenever the host roster changes.
-  _unsubLobby = busOn(TOPIC_ROSTER_CHANGED, () => vfsInvalidate("/Neighbors"));
+  _unsubLobby = busOn(TOPIC_ROSTER_CHANGED, () => {
+    vfsInvalidate("/Neighbors");
+  });
 
   // React to network up / down. property.on fires immediately with the
   // current value, so guard the bootstrap path against that initial call

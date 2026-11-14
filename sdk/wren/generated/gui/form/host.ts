@@ -58,13 +58,13 @@ export const bindings: readonly ServiceBinding[] = [
                   frame: ((r) => ({
                     ...compact(r),
                     minWidth:
-                      r?.minWidth == null
+                      r.minWidth == null
                         ? undefined
                         : typeof r.minWidth === "string"
                           ? literal(r.minWidth, ["content"] as const)
                           : r.minWidth,
                     minHeight:
-                      r?.minHeight == null
+                      r.minHeight == null
                         ? undefined
                         : typeof r.minHeight === "string"
                           ? literal(r.minHeight, ["content"] as const)

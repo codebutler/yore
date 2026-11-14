@@ -8,7 +8,9 @@ test("activityKey joins kind and optional id", () => {
 
 test("pulse is a no-op until onActivity is registered", () => {
   const a = createActivityEmitter(50);
-  expect(() => a.pulse("network")).not.toThrow();
+  expect(() => {
+    a.pulse("network");
+  }).not.toThrow();
 });
 
 test("pulse delivers the activity key to the listener", () => {
@@ -49,4 +51,10 @@ test("throttle is independent per id within a kind", () => {
   a.pulse("hdd", "yorevfs");
   a.pulse("hdd", "root");
   expect(seen).toEqual(["hdd:root", "hdd:yorevfs"]);
+});
+
+test("emitter methods return undefined even when the listener returns a value", () => {
+  const activity = createActivityEmitter(0);
+  expect(activity.onActivity(() => ({ type: "consume" }))).toBeUndefined();
+  expect(activity.pulse("network")).toBeUndefined();
 });

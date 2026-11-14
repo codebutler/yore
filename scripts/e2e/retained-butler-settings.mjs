@@ -1,3 +1,7 @@
+/** @import {Locator} from "playwright" */
+/** @import {ButlerSettingsHandle} from "../../apps/butler/settings-view.ts" */
+/** @import {mountToolkitWindow} from "../../sdk/system/windows/toolkit-app.ts" */
+import { installBrowserInspection } from "./lib/browser-inspection.mjs";
 // Controls, cached-window lifecycle, and visual proof for B.U.T.L.E.R. Settings.
 
 import assert from "node:assert/strict";
@@ -11,7 +15,9 @@ const browser = await chromium.launch({
   args: ["--no-sandbox", "--use-angle=swiftshader", "--enable-unsafe-swiftshader"],
 });
 const page = await browser.newPage({ viewport: { width: 920, height: 680 } });
-page.on("pageerror", (error) => errors.push(String(error?.stack || error?.message || error)));
+await page.addInitScript(installBrowserInspection);
+page.on("pageerror", (error) => errors.push(String(error.stack || error.message || error)));
+/** @param {Locator} button */
 const activate = async (button) => {
   await button.focus();
   await page.keyboard.press("Enter");
@@ -31,8 +37,17 @@ try {
       const viewModule = reference
         ? await import("/apps/butler/view.ts")
         : await import("/apps/butler/settings-view.ts");
-      window.__butlerSettingsProof = { calls: [], views: [] };
+      if (
+        !("buildButlerSettingsView" in viewModule) ||
+        typeof viewModule.buildButlerSettingsView !== "function"
+      )
+        throw new Error("Butler Settings builder is unavailable in this revision");
+      const build = viewModule.buildButlerSettingsView;
+      /** @type {NonNullable<Window["__butlerSettingsProof"]>} */
+      const proof = { calls: [], views: [] };
+      window.__butlerSettingsProof = proof;
       window.__openButlerSettingsProof = async () => {
+        /** @type {Awaited<ReturnType<typeof mountToolkitWindow<ButlerSettingsHandle>>>|undefined} */
         let result;
         result = await mountToolkitWindow(
           {
@@ -47,7 +62,7 @@ try {
             height: 420,
           },
           (chrome) =>
-            viewModule.buildButlerSettingsView(chrome, {
+            build(chrome, {
               modelOptions: [
                 { value: "tiny", label: "Tiny Butler — 500 MB" },
                 { value: "large", label: "Large Butler — 2.5 GB" },
@@ -62,18 +77,22 @@ try {
                 { value: "tray", label: "Tray attention only" },
                 { value: "tips", label: "Tips (character)" },
               ],
-              onModel: (value) => window.__butlerSettingsProof.calls.push(`model:${value}`),
-              onTools: (value) => window.__butlerSettingsProof.calls.push(`tools:${value}`),
-              onEngine: (value) => window.__butlerSettingsProof.calls.push(`engine:${value}`),
-              onVoice: (value) => window.__butlerSettingsProof.calls.push(`voice:${value}`),
-              onProactive: (value) => window.__butlerSettingsProof.calls.push(`proactive:${value}`),
-              onProactiveVoice: (value) =>
-                window.__butlerSettingsProof.calls.push(`proactiveVoice:${value}`),
-              onResetDismissed: () => window.__butlerSettingsProof.calls.push("reset"),
-              onClose: () => void closeWindow(result.win),
+              onModel: (value) => proof.calls.push(`model:${value}`),
+              onTools: (value) => proof.calls.push(`tools:${String(value)}`),
+              onEngine: (value) => proof.calls.push(`engine:${value}`),
+              onVoice: (value) => proof.calls.push(`voice:${String(value)}`),
+              onProactive: (value) => proof.calls.push(`proactive:${value}`),
+              onProactiveVoice: (value) => proof.calls.push(`proactiveVoice:${String(value)}`),
+              onResetDismissed: () => proof.calls.push("reset"),
+              onClose: () => {
+                if (!result) throw new Error("Butler Settings window is not initialized");
+                void closeWindow(result.win);
+              },
             }),
         );
-        result.value.refresh({
+        const view = result.value;
+        if (!view) throw new Error("Butler Settings view was not mounted");
+        view.refresh({
           model: "large",
           tools: true,
           engine: "piper",
@@ -81,10 +100,13 @@ try {
           proactive: "tray",
           proactiveVoice: true,
         });
-        window.__butlerSettingsProof.views.push(result.value);
-        window.__butlerSettingsProof.current = result.value;
-        window.__butlerSettingsProof.win = result.win;
-        if (!reference) onWindowClose(result.win, () => result.value.dispose());
+        proof.views.push(view);
+        proof.current = view;
+        proof.win = result.win;
+        if (!reference)
+          onWindowClose(result.win, () => {
+            view.dispose();
+          });
         showWindowGroup(result.win);
       };
       await window.__openButlerSettingsProof();
@@ -127,9 +149,7 @@ try {
     assert.equal(doneGeometry.spacerFlex, "1 1 auto");
 
     await settings.evaluate((windowElement) => {
-      window.__retainedButlerSettingsRoot = windowElement.$root.querySelector(
-        '[data-yore-recipe="window"]',
-      );
+      window.__retainedButlerSettingsRoot = window.__pcE2E?.root(windowElement);
     });
     assert.equal(await page.evaluate(() => Boolean(window.__retainedButlerSettingsRoot)), true);
 
@@ -137,29 +157,44 @@ try {
     const checks = settings.getByRole("checkbox");
     assert.equal(await selects.count(), 3);
     assert.equal(await checks.count(), 3);
-    assert.deepEqual(await selects.evaluateAll((items) => items.map((item) => item.value)), [
-      "large",
-      "piper",
-      "tray",
-    ]);
-    assert.deepEqual(await checks.evaluateAll((items) => items.map((item) => item.checked)), [
-      true,
-      false,
-      true,
-    ]);
+    assert.deepEqual(
+      await selects.evaluateAll((items) =>
+        items.map((item) => {
+          if (!(item instanceof HTMLSelectElement))
+            throw new Error("Butler selector is not a select element");
+          return item.value;
+        }),
+      ),
+      ["large", "piper", "tray"],
+    );
+    assert.deepEqual(
+      await checks.evaluateAll((items) =>
+        items.map((item) => {
+          if (!(item instanceof HTMLInputElement))
+            throw new Error("Butler checkbox is not an input");
+          return item.checked;
+        }),
+      ),
+      [true, false, true],
+    );
     await checks.nth(0).click();
     await checks.nth(1).click();
     await checks.nth(2).click();
     await selects.nth(0).selectOption("tiny");
     await selects.nth(1).selectOption("sam");
     await selects.nth(2).selectOption("tips");
-    assert.deepEqual(await checks.evaluateAll((items) => items.map((item) => item.checked)), [
-      false,
-      true,
-      false,
-    ]);
+    assert.deepEqual(
+      await checks.evaluateAll((items) =>
+        items.map((item) => {
+          if (!(item instanceof HTMLInputElement))
+            throw new Error("Butler checkbox is not an input");
+          return item.checked;
+        }),
+      ),
+      [false, true, false],
+    );
     await activate(settings.getByRole("button", { name: "Reset dismissed tips", exact: true }));
-    assert.deepEqual(await page.evaluate(() => window.__butlerSettingsProof.calls), [
+    assert.deepEqual(await page.evaluate(() => window.__butlerSettingsProof?.calls), [
       "tools:false",
       "voice:true",
       "proactiveVoice:false",
@@ -174,26 +209,29 @@ try {
     assert.deepEqual(
       await page.evaluate(() => ({
         connected: window.__retainedButlerSettingsRoot?.isConnected,
-        lifecycle: window.__butlerSettingsProof.views[0].root.lifecycle,
+        lifecycle: window.__butlerSettingsProof?.views.at(0)?.root.lifecycle,
       })),
       { connected: false, lifecycle: "disposed" },
     );
 
-    await page.evaluate(() => window.__openButlerSettingsProof());
+    await page.evaluate(() => {
+      const open = window.__openButlerSettingsProof;
+      if (!open) throw new Error("Butler Settings opener is unavailable");
+      return open();
+    });
     settings = page.locator('.yore-window[app="butler-settings-proof"]');
     await settings.getByRole("button", { name: "Done", exact: true }).waitFor();
     assert.equal(
       await settings.evaluate(
         (windowElement) =>
-          windowElement.$root.querySelector('[data-yore-recipe="window"]') ===
-          window.__retainedButlerSettingsRoot,
+          window.__pcE2E?.root(windowElement) === window.__retainedButlerSettingsRoot,
       ),
       false,
     );
     await settings.locator(".yore-close").click();
     await settings.waitFor({ state: "detached", timeout: 5_000 });
     assert.equal(
-      await page.evaluate(() => window.__butlerSettingsProof.views[1].root.lifecycle),
+      await page.evaluate(() => window.__butlerSettingsProof?.views.at(1)?.root.lifecycle),
       "disposed",
     );
 

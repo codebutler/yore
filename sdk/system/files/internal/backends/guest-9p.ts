@@ -137,7 +137,7 @@ export function createNinePClient(
       if (buf.length < 4) return;
       const size = new DataView(buf.buffer, buf.byteOffset, 4).getUint32(0, true);
       if (size < 7 || size > 64 * 1024 * 1024) {
-        die(new YoreError(`9p frame desync (size ${size})`, "EIO"));
+        die(new YoreError(`9p frame desync (size ${String(size)})`, "EIO"));
         return;
       }
       if (buf.length < size) return;
@@ -146,7 +146,9 @@ export function createNinePClient(
       dispatch(frame);
     }
   });
-  conn.onClose?.(() => die(new YoreError("Guest 9p connection closed", "EIO")));
+  conn.onClose?.(() => {
+    die(new YoreError("Guest 9p connection closed", "EIO"));
+  });
 
   // ── tag / request demux ──────────────────────────────────────────────
   let nextTag = 1;
@@ -167,7 +169,7 @@ export function createNinePClient(
     if (msg.type === P9.Rlerror) {
       const ecode = typeof msg.ecode === "number" ? msg.ecode : -1;
       const code = ERRNO_CODE[ecode] || "EIO";
-      p.reject(new YoreError(`Guest returned 9p errno ${ecode}`, code));
+      p.reject(new YoreError(`Guest returned 9p errno ${String(ecode)}`, code));
     } else {
       p.resolve(msg);
     }
@@ -454,7 +456,9 @@ export function createNinePClient(
       deathListeners.add(cb);
     },
     isDead: () => dead,
-    close: () => die(new YoreError("Guest 9p client closed", "EIO")),
+    close: () => {
+      die(new YoreError("Guest 9p client closed", "EIO"));
+    },
   };
 }
 

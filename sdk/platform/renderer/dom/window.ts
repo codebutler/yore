@@ -178,7 +178,7 @@ export function formatZIndex(v: string | number | null | undefined): string | nu
 
 function cssLen(v: string | number | null | undefined): string | null {
   if (v == null || v === "") return null;
-  return typeof v === "number" ? `${v}px` : String(v);
+  return typeof v === "number" ? `${String(v)}px` : v;
 }
 
 function setProp(el: HTMLElement, prop: string, v: string | number | null | undefined) {
@@ -355,7 +355,8 @@ export class WindowHandle {
       if (spec.kind === "class") this.win.classList.toggle(spec.key, v);
       else if (spec.kind === "data") {
         if (v) this.win.dataset[spec.key] = "1";
-        else delete this.win.dataset[spec.key];
+        else if (!Reflect.deleteProperty(this.win.dataset, spec.key))
+          throw new TypeError("Could not remove window data flag");
       } else if (v) this.win.setAttribute(spec.key, spec.key === "data-dirty" ? "1" : "");
       else this.win.removeAttribute(spec.key);
     }
@@ -510,18 +511,18 @@ export class WindowHandle {
     const dy = spec.target.top + spec.target.height / 2 - (from.top + from.height / 2);
     const sx = from.width ? spec.target.width / from.width : 0.1;
     const sy = from.height ? spec.target.height / from.height : 0.1;
-    const transform = `translate(${dx}px, ${dy}px) scale(${sx}, ${sy})`;
+    const transform = `translate(${String(dx)}px, ${String(dy)}px) scale(${String(sx)}, ${String(sy)})`;
     const frame = this.frameEl();
     const prior = { transform: frame.style.transform, origin: frame.style.transformOrigin };
     if (spec.direction === "minimize") {
-      this.applyTransition(`transform ${spec.durationMs}ms ease`);
+      this.applyTransition(`transform ${String(spec.durationMs)}ms ease`);
       this.forceFrameLayout();
       this.applyTransform(transform);
     } else {
       this.applyTransition("none");
       this.applyTransform(transform);
       this.forceFrameLayout();
-      this.applyTransition(`transform ${spec.durationMs}ms ease`);
+      this.applyTransition(`transform ${String(spec.durationMs)}ms ease`);
       this.applyTransform(prior.transform);
     }
     return new Promise((resolve) => {
@@ -563,10 +564,10 @@ export class WindowHandle {
       const style = getComputedStyle(element);
       const rect = element.getBoundingClientRect();
       return {
-        left: style.left === "auto" ? `${rect.left}px` : style.left,
-        top: style.top === "auto" ? `${rect.top}px` : style.top,
-        width: `${rect.width}px`,
-        height: `${rect.height}px`,
+        left: style.left === "auto" ? `${String(rect.left)}px` : style.left,
+        top: style.top === "auto" ? `${String(rect.top)}px` : style.top,
+        width: `${String(rect.width)}px`,
+        height: `${String(rect.height)}px`,
       };
     };
 
@@ -600,11 +601,11 @@ export class WindowHandle {
 
     const easing = `cubic-bezier(${WINDOW_MORPH_CURVE.join(", ")})`;
     frame.style.transition = ["left", "top", "width", "height"]
-      .map((name) => `${name} ${durationMs}ms ${easing}`)
+      .map((name) => `${name} ${String(durationMs)}ms ${easing}`)
       .join(", ");
     if (hosted)
       this.win.style.transition = ["width", "height"]
-        .map((name) => `${name} ${durationMs}ms ${easing}`)
+        .map((name) => `${name} ${String(durationMs)}ms ${easing}`)
         .join(", ");
     for (const name of ["left", "top", "width", "height"] as const)
       frame.style.setProperty(name, targetFrame[name]);
@@ -618,10 +619,10 @@ export class WindowHandle {
         frame.style.transition = "none";
         if (hosted) this.win.style.transition = "none";
         for (const name of ["left", "top", "width", "height"])
-          restore(frame, name, authoredFrame[name]!);
+          restore(frame, name, authoredFrame[name]);
         if (hosted && authoredWindow) {
-          restore(this.win, "width", authoredWindow.width!);
-          restore(this.win, "height", authoredWindow.height!);
+          restore(this.win, "width", authoredWindow.width);
+          restore(this.win, "height", authoredWindow.height);
         }
         this.forceFrameLayout();
         restore(frame, "transition", oldFrameTransition);
@@ -704,7 +705,9 @@ export class WindowHandle {
       fn(width, height);
     });
     observer.observe(frame);
-    return () => observer.disconnect();
+    return () => {
+      observer.disconnect();
+    };
   }
 
   setIcon(icon: string | null): void {
@@ -755,7 +758,9 @@ export class WindowHandle {
         "data-icon-img",
       ],
     });
-    return () => observer.disconnect();
+    return () => {
+      observer.disconnect();
+    };
   }
 
   /** Read the title region's viewport rectangle as values. */

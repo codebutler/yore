@@ -1,3 +1,5 @@
+import { fixturePromise } from "../std/testing/promise.ts";
+import { required as requireFixture } from "../std/testing/required.ts";
 import { expect, spyOn, test } from "bun:test";
 import type { Room, ByteMessage } from "./rooms.ts";
 import { RemoteDesktopConnection, type RemoteFrame } from "./remote-desktop.ts";
@@ -41,9 +43,11 @@ test("a private session presents PNG, raw and compressed tiles, then resyncs a s
   } as unknown as Room;
   const decoded: number[][] = [];
   const unbind = bindDesktopImageDecoder({
-    async decode(bytes, width, height) {
-      decoded.push([...bytes]);
-      return { width, height, data: new Uint8ClampedArray(4) };
+    decode(bytes, width, height) {
+      return fixturePromise(() => {
+        decoded.push([...bytes]);
+        return { width, height, data: new Uint8ClampedArray(4) };
+      });
     },
   });
   const frames: RemoteFrame[] = [];
@@ -98,7 +102,10 @@ test("a private session presents PNG, raw and compressed tiles, then resyncs a s
     expect(decoded).toHaveLength(1);
     const before = { width: 1, height: 1, data: new Uint8ClampedArray(4) };
     const after = { width: 1, height: 1, data: new Uint8ClampedArray([42, 0, 0, 255]) };
-    const tile = encodeTiles(before, after)!;
+    const tile = requireFixture(
+      encodeTiles(before, after),
+      "remote-desktop.test.ts:101: expected encodeTiles(before, after)",
+    );
     receivePixels?.({
       from: "host",
       bytes: tile,
@@ -112,7 +119,10 @@ test("a private session presents PNG, raw and compressed tiles, then resyncs a s
       peer: "host",
     });
     const next = { width: 1, height: 1, data: new Uint8ClampedArray([43, 0, 0, 255]) };
-    const raw = encodeTiles(after, next)!;
+    const raw = requireFixture(
+      encodeTiles(after, next),
+      "remote-desktop.test.ts:115: expected encodeTiles(after, next)",
+    );
     const compressed = new Uint8Array(
       await new Response(
         new Blob([new Uint8Array(raw)]).stream().pipeThrough(new CompressionStream("deflate")),
@@ -178,8 +188,10 @@ test("a partial frame times out into view-only resync and ignores late parts", a
     leave() {},
   } as unknown as Room;
   const unbind = bindDesktopImageDecoder({
-    async decode(_bytes, width, height) {
-      return { width, height, data: new Uint8ClampedArray(4) };
+    decode(_bytes, width, height) {
+      return fixturePromise(() => {
+        return { width, height, data: new Uint8ClampedArray(4) };
+      });
     },
   });
   const frames: RemoteFrame[] = [];
@@ -437,7 +449,9 @@ test("a stalled decoder closes viewing and releases control without waiting for 
     decode() {
       if (++decodeCount === 1) return Promise.resolve(pixels);
       return new Promise((resolve) => {
-        finishDecode = () => resolve(pixels);
+        finishDecode = () => {
+          resolve(pixels);
+        };
       });
     },
   });

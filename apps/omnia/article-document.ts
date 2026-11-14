@@ -182,7 +182,8 @@ export function articleDocument(title: string, html: string): OmniaArticle {
     while (index > 0 && frames[index].tag !== tag) index--;
     if (index <= 0) return;
     while (frames.length > index) {
-      const frame = frames.pop()!;
+      const frame = frames.pop();
+      if (!frame) throw new TypeError("Article inline parser lost an open frame");
       frames[frames.length - 1].parts.push(wrap(frame));
     }
   };
@@ -276,12 +277,12 @@ export function articleDocument(title: string, html: string): OmniaArticle {
           const path = attrs.get("data-omnia-img");
           const nationPath = attrs.get("data-omnia-nation");
           if (path !== undefined && figure) {
-            const key = `figure:${figures.length}`;
+            const key = `figure:${String(figures.length)}`;
             figures.push({ key, path });
             figure.source = key;
             figure.alt = attrs.get("alt") ?? "";
           } else if (nationPath !== undefined) {
-            const key = `nation:${nations.length}`;
+            const key = `nation:${String(nations.length)}`;
             nations.push({ key, path: nationPath });
             blocks.push({
               kind: "image",

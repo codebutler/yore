@@ -9,15 +9,32 @@ import { toolkitApp } from "../../sdk/system/windows/toolkit-app.ts";
 import { buildSpinView, type SpinView } from "./view.ts";
 
 export function create(context: AppFactoryContext) {
-  const app = toolkitApp<SpinView & { onQuit(): void }>(
+  const app = toolkitApp<SpinView>(
     context,
     { app: "spin", title: "Spin", singleton: true, width: 720, height: 480 },
     (window) => buildSpinView(window),
     {
       onShow: (view) => view.onShown(),
-      onQuit: (view) => {
-        view.onQuit();
-        view.dispose();
+      onQuit: async (view) => {
+        const failures: unknown[] = [];
+        let completion: Promise<void> | undefined;
+        try {
+          completion = view.onQuit();
+        } catch (error) {
+          failures.push(error);
+        }
+        try {
+          view.dispose();
+        } catch (error) {
+          failures.push(error);
+        }
+        try {
+          await completion;
+        } catch (error) {
+          failures.push(error);
+        }
+        if (failures.length === 1) throw failures[0];
+        if (failures.length) throw new AggregateError(failures, "Spin quit failed");
       },
     },
   );

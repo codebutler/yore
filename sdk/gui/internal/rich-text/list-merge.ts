@@ -1,3 +1,4 @@
+import { requiredValue } from "../invariant.ts";
 import { buildOffsetMap } from "../../../platform/text-offsets.ts";
 import { resolveRichTreePoint } from "../../../platform/renderer/rich-text-selection.ts";
 import { richSelectionPoints, richSelectionOffsets, richTreePoint } from "./selection.ts";
@@ -21,7 +22,7 @@ export function mergeRichLists(
     original.treeSelection ??
     richSelectionPoints(original.root, original.selection, options.offsets);
   const points = [selection.anchor, selection.focus].map((point) => ({
-    node: resolveRichTreePoint(original.root, point) as RichHtmlNode,
+    node: resolveRichTreePoint(original.root, point),
     offset: point.offset,
   }));
   const mapped = points.map((point) => ({ ...point }));
@@ -38,10 +39,12 @@ export function mergeRichLists(
   const plain = (node: RichHtmlNode) => Object.keys(node.attributes).every((key) => key === "id");
   const aliases = new Map<RichHtmlNode, RichHtmlNode>();
   const latest = (node: RichHtmlNode) => {
-    while (aliases.has(node)) node = aliases.get(node)!;
+    while (aliases.has(node))
+      node = requiredValue(aliases.get(node), "list-merge.ts: expected aliases.get(node)");
     return node;
   };
   let merged = false;
+  const hasMerged = () => merged;
   const visit = (node: RichHtmlNode): RichHtmlNode => {
     if (options.offsets?.isEmbed?.(node)) return node;
     const children = node.childNodes.map(visit),
@@ -100,7 +103,7 @@ export function mergeRichLists(
     return result;
   };
   const root = visit(original.root);
-  if (!merged) return state;
+  if (!hasMerged()) return state;
   const treeSelection = {
     anchor: richTreePoint(root, latest(mapped[0].node), mapped[0].offset),
     focus: richTreePoint(root, latest(mapped[1].node), mapped[1].offset),

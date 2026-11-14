@@ -45,8 +45,9 @@ export interface DesktopLayer {
   dispose(): void;
 }
 
-const dbg = (...values: unknown[]) =>
+const dbg = (...values: unknown[]) => {
   flagLog("yore.desktopLayer.debug", "desktop-layer", ...values);
+};
 
 /** The z-index of each kind. A wallpaper is the desktop's background, above
  *  the blueprint grid (shell/desktop/blueprint.ts) only by mounting after it.

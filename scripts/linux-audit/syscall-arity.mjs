@@ -31,6 +31,7 @@
 //   bun scripts/linux-audit/syscall-arity.mjs # or: MUSL_SRC=… KERNEL_SRC=… bun …
 // Exit 1 on any non-allowlisted mismatch. Confirm a finding in-guest with:
 //   PROBE_CMDS='<repro>' bun scripts/linux-demo/probe.mjs   (panic => exit 2)
+import { evaluateCppExpression } from "./cpp-expression.mjs";
 import { readFileSync, readdirSync, statSync, existsSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { dirname, join, relative, resolve } from "node:path";
@@ -65,7 +66,9 @@ const ALLOWLIST = new Map([
   ["clone@2", "fork's 2-arg SYS_clone; clone is host-threaded, not table-dispatched"],
 ]);
 
+/** @param {string} p */
 const read = (p) => readFileSync(p, "utf8");
+/** @param {string} dir @param {string[]} exts @param {string[]} out @returns {string[]} */
 const walk = (dir, exts, out = []) => {
   for (const name of readdirSync(dir)) {
     const p = join(dir, name);
@@ -76,8 +79,12 @@ const walk = (dir, exts, out = []) => {
   return out;
 };
 // Strip C comments, preserving newlines so line numbers survive.
+/** @param {string} src */
 const stripComments = (src) =>
-  src.replace(/\/\*[\s\S]*?\*\/|\/\/[^\n]*/g, (m) => m.replace(/[^\n]/g, " "));
+  src.replace(
+    /\/\*[\s\S]*?\*\/|\/\/[^\n]*/g,
+    /** @param {string} m */ (m) => m.replace(/[^\n]/g, " "),
+  );
 
 // ── mini-cpp ────────────────────────────────────────────────────────────────
 // Both number tables hide behind preprocessor guards that MUST be honored:
@@ -87,28 +94,36 @@ const stripComments = (src) =>
 // points via __BITS_PER_LONG / __ARCH_WANT_* / __SC_3264. Tiny evaluator:
 // #if/#ifdef/#ifndef/#elif/#else/#endif, object-like #define/#undef,
 // defined(X), ==, &&, ||, !. Unknown identifiers evaluate to 0 (cpp rules).
+/** @param {string} src @param {Record<string,string>} initialDefines */
 function miniCpp(src, initialDefines) {
   const defines = new Map(Object.entries(initialDefines));
+  /** @param {string} expr */
   const evalExpr = (expr) => {
-    let e = expr.replace(/defined\s*\(\s*(\w+)\s*\)|defined\s+(\w+)/g, (_, a, b) =>
-      defines.has(a || b) ? "1" : "0",
+    let e = expr.replace(
+      /defined\s*\(\s*(\w+)\s*\)|defined\s+(\w+)/g,
+      /** @param {string} _ @param {string | undefined} a @param {string | undefined} b */ (
+        _,
+        a,
+        b,
+      ) => (defines.has(a || b || "") ? "1" : "0"),
     );
     for (let i = 0; i < 8; i++) {
       const e2 = e.replace(/\b[A-Za-z_]\w*\b/g, (id) => {
         const v = defines.get(id);
-        return v === undefined || v === "" ? "0" : String(v);
+        return v === undefined || v === "" ? "0" : v;
       });
       if (e2 === e) break;
       e = e2;
     }
     if (!/^[\d\s()&|!=<>+\-*]*$/.test(e)) return false;
     try {
-      return !!Function(`return (${e});`)();
+      return evaluateCppExpression(e);
     } catch {
       return false;
     }
   };
   const out = [];
+  /** @type {{active:boolean,taken:boolean}[]} */
   const stack = []; // { active, taken } per #if level
   const live = () => stack.every((f) => f.active);
   for (const raw of stripComments(src).replace(/\\\n/g, " ").split("\n")) {
@@ -124,11 +139,13 @@ function miniCpp(src, initialDefines) {
       else cond = defines.has(rest.trim().split(/\s/)[0]) === (dir === "ifdef");
       stack.push({ active: cond, taken: cond });
     } else if (dir === "elif") {
-      const f = stack[stack.length - 1];
+      const f = stack.at(-1);
+      if (!f) throw new Error(`Unmatched #${dir}`);
       f.active = !f.taken && evalExpr(rest);
       f.taken ||= f.active;
     } else if (dir === "else") {
-      const f = stack[stack.length - 1];
+      const f = stack.at(-1);
+      if (!f) throw new Error(`Unmatched #${dir}`);
       f.active = !f.taken;
       f.taken = true;
     } else if (dir === "endif") stack.pop();
@@ -140,11 +157,10 @@ function miniCpp(src, initialDefines) {
   }
   return { text: out.join("\n"), defines };
 }
+/** @param {Map<string,string>} defines @param {string | undefined} val @param {number} depth @returns {number | undefined} */
 const resolveNum = (defines, val, depth = 0) => {
   if (depth > 8 || val === undefined) return undefined;
-  const v = String(val)
-    .trim()
-    .replace(/^\(|\)$/g, "");
+  const v = val.trim().replace(/^\(|\)$/g, "");
   if (/^\d+$/.test(v)) return Number(v);
   if (/^[A-Za-z_]\w*$/.test(v)) return resolveNum(defines, defines.get(v), depth + 1);
   const sum = v.match(/^(\w+)\s*\+\s*(\d+)$/); // e.g. __NR_arch_specific_syscall + n
@@ -161,6 +177,7 @@ const resolveNum = (defines, val, depth = 0) => {
 const muslCpp = miniCpp(read(join(MUSL, "arch/wasm/bits/syscall.h.in")), {
   __SIZEOF_LONG__: "4",
 });
+/** @type {Map<string,number>} */
 const sysnum = new Map();
 for (const [k, v] of muslCpp.defines) {
   const n = resolveNum(muslCpp.defines, v);
@@ -174,7 +191,8 @@ for (const [k, v] of muslCpp.defines) {
 for (const m of read(join(MUSL, "src/internal/syscall.h")).matchAll(
   /^#define\s+SYS_(\w+)\s+SYS_(\w+)\s*$/gm,
 )) {
-  if (!sysnum.has(m[1]) && sysnum.has(m[2])) sysnum.set(m[1], sysnum.get(m[2]));
+  const target = sysnum.get(m[2]);
+  if (!sysnum.has(m[1]) && target !== undefined) sysnum.set(m[1], target);
 }
 
 // ── 2. musl: scan call sites ────────────────────────────────────────────────
@@ -187,6 +205,7 @@ const SITE_RE =
 // On wasm32 these expand to TWO long args (syscall_arch.h __SYSCALL_LL_E).
 const LL2_RE = /^__SYSCALL_LL_(E|O|PRW)\s*\(/;
 
+/** @param {string} s */
 function splitTopLevel(s) {
   const args = [];
   let depth = 0,
@@ -230,20 +249,34 @@ const FOREIGN_ARCH = new Set([
 // lseek.c's `#ifdef SYS__llseek` else-branch is recognized as dead code);
 // every other condition is left transparent — both branches get scanned,
 // which can only over-report, never miss a live site.
+/** @param {string} text */
 function blankDeadSysBranches(text) {
   const out = [];
+  /** @type {{state:string,taken:boolean,maybeTaken:boolean}[]} */
   const stack = []; // 'live' | 'dead' | 'transparent'
+  /** @param {string} s */
   const hasSys = (s) => /\b(SYS_|__NR_)\w+/.test(s);
+  /** @param {string} cond */
   const evalSys = (cond) => {
-    let e = cond
-      .replace(/defined\s*\(\s*(\w+)\s*\)|defined\s+(\w+)/g, (_, a, b) => {
-        const n = (a || b).replace(/^SYS_/, "").replace(/^__NR_/, "");
-        return sysnum.has(n) ? "1" : "0";
-      })
-      .replace(/\b(?:SYS_|__NR_)(\w+)\b/g, (_, n) => String(sysnum.get(n) ?? 0));
+    const e = cond
+      .replace(
+        /defined\s*\(\s*(\w+)\s*\)|defined\s+(\w+)/g,
+        /** @param {string} _ @param {string | undefined} a @param {string | undefined} b */ (
+          _,
+          a,
+          b,
+        ) => {
+          const n = (a || b || "").replace(/^SYS_/, "").replace(/^__NR_/, "");
+          return sysnum.has(n) ? "1" : "0";
+        },
+      )
+      .replace(
+        /\b(?:SYS_|__NR_)(\w+)\b/g,
+        /** @param {string} _ @param {string} n */ (_, n) => String(sysnum.get(n) ?? 0),
+      );
     if (!/^[\d\s()&|!=<>+\-*]*$/.test(e)) return null;
     try {
-      return !!Function(`return (${e});`)();
+      return evaluateCppExpression(e);
     } catch {
       return null;
     }
@@ -265,7 +298,7 @@ function blankDeadSysBranches(text) {
       }
       stack.push({ state, taken: state === "live", maybeTaken: state === "transparent" });
     } else if (dir === "elif" || dir === "else") {
-      const f = stack[stack.length - 1];
+      const f = stack.at(-1);
       if (f) {
         if (f.taken)
           f.state = "dead"; // an earlier branch was definitely taken
@@ -289,6 +322,10 @@ function blankDeadSysBranches(text) {
   return out.join("\n");
 }
 
+/** @typedef {{name:string,arity:number,file:string,line:number,via:string}} Site
+ * @typedef {Site & {locs:string[]}} SiteGroup
+ */
+/** @type {Site[]} */
 const sites = []; // { name, arity, file, line, via }
 const dynamicSites = []; // first arg isn't a SYS_ literal (wrappers) — info
 for (const file of walk(join(MUSL, "src"), [".c", ".h"]).concat(
@@ -338,7 +375,9 @@ for (const file of walk(join(MUSL, "src"), [".c", ".h"]).concat(
     if (m[2] !== "" && Number(m[2]) !== arity) {
       // Explicit __syscallN whose literal count disagrees with N — N wins
       // (that's the import actually linked), but flag it loudly.
-      console.error(`NOTE ${rel}:${line} explicit ${m[1]}${m[2]} called with ${arity} args`);
+      console.error(
+        `NOTE ${rel}:${String(line)} explicit ${m[1]}${m[2]} called with ${String(arity)} args`,
+      );
       arity = Number(m[2]);
     }
     sites.push({ name, arity, file: rel, line, via: m[1] + m[2] });
@@ -362,9 +401,12 @@ const kCpp = miniCpp(
     read(join(KERNEL, "include/uapi/asm-generic/unistd.h")).replace(/^\s*#\s*include.*$/gm, ""),
   { __BITS_PER_LONG: "32" },
 );
+/** @type {Map<number,string>} */
 const numToEntry = new Map(); // num -> sys_*
+/** @type {Map<string,number>} */
 const nameToNum = new Map(); // __NR name -> num (for the overwrite parse)
 {
+  /** @param {string} nrTok @param {string} entry */
   const reg = (nrTok, entry) => {
     const num = resolveNum(kCpp.defines, nrTok);
     if (num === undefined) return;
@@ -403,7 +445,9 @@ for (const f of ["kernel/sys_ni.c", "arch/wasm/kernel/sys_wasm.c"]) {
 }
 
 // ── 4. kernel: entry name -> SYSCALL_DEFINEk arity ──────────────────────────
+/** @type {Map<string,Set<number>>} */
 const kernArity = new Map(); // bare name -> Set(k)
+/** @type {Map<string,boolean>} */
 const kern64 = new Map(); // bare name -> true if any DEFINE has a raw 64-bit param
 const DEF_RE = /\bSYSCALL_DEFINE([0-6])\(\s*(\w+)\s*([\s\S]*?)\)\s*\n?\s*\{/g;
 for (const file of walk(KERNEL, [".c"])) {
@@ -411,8 +455,9 @@ for (const file of walk(KERNEL, [".c"])) {
   if (!text.includes("SYSCALL_DEFINE")) continue;
   for (const m of stripComments(text).matchAll(DEF_RE)) {
     const [, k, name, params] = m;
-    if (!kernArity.has(name)) kernArity.set(name, new Set());
-    kernArity.get(name).add(Number(k));
+    const arities = kernArity.get(name) ?? new Set();
+    arities.add(Number(k));
+    kernArity.set(name, arities);
     // params are (type, name) pairs; a raw (non-pointer) 64-bit scalar type
     // is an i64 in the wasm signature — uncallable from the all-i32
     // __wasm_syscall_N dispatch even when the arity matches.
@@ -427,11 +472,13 @@ for (const file of walk(KERNEL, [".c"])) {
 
 // ── 5. cross-check ──────────────────────────────────────────────────────────
 // Group identical (name, arity) sites.
+/** @type {Map<string,SiteGroup>} */
 const groups = new Map();
 for (const s of sites) {
-  const key = `${s.name}@${s.arity}`;
-  if (!groups.has(key)) groups.set(key, { ...s, locs: [] });
-  groups.get(key).locs.push(`${s.file}:${s.line}`);
+  const key = `${s.name}@${String(s.arity)}`;
+  const group = groups.get(key) ?? { ...s, locs: [] };
+  group.locs.push(`${s.file}:${String(s.line)}`);
+  groups.set(key, group);
 }
 
 const mismatches = [],
@@ -470,7 +517,7 @@ for (const g of [...groups.values()].sort((a, b) => a.name.localeCompare(b.name)
   }
   if (!arities.has(g.arity)) {
     const rec = { ...g, num, entry, kernel: [...arities].join("/"), cond: condSyscall.has(bare) };
-    if (ALLOWLIST.has(`${g.name}@${g.arity}`)) allowlisted.push(rec);
+    if (ALLOWLIST.has(`${g.name}@${String(g.arity)}`)) allowlisted.push(rec);
     else if (rec.cond) condMismatch.push(rec);
     else mismatches.push(rec);
   } else {
@@ -479,62 +526,76 @@ for (const g of [...groups.values()].sort((a, b) => a.name.localeCompare(b.name)
   }
 }
 
+/** @param {SiteGroup} g @param {string} extra */
 const fmt = (g, extra = "") =>
-  `  ${g.name} — musl calls with ${g.arity} arg(s)${extra}\n` +
+  `  ${g.name} — musl calls with ${String(g.arity)} arg(s)${extra}\n` +
   g.locs.map((l) => `      ${l}`).join("\n");
 
-console.log(`musl call sites: ${sites.length} (${groups.size} unique name+arity)`);
-console.log(`kernel: ${numToEntry.size} table slots, ${kernArity.size} SYSCALL_DEFINE names\n`);
+console.log(`musl call sites: ${String(sites.length)} (${String(groups.size)} unique name+arity)`);
+console.log(
+  `kernel: ${String(numToEntry.size)} table slots, ${String(kernArity.size)} SYSCALL_DEFINE names\n`,
+);
 
 console.log(
-  `── ACTIVE MISMATCHES (syscall is compiled in -> reachable kernel panic): ${mismatches.length}`,
+  `── ACTIVE MISMATCHES (syscall is compiled in -> reachable kernel panic): ${String(mismatches.length)}`,
 );
 for (const g of mismatches)
-  console.log(fmt(g, `, kernel ${g.entry} is SYSCALL_DEFINE${g.kernel} [nr ${g.num}]`));
+  console.log(fmt(g, `, kernel ${g.entry} is SYSCALL_DEFINE${g.kernel} [nr ${String(g.num)}]`));
 
 console.log(
-  `\n── COND_SYSCALL mismatches (compiled out now -> ENOSYS; PANIC if the CONFIG is enabled without fixing the musl arity): ${condMismatch.length}`,
+  `\n── COND_SYSCALL mismatches (compiled out now -> ENOSYS; PANIC if the CONFIG is enabled without fixing the musl arity): ${String(condMismatch.length)}`,
 );
 for (const g of condMismatch)
   console.log(
-    fmt(g, `, kernel ${g.entry} is SYSCALL_DEFINE${g.kernel} but COND_SYSCALL-gated [nr ${g.num}]`),
+    fmt(
+      g,
+      `, kernel ${g.entry} is SYSCALL_DEFINE${g.kernel} but COND_SYSCALL-gated [nr ${String(g.num)}]`,
+    ),
   );
 
 if (allowlisted.length) {
-  console.log(`\n── allowlisted mismatches (accepted, see ALLOWLIST): ${allowlisted.length}`);
+  console.log(
+    `\n── allowlisted mismatches (accepted, see ALLOWLIST): ${String(allowlisted.length)}`,
+  );
   for (const g of allowlisted) console.log(fmt(g, `, kernel SYSCALL_DEFINE${g.kernel}`));
 }
 
 console.log(
-  `\n── 64-bit-param syscalls reached with matching arity (verify types!): ${warn64.length}`,
+  `\n── 64-bit-param syscalls reached with matching arity (verify types!): ${String(warn64.length)}`,
 );
 for (const g of warn64) console.log(fmt(g, ` -> ${g.entry} has a raw 64-bit param`));
 
 console.log(
-  `\n── wired to a *_time32 entry (compiled out: COMPAT_32BIT_TIME=n -> ENOSYS; safe): ${time32.length}`,
+  `\n── wired to a *_time32 entry (compiled out: COMPAT_32BIT_TIME=n -> ENOSYS; safe): ${String(time32.length)}`,
 );
 for (const g of time32)
-  console.log(`  ${g.name}@${g.arity} -> ${g.entry} [nr ${g.num}] (${g.locs.length} site(s))`);
+  console.log(
+    `  ${g.name}@${String(g.arity)} -> ${g.entry} [nr ${String(g.num)}] (${String(g.locs.length)} site(s))`,
+  );
 
-console.log(`\n── not wired for wasm32 (-ENOSYS at runtime; safe — Class 2): ${notWired.length}`);
+console.log(
+  `\n── not wired for wasm32 (-ENOSYS at runtime; safe — Class 2): ${String(notWired.length)}`,
+);
 for (const g of notWired)
-  console.log(`  ${g.name}@${g.arity} [nr ${g.num}] (${g.locs.length} site(s))`);
+  console.log(
+    `  ${g.name}@${String(g.arity)} [nr ${String(g.num)}] (${String(g.locs.length)} site(s))`,
+  );
 
-console.log(`\n── no wasm syscall number (dead #ifdef code on wasm): ${noNumber.length}`);
-console.log("  " + noNumber.map((g) => `${g.name}@${g.arity}`).join(", "));
+console.log(`\n── no wasm syscall number (dead #ifdef code on wasm): ${String(noNumber.length)}`);
+console.log("  " + noNumber.map((g) => `${g.name}@${String(g.arity)}`).join(", "));
 
 if (unknownEntry.length) {
   console.log(
-    `\n── kernel entry not found via SYSCALL_DEFINE (triage manually): ${unknownEntry.length}`,
+    `\n── kernel entry not found via SYSCALL_DEFINE (triage manually): ${String(unknownEntry.length)}`,
   );
-  for (const g of unknownEntry) console.log(fmt(g, ` -> ${g.entry} [nr ${g.num}]`));
+  for (const g of unknownEntry) console.log(fmt(g, ` -> ${g.entry} [nr ${String(g.num)}]`));
 }
 
 console.log(
-  `\n── dynamic-nr sites (wrappers; nr not a SYS_ literal — info): ${dynamicSites.length}`,
+  `\n── dynamic-nr sites (wrappers; nr not a SYS_ literal — info): ${String(dynamicSites.length)}`,
 );
 for (const d of dynamicSites)
-  console.log(`      ${d.file}:${d.line}  ${d.head.replace(/\s+/g, " ")}(…)`);
+  console.log(`      ${d.file}:${String(d.line)}  ${d.head.replace(/\s+/g, " ")}(…)`);
 
-console.log(`\nOK (arity matches a wired SYSCALL_DEFINE): ${okCount}`);
+console.log(`\nOK (arity matches a wired SYSCALL_DEFINE): ${String(okCount)}`);
 process.exit(mismatches.length ? 1 : 0);

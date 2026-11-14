@@ -64,15 +64,17 @@ export const bindings: readonly ServiceBinding[] = [
         },
         { signal: c.signal },
       );
-      wrapMailWatch.after(r, "cancel", () => a.fn.release());
+      wrapMailWatch.after(r, "cancel", () => {
+        a.fn.release();
+      });
       return wrapMailWatch.wrap(r);
     },
     forwardBody: (a, _c) =>
       M.forwardBody(
         ((r) => ({
           ...compact(r),
-          readAt: r?.readAt == null ? null : r.readAt,
-          kind: r?.kind == null ? null : r.kind,
+          readAt: r.readAt == null ? null : r.readAt,
+          kind: r.kind == null ? null : r.kind,
         }))(a.env),
         a.whenText,
       ),
@@ -83,8 +85,8 @@ export const bindings: readonly ServiceBinding[] = [
           ...compact(r),
           envelope: ((r) => ({
             ...compact(r),
-            readAt: r?.readAt == null ? null : r.readAt,
-            kind: r?.kind == null ? null : r.kind,
+            readAt: r.readAt == null ? null : r.readAt,
+            kind: r.kind == null ? null : r.kind,
           }))(r.envelope),
         }))(a.item),
         a.folder,
@@ -95,8 +97,8 @@ export const bindings: readonly ServiceBinding[] = [
       M.replyBody(
         ((r) => ({
           ...compact(r),
-          readAt: r?.readAt == null ? null : r.readAt,
-          kind: r?.kind == null ? null : r.kind,
+          readAt: r.readAt == null ? null : r.readAt,
+          kind: r.kind == null ? null : r.kind,
         }))(a.env),
         a.whenText,
       ),

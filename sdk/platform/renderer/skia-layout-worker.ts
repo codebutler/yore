@@ -80,7 +80,8 @@ scope.postMessage({ type: "loaded" });
 function makeText(fonts: LayoutFonts): SkiaText {
   // Missing glyphs are the main thread's to fetch: it paints the same text
   // with its own SkiaText, whose sink fires there.
-  return new SkiaText(kit!, fonts, { missingGlyphs: () => {} });
+  if (!kit) throw new Error("Layout worker drawing kit is not initialized");
+  return new SkiaText(kit, fonts, { missingGlyphs: () => {} });
 }
 
 async function handle(data: LayoutToWorker): Promise<void> {

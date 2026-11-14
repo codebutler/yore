@@ -1,3 +1,7 @@
+import { required as requiredFixtureValue } from "../../../std/testing/required.ts";
+import { optionalTestKernel } from "../test-widget-node.ts";
+import { TestWidgetNode } from "../test-widget-node.ts";
+import { widgetKernel } from "../widget-kernel-access.ts";
 import { expect, test } from "bun:test";
 import type { KeyInput } from "../../../platform/keyboard.ts";
 import { RecordingRenderer, WidgetNode } from "../../widget-kernel.ts";
@@ -6,6 +10,7 @@ import { Input } from "./input.ts";
 import { DataTable, type DataTableRow } from "./data-table.ts";
 import { recordingEnvironment } from "../../test-environment.ts";
 import { memoryWidgetState } from "../host-services.ts";
+import { itemAt } from "../../../std/array.ts";
 
 const NAME = [{ id: "name", header: "Name" }] as const;
 const named = (names: readonly string[], selected: ReadonlySet<string> = new Set()) =>
@@ -17,17 +22,22 @@ test("DataTable row adapters expose configured widgets and ids after sorting", (
   const table = new DataTable().columns([...NAME]).data(rows);
   table.onRowBuilt((id) => {
     configured.push(id);
-    table.rowWidget(id)!.semantics({ label: id });
+    widgetKernel(
+      requiredFixtureValue(
+        table.rowWidget(id),
+        "DataTable row adapters expose configured widgets and ids after sorting requires table.rowWidget(id)",
+      ),
+    ).semantics({ label: id });
   });
 
   const renderer = new RecordingRenderer();
-  const mounted = table.mount(renderer, "root");
-  const renderedTable = table.childNodes[0];
+  const mounted = widgetKernel(table).mount(renderer, "root");
+  const renderedTable = itemAt(table.childNodes, 0);
   const header = renderedTable?.childNodes[0]?.childNodes[0]?.childNodes[0];
   expect(header).toBeDefined();
   renderer.emit({
     type: "press",
-    id: header!.id,
+    id: header.id,
     button: 0,
     clientX: 10,
     clientY: 10,
@@ -40,13 +50,13 @@ test("DataTable row adapters expose configured widgets and ids after sorting", (
   table.onRowContextMenu((info) =>
     context.push({ id: info.id, x: info.x, y: info.y, shift: info.modifiers.shift }),
   );
-  const sortedRenderedTable = table.childNodes[0];
+  const sortedRenderedTable = itemAt(table.childNodes, 0);
   const sortedBody = sortedRenderedTable?.childNodes[1];
   const alpha = sortedBody?.childNodes[0];
   expect(alpha).toBeDefined();
   renderer.emit({
     type: "context-press",
-    id: alpha!.id,
+    id: alpha.id,
     clientX: 42,
     clientY: 24,
     modifiers: { shift: true, alt: false, ctrl: false, meta: true },
@@ -64,11 +74,11 @@ test("DataTable invokes its empty context adapter with coordinates and modifiers
     .columns([...NAME])
     .onEmptyContextMenu((info) => calls.push({ x: info.x, y: info.y, meta: info.modifiers.meta }));
   const renderer = new RecordingRenderer();
-  const mounted = table.mount(renderer, "root");
+  const mounted = widgetKernel(table).mount(renderer, "root");
   const body = table.childNodes[0]?.childNodes[1];
   renderer.emit({
     type: "context-press",
-    id: body!.id,
+    id: body.id,
     clientX: 8,
     clientY: 9,
     modifiers: { shift: false, alt: false, ctrl: false, meta: true },
@@ -80,13 +90,13 @@ test("DataTable invokes its empty context adapter with coordinates and modifiers
 test("DataTable leaves context presses unhandled without an adapter", () => {
   const table = new DataTable().columns([...NAME]).data(rows);
   const renderer = new RecordingRenderer();
-  const mounted = table.mount(renderer, "root");
+  const mounted = widgetKernel(table).mount(renderer, "root");
   const row = table.childNodes[0]?.childNodes[1]?.childNodes[0];
 
   expect(
     renderer.emit({
       type: "context-press",
-      id: row!.id,
+      id: row.id,
       clientX: 4,
       clientY: 5,
       modifiers: { shift: false, alt: false, ctrl: false, meta: false },
@@ -103,13 +113,13 @@ test("DataTable opens a row on double-click even when the click handler re-rende
     .onRowClick(() => table.data(named(["Zulu", "Alpha"])))
     .onRowDblClick((id) => opened.push(id));
   const renderer = new RecordingRenderer();
-  const mounted = table.mount(renderer, "root");
+  const mounted = widgetKernel(table).mount(renderer, "root");
   const press = (clickCount: number) => {
     const row = table.childNodes[0]?.childNodes[1]?.childNodes[0];
     expect(row).toBeDefined();
     renderer.emit({
       type: "press",
-      id: row!.id,
+      id: row.id,
       button: 0,
       clientX: 10,
       clientY: 40,
@@ -186,9 +196,9 @@ function keyFixture(options: { multi?: boolean; selection?: boolean; actions?: b
   if (options.selection !== false) table.rowSelection();
   if (options.multi) table.multiSelect();
   const renderer = new RecordingRenderer();
-  const before = new WidgetNode("button");
-  const after = new WidgetNode("button");
-  const mounted = new WidgetNode("column")
+  const before = new TestWidgetNode("button");
+  const after = new TestWidgetNode("button");
+  const mounted = new TestWidgetNode("column")
     .append(before)
     .append(table)
     .append(after)
@@ -197,7 +207,7 @@ function keyFixture(options: { multi?: boolean; selection?: boolean; actions?: b
   const inputs = renderer.mounts[0].inputs;
   const press = (value: string, modifiers: Partial<Record<"shift" | "ctrl", boolean>> = {}) =>
     inputs.key(key(value, modifiers));
-  const bodyRow = (index: number) => table.childNodes[0]!.childNodes[1]!.childNodes[index]!;
+  const bodyRow = (index: number) => table.childNodes[0].childNodes[1].childNodes[index];
   const focusIds = () => renderer.commands.filter((c) => c.type === "focus").map((c) => c.id);
   const scrolled = () =>
     renderer.commands.filter((c) => c.type === "scroll-into-view").map((c) => c.id);
@@ -228,7 +238,7 @@ test("DataTable is one Tab stop; its rows are not", () => {
   inputs.observeFocus({ id: after.id, focused: true });
   press("Tab", { shift: true });
   expect(focusIds()).toEqual([table.id, after.id, table.id]);
-  expect(table.state.semantics.role).toBe("grid");
+  expect(widgetKernel(table).state.semantics.role).toBe("grid");
   mounted.dispose();
 });
 
@@ -245,8 +255,8 @@ test("DataTable navigation keys report rows through onRowClick and reveal them",
   expect(clicks.map((click) => click.name)).toEqual(["Delta", "Alpha", "Echo", "Delta"]);
   // Each click refreshed the table; the reveal targets the rebuilt row.
   expect(scrolled().at(-1)).toBe(bodyRow(0).id);
-  expect(bodyRow(0).state.semantics.selected).toBe(true);
-  expect(bodyRow(1).state.semantics.selected).toBe(false);
+  expect(widgetKernel(bodyRow(0)).state.semantics.selected).toBe(true);
+  expect(widgetKernel(bodyRow(1)).state.semantics.selected).toBe(false);
   mounted.dispose();
 });
 
@@ -264,7 +274,7 @@ test("DataTable keys continue from a clicked row and follow the sorted order", (
       modifiers: { shift: false, alt: false, ctrl: false, meta: false },
     });
   // Sort by name, then click "Bravo" (the second row).
-  emitPress(table.childNodes[0]!.childNodes[0]!.childNodes[0]!.childNodes[0]!.id);
+  emitPress(table.childNodes[0].childNodes[0].childNodes[0].childNodes[0].id);
   emitPress(bodyRow(1).id);
   // The click focused the table so the keys land here.
   expect(renderer.commands.filter((c) => c.type === "focus").map((c) => c.id)).toEqual([table.id]);
@@ -340,24 +350,24 @@ test("DataTable without a selection moves a cursor ring and Enter activates", ()
     .data(letters)
     .onRowClick((click) => activated.push(click.id));
   const renderer = new RecordingRenderer();
-  const bareMount = new WidgetNode("column").append(bare).mount(renderer, "window");
+  const bareMount = new TestWidgetNode("column").append(bare).mount(renderer, "window");
   const bareInputs = renderer.mounts[0].inputs;
   bareInputs.observeFocus({ id: bare.id, focused: true });
   bareInputs.key(key("ArrowDown"));
   bareInputs.key(key("ArrowDown"));
   expect(activated).toEqual([]);
-  const ringed = bare.childNodes[0]!.childNodes[1]!.childNodes[1]!;
-  expect(ringed.state.paint.focusMark).toBe(true);
+  const ringed = bare.childNodes[0].childNodes[1].childNodes[1];
+  expect(widgetKernel(ringed).state.paint.focusMark).toBe(true);
   bareInputs.key(key("Enter"));
   expect(activated).toEqual(["Alpha"]);
   bareInputs.observeFocus({ id: bare.id, focused: false });
-  expect(ringed.state.paint.focusMark).toBe(false);
+  expect(widgetKernel(ringed).state.paint.focusMark).toBe(false);
   bareMount.dispose();
 
   // With a dblclick action, Enter prefers it; arrows still report nothing.
   inputs.observeFocus({ id: table.id, focused: true });
   press("ArrowDown");
-  expect(bodyRow(0).state.paint.focusMark).toBe(true);
+  expect(widgetKernel(bodyRow(0)).state.paint.focusMark).toBe(true);
   expect(clicks).toEqual([]);
   mounted.dispose();
 });
@@ -378,7 +388,7 @@ test("DataTable with no row actions leaves the keys to the browser", () => {
   for (const value of ["ArrowDown", "End", "PageDown", "Enter"])
     expect(press(value).response).toEqual({ type: "ignored" });
   // A read-only table is still one Tab stop, but shows no row cursor.
-  expect(bodyRow(1).state.paint.focusMark).toBeUndefined();
+  expect(widgetKernel(bodyRow(1)).state.paint.focusMark).toBeUndefined();
   mounted.dispose();
 });
 
@@ -392,13 +402,15 @@ test("DataTable keeps the keys when a refresh disposes a focused cell widget", (
     ])
     .data(withQuit());
   const renderer = new RecordingRenderer();
-  const before = new WidgetNode("button");
-  const mounted = new WidgetNode("column").append(before).append(table).mount(renderer, "window");
+  const before = new TestWidgetNode("button");
+  const mounted = new TestWidgetNode("column")
+    .append(before)
+    .append(table)
+    .mount(renderer, "window");
   mounted.selectInputLead(true);
   const inputs = renderer.mounts[0].inputs;
   const focusIds = () => renderer.commands.filter((c) => c.type === "focus").map((c) => c.id);
-  const quit = () =>
-    table.childNodes[0]!.childNodes[1]!.childNodes[0]!.childNodes[1]!.childNodes[0]!;
+  const quit = () => table.childNodes[0].childNodes[1].childNodes[0].childNodes[1].childNodes[0];
   inputs.observeFocus({ id: table.id, focused: true });
   inputs.key(key("Tab"));
   const first = quit();
@@ -427,9 +439,9 @@ test("DataTable keeps a cell widget across renders and disposes it when its row 
       { id: "b", cells: ["b", dropped] },
     ]);
   const renderer = new RecordingRenderer();
-  const mounted = table.mount(renderer, "root");
+  const mounted = widgetKernel(table).mount(renderer, "root");
   // A sort re-renders every row: the app's widgets move, they are not disposed.
-  const header = table.childNodes[0]!.childNodes[0]!.childNodes[0]!.childNodes[0]!;
+  const header = table.childNodes[0].childNodes[0].childNodes[0].childNodes[0];
   renderer.emit({
     type: "press",
     id: header.id,
@@ -456,10 +468,13 @@ test("DataTable retains the focused cell and its row when selection and data ref
   table.data(data()).onRowClick(() => table.data(data(true)));
   input.onInput(() => table.data(data(true)));
   const renderer = new RecordingRenderer();
-  const mounted = table.mount(renderer, "root");
+  const mounted = widgetKernel(table).mount(renderer, "root");
   mounted.selectInputLead(true);
   const inputs = renderer.mounts[0].inputs;
-  const row = table.rowWidget("a")!;
+  const row = requiredFixtureValue(
+    table.rowWidget("a"),
+    'DataTable retains the focused cell and its row when selection and data refresh requires table.rowWidget("a")',
+  );
   const cell = input.parent;
   inputs.observeFocus({ id: input.id, focused: true });
   const commands = renderer.commands.length;
@@ -479,7 +494,7 @@ test("DataTable retains the focused cell and its row when selection and data ref
     expect(input.parent).toBe(cell);
     expect(table.rowWidget("a")).toBe(row);
   }
-  expect(row.state.semantics.selected).toBe(true);
+  expect(widgetKernel(row).state.semantics.selected).toBe(true);
   expect(renderer.commands.slice(commands).filter((c) => c.type === "focus")).toEqual([]);
   expect(
     renderer.commands.slice(commands).some((c) => c.type === "release" && c.id === input.id),
@@ -508,7 +523,7 @@ test("DataTable retains existing editors when another row is added or removed", 
   const b = { id: "b", cells: [second] };
   const table = new DataTable().columns(NAME).data([a]);
   const renderer = new RecordingRenderer();
-  const mounted = table.mount(renderer, "root");
+  const mounted = widgetKernel(table).mount(renderer, "root");
   const cell = first.parent;
   const row = table.rowWidget("a");
   table.data([a, b]);
@@ -527,11 +542,11 @@ test("DataTable keeps the column widths as its horizontal scrolling minimum", ()
       { id: "b", header: "B", width: 220 },
     ])
     .data([{ id: "row", cells: ["one", "two"] }]);
-  const rendered = table.childNodes[0]!;
-  expect(rendered.state.layout.minWidth).toEqual({ unit: "px", value: 400 });
+  const rendered = table.childNodes[0];
+  expect(widgetKernel(rendered).state.layout.minWidth).toEqual({ unit: "px", value: 400 });
   table.columns([{ id: "b", header: "B", width: 500 }]);
   expect(table.childNodes[0]).toBe(rendered);
-  expect(rendered.state.layout.minWidth).toEqual({ unit: "px", value: 500 });
+  expect(widgetKernel(rendered).state.layout.minWidth).toEqual({ unit: "px", value: 500 });
 });
 
 // ── Windowing (#1994) ──────────────────────────────────────────────────────
@@ -555,15 +570,23 @@ function windowFixture(count: number) {
     })
     .onRowBuilt((id) => built.push(id));
   const renderer = new RecordingRenderer();
-  const mounted = table.mount(renderer, "root");
-  const body = () => table.childNodes[0]!.childNodes[1]!;
+  const mounted = widgetKernel(table).mount(renderer, "root");
+  const body = () => table.childNodes[0].childNodes[1];
   const realized = () =>
     body()
-      .childNodes.map((row) => row.childNodes[0]?.state.content.text)
+      .childNodes.map((row) => optionalTestKernel(row.childNodes[0])?.state.content.text)
       .filter((text): text is string => !!text);
   const spacerHeights = () => {
     const nodes = body().childNodes;
-    return [nodes[0]!.state.layout.height, nodes.at(-1)!.state.layout.height];
+    return [
+      widgetKernel(nodes[0]).state.layout.height,
+      widgetKernel(
+        requiredFixtureValue(
+          nodes.at(-1),
+          "sdk/gui/internal/widgets/data-table.test.ts requires nodes.at(-1)",
+        ),
+      ).state.layout.height,
+    ];
   };
   const scrollTops = () =>
     renderer.commands.flatMap((c) => (c.type === "scroll-to" && c.id === table.id ? [c.top] : []));
@@ -588,7 +611,7 @@ test("DataTable realizes only the rows near the view past 400 rows", () => {
   expect(scrolled).not.toContain("r00000");
   expect(spacerHeights()[0]).toEqual({
     unit: "px",
-    value: Number(scrolled[0]!.slice(1)) * 24,
+    value: Number(scrolled[0].slice(1)) * 24,
   });
   mounted.dispose();
 });
@@ -641,7 +664,7 @@ test("A cell widget outlives its row leaving the window and comes back with it",
   const rows = many(5000).map((row, i) => (i === 0 ? { ...row, cells: [button] } : row));
   const table = new DataTable().columns([...NAME]).data(rows);
   const renderer = new RecordingRenderer();
-  const mounted = table.mount(renderer, "root");
+  const mounted = widgetKernel(table).mount(renderer, "root");
   renderer.emit({ type: "resize", id: table.id, width: 320, height: 240 });
   expect(button.parent).not.toBeNull();
   renderer.emit({ type: "scroll", id: table.id, left: 0, top: 24 * 3000, width: 320, height: 240 });
@@ -657,11 +680,11 @@ test("A cell widget outlives its row leaving the window and comes back with it",
 test("Growing past 400 rows while scrolled windows around the scroll, and shrinking keeps every row", () => {
   const table = new DataTable().columns([...NAME]).data(many(400));
   const renderer = new RecordingRenderer();
-  const mounted = table.mount(renderer, "root");
+  const mounted = widgetKernel(table).mount(renderer, "root");
   const texts = () =>
-    table.childNodes[0]!.childNodes[1]!.childNodes.map(
-      (row) => row.childNodes[0]?.state.content.text,
-    ).filter((text): text is string => !!text);
+    table.childNodes[0].childNodes[1].childNodes
+      .map((row) => optionalTestKernel(row.childNodes[0])?.state.content.text)
+      .filter((text): text is string => !!text);
   renderer.emit({ type: "resize", id: table.id, width: 320, height: 299 });
   renderer.emit({ type: "scroll", id: table.id, left: 0, top: 8000, width: 320, height: 299 });
   table.data(many(401));
@@ -682,7 +705,7 @@ test("Disposing a windowed table disposes every cell widget it owns, realized or
   }));
   const table = new DataTable().columns([...NAME]).data(rows);
   const renderer = new RecordingRenderer();
-  const mounted = table.mount(renderer, "root");
+  const mounted = widgetKernel(table).mount(renderer, "root");
   mounted.dispose();
   table.dispose();
   expect(cleaned).toBe(401);
@@ -705,7 +728,7 @@ test("DataTable keeps its columns in the environment it is shown in", () => {
       .persist("t.files");
   const first = host();
   const table = make();
-  table.mount(first.renderer, "root", first.environment);
+  widgetKernel(table).mount(first.renderer, "root", first.environment);
   values.set("yore-table.t.files", JSON.stringify({ sorting: [{ id: "name", desc: false }] }));
   const second = host();
   const restored = make();
@@ -713,7 +736,7 @@ test("DataTable keeps its columns in the environment it is shown in", () => {
   const rowTexts = (t: DataTable) => {
     const out: string[] = [];
     const visit = (n: WidgetNode) => {
-      const text = n.state.content.text;
+      const text = widgetKernel(n).state.content.text;
       if (text === "Alpha" || text === "Zulu") out.push(text);
       n.childNodes.forEach(visit);
     };

@@ -105,24 +105,30 @@ describe("native SQLite userFS codec", () => {
         });
       });
 
-      await expect(
-        storage.importVersionSnapshot({
-          vid: 41,
-          recordId: live.id,
-          ts: 101,
-          size: 4,
-          snapshot: { ...historic, body: "oops" },
-        }),
-      ).rejects.toThrow();
-      await expect(
-        storage.importVersionSnapshot({
-          vid: 42,
-          recordId: live.id,
-          ts: 101,
-          size: 4,
-          snapshot: { ...historic, id: "wrong" },
-        }),
-      ).rejects.toThrow("does not match");
+      {
+        expect(
+          storage.importVersionSnapshot({
+            vid: 41,
+            recordId: live.id,
+            ts: 101,
+            size: 4,
+            snapshot: { ...historic, body: "oops" },
+          }),
+        ).rejects.toThrow();
+        await Promise.resolve();
+      }
+      {
+        expect(
+          storage.importVersionSnapshot({
+            vid: 42,
+            recordId: live.id,
+            ts: 101,
+            size: 4,
+            snapshot: { ...historic, id: "wrong" },
+          }),
+        ).rejects.toThrow("does not match");
+        await Promise.resolve();
+      }
     } finally {
       await storage.dispose();
     }
@@ -202,24 +208,39 @@ describe("native SQLite userFS codec", () => {
     const fs = createNativeSqliteUserFs({ rootDirectory: root });
     try {
       await fs.init();
-      await expect(fs.write("/date", { type: "file", value: new Date() })).rejects.toThrow(
-        "does not support a non-plain object",
-      );
-      await expect(
-        fs.write("/buffer", { type: "file", value: new ArrayBuffer(2) }),
-      ).rejects.toThrow("does not support a non-plain object");
-      await expect(fs.write("/nan", { type: "file", value: Number.NaN })).rejects.toThrow(
-        "does not support a non-finite number",
-      );
+      {
+        expect(fs.write("/date", { type: "file", value: new Date() })).rejects.toThrow(
+          "does not support a non-plain object",
+        );
+        await Promise.resolve();
+      }
+      {
+        expect(fs.write("/buffer", { type: "file", value: new ArrayBuffer(2) })).rejects.toThrow(
+          "does not support a non-plain object",
+        );
+        await Promise.resolve();
+      }
+      {
+        expect(fs.write("/nan", { type: "file", value: Number.NaN })).rejects.toThrow(
+          "does not support a non-finite number",
+        );
+        await Promise.resolve();
+      }
       const cyclic: Record<string, unknown> = {};
       cyclic.self = cyclic;
-      await expect(fs.write("/cycle", { type: "file", value: cyclic })).rejects.toThrow(
-        "does not support a cyclic or shared object graph",
-      );
+      {
+        expect(fs.write("/cycle", { type: "file", value: cyclic })).rejects.toThrow(
+          "does not support a cyclic or shared object graph",
+        );
+        await Promise.resolve();
+      }
       const shared = { value: 1 };
-      await expect(fs.write("/shared", { type: "file", a: shared, b: shared })).rejects.toThrow(
-        "does not support a cyclic or shared object graph",
-      );
+      {
+        expect(fs.write("/shared", { type: "file", a: shared, b: shared })).rejects.toThrow(
+          "does not support a cyclic or shared object graph",
+        );
+        await Promise.resolve();
+      }
       expect(await fs.list("/")).toEqual([]);
     } finally {
       await fs.dispose();
@@ -242,15 +263,21 @@ describe("native SQLite userFS codec", () => {
         },
       });
       accessor.length = 1;
-      await expect(fs.write("/accessor", { type: "file", value: accessor })).rejects.toThrow(
-        "does not support an accessor",
-      );
+      {
+        expect(fs.write("/accessor", { type: "file", value: accessor })).rejects.toThrow(
+          "does not support an accessor",
+        );
+        await Promise.resolve();
+      }
       expect(getterCalls).toBe(0);
 
       class ArraySubclass extends Array<number> {}
-      await expect(
-        fs.write("/subclass", { type: "file", value: new ArraySubclass(1, 2) }),
-      ).rejects.toThrow("does not support an Array subclass");
+      {
+        expect(
+          fs.write("/subclass", { type: "file", value: new ArraySubclass(1, 2) }),
+        ).rejects.toThrow("does not support an Array subclass");
+        await Promise.resolve();
+      }
 
       let customMethodCalls = 0;
       const custom = [1] as number[] & { map: () => never };
@@ -261,9 +288,12 @@ describe("native SQLite userFS codec", () => {
           throw new Error("custom map was invoked");
         },
       });
-      await expect(fs.write("/custom", { type: "file", value: custom })).rejects.toThrow(
-        "does not support symbolic or non-index array properties",
-      );
+      {
+        expect(fs.write("/custom", { type: "file", value: custom })).rejects.toThrow(
+          "does not support symbolic or non-index array properties",
+        );
+        await Promise.resolve();
+      }
       expect(customMethodCalls).toBe(0);
     } finally {
       await fs.dispose();
@@ -344,7 +374,11 @@ describe("native SQLite userFS codec", () => {
     }>;
     expect(rows).toHaveLength(2);
     expect(rows.some((row) => row.id === initialBlob.id)).toBe(true);
-    expect(rows.map((row) => [...row.bytes]).sort()).toEqual([
+    expect(
+      rows
+        .map((row) => [...row.bytes])
+        .sort((a, b) => (a.join(",") < b.join(",") ? -1 : a.join(",") > b.join(",") ? 1 : 0)),
+    ).toEqual([
       [1, 2],
       [3, 4],
     ]);
@@ -470,6 +504,8 @@ describe("native SQLite userFS transaction and connection ownership", () => {
               type: "file",
               modifiedAt: 1,
             });
+            // Retain the original failure value in this propagation/cleanup regression.
+            // oxlint-disable-next-line typescript/only-throw-error
             throw thrown;
           }),
         );
@@ -506,9 +542,12 @@ describe("native SQLite userFS transaction and connection ownership", () => {
     });
     const firstDispose = storage.dispose();
     expect(storage.dispose()).toBe(firstDispose);
-    await expect(storage.read((transaction) => transaction.getRecord("accepted"))).rejects.toThrow(
-      "disposed",
-    );
+    {
+      expect(storage.read((transaction) => transaction.getRecord("accepted"))).rejects.toThrow(
+        "disposed",
+      );
+      await Promise.resolve();
+    }
     expect(await write).toBe("written");
     expect((await read)?.id).toBe("accepted");
     await firstDispose;
@@ -524,9 +563,12 @@ describe("native SQLite userFS transaction and connection ownership", () => {
       return transaction.getRecord(USER_FS_ROOT_ID);
     });
     const stale = escaped as unknown as UserFsReadTransaction;
-    await expect(stale.getRecord(USER_FS_ROOT_ID)).rejects.toBeInstanceOf(
-      UserFsTransactionInactiveError,
-    );
+    {
+      expect(stale.getRecord(USER_FS_ROOT_ID)).rejects.toBeInstanceOf(
+        UserFsTransactionInactiveError,
+      );
+      await Promise.resolve();
+    }
     await storage.dispose();
   });
 
@@ -534,28 +576,34 @@ describe("native SQLite userFS transaction and connection ownership", () => {
     const storage = createNativeSqliteUserFsStorage({ rootDirectory: newRoot("constraints") });
     await storage.ready();
     try {
-      await expect(
-        storage.write((transaction) =>
-          transaction.putRecord({
-            id: "",
-            parentId: USER_FS_ROOT_ID,
-            name: "bad",
-            type: "file",
-            modifiedAt: 1,
-          }),
-        ),
-      ).rejects.toThrow("Invalid record id");
-      await expect(
-        storage.write((transaction) =>
-          transaction.putRecord({
-            id: "bad-parent",
-            parentId: null,
-            name: "bad-parent",
-            type: "file",
-            modifiedAt: 1,
-          }),
-        ),
-      ).rejects.toThrow("Only the userFS root may have a null parent");
+      {
+        expect(
+          storage.write((transaction) =>
+            transaction.putRecord({
+              id: "",
+              parentId: USER_FS_ROOT_ID,
+              name: "bad",
+              type: "file",
+              modifiedAt: 1,
+            }),
+          ),
+        ).rejects.toThrow("Invalid record id");
+        await Promise.resolve();
+      }
+      {
+        expect(
+          storage.write((transaction) =>
+            transaction.putRecord({
+              id: "bad-parent",
+              parentId: null,
+              name: "bad-parent",
+              type: "file",
+              modifiedAt: 1,
+            }),
+          ),
+        ).rejects.toThrow("Only the userFS root may have a null parent");
+        await Promise.resolve();
+      }
       expect(
         await storage.read((transaction) => transaction.listChildren(USER_FS_ROOT_ID)),
       ).toEqual([]);
@@ -593,13 +641,19 @@ describe("native SQLite userFS schema and root ownership", () => {
     );
     const missing = `${artifactRoot}/missing-root`;
     const missingStorage = createNativeSqliteUserFsStorage({ rootDirectory: missing });
-    await expect(missingStorage.ready()).rejects.toThrow("ENOENT");
+    {
+      expect(missingStorage.ready()).rejects.toThrow("ENOENT");
+      await Promise.resolve();
+    }
     await missingStorage.dispose();
 
     const filePath = `${artifactRoot}/not-a-directory`;
     writeFileSync(filePath, "not a directory");
     const fileStorage = createNativeSqliteUserFsStorage({ rootDirectory: filePath });
-    await expect(fileStorage.ready()).rejects.toThrow("root is not a directory");
+    {
+      expect(fileStorage.ready()).rejects.toThrow("root is not a directory");
+      await Promise.resolve();
+    }
     await fileStorage.dispose();
   });
 
@@ -613,7 +667,10 @@ describe("native SQLite userFS schema and root ownership", () => {
     database.close();
 
     const incompatible = createNativeSqliteUserFsStorage({ rootDirectory: root });
-    await expect(incompatible.ready()).rejects.toThrow("codec version mismatch");
+    {
+      expect(incompatible.ready()).rejects.toThrow("codec version mismatch");
+      await Promise.resolve();
+    }
     await incompatible.dispose();
     const unchanged = new Database(databasePath(root), { readonly: true, strict: true });
     expect(unchanged.query("SELECT value FROM metadata WHERE key = 'codec_version'").get()).toEqual(
@@ -627,12 +684,15 @@ describe("native SQLite userFS schema and root ownership", () => {
   test("rejects an unrelated database before changing its persistent journal mode", async () => {
     const root = newRoot("foreign-database");
     const database = new Database(databasePath(root), { create: true, strict: true });
-    database.exec("CREATE TABLE foreign_owner(value TEXT)");
+    database.run("CREATE TABLE foreign_owner(value TEXT)");
     expect(database.query("PRAGMA journal_mode").get()).toEqual({ journal_mode: "delete" });
     database.close();
 
     const storage = createNativeSqliteUserFsStorage({ rootDirectory: root });
-    await expect(storage.ready()).rejects.toThrow("application id mismatch");
+    {
+      expect(storage.ready()).rejects.toThrow("application id mismatch");
+      await Promise.resolve();
+    }
     await storage.dispose();
 
     const unchanged = new Database(databasePath(root), { readonly: true, strict: true });
@@ -648,8 +708,8 @@ test("schema 1 upgrades additively without rewriting records, versions, or blob 
   const root = newRoot("schema-one-history");
   const path = databasePath(root);
   const old = new Database(path, { create: true });
-  old.exec(await Bun.file(new URL("./fixtures/user-fs-v1.sql", import.meta.url)).text());
-  old.exec("PRAGMA application_id=1498760787; PRAGMA user_version=1;");
+  old.run(await Bun.file(new URL("./fixtures/user-fs-v1.sql", import.meta.url)).text());
+  old.run("PRAGMA application_id=1498760787; PRAGMA user_version=1;");
   old
     .query("INSERT INTO metadata VALUES (?,?),(?,?)")
     .run("schema_version", "1", "codec_version", "1");
@@ -685,7 +745,7 @@ test("schema 1 upgrades additively without rewriting records, versions, or blob 
   old
     .query("INSERT INTO versions(vid,record_id,ts,size,snapshot) VALUES (?,?,?,?,?)")
     .run(42, "old-file", 123, 4, snapshot);
-  old.exec(
+  old.run(
     "INSERT INTO record_blobs VALUES ('old-file','old-blob'); INSERT INTO version_blobs VALUES (42,'old-blob');",
   );
   old.close();
@@ -696,9 +756,9 @@ test("schema 1 upgrades additively without rewriting records, versions, or blob 
     expect((await fs.read("/old.bin")).body).toBe("current");
     const version = await fs.readVersionById("old-file", 42);
     expect(version?.snapshot.body).toBe("previous");
-    expect([...new Uint8Array(await version!.snapshot.blob!.arrayBuffer())]).toEqual([
-      0, 255, 128, 7,
-    ]);
+    const blob = version?.snapshot.blob;
+    if (!(blob instanceof Blob)) throw new Error("Restored version must contain its blob");
+    expect([...new Uint8Array(await blob.arrayBuffer())]).toEqual([0, 255, 128, 7]);
     const inspect = new Database(path, { readonly: true });
     try {
       expect(inspect.query("SELECT payload FROM records WHERE id='old-file'").get()).toEqual({

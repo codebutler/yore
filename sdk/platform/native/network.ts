@@ -25,7 +25,9 @@ export function createNativeNetwork(
           listener();
         }
       }, 2000);
-      return () => clearInterval(timer);
+      return () => {
+        clearInterval(timer);
+      };
     },
     peerConnection: () => peerConnection,
     probe: (stunUrls, timeoutMs, callbacks) =>

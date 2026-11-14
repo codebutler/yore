@@ -5,9 +5,9 @@
 
 const paths = process.argv.slice(2);
 for (let shard = 1; shard <= 4; shard++) {
-  console.log(`\nRunning test shard ${shard}/4`);
+  console.log(`\nRunning test shard ${String(shard)}/4`);
   const child = Bun.spawn(
-    [process.execPath, `${import.meta.dir}/test.mjs`, `--shard=${shard}/4`, ...paths],
+    [process.execPath, `${import.meta.dir}/test.mjs`, `--shard=${String(shard)}/4`, ...paths],
     { stdin: "inherit", stdout: "inherit", stderr: "inherit" },
   );
   const code = await child.exited;

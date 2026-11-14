@@ -1,3 +1,6 @@
+import type { AnyDesc } from "./define.ts";
+import { requiredProperty as requiredFixtureProperty } from "../../std/testing/required.ts";
+import { required as requireFixture } from "../../std/testing/required.ts";
 // The generated round trip (plan §7): for every registered descriptor, drive
 // each member through the REAL VM — the generated Wren class, the
 // `Host.callJSON`/`callBin` bridge, the generated dispatcher — against a
@@ -49,8 +52,6 @@ function sample(type: WrenType): unknown {
       return 'he said "hi" %(x) \\ and\nleft';
     case "path":
       return "/Home/round trip/a%b.txt";
-    case "color":
-      return "#4a90d9";
     case "int":
       return 7;
     case "num":
@@ -62,9 +63,12 @@ function sample(type: WrenType): unknown {
     case "bytes":
       return BYTES;
     case "enum":
-      return type.options!.at(-1);
+      return requireFixture(type.options, "roundtrip.test.ts:65: expected type.options").at(-1);
     case "list":
-      return [sample(type.of!), sample(type.of!)];
+      return [
+        sample(requireFixture(type.of, "roundtrip.test.ts:67: expected type.of")),
+        sample(requireFixture(type.of, "roundtrip.test.ts:67: expected type.of")),
+      ];
     case "record":
       if (type.fields)
         return Object.fromEntries(Object.entries(type.fields).map(([k, f]) => [k, sample(f)]));
@@ -72,7 +76,12 @@ function sample(type: WrenType): unknown {
       if (type.of) return { k: sample(type.of), n: sample(type.of) };
       return { k: "v", n: 1 };
     case "oneOf":
-      return sample(type.anyOf!.at(-1)!);
+      return sample(
+        requireFixture(
+          requireFixture(type.anyOf, "roundtrip.test.ts:75: expected type.anyOf").at(-1),
+          "roundtrip.test.ts:75: expected type.anyOf!.at(-1)",
+        ),
+      );
     case "void":
       return undefined;
     default:
@@ -85,7 +94,6 @@ function wrong(type: WrenType): [string, string] | null {
   switch (type.type) {
     case "string":
     case "path":
-    case "color":
     case "bytes":
       return ["42", "Expected 'String' argument"];
     case "int":
@@ -141,8 +149,7 @@ interface Seen {
 
 /** The static members a service or a value class (its statics) answers. */
 type Callable = ServiceDesc | ValueDesc;
-const staticsOf = (desc: Callable) =>
-  desc.kind === "service" ? desc.methods : (desc.statics ?? {});
+const staticsOf = (desc: Callable) => (desc.kind === "service" ? desc.methods : desc.statics);
 
 function recording(desc: Callable, seen: Seen[]): ServiceImpl<ServiceDesc> {
   const members = Object.fromEntries(
@@ -192,10 +199,10 @@ async function roundTripService(desc: Callable, library?: string): Promise<void>
       if (!types.every(plain) || !plain(m.returns)) continue;
       const names = Object.keys(m.params);
       let required = names.length;
-      while (required > 0 && m.params[names[required - 1]!]!.optional) required--;
+      while (required > 0 && m.params[names[required - 1]].optional) required--;
       for (let arity = required; arity <= names.length; arity++) {
         const given = names.slice(0, arity);
-        const values = given.map((n) => sample(m.params[n]!));
+        const values = given.map((n) => sample(m.params[n]));
         const call = `${desc.name}.${member}(${values.map(wrenValue).join(", ")})`;
         const echo =
           m.returns.type === "bytes"
@@ -205,14 +212,14 @@ async function roundTripService(desc: Callable, library?: string): Promise<void>
         echoed.length = 0;
         vm.reset();
         const rc = await vm.interpret(`${head}${echo}\n`);
-        const label = `${call} [arity ${arity}]`;
+        const label = `${call} [arity ${String(arity)}]`;
         expect({ label, errors: vm.errors() }).toEqual({ label, errors: [] });
         expect(rc).toBe(0);
         // The implementation saw each given arg typed as declared, an omitted
         // optional as null, and an omitted defaulted one as its default.
         const want: Record<string, unknown> = {};
         names.forEach((n, i) => {
-          const ty = m.params[n]!;
+          const ty = m.params[n];
           if (i < arity) want[n] = values[i];
           else want[n] = ty.default ?? null;
         });
@@ -223,9 +230,9 @@ async function roundTripService(desc: Callable, library?: string): Promise<void>
       }
       // Every checked parameter rejects a value of the wrong Wren class, by name.
       for (const [i, n] of names.entries()) {
-        const bad = wrong(m.params[n]!);
+        const bad = wrong(m.params[n]);
         if (!bad) continue;
-        const args = names.map((p, j) => (j === i ? bad[0] : wrenValue(sample(m.params[p]!))));
+        const args = names.map((p, j) => (j === i ? bad[0] : wrenValue(sample(m.params[p]))));
         seen.length = 0;
         vm.reset();
         const rc = await vm.interpret(`${head}${desc.name}.${member}(${args.join(", ")})\n`);
@@ -237,7 +244,7 @@ async function roundTripService(desc: Callable, library?: string): Promise<void>
       }
     }
   } finally {
-    vm.dispose();
+    await vm.dispose();
     binding.dispose();
   }
 }
@@ -396,7 +403,7 @@ System.print("%(n),%(m),%(b.bytes.count)")
     );
     expect(seen).toHaveLength(5);
   } finally {
-    vm.dispose();
+    await vm.dispose();
     binding.dispose();
   }
 });
@@ -404,8 +411,10 @@ System.print("%(n),%(m),%(b.bytes.count)")
 describe("generated round trip, every registered descriptor", () => {
   // A class (TimerHandle) has no static members: its instances are the
   // handle round trip below.
-  for (const desc of GENERATED_MODULES.flatMap((m) => m.descriptors)) {
+  for (const desc of GENERATED_MODULES.flatMap<AnyDesc>((m) => m.descriptors)) {
     if (desc.kind === "class") continue;
+    if (desc.kind === "topic")
+      throw new Error(`Roundtrip service fixture needs a topic-specific driver for ${desc.topic}`);
     test(desc.name, async () => {
       await roundTripService(desc);
     });
@@ -436,7 +445,9 @@ function kitWorld() {
       methods: {
         poke: () => void log.push(`poke ${name}`),
         move: ({ left, top, width, height }) =>
-          void log.push(`move ${left},${top},${width ?? "-"},${height}`),
+          void log.push(
+            `move ${String(left)},${String(top)},${String(width ?? "-")},${String(height)}`,
+          ),
         describe: ({ prefix }) => `${prefix}${state.caption}`,
       },
       wire: (fire) => {
@@ -456,13 +467,20 @@ function kitWorld() {
     },
     same: ({ w }) => w,
     all: () => widgets,
-    where: () => ({ button: "right", x: 3, sender: widgets[0]!, delta: -2 }),
-    take: ({ m }) =>
-      `${m.button}@${m.x} from ${(m.sender as ReturnType<typeof widget>).state.caption}`,
+    // The real VM must retain this derived object as a base handle (w.sender == a).
+    // @ts-expect-error Instance wire callbacks are invariant in their event maps; the runtime resolves the registered derived descriptor.
+    where: () => ({ button: "right", x: 3, sender: widgets[0], delta: -2 }),
+    take: ({ m }) => {
+      const sender = requireFixture(
+        widgets.find((candidate) => Object.is(candidate, m.sender)),
+        "roundtrip sender must retain the original widget identity",
+      );
+      return `${m.button}@${String(m.x)} from ${sender.state.caption}`;
+    },
     every: ({ fn }) => {
       kept = fn;
     },
-    pick: ({ mode, n }) => `${mode}${n}`,
+    pick: ({ mode, n }) => `${mode}${String(n)}`,
     prompt: ({ message, options }) =>
       `${message}|${typeof options === "string" ? options : (options?.title ?? "-")}`,
     pack: ({ tag, data }) => new Uint8Array([...new TextEncoder().encode(tag), ...data]),
@@ -474,7 +492,8 @@ function kitWorld() {
 async function kitVM(world: ReturnType<typeof kitWorld>) {
   let vm: TestVM | null = null;
   const binding = bindHost([world.kit], {
-    interpretLibrary: (src) => vm!.interpret(src, { library: true }),
+    interpretLibrary: (src) =>
+      requireFixture(vm, "roundtrip.test.ts:477: expected vm").interpret(src, { library: true }),
   });
   vm = await createTestVM({
     stdlib: true,
@@ -509,9 +528,9 @@ a.move(1, 2, 30, 40)
     expect(vm.errors()).toEqual([]);
     expect(rc).toBe(0);
     expect(vm.output()).toBe("true\ntrue\ntrue\nA\n> Go\n");
-    expect(world.widgets[0]!.state).toEqual({ caption: "Go", enabled: false, tint: null });
+    expect(world.widgets[0].state).toEqual({ caption: "Go", enabled: false, tint: null });
     expect(world.log).toEqual(["poke A", "move 1,2,-,10", "move 1,2,30,10", "move 1,2,30,40"]);
-    vm.dispose();
+    await vm.dispose();
     binding.dispose();
   });
 
@@ -527,7 +546,7 @@ a.move(1, 2, 30, 40)
     expect(vm.errors().find((e) => e.type === 1)?.message).toBe(
       "Expected 'Bool' argument for 'enabled'",
     );
-    vm.dispose();
+    await vm.dispose();
     binding.dispose();
   });
 
@@ -545,7 +564,7 @@ System.print(RtKit.take(w))
     expect(vm.errors()).toEqual([]);
     expect(rc).toBe(0);
     expect(vm.output()).toBe("true\n[right, 3, -2]\ntrue\nright@3 from A\n");
-    vm.dispose();
+    await vm.dispose();
     binding.dispose();
   });
 
@@ -558,16 +577,16 @@ RtKit.every(100) {|tick, who| System.print("tick %(tick) %(who == a)") }
 `);
     expect(vm.errors()).toEqual([]);
     expect(rc).toBe(0);
-    const kept = world.kept()!;
-    kept({ tick: 1, who: world.widgets[0]! });
-    kept({ tick: 2, who: world.widgets[0]! });
+    const kept = requireFixture(world.kept(), "roundtrip.test.ts:561: expected world.kept()");
+    kept({ tick: 1, who: world.widgets[0] });
+    kept({ tick: 2, who: world.widgets[0] });
     await tick();
     expect(vm.output()).toBe("tick 1 true\ntick 2 true\n");
     kept.release();
-    kept({ tick: 3, who: world.widgets[0]! });
+    kept({ tick: 3, who: world.widgets[0] });
     await tick();
     expect(vm.output()).toBe("tick 1 true\ntick 2 true\n");
-    vm.dispose();
+    await vm.dispose();
     binding.dispose();
   });
 
@@ -579,7 +598,7 @@ RtKit.every(100) {|tick, who| System.print("tick %(tick) %(who == a)") }
       "Expected 'Fn' with at most 2 parameters argument for 'fn'",
     );
     expect(world.kept()).toBeNull();
-    vm.dispose();
+    await vm.dispose();
     binding.dispose();
   });
 
@@ -593,18 +612,22 @@ a.onClick {|at| System.print("click %(at.button) %(at.sender == a)") }
 a.onWheel {|e, extra| System.print("wheel %(e.delta) %(extra)") }
 `);
     expect(vm.errors()).toEqual([]);
-    const w = world.widgets[0]! as unknown as {
+    const w = world.widgets[0] as unknown as {
       ping: (a: { n: number }) => void;
       wheel: (a: { e: unknown; extra?: string }) => void;
     };
     w.ping({ n: 4 });
-    world.fires.Click!({ at: { button: "left", x: 1, sender: world.widgets[0] } });
+    requiredFixtureProperty(world.fires, "Click", "Missing test capability: Click").Click({
+      at: { button: "left", x: 1, sender: world.widgets[0] },
+    });
     w.wheel({ e: { button: "left", x: 0, sender: world.widgets[0], delta: 5 } });
     await tick();
     expect(vm.errors()).toEqual([]);
     expect(vm.output()).toBe("ping 4\nclick left true\nwheel 5 null\n");
-    expect(() => w.ping({ n: 1.5 })).toThrow('RtWidget.Ping: arg "n" expected int');
-    vm.dispose();
+    expect(() => {
+      w.ping({ n: 1.5 });
+    }).toThrow('RtWidget.Ping: arg "n" expected int');
+    await vm.dispose();
     binding.dispose();
     expect(world.log).toContain("unwire A");
   });
@@ -633,7 +656,7 @@ System.print(RtKit.sum([1, 2, 3.5]))
     expect(vm.errors().find((e) => e.type === 1)?.message).toBe(
       'rtkit.sum: arg "xs" expected list of num, got list',
     );
-    vm.dispose();
+    await vm.dispose();
     binding.dispose();
   });
 
@@ -645,7 +668,7 @@ System.print(RtKit.sum([1, 2, 3.5]))
     vm.reset();
     expect(await vm.interpret(`a.caption\n`)).toBe(2);
     expect(vm.errors().find((e) => e.type === 1)?.message).toContain("no longer exists");
-    vm.dispose();
+    await vm.dispose();
   });
 });
 
@@ -759,7 +782,7 @@ System.print([p.toMap_["x"], p.toMap_["y"]])
     vm.reset();
     expect(await vm.interpret(`RtPoint.new("a", 1)\n`)).toBe(2);
     expect(vm.errors().find((e) => e.type === 1)?.message).toBe("Expected 'Num' argument for 'x'");
-    vm.dispose();
+    await vm.dispose();
   });
 
   test("a service's constants, static props (host and VM) and VM methods; text", async () => {
@@ -787,7 +810,7 @@ System.print([RtStage.shout("hi"), RtStage.shout(1.5), RtStage.shout(null), RtSt
     expect(vm.errors()).toEqual([]);
     expect(vm.output()).toBe("[#ff0000, null, Stage, 4]\n[5, #7]\n[HI, 1.5, , TRUE]\n");
     expect(zoom).toBe(5);
-    vm.dispose();
+    await vm.dispose();
     binding.dispose();
   });
 
@@ -841,7 +864,9 @@ System.print(a.fired_[0])
     expect(vm.output()).toBe(
       "touch n1\ntouch n1\ntouch n2\ntouch n1\ntouch n1\ntouch n1\ntouch n1\n[42, true, pong n1, secret of n1]\ntouch n1\ntouch n1\nnote\nClick\n",
     );
-    expect(nodes.get("n1")!.label).toBe("42");
+    expect(
+      requireFixture(nodes.get("n1"), 'roundtrip.test.ts:844: expected nodes.get("n1")').label,
+    ).toBe("42");
     // Rebuilt under the same id: the next call reaches the new one.
     make("n1");
     vm.reset();
@@ -853,7 +878,7 @@ System.print(a.fired_[0])
     vm.reset();
     expect(await vm.interpret(`a.onLoad {|e| null }\n`)).toBe(2);
     expect(binding.methods["rtnode.onClick"]).toBeUndefined();
-    vm.dispose();
+    await vm.dispose();
     binding.dispose();
   });
 });
@@ -894,14 +919,19 @@ describe("bytes nested in values, records and blocks", () => {
             seen.push(frame.data);
             return frame.data.length;
           },
-          packet: () => instanceOf(RtPacket, { tag: "all", data: ALL_BYTES }),
+          packet: () => ({ tag: "all", data: ALL_BYTES }),
           listen: ({ fn }) => {
             kept = fn;
           },
           wait: () => new Promise<void>((r) => (release = r)),
         }),
       ],
-      { interpretLibrary: (src) => vm!.interpret(src, { library: true }) },
+      {
+        interpretLibrary: (src) =>
+          requireFixture(vm, "roundtrip.test.ts:904: expected vm").interpret(src, {
+            library: true,
+          }),
+      },
     );
     vm = await createTestVM({
       stdlib: true,
@@ -913,7 +943,9 @@ describe("bytes nested in values, records and blocks", () => {
       vm,
       binding,
       seen,
-      fire: (tag: string) => kept!({ data: ALL_BYTES, tag }),
+      fire: (tag: string) => {
+        requireFixture(kept, "roundtrip.test.ts:917: expected kept")({ data: ALL_BYTES, tag });
+      },
       release: () => release?.(),
     };
   }
@@ -933,8 +965,8 @@ var check = Fn.new {|tag, b|
     await vm.interpret(`System.print(RtWire.take({"tag": "t", "data": ${all}}))\n`);
     expect(vm.errors()).toEqual([]);
     expect(vm.output()).toBe("256\n");
-    expect([...seen[0]!]).toEqual([...ALL_BYTES]);
-    vm.dispose();
+    expect([...seen[0]]).toEqual([...ALL_BYTES]);
+    await vm.dispose();
     binding.dispose();
   });
 
@@ -943,7 +975,7 @@ var check = Fn.new {|tag, b|
     await vm.interpret(`${CHECK}check.call("value", RtWire.packet().data)\n`);
     expect(vm.errors()).toEqual([]);
     expect(vm.output()).toBe("value true\n");
-    vm.dispose();
+    await vm.dispose();
     binding.dispose();
   });
 
@@ -963,7 +995,7 @@ var check = Fn.new {|tag, b|
     await tick();
     expect(vm.errors()).toEqual([]);
     expect(vm.output()).toBe("idle true\nparked true\nwoke\n");
-    vm.dispose();
+    await vm.dispose();
     binding.dispose();
   });
 });
@@ -983,7 +1015,9 @@ test("host event subscriptions adopt their callback owner before synchronous del
         expect(adopted).toContain(Number(id));
         fired.push(Number(id));
       }
-      return vm!.interpret(source, { library: true });
+      return requireFixture(vm, "roundtrip.test.ts:986: expected vm").interpret(source, {
+        library: true,
+      });
     },
     onEventError: (id, error) =>
       errors.push({ id, message: error instanceof Error ? error.message : String(error) }),
@@ -999,28 +1033,34 @@ test("host event subscriptions adopt their callback owner before synchronous del
       await vm.interpret('var owned = RtKit.make("owned")\nowned.onClick {|e| System.print(e.x) }'),
     ).toBe(0);
     expect(adopted).toHaveLength(1);
-    world.fires.Click!({ at: { button: "left", x: 2, sender: world.widgets[0]! } });
+    requiredFixtureProperty(world.fires, "Click", "Missing test capability: Click").Click({
+      at: { button: "left", x: 2, sender: world.widgets[0] },
+    });
     expect(fired).toEqual(adopted);
-    expect(() =>
-      world.fires.Click!({
-        at: { button: "left", x: "bad" as never, sender: world.widgets[0]! },
-      }),
-    ).not.toThrow();
+    expect(() => {
+      requiredFixtureProperty(world.fires, "Click", "Missing test capability: Click").Click({
+        at: { button: "left", x: "bad" as never, sender: world.widgets[0] },
+      });
+    }).not.toThrow();
     expect(errors).toEqual([
       {
         id: adopted[0],
         message: 'RtWidget.Click: arg "at" expected value, got object',
       },
     ]);
-    binding.releaseCallback(adopted[0]!);
-    world.fires.Click!({ at: { button: "left", x: 3, sender: world.widgets[0]! } });
+    binding.releaseCallback(adopted[0]);
+    requiredFixtureProperty(world.fires, "Click", "Missing test capability: Click").Click({
+      at: { button: "left", x: 3, sender: world.widgets[0] },
+    });
     expect(fired).toEqual(adopted);
     await vm.interpret("owned.onClick {|e| System.print(e.x) }");
     expect(adopted).toHaveLength(2);
-    world.fires.Click!({ at: { button: "left", x: 4, sender: world.widgets[0]! } });
+    requiredFixtureProperty(world.fires, "Click", "Missing test capability: Click").Click({
+      at: { button: "left", x: 4, sender: world.widgets[0] },
+    });
     expect(fired).toEqual([adopted[0], adopted[1]]);
   } finally {
-    vm.dispose();
+    await vm.dispose();
     binding.dispose();
   }
 });
@@ -1068,8 +1108,12 @@ describe("coalescing events", () => {
     const hostFrame = implement(Frame, {
       props: {},
       methods: {
-        repaint: () => fire.Paint({}),
-        ping: () => fire.Ping({}),
+        repaint: () => {
+          fire.Paint({});
+        },
+        ping: () => {
+          fire.Ping({});
+        },
         both: () => {
           fire.Ping({});
           fire.Paint({});
@@ -1080,7 +1124,10 @@ describe("coalescing events", () => {
     let vm: TestVM | null = null;
     const settled: Array<{ failed: number | null; early?: boolean }> = [];
     const binding = bindHost([implement(Frames, { make: () => hostFrame })], {
-      interpretLibrary: (source) => vm!.interpret(source, { library: true }),
+      interpretLibrary: (source) =>
+        requireFixture(vm, "roundtrip.test.ts:1083: expected vm").interpret(source, {
+          library: true,
+        }),
       onBlockSettled: (value) => void settled.push(value),
     });
     vm = await createTestVM({
@@ -1116,7 +1163,7 @@ System.print("after ping")`),
       expect(vm.errors().some((error) => error.message === "paint failed")).toBe(true);
       expect(settled.some((value) => value.failed !== null && value.early)).toBe(true);
     } finally {
-      vm.dispose();
+      await vm.dispose();
       binding.dispose();
     }
   });
@@ -1133,12 +1180,15 @@ System.print("after ping")`),
         keep: method({ fn: t.fn({ n: t.int }, { coalesce: {} }) }, t.void, "Keep a tick."),
       },
     });
-    let tickBlock: WrenCallback<{ n: number }> | null = null;
-    const bindingHost = implement(Clock, { keep: ({ fn }) => void (tickBlock = fn) });
+    const callbacks: { tick?: WrenCallback<{ n: number }> } = {};
+    const bindingHost = implement(Clock, { keep: ({ fn }) => void (callbacks.tick = fn) });
     let vm: TestVM | null = null;
     const idle: boolean[] = [];
     const binding = bindHost([bindingHost], {
-      interpretLibrary: (source) => vm!.interpret(source, { library: true }),
+      interpretLibrary: (source) =>
+        requireFixture(vm, "roundtrip.test.ts:1141: expected vm").interpret(source, {
+          library: true,
+        }),
       onBlockSettled: ({ kind, idle: quiet }) => {
         if (kind === "fire") idle.push(quiet);
       },
@@ -1150,12 +1200,13 @@ System.print("after ping")`),
     });
     try {
       expect(await vm.interpret("RtClock.keep {|n| System.print(n) } ")).toBe(0);
-      for (let n = 1; n <= 100; n++) tickBlock!({ n });
+      for (let n = 1; n <= 100; n++)
+        requireFixture(callbacks.tick, "roundtrip.test.ts:1154: expected tickBlock")({ n });
       for (let i = 0; i < 100 && !vm.output().includes("100"); i++) await tick();
       expect(vm.output()).toBe("1\n100\n");
       expect(idle).toEqual([false, true]);
     } finally {
-      vm.dispose();
+      await vm.dispose();
       binding.dispose();
     }
   });
@@ -1171,7 +1222,8 @@ System.print("after ping")`),
     });
     let vm: TestVM | null = null;
     const binding = bindHost([pads], {
-      interpretLibrary: (src) => vm!.interpret(src, { library: true }),
+      interpretLibrary: (src) =>
+        requireFixture(vm, "roundtrip.test.ts:1174: expected vm").interpret(src, { library: true }),
     });
     vm = await createTestVM({
       stdlib: true,
@@ -1190,19 +1242,21 @@ pad.onSpot {|e| System.print("%(e.state) %(e.x)") }
       // merge only into an "over" that is the block's latest waiting call,
       // so an enter or a leave is never merged away or passed.
       const states = ["enter", "over", "over", "leave", "enter", "over", "over"];
-      states.forEach((state, i) => spot!({ e: { state, x: i + 1 } }));
+      states.forEach((state, i) => {
+        requireFixture(spot, "roundtrip.test.ts:1194: expected spot")({ e: { state, x: i + 1 } });
+      });
       for (let i = 0; i < 40 && !vm.output().includes("over 7"); i++) await tick();
       expect(vm.errors()).toEqual([]);
       expect(vm.output()).toBe("enter 1\nover 3\nleave 4\nenter 5\nover 7\n");
     } finally {
-      vm.dispose();
+      await vm.dispose();
       binding.dispose();
     }
   });
 
   test("every generated rule names fields of its event's sample", () => {
     const rules: string[] = [];
-    for (const desc of GENERATED_MODULES.flatMap((m) => m.descriptors)) {
+    for (const desc of GENERATED_MODULES.flatMap<AnyDesc>((m) => m.descriptors)) {
       if (desc.kind !== "class") continue;
       for (const [name, e] of Object.entries(desc.events)) {
         const rule = e.coalesce;
@@ -1218,7 +1272,7 @@ pad.onSpot {|e| System.print("%(e.state) %(e.x)") }
         }
       }
     }
-    expect(rules).toEqual(
+    expect(rules).toEqual<unknown>(
       expect.arrayContaining(["Widget.DragOver", "Widget.MouseMove", "Widget.Resize"]),
     );
   });

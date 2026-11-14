@@ -9,8 +9,9 @@ const scope = self as unknown as {
   postMessage(message: GreenfieldEvent, transfer?: Transferable[]): void;
 };
 
-const post = (event: GreenfieldEvent, transfer: Transferable[] = []) =>
+const post = (event: GreenfieldEvent, transfer: Transferable[] = []) => {
   scope.postMessage(event, transfer);
+};
 
 let handle: ((command: GreenfieldCommand) => void) | null = null;
 const queued: GreenfieldCommand[] = [];
@@ -23,7 +24,8 @@ scope.onmessage = ({ data }) => {
       handle = run;
       for (const command of queued.splice(0)) run(command);
     },
-    (error: unknown) =>
-      post({ type: "failed", message: error instanceof Error ? error.message : String(error) }),
+    (error: unknown) => {
+      post({ type: "failed", message: error instanceof Error ? error.message : String(error) });
+    },
   );
 };

@@ -71,8 +71,8 @@ scope.onmessage = ({ data }) => {
           data.operation.readOnly,
         ).selectionFragment;
     }
-    debug(data, "mutated", { revision: owner!.snapshot().state.revision });
-    const value = owner!.snapshot();
+    debug(data, "mutated", { revision: owner.snapshot().state.revision });
+    const value = owner.snapshot();
     debug(data, "snapshot", {
       revision: value.state.revision,
       textLength: value.state.text.length,

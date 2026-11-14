@@ -1,3 +1,4 @@
+import { required as requireFixture } from "../../std/testing/required.ts";
 // Output damage, Task 6: `drawSurface` composites only inside the frame's
 // output damage when the caller says the surface still holds the previous
 // frame (`bufferAge: 1`). Every test draws at age 1, then composes the same
@@ -74,7 +75,7 @@ function pixelAt(surface: CpuSurface, x: number, y: number): number[] {
 function maxDelta(a: Uint8Array, b: Uint8Array): number {
   if (a.length !== b.length) return Infinity;
   let max = 0;
-  for (let i = 0; i < a.length; i++) max = Math.max(max, Math.abs(a[i]! - b[i]!));
+  for (let i = 0; i < a.length; i++) max = Math.max(max, Math.abs(a[i] - b[i]));
   return max;
 }
 
@@ -114,10 +115,13 @@ function desk(
     workerSurfaces?: SkiaWorkerSurfaces;
   } = {},
 ) {
-  const surface = kit.MakeSurface(
-    options.surfaceWidth ?? Math.round(cssWidth * scale),
-    options.surfaceHeight ?? Math.round(cssHeight * scale),
-  )!;
+  const surface = requireFixture(
+    kit.MakeSurface(
+      options.surfaceWidth ?? Math.round(cssWidth * scale),
+      options.surfaceHeight ?? Math.round(cssHeight * scale),
+    ),
+    "skia-output-damage-compose.test.ts:108: expected kit.MakeSurface( options.surfaceWidth ?? Math.round(cssWidth * scale), options.surfaceHeight ?? Math.round(cssHeight * scale), )",
+  );
   const text = new SkiaText(kit, { ui: face, mono: face, code: face });
   let invalidations = 0;
   const target = {
@@ -305,6 +309,8 @@ function project(
 // The frame-end drain is gated by a frame budget: freeze the clock so a busy
 // test host still drains.
 function withinFrameBudget<T>(run: () => T): T {
+  // Capture the exact diagnostic hook for receiver-preserving forwarding or restoration after the probe.
+  // oxlint-disable-next-line typescript/unbound-method
   const now = performance.now;
   const instant = now.call(performance);
   performance.now = () => instant;
@@ -316,7 +322,7 @@ function withinFrameBudget<T>(run: () => T): T {
 }
 
 for (const scale of [1, 1.5])
-  test(`hover inside one window (scale ${scale})`, async () => {
+  test(`hover inside one window (scale ${String(scale)})`, async () => {
     const d = desk(640, 420, scale);
     const a = d.window(30, 20, "A");
     d.window(360, 40, "B");
@@ -494,7 +500,7 @@ test("empty damage presents nothing and still delivers worker frames", async () 
   const flush = d.surface.flush.bind(d.surface);
   d.surface.flush = (...args: unknown[]) => {
     flushes.push(args);
-    return flush(...(args as []));
+    flush(...(args as []));
   };
   try {
     const before = pixels(d.surface);
@@ -508,17 +514,20 @@ test("empty damage presents nothing and still delivers worker frames", async () 
     // canvas was presented, so the worker is paced.
     const pixel = new Uint8Array(40 * 30 * 4).fill(200);
     frames.push(
-      kit.MakeImage(
-        {
-          width: 40,
-          height: 30,
-          alphaType: kit.AlphaType.Unpremul,
-          colorType: kit.ColorType.RGBA_8888,
-          colorSpace: kit.ColorSpace.SRGB,
-        },
-        pixel,
-        160,
-      )!,
+      requireFixture(
+        kit.MakeImage(
+          {
+            width: 40,
+            height: 30,
+            alphaType: kit.AlphaType.Unpremul,
+            colorType: kit.ColorType.RGBA_8888,
+            colorSpace: kit.ColorSpace.SRGB,
+          },
+          pixel,
+          160,
+        ),
+        "skia-output-damage-compose.test.ts:496: expected kit.MakeImage( { width: 40, height: 30, alphaType: kit.AlphaType.Unpremul, colorType: kit.ColorType.RGBA_8888, colorSpace: kit.ColorSpace.SRGB, }, pix",
+      ),
     );
     commitCanvasWorkerFrame(canvas);
     const invalidations = d.invalidations();
@@ -574,7 +583,7 @@ test("frame without a bufferAge is identical to today", async () => {
   const flush = d.surface.flush.bind(d.surface);
   d.surface.flush = (...args: unknown[]) => {
     flushes.push(args);
-    return flush(...(args as []));
+    flush(...(args as []));
   };
   try {
     const result = d.full();
@@ -832,7 +841,9 @@ test("running window effects compose a full frame", async () => {
     () => now,
     () => false,
   );
-  disposers.push(() => effects.dispose());
+  disposers.push(() => {
+    effects.dispose();
+  });
   d.useEffects(effects);
   d.full();
   expect(rectsOf(d.age1().damage)).toEqual([]);
@@ -868,7 +879,9 @@ test("an effect ending in the same frame as late damage leaves no stale mesh", a
     () => now,
     () => false,
   );
-  disposers.push(() => effects.dispose());
+  disposers.push(() => {
+    effects.dispose();
+  });
   d.useEffects(effects);
   d.full();
   expect(damageIsQuiet(d.age1().damage)).toBe(true);
@@ -909,7 +922,10 @@ test("a full frame with a drained patch recomposes only the patch, not the deskt
   const blit = far.tree.blit.bind(far.tree);
   far.tree.blit = (canvas, fullVisibility) => {
     blits++;
-    return blit(canvas, fullVisibility);
+    {
+      blit(canvas, fullVisibility);
+      return;
+    }
   };
   const frameId = patched.tree.scene.rootId;
   const release = holdWindowPresentation(frameId, performance.now() + 1000);
@@ -971,17 +987,20 @@ test("a drained tree whose re-prepare samples nothing still gets its worker fram
   await Promise.resolve();
   const delivered = due.length;
   frames.push(
-    kit.MakeImage(
-      {
-        width: 40,
-        height: 30,
-        alphaType: kit.AlphaType.Unpremul,
-        colorType: kit.ColorType.RGBA_8888,
-        colorSpace: kit.ColorSpace.SRGB,
-      },
-      new Uint8Array(40 * 30 * 4).fill(200),
-      160,
-    )!,
+    requireFixture(
+      kit.MakeImage(
+        {
+          width: 40,
+          height: 30,
+          alphaType: kit.AlphaType.Unpremul,
+          colorType: kit.ColorType.RGBA_8888,
+          colorSpace: kit.ColorSpace.SRGB,
+        },
+        new Uint8Array(40 * 30 * 4).fill(200),
+        160,
+      ),
+      "skia-output-damage-compose.test.ts:960: expected kit.MakeImage( { width: 40, height: 30, alphaType: kit.AlphaType.Unpremul, colorType: kit.ColorType.RGBA_8888, colorSpace: kit.ColorSpace.SRGB, }, new",
+    ),
   );
   commitCanvasWorkerFrame(canvas);
   // A held window that has to record this frame: the first compose samples

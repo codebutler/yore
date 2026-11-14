@@ -1,3 +1,4 @@
+import { promiseFrom } from "../../std/promise.ts";
 import { textMeasureTrace } from "./skia-text-measure-debug.ts";
 import type { InputColor, SkiaApi, SkiaCanvas } from "./skia-api.ts";
 import type { PrepareRichEditingHost, RichEditingHost } from "./rich-editing-host.ts";
@@ -117,7 +118,9 @@ export class SkiaRichSurface {
         this.#geometry++;
         this.#revealCaret();
         this.invalidate();
-        this.presented(this.#presentation.view!.layout);
+        const currentView = this.#presentation.view;
+        if (!currentView) throw new Error("Rich surface has no committed presentation");
+        this.presented(currentView.layout);
       };
     });
   }
@@ -244,15 +247,17 @@ export class SkiaRichSurface {
         ),
       this.#lifetime.signal,
     );
-    return this.owner.selectFromHost(async (value) => {
-      this.#check();
-      if (
-        geometry !== this.#geometry ||
-        this.#current() !== captured ||
-        value.state.revision !== captured.revision
-      )
-        throw new Error("Native rich pointer geometry is stale");
-      return { anchor: extend ? value.selection.anchor : point, focus: point };
+    return this.owner.selectFromHost((value) => {
+      return promiseFrom(() => {
+        this.#check();
+        if (
+          geometry !== this.#geometry ||
+          this.#current() !== captured ||
+          value.state.revision !== captured.revision
+        )
+          throw new Error("Native rich pointer geometry is stale");
+        return { anchor: extend ? value.selection.anchor : point, focus: point };
+      });
     });
   }
 
@@ -565,7 +570,9 @@ export class SkiaRichSurface {
         }
       }
       const layout = view.layout;
-      this.paintGeometry(() => layout.drawBackground(this.kit, canvas, x, y, visible), undefined);
+      this.paintGeometry(() => {
+        layout.drawBackground(this.kit, canvas, x, y, visible);
+      }, undefined);
       for (const { rect, color } of highlights) {
         paint.setColor(color);
         canvas.drawRect(
@@ -625,9 +632,10 @@ export class SkiaRichSurface {
           );
         }
       }
-      if (this.#drop && this.#drop.revision === view.revision) {
+      const drop = this.#drop;
+      if (drop && drop.revision === view.revision) {
         const rect = this.paintGeometry(
-          () => layout.treeCaret(this.#drop!.point, this.#affinity, true),
+          () => layout.treeCaret(drop.point, this.#affinity, true),
           null,
         );
         if (rect) {

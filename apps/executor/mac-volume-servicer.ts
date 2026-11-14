@@ -205,6 +205,7 @@ export function createMacVolumeServicer(
   (opts.mounts ?? [{ prefix: "/mac", rootDir: "/mac" }]).forEach(addMount);
 
   let stopped = false;
+  const readStopped = () => stopped;
   const waitAsync = (Atomics as unknown as { waitAsync?: WaitAsync }).waitAsync;
 
   async function drain(): Promise<void> {
@@ -215,7 +216,7 @@ export function createMacVolumeServicer(
         const r = await w.value;
         if (r === "timed-out") continue;
       }
-      if (stopped) break;
+      if (readStopped()) break;
       // The slot is now TURN_SERVICER (a real request) — anything else was a
       // stop() notify already handled by the `stopped` check above.
       try {

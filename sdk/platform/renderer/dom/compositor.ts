@@ -1,3 +1,4 @@
+import { itemAt } from "../../../std/array.ts";
 // html-in-canvas — permanent nested canvas hosts for system effects.
 //
 // Chromium's experimental `CanvasRenderingContext2D.drawElementImage`
@@ -52,8 +53,8 @@ import { animationDuration } from "../animation-duration.ts";
 import { presenceDuration, presenceSample, presenceTarget } from "../window-presence.ts";
 
 type DrawElementCtx = CanvasRenderingContext2D & {
-  drawElementImage(el: Element, x: number, y: number): DOMMatrix | void;
-  drawElementImage(el: Element, x: number, y: number, w: number, h: number): DOMMatrix | void;
+  drawElementImage(el: Element, x: number, y: number): DOMMatrix | undefined;
+  drawElementImage(el: Element, x: number, y: number, w: number, h: number): DOMMatrix | undefined;
 };
 
 /** The html-in-canvas geometry API (Chromium ~156+). Only the no-options
@@ -208,7 +209,8 @@ export function onDesktopCompositeChanged(listener: () => void): () => void {
       };
       if (element instanceof HTMLCanvasElement) check(element);
       eachDescendantCanvas(element, check);
-      if (active) return true;
+      const hasActiveCanvas = () => active;
+      if (hasActiveCanvas()) return true;
     }
     return false;
   };
@@ -583,7 +585,12 @@ export function onWindowHostPainted(win: HTMLElement, fn: () => void): () => voi
   return () => host._cbPainted?.delete(fn);
 }
 
-const nextFrame = () => new Promise<void>((r) => requestAnimationFrame(() => r()));
+const nextFrame = () =>
+  new Promise<void>((r) =>
+    requestAnimationFrame(() => {
+      r();
+    }),
+  );
 
 function dprNow() {
   return window.devicePixelRatio || 1;
@@ -868,8 +875,8 @@ function updateOcclusion(drawn: readonly { host: HostCanvas; alpha: number }[]) 
   const rects = drawn.map(({ host }) => hostLayoutRect(host));
   const signature = drawn
     .map(({ host, alpha }, i) => {
-      const r = rects[i];
-      return `${host.style.zIndex}:${r?.left},${r?.top},${r?.width},${r?.height}:${alpha}:${host._cbPaintGen ?? 0}`;
+      const r = itemAt(rects, i);
+      return `${host.style.zIndex}:${String(r?.left)},${String(r?.top)},${String(r?.width)},${String(r?.height)}:${String(alpha)}:${String(host._cbPaintGen ?? 0)}`;
     })
     .join("|");
   if (signature === _occlusionSignature) return;
@@ -882,7 +889,7 @@ function updateOcclusion(drawn: readonly { host: HostCanvas; alpha: number }[]) 
   const seen = new Set<HostCanvas>();
   drawn.forEach(({ host }, i) => {
     seen.add(host);
-    setOccluded(host, flags[i] === true);
+    setOccluded(host, flags.at(i) === true);
   });
   // A window the composite did not draw (mid-effect, fading out) is never
   // called occluded: fail toward presented.
@@ -952,7 +959,9 @@ function paintWindowHost(host: HostCanvas) {
       (host._cbPaintRetry ?? 0) < 3
     ) {
       host._cbPaintRetry = (host._cbPaintRetry ?? 0) + 1;
-      requestAnimationFrame(() => requestHostPaint(host));
+      requestAnimationFrame(() => {
+        requestHostPaint(host);
+      });
       return;
     }
     console.warn("[compositor] window host paint failed:", message);
@@ -1002,7 +1011,7 @@ function canvasOverflowClip(canvas: HTMLCanvasElement, root: HTMLElement): BlitR
   const box = canvas.getBoundingClientRect();
   let visible: BlitRect | null = { x: box.left, y: box.top, w: box.width, h: box.height };
   let node: Element | null = canvas;
-  while (visible && (node = parentOrHost(node, root))) {
+  while ((node = parentOrHost(node, root))) {
     const clip = overflowClientRect(node);
     if (clip) {
       visible = intersectBlitRect(visible, clip);
@@ -1384,8 +1393,8 @@ function parseBoxShadows(css: string): ParsedShadow[] {
     if (!lengths || lengths.length < 2) continue;
     out.push({
       color,
-      dx: lengths[0] as number,
-      dy: lengths[1] as number,
+      dx: lengths[0],
+      dy: lengths[1],
       blur: lengths[2] ?? 0,
       spread: lengths[3] ?? 0,
     });
@@ -1439,7 +1448,7 @@ export function expandRectForShadow<
 }
 
 export function windowShadow(win: HTMLElement): WindowShadow | null {
-  const s = parseBoxShadows(getComputedStyle(win).boxShadow)[0];
+  const s = itemAt(parseBoxShadows(getComputedStyle(win).boxShadow), 0);
   if (!s) return null;
   // Computed shadow colors are always rgb()/rgba() in Chrome.
   const n = s.color.match(/-?[\d.]+/g)?.map(Number);
@@ -1449,12 +1458,7 @@ export function windowShadow(win: HTMLElement): WindowShadow | null {
     dy: s.dy,
     blur: s.blur,
     spread: s.spread,
-    rgba: [
-      (n[0] as number) / 255,
-      (n[1] as number) / 255,
-      (n[2] as number) / 255,
-      n[3] === undefined ? 1 : (n[3] as number),
-    ],
+    rgba: [n[0] / 255, n[1] / 255, n[2] / 255, itemAt(n, 3) === undefined ? 1 : n[3]],
   };
 }
 
@@ -1561,7 +1565,7 @@ export function stampHostShadow(
   const [r, g, b, a] = shadow.rgba;
   fillOuterShadow(
     ctx,
-    `rgba(${r * 255}, ${g * 255}, ${b * 255}, ${a})`,
+    `rgba(${String(r * 255)}, ${String(g * 255)}, ${String(b * 255)}, ${String(a)})`,
     shadow.blur * dpr,
     sx,
     sy,
@@ -1773,7 +1777,7 @@ function bindWindowGeometry(host: HostCanvas, win: HTMLElement) {
   });
 
   const ro = new ResizeObserver((entries) => {
-    const cr = entries[0]?.contentRect;
+    const cr = itemAt(entries, 0)?.contentRect;
     // display:none (e.g. other-workspace .yore-ws-hidden) reports 0×0 —
     // resizing the backing store to 1×1 would wipe pixels needlessly.
     if (!cr || cr.width < 1 || cr.height < 1) return;
@@ -1823,8 +1827,7 @@ function bindWindowGeometry(host: HostCanvas, win: HTMLElement) {
  */
 export function wrapWindow(handle: WindowHandle): HostCanvas | null {
   const win = handle._platformElement();
-  if (!win) return null;
-  if (!hostsEnabled() || !win || !win.isConnected) return null;
+  if (!hostsEnabled() || !win.isConnected) return null;
   // Modal frames stay live DOM inside `.yore-modal-host`. A layoutsubtree
   // wrap has to be a child of the screen canvas for hit-testing; lifting
   // the dialog there paints it under its own fullscreen backdrop. Wrapping
@@ -1874,8 +1877,8 @@ export function wrapWindow(handle: WindowHandle): HostCanvas | null {
   const computed = getComputedStyle(win);
   const cssW = parseFloat(win.style.width) || parseFloat(computed.width) || rect.width || 1;
   const cssH = parseFloat(win.style.height) || parseFloat(computed.height) || rect.height || 1;
-  if (!win.style.width && cssW > 1) win.style.width = `${Math.ceil(cssW)}px`;
-  if (!win.style.height && cssH > 1) win.style.height = `${Math.ceil(cssH)}px`;
+  if (!win.style.width && cssW > 1) win.style.width = `${String(Math.ceil(cssW))}px`;
+  if (!win.style.height && cssH > 1) win.style.height = `${String(Math.ceil(cssH))}px`;
   syncBackingStore(host, cssW, cssH);
 
   // Every window host is a layoutsubtree child of the screen. paintScreenHost
@@ -1895,7 +1898,9 @@ export function wrapWindow(handle: WindowHandle): HostCanvas | null {
   }
   bindWindowGeometry(host, win);
 
-  host.onpaint = () => paintWindowHost(host);
+  host.onpaint = () => {
+    paintWindowHost(host);
+  };
   watchContextLoss(host);
 
   // If the window is removed from the host (sheet teardown, destroyWindowGroup,
@@ -1940,10 +1945,10 @@ function watchContextLoss(host: HostCanvas) {
   host.addEventListener("contextlost", (e) => {
     // Let Chrome restore the context rather than abandoning it.
     e.preventDefault();
-    console.warn(`[compositor] ${host._cbHostKind} host: 2D context lost`);
+    console.warn(`[compositor] ${String(host._cbHostKind)} host: 2D context lost`);
   });
   host.addEventListener("contextrestored", () => {
-    console.warn(`[compositor] ${host._cbHostKind} host: 2D context restored — repainting`);
+    console.warn(`[compositor] ${String(host._cbHostKind)} host: 2D context restored — repainting`);
     requestHostPaint(host);
     if (_screenHost && _screenHost !== host) requestHostPaint(_screenHost);
   });
@@ -1991,16 +1996,16 @@ function pinDesktopLayers(host: HostCanvas) {
     el.style.top = "0";
     el.style.right = "auto";
     el.style.bottom = "auto";
-    el.style.width = `${vw}px`;
-    el.style.height = `${vh}px`;
+    el.style.width = `${String(vw)}px`;
+    el.style.height = `${String(vh)}px`;
   }
   const desktop = host.querySelector<HTMLElement>(".yore-desktop");
   if (desktop) {
     desktop.style.position = "absolute";
     desktop.style.left = "0";
     desktop.style.top = "0";
-    desktop.style.width = `${vw}px`;
-    desktop.style.height = `${vh}px`;
+    desktop.style.width = `${String(vw)}px`;
+    desktop.style.height = `${String(vh)}px`;
   }
   applyTaskbarHostFrame();
 }
@@ -2094,10 +2099,10 @@ function applyTaskbarHostFrame() {
           : { left: vw - t, top: 0, width: t, height: vh };
   host.style.position = "fixed";
   host.style.zIndex = String(taskbarStageZ());
-  host.style.left = `${frame.left}px`;
-  host.style.top = `${frame.top}px`;
-  host.style.width = `${frame.width}px`;
-  host.style.height = `${frame.height}px`;
+  host.style.left = `${String(frame.left)}px`;
+  host.style.top = `${String(frame.top)}px`;
+  host.style.width = `${String(frame.width)}px`;
+  host.style.height = `${String(frame.height)}px`;
   syncBackingStore(host, frame.width, frame.height);
   requestHostPaint(host);
   if (_screenHost) requestHostPaint(_screenHost);
@@ -2124,7 +2129,9 @@ function adoptTaskbar(host: HostCanvas) {
   }
   applyTaskbarHostFrame();
 
-  barHost.onpaint = () => paintWindowHost(barHost);
+  barHost.onpaint = () => {
+    paintWindowHost(barHost);
+  };
   watchContextLoss(barHost);
 
   const mo = new MutationObserver(() => {
@@ -2272,14 +2279,14 @@ function visitCaptureClone(
     const shadowChildren = [...sourceShadow.children];
     const clonedShadowChildren = [...cloneShadow.children];
     shadowChildren.forEach((child, index) => {
-      const partner = clonedShadowChildren[index];
+      const partner = itemAt(clonedShadowChildren, index);
       if (partner) visitCaptureClone(child, partner, visit);
     });
   }
   const children = [...source.children];
   const clonedChildren = [...clone.children];
   children.forEach((child, index) => {
-    const partner = clonedChildren[index];
+    const partner = itemAt(clonedChildren, index);
     if (partner) visitCaptureClone(child, partner, visit);
   });
 }
@@ -2323,6 +2330,7 @@ function staticCaptureLeafKey(
 export async function snapshotDesktopComposite(): Promise<HTMLCanvasElement | null> {
   const screen = _screenHost;
   if (!screen?.isConnected || !screen.width || !screen.height) return null;
+  const isScreenConnected = () => screen.isConnected;
   const result = copyCanvas(screen);
   const bodyChildren = [...document.body.children];
   const screenOrder = bodyChildren.indexOf(screen);
@@ -2387,7 +2395,8 @@ export async function snapshotDesktopComposite(): Promise<HTMLCanvasElement | nu
     // cloneNode omits ordinary shadow roots. They contain the whole visible
     // body-level context menu, tooltip, and some modal surfaces.
     visitCaptureClone(element, clone, () => {});
-    mirror!.appendChild(clone);
+    if (!mirror) throw new Error("Capture clone requires its mirror canvas");
+    mirror.appendChild(clone);
     return clone;
   });
   if (mirror) document.body.appendChild(mirror);
@@ -2401,11 +2410,11 @@ export async function snapshotDesktopComposite(): Promise<HTMLCanvasElement | nu
       const cloneRect = clone.getBoundingClientRect();
       if (!cloneRect.width && rect.width) {
         clone.style.boxSizing = "border-box";
-        clone.style.width = `${rect.width}px`;
+        clone.style.width = `${String(rect.width)}px`;
       }
       if (!cloneRect.height && rect.height) {
         clone.style.boxSizing = "border-box";
-        clone.style.height = `${rect.height}px`;
+        clone.style.height = `${String(rect.height)}px`;
       }
       visitCaptureClone(element, clone, (source, target) => {
         if (source.scrollLeft) target.scrollLeft = source.scrollLeft;
@@ -2432,14 +2441,14 @@ export async function snapshotDesktopComposite(): Promise<HTMLCanvasElement | nu
       await nextFrame();
       await nextFrame();
     }
-    if (!screen.isConnected) return null;
+    if (!isScreenConnected()) return null;
     const ctx = result.getContext("2d") as DrawElementCtx | null;
     const mirrorCtx = mirror?.getContext("2d") as DrawElementCtx | null | undefined;
     if (!ctx || (mirror && !mirrorCtx)) return result;
     const dpr = dprNow();
     let taskbarRestored = false;
     for (let i = 0; i < layers.length; i++) {
-      const { element, rect, z } = layers[i]!;
+      const { element, rect, z } = layers[i];
       if (!taskbarRestored && z >= taskbarStageZ()) {
         // The screen bitmap already contains the taskbar. Repaint it after
         // lower body layers, which live behind it in the actual DOM stack.
@@ -2461,21 +2470,28 @@ export async function snapshotDesktopComposite(): Promise<HTMLCanvasElement | nu
           );
           ctx.restore();
         } else if (reused[i]) {
-          ctx.drawImage(captureLeafCache.get(element)!.canvas, 0, 0);
+          const cached = captureLeafCache.get(element);
+          if (!cached) throw new Error("Capture leaf was retired before reuse");
+          ctx.drawImage(cached.canvas, 0, 0);
         } else {
-          mirrorCtx!.clearRect(0, 0, mirror!.width, mirror!.height);
-          mirrorCtx!.drawElementImage(clones[i]!, rect.left * dpr, rect.top * dpr);
-          ctx.drawImage(mirror!, 0, 0);
+          const clone = clones.at(i);
+          if (!mirror || !mirrorCtx || !clone)
+            throw new Error("Capture layer has no mirrored surface");
+          mirrorCtx.clearRect(0, 0, mirror.width, mirror.height);
+          mirrorCtx.drawElementImage(clone, rect.left * dpr, rect.top * dpr);
+          ctx.drawImage(mirror, 0, 0);
           const key = leafKeys[i];
           if (key && captureOverlayRevision === revisionBeforePaint) {
-            const image = copyCanvas(mirror!);
+            const image = copyCanvas(mirror);
             captureLeafCache.set(element, {
               canvas: image,
               revision: captureOverlayRevision,
               key,
             });
-            if (captureLeafCache.size > 4)
-              captureLeafCache.delete(captureLeafCache.keys().next().value!);
+            if (captureLeafCache.size > 4) {
+              const oldest = captureLeafCache.keys().next();
+              if (!oldest.done) captureLeafCache.delete(oldest.value);
+            }
           }
         }
       } catch (error) {
@@ -2560,7 +2576,7 @@ function hostLayoutRect(host: HostCanvas): CaptureRect {
  * hosts are off or the element isn't wrapped — callers fall back to FLIP /
  * instant / tooltip.
  */
-export async function captureElement(el: HTMLElement, opts: CaptureOpts = {}) {
+export async function captureElement(el: HTMLElement | null | undefined, opts: CaptureOpts = {}) {
   if (!hostsEnabled() || !el || !el.isConnected) return null;
 
   const host = windowHostOf(el);
@@ -2612,8 +2628,9 @@ export const windowEffectsCompositor: WindowEffectsCompositor = {
   hostsEnabled,
   screenHost,
   windowHost: (handle) => windowHostOf(handle._platformElement()),
-  skip: (handle, skipped, options) =>
-    setWindowHostSkipped(handle._platformElement(), skipped, options),
+  skip: (handle, skipped, options) => {
+    setWindowHostSkipped(handle._platformElement(), skipped, options);
+  },
   shadow: (handle) => windowShadow(handle._platformElement()),
   onHostPainted: (handle, fn) => onWindowHostPainted(handle._platformElement(), fn),
   animationDuration: (baseMs) => animationDuration(baseMs),

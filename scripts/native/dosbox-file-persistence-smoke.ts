@@ -1,3 +1,4 @@
+import { required as requiredFixtureValue } from "../../sdk/std/testing/required.ts";
 /** Opt-in native Skia journey: a DOSBox guest writes a file, shuts down, and
  * reads it in a new desktop process. Run with a built Skia FFI dylib:
  * bun scripts/native/dosbox-file-persistence-smoke.ts /path/to/libyore-skia.dylib
@@ -31,7 +32,7 @@ function pushKey(
 }
 
 async function sendCommand(push: (bytes: Uint8Array) => void, text: string): Promise<void> {
-  const scans: Record<string, number> = {
+  const scans: Record<string, number | undefined> = {
     a: 4,
     c: 6,
     e: 8,
@@ -114,9 +115,10 @@ async function runPhase(library: string, profile: string, phase: "create" | "ver
         bytes.length !== EXPECTED.length ||
         bytes.some((value, index) => value !== EXPECTED[index])
       )
-        throw new Error(`Unexpected DOSBox guest file bytes: ${bytes}`);
-      if (phase === "create") await writeFile(marker, entry.id);
-      console.log(`${phase}: ${FILE}, id=${entry.id}, bytes=${bytes.join(",")}`);
+        throw new Error(`Unexpected DOSBox guest file bytes: ${bytes.join(",")}`);
+      if (phase === "create")
+        await writeFile(marker, requiredFixtureValue(entry.id, "Guest file id missing"));
+      console.log(`${phase}: ${FILE}, id=${String(entry.id)}, bytes=${bytes.join(",")}`);
     } finally {
       sdl.close();
     }

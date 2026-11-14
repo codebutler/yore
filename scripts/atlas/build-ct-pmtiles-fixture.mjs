@@ -20,8 +20,8 @@
 // To refresh the NDJSON sources from new CT data, regenerate them in the same
 // shape (Feature-per-line with tippecanoe.minzoom) and gzip them back in place.
 
-// @ts-nocheck — build-time / test-only Node script (CLI shell-outs; not browser SDK).
-import { tippecanoeToPmtiles, packPmtilesIso } from "./build-tiger-edition.mjs";
+import { tippecanoeToPmtiles, packPmtilesIso, lineGeometry } from "./build-tiger-edition.mjs";
+import { z } from "zod";
 import { sha256Hex } from "../../sdk/system/packages/internal/verify.ts";
 import { mkdtempSync, writeFileSync, readFileSync, rmSync } from "node:fs";
 import { gunzipSync } from "node:zlib";
@@ -29,6 +29,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 
+/** @param {string} p */
 const fix = (p) => fileURLToPath(new URL(`../../test-fixtures/${p}`, import.meta.url));
 const ROADS_SRC = fix("atlas-1992-ct-roads.ndjson.gz");
 const PLACES_SRC = fix("atlas-1992-ct-places.ndjson.gz");
@@ -37,11 +38,13 @@ const OUT = fix("atlas-1992-ct.iso");
 // Bbox covering every coordinate in the roads NDJSON (informational meta only —
 // the renderer reads the archive's zoom range from the PMTiles header and frames
 // the initial view from the base map).
+/** @param {string} text */
 function bboxOfNdjson(text) {
+  /** @type {[number,number,number,number]} */
   const box = [Infinity, Infinity, -Infinity, -Infinity];
   for (const line of text.split("\n")) {
     if (!line) continue;
-    const g = JSON.parse(line).geometry;
+    const g = z.object({ geometry: lineGeometry }).parse(JSON.parse(line)).geometry;
     const lines = g.type === "MultiLineString" ? g.coordinates : [g.coordinates];
     for (const ln of lines)
       for (const [lon, lat] of ln) {
@@ -85,7 +88,9 @@ async function main() {
     });
     writeFileSync(OUT, image);
     const sha256 = await sha256Hex(image);
-    console.log(`wrote ${OUT} ${image.length} bytes (pmtiles ${pmtilesBytes.length}B)`);
+    console.log(
+      `wrote ${OUT} ${String(image.length)} bytes (pmtiles ${String(pmtilesBytes.length)}B)`,
+    );
     console.log(`sha256 ${sha256}`);
   } finally {
     rmSync(work, { recursive: true, force: true });

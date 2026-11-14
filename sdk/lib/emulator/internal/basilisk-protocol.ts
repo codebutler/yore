@@ -102,3 +102,18 @@ export function releaseUiLock(i32: Int32Array): void {
   Atomics.store(i32, INPUT.lock, LOCK.READY_FOR_EMUL_THREAD);
   Atomics.notify(i32, INPUT.lock);
 }
+
+/** Messages emitted by this worker's workerApi and media/ExtFS bridge. */
+export type BasiliskWorkerEvent =
+  | { readonly type: "video"; readonly w: number; readonly h: number }
+  | { readonly type: "exit" }
+  | { readonly type: "disk-activity"; readonly kind: "hdd" | "cdrom"; readonly id: string }
+  | { readonly type: "net-send"; readonly frame: Uint8Array }
+  | { readonly type: "ether-init"; readonly mac: string }
+  | { readonly type: "clip-out"; readonly text: string }
+  | { readonly type: "cd-ack"; readonly op: "insert" | "eject" }
+  | { readonly type: "cd-ejected" }
+  | {
+      readonly type: "extfs-flush";
+      readonly files: readonly { readonly relPath: string; readonly bytes: ArrayBuffer }[];
+    };

@@ -42,12 +42,12 @@ export function decodeStreamedPcm(
     const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
     for (let frame = 0; frame < frames; frame++)
       for (let channel = 0; channel < channelCount; channel++)
-        channels[channel]![frame] =
+        channels[channel][frame] =
           view.getInt16((frame * channelCount + channel) * 2, true) / 32768;
   } else {
     for (let frame = 0; frame < frames; frame++)
       for (let channel = 0; channel < channelCount; channel++)
-        channels[channel]![frame] = (bytes[frame * channelCount + channel]! - 128) / 128;
+        channels[channel][frame] = (bytes[frame * channelCount + channel] - 128) / 128;
   }
   return channels;
 }

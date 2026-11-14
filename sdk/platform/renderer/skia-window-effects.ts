@@ -111,8 +111,8 @@ function pointsBounds(positions: Float32Array): Rect {
     right = -Infinity,
     bottom = -Infinity;
   for (let i = 0; i + 1 < positions.length; i += 2) {
-    const x = positions[i]!,
-      y = positions[i + 1]!;
+    const x = positions[i],
+      y = positions[i + 1];
     if (x < left) left = x;
     if (x > right) right = x;
     if (y < top) top = y;
@@ -535,7 +535,12 @@ export class SkiaWindowEffects implements WindowEffectsHost {
     this.#planned = this.#published = this.#plan(trees, now);
   }
   #timing(run: Run, now: number): { elapsed: number; progress: number } {
-    const elapsed = run.duration === 0 ? 1 : Math.min(1, (now - run.start!) / run.duration);
+    const start = run.start;
+    let elapsed = 1;
+    if (run.duration !== 0) {
+      if (start === null) throw new Error("Window effect has no start time");
+      elapsed = Math.min(1, (now - start) / run.duration);
+    }
     const eased =
       run.kind === "dissolve" && run.style?.name === "fade" ? presenceEase(elapsed) : elapsed;
     return { elapsed, progress: run.reverse ? 1 - eased : eased };
@@ -554,7 +559,9 @@ export class SkiaWindowEffects implements WindowEffectsHost {
     for (const wobble of Array.from(this.#wobbles)) {
       // The grabbed window going ends the wobble; a companion that closes
       // mid-gesture just leaves it.
-      if (!shown(wobble.trees[0]!)) {
+      const primary = wobble.trees.at(0);
+      if (!primary) throw new Error("Window wobble has no primary tree");
+      if (!shown(primary)) {
         this.#endWobble(wobble);
         ended = true;
         continue;
@@ -586,6 +593,7 @@ export class SkiaWindowEffects implements WindowEffectsHost {
     const whole = run.snapshots.size
       ? unionRect([...run.snapshots.values()].map((snapshot) => snapshot.rect))
       : null;
+    if (!whole) return draws;
     for (const [tree, snapshot] of run.snapshots) {
       if (run.effects.has(tree)) {
         draws.push({
@@ -607,33 +615,39 @@ export class SkiaWindowEffects implements WindowEffectsHost {
         cols = COLS;
         rows = ROWS;
         positions = new Float32Array((cols + 1) * (rows + 1) * 2);
-        buildGeniePositions(
-          positions,
+        const source =
           run.kind === "sheet"
             ? {
                 ...snapshot.rect,
                 left: tree.rect(tree.scene.rootId).left - WINDOW_PICTURE_GUTTER,
                 top: tree.rect(tree.scene.rootId).top - WINDOW_PICTURE_GUTTER,
               }
-            : whole!,
-          run.sheetTarget?.() ?? run.target!,
+            : whole;
+        const target = run.sheetTarget?.() ?? run.target;
+        if (!target) throw new Error("Window effect has no target geometry");
+        buildGeniePositions(
+          positions,
+          source,
+          target,
           progress,
           width,
           height,
           run.kind === "sheet",
-          run.kind === "sheet" ? undefined : rangeWithin(whole!, snapshot.rect),
+          run.kind === "sheet" ? undefined : rangeWithin(whole, snapshot.rect),
         );
         for (let i = 0; i < positions.length; i += 2) {
-          positions[i] = ((positions[i]! + 1) * width) / 2;
-          positions[i + 1] = ((1 - positions[i + 1]!) * height) / 2;
+          positions[i] = ((positions[i] + 1) * width) / 2;
+          positions[i + 1] = ((1 - positions[i + 1]) * height) / 2;
         }
       } else {
-        const range = rangeWithin(whole!, snapshot.rect);
+        const range = rangeWithin(whole, snapshot.rect);
+        const target = run.target;
+        if (!target) throw new Error("Window effect has no target geometry");
         const dest = {
-          left: run.target!.left + range.u0 * run.target!.width,
-          top: run.target!.top + range.v0 * run.target!.height,
-          width: (range.u1 - range.u0) * run.target!.width,
-          height: (range.v1 - range.v0) * run.target!.height,
+          left: target.left + range.u0 * target.width,
+          top: target.top + range.v0 * target.height,
+          width: (range.u1 - range.u0) * target.width,
+          height: (range.v1 - range.v0) * target.height,
         };
         const t = 1 - Math.pow(1 - progress, 3);
         const r = snapshot.rect;
@@ -690,7 +704,8 @@ export class SkiaWindowEffects implements WindowEffectsHost {
       rects.push(...run.drawn);
       for (const r of this.#runExtras(run))
         if (!last.has(`${r.left},${r.top},${r.right},${r.bottom}`)) rects.push(r);
-      for (const draw of this.#runDraws(run, progress, viewport!.width, viewport!.height)) {
+      if (!viewport) return FULL_DAMAGE;
+      for (const draw of this.#runDraws(run, progress, viewport.width, viewport.height)) {
         if (!draw.bounds) return FULL_DAMAGE;
         rects.push(draw.bounds);
       }
@@ -730,7 +745,9 @@ export class SkiaWindowEffects implements WindowEffectsHost {
           height: from.height + (to.height - from.height) * t,
         };
         const started = morphDebugging() ? performance.now() : 0;
-        tree.exactLayout(() => tree.flush());
+        tree.exactLayout(() => {
+          tree.flush();
+        });
         if (morphDebugging()) morphTrace(tree, elapsed, performance.now() - started);
       }
     }
@@ -824,7 +841,9 @@ export class SkiaWindowEffects implements WindowEffectsHost {
         for (const tree of run.trees) {
           if (tree.stopped) continue;
           const to = tree.exactLayout(() => tree.rect(tree.scene.rootId));
-          run.morph.set(tree, { from: from.get(tree)!, to });
+          const originalRect = from.get(tree);
+          if (!originalRect) throw new Error("Window morph lost its original geometry");
+          run.morph.set(tree, { from: originalRect, to });
         }
         continue;
       }
@@ -910,14 +929,17 @@ export class SkiaWindowEffects implements WindowEffectsHost {
           else unbounded = true;
           const effect = run.effects.get(draw.tree);
           if (effect) effect.draw(canvas, draw.snapshot.rect, progress, width, height, scale);
-          else
+          else {
+            const positions = draw.positions;
+            if (!positions) throw new Error("Window effect has no mesh positions");
             this.#mesh.draw(
               canvas,
               draw.snapshot.image,
-              texturedGrid(draw.positions!, draw.cols, draw.rows),
+              texturedGrid(positions, draw.cols, draw.rows),
               width,
               height,
             );
+          }
         }
         if (run.start !== null) run.drawn = unbounded ? "full" : drawn;
         if (elapsed === 1) {

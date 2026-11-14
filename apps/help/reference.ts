@@ -10,6 +10,7 @@
 // Pure: catalog in, markdown out — no DOM, no fetch — so it imports cleanly
 // under `bun test`.
 
+import { itemAt } from "../../sdk/std/array.ts";
 import {
   examplesFor,
   type NotInWren,
@@ -44,7 +45,7 @@ export function refValue(moduleId: string, classKey?: string): string {
 /** `{ module, cls }` of a reference page value, or null. */
 export function parseRefValue(value: string): { module: string; cls: string | null } | null {
   const m = /^ref:([^:]+)(?::(.+))?$/.exec(value);
-  return m ? { module: m[1]!, cls: m[2] ?? null } : null;
+  return m ? { module: m[1], cls: itemAt(m, 2) ?? null } : null;
 }
 
 export const LANGUAGE_LABELS: Record<ReferenceLanguage, string> = {
@@ -60,7 +61,9 @@ export function findModule(catalog: ReferenceCatalog, id: string): RefModule | n
 
 /** A class's name in `lang`, else its other name. */
 export function className(c: RefClass, lang: ReferenceLanguage): string {
-  return (lang === "wren" ? c.wren?.name : c.ts?.name) ?? c.ts?.name ?? c.wren!.name;
+  const name = (lang === "wren" ? c.wren?.name : c.ts?.name) ?? c.ts?.name ?? c.wren?.name;
+  if (name === undefined) throw new Error(`Reference class ${c.key} has no language side`);
+  return name;
 }
 
 /** Classes and interfaces get their own page; a type alias or enum with no
@@ -249,9 +252,9 @@ function tsImportPath(file: string): string {
 // (any subset imports), never an ellipsis.
 const IMPORT_NAMES = 3;
 
-function tsImport(m: RefModule, names: readonly string[], typeOnly = false): string {
+function tsImport(file: string, names: readonly string[], typeOnly = false): string {
   const list = names.slice(0, IMPORT_NAMES).join(", ");
-  return `import ${typeOnly ? "type " : ""}{ ${list} } from "${tsImportPath(m.file!)}";`;
+  return `import ${typeOnly ? "type " : ""}{ ${list} } from "${tsImportPath(file)}";`;
 }
 
 function wrenImport(m: RefModule, names: readonly string[]): string | null {
@@ -281,7 +284,8 @@ const KIND_ORDER: readonly { kind: RefMemberKind; title: string }[] = [
 ];
 
 function memberKind(x: RefMember, lang: ReferenceLanguage): RefMemberKind {
-  const side = (lang === "wren" ? x.wren : x.ts) ?? x.ts ?? x.wren!;
+  const side = (lang === "wren" ? x.wren : x.ts) ?? x.ts ?? x.wren;
+  if (!side) throw new Error("Reference member has no language side");
   // Module functions are statics of the service class in Wren.
   return side.kind === "function" && lang === "wren" ? "method" : side.kind;
 }
@@ -289,15 +293,16 @@ function memberKind(x: RefMember, lang: ReferenceLanguage): RefMemberKind {
 /** The member's name as `lang` spells it (the other language's when it has
  *  none), for tables and headings. */
 function memberLabel(x: RefMember, lang: ReferenceLanguage, owner: string | null): string {
-  if (lang === "wren" && x.wren) return x.wren.signatures[0]!;
+  if (lang === "wren" && x.wren) return x.wren.signatures[0];
   if (lang === "ts" && x.ts) {
     const n = x.ts.name;
     if (x.ts.kind === "constructor") return `new ${owner ?? ""}(…)`;
     if (x.ts.kind === "function" || x.ts.kind === "method") return `${n}()`;
     return n;
   }
-  const other = x.ts ?? x.wren!;
-  return other === x.wren ? x.wren!.signatures[0]! : other.name;
+  const other = x.ts ?? x.wren;
+  if (!other) throw new Error("Reference member has no language side");
+  return x.wren && other === x.wren ? x.wren.signatures[0] : other.name;
 }
 
 /** How a page names why Wren lacks something. */
@@ -366,15 +371,23 @@ function modulePage(m: RefModule, lang: ReferenceLanguage): string {
   if (lang === "wren" && m.wrenModule !== null) {
     const names = [
       ...(m.service ? [m.service] : []),
-      ...pages.filter((c) => c.wren).map((c) => c.wren!.name),
+      ...pages
+        .filter((c): c is RefClass & { wren: NonNullable<RefClass["wren"]> } => Boolean(c.wren))
+        .map((c) => c.wren.name),
     ];
     const line = wrenImport(m, names);
     if (line) lines.push(fence("wren", [line]), "");
     else if (m.wrenModule === "") lines.push("In scope in every program, with no `import`.", "");
   } else if (m.file) {
-    const fns = m.members.filter((x) => x.ts).map((x) => x.ts!.name);
-    const names = fns.length ? fns : pages.filter((c) => c.ts).map((c) => c.ts!.name);
-    if (names.length) lines.push(fence("ts", [tsImport(m, names)]), "");
+    const fns = m.members
+      .filter((x): x is RefMember & { ts: NonNullable<RefMember["ts"]> } => Boolean(x.ts))
+      .map((x) => x.ts.name);
+    const names = fns.length
+      ? fns
+      : pages
+          .filter((c): c is RefClass & { ts: NonNullable<RefClass["ts"]> } => Boolean(c.ts))
+          .map((c) => c.ts.name);
+    if (names.length) lines.push(fence("ts", [tsImport(m.file, names)]), "");
   }
   const doc = docIn(m.doc, m.wrenDoc, lang);
   if (doc) lines.push(doc, "");
@@ -435,20 +448,26 @@ function classPageMarkdown(
 ): string {
   const name = className(c, lang);
   const lines = [`# ${name}`, ""];
-  const has = lang === "wren" ? c.wren : c.ts;
-  if (!has) {
-    lines.push(
-      lang === "wren"
-        ? c.notInWren
+  const ts = c.ts;
+  const wren = c.wren;
+  const has = lang === "wren" ? wren : ts;
+  if (lang === "wren") {
+    if (!wren) {
+      if (!ts) throw new Error(`Reference class ${c.key} has no language side`);
+      lines.push(
+        c.notInWren
           ? `*${notInWrenLabel(c.notInWren)}: ${c.notInWren.reason} Its TypeScript API is shown below.*`
-          : `*TypeScript only: Wren has no \`${c.ts!.name}\`. Its TypeScript API is shown below.*`
-        : `*Wren only: TypeScript has no counterpart to \`${c.wren!.name}\`.*`,
-      "",
-    );
-  } else if (lang === "wren" && c.ts && c.ts.name !== c.wren!.name) {
-    lines.push(`*TypeScript calls it \`${c.ts.name}\`.*`, "");
-  } else if (lang === "ts" && c.wren && c.wren.name !== c.ts!.name) {
-    lines.push(`*Wren calls it \`${c.wren.name}\`.*`, "");
+          : `*TypeScript only: Wren has no \`${ts.name}\`. Its TypeScript API is shown below.*`,
+        "",
+      );
+    } else if (ts && ts.name !== wren.name) {
+      lines.push(`*TypeScript calls it \`${ts.name}\`.*`, "");
+    }
+  } else if (!ts) {
+    if (!wren) throw new Error(`Reference class ${c.key} has no language side`);
+    lines.push(`*Wren only: TypeScript has no counterpart to \`${wren.name}\`.*`, "");
+  } else if (wren && wren.name !== ts.name) {
+    lines.push(`*Wren calls it \`${wren.name}\`.*`, "");
   }
   const link = (n: string, l: ReferenceLanguage) => {
     const v = classPage(catalog, n, l, m);
@@ -462,12 +481,14 @@ function classPageMarkdown(
     lineage.push("A value: it crosses between a script and the desktop as its fields.");
   if (lineage.length) lines.push(lineage.join(" "), "");
   if (side === "wren") {
-    const line = m.wrenModule ? `import "${m.wrenModule}" for ${c.wren!.name}` : null;
+    if (!wren) throw new Error(`Reference class ${c.key} has no Wren side`);
+    const line = m.wrenModule ? `import "${m.wrenModule}" for ${wren.name}` : null;
     if (line) lines.push(fence("wren", [line]), "");
     else if (m.wrenModule === "") lines.push("In scope in every program, with no `import`.", "");
   } else if (m.file) {
-    lines.push(fence("ts", [tsImport(m, [c.ts!.name], c.kind !== "class")]), "");
-    lines.push(fence("text", [c.ts!.decl]), "");
+    if (!ts) throw new Error(`Reference class ${c.key} has no TypeScript side`);
+    lines.push(fence("ts", [tsImport(m.file, [ts.name], c.kind !== "class")]), "");
+    lines.push(fence("text", [ts.decl]), "");
   }
   const doc = docIn(c.doc, c.wrenDoc, lang);
   if (doc) lines.push(doc, "");

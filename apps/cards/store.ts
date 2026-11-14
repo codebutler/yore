@@ -123,7 +123,9 @@ busOn(TOPIC_ADDRESS_BOOK_CHANGED, async () => {
 
 export function scheduleSave(): void {
   if (saveTimer) clearTimeout(saveTimer);
-  saveTimer = setTimeout(() => flushSave(), SAVE_DEBOUNCE_MS);
+  saveTimer = setTimeout(() => {
+    flushSave();
+  }, SAVE_DEBOUNCE_MS);
 }
 
 export function flushSave(): void {
@@ -190,7 +192,8 @@ export function updatePubkeyField(
   if (!card) return true;
   const norm = normalizePubkey(raw);
   if (!norm) {
-    delete card[field];
+    if (field === "buddiesPubkey") delete card.buddiesPubkey;
+    else delete card.mailPubkey;
     scheduleSave();
     notify();
     return true;

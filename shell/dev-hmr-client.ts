@@ -17,10 +17,10 @@ hot?.on("yore:app-update", ({ id, entry, revision }) => {
   // unique entry URL builds a fresh app-local graph; vite.config keeps shared
   // shell/toolkit imports stable and revisions only modules under this app.
   setTimeout(() => {
-    const entryUrl = `${entry}?yore-hmr-entry=${revision}`;
+    const entryUrl = `${entry}?yore-hmr-entry=${String(revision)}`;
     void Promise.all([import(/* @vite-ignore */ entryUrl), import("./dev-hmr.ts")])
       .then(([nextModule, { hotReplaceApp }]) => hotReplaceApp(id, nextModule, entryUrl))
-      .catch((error) => {
+      .catch((error: unknown) => {
         console.error("[hmr] app replacement failed", error);
         reloadPage();
       });

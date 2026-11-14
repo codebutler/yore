@@ -79,7 +79,9 @@ function retroView(cx: ViewCx): Omit<RetroView, "dispose"> {
     stageHost,
     parentWindow: cx.window,
     commands,
-    setStatus: (text) => status.set(text),
+    setStatus: (text) => {
+      status.set(text);
+    },
   };
 }
 

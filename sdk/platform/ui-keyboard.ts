@@ -274,25 +274,30 @@ export class UiKeyboard {
           registration,
           state: "provisional",
         };
+        const recordState = () => record.state;
+        const registrationActive = () => registration.active;
         sequence.routes.push(record);
         const lease = this.#lease(sequence, record);
         let route: KeySequenceRoute;
         try {
           route = registration.factory(sequence.identity, lease);
         } catch (error) {
-          if (record.state === "provisional" || (record.state === "retiring" && !record.route)) {
+          if (recordState() === "provisional" || (recordState() === "retiring" && !record.route)) {
             record.state = "retired";
             this.#releaseCapturedRecord(record);
           }
           throw error;
         }
         record.route = route;
-        if (record.state === "provisional" && (!this.#current(sequence) || !registration.active)) {
+        if (
+          recordState() === "provisional" &&
+          (!this.#current(sequence) || !registrationActive())
+        ) {
           record.state = "retiring";
           record.retirementReason = this.#orphanReason(sequence, registration);
         }
-        if (record.state === "retiring") {
-          if (record.capture && !record.capture.finished && registration.active && !this.#disposed)
+        if (recordState() === "retiring") {
+          if (record.capture && !record.capture.finished && registrationActive() && !this.#disposed)
             continue;
           const failures = this.#finishRetirements([
             {
@@ -309,7 +314,7 @@ export class UiKeyboard {
         record.state = "live";
         this.#deliverRecord(record, state.sample, false);
         // Initial invalidation closes this captured chain. It must not discover a lower shortcut.
-        if (record.state !== "live" || !this.#current(sequence) || state.stopped()) break;
+        if (recordState() !== "live" || !this.#current(sequence) || state.stopped()) break;
       }
       if (this.#current(sequence) && sequence.state === "provisional") sequence.state = "routable";
       this.#pruneSequence(sequence);
@@ -379,7 +384,7 @@ export class UiKeyboard {
     }
   }
 
-  #deliverRecord(record: RouteRecord, event: KeyInput, terminal: boolean): boolean | void {
+  #deliverRecord(record: RouteRecord, event: KeyInput, terminal: boolean): boolean | undefined {
     const route = record.route;
     if (!route) throw new Error("Cannot deliver an unattached keyboard route");
     const handled = route.deliver(event);
@@ -650,7 +655,9 @@ export class UiKeyboard {
     const receipt: KeyboardRegistrationLane = Object.freeze({
       registrations,
       current: () => !this.#disposed && lane.active && this.#lanes.has(lane),
-      retire: () => this.#retireLane(lane),
+      retire: () => {
+        this.#retireLane(lane);
+      },
     });
     lane.receipt = receipt;
     this.#lanes.add(lane);

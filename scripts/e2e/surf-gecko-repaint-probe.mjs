@@ -1,4 +1,18 @@
 #!/usr/bin/env node
+import { z } from "zod";
+import { geckoPointerSchema, geckoRectSchema } from "./lib/gecko-report-schemas.mjs";
+const environmentSchema = z.looseObject({
+  ua: z.string(),
+  dpr: z.number(),
+  composited: z.boolean(),
+  screen: z.boolean(),
+});
+const statsSchema = z.looseObject({
+  hostPaints: z.number(),
+  presents: z.number(),
+  lastPresent: z.number(),
+  resizes: z.number(),
+});
 // Real pixel verification: input state alone cannot detect a stale window bitmap.
 // node scripts/e2e/surf-gecko-repaint-probe.mjs BASE POINTER_JSON OUTPUT [baseline]
 // GECKO_PROBE_COMPOSITOR=0 checks direct presentation; default tests nested hosts.
@@ -23,9 +37,10 @@ const scope = spawnSync(cli, ["session", "id", "--scope", "worktree", "--prefix"
   encoding: "utf8",
 });
 if (scope.status !== 0) throw Error(scope.stderr);
-const session = `${scope.stdout.trim()}-${process.pid}`;
-const pointer = JSON.parse(readFileSync(pointerPath, "utf8"));
+const session = `${scope.stdout.trim()}-${String(process.pid)}`;
+const pointer = geckoPointerSchema.parse(JSON.parse(readFileSync(pointerPath, "utf8")));
 const fixture = readFileSync(new URL("./fixtures/gecko-repaint.html", import.meta.url), "utf8");
+/** @type {Record<string,unknown>&{session:string,image:z.infer<typeof geckoPointerSchema>["image"],baseline:boolean,composited:boolean,checks:{name:string,ok:boolean,detail?:unknown}[],samples:{name:string,mismatches:number,total:number,stats:unknown}[],errors:string[],environment?:z.infer<typeof environmentSchema>,startingViewport?:z.infer<typeof geckoRectSchema>,startingResizes?:number}} */
 const report = {
   session,
   image: pointer.image,
@@ -36,6 +51,7 @@ const report = {
   errors: [],
 };
 mkdirSync(output, { recursive: true });
+/** @param {string[]} args @param {string} [input] */
 function cmd(args, input) {
   const result = spawnSync(cli, ["--session", session, "--pin-tab", ...args], {
     input,
@@ -47,19 +63,43 @@ function cmd(args, input) {
   if (result.status !== 0) throw Error(result.stderr || result.stdout || String(result.error));
   return result.stdout.trim();
 }
+/** @param {string} code @returns {unknown} */
 function ev(code) {
-  const result = JSON.parse(cmd(["--json", "eval", "--stdin"], code));
+  const result = z
+    .looseObject({
+      success: z.boolean(),
+      data: z
+        .looseObject({
+          result: z.unknown().optional(),
+          lifecycle: z
+            .looseObject({
+              relaunchedBrowser: z.boolean().optional(),
+              restartedBackground: z.boolean().optional(),
+            })
+            .optional(),
+        })
+        .optional(),
+    })
+    .parse(JSON.parse(cmd(["--json", "eval", "--stdin"], code)));
   if (!result.success) throw Error(JSON.stringify(result));
+  if (!result.data) throw new Error("agent-browser evaluation omitted its data envelope");
   if (result.data.lifecycle?.relaunchedBrowser || result.data.lifecycle?.restartedBackground)
     console.log(JSON.stringify({ stage: "driver restart", lifecycle: result.data.lifecycle }));
   return result.data.result;
 }
+/** @param {string} code @returns {unknown} */
 function doc(code) {
-  return JSON.parse(
-    ev(`geckoProbeEngine.evalChrome(${JSON.stringify(`JSON.stringify(${code})`)})`),
+  return /** @type {unknown} */ (
+    JSON.parse(
+      z
+        .string()
+        .parse(ev(`geckoProbeEngine.evalChrome(${JSON.stringify(`JSON.stringify(${code})`)})`)),
+    )
   );
 }
+/** @param {number} ms */
 const pause = (ms) => new Promise((r) => setTimeout(r, ms));
+/** @param {()=>unknown} fn @param {number} [timeout] */
 async function until(fn, timeout = 60000) {
   const end = Date.now() + timeout;
   while (Date.now() < end) {
@@ -69,34 +109,43 @@ async function until(fn, timeout = 60000) {
   }
   throw Error("Timed out waiting for repaint probe state");
 }
+/** @param {string} name @param {unknown} ok @param {unknown} [detail] */
 function check(name, ok, detail) {
   report.checks.push({ name, ok: !!ok, detail });
   if (!ok) report.errors.push(name);
 }
+/** @param {string} selector */
 function geometry(selector) {
-  const rect = doc(
-    `document.querySelector(${JSON.stringify(selector)}).getBoundingClientRect().toJSON()`,
+  const rect = geckoRectSchema.parse(
+    doc(`document.querySelector(${JSON.stringify(selector)}).getBoundingClientRect().toJSON()`),
   );
-  const host = ev("geckoProbeEngine.canvas.getBoundingClientRect().toJSON()");
+  const host = geckoRectSchema.parse(
+    ev("geckoProbeEngine.canvas.getBoundingClientRect().toJSON()"),
+  );
   return { rect, host };
 }
+/** @param {number} x @param {number} y */
 function mouse(x, y) {
   cmd(["mouse", "move", String(Math.round(x)), String(Math.round(y))]);
 }
+/** @param {string} selector */
 function click(selector) {
   const { rect: r, host: h } = geometry(selector);
   mouse(h.x + r.x + r.width / 2, h.y + r.y + r.height / 2);
   cmd(["mouse", "down", "left"]);
   cmd(["mouse", "up", "left"]);
 }
+/** @param {string} name @param {string} selector */
 async function sample(name, selector) {
   await pause(700);
   const { rect: r, host: h } = geometry(selector);
   cmd(["screenshot", `${output}/${name}.png`]);
-  const raw = PNG.sync.read(
-    Buffer.from(ev("geckoProbeEngine.canvas.toDataURL()").split(",")[1], "base64"),
-  );
+  const dataUrl = z.string().parse(ev("geckoProbeEngine.canvas.toDataURL()"));
+  const payload = dataUrl.split(",").at(1);
+  if (payload === undefined) throw new Error("Gecko canvas data URL has no encoded pixels");
+  const raw = PNG.sync.read(Buffer.from(payload, "base64"));
   const screen = PNG.sync.read(readFileSync(`${output}/${name}.png`));
+  if (!report.environment) throw new Error("Repaint environment was not initialized");
   const scale = report.environment.dpr;
   if (raw.width !== Math.round(h.width * scale)) throw Error("Unexpected canvas scale");
   let mismatches = 0,
@@ -131,8 +180,10 @@ try {
       "!!navigator.serviceWorker?.controller && !!document.querySelector('.yore-taskbar,#yore-taskbar')",
     ),
   );
-  report.environment = ev(
-    `import('/sdk/platform/renderer/dom/compositor.ts').then(c=>({ua:navigator.userAgent,dpr:devicePixelRatio,composited:c.hostsEnabled(),screen:!!c.screenHost()}))`,
+  report.environment = environmentSchema.parse(
+    ev(
+      `import('/sdk/platform/renderer/dom/compositor.ts').then(c=>({ua:navigator.userAgent,dpr:devicePixelRatio,composited:c.hostsEnabled(),screen:!!c.screenHost()}))`,
+    ),
   );
   check(
     "requested compositor path is active",
@@ -153,8 +204,10 @@ try {
     `(async()=>{const c=await import('/sdk/platform/renderer/dom/compositor.ts');globalThis.repaintStats={hostPaints:0,presents:0,lastPresent:0,resizes:0};const e=geckoProbeEngine,resize=e.resize;e.resize=(...args)=>{repaintStats.resizes++;return resize.apply(e,args)};if(c.hostsEnabled())globalThis.stopRepaintTrace=c.onWindowHostPainted(document.querySelector('.yore-window[app="surf"]'),()=>repaintStats.hostPaints++);const m=geckoProbeEngine.mod,old=m.geckoOnPresent;m.geckoOnPresent=n=>{repaintStats.presents++;repaintStats.lastPresent=n;old(n)};return true})()`,
   );
   await pause(2000);
-  report.startingViewport = ev("geckoProbeEngine.canvas.getBoundingClientRect().toJSON()");
-  report.startingResizes = ev("repaintStats.resizes");
+  report.startingViewport = geckoRectSchema.parse(
+    ev("geckoProbeEngine.canvas.getBoundingClientRect().toJSON()"),
+  );
+  report.startingResizes = z.number().parse(ev("repaintStats.resizes"));
   check(
     "frame subscription matches presentation mode",
     ev("typeof geckoProbeEngine.opts.onFrame==='function'") === composited,
@@ -178,8 +231,10 @@ try {
   );
   await sample("input-selection", "#area");
   const { host: h } = geometry("#text");
-  const r = doc(
-    `(()=>{const r=document.createRange();r.selectNodeContents(document.querySelector('#text'));return r.getBoundingClientRect().toJSON()})()`,
+  const r = geckoRectSchema.parse(
+    doc(
+      `(()=>{const r=document.createRange();r.selectNodeContents(document.querySelector('#text'));return r.getBoundingClientRect().toJSON()})()`,
+    ),
   );
   mouse(h.x + r.x + 2, h.y + r.y + r.height / 2);
   cmd(["mouse", "down", "left"]);
@@ -205,9 +260,9 @@ try {
     click("#animate");
     if (composited) await until(() => ev("repaintStats.lastPresent>620"), 120000);
     else await until(() => doc("Number(document.body.dataset.frames)>30"));
-    const before = ev("({...repaintStats})");
+    const before = statsSchema.parse(ev("({...repaintStats})"));
     await pause(1500);
-    const after = ev("({...repaintStats})");
+    const after = statsSchema.parse(ev("({...repaintStats})"));
     if (composited) {
       check(
         "commits continue beyond startup cap",
@@ -222,7 +277,7 @@ try {
     }
     click("#animate");
     await sample("animation-stopped", "#block");
-    const e = ev("geckoProbeEngine.canvas.getBoundingClientRect().toJSON()");
+    const e = geckoRectSchema.parse(ev("geckoProbeEngine.canvas.getBoundingClientRect().toJSON()"));
     check(
       "no resize was needed",
       e.width === report.startingViewport.width &&

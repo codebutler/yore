@@ -62,7 +62,7 @@ describe("qemu-keymap", () => {
     for (const code of codes) {
       const name = qcodeForKeyEvent(code);
       expect(name, `code ${code} should map`).toBeDefined();
-      expect(QKEYCODES.has(name as string), `${code} -> ${name}`).toBe(true);
+      expect(QKEYCODES.has(name as string), `${code} -> ${String(name)}`).toBe(true);
     }
   });
 });

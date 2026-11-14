@@ -1,4 +1,4 @@
-import { createModuleWorker } from "../../platform/make-worker.ts";
+import { createModuleWorker, type ModuleWorker } from "../../platform/make-worker.ts";
 import type { CodeEditorLanguage } from "../../platform/renderer/code-editor-contract.ts";
 import type { EditingSelection } from "./editing-session-contract.ts";
 import type { EditorIndentation } from "./editor-indentation-contract.ts";
@@ -17,7 +17,7 @@ interface Request {
  * Results are edits only; the shared session admits them against its revision.
  * Cancellation rejects consumers immediately; disposal awaits worker retirement. */
 export class EditorIndentationTask {
-  #worker: Worker | null = null;
+  #worker: ModuleWorker | null = null;
   #active: Request | null = null;
   #queued: Request | null = null;
   #sequence = 0;
@@ -111,12 +111,14 @@ export class EditorIndentationTask {
     try {
       retirement = Promise.resolve(worker.terminate()).then(() => {});
     } catch (error) {
+      // Preserve the original worker, host callback, or retirement failure identity for its owner.
+      // oxlint-disable-next-line typescript/prefer-promise-reject-errors
       retirement = Promise.reject(error);
     }
     this.#retiring.add(retirement);
     void retirement.then(
       () => this.#retiring.delete(retirement),
-      (error) => {
+      (error: unknown) => {
         this.#failures.push(error);
         this.#retiring.delete(retirement);
       },

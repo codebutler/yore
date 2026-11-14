@@ -2,6 +2,8 @@
 // while it has something to show and the user has not hidden it; its
 // arrangement, labels style and hidden flag saved per app and toolbar id.
 
+import { required as requiredFixtureValue } from "../../../std/testing/required.ts";
+import { widgetKernel } from "../widget-kernel-access.ts";
 import { afterEach, beforeEach, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
@@ -31,14 +33,14 @@ beforeEach(() => {
   stored = new Map();
   release = bindTestStorage(stored);
 });
-afterEach(() => release());
+afterEach(() => {
+  release();
+});
 
 /** The toolbar slot in the window's frame, or null when none is drawn (none
  *  in the frame, or hidden there while the window is rolled up). */
 const slotOf = (win: Window): WindowToolbar | null => {
-  const slot = windowFrameNode(win).childNodes.find((child) => child instanceof WindowToolbar) as
-    | WindowToolbar
-    | undefined;
+  const slot = windowFrameNode(win).childNodes.find((child) => child instanceof WindowToolbar);
   return slot && !slot.isHidden() ? slot : null;
 };
 
@@ -100,7 +102,7 @@ function notes(name = "toolbar") {
 test("empty or hidden draws no strip; commands still run by key", () => {
   const renderer = new RecordingRenderer();
   const { win, field, runs } = notes();
-  const mounted = win.mount(renderer, "desktop");
+  const mounted = widgetKernel(win).mount(renderer, "desktop");
   // No toolbar declared, and an empty one: no strip.
   expect(slotOf(win)).toBeNull();
   win.toolbar([], { id: "main" });
@@ -130,7 +132,7 @@ test("empty or hidden draws no strip; commands still run by key", () => {
 test("bindToolbarVisible hides the slot", () => {
   const renderer = new RecordingRenderer();
   const { win, field, runs } = notes();
-  const mounted = win.mount(renderer, "desktop");
+  const mounted = widgetKernel(win).mount(renderer, "desktop");
   win.toolbar(["bold"], { id: "main" });
   expect(slotOf(win)).not.toBeNull();
   const visible = signal(false);
@@ -148,7 +150,7 @@ test("bindToolbarVisible hides the slot", () => {
 test("non-empty draws between titlebar and body", () => {
   const renderer = new RecordingRenderer();
   const { win, bold, runs } = notes();
-  const mounted = win.mount(renderer, "desktop");
+  const mounted = widgetKernel(win).mount(renderer, "desktop");
   // A default naming a command not yet added shows once it is.
   win.toolbar(["bold", "separator", "paste", "space", "copy", "flexible-space"], { id: "main" });
   const frame = windowFrameNode(win);
@@ -194,7 +196,7 @@ test("non-empty draws between titlebar and body", () => {
 test("separators left at the ends or doubled by dropped ids are not drawn", () => {
   const renderer = new RecordingRenderer();
   const { win } = notes();
-  const mounted = win.mount(renderer, "desktop");
+  const mounted = widgetKernel(win).mount(renderer, "desktop");
   win.toolbar(
     [
       "separator",
@@ -227,7 +229,7 @@ test("separators left at the ends or doubled by dropped ids are not drawn", () =
 test("an item's content is disposed when the item leaves", () => {
   const renderer = new RecordingRenderer();
   const { win } = notes();
-  const mounted = win.mount(renderer, "desktop");
+  const mounted = widgetKernel(win).mount(renderer, "desktop");
   const first = new Input();
   const item = new ToolbarItem("search", "Search").content(first);
   win.addToolbarItem(item);
@@ -253,7 +255,7 @@ test("an item's content is disposed when the item leaves", () => {
 test("an item's content leaves with the view generation that offered it", () => {
   const renderer = new RecordingRenderer();
   const { win } = notes();
-  const mounted = win.mount(renderer, "desktop");
+  const mounted = widgetKernel(win).mount(renderer, "desktop");
   win.toolbar(["bold", "search"], { id: "main" });
   const mark = win._contentGenerationMark();
   const field = new Input();
@@ -268,7 +270,7 @@ test("an item's content leaves with the view generation that offered it", () => 
 test("an item shows its content and keeps it across arrangements", () => {
   const renderer = new RecordingRenderer();
   const { win } = notes();
-  const mounted = win.mount(renderer, "desktop");
+  const mounted = widgetKernel(win).mount(renderer, "desktop");
   const field = new Input();
   win.addToolbarItem(new ToolbarItem("search", "Search").icon("search").content(field));
   win.toolbar(["bold", "search"], { id: "main" });
@@ -284,7 +286,7 @@ test("an item shows its content and keeps it across arrangements", () => {
 test("persists {entries,labels,hidden}; null resets", () => {
   const renderer = new RecordingRenderer();
   const { win } = notes();
-  const mounted = win.mount(renderer, "desktop");
+  const mounted = widgetKernel(win).mount(renderer, "desktop");
   win.toolbar(["bold", "copy"], { id: "main" });
   // Configured after the view declared its toolbar: the app's key is read then.
   stored.set("yore-toolbar.notes.main", JSON.stringify({ entries: ["copy"] }));
@@ -292,14 +294,28 @@ test("persists {entries,labels,hidden}; null resets", () => {
   expect(win.toolbarEntries()).toEqual(["copy"]);
 
   win.setToolbarEntries(["copy", "separator", "bold"]);
-  expect(JSON.parse(stored.get("yore-toolbar.notes.main")!)).toEqual({
+  expect(
+    JSON.parse(
+      requiredFixtureValue(
+        stored.get("yore-toolbar.notes.main"),
+        'persists {entries,labels,hidden}; null resets requires stored.get("yore-toolbar.notes.main")',
+      ),
+    ),
+  ).toEqual({
     entries: ["copy", "separator", "bold"],
     labels: null,
     hidden: null,
   });
   win.setToolbarLabels("icons-and-text");
   win.setToolbarHidden(true);
-  expect(JSON.parse(stored.get("yore-toolbar.notes.main")!)).toEqual({
+  expect(
+    JSON.parse(
+      requiredFixtureValue(
+        stored.get("yore-toolbar.notes.main"),
+        'persists {entries,labels,hidden}; null resets requires stored.get("yore-toolbar.notes.main")',
+      ),
+    ),
+  ).toEqual({
     entries: ["copy", "separator", "bold"],
     labels: "icons-and-text",
     hidden: true,
@@ -307,7 +323,7 @@ test("persists {entries,labels,hidden}; null resets", () => {
 
   // Another window of the app opens as the user left it.
   const other = notes("toolbar-2").win;
-  const otherMounted = other.mount(renderer, "desktop");
+  const otherMounted = widgetKernel(other).mount(renderer, "desktop");
   windowSystem(other).configure({ app: "notes" });
   other.toolbar(["bold", "copy"], { id: "main" });
   expect(other.toolbarEntries()).toEqual(["copy", "separator", "bold"]);
@@ -321,7 +337,14 @@ test("persists {entries,labels,hidden}; null resets", () => {
   expect(other.toolbarEntries()).toEqual(["bold", "copy"]);
   expect(other.toolbarLabels()).toBe("icons");
   expect(other.toolbarHidden()).toBe(false);
-  expect(JSON.parse(stored.get("yore-toolbar.notes.main")!)).toEqual({
+  expect(
+    JSON.parse(
+      requiredFixtureValue(
+        stored.get("yore-toolbar.notes.main"),
+        'persists {entries,labels,hidden}; null resets requires stored.get("yore-toolbar.notes.main")',
+      ),
+    ),
+  ).toEqual({
     entries: null,
     labels: null,
     hidden: null,
@@ -333,7 +356,14 @@ test("persists {entries,labels,hidden}; null resets", () => {
   expect(loose.toolbarEntries()).toEqual(["bold"]);
   expect(loose.toolbarLabels()).toBe("icons-and-text");
   loose.setToolbarHidden(true);
-  expect(JSON.parse(stored.get("yore-toolbar.system.main")!)).toMatchObject({ hidden: true });
+  expect(
+    JSON.parse(
+      requiredFixtureValue(
+        stored.get("yore-toolbar.system.main"),
+        'persists {entries,labels,hidden}; null resets requires stored.get("yore-toolbar.system.main")',
+      ),
+    ),
+  ).toMatchObject({ hidden: true });
   otherMounted.dispose();
   mounted.dispose();
 });
@@ -341,7 +371,7 @@ test("persists {entries,labels,hidden}; null resets", () => {
 test("icons-and-text uses iconLabel", () => {
   const renderer = new RecordingRenderer();
   const { win } = notes();
-  const mounted = win.mount(renderer, "desktop");
+  const mounted = widgetKernel(win).mount(renderer, "desktop");
   win.toolbar(["bold", "copy"], { id: "main", labels: "icons-and-text" });
   const [bold] = shown(win) as Button[];
   expect(bold.getLook()).toBe("iconLabel");
@@ -357,7 +387,7 @@ test("icons-and-text uses iconLabel", () => {
 test("a disabled command's button is disabled, not hidden", () => {
   const renderer = new RecordingRenderer();
   const { win, copy } = notes();
-  const mounted = win.mount(renderer, "desktop");
+  const mounted = widgetKernel(win).mount(renderer, "desktop");
   win.toolbar(["bold", "copy"], { id: "main" });
   copy.enabled(false);
   const button = shown(win)[1] as Button;
@@ -372,7 +402,7 @@ test("a disabled command's button is disabled, not hidden", () => {
 test("a window with no commands draws no strip", () => {
   const renderer = new RecordingRenderer();
   const win = new Window({ frame: { name: "bare" } });
-  const mounted = win.mount(renderer, "desktop");
+  const mounted = widgetKernel(win).mount(renderer, "desktop");
   win.addToolbarItem(new ToolbarItem("search", "Search").content(new Input()));
   win.toolbar(["search"], { id: "main" });
   expect(win.toolbarEntries()).toEqual(["search"]);
@@ -383,7 +413,7 @@ test("a window with no commands draws no strip", () => {
 test("a rolled-up window hides its strip", () => {
   const renderer = new RecordingRenderer();
   const { win } = notes();
-  const mounted = win.mount(renderer, "desktop");
+  const mounted = widgetKernel(win).mount(renderer, "desktop");
   win.toolbar(["bold"], { id: "main" });
   expect(slotOf(win)).not.toBeNull();
   windowSystem(win).applyFrameState({ collapsed: true });
@@ -401,14 +431,17 @@ const face = new Uint8Array(readFileSync(new URL("../../../../fonts/gf-22.woff2"
   .buffer;
 
 function skiaWindow() {
-  const surface = kit.MakeSurface(400, 400)!;
+  const surface = requiredFixtureValue(
+    kit.MakeSurface(400, 400),
+    "sdk/gui/internal/widgets/window-toolbar.test.ts requires kit.MakeSurface(400, 400)",
+  );
   const text = new SkiaText(kit, { ui: face, mono: face });
   const renderer = new SkiaWidgetRenderer();
   const win = new Window({ frame: { name: "skia-toolbar", width: 300, height: 200 } });
   const content = new Box().grow();
   win.child(content);
   win.addCommand(new Command("bold", "Bold").icon("format-bold"));
-  const mounted = win.mount(renderer, {
+  const mounted = widgetKernel(win).mount(renderer, {
     kit,
     surface,
     text,
@@ -437,7 +470,7 @@ function skiaWindow() {
   return {
     win,
     body,
-    dispose() {
+    dispose(this: void) {
       mounted.dispose();
       text.dispose();
       surface.dispose();
@@ -558,11 +591,14 @@ test("a tiled window keeps its frame when the user hides or shows the strip", ()
 test("a right-click on the strip is the window system's toolbar menu", () => {
   const renderer = new RecordingRenderer();
   const { win } = notes();
-  const mounted = win.mount(renderer, "desktop");
+  const mounted = widgetKernel(win).mount(renderer, "desktop");
   win.toolbar(["bold"], { id: "main" });
   const points: { x: number; y: number }[] = [];
   const stop = windowSystem(win).onToolbarMenu((point) => points.push({ x: point.x, y: point.y }));
-  const slot = slotOf(win)!;
+  const slot = requiredFixtureValue(
+    slotOf(win),
+    "a right-click on the strip is the window system's toolbar menu requires slotOf(win)",
+  );
   renderer.commandResults.push({
     type: "rect" as const,
     rect: { left: 0, top: 0, right: 100, bottom: 30, width: 100, height: 30 },

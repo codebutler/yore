@@ -6,7 +6,9 @@ export class EditorViewportLines {
 
   lineCount(text: string): number {
     this.#index(text);
-    return this.#logical.at(-1)!;
+    const last = this.#logical.at(-1);
+    if (last === undefined) throw new Error("Editor line index is empty");
+    return last;
   }
 
   lineAt(offset: number): number {

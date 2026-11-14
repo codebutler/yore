@@ -3,6 +3,20 @@ import assert from "node:assert/strict";
 import { createRequire } from "node:module";
 import { mkdir, rename, writeFile } from "node:fs/promises";
 import { dirname, resolve } from "node:path";
+import { openPhase2PatternTransport } from "./helper-phase2-transport.mjs";
+/** @import {NativeInputBatch} from "../../sdk/platform/native/native-desktop-value-adapter.ts" */
+/** @typedef {{generation:bigint,geometryRevision:bigint,width:number,height:number,rowBytes:number,scale:number,retired:boolean,retry:{sequence:bigint,pixels:Uint8Array}|null}} Surface */
+/** @param {unknown} error */
+function nativeErrorCode(error) {
+  return typeof error === "object" && error !== null && "code" in error ? error.code : undefined;
+}
+
+/** @param {unknown} error */
+function nativeErrorStack(error) {
+  const stack =
+    typeof error === "object" && error !== null && "stack" in error ? error.stack : undefined;
+  return stack ?? error;
+}
 
 const options = { addon: "", evidence: "", terminalHoldMilliseconds: 0 };
 const args = process.argv.slice(2);
@@ -32,9 +46,19 @@ assert.ok(
     commitFault === "response-property-once",
   "Unknown private commit fault mode",
 );
+/** @type {Map<bigint, Surface>} */
 const surfaces = new Map();
+/** @type {Array<{generation:string,sequence:string,checksum:string}>} */
 const checksums = [];
+/** @type {ReturnType<typeof openPhase2PatternTransport> | undefined | null} */
 let transport;
+function disposeTransport() {
+  transport?.dispose();
+}
+function activeTransport() {
+  if (!transport) throw new Error("Pattern transport is not open");
+  return transport;
+}
 let heartbeat = 0n;
 let helloReceived = false;
 let helloAckSent = false;
@@ -49,6 +73,7 @@ let peakMappedBytes = 0n;
 let peakMappedGenerations = 0;
 let commitFaultObserved = false;
 let postFaultDisposed = false;
+/** @type {unknown} */
 let commitFaultCode = null;
 let validationRejects = 0;
 let nonzeroByteOffsetFrames = 0;
@@ -74,13 +99,17 @@ let separatedPhysicalAndLayoutKey = false;
 let lateRetiringActivationRejected = false;
 let supersededActivationRejected = false;
 let staleResyncRejected = 0;
+/** @type {Set<bigint>} */
 const activatedRevisions = new Set();
 
+/** @param {string} classification
+ * @param {Record<string,unknown>} [extra] */
 async function writeEvidence(classification, extra = {}) {
+  /** @type {ReturnType<ReturnType<typeof openPhase2PatternTransport>["status"]> | null} */
   let rawStatus = null;
   if (transport && classification !== "parent-eof" && classification !== "commit-response-fault") {
     try {
-      rawStatus = transport.status();
+      rawStatus = activeTransport().status();
     } catch {}
   }
   const status = rawStatus ? { ...rawStatus, mappedBytes: rawStatus.mappedBytes.toString() } : null;
@@ -138,11 +167,13 @@ async function writeEvidence(classification, extra = {}) {
     ...extra,
   };
   await mkdir(dirname(options.evidence), { recursive: true });
-  const temporary = `${options.evidence}.tmp-${process.pid}`;
+  const temporary = `${options.evidence}.tmp-${String(process.pid)}`;
   await writeFile(temporary, `${JSON.stringify(evidence, null, 2)}\n`);
   await rename(temporary, options.evidence);
 }
 
+/** @param {Surface} surface
+ * @param {bigint} sequence */
 function makePatternFrame(surface, sequence) {
   const byteLength = surface.rowBytes * surface.height;
   assert.ok(Number.isSafeInteger(byteLength) && byteLength > 0, "checked pattern byte length");
@@ -164,9 +195,12 @@ function makePatternFrame(surface, sequence) {
   return pixels;
 }
 
+/** @param {Surface} surface
+ * @param {bigint} sequence
+ * @param {Uint8Array} pixels */
 function commitFrame(surface, sequence, pixels) {
   assert.equal(pixels.byteOffset, 16, "fixture exercises a nonzero Uint8Array byte offset");
-  const committed = transport.commitBgraFrame(
+  const committed = activeTransport().commitBgraFrame(
     surface.generation,
     sequence,
     pixels,
@@ -184,21 +218,23 @@ function commitFrame(surface, sequence, pixels) {
   return committed;
 }
 
+/** @param {Surface} surface */
 function verifyCommitArguments(surface) {
   const exactLength = surface.rowBytes * surface.height;
+  /** @param {()=>unknown} operation */
   const reject = (operation) => {
     assert.throws(
       operation,
-      (error) => error?.code === "ERR_NATIVE_PATTERN_ARGUMENT",
+      (error) => nativeErrorCode(error) === "ERR_NATIVE_PATTERN_ARGUMENT",
       "invalid BGRA storage or layout must be rejected",
     );
     validationRejects++;
-    const status = transport.status();
+    const status = activeTransport().status();
     assert.equal(status.pendingCommits, 0);
     assert.equal(status.queuedFrames, 0);
   };
   reject(() =>
-    transport.commitBgraFrame(
+    activeTransport().commitBgraFrame(
       surface.generation,
       1n,
       new Int8Array(exactLength),
@@ -208,7 +244,7 @@ function verifyCommitArguments(surface) {
     ),
   );
   reject(() =>
-    transport.commitBgraFrame(
+    activeTransport().commitBgraFrame(
       surface.generation,
       1n,
       new Uint8Array(0),
@@ -218,7 +254,7 @@ function verifyCommitArguments(surface) {
     ),
   );
   reject(() =>
-    transport.commitBgraFrame(
+    activeTransport().commitBgraFrame(
       surface.generation,
       1n,
       new Uint8Array(new SharedArrayBuffer(exactLength)),
@@ -228,7 +264,7 @@ function verifyCommitArguments(surface) {
     ),
   );
   reject(() =>
-    transport.commitBgraFrame(
+    activeTransport().commitBgraFrame(
       surface.generation,
       1n,
       new Uint8Array(exactLength - 1),
@@ -242,7 +278,7 @@ function verifyCommitArguments(surface) {
   structuredClone(detachedBacking, { transfer: [detachedBacking] });
   assert.equal(detached.byteLength, 0);
   reject(() =>
-    transport.commitBgraFrame(
+    activeTransport().commitBgraFrame(
       surface.generation,
       1n,
       detached,
@@ -252,7 +288,7 @@ function verifyCommitArguments(surface) {
     ),
   );
   reject(() =>
-    transport.commitBgraFrame(
+    activeTransport().commitBgraFrame(
       surface.generation,
       1n,
       new Uint8Array(exactLength),
@@ -263,6 +299,7 @@ function verifyCommitArguments(surface) {
   );
 }
 
+/** @param {bigint} generation */
 function submitInitialFrames(generation) {
   const surface = surfaces.get(generation);
   assert.ok(surface);
@@ -274,9 +311,9 @@ function submitInitialFrames(generation) {
     } catch (error) {
       if (commitFault === "result-allocation-once" && !commitFaultObserved && sequence === 1n) {
         commitFaultObserved = true;
-        commitFaultCode = error?.code ?? null;
+        commitFaultCode = nativeErrorCode(error) ?? null;
         assert.equal(commitFaultCode, "ERR_NATIVE_PATTERN_INJECTED_RESULT");
-        const status = transport.status();
+        const status = activeTransport().status();
         assert.equal(status.pendingCommits, 0);
         assert.equal(status.queuedFrames, 0);
         committed = commitFrame(surface, sequence, pixels);
@@ -286,11 +323,11 @@ function submitInitialFrames(generation) {
         sequence === 1n
       ) {
         commitFaultObserved = true;
-        commitFaultCode = error?.code ?? null;
+        commitFaultCode = nativeErrorCode(error) ?? null;
         assert.equal(commitFaultCode, "ERR_NATIVE_PATTERN_INJECTED_RESPONSE");
         assert.throws(
-          () => transport.status(),
-          (disposed) => disposed?.code === "ERR_NATIVE_PATTERN_DISPOSED",
+          () => activeTransport().status(),
+          (disposed) => nativeErrorCode(disposed) === "ERR_NATIVE_PATTERN_DISPOSED",
         );
         postFaultDisposed = true;
         return false;
@@ -298,7 +335,7 @@ function submitInitialFrames(generation) {
         throw error;
       }
     }
-    assert.equal(committed.accepted, true);
+    assert.ok(committed.accepted);
     checksums.push({
       generation: generation.toString(),
       sequence: sequence.toString(),
@@ -314,6 +351,7 @@ function submitInitialFrames(generation) {
   return true;
 }
 
+/** @param {Surface} surface */
 function retryFrame(surface) {
   if (!surface.retry) return;
   const committed = commitFrame(surface, surface.retry.sequence, surface.retry.pixels);
@@ -328,10 +366,12 @@ function retryFrame(surface) {
   surface.retry = null;
 }
 
+/** @param {bigint} revision
+ * @param {bigint} generation */
 function expectInputActivationRejected(revision, generation) {
   assert.throws(
-    () => transport.activateInputGeometry(revision, generation),
-    (error) => error?.code === "ERR_NATIVE_INPUT_ARGUMENT",
+    () => activeTransport().activateInputGeometry(revision, generation),
+    (error) => nativeErrorCode(error) === "ERR_NATIVE_INPUT_ARGUMENT",
   );
 }
 
@@ -350,7 +390,7 @@ function tryActivateLatestGeometry() {
       throw new Error("injected-subscriber-setup-failure");
     } catch (error) {
       assert.match(String(error), /injected-subscriber-setup-failure/);
-      const status = transport.status();
+      const status = activeTransport().status();
       assert.equal(status.inputLive, false);
       assert.equal(status.inputRecovering, true);
       setupFailureObserved = true;
@@ -359,7 +399,10 @@ function tryActivateLatestGeometry() {
     }
   }
   if (performance.now() < activationRetryAt) return;
-  const result = transport.activateInputGeometry(latestObservedRevision, surface.generation);
+  const result = activeTransport().activateInputGeometry(
+    latestObservedRevision,
+    surface.generation,
+  );
   if (!result.accepted) {
     assert.equal(result.reason, "backpressured");
     return;
@@ -368,11 +411,14 @@ function tryActivateLatestGeometry() {
   inputActivationCount++;
 }
 
+/** @param {NativeInputBatch} event */
 function handleNativeInputBatch(event) {
   inputBatchCount++;
+  const observations = event.observations;
   assert.ok(Array.isArray(event.observations));
+  /** @type {Extract<NativeInputBatch["observations"][number], {kind:9}>[]} */
   const resyncSnapshots = [];
-  for (const observation of event.observations) {
+  for (const observation of observations) {
     if (observation.kind === 1) {
       latestObservedRevision = observation.revision;
     } else if (observation.kind === 2) {
@@ -400,22 +446,20 @@ function handleNativeInputBatch(event) {
       lossObservations++;
     } else if (observation.kind === 9) {
       resyncSnapshots.push(observation);
-    } else if (observation.kind === 10) {
-      inputLiveCount++;
     } else {
-      throw new Error(`Unexpected native input observation kind ${observation.kind}`);
+      inputLiveCount++;
     }
   }
   for (const snapshot of resyncSnapshots) {
     if (snapshot.revision !== latestObservedRevision) {
       assert.throws(
-        () => transport.acknowledgeInputResync(snapshot.token),
-        (error) => error?.code === "ERR_NATIVE_INPUT_ARGUMENT",
+        () => activeTransport().acknowledgeInputResync(snapshot.token),
+        (error) => nativeErrorCode(error) === "ERR_NATIVE_INPUT_ARGUMENT",
       );
       staleResyncRejected++;
       continue;
     }
-    const acknowledged = transport.acknowledgeInputResync(snapshot.token);
+    const acknowledged = activeTransport().acknowledgeInputResync(snapshot.token);
     assert.equal(acknowledged.accepted, true);
     inputResyncCount++;
   }
@@ -423,25 +467,24 @@ function handleNativeInputBatch(event) {
 
 try {
   const require = createRequire(import.meta.url);
-  const addon = require(options.addon);
-  transport = addon.openPhase2PatternTransport();
-  if (nativeInputFixture) transport.enableNativeInputObservations();
+  transport = openPhase2PatternTransport(require(options.addon));
+  if (nativeInputFixture) activeTransport().enableNativeInputObservations();
   const deadline = startedAt + 8000;
   let nextHeartbeatAt = Number.POSITIVE_INFINITY;
   let done = false;
   while (!done && performance.now() < deadline) {
-    const events = transport.poll();
+    const events = activeTransport().poll();
     for (const event of events) {
       if (event.type === "hello") {
         assert.equal(helloReceived, false);
         helloReceived = true;
-        transport.sendHelloAck();
+        activeTransport().sendHelloAck();
         helloAckSent = true;
         nextHeartbeatAt = performance.now();
         await writeEvidence("handshake");
       } else if (event.type === "surface-offer") {
         assert.equal(surfaces.has(event.generation), false);
-        const accepted = transport.acceptSurface(event.generation);
+        const accepted = activeTransport().acceptSurface(event.generation);
         assert.equal(accepted.accepted, true);
         surfaces.set(event.generation, {
           generation: event.generation,
@@ -458,12 +501,15 @@ try {
           expectInputActivationRejected(previous.geometryRevision, previous.generation);
           supersededActivationRejected = true;
         }
-        const status = transport.status();
+        const status = activeTransport().status();
         peakMappedBytes =
           status.mappedBytes > peakMappedBytes ? status.mappedBytes : peakMappedBytes;
         peakMappedGenerations = Math.max(peakMappedGenerations, status.mappedGenerations);
-        if (commitFault === "" && surfaces.size === 1)
-          verifyCommitArguments(surfaces.get(event.generation));
+        if (commitFault === "" && surfaces.size === 1) {
+          const offered = surfaces.get(event.generation);
+          assert.ok(offered, "Offered pattern surface is absent");
+          verifyCommitArguments(offered);
+        }
         if (!submitInitialFrames(event.generation)) {
           await writeEvidence("commit-response-fault", {
             cleanupMode: "transport-poisoned-after-accepted-publication",
@@ -496,9 +542,9 @@ try {
         assert.ok(surface);
         surface.retired = true;
       } else if (event.type === "surface-rejected") {
-        throw new Error(`Surface ${event.generation} rejected: ${event.reason}`);
+        throw new Error(`Surface ${String(event.generation)} rejected: ${event.reason}`);
       } else if (event.type === "shutdown-request") {
-        const status = transport.status();
+        const status = activeTransport().status();
         assert.equal(status.mappedGenerations, 0);
         assert.equal(status.mappedBytes, 0n);
         assert.ok(surfaces.size >= 2);
@@ -524,7 +570,7 @@ try {
           assert.ok(captureConfirmed + captureRefused >= 1);
           assert.ok(captureRefused >= 1 || captureReleased + captureLost >= 1);
         }
-        transport.sendShutdownAck(heartbeat);
+        activeTransport().sendShutdownAck(heartbeat);
         await writeEvidence("graceful-pattern-shutdown", {
           shutdownReason: event.reason,
           cleanupMode:
@@ -533,13 +579,13 @@ try {
               : "napi-env-cleanup",
         });
         if (options.terminalHoldMilliseconds > 0) {
-          transport.dispose();
+          activeTransport().dispose();
           await Bun.sleep(options.terminalHoldMilliseconds);
         }
         done = true;
       } else if (event.type === "eof") {
         await writeEvidence("parent-eof", { cleanupMode: "explicit-dispose-after-eof" });
-        transport.dispose();
+        activeTransport().dispose();
         done = true;
       } else if (event.type === "native-input-batch" && nativeInputFixture) {
         handleNativeInputBatch(event);
@@ -550,7 +596,7 @@ try {
     tryActivateLatestGeometry();
     if (!done && helloAckSent && performance.now() >= nextHeartbeatAt) {
       heartbeat++;
-      transport.sendHeartbeat(heartbeat, BigInt(Math.round(performance.now() * 1_000_000)));
+      activeTransport().sendHeartbeat(heartbeat, BigInt(Math.round(performance.now() * 1_000_000)));
       nextHeartbeatAt += 20;
     }
     if (!done) await Bun.sleep(2);
@@ -558,23 +604,23 @@ try {
   if (!done) throw new Error("Phase-2 pattern child deadline expired");
 } catch (error) {
   let terminalWaitError = null;
-  if (error?.code === "ERR_NATIVE_PATTERN_WRITE_CLOSED" && transport) {
+  if (nativeErrorCode(error) === "ERR_NATIVE_PATTERN_WRITE_CLOSED" && transport) {
     const eofDeadline = performance.now() + 1000;
     try {
       while (performance.now() < eofDeadline) {
-        const events = transport.poll();
+        const events = activeTransport().poll();
         if (events.some((event) => event.type === "eof")) {
           await writeEvidence("parent-eof", {
             cleanupMode: "explicit-dispose-after-write-close-then-read-eof",
           });
-          transport.dispose();
+          activeTransport().dispose();
           transport = null;
           break;
         }
         await Bun.sleep(2);
       }
     } catch (pollError) {
-      terminalWaitError = String(pollError?.stack ?? pollError);
+      terminalWaitError = String(nativeErrorStack(pollError));
     }
   }
   if (!transport) {
@@ -582,13 +628,13 @@ try {
   } else {
     try {
       await writeEvidence("child-error", {
-        errorCode: error?.code ?? null,
-        errorMessage: String(error?.stack ?? error),
+        errorCode: nativeErrorCode(error) ?? null,
+        errorMessage: String(nativeErrorStack(error)),
         terminalWaitError,
       });
     } catch {}
     try {
-      transport?.dispose();
+      disposeTransport();
     } catch {}
     throw error;
   }

@@ -296,7 +296,9 @@ export async function account(): Promise<NostrAccount> {
  */
 export async function publish(event: NostrEvent, options: NostrOptions = {}): Promise<NostrNote> {
   if (options.program && authKind(event.kind))
-    throw new PermissionError(`a program may not sign a kind-${event.kind} event (a credential)`);
+    throw new PermissionError(
+      `a program may not sign a kind-${String(event.kind)} event (a credential)`,
+    );
   await checkProgramMay(options.program, accountKind(event.kind) ? "nostr-account" : "nostr");
   const h = await ensureNostr();
   return note(
@@ -348,7 +350,14 @@ export class NostrSubscription {
   private constructor(stop: () => void, signal?: AbortSignal) {
     this.#stop = stop;
     if (signal?.aborted) this.cancel();
-    else signal?.addEventListener("abort", () => this.cancel(), { once: true });
+    else
+      signal?.addEventListener(
+        "abort",
+        () => {
+          this.cancel();
+        },
+        { once: true },
+      );
   }
 
   /** Whether it is still live. */

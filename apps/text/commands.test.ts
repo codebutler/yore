@@ -1,3 +1,4 @@
+import { required as requiredFixtureValue } from "../../sdk/std/testing/required.ts";
 import { expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { RecordingRenderer } from "../../sdk/gui/widget-kernel.ts";
@@ -10,7 +11,9 @@ import { buildTextView, type TextViewOpts } from "./view.ts";
 function recordingWindow(renderer: RecordingRenderer): Window {
   const root = new Window({ frame: { name: "commands-window", noTitlebar: true, noResize: true } });
   const mounted = root.mount(renderer, "commands-window");
-  root.own(() => mounted.unmount());
+  root.own(() => {
+    mounted.unmount();
+  });
   windowSystem(root).reveal(false);
   return root;
 }
@@ -71,7 +74,10 @@ test("the commands follow and drive the view's state", () => {
   );
   const win = view.root;
 
-  const wrap = win.command("text.word-wrap")!;
+  const wrap = requiredFixtureValue(
+    win.command("text.word-wrap"),
+    'the commands follow and drive the view\'s state requires win.command("text.word-wrap")',
+  );
   expect(wrap.isChecked()).toBe(false);
   wordWrap.set(true);
   expect(wrap.isChecked()).toBe(true);
@@ -81,7 +87,10 @@ test("the commands follow and drive the view's state", () => {
   expect(win.command("text.voice")?.getSubmenu()).toBe(voiceMenu);
 
   // The preview toggle is only offered for a previewable file.
-  const preview = win.command("text.preview")!;
+  const preview = requiredFixtureValue(
+    win.command("text.preview"),
+    'the commands follow and drive the view\'s state requires win.command("text.preview")',
+  );
   expect(preview.isEnabled()).toBe(false);
   // Not previewable: greyed out, and not checked (no preview is on).
   expect(preview.isChecked()).toBe(false);
@@ -129,7 +138,10 @@ test("the statusbar's eye is the Preview command's button, shown for a previewab
 
 test("the YoreLink row follows whether the document is shared", () => {
   const view = buildTextView(recordingWindow(new RecordingRenderer()), opts([]));
-  const share = view.root.command("text.share")!;
+  const share = requiredFixtureValue(
+    view.root.command("text.share"),
+    'the YoreLink row follows whether the document is shared requires view.root.command("text.share")',
+  );
   expect(share.getLabel()).toBe("YoreLink…");
   expect([share.getGroup(), share.getIcon()]).toEqual(["Share", "handshake"]);
   // Sharing has begun, before any status has arrived.
@@ -165,7 +177,10 @@ test("the Speak row follows speech started after the window mounted", () => {
     recordingWindow(new RecordingRenderer()),
     opts([], { speaking: () => isReadingAloud(speakingEntry, () => entry) }),
   );
-  const speak = view.root.command("text.speak")!;
+  const speak = requiredFixtureValue(
+    view.root.command("text.speak"),
+    'the Speak row follows speech started after the window mounted requires view.root.command("text.speak")',
+  );
   expect(speak.getLabel()).toBe("Speak");
   entry = {};
   speakingEntry.set(entry);

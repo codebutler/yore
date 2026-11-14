@@ -1,3 +1,4 @@
+import { propertyAt } from "../../std/record.ts";
 // The Wren type model (docs/superpowers/plans/2026-09-29-wren-type-hints.md
 // § 3) — pure, headless, bun-tested. One closed union describes every type
 // the editor can know: a class (with type arguments), a union, a literal, a
@@ -112,9 +113,9 @@ export function sameType(a: Type, b: Type): boolean {
       return (
         keys.length === Object.keys(o.fields).length &&
         keys.every((k) => {
-          const f = o.fields[k];
+          const f = propertyAt(o.fields, k);
           return (
-            !!f && !!f.optional === !!a.fields[k]!.optional && sameType(f.type, a.fields[k]!.type)
+            !!f && !!f.optional === !!a.fields[k].optional && sameType(f.type, a.fields[k].type)
           );
         })
       );
@@ -133,7 +134,7 @@ export function sameType(a: Type, b: Type): boolean {
 }
 
 function sameList(a: readonly Type[], b: readonly Type[]): boolean {
-  return a.length === b.length && a.every((x, i) => sameType(x, b[i]!));
+  return a.length === b.length && a.every((x, i) => sameType(x, b[i]));
 }
 
 /** `a or b or …`: nested unions flattened, duplicates dropped, one member
@@ -148,7 +149,7 @@ export function union(...types: readonly Type[]): Type {
   };
   for (const t of types) add(t);
   if (out.some((t) => t.kind === "any")) return ANY;
-  if (out.length === 1) return out[0]!;
+  if (out.length === 1) return out[0];
   return { kind: "union", of: out };
 }
 

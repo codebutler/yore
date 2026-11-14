@@ -52,17 +52,27 @@ export class TerminalSession {
   ) {
     this.#owned = workerHost().createModuleWorker(new URL("./worker.ts", import.meta.url));
     this.worker = this.#owned.worker;
-    this.#owned.signal.addEventListener("abort", () => this.#fail("Terminal worker stopped"), {
-      once: true,
-    });
+    this.#owned.signal.addEventListener(
+      "abort",
+      () => {
+        this.#fail("Terminal worker stopped");
+      },
+      {
+        once: true,
+      },
+    );
     void loadTerminalKeyEncoder()
       .then((encoder) => {
         if (this.#disposed || this.#failed) encoder.dispose();
         else this.#encoder = encoder;
       })
       .catch(() => {});
-    this.worker.onmessage = ({ data }: { data: TerminalOutput }) => this.#receive(data);
-    this.worker.onerror = (event) => this.#fail(event.message || "Terminal worker stopped");
+    this.worker.onmessage = ({ data }: { data: TerminalOutput }) => {
+      this.#receive(data);
+    };
+    this.worker.onerror = (event) => {
+      this.#fail(event.message || "Terminal worker stopped");
+    };
     this.send({
       type: "init",
       options,

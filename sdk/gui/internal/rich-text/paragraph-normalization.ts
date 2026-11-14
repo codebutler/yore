@@ -1,3 +1,4 @@
+import { requiredValue } from "../invariant.ts";
 import { splitRichInlineLines } from "./inline-lines.ts";
 import { BLOCK_TAGS, buildOffsetMap, type OffsetMapOpts } from "../../../platform/text-offsets.ts";
 import { resolveRichTreePoint } from "../../../platform/renderer/rich-text-selection.ts";
@@ -20,7 +21,7 @@ export function normalizeRichParagraphs(
   selection = split.selection;
   const map = buildOffsetMap(root, options);
   const points = [selection.anchor, selection.focus].map((point) => ({
-    node: resolveRichTreePoint(root, point) as RichHtmlNode,
+    node: resolveRichTreePoint(root, point),
     offset: point.offset,
   }));
   const mapped = points.map((point) => ({ ...point }));
@@ -127,7 +128,12 @@ export function normalizeRichParagraphs(
       mapped[i] = boundaries.get(point.offset) ?? {
         node: result,
         offset:
-          node.nodeType === 3 || node.nodeType === 8 ? point.offset : indices.get(point.offset)!,
+          node.nodeType === 3 || node.nodeType === 8
+            ? point.offset
+            : requiredValue(
+                indices.get(point.offset),
+                "paragraph-normalization.ts: expected indices.get(point.offset)",
+              ),
       };
     });
     return result;

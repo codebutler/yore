@@ -1,3 +1,5 @@
+import { fixturePromise } from "../../sdk/std/testing/promise.ts";
+import { required as requiredFixtureValue } from "../../sdk/std/testing/required.ts";
 import { afterEach, expect, test } from "bun:test";
 import { Box, Canvas, Overlay, Text, type Menu } from "../../sdk/gui/toolkit.ts";
 import type { RenderSnapshot, WidgetNode } from "../../sdk/gui/widget-kernel.ts";
@@ -62,18 +64,23 @@ function fakeSession(count = 5) {
   const errors = new Set<(error: Error) => void>();
   let disposed = false;
   const session: MilkdropSession = {
-    presets: Array.from({ length: count }, (_, i) => ({ name: `preset-${i}`, folder: "Pack" })),
-    load: (index, transition) => void log.push(`load ${index} ${transition}`),
+    presets: Array.from({ length: count }, (_, i) => ({
+      name: `preset-${String(i)}`,
+      folder: "Pack",
+    })),
+    load: (index, transition) => void log.push(`load ${String(index)} ${transition}`),
     pushAudio: (wave, dt) =>
-      void log.push(`audio ${wave === null ? "null" : wave.length} ${dt > 0 ? "dt" : "0"}`),
-    resize: (w, h) => void log.push(`resize ${w}x${h}`),
-    suspend: (on) => void log.push(`suspend ${on}`),
+      void log.push(`audio ${String(wave === null ? "null" : wave.length)} ${dt > 0 ? "dt" : "0"}`),
+    resize: (w, h) => void log.push(`resize ${String(w)}x${String(h)}`),
+    suspend: (on) => void log.push(`suspend ${String(on)}`),
     onPresetLoaded: (fn) => void loaded.add(fn),
     onPresetFailed: (fn) => void failed.add(fn),
     onError: (fn) => void errors.add(fn),
-    dispose: async () => {
-      disposed = true;
-      log.push("dispose");
+    dispose: () => {
+      return fixturePromise(() => {
+        disposed = true;
+        log.push("dispose");
+      });
     },
   };
   return {
@@ -82,9 +89,21 @@ function fakeSession(count = 5) {
     get disposed() {
       return disposed;
     },
-    presetLoaded: (index: number) => loaded.forEach((fn) => fn(index)),
-    presetFailed: (index: number) => failed.forEach((fn) => fn(index, "bad shader")),
-    error: (message: string) => errors.forEach((fn) => fn(new Error(message))),
+    presetLoaded: (index: number) => {
+      loaded.forEach((fn) => {
+        fn(index);
+      });
+    },
+    presetFailed: (index: number) => {
+      failed.forEach((fn) => {
+        fn(index, "bad shader");
+      });
+    },
+    error: (message: string) => {
+      errors.forEach((fn) => {
+        fn(new Error(message));
+      });
+    },
   };
 }
 
@@ -135,7 +154,9 @@ function harness(
     onError: () => () => {},
     terminate() {},
   }));
-  cleanups.push(() => providePainterWorkers(null));
+  cleanups.push(() => {
+    providePainterWorkers(null);
+  });
 
   let frameRequests = 0;
   const requestFrame = recording.scheduler.frame.bind(recording.scheduler);
@@ -159,7 +180,9 @@ function harness(
   const host = new Box();
   recording.environment.mount(host);
   driver.attachViz(host);
-  cleanups.push(() => driver.teardown());
+  cleanups.push(() => {
+    driver.teardown();
+  });
 
   const all = (): WidgetNode[] => {
     const out: WidgetNode[] = [];
@@ -171,7 +194,9 @@ function harness(
     return out;
   };
   const canvases = () => all().filter((n): n is Canvas => n instanceof Canvas);
-  const milkdropCanvas = () => starts.at(-1)!.canvas;
+  const milkdropCanvas = () =>
+    requiredFixtureValue(starts.at(-1), "apps/amp/amp-window.test.ts requires starts.at(-1)")
+      .canvas;
   const overlay = (): Overlay | null => {
     let node: WidgetNode | null = starts.at(-1)?.canvas ?? null;
     while (node && !(node instanceof Overlay)) node = node.parent;
@@ -179,7 +204,12 @@ function harness(
   };
   // The picture a click lands on: full screen's canvas, or the panel's shown one.
   const target = (): Canvas =>
-    overlay() ? milkdropCanvas() : canvases().find((c) => !c.isHidden())!;
+    overlay()
+      ? milkdropCanvas()
+      : requiredFixtureValue(
+          canvases().find((c) => !c.isHidden()),
+          "apps/amp/amp-window.test.ts requires canvases().find((c) => !c.isHidden())",
+        );
   // The live recording tree a widget is mounted in (the panel's or the overlay's).
   const treeOf = (widget: WidgetNode) => {
     let root = widget;
@@ -219,7 +249,9 @@ function harness(
     get frameRequests() {
       return frameRequests;
     },
-    frame: (ms = 16) => recording.scheduler.advance(ms),
+    frame: (ms = 16) => {
+      recording.scheduler.advance(ms);
+    },
     click,
     doubleClick: () => {
       click(1);
@@ -293,13 +325,13 @@ test("cycle reaches milkdrop then wave", () => {
 
 test("milkdrop starts the session once", async () => {
   const fake = fakeSession();
-  const h = harness(async () => fake.session);
+  const h = harness(() => fixturePromise(() => fake.session));
   toMilkdrop(h);
   expect(h.starts).toHaveLength(1);
   // The GL canvas is fresh and is the one shown; the painter canvas hides.
   const shown = h.canvases().filter((c) => !c.isHidden());
   expect(shown).toHaveLength(1);
-  expect(h.starts[0]!.canvas).toBe(shown[0]!);
+  expect(h.starts[0].canvas).toBe(shown[0]);
   expect(h.texts().some((t) => !t.isHidden() && t.getText() === "Loading MilkDrop…")).toBe(true);
   await settle();
   h.frame();
@@ -312,7 +344,7 @@ test("milkdrop starts the session once", async () => {
 
 test("pause keeps feeding silence in milkdrop", async () => {
   const fake = fakeSession();
-  const h = harness(async () => fake.session);
+  const h = harness(() => fixturePromise(() => fake.session));
   toMilkdrop(h);
   await settle();
   h.driver.startViz();
@@ -330,7 +362,7 @@ test("pause keeps feeding silence in milkdrop", async () => {
 
 test("auto-advance loads the next preset softly", async () => {
   const fake = fakeSession();
-  const h = harness(async () => fake.session);
+  const h = harness(() => fixturePromise(() => fake.session));
   toMilkdrop(h);
   await settle();
   h.frame();
@@ -342,10 +374,10 @@ test("auto-advance loads the next preset softly", async () => {
 
 test("leaving milkdrop disposes the session", async () => {
   const fake = fakeSession();
-  const h = harness(async () => fake.session);
+  const h = harness(() => fixturePromise(() => fake.session));
   toMilkdrop(h);
   await settle();
-  const gl = h.starts[0]!.canvas;
+  const gl = h.starts[0].canvas;
   h.click(); // wave
   h.frame(DOUBLE_CLICK_MS);
   expect(h.store.vizMode.get()).toBe("wave");
@@ -354,29 +386,31 @@ test("leaving milkdrop disposes the session", async () => {
   // Re-entering starts a fresh session on a fresh canvas.
   toMilkdrop(h);
   expect(h.starts).toHaveLength(2);
-  expect(h.starts[1]!.canvas).not.toBe(gl);
+  expect(h.starts[1].canvas).not.toBe(gl);
 });
 
 test("leaving while still loading aborts the start", async () => {
   const h = harness(
     (_canvas, options) =>
-      new Promise((_, reject) =>
-        options.signal.addEventListener("abort", () =>
-          reject(new DOMException("closed", "AbortError")),
-        ),
-      ),
+      new Promise((_, reject) => {
+        options.signal.addEventListener("abort", () => {
+          reject(new DOMException("closed", "AbortError"));
+        });
+      }),
   );
   toMilkdrop(h);
   h.click(); // wave
   h.frame(DOUBLE_CLICK_MS);
-  expect(h.starts[0]!.options.signal.aborted).toBe(true);
+  expect(h.starts[0].options.signal.aborted).toBe(true);
   await settle();
   expect(h.texts().some((t) => !t.isHidden() && t.getText().startsWith("MilkDrop"))).toBe(false);
 });
 
 test("unavailable shows the message", async () => {
-  const h = harness(async () => {
-    throw new MilkdropUnavailableError("MilkDrop needs WebGL2");
+  const h = harness(() => {
+    return fixturePromise(() => {
+      throw new MilkdropUnavailableError("MilkDrop needs WebGL2");
+    });
   });
   toMilkdrop(h);
   await settle();
@@ -388,7 +422,10 @@ test("unavailable shows the message", async () => {
 
 test("stored preset restored by name", async () => {
   const fake = fakeSession();
-  const h = harness(async () => fake.session, new Map([["yore-amp-milkdrop-preset", "preset-3"]]));
+  const h = harness(
+    () => fixturePromise(() => fake.session),
+    new Map([["yore-amp-milkdrop-preset", "preset-3"]]),
+  );
   toMilkdrop(h);
   await settle();
   expect(fake.log.find((l) => l.startsWith("load"))).toStartWith("load 3 ");
@@ -397,20 +434,27 @@ test("stored preset restored by name", async () => {
   const label = h.texts().find((t) => !t.isHidden() && t.getText() === "preset-4");
   expect(label).toBeDefined();
   h.frame(2600);
-  expect(label!.isHidden()).toBe(true);
+  expect(
+    requiredFixtureValue(label, "stored preset restored by name requires label").isHidden(),
+  ).toBe(true);
 });
 
 test("a failed preset is skipped", async () => {
   const fake = fakeSession();
-  const h = harness(async () => fake.session);
+  const h = harness(() => fixturePromise(() => fake.session));
   toMilkdrop(h);
   await settle();
-  const first = Number(fake.log.find((l) => l.startsWith("load"))!.split(" ")[1]);
+  const first = Number(
+    requiredFixtureValue(
+      fake.log.find((l) => l.startsWith("load")),
+      '  requires fake.log.find((l) => l.startsWith("load"))',
+    ).split(" ")[1],
+  );
   fake.log.length = 0;
   fake.presetFailed(first);
   expect(fake.log).toHaveLength(1);
   expect(fake.log[0]).toEndWith(" soft");
-  expect(fake.log[0]).not.toStartWith(`load ${first} `);
+  expect(fake.log[0]).not.toStartWith(`load ${String(first)} `);
   // A failure of a preset no longer asked for leaves the one showing alone.
   fake.log.length = 0;
   fake.presetFailed(first);
@@ -419,14 +463,17 @@ test("a failed preset is skipped", async () => {
 
 test("keys act only in milkdrop mode", async () => {
   const fake = fakeSession();
-  const h = harness(async () => fake.session);
+  const h = harness(() => fixturePromise(() => fake.session));
   expect(h.driver.milkdropKey(" ")).toBe(false);
   toMilkdrop(h);
   await settle();
   fake.log.length = 0;
   expect(h.driver.milkdropKey(" ")).toBe(true);
   expect(h.driver.milkdropKey("h")).toBe(true);
-  expect(fake.log).toEqual([expect.stringMatching(/soft$/), expect.stringMatching(/hard$/)]);
+  expect(fake.log).toEqual<unknown>([
+    expect.stringMatching(/soft$/),
+    expect.stringMatching(/hard$/),
+  ]);
   expect(h.driver.milkdropKey("Backspace")).toBe(true);
   expect(fake.log).toHaveLength(3);
   expect(h.driver.milkdropKey("r")).toBe(true);
@@ -438,7 +485,7 @@ test("keys act only in milkdrop mode", async () => {
 
 test("keys pass to the player once MilkDrop cannot take them", async () => {
   const fake = fakeSession();
-  const h = harness(async () => fake.session);
+  const h = harness(() => fixturePromise(() => fake.session));
   toMilkdrop(h);
   // Still starting: no session yet.
   expect(h.driver.milkdropKey(" ")).toBe(false);
@@ -453,8 +500,10 @@ test("keys pass to the player once MilkDrop cannot take them", async () => {
 });
 
 test("an unavailable MilkDrop takes no keys", async () => {
-  const h = harness(async () => {
-    throw new MilkdropUnavailableError("MilkDrop needs WebGL2");
+  const h = harness(() => {
+    return fixturePromise(() => {
+      throw new MilkdropUnavailableError("MilkDrop needs WebGL2");
+    });
   });
   toMilkdrop(h);
   await settle();
@@ -463,10 +512,10 @@ test("an unavailable MilkDrop takes no keys", async () => {
 });
 
 test("right-click on the Viz offers the visualizers, the current one checked", () => {
-  const h = harness(async () => fakeSession().session);
+  const h = harness(() => fixturePromise(() => fakeSession().session));
   h.rightClick();
   expect(h.backendMenus).toBe(0);
-  const rows = h.menus[0]!.items();
+  const rows = h.menus[0].items();
   expect(rows.map((r) => r.getText())).toEqual(["Wave", "Circle", "Bars", "MilkDrop"]);
   expect(rows.map((r) => r.isChecked())).toEqual([true, false, false, false]);
 });
@@ -474,32 +523,34 @@ test("right-click on the Viz offers the visualizers, the current one checked", (
 test("choosing a visualizer from the menu switches to it", async () => {
   const fake = fakeSession();
   let starts = 0;
-  const h = harness(async () => {
-    starts++;
-    return fake.session;
+  const h = harness(() => {
+    return fixturePromise(() => {
+      starts++;
+      return fake.session;
+    });
   });
   h.rightClick();
-  h.menus[0]!.items()[2]!.click();
+  h.menus[0].items()[2].click();
   expect(h.store.vizMode.get()).toBe("bars");
   h.rightClick();
-  h.menus[1]!.items()[3]!.click();
+  h.menus[1].items()[3].click();
   expect(h.store.vizMode.get()).toBe("milkdrop");
   await settle();
   expect(starts).toBe(1);
   h.rightClick();
-  h.menus[2]!.items()[0]!.click();
+  h.menus[2].items()[0].click();
   expect(h.store.vizMode.get()).toBe("wave");
   expect(fake.disposed).toBe(true);
 });
 
 test("right-click in milkdrop adds the preset options", async () => {
   const fake = fakeSession();
-  const h = harness(async () => fake.session);
+  const h = harness(() => fixturePromise(() => fake.session));
   toMilkdrop(h);
   await settle();
   h.rightClick();
   expect(h.backendMenus).toBe(0);
-  const rows = h.menus[0]!.items();
+  const rows = h.menus[0].items();
   expect(rows.map((r) => (r.isSeparator() ? "-" : r.getText()))).toEqual([
     "Wave",
     "Circle",
@@ -515,7 +566,7 @@ test("right-click in milkdrop adds the preset options", async () => {
     "-",
     "Choose Preset…",
   ]);
-  expect(rows[3]!.isChecked()).toBe(true);
+  expect(rows[3].isChecked()).toBe(true);
   expect(rows.map((r) => r.getShortcutHint())).toEqual([
     null,
     null,
@@ -531,25 +582,29 @@ test("right-click in milkdrop adds the preset options", async () => {
     null,
     "L",
   ]);
-  expect(rows[9]!.isChecked()).toBe(true);
-  expect(rows[10]!.isChecked()).toBe(false);
+  expect(rows[9].isChecked()).toBe(true);
+  expect(rows[10].isChecked()).toBe(false);
 });
 
-test("the frame loop rests while milkdrop has no session", async () => {
-  // Still loading: nothing to draw yet.
-  const loading = harness(() => new Promise(() => {}));
-  toMilkdrop(loading);
-  loading.frame();
-  loading.frame();
-  const whileLoading = loading.frameRequests;
-  loading.frame();
-  loading.frame();
-  expect(loading.frameRequests).toBe(whileLoading);
+test("the frame loop rests while milkdrop has no session", () => {
+  return fixturePromise(() => {
+    // Still loading: nothing to draw yet.
+    const loading = harness(() => new Promise(() => {}));
+    toMilkdrop(loading);
+    loading.frame();
+    loading.frame();
+    const whileLoading = loading.frameRequests;
+    loading.frame();
+    loading.frame();
+    expect(loading.frameRequests).toBe(whileLoading);
+  });
 });
 
 test("the frame loop rests once milkdrop is unavailable", async () => {
-  const h = harness(async () => {
-    throw new MilkdropUnavailableError("MilkDrop needs WebGL2");
+  const h = harness(() => {
+    return fixturePromise(() => {
+      throw new MilkdropUnavailableError("MilkDrop needs WebGL2");
+    });
   });
   toMilkdrop(h);
   await settle();
@@ -563,7 +618,7 @@ test("the frame loop rests once milkdrop is unavailable", async () => {
 
 test("the frame loop runs while a milkdrop session does", async () => {
   const fake = fakeSession();
-  const h = harness(async () => fake.session);
+  const h = harness(() => fixturePromise(() => fake.session));
   toMilkdrop(h);
   await settle();
   fake.log.length = 0;
@@ -575,10 +630,13 @@ test("the frame loop runs while a milkdrop session does", async () => {
 test("auto-advance keeps one clock when frame time has its own epoch", async () => {
   for (const offset of [1e9, -1e9]) {
     const fake = fakeSession();
-    const h = harness(async () => fake.session);
+    const h = harness(() => fixturePromise(() => fake.session));
     // A host whose frame timestamps share no epoch with now().
     const deliver = h.recording.scheduler.frame.bind(h.recording.scheduler);
-    h.recording.scheduler.frame = (callback) => deliver((time) => callback(time + offset));
+    h.recording.scheduler.frame = (callback) =>
+      deliver((time) => {
+        callback(time + offset);
+      });
     toMilkdrop(h);
     await settle();
     h.frame();
@@ -586,7 +644,9 @@ test("auto-advance keeps one clock when frame time has its own epoch", async () 
     h.frame(AUTO_ADVANCE_MS - 100);
     expect(fake.log.filter((l) => l.startsWith("load"))).toHaveLength(0);
     h.frame(100);
-    expect(fake.log.filter((l) => l.startsWith("load"))).toEqual([expect.stringMatching(/soft$/)]);
+    expect(fake.log.filter((l) => l.startsWith("load"))).toEqual<unknown>([
+      expect.stringMatching(/soft$/),
+    ]);
     for (const fn of cleanups.splice(0).reverse()) fn();
   }
 });
@@ -600,7 +660,7 @@ function inPanel(h: Harness, widget: WidgetNode): boolean {
 
 test("single click in milkdrop cycles after the delay", async () => {
   const fake = fakeSession();
-  const h = harness(async () => fake.session);
+  const h = harness(() => fixturePromise(() => fake.session));
   toMilkdrop(h);
   await settle();
   h.click();
@@ -623,14 +683,19 @@ test("other modes keep the instant click", () => {
 
 test("double click opens the overlay and does not cycle", async () => {
   const fake = fakeSession();
-  const h = harness(async () => fake.session);
+  const h = harness(() => fixturePromise(() => fake.session));
   toMilkdrop(h);
   await settle();
   const canvas = h.milkdropCanvas();
   h.doubleClick();
   const overlay = h.overlay();
   expect(overlay).not.toBeNull();
-  expect(overlay!.lifecycle).toBe("mounted");
+  expect(
+    requiredFixtureValue(
+      overlay,
+      "double click opens the overlay and does not cycle requires overlay",
+    ).lifecycle,
+  ).toBe("mounted");
   // The live canvas moved; the session is the same one.
   expect(inPanel(h, canvas)).toBe(false);
   expect(canvas.lifecycle).toBe("mounted");
@@ -650,13 +715,16 @@ test("double click opens the overlay and does not cycle", async () => {
 
 test("Escape closes the overlay and the canvas returns to the panel", async () => {
   const fake = fakeSession();
-  const h = harness(async () => fake.session);
+  const h = harness(() => fixturePromise(() => fake.session));
   toMilkdrop(h);
   await settle();
   const canvas = h.milkdropCanvas();
   h.resize(canvas, 200, 100);
   h.doubleClick();
-  const overlay = h.overlay()!;
+  const overlay = requiredFixtureValue(
+    h.overlay(),
+    "Escape closes the overlay and the canvas returns to the panel requires h.overlay()",
+  );
   h.resize(canvas, 1280, 720);
   fake.log.length = 0;
   h.key("Escape");
@@ -675,12 +743,15 @@ test("Escape closes the overlay and the canvas returns to the panel", async () =
 
 test("double click on the full-screen picture closes it", async () => {
   const fake = fakeSession();
-  const h = harness(async () => fake.session);
+  const h = harness(() => fixturePromise(() => fake.session));
   toMilkdrop(h);
   await settle();
   const canvas = h.milkdropCanvas();
   h.doubleClick();
-  const overlay = h.overlay()!;
+  const overlay = requiredFixtureValue(
+    h.overlay(),
+    "double click on the full-screen picture closes it requires h.overlay()",
+  );
   h.doubleClick();
   expect(overlay.lifecycle).toBe("disposed");
   expect(inPanel(h, canvas)).toBe(true);
@@ -690,13 +761,13 @@ test("double click on the full-screen picture closes it", async () => {
 
 test("keys work while full screen", async () => {
   const fake = fakeSession();
-  const h = harness(async () => fake.session);
+  const h = harness(() => fixturePromise(() => fake.session));
   toMilkdrop(h);
   await settle();
   h.doubleClick();
   fake.log.length = 0;
   h.key(" ");
-  expect(fake.log).toEqual([expect.stringMatching(/^load \d+ soft$/)]);
+  expect(fake.log).toEqual<unknown>([expect.stringMatching(/^load \d+ soft$/)]);
   h.key("h");
   expect(fake.log.at(-1)).toMatch(/^load \d+ hard$/);
   // Closed, the desktop's keys are no longer MilkDrop's.
@@ -708,18 +779,24 @@ test("keys work while full screen", async () => {
 
 test("full screen closes when the viz window closes, on quit, and on a stopped session", async () => {
   const fake = fakeSession();
-  const h = harness(async () => fake.session);
+  const h = harness(() => fixturePromise(() => fake.session));
   toMilkdrop(h);
   await settle();
   h.doubleClick();
-  const first = h.overlay()!;
+  const first = requiredFixtureValue(
+    h.overlay(),
+    "full screen closes when the viz window closes, on quit, and on a stopped session requires h.overlay()",
+  );
   h.driver.setVizClosed(true);
   expect(first.lifecycle).toBe("disposed");
 
   h.driver.setVizClosed(false);
   await settle();
   h.doubleClick();
-  const second = h.overlay()!;
+  const second = requiredFixtureValue(
+    h.overlay(),
+    "full screen closes when the viz window closes, on quit, and on a stopped session requires h.overlay()",
+  );
   expect(second).not.toBe(first);
   fake.error("context lost");
   expect(second.lifecycle).toBe("disposed");
@@ -731,7 +808,10 @@ test("full screen closes when the viz window closes, on quit, and on a stopped s
   h.driver.setVizClosed(false);
   await settle();
   h.doubleClick();
-  const third = h.overlay()!;
+  const third = requiredFixtureValue(
+    h.overlay(),
+    "full screen closes when the viz window closes, on quit, and on a stopped session requires h.overlay()",
+  );
   h.driver.teardown();
   expect(third.lifecycle).toBe("disposed");
 });
@@ -739,20 +819,28 @@ test("full screen closes when the viz window closes, on quit, and on a stopped s
 test("full screen is a presentation overlay, over the windows and the taskbar", async () => {
   const { Z_LAYERS } = await import("../../sdk/platform/z-bands.ts");
   const fake = fakeSession();
-  const h = harness(async () => fake.session);
+  const h = harness(() => fixturePromise(() => fake.session));
   toMilkdrop(h);
   await settle();
   h.doubleClick();
-  expect(h.overlay()!.snapshot().state.layout.zIndex).toBe(Z_LAYERS.presentation);
+  expect(
+    requiredFixtureValue(
+      h.overlay(),
+      "full screen is a presentation overlay, over the windows and the taskbar requires h.overlay()",
+    ).snapshot().state.layout.zIndex,
+  ).toBe(Z_LAYERS.presentation);
 });
 
 test("the preset name shows over the full-screen picture", async () => {
   const fake = fakeSession();
-  const h = harness(async () => fake.session);
+  const h = harness(() => fixturePromise(() => fake.session));
   toMilkdrop(h);
   await settle();
   h.doubleClick();
-  const overlay = h.overlay()!;
+  const overlay = requiredFixtureValue(
+    h.overlay(),
+    "the preset name shows over the full-screen picture requires h.overlay()",
+  );
   fake.presetLoaded(2);
   const label = h.texts().find((t) => t.getText() === "preset-2");
   // Not in the panel, which the overlay covers: on the overlay, after the picture.
@@ -765,14 +853,32 @@ test("the preset name shows over the full-screen picture", async () => {
   walk(overlay);
   const shown = inOverlay.find((t) => t.getText() === "preset-2");
   expect(shown).toBeDefined();
-  expect(shown!.isHidden()).toBe(false);
-  const stage = h.milkdropCanvas().parent!;
-  expect(stage.childNodes.indexOf(shown!)).toBeGreaterThan(
-    stage.childNodes.indexOf(h.milkdropCanvas()),
+  expect(
+    requiredFixtureValue(
+      shown,
+      "the preset name shows over the full-screen picture requires shown",
+    ).isHidden(),
+  ).toBe(false);
+  const stage = requiredFixtureValue(
+    h.milkdropCanvas().parent,
+    "the preset name shows over the full-screen picture requires h.milkdropCanvas().parent",
   );
+  expect(
+    stage.childNodes.indexOf(
+      requiredFixtureValue(
+        shown,
+        "the preset name shows over the full-screen picture requires shown",
+      ),
+    ),
+  ).toBeGreaterThan(stage.childNodes.indexOf(h.milkdropCanvas()));
   // Closed, the label is the panel's again.
   h.key("Escape");
-  expect(h.texts()).toContain(shown!);
+  expect(h.texts()).toContain(
+    requiredFixtureValue(
+      shown,
+      "the preset name shows over the full-screen picture requires shown",
+    ),
+  );
 });
 
 test("closing full screen hands the canvas back to the panel before the overlay goes", async () => {
@@ -780,12 +886,15 @@ test("closing full screen hands the canvas back to the panel before the overlay 
   // adopts it when the panel's tree takes the canvas; disposing the
   // overlay's tree first would close that surface.
   const fake = fakeSession();
-  const h = harness(async () => fake.session);
+  const h = harness(() => fixturePromise(() => fake.session));
   toMilkdrop(h);
   await settle();
   const canvas = h.milkdropCanvas();
   h.doubleClick();
-  const overlay = h.overlay()!;
+  const overlay = requiredFixtureValue(
+    h.overlay(),
+    "closing full screen hands the canvas back to the panel before the overlay goes requires h.overlay()",
+  );
   const order: string[] = [];
   const renderer = h.recording.renderer;
   const apply = renderer.apply.bind(renderer);
@@ -809,7 +918,7 @@ test("closing full screen hands the canvas back to the panel before the overlay 
 
 test("a suspended Viz window parks MilkDrop, and showing it again resumes it", async () => {
   const fake = fakeSession();
-  const h = harness(async () => fake.session);
+  const h = harness(() => fixturePromise(() => fake.session));
   toMilkdrop(h);
   await settle();
   h.frame();
@@ -842,7 +951,7 @@ test("a suspended Viz window parks MilkDrop, and showing it again resumes it", a
 
 test("a session that becomes ready while the Viz is suspended starts parked", async () => {
   const fake = fakeSession();
-  const h = harness(async () => fake.session);
+  const h = harness(() => fixturePromise(() => fake.session));
   toMilkdrop(h);
   h.driver.setVizSuspended(true);
   await settle();
@@ -855,7 +964,7 @@ test("a session that becomes ready while the Viz is suspended starts parked", as
 
 test("full screen ignores the Viz window's suspension", async () => {
   const fake = fakeSession();
-  const h = harness(async () => fake.session);
+  const h = harness(() => fixturePromise(() => fake.session));
   toMilkdrop(h);
   await settle();
   h.doubleClick();
@@ -885,10 +994,15 @@ test("double click while MilkDrop is loading opens no full screen", () => {
 
 test("Choose Preset… loads the picked preset softly and makes it the playlist's", async () => {
   const fake = fakeSession();
-  const h = harness(async () => fake.session);
+  const h = harness(() => fixturePromise(() => fake.session));
   toMilkdrop(h);
   await settle();
-  const first = Number(fake.log.find((l) => l.startsWith("load"))!.split(" ")[1]);
+  const first = Number(
+    requiredFixtureValue(
+      fake.log.find((l) => l.startsWith("load")),
+      '  requires fake.log.find((l) => l.startsWith("load"))',
+    ).split(" ")[1],
+  );
   fake.log.length = 0;
   // The chooser hangs from the Viz panel's rect, and measures itself to place.
   for (const [width, height] of [
@@ -904,18 +1018,18 @@ test("Choose Preset… loads the picked preset softly and makes it the playlist'
   const target = first === 2 ? 3 : 2;
   for (let i = 0; i < target; i++) h.key("ArrowDown");
   h.key("Enter");
-  expect(fake.log).toEqual([`load ${target} soft`]);
+  expect(fake.log).toEqual([`load ${String(target)} soft`]);
   // Back goes to the preset showing before the pick.
   fake.log.length = 0;
   expect(h.driver.milkdropKey("Backspace")).toBe(true);
-  expect(fake.log).toEqual([`load ${first} soft`]);
+  expect(fake.log).toEqual([`load ${String(first)} soft`]);
 });
 
 // ── MilkDrop picture clicks ─────────────────────────────────────────────────
 
 test("a single click on MilkDrop cycles the visualizer", async () => {
   const fake = fakeSession();
-  const h = harness(async () => fake.session);
+  const h = harness(() => fixturePromise(() => fake.session));
   toMilkdrop(h);
   await settle();
   h.click();
@@ -925,7 +1039,7 @@ test("a single click on MilkDrop cycles the visualizer", async () => {
 
 test("a click that activates the Viz leaves MilkDrop showing", async () => {
   const fake = fakeSession();
-  const h = harness(async () => fake.session);
+  const h = harness(() => fixturePromise(() => fake.session));
   toMilkdrop(h);
   await settle();
   h.click(1, true);
@@ -939,7 +1053,7 @@ test("a click that activates the Viz leaves MilkDrop showing", async () => {
 
 test("a double click opens full screen", async () => {
   const fake = fakeSession();
-  const h = harness(async () => fake.session);
+  const h = harness(() => fixturePromise(() => fake.session));
   toMilkdrop(h);
   await settle();
   h.doubleClick();
@@ -958,17 +1072,45 @@ test("the loading status shows how far MilkDrop has got", () => {
   const h = harness(() => new Promise(() => {}));
   toMilkdrop(h);
   const status = () => h.texts().find((t) => !t.isHidden() && t.getText().startsWith("Loading"));
-  expect(status()!.getText()).toBe("Loading MilkDrop…");
-  const report = h.starts[0]!.options.onProgress!;
+  expect(
+    requiredFixtureValue(
+      status(),
+      "the loading status shows how far MilkDrop has got requires status()",
+    ).getText(),
+  ).toBe("Loading MilkDrop…");
+  const report = requiredFixtureValue(
+    h.starts[0].options.onProgress,
+    "the loading status shows how far MilkDrop has got requires h.starts[0].options.onProgress",
+  );
   // The engine can be ready before the presets' first byte: no "0.0 MB".
   report({ loaded: 0, total: null });
-  expect(status()!.getText()).toBe("Loading MilkDrop…");
+  expect(
+    requiredFixtureValue(
+      status(),
+      "the loading status shows how far MilkDrop has got requires status()",
+    ).getText(),
+  ).toBe("Loading MilkDrop…");
   report({ loaded: 42, total: 100 });
-  expect(status()!.getText()).toBe("Loading MilkDrop… 42%");
+  expect(
+    requiredFixtureValue(
+      status(),
+      "the loading status shows how far MilkDrop has got requires status()",
+    ).getText(),
+  ).toBe("Loading MilkDrop… 42%");
   report({ loaded: 100, total: 100 });
-  expect(status()!.getText()).toBe("Loading MilkDrop… 100%");
+  expect(
+    requiredFixtureValue(
+      status(),
+      "the loading status shows how far MilkDrop has got requires status()",
+    ).getText(),
+  ).toBe("Loading MilkDrop… 100%");
   report({ loaded: 4_200_000, total: null });
-  expect(status()!.getText()).toBe("Loading MilkDrop… 4.2 MB");
+  expect(
+    requiredFixtureValue(
+      status(),
+      "the loading status shows how far MilkDrop has got requires status()",
+    ).getText(),
+  ).toBe("Loading MilkDrop… 4.2 MB");
   // A run that was left reports nothing over the next mode.
   h.click();
   h.frame(DOUBLE_CLICK_MS);
@@ -976,41 +1118,51 @@ test("the loading status shows how far MilkDrop has got", () => {
   expect(h.texts().some((t) => !t.isHidden() && t.getText().startsWith("Loading"))).toBe(false);
 });
 
-test("while MilkDrop loads, its status line takes the picture's clicks", async () => {
-  const h = harness(() => new Promise(() => {}));
-  toMilkdrop(h);
-  const status = h.texts().find((t) => !t.isHidden() && t.getText().startsWith("Loading"))!;
-  const press = (clickCount: number) =>
-    h.recording.renderer.emit({
-      type: "press",
-      id: status.id,
-      button: 0,
-      clientX: 10,
-      clientY: 10,
-      clickCount,
-      bounds: { left: 0, top: 0, right: 100, bottom: 60, width: 100, height: 60 },
-      modifiers: { shift: false, alt: false, ctrl: false, meta: false },
-    });
-  // A double-click over the loading panel: no cycle (twice, before), no full screen.
-  press(1);
-  press(2);
-  h.frame(DOUBLE_CLICK_MS * 2);
-  expect(h.store.vizMode.get()).toBe("milkdrop");
-  expect(h.overlay()).toBeNull();
-  // A single click changes the mode after the double-click wait.
-  press(1);
-  expect(h.store.vizMode.get()).toBe("milkdrop");
-  h.frame(DOUBLE_CLICK_MS);
-  expect(h.store.vizMode.get()).toBe("wave");
+test("while MilkDrop loads, its status line takes the picture's clicks", () => {
+  return fixturePromise(() => {
+    const h = harness(() => new Promise(() => {}));
+    toMilkdrop(h);
+    const status = requiredFixtureValue(
+      h.texts().find((t) => !t.isHidden() && t.getText().startsWith("Loading")),
+      'while MilkDrop loads, its status line takes the picture\'s clicks requires h.texts().find((t) => !t.isHidden() && t.getText().startsWith("Loading"))',
+    );
+    const press = (clickCount: number) =>
+      h.recording.renderer.emit({
+        type: "press",
+        id: status.id,
+        button: 0,
+        clientX: 10,
+        clientY: 10,
+        clickCount,
+        bounds: { left: 0, top: 0, right: 100, bottom: 60, width: 100, height: 60 },
+        modifiers: { shift: false, alt: false, ctrl: false, meta: false },
+      });
+    // A double-click over the loading panel: no cycle (twice, before), no full screen.
+    press(1);
+    press(2);
+    h.frame(DOUBLE_CLICK_MS * 2);
+    expect(h.store.vizMode.get()).toBe("milkdrop");
+    expect(h.overlay()).toBeNull();
+    // A single click changes the mode after the double-click wait.
+    press(1);
+    expect(h.store.vizMode.get()).toBe("milkdrop");
+    h.frame(DOUBLE_CLICK_MS);
+    expect(h.store.vizMode.get()).toBe("wave");
+  });
 });
 
 test("an unavailable MilkDrop's message still cycles on a click", async () => {
-  const h = harness(async () => {
-    throw new MilkdropUnavailableError("MilkDrop needs WebGL2");
+  const h = harness(() => {
+    return fixturePromise(() => {
+      throw new MilkdropUnavailableError("MilkDrop needs WebGL2");
+    });
   }, new Map());
   toMilkdrop(h);
   await settle();
-  const status = h.texts().find((t) => !t.isHidden() && t.getText().startsWith("MilkDrop"))!;
+  const status = requiredFixtureValue(
+    h.texts().find((t) => !t.isHidden() && t.getText().startsWith("MilkDrop")),
+    'an unavailable MilkDrop\'s message still cycles on a click requires h.texts().find((t) => !t.isHidden() && t.getText().startsWith("MilkDrop"))',
+  );
   h.recording.renderer.emit({
     type: "press",
     id: status.id,

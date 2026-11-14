@@ -92,6 +92,8 @@ export class SkiaTextRasterThread {
     calls: readonly EditingQueryCall[],
     signal?: AbortSignal,
   ): Promise<readonly EditingQueryResult[]> {
+    // Preserve the original native cancellation or operation failure identity for the owner.
+    // oxlint-disable-next-line typescript/prefer-promise-reject-errors
     if (signal?.aborted) return Promise.reject(signal.reason);
     let layoutId = this.#layouts.get(input);
     const registration = layoutId === undefined ? input : undefined;
@@ -121,6 +123,8 @@ export class SkiaTextRasterThread {
   ): Promise<
     TextRasterResult | ParagraphMetrics | EditingQueryResult | readonly EditingQueryResult[]
   > {
+    // Preserve the original native cancellation or operation failure identity for the owner.
+    // oxlint-disable-next-line typescript/prefer-promise-reject-errors
     if (signal?.aborted) return Promise.reject(signal.reason);
     if (this.#disposed) return Promise.reject(new Error("Text raster worker is disposed"));
     if (!this.#worker) {
@@ -128,6 +132,8 @@ export class SkiaTextRasterThread {
       try {
         worker = createModuleWorker(new URL("./skia-text-raster-worker.ts", import.meta.url));
       } catch (error) {
+        // Preserve the original native cancellation or operation failure identity for the owner.
+        // oxlint-disable-next-line typescript/prefer-promise-reject-errors
         return Promise.reject(error);
       }
       this.#worker = worker;
@@ -172,7 +178,7 @@ export class SkiaTextRasterThread {
           }
           this.#pending.delete(data.id);
           pending.release();
-          pending.resolve(result!);
+          pending.resolve(result);
           return;
         }
         const metrics =
@@ -224,15 +230,16 @@ export class SkiaTextRasterThread {
         } satisfies MeasureWorkerInit);
       } catch (error) {
         this.#fail(error);
+        // Preserve the original native cancellation or operation failure identity for the owner.
+        // oxlint-disable-next-line typescript/prefer-promise-reject-errors
         return Promise.reject(error);
       }
     }
     return new Promise((resolve, reject) => {
       const timeout = this.timeout(length);
-      const timer = setTimeout(
-        () => this.#fail(new Error(`Text raster exceeded ${timeout}ms`)),
-        timeout,
-      );
+      const timer = setTimeout(() => {
+        this.#fail(new Error(`Text raster exceeded ${String(timeout)}ms`));
+      }, timeout);
       const release = () => {
         clearTimeout(timer);
         signal?.removeEventListener("abort", abort);
@@ -240,12 +247,15 @@ export class SkiaTextRasterThread {
       const abort = () => {
         this.#pending.delete(request.id);
         release();
-        reject(signal!.reason);
+        // The caller observes the original native cancellation reason.
+        // oxlint-disable-next-line typescript/prefer-promise-reject-errors
+        reject(signal?.reason);
       };
       this.#pending.set(request.id, { kind: request.type, resolve, reject, release });
       signal?.addEventListener("abort", abort, { once: true });
       try {
-        const worker = this.#worker!;
+        const worker = this.#worker;
+        if (!worker) throw new Error("Text raster worker is not initialized");
         worker.postMessage(request);
         // postMessage can throw (or a test transport can synchronously fail).
         // Only this worker's successfully delivered registration is reusable.

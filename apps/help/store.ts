@@ -24,6 +24,7 @@ import {
 } from "./reference.ts";
 import { buildMemoryIndex, searchMemoryIndex, type MemoryFtsIndex } from "../../sdk/std/fts.ts";
 import type { IndexEntry, WrenCatalog } from "./wren-store.ts";
+import { propertyAt } from "../../sdk/std/record.ts";
 
 export const TITLE = "Help";
 
@@ -99,8 +100,12 @@ export function appsByCategoryTree(apps: AppsMap): OutlineNode[] {
   const byCat = new Map<string, AppEntry[]>();
   for (const a of appsWithHelp(apps) as AppEntry[]) {
     const cat = a.category || a.kind || "app";
-    if (!byCat.has(cat)) byCat.set(cat, []);
-    byCat.get(cat)!.push(a);
+    let categoryApps = byCat.get(cat);
+    if (!categoryApps) {
+      categoryApps = [];
+      byCat.set(cat, categoryApps);
+    }
+    categoryApps.push(a);
   }
   const leafNodes = (list: AppEntry[]): OutlineNode[] =>
     [...list]
@@ -135,7 +140,7 @@ export function appsByCategoryTree(apps: AppsMap): OutlineNode[] {
 
 export async function fetchText(path: string): Promise<string> {
   const res = await fetch(path);
-  if (!res.ok) throw new Error(`HTTP ${res.status}`);
+  if (!res.ok) throw new Error(`HTTP ${String(res.status)}`);
   return res.text();
 }
 
@@ -220,11 +225,14 @@ export function linkifyInlineCode(md: string, map: Map<string, string>): string 
       }
       // A heading names what the page documents; it links nowhere.
       if (inFence || line.startsWith("#")) return line;
-      return line.replace(/(\[)?`([^`]+)`(\]\()?/g, (whole, open, tok, linkLabel) => {
-        if (open || linkLabel) return whole; // already a link's label
-        const value = map.get(tok);
-        return value ? `[\`${tok}\`](help://${value})` : whole;
-      });
+      return line.replace(
+        /(\[)?`([^`]+)`(\]\()?/g,
+        (whole: string, open: string | undefined, tok: string, linkLabel: string | undefined) => {
+          if (open || linkLabel) return whole; // already a link's label
+          const value = map.get(tok);
+          return value ? `[\`${tok}\`](help://${value})` : whole;
+        },
+      );
     })
     .join("\n");
 }
@@ -254,9 +262,9 @@ export function codeExamples(doc: StyledDocument): {
   const walk = (blocks: readonly Block[]): Block[] =>
     blocks.map((b): Block => {
       if (b.kind === "code") {
-        const language = EDITOR_LANGUAGES[b.language];
+        const language = propertyAt(EDITOR_LANGUAGES, b.language);
         if (!language) return b;
-        const key = `example:${examples.size}`;
+        const key = `example:${String(examples.size)}`;
         examples.set(key, { language, text: b.code.replace(/\n$/, "") });
         return { kind: "embed", key };
       }
@@ -566,14 +574,20 @@ export function createHelpHistory(): HelpHistory {
     },
     goBack(): string | null {
       if (!back.length) return null;
-      forward.push(current!);
-      current = back.pop()!;
+      if (current === null) throw new TypeError("Help back history has no current page");
+      forward.push(current);
+      const previous = back.pop();
+      if (previous === undefined) throw new TypeError("Help back history lost its page");
+      current = previous;
       return current;
     },
     goForward(): string | null {
       if (!forward.length) return null;
-      back.push(current!);
-      current = forward.pop()!;
+      if (current === null) throw new TypeError("Help forward history has no current page");
+      back.push(current);
+      const next = forward.pop();
+      if (next === undefined) throw new TypeError("Help forward history lost its page");
+      current = next;
       return current;
     },
   };

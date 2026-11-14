@@ -72,7 +72,7 @@ const ROW_NAMES: ReadonlySet<string> = new Set(["item", "index"]);
 export function defaultRowLabel(_type: string, key: string): string {
   if (key === REPEATER_ITEMS_KEY) return "Items";
   if (key === REPEATER_SELECTED_KEY) return "Selected";
-  return key[0]!.toUpperCase() + key.slice(1);
+  return key[0].toUpperCase() + key.slice(1);
 }
 
 /** Every cord of a form, in document order: one per source a bound row's

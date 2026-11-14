@@ -41,8 +41,10 @@ import type { UiHostServices } from "./host-services.ts";
  *  that arms it, each pointer report it follows, the targets it gathered,
  *  and every event it raises (`[gui-drag]`). */
 export const DRAG_DEBUG = "yore.gui.dragDebug";
-const dbg = (...values: unknown[]) => flagLog(DRAG_DEBUG, "gui-drag", ...values);
-const who = (w: Widget | null) => (w ? `${w.constructor.name}#${w.id}` : "null");
+const dbg = (...values: unknown[]) => {
+  flagLog(DRAG_DEBUG, "gui-drag", ...values);
+};
+const who = (w: Widget | null) => (w ? `${w.constructor.name}#${String(w.id)}` : "null");
 
 /** A drag of the widget began (it was pressed and moved). */
 export interface DragStartSample {
@@ -135,7 +137,9 @@ export function setDropTarget(widget: Widget, filter: DropFilter | null): void {
   // Not on a host yet: whether it takes files from outside is the host's
   // (its `externalFiles`), so ask again once it joins one.
   if (!services && filter !== null)
-    kernel.whenHostServices((joined) => applyFileDrop(widget, joined));
+    kernel.whenHostServices((joined) => {
+      applyFileDrop(widget, joined);
+    });
 }
 
 /** The widget's file-drop target, as its filter and its host say: files
@@ -149,7 +153,9 @@ function applyFileDrop(widget: Widget, services: UiHostServices | null): void {
     filter !== null && takes(filter, "files")
       ? {
           dropEffect: "copy",
-          onDrop: (paths, point) => dropFiles(widget, paths, point),
+          onDrop: (paths, point) => {
+            dropFiles(widget, paths, point);
+          },
           ...(outside
             ? {
                 onExternalDrop: async (files, point) => {
@@ -327,13 +333,14 @@ function endSession(s: Session): void {
 function begin(s: Session): void {
   s.begun = true;
   let stopped = false;
+  const wasStopped = () => stopped;
   const sample: DragStartSample = {
     x: s.grab.x,
     y: s.grab.y,
     preventDefault: () => void (stopped = true),
   };
   for (const fn of handlersOf(s.source).start.slice()) fn(sample);
-  if (stopped || live.get(s.scope) !== s) {
+  if (wasStopped() || live.get(s.scope) !== s) {
     dbg("start stopped", who(s.source), { stopped, replaced: live.get(s.scope) !== s });
     endSession(s);
     return;
@@ -471,7 +478,9 @@ async function openGhost(s: Session): Promise<void> {
         // Accent over something that takes it; dim otherwise.
         .border(over ? accentColor(0.9) : foregroundColor(0.45), 2, "dashed");
     },
-    close: () => surface.close(),
+    close: () => {
+      surface.close();
+    },
   };
   s.ghost.move(s.at.x - s.grab.x, s.at.y - s.grab.y, s.target !== null);
 }

@@ -1,3 +1,4 @@
+/** @import {InstallerUI} from "../../sdk/system/packages/internal/install.ts" */
 // scripts/e2e/atlas-detail-shot.mjs
 // Drives Atlas base → install the Atlas Data fixture → relaunch detailed, and
 // screenshots before/after to prove the disc render path. Same-origin fixture
@@ -12,6 +13,7 @@ mkdirSync(OUT, { recursive: true });
 
 const browser = await chromium.launch({ args: ["--no-sandbox"] });
 const page = await browser.newPage({ viewport: { width: 900, height: 640 } });
+/** @type {string[]} */
 const errors = [];
 page.on("pageerror", (e) => errors.push(String(e)));
 
@@ -20,14 +22,16 @@ await page.goto(`${BASE}/?user=Tester&saver=0&welcome=0`, { waitUntil: "networki
 // shell has registered the app table (boot's first step, before the taskbar
 // mounts), and openApp then throws "Unknown app". The taskbar is the signal.
 await page.locator("#yore-taskbar").waitFor({ state: "attached", timeout: 60000 });
-await page.evaluate(() => localStorage.setItem("yore.boot.mobileWarningDismissed", "1"));
+await page.evaluate(() => {
+  localStorage.setItem("yore.boot.mobileWarningDismissed", "1");
+});
 // The R2 channel pointer (latest.json) HANGS through the sandbox proxy rather
 // than failing fast; a real offline browser rejects it immediately, so the
 // channel resolver falls back to the installed disc. Emulate that fast failure.
 await page.evaluate(() => {
   const orig = window.fetch.bind(window);
   window.fetch = (u, o) =>
-    String(u).includes("pc-previews.eric-c6b.workers.dev")
+    String(u instanceof Request ? u.url : u).includes("pc-previews.eric-c6b.workers.dev")
       ? Promise.reject(new Error("offline (sandbox)"))
       : orig(u, o);
 });
@@ -64,6 +68,7 @@ const installed = await page.evaluate(async (base) => {
     version: 1,
     volumeName: "Atlas Data",
   };
+  /** @param {string} dir */
   const mkdirp = async (dir) => {
     const parts = dir.split("/").filter(Boolean);
     let cur = "";
@@ -72,20 +77,23 @@ const installed = await page.evaluate(async (base) => {
       if (!(await vfs.stat(cur))) await vfs.mkdir(cur);
     }
   };
+  /** @type {InstallerUI & {confirmUpdate:()=>Promise<string>}} */
   const ui = {
     // The wizard always shows Choose Components now, even for one disc.
-    async chooseComponents(o) {
-      return o.components.map((c) => c.pkgId);
+    chooseComponents(o) {
+      return Promise.resolve(o.components.map((c) => c.pkgId));
     },
-    begin: () => ({ signal: new AbortController().signal }),
+    begin: () => Promise.resolve({ signal: new AbortController().signal }),
     progress() {},
-    async fail() {
-      return "cancel";
+    fail() {
+      return Promise.resolve("cancel");
     },
-    async confirmUpdate() {
-      return "update";
+    confirmUpdate() {
+      return Promise.resolve("update");
     },
-    async finish() {},
+    finish() {
+      return Promise.resolve();
+    },
   };
   const deps = { stat: vfs.stat, mkdirp, write: vfs.write, mountIso, verify: verifyBytes, ui };
   const mountPath = await installCore(entry, deps);
@@ -112,6 +120,7 @@ await win.screenshot({ path: `${OUT}/atlas-detailed.png` });
 // 4. Zoomed-in detail (Northeast corridor) to show the denser road network.
 //    Real mouse wheel over the canvas (synthetic WheelEvents carry no offsetX).
 const box = await canvas.boundingBox();
+if (!box) throw new Error("Atlas canvas has no bounding box");
 await page.mouse.move(box.x + box.width * 0.8, box.y + box.height * 0.3);
 for (let i = 0; i < 8; i++) {
   await page.mouse.wheel(0, -120);

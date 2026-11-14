@@ -159,7 +159,8 @@ function runSnow(
     if (bodies.length >= MAX_BODIES) {
       // FIFO — drop the oldest body to keep the world bounded (length just
       // checked >= MAX_BODIES, so shift() always returns a real body here).
-      const oldest = bodies.shift()!;
+      const oldest = bodies[0];
+      bodies.shift();
       Matter.Composite.remove(world, oldest);
     }
     const body = Matter.Bodies.rectangle(x, y, FLAKE_SIZE, FLAKE_SIZE, {
@@ -209,9 +210,9 @@ function runSnow(
 
     // Cull off-screen bodies.
     for (let i = bodies.length - 1; i >= 0; i--) {
-      const pos = bodies[i]!.position;
+      const pos = bodies[i].position;
       if (pos.y > H + 20 || pos.x < -20 || pos.x > W + 20 || pos.y < -200) {
-        Matter.Composite.remove(world, bodies[i]!);
+        Matter.Composite.remove(world, bodies[i]);
         bodies.splice(i, 1);
       }
     }

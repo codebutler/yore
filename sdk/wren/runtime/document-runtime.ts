@@ -1,3 +1,4 @@
+import { valueText } from "../value-text.ts";
 // A made app's documents (G7.1) — headless; the file system and the window
 // chrome are injected, so this is bun-tested and runtime.ts only wires it.
 //
@@ -41,7 +42,7 @@ export function decodeDocument(content: DocumentContent, body: string): JsonValu
 
 /** The value as the file's body. */
 export function encodeDocument(content: DocumentContent, value: JsonValue): string {
-  if (content === "text") return typeof value === "string" ? value : String(value);
+  if (content === "text") return typeof value === "string" ? value : valueText(value);
   return JSON.stringify(value);
 }
 
@@ -52,7 +53,7 @@ export interface DocumentCfgHooks {
   open(path: string): Promise<boolean>;
   /** The payload of exporting the window's document as `format`
    *  (buildDocumentExport). */
-  export?(win: Window, format: string): Promise<unknown>;
+  export?(this: void, win: Window, format: string): Promise<unknown>;
 }
 
 /** The DocumentCfg the shared chrome uses for this app's windows. */
@@ -183,7 +184,9 @@ export async function openDocumentFile(
       replaceDocumentValue(doc, next);
       scheduleSave();
     },
-    changed: () => documentShareChanged(doc),
+    changed: () => {
+      documentShareChanged(doc);
+    },
   });
 
   function scheduleSave(): void {
@@ -274,13 +277,17 @@ export async function openDocumentFile(
       events.onPath?.(next);
       documentMoved(doc, next);
     },
-    onGone: () => events.onGone(),
+    onGone: () => {
+      events.onGone();
+    },
   });
 
   const open: OpenDocument = {
     document: doc,
     session: () => sharing.session(),
-    attachSession: (session) => sharing.attach(session, doc.value),
+    attachSession: (session) => {
+      sharing.attach(session, doc.value);
+    },
     async detachSession() {
       await sharing.detach();
       history.sync();
@@ -313,8 +320,12 @@ export function openSharedDocument(
   events: { share?: DocumentShareHooks } = {},
 ): OpenDocument {
   const sharing = documentSharing(spec.content, "peer", {
-    onRemote: (next) => replaceDocumentValue(doc, next),
-    changed: () => documentShareChanged(doc),
+    onRemote: (next) => {
+      replaceDocumentValue(doc, next);
+    },
+    changed: () => {
+      documentShareChanged(doc);
+    },
   });
   const empty = spec.content === "text" ? "" : {};
   // The host's document name: kept once known, for after the host leaves.
@@ -324,7 +335,9 @@ export function openSharedDocument(
       path: () => (name = session.name || name),
       isDraft: () => false,
       edited: () => false,
-      changed: (next) => sharing.push(next),
+      changed: (next) => {
+        sharing.push(next);
+      },
       markEdited: () => {},
       save: () => Promise.resolve(),
       shareState: () => sharing.state(),
@@ -342,7 +355,9 @@ export function openSharedDocument(
   const open: OpenDocument = {
     document: doc,
     session: () => sharing.session(),
-    attachSession: (s) => sharing.attach(s, doc.value),
+    attachSession: (s) => {
+      sharing.attach(s, doc.value);
+    },
     detachSession: () => sharing.detach(),
     history,
     revert: { enabled: () => false, flush: async () => {}, apply: async () => {} },
@@ -366,7 +381,7 @@ function unitsOf(value: JsonValue): { [key: string]: JsonValue } {
 }
 function valueOf(units: { [key: string]: JsonValue }): JsonValue {
   const keys = Object.keys(units);
-  return keys.length === 1 && keys[0] === WHOLE_KEY ? units[WHOLE_KEY]! : units;
+  return keys.length === 1 && keys[0] === WHOLE_KEY ? units[WHOLE_KEY] : units;
 }
 
 /** One document's binding to a YoreLink session: the value both ways (only
@@ -399,7 +414,7 @@ function documentSharing(
     const next = snapshotUnits(units);
     const { set, del } = diffSnapshots(snapshot, next);
     const map = s.map(SHARED_NAME);
-    for (const key of set) map.set(key, units[key]!);
+    for (const key of set) map.set(key, units[key]);
     for (const key of del) map.delete(key);
     snapshot = next;
   }

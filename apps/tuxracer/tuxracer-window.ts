@@ -1,3 +1,4 @@
+import { promiseFrom } from "../../sdk/std/promise.ts";
 // Tux Racer's DOM-free retained driver. The app composes an EngineSurface;
 // the game runs as an engine session (sdk/lib/tuxracer.ts): its own worker,
 // drawing the course and its HUD into canvases the surface lays out.
@@ -15,9 +16,11 @@ export function createTuxRacerDriver(host: Box): TuxRacerDriver {
   let disposed = false;
 
   return {
-    async boot(): Promise<void> {
-      if (disposed) return;
-      surface.load({ url: "tuxracer://game" });
+    boot(): Promise<void> {
+      return promiseFrom(() => {
+        if (disposed) return;
+        surface.load({ url: "tuxracer://game" });
+      });
     },
     teardown(): void {
       if (disposed) return;

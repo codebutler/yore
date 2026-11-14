@@ -49,7 +49,7 @@ export const SIGNAL_MODULE = "std/signal";
 const SITE = new URL("../../", import.meta.url);
 const fetchText = (path: string) =>
   fetch(new URL(path, SITE)).then((r) => {
-    if (!r.ok) throw new Error(`wren stdlib: ${path} ${r.status}`);
+    if (!r.ok) throw new Error(`wren stdlib: ${path} ${String(r.status)}`);
     return r.text();
   });
 
@@ -86,7 +86,7 @@ export async function loadStdlibModules(): Promise<Record<string, string>> {
   for (const m of GENERATED_MODULES) out[m.path] = emitWrenModule(m.descriptors, m.path);
   out[FOLDER_ACTION_MODULE] =
     `import "main" for ${PLUMBING.join(", ")}\nimport "system/scripting/bus" for Bus\n\n` +
-    (await fetchText(STDLIB_MODULE_FILES[FOLDER_ACTION_MODULE]!));
+    (await fetchText(STDLIB_MODULE_FILES[FOLDER_ACTION_MODULE]));
   for (const [name, file] of Object.entries(STDLIB_MODULE_FILES))
     if (name !== FOLDER_ACTION_MODULE) out[name] = await fetchText(file);
   if (bindingsDebug())
@@ -262,7 +262,8 @@ function refuseSharedMembers(
   if (!real) return own;
   const walk = (impl: object, twin: object | undefined, path: string): object => {
     const out: Record<string, unknown> = {};
-    for (const [key, value] of Object.entries(impl)) {
+    const entries: readonly (readonly [string, unknown])[] = Object.entries(impl);
+    for (const [key, value] of entries) {
       const at = path ? `${path}.${key}` : key;
       const other = (twin as Record<string, unknown> | undefined)?.[key];
       if (typeof value === "function") {
@@ -277,7 +278,7 @@ function refuseSharedMembers(
               }
             : value;
       } else if (value && typeof value === "object" && !Array.isArray(value)) {
-        out[key] = walk(value, other as object | undefined, at);
+        out[key] = walk(value, typeof other === "object" && other !== null ? other : undefined, at);
       } else out[key] = value;
     }
     return out;
@@ -333,7 +334,14 @@ export async function stdlibBindings(
             faked.has(desc) ? `has no stand-in in ${context}` : null,
         }
       : {}),
-    ...(vmRef ? { interpretLibrary: (src: string) => vmRef.interpretLibrary!(src) } : {}),
+    ...(vmRef
+      ? {
+          interpretLibrary: (src: string) => {
+            if (!vmRef.interpretLibrary) throw new Error("Wren VM cannot interpret a library");
+            return vmRef.interpretLibrary(src);
+          },
+        }
+      : {}),
     ...(opts.hosts?.blockCaller ? { blockCaller: opts.hosts.blockCaller } : {}),
     ...(opts.hosts?.onEventError ? { onEventError: opts.hosts.onEventError } : {}),
     ...(opts.hosts?.onBlockSettled ? { onBlockSettled: opts.hosts.onBlockSettled } : {}),
@@ -357,12 +365,25 @@ export async function stdlibBindings(
       // After the host call that asked returns: ending disposes its VM.
       end: () => void setTimeout(() => vmRef?.end?.(), 0),
     }),
-    onWarn: (e) => console.warn("[wren-bindings] callback failed:", e),
+    onWarn: (e) => {
+      console.warn("[wren-bindings] callback failed:", e);
+    },
   });
-  vmRef?.disposers.push(() => bindings.dispose());
-  if (vmRef) vmRef.interpretStarted = () => bindings.interpretStarted();
-  if (vmRef) vmRef.interpretEnded = () => bindings.interpretEnded();
-  if (vmRef) vmRef.debugPaused = (paused) => bindings.debugPaused(paused);
+  vmRef?.disposers.push(() => {
+    bindings.dispose();
+  });
+  if (vmRef)
+    vmRef.interpretStarted = () => {
+      bindings.interpretStarted();
+    };
+  if (vmRef)
+    vmRef.interpretEnded = () => {
+      bindings.interpretEnded();
+    };
+  if (vmRef)
+    vmRef.debugPaused = (paused) => {
+      bindings.debugPaused(paused);
+    };
   opts.hosts?.onBindings?.(bindings);
   return bindings;
 }

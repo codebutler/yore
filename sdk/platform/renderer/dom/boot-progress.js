@@ -3,10 +3,15 @@
 // load before the page can show it.
 import { BOOT_LOOK, litSegments } from "../boot-look.js";
 
+/** @typedef {{root:HTMLDivElement,bar:HTMLDivElement,segments:HTMLSpanElement[],label:HTMLDivElement,animations:Animation[],indeterminate?:boolean}} Readout */
+/** @type {WeakMap<HTMLElement,Readout>} */
 const readouts = new WeakMap();
-const accent = (opacity) => `rgb(var(--c-accent) / ${opacity})`;
+/** @param {number} opacity */
+const accent = (opacity) => `rgb(var(--c-accent) / ${String(opacity)})`;
 const reducedMotion = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
 
+/** @param {Partial<CSSStyleDeclaration>} style
+ * @param {string} text */
 function div(style, text = "") {
   const element = document.createElement("div");
   Object.assign(element.style, style);
@@ -26,26 +31,28 @@ export function bootCurtainStyle() {
     display: "flex",
     alignItems: "center",
     justifyContent: "center",
-    transition: reducedMotion() ? "none" : `opacity ${BOOT_LOOK.fadeMs}ms ease-out`,
+    transition: reducedMotion() ? "none" : `opacity ${String(BOOT_LOOK.fadeMs)}ms ease-out`,
     backgroundColor: "var(--bg-window)",
     backgroundImage:
-      `repeating-linear-gradient(0deg, transparent 0px, transparent ${half}px, ${line} ${half}px, ${line} ${scanlines.periodPx}px), ` +
-      `linear-gradient(${wash.angleDegrees}deg, ${accent(wash.accentOpacity)}, var(--bg-window))`,
+      `repeating-linear-gradient(0deg, transparent 0px, transparent ${String(half)}px, ${line} ${String(half)}px, ${line} ${String(scanlines.periodPx)}px), ` +
+      `linear-gradient(${String(wash.angleDegrees)}deg, ${accent(wash.accentOpacity)}, var(--bg-window))`,
   };
 }
 
+/** @param {"left"|"right"} side */
 function ticks(side) {
   const t = BOOT_LOOK.ticks;
   return div({
     position: "absolute",
     top: t.verticalInset,
     bottom: t.verticalInset,
-    [side]: `${t.inset}px`,
-    width: `${t.width}px`,
-    background: `repeating-linear-gradient(180deg, ${accent(t.accentOpacity)} 0 1px, transparent 1px ${t.periodPx}px)`,
+    [side]: `${String(t.inset)}px`,
+    width: `${String(t.width)}px`,
+    background: `repeating-linear-gradient(180deg, ${accent(t.accentOpacity)} 0 1px, transparent 1px ${String(t.periodPx)}px)`,
   });
 }
 
+/** @param {HTMLElement} host */
 function createReadout(host) {
   const { title, bar: b, label: l } = BOOT_LOOK;
   const root = div({
@@ -55,12 +62,12 @@ function createReadout(host) {
     flexDirection: "column",
     alignItems: "center",
     justifyContent: "center",
-    gap: `${BOOT_LOOK.readoutGap}px`,
+    gap: `${String(BOOT_LOOK.readoutGap)}px`,
     pointerEvents: "none",
     color: accent(1),
     fontFamily: "'VT323', monospace",
   });
-  const bar = div({ display: "flex", gap: `${b.gap}px` });
+  const bar = div({ display: "flex", gap: `${String(b.gap)}px` });
   bar.setAttribute("role", "progressbar");
   bar.setAttribute("aria-label", "Boot progress");
   bar.setAttribute("aria-valuemin", "0");
@@ -68,8 +75,8 @@ function createReadout(host) {
   const segments = Array.from({ length: b.segments }, () => {
     const segment = document.createElement("span");
     Object.assign(segment.style, {
-      width: `${b.width}px`,
-      height: `${b.height}px`,
+      width: `${String(b.width)}px`,
+      height: `${String(b.height)}px`,
       border: `1px solid ${accent(b.borderOpacity)}`,
       boxSizing: "border-box",
     });
@@ -77,8 +84,8 @@ function createReadout(host) {
     return segment;
   });
   const label = div({
-    letterSpacing: `${l.letterSpacing}em`,
-    fontSize: `${l.size}px`,
+    letterSpacing: `${String(l.letterSpacing)}em`,
+    fontSize: `${String(l.size)}px`,
     minHeight: "1em",
     opacity: String(l.opacity),
     textAlign: "center",
@@ -88,16 +95,22 @@ function createReadout(host) {
   root.append(
     ticks("left"),
     ticks("right"),
-    div({ letterSpacing: `${title.letterSpacing}em`, fontSize: `${title.size}px` }, title.text),
+    div(
+      { letterSpacing: `${String(title.letterSpacing)}em`, fontSize: `${String(title.size)}px` },
+      title.text,
+    ),
     bar,
     label,
   );
   host.append(root);
+  /** @type {Readout} */
   const readout = { root, bar, segments, label, animations: [] };
   readouts.set(host, readout);
   return readout;
 }
 
+/** @param {Readout} readout
+ * @param {boolean} on */
 function runIndeterminate(readout, on) {
   for (const animation of readout.animations) animation.cancel();
   readout.animations = [];
@@ -125,17 +138,18 @@ function runIndeterminate(readout, on) {
  * @param {{ label: string, fraction?: number }} progress */
 export function updateBootReadout(host, progress) {
   const readout = readouts.get(host) ?? createReadout(host);
-  const indeterminate = progress.fraction === undefined;
+  const fraction = progress.fraction;
+  const indeterminate = fraction === undefined;
   if (indeterminate !== readout.indeterminate) {
     readout.indeterminate = indeterminate;
     runIndeterminate(readout, indeterminate);
   }
-  const lit = indeterminate ? 0 : litSegments(progress.fraction);
+  const lit = indeterminate ? 0 : litSegments(fraction);
   if (indeterminate) readout.bar.removeAttribute("aria-valuenow");
   else
     readout.bar.setAttribute(
       "aria-valuenow",
-      String(Math.round(Math.max(0, Math.min(1, progress.fraction)) * 100)),
+      String(Math.round(Math.max(0, Math.min(1, fraction)) * 100)),
     );
   if (!indeterminate)
     readout.segments.forEach((segment, index) => {
@@ -152,11 +166,14 @@ export function clearBootReadout(host) {
   readouts.delete(host);
 }
 
+/** @param {string} label */
 export async function showEarlyBootProgress(label) {
-  if (!document.body) {
-    await new Promise((resolve) =>
-      document.addEventListener("DOMContentLoaded", resolve, { once: true }),
-    );
+  // lib.dom assumes body exists; early boot can still be parsing the head.
+  const hasBody = () => Boolean(document.body);
+  if (!hasBody()) {
+    await new Promise((resolve) => {
+      document.addEventListener("DOMContentLoaded", resolve, { once: true });
+    });
   }
   let host = document.getElementById("yore-boot");
   if (!host) {

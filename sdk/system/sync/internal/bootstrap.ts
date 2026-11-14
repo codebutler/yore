@@ -35,14 +35,20 @@ export async function start(): Promise<void> {
     if (next === "online" && prev !== "online") {
       startAllSessions()
         .then(() => syncTray.refresh())
-        .catch((e) => console.warn("[folder-sync] start sessions failed:", e))
-        .finally(() => notifyServicesChanged());
+        .catch((e: unknown) => {
+          console.warn("[folder-sync] start sessions failed:", e);
+        })
+        .finally(() => {
+          notifyServicesChanged();
+        });
     }
     if (prev === "online" && next !== "online") {
       stopAllSessions()
         .then(() => syncTray.refresh())
         .catch(() => {})
-        .finally(() => notifyServicesChanged());
+        .finally(() => {
+          notifyServicesChanged();
+        });
     }
   });
 

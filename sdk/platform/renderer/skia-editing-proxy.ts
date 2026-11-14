@@ -69,13 +69,19 @@ export async function awaitEditingGeometry<T>(
         const finish = (error?: unknown) => {
           clearTimeout(timer);
           signal?.removeEventListener("abort", abort);
+          // Preserve the original native cancellation or operation failure identity for the owner.
+          // oxlint-disable-next-line typescript/prefer-promise-reject-errors
           if (error !== undefined) reject(error);
           else resolve();
         };
-        const abort = () => finish(signal!.reason);
+        const abort = () => {
+          finish(signal?.reason);
+        };
         const timer = Number.isFinite(maxWaits)
           ? setTimeout(
-              () => finish(new EditingUnavailable("Editor geometry timed out")),
+              () => {
+                finish(new EditingUnavailable("Editor geometry timed out"));
+              },
               Math.max(0, deadline - performance.now()),
             )
           : undefined;
@@ -85,8 +91,12 @@ export async function awaitEditingGeometry<T>(
         }
         signal?.addEventListener("abort", abort, { once: true });
         void error.ready.then(
-          () => finish(),
-          (error: unknown) => finish(error),
+          () => {
+            finish();
+          },
+          (error: unknown) => {
+            finish(error);
+          },
         );
       });
     }
@@ -127,13 +137,15 @@ export function editingProxy(
     scheduled = false;
   const failures = new Map<string, number>();
   let unavailable: EditingUnavailable | undefined;
+  const isDisposed = () => disposed;
   const timers = new Map<ReturnType<typeof setTimeout>, () => void>();
   const releasePin = (key: string, entry: Entry) => {
     entry.unread = false;
     consumed.delete(key);
     consumed.set(key, entry);
     if (consumed.size > 512) {
-      const oldest = consumed.keys().next().value!;
+      const oldest = consumed.keys().next().value;
+      if (oldest === undefined) throw new Error("Editing geometry cache has no eviction candidate");
       const evicted = consumed.get(oldest);
       consumed.delete(oldest);
       if (cache.get(oldest) === evicted) cache.delete(oldest);
@@ -151,14 +163,16 @@ export function editingProxy(
         ? Promise.race([
             operation,
             new Promise<never>((_, reject) => {
-              timeout = setTimeout(
-                () => reject(new EditingUnavailable("Editor geometry timed out")),
-                500,
-              );
+              timeout = setTimeout(() => {
+                reject(new EditingUnavailable("Editor geometry timed out"));
+              }, 500);
             }),
-          ]).finally(() => clearTimeout(timeout))
+          ]).finally(() => {
+            clearTimeout(timeout);
+          })
         : operation);
-      if (values.length !== batch.length || values.some((value) => value === undefined))
+      const receivedValues: readonly unknown[] = values;
+      if (values.length !== batch.length || receivedValues.some((value) => value === undefined))
         throw new Error("Incomplete editor geometry batch");
       batch.forEach(([key, entry], i) => {
         failures.delete(key);
@@ -181,7 +195,12 @@ export function editingProxy(
         failures.set(key, count);
         attempts = Math.max(attempts, count);
       }
-      while (failures.size > 512) failures.delete(failures.keys().next().value!);
+      while (failures.size > 512) {
+        const oldest = failures.keys().next().value;
+        if (oldest === undefined)
+          throw new Error("Editing failure cache has no eviction candidate");
+        failures.delete(oldest);
+      }
       if (error instanceof EditingCapacity || attempts >= maxFailures)
         unavailable =
           error instanceof EditingUnavailable
@@ -198,7 +217,10 @@ export function editingProxy(
           entry.resolve();
         }
       };
-      if (disposed || unavailable) return retry();
+      if (isDisposed() || unavailable) {
+        retry();
+        return;
+      }
       const timer = setTimeout(
         () => {
           timers.delete(timer);
@@ -238,17 +260,22 @@ export function editingProxy(
         });
       }
     }
+    // The matching geometry/input catch recognizes this non-Error pending token and retries.
+    // oxlint-disable-next-line typescript/only-throw-error
     if (entry.pending) throw entry.pending;
     releasePin(key, entry);
     // A batch owns its pending/unconsumed answers until each caller reads it.
     // Evicting those answers would make a >512-call batch re-query forever.
     return entry.value as ReturnType<EditingShape[K]>;
   };
+  const caret = (offset: number, association: -1 | 0 | 1 = 0, text = false) =>
+    read("caret", [offset, association, Number(text)]);
+  const ranges = (start: number, end: number, tight = false) =>
+    read("ranges", [start, end, Number(tight)]);
   const shape: EditingShape = {
     ...metrics,
-    caret: (offset, association = 0, text = false) =>
-      read("caret", [offset, association, Number(text)]),
-    ranges: (start, end, tight = false) => read("ranges", [start, end, Number(tight)]),
+    caret,
+    ranges,
     hit: (x, y) => read("hit", [x, y]),
     hitRange: (x, y) => read("hitRange", [x, y]),
     getLineMetrics: () => read("getLineMetrics", []),

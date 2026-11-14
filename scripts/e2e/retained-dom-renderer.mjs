@@ -1,3 +1,5 @@
+/** @import * as PlaywrightTypes from "playwright" */
+/** @import * as BrowserGlobalsTypes from "./fixtures/browser-globals.d.ts" */
 // Browser contract proof for #950's private retained DOM renderer.
 // Run with `python3 dev-server.py 8000` in another terminal.
 
@@ -15,17 +17,19 @@ import {
 } from "./check-control-contract.mjs";
 
 const base = (process.env.YORE_E2E_URL || "http://127.0.0.1:8000").replace(/\/$/, "");
+/** @type {string[]} */
 const errors = [];
 const suite = process.env.YORE_RETAINED_SUITE || "aggregate";
 const browser = await chromium.launch({
   args: ["--no-sandbox", "--use-angle=swiftshader", "--enable-unsafe-swiftshader"],
 });
 const page = await browser.newPage({ viewport: { width: 900, height: 700 } });
-page.on("pageerror", (error) => errors.push(String(error?.stack || error?.message || error)));
+page.on("pageerror", (error) => errors.push(String(error.stack || error.message || error)));
 page.on("console", (message) => {
   if (message.type() === "error") console.error(`BROWSER ${message.text()}`);
 });
 
+/** @param {PlaywrightTypes.Page} page */
 async function createCanvasFixtureOwner(page) {
   await page.evaluate(async () => {
     if (window.__canvasFixtureHost?.current())
@@ -39,9 +43,15 @@ async function createCanvasFixtureOwner(page) {
     try {
       await new Promise((resolve, reject) => {
         frame.addEventListener("load", resolve, { once: true });
-        frame.addEventListener("error", () => reject(new Error("Canvas fixture host failed")), {
-          once: true,
-        });
+        frame.addEventListener(
+          "error",
+          () => {
+            reject(new Error("Canvas fixture host failed"));
+          },
+          {
+            once: true,
+          },
+        );
       });
       const deadline = performance.now() + 5000;
       while (!frame.contentWindow?.__canvasFixtureHost && performance.now() < deadline)
@@ -57,6 +67,7 @@ async function createCanvasFixtureOwner(page) {
   });
 }
 
+/** @param {PlaywrightTypes.Page} page */
 async function disposeCanvasFixtureOwner(page) {
   await page.evaluate(() => {
     const failures = [];
@@ -77,6 +88,7 @@ async function disposeCanvasFixtureOwner(page) {
   });
 }
 
+/** @param {PlaywrightTypes.Page} page */
 async function runNativeRangeSuite(page) {
   await page.evaluate(() => {
     const input = document.createElement("input");
@@ -86,8 +98,11 @@ async function runNativeRangeSuite(page) {
       "position:fixed;left:300px;top:180px;width:300px;z-index:2147483647;background:white";
     document.body.append(input);
     let mode = "ordinary";
+    /** @type {BrowserGlobalsTypes.NativeRangeTrace[]} */
     const trace = [];
+    /** @type {NonNullable<Window["__nativeRange"]>["read"] extends () => infer Read ? Read extends {documentTrace:infer Trace} ? Trace : never : never} */
     const documentTrace = [];
+    /** @param {Event} event */
     const record = (event) =>
       trace.push({
         type: event.type,
@@ -98,11 +113,15 @@ async function runNativeRangeSuite(page) {
         cancelable: event.cancelable,
         defaultPrevented: event.defaultPrevented,
         isTrusted: event.isTrusted,
-        key: event.key ?? null,
-        repeat: event.repeat ?? null,
-        shift: event.shiftKey ?? false,
-        pointerId: event.pointerId ?? null,
-        capture: event.pointerId === undefined ? null : input.hasPointerCapture(event.pointerId),
+        key: "key" in event && typeof event.key === "string" ? event.key : null,
+        repeat: "repeat" in event && typeof event.repeat === "boolean" ? event.repeat : null,
+        shift: "shiftKey" in event && typeof event.shiftKey === "boolean" ? event.shiftKey : false,
+        pointerId:
+          "pointerId" in event && typeof event.pointerId === "number" ? event.pointerId : null,
+        capture:
+          "pointerId" in event && typeof event.pointerId === "number"
+            ? input.hasPointerCapture(event.pointerId)
+            : null,
         active: document.activeElement === input,
         connected: input.isConnected,
       });
@@ -111,7 +130,10 @@ async function runNativeRangeSuite(page) {
         documentTrace.push({
           type,
           targetIsInput: event.target === input,
-          pointerId: event.pointerId,
+          pointerId:
+            "pointerId" in event && typeof event.pointerId === "number"
+              ? event.pointerId
+              : undefined,
           isTrusted: event.isTrusted,
           defaultPrevented: event.defaultPrevented,
           value: input.value,
@@ -163,7 +185,19 @@ async function runNativeRangeSuite(page) {
         trace: [...trace],
         documentTrace: [...documentTrace],
       }),
-      bounds: () => input.getBoundingClientRect().toJSON(),
+      bounds: () => {
+        const r = input.getBoundingClientRect();
+        return {
+          x: r.x,
+          y: r.y,
+          left: r.left,
+          top: r.top,
+          right: r.right,
+          bottom: r.bottom,
+          width: r.width,
+          height: r.height,
+        };
+      },
       removeReinsert() {
         input.remove();
         document.body.append(input);
@@ -177,9 +211,14 @@ async function runNativeRangeSuite(page) {
       },
     };
   });
+  /** @type {Record<string, ReturnType<NonNullable<Window["__nativeRange"]>["read"]>>} */
   const results = {};
+  /** @param {Parameters<NonNullable<Window["__nativeRange"]>["reset"]>[0]} options */
   const reset = async (options) =>
-    page.evaluate((value) => window.__nativeRange.reset(value), options);
+    page.evaluate((value) => {
+      window.__nativeRange.reset(value);
+    }, options);
+  /** @param {string} name */
   const read = async (name) => {
     results[name] = await page.evaluate(() => window.__nativeRange.read());
   };
@@ -228,7 +267,9 @@ async function runNativeRangeSuite(page) {
   await page.mouse.move(bounds.x + bounds.width / 2, y);
   await page.mouse.down();
   await page.mouse.move(bounds.x + bounds.width * 0.8, y, { steps: 2 });
-  await page.evaluate(() => window.__nativeRange.removeReinsert());
+  await page.evaluate(() => {
+    window.__nativeRange.removeReinsert();
+  });
   await page.mouse.up();
   await read("detachReinsertDuringDrag");
   await reset({ mode: "remove-input", min: 0, max: 100, step: 1, value: 50 });
@@ -252,7 +293,9 @@ async function runNativeRangeSuite(page) {
   y = bounds.y + bounds.height / 2;
   await page.mouse.move(bounds.x + bounds.width / 2, y);
   await page.mouse.down();
-  await page.evaluate(() => window.__nativeRange.setValue(75));
+  await page.evaluate(() => {
+    window.__nativeRange.setValue(75);
+  });
   await page.mouse.up();
   await read("authoredWhileHeldNoMove");
   await reset({ min: 0, max: 100, step: 1, value: 50 });
@@ -260,7 +303,9 @@ async function runNativeRangeSuite(page) {
   y = bounds.y + bounds.height / 2;
   await page.mouse.move(bounds.x + bounds.width / 2, y);
   await page.mouse.down();
-  await page.evaluate(() => window.__nativeRange.setValue(75));
+  await page.evaluate(() => {
+    window.__nativeRange.setValue(75);
+  });
   await page.mouse.move(bounds.x + bounds.width / 2, y, { steps: 2 });
   await page.mouse.up();
   await read("authoredBeforeFirstMoveThenMoveToInitial");
@@ -270,7 +315,9 @@ async function runNativeRangeSuite(page) {
   await page.mouse.move(bounds.x + bounds.width / 2, y);
   await page.mouse.down();
   await page.mouse.move(bounds.x + bounds.width * 0.8, y, { steps: 2 });
-  await page.evaluate(() => window.__nativeRange.setValue(75));
+  await page.evaluate(() => {
+    window.__nativeRange.setValue(75);
+  });
   await page.mouse.up();
   await read("authoredAfterDragMove");
   await reset({ mode: "author-input-initial", min: 0, max: 100, step: 1, value: 50 });
@@ -326,10 +373,14 @@ async function runNativeRangeSuite(page) {
   await page.mouse.move(bounds.x + bounds.width / 2, y);
   await page.mouse.down();
   await page.mouse.up();
-  await page.evaluate(() => window.__nativeRange.removeReinsert());
+  await page.evaluate(() => {
+    window.__nativeRange.removeReinsert();
+  });
   await read("removeReinsert");
   await reset({ min: 0, max: 100, step: 1, value: 50 });
-  await page.evaluate(() => window.__nativeRange.setValue(75));
+  await page.evaluate(() => {
+    window.__nativeRange.setValue(75);
+  });
   await read("programmaticValue");
   await reset({ min: 0, max: 100, step: 1, value: 50 });
   bounds = await getBounds();
@@ -350,7 +401,9 @@ async function runNativeRangeSuite(page) {
     "/private/tmp/renderer-step4-native-range-automated.json",
     `${JSON.stringify(results, null, 2)}\n`,
   );
-  await page.evaluate(() => window.__nativeRange.dispose());
+  await page.evaluate(() => {
+    window.__nativeRange.dispose();
+  });
   return results;
 }
 
@@ -368,6 +421,10 @@ try {
   );
   await page.reload({ waitUntil: "domcontentloaded" });
   await page.waitForFunction(() => navigator.serviceWorker.controller !== null);
+  await page.goto(`${base}/scripts/e2e/fixtures/dom-host.html?user=Retained&saver=0&welcome=0`, {
+    waitUntil: "domcontentloaded",
+  });
+  await page.waitForFunction(() => window.__fixtureDomReady === true);
   if (suite === "native-range") {
     const results = await runNativeRangeSuite(page);
     console.log("NATIVE_RANGE_TRACE", JSON.stringify(results));
@@ -396,10 +453,18 @@ try {
     process.exit(0);
   }
   if (suite === "progress-motion") {
-    await page.emulateMedia({ reducedMotion: "reduce" });
     await page.evaluate(async () => {
-      const [{ createDomUiEnvironment }, { Progress, Surface, Window }] = await Promise.all([
-        import("/sdk/platform/renderer/dom/dom-ui-environment.ts"),
+      const { fixtureDomEnvironment } = await import("/scripts/e2e/fixtures/dom-owner.ts");
+      window.__fixtureMotionPreferences = fixtureDomEnvironment().services.preferences;
+    });
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await page.waitForFunction(() => window.__fixtureMotionPreferences.read().reducedMotion);
+    await page.evaluate(async () => {
+      const [
+        { createFixtureDomEnvironment: createDomUiEnvironment },
+        { Progress, Surface, Window },
+      ] = await Promise.all([
+        import("/scripts/e2e/fixtures/dom-owner.ts"),
         import("/sdk/gui/toolkit.ts"),
       ]);
       window.__mountProgressMotion = () => {
@@ -427,6 +492,7 @@ try {
     });
     const facts = () =>
       page.evaluate(() => {
+        /** @param {ParentNode} root */
         const visit = (root) => {
           for (const element of root.querySelectorAll("*")) {
             if (element.id === "progress-motion-window" || element.id === "progress-motion-surface")
@@ -434,13 +500,16 @@ try {
             if (element.shadowRoot) visit(element.shadowRoot);
           }
         };
+        /** @type {Record<string, Element>} */
         const found = {};
         visit(document);
         return Object.fromEntries(
           Object.entries(found).map(([id, element]) => {
             const style = getComputedStyle(element);
             const track = getComputedStyle(element, "::-webkit-progress-bar");
-            const animation = element.getAnimations().find((candidate) => !candidate.pseudoElement);
+            const animation = element
+              .getAnimations()
+              .find((candidate) => !("pseudoElement" in candidate && candidate.pseudoElement));
             return [
               id,
               {
@@ -468,6 +537,7 @@ try {
       assert.equal(state.currentTime, null);
     }
     await page.emulateMedia({ reducedMotion: "no-preference" });
+    await page.waitForFunction(() => !window.__fixtureMotionPreferences.read().reducedMotion);
     await page.evaluate(() => {
       window.__progressMotion.dispose();
       window.__mountProgressMotion();
@@ -480,6 +550,7 @@ try {
       assert.ok(state.currentTime >= 0);
     }
     await page.emulateMedia({ reducedMotion: "reduce" });
+    await page.waitForFunction(() => window.__fixtureMotionPreferences.read().reducedMotion);
     await page.evaluate(() => {
       window.__progressMotion.dispose();
       window.__mountProgressMotion();
@@ -497,6 +568,8 @@ try {
         import("/sdk/platform/renderer/dom/dom-renderer.ts"),
         import("/sdk/gui/toolkit.ts"),
       ]);
+      const { widgetKernel } = await import("/sdk/gui/internal/widget-kernel-access.ts");
+      /** @param {ParentNode} root @returns {Element|null} */
       const find = (root) => {
         for (const element of root.querySelectorAll("*")) {
           if (element.id === "progress-motion-window") return element;
@@ -508,14 +581,20 @@ try {
         return null;
       };
       const windowProgress = find(document);
-      const outerRoot = windowProgress.getRootNode().host;
+      if (!windowProgress) throw new Error("Window Progress was not realized");
+      const windowShadow = windowProgress.getRootNode();
+      if (!(windowShadow instanceof ShadowRoot))
+        throw new Error("Window Progress has no shadow host");
+      const outerRoot = windowShadow.host;
       const target = document.createElement("div");
       outerRoot.append(target);
       const source = window.__progressMotion.environment.services;
+      /** @type {Set<()=>void>} */
       const listeners = new Set();
       let reducedMotion = false;
       const preferences = {
         read: () => ({ ...source.preferences.read(), reducedMotion }),
+        /** @param {()=>void} listener */
         subscribe(listener) {
           listeners.add(listener);
           return () => listeners.delete(listener);
@@ -524,7 +603,7 @@ try {
       const renderer = new DomWidgetRenderer(undefined, "direct", preferences);
       const services = { ...source, preferences };
       const environment = new UiEnvironment(services, (root, owner) =>
-        root.mount(renderer, target, owner),
+        widgetKernel(root).mount(renderer, target, owner),
       );
       const progress = new Progress(null).controlId("progress-motion-opposite");
       environment.mount(progress);
@@ -640,26 +719,26 @@ try {
     });
 
     await page.evaluate(async () => {
-      window.__sliders = await window.__canvasFixtureHost.mountCanvasSliderFixture();
+      window.__canvasSliders = await window.__canvasFixtureHost.mountCanvasSliderFixture();
     });
     await page.mouse.move(25, 29);
     await page.mouse.down();
-    assert.equal(await page.evaluate(() => window.__sliders.hasPointerCapture()), true);
+    assert.equal(await page.evaluate(() => window.__canvasSliders.hasPointerCapture()), true);
     await page.mouse.move(220, 29);
-    assert.equal(await page.evaluate(() => window.__sliders.hasPointerCapture()), true);
+    assert.equal(await page.evaluate(() => window.__canvasSliders.hasPointerCapture()), true);
     await page.mouse.move(100, 29);
-    assert.equal(await page.evaluate(() => window.__sliders.hasPointerCapture()), true);
+    assert.equal(await page.evaluate(() => window.__canvasSliders.hasPointerCapture()), true);
     await page.mouse.up();
-    assert.equal(await page.evaluate(() => window.__sliders.hasPointerCapture()), false);
+    assert.equal(await page.evaluate(() => window.__canvasSliders.hasPointerCapture()), false);
     const sliderResult = await page.evaluate(() => ({
-      pointer: window.__sliders.pointerEvents.filter((phase) => phase !== "move"),
-      changes: window.__sliders.sliderEvents.filter((event) => event.startsWith("change:")),
+      pointer: window.__canvasSliders.pointerEvents.filter((phase) => phase !== "move"),
+      changes: window.__canvasSliders.sliderEvents.filter((event) => event.startsWith("change:")),
     }));
     assert.deepEqual(sliderResult.pointer, ["down", "up"]);
     assert.equal(sliderResult.changes.length, 1);
     await page.evaluate(() => {
-      window.__sliders.dispose();
-      delete window.__sliders;
+      window.__canvasSliders.dispose();
+      delete window.__canvasSliders;
     });
     await disposeCanvasFixtureOwner(page);
     assert.deepEqual(errors, []);
@@ -670,9 +749,9 @@ try {
   if (suite === "canvas-cursor") {
     await createCanvasFixtureOwner(page);
     await page.evaluate(async () => {
-      window.__sliders = await window.__canvasFixtureHost.mountCanvasSliderFixture();
+      window.__canvasSliders = await window.__canvasFixtureHost.mountCanvasSliderFixture();
     });
-    const cursor = () => page.evaluate(() => window.__sliders.cursorState());
+    const cursor = () => page.evaluate(() => window.__canvasSliders.cursorState());
     assert.deepEqual(await cursor(), {
       inline: "crosshair",
       priority: "important",
@@ -680,14 +759,18 @@ try {
     });
     await page.mouse.move(140, 29);
     assert.equal((await cursor()).inline, "var(--cursor-pointer, pointer)");
-    await page.evaluate(() => window.__sliders.sliders[0].control({ enabled: false }).flush());
+    await page.evaluate(() => {
+      window.__canvasSliders.sliders[0].control({ enabled: false }).flush();
+    });
     assert.equal((await cursor()).inline, "var(--cursor-not-allowed, not-allowed)");
-    await page.evaluate(() => window.__sliders.sliders[0].control({ enabled: true }).flush());
+    await page.evaluate(() => {
+      window.__canvasSliders.sliders[0].control({ enabled: true }).flush();
+    });
     assert.equal((await cursor()).inline, "var(--cursor-pointer, pointer)");
     await page.mouse.move(29, 29);
     await page.mouse.down();
     assert.equal((await cursor()).inline, "var(--cursor-grabbing, grabbing)");
-    assert.equal(await page.evaluate(() => window.__sliders.hasPointerCapture()), true);
+    assert.equal(await page.evaluate(() => window.__canvasSliders.hasPointerCapture()), true);
     await page.mouse.move(400, 29);
     await page.waitForTimeout(20);
     assert.deepEqual(await cursor(), {
@@ -695,7 +778,7 @@ try {
       priority: "important",
       computed: "crosshair",
     });
-    assert.equal(await page.evaluate(() => window.__sliders.hasPointerCapture()), true);
+    assert.equal(await page.evaluate(() => window.__canvasSliders.hasPointerCapture()), true);
     await page.mouse.move(29, 29);
     assert.equal((await cursor()).inline, "var(--cursor-grabbing, grabbing)");
     await page.mouse.up();
@@ -714,32 +797,36 @@ try {
     assert.equal((await cursor()).inline, "var(--cursor-pointer, pointer)");
 
     await page.mouse.move(140, 81);
-    await page.evaluate(() => window.__sliders.sliders[2].cursor("copy").flush());
+    await page.evaluate(() => {
+      window.__canvasSliders.sliders[2].cursor("copy").flush();
+    });
     assert.equal((await cursor()).inline, "var(--cursor-copy, copy)");
-    await page.evaluate(() =>
-      window.__sliders.sliders[2]
-        .cursorImage("/img/cursors/pixelarticons/svg-cursor/pointer.svg", [8, 3], "pointer")
-        .flush(),
-    );
+    await page.evaluate(() => {
+      window.__canvasSliders.sliders[2]
+        .cursorImage("/img/cursors/pixelarticons/svg-cursor/pointer.svg", 8, 3, "pointer")
+        .flush();
+    });
     assert.match((await cursor()).inline, /^url\(.+pointer\.svg"?\) 8 3, pointer$/);
-    await page.evaluate(() => window.__sliders.sliders[2].control({ enabled: false }).flush());
+    await page.evaluate(() => {
+      window.__canvasSliders.sliders[2].control({ enabled: false }).flush();
+    });
     assert.match((await cursor()).inline, /^url\(.+pointer\.svg"?\) 8 3, pointer$/);
-    await page.evaluate(() =>
-      window.__sliders.sliders[2]
-        .cursorImage('folder/) weird "name\\\0\x1f\x7f\r\n\f.svg', [-8, -3], "pointer")
-        .flush(),
-    );
+    await page.evaluate(() => {
+      window.__canvasSliders.sliders[2]
+        .cursorImage('folder/) weird "name\\\0\x1f\x7f\r\n\f.svg', -8, -3, "pointer")
+        .flush();
+    });
     assert.match((await cursor()).inline, /folder\/\) weird/);
     assert.match((await cursor()).inline, /-8 -3, pointer$/);
-    await page.evaluate(() =>
-      window.__sliders.sliders[2].cursorImage("/missing-cursor.cur", [8, 3], "pointer").flush(),
-    );
+    await page.evaluate(() => {
+      window.__canvasSliders.sliders[2].cursorImage("/missing-cursor.cur", 8, 3, "pointer").flush();
+    });
     assert.match((await cursor()).inline, /^url\(.+missing-cursor\.cur"?\) 8 3, pointer$/);
-    await page.evaluate(() =>
-      window.__sliders.sliders[2]
-        .cursorImage("/missing-cursor.cur", [Number.NaN, Number.POSITIVE_INFINITY], "pointer")
-        .flush(),
-    );
+    await page.evaluate(() => {
+      window.__canvasSliders.sliders[2]
+        .cursorImage("/missing-cursor.cur", Number.NaN, Number.POSITIVE_INFINITY, "pointer")
+        .flush();
+    });
     assert.equal((await cursor()).inline, "pointer");
     await page.mouse.move(400, 81);
     assert.deepEqual(await cursor(), {
@@ -747,12 +834,14 @@ try {
       priority: "important",
       computed: "crosshair",
     });
-    await page.evaluate(() => window.__sliders.sliders[2].cursor("move").flush());
+    await page.evaluate(() => {
+      window.__canvasSliders.sliders[2].cursor("move").flush();
+    });
     await page.mouse.move(140, 81);
     assert.equal((await cursor()).inline, "var(--cursor-move, move)");
     const disposedCursor = await page.evaluate(() => {
-      const result = window.__sliders.dispose();
-      delete window.__sliders;
+      const result = window.__canvasSliders.dispose();
+      delete window.__canvasSliders;
       return result;
     });
     assert.deepEqual(disposedCursor, {
@@ -765,21 +854,25 @@ try {
       const { mountSliderFixture } = await import("/scripts/e2e/fixtures/slider.mjs");
       window.__sliders = mountSliderFixture();
     });
+    /** @param {number} index */
     const domCursor = (index) =>
       page.evaluate((value) => {
-        const input = document.querySelector(`#slider-fixture-${value}`);
+        const input = document.querySelector(`#slider-fixture-${String(value)}`);
+        if (!(input instanceof HTMLInputElement)) throw new Error("Slider cursor input missing");
         return { inline: input.style.cursor, computed: getComputedStyle(input).cursor };
       }, index);
     assert.match((await domCursor(0)).computed, /pointer/);
     await page.mouse.move(140, 107);
     assert.match((await domCursor(3)).computed, /not-allowed/);
-    await page.evaluate(() => window.__sliders.sliders[3].cursor("copy").flush());
+    await page.evaluate(() => {
+      window.__sliders.sliders[3].cursor("copy").flush();
+    });
     assert.match((await domCursor(3)).computed, /copy/);
-    await page.evaluate(() =>
+    await page.evaluate(() => {
       window.__sliders.sliders[3]
-        .cursorImage("/img/cursors/pixelarticons/svg-cursor/pointer.svg", [8, 3], "pointer")
-        .flush(),
-    );
+        .cursorImage("/img/cursors/pixelarticons/svg-cursor/pointer.svg", 8, 3, "pointer")
+        .flush();
+    });
     assert.match((await domCursor(3)).inline, /^url\(.+pointer\.svg"?\) 8 3, pointer$/);
     await page.evaluate(() => {
       window.__sliders.dispose();
@@ -798,37 +891,104 @@ try {
     });
     const focusInput = page.getByLabel("Window focus contract");
     await focusInput.fill("dirty native value");
+    /** @type {Record<string,ReturnType<NonNullable<Window["__windowFocusContract"]>["read"]>>} */
     const focusStates = {};
-    for (const [name, action] of [
+    /** @type {[string, "hide"|"minimize"|"collapse"][]} */
+    const focusActions = [
       ["hidden", "hide"],
       ["minimized", "minimize"],
       ["collapsed", "collapse"],
-    ]) {
-      if (name === "minimized") await page.evaluate(() => window.__windowFocusContract.show());
-      if (name === "collapsed") await page.evaluate(() => window.__windowFocusContract.restore());
+    ];
+    for (const [name, action] of focusActions) {
+      if (name === "minimized")
+        await page.evaluate(() => {
+          window.__windowFocusContract.show();
+        });
+      if (name === "collapsed")
+        await page.evaluate(() => {
+          window.__windowFocusContract.restore();
+        });
       await focusInput.focus();
-      await page.evaluate((method) => window.__windowFocusContract[method](), action);
+      await page.evaluate((method) => {
+        window.__windowFocusContract[method]();
+      }, action);
       await page.waitForTimeout(0);
       focusStates[name] = await page.evaluate(() => window.__windowFocusContract.read());
-      if (name === "collapsed") await page.evaluate(() => window.__windowFocusContract.expand());
+      if (name === "collapsed")
+        await page.evaluate(() => {
+          window.__windowFocusContract.expand();
+        });
     }
     await focusInput.focus();
-    await page.evaluate(() => window.__windowFocusContract.hideAndReenter());
+    await page.evaluate(() => {
+      window.__windowFocusContract.hideAndReenter();
+    });
     await page.waitForTimeout(0);
     focusStates.reentered = await page.evaluate(() => window.__windowFocusContract.read());
-    await page.evaluate(() => window.__windowFocusContract.dispose());
+    await page.evaluate(() => {
+      window.__windowFocusContract.dispose();
+    });
+    await page.evaluate(async () => {
+      const { mountDomWindowLegacyReleaseContract } =
+        await import("/scripts/e2e/fixtures/retained-dom-renderer.mjs");
+      window.__legacyRelease = mountDomWindowLegacyReleaseContract();
+    });
+    const dragTarget = page.getByLabel("Legacy release drag target");
+    const dragBounds = await dragTarget.boundingBox();
+    assert.ok(dragBounds, "legacy release drag target has real bounds");
+    const dragX = dragBounds.x + 20;
+    const dragY = dragBounds.y + 20;
+    await page.mouse.move(dragX, dragY);
+    await page.mouse.down();
+    try {
+      const initialDrag = await page.evaluate(() => window.__legacyRelease.read());
+      assert.equal(initialDrag.revision, 2);
+      assert.equal(initialDrag.starts, 1);
+      assert.equal(initialDrag.captured, true, "initial drag owns native capture");
+      const reentrant = await page.evaluate(() => window.__legacyRelease.cancelAndReenter());
+      assert.deepEqual(reentrant, { before: 2, after: 4, captured: true });
+      await page.mouse.move(dragX + 10, dragY + 10);
+      const continued = await page.evaluate(() => window.__legacyRelease.read());
+      assert.equal(continued.revision, 4);
+      assert.equal(continued.starts, 2, "cancel callback started a replacement drag");
+      assert.equal(continued.cancels, 1);
+      assert.ok(continued.moves > initialDrag.moves, "replacement semantic drag continues");
+      assert.equal(continued.captured, true, "replacement native capture survives old cleanup");
+      await page.mouse.up();
+      await page.mouse.down();
+      const throwing = await page.evaluate(() => window.__legacyRelease.cancelAndThrow());
+      assert.deepEqual(throwing, {
+        originalError: "injected legacy cancel failure",
+        captured: false,
+      });
+      await page.evaluate(() => {
+        window.__legacyRelease.show();
+      });
+      const cleared = await page.evaluate(() => window.__legacyRelease.read());
+      await page.mouse.move(dragX + 20, dragY + 20);
+      const afterThrowMove = await page.evaluate(() => window.__legacyRelease.read());
+      assert.equal(
+        afterThrowMove.moves,
+        cleared.moves,
+        "throwing cancellation cleared the old semantic drag",
+      );
+    } finally {
+      await page.mouse.up();
+      await page.evaluate(() => {
+        window.__legacyRelease.dispose();
+        delete window.__legacyRelease;
+      });
+    }
     const result = await page.evaluate(async () => {
       const {
         runDomWindowFrameProjectionContract,
         runDomWindowCommitFocusOrderContract,
         runIntegratedDomWindowFrameProjectionContract,
-        runDomWindowLegacyReleaseContract,
       } = await import("/scripts/e2e/fixtures/retained-dom-renderer.mjs");
       return {
         direct: await runDomWindowFrameProjectionContract(),
         commitFocusOrder: await runDomWindowCommitFocusOrderContract(),
         integrated: runIntegratedDomWindowFrameProjectionContract(),
-        legacyRelease: runDomWindowLegacyReleaseContract(),
       };
     });
     assert.deepEqual(result, {
@@ -860,17 +1020,6 @@ try {
           newBodyInert: true,
           newBodyHeight: "0px",
           oldBodyInert: false,
-        },
-      },
-      legacyRelease: {
-        reentrant: {
-          revision: 2,
-          oldTrackPreserved: true,
-          newCapturePreserved: true,
-        },
-        throwing: {
-          originalError: "injected legacy cancel failure",
-          oldTrackCleared: true,
         },
       },
     });
@@ -914,7 +1063,9 @@ try {
         window.__sliders.events.push(`pointer:${event.phase}`);
       });
       slider.onInput((value) =>
-        window.__sliders.events.push(`input:${value}:${slider.state.semantics.valueNow}`),
+        window.__sliders.events.push(
+          `input:${String(value)}:${String(slider.state.semantics.valueNow)}`,
+        ),
       );
       slider.onChangeEvent((event) => window.__sliders.events.push(`change:${event.value}`));
       slider.focus();
@@ -956,12 +1107,16 @@ try {
       slider.value(50).flush();
       window.__sliders.overlap = [];
       slider.onInput((value) =>
-        window.__sliders.overlap.push(`input:${value}:${slider.state.semantics.valueNow}`),
+        window.__sliders.overlap.push(
+          `input:${String(value)}:${String(slider.state.semantics.valueNow)}`,
+        ),
       );
       slider.onChangeEvent((event) => window.__sliders.overlap.push(`change:${event.value}`));
       slider.onPointerEvent((event) => window.__sliders.overlap.push(`pointer:${event.phase}`));
       window.__sliders.nativeTrace = [];
-      const native = document.querySelectorAll('input[type="range"]')[0];
+      const native = [...document.querySelectorAll("input")].filter(
+        (input) => input.type === "range",
+      )[0];
       for (const type of ["pointerdown", "mousedown"]) {
         native.addEventListener(type, (event) =>
           window.__sliders.nativeTrace.push({
@@ -976,8 +1131,11 @@ try {
     await page.mouse.down();
     await page.mouse.move(320, 170);
     const dragSnapshot = await page.evaluate(() => ({
-      value: document.querySelectorAll('input[type="range"]')[0].value,
-      active: document.activeElement === document.querySelectorAll('input[type="range"]')[0],
+      value: [...document.querySelectorAll("input")].filter((input) => input.type === "range")[0]
+        .value,
+      active:
+        document.activeElement ===
+        [...document.querySelectorAll("input")].filter((input) => input.type === "range")[0],
       nativeTrace: window.__sliders.nativeTrace,
     }));
     await page.keyboard.press("ArrowRight");
@@ -1012,7 +1170,9 @@ try {
       slider.value(50).flush();
       window.__sliders.authored = [];
       slider.onInputEvent((event) => {
-        window.__sliders.authored.push(`input:${event.value}:${slider.state.semantics.valueNow}`);
+        window.__sliders.authored.push(
+          `input:${event.value}:${String(slider.state.semantics.valueNow)}`,
+        );
         slider.value(75).flush();
         return { type: "prevent-default" };
       });
@@ -1026,7 +1186,9 @@ try {
     ]);
     assert.deepEqual(
       await page.evaluate(() => {
-        const input = document.querySelectorAll('input[type="range"]')[2];
+        const input = [...document.querySelectorAll("input")].filter(
+          (input) => input.type === "range",
+        )[2];
         const slider = window.__sliders.sliders[2];
         return [input.value, slider.state.control.value, input.getAttribute("aria-valuenow")];
       }),
@@ -1043,7 +1205,7 @@ try {
         window.__sliders.canceled.push(`pointer:${event.phase}`);
         return event.phase === "down" ? { type: "prevent-default" } : undefined;
       });
-      slider.onInput((value) => window.__sliders.canceled.push(`input:${value}`));
+      slider.onInput((value) => window.__sliders.canceled.push(`input:${String(value)}`));
       slider.onChangeEvent((event) => window.__sliders.canceled.push(`change:${event.value}`));
     });
     await page.mouse.click(140, 29);
@@ -1065,7 +1227,7 @@ try {
         window.__sliders.stopped.push(`pointer:${event.phase}`);
         return event.phase === "down" ? { type: "stop-propagation" } : undefined;
       });
-      slider.onInput((value) => window.__sliders.stopped.push(`input:${value}`));
+      slider.onInput((value) => window.__sliders.stopped.push(`input:${String(value)}`));
       slider.onChangeEvent((event) => window.__sliders.stopped.push(`change:${event.value}`));
     });
     await page.mouse.click(140, 29);
@@ -1086,7 +1248,7 @@ try {
       window.__sliders.lifecycle = [];
       let detach = true;
       slider.onInput((value) => {
-        window.__sliders.lifecycle.push(`input:${value}`);
+        window.__sliders.lifecycle.push(`input:${String(value)}`);
         if (!detach) return;
         detach = false;
         root.remove(slider);
@@ -1188,11 +1350,11 @@ try {
       const slider = window.__sliders.sliders[0];
       slider.value(50).flush();
       window.__sliders.touch = [];
-      slider.onInput((value) => window.__sliders.touch.push(`input:${value}`));
+      slider.onInput((value) => window.__sliders.touch.push(`input:${String(value)}`));
       slider.onChangeEvent((event) => window.__sliders.touch.push(`change:${event.value}`));
       const input = document.querySelector("#slider-fixture-0");
       input.addEventListener("input", (event) =>
-        window.__sliders.touch.push(`trusted:${event.isTrusted}`),
+        window.__sliders.touch.push(`trusted:${String(event.isTrusted)}`),
       );
       const bounds = input.getBoundingClientRect();
       return { left: bounds.left, right: bounds.right, y: bounds.top + bounds.height / 2 };
@@ -1208,12 +1370,18 @@ try {
     });
     await touchCdp.send("Input.dispatchTouchEvent", { type: "touchCancel", touchPoints: [] });
     await page.waitForTimeout(20);
-    const touchCanceled = await page.evaluate(() => ({
-      events: [...window.__sliders.touch],
-      native: document.querySelector("#slider-fixture-0").value,
-      gui: window.__sliders.sliders[0].state.control.value,
-      aria: document.querySelector("#slider-fixture-0").getAttribute("aria-valuenow"),
-    }));
+    const touchCanceled = await page.evaluate(() => {
+      const touch = window.__sliders?.touch;
+      if (!touch) throw new Error("Touch Slider trace not initialized");
+      return {
+        events: [...touch],
+        native: [...document.querySelectorAll("input")].find(
+          (input) => input.id === "slider-fixture-0",
+        ).value,
+        gui: window.__sliders.sliders[0].state.control.value,
+        aria: document.querySelector("#slider-fixture-0").getAttribute("aria-valuenow"),
+      };
+    });
     assert.equal(
       touchCanceled.events.some((event) => event.startsWith("input:")),
       true,
@@ -1267,7 +1435,9 @@ try {
       recovered.events.filter((event) => event.startsWith("input:") || event.startsWith("change:")),
       [`input:${recovered.native}`, `change:${recovered.native}`],
     );
-    await page.evaluate(() => window.__sliderFailure.installKeyThrow());
+    await page.evaluate(() => {
+      window.__sliderFailure.installKeyThrow();
+    });
     await page.keyboard.press("ArrowRight");
     const afterKeyThrow = await page.evaluate(() => window.__sliderFailure.state());
     assert.deepEqual(afterKeyThrow.errors, [
@@ -1296,15 +1466,15 @@ try {
       await page.waitForTimeout(0);
       assert.deepEqual(
         await page.evaluate(() =>
-          window.__sliders.pointerEvents.filter((phase) => phase !== "move"),
+          window.__canvasSliders.pointerEvents.filter((phase) => phase !== "move"),
         ),
         ["down", "up"],
       );
-      assert.equal(await page.evaluate(() => window.__sliders.hasPointerCapture()), false);
+      assert.equal(await page.evaluate(() => window.__canvasSliders.hasPointerCapture()), false);
 
       await page.evaluate(() => {
-        window.__sliders.clearPointerEvents();
-        window.__sliders.throwOnNextUp();
+        window.__canvasSliders.clearPointerEvents();
+        window.__canvasSliders.throwOnNextUp();
       });
       const errorStart = errors.length;
       await page.mouse.move(85, 29);
@@ -1316,20 +1486,25 @@ try {
       assert.match(expected, /injected canvas terminal pointer failure/);
       assert.deepEqual(
         await page.evaluate(() =>
-          window.__sliders.pointerEvents.filter((phase) => phase !== "move"),
+          window.__canvasSliders.pointerEvents.filter((phase) => phase !== "move"),
         ),
         ["down", "up"],
       );
-      assert.equal(await page.evaluate(() => window.__sliders.hasPointerCapture()), false);
-      await page.evaluate(() => window.__sliders.clearPointerEvents());
+      assert.equal(await page.evaluate(() => window.__canvasSliders.hasPointerCapture()), false);
+      await page.evaluate(() => {
+        window.__canvasSliders.clearPointerEvents();
+      });
       const beforeFresh = await page.evaluate(() => {
         const hit = document.elementFromPoint(85, 29);
         return {
           hit: hit?.tagName ?? null,
           hitId: hit?.id ?? null,
-          hitText: hit?.textContent?.slice(0, 80) ?? null,
+          hitText: hit?.textContent.slice(0, 80) ?? null,
           canvases: [...document.querySelectorAll("canvas")].map((canvas) => ({
-            rect: canvas.getBoundingClientRect().toJSON(),
+            rect: (() => {
+              const { x, y, width, height } = canvas.getBoundingClientRect();
+              return { x, y, width, height };
+            })(),
             connected: canvas.isConnected,
             visibility: getComputedStyle(canvas).visibility,
             display: getComputedStyle(canvas).display,
@@ -1345,14 +1520,14 @@ try {
       await page.mouse.up();
       assert.deepEqual(
         await page.evaluate(() =>
-          window.__sliders.pointerEvents.filter((phase) => phase !== "move"),
+          window.__canvasSliders.pointerEvents.filter((phase) => phase !== "move"),
         ),
         ["down", "up"],
       );
       const recovered = await page.evaluate(() => ({
-        value: window.__sliders.firstValue(),
-        events: [...window.__sliders.sliderEvents],
-        captured: window.__sliders.hasPointerCapture(),
+        value: window.__canvasSliders.firstValue(),
+        events: [...window.__canvasSliders.sliderEvents],
+        captured: window.__canvasSliders.hasPointerCapture(),
       }));
       assert.notEqual(recovered.value, "0", JSON.stringify(recovered));
       assert.ok(recovered.events.some((event) => event.startsWith("input:")));
@@ -1362,9 +1537,9 @@ try {
       console.log("PASS canvas terminal pointer cleanup suite");
     } finally {
       await page.evaluate(() => {
-        window.__sliders.dispose();
+        window.__canvasSliders.dispose();
         window.__canvasKeyboardOwner.dispose();
-        delete window.__sliders;
+        delete window.__canvasSliders;
         delete window.__canvasKeyboardOwner;
       });
     }
@@ -1506,7 +1681,9 @@ try {
         window.__canvasCalc.focus();
       });
       assert.equal(await page.evaluate(() => window.__canvasCalc.display()), "0");
-      await page.evaluate(() => window.__canvasCalc.resize());
+      await page.evaluate(() => {
+        window.__canvasCalc.resize();
+      });
       await page.waitForFunction(
         () => window.__canvasCalc.geometry().width === Math.round(360 * devicePixelRatio),
       );
@@ -1558,13 +1735,17 @@ try {
     const firstClear = await page.evaluate(() => window.__canvasPair[0].button("C"));
     await page.mouse.click(firstClear.x, firstClear.y);
     await page.keyboard.press("1");
-    await page.evaluate(() => window.__canvasPair[1].focus());
+    await page.evaluate(() => {
+      window.__canvasPair[1].focus();
+    });
     await page.keyboard.press("2");
     assert.deepEqual(await page.evaluate(() => window.__canvasPair.map((host) => host.display())), [
       "1",
       "2",
     ]);
-    await page.evaluate(() => window.__canvasPair[0].focus());
+    await page.evaluate(() => {
+      window.__canvasPair[0].focus();
+    });
     await page.keyboard.down("Space");
     await page.evaluate(() => {
       window.__canvasPair[1].focus();
@@ -1572,7 +1753,9 @@ try {
     });
     await page.keyboard.up("Space");
     assert.equal(await page.evaluate(() => window.__canvasPair[0].display()), "1");
-    await page.evaluate(() => window.__canvasPair[1].focus());
+    await page.evaluate(() => {
+      window.__canvasPair[1].focus();
+    });
     await page.evaluate(() => window.__canvasPair[0].dispose());
     await page.keyboard.press("3");
     assert.equal(await page.evaluate(() => window.__canvasPair[1].display()), "23");
@@ -1586,8 +1769,8 @@ try {
   await page.evaluate(async () => {
     const { compositeGlyphFixture, compositeGlyphGeometry } =
       await import("/sdk/gui/internal/fixtures/icon.ts");
-    const { createDomUiEnvironment } =
-      await import("/sdk/platform/renderer/dom/dom-ui-environment.ts");
+    const { createFixtureDomEnvironment: createDomUiEnvironment } =
+      await import("/scripts/e2e/fixtures/dom-owner.ts");
     const host = document.createElement("div");
     host.style.cssText = "position:fixed;left:20px;top:20px;width:48px;height:48px";
     document.body.append(host);
@@ -1609,7 +1792,7 @@ try {
         };
         for (const key of ["left", "top", "width", "height"])
           if (Math.abs(actual[key] - expected[key]) > 1 / 32)
-            throw new Error(`Glyph ${expected.role} ${key}: ${actual[key]}`);
+            throw new Error(`Glyph ${expected.role} ${key}: ${String(actual[key])}`);
       }
       glyph.metrics({ box: 40, icon: 32, inside: 0, overlay: 8, overlayOffset: 1 });
       glyph.flush();
@@ -1644,7 +1827,9 @@ try {
     );
     const animated = await page.evaluate(() => window.__canvasSync.pixels());
     assert.notDeepEqual(animated, initial.pixels, "Syncing glyph animates without external input");
-    await page.evaluate(() => window.__canvasSync.syncing(false));
+    await page.evaluate(() => {
+      window.__canvasSync.syncing(false);
+    });
     await page.evaluate(
       () => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))),
     );
@@ -1692,7 +1877,7 @@ try {
         for (const key of Object.keys(expected))
           assert.ok(
             Math.abs(geometry[index][key] - expected[key]) <= 1,
-            `Checkbox ${index} ${key}: ${geometry[index][key]}`,
+            `Checkbox ${String(index)} ${key}: ${String(geometry[index][key])}`,
           );
       await page.screenshot({
         path: `/private/tmp/yore-checkbox-${backend}-initial.png`,
@@ -1711,16 +1896,18 @@ try {
       assert.equal(await page.evaluate(() => window.__checkboxes.bare.isChecked()), false);
       await page.keyboard.press("Enter");
       assert.equal(await page.evaluate(() => window.__checkboxes.bare.isChecked()), false);
-      await page.evaluate(() => window.__checkboxes.cancel(true));
-      await page.mouse.click(25, 25);
-      assert.equal(await page.evaluate(() => window.__checkboxes.bare.isChecked()), false);
       await page.evaluate(() => {
-        window.__checkboxes.bare.disabled().flush();
+        window.__checkboxes.cancel(true);
       });
       await page.mouse.click(25, 25);
       assert.equal(await page.evaluate(() => window.__checkboxes.bare.isChecked()), false);
       await page.evaluate(() => {
-        window.__checkboxes.bare.disabled(false).checked(true).flush();
+        window.__checkboxes.bare.enabled(false).flush();
+      });
+      await page.mouse.click(25, 25);
+      assert.equal(await page.evaluate(() => window.__checkboxes.bare.isChecked()), false);
+      await page.evaluate(() => {
+        window.__checkboxes.bare.enabled(true).checked(true).flush();
         window.__checkboxes.bare.blur();
       });
       await page.waitForTimeout(100);
@@ -1767,7 +1954,9 @@ try {
       assert.deepEqual(await page.evaluate(() => window.__radios.changes), [
         { index: 1, checked: true },
       ]);
-      await page.evaluate(() => window.__radios.radios[2].checked(true).flush());
+      await page.evaluate(() => {
+        window.__radios.radios[2].checked(true).flush();
+      });
       assert.deepEqual(
         await page.evaluate(() => window.__radios.states()),
         [false, false, true, true].map((checked) => ({ checked, semantic: checked })),
@@ -1776,7 +1965,7 @@ try {
         { index: 1, checked: true },
       ]);
       await page.evaluate(() => {
-        window.__radios.radios[1].disabled();
+        window.__radios.radios[1].enabled(false);
         window.__radios.radios[0].checked(true).focus();
       });
       await page.keyboard.press("ArrowRight");
@@ -1786,8 +1975,8 @@ try {
         states: window.__radios.states(),
         active: document.activeElement?.id,
         native: [0, 1, 2, 3].map((index) => {
-          const element = document.getElementById(`radio-fixture-${index}`);
-          return element
+          const element = document.getElementById(`radio-fixture-${String(index)}`);
+          return element instanceof HTMLInputElement
             ? { checked: element.checked, disabled: element.disabled, name: element.name }
             : null;
         }),
@@ -1891,7 +2080,7 @@ try {
       await page.evaluate(() => {
         const slider = window.__sliders.sliders[0];
         window.__sliders.dragEvents = [];
-        slider.onInput((value) => window.__sliders.dragEvents.push(`input:${value}`));
+        slider.onInput((value) => window.__sliders.dragEvents.push(`input:${String(value)}`));
         slider.onChangeEvent((event) => {
           window.__sliders.dragEvents.push(`change:${event.value}`);
         });
@@ -1933,7 +2122,9 @@ try {
         const slider = window.__sliders.sliders[1];
         window.__sliders.events = [];
         slider.onInput((value) =>
-          window.__sliders.events.push(`input:${value}:${slider.state.semantics.valueNow}`),
+          window.__sliders.events.push(
+            `input:${String(value)}:${String(slider.state.semantics.valueNow)}`,
+          ),
         );
         slider.onChangeEvent((event) => {
           window.__sliders.events.push(`change:${event.value}`);
@@ -2017,12 +2208,15 @@ try {
         path: `/private/tmp/yore-progress-${backend}.png`,
         clip: { x: 20, y: 20, width: 160, height: 80 },
       });
-      await page.evaluate(() => window.__progress.bars[1].control({ max: 25 }).flush());
-      assert.equal(await page.evaluate(() => window.__progress.bars[1].currentValue()), 25);
+      await page.evaluate(() => {
+        window.__progress.bars[1].control({ max: 25 }).flush();
+      });
+      assert.equal(await page.evaluate(() => window.__progress.bars[1].getValue()), 25);
       if (backend === "dom")
         assert.deepEqual(
           await page.evaluate(() => {
             const bar = document.querySelector("#progress-fixture-1");
+            if (!(bar instanceof HTMLProgressElement)) throw new Error("Native Progress missing");
             return [
               bar.value,
               bar.max,
@@ -2032,7 +2226,9 @@ try {
           }),
           [25, 25, "25", "25"],
         );
-      await page.evaluate(() => window.__progress.bars[1].value(null).flush());
+      await page.evaluate(() => {
+        window.__progress.bars[1].value(null).flush();
+      });
       await page.screenshot({
         path: `/private/tmp/renderer-step4-progress-${backend}-indeterminate.png`,
         clip: { x: 20, y: 20, width: 160, height: 80 },
@@ -2042,6 +2238,7 @@ try {
         assert.deepEqual(
           await page.evaluate(() => {
             const bar = document.querySelector("#progress-fixture-1");
+            if (!(bar instanceof HTMLProgressElement)) throw new Error("Native Progress missing");
             return [
               bar.hasAttribute("value"),
               bar.position,
@@ -2052,11 +2249,14 @@ try {
           }),
           [false, -1, 25, null, "25"],
         );
-      await page.evaluate(() => window.__progress.bars[1].value(12.5).flush());
+      await page.evaluate(() => {
+        window.__progress.bars[1].value(12.5).flush();
+      });
       if (backend === "dom")
         assert.deepEqual(
           await page.evaluate(() => {
             const bar = document.querySelector("#progress-fixture-1");
+            if (!(bar instanceof HTMLProgressElement)) throw new Error("Native Progress missing");
             return [bar.value, bar.max, bar.getAttribute("aria-valuenow")];
           }),
           [12.5, 25, "12.5"],
@@ -2080,8 +2280,8 @@ try {
     await page.evaluate(async (name) => {
       const { radialGradientCases, radialGradientFixture } =
         await import("/sdk/gui/internal/fixtures/radial-gradient.ts");
-      const { createDomUiEnvironment } =
-        await import("/sdk/platform/renderer/dom/dom-ui-environment.ts");
+      const { createFixtureDomEnvironment: createDomUiEnvironment } =
+        await import("/scripts/e2e/fixtures/dom-owner.ts");
       const host = document.createElement("div");
       host.style.cssText =
         "position:fixed;left:20px;top:20px;width:80px;height:40px;z-index:2147483647";
@@ -2112,12 +2312,12 @@ try {
             alphaType: pixelKit.AlphaType.Unpremul,
             colorSpace: pixelKit.ColorSpace.SRGB,
           });
-          [...sample.color, 255].forEach((value, channel) =>
+          [...sample.color, 255].forEach((value, channel) => {
             assert.ok(
               Math.abs(actual[channel] - value) <= 1,
-              `${entry.name} (${sample.x},${sample.y}): ${actual}`,
-            ),
-          );
+              `${entry.name} (${String(sample.x)},${String(sample.y)}): ${String(actual)}`,
+            );
+          });
         }
       } finally {
         image.delete();
@@ -2137,8 +2337,8 @@ try {
     await page.evaluate(async (name) => {
       const { insetShadowCases, insetShadowFixture } =
         await import("/sdk/gui/internal/fixtures/inset-shadow.ts");
-      const { createDomUiEnvironment } =
-        await import("/sdk/platform/renderer/dom/dom-ui-environment.ts");
+      const { createFixtureDomEnvironment: createDomUiEnvironment } =
+        await import("/scripts/e2e/fixtures/dom-owner.ts");
       const host = document.createElement("div");
       host.style.cssText =
         "position:fixed;left:20px;top:20px;width:40px;height:24px;z-index:2147483647";
@@ -2167,12 +2367,12 @@ try {
             alphaType: pixelKit.AlphaType.Unpremul,
             colorSpace: pixelKit.ColorSpace.SRGB,
           });
-          [...sample.color, 255].forEach((value, channel) =>
+          [...sample.color, 255].forEach((value, channel) => {
             assert.ok(
               Math.abs(actual[channel] - value) <= 1,
-              `${entry.name} (${sample.x},${sample.y}): ${actual}`,
-            ),
-          );
+              `${entry.name} (${String(sample.x)},${String(sample.y)}): ${String(actual)}`,
+            );
+          });
         }
       } finally {
         image.delete();
@@ -2187,8 +2387,8 @@ try {
   const transformPoints = await page.evaluate(async () => {
     const { transformFixture, transformPoints } =
       await import("/sdk/gui/internal/fixtures/transforms.ts");
-    const { createDomUiEnvironment } =
-      await import("/sdk/platform/renderer/dom/dom-ui-environment.ts");
+    const { createFixtureDomEnvironment: createDomUiEnvironment } =
+      await import("/scripts/e2e/fixtures/dom-owner.ts");
     const host = document.createElement("div");
     host.style.cssText =
       "position:fixed;left:20px;top:20px;width:80px;height:80px;z-index:2147483647";
@@ -2236,7 +2436,9 @@ try {
           colorSpace: pixelKit.ColorSpace.SRGB,
         });
         assert.deepEqual([...pixel], [...point.rgb, 255]);
-        await page.evaluate(() => window.__transforms.reset());
+        await page.evaluate(() => {
+          window.__transforms.reset();
+        });
         await page.mouse.click(point.x + 20, point.y + 20);
         assert.equal(await page.evaluate(() => window.__transforms.clicked()), point.child);
       }
@@ -2269,12 +2471,14 @@ try {
       delete window.__transforms;
     });
   }
-  for (const [scheme, kind, expected] of [
+  /** @type {["light"|"dark", string, number[]][]} */
+  const rasterCases = [
     ["light", "avatarImg", [255, 0, 0, 255]],
     ["light", "fileImg", [255, 0, 0, 255]],
     ["light", "img", [103, 117, 159, 255]],
     ["dark", "img", [208, 230, 255, 255]],
-  ]) {
+  ];
+  for (const [scheme, kind, expected] of rasterCases) {
     await page.emulateMedia({ colorScheme: scheme });
     await page.evaluate(async (kind) => {
       const { mountRasterGlyph } = await import("/scripts/e2e/fixtures/raster-glyph.mjs");
@@ -2291,9 +2495,9 @@ try {
           alphaType: pixelKit.AlphaType.Unpremul,
           colorSpace: pixelKit.ColorSpace.SRGB,
         });
-        expected.forEach((value, channel) =>
-          assert.ok(Math.abs(actual[channel] - value) <= 1, `${scheme} ${kind}: ${actual}`),
-        );
+        expected.forEach((value, channel) => {
+          assert.ok(Math.abs(actual[channel] - value) <= 1, `${scheme} ${kind}: ${String(actual)}`);
+        });
       } finally {
         image.delete();
       }
@@ -2324,7 +2528,7 @@ try {
           alphaType: pixelKit.AlphaType.Unpremul,
           colorSpace: pixelKit.ColorSpace.SRGB,
         });
-        assert.deepEqual([...actual], expected, `${scheme} alias badge`);
+        assert.deepEqual([...actual], expected, `${String(scheme)} alias badge`);
       } finally {
         image.delete();
       }
@@ -2378,13 +2582,14 @@ try {
     }
     return painted;
   });
-  assert.ok(iconRules > 200, `painted ${iconRules} icons`);
+  assert.ok(iconRules > 200, `painted ${String(iconRules)} icons`);
   const environmentContract = await page.evaluate(async () => {
     const { runDomUiEnvironmentContract } =
       await import("/scripts/e2e/fixtures/dom-ui-environment.mjs");
     return runDomUiEnvironmentContract();
   });
-  assert.equal(environmentContract.checks.length, 21);
+  assert.equal(environmentContract.checks.length, 22);
+  assert.ok(environmentContract.checks.includes("stray key-up has no acquired route"));
   const ownedWindowBase = await page.evaluate(async () => {
     const { runDomOwnedWindowBaseContract } =
       await import("/scripts/e2e/fixtures/dom-ui-environment.mjs");
@@ -2393,7 +2598,6 @@ try {
   assert.deepEqual(ownedWindowBase, {
     sheets: 4,
     liveRules: true,
-    replacement: true,
     recipeLessHidden: true,
   });
   const outsideContract = await page.evaluate(async () => {
@@ -2416,8 +2620,8 @@ try {
     const { runWindowBodyScrollContract } = await import("/scripts/e2e/fixtures/scroll-view.mjs");
     return runWindowBodyScrollContract();
   });
-  assert.equal(windowBodyScroll.initialMeasure.width, windowBodyScroll.replacementMeasure.width);
-  assert.equal(windowBodyScroll.initialMeasure.height, windowBodyScroll.replacementMeasure.height);
+  assert.equal(windowBodyScroll.initialMeasure.width, windowBodyScroll.independentMeasure.width);
+  assert.equal(windowBodyScroll.initialMeasure.height, windowBodyScroll.independentMeasure.height);
   assert.ok(windowBodyScroll.scrollEnd > 30);
   assert.equal(windowBodyScroll.bodyPresses, 1);
   assert.equal(windowBodyScroll.observed.top, 30);
@@ -2445,7 +2649,9 @@ try {
       outer: 20,
       inner: 10,
     });
-    await page.evaluate(() => window.__wheelScrollContract.prevent(true));
+    await page.evaluate(() => {
+      window.__wheelScrollContract.prevent(true);
+    });
     await page.mouse.wheel(0, 10);
     await page.waitForTimeout(100);
     assert.deepEqual(await page.evaluate(() => window.__wheelScrollContract.read()), {
@@ -2459,13 +2665,13 @@ try {
     });
   }
   await page.evaluate(async () => {
-    const [{ WidgetNode }, { DomWidgetRenderer }, toolkit, reactive, keyboard] = await Promise.all([
-      import("/sdk/gui/widget-kernel.ts"),
-      import("/sdk/platform/renderer/dom/dom-renderer.ts"),
-      import("/sdk/gui/toolkit.ts"),
-      import("/sdk/std/signal.ts"),
-      import("/sdk/system/keyboard.ts"),
-    ]);
+    const [{ TestWidgetNode: WidgetNode }, { DomWidgetRenderer }, toolkit, reactive] =
+      await Promise.all([
+        import("/sdk/gui/internal/test-widget-node.ts"),
+        import("/sdk/platform/renderer/dom/dom-renderer.ts"),
+        import("/sdk/gui/toolkit.ts"),
+        import("/sdk/std/signal.ts"),
+      ]);
     const widgets = {
       ...toolkit,
       accent: toolkit.accentColor,
@@ -2475,14 +2681,12 @@ try {
       DomWidgetRenderer,
       retainedWidgets: widgets,
       reactive,
-      keyboard,
     };
   });
 
   const fixtureLoad = await page.evaluate(async () => {
     try {
-      const fixture =
-        await import("/scripts/e2e/fixtures/retained-dom-renderer.mjs?retained-contract=1");
+      const fixture = await import("/scripts/e2e/fixtures/retained-dom-renderer.mjs");
       window.__retainedDomContract = fixture.runRetainedDomContract;
       window.__retainedTreeContract = fixture.mountRetainedTreeContract;
       window.__retainedSplitContract = fixture.mountRetainedSplitViewContract;
@@ -2504,7 +2708,10 @@ try {
   });
   const submitButton = page.getByRole("button", { name: "Contract submit" });
   const readButtonContract = () => page.evaluate(() => window.__buttonContract.read());
-  const resetButtonContract = () => page.evaluate(() => window.__buttonContract.resetState());
+  const resetButtonContract = () =>
+    page.evaluate(() => {
+      window.__buttonContract.resetState();
+    });
   try {
     await resetButtonContract();
     await submitButton.click();
@@ -2517,7 +2724,9 @@ try {
 
     for (const response of ["down", "up", "consume-down", "consume-up"]) {
       await resetButtonContract();
-      await page.evaluate((value) => window.__buttonContract.setPointerResponse(value), response);
+      await page.evaluate((value) => {
+        window.__buttonContract.setPointerResponse(value);
+      }, response);
       await submitButton.click();
       buttonState = await readButtonContract();
       assert.equal(buttonState.presses, 1, response);
@@ -2528,7 +2737,9 @@ try {
     }
 
     await resetButtonContract();
-    await page.evaluate(() => window.__buttonContract.setPressResponse("prevent-default"));
+    await page.evaluate(() => {
+      window.__buttonContract.setPressResponse("prevent-default");
+    });
     await submitButton.click();
     buttonState = await readButtonContract();
     assert.equal(buttonState.presses, 1);
@@ -2537,7 +2748,9 @@ try {
     assert.equal(buttonState.submits, 0);
 
     await resetButtonContract();
-    await page.evaluate(() => window.__buttonContract.setPressResponse("stop-propagation"));
+    await page.evaluate(() => {
+      window.__buttonContract.setPressResponse("stop-propagation");
+    });
     await submitButton.click();
     buttonState = await readButtonContract();
     assert.equal(buttonState.presses, 1);
@@ -2579,7 +2792,9 @@ try {
     );
 
     await resetButtonContract();
-    await page.evaluate(() => window.__buttonContract.setKeyResponse("stop-propagation"));
+    await page.evaluate(() => {
+      window.__buttonContract.setKeyResponse("stop-propagation");
+    });
     await submitButton.focus();
     await page.keyboard.press("Space");
     buttonState = await readButtonContract();
@@ -2640,7 +2855,9 @@ try {
     );
 
     await resetButtonContract();
-    await page.evaluate(() => window.__buttonContract.removeAndReinsertFocusedSubmit());
+    await page.evaluate(() => {
+      window.__buttonContract.removeAndReinsertFocusedSubmit();
+    });
     buttonState = await readButtonContract();
     assert.equal(buttonState.focused, false, JSON.stringify(buttonState));
     assert.equal(buttonState.semanticFocused, false, JSON.stringify(buttonState));
@@ -2657,7 +2874,9 @@ try {
     assert.equal(buttonState.submits, 1, JSON.stringify(buttonState));
 
     await resetButtonContract();
-    await page.evaluate(() => window.__buttonContract.appendStatusOnPress());
+    await page.evaluate(() => {
+      window.__buttonContract.appendStatusOnPress();
+    });
     await submitButton.click();
     buttonState = await readButtonContract();
     assert.equal(buttonState.presses, 1, JSON.stringify(buttonState));
@@ -2665,7 +2884,9 @@ try {
     assert.equal(buttonState.submits, 1, JSON.stringify(buttonState));
 
     await resetButtonContract();
-    await page.evaluate(() => window.__buttonContract.reparentSubmitOnPress());
+    await page.evaluate(() => {
+      window.__buttonContract.reparentSubmitOnPress();
+    });
     await submitButton.click();
     buttonState = await readButtonContract();
     assert.equal(buttonState.presses, 1, JSON.stringify(buttonState));
@@ -2689,7 +2910,9 @@ try {
   });
   try {
     const lifecycleButton = page.getByRole("button", { name: "Window lifecycle button" });
-    await page.evaluate(() => window.__windowButtonLifecycle.removeAndReinsert());
+    await page.evaluate(() => {
+      window.__windowButtonLifecycle.removeAndReinsert();
+    });
     assert.deepEqual(await page.evaluate(() => window.__windowButtonLifecycle.read()), {
       presses: 0,
       semanticFocused: false,
@@ -2828,11 +3051,15 @@ try {
   assert.equal(splitState.ratioValue, "42");
   assert.equal(splitState.ratioStorage, "0.4200");
 
-  await page.evaluate(() => window.__retainedSplitShowPixelB.set(false));
+  await page.evaluate(() => {
+    window.__retainedSplitShowPixelB.set(false);
+  });
   splitState = await page.evaluate(() => window.__retainedSplitState());
   assert.equal(splitState.pixelBDisplay, "none");
   assert.equal(splitState.pixelDividerDisplay, "none");
-  await page.evaluate(() => window.__retainedSplitShowPixelB.set(true));
+  await page.evaluate(() => {
+    window.__retainedSplitShowPixelB.set(true);
+  });
   splitState = await page.evaluate(() => window.__retainedSplitState());
   assert.notEqual(splitState.pixelBDisplay, "none");
   assert.notEqual(splitState.pixelDividerDisplay, "none");
@@ -2841,14 +3068,18 @@ try {
   const splitScreenshot = process.env.YORE_SPLIT_SCREENSHOT || "/tmp/pc950-retained-split-view.png";
   await splitHost.screenshot({ path: splitScreenshot });
   console.log(`SCREENSHOT ${splitScreenshot}`);
-  await page.evaluate(() => window.__retainedSplitDispose());
+  await page.evaluate(() => {
+    window.__retainedSplitDispose();
+  });
   const splitRemount = await page.evaluate(() => window.__retainedSplitContract(false));
   assert.ok(Math.abs(splitRemount.pixelWidth - 192) <= 0.5, JSON.stringify(splitRemount));
   assert.equal(splitRemount.pixelValue, "192");
   assert.equal(splitRemount.ratioValue, "42");
   assert.equal(splitRemount.pixelStorage, "192");
   assert.equal(splitRemount.ratioStorage, "0.4200");
-  await page.evaluate(() => window.__retainedSplitDispose());
+  await page.evaluate(() => {
+    window.__retainedSplitDispose();
+  });
   assert.equal(await splitHost.count(), 0);
 
   const railInitial = await page.evaluate(() => window.__retainedRailContract());
@@ -2894,7 +3125,9 @@ try {
   assert.equal(railState.inputValue, "");
   assert.equal(railState.clearDisplay, "none");
   assert.equal(railState.inputFocused, true);
-  await page.evaluate(() => window.__retainedRailQuery.set("external"));
+  await page.evaluate(() => {
+    window.__retainedRailQuery.set("external");
+  });
   railState = await page.evaluate(() => window.__retainedRailState());
   assert.equal(railState.inputValue, "external");
   assert.equal(await page.evaluate(() => window.__retainedRailIdentity()), true);
@@ -2902,7 +3135,9 @@ try {
   const railScreenshot = process.env.YORE_RAIL_SCREENSHOT || "/tmp/pc950-retained-rail-filter.png";
   await railHost.screenshot({ path: railScreenshot });
   console.log(`SCREENSHOT ${railScreenshot}`);
-  await page.evaluate(() => window.__retainedRailDispose());
+  await page.evaluate(() => {
+    window.__retainedRailDispose();
+  });
   assert.equal(await railHost.count(), 0);
 
   const treeInitial = await page.evaluate(() => window.__retainedTreeContract());
@@ -2928,16 +3163,23 @@ try {
     }),
     true,
   );
-  await collapse.evaluate((element) => element.click());
+  await collapse.evaluate((element) => {
+    if (!(element instanceof HTMLElement)) throw new Error("Tree collapse control missing");
+    element.click();
+  });
   assert.equal(await projects.getAttribute("aria-expanded"), "false");
   const projectsTwisty = projects.locator("span").first();
   assert.equal(await projectsTwisty.getAttribute("aria-label"), "Expand");
-  await projectsTwisty.evaluate((element) => element.click());
+  await projectsTwisty.evaluate((element) => {
+    if (!(element instanceof HTMLElement)) throw new Error("Tree twisty control missing");
+    element.click();
+  });
   assert.equal(await page.evaluate(() => window.__retainedTreeIdentity()), true);
   await alpha.click({ button: "right" });
   await tree.focus();
   await page.keyboard.press("Delete");
 
+  /** @param {Pick<PlaywrightTypes.Locator,"boundingBox">} source @param {Pick<PlaywrightTypes.Locator,"boundingBox">} target */
   const drag = async (source, target) => {
     const from = await source.boundingBox();
     const to = await target.boundingBox();
@@ -2951,12 +3193,13 @@ try {
   const treeBounds = await tree.boundingBox();
   assert.ok(treeBounds);
   await drag(alpha, {
-    boundingBox: async () => ({
-      x: treeBounds.x + 16,
-      y: treeBounds.y + treeBounds.height - 18,
-      width: 1,
-      height: 1,
-    }),
+    boundingBox: () =>
+      Promise.resolve({
+        x: treeBounds.x + 16,
+        y: treeBounds.y + treeBounds.height - 18,
+        width: 1,
+        height: 1,
+      }),
   });
 
   assert.deepEqual(await page.evaluate(() => window.__retainedTreeState), {
@@ -3017,7 +3260,9 @@ try {
     process.env.YORE_REORDER_SCREENSHOT || "/tmp/pc950-retained-reorder.png";
   await reorderHost.screenshot({ path: reorderScreenshot });
   console.log(`SCREENSHOT ${reorderScreenshot}`);
-  await page.evaluate(() => window.__retainedReorderDispose());
+  await page.evaluate(() => {
+    window.__retainedReorderDispose();
+  });
   assert.equal(await reorderHost.count(), 0);
 
   const iconGridInitial = await page.evaluate(() => window.__retainedIconGridContract());
@@ -3027,7 +3272,7 @@ try {
   const iconGridHost = page.locator("#retained-icon-grid-contract-host");
   const iconGrid = iconGridHost.getByRole("grid");
   await page.evaluate(() => {
-    window.__retainedIconGrid.cols(2).flush();
+    window.__retainedIconGrid.gridCols(2).flush();
   });
   assert.equal(
     (await iconGrid.evaluate((element) => getComputedStyle(element).gridTemplateColumns)).split(" ")
@@ -3098,7 +3343,9 @@ try {
     process.env.YORE_ICON_GRID_SCREENSHOT || "/tmp/pc950-retained-icon-grid.png";
   await iconGridHost.screenshot({ path: iconGridScreenshot });
   console.log(`SCREENSHOT ${iconGridScreenshot}`);
-  await page.evaluate(() => window.__retainedIconGridDispose());
+  await page.evaluate(() => {
+    window.__retainedIconGridDispose();
+  });
   assert.equal(await iconGridHost.count(), 0);
 
   const virtualInitial = await page.evaluate(() => window.__retainedVirtualListContract());
@@ -3112,7 +3359,9 @@ try {
   });
   const initialVirtualCount = await virtualHost.getByRole("option").count();
   assert.ok(initialVirtualCount >= 9 && initialVirtualCount <= 12);
-  await page.evaluate(() => window.__retainedVirtualCapture("Library row 2"));
+  await page.evaluate(() => {
+    window.__retainedVirtualCapture("Library row 2");
+  });
   await virtualList.hover();
   await page.mouse.wheel(0, 72);
   await page.waitForFunction(
@@ -3128,7 +3377,9 @@ try {
   assert.ok(jumpedCount >= 9 && jumpedCount <= 14);
   assert.ok((await virtualList.evaluate((element) => element.scrollTop)) >= 11_900);
   // A changed item is a new row; its neighbour keeps its row.
-  await page.evaluate(() => window.__retainedVirtualCapture("Library row 501"));
+  await page.evaluate(() => {
+    window.__retainedVirtualCapture("Library row 501");
+  });
   await page.evaluate(() => {
     const next = window.__retainedVirtualItems.get().slice();
     next[500] = { ...next[500], label: "Updated library row 500" };
@@ -3151,13 +3402,17 @@ try {
     process.env.YORE_VIRTUAL_LIST_SCREENSHOT || "/tmp/pc950-retained-virtual-list.png";
   await virtualHost.screenshot({ path: virtualScreenshot });
   console.log(`SCREENSHOT ${virtualScreenshot}`);
-  await page.evaluate(() => window.__retainedVirtualDispose());
+  await page.evaluate(() => {
+    window.__retainedVirtualDispose();
+  });
   assert.equal(await virtualHost.count(), 0);
 
   const screenshotPath = process.env.YORE_TREE_SCREENSHOT || "/tmp/pc950-retained-tree.png";
   await treeHost.screenshot({ path: screenshotPath });
   console.log(`SCREENSHOT ${screenshotPath}`);
-  await page.evaluate(() => window.__retainedTreeDispose());
+  await page.evaluate(() => {
+    window.__retainedTreeDispose();
+  });
   assert.equal(await treeHost.count(), 0);
   assert.deepEqual(errors, []);
   await runDomCheckFailureSuite(page, errors);

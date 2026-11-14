@@ -1,3 +1,4 @@
+import { itemAt } from "../../std/array.ts";
 // A unit's `import "m" for A, B as C` statements, and where adding one goes.
 // Every generated class is reached only through its module's import
 // (sdk/wren/stdlib.ts), so the diagnostics (not-imported), the Add Import
@@ -25,8 +26,8 @@ export interface ImportStatement {
 export function parseImports(tokens: readonly Token[]): ImportStatement[] {
   const out: ImportStatement[] = [];
   for (let j = 0; j < tokens.length; j++) {
-    if (tokens[j]!.text !== "import" || tokens[j]!.kind !== "ident") continue;
-    const path = tokens[j + 1];
+    if (tokens[j].text !== "import" || tokens[j].kind !== "ident") continue;
+    const path = itemAt(tokens, j + 1);
     if (path?.kind !== "string") continue;
     const module = path.text.replace(/^"|"$/g, "");
     const names: { name: string; source: string; token: Token }[] = [];
@@ -34,11 +35,11 @@ export function parseImports(tokens: readonly Token[]): ImportStatement[] {
     if (tokens[m]?.text === "for") {
       m++;
       while (tokens[m]?.kind === "ident") {
-        const source = tokens[m]!;
+        const source = tokens[m];
         m++;
         let bound = source;
         if (tokens[m]?.text === "as" && tokens[m + 1]?.kind === "ident") {
-          bound = tokens[m + 1]!;
+          bound = tokens[m + 1];
           m += 2;
         }
         names.push({ name: bound.text, source: source.text, token: bound });
@@ -46,7 +47,7 @@ export function parseImports(tokens: readonly Token[]): ImportStatement[] {
         m++;
       }
     }
-    out.push({ module, names, first: tokens[j]!, last: tokens[m - 1]! });
+    out.push({ module, names, first: tokens[j], last: tokens[m - 1] });
   }
   return out;
 }
@@ -76,7 +77,7 @@ export function importInsertion(
   const imports = parseImports(tokens);
   const existing = imports.find((i) => i.module === module && i.names.length > 0);
   if (existing) return { start: existing.last.end, end: existing.last.end, text: `, ${name}` };
-  const lastImport = imports[imports.length - 1];
+  const lastImport = itemAt(imports, imports.length - 1);
   const at = lastImport ? source.indexOf("\n", lastImport.last.end) + 1 || source.length : 0;
   const line = `import "${module}" for ${name}\n`;
   return { start: at, end: at, text: at === source.length && at > 0 ? `\n${line}` : line };

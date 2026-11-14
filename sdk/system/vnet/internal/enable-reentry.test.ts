@@ -31,7 +31,9 @@ const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 async function expectServiceBanner(port: number, banner: Uint8Array) {
   const sock = await sockets.hostConnect("10.0.2.1", port);
   const got = await new Promise<Uint8Array>((resolve, reject) => {
-    const t = setTimeout(() => reject(new Error("timeout waiting for service banner")), 5000);
+    const t = setTimeout(() => {
+      reject(new Error("timeout waiting for service banner"));
+    }, 5000);
     sock.onData = (b) => {
       clearTimeout(t);
       resolve(b);
@@ -49,10 +51,12 @@ function bannerService(port: number, text: string) {
   const banner = new TextEncoder().encode(text);
   const handle = sockets.registerService({
     port,
-    label: `reentry probe ${port}`,
+    label: `reentry probe ${String(port)}`,
     onConnection(conn) {
       const w = conn.writable.getWriter();
-      w.write(banner).finally(() => w.releaseLock());
+      w.write(banner).finally(() => {
+        w.releaseLock();
+      });
     },
   });
   return { banner, handle };
@@ -103,7 +107,10 @@ test(
     await vnet.disable({ persist: false });
     await boot;
     expect(vnet.isEnabled()).toBe(false);
-    await expect(sockets.hostConnect("10.0.2.1", 17933)).rejects.toThrow(/network is down/);
+    {
+      expect(sockets.hostConnect("10.0.2.1", 17933)).rejects.toThrow(/network is down/);
+      await Promise.resolve();
+    }
   },
   { timeout: 30000 },
 );

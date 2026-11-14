@@ -90,10 +90,10 @@ workerCanvas()
     for (const path of bracketPaths(aw, ah))
       for (let i = 0; i < path.length - 1; i++)
         p.drawLine(
-          ax + path[i]![0],
-          ay + path[i]![1],
-          ax + path[i + 1]![0],
-          ay + path[i + 1]![1],
+          ax + path[i][0],
+          ay + path[i][1],
+          ax + path[i + 1][0],
+          ay + path[i + 1][1],
           bracket,
         );
 

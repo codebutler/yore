@@ -67,16 +67,16 @@ interface FilerViewOptions {
   initialPath: string;
   tabs: ReadSignal<readonly FilerDocumentTab[]>;
   activeTab: Signal<string | null>;
-  onNewTab: () => void;
+  onNewTab: () => unknown;
   onCloseTab: (id: string) => void;
   onAdoptTab: (request: DocumentAdoptRequest) => void;
   windowHost: (request: DocumentTearOffRequest) => void;
   preview: Box;
   /** Navigate the current tab's history; the Path bar's own buttons call the
    *  same functions. */
-  onBack: () => void;
-  onForward: () => void;
-  onUp: () => void;
+  onBack: () => unknown;
+  onForward: () => unknown;
+  onUp: () => unknown;
   /** Which of back, forward and up the current tab can do right now. */
   navState: ReadSignal<{ back: boolean; forward: boolean; up: boolean }>;
 }
@@ -102,8 +102,12 @@ function filerView(window: Window, opts: FilerViewOptions): FilerViewHandle {
     .grow()
     .minH(0)
     .value(opts.initialPath)
-    .onSelect((id) => opts.onTreeSelect(id))
-    .onToggle((id, expanded) => opts.onTreeToggle(id, expanded))
+    .onSelect((id) => {
+      opts.onTreeSelect(id);
+    })
+    .onToggle((id, expanded) => {
+      opts.onTreeToggle(id, expanded);
+    })
     .onContext((d) => {
       if (d.kind !== "root" && d.id) opts.onTreeContext(d.id, d.x, d.y);
     });
@@ -129,7 +133,9 @@ function filerView(window: Window, opts: FilerViewOptions): FilerViewHandle {
     { variant: "icons" },
   )
     .bindValue(viewMode)
-    .onChange((value) => viewMode.set(value));
+    .onChange((value) => {
+      viewMode.set(value);
+    });
 
   const pathBarBox = new Box().grow().minW(0);
 
@@ -196,7 +202,7 @@ function filerView(window: Window, opts: FilerViewOptions): FilerViewHandle {
     const ids = documents.focusedTabs();
     const index = ids.indexOf(opts.activeTab.get() ?? "");
     if (ids.length > 1 && index >= 0)
-      opts.activeTab.set(ids[(index + delta + ids.length) % ids.length]!);
+      opts.activeTab.set(ids[(index + delta + ids.length) % ids.length]);
   };
   window.addCommand(
     new Command("filer.next-tab", "Next Tab").group("Tabs").shortcut("ctrl+tab").onRun(stepTab(1)),
@@ -219,7 +225,9 @@ function filerView(window: Window, opts: FilerViewOptions): FilerViewHandle {
         .group("View")
         .indicator("radio")
         .bindChecked(computed(() => viewMode.get() === mode))
-        .onRun(() => viewMode.set(mode)),
+        .onRun(() => {
+          viewMode.set(mode);
+        }),
     );
   window.titleCommands([]);
 
@@ -235,7 +243,9 @@ function filerView(window: Window, opts: FilerViewOptions): FilerViewHandle {
   const findCount = new Text().size(14).foreground(fg(0.6)).tabularNums().bindText(findCountText);
   const findField = new SearchField({ placeholder: "Find" })
     .bindValue(findQuery)
-    .onInput((value) => findQuery.set(value));
+    .onInput((value) => {
+      findQuery.set(value);
+    });
   const findBox = new Box()
     .flexCol()
     .gap(6)

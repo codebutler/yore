@@ -1,3 +1,5 @@
+import { builtinPosition, parseBuiltinPositions } from "./builtin-positions.ts";
+import { promiseFrom } from "../../sdk/std/promise.ts";
 import { confirmEmptyTrash } from "../file-manager/file-operations.ts";
 import { desktopEnvironment } from "../../sdk/system/environment/internal/ui-environment.ts";
 // Desktop icon renderer. Reads /Home/Desktop entries from the VFS,
@@ -82,6 +84,12 @@ import {
   onDesktopIconAreaChange,
 } from "../../sdk/system/desktop-icon-area.ts";
 
+// Promise rejection handlers forward the logger's opaque completion; keep
+// runtime console member lookup, receiver and promise adoption unchanged.
+declare const console: Omit<typeof globalThis.console, "warn"> & {
+  warn(...args: unknown[]): unknown;
+};
+
 // The slice of a VFS entry the desktop reads (structural — vfsList's
 // inferred union is looser than any single record type).
 type DesktopEntry = {
@@ -112,7 +120,7 @@ type IconSpec = {
   fixed?: boolean;
   folderDropPath?: string | null;
   open: () => unknown;
-  contextMenu: (cx: number, cy: number) => void;
+  contextMenu: (cx: number, cy: number) => unknown;
   persistPosition?: (pos: IconPos) => unknown;
   onTrash?: null;
   onAcceptDrop?: (srcPath: string) => Promise<unknown>;
@@ -120,7 +128,9 @@ type IconSpec = {
 };
 
 function openContextMenu(x: number, y: number, menu: Menu) {
-  import("../../sdk/gui/menu.ts").then((m) => m.openContextMenu(x, y, menu, desktopEnvironment()));
+  return import("../../sdk/gui/menu.ts").then((m) =>
+    m.openContextMenu(x, y, menu, desktopEnvironment()),
+  );
 }
 
 // ── Built-in icon positions ──────────────────────────────────────────
@@ -136,7 +146,7 @@ function openContextMenu(x: number, y: number, menu: Menu) {
 const BUILTIN_POS_KEY = "yore.desktop-builtin-positions";
 function loadBuiltinPositions() {
   try {
-    return JSON.parse(readLocalStorage(BUILTIN_POS_KEY) || "{}") || {};
+    return parseBuiltinPositions(readLocalStorage(BUILTIN_POS_KEY) || "{}");
   } catch {
     return {};
   }
@@ -172,6 +182,7 @@ export async function initDesktop(): Promise<() => void> {
 
 function createDesktop() {
   let disposed = false;
+  const isDisposed = () => disposed;
   const stops: Array<() => void> = [];
   let desktop: ReturnType<typeof desktopIconSurface> | null = null;
   const iconArea = () => insetDesktopIconArea(workingArea());
@@ -201,8 +212,8 @@ function createDesktop() {
               },
               area,
             );
-            await vfsPatch(`/Home/Desktop/${name}`, savedPosition(position, area)).catch((error) =>
-              console.warn("[desktop] drop position patch failed:", error),
+            await vfsPatch(`/Home/Desktop/${name}`, savedPosition(position, area)).catch(
+              (error: unknown) => console.warn("[desktop] drop position patch failed:", error),
             );
           }
         }
@@ -218,7 +229,7 @@ function createDesktop() {
             },
             area,
           );
-          await vfsPatch(paths[index], savedPosition(position, area)).catch((error) =>
+          await vfsPatch(paths[index], savedPosition(position, area)).catch((error: unknown) =>
             console.warn("[desktop] external drop position patch failed:", error),
           );
         }
@@ -318,33 +329,38 @@ function createDesktop() {
 
   // Screen modal: About is about the SYSTEM, not any one window.
   function showAboutPC() {
-    alertDialog("Yore\n\n© 2026 Eric Butler", { title: "About Yore" });
+    return alertDialog("Yore\n\n© 2026 Eric Butler", { title: "About Yore" });
   }
 
-  async function pcSpec(): Promise<IconSpec> {
-    const positions = loadBuiltinPositions();
-    return {
-      id: "yore-pc",
-      name: "Yore Computer",
-      glyph: "px-computer",
-      isAlias: false,
-      isBuiltin: true,
-      savedPos: positions["yore-pc"] || null,
-      open: () => openFileEntry({ type: "folder", path: "/" }),
-      contextMenu: (cx: number, cy: number) =>
-        openContextMenu(
-          cx,
-          cy,
-          new Menu().replaceItems([
-            new Menu("Open").onClick(() => void openFileEntry({ type: "folder", path: "/" })),
-            new Menu().separator(),
-            new Menu("About").onClick(() => void showAboutPC()),
-          ]),
-        ),
-      persistPosition: ({ x, y }: IconPos) => saveBuiltinPosition("yore-pc", { x, y }),
-      onTrash: null,
-      isTrashItself: false,
-    };
+  function pcSpec(): Promise<IconSpec> {
+    return promiseFrom(() => {
+      const positions = loadBuiltinPositions();
+      return {
+        id: "yore-pc",
+        name: "Yore Computer",
+        glyph: "px-computer",
+        isAlias: false,
+        isBuiltin: true,
+        savedPos: builtinPosition(positions["yore-pc"]),
+        open: () => openFileEntry({ type: "folder", path: "/" }),
+        contextMenu: (cx: number, cy: number) => {
+          return openContextMenu(
+            cx,
+            cy,
+            new Menu().replaceItems([
+              new Menu("Open").onClick(() => openFileEntry({ type: "folder", path: "/" })),
+              new Menu().separator(),
+              new Menu("About").onClick(() => showAboutPC()),
+            ]),
+          );
+        },
+        persistPosition: ({ x, y }: IconPos) => {
+          saveBuiltinPosition("yore-pc", { x, y });
+        },
+        onTrash: null,
+        isTrashItself: false,
+      };
+    });
   }
 
   async function trashSpec(): Promise<IconSpec> {
@@ -360,8 +376,8 @@ function createDesktop() {
       // Trash is its own bottom section — section-managed, never dragged.
       fixed: true,
       open: () => openFileEntry({ type: "folder", path: "/Home/Trash" }),
-      contextMenu: (cx: number, cy: number) =>
-        openContextMenu(
+      contextMenu: (cx: number, cy: number) => {
+        return openContextMenu(
           cx,
           cy,
           new Menu().replaceItems([
@@ -371,7 +387,8 @@ function createDesktop() {
             new Menu().separator(),
             new Menu("Empty Trash").enabled(!isEmpty).onClick(() => confirmEmptyTrash()),
           ]),
-        ),
+        );
+      },
       onAcceptDrop: (srcPath: string) =>
         vfsMoveToTrash(srcPath).catch((err: unknown) => {
           // Read-only source (e.g. /Home/Library/Cards/Address Book —
@@ -412,33 +429,33 @@ function createDesktop() {
   async function openQuickLookForIcon(id: string) {
     const builtin = id === "yore-pc" || id === "trash" ? id : null;
     if (builtin === "yore-pc") {
-      openQuickLook({
+      return openQuickLook({
         type: "folder",
         name: "Yore Computer",
         label: "Yore Computer",
         path: "/",
         icon: "px-computer",
       });
-      return;
     }
     if (builtin === "trash") {
-      openQuickLook({
+      return openQuickLook({
         type: "folder",
         name: "Trash",
         label: "Trash",
         path: "/Home/Trash",
         icon: "px-trash",
       });
-      return;
     }
     const path = id;
     if (!path) return;
+    let entry;
     try {
-      const entry = await vfsStat(path);
-      if (entry) openQuickLook(entry);
+      entry = await vfsStat(path);
     } catch (err) {
       console.warn("[desktop] quick-look stat failed:", err);
+      return;
     }
+    if (entry) return openQuickLook(entry);
   }
 
   function showBrokenAliasToast(entry: DesktopEntry) {
@@ -462,7 +479,7 @@ function createDesktop() {
     // after re-mounting; icons that no longer exist (moved to trash etc.)
     // naturally fall out of the set.
     const entries = (await vfsList("/Home/Desktop")) as DesktopEntry[];
-    if (disposed || myGen !== rerenderGen) return;
+    if (isDisposed() || myGen !== rerenderGen) return;
 
     // Stable order for auto-flowed icons (those without a saved position):
     // PC first, then files by seed `ordinal` (curated default order — Home
@@ -481,12 +498,12 @@ function createDesktop() {
     // ordinal — see shell/system-defaults.ts's DESKTOP_ITEMS).
     const pc = await pcSpec();
     const trash = await trashSpec();
-    if (disposed || myGen !== rerenderGen) return;
+    if (isDisposed() || myGen !== rerenderGen) return;
     /** @type {IconSpec[]} */
     const mainSpecs: IconSpec[] = [pc];
     for (const entry of entries) {
       mainSpecs.push(await vfsEntryToSpec(entry));
-      if (disposed || myGen !== rerenderGen) return;
+      if (isDisposed() || myGen !== rerenderGen) return;
     }
 
     // ── Section layout ──────────────────────────────────────────────
@@ -513,15 +530,17 @@ function createDesktop() {
     /** @type {IconSpec[]} */
     const specs: IconSpec[] = [...mainSpecs, trash];
     surface.render(
-      specs.map(
-        (spec): DesktopIconModel => ({
+      specs.map((spec): DesktopIconModel => {
+        const position = spec.position;
+        if (!position) throw new Error(`Desktop icon ${spec.id} has no resolved position`);
+        return {
           id: spec.id,
           name: spec.name,
           glyph: spec.glyph,
           isAlias: spec.isAlias,
           isShared: spec.isShared,
           isBuiltin: spec.isBuiltin,
-          position: spec.position!,
+          position,
           fixed: spec.fixed,
           srcPath: spec.isBuiltin ? null : spec.id,
           prepareExport: spec.isBuiltin ? undefined : (paths) => prepareFileDragSnapshot(paths),
@@ -529,28 +548,43 @@ function createDesktop() {
           onOpen: spec.open,
           onContextMenu: ({ x, y }) => spec.contextMenu(x, y),
           onReposition: spec.persistPosition
-            ? (position) => spec.persistPosition!(savedPosition(position))
+            ? (position) => {
+                if (!spec.persistPosition)
+                  throw new Error(`Desktop icon ${spec.id} lost its position writer`);
+                return spec.persistPosition(savedPosition(position));
+              }
             : undefined,
           onDrop: spec.folderDropPath
             ? async (paths, point) => {
-                for (const path of paths)
-                  await dropOnFolder(path, spec.folderDropPath!, dropKeys(point));
+                for (const path of paths) {
+                  if (!spec.folderDropPath)
+                    throw new Error(`Desktop icon ${spec.id} lost its folder drop target`);
+                  await dropOnFolder(path, spec.folderDropPath, dropKeys(point));
+                }
               }
             : spec.onAcceptDrop
               ? async (paths) => {
-                  for (const path of paths) await spec.onAcceptDrop!(path);
+                  for (const path of paths) {
+                    if (!spec.onAcceptDrop)
+                      throw new Error(`Desktop icon ${spec.id} lost its drop handler`);
+                    await spec.onAcceptDrop(path);
+                  }
                 }
               : undefined,
           onExternalDrop: spec.folderDropPath
             ? async (files) => {
-                await importExternalDropFilesInto(files, spec.folderDropPath!);
+                if (!spec.folderDropPath)
+                  throw new Error(`Desktop icon ${spec.id} lost its folder drop target`);
+                await importExternalDropFilesInto(files, spec.folderDropPath);
               }
             : undefined,
           onGlyphUpgrade: spec.entry
-            ? (apply) => upgradeGlyphSpecWhenDetected(spec.entry!, apply)
+            ? (apply) => {
+                upgradeGlyphSpecWhenDetected(spec.entry, apply);
+              }
             : undefined,
-        }),
-      ),
+        };
+      }),
     );
   }
 
@@ -578,20 +612,22 @@ function createDesktop() {
           if (disposed) return;
           stops.push(
             () =>
-              void Promise.resolve(m.stop()).catch((e) =>
+              void Promise.resolve(m.stop()).catch((e: unknown) =>
                 console.warn(`[desktop] ${name} stop failed:`, e),
               ),
           );
           return m.start();
         })
-        .catch((e) => console.warn(`[desktop] ${name} bootstrap failed:`, e));
+        .catch((e: unknown) => console.warn(`[desktop] ${name} bootstrap failed:`, e));
     // Mail's transport starts on demand (Mail, Calendar invites) and has
     // no owner to stop it: it leaves its room with the session.
     stops.push(
       () =>
         void import("../../sdk/system/mail/internal/net.ts")
-          .then((m) => m.stop())
-          .catch((e) => console.warn("[desktop] mail transport stop failed:", e)),
+          .then((m) => {
+            m.stop();
+          })
+          .catch((e: unknown) => console.warn("[desktop] mail transport stop failed:", e)),
     );
     await rerender();
     if (disposed) return;
@@ -653,13 +689,13 @@ function createDesktop() {
             }
             const sel = surface.selectedId();
             if (!sel) return false;
-            openQuickLookForIcon(sel);
+            desktopEnvironment().retirement.own(openQuickLookForIcon(sel));
             return true;
           }
           const consumed = surface.handleKey(e.key, e);
           if (consumed && isQuickLookOpen()) {
             const sel = surface.selectedId();
-            if (sel) openQuickLookForIcon(sel);
+            if (sel) desktopEnvironment().retirement.own(openQuickLookForIcon(sel));
           }
           return consumed;
         },
@@ -667,13 +703,17 @@ function createDesktop() {
       ),
     );
     const desktopWatch = vfsWatch("/Home/Desktop", rerender);
-    stops.push(() => desktopWatch.cancel());
+    stops.push(() => {
+      desktopWatch.cancel();
+    });
     // Trash glyph + drop-target hit-testing depend on /Home/Trash contents.
     const trashWatch = vfsWatch("/Home/Trash", rerender);
-    stops.push(() => trashWatch.cancel());
+    stops.push(() => {
+      trashWatch.cancel();
+    });
     stops.push(stopWallpaperObserver);
     await restoreWallpaper();
-    if (disposed) stopWallpaperObserver();
+    if (isDisposed()) stopWallpaperObserver();
   }
 
   function dispose(): void {

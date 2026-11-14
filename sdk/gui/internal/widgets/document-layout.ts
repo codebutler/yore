@@ -27,6 +27,7 @@
 // `localStorage["yore.docLayout.dragDebug"]="1"` traces each drag
 // (`[doc-layout-drag]`): arm, lift, every target change, the drop, cancels.
 
+import { requiredValue } from "../invariant.ts";
 import { flagLog } from "../../../platform/perf-debug.ts";
 import type { UiEnvironment } from "../../../platform/ui-environment.ts";
 import type { WidgetNode } from "../../widget-kernel.ts";
@@ -100,7 +101,9 @@ import { Window, windowSystem } from "./window.ts";
 import { Widget, accentColor, buttonColor, foregroundColor } from "./widget.ts";
 
 export const DOC_LAYOUT_DRAG_DEBUG = "yore.docLayout.dragDebug";
-const dbg = (...values: unknown[]) => flagLog(DOC_LAYOUT_DRAG_DEBUG, "doc-layout-drag", ...values);
+const dbg = (...values: unknown[]) => {
+  flagLog(DOC_LAYOUT_DRAG_DEBUG, "doc-layout-drag", ...values);
+};
 
 const DRAG_THRESHOLD = 4;
 
@@ -340,7 +343,7 @@ export class DocumentLayout<T extends DocumentLayoutTab = DocumentLayoutTab> ext
       this.#groupList = computed(() =>
         groupsIn(this.#value.get().root).map((group, index) => ({
           id: group.id,
-          label: `Group ${index + 1}`,
+          label: `Group ${String(index + 1)}`,
           tabs: group.tabs,
           active: group.active,
         })),
@@ -350,17 +353,30 @@ export class DocumentLayout<T extends DocumentLayoutTab = DocumentLayoutTab> ext
     if (options.persistKey)
       this.whenHostServices((services) => {
         const store = widgetStateIn(services, "DocumentLayout");
-        this.#stored = store ? parseStoredLayout(store.read(this.#storageKey()!)) : null;
+        this.#stored = store
+          ? parseStoredLayout(
+              store.read(
+                requiredValue(
+                  this.#storageKey(),
+                  "document-layout.ts: expected this.#storageKey()",
+                ),
+              ),
+            )
+          : null;
       });
     root((dispose) => {
       this.own(dispose);
       effect(() => {
         this.#value.get();
-        untrack(() => this.#valueChanged());
+        untrack(() => {
+          this.#valueChanged();
+        });
       });
     });
     this.#render();
-    this.own(() => this.#endDrag());
+    this.own(() => {
+      this.#endDrag();
+    });
     const peer = this.#peer;
     if (peer) {
       let unregister: (() => void) | null = null;
@@ -379,7 +395,11 @@ export class DocumentLayout<T extends DocumentLayoutTab = DocumentLayoutTab> ext
           if (this.lifecycle === "mounted") this.#coordinator().changed(peer.key);
         });
         if (options.persistKey)
-          offs.push(this.#coordinator().onChange(peer.key, () => this.#queueWrite()));
+          offs.push(
+            this.#coordinator().onChange(peer.key, () => {
+              this.#queueWrite();
+            }),
+          );
       });
       this.own(() => {
         unregister?.();
@@ -398,15 +418,11 @@ export class DocumentLayout<T extends DocumentLayoutTab = DocumentLayoutTab> ext
    *  showed it and the desktop is still mounting it). Never one in another
    *  environment, nor one not shown anywhere: the hand-over stays inside one
    *  environment. */
-  static #openingTaker(
-    environment: UiEnvironment,
-    key: string,
-    id: string,
-  ): DocumentLayout<DocumentLayoutTab> | null {
+  static #openingTaker(environment: UiEnvironment, key: string, id: string): DocumentLayout | null {
     for (const win of windowsOpeningIn(environment))
       for (const node of layoutsIn(win)) {
         if (!(node instanceof DocumentLayout) || node.lifecycle === "mounted") continue;
-        const layout = node as DocumentLayout<DocumentLayoutTab>;
+        const layout = node as DocumentLayout;
         if (layout.#peer?.key !== key || layout.#panes.get(id)?.content) continue;
         if (untrack(() => layout.#tabs.get()).some((tab) => tab.id === id)) return layout;
       }
@@ -475,7 +491,9 @@ export class DocumentLayout<T extends DocumentLayoutTab = DocumentLayoutTab> ext
   /** Shows the tab `id` in its group and gives that group the focus (null:
    *  leave things as they are). */
   activeTab(id: string | null): this {
-    untrack(() => this.#fromApp(id));
+    untrack(() => {
+      this.#fromApp(id);
+    });
     return this;
   }
 
@@ -715,7 +733,7 @@ export class DocumentLayout<T extends DocumentLayoutTab = DocumentLayoutTab> ext
           }
           requests.push({
             owner,
-            tab: tabs[0]!,
+            tab: tabs[0],
             rect: fitWindowRect(win.rect, workArea()),
             restore: { value: win.value, tabs },
           });
@@ -727,7 +745,8 @@ export class DocumentLayout<T extends DocumentLayoutTab = DocumentLayoutTab> ext
         };
         const cancel = this.environment?.services.scheduler.delay(RESTORE_WAIT_MS, finish);
         if (cancel) this.own(cancel);
-        for (const request of requests) tearOff!(request);
+        for (const request of requests)
+          requiredValue(tearOff, "Document restore tear-off callback is unavailable")(request);
         this.#restoreTaken();
       });
     });
@@ -998,10 +1017,16 @@ export class DocumentLayout<T extends DocumentLayoutTab = DocumentLayoutTab> ext
         this.#groups.set(group.id, entry);
         fresh.add(entry.frame);
       }
-      entry.tabs.set(group.tabs.flatMap((id) => (records.has(id) ? [records.get(id)!] : [])));
+      entry.tabs.set(
+        group.tabs.flatMap((id) =>
+          records.has(id)
+            ? [requiredValue(records.get(id), "document-layout.ts: expected records.get(id)")]
+            : [],
+        ),
+      );
       entry.active.set(group.active);
       entry.strong.set(single || group.id === value.focusedGroup);
-      entry.label.set(`Group ${index + 1}`);
+      entry.label.set(`Group ${String(index + 1)}`);
     }
 
     const previous = this.#splitShells;
@@ -1016,7 +1041,10 @@ export class DocumentLayout<T extends DocumentLayoutTab = DocumentLayoutTab> ext
     // Each tab's host goes to its group's body. A host never parented yet has
     // no state to lose and attaches now; a retained one moves after the flush.
     for (const group of groups) {
-      const body = this.#groups.get(group.id)!.frame.body;
+      const body = requiredValue(
+        this.#groups.get(group.id),
+        "document-layout.ts: expected this.#groups.get(group.id)",
+      ).frame.body;
       for (const id of group.tabs) {
         if (this.#released.has(id)) continue;
         const entry = this.#paneEntry(id);
@@ -1073,7 +1101,11 @@ export class DocumentLayout<T extends DocumentLayoutTab = DocumentLayoutTab> ext
     moves: (() => void)[],
     fresh: Set<Widget>,
   ): Widget {
-    if (!isSplit(node)) return this.#groups.get((node as DocGroup).id)!.frame;
+    if (!isSplit(node))
+      return requiredValue(
+        this.#groups.get(node.id),
+        "document-layout.ts: expected this.#groups.get(node.id)",
+      ).frame;
     const children = node.children.map((child) =>
       this.#build(child, previous, next, claimed, moves, fresh),
     );
@@ -1091,7 +1123,7 @@ export class DocumentLayout<T extends DocumentLayoutTab = DocumentLayoutTab> ext
     }
     if (!shell) {
       shell = createSplitShell(node, this.#splitShell, (slot, index) => {
-        const child = children[index]!;
+        const child = children[index];
         if (fresh.has(child)) slot.child(child);
         else moves.push(() => slot.child(child));
       });
@@ -1114,8 +1146,12 @@ export class DocumentLayout<T extends DocumentLayoutTab = DocumentLayoutTab> ext
       .bindLabel(label)
       .onActivate((tab) => this.#applyUser(tab, (value) => activateTab(value, tab)))
       .onClose((tab) => this.#onClose?.(tab))
-      .onGrip((sample) => this.#onGrip(sample))
-      .onTabMenu((tab, x, y) => this.#openTabMenu(tab, x, y))
+      .onGrip((sample) => {
+        this.#onGrip(sample);
+      })
+      .onTabMenu((tab, x, y) => {
+        this.#openTabMenu(tab, x, y);
+      })
       .onFocusRequest(() => this.#apply((value) => focusGroup(value, id)));
     return { frame, tabs, active, strong, label };
   }
@@ -1143,12 +1179,12 @@ export class DocumentLayout<T extends DocumentLayoutTab = DocumentLayoutTab> ext
     this.#asked.add(tab.id);
     // What the handler builds belongs to the pane, not to this render: it
     // is kept for the tab's life, so it gets a reactive scope of its own.
-    untrack(() =>
+    untrack(() => {
       root((dispose) => {
         entry.dispose = dispose;
         ask(tab.id);
-      }),
-    );
+      });
+    });
   }
 
   #minExtent(node: DocTree, axis: "x" | "y"): number {
@@ -1237,7 +1273,8 @@ export class DocumentLayout<T extends DocumentLayoutTab = DocumentLayoutTab> ext
     if (!drag || drag.pointerId !== sample.pointerId) return;
     if (sample.phase === "cancel") {
       dbg("cancel", "pointer");
-      return this.#endDrag();
+      this.#endDrag();
+      return;
     }
     if (drag.phase === "armed" && sample.phase === "move") {
       if (Math.hypot(sample.x - drag.startX, sample.y - drag.startY) >= DRAG_THRESHOLD)

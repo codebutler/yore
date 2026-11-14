@@ -1,3 +1,4 @@
+import { required as requireFixture } from "../../../std/testing/required.ts";
 import { expect, test } from "bun:test";
 import { createNativeSkia } from "./ffi.ts";
 
@@ -23,7 +24,9 @@ float2 main(const Varyings v, out half4 color) {
 }`;
 
 gpuTest("GPU effect buffers and image children survive frame retirement", () => {
-  const native = createNativeSkia(library!);
+  const native = createNativeSkia(
+    requireFixture(library, "effect-mesh.test.ts:26: expected library"),
+  );
   try {
     const window = native.createWindow(80, 80);
     const geometry = window.poll().geometry;
@@ -40,7 +43,10 @@ gpuTest("GPU effect buffers and image children survive frame retirement", () => 
       colorType: native.kit.ColorType.RGBA_8888,
       colorSpace: native.kit.ColorSpace.SRGB,
     };
-    const texture = first.surface.getCanvas().makeSurface(info)!;
+    const texture = requireFixture(
+      first.surface.getCanvas().makeSurface(info),
+      "effect-mesh.test.ts:43: expected first.surface.getCanvas().makeSurface(info)",
+    );
     texture.getCanvas().clear(native.kit.Color(255, 0, 0));
     const image = texture.makeImageSnapshot();
     const shader = image.makeShaderOptions(
@@ -66,10 +72,12 @@ gpuTest("GPU effect buffers and image children survive frame retirement", () => 
         width: 1,
         height: 1,
       });
-      expect(Array.from(pixel!)).toEqual([255, 0, 0, 255]);
-      expect(() => native.effects.draw(canvas, program, buffer, params, null, null, false)).toThrow(
-        "missing effect shader",
-      );
+      expect(Array.from(requireFixture(pixel, "effect-mesh.test.ts:69: expected pixel"))).toEqual([
+        255, 0, 0, 255,
+      ]);
+      expect(() => {
+        native.effects.draw(canvas, program, buffer, params, null, null, false);
+      }).toThrow("missing effect shader");
       second.present();
     } finally {
       second.release();
@@ -93,7 +101,9 @@ import { INTERLACE_STYLE } from "../../renderer/window-effects-interlace-style.t
 
 for (const style of [BURN_STYLE, DUST_STYLE, FADE_STYLE, WIPE_STYLE, INTERLACE_STYLE]) {
   gpuTest(`shared ${style.name} shaders compile as native GPU meshes`, () => {
-    const native = createNativeSkia(library!);
+    const native = createNativeSkia(
+      requireFixture(library, "effect-mesh.test.ts:96: expected library"),
+    );
     try {
       for (const program of Object.values(dissolveMeshPrograms(style))) {
         if (program) native.effects.program(program.vertex, program.fragment).delete();
@@ -109,7 +119,9 @@ import { SkiaDissolve } from "../../renderer/skia-dissolve.ts";
 
 for (const style of [BURN_STYLE, DUST_STYLE, FADE_STYLE, WIPE_STYLE, INTERLACE_STYLE]) {
   gpuTest(`native ${style.name} draws start, intermediate and terminal frames`, () => {
-    const native = createNativeSkia(library!);
+    const native = createNativeSkia(
+      requireFixture(library, "effect-mesh.test.ts:112: expected library"),
+    );
     try {
       const window = native.createWindow(160, 160);
       const frame = window.acquireFrame(window.poll().geometry);
@@ -122,7 +134,10 @@ for (const style of [BURN_STYLE, DUST_STYLE, FADE_STYLE, WIPE_STYLE, INTERLACE_S
           colorType: native.kit.ColorType.RGBA_8888,
           colorSpace: native.kit.ColorSpace.SRGB,
         };
-        const surface = canvas.makeSurface(info)!;
+        const surface = requireFixture(
+          canvas.makeSurface(info),
+          "effect-mesh.test.ts:125: expected canvas.makeSurface(info)",
+        );
         surface.getCanvas().clear(native.kit.WHITE);
         const image = surface.makeImageSnapshot();
         surface.dispose();
@@ -141,7 +156,12 @@ for (const style of [BURN_STYLE, DUST_STYLE, FADE_STYLE, WIPE_STYLE, INTERLACE_S
               alphaType: native.kit.AlphaType.Unpremul,
             });
             let alpha = 0;
-            for (let i = 3; i < pixels!.length; i += 4) alpha += pixels![i]!;
+            for (
+              let i = 3;
+              i < requireFixture(pixels, "effect-mesh.test.ts:144: expected pixels").length;
+              i += 4
+            )
+              alpha += requireFixture(pixels, "effect-mesh.test.ts:144: expected pixels")[i];
             sums.push(alpha);
           }
           expect(sums[0]).toBeGreaterThan(0);
@@ -163,7 +183,9 @@ for (const style of [BURN_STYLE, DUST_STYLE, FADE_STYLE, WIPE_STYLE, INTERLACE_S
 }
 
 gpuTest("sustained Metal presentation retires reported dropped-frame timings", async () => {
-  const native = createNativeSkia(library!);
+  const native = createNativeSkia(
+    requireFixture(library, "effect-mesh.test.ts:166: expected library"),
+  );
   try {
     const window = native.createWindow(80, 80);
     for (let i = 0; i < 320; i++) {

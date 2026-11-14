@@ -96,7 +96,13 @@ export function normalizeHex(input: string): string | null {
   const text = input.trim().toLowerCase();
   const body = text.startsWith("#") ? text.slice(1) : text;
   if (!/^(?:[0-9a-f]{3}|[0-9a-f]{6})$/.test(body)) return null;
-  const full = body.length === 3 ? [...body].map((digit) => digit + digit).join("") : body;
+  const full =
+    body.length === 3
+      ? body
+          .split("")
+          .map((digit) => digit + digit)
+          .join("")
+      : body;
   return `#${full}`;
 }
 
@@ -104,13 +110,18 @@ function isToken(value: string): value is ColorToken {
   return (TOKENS as readonly string[]).includes(value);
 }
 
+// Preserve text coercion at the foreign-value boundary before colour validation.
+function colorInputText(value: unknown): string {
+  return String(value);
+}
+
 function requireHex(value: string, what: string): string {
-  const hex = normalizeHex(String(value));
+  const hex = normalizeHex(colorInputText(value));
   if (!hex) throw new Error(`Color: ${what} "${value}" is not a #rrggbb colour.`);
   return hex;
 }
 
-function byte(value: number, what: string): string {
+function byte(value: unknown, what: string): string {
   const n = Math.round(Number(value));
   if (!Number.isFinite(n)) throw new Error(`Color.rgb: ${what} must be a number.`);
   return Math.max(0, Math.min(255, n)).toString(16).padStart(2, "0");
@@ -118,7 +129,7 @@ function byte(value: number, what: string): string {
 
 let make: (token: string, light: string, dark: string, opacity?: number) => Color;
 
-function unit(value: number): number {
+function unit(value: unknown): number {
   const n = Number(value);
   if (!Number.isFinite(n)) throw new Error("Color: opacity must be a number from 0 to 1.");
   return Math.max(0, Math.min(1, n));
@@ -351,7 +362,7 @@ export class Color {
    * ```
    */
   static parse(text: string): Color | null {
-    const whole = String(text).trim();
+    const whole = colorInputText(text).trim();
     const at = whole.lastIndexOf("@");
     let value = whole;
     let opacity = 1;
@@ -368,7 +379,7 @@ export class Color {
       const dark = normalizeHex(halves[1]);
       return light && dark ? make("", light, dark, opacity) : null;
     }
-    const hex = normalizeHex(value);
+    const hex = normalizeHex(colorInputText(value));
     return hex ? make("", hex, hex, opacity) : null;
   }
 
@@ -413,6 +424,6 @@ export class Color {
   toString(): string {
     const base =
       this.token || (this.light === this.dark ? this.light : `${this.light}/${this.dark}`);
-    return this.opacity === 1 ? base : `${base}@${this.opacity}`;
+    return this.opacity === 1 ? base : `${base}@${String(this.opacity)}`;
   }
 }

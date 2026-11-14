@@ -40,7 +40,10 @@ const CONTENT_FIELDS = ["body", "blob", "blobs", "file", "target", "mime", "fork
 // blob/forks is the same object, and a fork write must install a NEW
 // forks object to register as a content change.
 // (Exact-compare beats hashing here: no async, no false "unchanged".)
-export function contentChanged(prev: UserRecord, next: FileEntry) {
+export function contentChanged(
+  prev: UserRecord | null | undefined,
+  next: FileEntry | null | undefined,
+) {
   for (const k of CONTENT_FIELDS) {
     const a = prev ? prev[k] : undefined;
     const b = next ? next[k] : undefined;
@@ -54,7 +57,7 @@ export function contentChanged(prev: UserRecord, next: FileEntry) {
 // Approximate byte size of a record's content payload. Inline bodies
 // (notes, Paint data: URLs) are ASCII-dominated strings, so length is
 // close enough; blobs report exactly.
-export function payloadSize(record: UserRecord) {
+export function payloadSize(record: UserRecord | null | undefined) {
   if (!record) return 0;
   let n = 0;
   // The stored byte fields, which the public record type does not declare.
@@ -72,7 +75,8 @@ export function payloadSize(record: UserRecord) {
   // they snapshot with the record like any other payload.
   if (record.forks && typeof record.forks === "object") {
     for (const f of Object.values(record.forks)) {
-      if (f && typeof (/** @type {any} */ (f).size) === "number") n += /** @type {any} */ (f).size;
+      const size = (f as { size?: unknown } | null)?.size;
+      if (typeof size === "number") n += size;
     }
   }
   return n;
@@ -328,7 +332,7 @@ export interface PruneRow {
 // `versions` is [{ vid, ts, size, label? }] in any order; returns the vids
 // to delete. Pure — `nowTs` is injected so tests control the clock.
 export function pruneVersions(
-  versions: PruneRow[],
+  versions: PruneRow[] | null | undefined,
   nowTs: number,
   {
     byteBudget = DEFAULT_BYTE_BUDGET,
@@ -351,7 +355,8 @@ export function pruneVersions(
       keep.add(v.vid);
       continue;
     }
-    const bucket = age < DAY ? "h" + Math.floor(v.ts / HOUR) : "d" + Math.floor(v.ts / DAY);
+    const bucket =
+      age < DAY ? "h" + String(Math.floor(v.ts / HOUR)) : "d" + String(Math.floor(v.ts / DAY));
     if (!seenBuckets.has(bucket)) {
       seenBuckets.add(bucket);
       keep.add(v.vid);

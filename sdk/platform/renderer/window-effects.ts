@@ -1,6 +1,7 @@
 // Closed window-effects seam. Policy supplies semantic window handles and
 // value rectangles; the active renderer supplies native realization.
 
+import { promiseFrom } from "../../std/promise.ts";
 import type {
   WindowCloseEffect,
   WindowEffectDirection,
@@ -19,14 +20,19 @@ interface WindowEffectsRegistration {
 let installed: WindowEffectsRegistration | null = null;
 
 const noop: WindowEffectsHost = {
-  sheet: async () => false,
+  sheet: () => promiseFrom(() => false),
   hostsEnabled: () => false,
-  flip: (_windows, _target, _direction, onComplete) => onComplete(),
-  genieMinimize: async (_lead, _target, _members, _onComplete) => false,
-  genieRestore: async (_lead, _target, _members, _onComplete) => false,
+  flip: (_windows, _target, _direction, onComplete) => {
+    onComplete();
+  },
+  genieMinimize: (_lead, _target, _members, _onComplete) => promiseFrom(() => false),
+  genieRestore: (_lead, _target, _members, _onComplete) => promiseFrom(() => false),
   dissolve: () => {},
-  reveal: async () => false,
-  morphResize: async (_window, apply) => apply(),
+  reveal: () => promiseFrom(() => false),
+  morphResize: (_window, apply) =>
+    promiseFrom(() => {
+      apply();
+    }),
   wobble: () => null,
 };
 

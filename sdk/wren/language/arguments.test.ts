@@ -1,3 +1,4 @@
+import { required as requireFixture } from "../../std/testing/required.ts";
 import { beforeAll, describe, expect, test } from "bun:test";
 import { join } from "node:path";
 import { tokenize } from "../outline.ts";
@@ -23,7 +24,7 @@ function at(text: string) {
   });
   return svc.argumentCompletions("main", {
     line: before.length,
-    col: before.at(-1)!.length + 1,
+    col: requireFixture(before.at(-1), "arguments.test.ts:26: expected before.at(-1)").length + 1,
   });
 }
 const labels = (text: string) => at(text)?.options.map((o) => o.label) ?? null;
@@ -36,7 +37,10 @@ describe("argument completions in calls into bindings", () => {
     expect(labels(`${COLOR}Color.accent.hexIn("|")`)).toEqual(["light", "dark"]);
     expect(labels(`${COLOR}Color.accent.hexIn("da|")`)).toEqual(["light", "dark"]);
     expect(labels(`${COLOR}Color.accent.hexIn(|)`)).toEqual(['"light"', '"dark"']);
-    const found = at(`${COLOR}Color.accent.hexIn("da|")`)!;
+    const found = requireFixture(
+      at(`${COLOR}Color.accent.hexIn("da|")`),
+      'arguments.test.ts:39: expected at(`${COLOR}Color.accent.hexIn("da|")`)',
+    );
     // The word starts after the quote.
     expect(found).toMatchObject({ line: 2, col: 21, inString: true, exclusive: true });
   });
@@ -53,7 +57,10 @@ describe("argument completions in calls into bindings", () => {
       "icon",
       "modal",
     ]);
-    const key = at(`${DIALOG}Dialog.show("Hi", {|})`)!.options[0]!;
+    const key = requireFixture(
+      at(`${DIALOG}Dialog.show("Hi", {|})`),
+      'arguments.test.ts:56: expected at(`${DIALOG}Dialog.show("Hi", {|})`)',
+    ).options[0];
     expect(key).toMatchObject({ apply: '"title": ', kind: "key", detail: "optional String" });
     expect(at(`${DIALOG}Dialog.show("Hi", {|})`)).toMatchObject({ exclusive: true });
     expect(at(`${DIALOG}Dialog.show("Hi", {"icon": |})`)).toMatchObject({ exclusive: false });
@@ -160,9 +167,9 @@ describe("the pure half", () => {
 
   test("openString: inside, or at the end of one not closed", () => {
     const [closed] = tokenize('"ab"');
-    expect(openString(closed!, 1)).toBe(true);
-    expect(openString(closed!, 4)).toBe(false);
+    expect(openString(closed, 1)).toBe(true);
+    expect(openString(closed, 4)).toBe(false);
     const [open] = tokenize('"ab');
-    expect(openString(open!, 3)).toBe(true);
+    expect(openString(open, 3)).toBe(true);
   });
 });

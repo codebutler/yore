@@ -1,20 +1,30 @@
-import { createModuleWorker } from "../../platform/make-worker.ts";
-import type {
-  EditorBidiReply,
-  EditorBidiRequest,
-  EditorBidiResult,
-} from "./editor-bidi-contract.ts";
+import { itemAt } from "../../std/array.ts";
+import { promiseFrom } from "../../std/promise.ts";
+import { createModuleWorker, type ModuleWorker } from "../../platform/make-worker.ts";
+import type { EditorBidiRequest, EditorBidiResult } from "./editor-bidi-contract.ts";
+import type { EditingSelection } from "./editing-session-contract.ts";
 import { validEditingBidi } from "./editing-session-contract.ts";
 
-const validResult = (result: EditorBidiResult, request: EditorBidiRequest): boolean => {
+const selectionShape = (range: unknown): range is EditingSelection =>
+  typeof range === "object" &&
+  range !== null &&
+  "anchor" in range &&
+  typeof range.anchor === "number" &&
+  "focus" in range &&
+  typeof range.focus === "number" &&
+  (!("bidi" in range) || validEditingBidi(range.bidi));
+
+const validResult = (result: unknown, request: EditorBidiRequest): result is EditorBidiResult => {
+  if (!Array.isArray(result)) return false;
+  const ranges: readonly unknown[] = result;
   if (request.runsForLine !== undefined) {
-    const line = request.lines[request.runsForLine];
-    if (!line || request.carets.length || !Array.isArray(result) || !result.length) return false;
+    const line = itemAt(request.lines, request.runsForLine);
+    if (!line || request.carets.length || !ranges.length) return false;
     if (!line.text.length && result.length !== 1) return false;
     let end = 0;
-    for (const range of result) {
+    for (const range of ranges) {
       if (
-        !range ||
+        !selectionShape(range) ||
         !range.bidi ||
         !validEditingBidi(range.bidi) ||
         range.anchor !== end ||
@@ -29,13 +39,13 @@ const validResult = (result: EditorBidiResult, request: EditorBidiRequest): bool
     return end === line.text.length;
   }
   return (
-    Array.isArray(result) &&
-    result.length === request.carets.length &&
-    Array.from(result).every((range, index) => {
+    ranges.length === request.carets.length &&
+    Array.from(ranges).every((range, index) => {
       if (range === null) return true;
-      const line = request.lines[request.carets[index].line];
+      const caret = itemAt(request.carets, index);
+      const line = caret ? itemAt(request.lines, caret.line) : undefined;
       return (
-        !!range &&
+        selectionShape(range) &&
         !!line &&
         Number.isInteger(range.focus) &&
         range.anchor === range.focus &&
@@ -58,7 +68,7 @@ interface Pending {
 /** Owns one running ordering request and only the latest queued replacement.
  * Selection/revision admission remains with the shared editing session. */
 export class EditorBidiTask {
-  #worker: Worker | null = null;
+  #worker: ModuleWorker | null = null;
   #active: Pending | null = null;
   #queued: Pending | null = null;
   #sequence = 0;
@@ -74,7 +84,10 @@ export class EditorBidiTask {
 
   run(request: EditorBidiRequest): Promise<EditorBidiResult> {
     if (this.#disposed) return Promise.reject(new Error("Editor bidi task is disposed"));
-    if (this.#failures.length) return Promise.reject(this.#failures[0]);
+    if (this.#failures.length)
+      return promiseFrom(() => {
+        throw this.#failures[0];
+      });
     this.cancel(new DOMException("Bidi request superseded", "AbortError"));
     return new Promise((resolve, reject) => {
       this.#queued = { id: ++this.#sequence, request, resolve, reject, cancelled: false };
@@ -98,18 +111,24 @@ export class EditorBidiTask {
     try {
       if (!this.#worker) {
         const worker = (this.#worker = this.spawn());
-        worker.onmessage = ({ data }: MessageEvent<EditorBidiReply>) => {
-          if (!data || typeof data !== "object") {
+        worker.onmessage = ({ data }: MessageEvent<unknown>) => {
+          if (!data || typeof data !== "object" || !("id" in data) || typeof data.id !== "number") {
             if (this.#worker === worker)
               this.#fail(new Error("Bidi worker returned an invalid reply"));
             return;
           }
-          if (this.#worker !== worker || data.id !== this.#active?.id) return;
+          if (this.#worker !== worker || !this.#active || data.id !== this.#active.id) return;
           const pending = this.#active;
           this.#active = null;
           if (!pending.cancelled) {
-            if (data.ok === false) pending.reject(data.error);
-            else if (data.ok === true && validResult(data.result, pending.request))
+            if ("ok" in data && data.ok === false)
+              pending.reject("error" in data ? data.error : undefined);
+            else if (
+              "ok" in data &&
+              data.ok === true &&
+              "result" in data &&
+              validResult(data.result, pending.request)
+            )
               pending.resolve(data.result);
             else pending.reject(new Error("Bidi worker returned an invalid result"));
           }
@@ -144,14 +163,16 @@ export class EditorBidiTask {
     try {
       termination = Promise.resolve(worker.terminate());
     } catch (error) {
-      termination = Promise.reject(error);
+      termination = promiseFrom(() => {
+        throw error;
+      });
     }
     this.#retirement = termination.then(
       () => {
         this.#retirement = null;
         this.#pump();
       },
-      (error) => {
+      (error: unknown) => {
         this.#retirement = null;
         this.#failures.push(error);
         this.cancel(error);

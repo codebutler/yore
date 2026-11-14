@@ -1,3 +1,5 @@
+import { valueText } from "./value-text.ts";
+import { propertyAt } from "../std/record.ts";
 // Persistent Wren VMs. Host methods and stdlib services stay on the caller's
 // thread; only source, output and host-call values cross the worker boundary.
 // Main remains the compatibility default. Scribe explicitly chooses worker.
@@ -97,7 +99,7 @@ function loadStdlib(): Promise<StdlibModule> {
       retry.searchParams.set("retry", "1");
       return import(/* @vite-ignore */ retry.href) as Promise<StdlibModule>;
     }
-  })().catch((error) => {
+  })().catch((error: unknown) => {
     stdlibLoad = null;
     throw error;
   });
@@ -161,9 +163,9 @@ export async function createVM(opts: VMOptions = {}): Promise<WrenVM> {
       ? await (async () => {
           const { GENERATED_LOCAL_MODULES } = await import("./generated/local.ts");
           const { localLoader } = await import("./local-loader.ts");
-          const loader = localLoader(GENERATED_LOCAL_MODULES, opts.localBindings ?? [], (text) =>
-            flagLog("yore.wren.localDebug", "wren-local", text),
-          );
+          const loader = localLoader(GENERATED_LOCAL_MODULES, opts.localBindings ?? [], (text) => {
+            flagLog("yore.wren.localDebug", "wren-local", text);
+          });
           await loader.ready();
           return loader;
         })()
@@ -174,7 +176,9 @@ export async function createVM(opts: VMOptions = {}): Promise<WrenVM> {
       ? {
           local: (args) => local.call(args),
           localBinary: (wire) => local.binary(wire),
-          releaseLocal: (id) => local.release(id),
+          releaseLocal: (id) => {
+            local.release(id);
+          },
           loadLocal: (module) => local.load(module),
         }
       : {}),
@@ -198,7 +202,7 @@ export async function createVM(opts: VMOptions = {}): Promise<WrenVM> {
         opts.onCallFailed?.(name, error, errorMessage(error));
         throw error;
       }
-      return result == null ? "" : String(result);
+      return result == null ? "" : valueText(result);
     },
     async callBin(name, bytes) {
       let result: unknown;
@@ -212,7 +216,7 @@ export async function createVM(opts: VMOptions = {}): Promise<WrenVM> {
       if (result == null) return new Uint8Array(0);
       if (result instanceof Uint8Array) return result;
       if (result instanceof ArrayBuffer) return new Uint8Array(result);
-      return new TextEncoder().encode(String(result));
+      return new TextEncoder().encode(valueText(result));
     },
     // A one-way call (Host.post). Between a reactive flush's begin and end
     // the posts are held and applied together, so every property a flush
@@ -228,7 +232,7 @@ export async function createVM(opts: VMOptions = {}): Promise<WrenVM> {
         name === ENDED ||
         name === DROPPED
       ) {
-        if (methods[name]) apply(name, arg);
+        if (propertyAt(methods, name)) apply(name, arg);
         return;
       }
       if (name === FLUSH) {
@@ -252,12 +256,12 @@ export async function createVM(opts: VMOptions = {}): Promise<WrenVM> {
           }
           if (perMember && posts.length)
             console.log(
-              `[wren-post] flush: ${posts.length} posts applied in ${(performance.now() - t0).toFixed(1)} ms — ${[
+              `[wren-post] flush: ${String(posts.length)} posts applied in ${(performance.now() - t0).toFixed(1)} ms — ${[
                 ...perMember,
               ]
                 .sort((a, b) => b[1][1] - a[1][1])
                 .slice(0, 6)
-                .map(([m, [n, ms]]) => `${m} ×${n} ${ms.toFixed(0)} ms`)
+                .map(([m, [n, ms]]) => `${m} ×${String(n)} ${ms.toFixed(0)} ms`)
                 .join(", ")}`,
             );
         }
@@ -274,7 +278,7 @@ export async function createVM(opts: VMOptions = {}): Promise<WrenVM> {
    *  trace, so it is blamed on the line that made it, as any runtime error
    *  is (the program has gone on: nothing aborts). */
   function apply(member: string, json: string, frames = ""): void {
-    const method = methods[member];
+    const method = propertyAt(methods, member);
     const failed = (error: unknown) => {
       host.onError(1, "", -1, `${member}: ${errorMessage(error)}`, true);
       for (const frame of frames.split("\x1e")) {
@@ -339,7 +343,9 @@ export async function createVM(opts: VMOptions = {}): Promise<WrenVM> {
               ...(debug.stopOnErrors ? { stopOnErrors: true } : {}),
               ...(debug.trace ? { trace: debug.trace } : {}),
               // `offset` moves with each interpret; read it when the stop arrives.
-              onPause: (raw) => debug.onPause(attributePause(raw, offset)),
+              onPause: (raw) => {
+                debug.onPause(attributePause(raw, offset));
+              },
             },
             opts.watchdog,
             modules,
@@ -388,7 +394,7 @@ export async function createVM(opts: VMOptions = {}): Promise<WrenVM> {
       valueCapture = reports;
       let rc: number;
       try {
-        rc = await track(engine.interpret(valueSource(String(expression))));
+        rc = await track(engine.interpret(valueSource(expression)));
       } finally {
         captured = null;
         valueCapture = null;
@@ -396,7 +402,7 @@ export async function createVM(opts: VMOptions = {}): Promise<WrenVM> {
       const failed = reports.find(([name]) => name === VALUE_ERROR_CALL);
       if (failed) return { ok: false, kind: "runtime", message: failed[1] };
       const values = reports.filter(([name]) => name === VALUE_CALL).map(([, text]) => text);
-      if (rc === 0 && values.length === 2) return { ok: true, value: values[0]!, type: values[1]! };
+      if (rc === 0 && values.length === 2) return { ok: true, value: values[0], type: values[1] };
       const record = records.find((r) => r.type === 0 || r.type === 1);
       return {
         ok: false,
@@ -407,8 +413,8 @@ export async function createVM(opts: VMOptions = {}): Promise<WrenVM> {
     const vm: WrenVM = {
       id: engine.id,
       ...(engine.drawing ? { drawing: engine.drawing } : {}),
-      interpret: (source, interpretOpts) => {
-        const text = withoutShebang(String(source ?? ""));
+      interpret: (source: string | null | undefined, interpretOpts) => {
+        const text = withoutShebang(source ?? "");
         if (interpretOpts?.library) {
           // Glue: inside the bootstrap's range, and the caller's program stays
           // the source user lines belong to. Debugged glue (an event dispatch)
@@ -437,9 +443,9 @@ export async function createVM(opts: VMOptions = {}): Promise<WrenVM> {
           }),
         );
       },
-      async hotSwap(source, className, swapOpts) {
-        const text = withoutShebang(String(source ?? ""));
-        const temp = `${className}__Swap${++swapSerial}`;
+      async hotSwap(source: string | null | undefined, className, swapOpts) {
+        const text = withoutShebang(source ?? "");
+        const temp = `${className}__Swap${String(++swapSerial)}`;
         const renamed = renameClassDeclaration(text, className, temp);
         if (renamed === null) {
           return {
@@ -467,7 +473,7 @@ export async function createVM(opts: VMOptions = {}): Promise<WrenVM> {
           captured = records;
           let rc: number;
           try {
-            const padded = "\n".repeat(padStart) + renamed;
+            const padded = "\n".repeat(padStart) + String(renamed);
             rc = stopped
               ? await stopped.interpretStopped(padded)
               : await track(engine.interpret(padded));
@@ -486,7 +492,14 @@ export async function createVM(opts: VMOptions = {}): Promise<WrenVM> {
       evaluateValue: (expression) => serially(() => quiet.then(() => evaluate(expression))),
       setRandomSeed: async (seed) => engine.setRandomSeed(checkRandomSeed(seed)),
       alive: () => engine.alive(),
-      ...(engine.inspectGlobals ? { inspectGlobals: () => engine.inspectGlobals!() } : {}),
+      ...(engine.inspectGlobals
+        ? {
+            inspectGlobals: () => {
+              if (!engine.inspectGlobals) throw new Error("Wren engine cannot inspect globals");
+              return engine.inspectGlobals();
+            },
+          }
+        : {}),
       dispose() {
         const exited = engine.dispose();
         cleanup();
@@ -499,7 +512,12 @@ export async function createVM(opts: VMOptions = {}): Promise<WrenVM> {
     // its frames stay in the bootstrap and are never blamed on the user's
     // source. It runs after Run/REPL have flushed, so settle releases a
     // library-only error now instead of on the next Run.
-    vmRef.end = () => vm.dispose();
+    vmRef.end = () => {
+      void vm.dispose().catch((error: unknown) => {
+        if (opts.onError) opts.onError(2, "", -1, `Wren disposal failed: ${errorMessage(error)}`);
+        else console.error("Wren disposal failed", error);
+      });
+    };
     vmRef.interpretLibrary = (source) =>
       interpretLibrarySource(
         (text) =>

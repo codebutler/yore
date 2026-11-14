@@ -13,6 +13,7 @@ import type { ProjectDoc } from "./project-model.ts";
 import {
   startProgramHost,
   type TestRun,
+  type ProgramHost,
   type TestRunOptions,
   type PrintedDocument,
 } from "./testing/program-host.ts";
@@ -24,6 +25,6 @@ export type { TestRun, TestRunOptions, PrintedDocument };
  *  a worker one when the run steps into the start. A run is never disposed
  *  here: each one's windows stay in its own UI environment for the rest of
  *  the test file. */
-export async function startTestRun(p: ProjectDoc, opts: TestRunOptions = {}): Promise<TestRun> {
+export async function startTestRun(p: ProjectDoc, opts: TestRunOptions = {}): Promise<ProgramHost> {
   return startProgramHost(p, { ...opts, thread: opts.stepInto ? "worker" : "main" });
 }

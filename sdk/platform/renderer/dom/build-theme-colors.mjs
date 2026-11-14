@@ -10,68 +10,79 @@ import {
 import { Z_LAYERS } from "../../z-bands.ts";
 import { SCROLLBAR_CHEVRONS, scrollbarArrow } from "../scrollbar-art.ts";
 
+/** @param {readonly number[]} value */
 const triplet = (value) => value.join(" ");
+/** @param {readonly number[]} value */
 const hex = (value) => `#${value.map((c) => c.toString(16).padStart(2, "0")).join("")}`;
 // Each system monospace face's variables: its stack, and whether its bold is
 // faux bold (a pixel face has no bold cut). `default` has no attribute.
+/** @param {string} id */
 const monoVars = (id) => ({
   "--font-mono": monoFontStack(id),
   "--mono-faux-bold": monoFaceFauxBold(id) ? "1" : "0",
   "--mono-font-synthesis": monoFaceFauxBold(id) ? "none" : "auto",
 });
-const mono = Object.fromEntries([
-  ["default", monoVars(DEFAULT_MONO_FONT)],
-  ...MONO_FONT_OPTIONS.filter(({ value }) => value !== DEFAULT_MONO_FONT).map(({ value }) => [
-    value,
-    monoVars(value),
+/** @typedef {Record<string, string>} Declarations */
+const mono = Object.fromEntries(
+  /** @type {[string, Declarations][]} */ ([
+    ["default", monoVars(DEFAULT_MONO_FONT)],
+    ...MONO_FONT_OPTIONS.filter(({ value }) => value !== DEFAULT_MONO_FONT).map(
+      /** @returns {[string, Declarations]} */ ({ value }) => [value, monoVars(value)],
+    ),
   ]),
-]);
+);
 const code = Object.fromEntries(
-  MONO_FONT_OPTIONS.map(({ value }) => [
-    value,
-    {
-      "--font-code": monoFontStack(value),
-      "--code-faux-bold": monoFaceFauxBold(value) ? "1" : "0",
-      "--code-font-synthesis": monoFaceFauxBold(value) ? "none" : "auto",
-    },
-  ]),
+  MONO_FONT_OPTIONS.map(
+    /** @returns {[string, Declarations]} */ ({ value }) => [
+      value,
+      {
+        "--font-code": monoFontStack(value),
+        "--code-faux-bold": monoFaceFauxBold(value) ? "1" : "0",
+        "--code-font-synthesis": monoFaceFauxBold(value) ? "none" : "auto",
+      },
+    ],
+  ),
 );
 
 const values = Object.fromEntries(
-  ["light", "dark"].map((mode) => [
-    mode,
-    Object.fromEntries(
-      ACCENT_IDS.map((id) => {
-        const palette = themePalette(mode, id);
-        const surfaces = themeSurfaces(mode, id);
-        const status = THEME_PALETTES[mode].colors;
-        return [
-          id,
-          {
-            "--c-accent": triplet(palette.accent.rgb),
-            "--c-fg": triplet(palette.foreground.rgb),
-            "--c-bg": triplet(palette.background.rgb),
-            "--bg-window": hex(surfaces.window),
-            "--bg-button": hex(surfaces.button),
-            "--bg-input": hex(surfaces.input),
-            "--bg-scroll-track": hex(surfaces.scrollTrack),
-            "--bg-desktop": hex(surfaces.desktop),
-            "--bg-start": hex(surfaces.start),
-            ...Object.fromEntries(
-              Object.entries(SCROLLBAR_CHEVRONS).map(([name, path]) => [
-                `--scrollbar-arrow-${name}`,
-                scrollbarArrow(palette.foreground.rgb, path),
-              ]),
-            ),
-            "--c-warn": triplet(status.warning),
-            "--c-share": triplet(status.share),
-            "--c-success": triplet(status.success),
-            "--c-danger": triplet(status.danger),
+  /** @type {("light" | "dark")[]} */ (["light", "dark"]).map(
+    /** @returns {[string, Record<string, Declarations>]} */ (mode) => [
+      mode,
+      Object.fromEntries(
+        ACCENT_IDS.map(
+          /** @returns {[string, Declarations]} */ (id) => {
+            const palette = themePalette(mode, id);
+            const surfaces = themeSurfaces(mode, id);
+            const status = THEME_PALETTES[mode].colors;
+            return [
+              id,
+              {
+                "--c-accent": triplet(palette.accent.rgb),
+                "--c-fg": triplet(palette.foreground.rgb),
+                "--c-bg": triplet(palette.background.rgb),
+                "--bg-window": hex(surfaces.window),
+                "--bg-button": hex(surfaces.button),
+                "--bg-input": hex(surfaces.input),
+                "--bg-scroll-track": hex(surfaces.scrollTrack),
+                "--bg-desktop": hex(surfaces.desktop),
+                "--bg-start": hex(surfaces.start),
+                ...Object.fromEntries(
+                  Object.entries(SCROLLBAR_CHEVRONS).map(([name, path]) => [
+                    `--scrollbar-arrow-${name}`,
+                    scrollbarArrow(palette.foreground.rgb, path),
+                  ]),
+                ),
+                "--c-warn": triplet(status.warning),
+                "--c-share": triplet(status.share),
+                "--c-success": triplet(status.success),
+                "--c-danger": triplet(status.danger),
+              },
+            ];
           },
-        ];
-      }),
-    ),
-  ]),
+        ),
+      ),
+    ],
+  ),
 );
 
 // A classic script can set the root before the service worker has loaded any
@@ -79,21 +90,29 @@ const values = Object.fromEntries(
 const js =
   `// Generated by scripts/build-theme-colors.mjs; edit sdk/platform/theme-palette.ts.\n` +
   `(() => {\n` +
+  `  /** @typedef {Record<string, string>} CssDeclarations */\n` +
+  `  /** @typedef {Record<string, CssDeclarations | undefined> & {blue: CssDeclarations}} AccentPalettes */\n` +
+  `  /** @type {{light: AccentPalettes, dark: AccentPalettes}} */\n` +
   `  const values = ${JSON.stringify(values)};\n` +
+  `  /** @type {Record<string, CssDeclarations | undefined> & {default: CssDeclarations}} */\n` +
   `  const mono = ${JSON.stringify(mono)};\n` +
+  `  /** @type {Record<string, CssDeclarations | undefined> & {${DEFAULT_CODE_FONT}: CssDeclarations}} */\n` +
   `  const code = ${JSON.stringify(code)};\n` +
+  `  /** @param {Record<string, CssDeclarations | undefined>} table @param {string | null} key */\n` +
+  `  const lookup = (table, key) => key !== null && Object.hasOwn(table, key) ? table[key] : undefined;\n` +
   `  const root = document.documentElement;\n` +
-  `  root.style.setProperty("--z-desktop", "${Z_LAYERS.desktop}");\n` +
-  `  root.style.setProperty("--z-curtain", "${Z_LAYERS.curtain}");\n` +
+  `  root.style.setProperty("--z-desktop", "${String(Z_LAYERS.desktop)}");\n` +
+  `  root.style.setProperty("--z-curtain", "${String(Z_LAYERS.curtain)}");\n` +
   `  const dark = matchMedia("(prefers-color-scheme: dark)");\n` +
   `  const paint = () => {\n` +
   `    const mode = root.getAttribute("data-color-scheme") || (dark.matches ? "dark" : "light");\n` +
-  `    const palette = values[mode][root.getAttribute("data-accent")] || values[mode].blue;\n` +
+  `    if (mode !== "light" && mode !== "dark") throw new TypeError("Unknown color scheme: " + mode);\n` +
+  `    const palette = lookup(values[mode], root.getAttribute("data-accent")) || values[mode].blue;\n` +
   `    for (const [name, value] of Object.entries(palette)) root.style.setProperty(name, value);\n` +
   `    root.style.setProperty("--blueprint-filter", 'url("img/filters.svg#blueprint-' + mode + '")');\n` +
-  `    const face = mono[root.getAttribute("data-mono-font")] || mono.default;\n` +
+  `    const face = lookup(mono, root.getAttribute("data-mono-font")) || mono.default;\n` +
   `    for (const [name, value] of Object.entries(face)) root.style.setProperty(name, value);\n` +
-  `    const codeFace = code[root.getAttribute("data-code-font")] || code.${DEFAULT_CODE_FONT};\n` +
+  `    const codeFace = lookup(code, root.getAttribute("data-code-font")) || code.${DEFAULT_CODE_FONT};\n` +
   `    for (const [name, value] of Object.entries(codeFace)) root.style.setProperty(name, value);\n` +
   `  };\n` +
   `  paint();\n` +
@@ -102,10 +121,12 @@ const js =
   `})();\n`;
 
 const destination = new URL("./theme-vars.js", import.meta.url);
+/** @param {Declarations} entries */
 const declarations = (entries) =>
   Object.entries(entries)
     .map(([name, value]) => `  ${name}: ${value};`)
     .join("\n");
+/** @param {"light" | "dark"} mode */
 const rules = (mode) =>
   `:root {\n${declarations({ ...values[mode].blue, ...mono.default, ...code[DEFAULT_CODE_FONT] })}\n}\n` +
   ACCENT_IDS.filter((id) => id !== "blue")

@@ -1,3 +1,4 @@
+import { requiredProperty as requiredFixtureProperty } from "../../std/testing/required.ts";
 import { expect, test } from "bun:test";
 import { bindModuleWorkerFactory } from "../make-worker.ts";
 import { measureTimeoutMs } from "./skia-measure-thread.ts";
@@ -61,7 +62,11 @@ test("measurement worker starts lazily and returns metrics by request id", async
       maxContentWidth: 42,
       lines: 1,
     };
-    f.workers[0].onmessage!({ data: { id: 1, result: metrics } });
+    requiredFixtureProperty(
+      f.workers[0],
+      "onmessage",
+      "Missing test capability: onmessage",
+    ).onmessage({ data: { id: 1, result: metrics } });
     expect(await pending).toEqual(metrics);
   } finally {
     f.dispose();
@@ -73,16 +78,29 @@ test("worker death rejects pending work and the next request respawns; disposal 
   const f = fixture();
   try {
     const first = f.thread.measure(request);
-    f.workers[0].onerror!({ message: "crashed" });
-    await expect(first).rejects.toThrow("crashed");
+    requiredFixtureProperty(f.workers[0], "onerror", "Missing test capability: onerror").onerror({
+      message: "crashed",
+    });
+    {
+      expect(first).rejects.toThrow("crashed");
+      await Promise.resolve();
+    }
     expect(f.workers[0].terminated).toBe(true);
     const second = f.thread.measure(request);
     expect(f.workers).toHaveLength(2);
-    f.workers[0].onerror!({ message: "late error from retired worker" });
+    requiredFixtureProperty(f.workers[0], "onerror", "Missing test capability: onerror").onerror({
+      message: "late error from retired worker",
+    });
     expect(f.workers[1].terminated).toBe(false);
     f.thread.dispose();
-    await expect(second).rejects.toThrow("disposed");
-    await expect(f.thread.measure(request)).rejects.toThrow("disposed");
+    {
+      expect(second).rejects.toThrow("disposed");
+      await Promise.resolve();
+    }
+    {
+      expect(f.thread.measure(request)).rejects.toThrow("disposed");
+      await Promise.resolve();
+    }
     expect(f.workers[1].terminated).toBe(true);
   } finally {
     f.dispose();
@@ -94,10 +112,19 @@ for (const failure of ["load", "messageerror", "timeout"] as const) {
     const f = fixture(() => 10);
     try {
       const pending = f.thread.measure(request);
-      const rejected = pending.catch((error: Error) => error);
+      const rejected = pending.catch((error: unknown) => error);
       if (failure === "load")
-        f.workers[0].onmessage!({ data: { id: 1, error: "CanvasKit load failed", fatal: true } });
-      if (failure === "messageerror") f.workers[0].onmessageerror!();
+        requiredFixtureProperty(
+          f.workers[0],
+          "onmessage",
+          "Missing test capability: onmessage",
+        ).onmessage({ data: { id: 1, error: "CanvasKit load failed", fatal: true } });
+      if (failure === "messageerror")
+        requiredFixtureProperty(
+          f.workers[0],
+          "onmessageerror",
+          "Missing test capability: onmessageerror",
+        ).onmessageerror();
       const error = await rejected;
       expect(error).toBeInstanceOf(Error);
       expect((error as Error).message).toContain(
@@ -112,7 +139,10 @@ for (const failure of ["load", "messageerror", "timeout"] as const) {
       expect(f.workers).toHaveLength(2);
       expect(f.workers[1].messages[0]).toMatchObject({ type: "init" });
       f.thread.dispose();
-      await expect(next).rejects.toThrow("disposed");
+      {
+        expect(next).rejects.toThrow("disposed");
+        await Promise.resolve();
+      }
     } finally {
       f.dispose();
     }

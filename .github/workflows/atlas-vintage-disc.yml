@@ -36,7 +36,7 @@ on:
     paths:
       - "scripts/atlas/build-tiger-edition.mjs"
       - "scripts/build-atlas-data-iso.mjs" # the shared buildAtlasDiscFiles core
-      - "sdk/system/files/internal/iso-builder.ts"
+      - "scripts/lib/iso-builder.ts"
   # Manual single-year (or all) rebuild.
   workflow_dispatch:
     inputs:

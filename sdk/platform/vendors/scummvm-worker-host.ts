@@ -1,9 +1,19 @@
+import type { createVfsFs } from "../../lib/emscripten-vfs-fs.ts";
+import {
+  installWorkerGlobal,
+  workerGlobal,
+  workerText,
+  workerConcat,
+  workerMessage,
+  workerStack,
+  sendWorkerMessage,
+  eventSurface,
+  workerPixelCanvas,
+  evaluateWorkerScript,
+} from "./worker-host-values.ts";
 // ScummVM's worker-only Emscripten host. Browser compatibility objects remain
 // inside this platform adapter; the app worker exchanges only typed values and
 // an opaque rendering capability.
-
-/* eslint-disable */
-// @ts-nocheck — native compatibility adapter for the vendored SDL build.
 
 import { watchCanvasCommits } from "../worker-canvas-commits.ts";
 import { SoftwareCanvas } from "../../std/software-canvas2d.ts";
@@ -13,7 +23,7 @@ import { FetchXmlHttpRequest } from "./fetch-xml-http-request.ts";
 
 const noop = () => {};
 const AUDIO_SAMPLE_RATE = 44100;
-let audioDriver = null;
+let audioDriver: ReturnType<typeof createLegacyScriptProcessor> | null = null;
 
 function styleStub() {
   return {
@@ -27,44 +37,44 @@ function styleStub() {
   };
 }
 
-function stubCanvas(surface) {
-  if (!surface.style || typeof surface.style.setProperty !== "function")
-    surface.style = styleStub();
-  surface.getBoundingClientRect = () => ({
-    x: 0,
-    y: 0,
-    left: 0,
-    top: 0,
-    width: surface.width,
-    height: surface.height,
-    right: surface.width,
-    bottom: surface.height,
+function stubCanvas(surface: OffscreenCanvas | SoftwareCanvas) {
+  const previousStyle: unknown = Reflect.get(surface, "style");
+  const style =
+    typeof previousStyle === "object" &&
+    previousStyle !== null &&
+    "setProperty" in previousStyle &&
+    typeof previousStyle.setProperty === "function"
+      ? previousStyle
+      : styleStub();
+  Object.assign(surface, {
+    style,
+    getBoundingClientRect: () => ({
+      x: 0,
+      y: 0,
+      left: 0,
+      top: 0,
+      width: surface.width,
+      height: surface.height,
+      right: surface.width,
+      bottom: surface.height,
+    }),
   });
-  for (const property of ["clientWidth", "clientHeight"]) {
+  for (const property of ["clientWidth", "clientHeight"])
     Object.defineProperty(surface, property, {
       get: () => (property === "clientWidth" ? surface.width : surface.height),
       configurable: true,
     });
-  }
-  surface.requestPointerLock = noop;
-  surface.exitPointerLock = noop;
-  surface.requestFullscreen = noop;
-  surface.setAttribute = noop;
-  surface.getAttribute = () => null;
-  surface.addEventListener = surface.addEventListener?.bind(surface) || noop;
-  surface.focus = noop;
-  surface.parentElement = null;
-  return surface;
-}
-
-function eventSurface(extra) {
-  const events = new EventTarget();
-  return Object.assign(events, {
-    addEventListener: events.addEventListener.bind(events),
-    removeEventListener: events.removeEventListener.bind(events),
-    dispatchEvent: events.dispatchEvent.bind(events),
-    ...extra,
+  const canvas = Object.assign(surface, {
+    requestPointerLock: noop,
+    exitPointerLock: noop,
+    requestFullscreen: noop,
+    setAttribute: noop,
+    getAttribute: () => null,
+    addEventListener: surface.addEventListener.bind(surface),
+    focus: noop,
+    parentElement: null,
   });
+  return canvas;
 }
 
 function fakeAudioContext() {
@@ -74,32 +84,34 @@ function fakeAudioContext() {
     currentTime: 0,
     destination: {},
     listener: {},
-    createScriptProcessor(bufferSize, _inputChannels, outputChannels) {
+    createScriptProcessor(bufferSize: number, _inputChannels: number, outputChannels: number) {
       const driver = createLegacyScriptProcessor({
         sampleRate: AUDIO_SAMPLE_RATE,
         bufferSize,
         outputChannels,
-        onError: (error) =>
-          self.postMessage({
+        onError: (error) => {
+          sendWorkerMessage({
             type: "err",
-            text: "audio onaudioprocess: " + (error?.message || error),
-          }),
-        onFrame: (planar) =>
-          self.postMessage(
+            text: workerConcat("audio onaudioprocess: ", workerMessage(error) || error),
+          });
+        },
+        onFrame: (planar) => {
+          sendWorkerMessage(
             { type: "audio", sampleRate: AUDIO_SAMPLE_RATE, bufferSize, channels: planar },
             planar.map((samples) => samples.buffer),
-          ),
+          );
+        },
       });
       audioDriver = driver;
       return driver.node;
     },
-    createBuffer(channels, length, rate) {
+    createBuffer(channels: number, length: number, rate: number) {
       const planar = Array.from({ length: channels }, () => new Float32Array(length));
       return {
         numberOfChannels: channels,
         length,
         sampleRate: rate,
-        getChannelData: (channel) => planar[channel],
+        getChannelData: (channel: number) => planar[channel],
       };
     },
     createBufferSource: () => ({ connect: noop, start: noop, stop: noop, buffer: null }),
@@ -110,8 +122,8 @@ function fakeAudioContext() {
   };
 }
 
-function inputEvent(kind, data) {
-  return createLegacyWorkerInputEvent(kind, data, { view: self.window, detail: "one" });
+function inputEvent(kind: string, data: ScummInput) {
+  return createLegacyWorkerInputEvent(kind, data, { view: workerGlobal("window"), detail: "one" });
 }
 declare const scummCanvasCapability: unique symbol;
 export interface ScummCanvasTransfer {
@@ -125,11 +137,12 @@ export interface ScummMountNode {
   readonly name: string;
   readonly mode: number;
 }
-export interface ScummMountPoint {}
+export type ScummMountPoint = object;
 export interface ScummMountDriver {
   mount(point: ScummMountPoint): ScummMountNode;
 }
-export interface ScummFileSystem {
+type ScummMountFs = Parameters<typeof createVfsFs>[0];
+export interface ScummFileSystem extends ScummMountFs {
   mkdir(path: string): void;
   createDataFile(
     directory: string,
@@ -202,17 +215,21 @@ export interface ScummWorkerHost {
 }
 
 export function installScummWorkerHost(): ScummWorkerHost {
-  let surface = null;
-  if (typeof XMLHttpRequest === "undefined") self.XMLHttpRequest = FetchXmlHttpRequest;
-  if (typeof OffscreenCanvas === "undefined") self.OffscreenCanvas = SoftwareCanvas;
-  self.screen = { width: 1920, height: 1080, availWidth: 1920, availHeight: 1080 };
-  self.document = eventSurface({
+  let surface: ReturnType<typeof stubCanvas> | null = null;
+  if (typeof XMLHttpRequest === "undefined")
+    installWorkerGlobal("XMLHttpRequest", FetchXmlHttpRequest);
+  if (typeof OffscreenCanvas === "undefined")
+    installWorkerGlobal("OffscreenCanvas", SoftwareCanvas);
+  const Canvas = typeof OffscreenCanvas === "undefined" ? SoftwareCanvas : OffscreenCanvas;
+  const screen = { width: 1920, height: 1080, availWidth: 1920, availHeight: 1080 };
+  installWorkerGlobal("screen", screen);
+  const document = eventSurface({
     getElementById: () => null,
     querySelector: () => null,
     querySelectorAll: () => [],
-    createElement: (tag) =>
-      String(tag).toLowerCase() === "canvas"
-        ? stubCanvas(new OffscreenCanvas(1, 1))
+    createElement: (tag: unknown) =>
+      workerText(tag).toLowerCase() === "canvas"
+        ? stubCanvas(new Canvas(1, 1))
         : { style: {}, addEventListener: noop, getContext: () => null },
     documentElement: { style: {} },
     body: { style: {} },
@@ -225,22 +242,27 @@ export function installScummWorkerHost(): ScummWorkerHost {
     fullscreenElement: null,
     pointerLockElement: null,
   });
-  self.window = eventSurface({
+  const window = eventSurface({
     innerWidth: 1920,
     innerHeight: 1080,
     devicePixelRatio: 1,
-    screen: self.screen,
-    document: self.document,
+    screen,
+    document,
     location: { href: "", hash: "", search: "" },
-    requestAnimationFrame: (callback) => setTimeout(() => callback(performance.now()), 16),
+    requestAnimationFrame: (callback: (time: number) => void) =>
+      setTimeout(() => {
+        callback(performance.now());
+      }, 16),
     cancelAnimationFrame: noop,
     matchMedia: () => ({ matches: false, addEventListener: noop, removeEventListener: noop }),
     getComputedStyle: () => ({ getPropertyValue: () => "" }),
   });
-  self.AudioContext = fakeAudioContext;
-  self.webkitAudioContext = fakeAudioContext;
+  installWorkerGlobal("window", window);
+  installWorkerGlobal("document", document);
+  installWorkerGlobal("AudioContext", fakeAudioContext);
+  installWorkerGlobal("webkitAudioContext", fakeAudioContext);
   self.addEventListener("error", (event) => {
-    self.postMessage({
+    sendWorkerMessage({
       type: "err",
       text:
         "UNCAUGHT: " +
@@ -248,42 +270,46 @@ export function installScummWorkerHost(): ScummWorkerHost {
         " @ " +
         (event.filename || "") +
         ":" +
-        (event.lineno || "") +
+        workerText(event.lineno || "") +
         "\n" +
-        ((event.error && event.error.stack) || ""),
+        workerConcat("", workerStack(event.error) || ""),
     });
   });
   return {
     canvas(value, onCommit) {
-      surface = stubCanvas(
-        value.type === "native-pixel-surface"
-          ? new SoftwareCanvas(value.width, value.height)
-          : value,
-      );
+      surface = stubCanvas(workerPixelCanvas(value));
       if (onCommit) watchCanvasCommits(surface, onCommit);
-      return surface;
+      // Opaque producer handle; the retained admitted canvas stays the same object.
+      return surface as unknown as ScummCanvasCapability;
     },
     async loadModule(base) {
       const url = base + "vendor/scummvm/scummvm.js";
+      const importScripts = workerGlobal("importScripts");
       if (typeof importScripts === "function") {
-        importScripts(url);
-        return self.createScummVMModule;
+        Reflect.apply(importScripts, undefined, [url]);
+        const factory = workerGlobal("createScummVMModule");
+        if (!isScummFactory(factory))
+          throw new TypeError("ScummVM bundle did not publish its factory");
+        return factory;
       }
       const response = await fetch(url);
-      if (!response.ok) throw new Error(`Failed to load ScummVM: ${response.status}`);
-      return new Function(
-        "module",
-        "process",
+      if (!response.ok) throw new Error(`Failed to load ScummVM: ${String(response.status)}`);
+      const factory = evaluateWorkerScript(
         (await response.text()) + "\nreturn createScummVMModule;",
-      ).call(self, undefined, undefined);
+        ["module", "process"],
+        [undefined, undefined],
+        self,
+      );
+      if (!isScummFactory(factory))
+        throw new TypeError("ScummVM bundle did not return its factory");
+      return factory;
     },
     dispatchInput(data) {
       if (!surface) return;
       const x = data.fx != null ? Math.round(data.fx * surface.width) : data.x || 0;
       const y = data.fy != null ? Math.round(data.fy * surface.height) : data.y || 0;
       const event = inputEvent(data.kind, { ...data, x, y });
-      const target =
-        data.ev === "key" ? self.window : data.kind === "mouseup" ? self.document : surface;
+      const target = data.ev === "key" ? window : data.kind === "mouseup" ? document : surface;
       target.dispatchEvent(event);
     },
     stopAudio() {
@@ -291,4 +317,10 @@ export function installScummWorkerHost(): ScummWorkerHost {
       audioDriver = null;
     },
   };
+}
+
+/** The pinned MODULARIZE export follows ScummModuleConfig/ScummRuntime;
+ * retain the actual factory and its returned Promise identities. */
+function isScummFactory(value: unknown): value is ScummModuleFactory {
+  return typeof value === "function";
 }

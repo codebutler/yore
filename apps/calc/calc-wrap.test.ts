@@ -1,3 +1,5 @@
+import { itemAt } from "../../sdk/std/array.ts";
+import { required as requiredFixtureValue } from "../../sdk/std/testing/required.ts";
 import { expect, test } from "bun:test";
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
@@ -20,13 +22,20 @@ import { createFakes } from "../../sdk/wren/runtime/testing/fakes.ts";
 test("the installed Wren calculator agrees with the original arithmetic engine", async () => {
   const source = await readFile(new URL("./calc.wap", import.meta.url), "utf8");
   const project = parseProject(source);
-  expect(project.project.app?.entries[0]?.startup).toBe("f_calc");
+  expect(itemAt(project.project.app.entries, 0)?.startup).toBe("f_calc");
   expect(project.forms[0]?.doc.form.name).toBe("CalcForm");
   const calcState = project.modules.find((module) => module.name === "CalcState");
   expect(calcState).toBeDefined();
   const vm = await createTestVM({ stdlib: true });
   try {
-    expect(await vm.interpret(calcState!.code)).toBe(0);
+    expect(
+      await vm.interpret(
+        requiredFixtureValue(
+          calcState,
+          "the installed Wren calculator agrees with the original arithmetic engine requires calcState",
+        ).code,
+      ),
+    ).toBe(0);
     for (const expression of [
       "1/3",
       "1/100000000",
@@ -55,14 +64,14 @@ test("the installed Wren calculator agrees with the original arithmetic engine",
     expect(vm.output()).toBe("-7\n-0.07\n");
     expect(vm.errors()).toEqual([]);
   } finally {
-    vm.dispose();
+    await vm.dispose();
   }
 });
 
 test("Calc's form code only wires behaviour", async () => {
   const source = await readFile(new URL("./calc.wap", import.meta.url), "utf8");
   const project = parseProject(source);
-  const doc = project.forms[0]!.doc;
+  const doc = project.forms[0].doc;
   for (const look of [
     ".hover(",
     ".active(",
@@ -75,7 +84,11 @@ test("Calc's form code only wires behaviour", async () => {
     "Screen.mobile",
   ])
     expect(doc.code).not.toContain(look);
-  const control = (name: string) => doc.controls.find((c) => c.name === name)!;
+  const control = (name: string) =>
+    requiredFixtureValue(
+      doc.controls.find((c) => c.name === name),
+      "Calc's form code only wires behaviour requires doc.controls.find((c) => c.name === name)",
+    );
   for (const name of ["keyAdd", "keySubtract", "keyMultiply", "keyDivide"])
     expect(control(name).states?.selected).toEqual({
       background: "accent@0.28",
@@ -89,7 +102,7 @@ test("Calc's form code only wires behaviour", async () => {
 
 test("Calc's looks: bold operators, 18px keys (28px on mobile), the display's padding", async () => {
   const source = await readFile(new URL("./calc.wap", import.meta.url), "utf8");
-  const doc = parseProject(source).forms[0]!.doc;
+  const doc = parseProject(source).forms[0].doc;
   const keys = doc.controls.filter((c) => c.name.startsWith("key") && c.name !== "keypad");
   expect(keys).toHaveLength(19);
   const bold = keys
@@ -103,7 +116,10 @@ test("Calc's looks: bold operators, 18px keys (28px on mobile), the display's pa
     expect(key.props.font).toBe(`default 18px${weight}`);
     expect(key.mobile?.font).toBe(`default 28px${weight}`);
   }
-  const display = doc.controls.find((c) => c.name === "resultText")!;
+  const display = requiredFixtureValue(
+    doc.controls.find((c) => c.name === "resultText"),
+    "Calc's looks: bold operators, 18px keys (28px on mobile), the display's padding requires doc.controls.find((c) => c.name === \"resultText\")",
+  );
   expect([display.props.padX, display.props.padY]).toEqual([10, 8]);
   expect([display.mobile?.padX, display.mobile?.padY]).toEqual([20, 18]);
 });
@@ -113,7 +129,7 @@ test("Calc's looks: bold operators, 18px keys (28px on mobile), the display's pa
 // still reaches each key (they keep their tab indexes).
 test("Calc's keys do not take the focus on press, and stay Tab stops", async () => {
   const source = await readFile(new URL("./calc.wap", import.meta.url), "utf8");
-  const doc = parseProject(source).forms[0]!.doc;
+  const doc = parseProject(source).forms[0].doc;
   const keys = doc.controls.filter((c) => c.type === "Button");
   expect(keys).toHaveLength(19);
   for (const key of keys) {
@@ -125,13 +141,17 @@ test("Calc's keys do not take the focus on press, and stay Tab stops", async () 
 
 test("Calc's form has no Load handler: its display and operator keys are bound rows", async () => {
   const source = await readFile(new URL("./calc.wap", import.meta.url), "utf8");
-  const doc = parseProject(source).forms[0]!.doc;
+  const doc = parseProject(source).forms[0].doc;
   expect(doc.form.handlers?.Load).toBeUndefined();
   expect(doc.code).not.toContain("formLoad");
   expect(doc.code).not.toContain("CalcState.init");
   expect(doc.code).not.toContain("bindText");
   expect(doc.code).not.toContain("bindSelected");
-  const control = (name: string) => doc.controls.find((c) => c.name === name)!;
+  const control = (name: string) =>
+    requiredFixtureValue(
+      doc.controls.find((c) => c.name === name),
+      "Calc's form has no Load handler: its display and operator keys are bound rows requires doc.controls.find((c) => c.name === name)",
+    );
   expect(control("resultText").binds).toEqual({ text: { formula: "CalcState.display" } });
   expect(control("resultText").props.text).toBe("resultText");
   const tags = { keyAdd: "+", keySubtract: "-", keyMultiply: "*", keyDivide: "/" };
@@ -196,7 +216,7 @@ test("Calc's formulas check clean in the language service, and a wrong one is re
     kind: "class",
     name: "String",
   });
-  const formDoc = project.forms[0]!.doc;
+  const formDoc = project.forms[0].doc;
   const wrong = replaceForm(
     project,
     "f_calc",

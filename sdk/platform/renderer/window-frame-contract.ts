@@ -69,20 +69,24 @@ export function normalizeWindowFrameGeometry(geometry: WindowFrameGeometry): Win
   } = {};
   for (const key of lengthGeometryKeys) {
     if (!Object.prototype.hasOwnProperty.call(geometry, key)) continue;
-    const value = geometry[key] ?? null;
+    const value: unknown = geometry[key] ?? null;
     if (value !== null) {
       if (
         typeof value !== "number" &&
-        (typeof value !== "object" || value.unit !== "percent" || typeof value.value !== "number")
+        (typeof value !== "object" ||
+          !("unit" in value) ||
+          value.unit !== "percent" ||
+          !("value" in value) ||
+          typeof value.value !== "number")
       )
         throw new Error(`Unsupported frame ${key} length`);
       const number = typeof value === "number" ? value : value.value;
+      if (typeof number !== "number") throw new Error(`Unsupported frame ${key} length`);
       if (!Number.isFinite(number)) throw new Error(`Frame ${key} must be finite`);
       if ((key === "width" || key === "height") && number < 0)
         throw new Error(`Frame ${key} must be nonnegative`);
-    }
-    normalized[key] =
-      value !== null && typeof value !== "number" ? { unit: "percent", value: value.value } : value;
+      normalized[key] = typeof value === "number" ? value : { unit: "percent", value: number };
+    } else normalized[key] = null;
   }
   if (Object.prototype.hasOwnProperty.call(geometry, "zIndex")) {
     const zIndex = geometry.zIndex ?? null;
@@ -196,17 +200,23 @@ export function validateWindowFrameSnapshotGeometry(snapshot: RenderSnapshot): v
   for (const child of snapshot.children) validateWindowFrameSnapshotGeometry(child);
 }
 
-function copyPaperColor(value: RgbColor, name: string, opaque = false): RgbColor {
+function copyPaperColor(value: unknown, name: string, opaque = false): RgbColor {
   if (!value || typeof value !== "object")
     throw new Error(`window paper ${name} must be a valid${opaque ? " opaque" : ""} RGB color`);
-  const rgb = value.rgb;
-  const opacity = value.opacity;
-  const red = rgb?.[0],
-    green = rgb?.[1],
-    blue = rgb?.[2];
+  const rgb: unknown = "rgb" in value ? value.rgb : undefined;
+  const opacity = "opacity" in value ? value.opacity : undefined;
+  if (!Array.isArray(rgb))
+    throw new Error(`window paper ${name} must be a valid${opaque ? " opaque" : ""} RGB color`);
+  const channels: readonly unknown[] = rgb;
+  const red = channels[0],
+    green = channels[1],
+    blue = channels[2];
   if (
-    !Array.isArray(rgb) ||
-    rgb.length !== 3 ||
+    channels.length !== 3 ||
+    typeof red !== "number" ||
+    typeof green !== "number" ||
+    typeof blue !== "number" ||
+    typeof opacity !== "number" ||
     !Number.isFinite(red) ||
     red < 0 ||
     red > 255 ||
@@ -229,21 +239,19 @@ function copyPaperColor(value: RgbColor, name: string, opaque = false): RgbColor
 }
 
 /** Validate and own one coherent paper appearance before retained mutation. */
-export function copyWindowFramePaperAppearance(
-  value: WindowFramePaperAppearance,
-): WindowFramePaperAppearance {
+export function copyWindowFramePaperAppearance(value: unknown): WindowFramePaperAppearance {
   if (!value || typeof value !== "object")
     throw new Error("window paper appearance must be an object");
-  const colorId = value.colorId;
-  const palette = value.palette;
+  const colorId = "colorId" in value ? value.colorId : undefined;
+  const palette = "palette" in value ? value.palette : undefined;
   if (colorId !== null && typeof colorId !== "string")
     throw new Error("window paper color id must be a string or null");
   if (!palette || typeof palette !== "object") throw new Error("window paper palette is required");
-  const accent = palette.accent;
-  const paper = palette.paper;
-  const ink = palette.ink;
-  const lineColor = palette.lineColor;
-  const thumb = palette.thumb;
+  const accent = "accent" in palette ? palette.accent : undefined;
+  const paper = "paper" in palette ? palette.paper : undefined;
+  const ink = "ink" in palette ? palette.ink : undefined;
+  const lineColor = "lineColor" in palette ? palette.lineColor : undefined;
+  const thumb = "thumb" in palette ? palette.thumb : undefined;
   return Object.freeze({
     colorId,
     palette: Object.freeze({
@@ -378,11 +386,11 @@ export interface WindowFrameProjectionInput {
 
 export interface PreparedWindowFrameProjection {
   /** Apply the prevalidated realization without public callbacks. */
-  commit(): void;
+  commit(this: void): void;
   /** Restore the prior accepted realization after a prepublication failure. */
-  rollback(): void;
+  rollback(this: void): void;
   /** Publish presentation work; a superseded token is a successful no-op. */
-  publish(): void;
+  publish(this: void): void;
 }
 
 export interface WindowFrameRendererContract<TTree> {
@@ -421,7 +429,7 @@ export interface WindowFrameContextSample {
  *  away, `consume` also keeps the click from the frame's other listeners. */
 export type WindowFrameContextHandler = (
   sample: WindowFrameContextSample,
-) => WidgetEventResponse | void;
+) => WidgetEventResponse | undefined;
 
 export interface WindowFrameTitleEdit {
   readonly initial: string;

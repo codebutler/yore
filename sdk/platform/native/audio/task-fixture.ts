@@ -1,4 +1,5 @@
 // Deterministic graph task used by the host-lifetime regression suite.
+import { promiseFrom } from "../../../std/promise.ts";
 import { getAudioCtx, getMasterGain } from "../../audio.ts";
 import { readAudioAsset } from "../../audio-assets.ts";
 import type { AudioTaskDefinition } from "../../audio-task.ts";
@@ -18,9 +19,18 @@ export async function create(options: {
       Atomics.store(started, 0, 1);
       Atomics.notify(started, 0);
       return new Promise<Response>((resolve, reject) => {
-        init?.signal?.addEventListener("abort", () => reject(init.signal!.reason), {
-          once: true,
-        });
+        const signal = init?.signal;
+        signal?.addEventListener(
+          "abort",
+          () => {
+            // AbortSignal.reason may be any value; preserve the cancellation reason exactly.
+            // oxlint-disable-next-line typescript/prefer-promise-reject-errors
+            reject(signal.reason);
+          },
+          {
+            once: true,
+          },
+        );
       });
     };
     try {
@@ -30,23 +40,28 @@ export async function create(options: {
     }
   }
   if (options.fail) throw new Error("fixture initialization failed");
-  const context = getAudioCtx()!,
-    master = getMasterGain()!;
+  const context = getAudioCtx(),
+    master = getMasterGain();
+  if (!context || !master) throw new Error("Audio task fixture requires a bound graph");
   const oscillator = context.createOscillator();
   oscillator.frequency.value = 440;
   oscillator.connect(master);
   oscillator.start();
   return {
-    async call(method, args) {
-      if (method === "gain") master.gain.value = args[0] as number;
-      else if (method === "fail") throw new Error("fixture command failed");
-      return context.currentTime;
+    call(method, args) {
+      return promiseFrom(() => {
+        if (method === "gain") master.gain.value = args[0] as number;
+        else if (method === "fail") throw new Error("fixture command failed");
+        return context.currentTime;
+      });
     },
     snapshot: () => context.currentTime,
-    async dispose() {
-      oscillator.stop();
-      oscillator.disconnect();
-      if (options.failDispose) throw new Error("fixture disposal failed");
+    dispose() {
+      return promiseFrom(() => {
+        oscillator.stop();
+        oscillator.disconnect();
+        if (options.failDispose) throw new Error("fixture disposal failed");
+      });
     },
   };
 }

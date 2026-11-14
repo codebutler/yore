@@ -23,6 +23,7 @@ import {
   parseClassDoc,
   type WrenClass,
 } from "../../sdk/wren/reference.ts";
+import { propertyAt } from "../../sdk/std/record.ts";
 
 /** The language guide, in reading order. `keywords` feed the Index, so a
  *  reader who types "interpolation" lands on Strings. */
@@ -196,7 +197,7 @@ export function createWrenCatalog(
       fetchText("vendor/wren-docs/src/wren_opt_random.wren"),
       fetchText("vendor/wren-docs/src/wren_opt_meta.wren"),
     ]);
-    core = coreClasses({ c: c!, wren: wren!, optional: [random!, meta!] });
+    core = coreClasses({ c: c, wren: wren, optional: [random, meta] });
   }
 
   /** The scriptable apps' classes — the App Classes page's rows. */
@@ -219,10 +220,10 @@ export function createWrenCatalog(
       "| --- | --- | --- |",
     ];
     for (const d of dictionaries) {
-      const app = apps[d.appId];
+      const app = propertyAt(apps, d.appId);
       const name = app?.help ? `[${d.label}](help://app:${d.appId})` : d.label;
       lines.push(
-        `| \`${d.className}\` | ${name} | ${Object.keys(d.verbs)
+        `| \`${String(d.className)}\` | ${name} | ${Object.keys(d.verbs)
           .map((v) => `\`${v}\``)
           .join(", ")} |`,
       );
@@ -323,13 +324,15 @@ export function createWrenCatalog(
         return `${md.trimEnd()}\n\n${ATTRIBUTION}\n`;
       }
       const coreMatch = /^wren:core:(.+)$/.exec(value);
-      if (coreMatch && core.has(coreMatch[1]!)) {
-        const name = coreMatch[1]!;
+      if (coreMatch && core.has(coreMatch[1])) {
+        const name = coreMatch[1];
         const doc = parseClassDoc(await fetchText(classDocPath("core", name)));
         const importLine = (OPTIONAL_CLASSES as readonly string[]).includes(name)
           ? `import "${name.toLowerCase()}" for ${name}`
           : undefined;
-        return classPageMarkdown(core.get(name)!, doc, {
+        const coreClass = core.get(name);
+        if (!coreClass) throw new Error(`Missing Wren core class: ${name}`);
+        return classPageMarkdown(coreClass, doc, {
           linkFor,
           importLine,
           footer: ATTRIBUTION,

@@ -2,10 +2,11 @@
 // change the TypeScript (types, JSDoc, @wren-* tags) and regenerate.
 
 import { constructorsOf, type ClassImpl, type ServiceBinding } from "../../../bindings/define.ts";
-import { compact, handleClass, nul } from "../../../bindings/marshal.ts";
+import { compact, handleClass, nul, type VariantFields } from "../../../bindings/marshal.ts";
 import * as M from "../../../../gui/sheet.ts";
 import * as D from "./index.ts";
 import type { SheetImage as S_SheetImage } from "../../../../gui/internal/widgets/sheet.ts";
+import type { SheetImageAction as U_SheetImageAction } from "../../../../gui/internal/widgets/sheet.ts";
 import { membersWidget } from "../toolkit/host.ts";
 
 export const membersSheet = (o: M.Sheet): ClassImpl<typeof D.Sheet> => {
@@ -85,13 +86,14 @@ export const membersSheet = (o: M.Sheet): ClassImpl<typeof D.Sheet> => {
       },
       ImageAction: (fire) => {
         o.onImageAction((p0) => {
+          const sample = p0 as VariantFields<U_SheetImageAction>;
           fire({
             e: {
-              type: (p0 as unknown as Readonly<Record<string, never>>).type,
-              imageId: nul((p0 as unknown as Readonly<Record<string, never>>).imageId),
-              anchor: nul((p0 as unknown as Readonly<Record<string, never>>).anchor),
-              w: nul((p0 as unknown as Readonly<Record<string, never>>).w),
-              h: nul((p0 as unknown as Readonly<Record<string, never>>).h),
+              type: sample.type,
+              imageId: nul(sample.imageId),
+              anchor: nul(sample.anchor),
+              w: nul(sample.w),
+              h: nul(sample.h),
             },
           });
         });

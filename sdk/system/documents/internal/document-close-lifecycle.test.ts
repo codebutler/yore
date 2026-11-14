@@ -1,3 +1,4 @@
+import { fixturePromise } from "../../../std/testing/promise.ts";
 import { expect, test } from "bun:test";
 import { authorizeDocumentClose } from "./document-close-lifecycle.ts";
 
@@ -15,9 +16,11 @@ test("accepted document close awaits persistence after confirmation", async () =
   const authorization = authorizeDocumentClose({
     draft: true,
     edited: true,
-    confirmDelete: async () => {
-      events.push("confirmed");
-      return true;
+    confirmDelete: () => {
+      return fixturePromise(() => {
+        events.push("confirmed");
+        return true;
+      });
     },
     beforeClose: async () => {
       events.push("save-started");
@@ -38,7 +41,7 @@ test("cancel skips persistence and exact falsey save failures reject authorizati
     await authorizeDocumentClose({
       draft: true,
       edited: true,
-      confirmDelete: async () => false,
+      confirmDelete: () => fixturePromise(() => false),
       beforeClose: () => {
         saves++;
       },
@@ -51,9 +54,13 @@ test("cancel skips persistence and exact falsey save failures reject authorizati
     await authorizeDocumentClose({
       draft: false,
       edited: false,
-      confirmDelete: async () => {
-        throw new Error("saved documents do not prompt");
+      confirmDelete: () => {
+        return fixturePromise(() => {
+          throw new Error("saved documents do not prompt");
+        });
       },
+      // Retain the original failure value in this propagation/cleanup regression.
+      // oxlint-disable-next-line typescript/prefer-promise-reject-errors
       beforeClose: () => Promise.reject(undefined),
     });
   } catch (error) {

@@ -21,8 +21,14 @@ export function createBrowserIdentityPersistence(): IdentityPersistence & {
         if (db.objectStoreNames.contains("identity")) db.deleteObjectStore("identity");
         db.createObjectStore("identity");
       };
-      req.onsuccess = () => resolve(req.result);
-      req.onerror = () => reject(req.error);
+      req.onsuccess = () => {
+        resolve(req.result);
+      };
+      req.onerror = () => {
+        // Preserve the native IndexedDB failure, including its nullable error value.
+        // oxlint-disable-next-line typescript/prefer-promise-reject-errors
+        reject(req.error);
+      };
     });
     return identityDb;
   }
@@ -35,15 +41,25 @@ export function createBrowserIdentityPersistence(): IdentityPersistence & {
         const db = req.result;
         if (!db.objectStoreNames.contains("identity")) db.createObjectStore("identity");
       };
-      req.onsuccess = () => resolve(req.result);
-      req.onerror = () => reject(req.error || new Error("IDB open failed"));
+      req.onsuccess = () => {
+        resolve(req.result);
+      };
+      req.onerror = () => {
+        reject(req.error || new Error("IDB open failed"));
+      };
     });
     return neighborDb;
   }
   function reqP<T>(req: IDBRequest<T>): Promise<T> {
     return new Promise((resolve, reject) => {
-      req.onsuccess = () => resolve(req.result);
-      req.onerror = () => reject(req.error);
+      req.onsuccess = () => {
+        resolve(req.result);
+      };
+      req.onerror = () => {
+        // Preserve the native IndexedDB failure, including its nullable error value.
+        // oxlint-disable-next-line typescript/prefer-promise-reject-errors
+        reject(req.error);
+      };
     });
   }
   function assertLive(): void {
@@ -72,8 +88,14 @@ export function createBrowserIdentityPersistence(): IdentityPersistence & {
       return new Promise<NetFsIdentity | null>((resolve, reject) => {
         const transaction = db.transaction("identity", "readonly");
         const request = transaction.objectStore("identity").get("me");
-        request.onsuccess = () => resolve(request.result || null);
-        request.onerror = () => reject(request.error);
+        request.onsuccess = () => {
+          resolve(request.result || null);
+        };
+        request.onerror = () => {
+          // Preserve the native IndexedDB failure, including its nullable error value.
+          // oxlint-disable-next-line typescript/prefer-promise-reject-errors
+          reject(request.error);
+        };
       });
     },
     async writeNeighborIdentity(record) {
@@ -82,8 +104,14 @@ export function createBrowserIdentityPersistence(): IdentityPersistence & {
       return new Promise<void>((resolve, reject) => {
         const transaction = db.transaction("identity", "readwrite");
         transaction.objectStore("identity").put(record, "me");
-        transaction.oncomplete = () => resolve();
-        transaction.onerror = () => reject(transaction.error);
+        transaction.oncomplete = () => {
+          resolve();
+        };
+        transaction.onerror = () => {
+          // Preserve the native IndexedDB failure, including its nullable error value.
+          // oxlint-disable-next-line typescript/prefer-promise-reject-errors
+          reject(transaction.error);
+        };
       });
     },
     dispose() {

@@ -727,7 +727,9 @@ describe("DesktopInputRouter", () => {
     expect(upper.root.pointers.map((sample) => sample.type)).toEqual(["down", "up"]);
     expect(lower.root.pointers).toHaveLength(0);
 
-    upper.root.onMeasure = () => host.roots.change(upper.root, { visible: upper.root.visible });
+    upper.root.onMeasure = () => {
+      host.roots.change(upper.root, { visible: upper.root.visible });
+    };
     expect(
       host.router.pointer(
         { type: "down", x: 10, y: 10, pointerId: 8, button: 0, buttons: 1 },
@@ -920,7 +922,9 @@ describe("DesktopInputRouter", () => {
       if (pointerId === 1) throw new Error("first cancellation failed");
     };
 
-    expect(() => host.roots.retire(retiring.root)).toThrow("first cancellation failed");
+    expect(() => {
+      host.roots.retire(retiring.root);
+    }).toThrow("first cancellation failed");
     expect(retiring.root.cancellations).toEqual([1, 2]);
     host.dispose();
   });

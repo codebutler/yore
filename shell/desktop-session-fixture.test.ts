@@ -1,3 +1,4 @@
+import { fixturePromise } from "../sdk/std/testing/promise.ts";
 import type { AppVfs } from "../sdk/system/files/internal/vfs-instance.ts";
 import type { DesktopWindowSystem } from "../sdk/system/windows/internal/desktop-window-system.ts";
 // Explicit headless service fixture for the component integration tests. Production
@@ -96,7 +97,7 @@ export function desktopSessionFixture(
       isMobile,
       getEdge,
       workingArea,
-      getIdentity: async () => ({}),
+      getIdentity: () => fixturePromise(() => ({})),
       isNarrowViewport,
       prefersReducedMotion: () => environment.services.preferences.read().reducedMotion,
       onItemHover: () => {},
@@ -122,7 +123,9 @@ export function desktopSessionFixture(
       },
       isDesktopSwitching: () => false,
       closeWindow: (win) => {
-        void actions.closeWindow(win).catch((error) => onError("close", error));
+        void actions.closeWindow(win).catch((error: unknown) => {
+          onError("close", error);
+        });
       },
       minimizeWindow: actions.minimizeWindow,
       restoreWindow: actions.restoreWindow,
@@ -138,7 +141,9 @@ export function desktopSessionFixture(
     },
     clock: {
       toggleAppVisibility: (id) => {
-        void runtime.toggleAppVisibility(id).catch((error) => onError(id, error));
+        void runtime.toggleAppVisibility(id).catch((error: unknown) => {
+          onError(id, error);
+        });
       },
       isMobile,
       isPageHidden: () => false,

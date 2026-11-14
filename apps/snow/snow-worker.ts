@@ -23,6 +23,6 @@ workerCanvas()
   .onPaint(({ painter: p }) => {
     p.clear();
     for (let i = 0; i + 1 < cells.length; i += 2) {
-      p.drawRect(cells[i]! * CELL + 1, cells[i + 1]! * CELL + 1, CELL - 2, CELL - 2, FLAKE_PAINT);
+      p.drawRect(cells[i] * CELL + 1, cells[i + 1] * CELL + 1, CELL - 2, CELL - 2, FLAKE_PAINT);
     }
   });

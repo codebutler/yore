@@ -43,5 +43,5 @@ System.print(Same == Contacts)`);
   // A library that is not there says which file.
   expect(await vm.interpret(`import "missing.wrench" for X`)).not.toBe(0);
   expect(JSON.stringify(vm.errors())).toContain("/Home/Apps/missing.wrench");
-  vm.dispose();
+  await vm.dispose();
 });

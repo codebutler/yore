@@ -130,12 +130,12 @@ export function stepRope(rope: Rope, elapsed: number, gravity = GRAVITY): boolea
   const beforeY = new Float64Array(y);
   for (let s = 0; s < steps; s++) {
     for (let i = 1; i < n; i++) {
-      const vx = (x[i]! - px[i]!) * DAMPING;
-      const vy = (y[i]! - py[i]!) * DAMPING + gravity * STEP * STEP;
-      px[i] = x[i]!;
-      py[i] = y[i]!;
-      x[i] = x[i]! + vx;
-      y[i] = y[i]! + vy;
+      const vx = (x[i] - px[i]) * DAMPING;
+      const vy = (y[i] - py[i]) * DAMPING + gravity * STEP * STEP;
+      px[i] = x[i];
+      py[i] = y[i];
+      x[i] = x[i] + vx;
+      y[i] = y[i] + vy;
     }
     for (let pass = 0; pass < PASSES; pass++) {
       x[0] = rope.from.x;
@@ -143,17 +143,17 @@ export function stepRope(rope: Rope, elapsed: number, gravity = GRAVITY): boolea
       x[n] = rope.to.x;
       y[n] = rope.to.y;
       for (let i = 0; i < n; i++) {
-        const dx = x[i + 1]! - x[i]!;
-        const dy = y[i + 1]! - y[i]!;
+        const dx = x[i + 1] - x[i];
+        const dy = y[i + 1] - y[i];
         const d = Math.hypot(dx, dy) || 1e-9;
         const diff = (d - rope.rest) / d;
         const w0 = i === 0 ? 0 : 0.5;
         const w1 = i + 1 === n ? 0 : 0.5;
         const k = w0 + w1 || 1;
-        x[i] = x[i]! + (dx * diff * w0) / k;
-        y[i] = y[i]! + (dy * diff * w0) / k;
-        x[i + 1] = x[i + 1]! - (dx * diff * w1) / k;
-        y[i + 1] = y[i + 1]! - (dy * diff * w1) / k;
+        x[i] = x[i] + (dx * diff * w0) / k;
+        y[i] = y[i] + (dy * diff * w0) / k;
+        x[i + 1] = x[i + 1] - (dx * diff * w1) / k;
+        y[i + 1] = y[i + 1] - (dy * diff * w1) / k;
       }
     }
     x[0] = rope.from.x;
@@ -163,7 +163,7 @@ export function stepRope(rope: Rope, elapsed: number, gravity = GRAVITY): boolea
   }
   let moved = 0;
   for (let i = 0; i <= n; i++)
-    moved = Math.max(moved, Math.abs(x[i]! - before[i]!), Math.abs(y[i]! - beforeY[i]!));
+    moved = Math.max(moved, Math.abs(x[i] - before[i]), Math.abs(y[i] - beforeY[i]));
   if (steps > 0 && moved < STILL_PX) rope.still++;
   else if (steps > 0) rope.still = 0;
   // Pulses travel on; one past the end is spent.
@@ -188,8 +188,8 @@ export function bounceRope(rope: Rope, speed = BOUNCE): void {
   const ny = -dx / d;
   for (let i = 1; i < rope.n; i++) {
     const w = Math.sin((Math.PI * i) / rope.n);
-    rope.px[i] = rope.px[i]! + nx * speed * STEP * w;
-    rope.py[i] = rope.py[i]! + ny * speed * STEP * w;
+    rope.px[i] = rope.px[i] + nx * speed * STEP * w;
+    rope.py[i] = rope.py[i] + ny * speed * STEP * w;
   }
   wake(rope);
 }
@@ -207,7 +207,7 @@ export function pulseRope(rope: Rope, now: number): boolean {
 /** The rope's points, `from` first. */
 export function ropePoints(rope: Rope): Point[] {
   const out: Point[] = [];
-  for (let i = 0; i <= rope.n; i++) out.push({ x: rope.x[i]!, y: rope.y[i]! });
+  for (let i = 0; i <= rope.n; i++) out.push({ x: rope.x[i], y: rope.y[i] });
   return out;
 }
 
@@ -219,11 +219,11 @@ export function ropeLength(rope: Rope): number {
 /** The point `distance` px along the rope from `from` (clamped to the ends). */
 export function pointAlong(points: readonly Point[], distance: number): Point {
   if (points.length === 0) return { x: 0, y: 0 };
-  if (distance <= 0) return points[0]!;
+  if (distance <= 0) return points[0];
   let walked = 0;
   for (let i = 1; i < points.length; i++) {
-    const a = points[i - 1]!;
-    const b = points[i]!;
+    const a = points[i - 1];
+    const b = points[i];
     const step = Math.hypot(b.x - a.x, b.y - a.y);
     if (walked + step >= distance) {
       const t = step === 0 ? 0 : (distance - walked) / step;
@@ -231,7 +231,7 @@ export function pointAlong(points: readonly Point[], distance: number): Point {
     }
     walked += step;
   }
-  return points[points.length - 1]!;
+  return points[points.length - 1];
 }
 
 /**

@@ -52,7 +52,14 @@ export class Subscription {
   private constructor(cancel: () => void, signal?: AbortSignal) {
     this.#cancel = cancel;
     if (signal?.aborted) this.cancel();
-    else signal?.addEventListener("abort", () => this.cancel(), { once: true });
+    else
+      signal?.addEventListener(
+        "abort",
+        () => {
+          this.cancel();
+        },
+        { once: true },
+      );
   }
 
   /** Whether it still delivers events. */

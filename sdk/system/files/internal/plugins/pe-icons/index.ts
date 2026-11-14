@@ -1,3 +1,4 @@
+import type { Inspection } from "../../plugins.js";
 // pe-icons VFS plugin — heavy half (cheap matchers live in
 // sdk/system/files/internal/plugins.js). A pure-inspect plugin: Windows executables
 // (.exe/.dll/.scr) and standalone .ico files show their REAL embedded
@@ -7,7 +8,7 @@
 
 import { peIcon, peInfo, decodeIcoFile, type RgbaImage } from "./pe-resources.ts";
 
-const MACHINES: Record<number, string> = {
+const MACHINES: Partial<Record<number, string>> = {
   0x014c: "x86",
   0x8664: "x86-64",
   0x01c0: "ARM",
@@ -15,7 +16,7 @@ const MACHINES: Record<number, string> = {
   0x0200: "Itanium",
 };
 
-const SUBSYSTEMS: Record<number, string> = {
+const SUBSYSTEMS: Partial<Record<number, string>> = {
   1: "Native",
   2: "Windows GUI",
   3: "Windows console",
@@ -29,13 +30,13 @@ interface InspectIo {
 }
 
 interface VfsEntryish {
-  path?: string;
+  path?: string | null;
   name?: string;
   origName?: string;
 }
 
 function entryName(entry: VfsEntryish): string {
-  return String(entry.origName || entry.name || "").toLowerCase();
+  return (entry.origName || entry.name || "").toLowerCase();
 }
 
 async function iconGlyph(
@@ -53,7 +54,7 @@ async function iconGlyph(
 }
 
 /** Provider hook for type-detect.js's chain. */
-export async function inspect(entry: VfsEntryish, io: InspectIo): Promise<object | null> {
+export async function inspect(entry: VfsEntryish, io: InspectIo): Promise<Inspection | null> {
   const name = entryName(entry);
   if (!entry.path) return null;
 
@@ -75,7 +76,7 @@ export async function inspect(entry: VfsEntryish, io: InspectIo): Promise<object
     const fields: Record<string, string> = {
       Machine: MACHINES[info.machine] || `0x${info.machine.toString(16)}`,
       Subsystem: SUBSYSTEMS[info.subsystem] || String(info.subsystem),
-      Linker: `${info.linkerMajor}.${info.linkerMinor}`,
+      Linker: `${String(info.linkerMajor)}.${String(info.linkerMinor)}`,
     };
     const icon = await iconGlyph(peIcon(bytes)).catch(() => null);
     return {

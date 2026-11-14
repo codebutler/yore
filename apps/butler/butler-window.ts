@@ -282,7 +282,7 @@ export function createButlerDriver(
       };
       voice
         .speak(text)
-        .catch((error) => {
+        .catch((error: unknown) => {
           console.error("[butler] speech failed", error);
         })
         .then(() => {
@@ -307,7 +307,9 @@ export function createButlerDriver(
     windowRect: () => window.rect(),
     moveWindow: (left, top, durationMs) => window.moveTo(left, top, durationMs),
     speak: (t: string) => revealAndSpeak(t),
-    think: (t: string) => renderThought(t),
+    think: (t: string) => {
+      renderThought(t);
+    },
     stopSpeak: stopSpeaking,
   });
 
@@ -333,7 +335,9 @@ export function createButlerDriver(
     think: (text) => agent.think(text),
     moveTo: (x, y, speed) => agent.moveTo(x, y, speed),
     gestureAt: (x, y) => agent.gestureAt(x, y),
-    stopAgent: () => agent.stop(),
+    stopAgent: () => {
+      agent.stop();
+    },
     animations: () => STANDARD_ANIMATIONS.slice(),
     revealAndSpeak,
     stopSpeaking,
@@ -342,7 +346,9 @@ export function createButlerDriver(
     setError,
     showTipBalloon,
     setTipExpanded,
-    unlockVoice: () => voice.unlock(),
+    unlockVoice: () => {
+      voice.unlock();
+    },
     setEngine: (id) => void (voice.voice = id),
     currentEngineId: () => voice.voice,
     teardown() {

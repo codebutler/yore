@@ -11,12 +11,9 @@
 // through, as values at start time); panning, playback rate and looping are
 // not, and say so by throwing where a guest asks for something it cannot get.
 
-/* eslint-disable */
-// @ts-nocheck — the guest-facing half of a vendor ABI.
-
 export interface ScheduledAudioOptions {
   /** One started buffer's samples, per channel, at `sampleRate`. */
-  onPcm(sampleRate: number, channels: Float32Array[]): void;
+  onPcm(sampleRate: number, channels: Float32Array<ArrayBuffer>[]): void;
 }
 
 class Param {
@@ -48,6 +45,8 @@ class Node {
   /** The product of the gains from here to the destination; 0 if unconnected. */
   level(): number {
     let level = 1;
+    // This cursor traverses the connected node chain; it does not capture a callback receiver.
+    // oxlint-disable-next-line typescript/no-this-alias
     for (let node: Node | null = this; node; node = node.output) {
       if (node instanceof Destination) return level;
       if (node instanceof Gain) level *= node.gain.value;
@@ -84,7 +83,7 @@ class Panner extends Node {
 }
 
 class Buffer {
-  readonly #channels: Float32Array[];
+  readonly #channels: Float32Array<ArrayBuffer>[];
   constructor(
     readonly numberOfChannels: number,
     readonly length: number,
@@ -125,7 +124,7 @@ export function createScheduledAudioContextClass(options: ScheduledAudioOptions)
     };
     readonly sampleRate: number;
     state = "running";
-    onstatechange = null;
+    onstatechange: ((event: Event) => void) | null = null;
     constructor(settings?: { sampleRate?: number }) {
       super();
       this.sampleRate = settings?.sampleRate ?? 48000;
@@ -153,13 +152,13 @@ export function createScheduledAudioContextClass(options: ScheduledAudioOptions)
       return new Buffer(channels, length, sampleRate);
     }
     createBufferSource() {
-      const context = this;
+      const currentTime = () => this.currentTime;
       class Source extends Node {
         buffer: Buffer | null = null;
         readonly playbackRate = new Param(1);
         loop = false;
         onended: (() => void) | null = null;
-        #timer = 0;
+        #timer: ReturnType<typeof setTimeout> | undefined;
         start(when = 0, offset = 0) {
           const buffer = this.buffer;
           if (!buffer) return;
@@ -173,11 +172,12 @@ export function createScheduledAudioContextClass(options: ScheduledAudioOptions)
             channels.push(data);
           }
           if (channels[0]?.length) options.onPcm(buffer.sampleRate, channels);
-          const ends =
-            Math.max(when, context.currentTime) + (buffer.length - first) / buffer.sampleRate;
+          const ends = Math.max(when, currentTime()) + (buffer.length - first) / buffer.sampleRate;
           this.#timer = setTimeout(
-            () => this.onended?.(),
-            Math.max(0, (ends - context.currentTime) * 1000),
+            () => {
+              this.onended?.();
+            },
+            Math.max(0, (ends - currentTime()) * 1000),
           );
         }
         stop() {

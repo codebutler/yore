@@ -80,7 +80,7 @@ export function exportWasm4Globals(bytes: Uint8Array): Uint8Array {
   let exportIndex = -1;
   let offset = 8;
   while (offset < bytes.length) {
-    const id = bytes[offset++]!;
+    const id = bytes[offset++];
     const [length, next] = readUnsigned(bytes, offset);
     const end = next + length;
     if (end > bytes.length) throw new Error("Invalid WASM section boundary");
@@ -93,7 +93,7 @@ export function exportWasm4Globals(bytes: Uint8Array): Uint8Array {
   }
   if (!defined) return bytes;
 
-  const existing = exportIndex < 0 ? null : sections[exportIndex]!.payload;
+  const existing = exportIndex < 0 ? null : sections[exportIndex].payload;
   const [existingCount, existingStart] = existing ? readUnsigned(existing, 0) : [0, 0];
   const names = new Set<string>();
   const exported = new Set<number>();
@@ -105,7 +105,7 @@ export function exportWasm4Globals(bytes: Uint8Array): Uint8Array {
       names.add(
         new TextDecoder().decode(existing.subarray(readUnsigned(existing, nameStart)[1], cursor)),
       );
-      const kind = existing[cursor++]!;
+      const kind = existing[cursor++];
       const [item, next] = readUnsigned(existing, cursor);
       cursor = next;
       if (kind === 3) exported.add(item);
@@ -115,7 +115,7 @@ export function exportWasm4Globals(bytes: Uint8Array): Uint8Array {
   let addedCount = 0;
   for (let index = imported; index < imported + defined; index++) {
     if (exported.has(index)) continue;
-    let name = `__wasm4_global_${index}`;
+    let name = `__wasm4_global_${String(index)}`;
     while (names.has(name)) name += "_";
     names.add(name);
     const encoded = new TextEncoder().encode(name);

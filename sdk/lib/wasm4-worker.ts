@@ -113,7 +113,7 @@ scope.onmessage = (event) => {
     if (debug)
       scope.postMessage({
         type: "trace",
-        message: `input ${message.gamepads.join(",")} ${message.x},${message.y} ${message.buttons}`,
+        message: `input ${message.gamepads.join(",")} ${String(message.x)},${String(message.y)} ${String(message.buttons)}`,
       });
     input.update(message.gamepads, message.x, message.y, message.buttons);
     return;
@@ -210,9 +210,13 @@ scope.onmessage = (event) => {
     apu = new Wasm4Apu();
     runtime = new Wasm4Runtime(message.diskName, {
       readDisk: () => message.disk,
-      writeDisk: (name, bytes) => scope.postMessage({ type: "disk", name, bytes }, [bytes.buffer]),
+      writeDisk: (name, bytes) => {
+        scope.postMessage({ type: "disk", name, bytes }, [bytes.buffer]);
+      },
       tone: (frequency, duration, volume, flags) => apu?.tone(frequency, duration, volume, flags),
-      trace: (trace) => scope.postMessage({ type: "trace", message: trace }),
+      trace: (trace) => {
+        scope.postMessage({ type: "trace", message: trace });
+      },
     });
     void runtime.load(message.bytes).then(() => {
       if (stopped) return;

@@ -122,8 +122,8 @@ async function snapshotFiles(
       const dot = "children" in file ? -1 : file.name.lastIndexOf(".");
       name =
         dot > 0
-          ? `${file.name.slice(0, dot)} (${suffix})${file.name.slice(dot)}`
-          : `${file.name} (${suffix})`;
+          ? `${file.name.slice(0, dot)} (${String(suffix)})${file.name.slice(dot)}`
+          : `${file.name} (${String(suffix)})`;
     }
     names.add(name);
     files.push({ ...file, name });

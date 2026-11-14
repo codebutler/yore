@@ -133,11 +133,17 @@ export function monFilterInput(placeholder: string, value: Signal<string>): Sear
   const raw = signal(untrack(() => value.get()));
   const field = new SearchField({ placeholder })
     .bindValue(raw)
-    .onInput((value) => raw.set(value))
+    .onInput((value) => {
+      raw.set(value);
+    })
     .grow()
     .minW(80)
     .spellcheck(false);
-  field.own(effect(() => value.set(raw.get().trim().toLowerCase())));
+  field.own(
+    effect(() => {
+      value.set(raw.get().trim().toLowerCase());
+    }),
+  );
   return field;
 }
 

@@ -54,7 +54,7 @@ export interface DesktopWindowRegistration {
   /** Publish presentation/state changes for this exact live generation. */
   changed(): void;
   /** Terminal roster removal. Stale calls are no-ops. */
-  unregister(): void;
+  unregister(this: void): void;
   /** Observe terminal removal of this exact registration generation. */
   onTerminal(callback: () => void): Dispose;
   /** A generation-owned delay, canceled by unregister/dispose. */
@@ -211,11 +211,13 @@ export class DesktopWindowSystem {
       if (ancestor === win || seen.has(ancestor)) return;
       seen.add(ancestor);
     }
-    if (this.#isRegistered(win) && this.#isRegistered(owner)) {
+    const childRecord = this.#registrations.get(win);
+    const ownerRecord = this.#registrations.get(owner);
+    if (childRecord?.active && ownerRecord?.active) {
       this.#owners.set(win, {
         owner,
-        childGeneration: this.#registrations.get(win)!.generation,
-        ownerGeneration: this.#registrations.get(owner)!.generation,
+        childGeneration: childRecord.generation,
+        ownerGeneration: ownerRecord.generation,
       });
       this.#activationOperation++;
     }
@@ -254,7 +256,7 @@ export class DesktopWindowSystem {
       this.#activationOperation++;
       if (registration.current()) this.#clearInputLead(win);
       if (previous && previousRegistration?.current() && previous._presentationAlive())
-        this.#syncInputLead(previous, previousRegistration.current);
+        this.#syncInputLead(previous, previousRegistration.current.bind(previousRegistration));
       else this.focusPrevious();
       if (index >= 0) this.#callbacks.windowsChanged();
     };
@@ -378,11 +380,14 @@ export class DesktopWindowSystem {
         if (!ownsOperation()) return null;
       }
       ordered = this.#shadowOrder(
-        group.slice().sort((a, b) => {
-          const x = frames.get(a)!;
-          const y = frames.get(b)!;
-          return x.left + x.top - y.left - y.top;
-        }),
+        group
+          .map((appWindow) => {
+            const frame = frames.get(appWindow);
+            if (!frame) throw new Error("Window group is missing its captured frame");
+            return { window: appWindow, frame };
+          })
+          .sort((a, b) => a.frame.left + a.frame.top - b.frame.left - b.frame.top)
+          .map(({ window: appWindow }) => appWindow),
         frames,
       );
     }
@@ -559,6 +564,7 @@ export class DesktopWindowSystem {
   show(win: Window, { bringToFront = true }: { bringToFront?: boolean } = {}): readonly Window[] {
     const record = this.#registrations.get(win);
     if (!record?.active) return [];
+    const stillActive = () => record.active;
     const members = this.members(win);
     const transitions = new Map<Window, ReturnType<Window["applyFrameState"]>>();
     for (const member of members) {
@@ -577,7 +583,7 @@ export class DesktopWindowSystem {
       const revealed = windowSystem(member).applyFrameState({ visible: true });
       if (revealed.current() && this.#isRegistered(member)) shown.push(member);
     }
-    if (bringToFront && record.active) this.bringToFront(win);
+    if (bringToFront && stillActive()) this.bringToFront(win);
     return shown;
   }
 
@@ -788,7 +794,7 @@ export class DesktopWindowSystem {
       current: () =>
         current() &&
         captured.every(
-          (record, index) => record.terminal || transitions[index]?.current() === true,
+          (record, index) => record.terminal || (transitions.at(index)?.current() ?? false),
         ),
       settle: () => {
         if (settled || !current()) return false;
@@ -895,7 +901,9 @@ export class DesktopWindowSystem {
       changed: () => {
         if (this.#current(record)) this.#callbacks.windowsChanged();
       },
-      unregister: () => this.#unregister(record, true),
+      unregister: () => {
+        this.#unregister(record, true);
+      },
       onTerminal: (callback) => {
         if (!this.#owned(record)) return () => {};
         record.terminalListeners.add(callback);
@@ -1062,23 +1070,36 @@ export class DesktopWindowSystem {
     frames: ReadonlyMap<Window, ReturnType<Window["frame"]>>,
   ): Window[] {
     if (input.length < 2) return input;
-    const indegree = new Map(input.map((win) => [win, 0]));
-    const edges = new Map(input.map((win) => [win, [] as Window[]]));
-    for (const a of input)
-      for (const b of input)
-        if (a !== b && this.#shadows(frames.get(a)!, frames.get(b)!)) {
-          edges.get(a)!.push(b);
-          indegree.set(b, indegree.get(b)! + 1);
+    type ShadowNode = {
+      window: Window;
+      frame: ReturnType<Window["frame"]>;
+      indegree: number;
+      edges: ShadowNode[];
+    };
+    const byWindow = new Map<Window, ShadowNode>();
+    for (const appWindow of input) {
+      const frame = frames.get(appWindow);
+      if (!frame) throw new Error("Window shadow ordering requires a captured frame");
+      byWindow.set(appWindow, { window: appWindow, frame, indegree: 0, edges: [] });
+    }
+    const nodes = input.map((appWindow) => {
+      const node = byWindow.get(appWindow);
+      if (!node) throw new Error("Window shadow node was not initialized");
+      return node;
+    });
+    for (const a of nodes)
+      for (const b of nodes)
+        if (a !== b && this.#shadows(a.frame, b.frame)) {
+          a.edges.push(b);
+          b.indegree++;
         }
-    const ready = input.filter((win) => indegree.get(win) === 0);
+    const ready = nodes.filter((node) => node.indegree === 0);
     const out: Window[] = [];
-    while (ready.length) {
-      const win = ready.shift()!;
-      out.push(win);
-      for (const target of edges.get(win)!) {
-        const next = indegree.get(target)! - 1;
-        indegree.set(target, next);
-        if (next === 0) ready.push(target);
+    for (let node = ready.shift(); node; node = ready.shift()) {
+      out.push(node.window);
+      for (const target of node.edges) {
+        target.indegree--;
+        if (target.indegree === 0) ready.push(target);
       }
     }
     return out.length === input.length ? out : input;

@@ -37,27 +37,27 @@ import type { TestRow, TestRowStatus, TestsModel } from "./tests-model.ts";
 
 export interface TestsViewOptions {
   readonly model: TestsModel;
-  onRunAll(): void;
-  onRerunFailed(): void;
-  onStop(): void;
+  onRunAll(): unknown;
+  onRerunFailed(): unknown;
+  onStop(): unknown;
   /** Run one row's test (a file-level row: its whole file). */
-  onRunRow(row: TestRow): void;
+  onRunRow(row: TestRow): unknown;
   /** Run it under the debugger: its breakpoints stop, and so does a failure. */
-  onDebugRow(row: TestRow): void;
+  onDebugRow(row: TestRow): unknown;
   /** Show a test file's Code tab at a line. */
-  onGoTo(file: string, line: number): void;
+  onGoTo(file: string, line: number): unknown;
   /** Open a menu at a viewport point (a right-click's). */
   openMenu(x: number, y: number, menu: Menu): void;
   /** Run tests on save was switched (the panel menu's row). */
-  onTestsOnSave(on: boolean): void;
+  onTestsOnSave(on: boolean): unknown;
   /** Run Tests' key, as the platform spells it ("Ctrl+;"), or null. */
   runTestsKey: string | null;
   /** Keep the picture a test drew as its snapshot `name` (a new one's Keep). */
-  onAcceptSnapshot(row: TestRow, name: string): void;
+  onAcceptSnapshot(row: TestRow, name: string): unknown;
   /** Throw away the picture a test drew for snapshot `name`. */
-  onRejectSnapshot(row: TestRow, name: string): void;
+  onRejectSnapshot(row: TestRow, name: string): unknown;
   /** Accept every snapshot the run left for review. */
-  onAcceptAllSnapshots(): void;
+  onAcceptAllSnapshots(): unknown;
 }
 
 export interface TestsView {
@@ -93,7 +93,7 @@ export function testRowName(row: TestRow): string {
 
 /** A row's time ("12 ms"), or "" before it has one. */
 export function testRowTime(row: TestRow): string {
-  return row.ms === null ? "" : `${Math.round(row.ms)} ms`;
+  return row.ms === null ? "" : `${String(Math.round(row.ms))} ms`;
 }
 
 /** Where a double-click goes: a failure's line, else the test's own. */
@@ -114,9 +114,9 @@ export function testOutputEntries(row: TestRow): ConsoleEntry[] {
 /** The commands for one test — a Tests row's right-click menu, a ▶'s menu:
  *  Run, Debug, and Go to Test when there is a line to go to. */
 export function testCommandItems(cmds: {
-  run(): void;
-  debug(): void;
-  goTo?: (() => void) | null;
+  run(): unknown;
+  debug(): unknown;
+  goTo?: (() => unknown) | null;
 }): Menu[] {
   const items = [
     new Menu("Run").icon("play").onClick(() => cmds.run()),
@@ -137,13 +137,15 @@ export function createTestsView(opts: TestsViewOptions): TestsView {
   });
 
   // ── Toolbar ─────────────────────────────────────────────────────────────
-  const tool = (icon: string, label: string, run: () => void) =>
+  const tool = (icon: string, label: string, run: () => unknown) =>
     new Button().look("tool").icon(icon).tooltip(label).ariaLabel(label).onClick(run);
   const search = new SearchField({ placeholder: "Filter tests" })
     .w(180)
     .minW(80)
     .bindValue(model.filter)
-    .onInput((text) => model.filter.set(text));
+    .onInput((text) => {
+      model.filter.set(text);
+    });
   const toolbar = new Toolbar().children([
     tool("play", "Run All Tests", () => opts.onRunAll())
       .shortcut(opts.runTestsKey)
@@ -198,7 +200,9 @@ export function createTestsView(opts: TestsViewOptions): TestsView {
     .rowSelection()
     .bindData(tableRows)
     .empty(`No tests yet. Run Tests${runKey} runs every test file.`)
-    .onRowClick(({ id }) => model.selected.set(id))
+    .onRowClick(({ id }) => {
+      model.selected.set(id);
+    })
     .onRowDblClick((id) => {
       const row = rowsById.get().get(id);
       const line = row ? testRowLine(row) : null;
@@ -264,18 +268,18 @@ export function createTestsView(opts: TestsViewOptions): TestsView {
     .foreground(foregroundColor(0.7))
     .bindText(
       computed(() =>
-        (failure.get()?.stack ?? []).map((f) => `at ${f.fn} (line ${f.line})`).join("\n"),
+        (failure.get()?.stack ?? []).map((f) => `at ${f.fn} (line ${String(f.line)})`).join("\n"),
       ),
     )
     .bindVisible(computed(() => (failure.get()?.stack?.length ?? 0) > 0));
   const goToLine = new Button("")
     .look("ghost")
-    .bindText(computed(() => `Go to line ${failure.get()?.line ?? ""}`))
+    .bindText(computed(() => `Go to line ${String(failure.get()?.line ?? "")}`))
     .bindVisible(computed(() => !!failure.get()?.line))
     .onClick(() => {
       const row = selected.get();
       const line = failure.get()?.line;
-      if (row && line) opts.onGoTo(row.file, line);
+      if (row && line) return opts.onGoTo(row.file, line);
     });
   const failureBox = new Box()
     .flexCol()
@@ -349,9 +353,12 @@ export function createTestsView(opts: TestsViewOptions): TestsView {
     for (const review of reviews.values()) drop(review);
     reviews = new Map();
   });
-  const notRun = new Text("Not run yet.")
-    .foreground(foregroundColor(0.6))
-    .bindVisible(computed(() => selected.get() !== null && !selected.get()!.result));
+  const notRun = new Text("Not run yet.").foreground(foregroundColor(0.6)).bindVisible(
+    computed(() => {
+      const row = selected.get();
+      return row !== null && !row.result;
+    }),
+  );
   const outputTitle = new Text("Output").style("section").divider();
   // In a short panel the detail scrolls: the transcript keeps room for a
   // few lines (it scrolls itself) instead of shrinking to nothing.

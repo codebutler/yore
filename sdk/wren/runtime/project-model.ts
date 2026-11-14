@@ -242,7 +242,9 @@ export function exportNeedsMethod(
 const FORM_NAME_RE = /^[A-Za-z_][A-Za-z0-9_]*$/;
 
 /** Why a document block cannot be stored, or null. */
-export function documentSpecProblem(doc: DocumentSpec): string | null {
+export function documentSpecProblem(
+  doc: Omit<DocumentSpec, "content"> & { content: string },
+): string | null {
   if (!FORM_NAME_RE.test(doc.form)) return "A document app needs its document form.";
   if (!doc.label.trim() || /[/\\]/.test(doc.label))
     return "A document app needs a name for its folders, with no slashes.";
@@ -443,7 +445,7 @@ export function parseAppSpec(raw: unknown, at = "project.app"): AppSpec {
   const rawCreates = raw.creates ?? [];
   if (!Array.isArray(rawCreates)) throw new FormParseError(`${at}.creates must be a list.`);
   const creates = rawCreates.map((c: unknown, i): AppCreate => {
-    const where = `${at}.creates[${i}]`;
+    const where = `${at}.creates[${String(i)}]`;
     if (!isRecord(c)) throw new FormParseError(`${where} must be a mapping.`);
     return {
       label: str(c.label, `${where}.label`),
@@ -455,14 +457,16 @@ export function parseAppSpec(raw: unknown, at = "project.app"): AppSpec {
     if (v === undefined) return [];
     if (!Array.isArray(v)) throw new FormParseError(`${where} must be a list.`);
     return v.map((p: unknown, i) => {
-      if (!isRecord(p)) throw new FormParseError(`${where}[${i}] must be a mapping.`);
+      if (!isRecord(p)) throw new FormParseError(`${where}[${String(i)}] must be a mapping.`);
       const type = p.type ?? "any";
       if (!(PARAM_TYPES as readonly unknown[]).includes(type))
-        throw new FormParseError(`${where}[${i}].type must be one of ${PARAM_TYPES.join(", ")}.`);
+        throw new FormParseError(
+          `${where}[${String(i)}].type must be one of ${PARAM_TYPES.join(", ")}.`,
+        );
       if (p.optional !== undefined && typeof p.optional !== "boolean")
-        throw new FormParseError(`${where}[${i}].optional must be a boolean.`);
+        throw new FormParseError(`${where}[${String(i)}].optional must be a boolean.`);
       return {
-        name: str(p.name, `${where}[${i}].name`),
+        name: str(p.name, `${where}[${String(i)}].name`),
         type: type as ParamType,
         ...(p.optional === true ? { optional: true } : {}),
       };
@@ -473,7 +477,7 @@ export function parseAppSpec(raw: unknown, at = "project.app"): AppSpec {
     if (v === undefined) return [];
     if (!Array.isArray(v)) throw new FormParseError(`${at}.${key} must be a list.`);
     return v.map((r: unknown, i) => {
-      const where = `${at}.${key}[${i}]`;
+      const where = `${at}.${key}[${String(i)}]`;
       if (!isRecord(r)) throw new FormParseError(`${where} must be a mapping.`);
       return read(r, where);
     });
@@ -601,7 +605,7 @@ export function parseProjectResources(raw: unknown): ProjectResource[] {
   if (!Array.isArray(raw)) throw new FormParseError("resources must be an array.");
   const resourceNames = new Set<string>();
   return raw.map((entry: unknown, i) => {
-    const at = `resources[${i}]`;
+    const at = `resources[${String(i)}]`;
     if (!isRecord(entry)) throw new FormParseError(`${at} must be an object.`);
     const name = str(entry.name, `${at}.name`);
     if (!isResourceName(name))
@@ -671,7 +675,17 @@ export function userControlRecord(doc: FormDoc): YamlRecord {
       name: form.name,
       width: form.width,
       height: form.height,
-      ...(handlers ? { handlers: Object.fromEntries(Object.entries(form.handlers!).sort()) } : {}),
+      ...(handlers
+        ? {
+            handlers: Object.fromEntries(
+              Object.entries(form.handlers).sort((a, b) => {
+                const left = a.join(","),
+                  right = b.join(",");
+                return left < right ? -1 : left > right ? 1 : 0;
+              }),
+            ),
+          }
+        : {}),
       ...surfaceRecord(form),
     },
     controls: record.controls ?? [],
@@ -873,7 +887,7 @@ export function terminalProject(): ProjectDoc {
  *  recents and one window per file supplied by the document runtime. */
 export function documentProject(): ProjectDoc {
   const base = blankProject();
-  const form = base.forms[0]!;
+  const form = base.forms[0];
   return {
     ...base,
     project: {
@@ -993,7 +1007,7 @@ function allNames(p: ProjectDoc): Set<string> {
 
 function freeName(p: ProjectDoc, prefix: string): string {
   const taken = allNames(p);
-  for (let n = 1; ; n++) if (!taken.has(`${prefix}${n}`)) return `${prefix}${n}`;
+  for (let n = 1; ; n++) if (!taken.has(`${prefix}${String(n)}`)) return `${prefix}${String(n)}`;
 }
 
 /** A readable reason a module name is unusable, or null. */
@@ -1009,13 +1023,11 @@ export function validateModuleName(
 // ── Edits (each returns a new project; untouched entries keep identity) ────
 
 export function replaceForm(p: ProjectDoc, id: string, doc: FormDoc): ProjectDoc {
-  let changed = false;
   const forms = p.forms.map((f) => {
     if (f.id !== id || f.doc === doc) return f;
-    changed = true;
     return { id, doc };
   });
-  return changed ? { ...p, forms } : p;
+  return forms.some((form, index) => form !== p.forms[index]) ? { ...p, forms } : p;
 }
 
 export function addForm(p: ProjectDoc, id = newFormId()): { project: ProjectDoc; id: string } {
@@ -1047,7 +1059,7 @@ export function addUserControl(
   const base = blankForm();
   // A glyph no other UserControl of the project wears yet.
   const worn = new Set(p.userControls.map((u) => userControlIcon(u.doc.form)));
-  const icon = USER_CONTROL_ICONS.find((i) => !worn.has(i)) ?? USER_CONTROL_ICONS[0]!;
+  const icon = USER_CONTROL_ICONS.find((i) => !worn.has(i)) ?? USER_CONTROL_ICONS[0];
   const doc: FormDoc = {
     ...base,
     form: { ...base.form, name, text: name, ...USER_CONTROL_SIZE, userControl: true, icon },
@@ -1113,7 +1125,7 @@ export function validateRecordName(
     recordNameShape(name) ??
     validateClassName(name, reserved, projectNames(p, id), "a Record") ??
     (projectNames(p, id).has(dataRecordName(name))
-      ? `${dataRecordName(name)} is already ${projectNames(p, id).get(dataRecordName(name))} in this project.`
+      ? `${dataRecordName(name)} is already ${String(projectNames(p, id).get(dataRecordName(name)))} in this project.`
       : null)
   );
 }
@@ -1203,15 +1215,13 @@ export function setModuleCode(p: ProjectDoc, id: string, code: string): ProjectD
 }
 
 function setModule(p: ProjectDoc, id: string, change: Partial<ModuleDoc>): ProjectDoc {
-  let changed = false;
   const modules = p.modules.map((m) => {
     if (m.id !== id) return m;
     const next = { ...m, ...change };
     if (next.name === m.name && next.code === m.code) return m;
-    changed = true;
     return next;
   });
-  return changed ? { ...p, modules } : p;
+  return modules.some((module, index) => module !== p.modules[index]) ? { ...p, modules } : p;
 }
 
 /** A new test file: one passing example, the imports a test needs. */
@@ -1263,15 +1273,13 @@ export function setTestCode(p: ProjectDoc, id: string, code: string): ProjectDoc
 }
 
 function setTest(p: ProjectDoc, id: string, change: Partial<ModuleDoc>): ProjectDoc {
-  let changed = false;
   const tests = p.tests.map((t) => {
     if (t.id !== id) return t;
     const next = { ...t, ...change };
     if (next.name === t.name && next.code === t.code) return t;
-    changed = true;
     return next;
   });
-  return changed ? { ...p, tests } : p;
+  return tests.some((test, index) => test !== p.tests[index]) ? { ...p, tests } : p;
 }
 
 /** The resources that hold a project's test snapshots start with this
@@ -1286,7 +1294,7 @@ export function checkSnapshotName(name: string): string {
     name === "." ||
     name === ".." ||
     /[\\/]/.test(name) ||
-    [...name].some((char) => char.charCodeAt(0) < 32)
+    Array.from(name).some((char) => char.charCodeAt(0) < 32)
   )
     throw new Error(`Snapshot names are file names: ${JSON.stringify(name)} is not one.`);
   return name;
@@ -1327,7 +1335,7 @@ export function defaultRunTarget(p: ProjectDoc): AppEntry | null {
 
 export function resolveDefaultTarget(info: ProjectInfo): ProjectInfo {
   const entry =
-    info.app.entries.find((item) => item.id === info.defaultTarget) ?? info.app.entries[0];
+    info.app.entries.find((item) => item.id === info.defaultTarget) ?? info.app.entries.at(0);
   return {
     ...info,
     defaultTarget: entry?.id ?? "",
@@ -1408,10 +1416,10 @@ export function locateLine(
   units: readonly SourceUnit[],
   line: number,
 ): { unit: SourceUnit; line: number } | null {
-  if (!units.length || line < units[0]!.startLine) return null;
+  if (!units.length || line < units[0].startLine) return null;
   for (const unit of units)
     if (line < unit.startLine + unit.lineCount) return { unit, line: line - unit.startLine + 1 };
-  const last = units[units.length - 1]!;
+  const last = units[units.length - 1];
   return { unit: last, line: Math.max(1, last.lineCount) };
 }
 
@@ -1496,20 +1504,20 @@ export function parseProject(text: string): ProjectDoc {
   const rawUserControls = raw.userControls ?? [];
   if (!Array.isArray(rawUserControls)) throw new FormParseError("userControls must be an array.");
   const userControls: ProjectForm[] = rawUserControls.map((entry: unknown, i) => {
-    const at = `userControls[${i}].`;
-    if (!isRecord(entry)) throw new FormParseError(`userControls[${i}] must be an object.`);
+    const at = `userControls[${String(i)}].`;
+    if (!isRecord(entry)) throw new FormParseError(`userControls[${String(i)}] must be an object.`);
     return { id: str(entry.id, `${at}id`), doc: parseUserControlRecord(entry, at) };
   });
   const rawRecords = raw.records ?? [];
   if (!Array.isArray(rawRecords)) throw new FormParseError("records must be an array.");
   const records: RecordUnit[] = rawRecords.map((entry: unknown, i) => {
-    const at = `records[${i}].`;
-    if (!isRecord(entry)) throw new FormParseError(`records[${i}] must be an object.`);
+    const at = `records[${String(i)}].`;
+    if (!isRecord(entry)) throw new FormParseError(`records[${String(i)}] must be an object.`);
     return parseRecordUnit(entry, at);
   });
   const forms: ProjectForm[] = rawForms.map((entry: unknown, i) => {
-    const at = `forms[${i}].`;
-    if (!isRecord(entry)) throw new FormParseError(`forms[${i}] must be an object.`);
+    const at = `forms[${String(i)}].`;
+    if (!isRecord(entry)) throw new FormParseError(`forms[${String(i)}] must be an object.`);
     const doc = parseFormRecord(entry, at);
     return { id: str(entry.id, `${at}id`), doc };
   });
@@ -1529,9 +1537,11 @@ export function parseProject(text: string): ProjectDoc {
     };
   };
   const modules = rawModules.map((entry: unknown, i) =>
-    parseModule(`modules[${i}]`, entry, moduleCode),
+    parseModule(`modules[${String(i)}]`, entry, moduleCode),
   );
-  const tests = rawTests.map((entry: unknown, i) => parseModule(`tests[${i}]`, entry, testCode));
+  const tests = rawTests.map((entry: unknown, i) =>
+    parseModule(`tests[${String(i)}]`, entry, testCode),
+  );
   // Ids are identity (tabs, stores, the run's forms); form and module names
   // are one Wren module's classes (a form's controls are checked by its
   // parse). Either repeated is a file no Wrench wrote.
@@ -1587,7 +1597,7 @@ export function parseProject(text: string): ProjectDoc {
     description: typeof info.description === "string" ? info.description : "",
     ...(Array.isArray(info.keywords) &&
     info.keywords.every((keyword) => typeof keyword === "string")
-      ? { keywords: info.keywords as string[] }
+      ? { keywords: info.keywords }
       : {}),
     defaultTarget,
     startup: forms[0]?.id ?? STARTUP_MAIN,

@@ -45,7 +45,7 @@ export function progressCss(): string {
   };
   const P = PROGRESS_DEFAULTS;
   const fill = (recipe: string, background: string) =>
-    `[data-yore-recipe="${recipe}"]::-webkit-progress-value { background:${background}; transition:width ${P.transitionMs}ms linear; }`;
+    `[data-yore-recipe="${recipe}"]::-webkit-progress-value { background:${background}; transition:width ${String(P.transitionMs)}ms linear; }`;
   const accent = (opacity: number) => color({ token: "accent", opacity });
   return [
     box("progress", false),
@@ -54,7 +54,7 @@ export function progressCss(): string {
     fill("progress", accent(P.fillOpacity)),
     fill(
       "progress-chunky",
-      `repeating-linear-gradient(90deg, ${accent(P.chunkyOpacity)} 0 ${P.chunkWidth}px, transparent ${P.chunkWidth}px ${P.chunkPeriod}px)`,
+      `repeating-linear-gradient(90deg, ${accent(P.chunkyOpacity)} 0 ${String(P.chunkWidth)}px, transparent ${String(P.chunkWidth)}px ${String(P.chunkPeriod)}px)`,
     ),
     `@media (prefers-reduced-motion: reduce) { [data-yore-recipe^="progress"]::-webkit-progress-value { transition: none; } }`,
   ].join("\n");

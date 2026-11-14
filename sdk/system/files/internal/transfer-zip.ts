@@ -106,15 +106,18 @@ export function transferZip(files: readonly FileDragEntry[]): Promise<FileDragEx
     };
     worker.onerror = (event) => {
       event.preventDefault();
-      void terminateWorker(worker).then(
-        () => reject(new Error(event.message || "Transfer ZIP worker failed")),
-        reject,
-      );
+      void terminateWorker(worker).then(() => {
+        reject(new Error(event.message || "Transfer ZIP worker failed"));
+      }, reject);
     };
     try {
       worker.postMessage(files);
     } catch (error) {
-      void terminateWorker(worker).then(() => reject(error), reject);
+      void terminateWorker(worker).then(() => {
+        // Propagate the original acquired failure; wrapping would change error identity.
+        // oxlint-disable-next-line typescript/prefer-promise-reject-errors
+        reject(error);
+      }, reject);
     }
   });
 }

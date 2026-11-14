@@ -37,8 +37,9 @@ export function createCursorPainter(options: {
     const key =
       typeof cursor === "string" || cursor === null
         ? `name:${cursor ?? "default"}`
-        : `${cursor.hotspot} ${cursor.image}`;
-    if (cache.has(key)) return cache.get(key)!;
+        : `${String(cursor.hotspot)} ${cursor.image}`;
+    const cached = cache.get(key);
+    if (cached !== undefined) return cached;
     let drawable: Drawable | null = null;
     try {
       if (cursor !== null && typeof cursor === "object") {

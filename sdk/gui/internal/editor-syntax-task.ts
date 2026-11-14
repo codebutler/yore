@@ -1,4 +1,4 @@
-import { createModuleWorker } from "../../platform/make-worker.ts";
+import { createModuleWorker, type ModuleWorker } from "../../platform/make-worker.ts";
 import type { CodeEditorLanguage } from "../../platform/renderer/code-editor-contract.ts";
 import type { EditorSyntaxSnapshot } from "./editor-syntax.ts";
 
@@ -15,7 +15,7 @@ interface Request {
  * Supersession rejects stale consumers immediately without queueing every edit
  * or discarding the parser's incremental tree after every keystroke. */
 export class EditorSyntaxTask {
-  #worker: Worker | null = null;
+  #worker: ModuleWorker | null = null;
   #active: Request | null = null;
   #queued: Request | null = null;
   #sequence = 0;
@@ -104,12 +104,14 @@ export class EditorSyntaxTask {
     try {
       retirement = Promise.resolve(worker.terminate()).then(() => {});
     } catch (error) {
+      // Preserve the original worker, host callback, or retirement failure identity for its owner.
+      // oxlint-disable-next-line typescript/prefer-promise-reject-errors
       retirement = Promise.reject(error);
     }
     this.#retiring.add(retirement);
     void retirement.then(
       () => this.#retiring.delete(retirement),
-      (error) => {
+      (error: unknown) => {
         this.#failures.push(error);
         this.#retiring.delete(retirement);
       },

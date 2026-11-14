@@ -1,3 +1,4 @@
+import { itemAt } from "../../std/array.ts";
 // Inferring type arguments at a call (docs/superpowers/plans/
 // 2026-09-29-wren-type-hints.md § 3.4, slice T6). Types are never written in
 // an expression, so a generic's arguments come from what it is given:
@@ -68,7 +69,7 @@ export function unify(declared: Type, actual: Type, into: Bindings, env: TypeEnv
       if (declared.name === "Class" && declared.args.length === 1) {
         if (actual.kind === "class" && actual.static)
           unify(
-            declared.args[0]!,
+            declared.args[0],
             { kind: "class", name: actual.name, ...(actual.args ? { args: actual.args } : {}) },
             into,
             env,
@@ -106,7 +107,7 @@ export function unify(declared: Type, actual: Type, into: Bindings, env: TypeEnv
     case "fn": {
       if (actual.kind !== "fn") return;
       declared.params.forEach((d, i) => {
-        const a = actual.params[i];
+        const a = itemAt(actual.params, i);
         if (a) unify(d, a, into, env);
       });
       if (declared.returns && actual.returns) unify(declared.returns, actual.returns, into, env);

@@ -1,3 +1,4 @@
+import { requiredValue } from "../invariant.ts";
 import { resolveRichTreePoint } from "../../../platform/renderer/rich-text-selection.ts";
 import { normalizeRichParagraphs } from "./paragraph-normalization.ts";
 import { selectedRichParagraphs } from "./block-format.ts";
@@ -78,7 +79,8 @@ export function editRichListItems(
   }
   const updates = new Map<RichHtmlNode, RichHtmlNode>();
   const latest = (node: RichHtmlNode): RichHtmlNode => {
-    while (updates.has(node)) node = updates.get(node)!;
+    while (updates.has(node))
+      node = requiredValue(updates.get(node), "list-items.ts: expected updates.get(node)");
     return node;
   };
   const replaceChildren = (node: RichHtmlNode, children: readonly RichHtmlNode[]): RichHtmlNode => {
@@ -101,7 +103,7 @@ export function editRichListItems(
   if (root === original.root) return state;
   const final = collect(root);
   const relocate = (point: typeof selection.anchor) => {
-    const node = resolveRichTreePoint(original.root, point) as RichHtmlNode;
+    const node = resolveRichTreePoint(original.root, point);
     if (node.nodeType === 3 || node.nodeType === 8 || !node.childNodes.length)
       return richTreePoint(root, latest(node), point.offset);
     const after = point.offset === node.childNodes.length;

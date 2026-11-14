@@ -6,6 +6,8 @@ import { compact, handleClass, literal, nul, opt } from "../../../bindings/marsh
 import * as M from "../../../../gui/engines.ts";
 import * as D from "./index.ts";
 import type { TerminalSurfaceOptions as S_TerminalSurfaceOptions } from "../../../../platform/renderer/terminal-surface-contract.ts";
+import type { TerminalSurfaceSize as U_TerminalSurfaceSize } from "../../../../platform/renderer/terminal-surface-contract.ts";
+import type { TerminalViewport as U_TerminalViewport } from "../../../../platform/renderer/terminal-surface-contract.ts";
 import { membersWidget } from "../toolkit/host.ts";
 
 export const membersEngineSurface = (o: M.EngineSurface): ClassImpl<typeof D.EngineSurface> => {
@@ -23,7 +25,7 @@ export const membersEngineSurface = (o: M.EngineSurface): ClassImpl<typeof D.Eng
           ((r) => ({
             ...compact(r),
             files:
-              r?.files == null
+              r.files == null
                 ? undefined
                 : r.files.map((x) =>
                     ((r) => ({ ...compact(r), bytes: new Uint8Array(r.bytes) }))(x),
@@ -105,7 +107,7 @@ export const membersTerminalSurface = (
       },
       fit: (_a, _c) => {
         const r = o.fit();
-        return (r == null ? r : out_TerminalSurfaceSize(r)) as never;
+        return out_TerminalSurfaceSize(r) as never;
       },
       focusTerminal: (_a, _c) => {
         o.focusTerminal();
@@ -116,7 +118,7 @@ export const membersTerminalSurface = (
       },
       viewport: (_a, _c) => {
         const r = o.viewport();
-        return (r == null ? r : out_TerminalViewport(r)) as never;
+        return out_TerminalViewport(r) as never;
       },
       scrollToLine: (a, _c) => {
         o.scrollToLine(a.line);
@@ -218,11 +220,15 @@ export const wrapTerminalSurface = handleClass(
   membersTerminalSurface,
 );
 function out_TerminalSurfaceSize(v: unknown): unknown {
-  const r = v as Record<string, never>;
+  const r = v as U_TerminalSurfaceSize & {
+    source?: Parameters<typeof wrapTerminalSurface.wrap>[0] | null;
+  };
   return { ...r, source: r.source == null ? r.source : wrapTerminalSurface.wrap(r.source) };
 }
 function out_TerminalViewport(v: unknown): unknown {
-  const r = v as Record<string, never>;
+  const r = v as U_TerminalViewport & {
+    source?: Parameters<typeof wrapTerminalSurface.wrap>[0] | null;
+  };
   return { ...r, source: r.source == null ? r.source : wrapTerminalSurface.wrap(r.source) };
 }
 

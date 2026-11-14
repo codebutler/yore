@@ -1,4 +1,8 @@
 #!/usr/bin/env node
+import { z } from "zod";
+import { geckoPointerSchema } from "./lib/gecko-report-schemas.mjs";
+const scopesSchema = z.array(z.looseObject({ name: z.string(), index: z.number() }));
+const pageSchema = z.looseObject({ href: z.string(), uri: z.string(), title: z.string() });
 // Socket failure paths and IPv6 scopes through Surf's installed Gecko.
 // node scripts/e2e/surf-gecko-errors-probe.mjs BASE POINTER_JSON OUT_DIR
 //
@@ -20,10 +24,12 @@ const scope = spawnSync(cli, ["session", "id", "--scope", "worktree", "--prefix"
   timeout: 10000,
 });
 if (scope.status !== 0) throw Error(scope.stderr);
-const session = `${scope.stdout.trim()}-${process.pid}`;
-const pointer = JSON.parse(readFileSync(pointerPath, "utf8"));
+const session = `${scope.stdout.trim()}-${String(process.pid)}`;
+const pointer = geckoPointerSchema.parse(JSON.parse(readFileSync(pointerPath, "utf8")));
+/** @type {Record<string,unknown>&{image:z.infer<typeof geckoPointerSchema>["image"],checks:{name:string,ok:boolean,detail?:unknown}[],errors:string[],scopes?:z.infer<typeof scopesSchema>,home?:unknown[]}} */
 const report = { image: pointer.image, checks: [], errors: [] };
 mkdirSync(output, { recursive: true });
+/** @param {string[]} args @param {string} [input] */
 function cmd(args, input) {
   const result = spawnSync(cli, ["--session", session, ...args], {
     input,
@@ -34,25 +40,44 @@ function cmd(args, input) {
   if (result.status !== 0) throw Error(result.stderr || result.stdout || String(result.error));
   return result.stdout.trim();
 }
+/** @param {string} source @param {number} [timeout] @returns {unknown} */
 function ev(source, timeout = 20000) {
-  const result = JSON.parse(
-    cmd(
-      ["--json", "eval", "--stdin"],
-      `Promise.race([(${source}),new Promise((_,reject)=>setTimeout(()=>reject(Error('Evaluation timeout')),${timeout}))])`,
-    ),
-  );
-  if (!result.success) throw Error(result.error);
+  const result = z
+    .looseObject({
+      success: z.boolean(),
+      error: z.string().nullable().optional(),
+      data: z.looseObject({ result: z.unknown().optional() }).optional(),
+    })
+    .parse(
+      JSON.parse(
+        cmd(
+          ["--json", "eval", "--stdin"],
+          `Promise.race([(${source}),new Promise((_,reject)=>setTimeout(()=>reject(Error('Evaluation timeout')),${String(timeout)}))])`,
+        ),
+      ),
+    );
+  if (!result.success) throw Error(result.error ?? "agent-browser evaluation failed");
+  if (!result.data) throw new Error("agent-browser evaluation omitted its data envelope");
   return result.data.result;
 }
+/** @param {string} source @returns {unknown} */
 function doc(source) {
-  return JSON.parse(
-    ev(`geckoProbeEngine.evalChrome(${JSON.stringify(`JSON.stringify(${source})`)})`, 5000),
+  return /** @type {unknown} */ (
+    JSON.parse(
+      z
+        .string()
+        .parse(
+          ev(`geckoProbeEngine.evalChrome(${JSON.stringify(`JSON.stringify(${source})`)})`, 5000),
+        ),
+    )
   );
 }
+/** @param {string} name @param {unknown} ok @param {unknown} [detail] */
 function check(name, ok, detail) {
   report.checks.push({ name, ok: !!ok, detail });
   if (!ok) report.errors.push(name);
 }
+/** @param {()=>unknown} fn @param {number} [timeout] */
 async function until(fn, timeout = 45000) {
   const end = Date.now() + timeout;
   while (Date.now() < end) {
@@ -61,14 +86,20 @@ async function until(fn, timeout = 45000) {
   }
   return false;
 }
+/** @param {string} url */
 const open = (url) =>
   ev(
     `import('/sdk/system/apps.ts').then(a=>a.loadAppModule('surf')).then(m=>m.open({url:${JSON.stringify(url)}})).then(()=>true)`,
   );
-const page = () => doc("({href:location.href,uri:document.documentURI,title:document.title})");
+const page = () =>
+  pageSchema.parse(doc("({href:location.href,uri:document.documentURI,title:document.title})"));
 
 try {
-  cmd(["--pin-tab", "open", `${base}/?user=errors-${process.pid}&saver=0&welcome=0&mocknet=1`]);
+  cmd([
+    "--pin-tab",
+    "open",
+    `${base}/?user=errors-${String(process.pid)}&saver=0&welcome=0&mocknet=1`,
+  ]);
   await until(() =>
     ev("!!navigator.serviceWorker.controller && !!document.querySelector('#yore-taskbar')"),
   );
@@ -84,16 +115,19 @@ try {
 
   // The page side pushes the catalogue every two seconds while unparked.
   await until(() => ev("(globalThis.geckoProbeEngine?.scopes?.length ?? 0) > 0"), 10000);
-  const scopes = ev("JSON.stringify(globalThis.geckoProbeEngine.scopes)");
-  const host = ev("import('/sdk/system/vnet.ts').then(v=>JSON.stringify(v.getHostScopes()))");
-  report.scopes = JSON.parse(scopes);
+  const scopes = z.string().parse(ev("JSON.stringify(globalThis.geckoProbeEngine.scopes)"));
+  const host = z
+    .string()
+    .parse(ev("import('/sdk/system/vnet.ts').then(v=>JSON.stringify(v.getHostScopes()))"));
+  report.scopes = scopesSchema.parse(JSON.parse(scopes));
   check(
     "engine receives the live L3 scope catalogue",
     report.scopes.length > 0 && scopes === host,
-    { engine: report.scopes, host: JSON.parse(host) },
+    { engine: report.scopes, host: scopesSchema.parse(JSON.parse(host)) },
   );
 
   // Port 1 is on Gecko's blocked-port list; 8079 is an ordinary closed port.
+  /** @param {string} from */
   const home = async (from) => {
     const before = Date.now();
     open("file:///Home/Documents/gecko-probe.html");
@@ -133,16 +167,24 @@ try {
   // A zone identifier in an http URL: record what the engine does with it.
   await home(previous);
   await new Promise((done) => setTimeout(done, 3000));
-  const connects = ev("geckoProbeSockets.filter(e=>e.op==='connect').length");
-  const parsed = doc(
-    "['http://[fe80::1%251]/','http://[fe80::1%25lan]/','http://[fe80::1%1]/'].map(u=>{try{return new URL(u).href}catch(e){return String(e)}})",
-  );
+  const connects = z.number().parse(ev("geckoProbeSockets.filter(e=>e.op==='connect').length"));
+  const parsed = z
+    .array(z.string())
+    .parse(
+      doc(
+        "['http://[fe80::1%251]/','http://[fe80::1%25lan]/','http://[fe80::1%1]/'].map(u=>{try{return new URL(u).href}catch(e){return String(e)}})",
+      ),
+    );
   open("http://[fe80::1%251]/");
   await new Promise((done) => setTimeout(done, 5000));
   const after = page();
-  const scopedConnects = ev(
-    `geckoProbeSockets.slice(${connects}).filter(e=>e.op==='connect'&&/fe80/i.test(e.host)).map(e=>e.host+'/'+e.scope)`,
-  );
+  const scopedConnects = z
+    .array(z.string())
+    .parse(
+      ev(
+        `geckoProbeSockets.slice(${String(connects)}).filter(e=>e.op==='connect'&&/fe80/i.test(e.host)).map(e=>e.host+'/'+e.scope)`,
+      ),
+    );
   report.scopedUrl = { parsed, after, connects: scopedConnects };
   check(
     "scoped URL: rejected by the URL parser, no socket opened",
@@ -158,7 +200,7 @@ try {
   try {
     writeFileSync(
       join(output, "sockets.json"),
-      ev("JSON.stringify(globalThis.geckoProbeSockets ?? [])"),
+      z.string().parse(ev("JSON.stringify(globalThis.geckoProbeSockets ?? [])")),
     );
   } catch {}
   writeFileSync(join(output, "report.json"), JSON.stringify(report, null, 2) + "\n");

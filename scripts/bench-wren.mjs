@@ -3,14 +3,18 @@
 import { createVM } from "../sdk/wren/index.ts";
 
 export async function benchmarkWren() {
+  /** @typedef {{bootMs:number[],bootMedianMs:number|undefined,callMs:number[],callMedianMs:number|undefined,binary64KiBMs:number[],binaryMedianMs:number|undefined}} BenchmarkResult */
+  /** @type {Record<string,Record<string,BenchmarkResult>>} */
   const results = {};
+  /** @param {number[]} xs */
   const median = (xs) => xs.toSorted((a, b) => a - b)[Math.floor(xs.length / 2)];
-  for (const thread of ["main", "worker"]) {
+  for (const thread of /** @type {const} */ (["main", "worker"])) {
     results[thread] = {};
     for (const stdlib of [false, true]) {
+      /** @type {number[]} */
       const bootMs = [],
-        callMs = [],
-        binary64KiBMs = [];
+        callMs = /** @type {number[]} */ ([]),
+        binary64KiBMs = /** @type {number[]} */ ([]);
       for (let sample = 0; sample < 5; sample++) {
         const started = performance.now();
         const vm = await createVM({
@@ -37,7 +41,7 @@ export async function benchmarkWren() {
             binary64KiBMs.push((performance.now() - binary) / 100);
           }
         } finally {
-          vm.dispose();
+          await vm.dispose();
         }
       }
       results[thread][stdlib ? "stdlib" : "bare"] = {

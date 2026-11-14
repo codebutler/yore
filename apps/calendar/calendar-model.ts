@@ -23,7 +23,7 @@ export function isViewName(v: string): v is ViewName {
 // The header string shown for the current view + focus date (moved verbatim
 // from the classic index.js). Month → "May 2003"; week → a long-date range;
 // day → a single long date; agenda → the constant "Agenda".
-export function headerFor(view: ViewName | string, d: Date): string {
+export function headerFor(view: string, d: Date): string {
   if (view === "week") {
     const start = startOfWeek(d);
     const end = addDays(start, 6);

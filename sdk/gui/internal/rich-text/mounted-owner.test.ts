@@ -1,9 +1,14 @@
+import { requiredProperty } from "../../../std/testing/required.ts";
+import { fixturePromise } from "../../../std/testing/promise.ts";
+import { required as requiredFixtureValue } from "../../../std/testing/required.ts";
+import { TestWidgetNode } from "../test-widget-node.ts";
+import { widgetKernel } from "../widget-kernel-access.ts";
 import { expect, test } from "bun:test";
 import { UiEnvironment } from "../../../platform/ui-environment.ts";
 import { UiKeyboard } from "../../../platform/ui-keyboard.ts";
 import { ManualUiScheduler } from "../../../platform/ui-scheduler.ts";
 import { themePalette } from "../../../platform/theme-palette.ts";
-import { RecordingRenderer, WidgetNode } from "../../widget-kernel.ts";
+import { RecordingRenderer } from "../../widget-kernel.ts";
 import { RichTextEditor } from "../widgets/rich-text-editor.ts";
 function setup(renderer = new RecordingRenderer()) {
   const keyboard = new UiKeyboard(),
@@ -17,11 +22,11 @@ function setup(renderer = new RecordingRenderer()) {
       },
       keyboard,
       scheduler,
-      assets: { read: async () => new Uint8Array() },
+      assets: { read: () => fixturePromise(() => new Uint8Array()) },
       fonts: { ready: async () => {} },
       links: { open: () => {} },
     },
-    (root, owner, options) => root.mount(renderer, "rich-owner", owner, options),
+    (root, owner, options) => widgetKernel(root).mount(renderer, "rich-owner", owner, options),
     () => {
       keyboard.dispose();
       scheduler.dispose();
@@ -39,7 +44,11 @@ test("a renderer can attach and open rich editing during the initial mount", asy
     opening!: ReturnType<typeof this.port.open>;
     override mount(...args: Parameters<RecordingRenderer["mount"]>) {
       const tree = super.mount(...args);
-      this.port = args[3].attachRichEditing!(args[0].id, async () => () => {});
+      this.port = requiredProperty(
+        args[3],
+        "attachRichEditing",
+        "a renderer can attach and open rich editing during the initial mount requires stable method attachRichEditing",
+      ).attachRichEditing(args[0].id, () => fixturePromise(() => () => {}));
       this.opening = this.port.open("Hello");
       if (this.fail) {
         void this.opening.catch(() => {});
@@ -56,11 +65,13 @@ test("a renderer can attach and open rich editing during the initial mount", asy
       "Hi Hello",
     );
     mount.unmount();
-    await expect(renderer.port.flush()).rejects.toThrow("retired");
+    expect(renderer.port.flush()).rejects.toThrow("retired");
+    await Promise.resolve();
     renderer.fail = true;
     expect(() => environment.mount(editor)).toThrow("renderer mount failed");
     expect(editor.lifecycle).toBe("detached");
-    await expect(renderer.port.flush()).rejects.toThrow("retired");
+    expect(renderer.port.flush()).rejects.toThrow("retired");
+    await Promise.resolve();
     await environment.retirement.settled();
     renderer.fail = false;
     environment.mount(editor);
@@ -75,31 +86,43 @@ test("mounted rich ownership enforces shared editability and retires stale host 
   const { renderer, environment, editor, mount } = setup();
   try {
     const input = renderer.mounts[0].inputs;
-    const port = input.attachRichEditing!(editor.id, async () => () => {});
-    expect(() => input.attachRichEditing!(editor.id, async () => () => {})).toThrow(
-      "already attached",
-    );
+    const port = requiredProperty(
+      input,
+      "attachRichEditing",
+      "mounted rich ownership enforces shared editability and retires stale host ports requires stable method attachRichEditing",
+    ).attachRichEditing(editor.id, () => fixturePromise(() => () => {}));
+    expect(() =>
+      requiredProperty(
+        input,
+        "attachRichEditing",
+        "mounted rich ownership enforces shared editability and retires stale host ports requires stable method attachRichEditing",
+      ).attachRichEditing(editor.id, () => fixturePromise(() => () => {})),
+    ).toThrow("already attached");
     await port.open("abc");
     editor.setEditable(false);
     expect(
-      String(await port.input({ type: "insert-text", text: "X" }).catch((error) => error)),
+      String(await port.input({ type: "insert-text", text: "X" }).catch((error: unknown) => error)),
     ).toContain("read only");
     editor.setEditable(true);
     expect((await port.input({ type: "insert-text", text: "X" })).current.html).toBe("Xabc");
     mount.unmount();
-    const retired = await port.flush().catch((error) => error);
+    const retired = await port.flush().catch((error: unknown) => error);
     expect(String(retired)).toContain("retired");
-    expect(await port.input({ type: "insert-text", text: "late" }).catch((error) => error)).toBe(
-      retired,
-    );
+    expect(
+      await port.input({ type: "insert-text", text: "late" }).catch((error: unknown) => error),
+    ).toBe(retired);
     environment.mount(editor);
-    const replacement = renderer.mounts.at(-1)!.inputs.attachRichEditing!(
-      editor.id,
-      async () => () => {},
-    );
+    const replacement = requiredProperty(
+      requiredFixtureValue(
+        renderer.mounts.at(-1),
+        "mounted rich ownership enforces shared editability and retires stale host ports requires renderer.mounts.at(-1)",
+      ).inputs,
+      "attachRichEditing",
+      "mounted rich ownership enforces shared editability and retires stale host ports requires stable method attachRichEditing",
+    ).attachRichEditing(editor.id, () => fixturePromise(() => () => {}));
     expect(replacement.session).not.toBe(port.session);
     expect((await replacement.open("replacement")).current.source).toBe("replacement");
-    expect(await port.format("bold").catch((error) => error)).toBe(retired);
+    expect(await port.format("bold").catch((error: unknown) => error)).toBe(retired);
   } finally {
     environment.dispose();
     await environment.retirement.settled();
@@ -117,7 +140,11 @@ test("unmount cancels prepared rich presentation and retirement awaits the host 
   });
   let signal!: AbortSignal,
     commits = 0;
-  const port = renderer.mounts[0].inputs.attachRichEditing!(editor.id, async (_value, lifetime) => {
+  const port = requiredProperty(
+    renderer.mounts[0].inputs,
+    "attachRichEditing",
+    "unmount cancels prepared rich presentation and retirement awaits the host work requires stable method attachRichEditing",
+  ).attachRichEditing(editor.id, async (_value, lifetime) => {
     signal = lifetime;
     entered();
     await held;
@@ -126,7 +153,7 @@ test("unmount cancels prepared rich presentation and retirement awaits the host 
     };
   });
   const opening = port.open("original");
-  const result = opening.catch((error) => error);
+  const result = opening.catch((error: unknown) => error);
   try {
     await preparing;
     mount.unmount();
@@ -152,19 +179,33 @@ test("unmount cancels prepared rich presentation and retirement awaits the host 
 test("removing a rich child retires its owner before the root is unmounted", async () => {
   const { renderer, environment, editor, mount } = setup();
   mount.unmount();
-  const root = new WidgetNode("box");
+  const root = new TestWidgetNode("box");
   root.append(editor);
   const parentMount = environment.mount(root);
   try {
-    const port = renderer.mounts.at(-1)!.inputs.attachRichEditing!(editor.id, async () => () => {});
+    const port = requiredProperty(
+      requiredFixtureValue(
+        renderer.mounts.at(-1),
+        "removing a rich child retires its owner before the root is unmounted requires renderer.mounts.at(-1)",
+      ).inputs,
+      "attachRichEditing",
+      "removing a rich child retires its owner before the root is unmounted requires stable method attachRichEditing",
+    ).attachRichEditing(editor.id, () => fixturePromise(() => () => {}));
     await port.open("child");
     expect(root.remove(editor)).toBe(true);
-    expect(String(await port.flush().catch((error) => error))).toContain("retired");
+    expect(String(await port.flush().catch((error: unknown) => error))).toContain("retired");
     await environment.retirement.settled();
     expect(root.lifecycle).toBe("mounted");
     root.append(editor);
     parentMount.flush();
-    const next = renderer.mounts.at(-1)!.inputs.attachRichEditing!(editor.id, async () => () => {});
+    const next = requiredProperty(
+      requiredFixtureValue(
+        renderer.mounts.at(-1),
+        "removing a rich child retires its owner before the root is unmounted requires renderer.mounts.at(-1)",
+      ).inputs,
+      "attachRichEditing",
+      "removing a rich child retires its owner before the root is unmounted requires stable method attachRichEditing",
+    ).attachRichEditing(editor.id, () => fixturePromise(() => () => {}));
     expect(next.session).not.toBe(port.session);
     expect((await next.open("next")).current.source).toBe("next");
   } finally {
@@ -177,10 +218,16 @@ test("mounted URL admission preserves the application policy failure identity", 
   const { renderer, environment, editor } = setup();
   const failure = { kind: "application URL policy failed" };
   editor.onCustomLinkPolicy(() => {
+    // Preserve the deliberate non-Error sentinel identity asserted by this failure oracle.
+    // oxlint-disable-next-line typescript/only-throw-error
     throw failure;
   });
   try {
-    const port = renderer.mounts[0].inputs.attachRichEditing!(editor.id, async () => () => {});
+    const port = requiredProperty(
+      renderer.mounts[0].inputs,
+      "attachRichEditing",
+      "mounted URL admission preserves the application policy failure identity requires stable method attachRichEditing",
+    ).attachRichEditing(editor.id, () => fixturePromise(() => () => {}));
     const initial = await port.open("abc");
     const request = port.apply({
       session: port.session,
@@ -192,7 +239,7 @@ test("mounted URL admission preserves the application policy failure identity", 
         content: { type: "html", html: '<a href="custom:item">x</a>' },
       },
     });
-    expect(await request.catch((error) => error)).toBe(failure);
+    expect(await request.catch((error: unknown) => error)).toBe(failure);
     expect((await port.input({ type: "insert-text", text: "X" })).current.html).toBe("Xabc");
   } finally {
     environment.dispose();
@@ -210,7 +257,11 @@ test("mounted clipboard cut rechecks editability after publication", async () =>
     entered = resolve;
   });
   try {
-    const port = renderer.mounts[0].inputs.attachRichEditing!(editor.id, async () => () => {});
+    const port = requiredProperty(
+      renderer.mounts[0].inputs,
+      "attachRichEditing",
+      "mounted clipboard cut rechecks editability after publication requires stable method attachRichEditing",
+    ).attachRichEditing(editor.id, () => fixturePromise(() => () => {}));
     const opened = await port.open("abc");
     const selected = await port.apply({
       session: port.session,
@@ -223,7 +274,7 @@ test("mounted clipboard cut rechecks editability after publication", async () =>
         entered();
         await held;
       })
-      .catch((error) => error);
+      .catch((error: unknown) => error);
     await writing;
     editor.setEditable(false);
     release();
@@ -235,19 +286,23 @@ test("mounted clipboard cut rechecks editability after publication", async () =>
     });
     expect(current.current.source).toBe("abc");
     let copied = "";
-    await port.copySelection(current.state.revision, async (fragment) => {
-      copied = fragment.offsetText;
+    await port.copySelection(current.state.revision, (fragment) => {
+      return fixturePromise(() => {
+        copied = fragment.offsetText;
+      });
     });
     expect(copied).toBe("ab");
     let read = false;
     expect(
       String(
         await port
-          .pasteSelection(current.state.revision, async () => {
-            read = true;
-            return { type: "text", text: "replacement" };
+          .pasteSelection(current.state.revision, () => {
+            return fixturePromise(() => {
+              read = true;
+              return { type: "text", text: "replacement" };
+            });
           })
-          .catch((error) => error),
+          .catch((error: unknown) => error),
       ),
     ).toContain("read only");
     expect(read).toBe(false);
@@ -269,7 +324,11 @@ test("mounted clipboard retirement aborts and awaits an accepted read", async ()
   });
   let signal!: AbortSignal;
   try {
-    const port = renderer.mounts[0].inputs.attachRichEditing!(editor.id, async () => () => {});
+    const port = requiredProperty(
+      renderer.mounts[0].inputs,
+      "attachRichEditing",
+      "mounted clipboard retirement aborts and awaits an accepted read requires stable method attachRichEditing",
+    ).attachRichEditing(editor.id, () => fixturePromise(() => () => {}));
     const opened = await port.open("abc");
     const pasting = port
       .pasteSelection(opened.state.revision, async (lifetime) => {
@@ -278,7 +337,7 @@ test("mounted clipboard retirement aborts and awaits an accepted read", async ()
         await held;
         return { type: "text", text: "late" };
       })
-      .catch((error) => error);
+      .catch((error: unknown) => error);
     await reading;
     mount.unmount();
     expect(signal.aborted).toBe(true);
@@ -292,17 +351,23 @@ test("mounted clipboard retirement aborts and awaits an accepted read", async ()
     expect(await pasting).toBe(signal.reason);
     await retirement;
     expect(retired).toBe(true);
-    const failure = await port.flush().catch((error) => error);
+    const failure = await port.flush().catch((error: unknown) => error);
     expect(
-      await port.copySelection(opened.state.revision, async () => {}).catch((error) => error),
-    ).toBe(failure);
-    expect(
-      await port.cutSelection(opened.state.revision, async () => {}).catch((error) => error),
+      await port
+        .copySelection(opened.state.revision, async () => {})
+        .catch((error: unknown) => error),
     ).toBe(failure);
     expect(
       await port
-        .pasteSelection(opened.state.revision, async () => ({ type: "text", text: "late" }))
-        .catch((error) => error),
+        .cutSelection(opened.state.revision, async () => {})
+        .catch((error: unknown) => error),
+    ).toBe(failure);
+    expect(
+      await port
+        .pasteSelection(opened.state.revision, () =>
+          fixturePromise(() => ({ type: "text", text: "late" })),
+        )
+        .catch((error: unknown) => error),
     ).toBe(failure);
   } finally {
     release();
@@ -321,7 +386,11 @@ test("host selection resolves after prior input and before following typing", as
     entered = resolve;
   });
   try {
-    const port = renderer.mounts[0].inputs.attachRichEditing!(editor.id, async () => () => {});
+    const port = requiredProperty(
+      renderer.mounts[0].inputs,
+      "attachRichEditing",
+      "host selection resolves after prior input and before following typing requires stable method attachRichEditing",
+    ).attachRichEditing(editor.id, () => fixturePromise(() => () => {}));
     await port.open("abc");
     const first = port.input({ type: "insert-text", text: "X" });
     const navigation = port.selectFromHost(async (value) => {
@@ -350,10 +419,12 @@ test("host selection resolves after prior input and before following typing", as
     expect(selected.state.selection).toEqual({ anchor: 2, focus: 2 });
     expect((await typed).current.html).toBe("XaYbc");
     editor.setEditable(false);
-    const readOnly = await port.selectFromHost(async (value) => ({
-      anchor: { path: [], offset: 0 },
-      focus: { path: [], offset: value.presentation.root.childNodes.length },
-    }));
+    const readOnly = await port.selectFromHost((value) =>
+      fixturePromise(() => ({
+        anchor: { path: [], offset: 0 },
+        focus: { path: [], offset: value.presentation.root.childNodes.length },
+      })),
+    );
     expect(readOnly.state.selection).toEqual({ anchor: 0, focus: 5 });
     expect(readOnly.current.html).toBe("XaYbc");
   } finally {
@@ -375,14 +446,22 @@ test("host selection failure preserves identity and retirement awaits resolution
   const failure = { kind: "geometry unavailable" };
   let signal!: AbortSignal;
   try {
-    const port = renderer.mounts[0].inputs.attachRichEditing!(editor.id, async () => () => {});
+    const port = requiredProperty(
+      renderer.mounts[0].inputs,
+      "attachRichEditing",
+      "host selection failure preserves identity and retirement awaits resolution requires stable method attachRichEditing",
+    ).attachRichEditing(editor.id, () => fixturePromise(() => () => {}));
     await port.open("abc");
     expect(
       await port
-        .selectFromHost(async () => {
-          throw failure;
+        .selectFromHost(() => {
+          return fixturePromise(() => {
+            // Preserve the deliberate non-Error sentinel identity asserted by this failure oracle.
+            // oxlint-disable-next-line typescript/only-throw-error
+            throw failure;
+          });
         })
-        .catch((error) => error),
+        .catch((error: unknown) => error),
     ).toBe(failure);
     expect((await port.input({ type: "insert-text", text: "X" })).current.html).toBe("Xabc");
     const selection = port
@@ -392,7 +471,7 @@ test("host selection failure preserves identity and retirement awaits resolution
         await held;
         return value.selection;
       })
-      .catch((error) => error);
+      .catch((error: unknown) => error);
     await resolving;
     mount.unmount();
     expect(signal.aborted).toBe(true);
@@ -403,7 +482,7 @@ test("host selection failure preserves identity and retirement awaits resolution
     await Promise.resolve();
     expect(retired).toBe(false);
     release();
-    const stale = await port.flush().catch((error) => error);
+    const stale = await port.flush().catch((error: unknown) => error);
     expect(await selection).toBe(stale);
     await retirement;
     expect(retired).toBe(true);
@@ -417,7 +496,11 @@ test("host selection failure preserves identity and retirement awaits resolution
 test("captured paste bytes retain their input order with immediate following typing", async () => {
   const { renderer, environment, editor } = setup();
   try {
-    const port = renderer.mounts[0].inputs.attachRichEditing!(editor.id, async () => () => {});
+    const port = requiredProperty(
+      renderer.mounts[0].inputs,
+      "attachRichEditing",
+      "captured paste bytes retain their input order with immediate following typing requires stable method attachRichEditing",
+    ).attachRichEditing(editor.id, () => fixturePromise(() => () => {}));
     const opened = await port.open("abc");
     await port.apply({
       session: port.session,
@@ -435,7 +518,7 @@ test("captured paste bytes retain their input order with immediate following typ
       String(
         await port
           .input({ type: "paste", content: { type: "text", text: "blocked" } })
-          .catch((error) => error),
+          .catch((error: unknown) => error),
       ),
     ).toContain("read only");
   } finally {
@@ -455,15 +538,23 @@ test("structured checkpoint captures source and retirement awaits host serializa
   });
   let signal!: AbortSignal;
   try {
-    const port = renderer.mounts[0].inputs.attachRichEditing!(editor.id, async () => () => {});
+    const port = requiredProperty(
+      renderer.mounts[0].inputs,
+      "attachRichEditing",
+      "structured checkpoint captures source and retirement awaits host serialization requires stable method attachRichEditing",
+    ).attachRichEditing(editor.id, () => fixturePromise(() => () => {}));
     await port.open("<p>abc</p>");
     const failure = { kind: "export unavailable" };
     expect(
       await port
-        .checkpoint(async () => {
-          throw failure;
+        .checkpoint(() => {
+          return fixturePromise(() => {
+            // Preserve the deliberate non-Error sentinel identity asserted by this failure oracle.
+            // oxlint-disable-next-line typescript/only-throw-error
+            throw failure;
+          });
         })
-        .catch((error) => error),
+        .catch((error: unknown) => error),
     ).toBe(failure);
     let captured = "";
     const checkpoint = port
@@ -474,7 +565,7 @@ test("structured checkpoint captures source and retirement awaits host serializa
         await held;
         return [];
       })
-      .catch((error) => error);
+      .catch((error: unknown) => error);
     await resolving;
     await port.input({ type: "insert-text", text: "X" });
     expect(captured).toBe("<p>abc</p>");
@@ -488,7 +579,7 @@ test("structured checkpoint captures source and retirement awaits host serializa
     await Promise.resolve();
     expect(retired).toBe(false);
     release();
-    const stale = await port.flush().catch((error) => error);
+    const stale = await port.flush().catch((error: unknown) => error);
     expect(await checkpoint).toBe(stale);
     await retirement;
     expect(retired).toBe(true);

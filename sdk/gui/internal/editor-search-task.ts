@@ -36,28 +36,37 @@ export class EditorSearchTask {
         try {
           retirement = Promise.resolve(worker.terminate()).then(() => {});
         } catch (error) {
+          // Preserve the original worker, host callback, or retirement failure identity for its owner.
+          // oxlint-disable-next-line typescript/prefer-promise-reject-errors
           retirement = Promise.reject(error);
         }
         this.#retiring.add(retirement);
         void retirement.then(
           () => this.#retiring.delete(retirement),
-          (error) => {
+          (error: unknown) => {
             this.#failures.push(error);
             this.#retiring.delete(retirement);
           },
         );
         if (result) resolve(result);
+        // Preserve the original worker, host callback, or retirement failure identity for its owner.
+        // oxlint-disable-next-line typescript/prefer-promise-reject-errors
         else reject(failure);
       };
       // This bounds a stuck expression without blocking input or accepting
       // partial matches. No timing check inside JS can interrupt RegExp.exec.
-      const timer = setTimeout(
-        () => finish({ matches: [], error: "Search timed out" }),
-        this.timeoutMs,
-      );
-      this.#cancel = (reason) => finish(null, reason);
-      worker.onmessage = (event: MessageEvent<EditorSearchResult>) => finish(event.data);
-      worker.onerror = (event) => finish(null, event.error ?? new Error(event.message));
+      const timer = setTimeout(() => {
+        finish({ matches: [], error: "Search timed out" });
+      }, this.timeoutMs);
+      this.#cancel = (reason) => {
+        finish(null, reason);
+      };
+      worker.onmessage = (event: MessageEvent<EditorSearchResult>) => {
+        finish(event.data);
+      };
+      worker.onerror = (event) => {
+        finish(null, event.error ?? new Error(event.message));
+      };
       try {
         worker.postMessage({ document, query });
       } catch (error) {

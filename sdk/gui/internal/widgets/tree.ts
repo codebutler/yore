@@ -35,6 +35,7 @@ import {
   windowColor,
 } from "./widget.ts";
 import { widgetKernel } from "../widget-kernel-access.ts";
+import { itemAt } from "../../../std/array.ts";
 
 /** A small on/off button at the end of a row (a layer's lock or eye). */
 export interface TreeNodeToggle {
@@ -115,7 +116,7 @@ export interface TreeKey {
    *
    * @wren-local
    */
-  preventDefault(): void;
+  preventDefault(this: void): void;
 }
 
 /** Where a sibling reorder drop lands: under `parent` (null = the top
@@ -171,7 +172,9 @@ type TreeInsertion = { row: string; edge: "before" | "after" } & TreeReorder;
 /** `localStorage["yore.tree.selectDebug"]="1"` traces a selection from the
  *  app's values through the rows to the renderer's write (`[tree-select]`). */
 export const TREE_SELECT_DEBUG = "yore.tree.selectDebug";
-const dbg = (...values: unknown[]) => flagLog(TREE_SELECT_DEBUG, "tree-select", ...values);
+const dbg = (...values: unknown[]) => {
+  flagLog(TREE_SELECT_DEBUG, "tree-select", ...values);
+};
 const NO_KEY_MODIFIERS = { shift: false, alt: false, ctrl: false, meta: false } as const;
 type KeyNavigationSample = Parameters<typeof listNavigationKey>[0];
 /** One row the tree shows (its branch open all the way up), in order. */
@@ -197,10 +200,10 @@ export interface TreeContext {
 
 interface TreeRowActions {
   select(id: string, modifiers: TreePressModifiers): WidgetEventResponse;
-  toggle(id: string): WidgetEventResponse | void;
+  toggle(id: string): WidgetEventResponse | undefined;
   context(id: string, event: ContextPressSample): WidgetEventResponse;
-  drag(id: string, event: DragSample): WidgetEventResponse | void;
-  activate(id: string, modifiers: TreePressModifiers): WidgetEventResponse | void;
+  drag(id: string, event: DragSample): WidgetEventResponse | undefined;
+  activate(id: string, modifiers: TreePressModifiers): WidgetEventResponse | undefined;
   rowToggle(id: string, toggle: string, on: boolean): WidgetEventResponse;
 }
 
@@ -291,18 +294,18 @@ class TreeRow extends Widget {
       .weight(400)
       .opacity(node.muted ? 0.55 : 1);
     this.#count
-      .text(node.count === undefined ? "" : `(${node.count})`)
+      .text(node.count === undefined ? "" : `(${String(node.count)})`)
       .hidden(node.count === undefined);
     this.#updateTools(node.toggles ?? []);
   }
 
   #updateTools(toggles: readonly TreeNodeToggle[]): void {
     const key = toggles
-      .map((t) => `${t.id}\0${t.icon}\0${t.offIcon}\0${t.label}\0${t.on}`)
+      .map((t) => `${t.id}\0${t.icon}\0${String(t.offIcon)}\0${t.label}\0${String(t.on)}`)
       .join("\n");
     if (key === this.#toolsKey) return;
     this.#toolsKey = key;
-    while (this.#tools.childNodes.length) this.#tools.childNodes[0]!.dispose();
+    while (this.#tools.childNodes.length) this.#tools.childNodes[0].dispose();
     this.#tools.hidden(toggles.length === 0).children(
       toggles.map((toggle) =>
         widgetKernel(
@@ -359,9 +362,15 @@ class TreeRow extends Widget {
       finish(commit && next && next !== original ? next : null, refocus);
     };
     input
-      .onEnter(() => end(true, true))
-      .onEscape(() => end(false, true))
-      .onBlurValue(() => end(true, false));
+      .onEnter(() => {
+        end(true, true);
+      })
+      .onEscape(() => {
+        end(false, true);
+      })
+      .onBlurValue(() => {
+        end(true, false);
+      });
     input.focus().setTextSelection({ start: 0, end: original.length });
   }
 
@@ -549,11 +558,12 @@ export class Tree extends Widget {
         // A row's rename field owns its keys (Enter/Escape it consumes).
         if (this.#renaming()) return;
         let prevented = false;
+        const wasPrevented = () => prevented;
         const sample: TreeKey = { key: event.key, preventDefault: () => void (prevented = true) };
         for (const callback of this.#keyCallbacks) callback(sample);
         // The app acted on the key (Delete removes the selected row): it stops
         // here, so a window command on the same plain chord does not act too.
-        if (prevented) return { type: "consume" };
+        if (wasPrevented()) return { type: "consume" };
         if (event.composing) return;
         const { shift, alt, ctrl, meta } = event.modifiers;
         if (event.key === "F2" && !shift && !alt && !ctrl && !meta && this.#selected !== null)
@@ -939,7 +949,7 @@ export class Tree extends Widget {
     // every row's `selected` binding and freeze the highlight.
     root(() => {
       for (let index = range.start; index < range.end; index++)
-        rows.push(this.#rowFor(this.#flat[index]!));
+        rows.push(this.#rowFor(this.#flat[index]));
     });
     this.#realized = rows;
     if (this.#windowed) {
@@ -1082,7 +1092,8 @@ export class Tree extends Widget {
     const key = listNavigationKey(event);
     if (key) {
       const page = key === "PageUp" || key === "PageDown" ? this.#pageSize() : 1;
-      const next = this.#flat[listNavigationIndex(key, index, this.#flat.length, page)]?.node.id;
+      const next = itemAt(this.#flat, listNavigationIndex(key, index, this.#flat.length, page))
+        ?.node.id;
       // A clamped press at either end re-selects nothing (no duplicate
       // onSelect: Help would push history, Filer would re-navigate).
       if (next !== undefined && (next !== this.#selected || this.#collapsesSelection(next)))
@@ -1200,7 +1211,8 @@ export class Tree extends Widget {
     if (!key) return false;
     const index = this.#flatIndexOf(this.#selected);
     const page = key === "PageUp" || key === "PageDown" ? this.#pageSize() : 1;
-    const next = this.#flat[listNavigationIndex(key, index, this.#flat.length, page)]?.node.id;
+    const next = itemAt(this.#flat, listNavigationIndex(key, index, this.#flat.length, page))?.node
+      .id;
     if (next === undefined) return true;
     if (shift) this.#extend(next, false);
     else {
@@ -1284,7 +1296,7 @@ export class Tree extends Widget {
           end: Math.min(this.#flat.length, index + WINDOW_OVERSCAN + 1),
         });
       else this.#renderWindow();
-      const row = this.#rows.get(this.#flat[index]!.node.id);
+      const row = this.#rows.get(this.#flat[index].node.id);
       if (row?.lifecycle === "mounted" && this.#realized.includes(row)) row.scrollIntoView(block);
       return;
     }
@@ -1302,7 +1314,7 @@ export class Tree extends Widget {
     }
     // A tree that grows to its rows is scrolled by its pane instead:
     // its own scroll never moves, so the realized row scrolls that one in.
-    const row = this.#rows.get(this.#flat[index]!.node.id);
+    const row = this.#rows.get(this.#flat[index].node.id);
     if (row?.lifecycle === "mounted" && this.#realized.includes(row))
       row.scrollIntoView(moved ? "nearest" : block);
   }
@@ -1334,7 +1346,10 @@ export class Tree extends Widget {
         this.#revealing = false;
       }
       // A handler selected something else meanwhile: reveal that instead.
-      if (this.#pendingReveal !== id) return this.#revealPending();
+      if (this.#pendingReveal !== id) {
+        this.#revealPending();
+        return;
+      }
     }
     // Scrolled only now, with the rows the app finally left: an earlier
     // scroll would be clamped away while a partial set shortened the tree.
@@ -1414,7 +1429,7 @@ export class Tree extends Widget {
     return { type: "consume" };
   }
 
-  #toggleTwisty(id: string): WidgetEventResponse | void {
+  #toggleTwisty(id: string): WidgetEventResponse | undefined {
     const node = this.#find(id);
     if (!node?.children) return;
     this.#toggle(node);
@@ -1445,7 +1460,7 @@ export class Tree extends Widget {
     return { type: "consume" };
   }
 
-  #dragRow(id: string, event: DragSample): WidgetEventResponse | void {
+  #dragRow(id: string, event: DragSample): WidgetEventResponse | undefined {
     if (this.#reorder) return this.#reorderRow(id, event);
     if (!this.#dndEnabled) return;
     if (event.phase === "start") {
@@ -1479,7 +1494,7 @@ export class Tree extends Widget {
     return { type: "consume" };
   }
 
-  #reorderRow(id: string, event: DragSample): WidgetEventResponse | void {
+  #reorderRow(id: string, event: DragSample): WidgetEventResponse | undefined {
     if (this.#renaming()) return;
     if (event.phase === "start") {
       this.#dragId = id;

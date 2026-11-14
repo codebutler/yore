@@ -1,3 +1,6 @@
+import type { WriteRecord } from "../../entries.ts";
+import type { GlyphSpec } from "../../../../../platform/renderer/glyph-contract.ts";
+import type { Inspection } from "../../plugins.js";
 // classic-mac VFS plugin — heavy half (the cheap claims/foldClaims
 // matchers live in sdk/system/files/internal/plugins.js's manifest table). Phase 1 of
 // docs/classic-mac-vfs-plugin-plan.md:
@@ -22,7 +25,7 @@ const FLAG_CUSTOM_ICON = 0x0400;
 
 // Human kind strings for common type codes; anything else renders as
 // the raw four-char code.
-const KIND_BY_TYPE: Record<string, string> = {
+const KIND_BY_TYPE: Partial<Record<string, string>> = {
   APPL: "application",
   TEXT: "text document",
   PICT: "picture",
@@ -50,7 +53,7 @@ interface InspectIo {
 // Minimal structural view of a VFS entry — typed at the seam instead of
 // importing VFS types (gui-apps.md's structural-interface posture).
 interface VfsEntryish {
-  path?: string;
+  path?: string | null;
   name?: string;
   origName?: string;
   size?: number;
@@ -61,7 +64,7 @@ interface VfsEntryish {
 }
 
 function entryName(entry: VfsEntryish): string {
-  return String(entry.origName || entry.name || "").toLowerCase();
+  return (entry.origName || entry.name || "").toLowerCase();
 }
 
 function flagFields(flags: number | undefined, fields: Record<string, string>): void {
@@ -71,7 +74,7 @@ function flagFields(flags: number | undefined, fields: Record<string, string>): 
 }
 
 function formatBytes(n: number): string {
-  if (n < 1024) return `${n} ${n === 1 ? "byte" : "bytes"}`;
+  if (n < 1024) return `${String(n)} ${n === 1 ? "byte" : "bytes"}`;
   if (n < 1024 * 1024) return `${(n / 1024).toFixed(1)} KB`;
   return `${(n / (1024 * 1024)).toFixed(1)} MB`;
 }
@@ -109,7 +112,7 @@ async function forkIconGlyph(
 }
 
 /** Provider hook for type-detect.js's chain. */
-export async function inspect(entry: VfsEntryish, io: InspectIo): Promise<object | null> {
+export async function inspect(entry: VfsEntryish, io: InspectIo): Promise<Inspection | null> {
   // 1. A folded record — metadata is already on the record; no I/O.
   if (typeof entry.macType === "string" && typeof entry.macCreator === "string") {
     const fields: Record<string, string> = {
@@ -122,7 +125,7 @@ export async function inspect(entry: VfsEntryish, io: InspectIo): Promise<object
       fields["Resource Fork"] = formatBytes(rsrc.size);
     }
     flagFields(entry.finderFlags, fields);
-    let icon: object | string | null = entry.macType === "APPL" ? "px-apple" : null;
+    let icon: GlyphSpec | null = entry.macType === "APPL" ? "px-apple" : null;
     if (rsrc instanceof Blob && rsrc.size) {
       const forkBytes = new Uint8Array(await rsrc.arrayBuffer());
       icon = (await forkIconGlyph(forkBytes, entry)) ?? icon;
@@ -159,7 +162,7 @@ export async function inspect(entry: VfsEntryish, io: InspectIo): Promise<object
       "Resource Fork": formatBytes(header.rsrcLength),
     };
     flagFields(header.finderFlags, fields);
-    let binIcon: object | string | null = header.type === "APPL" ? "px-apple" : null;
+    let binIcon: GlyphSpec | null = header.type === "APPL" ? "px-apple" : null;
     if (header.rsrcLength > 0) {
       const forkBlob = blob.slice(header.rsrcOffset, header.rsrcOffset + header.rsrcLength);
       const forkBytes = new Uint8Array(await forkBlob.arrayBuffer());
@@ -227,12 +230,12 @@ function safeName(name: string): string {
 export function foldIngest(
   name: string,
   bytes: Uint8Array<ArrayBuffer>,
-): { nameHint: string; record: object } | null {
+): { nameHint: string; record: WriteRecord } | null {
   const header = parseMacBinary(bytes, bytes.length);
   if (!header) return null;
   const data = bytes.subarray(header.dataOffset, header.dataOffset + header.dataLength);
   const rsrc = bytes.subarray(header.rsrcOffset, header.rsrcOffset + header.rsrcLength);
-  const record: Record<string, unknown> = {
+  const record: WriteRecord = {
     type: "file",
     kind: null,
     mime: "application/octet-stream",

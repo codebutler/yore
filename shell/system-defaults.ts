@@ -31,6 +31,9 @@ import { WELCOME_TO_YORENET_PATH } from "../sdk/system/web/internal/system-pages
 import { formerAppPathRewrites } from "../sdk/system/apps/internal/native-file-entries.ts";
 import { readLocalStorage, writeLocalStorage } from "../sdk/platform/storage.ts";
 import { seedWrenchLibraries } from "../apps/wrench/sample-files.ts";
+import { propertyAt } from "../sdk/std/record.ts";
+import { builtinPosition, parseBuiltinPositions } from "./desktop/builtin-positions.ts";
+import { isUnknownArray } from "../sdk/std/array.ts";
 
 // Bump when the default desktop layout changes shape (icons added,
 // removed, repositioned) — this drives a full wipe-and-reseed of
@@ -173,11 +176,22 @@ const STARTUP_ITEMS = [
 // sdk/system/environment/internal/boot-flags.ts). The aliases still get seeded so a real user
 // (and `?welcome=1` under automation) still gets the first-boot chrome.
 
+function isManifestRow(value: unknown): value is Record<string, unknown> {
+  return value !== null && typeof value === "object" && !Array.isArray(value);
+}
+
+function entryPath(entry: { path?: string | null }): string {
+  if (typeof entry.path !== "string") {
+    throw new TypeError("System default migration requires a located file entry");
+  }
+  return entry.path;
+}
+
 async function wipeFolder(folder: string) {
   const existing = await list(folder);
   for (const e of existing) {
     try {
-      await remove(e.path!);
+      await remove(entryPath(e));
     } catch {
       /* keep going */
     }
@@ -326,17 +340,15 @@ const LEGACY_BUILTIN_POS_IDS: Record<string, string[]> = {
 };
 
 function legacyBuiltinPosition(name: string): { x: number; y: number } | null {
-  let all: Record<string, { x?: number; y?: number }>;
+  let all: Record<string, unknown>;
   try {
-    all = JSON.parse(readLocalStorage(LEGACY_BUILTIN_POS_KEY) || "{}") || {};
+    all = parseBuiltinPositions(readLocalStorage(LEGACY_BUILTIN_POS_KEY) || "{}");
   } catch {
     return null;
   }
-  for (const id of LEGACY_BUILTIN_POS_IDS[name] || []) {
-    const pos = all[id];
-    if (pos && typeof pos.x === "number" && typeof pos.y === "number") {
-      return { x: pos.x, y: pos.y };
-    }
+  for (const id of propertyAt(LEGACY_BUILTIN_POS_IDS, name) || []) {
+    const pos = builtinPosition(propertyAt(all, id));
+    if (pos) return pos;
   }
   return null;
 }
@@ -690,13 +702,15 @@ async function seedFromManifest({
   folder: string;
   versionKey: string;
   version: number;
-  // Method syntax (bivariant) so each caller's typed row param assigns;
-  // rows come straight from res.json().
-  makeRecord(row: unknown): { path: string; record: Record<string, unknown> };
+  // Rows are admitted at the bundled manifest boundary before construction.
+  makeRecord(
+    this: void,
+    row: Record<string, unknown>,
+  ): { path: string; record: Record<string, unknown> };
 }) {
   const stored = parseInt(readLocalStorage(versionKey) || "0", 10);
   if (stored === version) return;
-  let manifest;
+  let manifest: unknown;
   try {
     const bytes = await assets.read(url);
     manifest = JSON.parse(new TextDecoder().decode(bytes));
@@ -704,8 +718,11 @@ async function seedFromManifest({
     console.warn("[system-defaults] manifest read failed:", url, err);
     return;
   }
-  if (!Array.isArray(manifest)) return;
+  if (!isUnknownArray(manifest)) return;
   for (const row of manifest) {
+    if (!isManifestRow(row)) {
+      throw new TypeError("System default manifest requires object rows");
+    }
     const { path, record } = makeRecord(row);
     if (await stat(path).catch(() => null)) continue;
     try {
@@ -732,7 +749,7 @@ async function seedMusic(assets: SeedAssets) {
     for (const e of entries) {
       if (e.type !== "music" || typeof e.file !== "string") continue;
       if (e.file.startsWith("music/")) continue;
-      await patch(e.path!, { file: "music/" + e.file });
+      await patch(entryPath(e), { file: "music/" + e.file });
     }
   } catch (err) {
     console.warn("[system-defaults] music file prefix migration failed:", err);
@@ -743,7 +760,8 @@ async function seedMusic(assets: SeedAssets) {
     folder: "/Home/Music",
     versionKey: MUSIC_SEED_VERSION_KEY,
     version: MUSIC_SEED_VERSION,
-    makeRecord: (row: { title: string; file?: unknown; artist?: unknown; duration?: unknown }) => {
+    makeRecord: (row) => {
+      if (typeof row.title !== "string") throw new TypeError("Music manifest requires a title");
       const name = row.title + ".mid";
       return {
         path: "/Home/Music/" + name,
@@ -769,17 +787,20 @@ async function seedDocuments(assets: SeedAssets) {
     folder: "/Home/Documents",
     versionKey: DOCUMENTS_SEED_VERSION_KEY,
     version: DOCUMENTS_SEED_VERSION,
-    makeRecord: (row: { name: string; mime?: unknown; file?: unknown; icon?: unknown }) => ({
-      path: "/Home/Documents/" + row.name,
-      record: {
-        type: "file",
-        mime: row.mime || "application/pdf",
-        kind: "doc",
-        file: row.file,
-        origName: row.name,
-        icon: row.icon || "px-file-text",
-      },
-    }),
+    makeRecord: (row) => {
+      if (typeof row.name !== "string") throw new TypeError("Document manifest requires a name");
+      return {
+        path: "/Home/Documents/" + row.name,
+        record: {
+          type: "file",
+          mime: row.mime || "application/pdf",
+          kind: "doc",
+          file: row.file,
+          origName: row.name,
+          icon: row.icon || "px-file-text",
+        },
+      };
+    },
   });
 }
 
@@ -802,7 +823,7 @@ async function seedGames(assets: SeedAssets) {
     const entries = await list("/Home/Games").catch(() => []);
     for (const e of entries) {
       if (e.type !== "file" || e.kind !== "rom" || e.creator) continue;
-      await patch(e.path!, { creator: "retro" });
+      await patch(entryPath(e), { creator: "retro" });
     }
   } catch (err) {
     console.warn("[system-defaults] ROM creator migration failed:", err);
@@ -813,36 +834,33 @@ async function seedGames(assets: SeedAssets) {
     folder: "/Home/Games",
     versionKey: GAMES_SEED_VERSION_KEY,
     version: GAMES_SEED_VERSION,
-    makeRecord: (row: {
-      name: string;
-      kind: string;
-      file?: unknown;
-      title?: unknown;
-      author?: unknown;
-    }) => ({
-      path: "/Home/Games/" + row.name,
-      record:
-        row.kind === "text"
-          ? {
-              type: "file",
-              mime: "text/plain",
-              kind: "doc",
-              file: row.file,
-              origName: row.name,
-              icon: "px-file-text",
-            }
-          : {
-              type: "file",
-              mime: "application/octet-stream",
-              kind: "rom",
-              creator: "retro",
-              file: row.file,
-              origName: row.name,
-              title: row.title,
-              credit: row.author ?? null,
-              icon: "px-gamepad",
-            },
-    }),
+    makeRecord: (row) => {
+      if (typeof row.name !== "string") throw new TypeError("Game manifest requires a name");
+      return {
+        path: "/Home/Games/" + row.name,
+        record:
+          row.kind === "text"
+            ? {
+                type: "file",
+                mime: "text/plain",
+                kind: "doc",
+                file: row.file,
+                origName: row.name,
+                icon: "px-file-text",
+              }
+            : {
+                type: "file",
+                mime: "application/octet-stream",
+                kind: "rom",
+                creator: "retro",
+                file: row.file,
+                origName: row.name,
+                title: row.title,
+                credit: row.author ?? null,
+                icon: "px-gamepad",
+              },
+      };
+    },
   });
 }
 
@@ -850,7 +868,8 @@ async function seedGames(assets: SeedAssets) {
 async function* walkHome() {
   const stack = ["/Home"];
   while (stack.length) {
-    const dir = stack.pop()!;
+    const dir = stack.pop();
+    if (dir === undefined) break;
     let entries;
     try {
       entries = await list(dir);
@@ -880,7 +899,7 @@ async function migrateTypes() {
     for await (const e of walkHome()) {
       if (e.type === "page") {
         try {
-          await patch(e.path!, { type: "webpage" });
+          await patch(entryPath(e), { type: "webpage" });
         } catch (err) {
           console.warn("[system-defaults] type migration patch failed:", e.path, err);
         }
@@ -888,7 +907,7 @@ async function migrateTypes() {
         const update: { type: string; creator?: string } = { type: "page" };
         if (e.creator === "doc") update.creator = "page";
         try {
-          await patch(e.path!, update);
+          await patch(entryPath(e), update);
         } catch (err) {
           console.warn("[system-defaults] type migration patch failed:", e.path, err);
         }

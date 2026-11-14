@@ -31,8 +31,9 @@ async function create(cols = 20, rows = 5, interactive = true, cursorBlink?: boo
     },
   );
   models.push(model);
-  const write = (text: string) =>
+  const write = (text: string) => {
     model.input({ type: "write", bytes: new TextEncoder().encode(text) });
+  };
   return { model, write, events, revisions: () => revisions };
 }
 test("one VT emits closed cells, resolved colors, graphemes and cursor state", async () => {
@@ -234,7 +235,7 @@ test("mouse motion preserves middle and right buttons in both tracking modes", a
   const { heldMouseButton } = await import("./term-protocol.ts");
   for (const mode of [1002, 1003]) {
     const { model, write, events } = await create();
-    write(`\x1b[?1006h\x1b[?${mode}h`);
+    write(`\x1b[?1006h\x1b[?${String(mode)}h`);
     for (const [buttons, button] of [
       [1, 0],
       [4, 1],
@@ -255,14 +256,16 @@ test("mouse motion preserves middle and right buttons in both tracking modes", a
       const reports = events
         .filter((e) => e.type === "data")
         .map((e) => new TextDecoder().decode(e.bytes));
-      expect(reports).toEqual(mode === 1002 && buttons === 0 ? [] : [`\x1b[<${32 + button};3;1M`]);
+      expect(reports).toEqual(
+        mode === 1002 && buttons === 0 ? [] : [`\x1b[<${String(32 + button)};3;1M`],
+      );
     }
   }
 });
 
 test("selection auto-scrolls while held outside either edge and stops on reentry and release", async () => {
   const { model, write } = await create(20, 3);
-  write(Array.from({ length: 30 }, (_, n) => `line${n}\n`).join(""));
+  write(Array.from({ length: 30 }, (_, n) => `line${String(n)}\n`).join(""));
   const pointer = {
     type: "pointer",
     column: 2,
@@ -278,7 +281,7 @@ test("selection auto-scrolls while held outside either edge and stops on reentry
   expect(first).toBe(start - 1);
   await Bun.sleep(120);
   expect(model.snapshot().top).toBeLessThan(first);
-  expect(model.snapshot().selection?.text).toContain(`line${start - 1}`);
+  expect(model.snapshot().selection?.text).toContain(`line${String(start - 1)}`);
   model.input({ ...pointer, kind: "move", row: 1 });
   const reentered = model.snapshot().top;
   await Bun.sleep(120);

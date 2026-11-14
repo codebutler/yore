@@ -1,3 +1,5 @@
+import { requiredProperty as requiredFixtureProperty } from "../../std/testing/required.ts";
+import { required as requireFixture } from "../../std/testing/required.ts";
 // A form's designed controls are built by its own Wren (control-source.ts),
 // over the generated widget classes: on the real VM, through the headless
 // program host, read back as widgets — their stored rows, their places,
@@ -158,7 +160,7 @@ describe("on the VM", () => {
       // Built by the form's Wren, in Tab order.
       expect(sample.controls("Form1")).toEqual(["c_ok", "c_r1", "c_r2"]);
     } finally {
-      sample.vm.dispose();
+      await sample.vm.dispose();
     }
   });
 
@@ -186,7 +188,7 @@ describe("on the VM", () => {
       expect(after.frame.w).toBeGreaterThan(width);
       expect(after.at).toEqual({ x: 8, y: 8, w: 60 + (after.frame.w - width), h: 24 });
     } finally {
-      sample.vm.dispose();
+      await sample.vm.dispose();
     }
   });
 });
@@ -200,9 +202,9 @@ describe("a file's values are values, never source", () => {
     let doc = blankForm();
     HOSTILE.forEach((text, i) => {
       // addControl takes any id: the file's parse is what refuses one (below).
-      doc = addControl(doc, "Button", { rect: { x: 10, y: 30 * i }, id: `c_${i}` }).doc;
-      doc = setProp(doc, `c_${i}`, "text", text);
-      doc = setProp(doc, `c_${i}`, "tag", text);
+      doc = addControl(doc, "Button", { rect: { x: 10, y: 30 * i }, id: `c_${String(i)}` }).doc;
+      doc = setProp(doc, `c_${String(i)}`, "text", text);
+      doc = setProp(doc, `c_${String(i)}`, "tag", text);
     });
     doc = addControl(doc, "Text", { rect: { x: 10, y: 120 }, id: "%(1+1)" }).doc;
     const sample = await run(doc);
@@ -210,19 +212,21 @@ describe("a file's values are values, never source", () => {
       expect(sample.vm.errors()).toEqual([]);
       expect(sample.vm.output()).toBe("");
       HOSTILE.forEach((text, i) => {
-        expect(sample.get(`c_${i}`, "text")).toBe(text);
-        expect(sample.get(`c_${i}`, "tag")).toBe(text);
+        expect(sample.get(`c_${String(i)}`, "text")).toBe(text);
+        expect(sample.get(`c_${String(i)}`, "tag")).toBe(text);
       });
       // Its id is its own text: not interpolated into the one it is spelled in.
       expect(sample.widget("%(1+1)").getControlId()).toBe("f_1/%(1+1)");
     } finally {
-      sample.vm.dispose();
+      await sample.vm.dispose();
     }
   });
 
   test("hostile prop keys, list items, colours and state looks run nothing; the form builds", async () => {
     const warn = spyOn(console, "warn").mockImplementation(() => {});
-    onTestFinished(() => warn.mockRestore());
+    onTestFinished(() => {
+      warn.mockRestore();
+    });
     let doc = blankForm();
     doc = addControl(doc, "Button", { rect: { x: 10, y: 10 }, id: "c_k" }).doc;
     doc = addControl(doc, "ListView", {
@@ -261,7 +265,7 @@ describe("a file's values are values, never source", () => {
       expect(sample.widget("c_k").getControlId()).toBe("f_1/c_k");
       expect(sample.get("c_list", "options")).toBe(HOSTILE.join("\n"));
     } finally {
-      sample.vm.dispose();
+      await sample.vm.dispose();
     }
   });
 
@@ -271,7 +275,7 @@ describe("a file's values are values, never source", () => {
       ["exposed", [{ name: 'x { Fiber.abort("y") }', control: "c_1", prop: "text" }]],
       ["raises", [{ name: 'Changed { Fiber.abort("y") }', params: [] }]],
     ] as const) {
-      const doc = setFormProp(project.userControls[0]!.doc, key, value as never);
+      const doc = setFormProp(project.userControls[0].doc, key, value as never);
       const text = serializeProject({ ...project, userControls: [{ id, doc }] });
       expect(() => parseProject(text)).toThrow(/is not (a|an event) name/);
     }
@@ -279,7 +283,7 @@ describe("a file's values are values, never source", () => {
 
   test("a hostile exposed control id stays a string: the forwarded property names it gone", async () => {
     const { project, id } = addUserControl(blankProject());
-    const unit = setFormProp(project.userControls[0]!.doc, "exposed", [
+    const unit = setFormProp(project.userControls[0].doc, "exposed", [
       { name: "caption", control: 'c_1"); Fiber.abort("x', prop: "text" },
     ]);
     let doc = blankForm();
@@ -301,13 +305,13 @@ describe("a file's values are values, never source", () => {
           .join("\n"),
       ).toContain("caption is not a property any more");
     } finally {
-      sample.vm.dispose();
+      await sample.vm.dispose();
     }
   });
 
   test("a file whose control id is not an id is refused, naming it", () => {
     const project = blankProject();
-    const doc = addControl(project.forms[0]!.doc, "Button", {
+    const doc = addControl(project.forms[0].doc, "Button", {
       rect: { x: 0, y: 0 },
       id: 'c_1"); Fiber.abort("x',
     }).doc;
@@ -319,8 +323,21 @@ describe("a file's values are values, never source", () => {
 describe("the printed form image", () => {
   test("keeps a Fill control in a slot at its designed width", () => {
     const { box, instances } = surfaceImageParts(BUILTIN_CONTROLS, slotFillForm());
-    const input = instances.get("c_in")!.widget;
-    const pane = instances.get("c_split")!.slot!("b")!;
+    const input = requireFixture(
+      instances.get("c_in"),
+      'control-source.test.ts:322: expected instances.get("c_in")',
+    ).widget;
+    const pane = requireFixture(
+      requiredFixtureProperty(
+        requireFixture(
+          instances.get("c_split"),
+          'control-source.test.ts:323: expected instances.get("c_split")',
+        ),
+        "slot",
+        "Missing test capability: slot",
+      ).slot("b"),
+      'control-source.test.ts:323: expected instances.get("c_split")!.slot!("b")',
+    );
     expect(laidOut(box, input, pane).at).toEqual({ x: 8, y: 8, w: 60, h: 24 });
     box.dispose();
   });

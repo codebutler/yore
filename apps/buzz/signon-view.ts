@@ -52,13 +52,13 @@ export function buildSignonView(window: Window, opts: SignonOpts): SignonHandle 
 
 interface Internal {
   root: Window;
-  setStatus(text: string): void;
-  setError(text: string): void;
-  setBusy(busy: boolean): void;
-  getName(): string;
-  setName(name: string): void;
-  focus(): void;
-  reset(): void;
+  setStatus(this: void, text: string): void;
+  setError(this: void, text: string): void;
+  setBusy(this: void, busy: boolean): void;
+  getName(this: void): string;
+  setName(this: void, name: string): void;
+  focus(this: void): void;
+  reset(this: void): void;
 }
 
 function signonView(cx: ViewCx, window: Window, opts: SignonOpts): Internal {
@@ -72,8 +72,12 @@ function signonView(cx: ViewCx, window: Window, opts: SignonOpts): Internal {
     .wFull()
     .flexNone()
     .value(name.get())
-    .onInput((v) => name.set(v))
-    .onEnter(() => opts.onSignOn(name.get().trim()));
+    .onInput((v) => {
+      name.set(v);
+    })
+    .onEnter(() => {
+      opts.onSignOn(name.get().trim());
+    });
   nameInput.bindEnabled(computed(() => !busy.get()));
 
   const logo = new Box()
@@ -162,9 +166,15 @@ function signonView(cx: ViewCx, window: Window, opts: SignonOpts): Internal {
 
   return {
     root,
-    setStatus: (t) => status.set(t || ""),
-    setError: (t) => error.set(t || ""),
-    setBusy: (b) => busy.set(b),
+    setStatus: (t) => {
+      status.set(t || "");
+    },
+    setError: (t) => {
+      error.set(t || "");
+    },
+    setBusy: (b) => {
+      busy.set(b);
+    },
     getName: () => name.get(),
     setName: (n) => {
       name.set(n);

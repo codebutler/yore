@@ -44,30 +44,30 @@ const STUB_GUEST_MAC = new Uint8Array([0x52, 0x54, 0x00, 0xcb, 0x02, 0x00]);
  *  wan). Only built when wanDebug is on — traces whether a guest's off-LAN SYN
  *  actually reaches the slirp. */
 function wanRxSummary(ip: Uint8Array): string {
-  if (ip.length < 1) return `${ip.length}B`;
+  if (ip.length < 1) return `${String(ip.length)}B`;
   const version = ip[0] >> 4;
   if (version === 6) {
-    if (ip.length < 40) return `IPv6 ${ip.length}B`;
+    if (ip.length < 40) return `IPv6 ${String(ip.length)}B`;
     const next = ip[6];
     const dip = formatIp(ip.subarray(24, 40));
     const l4 = 40;
     if ((next === 6 || next === 17) && ip.length >= l4 + 4) {
       const dp = (ip[l4 + 2] << 8) | ip[l4 + 3];
       const flags = next === 6 && ip.length > l4 + 13 ? ` flags 0x${ip[l4 + 13].toString(16)}` : "";
-      return `${next === 6 ? "TCP6" : "UDP6"} → [${dip}]:${dp}${flags}`;
+      return `${next === 6 ? "TCP6" : "UDP6"} → [${dip}]:${String(dp)}${flags}`;
     }
-    return `IPv6 next ${next} → [${dip}]`;
+    return `IPv6 next ${String(next)} → [${dip}]`;
   }
-  if (ip.length < 20) return `${ip.length}B`;
+  if (ip.length < 20) return `${String(ip.length)}B`;
   const proto = ip[9];
-  const dip = `${ip[16]}.${ip[17]}.${ip[18]}.${ip[19]}`;
+  const dip = `${String(ip[16])}.${String(ip[17])}.${String(ip[18])}.${String(ip[19])}`;
   const l4 = (ip[0] & 0x0f) * 4;
   if (proto === 6 || proto === 17) {
     const dp = (ip[l4 + 2] << 8) | ip[l4 + 3];
     const flags = proto === 6 ? ` flags 0x${ip[l4 + 13].toString(16)}` : "";
-    return `${proto === 6 ? "TCP" : "UDP"} → ${dip}:${dp}${flags}`;
+    return `${proto === 6 ? "TCP" : "UDP"} → ${dip}:${String(dp)}${flags}`;
   }
-  return `proto ${proto} → ${dip}`;
+  return `proto ${String(proto)} → ${dip}`;
 }
 import {
   WispClient,
@@ -120,11 +120,14 @@ export interface WispClientLike {
   readonly dialFailed: boolean;
 }
 
+/** Browser and deterministic test hosts use numeric timer handles. */
+type WanTimer = number | ReturnType<typeof setInterval>;
+
 export interface WanDeps {
   createClient?: (opts: WispClientOptions) => WispClientLike;
   now?: () => number;
-  setInterval?: (fn: () => void, ms: number) => ReturnType<typeof setInterval>;
-  clearInterval?: (handle: ReturnType<typeof setInterval>) => void;
+  setInterval?: (fn: () => void, ms: number) => WanTimer;
+  clearInterval?: (handle: WanTimer) => void;
 }
 
 export interface WanStatus {
@@ -166,7 +169,11 @@ export function wrapIp(routerMac: Uint8Array, ip: Uint8Array): Uint8Array {
 export function enableWan(tun: WanTun, cfg: WanConfig, deps: WanDeps = {}): WanHandle {
   const createClient = deps.createClient ?? ((opts) => new WispClient(opts));
   const setIntervalFn = deps.setInterval ?? ((fn, ms) => setInterval(fn, ms));
-  const clearIntervalFn = deps.clearInterval ?? ((h) => clearInterval(h));
+  const clearIntervalFn =
+    deps.clearInterval ??
+    ((h) => {
+      clearInterval(h);
+    });
 
   const client = createClient({
     url: cfg.url,
@@ -210,7 +217,7 @@ export function enableWan(tun: WanTun, cfg: WanConfig, deps: WanDeps = {}): WanH
     },
     onTcpConnect(conn: TCPConnection, destIp, destPort) {
       const host = formatIp(destIp);
-      const dest = `${host}:${destPort}`;
+      const dest = `${host}:${String(destPort)}`;
       dbg("tcp connect", dest, "connected?", client.connected);
       const stream = client.open("tcp", host, destPort);
       // Guest → internet.
@@ -219,7 +226,7 @@ export function enableWan(tun: WanTun, cfg: WanConfig, deps: WanDeps = {}): WanH
       conn.onClose = () => stream.close();
       // Internet → guest.
       stream.onData = (data) => {
-        if (wanDebugEnabled()) dbg("wisp→guest", dest, `${data.length}B`);
+        if (wanDebugEnabled()) dbg("wisp→guest", dest, `${String(data.length)}B`);
         conn.write(data);
       };
       stream.onClose = (reason?: unknown) => {
@@ -240,7 +247,9 @@ export function enableWan(tun: WanTun, cfg: WanConfig, deps: WanDeps = {}): WanH
   const slirp = new Slirp(ctx);
   const conntrack = new UdpConntrack({
     openUdpStream: (host, port) => client.open("udp", host, port),
-    deliverReply: (dg, data) => slirp.deliverUdp(dg, data),
+    deliverReply: (dg, data) => {
+      slirp.deliverUdp(dg, data);
+    },
     now: deps.now,
     idleMs: cfg.idleMs,
   });
@@ -264,7 +273,9 @@ export function enableWan(tun: WanTun, cfg: WanConfig, deps: WanDeps = {}): WanH
   void pump();
 
   const reapMs = Math.max(1000, Math.floor((cfg.idleMs ?? 30000) / 2)) || DEFAULT_REAP_MS;
-  const reapTimer = setIntervalFn(() => conntrack.reap(), reapMs);
+  const reapTimer = setIntervalFn(() => {
+    conntrack.reap();
+  }, reapMs);
 
   return {
     disable() {

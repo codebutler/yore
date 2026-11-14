@@ -194,7 +194,7 @@ export function buildOffsetMap(root: OffsetNode, opts: OffsetMapOpts = {}): Offs
     }
     const kids = node.childNodes;
     if (kids) {
-      for (let i = 0; i < kids.length; i++) visit(kids[i]!, node, i);
+      for (let i = 0; i < kids.length; i++) visit(kids[i], node, i);
     }
     // Exactly one newline per block boundary — but never a second one when the
     // subtree already closed with one (nested blocks: li inside ul).
@@ -206,7 +206,7 @@ export function buildOffsetMap(root: OffsetNode, opts: OffsetMapOpts = {}): Offs
 
   const rootKids = root.childNodes;
   if (rootKids) {
-    for (let i = 0; i < rootKids.length; i++) visit(rootKids[i]!, root, i);
+    for (let i = 0; i < rootKids.length; i++) visit(rootKids[i], root, i);
   }
   spans.set(root, { start: 0, end: text.length });
 
@@ -239,19 +239,19 @@ export function buildOffsetMap(root: OffsetNode, opts: OffsetMapOpts = {}): Offs
         for (const leaf of leaves) {
           if (pos >= leaf.start && pos <= leaf.end) return pointForLeaf(leaf, pos);
         }
-        return pointForLeaf(leaves[leaves.length - 1]!, pos);
+        return pointForLeaf(leaves[leaves.length - 1], pos);
       }
       for (let i = leaves.length - 1; i >= 0; i--) {
-        const leaf = leaves[i]!;
+        const leaf = leaves[i];
         if (leaf.kind === "text" && pos > leaf.start && pos <= leaf.end) {
           return pointForLeaf(leaf, pos);
         }
       }
       for (let i = leaves.length - 1; i >= 0; i--) {
-        const leaf = leaves[i]!;
+        const leaf = leaves[i];
         if (pos >= leaf.start && pos <= leaf.end) return pointForLeaf(leaf, pos);
       }
-      return pointForLeaf(leaves[0]!, pos);
+      return pointForLeaf(leaves[0], pos);
     },
 
     offsetOf(node: OffsetNode, offset: number): number | null {
@@ -262,7 +262,7 @@ export function buildOffsetMap(root: OffsetNode, opts: OffsetMapOpts = {}): Offs
       }
       const kids = node.childNodes;
       if (kids && offset < kids.length) {
-        const child = kids[Math.max(0, offset)]!;
+        const child = kids[Math.max(0, offset)];
         return spans.get(child)?.start ?? span.start;
       }
       return span.end;

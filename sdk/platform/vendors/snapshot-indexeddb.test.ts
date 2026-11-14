@@ -1,3 +1,4 @@
+import { required as requireFixture } from "../../std/testing/required.ts";
 import { expect, test } from "bun:test";
 import { createSnapshotIndexedDB, type SnapshotRecord } from "./snapshot-indexeddb.ts";
 
@@ -6,14 +7,19 @@ async function openDb(idb: ReturnType<typeof createSnapshotIndexedDB>) {
   const request = idb.open("/classicube", 21);
   await new Promise<void>((resolve) => {
     request.onupgradeneeded = () => {
-      const db = request.result!;
+      const db = requireFixture(
+        request.result,
+        "snapshot-indexeddb.test.ts:9: expected request.result",
+      );
       const store = db.createObjectStore("FILE_DATA");
       if (!store.indexNames.contains("timestamp"))
         store.createIndex("timestamp", "timestamp", { unique: false });
     };
-    request.onsuccess = () => resolve();
+    request.onsuccess = () => {
+      resolve();
+    };
   });
-  return request.result!;
+  return requireFixture(request.result, "snapshot-indexeddb.test.ts:16: expected request.result");
 }
 
 test("IDBFS reads its snapshot through the key cursor and writes through onChange", async () => {
@@ -31,7 +37,10 @@ test("IDBFS reads its snapshot through the key cursor and writes through onChang
     const cursor = store.index("timestamp").openKeyCursor();
     cursor.onsuccess = () => {
       const at = cursor.result as { primaryKey: string; continue(): void } | null;
-      if (!at) return resolve();
+      if (!at) {
+        resolve();
+        return;
+      }
       keys.push(at.primaryKey);
       at.continue();
     };
@@ -39,12 +48,27 @@ test("IDBFS reads its snapshot through the key cursor and writes through onChang
   expect(keys).toEqual(["/classicube/a.txt", "/classicube/b.cw"]);
 
   const get = store.get("/classicube/b.cw");
-  await new Promise<void>((resolve) => (get.onsuccess = () => resolve()));
-  expect([...get.result!.contents!]).toEqual([2]);
+  await new Promise<void>(
+    (resolve) =>
+      (get.onsuccess = () => {
+        resolve();
+      }),
+  );
+  expect([
+    ...requireFixture(
+      requireFixture(get.result, "snapshot-indexeddb.test.ts:43: expected get.result").contents,
+      "snapshot-indexeddb.test.ts:43: expected get.result!.contents",
+    ),
+  ]).toEqual([2]);
 
   const entry = { timestamp: new Date(3), mode: 33206, contents: new Uint8Array([9]) };
   const put = db.transaction("FILE_DATA").objectStore("FILE_DATA").put(entry, "/classicube/c");
-  await new Promise<void>((resolve) => (put.onsuccess = () => resolve()));
+  await new Promise<void>(
+    (resolve) =>
+      (put.onsuccess = () => {
+        resolve();
+      }),
+  );
   expect(changes).toEqual([["/classicube/c", entry]]);
   expect(() => db.transaction(["OTHER"])).toThrow(/missing store/);
 });
@@ -88,7 +112,9 @@ test("a transaction completes after its requests and their follow-ups, as IDBFS 
         at.continue();
       } else keys.push("end");
     };
-    tx.oncomplete = () => resolve();
+    tx.oncomplete = () => {
+      resolve();
+    };
   });
   expect(keys).toEqual(["/saves/a", "/saves/dir", "end"]);
 });

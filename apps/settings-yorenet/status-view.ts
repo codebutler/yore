@@ -73,7 +73,7 @@ export function buildStatusView(): StatusViewHandle {
     switch (fabricState.get()) {
       case "online": {
         const r = relayCount.get();
-        return r ? `Online — ${r} signaling relay${r === 1 ? "" : "s"}` : "Online";
+        return r ? `Online — ${String(r)} signaling relay${r === 1 ? "" : "s"}` : "Online";
       }
       case "connecting":
         return "Connecting…";
@@ -227,7 +227,9 @@ export function buildStatusView(): StatusViewHandle {
     .tint()
     .nowrap()
     .bindText(connectLabel)
-    .onClick(() => onConnectToggle());
+    .onClick(() => {
+      onConnectToggle();
+    });
 
   const hero = new Box()
     .flexNone()
@@ -302,7 +304,9 @@ export function buildStatusView(): StatusViewHandle {
     .p(0)
     .aspectRatio(1)
     .tooltip("Generate a new name")
-    .onClick(() => shuffleHostname())
+    .onClick(() => {
+      shuffleHostname();
+    })
     .child(new Icon("reload").w(16).h(16));
 
   const namePanel = new Frame("Computer Name")
@@ -335,7 +339,9 @@ export function buildStatusView(): StatusViewHandle {
     .tint()
     .nowrap()
     .bindEnabled(computed(() => npub.get().startsWith("npub")))
-    .onClick(() => void copyText(npub.get(), copyNpubBtn));
+    .onClick(() => {
+      copyText(npub.get(), copyNpubBtn);
+    });
 
   const identityPanel = new Frame("This desktop's identity")
     .look("panel")
@@ -388,7 +394,7 @@ export function buildStatusView(): StatusViewHandle {
     if (fabricState.get() !== "online") {
       return fabricState.get() === "connecting" ? "Connecting to YoreNet…" : "Fabric offline";
     }
-    return `Online — ${s.peerCount} peer${s.peerCount === 1 ? "" : "s"} · ${s.roomCount} room${s.roomCount === 1 ? "" : "s"} · sent ${formatBytes(s.txBytes)} · received ${formatBytes(s.rxBytes)}`;
+    return `Online — ${String(s.peerCount)} peer${s.peerCount === 1 ? "" : "s"} · ${String(s.roomCount)} room${s.roomCount === 1 ? "" : "s"} · sent ${formatBytes(s.txBytes)} · received ${formatBytes(s.rxBytes)}`;
   });
 
   const widget = new Box()

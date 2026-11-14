@@ -1,0 +1,44 @@
+{
+  "//": "Explicit editor and typed-lint project for scripts and Bun tests. This does not add host globals to production typecheck projects.",
+  "extends": "../tsconfig.json",
+  "compilerOptions": {
+    "types": [
+      "bun"
+    ],
+    "paths": {
+      "/sdk/*": [
+        "../sdk/*"
+      ],
+      "/apps/*": [
+        "../apps/*"
+      ],
+      "/shell/*": [
+        "../shell/*"
+      ],
+      "/scripts/*": [
+        "./*"
+      ],
+      "/vendor/*": [
+        "../vendor/*"
+      ]
+    },
+    "lib": [
+      "es2025",
+      "dom",
+      "dom.iterable"
+    ]
+  },
+  "include": [
+    "**/*.ts",
+    "**/*.tsx",
+    "**/*.mts",
+    "**/*.cts",
+    "**/*.js",
+    "**/*.jsx",
+    "**/*.mjs",
+    "**/*.cjs"
+  ],
+  "exclude": [
+    "node_modules"
+  ]
+}

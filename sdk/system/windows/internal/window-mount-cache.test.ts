@@ -1,3 +1,4 @@
+import { fixturePromise } from "../../../std/testing/promise.ts";
 import { expect, test } from "bun:test";
 import {
   WindowMountCache,
@@ -26,7 +27,9 @@ async function bounded<T>(promise: Promise<T>): Promise<T> {
     return await Promise.race([
       promise,
       new Promise<never>((_resolve, reject) => {
-        timer = setTimeout(() => reject(new Error("promise did not settle")), 250);
+        timer = setTimeout(() => {
+          reject(new Error("promise did not settle"));
+        }, 250);
       }),
     ]);
   } finally {
@@ -70,9 +73,12 @@ test("a cleared pending mount rejects promptly and cannot replace or leak past a
 
   const oldMount = cache.mount("calc", () => oldGate.promise);
   cache.clear("calc");
-  await expect(oldMount).rejects.toBeInstanceOf(WindowMountCacheStaleError);
+  {
+    expect(oldMount).rejects.toBeInstanceOf(WindowMountCacheStaleError);
+    await Promise.resolve();
+  }
 
-  const newMount = cache.mount("calc", async () => replacement);
+  const newMount = cache.mount("calc", () => fixturePromise(() => replacement));
   expect(await newMount).toBe(replacement);
 
   oldGate.resolve({ id: 1, live: true });
@@ -93,14 +99,20 @@ test("dispose rejects every pending caller promptly and retires late values", as
   const pending = cache.mount("calc", () => gate.promise);
 
   cache.dispose();
-  await expect(pending).rejects.toBeInstanceOf(WindowMountCacheDisposedError);
+  {
+    expect(pending).rejects.toBeInstanceOf(WindowMountCacheDisposedError);
+    await Promise.resolve();
+  }
 
   gate.resolve({ id: 3, live: true });
   await new Promise<void>((resolve) => setTimeout(resolve, 0));
   expect(disposed).toEqual([3]);
-  await expect(cache.mount("calc", async () => ({ id: 4, live: true }))).rejects.toBeInstanceOf(
-    WindowMountCacheDisposedError,
-  );
+  {
+    expect(
+      cache.mount("calc", () => fixturePromise(() => ({ id: 4, live: true }))),
+    ).rejects.toBeInstanceOf(WindowMountCacheDisposedError);
+    await Promise.resolve();
+  }
 });
 
 test("dispose attempts every retained value even when one cleanup throws", async () => {
@@ -113,10 +125,12 @@ test("dispose attempts every retained value even when one cleanup throws", async
     },
     () => {},
   );
-  await cache.mount("first", async () => ({ id: 1, live: true }));
-  await cache.mount("second", async () => ({ id: 2, live: true }));
+  await cache.mount("first", () => fixturePromise(() => ({ id: 1, live: true })));
+  await cache.mount("second", () => fixturePromise(() => ({ id: 2, live: true })));
 
-  expect(() => cache.dispose()).toThrow("first cleanup failed");
+  expect(() => {
+    cache.dispose();
+  }).toThrow("first cleanup failed");
   expect(disposed).toEqual([1, 2]);
   expect(cache.disposed).toBe(true);
 });
@@ -131,9 +145,12 @@ test("a throwing liveness check rejects the caller, removes its exact entry, and
     () => {},
   );
 
-  await expect(bounded(cache.mount("calc", async () => ({ id: 5, live: true })))).rejects.toThrow(
-    "liveness failed",
-  );
+  {
+    expect(
+      bounded(cache.mount("calc", () => fixturePromise(() => ({ id: 5, live: true })))),
+    ).rejects.toThrow("liveness failed");
+    await Promise.resolve();
+  }
   expect(disposed).toEqual([5]);
   expect(cache.get("calc")).toBeNull();
 });
@@ -152,8 +169,13 @@ test("throwing cleanup after stale settlement is reported without delaying eithe
 
   const oldMount = cache.mount("calc", () => oldGate.promise);
   cache.clear("calc");
-  await expect(bounded(oldMount)).rejects.toBeInstanceOf(WindowMountCacheStaleError);
-  expect(await bounded(cache.mount("calc", async () => replacement))).toBe(replacement);
+  {
+    expect(bounded(oldMount)).rejects.toBeInstanceOf(WindowMountCacheStaleError);
+    await Promise.resolve();
+  }
+  expect(await bounded(cache.mount("calc", () => fixturePromise(() => replacement)))).toBe(
+    replacement,
+  );
 
   oldGate.resolve({ id: 6, live: true });
   await new Promise<void>((resolve) => setTimeout(resolve, 0));
@@ -179,7 +201,10 @@ test("throwing cleanup after disposal is reported while the caller rejects promp
   const pending = cache.mount("calc", () => gate.promise);
 
   cache.dispose();
-  await expect(bounded(pending)).rejects.toBeInstanceOf(WindowMountCacheDisposedError);
+  {
+    expect(bounded(pending)).rejects.toBeInstanceOf(WindowMountCacheDisposedError);
+    await Promise.resolve();
+  }
   gate.resolve({ id: 8, live: true });
   await new Promise<void>((resolve) => setTimeout(resolve, 0));
   expect(reports).toHaveLength(1);

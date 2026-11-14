@@ -17,6 +17,7 @@ import { join, dirname, normalize } from "node:path";
 const ROOT = normalize(join(new URL("../vendor/linux-wasm/runtime", import.meta.url).pathname));
 
 // The engine is TypeScript (nix-wasm#255); abi.js stays JavaScript.
+/** @param {string} dir @returns {string[]} */
 function sourceFiles(dir) {
   const out = [];
   for (const name of readdirSync(dir)) {

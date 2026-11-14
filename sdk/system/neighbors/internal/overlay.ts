@@ -41,7 +41,7 @@ export function start(): void {
   }
   started = true;
   dbg("start");
-  setYoreNetOutbound(transport.outbound);
+  setYoreNetOutbound(transport.outbound.bind(transport));
   actions.recvIp6((payload, peerId) => {
     const id = String(peerId);
     if (id === String(SELF)) return;

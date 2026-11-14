@@ -1,3 +1,4 @@
+import { defined } from "./invariants.ts";
 // In-thread engine. Also runs inside each worker, without stdlib/DOM imports.
 import { checkRandomSeed } from "./random-seed.ts";
 import { resolveModuleName } from "./module-names.ts";
@@ -20,6 +21,7 @@ import {
   type WrenEngine,
   type WrenDebugVariable,
 } from "./types.ts";
+import { promiseFrom } from "../std/promise.ts";
 
 // The slice of the Emscripten factory output this module uses. The vendored
 // glue ships untyped; `ccall` genuinely returns whatever the C signature
@@ -71,7 +73,7 @@ export type EngineDebug = {
   /** Bootstrap line count (source-lines.ts). */
   offset: number;
   /** Stops, command replies and sync host calls, to the client. */
-  send(message: DebugMessage): void;
+  send(this: void, message: DebugMessage): void;
   /** Stop on runtime errors nothing catches. */
   stopOnErrors?: boolean;
   /** Post trace lines (`{ type: "trace" }`) about arming, polls and stops. */
@@ -106,7 +108,7 @@ export type EngineWatchdog = { control: SharedArrayBuffer };
     if (h && !h.disposed) h.onError(type, module, line, message);
   },
   async call(id: number, name: string, arg: string) {
-    const h = hosts.get(id)!;
+    const h = defined(hosts.get(id), "hosts.get(id) must exist");
     if (name === TAKE_ERROR) {
       const error = h.error;
       h.error = "";
@@ -117,7 +119,7 @@ export type EngineWatchdog = { control: SharedArrayBuffer };
     // pending error, which the next Host.call would read.
     if (name === LOCAL_LOAD) {
       try {
-        if (h.disposed) throw new Error("wren: VM disposed");
+        if (isHostDisposed(h)) throw new Error("wren: VM disposed");
         if (!h.loadLocal) throw new Error(`wren: this VM cannot load ${arg}.`);
         await h.loadLocal(arg);
         return "";
@@ -126,9 +128,9 @@ export type EngineWatchdog = { control: SharedArrayBuffer };
       }
     }
     try {
-      if (h.disposed) throw new Error("wren: VM disposed");
+      if (isHostDisposed(h)) throw new Error("wren: VM disposed");
       const result = await h.call(name, arg);
-      if (h.disposed) throw new Error("wren: VM disposed");
+      if (isHostDisposed(h)) throw new Error("wren: VM disposed");
       return result;
     } catch (error) {
       h.error = errorMessage(error);
@@ -181,11 +183,11 @@ export type EngineWatchdog = { control: SharedArrayBuffer };
     return Atomics.load(h.watchdog, ABORT) === h.running ? 1 : 0;
   },
   async callBin(id: number, name: string, bytes: Uint8Array) {
-    const h = hosts.get(id)!;
+    const h = defined(hosts.get(id), "hosts.get(id) must exist");
     try {
-      if (h.disposed) throw new Error("wren: VM disposed");
+      if (isHostDisposed(h)) throw new Error("wren: VM disposed");
       const result = await h.callBin(name, bytes);
-      if (h.disposed) throw new Error("wren: VM disposed");
+      if (isHostDisposed(h)) throw new Error("wren: VM disposed");
       return result;
     } catch (error) {
       h.error = errorMessage(error);
@@ -203,8 +205,12 @@ function enqueue<T>(job: () => T | Promise<T>): Promise<T> {
   return p;
 }
 
-async function interpret(Module: WrenModule, id: number, source: string) {
-  const ptr = allocUtf8(Module, String(source ?? ""));
+function isHostDisposed(host: { disposed: boolean }): boolean {
+  return host.disposed;
+}
+
+async function interpret(Module: WrenModule, id: number, source: string | null | undefined) {
+  const ptr = allocUtf8(Module, source ?? "");
   try {
     return (await Module.ccall("wren_vm_interpret", "number", ["number", "number"], [id, ptr], {
       async: true,
@@ -257,7 +263,7 @@ export async function createMainVM(
     alive: () => !h.disposed,
     inspectGlobals: () =>
       enqueue(() => {
-        if (h.disposed) throw new Error("wren: VM disposed");
+        if (isHostDisposed(h)) throw new Error("wren: VM disposed");
         const globals: WrenDebugVariable[] = [];
         const count = Module._wren_debug_variable_count(id, -1);
         for (let i = 0; i < count; i++) {
@@ -270,9 +276,9 @@ export async function createMainVM(
             ptr += Module.lengthBytesUTF8(value) + 1;
           }
           globals.push({
-            name: fields[0]!,
-            type: fields[1]!,
-            value: fields[2]!,
+            name: fields[0],
+            type: fields[1],
+            value: fields[2],
             children: Number(fields[3]) || 0,
           });
         }
@@ -284,7 +290,7 @@ export async function createMainVM(
       return new Promise<number>((resolve, reject) => {
         pending.add(reject);
         void enqueue(async () => {
-          if (h.disposed) throw new Error("wren: VM disposed");
+          if (isHostDisposed(h)) throw new Error("wren: VM disposed");
           beforeInterpret?.();
           // An End names the interpret it was aimed at (its watchTag), so
           // one that arrived as an earlier interpret finished cannot end this
@@ -316,11 +322,12 @@ export async function createMainVM(
       try {
         checkRandomSeed(seed);
       } catch (error) {
+        // oxlint-disable-next-line typescript/prefer-promise-reject-errors -- Preserve the exact failure from checkRandomSeed, including non-Error throws.
         return Promise.reject(error);
       }
       // Queued like an interpret: never under a suspended ASYNCIFY stack.
       return enqueue(() => {
-        if (h.disposed) throw new Error("wren: VM disposed");
+        if (isHostDisposed(h)) throw new Error("wren: VM disposed");
         Module.ccall("wren_vm_set_random_seed", null, ["number", "number"], [id, seed >>> 0]);
       });
     },
@@ -330,7 +337,7 @@ export async function createMainVM(
         pending.add(reject);
         // Queued like an interpret: never under a suspended ASYNCIFY stack.
         void enqueue(() => {
-          if (h.disposed) throw new Error("wren: VM disposed");
+          if (isHostDisposed(h)) throw new Error("wren: VM disposed");
           const targetPtr = allocUtf8(Module, target);
           const sourcePtr = allocUtf8(Module, source);
           try {
@@ -351,16 +358,18 @@ export async function createMainVM(
           .finally(() => pending.delete(reject));
       });
     },
-    async dispose() {
-      if (h.disposed) return;
-      h.disposed = true;
-      for (const reject of pending) reject(new Error("wren: VM disposed"));
-      pending.clear();
-      // Never free a VM under a suspended ASYNCIFY stack. Main-thread VMs
-      // cannot interrupt compute or cancel an already-started host promise.
-      void enqueue(() => {
-        Module.ccall("wren_vm_free", null, ["number"], [id]);
-        hosts.delete(id);
+    dispose() {
+      return promiseFrom(() => {
+        if (h.disposed) return;
+        h.disposed = true;
+        for (const reject of pending) reject(new Error("wren: VM disposed"));
+        pending.clear();
+        // Never free a VM under a suspended ASYNCIFY stack. Main-thread VMs
+        // cannot interrupt compute or cancel an already-started host promise.
+        void enqueue(() => {
+          Module.ccall("wren_vm_free", null, ["number"], [id]);
+          hosts.delete(id);
+        });
       });
     },
   };
@@ -385,7 +394,11 @@ export async function createMainVM(
     }
     return vm;
   } catch (error) {
-    vm.dispose();
+    try {
+      await vm.dispose();
+    } catch (cleanupError) {
+      throw new AggregateError([error, cleanupError], "Wren startup and cleanup both failed");
+    }
     throw error;
   }
 }

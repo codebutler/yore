@@ -42,7 +42,7 @@ const MB = 1024 * 1024;
 export function fmtMem(bytes: number | undefined): string {
   if (!bytes) return "—";
   if (bytes >= 1024 * MB) return `${(bytes / (1024 * MB)).toFixed(bytes % (1024 * MB) ? 1 : 0)} GB`;
-  return `${Math.round(bytes / MB)} MB`;
+  return `${String(Math.round(bytes / MB))} MB`;
 }
 
 /** Human-readable boot source from a v86 config blob. */
@@ -96,7 +96,7 @@ export function normalizeOverrides(
 export function dedupeName(base: string, taken: string[]): string {
   if (!taken.includes(base)) return base;
   for (let n = 2; ; n++) {
-    const candidate = `${base} ${n}`;
+    const candidate = `${base} ${String(n)}`;
     if (!taken.includes(candidate)) return candidate;
   }
 }
@@ -163,9 +163,15 @@ function wipeLegacyIdb(): Promise<void> {
       if (typeof indexedDB === "undefined") return;
       await new Promise<void>((resolve) => {
         const req = indexedDB.deleteDatabase(LEGACY_DB);
-        req.onsuccess = () => resolve();
-        req.onerror = () => resolve();
-        req.onblocked = () => resolve();
+        req.onsuccess = () => {
+          resolve();
+        };
+        req.onerror = () => {
+          resolve();
+        };
+        req.onblocked = () => {
+          resolve();
+        };
       });
     } catch {
       /* ignore */
@@ -283,7 +289,7 @@ export async function deleteVm(id: string): Promise<void> {
  * Persist a full save-state Blob. Empty blobs (backends with no snapshot,
  * e.g. TinyEMU) clear any prior snapshot instead of storing a useless file.
  */
-export async function saveSnapshot(vmId: string, blob: Blob): Promise<void> {
+export async function saveSnapshot(vmId: string, blob: Blob | null | undefined): Promise<void> {
   await wipeLegacyIdb();
   const v = await vfs();
   if (!blob || blob.size === 0) {
@@ -327,7 +333,7 @@ export async function deleteSnapshot(vmId: string): Promise<void> {
  * Persist a sparse hard-disk overlay (CBHD). Empty / missing blobs clear any
  * prior overlay — same posture as saveSnapshot for backends with no disk.
  */
-export async function saveDiskOverlay(vmId: string, blob: Blob): Promise<void> {
+export async function saveDiskOverlay(vmId: string, blob: Blob | null | undefined): Promise<void> {
   await wipeLegacyIdb();
   const v = await vfs();
   if (!blob || blob.size === 0) {

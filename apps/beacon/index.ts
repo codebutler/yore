@@ -10,11 +10,17 @@ export function create(context: AppFactoryContext) {
   const app = toolkitApp<BeaconView>(
     context,
     { app: "beacon", title: "Beacon", singleton: true, width: 720, height: 520 },
-    (window) => buildBeaconView(window, { requestShow: () => void toggleAppVisibility("beacon") }),
+    (window) => buildBeaconView(window, { requestShow: () => toggleAppVisibility("beacon") }),
     {
-      onShow: (view) => view.refreshTray(),
-      onHide: (view) => view.refreshTray(),
-      onQuit: (view) => view.dispose(),
+      onShow: (view) => {
+        view.refreshTray();
+      },
+      onHide: (view) => {
+        view.refreshTray();
+      },
+      onQuit: (view) => {
+        view.dispose();
+      },
     },
   );
 

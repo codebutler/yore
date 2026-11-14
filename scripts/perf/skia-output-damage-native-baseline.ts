@@ -1,3 +1,4 @@
+import { required as requiredFixtureValue } from "../../sdk/std/testing/required.ts";
 // Native Metal baseline for the Skia output-damage work (docs/perf/2026-11-skia-output-damage.md).
 //
 // Boots the real native desktop in this process (a real SDL window), opens the
@@ -118,7 +119,10 @@ if (damageVerify) {
     const line = typeof args[0] === "string" ? args[0] : "";
     if (line.startsWith("[skia-damage] ")) {
       damage.checks++;
-      const kind = line.split(" ")[1]!;
+      const kind = requiredFixtureValue(
+        line.split(" ")[1],
+        'Expected fixture value: line.split(" ")[1]',
+      );
       const tally = (damage.kinds[kind] ??= { checks: 0, differs: 0 });
       tally.checks++;
       if (line.includes("DIFFERS")) {
@@ -158,7 +162,14 @@ const movingWindows = (trace: PaintTraceGlobal) => {
       }
   const moving: Record<number, Record<string, number>> = {};
   for (const [root, rows] of byRoot) {
-    if (!rows.some((r) => r.left !== rows[0]!.left || r.top !== rows[0]!.top)) continue;
+    if (
+      !rows.some(
+        (r) =>
+          r.left !== requiredFixtureValue(rows[0], "Expected fixture value: rows[0]").left ||
+          r.top !== requiredFixtureValue(rows[0], "Expected fixture value: rows[0]").top,
+      )
+    )
+      continue;
     const tally: Record<string, number> = {};
     for (const row of rows) tally[row.key] = (tally[row.key] ?? 0) + 1;
     moving[root] = tally;
@@ -243,6 +254,7 @@ try {
   // The native GPU-time instrument is opt-in; read when the window is made.
   process.env.YORE_SKIA_GPU_TIME = "1";
   desktop = await startNativeDesktop({ library, profile, bootUser: "Eric" });
+  const sessionDesktop = desktop;
   await desktop.ready;
   await sleep(3000);
 
@@ -255,11 +267,11 @@ try {
   const poll = window.poll.bind(window);
   (window as { poll: typeof window.poll }).poll = () => {
     const status = poll();
-    const last = gpu[gpu.length - 1];
+    const last = gpu.at(-1);
     if (status.gpuLatencyMs !== undefined && (!last || last.completed !== status.completed))
       gpu.push({
         completed: status.completed,
-        gpuLatencyMs: status.gpuLatencyMs ?? 0,
+        gpuLatencyMs: status.gpuLatencyMs,
       });
     if (status.gpuFrames) gpuFrames.push(...status.gpuFrames);
     return status;
@@ -277,6 +289,8 @@ try {
   // The surface of the last acquired frame: with the output texture on, the
   // texture itself, which holds what the screen shows between frames.
   let lastSurface: ReturnType<typeof window.acquireFrame>["surface"] | null = null;
+  const readLastSurface = (): ReturnType<typeof window.acquireFrame>["surface"] | null =>
+    lastSurface;
   const acquire = window.acquireFrame.bind(window);
   (window as { acquireFrame: typeof window.acquireFrame }).acquireFrame = (geometry) => {
     const frame = acquire(geometry);
@@ -348,7 +362,10 @@ try {
     }
   await sleep(4000);
   const filerWindows = apps.appWindows("filer");
-  const filer = filerWindows[filerWindows.length - 1]!.rect();
+  const filer = requiredFixtureValue(
+    filerWindows[filerWindows.length - 1],
+    "Expected fixture value: filerWindows[filerWindows.length - 1]",
+  ).rect();
 
   const frames: {
     start: number;
@@ -380,7 +397,12 @@ try {
     const v = values
       .filter((x): x is number => typeof x === "number" && Number.isFinite(x))
       .sort((a, b) => a - b);
-    return v.length ? v[Math.min(v.length - 1, Math.floor(q * v.length))]! : null;
+    return v.length
+      ? requiredFixtureValue(
+          v[Math.min(v.length - 1, Math.floor(q * v.length))],
+          "Expected fixture value: v[Math.min(v.length - 1, Math.floor(q * v.length))]",
+        )
+      : null;
   };
   const round = (x: number | null) => (x === null ? null : Math.round(x * 100) / 100);
   const stat = (values: (number | undefined)[]) => ({
@@ -457,11 +479,21 @@ try {
       // What each frame presented (the profiler's damage note).
       damage: {
         noted: noted.length,
-        age1: noted.filter((f) => f.damage!.bufferAge === 1).length,
-        full: noted.filter((f) => f.damage!.fraction >= 1).length,
-        empty: noted.filter((f) => f.damage!.rects === 0).length,
+        age1: noted.filter(
+          (f) => requiredFixtureValue(f.damage, "Expected fixture value: f.damage").bufferAge === 1,
+        ).length,
+        full: noted.filter(
+          (f) => requiredFixtureValue(f.damage, "Expected fixture value: f.damage").fraction >= 1,
+        ).length,
+        empty: noted.filter(
+          (f) => requiredFixtureValue(f.damage, "Expected fixture value: f.damage").rects === 0,
+        ).length,
         meanFraction: round(
-          noted.reduce((n, f) => n + f.damage!.fraction, 0) / Math.max(1, noted.length),
+          noted.reduce(
+            (n, f) =>
+              n + requiredFixtureValue(f.damage, "Expected fixture value: f.damage").fraction,
+            0,
+          ) / Math.max(1, noted.length),
         ),
       },
       skippedPresents: (window.poll().skippedPresents ?? 0) - skippedBefore,
@@ -563,7 +595,11 @@ try {
     results.push(
       await record("idle", async () => {
         const timer =
-          flashMs > 0 ? setInterval(() => bus.emit("yore.network.activity", "rx"), flashMs) : 0;
+          flashMs > 0
+            ? setInterval(() => {
+                bus.emit("yore.network.activity", "rx");
+              }, flashMs)
+            : 0;
         await sleep(idleMs);
         if (timer) clearInterval(timer);
       }),
@@ -586,7 +622,10 @@ try {
       await record("genie minimize filer", async () => {
         const began = performance.now();
         while (performance.now() - began < loadMs) {
-          const win = apps.appWindows("filer").at(-1)!;
+          const win = requiredFixtureValue(
+            apps.appWindows("filer").at(-1),
+            'Expected fixture value: apps.appWindows("filer").at(-1)',
+          );
           windowsApi.minimizeWindow(win);
           await sleep(900);
           windowsApi.restoreWindow(win);
@@ -730,12 +769,15 @@ try {
       await record("close calc, then tasks", async () => {
         for (const id of ["calc", "tasks"]) {
           const win = apps.appWindows(id).at(-1);
-          if (win) windowsApi.closeWindow(win);
+          if (win) await windowsApi.closeWindow(win);
           await sleep(1500);
         }
       }),
     );
-  const after = apps.appWindows("filer").at(-1)!.rect();
+  const after = requiredFixtureValue(
+    apps.appWindows("filer").at(-1),
+    'Expected fixture value: apps.appWindows("filer").at(-1)',
+  ).rect();
   if (screenshotPath) {
     pointer("move", vw - 40, vh - 140);
     await sleep(1500);
@@ -748,7 +790,7 @@ try {
     if (!pictures) throw new Error("--pixel-check needs yoreSkiaPictures (yore.skia.pictureDebug)");
     pointer("move", vw - 40, vh - 140);
     await sleep(1500);
-    const shot = () => desktop!.renderer.screenshotPixels();
+    const shot = () => sessionDesktop.renderer.screenshotPixels();
     // Window frames (desktop coordinates, grown by a shadow margin): a
     // difference outside all of them is a display-list root's (desktop,
     // icon surface, taskbar, vignette); inside, it may be a window raster's.
@@ -776,7 +818,13 @@ try {
       for (let i = 0; i < a.data.length; i += 4) {
         let delta = 0;
         for (let c = 0; c < 4; c++)
-          delta = Math.max(delta, Math.abs(a.data[i + c]! - b.data[i + c]!));
+          delta = Math.max(
+            delta,
+            Math.abs(
+              requiredFixtureValue(a.data[i + c], "Expected fixture value: a.data[i + c]") -
+                requiredFixtureValue(b.data[i + c], "Expected fixture value: b.data[i + c]"),
+            ),
+          );
         if (!delta) continue;
         const x = (i / 4) % a.width,
           y = Math.floor(i / 4 / a.width);
@@ -818,10 +866,12 @@ try {
       const data = surface.getCanvas().readPixels(0, 0, {
         width,
         height,
-        colorType: desktop!.renderer.native.kit.ColorType.RGBA_8888,
-        alphaType: desktop!.renderer.native.kit.AlphaType.Unpremul,
-        colorSpace: desktop!.renderer.native.kit.ColorSpace.SRGB,
-      }) as Uint8Array;
+        colorType: sessionDesktop.renderer.native.kit.ColorType.RGBA_8888,
+        alphaType: sessionDesktop.renderer.native.kit.AlphaType.Unpremul,
+        colorSpace: sessionDesktop.renderer.native.kit.ColorSpace.SRGB,
+      });
+      if (!(data instanceof Uint8Array))
+        throw new TypeError("Native output readback is not RGBA bytes");
       return { width, height, data };
     };
     const fullShot = () => {
@@ -837,11 +887,13 @@ try {
     if (shown) {
       const full = fullShot();
       const partialAgain = shot();
-      const kit = desktop!.renderer.native.kit;
+      const kit = sessionDesktop.renderer.native.kit;
       const paint = new kit.Paint();
       paint.setColor(kit.Color(255, 0, 255));
-      lastSurface!.getCanvas().drawRect(kit.XYWHRect(4, 4, 6, 6), paint);
-      lastSurface!.flush();
+      requiredFixtureValue(readLastSurface(), "Native output surface missing")
+        .getCanvas()
+        .drawRect(kit.XYWHRect(4, 4, 6, 6), paint);
+      requiredFixtureValue(readLastSurface(), "Native output surface missing").flush();
       paint.delete();
       const marked = shot();
       const cleared = fullShot();

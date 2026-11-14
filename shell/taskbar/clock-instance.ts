@@ -22,12 +22,12 @@ function fmtTime(d: Date) {
   const ampm = h >= 12 ? "PM" : "AM";
   h = h % 12;
   if (h === 0) h = 12;
-  const mm = m < 10 ? "0" + m : "" + m;
-  return h + ":" + mm + " " + ampm;
+  const mm = m < 10 ? "0" + String(m) : String(m);
+  return String(h) + ":" + mm + " " + ampm;
 }
 
 function fmtDate(d: Date) {
-  return MONTHS[d.getMonth()] + " " + d.getDate() + " " + d.getFullYear();
+  return MONTHS[d.getMonth()] + " " + String(d.getDate()) + " " + String(d.getFullYear());
 }
 
 export function createClock({
@@ -41,7 +41,9 @@ export function createClock({
 }: ClockDependencies): Box {
   const mobile = isMobile();
   const narrowViewport = signal(isNarrowViewport());
-  const stopNarrowViewport = onNarrowViewportChange((matches) => narrowViewport.set(matches));
+  const stopNarrowViewport = onNarrowViewportChange((matches) => {
+    narrowViewport.set(matches);
+  });
   const time = new Text().style("inline").nowrap().weight(500);
   if (mobile) time.size(16);
   const date = new Text()

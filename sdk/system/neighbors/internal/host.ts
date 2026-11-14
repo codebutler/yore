@@ -95,11 +95,15 @@ export function start() {
   if (!actions) return;
   actions.recvReq(handleRequest);
   unsubVfs = vfsWatch(HOME, handleLocalChange);
-  unsubLeave = onPeerLeave((peerId) => watches.purgePeer(peerId));
+  unsubLeave = onPeerLeave((peerId) => {
+    watches.purgePeer(peerId);
+  });
   unsubEnabled = sharingEnabledProp.on((enabled) => {
     if (!enabled) clearPushState();
   });
-  unsubShared = sharedPathsProp.on(() => watches.clear());
+  unsubShared = sharedPathsProp.on(() => {
+    watches.clear();
+  });
   started = true;
 }
 
@@ -131,19 +135,28 @@ async function handleRequest(payload: ReqPayload, peerId: string | typeof SELF) 
   };
   try {
     if (!payload || payload.v !== PROTOCOL_VERSION) {
-      return respond({ ok: false, error: "EPROTO" });
+      {
+        respond({ ok: false, error: "EPROTO" });
+        return;
+      }
     }
     if (!(await getSharingEnabled())) {
       // Service disabled — every request is denied. We still respond so
       // the peer's UI sees a definitive error instead of timing out.
-      return respond({ ok: false, error: "EOFFLINE" });
+      {
+        respond({ ok: false, error: "EOFFLINE" });
+        return;
+      }
     }
     if (typeof peerId === "string") {
       const known = getRoster().find((peer) => peer.peerId === peerId);
       noteSharingRequest("files", peerId, known?.hostname ?? "", known?.pubkey ?? "");
     }
     const remotePath = normalizeRemote(payload.path);
-    if (remotePath == null) return respond({ ok: false, error: "EINVAL" });
+    if (remotePath == null) {
+      respond({ ok: false, error: "EINVAL" });
+      return;
+    }
 
     const shared = await getSharedPaths();
 
@@ -151,16 +164,27 @@ async function handleRequest(payload: ReqPayload, peerId: string | typeof SELF) 
       case KIND_LIST: {
         const result = await doList(remotePath, shared);
         if (result.ok) watches.watch(peerKey(peerId), remotePath);
-        return respond(result);
+        {
+          respond(result);
+          return;
+        }
       }
-      case KIND_STAT:
-        return respond(await doStat(remotePath, shared));
-      case KIND_READ:
-        return respond(await doRead(remotePath, shared));
-      case KIND_WRITE:
-        return respond(await doWrite(remotePath, payload.payload, shared));
-      default:
-        return respond({ ok: false, error: "EINVAL" });
+      case KIND_STAT: {
+        respond(await doStat(remotePath, shared));
+        return;
+      }
+      case KIND_READ: {
+        respond(await doRead(remotePath, shared));
+        return;
+      }
+      case KIND_WRITE: {
+        respond(await doWrite(remotePath, payload.payload, shared));
+        return;
+      }
+      default: {
+        respond({ ok: false, error: "EINVAL" });
+        return;
+      }
     }
   } catch (e) {
     console.warn("[net-fs/host] handler threw:", e);

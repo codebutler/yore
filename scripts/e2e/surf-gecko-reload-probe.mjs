@@ -7,14 +7,18 @@
 import { spawnSync } from "node:child_process";
 import { readFileSync, writeFileSync, mkdirSync } from "node:fs";
 import { resolve, join } from "node:path";
+import { z } from "zod";
+import { geckoPointerSchema } from "./lib/gecko-report-schemas.mjs";
+import { unwrapAgentBrowserResponse } from "./lib/agent-browser-response.ts";
 import { hostAction } from "./gecko-probe-actions.mjs";
 
 const [base, oldPath, livePath, output] = process.argv.slice(2);
 if (!base || !oldPath || !livePath || !output)
   throw Error("Expected BASE OLD_POINTER|fresh EXPECTED_LIVE_POINTER OUT");
 const cli = resolve("node_modules/.bin/agent-browser");
-const old = oldPath === "fresh" ? null : JSON.parse(readFileSync(oldPath, "utf8"));
-const live = JSON.parse(readFileSync(livePath, "utf8"));
+const old =
+  oldPath === "fresh" ? null : geckoPointerSchema.parse(JSON.parse(readFileSync(oldPath, "utf8")));
+const live = geckoPointerSchema.parse(JSON.parse(readFileSync(livePath, "utf8")));
 if (old?.version === live.version) throw Error("The upgrade requires distinct engine versions");
 const candidateChannel = process.env.GECKO_PROBE_CANDIDATE_CHANNEL === "1";
 const startupDiagnostics = process.env.GECKO_PROBE_STARTUP_DIAGNOSTICS !== "0";
@@ -25,7 +29,8 @@ const scope = spawnSync(cli, ["session", "id", "--scope", "worktree", "--prefix"
   encoding: "utf8",
 });
 if (scope.status !== 0) throw Error(scope.stderr);
-const session = `${scope.stdout.trim()}-${process.pid}`;
+const session = `${scope.stdout.trim()}-${String(process.pid)}`;
+/** @type {Record<string,unknown>&{reloads:unknown[],rounds:unknown[],errors:string[]}} */
 const report = {
   session,
   mode: old ? "upgrade" : "fresh",
@@ -38,6 +43,7 @@ const report = {
   rounds: [],
   errors: [],
 };
+/** @param {string[]} args @param {string} [input] */
 function command(args, input) {
   const result = spawnSync(
     cli,
@@ -52,11 +58,11 @@ function command(args, input) {
   if (result.status !== 0) throw Error(result.stderr || result.stdout || String(result.error));
   return result.stdout.trim();
 }
+/** @param {string} source @returns {unknown} */
 function evaluate(source) {
-  const result = JSON.parse(command(["--json", "eval", "--stdin"], source));
-  if (!result.success) throw Error(result.error);
-  return result.data.result;
+  return unwrapAgentBrowserResponse(command(["--json", "eval", "--stdin"], source));
 }
+/** @template T @param {()=>T} fn @param {number} [timeout] @returns {Promise<NonNullable<T>>} */
 async function until(fn, timeout = 45000) {
   const end = Date.now() + timeout;
   while (Date.now() < end) {
@@ -74,14 +80,16 @@ async function desktop() {
   );
 }
 async function reloadDesktop() {
-  const before = evaluate("performance.timeOrigin");
+  const before = z.number().parse(evaluate("performance.timeOrigin"));
   // Reproduced with no Gecko installed: CLI Page.reload returned the older,
   // non-isolated bootstrap document. In the same session location.reload()
   // advanced timeOrigin and booted normally. Require that new document here.
   evaluate("setTimeout(()=>location.reload(),100);true");
-  await until(() => evaluate("performance.timeOrigin") > before);
+  await until(() => z.number().parse(evaluate("performance.timeOrigin")) > before);
   await desktop();
-  const after = evaluate("({origin:performance.timeOrigin,isolated:crossOriginIsolated})");
+  const after = z
+    .looseObject({ origin: z.number(), isolated: z.boolean() })
+    .parse(evaluate("({origin:performance.timeOrigin,isolated:crossOriginIsolated})"));
   report.reloads.push({ before, ...after });
   if (!after.isolated) throw Error("Reloaded desktop is not cross-origin isolated");
 }
@@ -104,15 +112,19 @@ function nextButton() {
   return /button "Installer next" \[ref=(e\d+)\]/.exec(command(["snapshot", "-i"]))?.[1];
 }
 const diagnostics = () =>
-  evaluate(
-    "globalThis.geckoReloadProbe?.dump() || ({url:location.href,ready:document.readyState,workers:[],worst:null})",
-  );
+  z
+    .looseObject({ worst: z.number().nullable(), workers: z.array(z.unknown()) })
+    .parse(
+      evaluate(
+        "globalThis.geckoReloadProbe?.dump() || ({url:location.href,ready:document.readyState,workers:[],worst:null})",
+      ),
+    );
 // Optional startup observation; disabled controls inject no startup script.
 const initPath = join(out, "startup-init.js");
 writeFileSync(
   initPath,
   `(()=>{
-    if (!${startupDiagnostics}) return;
+    if (!${String(startupDiagnostics)}) return;
     localStorage['yore.canvas.clockDebug']='1';
     let beats=0,last=performance.now(),worst=0;
     setInterval(()=>{const now=performance.now();worst=Math.max(worst,now-last);last=now;beats++},250);
@@ -159,11 +171,11 @@ try {
   hostAction(command, ["click", `@${await until(nextButton)}`], report);
   hostAction(command, ["click", `@${await until(nextButton)}`], report);
   for (let round = 0; round <= (old ? 6 : 0); round++) {
-    report.phase = `engine round ${round}`;
+    report.phase = `engine round ${String(round)}`;
     if (round) {
-      report.phase = `desktop reload ${round}`;
+      report.phase = `desktop reload ${String(round)}`;
       await reloadDesktop();
-      report.phase = `engine round ${round}`;
+      report.phase = `engine round ${String(round)}`;
       openSurf();
     }
     await until(() =>
@@ -172,8 +184,8 @@ try {
       ),
     );
     const sample = diagnostics();
-    writeFileSync(join(out, `round-${round}.json`), JSON.stringify(sample, null, 2) + "\n");
-    command(["screenshot", join(out, `round-${round}.png`)]);
+    writeFileSync(join(out, `round-${String(round)}.json`), JSON.stringify(sample, null, 2) + "\n");
+    command(["screenshot", join(out, `round-${String(round)}.png`)]);
     const result = {
       round,
       ok: true,
@@ -183,7 +195,15 @@ try {
     report.rounds.push(result);
     console.log(JSON.stringify(result));
   }
-  const installed = evaluate(`(async()=>{
+  const installed = z
+    .looseObject({
+      version: z.union([z.string(), z.number()]),
+      bytes: z.number(),
+      sha256: z.string(),
+      fetchNative: z.boolean(),
+    })
+    .parse(
+      evaluate(`(async()=>{
     const files=await import('/sdk/system/files.ts');
     const path='/Home/Library/Discs/gecko.iso';
     const entry=await files.stat(path);const blob=await files.readBlob(path);
@@ -191,7 +211,8 @@ try {
     return {version:entry.pkgVersion,bytes:blob.size,
       sha256:Array.from(new Uint8Array(digest),b=>b.toString(16).padStart(2,'0')).join(''),
       fetchNative:Function.prototype.toString.call(fetch).includes('[native code]')};
-  })()`);
+  })()`),
+    );
   report.installed = installed;
   if (
     installed.version !== live.version ||

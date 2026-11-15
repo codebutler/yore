@@ -88,8 +88,10 @@ function dataUrlBytes(url: string): Uint8Array | null {
   if (url.length > MAX_URL_LENGTH) return null;
   const match = /^data:[^,]*?(;base64)?,(.*)$/s.exec(url);
   if (!match) return null;
-  if (match[1]) return Uint8Array.from(atob(match[2]), (c) => c.charCodeAt(0));
-  return new TextEncoder().encode(decodeURIComponent(match[2]));
+  const payload = match[2];
+  if (payload === undefined) return null;
+  if (match[1]) return Uint8Array.from(atob(payload), (c) => c.charCodeAt(0));
+  return new TextEncoder().encode(decodeURIComponent(payload));
 }
 
 export function createSdlCursor(path: string, decode: CursorImageDecoder) {

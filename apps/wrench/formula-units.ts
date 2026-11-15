@@ -1,5 +1,5 @@
 // Formula units (F16 § 11.1): every Properties formula — a control's bound
-// row, a tray Computed's Formula, a tray Signal's Value — is a unit of the
+// row or a command's, a tray Computed's Formula, a tray Signal's Value — is a unit of the
 // language service, `scratch` (it sees the program; the program does not
 // see it) and `formula` (indexed for references and rename, listed in
 // Problems). Its id names the form, the object and the row, so the view can
@@ -33,7 +33,8 @@ export function parseFormulaUnit(id: string): FormulaUnitRef | null {
 
 /** The label a hover says a formula is declared in: `Form1 ▸ status.Text`. */
 function unitLabel(form: FormDoc, object: ControlSpec | TrayItemSpec, key: string): string {
-  const row = key === "formula" || key === "value" ? "" : `.${key[0].toUpperCase()}${key.slice(1)}`;
+  const row =
+    key === "formula" || key === "value" ? "" : `.${key.charAt(0).toUpperCase()}${key.slice(1)}`;
   return `${form.form.name} ▸ ${object.name}${row}`;
 }
 
@@ -67,6 +68,15 @@ export function formFormulaUnits(
               formula: true,
             });
   }
+  for (const c of doc.commands ?? [])
+    for (const [key, bind] of Object.entries(c.binds ?? {}))
+      out.push({
+        id: formulaUnitId({ formId, objectId: c.id, key }),
+        source: bind.formula,
+        label: `${doc.form.name} ▸ ${c.name}.${key[0]!.toUpperCase()}${key.slice(1)}`,
+        scratch: true,
+        formula: true,
+      });
   for (const t of doc.tray ?? []) {
     if (t.kind === "Computed")
       out.push({

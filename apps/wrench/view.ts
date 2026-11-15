@@ -555,6 +555,12 @@ const RUN_MODE_LABELS = {
   saver: "Screensaver",
 } as const;
 
+/** The Toolbox tool a drag carries (its `{"tool": id}` data), or null. */
+function toolOf(data: JsonValue): string | null {
+  const tool = data && typeof data === "object" && "tool" in data ? data.tool : null;
+  return typeof tool === "string" ? tool : null;
+}
+
 function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
   /** The control types the project can use (F15): the Toolbox, the
    *  designer's builds, Properties and Events rows. */
@@ -713,6 +719,7 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
   });
   cx.action("apply-code", () => {
     if (codePending.get()) return opts.onApplyCode();
+    return;
   });
   // F7 / Shift+F7: the code or the designer of what is in front (a module
   // has no designer: its form-less View Object shows the active form's).
@@ -736,6 +743,7 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
   });
   cx.action("make-app", () => {
     if (hasRunTargets.get() && !running.get() && !opts.isPeer) return opts.onMakeApp();
+    return;
   });
   /** Make UserControl… (F15.4): the selection becomes a new UserControl
    *  placed where it was, as ONE undo step — the form's change in its
@@ -796,7 +804,7 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
         names,
       );
       if (next.ok) plan = next.plan;
-      problem.set(next.ok ? "" : next.reasons[0]);
+      problem.set(next.ok ? "" : (next.reasons[0] ?? "The selection cannot become a UserControl."));
       dialog.setPrimaryEnabled(next.ok);
     };
     const fields = plan.forwarded.map(
@@ -1097,12 +1105,14 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
     const packs: { label: string; kinds: typeof made }[] = [
       { label: p.project.name || "This Project", kinds: [] },
     ];
+    const firstPack = packs[0];
+    if (firstPack === undefined) throw new Error("Make App pack list is empty");
     for (const kind of made) {
       const own = p.userControls.some((u) => u.doc.form.name === kind.type);
       const from = own
         ? null
         : libraries.find((l) => l.controls.some((u) => u.doc.form.name === kind.type));
-      const label = from ? from.title : packs[0].label;
+      const label = from ? from.title : firstPack.label;
       let pack = packs.find((x) => x.label === label);
       if (!pack) packs.push((pack = { label, kinds: [] }));
       pack.kinds.push(kind);
@@ -1121,15 +1131,9 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
       if (id === "pointer") store.pointerTool();
       else store.armCreate(id);
     })
-    .onToolDrop((id, x, y) => {
-      if (
-        id === "pointer" ||
-        locked.get() ||
-        parseTabId(project.activeTab.get() ?? "")?.kind !== "design"
-      )
-        return;
-      designers.get(project.activeForm.get())?.createAt(id, x, y);
-    })
+    // A tool drags onto the active form's designer, which allows the drop
+    // (designerSurface's onDrop) while the form can be edited.
+    .dragTools()
     .onLock((id) => {
       if (id !== "pointer") store.lockTool(id);
     })
@@ -1149,7 +1153,12 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
       toolboxKey.get();
       const { own, packs } = untrack(() => toolboxKinds.get());
       toolbox.groups([
-        { items: [{ id: "pointer", icon: "cursor", label: "Pointer" }, ...toolItems(own)] },
+        {
+          items: [
+            { id: "pointer", icon: "cursor", label: "Pointer", drags: false },
+            ...toolItems(own),
+          ],
+        },
         ...packs.map((pack) => ({ label: pack.label, items: toolItems(pack.kinds) })),
         {
           id: "components",
@@ -1310,6 +1319,20 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
   // event, the formula's type or its first problem as a status line, OK
   // (Enter) and Cancel (Escape); Unbind when the row is bound. ───────────
   let formulaPopover: Popover | null = null;
+  /** What the formula popover edits: one bound row of a control or a command. */
+  interface FormulaTarget {
+    readonly request: PropertyFormulaRequest;
+    /** The formula's language-service unit. */
+    readonly unit: string;
+    /** `status.Text`, shown in bold at the top. */
+    readonly title: string;
+    readonly was: { readonly formula: string; readonly twoWay?: boolean } | null;
+    /** The row can link a cell two ways. */
+    readonly linkable: boolean;
+    /** Store the formula; the message to show when it is refused. */
+    commit(formula: string, twoWay: boolean): string | null;
+    unbind(): string | null;
+  }
   function openFormulaPopover(request: PropertyFormulaRequest): void {
     formulaPopover?.close();
     const selected = store.selected.get();
@@ -1325,7 +1348,7 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
     if (!spec) return;
     const was = store.bound.get().find((b) => b.key === key) ?? null;
     const unit = formulaUnitId({ formId, objectId: control.id, key });
-    const stem = key[0].toUpperCase() + key.slice(1);
+    const stem = key.charAt(0).toUpperCase() + key.slice(1);
     const className = controlShape(control.type).label;
     // A widget row links when its class has link<Stem>; a formula-only row
     // (a Repeater's Selected) says so itself.
@@ -1342,6 +1365,36 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
         name = cls.superclass;
       }
     }
+    openFormulaEditor({
+      request,
+      unit,
+      title: `${control.name}.${spec.label}`,
+      was,
+      linkable,
+      commit: (formula, twoWay) => store.bindFormula(key, formula, twoWay),
+      unbind: () => store.unbind(key),
+    });
+  }
+  /** A command's Enabled, Checked, Text or Icon (one way: a command has no
+   *  cell to write back to). */
+  function openCommandFormula(id: string, request: PropertyFormulaRequest): void {
+    const formId = project.activeForm.get();
+    const command = store.commands.get().find((c) => c.id === id);
+    if (!formId || !command) return;
+    const { key } = request;
+    openFormulaEditor({
+      request,
+      unit: formulaUnitId({ formId, objectId: id, key }),
+      title: `${command.name}.${key[0]!.toUpperCase()}${key.slice(1)}`,
+      was: command.binds?.[key] ?? null,
+      linkable: false,
+      commit: (formula) => store.setCommandBind(id, key, formula),
+      unbind: () => store.setCommandBind(id, key, null),
+    });
+  }
+  function openFormulaEditor(target: FormulaTarget): void {
+    formulaPopover?.close();
+    const { request, unit, was, linkable } = target;
     const draft = signal(request.typed === "=" ? "" : (request.typed ?? was?.formula ?? ""));
     const twoWay = signal(was?.twoWay === true);
     const setDraft = (text: string) => {
@@ -1399,14 +1452,14 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
     };
     const commit = () => {
       if (!bindingEditor.ready.get()) return;
-      const refusal = store.bindFormula(key, draft.get(), twoWay.get() && canLink.get());
+      const refusal = target.commit(draft.get(), twoWay.get() && canLink.get());
       if (refusal) {
         opts.onRejected(refusal);
         return;
       }
       close();
     };
-    const target = new Text(`${control.name}.${spec.label}`).weight("bold").ellipsis().minW(0);
+    const heading = new Text(target.title).weight("bold").ellipsis().minW(0);
     const link = new Button()
       .look("tool")
       .icon("arrows-horizontal")
@@ -1439,7 +1492,7 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
         ...(was
           ? [
               new Button("Unbind").onClick(() => {
-                const refusal = store.unbind(key);
+                const refusal = target.unbind();
                 if (refusal) opts.onRejected(refusal);
                 close();
               }),
@@ -1464,7 +1517,7 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
       .shadow(accent(0.2), 2, 2, 0)
       .background(bgWindow())
       .children([
-        new Box().flexRow().items("center").gap(6).children([target, new Spacer(), link]),
+        new Box().flexRow().items("center").gap(6).children([heading, new Spacer(), link]),
         bindingEditor.root,
         status,
         buttons,
@@ -1502,7 +1555,9 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
       opts.onRejected("Add a Record with fields and a Store component first.");
       return;
     }
-    let chosen = choices[0].item.id;
+    const firstChoice = choices[0];
+    if (firstChoice === undefined) return;
+    let chosen = firstChoice.item.id;
     const picker = new Select()
       .entries(
         choices.map(({ item, record }) => ({
@@ -2423,6 +2478,24 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
     });
     // Read-only while the program runs (or a peer has no host).
     stage.bindInert(locked);
+    // A Toolbox tool dropped on the form places that control at its default
+    // size. While the form is read-only the stage is inert, so it takes no
+    // drop and the drag's outline stays dim.
+    surface
+      .allowDrop()
+      .dropFilter("widgets")
+      // While one is held over the form, the form shows where it will land
+      // and how big it will be.
+      .onDragOver((e) => {
+        const tool = toolOf(e.data);
+        if (e.state === "leave" || tool === null) surface.dropPreview(null);
+        else surface.dropPreview({ x: e.x, y: e.y, ...types.get().type(tool).defaultSize });
+      })
+      .onDrop((e) => {
+        const tool = toolOf(e.data);
+        if (tool === null) surface.dropPreview(null);
+        else surface.createAt(tool, e.x, e.y);
+      });
     designers.set(formId, surface);
     stage.own(() => {
       if (designers.get(formId) === surface) designers.delete(formId);
@@ -2971,7 +3044,7 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
     const rowsOf = (control: ControlSpec): { rows: ConnectRow[]; isInput: boolean } => {
       const members = lineage(controlShape(control.type).label);
       const linkable = (key: string) =>
-        members.some((m) => m.name === `link${key[0].toUpperCase()}${key.slice(1)}`);
+        members.some((m) => m.name === `link${key.charAt(0).toUpperCase()}${key.slice(1)}`);
       // The rows a formula can drive: the widget's own, with a setter (the
       // prelude binds those; Wrench's rows — the name, geometry, Tab order,
       // Default/Cancel, drag and drop — stay out, as in F16.4).
@@ -3512,9 +3585,7 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
         });
       return button;
     };
-    const hint = new Text(
-      "Components — a Signal, a Computed, a Timer the form owns — go here: Toolbox ▸ Components.",
-    )
+    const hint = new Text("No components")
       .foreground(fg(0.5))
       .size(12)
       .padX(8)
@@ -3959,6 +4030,7 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
     onRerunFailed: () => {
       const failed = opts.tests.failed.get();
       if (failed.length) return opts.onRunTests(failed);
+      return;
     },
     onStop: () => opts.onStopTests(),
     onRunRow: (row) => opts.onRunTests({ file: row.file, path: row.path }),
@@ -4597,6 +4669,7 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
       if (definition.kind === "source" && definition.unit === IMMEDIATE_UNIT)
         return immediateEditor.setSelection({ line: definition.line, col: definition.col });
       showDefinition(definition, IMMEDIATE_UNIT);
+      return;
     },
     openHelp: opts.onHelpClass,
     commandLine: true,
@@ -4620,6 +4693,7 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
         if (definition.kind === "source" && definition.unit === unit)
           return editor.setSelection({ line: definition.line, col: definition.col });
         showDefinition(definition, unit);
+        return;
       },
       openHelp: opts.onHelpClass,
       commandLine: true,
@@ -4666,6 +4740,7 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
     });
   scratchLanguage(watchInput, WATCH_UNIT);
   const watchList = new ListView<number>()
+    .noBorder()
 
     .picking(false)
     .onRowNeeded(({ key, row: host }) => {
@@ -5175,6 +5250,9 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
     onRejected: (message) => opts.onRejected(message),
     environment,
     locked,
+    editFormula: (id, request) => {
+      openCommandFormula(id, request);
+    },
   });
 
   const bindingsPanel = buildBindingsPanel({
@@ -5517,6 +5595,7 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
     run: () => {
       const unit = untrack(() => activeTestUnit.get());
       if (unit) return opts.onRunTests({ file: unit });
+      return;
     },
   });
 

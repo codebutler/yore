@@ -14,7 +14,6 @@ const browserModules = new Set([
 const vendorRoots = [
   "vendor/yoga/",
   "vendor/canvaskit/",
-  "vendor/solid/",
   "vendor/tanstack-table/",
   // Markdown → styled runs (sdk/gui/styled-text.ts): a pure string parser
   // with no DOM or browser API, headless under bun test.

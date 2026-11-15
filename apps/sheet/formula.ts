@@ -457,10 +457,10 @@ const FUNCTIONS: Record<string, FormulaFn> = {
   COUNT: countNumeric,
   IF: (args: AstNode[], ctx: EvalCtx) => {
     if (args.length < 2) return "#VALUE";
-    const cond = flatten(evalNode(args[0], ctx));
+    const cond = flatten(evalNode(requiredAt(args, 0, "IF condition"), ctx));
     if (isError(cond)) return cond;
     const branch = toBool(cond)
-      ? args[1]
+      ? requiredAt(args, 1, "IF true branch")
       : (args[2] ?? ({ kind: "bool", value: false } as BoolNode));
     return flatten(evalNode(branch, ctx));
   },
@@ -476,7 +476,7 @@ const FUNCTIONS: Record<string, FormulaFn> = {
   ABS: singleNumeric(Math.abs),
   ROUND: (args: AstNode[], ctx: EvalCtx) => {
     if (args.length === 0) return "#VALUE";
-    const a = toNumber(flatten(evalNode(args[0], ctx)));
+    const a = toNumber(flatten(evalNode(requiredAt(args, 0, "ROUND value"), ctx)));
     if (isError(a)) return a;
     const digits = args[1] ? toNumber(flatten(evalNode(args[1], ctx))) : 0;
     if (isError(digits)) return digits;
@@ -486,17 +486,17 @@ const FUNCTIONS: Record<string, FormulaFn> = {
   NOW: () => Date.now(),
   LEN: (args: AstNode[], ctx: EvalCtx) => {
     if (args.length === 0) return 0;
-    const v = flatten(evalNode(args[0], ctx));
+    const v = flatten(evalNode(requiredAt(args, 0, "LEN value"), ctx));
     return isError(v) ? v : String(v ?? "").length;
   },
   UPPER: (args: AstNode[], ctx: EvalCtx) => {
     if (args.length === 0) return "";
-    const v = flatten(evalNode(args[0], ctx));
+    const v = flatten(evalNode(requiredAt(args, 0, "UPPER value"), ctx));
     return isError(v) ? v : String(v ?? "").toUpperCase();
   },
   LOWER: (args: AstNode[], ctx: EvalCtx) => {
     if (args.length === 0) return "";
-    const v = flatten(evalNode(args[0], ctx));
+    const v = flatten(evalNode(requiredAt(args, 0, "LOWER value"), ctx));
     return isError(v) ? v : String(v ?? "").toLowerCase();
   },
 };
@@ -556,7 +556,7 @@ function countNumeric(args: AstNode[], ctx: EvalCtx): CellValue {
 function singleNumeric(fn: (x: number) => number): FormulaFn {
   return (args: AstNode[], ctx: EvalCtx) => {
     if (args.length === 0) return "#VALUE";
-    const v = toNumber(flatten(evalNode(args[0], ctx)));
+    const v = toNumber(flatten(evalNode(requiredAt(args, 0, "numeric argument"), ctx)));
     return isError(v) ? v : fn(v);
   };
 }
@@ -654,6 +654,18 @@ export interface RefShift {
 
 const REF_PARTS_RE = /^(\$?)([A-Za-z]+)(\$?)(\d+)$/;
 
+function requiredAt<T>(values: readonly T[], index: number, label: string): T {
+  const value = values[index];
+  if (value === undefined) throw new RangeError(`${label} index ${index} is out of range`);
+  return value;
+}
+
+function requiredCapture(match: RegExpExecArray, index: number, label: string): string {
+  const capture = match[index];
+  if (capture === undefined) throw new Error(`Missing ${label} capture`);
+  return capture;
+}
+
 /** Where coordinate `n` on the shifted axis lands, or null when a delete
  *  removes it. Inserting moves everything at or after `at` along; deleting
  *  closes the gap. */
@@ -673,18 +685,20 @@ function referenceParts(token: string): RegExpExecArray {
 
 function rewriteRef(token: string, axisValue: number): string {
   const m = referenceParts(token);
-  return `${m[1]}${m[2]}${m[3]}${String(axisValue)}`;
+  return `${requiredCapture(m, 1, "column marker")}${requiredCapture(m, 2, "column")}${requiredCapture(m, 3, "row marker")}${axisValue}`;
 }
 
 function refAxisValue(token: string, axis: RefShift["axis"]): number {
   const m = referenceParts(token);
-  return axis === "row" ? Number(m[4]) : letterCol(m[2].toUpperCase());
+  return axis === "row"
+    ? Number(requiredCapture(m, 4, "row"))
+    : letterCol(requiredCapture(m, 2, "column").toUpperCase());
 }
 
 function withAxisValue(token: string, axis: RefShift["axis"], value: number): string {
   if (axis === "row") return rewriteRef(token, value);
   const m = referenceParts(token);
-  return `${m[1]}${colLetter(value)}${m[3]}${m[4]}`;
+  return `${requiredCapture(m, 1, "column marker")}${colLetter(value)}${requiredCapture(m, 3, "row marker")}${requiredCapture(m, 4, "row")}`;
 }
 
 /** Rewrite formula source `src` for an inserted or deleted band of rows or
@@ -705,16 +719,16 @@ export function shiftFormulaRefs(src: string, shift: RefShift): string {
   const edits: { start: number; end: number; text: string }[] = [];
   const next = (i: number): number => {
     let j = i + 1;
-    while (j < toks.length && toks[j].blank) j++;
+    while (j < toks.length && requiredAt(toks, j, "Formula token").blank) j++;
     return j;
   };
   for (let i = 0; i < toks.length; i++) {
-    const t = toks[i];
+    const t = requiredAt(toks, i, "Formula token");
     if (!t.ref) continue;
     const colonAt = next(i);
     const endAt = next(colonAt);
     if (toks[colonAt]?.colon && toks[endAt]?.ref) {
-      const e = toks[endAt];
+      const e = requiredAt(toks, endAt, "Range endpoint");
       const a = refAxisValue(t.text, shift.axis);
       const b = refAxisValue(e.text, shift.axis);
       const lo = Math.min(a, b);
@@ -736,7 +750,7 @@ export function shiftFormulaRefs(src: string, shift: RefShift): string {
       if (nlo == null || nhi == null) edits.push({ start: t.start, end, text: "#REF!" });
       else {
         // Keep the written order: a reversed range (B5:B1) stays reversed.
-        const [na, nb] = a <= b ? [nlo, nhi] : [nhi, nlo];
+        const [na, nb]: [number, number] = a <= b ? [nlo, nhi] : [nhi, nlo];
         edits.push({
           start: t.start,
           end: t.start + t.text.length,

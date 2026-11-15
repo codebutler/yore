@@ -13,7 +13,7 @@ import {
   handleClass,
   nul,
   opt,
-  type VariantFields,
+  requiredEventField,
   variant,
 } from "../../../bindings/marshal.ts";
 import type { DockLayoutValue as V_DockLayoutValue } from "./DockLayoutValue.ts";
@@ -21,7 +21,6 @@ import * as M from "../../../../gui/tools.ts";
 import * as D from "./index.ts";
 import type { DesignTool as S_DesignTool } from "../../../../gui/design-surface-geom.ts";
 import type { PropertySpec as S_PropertySpec } from "../../../../gui/internal/widgets/property-grid.ts";
-import type { DesignChange as U_DesignChange } from "../../../../gui/design-surface-geom.ts";
 import type { DesignItem as U_DesignItem } from "../../../../gui/design-surface-geom.ts";
 import type { DocTree as U_DocTree } from "../../../../gui/internal/document-layout-model.ts";
 import type { DockAnchor as U_DockAnchor } from "../../../../gui/internal/dock-layout-model.ts";
@@ -184,6 +183,10 @@ export const membersToolPalette = (o: M.ToolPalette): ClassImpl<typeof D.ToolPal
         const r = o.getValue();
         return nul(r);
       },
+      dragTools: (a, _c) => {
+        o.dragTools(opt(a.on));
+      },
+      isDragTools: (_a, _c) => o.isDragTools(),
       locked: (a, _c) => {
         o.locked(nul(a.tool));
       },
@@ -223,11 +226,6 @@ export const membersToolPalette = (o: M.ToolPalette): ClassImpl<typeof D.ToolPal
       Pick: (fire) => {
         o.onPick((p0) => {
           fire({ e: { tool: p0 } });
-        });
-      },
-      ToolDrop: (fire) => {
-        o.onToolDrop((p0, p1, p2) => {
-          fire({ e: { tool: p0, clientX: p1, clientY: p2 } });
         });
       },
       Lock: (fire) => {
@@ -610,7 +608,14 @@ export const membersDesignSurface = (o: M.DesignSurface): ClassImpl<typeof D.Des
         o.tool(((r) => ({ ...compact(r) }))(a.next) as S_DesignTool);
       },
       getTool: (_a, _c) => o.getTool(),
-      createAt: (a, _c) => o.createAt(a.token, a.clientX, a.clientY),
+      createAt: (a, _c) => o.createAt(a.token, a.x, a.y),
+      dropPreview: (a, _c) => {
+        o.dropPreview(compact(a.preview));
+      },
+      getDropPreview: (_a, _c) => {
+        const r = o.getDropPreview();
+        return nul(r);
+      },
       previewed: (_a, _c) => {
         const r = o.previewed();
         return r.map((x) => out_DesignItem(x) as never);
@@ -666,25 +671,28 @@ export const membersDesignSurface = (o: M.DesignSurface): ClassImpl<typeof D.Des
       },
       Change: (fire) => {
         o.onChange((p0) => {
-          const sample = p0 as VariantFields<U_DesignChange>;
           fire({
             e: {
-              type: sample.type,
-              token: nul(sample.token),
-              dragged: nul(sample.dragged),
-              parent: nul(sample.parent),
-              slot: nul(sample.slot),
-              index: nul(sample.index),
-              x: nul(sample.x),
-              y: nul(sample.y),
-              width: nul(sample.width),
-              height: nul(sample.height),
-              ids: sample.ids == null ? null : [...sample.ids],
-              dx: nul(sample.dx),
-              dy: nul(sample.dy),
-              positions: sample.positions == null ? null : [...sample.positions],
-              id: nul(sample.id),
-              handle: nul(sample.handle),
+              type: requiredEventField("type" in p0 ? p0.type : undefined, "onChange.type"),
+              token: nul("token" in p0 ? p0.token : undefined),
+              dragged: nul("dragged" in p0 ? p0.dragged : undefined),
+              parent: nul("parent" in p0 ? p0.parent : undefined),
+              slot: nul("slot" in p0 ? p0.slot : undefined),
+              index: nul("index" in p0 ? p0.index : undefined),
+              x: nul("x" in p0 ? p0.x : undefined),
+              y: nul("y" in p0 ? p0.y : undefined),
+              width: nul("width" in p0 ? p0.width : undefined),
+              height: nul("height" in p0 ? p0.height : undefined),
+              ids: ((value) => (value == null ? null : [...value]))(
+                "ids" in p0 ? p0.ids : undefined,
+              ),
+              dx: nul("dx" in p0 ? p0.dx : undefined),
+              dy: nul("dy" in p0 ? p0.dy : undefined),
+              positions: ((value) => (value == null ? null : [...value]))(
+                "positions" in p0 ? p0.positions : undefined,
+              ),
+              id: nul("id" in p0 ? p0.id : undefined),
+              handle: nul("handle" in p0 ? p0.handle : undefined),
             },
           });
         });
@@ -777,11 +785,11 @@ export const membersDocumentTabs = (o: M.DocumentTabs): ClassImpl<typeof D.Docum
       },
       releaseContent: (a, _c) => {
         const r = o.releaseContent(a.id);
-        return r == null ? null : wrapWidget.wrap(r);
+        return ((value) => (value == null ? null : wrapWidget.wrap(value)))(r);
       },
       paneFor: (a, _c) => {
         const r = o.paneFor(a.id);
-        return r == null ? null : wrapWidget.wrap(r);
+        return ((value) => (value == null ? null : wrapWidget.wrap(value)))(r);
       },
     },
     events: {
@@ -867,7 +875,7 @@ export const membersDocumentLayout = (o: M.DocumentLayout): ClassImpl<typeof D.D
       },
       paneFor: (a, _c) => {
         const r = o.paneFor(a.id);
-        return r == null ? null : wrapWidget.wrap(r);
+        return ((value) => (value == null ? null : wrapWidget.wrap(value)))(r);
       },
       splitTab: (a, _c) => {
         o.splitTab(a.id, a.side);

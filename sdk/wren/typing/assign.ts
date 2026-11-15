@@ -1,3 +1,4 @@
+import { defined as checkedInvariant } from "../invariants.ts";
 import { propertyAt } from "../../std/record.ts";
 import { itemAt } from "../../std/array.ts";
 // Assignability (docs/superpowers/plans/2026-09-29-wren-type-hints.md § 3):
@@ -50,7 +51,12 @@ export function assignable(from: Type, to: Type, env: TypeEnv): boolean {
     // A block may take fewer parameters than it is called with (Wren passes
     // what it declares); each one must accept what the caller passes.
     if (f.params.length > t.params.length) return false;
-    if (!f.params.every((p, i) => assignable(t.params[i], p, env))) return false;
+    if (
+      !f.params.every((p, i) =>
+        assignable(checkedInvariant(t.params[i], "required t.params[i]"), p, env),
+      )
+    )
+      return false;
     return !f.returns || !t.returns || assignable(f.returns, t.returns, env);
   }
   if (f.kind === "fn") return t.kind === "class" && !t.static && t.name === "Fn";
@@ -67,7 +73,15 @@ export function assignable(from: Type, to: Type, env: TypeEnv): boolean {
       return assignable(have.type, field.type, env);
     });
   }
-  if (f.kind === "record") return t.kind === "class" && !t.static && t.name === "Map";
+  // A record passes where a Map is taken, and where its twin value class is
+  // (a value class crosses as its fields, so the record of its name is the
+  // same value: `List(of DocumentLayoutTab)` built from tab records).
+  if (f.kind === "record")
+    return (
+      t.kind === "class" &&
+      !t.static &&
+      (t.name === "Map" || (f.name !== undefined && f.name === t.name))
+    );
 
   if (f.kind === "class" && t.kind === "class") return classAssignable(f, t, env);
   return false;
@@ -124,7 +138,15 @@ function argsFit(from: ClassType, to: ClassType, env: TypeEnv): boolean {
   const fromArgs = f.args ?? [];
   const toArgs = t.args ?? [];
   const n = Math.min(fromArgs.length, toArgs.length);
-  for (let i = 0; i < n; i++) if (!assignable(fromArgs[i], toArgs[i], env)) return false;
+  for (let i = 0; i < n; i++)
+    if (
+      !assignable(
+        checkedInvariant(fromArgs[i], "source type argument"),
+        checkedInvariant(toArgs[i], "target type argument"),
+        env,
+      )
+    )
+      return false;
   return true;
 }
 

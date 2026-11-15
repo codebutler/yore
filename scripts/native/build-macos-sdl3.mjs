@@ -19,7 +19,7 @@ for (let index = 2; index < process.argv.length; index++) {
     sourceTar = resolve(process.argv[++index]);
   else if (argument === "--output" && index + 1 < process.argv.length)
     outputDirectory = resolve(process.argv[++index]);
-  else throw new Error(`Unknown or incomplete option: ${argument}`);
+  else throw new Error(`Unknown or incomplete option: ${String(argument)}`);
 }
 assert.ok(sourceTar, "--source-tar is required (the script performs no network access)");
 assert.ok(outputDirectory, "--output is required");
@@ -88,7 +88,7 @@ assert.equal(installNames[0], "@rpath/libSDL3.0.dylib");
 for (const dependency of installNames.slice(1)) {
   assert.ok(
     dependency.startsWith("/System/Library/") || dependency.startsWith("/usr/lib/"),
-    `SDL has a non-system dependency: ${dependency}`,
+    `SDL has a non-system dependency: ${String(dependency)}`,
   );
 }
 const buildVersion = run(["/usr/bin/vtool", "-show-build", library]);

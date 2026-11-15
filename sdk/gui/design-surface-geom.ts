@@ -530,16 +530,16 @@ function spacing<T extends DesignItem>(
   const ordered = items.filter(editable).sort((a, b) => a[axis] - b[axis]);
   if (ordered.length < (mode === "equal" ? 3 : 2)) return [...items];
   const size = axis === "x" ? "width" : "height";
-  const first = ordered[0],
-    last = ordered[ordered.length - 1];
+  const first = requiredItem(ordered, 0);
+  const last = requiredItem(ordered, ordered.length - 1);
   const gap =
     (last[axis] + last[size] - first[axis] - ordered.reduce((sum, item) => sum + item[size], 0)) /
     (ordered.length - 1);
   const updates = new Map<T, T>();
   let end = first[axis] + first[size];
   for (let i = 1; i < ordered.length; i++) {
-    const item = ordered[i],
-      previous = ordered[i - 1];
+    const item = requiredItem(ordered, i);
+    const previous = requiredItem(ordered, i - 1);
     const oldGap = item[axis] - previous[axis] - previous[size];
     const nextGap =
       mode === "equal"
@@ -674,7 +674,7 @@ export function hitItem<T extends DesignItem>(
   const search = (container: string | null, ox: number, oy: number): T | undefined => {
     const level = items.filter((item) => parents.get(item.id) === container);
     for (let i = level.length - 1; i >= 0; i--) {
-      const item = level[i];
+      const item = requiredItem(level, i);
       if (item.hidden) continue;
       const rect = { x: ox + item.x, y: oy + item.y, width: item.width, height: item.height };
       if (!inside(rect, x, y)) continue;
@@ -745,3 +745,4 @@ export function flowInsertion(
     ? { x: main - 1, y: cross0, width: 2, height: crossSize }
     : { x: cross0, y: main - 1, width: crossSize, height: 2 };
 }
+import { requiredItem } from "../std/array.ts";

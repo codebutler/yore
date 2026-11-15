@@ -1,3 +1,4 @@
+import { requiredValue as checkedInvariant } from "../../../../platform/required-value.ts";
 // Channel 1 ICBM delivered by the BOS host to a classic AIM client.
 import { concatBytes, encodeTlv, u16be } from "./tlv.ts";
 
@@ -52,13 +53,17 @@ export function decodeOutgoingImText(data: Uint8Array): string {
   let offset = 0;
   const sections: string[] = [];
   while (offset + 4 <= data.length) {
-    const tag = data[offset];
-    const version = data[offset + 1];
-    const length = (data[offset + 2] << 8) | data[offset + 3];
+    const tag = checkedInvariant(data[offset], "required data[offset]");
+    const version = checkedInvariant(data[offset + 1], "required data[offset + 1]");
+    const length =
+      (checkedInvariant(data[offset + 2], "required data[offset + 2]") << 8) |
+      checkedInvariant(data[offset + 3], "required data[offset + 3]");
     offset += 4;
     if (offset + length > data.length) return "";
     if (tag === 1 && version === 1 && length >= 4) {
-      const charset = (data[offset] << 8) | data[offset + 1];
+      const charset =
+        (checkedInvariant(data[offset], "required data[offset]") << 8) |
+        checkedInvariant(data[offset + 1], "required data[offset + 1]");
       const bytes = data.subarray(offset + 4, offset + length);
       if (charset === 2) {
         if (bytes.length % 2 !== 0) return "";
@@ -87,9 +92,12 @@ function aimHtmlToText(html: string): string {
         const point = Number.parseInt(entity.slice(hex ? 2 : 1), hex ? 16 : 10);
         return point >= 0 && point <= 0x10ffff ? String.fromCodePoint(point) : "";
       }
-      return (
-        { amp: "&", lt: "<", gt: ">", quot: '"', apos: "'", nbsp: " " } as Record<string, string>
-      )[entity.toLowerCase()];
+      return checkedInvariant(
+        ({ amp: "&", lt: "<", gt: ">", quot: '"', apos: "'", nbsp: " " } as Record<string, string>)[
+          entity.toLowerCase()
+        ],
+        'required (\n        { amp: "&", lt: "<", gt: ">", quot: \'"\', apos: "\'", nbsp: " " } as Record<string, string>\n      )[entity.toLowerCase()]',
+      );
     })
     .trim();
 }

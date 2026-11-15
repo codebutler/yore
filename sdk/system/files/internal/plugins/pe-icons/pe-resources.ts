@@ -31,11 +31,23 @@ export interface RgbaImage {
 const RT_ICON = 3;
 const RT_GROUP_ICON = 14;
 
+function byteAt(bytes: Uint8Array, offset: number): number {
+  const byte = bytes[offset];
+  if (byte === undefined) throw new RangeError(`PE image byte ${String(offset)} is missing`);
+  return byte;
+}
+
 function u16(b: Uint8Array, o: number): number {
-  return b[o] | (b[o + 1] << 8);
+  return byteAt(b, o) | (byteAt(b, o + 1) << 8);
 }
 function u32(b: Uint8Array, o: number): number {
-  return (b[o] | (b[o + 1] << 8) | (b[o + 2] << 16) | (b[o + 3] << 24)) >>> 0;
+  return (
+    (byteAt(b, o) |
+      (byteAt(b, o + 1) << 8) |
+      (byteAt(b, o + 2) << 16) |
+      (byteAt(b, o + 3) << 24)) >>>
+    0
+  );
 }
 
 interface Section {
@@ -61,7 +73,7 @@ function rvaToOffset(sections: Section[], rva: number): number | null {
 }
 
 function parsePeLayout(b: Uint8Array): PeLayout | null {
-  if (b.length < 0x40 || b[0] !== 0x4d || b[1] !== 0x5a) return null; // "MZ"
+  if (b.length < 0x40 || byteAt(b, 0) !== 0x4d || byteAt(b, 1) !== 0x5a) return null; // "MZ"
   const peOff = u32(b, 0x3c);
   if (peOff + 24 > b.length) return null;
   if (u32(b, peOff) !== 0x00004550) return null; // "PE\0\0"
@@ -92,7 +104,12 @@ function parsePeLayout(b: Uint8Array): PeLayout | null {
     });
   }
   return {
-    info: { machine, subsystem, linkerMajor: b[opt + 2], linkerMinor: b[opt + 3] },
+    info: {
+      machine,
+      subsystem,
+      linkerMajor: byteAt(b, opt + 2),
+      linkerMinor: byteAt(b, opt + 3),
+    },
     sections,
     resourceRva,
   };
@@ -135,8 +152,10 @@ function resourceBytes(b: Uint8Array, layout: PeLayout, typeId: number, nameId?:
   if (name.isDir) {
     const langs = dirEntries(b, resBase, name.offset);
     if (!langs.length) return null;
-    dataEntryOff = langs[0].offset;
-    if (langs[0].isDir) return null; // deeper than the spec's 3 levels
+    const language = langs[0];
+    if (!language) return null;
+    dataEntryOff = language.offset;
+    if (language.isDir) return null; // deeper than the spec's 3 levels
   }
   const de = resBase + dataEntryOff;
   if (de + 16 > b.length) return null;
@@ -156,7 +175,7 @@ function pickGroupMember(group: Uint8Array): { resId: number } | null {
   for (let i = 0; i < count; i++) {
     const o = 6 + i * 14;
     if (o + 14 > group.length) break;
-    const w = group[o] || 256;
+    const w = byteAt(group, o) || 256;
     const bits = u16(group, o + 6) || 32;
     // Prefer the largest ≤48px, highest bit depth; penalize oversize.
     const sizeScore = w <= 48 ? w : 48 - (w - 48) / 16;
@@ -171,7 +190,7 @@ function pickGroupMember(group: Uint8Array): { resId: number } | null {
 const PNG_MAGIC = [0x89, 0x50, 0x4e, 0x47];
 
 function isPng(b: Uint8Array): boolean {
-  return b.length > 4 && PNG_MAGIC.every((v, i) => b[i] === v);
+  return b.length > 4 && PNG_MAGIC.every((v, i) => byteAt(b, i) === v);
 }
 
 /**
@@ -211,29 +230,29 @@ export function decodeIconImage(
       let a = 255;
       if (bits === 32) {
         const o = xor + srcY * xorStride + x * 4;
-        bch = bytes[o];
-        g = bytes[o + 1];
-        r = bytes[o + 2];
-        a = bytes[o + 3];
+        bch = byteAt(bytes, o);
+        g = byteAt(bytes, o + 1);
+        r = byteAt(bytes, o + 2);
+        a = byteAt(bytes, o + 3);
       } else if (bits === 24) {
         const o = xor + srcY * xorStride + x * 3;
-        bch = bytes[o];
-        g = bytes[o + 1];
-        r = bytes[o + 2];
+        bch = byteAt(bytes, o);
+        g = byteAt(bytes, o + 1);
+        r = byteAt(bytes, o + 2);
       } else if (bits === 8 || bits === 4 || bits === 1) {
         const perByte = 8 / bits;
-        const idxByte = bytes[xor + srcY * xorStride + Math.floor(x / perByte)];
+        const idxByte = byteAt(bytes, xor + srcY * xorStride + Math.floor(x / perByte));
         const shift = bits * (perByte - 1 - (x % perByte));
         const idx = (idxByte >> shift) & ((1 << bits) - 1);
         const p = palette + idx * 4;
-        bch = bytes[p];
-        g = bytes[p + 1];
-        r = bytes[p + 2];
+        bch = byteAt(bytes, p);
+        g = byteAt(bytes, p + 1);
+        r = byteAt(bytes, p + 2);
       } else {
         return null;
       }
       if (bits !== 32) {
-        const maskBit = (bytes[and + srcY * andStride + (x >> 3)] >> (7 - (x & 7))) & 1;
+        const maskBit = (byteAt(bytes, and + srcY * andStride + (x >> 3)) >> (7 - (x & 7))) & 1;
         a = maskBit ? 0 : 255;
       }
       const di = (y * width + x) * 4;

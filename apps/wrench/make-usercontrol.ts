@@ -104,7 +104,9 @@ export function planMakeUserControl(
     return false;
   };
   const tops = doc.controls.filter((c) => chosen.has(c.id) && !inside(c.id, chosen));
-  const container = parents.get(tops[0].id) ?? null;
+  const firstTop = tops[0];
+  if (firstTop === undefined) throw new Error("Selected controls have no top-level control");
+  const container = parents.get(firstTop.id) ?? null;
   if (tops.some((c) => (parents.get(c.id) ?? null) !== container))
     return {
       ok: false,
@@ -184,6 +186,7 @@ export function planMakeUserControl(
     const outside = new Set<string>();
     for (let i = 0; i < tokens.length; i++) {
       const t = tokens[i];
+      if (t === undefined) continue;
       if (t.kind !== "ident" || !within(t, m)) continue;
       const afterDot = tokens[i - 1]?.text === ".";
       const viaThis = afterDot && tokens[i - 2]?.text === "this";
@@ -203,12 +206,15 @@ export function planMakeUserControl(
   const rewrites: { start: number; end: number; text: string }[] = [];
   for (let i = 0; i < tokens.length; i++) {
     const t = tokens[i];
+    if (t === undefined) continue;
     if (t.kind !== "ident" || !movedNames.has(t.text)) continue;
+    const previous = tokens[i - 1];
+    const beforePrevious = tokens[i - 2];
+    if (previous?.text === "." && beforePrevious?.text !== "this") continue;
     if (methods.some((m) => within(t, m))) continue;
-    if (tokens[i - 1]?.text === "." && tokens[i - 2]?.text !== "this") continue;
     const control = moved.find((c) => c.name === t.text);
     if (!control) throw new Error(`Moved control ${t.text} is no longer available`);
-    const start = tokens[i - 1]?.text === "." ? tokens[i - 2].start : t.start;
+    const start = previous?.text === "." ? (beforePrevious?.start ?? t.start) : t.start;
     const dot = itemAt(tokens, i + 1);
     const prop = itemAt(tokens, i + 2);
     if (dot?.text !== "." || prop?.kind !== "ident") {

@@ -38,6 +38,7 @@ import { getIdentity } from "../../sdk/system/neighbors/identity.ts";
 import { randomHostname } from "../../sdk/system/neighbors/hostnames.ts";
 import { loadIdentity, formatBytes } from "./store.ts";
 import { setComputerName as saveComputerName } from "../../sdk/system/sharing.ts";
+import { confirmMacWritesStop } from "../../sdk/system/appletalk.ts";
 
 export interface StatusViewHandle {
   widget: Box;
@@ -141,7 +142,7 @@ export function buildStatusView(): StatusViewHandle {
     .maxLen(64)
     .spellcheck(false)
     .autocomplete("off")
-    .focusStyle(new Style().border(accent(0.7)).background(accent(0.12)).focusRing())
+    .focusStyle(new Style().background(accent(0.12)).focusRing())
     .onEnter(() => void saveHostname());
 
   const turnUrl = new Input()
@@ -180,6 +181,11 @@ export function buildStatusView(): StatusViewHandle {
   }
 
   async function saveHostname(): Promise<void> {
+    // A new name restarts the AppleShare server: ask first if a Mac is
+    // copying a file here (the copy would be cut off).
+    const next = hostInput.getValue().trim();
+    if (next && next !== (await getIdentity()).hostname && !(await confirmMacWritesStop("Rename")))
+      return;
     const result = await saveComputerName(hostInput.getValue());
     if (result === "empty") {
       notify("Name cannot be empty.");

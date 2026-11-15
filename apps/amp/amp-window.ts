@@ -424,7 +424,8 @@ export function createAmpDriver(
 
   function cycleVizMode(): void {
     const before = store.vizMode.get();
-    setVizMode(VIZ_CYCLE[(VIZ_CYCLE.indexOf(before) + 1) % VIZ_CYCLE.length]);
+    const next = VIZ_CYCLE[(VIZ_CYCLE.indexOf(before) + 1) % VIZ_CYCLE.length];
+    if (next !== undefined) setVizMode(next);
   }
 
   function setVizMode(next: VizMode): void {
@@ -466,14 +467,18 @@ export function createAmpDriver(
       const MIN_BIN = 2;
       const MAX_BIN = raw.length - 1;
       const logRatio = Math.log(MAX_BIN / MIN_BIN);
-      if (!barPeaks || barPeaks.length !== N_BARS) {
-        barPeaks = new Float32Array(N_BARS);
-        barPeakVel = new Float32Array(N_BARS);
-        barPeakHold = new Uint8Array(N_BARS);
-      }
-      const velocity = barPeakVel;
-      const hold = barPeakHold;
-      if (!velocity || !hold) throw new Error("Spectrum peak buffers must initialize together");
+      barPeaks ??= new Float32Array(N_BARS);
+      barPeakVel ??= new Float32Array(N_BARS);
+      barPeakHold ??= new Uint8Array(N_BARS);
+      const levelsState = barPeaks;
+      const velocityState = barPeakVel;
+      const holdState = barPeakHold;
+      const valueAt = (values: ArrayLike<number>, index: number): number => {
+        const value = values[index];
+        if (value === undefined)
+          throw new RangeError(`Bar visualizer index ${String(index)} is out of range`);
+        return value;
+      };
       const HOLD_FRAMES = 18;
       const GRAVITY = 0.00045;
       const levels: number[] = [];
@@ -482,20 +487,27 @@ export function createAmpDriver(
         const lo = Math.floor(MIN_BIN * Math.exp(logRatio * (i / N_BARS)));
         const hi = Math.max(lo, Math.floor(MIN_BIN * Math.exp(logRatio * ((i + 1) / N_BARS))) - 1);
         let peak = 0;
-        for (let b = lo; b <= hi && b < raw.length; b++) if (raw[b] > peak) peak = raw[b];
+        for (let b = lo; b <= hi && b < raw.length; b++) {
+          const value = valueAt(raw, b);
+          if (value > peak) peak = value;
+        }
         const v = peak / 255;
         levels.push(v);
-        if (v >= barPeaks[i]) {
-          barPeaks[i] = v;
-          velocity[i] = 0;
-          hold[i] = HOLD_FRAMES;
-        } else if (hold[i] > 0) {
-          hold[i]--;
+        const previousPeak = valueAt(levelsState, i);
+        const hold = valueAt(holdState, i);
+        if (v >= previousPeak) {
+          levelsState[i] = v;
+          velocityState[i] = 0;
+          holdState[i] = HOLD_FRAMES;
+        } else if (hold > 0) {
+          holdState[i] = hold - 1;
         } else {
-          velocity[i] += GRAVITY;
-          barPeaks[i] = Math.max(0, barPeaks[i] - velocity[i]);
+          const velocity = valueAt(velocityState, i) + GRAVITY;
+          velocityState[i] = velocity;
+          levelsState[i] = Math.max(0, previousPeak - velocity);
         }
-        peaks.push(barPeaks[i] > v + 0.02 ? barPeaks[i] : -1);
+        const currentPeak = valueAt(levelsState, i);
+        peaks.push(currentPeak > v + 0.02 ? currentPeak : -1);
       }
       postViz({ mode, levels, peaks });
       return;

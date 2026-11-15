@@ -87,7 +87,7 @@ for (let index = 0; index < args.length; index++) {
     options.evidence = resolve(args[++index]);
   else if (args[index] === "--terminal-hold-ms" && args[index + 1])
     options.terminalHoldMilliseconds = Number(args[++index]);
-  else throw new Error(`Unknown or incomplete option: ${args[index]}`);
+  else throw new Error(`Unknown or incomplete option: ${String(args[index])}`);
 }
 assert.ok(options.addon, "--addon is required");
 assert.ok(options.evidence.startsWith("/private/tmp/"), "Evidence must stay beneath /private/tmp");

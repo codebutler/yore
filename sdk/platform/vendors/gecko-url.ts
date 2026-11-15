@@ -1,3 +1,4 @@
+import { requiredValue as checkedInvariant } from "../required-value.ts";
 // gecko/url.ts — pure display↔engine URL translation for Surf's Gecko mode.
 //
 // Display URLs (what the URL bar / history stack show):
@@ -41,18 +42,24 @@ function pubkeyFromSplitDnsRest(rest: string): string | null {
   const labels = rest.split(".");
   if (
     labels.length === 2 &&
-    /^[0-9a-f]{32}$/i.test(labels[0]) &&
-    /^[0-9a-f]{32}$/i.test(labels[1])
+    /^[0-9a-f]{32}$/i.test(checkedInvariant(labels[0], "required labels[0]")) &&
+    /^[0-9a-f]{32}$/i.test(checkedInvariant(labels[1], "required labels[1]"))
   ) {
-    return (labels[0] + labels[1]).toLowerCase();
+    return (
+      checkedInvariant(labels[0], "required labels[0]") +
+      checkedInvariant(labels[1], "required labels[1]")
+    ).toLowerCase();
   }
   if (
     labels.length === 3 &&
     labels[2] === "pk" &&
-    /^[0-9a-f]{32}$/i.test(labels[0]) &&
-    /^[0-9a-f]{32}$/i.test(labels[1])
+    /^[0-9a-f]{32}$/i.test(checkedInvariant(labels[0], "required labels[0]")) &&
+    /^[0-9a-f]{32}$/i.test(checkedInvariant(labels[1], "required labels[1]"))
   ) {
-    return (labels[0] + labels[1]).toLowerCase();
+    return (
+      checkedInvariant(labels[0], "required labels[0]") +
+      checkedInvariant(labels[1], "required labels[1]")
+    ).toLowerCase();
   }
   const first = labels[0] || "";
   const dash = first.lastIndexOf("-");
@@ -60,9 +67,11 @@ function pubkeyFromSplitDnsRest(rest: string): string | null {
     labels.length === 2 &&
     dash > 0 &&
     /^[0-9a-f]{32}$/i.test(first.slice(dash + 1)) &&
-    /^[0-9a-f]{32}$/i.test(labels[1])
+    /^[0-9a-f]{32}$/i.test(checkedInvariant(labels[1], "required labels[1]"))
   ) {
-    return (first.slice(dash + 1) + labels[1]).toLowerCase();
+    return (
+      first.slice(dash + 1) + checkedInvariant(labels[1], "required labels[1]")
+    ).toLowerCase();
   }
   return null;
 }
@@ -219,7 +228,7 @@ function parseKeyRest(rest: string): { pubkey: string; display?: string } | null
   if (!rest.includes(".")) return null;
   const pubkey = pubkeyFromSplitDnsRest(rest);
   if (!pubkey) return null;
-  const left = rest.split(".")[0];
+  const left = checkedInvariant(rest.split(".")[0], 'required rest.split(".")[0]');
   const m = /^(.+)-[0-9a-f]{32}$/i.exec(left);
   return { pubkey, display: m?.[1]?.toLowerCase() };
 }

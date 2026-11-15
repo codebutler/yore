@@ -1,9 +1,14 @@
+import type { OwnedHostWorker } from "../../platform/host-worker.ts";
+import { editorBidiWorkers } from "./editor-worker-factories.ts";
+import { hostWorkerEvents } from "../../platform/host-worker-events.ts";
+import type { EditorBidiInput } from "./editor-worker-contract.ts";
 import { itemAt } from "../../std/array.ts";
-import { promiseFrom } from "../../std/promise.ts";
-import { createModuleWorker, type ModuleWorker } from "../../platform/make-worker.ts";
-import type { EditorBidiRequest, EditorBidiResult } from "./editor-bidi-contract.ts";
-import type { EditingSelection } from "./editing-session-contract.ts";
-import { validEditingBidi } from "./editing-session-contract.ts";
+import type {
+  EditorBidiReply,
+  EditorBidiRequest,
+  EditorBidiResult,
+} from "./editor-bidi-contract.ts";
+import { validEditingBidi, type EditingSelection } from "./editing-session-contract.ts";
 
 const selectionShape = (range: unknown): range is EditingSelection =>
   typeof range === "object" &&
@@ -68,7 +73,8 @@ interface Pending {
 /** Owns one running ordering request and only the latest queued replacement.
  * Selection/revision admission remains with the shared editing session. */
 export class EditorBidiTask {
-  #worker: ModuleWorker | null = null;
+  #worker: OwnedHostWorker<EditorBidiInput, EditorBidiReply> | null = null;
+  #removeEvents: (() => void) | null = null;
   #active: Pending | null = null;
   #queued: Pending | null = null;
   #sequence = 0;
@@ -77,17 +83,11 @@ export class EditorBidiTask {
   #retirement: Promise<void> | null = null;
   readonly #failures: unknown[] = [];
 
-  constructor(
-    private readonly spawn = () =>
-      createModuleWorker(new URL("./editor-bidi-worker.ts", import.meta.url)),
-  ) {}
+  constructor(private readonly spawn = () => editorBidiWorkers.create()) {}
 
   run(request: EditorBidiRequest): Promise<EditorBidiResult> {
     if (this.#disposed) return Promise.reject(new Error("Editor bidi task is disposed"));
-    if (this.#failures.length)
-      return promiseFrom(() => {
-        throw this.#failures[0];
-      });
+    if (this.#failures.length) return Promise.reject(this.#failures[0]);
     this.cancel(new DOMException("Bidi request superseded", "AbortError"));
     return new Promise((resolve, reject) => {
       this.#queued = { id: ++this.#sequence, request, resolve, reject, cancelled: false };
@@ -111,38 +111,31 @@ export class EditorBidiTask {
     try {
       if (!this.#worker) {
         const worker = (this.#worker = this.spawn());
-        worker.onmessage = ({ data }: MessageEvent<unknown>) => {
-          if (!data || typeof data !== "object" || !("id" in data) || typeof data.id !== "number") {
-            if (this.#worker === worker)
-              this.#fail(new Error("Bidi worker returned an invalid reply"));
-            return;
-          }
-          if (this.#worker !== worker || !this.#active || data.id !== this.#active.id) return;
-          const pending = this.#active;
-          this.#active = null;
-          if (!pending.cancelled) {
-            if ("ok" in data && data.ok === false)
-              pending.reject("error" in data ? data.error : undefined);
-            else if (
-              "ok" in data &&
-              data.ok === true &&
-              "result" in data &&
-              validResult(data.result, pending.request)
-            )
-              pending.resolve(data.result);
-            else pending.reject(new Error("Bidi worker returned an invalid result"));
-          }
-          this.#pump();
-        };
-        worker.onerror = (event) => {
-          if (this.#worker === worker) this.#fail(event.error ?? new Error(event.message));
-        };
-        worker.onmessageerror = () => {
-          if (this.#worker === worker)
-            this.#fail(new Error("Bidi worker reply could not be decoded"));
-        };
+        this.#removeEvents = hostWorkerEvents(
+          worker,
+          (data) => {
+            if (!data || typeof data !== "object" || typeof data.id !== "number") {
+              if (this.#worker === worker)
+                this.#fail(new Error("Bidi worker returned an invalid reply"));
+              return;
+            }
+            if (this.#worker !== worker || data.id !== this.#active?.id) return;
+            const pending = this.#active;
+            this.#active = null;
+            if (!pending.cancelled) {
+              if (data.ok === false) pending.reject(data.error);
+              else if (data.ok === true && validResult(data.result, pending.request))
+                pending.resolve(data.result);
+              else pending.reject(new Error("Bidi worker returned an invalid result"));
+            }
+            this.#pump();
+          },
+          (error) => {
+            if (this.#worker === worker) this.#fail(error);
+          },
+        );
       }
-      this.#worker.postMessage({ id: this.#active.id, request: this.#active.request });
+      this.#worker.worker.postMessage({ id: this.#active.id, request: this.#active.request });
     } catch (error) {
       this.#fail(error);
     }
@@ -158,21 +151,20 @@ export class EditorBidiTask {
     const worker = this.#worker;
     if (!worker) return;
     this.#worker = null;
-    worker.onmessage = worker.onerror = worker.onmessageerror = null;
+    this.#removeEvents?.();
+    this.#removeEvents = null;
     let termination: Promise<void>;
     try {
-      termination = Promise.resolve(worker.terminate());
+      termination = Promise.resolve(worker.dispose());
     } catch (error) {
-      termination = promiseFrom(() => {
-        throw error;
-      });
+      termination = Promise.reject(error);
     }
     this.#retirement = termination.then(
       () => {
         this.#retirement = null;
         this.#pump();
       },
-      (error: unknown) => {
+      (error) => {
         this.#retirement = null;
         this.#failures.push(error);
         this.cancel(error);

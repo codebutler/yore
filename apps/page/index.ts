@@ -216,6 +216,7 @@ export function create() {
       onShare: () => {
         const entry = getEntry();
         if (entry) return trackPageWork(onShareClick(entry));
+        return;
       },
       canShare,
       onColor: (v) => getEntry()?.driver?.setColor(v),

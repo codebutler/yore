@@ -378,7 +378,7 @@ async function main() {
   // Digest sidecar — the publish workflow reads { bytes, sha256 } to write the
   // channel pointer (packages/atlas-data/latest.json), exactly like Omnia's.
   writeFileSync(
-    `${out}.json`,
+    `${String(out)}.json`,
     JSON.stringify(
       { bytes: image.length, sha256, version: DISC_VERSION, layers: meta.layers },
       null,

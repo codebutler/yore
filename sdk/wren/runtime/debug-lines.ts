@@ -41,7 +41,7 @@ export function placeLine(
   if (line === null) return null;
   const swaps = lines.swaps ?? [];
   for (let i = swaps.length - 1; i >= 0; i--) {
-    const w = swaps[i];
+    const w = defined(swaps[i], "required swaps[i]");
     if (line >= w.start && line < w.end) return { unit: w.unit, line: line - w.start + 1 };
   }
   const at = locateLine(lines.units, line);

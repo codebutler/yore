@@ -6,9 +6,9 @@ export class EditorViewportLines {
 
   lineCount(text: string): number {
     this.#index(text);
-    const last = this.#logical.at(-1);
-    if (last === undefined) throw new Error("Editor line index is empty");
-    return last;
+    const count = this.#logical.at(-1);
+    if (count === undefined) throw new Error("Editor line index is empty");
+    return count;
   }
 
   lineAt(offset: number): number {
@@ -16,7 +16,8 @@ export class EditorViewportLines {
       high = this.#starts.length;
     while (low < high) {
       const middle = (low + high) >>> 1;
-      if (this.#starts[middle] <= offset) low = middle + 1;
+      const start = this.#starts[middle];
+      if (start !== undefined && start <= offset) low = middle + 1;
       else high = middle;
     }
     return Math.max(0, low - 1);
@@ -27,6 +28,7 @@ export class EditorViewportLines {
     this.#index(text);
     const row = Math.max(0, Math.min(this.#starts.length - 1, line));
     const start = this.#starts[row];
+    if (start === undefined) throw new RangeError(`Editor row ${String(row)} is out of range`);
     let end = this.#starts[row + 1] ?? text.length;
     while (end > start && (text[end - 1] === "\r" || text[end - 1] === "\n")) end--;
     let offset = start;
@@ -45,6 +47,8 @@ export class EditorViewportLines {
   columnAt(text: string, offset: number, tabSize = 4): number {
     this.#index(text);
     const start = this.#starts[this.lineAt(offset)];
+    if (start === undefined)
+      throw new RangeError(`Editor offset ${String(offset)} has no indexed row`);
     let column = 0;
     for (const part of new Intl.Segmenter(undefined, { granularity: "grapheme" }).segment(
       text.slice(start, offset),
@@ -64,13 +68,17 @@ export class EditorViewportLines {
       first + 1,
       Math.min(this.#starts.length, Math.ceil((top + height - 12) / lineHeight) + 20),
     );
+    const from = this.#starts[first];
+    const logicalFirst = this.#logical[first];
+    if (from === undefined || logicalFirst === undefined)
+      throw new RangeError(`Editor visible row ${String(first)} is out of range`);
     return {
       first,
       last,
-      from: this.#starts[first],
+      from,
       to: this.#starts[last] ?? text.length,
       total: this.#starts.length,
-      logicalFirst: this.#logical[first],
+      logicalFirst,
     };
   }
 

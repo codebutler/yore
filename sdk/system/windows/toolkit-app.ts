@@ -41,12 +41,8 @@ import { createLazyWindowMountBridge } from "./internal/window-mount-bridge.ts";
 
 const mountWindow = createLazyWindowMountBridge(captureProcessScope, () => import("./mount.ts"));
 
-export { toolkitApp } from "./internal/toolkit-app.ts";
-export type {
-  ToolkitAppDevelopment,
-  ToolkitAppHooks,
-  ToolkitWindowOpts,
-} from "./internal/toolkit-app.ts";
+export { toolkitApp } from "./toolkit.ts";
+export type { ToolkitAppDevelopment, ToolkitAppHooks, ToolkitWindowOpts } from "./toolkit.ts";
 
 // ── Instance-keyed multi-window bridge (Stickies' shape) ──
 //

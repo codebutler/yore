@@ -57,6 +57,30 @@ function parseForm(text: string): FormDoc {
   return parseFormRecord(readFile(text));
 }
 
+test("new buttons hug height while saved fixed buttons keep their geometry across saves", () => {
+  const doc = addControl(blankForm(), "Button", { rect: { x: 10, y: 10 } }).doc;
+  expect(requireFixture(doc.controls[0], "expected doc.controls[0]").props.heightSizing).toBe(
+    "hug",
+  );
+  const saved = serializeForm(doc);
+  expect(
+    requireFixture(parseForm(saved).controls[0], "expected parseForm(saved).controls[0]").props
+      .heightSizing,
+  ).toBe("hug");
+  const oldFile = readFile(saved);
+  delete oldFile.controls[0].props.heightSizing;
+  oldFile.controls[0].height = 52;
+  const old = parseFormRecord(oldFile);
+  expect(requireFixture(old.controls[0], "expected old.controls[0]").props.heightSizing).toBe(
+    "fixed",
+  );
+  const again = parseForm(serializeForm(old));
+  expect(requireFixture(again.controls[0], "expected again.controls[0]").props.heightSizing).toBe(
+    "fixed",
+  );
+  expect(requireFixture(again.controls[0], "expected again.controls[0]").height).toBe(52);
+});
+
 function twoControls(): FormDoc {
   const a = addControl(blankForm(), "Button", { rect: { x: 40, y: 60 }, id: "c_a" });
   const b = addControl(a.doc, "Text", {
@@ -113,8 +137,8 @@ describe("blankForm / parse / serialize", () => {
       "tabIndex",
       "props",
     ]);
-    // A fresh control writes no props: every value is its default.
-    expect(control.props).toEqual({});
+    // Non-fixed sizing is explicit in files, even when it is the Toolbox default.
+    expect(control.props).toEqual({ heightSizing: "hug" });
   });
 
   test("props serialize in a fixed order regardless of insertion order", () => {
@@ -123,7 +147,7 @@ describe("blankForm / parse / serialize", () => {
     reordered = setProp(setProp(reordered, "c_a", "draggable", true), "c_a", "enabled", false);
     expect(
       Object.keys(yamlRecord(yamlRecords(readFile(serializeForm(reordered)).controls)[0].props)),
-    ).toEqual(["text", "enabled", "visible", "draggable"]);
+    ).toEqual(["text", "enabled", "visible", "draggable", "heightSizing"]);
   });
 
   test("every control type: a default is omitted and parses back equal", () => {
@@ -142,9 +166,17 @@ describe("blankForm / parse / serialize", () => {
     const record = readFile(serializeForm(doc));
     expect(record.form).toEqual({ name: "Main", width: 480, height: 320 });
     for (const [i, c] of yamlRecords(record.controls).entries()) {
-      const wanted =
-        i === 0 && "text" in doc.controls[0].props ? { text: doc.controls[0].props.text } : {};
-      expect([c.type, c.props]).toEqual([CONTROL_TYPES[i].type, wanted]);
+      const wanted: Record<string, unknown> =
+        i === 0 && "text" in requireFixture(doc.controls[0], "first control").props
+          ? { text: requireFixture(doc.controls[0], "first control").props.text }
+          : {};
+      for (const key of ["widthSizing", "heightSizing"])
+        if (requireFixture(doc.controls[i], "control").props[key] !== "fixed")
+          wanted[key] = requireFixture(doc.controls[i], "control").props[key];
+      expect([c.type, c.props]).toEqual([
+        requireFixture(CONTROL_TYPES[i], "control type").type,
+        wanted,
+      ]);
     }
     expect(parseForm(serializeForm(doc))).toEqual(doc);
   });
@@ -271,10 +303,10 @@ describe("blankForm / parse / serialize", () => {
       text: "go",
       enabled: true,
       visible: true,
-      font: "default 14px",
       background: null,
       extra: "keep",
     });
+    expect(doc.controls[0]?.props.font).toBeUndefined(); // The button look supplies its font.
   });
 
   test("duplicate control ids are rejected; form size floors at FORM_MIN", () => {
@@ -500,6 +532,7 @@ describe("F3 controls", () => {
       "toolbar1",
       "toolbarSeparator1",
       "toolPalette1",
+      "addressField1",
       "searchField1",
       "audioPlayer1",
       "codeEditor1",
@@ -614,6 +647,7 @@ describe("presentation", () => {
       "Toolbar",
       "ToolbarSeparator",
       "ToolPalette",
+      "AddressField",
       "SearchField",
       "AudioPlayer",
       "CodeEditor",
@@ -694,6 +728,7 @@ describe("presentation", () => {
       DockLayout: "LayoutChange",
       DocumentLayout: "Activate",
       DocumentTabs: "Activate",
+      AddressField: "Submit",
       SearchField: "Input",
       MeshView: "DragStart",
       VectorCanvas: "VectorPointer",
@@ -1185,7 +1220,10 @@ describe("controls a container lays out (Row, Column, Toolbar)", () => {
       /id: b1\n(\s+)type/.exec(text),
       "form-model.test.ts:1063: expected /id: b1\\n(\\s+)type/.exec(text)",
     )[1];
-    const stale = text.replace("id: b1\n", `id: b1\n${indent}x: 88\n${indent}y: 7\n`);
+    const stale = text.replace(
+      "id: b1\n",
+      `id: b1\n${String(indent)}x: 88\n${String(indent)}y: 7\n`,
+    );
     expect(controlById(parseForm(stale), "b1")).toMatchObject({ x: 0, y: 0 });
   });
 });
@@ -1213,6 +1251,20 @@ describe("derived rows are saved against their own default (Button padding)", ()
     instance.dispose();
     return value;
   };
+
+  test("explicit fonts survive a save while omitted fonts follow the button look", () => {
+    for (const [props, expected] of [
+      [{}, "default 15px"],
+      [{ look: "tool" }, "default 14px"],
+      [{ font: "default 14px" }, "default 14px"],
+      [{ font: "default 18px bold" }, "default 18px bold"],
+    ] as const) {
+      const saved = reloaded(button(props));
+      const instance = BUILTIN_CONTROLS.type("Button").build("run", saved.props);
+      expect(instance.get("font")).toBe(expected);
+      instance.dispose();
+    }
+  });
 
   test("a new Button stores no padding, and writes none", () => {
     const doc = button({});
@@ -1247,15 +1299,15 @@ describe("derived rows are saved against their own default (Button padding)", ()
     expect(padX(parseForm(serializeForm(doc)))).toBe(12);
   });
 
-  test("0 on a standard Button survives, and 12 there is just the default", () => {
+  test("0 on a standard Button survives, and 16 there is just the default", () => {
     const zero = button({ padX: 0 });
     expect(reloaded(zero).props.padX).toBe(0);
     expect(padX(parseForm(serializeForm(zero)))).toBe(0);
     expect(
       changedProps(
         requireFixture(
-          controlById(button({ padX: 12 }), "b1"),
-          'form-model.test.ts:1101: expected controlById(button({ padX: 12 }), "b1")',
+          controlById(button({ padX: 16 }), "b1"),
+          'form-model.test.ts:1101: expected controlById(button({ padX: 16 }), "b1")',
         ),
       ),
     ).not.toHaveProperty("padX");

@@ -80,7 +80,8 @@ function usageView(cx: ViewCx): { root: Window; rescan: () => void } {
     let node = sel ? findNode(root, sel) : null;
     if (node && !node.isFolder) {
       const parents = ancestorPaths(node.path, root.path);
-      node = parents.length ? findNode(root, parents[parents.length - 1]) : root;
+      const parentPath = parents.at(-1);
+      node = parentPath ? findNode(root, parentPath) : root;
     }
     return node ?? root;
   });

@@ -1,3 +1,4 @@
+import { requiredValue as checkedInvariant } from "../required-value.ts";
 // Text selection for a renderer that lays text out itself (Skia), where the
 // browser's own selection does not reach. The DOM renderer needs none of it:
 // `selectableText` is `user-select` there and the browser selects.
@@ -280,6 +281,9 @@ export function compareDocumentOrder(
   if (i === left.length) return -1;
   if (i === right.length) return 1;
   if (i === 0) return 0; // different trees: no order
-  const siblings = childrenOf(left[i - 1]);
-  return siblings.indexOf(left[i]) - siblings.indexOf(right[i]);
+  const siblings = childrenOf(checkedInvariant(left[i - 1], "required left[i - 1]"));
+  return (
+    siblings.indexOf(checkedInvariant(left[i], "required left[i]")) -
+    siblings.indexOf(checkedInvariant(right[i], "required right[i]"))
+  );
 }

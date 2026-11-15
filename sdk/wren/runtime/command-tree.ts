@@ -1,3 +1,4 @@
+import { requiredItem } from "../../std/array.ts";
 // A form's commands as a tree — pure, no DOM, and a leaf (it imports only
 // types), so the prelude's emitter can read it without the import cycle the
 // form model would bring.
@@ -40,9 +41,10 @@ export function commandChildren(
 export function tidySeparators<T>(entries: readonly T[], isSeparator: (entry: T) => boolean): T[] {
   const out: T[] = [];
   for (const entry of entries) {
-    if (isSeparator(entry) && (out.length === 0 || isSeparator(out[out.length - 1]))) continue;
+    if (isSeparator(entry) && (out.length === 0 || isSeparator(requiredItem(out, out.length - 1))))
+      continue;
     out.push(entry);
   }
-  while (out.length && isSeparator(out[out.length - 1])) out.pop();
+  while (out.length && isSeparator(requiredItem(out, out.length - 1))) out.pop();
   return out;
 }

@@ -367,6 +367,57 @@ export function applyDiskOverlay(base: Uint8Array, overlay: Uint8Array): Uint8Ar
   return out;
 }
 
+/**
+ * The disk a machine boots: its pristine base, plus EITHER its own saved
+ * overlay OR, when it has none, the profile's vendored first-boot layer.
+ *
+ * A layer is a CBHD of blocks a catalog ships on top of an unchanged upstream
+ * base (System 7.5 with AppleTalk already on, say), so the base stays
+ * byte-for-byte what upstream published. A machine with a saved overlay boots
+ * base + overlay exactly as before the layer existed; it never sees the layer.
+ * A machine with no overlay (new, or after Reset Hard Disk) boots base + layer,
+ * and `carry` names the layer's blocks: the backend marks them dirty, so the
+ * first save holds them and later boots no longer depend on the layer.
+ *
+ * An overlay that will not parse is ignored as it always was, and the machine
+ * gets the layer like a new one. `carry` is otherwise the overlay's blocks
+ * (the next save replaces the overlay, so it must keep them).
+ */
+export function bootDiskImage(
+  base: Uint8Array,
+  overlay: Uint8Array | null,
+  layer: Uint8Array | null,
+): {
+  disk: Uint8Array;
+  source: "overlay" | "layer" | "base";
+  blockSize: number;
+  carry: number[];
+} {
+  if (overlay && overlay.byteLength > 0) {
+    try {
+      const own = unpackDiskOverlay(overlay);
+      return {
+        disk: applyDiskOverlay(base, overlay),
+        source: "overlay",
+        blockSize: own.blockSize,
+        carry: own.blocks.map((b) => b.index),
+      };
+    } catch (e) {
+      console.warn("[disk-overlay] saved overlay ignored:", e);
+    }
+  }
+  if (layer) {
+    const l = unpackDiskOverlay(layer);
+    return {
+      disk: applyDiskOverlay(base, layer),
+      source: "layer",
+      blockSize: l.blockSize,
+      carry: l.blocks.map((b) => b.index),
+    };
+  }
+  return { disk: new Uint8Array(base), source: "base", blockSize: 0, carry: [] };
+}
+
 /** Pack TinyEMU sector dirties (512-byte COW cells) into CBHD. */
 export function packFromTinyEmuDirties(
   indices: ArrayLike<number>,
@@ -375,7 +426,10 @@ export function packFromTinyEmuDirties(
 ): Uint8Array<ArrayBuffer> {
   const blocks: DirtyBlock[] = [];
   for (let i = 0; i < count; i++) {
+    if (i >= indices.length)
+      throw new RangeError("TinyEMU dirty index count exceeds its index buffer");
     const index = indices[i];
+    if (index === undefined) throw new TypeError(`TinyEMU dirty index ${String(i)} is missing`);
     const off = i * TINYEMU_BLOCK_SIZE;
     const slice = data.subarray(off, off + TINYEMU_BLOCK_SIZE);
     if (slice.byteLength !== TINYEMU_BLOCK_SIZE) continue;

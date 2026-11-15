@@ -56,7 +56,7 @@ export class TabbedPane<T extends string = string> extends Widget {
    *  below its content; framed when the tabs are connected. */
   readonly panes: Box;
 
-  readonly #current: Signal<T>;
+  readonly #current: Signal<T | "">;
   readonly #changeCallbacks: Array<(value: T) => void> = [];
   readonly #fill: TabStripFill<T>;
   /** Whether it was made with no tabs. */
@@ -83,7 +83,7 @@ export class TabbedPane<T extends string = string> extends Widget {
       .flexCol()
       .growAuto()
       .minH(0);
-    const current = signal<T>(options[0]?.value ?? "");
+    const current = signal<T | "">(options[0]?.value ?? "");
     this.#current = current;
     widgetKernel(this.strip).semantics({ role: "tablist" });
     this.#fill = fillTabStrip(this.strip, options, current, variant, (value) => {
@@ -163,8 +163,9 @@ export class TabbedPane<T extends string = string> extends Widget {
     return this;
   }
 
-  /** The selected tab's value. */
-  getValue(): T {
+  /** The selected tab's value.
+   *  @wren-type String */
+  getValue(): T | "" {
     return this.#current.get();
   }
 

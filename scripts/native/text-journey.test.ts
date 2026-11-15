@@ -264,7 +264,7 @@ if (process.argv[3] === "edit" || process.argv[3] === "reopen") {
         while (
           !(picker = desktop.owner.windows
             .windows()
-            .find((candidate) => candidate.label() === `Export as ${label}`))
+            .find((candidate) => candidate.label() === `Export as ${String(label)}`))
         ) {
           assert.ok(performance.now() < deadline, "Export picker did not appear");
           await Bun.sleep(10);
@@ -295,7 +295,7 @@ if (process.argv[3] === "edit" || process.argv[3] === "reopen") {
             buttons: type === "down" ? 1 : 0,
           });
         await pending;
-        const exported = `${renamedFolder}/Renamed Text.${extension}`;
+        const exported = `${renamedFolder}/Renamed Text.${String(extension)}`;
         const blob = await files.readBlob(exported);
         const output = await blob.text();
         if (extension === "md") assert.equal(output, original.replace("Native", "Edited"));

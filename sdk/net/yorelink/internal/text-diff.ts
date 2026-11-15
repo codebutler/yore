@@ -7,6 +7,15 @@
 // one delete + one insert. That's all a debounced editor needs to push
 // into a Y.Text; the CRDT handles the merge.
 
+import { requiredItem } from "../../../std/array.ts";
+
+function requiredFrontierItem(items: Int32Array, index: number): number {
+  const value = items[index];
+  if (value === undefined)
+    throw new Error(`Text diff frontier invariant failed at ${String(index)}.`);
+  return value;
+}
+
 // Compute the minimal splice turning `prev` into `next`. Returns null when
 // the strings are identical, else { start, delLen, insStr }.
 export function computeTextDiff(prev: string, next: string) {
@@ -115,11 +124,13 @@ function myers(a: readonly string[], b: readonly string[], maxEdits: number) {
     const next = v.slice();
     for (let k = -d; k <= d; k += 2) {
       let x =
-        k === -d || (k !== d && v[offset + k - 1] < v[offset + k + 1])
-          ? v[offset + k + 1]
-          : v[offset + k - 1] + 1;
+        k === -d ||
+        (k !== d &&
+          requiredFrontierItem(v, offset + k - 1) < requiredFrontierItem(v, offset + k + 1))
+          ? requiredFrontierItem(v, offset + k + 1)
+          : requiredFrontierItem(v, offset + k - 1) + 1;
       let y = x - k;
-      while (x < n && y < m && a[x] === b[y]) {
+      while (x < n && y < m && requiredItem(a, x) === requiredItem(b, y)) {
         x++;
         y++;
       }
@@ -144,11 +155,14 @@ function backtrack(trace: Int32Array[], offset: number, n: number, m: number): S
   let y = m;
   // trace[d] is V before round d; trace[d + 1] is V after it.
   for (let d = trace.length - 2; d >= 0 && (x > 0 || y > 0); d--) {
-    const v = trace[d];
+    const v = requiredItem(trace, d);
     const k = x - y;
-    const down = k === -d || (k !== d && v[offset + k - 1] < v[offset + k + 1]);
+    const down =
+      k === -d ||
+      (k !== d &&
+        requiredFrontierItem(v, offset + k - 1) < requiredFrontierItem(v, offset + k + 1));
     const prevK = down ? k + 1 : k - 1;
-    const prevX = d === 0 ? 0 : v[offset + prevK];
+    const prevX = d === 0 ? 0 : requiredFrontierItem(v, offset + prevK);
     const prevY = d === 0 ? 0 : prevX - prevK;
     while (x > prevX && y > prevY) {
       out.push(["keep", --x]);
@@ -189,7 +203,7 @@ export function tokenSplices(prev: string, next: string, maxEdits = 2000): TextS
   const midA = a.slice(head, tailA);
   const midB = b.slice(head, tailB);
   let at = 0;
-  for (let i = 0; i < head; i++) at += a[i].length;
+  for (let i = 0; i < head; i++) at += requiredItem(a, i).length;
   const script = myers(midA, midB, maxEdits);
   if (!script) {
     const del = midA.join("").length;
@@ -201,14 +215,14 @@ export function tokenSplices(prev: string, next: string, maxEdits = 2000): TextS
     if (kind === "keep") {
       if (open) out.push(open);
       open = null;
-      at += midA[index].length;
+      at += requiredItem(midA, index).length;
     } else if (kind === "del") {
       open ??= { at, del: 0, ins: "" };
-      open.del += midA[index].length;
-      at += midA[index].length;
+      open.del += requiredItem(midA, index).length;
+      at += requiredItem(midA, index).length;
     } else {
       open ??= { at, del: 0, ins: "" };
-      open.ins += midB[index];
+      open.ins += requiredItem(midB, index);
     }
   }
   if (open) out.push(open);
@@ -222,7 +236,7 @@ export function applyTokenSplices(
   splices: readonly TextSplice[],
 ): void {
   for (let i = splices.length - 1; i >= 0; i--) {
-    const s = splices[i];
+    const s = requiredItem(splices, i);
     if (s.del > 0) yText.delete(s.at, s.del);
     if (s.ins) yText.insert(s.at, s.ins);
   }

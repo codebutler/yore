@@ -176,7 +176,7 @@ export function setRichInlineMark(
       ? [node]
       : [{ ...node, childNodes }];
   };
-  if (!enabled) return remove(root)[0];
+  if (!enabled) return remove(root)[0] ?? root;
   // Subscript and superscript are mutually exclusive semantic marks.
   if (mark === "subscript" || mark === "superscript") {
     const opposite = mark === "subscript" ? "superscript" : "subscript";
@@ -216,7 +216,7 @@ export function setRichInlineMark(
       ? [node]
       : [{ ...node, childNodes }];
   };
-  return add(root, false, initialRichFontEmphasis)[0];
+  return add(root, false, initialRichFontEmphasis)[0] ?? root;
 }
 
 /** Enforce effective font emphasis after semantic mark editing. CSS inheritance
@@ -270,5 +270,5 @@ export function enforceRichFontMark(
       ? [node]
       : [{ ...node, childNodes }];
   };
-  return visit(root, initialRichFontEmphasis)[0];
+  return visit(root, initialRichFontEmphasis)[0] ?? root;
 }

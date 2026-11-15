@@ -91,3 +91,40 @@ test("a drag's targets are only its own window's", () => {
   desktop.emit(pointer(desktop.source.id, "up", 60, 10));
   desktop.host.environment.dispose();
 });
+
+/** A source and a drop target in one window, everything measured over the
+ *  pointer; `wrap` is the target's parent. */
+function oneWindow(wrap: Box) {
+  const host = recordingEnvironment();
+  const source = new Text("drag me").draggable(true);
+  const target = new Box().allowDrop(true);
+  const overs: string[] = [];
+  const ends: boolean[] = [];
+  target.onDragOver((e) => overs.push(e.state));
+  source.onDragEnd((e) => ends.push(e.dropped));
+  host.environment.mount(new Box().child(source).child(wrap.child(target)));
+  const tree = host.renderer.mounts.at(-1)!;
+  const full = { left: 0, top: 0, right: 500, bottom: 500, width: 500, height: 500 };
+  const command = host.renderer.command.bind(host.renderer);
+  host.renderer.command = (t, request) =>
+    request.type === "measure" ? { type: "rect", rect: full } : command(t, request);
+  const emit = (event: WidgetEvent) => host.renderer.emit(event, tree);
+  return { host, source, target, overs, ends, emit };
+}
+
+test("a drop target inside an inert or disabled widget takes no drop", () => {
+  const cases: [Box, boolean][] = [
+    [new Box(), true],
+    [new Box().inert(true), false],
+    [new Box().enabled(false), false],
+  ];
+  for (const [wrap, takes] of cases) {
+    const w = oneWindow(wrap);
+    w.emit(pointer(w.source.id, "down", 10, 10));
+    w.emit(pointer(w.source.id, "move", 60, 10));
+    w.emit(pointer(w.source.id, "up", 60, 10));
+    expect(w.overs.includes("enter")).toBe(takes);
+    expect(w.ends).toEqual([takes]);
+    w.host.environment.dispose();
+  }
+});

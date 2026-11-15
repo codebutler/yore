@@ -1,3 +1,4 @@
+import { defined as checkedInvariant } from "../invariants.ts";
 import { itemAt } from "../../std/array.ts";
 // Inferring type arguments at a call (docs/superpowers/plans/
 // 2026-09-29-wren-type-hints.md § 3.4, slice T6). Types are never written in
@@ -69,7 +70,7 @@ export function unify(declared: Type, actual: Type, into: Bindings, env: TypeEnv
       if (declared.name === "Class" && declared.args.length === 1) {
         if (actual.kind === "class" && actual.static)
           unify(
-            declared.args[0],
+            checkedInvariant(declared.args[0], "required declared.args[0]"),
             { kind: "class", name: actual.name, ...(actual.args ? { args: actual.args } : {}) },
             into,
             env,

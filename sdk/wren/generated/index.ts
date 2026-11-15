@@ -2,6 +2,7 @@
 // change the TypeScript (types, JSDoc, @wren-* tags) and regenerate.
 
 // The generated Wren modules, one per tagged TypeScript module. Pure.
+import { MODULE as m_gui_address_field } from "./gui/address-field/index.ts";
 import { MODULE as m_gui_bars } from "./gui/bars/index.ts";
 import { MODULE as m_gui_commands } from "./gui/commands/index.ts";
 import { MODULE as m_gui_content } from "./gui/content/index.ts";
@@ -29,6 +30,7 @@ import { MODULE as m_gui_values } from "./gui/values/index.ts";
 import { MODULE as m_gui_vector } from "./gui/vector/index.ts";
 import { MODULE as m_gui_widget_kernel } from "./gui/widget-kernel/index.ts";
 import { MODULE as m_lib_archive } from "./lib/archive/index.ts";
+import { MODULE as m_lib_documents } from "./lib/documents/index.ts";
 import { MODULE as m_lib_markdown } from "./lib/markdown/index.ts";
 import { MODULE as m_net_chat } from "./net/chat/index.ts";
 import { MODULE as m_net_chat_message } from "./net/chat/message/index.ts";
@@ -73,9 +75,11 @@ import { MODULE as m_system_sync } from "./system/sync/index.ts";
 import { MODULE as m_system_terminal } from "./system/terminal/index.ts";
 import { MODULE as m_system_testing } from "./system/testing/index.ts";
 import { MODULE as m_system_tray } from "./system/tray/index.ts";
+import { MODULE as m_system_wallpaper } from "./system/wallpaper/index.ts";
 import { MODULE as m_system_yorenet } from "./system/yorenet/index.ts";
 
 export const GENERATED_MODULES = [
+  m_gui_address_field,
   m_gui_bars,
   m_gui_commands,
   m_gui_content,
@@ -103,6 +107,7 @@ export const GENERATED_MODULES = [
   m_gui_vector,
   m_gui_widget_kernel,
   m_lib_archive,
+  m_lib_documents,
   m_lib_markdown,
   m_net_chat,
   m_net_chat_message,
@@ -147,5 +152,6 @@ export const GENERATED_MODULES = [
   m_system_terminal,
   m_system_testing,
   m_system_tray,
+  m_system_wallpaper,
   m_system_yorenet,
 ] as const;

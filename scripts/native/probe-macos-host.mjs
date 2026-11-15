@@ -13,7 +13,7 @@ const args = process.argv.slice(2).filter((arg) => arg !== "--");
 for (let index = 0; index < args.length; index++) {
   if (args[index] === "--addon" && args[index + 1]) addonPath = resolve(args[++index]);
   else if (args[index] === "--hold-ms" && args[index + 1]) holdMilliseconds = Number(args[++index]);
-  else throw new Error(`Unknown or incomplete option: ${args[index]}`);
+  else throw new Error(`Unknown or incomplete option: ${String(args[index])}`);
 }
 assert.ok(Number.isFinite(holdMilliseconds) && holdMilliseconds >= 0);
 const addon = admitNativeHostAddon(createRequire(import.meta.url)(addonPath));

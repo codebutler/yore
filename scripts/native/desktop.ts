@@ -1,3 +1,16 @@
+#!/usr/bin/env bun
+import { bindMeshHost } from "../../sdk/gui/internal/mesh-host.ts";
+import { createMeshHost } from "../../sdk/platform/renderer/mesh-host.ts";
+import {
+  bindDesktopWorkerFactories,
+  hasDesktopWorkerFactories,
+} from "../../shell/desktop-worker-factories.ts";
+import { nativeWorkerFactories } from "./worker-factories.ts";
+import {
+  bindGeneratedBindingsSource,
+  hasGeneratedBindingsSource,
+} from "../../sdk/wren/generated-bindings-source.ts";
+import { fullGeneratedBindings } from "../../sdk/wren/full-generated-bindings.ts";
 import { parseSdlBuildManifest } from "./sdl-build-manifest.ts";
 import { promiseFrom } from "../../sdk/std/promise.ts";
 import { networkInterfaces } from "node:os";
@@ -24,6 +37,8 @@ import { createNativeTextAccessibility } from "./text-accessibility.ts";
 import { createNativeAccessibilityTree } from "./accessibility-tree.ts";
 import { createExternalFileDrop } from "./external-file-drop.ts";
 import { createRecordStore } from "./record-store.ts";
+import { createNativeStorage } from "./storage.ts";
+export { createNativeStorage } from "./storage.ts";
 import { nativeLocalMedia } from "./local-media.ts";
 import { nativeDiskCapacity } from "./disk-capacity.ts";
 import { readFile, mkdir, writeFile } from "node:fs/promises";
@@ -49,11 +64,6 @@ import type { IdentityPersistence } from "../../sdk/system/identity/internal/ide
 import type { IdentityRecord } from "../../sdk/system/identity/internal/identity-storage.ts";
 import type { NetFsIdentity } from "../../sdk/system/neighbors/identity.ts";
 import { resolve, relative, sep, dirname, join } from "node:path";
-import {
-  type KeyValueStorage,
-  type StorageHost,
-  type StorageChange,
-} from "../../sdk/platform/storage-host.ts";
 import type {
   ServiceDatabaseName,
   ServiceStorageHost,
@@ -64,7 +74,18 @@ import { createAppearancePreferences } from "../../sdk/system/appearance/interna
 import { bindPreferences } from "../../sdk/platform/preferences.ts";
 import { nativeShortcutModifiers } from "../../sdk/platform/native/native-sdl-shortcut-key.ts";
 import { nativeWorkerHost } from "../../sdk/platform/native/worker-host.ts";
+import { bindPdfExportHost, hasPdfExportHost } from "../../sdk/platform/pdf-export.ts";
+import { jsPdfExportHost } from "../../sdk/platform/vendors/jspdf-export-host.ts";
+import {
+  bindProgramDiscInstaller,
+  hasProgramDiscInstaller,
+} from "../../sdk/system/program/internal/disc-installer.ts";
+import { packageDiscInstaller } from "../../sdk/system/packages/internal/program-disc-installer.ts";
+import { bindCompressionHost, hasCompressionHost } from "../../sdk/platform/compression.ts";
+import { streamCompressionHost } from "../../sdk/platform/stream-compression.ts";
 import { bindWorkerHost } from "../../sdk/platform/worker-host.ts";
+import { bindWasmHost, hasWasmHost } from "../../sdk/platform/wasm.ts";
+import { engineWasmHost } from "../../sdk/platform/engine-wasm.ts";
 import { bindGamepadHost } from "../../sdk/platform/gamepads.ts";
 import {
   clearNativeGamepads,
@@ -73,6 +94,12 @@ import {
 } from "../../sdk/platform/native/gamepads.ts";
 import { bindWebDocumentHost } from "../../sdk/platform/web-document-host.ts";
 import { createNativeWebDocumentHost } from "../../sdk/platform/native/web-document-host.ts";
+import { createPresentRetryBackoff } from "./native-desktop-present-retry.ts";
+
+/** How often the native desktop pumps its window, ms. */
+const NATIVE_PUMP_INTERVAL_MS = 4;
+/** The longest a frame with no drawable waits before it is presented again, ms. */
+const PRESENT_RETRY_MAX_MS = 250;
 
 /** Owns the actual native event timer and awaited teardown. A failed pump
  * stops admission immediately and remains a failure after resources close. */
@@ -143,107 +170,7 @@ export function createNativeDesktopLifetime(
           // closed reports the failure, including any teardown failures.
           void dispose().catch(() => {});
         }
-      }, 4);
-    },
-  };
-}
-
-export function createNativeStorage(directory: string): StorageHost & { dispose(): void } {
-  const records = createRecordStore<string>({
-    path: resolve(directory, "yore-preferences.sqlite3"),
-    table: "preferences",
-    valueType: "TEXT",
-    name: "Native storage",
-    encode: (value) => value,
-    decode: (value) => {
-      if (typeof value !== "string") throw new TypeError("Invalid preference value");
-      return value;
-    },
-  });
-  const listeners = new Set<(change: StorageChange) => void>();
-  const sessionValues = new Map<string, string>();
-  let disposed = false;
-  function live() {
-    if (disposed) throw new Error("Native storage disposed");
-  }
-  function changed(key: string | null) {
-    for (const listener of listeners) listener({ key, origin: "local" });
-  }
-  const local: KeyValueStorage = {
-    entries(prefix = "") {
-      return records.transaction("readonly", (tx) =>
-        tx.entries([]).filter(([key]) => key.startsWith(prefix)),
-      );
-    },
-    get(key: unknown) {
-      return records.transaction("readonly", (tx) => tx.get([], String(key)));
-    },
-    set(inputKey: unknown, inputValue: unknown) {
-      const key = String(inputKey);
-      const value = String(inputValue);
-      const mutated = records.transaction("readwrite", (tx) => {
-        if (tx.get([], key) === value) return false;
-        tx.put([], key, value);
-        return true;
-      });
-      if (mutated) changed(key);
-    },
-    delete(inputKey: unknown) {
-      const key = String(inputKey);
-      const mutated = records.transaction("readwrite", (tx) => {
-        if (tx.get([], key) === null) return false;
-        tx.delete([], key);
-        return true;
-      });
-      if (mutated) changed(key);
-    },
-    clear() {
-      const mutated = records.transaction("readwrite", (tx) => {
-        if (!tx.entries([]).length) return false;
-        tx.clear([]);
-        return true;
-      });
-      if (mutated) changed(null);
-    },
-  };
-  const session: KeyValueStorage = {
-    entries(prefix = "") {
-      live();
-      return [...sessionValues].filter(([key]) => key.startsWith(prefix));
-    },
-    get(key: unknown) {
-      live();
-      return sessionValues.get(String(key)) ?? null;
-    },
-    set(key: unknown, value: unknown) {
-      live();
-      sessionValues.set(String(key), String(value));
-    },
-    delete(key: unknown) {
-      live();
-      sessionValues.delete(String(key));
-    },
-    clear() {
-      live();
-      sessionValues.clear();
-    },
-  };
-  return {
-    local,
-    session,
-    onLocalChange(listener) {
-      live();
-      listeners.add(listener);
-      return () => {
-        listeners.delete(listener);
-      };
-    },
-    dispose() {
-      if (disposed) return;
-      disposed = true;
-      listeners.clear();
-      sessionValues.clear();
-      records.dispose();
+      }, NATIVE_PUMP_INTERVAL_MS);
     },
   };
 }
@@ -529,8 +456,26 @@ export async function createNativeRenderer(options: {
   let retryGeometryFrame = false;
   // The host had no drawable for a present: its surface holds the frame but
   // the screen does not show it. An idle desktop draws no next frame, so
-  // retryFrame presents it again (drawNow) until one is shown.
+  // retryFrame presents it again (drawNow) until one is shown, backing off
+  // while presents keep finding none (an occluded window that is not hidden).
+  // The wait doubles to PRESENT_RETRY_MAX_MS, so a window un-occluded while
+  // backed off can wait up to 250 ms before its retry shows the frame.
   let unshownFrame = false;
+  const presentRetry = createPresentRetryBackoff({
+    initialMs: NATIVE_PUMP_INTERVAL_MS,
+    maxMs: PRESENT_RETRY_MAX_MS,
+  });
+  // The GPU device was lost (the Skia context is abandoned): no frame can be
+  // drawn again until the desktop is relaunched. Frames are unavailable, the
+  // environment's own path for a missing drawable, so it does not dispose
+  // itself; this says why the screen stopped changing, once.
+  let deviceLost = false;
+  const noteDeviceLost = (error: unknown) => {
+    unshownFrame = false;
+    if (deviceLost) return;
+    deviceLost = true;
+    console.error("[native-gpu] the GPU device was lost; frames stay unavailable", error);
+  };
   let captureRequested = false;
   let capturedPng: Uint8Array | null = null;
   const readCapturedPng = (): Uint8Array | null => capturedPng;
@@ -774,6 +719,10 @@ export async function createNativeRenderer(options: {
           try {
             frame = window.acquireFrame(geometry);
           } catch (error) {
+            if (error instanceof binding.NativeSkiaDeviceLost) {
+              noteDeviceLost(error);
+              return null;
+            }
             if (!(error instanceof binding.NativeSkiaGeometryChanged)) throw error;
             retryGeometryFrame = true;
             return null;
@@ -826,7 +775,15 @@ export async function createNativeRenderer(options: {
               try {
                 shown = frame.present(damage);
                 unshownFrame = !shown;
+                if (shown) presentRetry.shown();
+                else presentRetry.skipped(performance.now());
               } catch (error) {
+                if (error instanceof binding.NativeSkiaDeviceLost) {
+                  noteDeviceLost(error);
+                  capturedPng = null;
+                  capturedPixels = null;
+                  return;
+                }
                 if (!(error instanceof binding.NativeSkiaGeometryChanged)) throw error;
                 retryGeometryFrame = true;
                 capturedPng = null;
@@ -888,10 +845,11 @@ export async function createNativeRenderer(options: {
       // (a drawable may briefly retain its previous dimensions). Also show a
       // frame whose present found no drawable, once the window is visible: an
       // idle desktop draws no next frame (and a hidden window has none to give).
+      // Those retries back off (presentRetry); a geometry retry does not.
       retryFrame() {
         const status = window.poll();
-        if ((retryGeometryFrame || (unshownFrame && !status.hidden)) && status.inFlight < 2)
-          host.drawNow();
+        const unshown = unshownFrame && !status.hidden && presentRetry.due(performance.now());
+        if ((retryGeometryFrame || unshown) && status.inFlight < 2) host.drawNow();
       },
       window,
       /** The headless window's controls, or null on a real window. */
@@ -1011,6 +969,17 @@ export async function startNativeDesktop(options: {
       storage.dispose();
     });
     cleanups.push(bindWorkerHost(nativeWorkerHost));
+    cleanups.push(bindMeshHost(createMeshHost));
+    if (!hasDesktopWorkerFactories())
+      cleanups.push(bindDesktopWorkerFactories(nativeWorkerFactories));
+    // Bun's own WebAssembly; a scriptc build binds Wasmtime (sdk/platform/wasm.ts).
+    // A test realm bound it already (its preload), and keeps that binding.
+    if (!hasWasmHost()) cleanups.push(bindWasmHost(engineWasmHost));
+    if (!hasCompressionHost()) cleanups.push(bindCompressionHost(streamCompressionHost));
+    if (!hasPdfExportHost()) cleanups.push(bindPdfExportHost(jsPdfExportHost));
+    if (!hasGeneratedBindingsSource())
+      cleanups.push(bindGeneratedBindingsSource(fullGeneratedBindings));
+    if (!hasProgramDiscInstaller()) cleanups.push(bindProgramDiscInstaller(packageDiscInstaller));
     const [{ bindPdfEngine }, { createPdfKitEngine }] = await Promise.all([
       import("../../sdk/platform/pdf.ts"),
       import("../../sdk/platform/native/pdfkit/engine.ts"),
@@ -1274,6 +1243,11 @@ export async function startNativeDesktop(options: {
       nativeCursorArtwork(cursorArtwork, "default", cursorScheme()) ?? "default";
     cursor.apply(defaultCursor());
     cleanups.push(bindAudioHost(audio));
+    const [{ bindMidiSynthFactory }, { fluidSynthFactory }] = await Promise.all([
+      import("../../sdk/platform/midi-synth.ts"),
+      import("../../sdk/platform/vendors/fluid-synth.ts"),
+    ]);
+    cleanups.push(bindMidiSynthFactory(fluidSynthFactory));
     const [{ bindSpeechAudio }, { createNativeSpeechAudio }] = await Promise.all([
       import("../../sdk/platform/speech.ts"),
       import("../../sdk/platform/native/audio/speech.ts"),
@@ -1383,6 +1357,7 @@ export async function startNativeDesktop(options: {
       }),
     );
     const { bindNetworkHost } = await import("../../sdk/platform/network-host.ts");
+    const { bindPeerConnectionProvider } = await import("../../sdk/platform/webrtc-host.ts");
     const { createNativeNetwork } = await import("../../sdk/platform/native/network.ts");
     const { nativeRtcLibrary } = await import("./rtc-library.ts");
     const rtc = nativeRtcLibrary(repository, options.rtcLibrary);
@@ -1392,6 +1367,7 @@ export async function startNativeDesktop(options: {
         await import("../../sdk/platform/native/rtc/peer-connection.ts")
       ).nativePeerConnectionClass(rtc.path);
     else console.warn(`[native-rtc] YoreNet is unavailable: ${rtc.unavailable}`);
+    cleanups.push(bindPeerConnectionProvider(() => peerConnection));
     cleanups.push(
       bindNetworkHost(
         createNativeNetwork(
@@ -1457,15 +1433,27 @@ export async function startNativeDesktop(options: {
       unbindDisplay();
     });
     const [
-      { createDesktopRuntime, PLAIN_DESKTOP_PRESENTATION },
+      { createDesktopSession },
+      { PLAIN_DESKTOP_PRESENTATION },
+      { desktopHostServices },
+      { DESKTOP_BACKGROUND_SERVICES },
+      { DESKTOP_BOOT_SERVICES },
       { endSession },
       { faultFromError, errorFromRejection },
     ] = await Promise.all([
-      import("../../shell/desktop-runtime.ts"),
+      import("./desktop-composition.ts"),
+      import("../../shell/desktop-runtime-composition.ts"),
+      import("../../shell/desktop-host-services.ts"),
+      import("../../shell/background-services.ts"),
+      import("../../shell/boot-services-full.ts"),
       import("../../sdk/platform/session.ts"),
       import("../../sdk/platform/lifecycle.ts"),
     ]);
-    const owner = await createDesktopRuntime({
+    const desktopSession = await createDesktopSession({
+      bootServices: DESKTOP_BOOT_SERVICES,
+      backgroundServices: DESKTOP_BACKGROUND_SERVICES,
+      services: desktopHostServices(),
+      bundledWaps: SHIPPED_WRAP_PROJECTS,
       environment: renderer.host.environment,
       vfs,
       platform: {
@@ -1510,14 +1498,8 @@ export async function startNativeDesktop(options: {
         };
       },
     });
-    cleanups.push(() => owner.dispose());
-    const { bindBootPresentation } = await import("../../sdk/platform/boot-presentation.ts");
-    const { createRetainedBootPresentation } = await import("../../shell/boot-curtain.ts");
-    const bootPresentation = createRetainedBootPresentation(renderer.host.environment);
-    cleanups.push(() => {
-      bootPresentation.dispose();
-    });
-    cleanups.push(bindBootPresentation(bootPresentation));
+    const { owner } = desktopSession;
+    cleanups.push(() => desktopSession.dispose());
     let transition: Promise<void> | null = null;
     const { bindSessionHost, createSessionHost } = await import("../../sdk/platform/session.ts");
     const onSessionEnd = options.onSessionEnd;
@@ -2026,7 +2008,6 @@ export async function startNativeDesktop(options: {
         lastTick = now;
       }
     };
-    const { runDesktop } = await import("../../shell/run-desktop.ts");
     lifetime.startPump(pump);
     const signal = () => {
       void dispose().catch(console.error);
@@ -2037,7 +2018,7 @@ export async function startNativeDesktop(options: {
       process.off("SIGINT", signal);
       process.off("SIGTERM", signal);
     });
-    const ready = runDesktop(owner, {
+    const ready = desktopSession.boot({
       user: options.bootUser,
       loggedOut: options.loggedOut,
       signal: bootAbort.signal,

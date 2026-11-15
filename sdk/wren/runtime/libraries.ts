@@ -89,8 +89,8 @@ export function libraryImports(code: string): LibraryImport[] {
   const tokens = tokenize(code);
   const out: LibraryImport[] = [];
   for (let i = 0; i + 1 < tokens.length; i++) {
-    const t = tokens[i];
-    const path = tokens[i + 1];
+    const t = defined(tokens[i], "required tokens[i]");
+    const path = defined(tokens[i + 1], "required tokens[i + 1]");
     if (t.text !== "import" || path.kind !== "string") continue;
     const name = importPathLiteral(path.text);
     if (!isLibraryImport(name)) continue;
@@ -98,8 +98,8 @@ export function libraryImports(code: string): LibraryImport[] {
     let j = i + 2;
     if (tokens[j]?.text === "for") {
       j++;
-      while (j < tokens.length && tokens[j].line === t.line) {
-        const tok = tokens[j];
+      while (j < tokens.length && defined(tokens[j], "required tokens[j]").line === t.line) {
+        const tok = defined(tokens[j], "required tokens[j]");
         if (tok.kind === "ident") names.push(tok.text);
         // `Contacts as People`: skip the rename.
         if (tokens[j + 1]?.text === "as") j += 2;
@@ -496,7 +496,7 @@ export function editableInstalledCopy(
     });
   const copiedLibraries = new Map<string, string>();
   for (const [original, copy] of copies) {
-    const project = parseProject(libraries[original]);
+    const project = parseProject(defined(libraries[original], "required libraries[original]"));
     copiedLibraries.set(copy, serializeProject(rewriteImports(project, original, copies)));
   }
   const project = parseProject(body);

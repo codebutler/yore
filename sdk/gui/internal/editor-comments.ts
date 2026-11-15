@@ -143,6 +143,12 @@ export function editorCommentEdits(
   // Multiple selections can identify the same surrounding comment.
   const unique = [...new Map(edits.map((edit) => [JSON.stringify(edit), edit])).values()];
   unique.sort((a, b) => a.from - b.from || a.to - b.to);
-  if (unique.some((edit, index) => index > 0 && edit.from < unique[index - 1].to)) return null;
+  if (
+    unique.some((edit, index) => {
+      const previous = unique[index - 1];
+      return previous !== undefined && edit.from < previous.to;
+    })
+  )
+    return null;
   return unique;
 }

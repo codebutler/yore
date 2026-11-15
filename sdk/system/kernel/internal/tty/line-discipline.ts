@@ -132,7 +132,9 @@ export class LineDiscipline {
       return;
     }
     for (let i = 0; i < bytes.length; i++) {
-      this._byte(typeof bytes === "string" ? bytes.charCodeAt(i) : bytes[i]);
+      const value = typeof bytes === "string" ? bytes.charCodeAt(i) : bytes[i];
+      if (value === undefined) throw new RangeError(`Terminal input byte ${String(i)} is missing`);
+      this._byte(value);
     }
   }
 

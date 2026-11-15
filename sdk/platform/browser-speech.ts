@@ -1,4 +1,5 @@
-import { ensureAudio, getAudioCtx, getMasterGain, primeAudioForGesture } from "./audio.ts";
+import { ensureAudio, primeAudioForGesture } from "./audio.ts";
+import { getAudioCtx, getMasterGain } from "./web-audio.ts";
 import type { SpeechAudio, SpeechPlayback } from "./speech.ts";
 
 export function createBrowserSpeechAudio(): SpeechAudio {

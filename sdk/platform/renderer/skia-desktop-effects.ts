@@ -1,3 +1,4 @@
+import { requiredValue as checkedInvariant } from "../required-value.ts";
 import { animationDuration } from "./animation-duration.ts";
 import type { DesktopEffectsHost } from "./desktop-effects.ts";
 import { FULL_DAMAGE, NO_DAMAGE, type OutputDamage } from "./output-damage.ts";
@@ -43,7 +44,7 @@ export class SkiaDesktopEffects implements DesktopEffectsHost {
     return this.#cube !== null || this.#settled ? FULL_DAMAGE : NO_DAMAGE;
   }
   cube = (steps: number, advance: () => void): Promise<boolean> => {
-    if (this.#disposed || this.#cube) return Promise.resolve(false);
+    if (this.#disposed || this.#cube || !this.enabled()) return Promise.resolve(false);
     if (!Number.isInteger(steps) || !steps || Math.abs(steps) > 2)
       throw new Error("Invalid cube turn");
     return new Promise((resolve) => {
@@ -70,6 +71,13 @@ export class SkiaDesktopEffects implements DesktopEffectsHost {
     this.#settled = false;
     const cube = this.#cube;
     if (!cube) return;
+    // The surface lost its meshes mid-turn (#2250): the turn ends unplayed,
+    // so policy goes straight to the target desktop, and this frame shows
+    // the roots the renderer just composed.
+    if (!this.enabled()) {
+      this.#finish(false);
+      return;
+    }
     if (!cube.width) {
       cube.width = width;
       cube.height = height;
@@ -104,13 +112,14 @@ export class SkiaDesktopEffects implements DesktopEffectsHost {
         const uv = [0, 0, 1, 0, 1, 1, 0, 0, 1, 1, 0, 1];
         const vertices = new Float32Array(36);
         for (let i = 0; i < 6; i++) {
-          const w = clip[i * 3 + 2];
+          const w = checkedInvariant(clip[i * 3 + 2], "required clip[i * 3 + 2]");
           vertices.set(
             [
-              ((clip[i * 3] / w + 1) * width) / 2,
-              ((1 - clip[i * 3 + 1] / w) * height) / 2,
-              uv[i * 2],
-              uv[i * 2 + 1],
+              ((checkedInvariant(clip[i * 3], "required clip[i * 3]") / w + 1) * width) / 2,
+              ((1 - checkedInvariant(clip[i * 3 + 1], "required clip[i * 3 + 1]") / w) * height) /
+                2,
+              checkedInvariant(uv[i * 2], "required uv[i * 2]"),
+              checkedInvariant(uv[i * 2 + 1], "required uv[i * 2 + 1]"),
               1 / w,
               0,
             ],

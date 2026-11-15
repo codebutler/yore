@@ -1,3 +1,4 @@
+import { requiredValue as checkedInvariant } from "./required-value.ts";
 import { isUnknownArray } from "../std/array.ts";
 import {
   STORES,
@@ -229,11 +230,11 @@ export async function exportProfileStorage(
     const stores: ProfileStorageSnapshot["databases"][number]["stores"][number][] = [];
     for (let index = 0; index < names.length; index++) {
       const rows = [];
-      for (const [key, value] of raw[index]) {
+      for (const [key, value] of checkedInvariant(raw[index], "required raw[index]")) {
         const portable = await encodeValue(value, new Set());
         rows.push({ key, value: portable, sha256: await hash([key, portable]) });
       }
-      stores.push({ name: names[index], rows });
+      stores.push({ name: checkedInvariant(names[index], "required names[index]"), rows });
     }
     databases.push({ name, stores });
   }
@@ -279,7 +280,7 @@ export async function validateProfileStorage(source: unknown): Promise<{
   const manifestDatabases: [ServiceDatabaseName, [ServiceStoreName, [string, string][]][]][] = [];
   for (let index = 0; index < names.length; index++) {
     const db = snapshot.databases[index];
-    const name = names[index];
+    const name = checkedInvariant(names[index], "required names[index]");
     if (
       !isObject(db) ||
       db.name !== name ||
@@ -292,6 +293,7 @@ export async function validateProfileStorage(source: unknown): Promise<{
     for (let storeIndex = 0; storeIndex < STORES[name].length; storeIndex++) {
       const store = db.stores[storeIndex];
       const storeName = STORES[name][storeIndex];
+      if (storeName === undefined) throw new TypeError("Invalid profile store index");
       if (!isObject(store) || store.name !== storeName || !isUnknownArray(store.rows))
         throw new TypeError("Invalid profile store");
       const rows: [string, unknown][] = [];

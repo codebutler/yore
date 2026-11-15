@@ -1,3 +1,4 @@
+import { requiredValue as checkedInvariant } from "../../../platform/required-value.ts";
 import { isRecord } from "../../../std/record.ts";
 import {
   USER_FS_ROOT_ID,
@@ -132,7 +133,8 @@ export async function inventoryUserFs(storage: UserFsStorage): Promise<UserFsInv
     if (!header) break;
     parentFirst.push(header);
     const siblings = children.get(header.id) ?? [];
-    for (let index = siblings.length - 1; index >= 0; index--) stack.push(siblings[index]);
+    for (let index = siblings.length - 1; index >= 0; index--)
+      stack.push(checkedInvariant(siblings[index], "required siblings[index]"));
   }
   if (parentFirst.length !== headers.length) throw new Error("VFS has an unreachable inode");
   const baseline = JSON.stringify({ headers, sessions, states, versionIds });

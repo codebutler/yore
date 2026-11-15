@@ -1,3 +1,4 @@
+import { defined as checkedInvariant } from "../invariants.ts";
 // Layout rules for sizing and anchors — pure, bun-tested.
 //
 // Every control sizes each axis one of three ways (Figma auto layout's
@@ -222,7 +223,10 @@ export const ANCHOR_OPTIONS: readonly { readonly value: string; readonly label: 
   ["left", "Left (centred down)"],
   ["right", "Right (centred down)"],
   ["none", "None (keeps its place in the middle)"],
-].map(([value, label]) => ({ value: value, label: label }));
+].map(([value, label]) => ({
+  value: checkedInvariant(value, "required value"),
+  label: checkedInvariant(label, "required label"),
+}));
 
 export interface Box4 {
   readonly x: number;

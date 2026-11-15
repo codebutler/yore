@@ -177,6 +177,7 @@ function cardsView(cx: ViewCx): {
     .boxBorder()
     .child(
       new ListView<string>()
+        .noBorder()
         .bindRows(listItems)
         .bindValue(activeId)
         .onChange(selectCard)
@@ -264,7 +265,7 @@ function cardsView(cx: ViewCx): {
       .background(inputColor())
       .foreground(fg(0.9))
       .rounded(3)
-      .focusStyle(new Style().border(accent(0.8)).focusRing())
+      .focusStyle(new Style().focusRing())
       .bindForeground(computed(() => (hasCard.get() ? fg(0.9) : fg(0.4))))
       .spellcheck(false)
       .autocomplete("off")
@@ -369,7 +370,11 @@ function cardsView(cx: ViewCx): {
     const card = activeCard.get();
     const pk = card?.[field];
     if (!pk) return;
-    const nav = globalThis.navigator as { clipboard?: { writeText(s: string): Promise<void> } };
+    const nav = (
+      globalThis as typeof globalThis & {
+        navigator: { clipboard?: { writeText(s: string): Promise<void> } };
+      }
+    ).navigator;
     try {
       await nav.clipboard?.writeText(pk);
     } catch (e) {

@@ -323,6 +323,7 @@ export class EditorChromeWidgets {
             submit();
             return { type: "consume" };
           }
+          return undefined;
         });
         this.#line = this.#popup(body, bottom, true).onDismiss((reason) => {
           this.#line = null;
@@ -341,6 +342,7 @@ export class EditorChromeWidgets {
     if (view.completion && view.focused) {
       if (!this.#completion) {
         this.#list = new ListView<number>()
+          .noBorder()
           .ariaLabel("Completions")
           .minW(260)
           .maxH(160)

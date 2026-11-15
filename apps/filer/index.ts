@@ -46,6 +46,8 @@ export async function openUrl(url: URL | string): Promise<void> {
   const u = typeof url === "string" ? new URL(url) : url;
   if (u.protocol === "file:") {
     const path = filePathOfUrl(u);
+    // A link into Neighbors is an explicit open: connect and mount first.
+    if (path?.startsWith("/Neighbors/") && !(await readyNeighborPath(path))) return;
     const entry = path ? await stat(path) : null;
     if (!entry || !path) {
       await alertDialog(`“${path ?? u.href}” isn’t on this computer any more.`, {
@@ -61,8 +63,24 @@ export async function openUrl(url: URL | string): Promise<void> {
   let rest = decodeURIComponent(u.pathname || "/");
   if (!rest.startsWith("/")) rest = "/" + rest;
   if (rest === "/") rest = "";
-  const path = host ? `/Neighbors/${host}${rest}` : "/Neighbors";
+  // Loaded here, not at the top: Filer itself never needs the YoreNet stack.
+  const { yfpPath } = await import("../../sdk/system/neighbors.ts");
+  const path = yfpPath(host, rest);
+  // Following the link is the explicit action that connects the peer and
+  // mounts its share; when that fails, the peer's folder says why.
+  if (!(await readyNeighborPath(path))) return;
   await openFiler(path);
+}
+
+/** Connects and mounts what a /Neighbors path needs for an explicit open;
+ *  on failure opens the host's folder (its state panel), or Neighbors when
+ *  the host is not on the network, and answers false. */
+async function readyNeighborPath(path: string): Promise<boolean> {
+  const { ensureMounted } = await import("../../sdk/system/neighbors.ts");
+  const outcome = await ensureMounted(path);
+  if ("ok" in outcome) return true;
+  if ("error" in outcome) await openFiler(outcome.hostPath ?? "/Neighbors");
+  return false;
 }
 
 // "Filer.showDesktop()" verb — minimise every visible window so the

@@ -58,7 +58,9 @@ async function mkdirp(path: string, leafIcon: string, vfs: PublicVfs): Promise<v
   const parts = path.split("/").filter(Boolean);
   let acc = "";
   for (let i = 0; i < parts.length; i++) {
-    acc += "/" + parts[i];
+    const part = parts[i];
+    if (part === undefined) throw new Error("Public folder path segment is missing");
+    acc += "/" + part;
     if (acc === "/Home") continue;
     const icon = i === parts.length - 1 ? leafIcon : "px-folder";
     try {

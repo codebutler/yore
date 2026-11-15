@@ -1,7 +1,7 @@
 #!/usr/bin/env bun
 // Parallel runner for `bun run typecheck`.
 //
-// The typecheck gate is five independent `tsc` projects plus a handful of
+// The typecheck gate is independent `tsc` projects plus a set of
 // source-policy gates. The program no-DOM project includes every app and Wren
 // runtime source, so their native-canvas scan needs no second `tsc` run. Running the
 // tscs serially was ~27s locally / ~33s on CI's sm runners; overlapping them
@@ -59,12 +59,22 @@ const heavy = [
   () => run("bun", ["--bun", "tsc", "-p", "tsconfig.json"]),
   () => run("bun", ["scripts/check-programs-nodom.mjs"]),
   () => run("bun", ["scripts/check-gui-nodom.mjs"]),
+  () => run("bun", ["--bun", "tsc", "-p", "tsconfig.std.nodom.json"]),
   // Unfiltered transitive graph for the first non-browser application host.
   () => run("bun", ["--bun", "tsc", "-p", "tsconfig.calc.nodom.json"]),
+  // Strict indexed reads across the system SDK, including vnet, and its imports.
+  // tsconfig.vnet.json remains available for focused local checks; the system
+  // project already includes that entire source set with the same options.
+  () => run("bun", ["--bun", "tsc", "-p", "tsconfig.system.json"]),
+  // Strict indexed reads across the terminal model and its imports.
+  () => run("bun", ["--bun", "tsc", "-p", "tsconfig.terminal.json"]),
+  // Strict indexed reads across the native audio pipeline and its imports.
+  () => run("bun", ["--bun", "tsc", "-p", "tsconfig.audio.json"]),
 ];
 
 /** @type {[string,string[]][]} */
 const light = [
+  ["bun", ["scripts/native/scriptc/glyphs-graph.mjs"]],
   ["bun", ["scripts/check-app-nodom.mjs"]],
   ["bun", ["scripts/check-dom-css-boundary.mjs"]],
   ["bun", ["scripts/check-calculator-imports.mjs"]],
@@ -106,12 +116,15 @@ const light = [
 
 // availableParallelism() honours container CPU quotas and affinity; cpus()
 // lists every CPU on the host, which ran 8 tsc processes inside a 1.5-CPU CI
-// runner. Also bounded by memory: each tsc over this tree peaks around 1.8 GB,
+// runner. Also bounded by memory: each tsc over this tree can exceed 2.2 GiB,
 // and on 2026-10-01 four of them at once on a ~4.5 GB CI runner got the big one
 // SIGKILLed by the kernel's OOM killer (printed only as "exited 1"); once
 // the whole job died with exit 137 because orphaned tscs held the cgroup full.
+// The stricter November graph outgrew the former 1.8 GiB estimate: two
+// compilers exhausted the 4.5 GB runner and killed the step shell before
+// its serial retry could run. Reserve 2.5 GiB per compiler.
 // Override with TYPECHECK_CONCURRENCY.
-const TSC_PEAK_BYTES = 1.8 * 1024 ** 3;
+const TSC_PEAK_BYTES = 2.5 * 1024 ** 3;
 const HEADROOM_BYTES = 0.7 * 1024 ** 3;
 
 /**

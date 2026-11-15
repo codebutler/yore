@@ -242,7 +242,9 @@ class PropsSink {
 
   #current(): DraftSection {
     if (!this.sections.length) this.section();
-    return this.sections[this.sections.length - 1];
+    const section = this.sections[this.sections.length - 1];
+    if (!section) throw new Error("Property row requires an active section");
+    return section;
   }
 
   #row(spec: PropertySpec, value: PropertyValue, applier: PropApplier): this {
@@ -743,6 +745,7 @@ function describeProps(
     return sink.describe();
   }
   const obj = objs[0];
+  if (!obj) throw new Error("A single-object panel requires one selected object");
   buildArrangeSection(sink, obj, doc, cb);
   if (obj.fill) buildFillSection(sink, obj, cb);
   if (obj.stroke) buildStrokeSection(sink, obj, cb);
@@ -871,7 +874,11 @@ export function createPanelsView(cb: BurstPanelsCallbacks): BurstPanelsHandle {
       }
       return;
     }
-    if (!editing.has(key)) editing.set(key, values.get()[key]);
+    if (!editing.has(key)) {
+      const original = values.get()[key];
+      if (original === undefined) throw new Error(`Property value is missing for ${key}`);
+      editing.set(key, original);
+    }
     if (phase === "preview") {
       applier.apply(value);
       cb.preview();

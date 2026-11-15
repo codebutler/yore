@@ -160,6 +160,7 @@ record RgbColor {
 
 record SearchFieldOptions {
   placeholder as String or Null
+  magnifier as Bool or Null
 }
 
 record SplitViewOptions {
@@ -261,6 +262,12 @@ class Toolkit {
   // of the `Color`: it is frozen, and stops following the theme. A hex has no
   // alpha, so the colour's opacity is dropped.
   static resolveColorHex(color as Color) as String
+
+  // A slash path's crumbs: the root, then each part down to the last.
+  static slashCrumbs(path as String) as List(of AddressCrumb)
+
+  // A slash path's crumbs: the root, then each part down to the last.
+  static slashCrumbs(path as String, rootLabel as String) as List(of AddressCrumb)
 
   // Opens a listbox on the desktop's floating layer, above its anchor by
   // default, at most 60% of the screen tall.
@@ -438,7 +445,7 @@ class Widget is WidgetNode {
 
   // Sets the name a screen reader says for the widget, whatever its own text
   // or title (empty: back to the name the widget works out for itself).
-  ariaLabel=(value as String)
+  ariaLabel=(value as String or Signal(of String) or Computed(of String) or (Fn() as String))
 
   // Sets how the children line up across the row or column: "start",
   // "center", "end", "stretch" or "baseline".
@@ -524,6 +531,12 @@ class Widget is WidgetNode {
   // Rounds the widget's corners, by a radius in pixels.
   rounded=(value as Num)
 
+  // Sets how opaque the widget is, from 0 (invisible) to 1.
+  opacity as Num
+
+  // Sets how opaque the widget is, from 0 (invisible) to 1.
+  opacity=(value as Num or Signal(of Num) or Computed(of Num) or (Fn() as Num))
+
   // Sets the font: a `Font` value (face, size, bold, italic, underline), or a
   // CSS-style family name for the chrome faces.
   font as String or Font
@@ -537,6 +550,14 @@ class Widget is WidgetNode {
 
   // Sets how the text lines up: "left", "center", "right" or "justify".
   textAlign=(value as "left" or "center" or "right" or "justify")
+
+  // Ends text that does not fit with an ellipsis (…) instead of wrapping it
+  // (false: wraps again).
+  ellipsis as Bool
+
+  // Ends text that does not fit with an ellipsis (…) instead of wrapping it
+  // (false: wraps again).
+  ellipsis=(value as Bool)
 
   // Marks the widget selected (a list's picked row, a tab): it takes its
   // selectedStyle.
@@ -755,6 +776,9 @@ class Widget is WidgetNode {
   // The name a screen reader says for the widget: the one given, else its
   // own, or "" when it has none.
   getAriaLabel() as String
+
+  // Follows a signal with the name a screen reader says for the widget.
+  bindAriaLabel(signal as Signal(of String) or Computed(of String) or (Fn() as String)) as Widget
 
   // What the widget is to a screen reader ("list", "link", "grid",
   // "checkbox"…) when its kind does not already say: a Box laid out as a
@@ -1439,6 +1463,9 @@ class Widget is WidgetNode {
   // Sets how opaque the widget is, from 0 (invisible) to 1.
   opacity(value as Num) as Widget
 
+  // How opaque the widget is, from 0 (invisible) to 1.
+  getOpacity() as Num
+
   // Paint this subtree as the desktop would in light or dark mode — theme
   // colours and light/dark pairs resolve for that mode, in the user's current
   // accent — whatever mode the desktop is in; null follows the desktop. For
@@ -1573,8 +1600,16 @@ class Widget is WidgetNode {
   // the parent's).
   letterSpacing(value as "inherit" or Num) as Widget
 
-  // Ends text that does not fit with an ellipsis (…) instead of wrapping it.
+  // Ends text that does not fit with an ellipsis (…) instead of wrapping it
+  // (false: wraps again).
   ellipsis() as Widget
+
+  // Ends text that does not fit with an ellipsis (…) instead of wrapping it
+  // (false: wraps again).
+  ellipsis(on as Bool) as Widget
+
+  // Whether text that does not fit ends with an ellipsis.
+  isEllipsis() as Bool
 
   // Sets how the widget looks while the pointer is over it (what `style`
   // sets; the rest stays).
@@ -2374,12 +2409,16 @@ class Button is Widget {
   // Gives the button the tinted face of a secondary action.
   tint() as Button
 
-  // Gives the button a dialog's button face; `primary` marks the one Enter
-  // presses.
+  // Adds a primary/default action or mobile sizing to the standard face.
+  // `primary` gives the accent face and registers the window's Enter action;
+  // focused buttons and multiline editors keep their own Enter behavior.
+  // Chain `defaultButton(false)` for the accent face alone.
   dialog() as Button
 
-  // Gives the button a dialog's button face; `primary` marks the one Enter
-  // presses.
+  // Adds a primary/default action or mobile sizing to the standard face.
+  // `primary` gives the accent face and registers the window's Enter action;
+  // focused buttons and multiline editors keep their own Enter behavior.
+  // Chain `defaultButton(false)` for the accent face alone.
   dialog(opts as DialogButtonOptions) as Button
 }
 
@@ -2706,10 +2745,12 @@ class Style {
 // its own text (`value`); `onInput` reports every change, the clear button's
 // included.
 class SearchField is Widget {
-  // An empty search box; `placeholder` is its hint (default "Find").
+  // An empty search box; `placeholder` is its hint (default "Find"), and
+  // `magnifier: false` leaves its magnifier out.
   construct new()
 
-  // An empty search box; `placeholder` is its hint (default "Find").
+  // An empty search box; `placeholder` is its hint (default "Find"), and
+  // `magnifier: false` leaves its magnifier out.
   construct new(opts as SearchFieldOptions)
 
   // Sets the text (without reporting it).

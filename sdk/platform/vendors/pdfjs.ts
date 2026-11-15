@@ -1,3 +1,4 @@
+import { requiredValue as checkedInvariant } from "../required-value.ts";
 import { itemAt } from "../../std/array.ts";
 // sdk/platform/vendors/pdfjs.ts — pdf.js, in two halves.
 //
@@ -632,7 +633,7 @@ export function createPdfPageSurface(
     const nodes = textNodes(layer);
     let currentMark: HTMLElement | null = null;
     for (let r = highlights.length - 1; r >= 0; r--) {
-      const mark = wrapRange(nodes, highlights[r]);
+      const mark = wrapRange(nodes, checkedInvariant(highlights[r], "required highlights[r]"));
       if (!mark) continue;
       mark.className = "viewer-hit";
       mark.style.cssText =

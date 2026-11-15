@@ -666,6 +666,7 @@ async function startSessionImpl(share: ShareRecord): Promise<void> {
     onPeer: (peer) => {
       const s = sessionRef.s;
       if (s) return onPeerJoined(s, peer);
+      return undefined;
     },
     onPeerLeave: (peerId) => {
       const s = sessionRef.s;
@@ -722,10 +723,12 @@ async function startSessionImpl(share: ShareRecord): Promise<void> {
     onNeed: (payload, peerId) => {
       const s = sessionRef.s;
       if (s) return handleNeed(s, payload, peerId);
+      return undefined;
     },
     onChunk: (bytes, meta, peerId) => {
       const s = sessionRef.s;
       if (s) return handleChunk(s, bytes, meta, peerId);
+      return undefined;
     },
     onChg: (payload, peerId) => {
       const s = sessionRef.s;

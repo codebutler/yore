@@ -87,6 +87,7 @@ export function catalogAppRows(): CatalogAppRow[] {
     .sort()
     .map((id) => {
       const app = appsCatalog[id];
+      if (app === undefined) throw new Error(`Missing app manifest: ${id}`);
       return {
         id,
         icon: app.icon || null,
@@ -125,7 +126,9 @@ export function fileTypeRows(): FileTypeRow[] {
   return [...handlers.entries()]
     .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
     .map(([type, ids]) => {
-      return { type, handler: ids[0], others: ids.slice(1).join(", ") };
+      const handler = ids[0];
+      if (handler === undefined) throw new Error(`Missing handler for file type: ${type}`);
+      return { type, handler, others: ids.slice(1).join(", ") };
     });
 }
 

@@ -8,8 +8,7 @@ export interface GeckoBoot {
   readonly width: number;
   readonly height: number;
   readonly displayPaced: boolean;
-  /** gecko.js and the engine wasm, read from the installed disc. */
-  readonly js: Blob;
+  /** Matching vendored engine wasm; the glue is statically imported. */
   readonly wasm: Blob;
   readonly compressed: boolean;
   readonly env: Record<string, string>;

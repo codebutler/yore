@@ -227,6 +227,6 @@ if (import.meta.main) {
   const report = inventory(process.cwd());
   writeFileSync(resolve(args[1]), JSON.stringify(report, null, 2) + "\n");
   console.log(
-    `Inventoried ${String(report.rows.length)} source paths; review candidates in ${args[1]}`,
+    `Inventoried ${String(report.rows.length)} source paths; review candidates in ${String(args[1])}`,
   );
 }

@@ -92,13 +92,13 @@ export function lintDescriptor(desc: AnyDesc): string[] {
     for (const n of names) {
       if (!CAMEL.test(n) || RESERVED.has(n))
         out.push(`${where}: parameter "${n}" must be a lowerCamel, non-reserved name.`);
-      const ty = params[n];
+      const ty = defined(params[n], "required params[n]");
       if (ty.optional) seenOptional = true;
       else if (seenOptional)
         out.push(`${where}: required "${n}" follows an optional parameter; optionals trail.`);
       checkType(`${where}(${n})`, ty, true);
     }
-    if (names.filter((n) => params[n].type === "bytes").length > 1)
+    if (names.filter((n) => defined(params[n], "required params[n]").type === "bytes").length > 1)
       out.push(`${where}: at most one t.bytes parameter.`);
   };
 
@@ -191,7 +191,7 @@ export function lintDescriptor(desc: AnyDesc): string[] {
       memberName(member, m.internal === true, m.where === "vm" || subscript);
       if (subscript) {
         const params = Object.values(m.params);
-        if (params.length !== 1 || params[0].optional)
+        if (params.length !== 1 || defined(params[0], "required params[0]").optional)
           out.push(`${at(member)}: a subscript takes exactly one required index.`);
       }
       // A fluent setter shares its name with the property it backs

@@ -147,6 +147,7 @@ function galleryView(window: Window, opts: GalleryViewOpts): Omit<GalleryViewHan
     .onClick(() => {
       const s = selected.get();
       if (s) return opts.onOk();
+      return;
     });
   const actions = new Box().flexRow().gap(8).children([cancelBtn, okBtn]);
   const foot = new Box()

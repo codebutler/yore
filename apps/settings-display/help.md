@@ -15,6 +15,9 @@ window placement).
 
 ## Typography
 
+- **Text cursor** — choose **Block** (the default), **Bar**, or **Underline**
+  for text fields and editors. The choice applies immediately and is remembered.
+  Native browser controls use the selected shape where the browser supports it.
 - **Terminal** — open the font picker to choose a face and size for terminals
   and general monospace text. Spleen at 16 px is the default.
 - **Code editor** — choose a separate face and size for code editors and code

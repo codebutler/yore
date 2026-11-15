@@ -125,7 +125,9 @@ const collab = createYoreLink<SlideShareEntry>({
           height?: number;
         };
         const order = Array.isArray(meta.order) ? meta.order : Object.keys(cards);
-        const ordered = order.map((id: string | number) => cards[id]).filter(Boolean);
+        const ordered = order
+          .map((id: string | number) => cards[id])
+          .filter((card): card is ShareUnit => card !== undefined);
         stack.cards = ordered.length ? ordered : Object.values(cards);
         let bgList = Object.values(bgs);
         if (!bgList.length) {

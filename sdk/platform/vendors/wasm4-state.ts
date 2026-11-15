@@ -1,3 +1,4 @@
+import { requiredValue as checkedInvariant } from "../required-value.ts";
 // Save states need access to a cartridge's mutable globals as well as its
 // imported linear memory. Export otherwise-private globals before compiling.
 // This is a small WASM section rewrite, not an engine-specific patch to bytes.
@@ -7,6 +8,7 @@ function readUnsigned(bytes: Uint8Array, offset: number): [number, number] {
   for (;;) {
     if (offset >= bytes.length || shift > 28) throw new Error("Invalid WASM section length");
     const byte = bytes[offset++];
+    if (byte === undefined) throw new Error("Truncated WASM-4 LEB integer");
     value |= (byte & 127) << shift;
     if ((byte & 128) === 0) return [value >>> 0, offset];
     shift += 7;
@@ -80,7 +82,7 @@ export function exportWasm4Globals(bytes: Uint8Array): Uint8Array {
   let exportIndex = -1;
   let offset = 8;
   while (offset < bytes.length) {
-    const id = bytes[offset++];
+    const id = checkedInvariant(bytes[offset++], "required bytes[offset++]");
     const [length, next] = readUnsigned(bytes, offset);
     const end = next + length;
     if (end > bytes.length) throw new Error("Invalid WASM section boundary");
@@ -93,7 +95,10 @@ export function exportWasm4Globals(bytes: Uint8Array): Uint8Array {
   }
   if (!defined) return bytes;
 
-  const existing = exportIndex < 0 ? null : sections[exportIndex].payload;
+  const existing =
+    exportIndex < 0
+      ? null
+      : checkedInvariant(sections[exportIndex], "required sections[exportIndex]").payload;
   const [existingCount, existingStart] = existing ? readUnsigned(existing, 0) : [0, 0];
   const names = new Set<string>();
   const exported = new Set<number>();
@@ -105,7 +110,7 @@ export function exportWasm4Globals(bytes: Uint8Array): Uint8Array {
       names.add(
         new TextDecoder().decode(existing.subarray(readUnsigned(existing, nameStart)[1], cursor)),
       );
-      const kind = existing[cursor++];
+      const kind = checkedInvariant(existing[cursor++], "required existing[cursor++]");
       const [item, next] = readUnsigned(existing, cursor);
       cursor = next;
       if (kind === 3) exported.add(item);

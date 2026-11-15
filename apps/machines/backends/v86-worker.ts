@@ -68,7 +68,6 @@ interface InitMessage {
   readonly type: "init";
   /** Absolute URL of sdk/platform/vendors/v86-worker-host.ts (see `loadHost`). */
   readonly hostUrl: string;
-  readonly libv86Url: string;
   readonly wasmPath: string;
   readonly biosUrl: string;
   readonly vgaBiosUrl: string;
@@ -305,7 +304,6 @@ async function handleMessage(m: WorkerMessage, v86Host: V86WorkerHost): Promise<
         const _fetch = self.fetch.bind(self);
         self.fetch = (input, opts = {}) =>
           _fetch(input, { referrerPolicy: "no-referrer", ...opts });
-        await v86Host.loadV86(m.libv86Url);
         surface = v86Host.createCanvas(m.width || 720, m.height || 400);
         const container = v86Host.createScreenContainer(surface);
         // Give every guest a NIC so it can attach to the vnet virtual LAN. The

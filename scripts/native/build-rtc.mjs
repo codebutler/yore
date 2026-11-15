@@ -173,7 +173,7 @@ export function buildRtc({ cache, fetch = false }) {
     join(source, "libdatachannel/include"),
     "-DRTC_STATIC",
     // libdatachannel's C API is the library's own surface too.
-    `-Wl,-force_load,${archives[0]}`,
+    `-Wl,-force_load,${String(archives[0])}`,
     ...archives.slice(1),
     "-install_name",
     "@rpath/libyore-rtc.dylib",

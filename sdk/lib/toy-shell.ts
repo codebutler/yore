@@ -224,12 +224,18 @@ export function makeWallpaperHost({
     ) {
       fillObstacleMask(buf, cell, cols, rows, kinds);
     },
-    registerKeyHandler(name: string, fn: (k: KeySample) => boolean | undefined): Dispose {
-      const off = pushHandler(name, (e) => fn(e));
+    registerKeyHandler(
+      name: string,
+      fn: ((k: KeySample) => boolean) | ((k: KeySample) => void),
+    ): Dispose {
+      const off = pushHandler(name, (e) => {
+        const result = fn(e);
+        return typeof result === "boolean" ? result : undefined;
+      });
       cleanups.push(off);
       return off;
     },
-    onClick(fn: (click: ToyClick) => boolean | undefined): Dispose {
+    onClick(fn: ((click: ToyClick) => boolean) | ((click: ToyClick) => void)): Dispose {
       // The fullscreen canvas lets desktop windows receive pointers. The host
       // action feed hears the actual click before its target does.
       const pointerActions = widgetKernel(canvas).requireEnvironment().services.pointerAction;
@@ -237,6 +243,7 @@ export function makeWallpaperHost({
       const off = pointerActions.subscribe((event) => {
         if (event.phase !== "click" || event.button !== 0) return;
         if (fn({ x: event.x, y: event.y })) return "consume";
+        return undefined;
       });
       cleanups.push(off);
       return off;
@@ -318,7 +325,10 @@ export function makeWindowedHost({
     fillObstacleMask(buf: Uint8Array | number[]) {
       buf.fill(0);
     },
-    registerKeyHandler(name: string, fn: (k: KeySample) => boolean | undefined): Dispose {
+    registerKeyHandler(
+      _name: string,
+      fn: ((k: KeySample) => boolean) | ((k: KeySample) => void),
+    ): Dispose {
       // The semantic window frame owns activation-scoped key routing. Convert
       // its renderer-neutral key value into the game host's platform sample at
       // this one program/platform seam.
@@ -350,12 +360,13 @@ export function makeWindowedHost({
       cleanups.push(off);
       return off;
     },
-    onClick(fn: (click: ToyClick) => boolean | undefined): Dispose {
+    onClick(fn: ((click: ToyClick) => boolean) | ((click: ToyClick) => void)): Dispose {
       // Scoped to the canvas, not document — clicks on the window chrome
       // (titlebar, resize handle) go to the window frame and not the game.
       let live = true;
       canvas.onClick((click) => {
         if (live && fn({ x: click.x, y: click.y })) return { type: "consume" };
+        return undefined;
       });
       return () => {
         live = false;

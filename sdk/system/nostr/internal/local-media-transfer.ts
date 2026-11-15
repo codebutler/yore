@@ -1,3 +1,4 @@
+import { requiredValue as checkedInvariant } from "../../../platform/required-value.ts";
 /** Stream the SW's locally uploaded media cache without assembling it all in
  * memory. URLs are exact keys; bytes are addressed by their SHA-256 suffix. */
 export const LOCAL_MEDIA_TRANSFER_SCHEMA = 1;
@@ -80,7 +81,7 @@ export function mediaHashFromUrl(value: unknown, origin: string): string {
     !match
   )
     throw new TypeError("Invalid local media URL");
-  return match[1];
+  return checkedInvariant(match[1], "required match[1]");
 }
 
 export function validLocalMediaMime(value: unknown): value is string {

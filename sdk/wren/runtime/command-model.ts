@@ -33,6 +33,7 @@ import {
   type FormToolbarSpec,
   type PopupSpec,
 } from "./form-model.ts";
+import { COMMAND_BIND_KEYS } from "./names.ts";
 import { formatShortcut } from "../../gui/shortcuts.ts";
 import { checkShortcut, parseShortcut } from "./command-shortcut.ts";
 import { commandChildren, commandParents } from "./command-tree.ts";
@@ -132,9 +133,9 @@ function placeAmong(
   };
   const pivot =
     at < siblings.length
-      ? rest.indexOf(siblings[at])
+      ? rest.indexOf(defined(siblings[at], "required siblings[at]"))
       : siblings.length
-        ? after(siblings[siblings.length - 1].id)
+        ? after(defined(siblings[siblings.length - 1], "required siblings[siblings.length - 1]").id)
         : parent === null
           ? rest.length
           : rest.findIndex((c) => c.id === parent) + 1;
@@ -172,7 +173,7 @@ export function textWord(text: string): string {
     .replace(/&/g, "")
     .split(/[^A-Za-z0-9]+/)
     .filter(Boolean);
-  const word = words.map((w) => w[0].toUpperCase() + w.slice(1)).join("");
+  const word = words.map((w) => defined(w[0], "required w[0]").toUpperCase() + w.slice(1)).join("");
   return /^[0-9]/.test(word) ? `Item${word}` : word;
 }
 
@@ -181,7 +182,9 @@ export function textWord(text: string): string {
  *  `item`. */
 export function suggestedCommandName(text: string, parentName: string | null): string {
   const word = textWord(text) || "Item";
-  return parentName ? `${parentName}${word}` : word[0].toLowerCase() + word.slice(1);
+  return parentName
+    ? `${parentName}${word}`
+    : defined(word[0], "required word[0]").toLowerCase() + word.slice(1);
 }
 
 /** A readable reason the name cannot name a command or popup, or null.
@@ -439,6 +442,30 @@ export function setCommandProp(
     doc.commands.map((c) => (c.id === id ? next : c)),
   );
   return renameReferences(edited, item.name, next.name);
+}
+
+/** Bind one of a command's rows (COMMAND_BIND_KEYS) to a formula, one way;
+ *  null unbinds it. A blank formula unbinds too. */
+export function setCommandBind(
+  doc: FormDoc,
+  id: string,
+  key: string,
+  formula: string | null,
+): FormDoc {
+  if (!COMMAND_BIND_KEYS.includes(key))
+    throw new Error(`A command binds only ${COMMAND_BIND_KEYS.join(", ")}.`);
+  const item = commandById(doc, id);
+  if (!item) return doc;
+  const text = formula?.trim() ?? "";
+  const { [key]: was, ...rest } = item.binds ?? {};
+  if ((was?.formula ?? "") === text) return doc;
+  const binds = text ? { ...rest, [key]: { formula: text } } : rest;
+  const { binds: _old, ...base } = item;
+  const next: CommandSpec = Object.keys(binds).length ? { ...base, binds } : base;
+  return withCommands(
+    doc,
+    doc.commands.map((c) => (c.id === id ? next : c)),
+  );
 }
 
 /** Every shortcut the form's commands use → the command, first one wins.

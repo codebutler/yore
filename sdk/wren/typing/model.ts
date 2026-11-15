@@ -1,3 +1,4 @@
+import { defined as checkedInvariant } from "../invariants.ts";
 import { propertyAt } from "../../std/record.ts";
 // The Wren type model (docs/superpowers/plans/2026-09-29-wren-type-hints.md
 // § 3) — pure, headless, bun-tested. One closed union describes every type
@@ -115,7 +116,9 @@ export function sameType(a: Type, b: Type): boolean {
         keys.every((k) => {
           const f = propertyAt(o.fields, k);
           return (
-            !!f && !!f.optional === !!a.fields[k].optional && sameType(f.type, a.fields[k].type)
+            !!f &&
+            !!f.optional === !!checkedInvariant(a.fields[k], "required a.fields[k]").optional &&
+            sameType(f.type, checkedInvariant(a.fields[k], "required a.fields[k]").type)
           );
         })
       );
@@ -134,7 +137,9 @@ export function sameType(a: Type, b: Type): boolean {
 }
 
 function sameList(a: readonly Type[], b: readonly Type[]): boolean {
-  return a.length === b.length && a.every((x, i) => sameType(x, b[i]));
+  return (
+    a.length === b.length && a.every((x, i) => sameType(x, checkedInvariant(b[i], "required b[i]")))
+  );
 }
 
 /** `a or b or …`: nested unions flattened, duplicates dropped, one member
@@ -149,7 +154,7 @@ export function union(...types: readonly Type[]): Type {
   };
   for (const t of types) add(t);
   if (out.some((t) => t.kind === "any")) return ANY;
-  if (out.length === 1) return out[0];
+  if (out.length === 1) return checkedInvariant(out[0], "required out[0]");
   return { kind: "union", of: out };
 }
 

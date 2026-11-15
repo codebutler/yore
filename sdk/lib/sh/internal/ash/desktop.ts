@@ -6,7 +6,6 @@
 // uses, so the shell discovers volume types instead of hard-coding them.
 // v1 `open` handles app ids; path-opening is a follow-up.
 
-import { promiseFrom } from "../../../../std/promise.ts";
 import { openApp, quitApp, APPS, loadAppModule } from "../../../../system/apps.ts";
 
 interface TerminalCommandContext {
@@ -23,6 +22,7 @@ import {
   mountByType,
   mountEntry,
   ejectVolume,
+  listMounterVolumes,
   type VfsFileLike,
 } from "../../../../system/files/internal/mounters.ts";
 
@@ -34,33 +34,33 @@ export const desktop = {
       };
       if (context && module.runInTerminal) {
         const code = await module.runInTerminal(context, args);
-        if (code !== 0) throw new Error(`${String(target)} exited with status ${String(code)}`);
+        if (code !== 0) throw new Error(`${target} exited with status ${code}`);
         return;
       }
       return openApp(target as string);
     }
-    throw new Error(`${String(target)}: not an app`);
+    throw new Error(`${target}: not an app`);
   },
   async quit(target: string | number) {
     if ((APPS as Record<string | number, unknown>)[target]) return quitApp(target as string);
-    throw new Error(`${String(target)}: not running`);
+    throw new Error(`${target}: not running`);
   },
 
   // ── `mount` / `umount` handoffs ────────────────────────────────────
   // Thin passthroughs to the mounter catalog; the individual mount
   // services still load lazily (the catalog holds import thunks).
 
-  listMounts() {
-    return promiseFrom(() => {
-      return listMounts().map((m) => ({ ...m, removable: isEjectable(m.path) }));
-    });
+  async listMounts() {
+    return [
+      ...listMounts().map((m) => ({ ...m, removable: isEjectable(m.path) })),
+      // Volumes a mounter holds outside the mount table (a neighbor's).
+      ...(await listMounterVolumes()),
+    ];
   },
 
   // Available volume types (usage metadata for the mount command).
-  listMounters() {
-    return promiseFrom(() => {
-      return listMounters();
-    });
+  async listMounters() {
+    return listMounters();
   },
 
   // Picker-style mount by type name (`mount host`). Volume path, null
@@ -74,7 +74,9 @@ export const desktop = {
   async mountPath(absPath: string) {
     const entry = await stat(absPath);
     if (!entry) throw new Error(`${absPath}: no such file`);
-    if (entry.type === "folder") throw new Error(`${absPath}: is a folder`);
+    // A folder mounts only when it is a volume (a neighbor's).
+    if (entry.type === "folder" && entry.volume !== true)
+      throw new Error(`${absPath}: is a folder`);
     // stat(absPath) resolved a concrete file, so `path` is present — the loose
     // FileEntry types it optional; narrow to the mounter's VfsFileLike.
     return mountEntry(entry as VfsFileLike);

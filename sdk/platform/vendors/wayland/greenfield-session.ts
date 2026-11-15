@@ -340,7 +340,7 @@ function traceWire(
     const size = word >>> 16;
     if (size < 8) break;
     const arg = size >= 12 ? view.getUint32(off + 8, true) : "-";
-    const kind = objects[id]?.constructor?.name ?? "?";
+    const kind = objects[id]?.constructor.name ?? "?";
     ring.push(
       `${now} ${dir} ${String(id)}:${kind} op${String(word & 0xffff)} a0=${String(arg)} size=${String(size)}`,
     );
@@ -508,8 +508,10 @@ function makeCarrier(bytes: Uint8Array): FdCarrier {
 }
 
 function guestFdPayload(fd: unknown): WaylandGuestFd | null {
-  if (fd && typeof fd === "object" && GUEST_PIPE_TAG in fd)
-    return { pipe: (fd as Record<symbol, number>)[GUEST_PIPE_TAG] };
+  if (fd && typeof fd === "object" && GUEST_PIPE_TAG in fd) {
+    const pipe = Reflect.get(fd, GUEST_PIPE_TAG);
+    if (typeof pipe === "number") return { pipe };
+  }
   if (fd && typeof fd === "object" && GUEST_FD_TAG in fd) return (fd as FdCarrier)[GUEST_FD_TAG];
   if (fd && typeof fd === "object" && "fd" in fd) {
     const inner = (fd as { fd: unknown }).fd;

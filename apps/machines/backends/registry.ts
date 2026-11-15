@@ -18,11 +18,13 @@ const cache: Record<string, Backend> = { mock: mockBackend };
 
 /** Resolve a backend by id (async — v86 loads on first use). */
 export async function getBackend(id: string) {
-  if (propertyAt(cache, id)) return cache[id];
+  const cached = propertyAt(cache, id);
+  if (cached) return cached;
   const loader = propertyAt(LOADERS, id);
   if (!loader) throw new Error(`Unknown backend: ${id}`);
-  cache[id] = await loader();
-  return cache[id];
+  const backend = await loader();
+  cache[id] = backend;
+  return backend;
 }
 
 /** Backend ids offered in the production gallery (mock excluded). */

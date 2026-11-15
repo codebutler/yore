@@ -1,3 +1,4 @@
+import { defined as checkedInvariant } from "../invariants.ts";
 // IR → the committed generated tree, sdk/wren/generated/ (bindings plan
 // § 5.1). One directory per Wren module, mirroring the TypeScript tree:
 //
@@ -295,7 +296,12 @@ function propCode(p: PropIR, refs: Refs): string {
 /** An event whose one object parameter may be null (`selection | null`):
  *  its sample is null then. */
 const nullableSample = (e: EventIR): boolean =>
-  !e.spread && e.params.length === 1 && !!(e.params[0].type.optional || e.params[0].type.nullable);
+  !e.spread &&
+  e.params.length === 1 &&
+  !!(
+    checkedInvariant(e.params[0], "required e.params[0]").type.optional ||
+    checkedInvariant(e.params[0], "required e.params[0]").type.nullable
+  );
 
 function eventCode(e: EventIR, refs: Refs): string {
   refs.used.add(e.sample);
@@ -823,7 +829,8 @@ function toTs(expr: string, t: TypeIR, cx: HostCx, missingRecord = false): strin
         };
         const byDepth = order.filter((x) => x.k === "handle").sort((a, b) => depth(a) - depth(b));
         for (let i = 0, h = 0; i < order.length; i++)
-          if (order[i].k === "handle") order[i] = byDepth[h++];
+          if (checkedInvariant(order[i], "required order[i]").k === "handle")
+            order[i] = checkedInvariant(byDepth[h++], "required byDepth[h++]");
         let out = e;
         const handles = byDepth.length;
         const onlyHandles = handles === t.of.length && handles > 1;
@@ -909,7 +916,9 @@ function toHost(expr: string, t: TypeIR, cx: HostCx): string {
     cx.helpers.add("nul");
     return `nul(${expr})`;
   }
-  return `(${expr} == null ? null : ${inner(expr)})`;
+  const converted = inner("value");
+  const isAsync = converted.includes("await ");
+  return `(${isAsync ? "async " : ""}(value) => value == null ? null : ${converted})(${expr})`;
 }
 
 /** A constructor's caller parameter: `c` when its arguments use the caller
@@ -937,7 +946,10 @@ function callArgs(fn: FunctionIR, cx: HostCx): string {
       if (p.rest) {
         // One item or a List of them, spread (null: none).
         const t = p.type as Extract<TypeIR, { k: "oneOf" }>;
-        const list = t.of[t.of.length - 1] as Extract<TypeIR, { k: "list" }>;
+        const list = checkedInvariant(
+          t.of[t.of.length - 1],
+          "required t.of[t.of.length - 1]",
+        ) as Extract<TypeIR, { k: "list" }>;
         return `...(${arg} == null ? [] : Array.isArray(${arg}) ? ${arg} : [${arg}]).map((x) => ${toTs("x", { ...list.of, optional: false }, cx)})`;
       }
       return toTs(arg, p.type, cx);
@@ -1034,28 +1046,30 @@ function eventWire(e: EventIR, cx: HostCx): string {
   const cls = classNamed(cx.classes, e.sample);
   const names = e.params.map((_p, i) => `p${String(i)}`);
   // A union sample (a DesignChange) has each field on some variants only:
-  // read them off the sample as a record.
-  if (cls.union) cx.helpers.add("type VariantFields");
+  // narrow with `in` so absent properties stay undefined and common fields
+  // retain their declared types.
   const src = (f: FieldIR) =>
     e.spread
       ? `p${String(e.params.findIndex((p) => p.name === f.tsName))}`
       : cls.union
-        ? `sample.${f.tsName}`
+        ? `(${JSON.stringify(f.tsName)} in p0 ? p0.${f.tsName} : undefined)`
         : `p0.${f.tsName}`;
   // `source` is the bindings' to fill in (the object whose event it is).
+  const eventValue = (f: FieldIR) => {
+    const value = src(f);
+    if (!cls.union || f.type.optional) return value;
+    cx.helpers.add("requiredEventField");
+    return `requiredEventField(${value}, ${JSON.stringify(`${e.tsName}.${f.tsName}`)})`;
+  };
   const fields = cls.fields
     .filter((f) => !(f.type.k === "handle" && f.type.byName))
-    .map((f) => `${str(f.name)}: ${toHost(src(f), f.type, cx)}`);
+    .map((f) => `${str(f.name)}: ${toHost(eventValue(f), f.type, cx)}`);
   const context = (e.context ?? []).map((c) => (c ? `c.${c} ?? undefined` : "undefined"));
   const sample = `{ ${fields.join(", ")} }`;
   const value = nullableSample(e) ? `p0 == null ? null : ${sample}` : sample;
   // An awaited event hands the host the fire's promise: it settles once the
   // blocks it reached have run.
-  const handler = cls.union
-    ? `{ const sample = p0 as VariantFields<${unionTypeRef(cls, cx)}>; ${e.awaited ? "return " : ""}fire({ e: ${value} }); }`
-    : e.awaited
-      ? `fire({ e: ${value} })`
-      : `{ fire({ e: ${value} }); }`;
+  const handler = e.awaited ? `fire({ e: ${value} })` : `{ fire({ e: ${value} }); }`;
   return `o.${e.tsName}((${names.join(", ")}) => ${handler}${context.map((c) => `, ${c}`).join("")});`;
 }
 
@@ -1456,5 +1470,6 @@ function localBody(f: { readonly name: string; readonly alsoCalls?: string }): s
   const record = `_called_${f.name} = Answers_.report_(answer_, ${JSON.stringify(f.name)})`;
   if (!f.alsoCalls) return record;
   const [field, member] = f.alsoCalls.split(".");
+  if (!field || !member) throw new Error(`Invalid local member: ${f.alsoCalls}`);
   return `${record}\nif (${field} != null) ${field}.${member}()`;
 }

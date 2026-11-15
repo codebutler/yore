@@ -440,6 +440,7 @@ export function create() {
       onShare: () => {
         const e = getEntry();
         if (e) return onShareClick(e);
+        return;
       },
       onChange: (document) => {
         const e = getEntry();

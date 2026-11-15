@@ -24,6 +24,7 @@ import {
   KIND_STAT,
   KIND_READ,
   KIND_WRITE,
+  KIND_UNWATCH,
   MAX_BYTES,
   PROTOCOL_VERSION,
   EVT_DEBOUNCE_MS,
@@ -154,7 +155,7 @@ async function handleRequest(input: unknown, peerId: string | typeof SELF) {
         return;
       }
     }
-    if (typeof peerId === "string") {
+    if (typeof peerId === "string" && payload.kind !== KIND_UNWATCH) {
       const known = getRoster().find((peer) => peer.peerId === peerId);
       noteSharingRequest("files", peerId, known?.hostname ?? "", known?.pubkey ?? "");
     }
@@ -185,6 +186,12 @@ async function handleRequest(input: unknown, peerId: string | typeof SELF) {
       }
       case KIND_WRITE: {
         respond(await doWrite(remotePath, payload.payload, shared));
+        return;
+      }
+      case KIND_UNWATCH: {
+        // Stop pushes for an explicitly unmounted peer share.
+        watches.unwatch(peerKey(peerId), remotePath);
+        respond({ ok: true, data: null });
         return;
       }
       default: {

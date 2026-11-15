@@ -1,3 +1,4 @@
+import { requiredValue as checkedInvariant } from "./required-value.ts";
 // Platform realization of the classic worker-to-host PCM protocol. The
 // shared PCM player picks Web Audio in a browser or the bound native output.
 import { createPcmPlayer } from "./audio.ts";
@@ -42,12 +43,18 @@ export function decodeStreamedPcm(
     const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
     for (let frame = 0; frame < frames; frame++)
       for (let channel = 0; channel < channelCount; channel++)
-        channels[channel][frame] =
+        checkedInvariant(channels[channel], "required channels[channel]")[frame] =
           view.getInt16((frame * channelCount + channel) * 2, true) / 32768;
   } else {
     for (let frame = 0; frame < frames; frame++)
       for (let channel = 0; channel < channelCount; channel++)
-        channels[channel][frame] = (bytes[frame * channelCount + channel] - 128) / 128;
+        checkedInvariant(channels[channel], "required channels[channel]")[frame] =
+          (checkedInvariant(
+            bytes[frame * channelCount + channel],
+            "required bytes[frame * channelCount + channel]",
+          ) -
+            128) /
+          128;
   }
   return channels;
 }

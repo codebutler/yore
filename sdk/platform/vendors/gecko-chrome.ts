@@ -1,3 +1,4 @@
+import { requiredValue as checkedInvariant } from "../required-value.ts";
 // sdk/lib/gecko/chrome.ts — map Gecko embedder chrome syscalls onto Yore OS widgets.
 //
 // Pure half (this file, bun-tested): context-menu builder, URL reverse-map
@@ -133,12 +134,20 @@ export function engineToViewport(
 }
 
 function pushSep(items: GeckoMenuItem[]): void {
-  if (items.length && !items[items.length - 1].separator) items.push({ separator: true });
+  if (
+    items.length &&
+    !checkedInvariant(items[items.length - 1], "required items[items.length - 1]").separator
+  )
+    items.push({ separator: true });
 }
 
 function trimSeps(items: GeckoMenuItem[]): GeckoMenuItem[] {
-  while (items.length && items[0].separator) items.shift();
-  while (items.length && items[items.length - 1].separator) items.pop();
+  while (items.length && checkedInvariant(items[0], "required items[0]").separator) items.shift();
+  while (
+    items.length &&
+    checkedInvariant(items[items.length - 1], "required items[items.length - 1]").separator
+  )
+    items.pop();
   return items;
 }
 
@@ -440,7 +449,10 @@ export function confirmExButtons(
   const labels = [t0, t1, t2].filter((x): x is string => !!x);
   return {
     okLabel: labels[0] || "OK",
-    cancelLabel: labels.length > 1 ? labels[labels.length - 1] : null,
+    cancelLabel:
+      labels.length > 1
+        ? checkedInvariant(labels[labels.length - 1], "required labels[labels.length - 1]")
+        : null,
     extra: labels.length > 2 ? labels.slice(1, -1) : [],
   };
 }

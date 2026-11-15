@@ -1,4 +1,10 @@
+import { requiredValue as checkedInvariant } from "../../../../platform/required-value.ts";
 import { propertyAt } from "../../../../std/record.ts";
+import { bindAudioAssets } from "../../../../platform/audio-assets.ts";
+import { fetchAudioAssets } from "../../../../platform/fetch-audio-assets.ts";
+import { bindCompressionHost, hasCompressionHost } from "../../../../platform/compression.ts";
+import { streamCompressionHost } from "../../../../platform/stream-compression.ts";
+import { bindAppWorkers } from "./worker-factories.ts";
 // app-worker.ts — the module worker an app's program runs in (#1973 § 2.1).
 //
 // The page spawns one per worker app (app-worker-client.ts), posts `init`,
@@ -58,7 +64,6 @@ import {
   publishFramePatch,
   type FramePatchMailbox,
 } from "./frame-patch-mailbox.ts";
-import { promiseFrom } from "../../../../std/promise.ts";
 
 const scope = self as unknown as {
   postMessage(message: WorkerMessage, transfer?: ArrayBuffer[]): void;
@@ -134,7 +139,7 @@ const publishCompletedInputRound = (round: number, windowRef: WindowRef): void =
   if (!messages?.some((message) => message.kind === "patches") || !framePatchMailbox) return;
   const encoded = encodeFramePatchBundle(messages.map((message) => message.bytes));
   if (!encoded) return;
-  const first = messages[0].seq;
+  const first = checkedInvariant(messages[0], "required messages[0]").seq;
   const lastMessage = messages.at(-1);
   if (!lastMessage) return;
   const last = lastMessage.seq;
@@ -431,14 +436,43 @@ function remoteAppRuntime(context: AppFactoryContext): AppRuntime {
 // ── Messages ──────────────────────────────────────────────────────────
 
 let instance: AppInstance | null = null;
+let releaseAppWorkers: (() => Promise<void>) | null = null;
+let releaseAppAudioAssets: (() => void) | null = null;
+let releaseAppCompression: (() => void) | null = null;
 
-function handleRpc(method: string, args: readonly unknown[]): Promise<unknown> {
-  return promiseFrom(() => {
-    if (!instance) throw new Error("app worker has no instance yet");
+async function releaseAppServices(): Promise<void> {
+  try {
+    await releaseAppWorkers?.();
+  } finally {
+    releaseAppAudioAssets?.();
+    releaseAppCompression?.();
+  }
+}
+
+async function releaseServicesAfterFailure(error: unknown): Promise<never> {
+  try {
+    await releaseAppServices();
+  } catch (retirement) {
+    throw new AggregateError([error, retirement], "App and nested worker teardown failed");
+  }
+  throw error;
+}
+
+async function handleRpc(method: string, args: readonly unknown[]): Promise<unknown> {
+  if (!instance) throw new Error("app worker has no instance yet");
+  let result: unknown;
+  try {
     const target = (instance as unknown as Record<string, unknown>)[method];
     if (typeof target !== "function") throw new Error(`app instance has no ${method}`);
-    return (target as (...a: unknown[]) => unknown).apply(instance, [...args]);
-  });
+    result = await (target as (...a: unknown[]) => unknown).apply(instance, [...args]);
+  } catch (error) {
+    if (method === "onQuit") return releaseServicesAfterFailure(error);
+    throw error;
+  }
+  // App teardown owns every nested service thread, including work which a
+  // view failed to retire. The outer host awaits this RPC before termination.
+  if (method === "onQuit") await releaseAppServices();
+  return result;
 }
 
 async function handleInit(message: Extract<MainMessage, { kind: "init" }>): Promise<void> {
@@ -453,6 +487,9 @@ async function handleInit(message: Extract<MainMessage, { kind: "init" }>): Prom
   );
   const context = remoteContext(message.app, message.environment.vfsMethods);
   bindSeams(message.environment, context);
+  if (!hasCompressionHost()) releaseAppCompression = bindCompressionHost(streamCompressionHost);
+  releaseAppAudioAssets = bindAudioAssets(fetchAudioAssets);
+  releaseAppWorkers = bindAppWorkers();
   const started = performance.now();
   const module = (await import(/* @vite-ignore */ message.entry)) as AppModule;
   dbg("imported", message.entry, `${(performance.now() - started).toFixed(1)}ms`);
@@ -471,13 +508,15 @@ function handleMessage(message: MainMessage): void {
       post({ kind: "pong", to: message.seq });
       return;
     case "init":
-      void handleInit(message).catch((error: unknown) => {
-        post({
-          kind: "reply",
-          to: message.seq,
-          error: String((error as { stack?: unknown } | null | undefined)?.stack ?? error),
+      void handleInit(message)
+        .catch((error: unknown) => releaseServicesAfterFailure(error))
+        .catch((error: unknown) => {
+          post({
+            kind: "reply",
+            to: message.seq,
+            error: String((error as { stack?: unknown } | null | undefined)?.stack ?? error),
+          });
         });
-      });
       return;
     case "frame-mailbox":
       framePatchMailbox = attachFramePatchMailbox(message.buffer);

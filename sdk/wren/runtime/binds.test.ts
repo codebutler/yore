@@ -1,3 +1,4 @@
+import { required as strictFixture } from "../../std/testing/required.ts";
 // A control's bound rows (F16 § 5): `binds:` in the file (a one-way formula
 // as a string, a two-way one as a map), and when the form loads its
 // bindings_() runs after tray_() and before Load — a Label follows a tray
@@ -16,6 +17,8 @@ import {
   type FormDoc,
 } from "./form-model.ts";
 import { blankProject, replaceForm } from "./project-model.ts";
+import { addCommand } from "./command-model.ts";
+import { parseFormRecord as reread } from "./form-model.ts";
 import { startTestRun as startRun } from "./test-run.ts";
 import { wireByName } from "./test-wiring.ts";
 import type { TrayItemSpec } from "./tray-model.ts";
@@ -169,5 +172,72 @@ class Form1 is Form {
     } finally {
       await run.vm.dispose();
     }
+  });
+});
+
+describe("a command's rows", () => {
+  test("enabled, checked, text and icon follow formulas; the file keeps them; null shows the designed value", async () => {
+    let p = blankProject();
+    let doc = fixture();
+    const added = addCommand(doc, { parent: null, index: 0, text: "Send", id: "m_send" });
+    doc = {
+      ...added.doc,
+      commands: added.doc.commands.map((c) =>
+        c.id === "m_send"
+          ? {
+              ...c,
+              toggle: true,
+              binds: {
+                enabled: { formula: "count.value > 2" },
+                checked: { formula: "done.value" },
+                text: { formula: 'done.value ? "Stop" : "Send %(count.value)"' },
+                icon: { formula: 'done.value ? "close" : null' },
+              },
+            }
+          : c,
+      ),
+    };
+    const file = serializeForm(doc);
+    expect(file).toContain("binds:\n      checked: done.value\n      enabled: count.value > 2");
+    expect(
+      strictFixture(
+        parseFormRecord(formRecord(doc)).commands[0],
+        "expected parseFormRecord(formRecord(doc)).commands[0]",
+      ).binds?.enabled,
+    ).toEqual({
+      formula: "count.value > 2",
+    });
+    doc = setCode(doc, 'import "gui/form" for Form\nclass Form1 is Form {}\n');
+    p = replaceForm(p, "f_1", doc);
+    const run = await startRun(wireByName(p));
+    const read = async () => {
+      run.vm.reset();
+      await run.vm.interpret(
+        'Fn.new {|c| System.print("%(c.isEnabled()) %(c.isChecked()) %(c.getLabel()) %(c.getIcon())") }.call(Forms.Form1.send)',
+      );
+      return run.vm.output().trim();
+    };
+    try {
+      expect(run.vm.errors()).toEqual([]);
+      expect(await read()).toBe("false false Send 2 null");
+      await run.vm.interpret("Forms.Form1.count.set(3)\nForms.Form1.done.set(true)");
+      expect(run.vm.errors()).toEqual([]);
+      expect(await read()).toBe("true true Stop close");
+      expect(run.vm.errors()).toEqual([]);
+    } finally {
+      run.vm.dispose();
+    }
+  });
+
+  test("a command binds one way, and only its four rows", () => {
+    const base = formRecord(fixture());
+    const withCommand = (binds: unknown) => ({
+      ...base,
+      commands: [{ id: "m_a", name: "a", text: "A", binds }],
+    });
+    expect(() => reread(withCommand({ tag: "x" }) as never)).toThrow("a command binds only");
+    expect(() =>
+      reread(withCommand({ checked: { formula: "done", twoWay: true } }) as never),
+    ).toThrow("binds one way only");
   });
 });

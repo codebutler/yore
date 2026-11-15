@@ -83,3 +83,16 @@ Artifacts:
 - doom.js   (MODULARIZE factory `createDoomModule`, codemods applied)
 - doom.wasm (pthread-enabled)
 - doom1.wad (shareware Episode 1 — id Software freely redistributable)
+
+## Worker ES modules
+
+The worker hosts import the generated ES modules. After the engine's normal
+build or refresh, run:
+
+```sh
+bun scripts/vendor-engine-modules.mjs doom
+```
+
+The build-time adapter and its loading contract are documented in
+[docs/engine-modules.md](../../docs/engine-modules.md). Keep the original
+classic artifacts as reproducible inputs; do not edit generated modules.

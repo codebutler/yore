@@ -682,8 +682,9 @@ class Note is Form {
     expect(run.controlOf("f_2~2", "text1")).toBe("/b");
     expect(await run.fire("c_note~2", "Click")).toBe(0);
     expect(run.vm.output()).toContain("clicked /b\n");
-    // The default copy is untouched.
-    expect(run.loaded()).toEqual(["Form1"]);
+    // Loaded names include the live copies once; the default is untouched.
+    expect(run.loaded()).toEqual(["Form1", "Note"]);
+    expect(() => run.formWindow("f_2")).toThrow("has not been used yet");
   });
 
   test("a closed copy is not found again: opening its path makes a new one", async () => {

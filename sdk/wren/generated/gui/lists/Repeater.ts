@@ -4,6 +4,7 @@
 import { ctor, defineClass, event, method, prop } from "../../../bindings/define.ts";
 import { t } from "../../../bindings/types.ts";
 import { RepeaterItemActivateEvent } from "./RepeaterItemActivateEvent.ts";
+import { RepeaterRowRequest } from "./RepeaterRowRequest.ts";
 import { RepeaterSelectionChangeEvent } from "./RepeaterSelectionChangeEvent.ts";
 import { Widget } from "../toolkit/Widget.ts";
 import { WidgetNode } from "../widget-kernel/WidgetNode.ts";
@@ -17,6 +18,19 @@ export const Repeater = defineClass("Repeater", {
   extends: Widget,
   constructors: { new: ctor({}, "Makes an empty list.", { host: true }) },
   props: {
+    rowCount: prop(
+      t.num,
+      "Builds its rows as they come into view: the list has `count` rows, and for each one it shows it hands the program an empty row to fill (`onRowNeeded`), which it gives back when the row leaves the view (`onRowReleased`). A long list costs only the rows on screen. A new count keeps the rows already shown below it; the program refills a row whose item changed. Picking, the keys and the empty note work as for any rows.",
+      {
+        wren: { get: "return this.getRowCount()", set: "this.rowCount(value)" },
+        docs: '```wren\nimport "gui/lists" for Repeater\nimport "gui/toolkit" for Text\nvar list = Repeater.new()\nlist.onRowNeeded {|e| e.row.child(Text.new("Row %(e.index)")) }\nlist.onRowReleased {|e| e.row.dispose() }\nlist.rowCount = 5000\nSystem.print(list.rowCount) //> 5000\n```',
+      },
+    ),
+    estimatedRowSize: prop(
+      t.num,
+      "The size of a row not yet shown, in pixels (a column's row height, a row's row width): rows shown are measured. 24 by default.",
+      { wren: { get: "return this.getEstimatedRowSize()", set: "this.estimatedRowSize(value)" } },
+    ),
     direction: prop(
       t.enum(["column", "row"]),
       'Which way the rows stack: top to bottom ("column") or left to right ("row").',
@@ -39,7 +53,7 @@ export const Repeater = defineClass("Repeater", {
     ),
     selectedIndex: prop(
       t.optional(t.num),
-      "Picks the row at that index (null: none). The pick stays on the row when the rows reorder, and clears when the row leaves.",
+      "Picks the row at that index (null: none). The pick stays on the row when the rows reorder, and clears when the row leaves. With rows on request (`rowCount`) the pick is a place: it clears only past a new count, and a program whose items move sets it again.",
       {
         wren: {
           get: 'Signal.live_(this, "selectedIndex") {|fn| this.onSelectionChange(fn) }\nreturn this.getSelectedIndex()',
@@ -50,6 +64,24 @@ export const Repeater = defineClass("Repeater", {
     ),
   },
   methods: {
+    rowCount: method(
+      { count: t.num },
+      t.void,
+      "Builds its rows as they come into view: the list has `count` rows, and for each one it shows it hands the program an empty row to fill (`onRowNeeded`), which it gives back when the row leaves the view (`onRowReleased`). A long list costs only the rows on screen. A new count keeps the rows already shown below it; the program refills a row whose item changed. Picking, the keys and the empty note work as for any rows.",
+      {
+        fluent: true,
+        nowait: true,
+        docs: '```wren\nimport "gui/lists" for Repeater\nimport "gui/toolkit" for Text\nvar list = Repeater.new()\nlist.onRowNeeded {|e| e.row.child(Text.new("Row %(e.index)")) }\nlist.onRowReleased {|e| e.row.dispose() }\nlist.rowCount = 5000\nSystem.print(list.rowCount) //> 5000\n```',
+      },
+    ),
+    getRowCount: method({}, t.num, "How many rows it has (built or not)."),
+    estimatedRowSize: method(
+      { size: t.num },
+      t.void,
+      "The size of a row not yet shown, in pixels (a column's row height, a row's row width): rows shown are measured. 24 by default.",
+      { fluent: true, nowait: true },
+    ),
+    getEstimatedRowSize: method({}, t.num, "The size of a row not yet shown."),
     direction: method(
       { value: t.enum(["column", "row"]) },
       t.void,
@@ -99,13 +131,13 @@ export const Repeater = defineClass("Repeater", {
     selectedIndex: method(
       { index: t.optional(t.num) },
       t.void,
-      "Picks the row at that index (null: none). The pick stays on the row when the rows reorder, and clears when the row leaves.",
+      "Picks the row at that index (null: none). The pick stays on the row when the rows reorder, and clears when the row leaves. With rows on request (`rowCount`) the pick is a place: it clears only past a new count, and a program whose items move sets it again.",
       { fluent: true, nowait: true },
     ),
     getRows: method(
       {},
       t.list(t.handle(WidgetNode)),
-      "Its rows, in order: every one it holds, whether or not it is drawn now (a long list draws only the rows near the view).",
+      "Its rows, in order: every one it holds, whether or not it is drawn now (a long list draws only the rows near the view). Rows on request (`rowCount`) are only the ones built now, near the view.",
     ),
     getSelectedIndex: method({}, t.optional(t.num), "The index of the picked row, or null."),
     bindSelectedIndex: method(
@@ -128,6 +160,14 @@ export const Repeater = defineClass("Repeater", {
     ),
   },
   events: {
+    RowNeeded: event(
+      { e: t.value(RepeaterRowRequest) },
+      "A row is coming into view (`rowCount`): put its content in `e.row`.",
+    ),
+    RowReleased: event(
+      { e: t.value(RepeaterRowRequest) },
+      "A row left the view (or the list): `e.row` is the program's again, to dispose with whatever it built for it.",
+    ),
     SelectionChange: event(
       { e: t.value(RepeaterSelectionChangeEvent) },
       "The user picked a row (a click, or a navigation key), or the picked row left: its index, or null.",

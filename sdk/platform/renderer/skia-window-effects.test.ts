@@ -266,6 +266,96 @@ test("a running genie reports full", () => {
   }
 });
 
+test("every run kind is held as a run and reads full while queued and running", async () => {
+  const target = { left: 0, top: 90, width: 10, height: 10 };
+  // A row returns a promise only for its own assertions, awaited before the
+  // row ends; the effects' own promises settle when a run ends, which these
+  // rows never reach.
+  type Start = (effects: SkiaWindowEffects, id: number, paint: () => void) => Promise<void> | void;
+  const kinds: [string, Start][] = [
+    ["genie", (e, id) => void e.genieMinimize(id, target, [id])],
+    ["flip", (e, id) => void e.flip([id], target, "minimize", () => {})],
+    ["dissolve", (e, id) => void e.dissolve("burn", [id])],
+    ["reveal", (e, id) => void e.reveal([id])],
+    [
+      "sheet",
+      (e, id) =>
+        void e.sheet(
+          id,
+          () => target,
+          "minimize",
+          () => {},
+        ),
+    ],
+    ["morph", (e, id) => void e.morphResize(id, () => {})],
+    ["reverse restore", (e, id) => void e.genieRestore(id, target, [id])],
+    [
+      "close capture → dissolve",
+      async (e, id, paint) => {
+        const captured = e.prepareCloseCapture!([id]);
+        paint(); // Captures off screen; nothing runs yet.
+        await captured;
+        expect(e.animating).toBe(false);
+        void e.dissolve("fade", [id]);
+      },
+    ],
+    [
+      "supersede",
+      async (e, id) => {
+        const first = e.genieMinimize(id, target, [id]);
+        void e.flip([id], target, "minimize", () => {});
+        // The second run of the window ends the first, unplayed.
+        expect(await first).toBe(false);
+      },
+    ],
+  ];
+  for (const [kind, start] of kinds) {
+    const view = mountTree();
+    const clock = { now: 0 };
+    const { effects } = effectsFor(view.tree, clock);
+    const paint = () =>
+      effects.paint(view.surface.getCanvas(), [view.tree], 1, 100, 100, (tree, canvas) =>
+        tree.paintCached(canvas),
+      );
+    try {
+      paint(); // `hostsEnabled` needs a painted frame.
+      expect(effects.animating).toBe(false);
+      const checks = start(effects, view.root.id, paint);
+      await Promise.resolve();
+      // Queued: `animating` is true only while a run (or wobble) is held.
+      expect({ kind, animating: effects.animating }).toEqual({ kind, animating: true });
+      expect({ kind, damage: effects.outputDamage() }).toEqual({ kind, damage: FULL_DAMAGE });
+      effects.advance([view.tree]);
+      expect({ kind, damage: effects.outputDamage() }).toEqual({ kind, damage: FULL_DAMAGE });
+      // Started inside this paint: still held, and full until an `advance`
+      // plans it.
+      paint();
+      expect({ kind, animating: effects.animating }).toEqual({ kind, animating: true });
+      expect({ kind, damage: effects.outputDamage() }).toEqual({ kind, damage: FULL_DAMAGE });
+      // The row's own assertions, before it ends.
+      if (checks) await settlesWithin(checks, 1000, kind);
+    } finally {
+      effects.dispose();
+      view.dispose();
+    }
+  }
+});
+
+/** `promise`, or a rejection naming `what` after `ms`. */
+async function settlesWithin<T>(promise: Promise<T>, ms: number, what: string): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    return await Promise.race([
+      promise,
+      new Promise<never>((_, reject) => {
+        timer = setTimeout(() => reject(new Error(`${what}: not settled after ${ms} ms`)), ms);
+      }),
+    ]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 /** The window's snapshot rect: its frame with the shadow gutter. */
 function snapshotRect(tree: SkiaTree): Rect {
   const r = tree.rect(tree.scene.rootId);
@@ -637,6 +727,503 @@ test("wobble damage covers displaced vertices", () => {
     expect(effects.takeOverflow()).toBe(false);
   } finally {
     effects.dispose();
+    view.dispose();
+  }
+});
+
+/** A backend whose surface may be a CPU one: like CanvasKit's, it refuses a
+ *  mesh buffer there. */
+function cpuBackend(gpu: { on: boolean }) {
+  const counts = { meshes: 0 };
+  const backend: SkiaEffectMeshBackend = {
+    available: () => gpu.on,
+    program: () => ({ delete() {} }),
+    buffer: () => {
+      if (!gpu.on) throw new Error("effect meshes require a GPU surface");
+      return { delete() {} };
+    },
+    draw: () => void counts.meshes++,
+  };
+  return { backend, counts };
+}
+
+test("effects on a surface without meshes refuse to play and land their end state", async () => {
+  const view = mountTree();
+  const { backend, counts } = cpuBackend({ on: false });
+  const effects = new SkiaWindowEffects(
+    kit,
+    backend,
+    () => [view.tree],
+    () => {},
+    () => 0,
+    () => false,
+  );
+  const paint = () =>
+    effects.paint(view.surface.getCanvas(), [view.tree], 1, 100, 100, (tree, canvas) =>
+      tree.paintCached(canvas),
+    );
+  const target = { left: 0, top: 90, width: 10, height: 10 };
+  try {
+    paint();
+    expect(effects.hostsEnabled()).toBe(false);
+    let flipped = 0;
+    effects.flip([view.root.id], target, "minimize", () => void flipped++);
+    expect(flipped).toBe(1);
+    expect(await effects.genieMinimize(view.root.id, target, [view.root.id], () => {})).toBe(false);
+    expect(
+      await effects.sheet(
+        view.root.id,
+        () => target,
+        "restore",
+        () => {},
+      ),
+    ).toBe(false);
+    expect(await effects.reveal([view.root.id])).toBe(false);
+    effects.dissolve("burn", [view.root.id]);
+    expect(effects.wobble([view.root.id], { x: 10, y: 5 })).toBeNull();
+    expect(effects.animating).toBe(false);
+    expect(() => paint()).not.toThrow();
+    expect(counts.meshes).toBe(0);
+  } finally {
+    effects.dispose();
+    view.dispose();
+  }
+});
+
+test("effects running when the surface loses its meshes end at their end state", async () => {
+  const view = mountTree();
+  const gpu = { on: true };
+  const { backend } = cpuBackend(gpu);
+  const clock = { now: 0 };
+  const effects = new SkiaWindowEffects(
+    kit,
+    backend,
+    () => [view.tree],
+    () => {},
+    () => clock.now,
+    () => false,
+  );
+  const paint = () =>
+    effects.paint(view.surface.getCanvas(), [view.tree], 1, 100, 100, (tree, canvas) =>
+      tree.paintCached(canvas),
+    );
+  const target = { left: 0, top: 90, width: 10, height: 10 };
+  try {
+    paint();
+    let minimized = 0;
+    const genie = effects.genieMinimize(
+      view.root.id,
+      target,
+      [view.root.id],
+      () => void minimized++,
+    );
+    paint(); // Captured and drawn once.
+    clock.now = 50;
+    paint();
+    expect(effects.animating).toBe(true);
+    // The context is lost and the presentation comes back on the CPU.
+    gpu.on = false;
+    clock.now = 100;
+    effects.advance([view.tree]);
+    expect(() => paint()).not.toThrow();
+    expect(await genie).toBe(true);
+    expect(minimized).toBe(1);
+    expect(effects.animating).toBe(false);
+    expect(effects.hostsEnabled()).toBe(false);
+    // The frame after repaints what the genie drew.
+    expect(effects.outputDamage()).not.toBe(NO_DAMAGE);
+  } finally {
+    effects.dispose();
+    view.dispose();
+  }
+});
+
+test("the cube refuses a surface without meshes and ends unplayed when it loses them", async () => {
+  const view = mountTree();
+  const gpu = { on: false };
+  const { backend } = cpuBackend(gpu);
+  const desktop = new SkiaDesktopEffects(
+    kit,
+    backend,
+    () => {},
+    () => 0,
+    () => false,
+  );
+  const paint = () =>
+    desktop.paint(view.surface.getCanvas(), () => view.surface.makeImageSnapshot(), 100, 100, 1);
+  try {
+    expect(desktop.enabled()).toBe(false);
+    expect(await desktop.cube(1, () => {})).toBe(false);
+    gpu.on = true;
+    const turned = desktop.cube(1, () => {});
+    paint(); // Captures the first face and advances.
+    gpu.on = false;
+    expect(() => paint()).not.toThrow();
+    expect(await turned).toBe(false);
+    expect(desktop.animating).toBe(false);
+    expect(desktop.outputDamage()).toBe(FULL_DAMAGE);
+  } finally {
+    desktop.dispose();
+    view.dispose();
+  }
+});
+
+/** Hide the root's layout until `laidOut.on`, as a window whose layout
+ *  worker has not answered yet. Returns the restore. */
+function withoutFirstLayout(tree: SkiaTree, laidOut: { on: boolean }): () => void {
+  const layout = tree.layout;
+  const has = layout.has.bind(layout);
+  Object.defineProperty(layout, "has", {
+    configurable: true,
+    value: (id: number) => (laidOut.on || id !== tree.scene.rootId) && has(id),
+  });
+  return () => delete (layout as { has?: unknown }).has;
+}
+
+test("a run waiting for its window's first layout keeps waiting, within its bound, then plays", async () => {
+  const view = mountTree();
+  const clock = { now: 1000 };
+  const { effects } = effectsFor(view.tree, clock);
+  const paint = () =>
+    effects.paint(view.surface.getCanvas(), [view.tree], 1, 100, 100, (tree, canvas) =>
+      tree.paintCached(canvas),
+    );
+  const frame = () => {
+    effects.advance([view.tree]);
+    paint();
+  };
+  const laidOut = { on: true };
+  let restore = () => {};
+  try {
+    paint();
+    laidOut.on = false;
+    restore = withoutFirstLayout(view.tree, laidOut);
+    let minimized = 0;
+    let settled: boolean | undefined;
+    const genie = effects.genieMinimize(
+      view.root.id,
+      { left: 0, top: 90, width: 10, height: 10 },
+      [view.root.id],
+      () => void minimized++,
+    );
+    void genie.then((played) => void (settled = played));
+    // Frames go by, past the run's duration but inside the wait's bound,
+    // with no layout yet.
+    for (const now of [1300, 1600, 1950]) {
+      clock.now = now;
+      frame();
+    }
+    await Promise.resolve();
+    expect(minimized).toBe(0);
+    expect(settled).toBeUndefined();
+    expect(effects.animating).toBe(true);
+    // The layout lands: the run starts there and plays its whole length.
+    laidOut.on = true;
+    clock.now = 1990;
+    frame();
+    expect(effects.animating).toBe(true);
+    expect(minimized).toBe(0);
+    clock.now = 20_000;
+    frame();
+    expect(await genie).toBe(true);
+    expect(minimized).toBe(1);
+  } finally {
+    restore();
+    effects.dispose();
+    view.dispose();
+  }
+});
+
+test("a sheet whose window never gets a first layout lands its end state after a bounded wait", async () => {
+  const view = mountTree();
+  const clock = { now: 1000 };
+  const { effects, counts } = effectsFor(view.tree, clock);
+  const paint = () =>
+    effects.paint(view.surface.getCanvas(), [view.tree], 1, 100, 100, (tree, canvas) =>
+      tree.paintCached(canvas),
+    );
+  const frame = () => {
+    effects.advance([view.tree]);
+    paint();
+  };
+  const laidOut = { on: true };
+  let restore = () => {};
+  try {
+    paint();
+    laidOut.on = false;
+    restore = withoutFirstLayout(view.tree, laidOut);
+    const steps: number[] = [];
+    const sheet = effects.sheet(
+      view.root.id,
+      () => ({ left: 0, top: 0, width: 10, height: 10 }),
+      "minimize",
+      (progress) => void steps.push(progress),
+    );
+    clock.now = 1500;
+    frame();
+    expect(effects.animating).toBe(true);
+    expect(effects.outputDamage()).toBe(FULL_DAMAGE);
+    // A second past its queueing, with still no layout, the wait ends: the
+    // run lands its end state at once, never drawing a mesh.
+    clock.now = 2000;
+    frame();
+    expect(await sheet).toBe(true);
+    expect(steps).toEqual([1]);
+    expect(effects.animating).toBe(false);
+    expect(counts.meshes).toBe(0);
+    // The waiting frames left the window out unbounded, so the frame after
+    // repaints whole; then the effects are idle.
+    clock.now = 2016;
+    effects.advance([view.tree]);
+    expect(effects.outputDamage()).toBe(FULL_DAMAGE);
+    paint();
+    clock.now = 2032;
+    effects.advance([view.tree]);
+    expect(effects.outputDamage()).toBe(NO_DAMAGE);
+    paint();
+  } finally {
+    restore();
+    effects.dispose();
+    view.dispose();
+  }
+});
+
+test("a genie whose window never gets a first layout completes once, after a bounded wait", async () => {
+  const view = mountTree();
+  const clock = { now: 1000 };
+  const { effects } = effectsFor(view.tree, clock);
+  const frame = () => {
+    effects.advance([view.tree]);
+    effects.paint(view.surface.getCanvas(), [view.tree], 1, 100, 100, (tree, canvas) =>
+      tree.paintCached(canvas),
+    );
+  };
+  const laidOut = { on: true };
+  let restore = () => {};
+  try {
+    frame();
+    laidOut.on = false;
+    restore = withoutFirstLayout(view.tree, laidOut);
+    let minimized = 0;
+    const genie = effects.genieMinimize(
+      view.root.id,
+      { left: 0, top: 90, width: 10, height: 10 },
+      [view.root.id],
+      () => void minimized++,
+    );
+    clock.now = 1999;
+    frame();
+    expect(effects.animating).toBe(true);
+    clock.now = 2000;
+    frame();
+    // Its completion runs once, and the run reports played, so policy does
+    // not queue a flip to wait again.
+    expect(await genie).toBe(true);
+    expect(minimized).toBe(1);
+    expect(effects.animating).toBe(false);
+    clock.now = 2016;
+    frame();
+    expect(minimized).toBe(1);
+  } finally {
+    restore();
+    effects.dispose();
+    view.dispose();
+  }
+});
+
+test("a restore that lands without a first layout releases the minimized snapshot", async () => {
+  const view = mountTree();
+  const clock = { now: 1000 };
+  const { effects } = effectsFor(view.tree, clock);
+  // Every snapshot the effects take, live until deleted.
+  const canvas = view.surface.getCanvas();
+  const live = new Set<object>();
+  const makeSurface = canvas.makeSurface.bind(canvas);
+  canvas.makeSurface = (info) => {
+    const surface = makeSurface(info);
+    if (!surface) return surface;
+    const snapshot = surface.makeImageSnapshot.bind(surface);
+    surface.makeImageSnapshot = (...args) => {
+      const image = snapshot(...args);
+      live.add(image);
+      const remove = image.delete.bind(image);
+      image.delete = () => {
+        live.delete(image);
+        remove();
+      };
+      return image;
+    };
+    return surface;
+  };
+  const frame = () => {
+    effects.advance([view.tree]);
+    effects.paint(canvas, [view.tree], 1, 100, 100, (tree, target) => tree.paintCached(target));
+  };
+  const target = { left: 0, top: 90, width: 10, height: 10 };
+  const laidOut = { on: true };
+  let restore = () => {};
+  try {
+    frame();
+    const minimized = effects.genieMinimize(view.root.id, target, [view.root.id], () => {
+      view.tree.visible = false;
+    });
+    frame();
+    clock.now = 5000;
+    frame();
+    expect(await minimized).toBe(true);
+    frame();
+    // The minimized window's snapshot is held for its restore.
+    expect(live.size).toBe(1);
+    view.tree.visible = true;
+    laidOut.on = false;
+    restore = withoutFirstLayout(view.tree, laidOut);
+    const restored = effects.genieRestore(view.root.id, target, [view.root.id]);
+    clock.now = 5500;
+    frame();
+    expect(effects.animating).toBe(true);
+    clock.now = 6000;
+    frame();
+    expect(await restored).toBe(true);
+    expect(effects.animating).toBe(false);
+    // Landed without playing: the snapshot it would have flown is released,
+    // not left for a later restore to fly a stale picture.
+    expect(live.size).toBe(0);
+  } finally {
+    restore();
+    effects.dispose();
+    view.dispose();
+  }
+});
+
+test("a flip calls its completion exactly once, played or not", async () => {
+  const target = { left: 0, top: 90, width: 10, height: 10 };
+  const settle = async () => {
+    for (let i = 0; i < 3; i++) await Promise.resolve();
+  };
+  // Played.
+  {
+    const view = mountTree();
+    const clock = { now: 0 };
+    const { effects } = effectsFor(view.tree, clock);
+    const frame = () => {
+      effects.advance([view.tree]);
+      effects.paint(view.surface.getCanvas(), [view.tree], 1, 100, 100, (tree, canvas) =>
+        tree.paintCached(canvas),
+      );
+    };
+    try {
+      frame();
+      let done = 0;
+      effects.flip([view.root.id], target, "minimize", () => void done++);
+      frame();
+      clock.now = 5000;
+      frame();
+      await settle();
+      expect(done).toBe(1);
+    } finally {
+      effects.dispose();
+      view.dispose();
+    }
+  }
+  // Superseded by a second flip of the same window.
+  {
+    const view = mountTree();
+    const clock = { now: 0 };
+    const { effects } = effectsFor(view.tree, clock);
+    const frame = () => {
+      effects.advance([view.tree]);
+      effects.paint(view.surface.getCanvas(), [view.tree], 1, 100, 100, (tree, canvas) =>
+        tree.paintCached(canvas),
+      );
+    };
+    try {
+      frame();
+      let first = 0,
+        second = 0;
+      effects.flip([view.root.id], target, "minimize", () => void first++);
+      frame();
+      effects.flip([view.root.id], target, "restore", () => void second++);
+      await settle();
+      expect(first).toBe(1);
+      frame(); // The restore starts.
+      clock.now = 5000;
+      frame();
+      await settle();
+      expect([first, second]).toEqual([1, 1]);
+    } finally {
+      effects.dispose();
+      view.dispose();
+    }
+  }
+  // No such window.
+  {
+    const view = mountTree();
+    const { effects } = effectsFor(view.tree, { now: 0 });
+    try {
+      let done = 0;
+      effects.flip([view.root.id + 1000], target, "minimize", () => void done++);
+      await settle();
+      expect(done).toBe(1);
+    } finally {
+      effects.dispose();
+      view.dispose();
+    }
+  }
+  // Disposed host.
+  {
+    const view = mountTree();
+    const { effects } = effectsFor(view.tree, { now: 0 });
+    try {
+      effects.dispose();
+      let done = 0;
+      effects.flip([view.root.id], target, "minimize", () => void done++);
+      await settle();
+      expect(done).toBe(1);
+    } finally {
+      view.dispose();
+    }
+  }
+  // Disposed mid-flip.
+  {
+    const view = mountTree();
+    const clock = { now: 0 };
+    const { effects } = effectsFor(view.tree, clock);
+    try {
+      effects.paint(view.surface.getCanvas(), [view.tree], 1, 100, 100, (tree, canvas) =>
+        tree.paintCached(canvas),
+      );
+      let done = 0;
+      effects.flip([view.root.id], target, "minimize", () => void done++);
+      effects.dispose();
+      await settle();
+      expect(done).toBe(1);
+    } finally {
+      view.dispose();
+    }
+  }
+});
+
+test("a wobble drawn before dispose leaves its settle damage", () => {
+  const view = mountTree();
+  const clock = { now: 0 };
+  const { effects } = effectsFor(view.tree, clock);
+  try {
+    effects.paint(view.surface.getCanvas(), [view.tree], 1, 100, 100, (tree, canvas) =>
+      tree.paintCached(canvas),
+    );
+    expect(effects.wobble([view.root.id], { x: 10, y: 5 })).not.toBeNull();
+    clock.now = 16;
+    effects.advance([view.tree]);
+    effects.paint(view.surface.getCanvas(), [view.tree], 1, 100, 100, (tree, canvas) =>
+      tree.paintCached(canvas),
+    );
+    effects.dispose();
+    // No plan of a disposed host's: what is left is its settle damage.
+    effects.advance([view.tree]);
+    // Ended like any wobble: the next frame repaints what its mesh covered.
+    expect(effects.animating).toBe(false);
+    expect(holds(effects.outputDamage(), snapshotRect(view.tree))).toBe(true);
+  } finally {
     view.dispose();
   }
 });

@@ -928,3 +928,131 @@ test("quiet atlas convergence replaces a fallback raster but another size leaves
     surface.dispose();
   }
 });
+
+// At a fractional scale a damage rect's edge can land on a device pixel's
+// centre (window x 481 at scale 1.5, gutter 16: raster x 745.5). The GPU
+// then decides that pixel one way for the repaint's clear and another for
+// its draws, so the pixel is drawn over without being cleared: a window's
+// shadow column grew darker with every repaint (dpr 1.5, `[skia-damage]`
+// max delta 160-220, Text's right edge). The repaint's clip lies on whole
+// raster pixels, so there is no tie to decide.
+test("a bounded repaint clips on whole raster pixels at a fractional scale", async () => {
+  const scale = 1.5;
+  const surface = kit.MakeSurface(400 * scale, 300 * scale)!;
+  const text = new SkiaText(kit, { ui: face, mono: face, code: face });
+  const renderer = new SkiaWidgetRenderer();
+  // Odd CSS edges: at 1.5 each lands on a half raster pixel.
+  const swatch = new Box()
+    .w(41)
+    .h(37)
+    .m(3)
+    .flexNone()
+    .background(Color.rgb(200, 40, 30));
+  const root = new Window({ frame: { name: "Ties", width: 251, height: 191 } }).child(
+    new Box().p(5).child(swatch),
+  );
+  root.move(13, 7);
+  const mounted = root.mount(renderer, {
+    kit,
+    surface,
+    text,
+    scale,
+    palette: themePalette("light"),
+    reducedMotion: true,
+    environment: {
+      typography: { family: "ui", size: 14 },
+      metrics: {
+        viewportWidth: 400,
+        viewportHeight: 300,
+        containingWidth: 400,
+        containingHeight: 300,
+        fontSize: 14,
+        characterWidth: 7,
+        safeArea: { left: 0, top: 0, right: 0, bottom: 0 },
+      },
+    },
+  });
+  const tree = renderer.tree(root.frameId());
+  const pixels = () => {
+    surface.getCanvas().clear(kit.TRANSPARENT);
+    renderer.draw(tree);
+    return surface.getCanvas().readPixels(0, 0, {
+      width: 400 * scale,
+      height: 300 * scale,
+      colorType: kit.ColorType.RGBA_8888,
+      alphaType: kit.AlphaType.Premul,
+      colorSpace: kit.ColorSpace.SRGB,
+    })!;
+  };
+  // Every clear under a clip: the innermost clip rect still in force (save
+  // and restore followed), mapped to raster pixels.
+  type Canvas = ReturnType<typeof surface.getCanvas>;
+  const proto = Object.getPrototypeOf(surface.getCanvas()) as Canvas;
+  const { clipRect, clear, save, restore } = proto;
+  const clips = new Map<Canvas, (number[] | null)[]>();
+  const stack = (canvas: Canvas) => {
+    let found = clips.get(canvas);
+    if (!found) clips.set(canvas, (found = [null]));
+    return found;
+  };
+  const cleared: number[][] = [];
+  proto.save = function (this: Canvas) {
+    const own = stack(this);
+    own.push(own.at(-1)!);
+    return save.call(this);
+  };
+  proto.restore = function (this: Canvas) {
+    const own = stack(this);
+    if (own.length > 1) own.pop();
+    return restore.call(this);
+  };
+  proto.clipRect = function (this: Canvas, rect, op, antialias) {
+    const m = this.getTotalMatrix();
+    const [l, t, r, b] = [rect[0]!, rect[1]!, rect[2]!, rect[3]!];
+    // Scale and translate only (no rotation in a window raster).
+    stack(this)[stack(this).length - 1] = [
+      m[0]! * l + m[2]!,
+      m[4]! * t + m[5]!,
+      m[0]! * r + m[2]!,
+      m[4]! * b + m[5]!,
+    ];
+    return clipRect.call(this, rect, op, antialias);
+  };
+  proto.clear = function (this: Canvas, color) {
+    const clip = stack(this).at(-1);
+    if (clip) cleared.push(clip);
+    return clear.call(this, color);
+  };
+  const culls: Array<PaintCull | undefined> = [];
+  const paintTree = tree.painter.paint.bind(tree.painter);
+  tree.painter.paint = (canvas, scene, layout, sliders, progress, cull) => {
+    culls.push(cull);
+    return paintTree(canvas, scene, layout, sliders, progress, cull);
+  };
+  try {
+    root.reveal(false);
+    // Settle: the window records, then reuses its raster, and the retained
+    // extent snapshot follows a full frame.
+    for (let i = 0; i < 4; i++) {
+      pixels();
+      await Bun.sleep(0);
+    }
+    cleared.length = 0;
+    culls.length = 0;
+    swatch.background(Color.rgb(30, 80, 190));
+    mounted.flush();
+    const partial = pixels();
+    // A bounded repaint, cleared under its clip.
+    expect(culls.some((cull) => cull !== undefined)).toBe(true);
+    expect(cleared.length).toBeGreaterThan(0);
+    for (const edges of cleared)
+      for (const edge of edges) expect(Math.abs(edge - Math.round(edge))).toBeLessThan(1e-6);
+    tree.invalidate();
+    expect(maximumPixelDelta(partial, pixels())).toBeLessThanOrEqual(1);
+  } finally {
+    Object.assign(proto, { clipRect, clear, save, restore });
+    mounted.dispose();
+    text.dispose();
+    surface.dispose();
+  }
+});

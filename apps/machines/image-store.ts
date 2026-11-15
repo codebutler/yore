@@ -76,13 +76,13 @@ export function fnv1a(str: string): string {
 
 /** Folder name for an image URL: `<sanitized basename>-<fnv1a(url)>`. */
 export function imageStoreId(url: string): string {
-  const base = (url.split("?")[0].split("/").pop() || "image").replace(/[^A-Za-z0-9._-]+/g, "_");
+  const base = (url.split("?")[0]?.split("/").pop() || "image").replace(/[^A-Za-z0-9._-]+/g, "_");
   return `${base}-${fnv1a(url)}`;
 }
 
 /** Display name for an image URL (its basename). */
 export function imageName(url: string): string {
-  return url.split("?")[0].split("/").pop() || "disk image";
+  return url.split("?")[0]?.split("/").pop() || "disk image";
 }
 
 /** The copy.sh part-file URL for part `n` — MUST match both consumers of the
@@ -403,8 +403,11 @@ export async function downloadImage(
       const runner = async (): Promise<void> => {
         while (cursor < partIdxs.length) {
           const i = cursor++;
-          chunks[i] = await fetchPart(partIdxs[i]);
-          loaded += chunks[i].length;
+          const partIndex = partIdxs[i];
+          if (partIndex === undefined) throw new Error(`Missing image part index ${i}`);
+          const chunk = await fetchPart(partIndex);
+          chunks[i] = chunk;
+          loaded += chunk.length;
           partsDone++;
           report();
         }

@@ -1,3 +1,4 @@
+import { requiredValue as checkedInvariant } from "../../required-value.ts";
 import { WEB_DOCUMENT_CSP, WEB_ASSET_ROOT, gatewayWebUrl } from "../web-document-policy.ts";
 /** Transport adaptation only: the publisher already compiled the document. */
 export function prepareWebDocument(html: string): string {
@@ -31,8 +32,14 @@ export function rewriteWebDocumentLinks(doc: Document): void {
     ["form[action]", "action"],
     ["button[formaction],input[formaction]", "formaction"],
   ]) {
-    for (const el of doc.querySelectorAll(selector)) {
-      el.setAttribute(attr, gatewayWebUrl(el.getAttribute(attr) || "", attr !== "href"));
+    for (const el of doc.querySelectorAll(checkedInvariant(selector, "required selector"))) {
+      el.setAttribute(
+        checkedInvariant(attr, "required attr"),
+        gatewayWebUrl(
+          el.getAttribute(checkedInvariant(attr, "required attr")) || "",
+          attr !== "href",
+        ),
+      );
     }
   }
 }

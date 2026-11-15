@@ -29,7 +29,6 @@ export function createNativeNetwork(
         clearInterval(timer);
       };
     },
-    peerConnection: () => peerConnection,
     probe: (stunUrls, timeoutMs, callbacks) =>
       probeIceGathering(
         peerConnection,

@@ -1,3 +1,7 @@
+import type { RgbColor, ThemeColor } from "./color-contract.ts";
+export type { RgbColor, ThemeColor, AdaptiveColor } from "./color-contract.ts";
+import type { Rect } from "./geometry-contract.ts";
+export type { Rect } from "./geometry-contract.ts";
 import type { PainterCommand } from "../drawing/recording-surface.ts";
 import type { DrawingTarget, DrawingPicture } from "../drawing/thread.ts";
 import type { EditorChrome } from "./editor-chrome-contract.ts";
@@ -309,6 +313,7 @@ export type Length =
   | { readonly unit: "auto" }
   | { readonly unit: "fill" }
   | { readonly unit: "content" }
+  | { readonly unit: "min-content" }
   | { readonly unit: "max-content" };
 
 export interface Insets {
@@ -409,13 +414,6 @@ export interface LayoutState {
   readonly hidden?: boolean;
 }
 
-export interface RgbColor {
-  /** Red, green and blue, each from 0 to 255. */
-  readonly rgb: readonly [number, number, number];
-  /** How opaque, from 0 to 1. */
-  readonly opacity: number;
-}
-
 /** The colours of a paper window (a sticky note). */
 export interface WindowFramePaperPalette {
   /** The title band and the frame's edge. */
@@ -436,59 +434,6 @@ export interface WindowFramePaperAppearance {
   readonly colorId: string | null;
   /** The colours it is drawn in. */
   readonly palette: WindowFramePaperPalette;
-}
-
-/** A colour a widget paints: a theme token (accent, foreground…, with an opacity), a mix of two, a light/dark pair, or a fixed RGB. */
-export type ThemeColor =
-  | {
-      /** The theme colour's name ("accent", "foreground", "window"…). */
-      readonly token:
-        | "accent"
-        | "background"
-        | "foreground"
-        | "warning"
-        | "success"
-        | "danger"
-        | "share";
-      /** How opaque, from 0 to 1. */
-      readonly opacity: number;
-    }
-  /** A theme surface: the window, a button, a field, a scroll bar's track
-   *  (`scrollTrack`), the taskbar's Start button wash (`start`), or the
-   *  parent's colour (`inherit`). Inside a
-   *  paper window (a sticky note) `paper`, `ink` and `paperLine` are its
-   *  sheet, its text and its ruled lines (`WindowFramePaperPalette`);
-   *  elsewhere the paper and its lines are clear and the ink is the
-   *  foreground. */
-  | {
-      readonly token:
-        | "window"
-        | "button"
-        | "input"
-        | "scrollTrack"
-        | "start"
-        | "paper"
-        | "ink"
-        | "paperLine"
-        | "inherit";
-    }
-  | {
-      /** The two colours a mix blends. */
-      readonly mix: readonly [ThemeColor, ThemeColor];
-      /** Fraction contributed by the first color, from 0 through 1. */
-      readonly ratio: number;
-    }
-  | AdaptiveColor
-  | RgbColor;
-
-/** A colour that differs by appearance: `light` paints in light mode, `dark`
- *  in dark mode. The renderer picks the half when it paints, so a mode switch
- *  repaints it without the widget being told. Neither half is `inherit`. */
-export interface AdaptiveColor {
-  /** The colour in light mode. */
-  readonly light: ThemeColor;
-  /** The colour in dark mode. */
-  readonly dark: ThemeColor;
 }
 
 /** Native-canvas configuration that stays value-only in retained state. The
@@ -1298,7 +1243,6 @@ export interface InteractionState {
   /** Focused canvas accepts committed text and IME preedit values. */
   readonly textInput?: boolean;
   readonly focus?: boolean;
-  readonly windowTitleLabelEdit?: boolean;
   readonly scroll?: boolean;
   readonly resize?: boolean;
   readonly visibility?: { readonly root: WidgetId; readonly marginPx: number };
@@ -1421,22 +1365,6 @@ export type RenderPatch =
   | { readonly type: "release"; readonly id: WidgetId; readonly preserve: true }
   | { readonly type: "dispose"; readonly id: WidgetId };
 
-/** A rectangle in pixels: its left and top, its width and height. */
-export interface Rect {
-  /** The left edge, in pixels. */
-  readonly left: number;
-  /** The top edge, in pixels. */
-  readonly top: number;
-  /** The right edge, in pixels. */
-  readonly right: number;
-  /** The bottom edge, in pixels. */
-  readonly bottom: number;
-  /** The width, in pixels. */
-  readonly width: number;
-  /** The height, in pixels. */
-  readonly height: number;
-}
-
 /** Closed page setup for `Widget.print()` (roadmap I15).
  *
  *  Everything is optional: with no preference expressed the browser's own
@@ -1505,13 +1433,6 @@ export type RenderCommand =
       readonly type: "window-frame";
       readonly id: WidgetId;
       readonly command: WindowFrameCommand;
-    }
-  | {
-      readonly type: "window-title-label";
-      readonly id: WidgetId;
-      readonly action:
-        | { readonly type: "begin-edit"; readonly initial: string }
-        | { readonly type: "cancel-edit" };
     }
   | {
       readonly type: "rich-text";
@@ -1728,13 +1649,6 @@ export type WidgetEvent =
       readonly modifiers: EventModifiers;
     }
   | { readonly type: "focus"; readonly id: WidgetId; readonly focused: boolean }
-  | {
-      readonly type: "window-title-label-edit";
-      readonly id: WidgetId;
-      readonly outcome:
-        | { readonly type: "commit"; readonly value: string }
-        | { readonly type: "cancel" };
-    }
   | { readonly type: "link"; readonly id: WidgetId; readonly href: string }
   | { readonly type: "image-load"; readonly id: WidgetId }
   | { readonly type: "image-error"; readonly id: WidgetId }

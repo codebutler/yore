@@ -47,6 +47,12 @@ export const DIFFERENCE_FADE = 0.35;
 const ALL_MODES: readonly ImageDiffMode[] = ["side", "difference", "onion", "swipe", "zoom"];
 const SINGLE_MODES: readonly ImageDiffMode[] = ["side", "zoom"];
 
+function byteAt(bytes: Uint8Array | Uint8ClampedArray, index: number): number {
+  const byte = bytes[index];
+  if (byte === undefined) throw new RangeError(`Image byte ${index} is outside the buffer`);
+  return byte;
+}
+
 /** The modes a value offers: all five when the two pictures line up and
  *  there is a diff; Side by side and Zoom alone for a new snapshot or
  *  pictures of different sizes (nothing to blend or compare pixel for
@@ -68,7 +74,13 @@ export function pixelAt(
   if (x < 0 || y < 0 || x >= image.width || y >= image.height) return null;
   const i = (y * image.width + x) * 4;
   const p = image.rgba;
-  return [p[i], p[i + 1], p[i + 2], p[i + 3]];
+  const red = p[i];
+  const green = p[i + 1];
+  const blue = p[i + 2];
+  const alpha = p[i + 3];
+  if (red === undefined || green === undefined || blue === undefined || alpha === undefined)
+    return null;
+  return [red, green, blue, alpha];
 }
 
 /** "Expected 320×320, actual 320×300" when the sizes differ, else null. */
@@ -106,16 +118,16 @@ export function composeDifference(
   const src = expected.rgba;
   const mark = diff.width === expected.width && diff.height === expected.height ? diff.rgba : null;
   for (let i = 0; i < out.data.length; i += 4) {
-    if (mark && mark[i + 3] !== 0) {
+    if (mark && byteAt(mark, i + 3) !== 0) {
       out.data[i] = tint[0];
       out.data[i + 1] = tint[1];
       out.data[i + 2] = tint[2];
       out.data[i + 3] = 255;
     } else {
-      out.data[i] = src[i];
-      out.data[i + 1] = src[i + 1];
-      out.data[i + 2] = src[i + 2];
-      out.data[i + 3] = Math.round(src[i + 3] * DIFFERENCE_FADE);
+      out.data[i] = byteAt(src, i);
+      out.data[i + 1] = byteAt(src, i + 1);
+      out.data[i + 2] = byteAt(src, i + 2);
+      out.data[i + 3] = Math.round(byteAt(src, i + 3) * DIFFERENCE_FADE);
     }
   }
   return out;
@@ -133,11 +145,12 @@ export function composeOnion(
   const e = expected.rgba,
     s = actual.rgba;
   for (let i = 0; i < out.data.length; i += 4) {
-    const sa = (s[i + 3] / 255) * a;
-    const da = e[i + 3] / 255;
+    const sa = (byteAt(s, i + 3) / 255) * a;
+    const da = byteAt(e, i + 3) / 255;
     const oa = sa + da * (1 - sa);
     for (let c = 0; c < 3; c++)
-      out.data[i + c] = oa === 0 ? 0 : (s[i + c] * sa + e[i + c] * da * (1 - sa)) / oa;
+      out.data[i + c] =
+        oa === 0 ? 0 : (byteAt(s, i + c) * sa + byteAt(e, i + c) * da * (1 - sa)) / oa;
     out.data[i + 3] = oa * 255;
   }
   return out;

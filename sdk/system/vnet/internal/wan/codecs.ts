@@ -16,6 +16,18 @@ export const ETHERTYPE_IPV4 = 0x0800;
 export const ETHERTYPE_ARP = 0x0806;
 export const ETHERTYPE_IPV6 = 0x86dd;
 
+function byteAt(bytes: Uint8Array, index: number): number {
+  const byte = bytes[index];
+  if (byte === undefined) throw new RangeError(`Packet byte ${String(index)} is missing`);
+  return byte;
+}
+
+function requiredAt<T>(values: ArrayLike<T>, index: number, label: string): T {
+  const value = values[index];
+  if (value === undefined) throw new RangeError(`${label} ${String(index)} is missing`);
+  return value;
+}
+
 export const IPV4_PROTO_ICMP = 1;
 export const IPV4_PROTO_TCP = 6;
 export const IPV4_PROTO_UDP = 17;
@@ -358,10 +370,10 @@ function calcInetChecksum(
   const uint16_end = view.byteOffset + (length & ~1);
   const eth_frame = out.eth_frame;
   for (let i = view.byteOffset; i < uint16_end; i += 2) {
-    checksum += (eth_frame[i] << 8) | eth_frame[i + 1];
+    checksum += (byteAt(eth_frame, i) << 8) | byteAt(eth_frame, i + 1);
   }
   if (length & 1) {
-    checksum += eth_frame[uint16_end] << 8;
+    checksum += byteAt(eth_frame, uint16_end) << 8;
   }
   while (checksum >>> 16) {
     checksum = (checksum & 0xffff) + (checksum >>> 16);
@@ -377,7 +389,13 @@ export function makePacket(out: EthEncoderBuf, spec: PacketSpec): Uint8Array {
 
 /** Dotted-quad IPv4 (as a 4-byte array) → signed 32-bit long, matching v86's iptolong. */
 export function ipToLong(parts: Uint8Array | number[]): number {
-  return (parts[0] << 24) | (parts[1] << 16) | (parts[2] << 8) | parts[3];
+  if (parts.length !== 4) throw new Error("IPv4 address must contain four bytes");
+  return (
+    (requiredAt(parts, 0, "IPv4 byte") << 24) |
+    (requiredAt(parts, 1, "IPv4 byte") << 16) |
+    (requiredAt(parts, 2, "IPv4 byte") << 8) |
+    requiredAt(parts, 3, "IPv4 byte")
+  );
 }
 
 /**
@@ -386,18 +404,18 @@ export function ipToLong(parts: Uint8Array | number[]): number {
  */
 export function formatIp(addr: Uint8Array): string {
   if (addr.length === 4)
-    return `${String(addr[0])}.${String(addr[1])}.${String(addr[2])}.${String(addr[3])}`;
+    return `${String(byteAt(addr, 0))}.${String(byteAt(addr, 1))}.${String(byteAt(addr, 2))}.${String(byteAt(addr, 3))}`;
   if (addr.length !== 16)
     throw new Error(`formatIp: expected 4 or 16 bytes, got ${String(addr.length)}`);
   const groups: number[] = [];
-  for (let i = 0; i < 16; i += 2) groups.push((addr[i] << 8) | addr[i + 1]);
+  for (let i = 0; i < 16; i += 2) groups.push((byteAt(addr, i) << 8) | byteAt(addr, i + 1));
 
   let bestStart = -1;
   let bestLen = 0;
   let curStart = -1;
   let curLen = 0;
   for (let i = 0; i < 8; i++) {
-    if (groups[i] === 0) {
+    if (requiredAt(groups, i, "IPv6 group") === 0) {
       if (curStart < 0) curStart = i;
       curLen++;
       if (curLen > bestLen) {
@@ -451,33 +469,35 @@ export function parseIpv6Text(ip: string): Uint8Array {
   };
   let groups: number[];
   if (sides.length === 1) {
-    groups = parseSide(sides[0]);
+    groups = parseSide(requiredAt(sides, 0, "IPv6 side"));
     if (groups.length !== 8) throw new Error(`invalid IPv6 address: ${ip}`);
   } else {
-    const left = parseSide(sides[0]);
-    const right = parseSide(sides[1]);
+    const left = parseSide(requiredAt(sides, 0, "IPv6 left side"));
+    const right = parseSide(requiredAt(sides, 1, "IPv6 right side"));
     const missing = 8 - left.length - right.length;
     if (missing < 0) throw new Error(`invalid IPv6 address: ${ip}`);
     groups = [...left, ...Array.from({ length: missing }, () => 0), ...right];
   }
   const out = new Uint8Array(16);
   for (let i = 0; i < 8; i++) {
-    out[i * 2] = groups[i] >> 8;
-    out[i * 2 + 1] = groups[i] & 0xff;
+    const group = requiredAt(groups, i, "IPv6 group");
+    out[i * 2] = group >> 8;
+    out[i * 2 + 1] = group & 0xff;
   }
   return out;
 }
 
 /** Solicited-node multicast address for an IPv6 unicast (ff02::1:ffXX:XXXX). */
 export function solicitedNodeMulticast(unicast: Uint8Array): Uint8Array {
+  if (unicast.length !== 16) throw new Error("IPv6 unicast address must contain 16 bytes");
   const out = new Uint8Array(16);
   out[0] = 0xff;
   out[1] = 0x02;
   out[11] = 0x01;
   out[12] = 0xff;
-  out[13] = unicast[13];
-  out[14] = unicast[14];
-  out[15] = unicast[15];
+  out[13] = byteAt(unicast, 13);
+  out[14] = byteAt(unicast, 14);
+  out[15] = byteAt(unicast, 15);
   return out;
 }
 
@@ -521,14 +541,15 @@ function parseArp(data: Uint8Array, o: ParsedPacket): void {
 }
 
 function parseIpv4(data: Uint8Array, o: ParsedPacket): void {
+  if (data.length < IPV4_HEADER_SIZE) return;
   const view = new DataView(data.buffer, data.byteOffset, data.byteLength);
 
-  const ihl = data[0] & 0x0f;
+  const ihl = byteAt(data, 0) & 0x0f;
   const len = view.getUint16(2);
   const proto = view.getUint8(9);
 
   o.ipv4 = {
-    version: (data[0] >> 4) & 0x0f,
+    version: (byteAt(data, 0) >> 4) & 0x0f,
     ihl,
     tos: view.getUint8(1),
     len,
@@ -720,7 +741,8 @@ function writeIpv6(spec: PacketSpec, out: EthEncoderBuf, ipv6: Ipv6Spec): number
 function addrChecksumWords(addr: Uint8Array): number {
   let sum = 0;
   for (let i = 0; i < addr.length; i += 2) {
-    sum += (addr[i] << 8) | (addr[i + 1] ?? 0);
+    const low = addr[i + 1];
+    sum += (byteAt(addr, i) << 8) | (low ?? 0);
   }
   return sum;
 }
@@ -738,12 +760,14 @@ function transportPseudoSum(spec: PacketSpec, proto: number, length: number): nu
     );
   }
   const ipv4 = spec.ipv4;
-  if (!ipv4) throw new Error("Transport packet requires an IPv4 or IPv6 header");
+  if (!ipv4) throw new Error("Packet pseudo-header requires IPv4 or IPv6");
+  if (ipv4.src.length !== 4 || ipv4.dest.length !== 4)
+    throw new Error("IPv4 pseudo-header addresses must contain four bytes");
   return (
-    ((ipv4.src[0] << 8) | ipv4.src[1]) +
-    ((ipv4.src[2] << 8) | ipv4.src[3]) +
-    ((ipv4.dest[0] << 8) | ipv4.dest[1]) +
-    ((ipv4.dest[2] << 8) | ipv4.dest[3]) +
+    ((byteAt(ipv4.src, 0) << 8) | byteAt(ipv4.src, 1)) +
+    ((byteAt(ipv4.src, 2) << 8) | byteAt(ipv4.src, 3)) +
+    ((byteAt(ipv4.dest, 0) << 8) | byteAt(ipv4.dest, 1)) +
+    ((byteAt(ipv4.dest, 2) << 8) | byteAt(ipv4.dest, 3)) +
     proto +
     length
   );

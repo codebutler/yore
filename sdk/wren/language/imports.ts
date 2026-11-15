@@ -1,3 +1,4 @@
+import { defined as checkedInvariant } from "../invariants.ts";
 import { itemAt } from "../../std/array.ts";
 // A unit's `import "m" for A, B as C` statements, and where adding one goes.
 // Every generated class is reached only through its module's import
@@ -26,7 +27,11 @@ export interface ImportStatement {
 export function parseImports(tokens: readonly Token[]): ImportStatement[] {
   const out: ImportStatement[] = [];
   for (let j = 0; j < tokens.length; j++) {
-    if (tokens[j].text !== "import" || tokens[j].kind !== "ident") continue;
+    if (
+      checkedInvariant(tokens[j], "required tokens[j]").text !== "import" ||
+      checkedInvariant(tokens[j], "required tokens[j]").kind !== "ident"
+    )
+      continue;
     const path = itemAt(tokens, j + 1);
     if (path?.kind !== "string") continue;
     const module = path.text.replace(/^"|"$/g, "");
@@ -35,11 +40,11 @@ export function parseImports(tokens: readonly Token[]): ImportStatement[] {
     if (tokens[m]?.text === "for") {
       m++;
       while (tokens[m]?.kind === "ident") {
-        const source = tokens[m];
+        const source = checkedInvariant(tokens[m], "required tokens[m]");
         m++;
         let bound = source;
         if (tokens[m]?.text === "as" && tokens[m + 1]?.kind === "ident") {
-          bound = tokens[m + 1];
+          bound = checkedInvariant(tokens[m + 1], "required tokens[m + 1]");
           m += 2;
         }
         names.push({ name: bound.text, source: source.text, token: bound });
@@ -47,7 +52,12 @@ export function parseImports(tokens: readonly Token[]): ImportStatement[] {
         m++;
       }
     }
-    out.push({ module, names, first: tokens[j], last: tokens[m - 1] });
+    out.push({
+      module,
+      names,
+      first: checkedInvariant(tokens[j], "required tokens[j]"),
+      last: checkedInvariant(tokens[m - 1], "required tokens[m - 1]"),
+    });
   }
   return out;
 }

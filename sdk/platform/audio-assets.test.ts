@@ -34,3 +34,45 @@ test("selected audio asset reader retains Request identity and exact byte span",
     next();
   }
 });
+
+test("unbound audio assets refuse explicitly without selecting fetch", async () => {
+  await expect(readAudioAsset("data:,available-to-fetch")).rejects.toThrow(
+    "unavailable: audio asset reader",
+  );
+});
+
+test("releasing a reader leaves its accepted read intact and does not revoke a replacement", async () => {
+  let complete!: (bytes: Uint8Array) => void;
+  const release = bindAudioAssets(
+    () =>
+      new Promise((resolve) => {
+        complete = resolve;
+      }),
+  );
+  expect(() => bindAudioAssets(async () => new Uint8Array())).toThrow("already bound");
+  const accepted = readAudioAsset("data:,old");
+  release();
+  const releaseNext = bindAudioAssets(async () => new Uint8Array([2]));
+  release();
+  try {
+    complete(new Uint8Array([1]));
+    expect([...new Uint8Array(await accepted)]).toEqual([1]);
+    expect([...new Uint8Array(await readAudioAsset("data:,new"))]).toEqual([2]);
+  } finally {
+    releaseNext();
+  }
+});
+
+test("an old release cannot clear a new binding of the same reader function", async () => {
+  const sharedReader = async () => new Uint8Array([7]);
+  const release = bindAudioAssets(sharedReader);
+  release();
+  const releaseNext = bindAudioAssets(sharedReader);
+  release();
+  try {
+    expect([...new Uint8Array(await readAudioAsset("data:,same-reader"))]).toEqual([7]);
+  } finally {
+    releaseNext();
+  }
+  await expect(readAudioAsset("data:,released")).rejects.toThrow("unavailable: audio asset reader");
+});

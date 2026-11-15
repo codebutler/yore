@@ -463,6 +463,7 @@ export class RemoteRoot implements WidgetRoot {
     for (let index = 0; index < path.length; index++) {
       const node = path[index];
       const entry = route[route.length - 1 - index];
+      if (!node || !entry) return { type: "ignored" };
       if (node.id !== entry.id || node._attachmentGeneration !== entry.generation)
         return { type: "ignored" };
     }
@@ -471,9 +472,10 @@ export class RemoteRoot implements WidgetRoot {
       let current: WidgetNode | null = target;
       for (let index = 0; index < path.length; index++) {
         const expected = path[index];
+        const entry = route[route.length - 1 - index];
+        if (!expected || !entry) return false;
         if (current !== expected || current.lifecycle !== "mounted") return false;
-        if (current._attachmentGeneration !== route[route.length - 1 - index].generation)
-          return false;
+        if (current._attachmentGeneration !== entry.generation) return false;
         current = current.parent;
       }
       return true;
@@ -481,7 +483,9 @@ export class RemoteRoot implements WidgetRoot {
     let response: WidgetEventResponse = { type: "ignored" };
     for (let index = path.length - 1; index >= 0; index--) {
       if (!isCurrent()) return response;
-      response = stronger(response, path[index]._dispatch(event, "capture", isCurrent));
+      const node = path[index];
+      if (!node) return response;
+      response = stronger(response, node._dispatch(event, "capture", isCurrent));
       if (stopsPropagation(response)) return response;
     }
     const bubblePath =

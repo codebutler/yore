@@ -113,6 +113,7 @@ function makeSlider() {
     if (e.phase === "move") {
       if (dragging) setFromY(e.clientY);
     } else if (e.phase === "up" || e.phase === "cancel") dragging = false;
+    return undefined;
   });
 
   return track;

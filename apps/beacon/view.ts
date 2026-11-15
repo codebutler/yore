@@ -364,7 +364,11 @@ function beaconView(
     const link = isPeerFeedId(ev.author)
       ? toExternalLink(`beacon:post?k=${ev.author}&id=${ev.id}`)
       : ev.link || ev.author;
-    const nav = globalThis.navigator as { clipboard?: { writeText(s: string): Promise<void> } };
+    const nav = (
+      globalThis as typeof globalThis & {
+        navigator: { clipboard?: { writeText(s: string): Promise<void> } };
+      }
+    ).navigator;
     let copiedNotice: Promise<void> | undefined;
     try {
       const clipboard = nav.clipboard;
@@ -579,7 +583,11 @@ function beaconView(
     const pk = myPubkey();
     if (!pk) return;
     const link = toExternalLink(`beacon:follow?k=${pk}`);
-    const nav = globalThis.navigator as { clipboard?: { writeText(s: string): Promise<void> } };
+    const nav = (
+      globalThis as typeof globalThis & {
+        navigator: { clipboard?: { writeText(s: string): Promise<void> } };
+      }
+    ).navigator;
     let copiedNotice: Promise<void> | undefined;
     try {
       const clipboard = nav.clipboard;
@@ -869,9 +877,12 @@ function beaconView(
     const feed = selectedFeed.get();
     if (feed !== "all" && !loading.includes(feed)) return null;
     dataTick.get(); // a feed's title can land while it loads
-    return nameForAuthor(feed === "all" ? loading[0] : feed);
+    if (feed !== "all") return nameForAuthor(feed);
+    const firstLoadingFeed = loading[0];
+    return firstLoadingFeed === undefined ? null : nameForAuthor(firstLoadingFeed);
   });
   const listRows = new ListView<string>()
+    .noBorder()
     // Rows are a program's two-line posts, so the list windows only when
     // asked: without it every post's row was built and laid out, and each
     // splitter drag re-measured all of them (~200 ms a frame under Skia).

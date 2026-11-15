@@ -2,6 +2,7 @@
 // I11 D1; floating tool windows, I11 D2).
 
 import { requiredValue } from "../invariant.ts";
+import { requiredItem } from "../../../std/array.ts";
 import { Command } from "../../commands.ts";
 import { Menu, menuOpening, menuRows } from "../menu-tree.ts";
 import { Style } from "../style.ts";
@@ -1270,7 +1271,7 @@ export class DockLayout extends Widget {
         // A shell built this render has no state to lose; a retained one
         // moves only once its slot is live.
         shell = createSplitShell(node, this.#splitShell, (slot, index) => {
-          const child = children[index];
+          const child = requiredItem(children, index);
           if (fresh.has(child)) slot.child(child.widget);
           else moves.push(() => slot.child(child.widget));
         });
@@ -1415,7 +1416,7 @@ export class DockLayout extends Widget {
       if (node === target) return path;
       if (node.kind !== "split") return null;
       for (let i = 0; i < node.children.length; i++) {
-        const found = find(node.children[i], [...path, i]);
+        const found = find(requiredItem(node.children, i), [...path, i]);
         if (found) return found;
       }
       return null;

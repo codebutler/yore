@@ -52,6 +52,7 @@ export function buildBindingsPanel(opts: {
     opts.hasForms.get() ? formBindingRows(opts.formId.get(), opts.doc.get()) : [],
   );
   const list = new ListView<string>()
+    .noBorder()
     .ariaLabel("Form bindings")
     .grow()
     .minH(0)

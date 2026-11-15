@@ -7,7 +7,8 @@
 // with a 5,500-widget scene mounted), and heavy windows are few.
 //
 // Design and measurements: docs/superpowers/specs/2026-10-26-layout-off-main-thread-design.md
-import { createModuleWorker, hasModuleWorkerFactory, terminateWorker } from "../make-worker.ts";
+import { layoutWorkerService } from "./renderer-workers.ts";
+import type { HostWorker, OwnedHostWorker } from "../host-worker.ts";
 import type { NativeFontAssets } from "../font-assets.ts";
 import type { ThemePalette } from "../theme-palette.ts";
 import type { LayoutMetrics } from "./yoga-layout.ts";
@@ -124,7 +125,8 @@ export const POOL_LIMIT = 2;
 const IDLE_MS = 30_000;
 
 class LayoutWorker {
-  readonly #worker: Worker;
+  readonly #worker: HostWorker<LayoutToWorker, LayoutFromWorker>;
+  readonly #owned: OwnedHostWorker<LayoutToWorker, LayoutFromWorker>;
   readonly #queue: LayoutToWorker[] = [];
   #loaded = false;
   #dead: string | null = null;
@@ -144,16 +146,26 @@ class LayoutWorker {
     readonly onEnded: (worker: LayoutWorker) => void,
   ) {
     this.fontRevision = fontRevision;
-    this.#worker = createModuleWorker(new URL("./skia-layout-worker.ts", import.meta.url));
-    this.#worker.onmessage = ({ data }: MessageEvent<LayoutFromWorker>) => {
+    this.#owned = layoutWorkerService.create();
+    this.#worker = this.#owned.worker;
+    this.#owned.signal.addEventListener(
+      "abort",
+      () => {
+        this.#die("layout worker stopped");
+      },
+      {
+        once: true,
+      },
+    );
+    this.#worker.onMessage((data) => {
       this.#received(data);
-    };
-    this.#worker.onerror = (event) => {
-      this.#die(event.message || "layout worker error");
-    };
-    this.#worker.onmessageerror = () => {
-      this.#die("unreadable layout worker message");
-    };
+    });
+    this.#worker.onError((error) => {
+      this.#die(error instanceof Error ? error.message : String(error));
+    });
+    this.#worker.onExit(() => {
+      this.#die("layout worker exited");
+    });
     // The worker compiles CanvasKit itself (48 ms to ready, measured, vs 31 ms
     // with the page's compiled module): `drawing/kit-module.ts` reads
     // localStorage, which the renderer's import graph may not reach.
@@ -226,7 +238,9 @@ class LayoutWorker {
     if (this.#idle) clearTimeout(this.#idle);
     this.#idle = null;
     layoutThreadTrace(`worker ${String(this.index)} died: ${reason}`);
-    void terminateWorker(this.#worker);
+    this.#owned.dispose().catch((error: unknown) => {
+      console.error("[layout-worker] termination failed", error);
+    });
     const clients = [...this.windows.values()];
     this.windows.clear();
     this.onEnded(this);
@@ -251,7 +265,7 @@ class LayoutWorker {
     this.#idle = setTimeout(() => {
       if (this.windows.size || this.#dead) return;
       this.#dead = "idle";
-      void terminateWorker(this.#worker);
+      void this.#owned.dispose();
       this.onEnded(this);
     }, IDLE_MS);
   }
@@ -264,7 +278,7 @@ let nextIndex = 0;
  *  worker factory at boot; native and headless hosts do not, and keep
  *  synchronous layout (the design's § 11). */
 export function layoutThreadsAvailable(): boolean {
-  return hasModuleWorkerFactory();
+  return layoutWorkerService.bound();
 }
 
 function createPooledWorker(fonts: LayoutFonts, fontRevision: number): LayoutWorker {

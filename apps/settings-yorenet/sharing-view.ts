@@ -44,6 +44,11 @@ import {
 } from "../../sdk/system/sharing.ts";
 import { openFolderDialog } from "../../sdk/system/dialog.ts";
 import {
+  appleTalkStatus,
+  confirmMacWritesStop,
+  type AppleTalkStatus,
+} from "../../sdk/system/appletalk.ts";
+import {
   remoteDesktopEnabled,
   setRemoteDesktopEnabled,
   remoteDesktopAvailability,
@@ -227,6 +232,37 @@ function led(on: ReadSignal<boolean>): Badge {
     );
 }
 
+/** The AppleTalk file server's line under the shared folders. */
+export function appleTalkLine(status: AppleTalkStatus): string {
+  const name = status.serverName ? `“${status.serverName}”` : "this computer";
+  switch (status.state) {
+    case "serving": {
+      const n = status.volumes.length;
+      const macs = status.macs.length;
+      const to = macs ? ` to ${macs} ${macs === 1 ? "Mac" : "Macs"}` : "";
+      return `Also visible to Macs on the Yore LAN as ${name} — serving ${n} ${n === 1 ? "volume" : "volumes"}${to}.`;
+    }
+    case "starting":
+      return `Also visible to Macs on the Yore LAN as ${name} — starting…`;
+    case "error":
+      return `Macs on the Yore LAN: error — ${status.reason ?? "the server stopped"}`;
+    case "unavailable":
+      return `Macs on the Yore LAN: unavailable — ${status.reason ?? "no AppleTalk here"}`;
+    case "off":
+      return status.reason
+        ? `Macs on the Yore LAN: off — ${status.reason}`
+        : "Macs on the Yore LAN: off — starts when a virtual machine joins the Yore LAN.";
+  }
+}
+
+/** The line under it while Macs are connected: each one's AppleTalk
+ *  address and when it connected (a Mac sends no name of its own); "" when
+ *  none is. */
+export function appleTalkMacsLine(status: AppleTalkStatus, timeOf: (ms: number) => string): string {
+  if (status.state !== "serving" || !status.macs.length) return "";
+  return `Connected: ${status.macs.map((m) => `${m.address} (since ${timeOf(m.since)})`).join(", ")}`;
+}
+
 const hint = (text: string): Text =>
   new Text().style("inline").size(13).lineHeight(1.45).foreground(fg(0.55)).text(text);
 
@@ -331,6 +367,13 @@ export function buildSharingTabs(): SharingTabsHandle {
   // ── actions ──
 
   async function toggleSharing(on: boolean): Promise<void> {
+    if (!on && !(await confirmMacWritesStop("Turn File Sharing Off"))) {
+      // Cancelled: put the header's checkbox back (it follows `enabled`,
+      // which never changed, so nudge it through a change and back).
+      enabled.set(false);
+      enabled.set(true);
+      return;
+    }
     await setSharingEnabled(on);
     // `enabled` updates via the sharingEnabledProp subscription above.
     notify(on ? "File sharing on." : "File sharing off.");
@@ -413,6 +456,9 @@ export function buildSharingTabs(): SharingTabsHandle {
       okLabel: "Share",
     });
     if (!picked) return;
+    // A new folder restarts the AppleShare server (Macs see the new volume
+    // list only then): ask first if a Mac is copying a file here.
+    if (!(await confirmMacWritesStop("Share Folder"))) return;
     const result = await addSharedFolder(picked);
     if (result === "reserved") {
       notify("Can't share " + picked + ".");
@@ -427,6 +473,7 @@ export function buildSharingTabs(): SharingTabsHandle {
   }
 
   async function removeFolder(path: string): Promise<void> {
+    if (!(await confirmMacWritesStop("Stop Sharing"))) return;
     await removeSharedFolder(path);
     await refreshFolders();
     notify("Removed " + path + ".");
@@ -484,12 +531,42 @@ export function buildSharingTabs(): SharingTabsHandle {
         ),
     );
 
+  // The AppleTalk file server (sdk/system/appletalk.ts) offers the same
+  // folders to classic Macs in Machines; its state, one line.
+  const appleTalk = signal(appleTalkStatus.get());
+  onCleanup(appleTalkStatus.on((next) => appleTalk.set(next)));
+  const macsLine = computed(() =>
+    appleTalkMacsLine(appleTalk.get(), (ms) =>
+      new Date(ms).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }),
+    ),
+  );
+  const appleTalkRow = new Box()
+    .flexNone()
+    .flexRow()
+    .gap(6)
+    .padX(14)
+    .padB(10)
+    .child(new Icon("server").flexNone().foreground(fg(0.55)))
+    .child(
+      new Box()
+        .flexCol()
+        .grow()
+        .minW(0)
+        .child(hint("").bindText(computed(() => appleTalkLine(appleTalk.get()))))
+        .child(
+          hint("")
+            .bindText(macsLine)
+            .bindVisible(computed(() => macsLine.get() !== "")),
+        ),
+    );
+
   const fileSharingWidget = new Box()
     .flexCol()
     .grow()
     .minH(0)
     .child(fileSharingHeader)
-    .child(foldersBlock);
+    .child(foldersBlock)
+    .child(appleTalkRow);
 
   // ── Remote Shell tab ──
 

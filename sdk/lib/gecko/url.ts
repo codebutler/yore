@@ -20,6 +20,7 @@ import {
 } from "../../system/vnet/internal/yore6-addr.ts";
 import { sanitizeDnsLabel } from "../../system/vnet/internal/proxy/dns.ts";
 import { LOCAL_FILE_LABEL } from "../../system/web/internal/local-gateway-host.ts";
+import { requiredItem } from "../../std/array.ts";
 
 /** Reserved host label for the file:// gateway under a proxy DNS zone. */
 export const LOCAL_FILE_HOST = LOCAL_FILE_LABEL;
@@ -173,7 +174,7 @@ function parseKeyRest(rest: string): { pubkey: string; display?: string } | null
   if (!rest.includes(".")) return null;
   const pubkey = pubkeyFromSplitDnsRest(rest);
   if (!pubkey) return null;
-  const left = rest.split(".")[0];
+  const left = requiredItem(rest.split("."), 0);
   const m = /^(.+)-[0-9a-f]{32}$/i.exec(left);
   return { pubkey, display: m?.[1]?.toLowerCase() };
 }

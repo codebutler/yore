@@ -60,6 +60,9 @@ import {
   colorSchemeChoice,
   setColorSchemeChoice,
   type ColorSchemeChoice,
+  textCaretStyle,
+  setTextCaretStyle,
+  type TextCaretStyle,
   effectsAvailable,
   snapEnabled,
   setSnapEnabled,
@@ -263,6 +266,7 @@ function pictureSection(cx: ViewCx): Frame {
           okLabel: "Choose",
           parent: cx.window,
         }).then((path) => path && pick(path));
+        return;
       });
     return select;
   }
@@ -492,6 +496,7 @@ function displayView(cx: ViewCx): { root: Window } & Omit<DisplayView, "dispose"
   const codeFont = signal<string>(codeFontId());
   const monoSize = signal(terminalFontSize());
   const codeSize = signal(codeFontSize());
+  const caretStyle = signal<TextCaretStyle>(textCaretStyle());
 
   function refresh(): void {
     fx.set(FX_ROWS.map((r) => fxEnabled(r.id)));
@@ -504,6 +509,7 @@ function displayView(cx: ViewCx): { root: Window } & Omit<DisplayView, "dispose"
     codeFont.set(codeFontId());
     monoSize.set(terminalFontSize());
     codeSize.set(codeFontSize());
+    caretStyle.set(textCaretStyle());
   }
 
   const unsupportedNote = new Text()
@@ -591,6 +597,25 @@ function displayView(cx: ViewCx): { root: Window } & Omit<DisplayView, "dispose"
     .gap(6)
     .child(
       new FormRow(
+        "Text cursor",
+        new Select([
+          { value: "block", label: "Block" },
+          { value: "bar", label: "Bar" },
+          { value: "underline", label: "Underline" },
+        ])
+          .w(150)
+          .ariaLabel("Text cursor style")
+          .bindValue(caretStyle)
+          .onChange((raw) => {
+            if (raw !== "block" && raw !== "bar" && raw !== "underline") return;
+            setTextCaretStyle(raw);
+            caretStyle.set(raw);
+          }),
+        { labelWidth: "auto", gap: 8, labelAlign: "left" },
+      ),
+    )
+    .child(
+      new FormRow(
         "Terminal",
         fontPickerButton("Terminal", monoFont, monoSize, setSystemMonoFont, setSystemMonoSize),
         { labelWidth: "auto", gap: 8, labelAlign: "left" },
@@ -619,7 +644,7 @@ function displayView(cx: ViewCx): { root: Window } & Omit<DisplayView, "dispose"
     .children(fxBoxes.slice(0, 2))
     .child(openRow)
     .child(closeRow)
-    .child(fxBoxes[2]);
+    .children(fxBoxes.slice(2));
 
   const snapBox = new Checkbox("Snap windows to grid").bindChecked(snap).onChange((on) => {
     setSnapEnabled(on);

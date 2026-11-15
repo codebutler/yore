@@ -5,7 +5,6 @@ import {
   workerGlobal,
   workerText,
   workerRecord,
-  evaluateWorkerScript,
   isWorkerNativeWebGLSurface,
   workerDrawingCanvas,
   type WorkerDrawingCanvas,
@@ -23,6 +22,7 @@ import type { WorkerWebGL } from "../renderer/worker-surface-contract.ts";
 // files, and text from the worker's own 2D canvas (or CanvasKit on native).
 // The app side exchanges only plain values with it.
 
+import createClassiCube from "../../../vendor/classicube/ClassiCube.mjs";
 import { watchCanvasCommits } from "../worker-canvas-commits.ts";
 import { NativeWorkerWebGLCanvas } from "../native/webgl/worker-canvas.ts";
 import { installSoftwareTextRaster, SoftwareCanvas } from "../../std/software-canvas2d.ts";
@@ -176,7 +176,7 @@ export async function installClassicubeWorkerHost(
     indexedDB,
     alert: (text: unknown) => {
       const [title, ...rest] = workerText(text).split("\n\n");
-      options.onRequest({ type: "dialog", title, message: rest.join("\n\n") });
+      options.onRequest({ type: "dialog", title: title ?? "", message: rest.join("\n\n") });
     },
     open: (url: unknown) => {
       options.onRequest({ type: "open-url", url: workerText(url) });
@@ -249,33 +249,11 @@ export async function installClassicubeWorkerHost(
       return target as unknown as ClassicubeCanvasCapability;
     },
     async loadModule(config) {
-      const url = new URL("vendor/classicube/ClassiCube.js", options.root).href;
-      let factory: unknown;
-      const importScripts = workerGlobal("importScripts");
-      if (typeof importScripts === "function") {
-        Reflect.apply(importScripts, undefined, [url]);
-        factory = workerGlobal("createClassiCube");
-      } else {
-        // Bun's worker looks like Node to the glue; without `process` it
-        // takes its worker branch and fetches the wasm like a browser.
-        const response = await fetch(url);
-        if (!response.ok) throw new Error(`Failed to load ClassiCube: ${String(response.status)}`);
-        factory = evaluateWorkerScript(
-          (await response.text()) + "\nreturn createClassiCube;",
-          ["module", "process"],
-          [undefined, undefined],
-          self,
-        );
-      }
-      if (typeof factory !== "function")
-        throw new TypeError("ClassiCube bundle did not publish its factory");
-      const loaded: unknown = await Reflect.apply(factory, undefined, [
-        {
-          ...config,
-          ccTexturePackUrl: new URL("vendor/classicube/default.zip", options.root).href,
-          locateFile: (path: string) => new URL(`vendor/classicube/${path}`, options.root).href,
-        },
-      ]);
+      const loaded: unknown = await createClassiCube({
+        ...config,
+        ccTexturePackUrl: new URL("vendor/classicube/default.zip", options.root).href,
+        locateFile: (path: string) => new URL(`vendor/classicube/${path}`, options.root).href,
+      });
       if (
         !workerRecord(loaded) ||
         (loaded.pauseMainLoop !== undefined && typeof loaded.pauseMainLoop !== "function")

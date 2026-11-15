@@ -198,6 +198,7 @@ export class SkiaDeferredMeasure {
   #prune(): void {
     for (let i = this.#queue.length - 1; i >= 0; i--) {
       const work = this.#queue[i];
+      if (!work) throw new RangeError(`Deferred measure queue index ${String(i)} is out of range`);
       if (work.entry.exact) {
         this.#queue.splice(i, 1);
         continue;

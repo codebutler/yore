@@ -81,7 +81,7 @@ function typographyOf(style: TextStyle): TypographyState {
  * System.print(title.style) //> section
  * ```
  *
- * @wren-control icon=wrench-label size=100x20 min=10x10 rows=text::multiline,style:Style,textAlign:Alignment,verticalAlignment,rounded:Corner_Radius,padX:Horizontal_Padding,padY:Vertical_Padding,nowrap:No_Wrap omit=KeyDown,KeyUp,Focus,Blur event=Click
+ * @wren-control icon=wrench-label size=100x20 min=10x10 rows=text::multiline,style:Style,textAlign:Alignment,verticalAlignment,rounded:Corner_Radius,padX:Horizontal_Padding,padY:Vertical_Padding,nowrap:No_Wrap,ellipsis:Ellipsis,selected:Selected omit=KeyDown,KeyUp,Focus,Blur event=Click
  * @wren-category Common
  */
 export class Text extends Widget {
@@ -99,7 +99,10 @@ export class Text extends Widget {
   constructor(...parts: readonly (string | Run)[]) {
     super("text");
     this.content({ textStyle: "body" });
-    if (parts.length) this.text(parts.length === 1 ? parts[0] : parts);
+    if (parts.length === 1) {
+      const part = parts[0];
+      if (part !== undefined) this.text(part);
+    } else if (parts.length > 1) this.text(parts);
   }
 
   /**

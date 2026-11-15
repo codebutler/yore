@@ -4,13 +4,15 @@ import { registerAppProvider } from "../sdk/system/apps.ts";
 import { seedShippedWraps } from "./wrap-app-provider.ts";
 import { startInstalledApps } from "./installed-apps.ts";
 
-export function registerDesktopAppProviders(): () => void {
+import type { BundledWap } from "../sdk/system/apps/internal/app-volumes.ts";
+
+export function registerDesktopAppProviders(bundledWaps: readonly BundledWap[]): () => void {
   const stops: Array<() => void> = [];
   try {
     stops.push(
       registerAppProvider({
         id: "installed",
-        prepare: seedShippedWraps,
+        prepare: () => seedShippedWraps(bundledWaps),
         start: startInstalledApps,
       }),
     );

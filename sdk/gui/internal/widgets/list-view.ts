@@ -4,6 +4,7 @@
 // one selected row, keyboard navigation, and virtualization for long lists.
 
 import { Style } from "../style.ts";
+import { requiredItem } from "../../../std/array.ts";
 import { run } from "../../styled-text.ts";
 import { flagLog } from "../../../platform/perf-debug.ts";
 import {
@@ -102,8 +103,8 @@ function labelRuns(label: string, marks: readonly number[]): { text: string; mar
   for (let i = 0; i < label.length; i++) {
     const marked = set.has(i);
     const last = runs.at(-1);
-    if (last && last.marked === marked) last.text += label[i];
-    else runs.push({ text: label[i], marked });
+    if (last && last.marked === marked) last.text += label.charAt(i);
+    else runs.push({ text: label.charAt(i), marked });
   }
   return runs;
 }
@@ -306,7 +307,7 @@ const LIST_VIEW_KEYS: readonly string[] = [
  * list.onRowNeeded {|e| e.row.rule().child(Text.new(people[e.key])) }
  * ```
  *
- * @wren-control icon=list-box size=120x90 min=30x24 rows=options,sorted,empty event=Change
+ * @wren-control icon=list-box size=120x90 min=30x24 rows=options,sorted,empty,bordered event=Change
  * @wren-category Lists
  */
 export class ListView<K extends ListKey = ListKey> extends Widget {
@@ -348,6 +349,7 @@ export class ListView<K extends ListKey = ListKey> extends Widget {
     this.#items.set(items);
     this.own(() => this.#cancelReveal?.());
     this.p(0)
+      .border(foregroundColor(0.35))
       .size(16)
       .flexCol()
       .scrollY()
@@ -541,6 +543,20 @@ export class ListView<K extends ListKey = ListKey> extends Widget {
     return this;
   }
 
+  /** Shows the list's border (the default). Turn it off inside an already
+   * framed pane or when using the list to lay out a transcript.
+   *
+   * @wren-design
+   */
+  bordered(value: boolean): this {
+    return value ? this.border(foregroundColor(0.35)) : this.noBorder();
+  }
+
+  /** Whether the list draws its border. */
+  isBordered(): boolean {
+    return (this.state.paint.border?.width ?? 0) > 0;
+  }
+
   /**
    * The user picked a row: its key (an options list's index).
    *
@@ -657,7 +673,7 @@ export class ListView<K extends ListKey = ListKey> extends Widget {
     const items = this.#optionsNow().items;
     if (!Number.isInteger(index) || index < 0 || index >= items.length)
       throw new RangeError(`ListView.getOption: no option at ${String(index)}.`);
-    return items[index];
+    return requiredItem(items, index);
   }
 
   /** The index of an option, or -1. */
@@ -848,7 +864,7 @@ export class ListView<K extends ListKey = ListKey> extends Widget {
     this.#offsets = [0];
     for (let i = 0; i < items.length; i++) {
       const height = this.#heights.get(this.#keyOf(items[i], i)) ?? estimate;
-      this.#offsets.push(this.#offsets[i] + height);
+      this.#offsets.push(requiredItem(this.#offsets, i) + height);
     }
   }
 

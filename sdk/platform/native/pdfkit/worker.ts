@@ -1,3 +1,4 @@
+import { requiredValue as checkedInvariant } from "../../required-value.ts";
 // PDFKit lives behind a Bun worker so parsing, text extraction and raster
 // drawing never block the desktop's event pump.
 // @ts-expect-error -- Bun FFI exists only in the native runtime.
@@ -63,7 +64,10 @@ function pageSize(document: number, page: number): { width: number; height: numb
   const size = new Float64Array(2);
   if (!symbols().yp_page_size(document, page, size))
     throw new Error(`PDF page ${String(page)} is unavailable`);
-  return { width: size[0], height: size[1] };
+  return {
+    width: checkedInvariant(size[0], "required size[0]"),
+    height: checkedInvariant(size[1], "required size[1]"),
+  };
 }
 
 scope.onmessage = (event) => {

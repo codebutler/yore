@@ -2,30 +2,15 @@
 // controls are built, listed in Properties and Events, and offered in the
 // Toolbox through this, never through a global list.
 
-import type { ResolvedLibraries } from "../libraries.ts";
 import type { ProjectDoc } from "../project-model.ts";
 import { ControlRegistry } from "./registry.ts";
-import { userControlType, type UserControlUnit } from "./user-control.ts";
-
-/** The UserControls a project's libraries export (F15.5), in the order the
- *  libraries were reached (its own imports first), under their `lib:` ids. */
-export type LibraryControls = readonly UserControlUnit[];
-
-const NO_LIBRARY_CONTROLS: LibraryControls = [];
-const libraryControlLists = new WeakMap<ResolvedLibraries, LibraryControls>();
-
-/** Every UserControl `resolved`'s libraries export; one list per
- *  resolution, so a registry keyed on it lasts as long as the resolution. */
-export function libraryControlsOf(resolved: ResolvedLibraries | null): LibraryControls {
-  if (!resolved) return NO_LIBRARY_CONTROLS;
-  let found = libraryControlLists.get(resolved);
-  if (!found) {
-    found = [...resolved.libraries.values()].flatMap((lib) => lib.controls);
-    if (!found.length) found = NO_LIBRARY_CONTROLS;
-    libraryControlLists.set(resolved, found);
-  }
-  return found;
-}
+import { userControlType } from "./user-control.ts";
+import {
+  NO_LIBRARY_CONTROLS,
+  registryUserControls,
+  type LibraryControls,
+} from "../program-units.ts";
+export { libraryControlsOf, registryUserControls, type LibraryControls } from "../program-units.ts";
 
 const registries = new WeakMap<
   ProjectDoc["userControls"],
@@ -45,22 +30,6 @@ export function projectControls(
   let found = byLibraries.get(libraries);
   if (!found) byLibraries.set(libraries, (found = withUserControls(project, libraries)));
   return found;
-}
-
-/** The UserControls a registry offers: the project's, then each library's
- *  whose name is not taken yet. */
-export function registryUserControls(
-  project: Pick<ProjectDoc, "userControls">,
-  libraries: LibraryControls,
-): UserControlUnit[] {
-  const out: UserControlUnit[] = [...project.userControls];
-  const names = new Set(out.map((u) => u.doc.form.name));
-  for (const u of libraries) {
-    if (names.has(u.doc.form.name)) continue;
-    names.add(u.doc.form.name);
-    out.push(u);
-  }
-  return out;
 }
 
 function withUserControls(

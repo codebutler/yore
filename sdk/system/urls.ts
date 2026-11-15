@@ -46,7 +46,9 @@ export function parseSchemeUrl(raw: unknown) {
   if (typeof raw !== "string") return null;
   const m = SCHEME_RE.exec(raw);
   if (!m) return null;
-  const scheme = m[1].toLowerCase();
+  const schemePart = m[1];
+  if (!schemePart) return null;
+  const scheme = schemePart.toLowerCase();
   const rest = raw.slice(m[0].length);
   let url = null;
   try {

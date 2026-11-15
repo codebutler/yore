@@ -1,3 +1,32 @@
+import { defined as checkedInvariant } from "../invariants.ts";
+import {
+  blankForm,
+  colorKeys,
+  controlNameShape,
+  flowOfControl,
+  FORM_MIN,
+  HANDLER_RE,
+  RESERVED_COMMAND_NAMES,
+  slotOf,
+  USER_CONTROL_MIN,
+} from "./form-read.ts";
+export {
+  blankForm,
+  controlNameShape,
+  DEFAULT_FORM_SIZE,
+  DEFAULT_FORM_TOOLBAR,
+  defaultCode,
+  flowOfControl,
+  FORM_MIN,
+  FORM_START_POSITIONS,
+  HANDLER_RE,
+  isFormStartPosition,
+  parseFormRecord,
+  RESERVED_COMMAND_NAMES,
+  slotOf,
+  USER_CONTROL_MIN,
+} from "./form-read.ts";
+export { isContainerType, parentMap, slotNames };
 // Wrench form model — pure, bun-tested, no DOM/VFS at load.
 //
 // One form of a project (project-model.ts holds the file: forms, modules,
@@ -28,68 +57,46 @@
 // every control the operation did not touch is the SAME object as before, so a
 // store can hand identity-retained rows to `each()` / `DesignSurface`.
 
-import { Color, normalizeHex } from "../../std/color.ts";
+import { Color } from "../../std/color.ts";
+import { findClass, outline } from "./code-model.ts";
+import { commandParents } from "./command-tree.ts";
+import { isContainerType, liftCycles, parentMap, slotNames } from "./control-tree.ts";
 import {
   builtinControlType,
-  controlShape,
   CONTROL_TYPES,
+  controlShape,
   effectiveDefaults,
   type ControlRegistry,
 } from "./controls/registry.ts";
-import { FORM_MEMBER_NAMES, PRELUDE_CLASS_NAMES } from "./prelude.ts";
-import { isContainerType, liftCycles, parentMap, slotNames } from "./control-tree.ts";
-export { isContainerType, parentMap, slotNames };
-import { CLASS_NAME_RE, CONTROL_NAME_RE, FormParseError, OBJECT_ID_RE } from "./names.ts";
-import { checkShortcut } from "./command-shortcut.ts";
+import { newDataTableSpec, type DataTableSpec } from "./datatable-model.ts";
+import { PRELUDE_CLASS_NAMES } from "./form-members.ts";
+import { anchoredRect, axisMode, effectiveAnchors } from "./layout.ts";
+import { CLASS_NAME_RE, CONTROL_NAME_RE, FormParseError } from "./names.ts";
+// The rows a command may bind, for the editors that list them.
+export { COMMAND_BIND_KEYS } from "./names.ts";
+import { type AppParam } from "./params.ts";
+import { writeYaml, type YamlRecord, type YamlValue } from "./project-yaml.ts";
 import {
-  STATE_NAMES,
   isStateName,
-  stateDebug,
+  STATE_NAMES,
   stateField,
   stateValueFits,
   type StateLooks,
   type StateName,
 } from "./state-looks.ts";
-import {
-  newTrayId,
-  parseTrayItem,
-  trayItemRecord,
-  trayKindDefaults,
-  type TrayItemSpec,
-} from "./tray-model.ts";
-import { WREN_KEYWORDS, findClass, outline } from "./code-model.ts";
-import {
-  anchoredRect,
-  axisMode,
-  effectiveAnchors,
-  flowDirection,
-  flowOf,
-  type FlowProps,
-} from "./layout.ts";
-import { writeYaml, type YamlRecord, type YamlValue } from "./project-yaml.ts";
-import { PARAM_TYPES, type AppParam, type ParamType } from "./params.ts";
-import { newDataTableSpec, parseDataTableSpec, type DataTableSpec } from "./datatable-model.ts";
-import { commandParents } from "./command-tree.ts";
+import { newTrayId, trayItemRecord, trayKindDefaults, type TrayItemSpec } from "./tray-model.ts";
 
 /** Each command's parent id (command-tree.ts). */
-export { commandParents };
 export { newDataTableSpec, staticTableRows } from "./datatable-model.ts";
 export type { DataTableSpec, TableColumnSpec, TableStaticRowSpec } from "./datatable-model.ts";
+export { commandParents };
 
 /** The desktop's cell size — VB's dotted grid, in pixels (no twips). */
 export const GRID = 10;
 export const SAVE_DEBOUNCE_MS = 400;
-/** A form cannot shrink below this (the surface grip would otherwise hide
- *  every control behind a 10×10 artboard). */
-export const FORM_MIN = { width: 100, height: 60 } as const;
-/** The smallest a UserControl's surface may be (F15): a control, not a window. */
-export const USER_CONTROL_MIN = { width: 16, height: 16 } as const;
-export const DEFAULT_FORM_SIZE = { width: 480, height: 320 } as const;
 
 // The name shapes and the parse error live in names.ts (a leaf; see there).
 export { CLASS_NAME_RE, CONTROL_NAME_RE, FormParseError };
-/** A stored control type: a Toolbox control's class, or a UserControl's. */
-const CONTROL_NAME_TYPE_RE = CLASS_NAME_RE;
 
 export type PropValue = string | number | boolean | null;
 
@@ -97,11 +104,6 @@ export type PropValue = string | number | boolean | null;
  *  "remember" — centred the first time, then where the user last left it
  *  (the window system's geometry persistence, keyed per project and form). */
 export type FormStartPosition = "center" | "remember";
-export const FORM_START_POSITIONS: readonly FormStartPosition[] = ["center", "remember"];
-
-export function isFormStartPosition(value: unknown): value is FormStartPosition {
-  return FORM_START_POSITIONS.includes(value as FormStartPosition);
-}
 
 export interface FormSpec {
   readonly name: string;
@@ -293,14 +295,13 @@ export interface CommandSpec {
   readonly handler: string | null;
   /** Free text for code (a recent file's path, say). */
   readonly tag: string;
+  /** Its bound rows (F16 § 5): `enabled`, `checked`, `text` and `icon`
+   *  follow a formula, one way, as a control's rows do. */
+  readonly binds?: Readonly<Record<string, BindSpec>>;
 }
 
 /** What a toolbar entry may be besides a command's name. */
 export const TOOLBAR_FILLERS: readonly string[] = ["separator", "space", "flexible-space"];
-
-/** A command cannot take these names: toolbar entries and title lists use
- *  them for rules and gaps. */
-export const RESERVED_COMMAND_NAMES: ReadonlySet<string> = new Set(["separator", "space"]);
 
 /** Why a command or popup cannot be named `name`, a reserved word. */
 export function reservedNameReason(name: string): string {
@@ -320,8 +321,6 @@ export interface PopupSpec {
   readonly name: string;
   readonly items: readonly string[];
 }
-
-export const DEFAULT_FORM_TOOLBAR: FormToolbarSpec = { entries: [], labels: "icons" };
 
 export function isDefaultToolbar(t: FormToolbarSpec): boolean {
   return t.labels === "icons" && t.entries.length === 0;
@@ -353,37 +352,6 @@ export interface Rect {
   readonly height: number;
 }
 
-export function defaultCode(formName: string): string {
-  return `import "gui/form" for Form\n\nclass ${formName} is Form {\n}\n`;
-}
-
-export function blankForm(): FormDoc {
-  return {
-    form: {
-      name: "Form1",
-      text: "Form1",
-      width: DEFAULT_FORM_SIZE.width,
-      height: DEFAULT_FORM_SIZE.height,
-      resizable: true,
-      titlebar: true,
-      closable: true,
-      minimizable: true,
-      maximizable: true,
-      utility: false,
-      backColor: null,
-      locked: false,
-      startPosition: "center",
-      allowDrop: false,
-    },
-    controls: [],
-    commands: [],
-    titleCommands: [],
-    toolbar: DEFAULT_FORM_TOOLBAR,
-    popups: [],
-    code: defaultCode("Form1"),
-  };
-}
-
 // ── Naming ────────────────────────────────────────────────────────────────
 
 /** The members the form's own code declares on its class (a setter by its
@@ -391,16 +359,6 @@ export function blankForm(): FormDoc {
 export function formCodeMembers(doc: Pick<FormDoc, "form" | "code">): Set<string> {
   const cls = findClass(outline(doc.code), doc.form.name);
   return new Set(cls?.members.map((m) => m.name.replace(/=$/, "")) ?? []);
-}
-
-/** Why `name` has the wrong shape for a control or command, or null. */
-export function controlNameShape(name: string): string | null {
-  if (!CONTROL_NAME_RE.test(name) || name.endsWith("_"))
-    return "Control and command names start with a lowercase letter and use only letters, digits, and underscores (not ending in one).";
-  if (WREN_KEYWORDS.has(name)) return `${name} is a word Wren reserves.`;
-  if (FORM_MEMBER_NAMES.has(name))
-    return `${name} is already a member of every form (this.${name}), so code could not reach a control by that name.`;
-  return null;
 }
 
 /** A readable reason `name` cannot name a control, command or popup on the form,
@@ -440,7 +398,7 @@ export function validateControlName(
  *  `button`, `HSlider` → `hSlider`). */
 export function nameStem(type: string): string {
   const prefix = controlShape(type).namePrefix;
-  return prefix[0].toLowerCase() + prefix.slice(1);
+  return checkedInvariant(prefix[0], "required prefix[0]").toLowerCase() + prefix.slice(1);
 }
 
 /** `button1`, `button2`, … — the first ordinal for the type's stem the form
@@ -570,7 +528,7 @@ export function trayItemById(doc: FormDoc, id: string): TrayItemSpec | undefined
 /** `signal1`, `timer2`, … — the first ordinal for the kind's stem the form
  *  can take (a control, command or code member already using it skips). */
 export function nextTrayName(kind: string, doc: FormDoc): string {
-  const stem = kind[0].toLowerCase() + kind.slice(1);
+  const stem = checkedInvariant(kind[0], "required kind[0]").toLowerCase() + kind.slice(1);
   const members = formCodeMembers(doc);
   for (let n = 1; ; n++) {
     const name = `${stem}${String(n)}`;
@@ -653,12 +611,6 @@ export function removeTrayItems(doc: FormDoc, ids: readonly string[]): FormDoc {
   return tray.length ? { ...rest, tray } : rest;
 }
 
-// ── Shared handlers ───────────────────────────────────────────────────────
-
-/** A method name a control's event, or a command's handler, can be handed
- *  to (a Wren identifier). */
-export const HANDLER_RE = /^[A-Za-z_][A-Za-z0-9_]*$/;
-
 /** The method wired to `event` of a control (or the form), or null. */
 export function handlerOf(
   owner: { readonly handlers?: Readonly<Record<string, string>> },
@@ -729,31 +681,6 @@ function clampRect(rect: Rect, type: string, bounds: Size): Rect {
 export interface Size {
   readonly width: number;
   readonly height: number;
-}
-
-// ── Containers ────────────────────────────────────────────────────────────
-
-/** The slot of its container a control sits in: `slot` when the container
- *  has it, else the container's first; null when the container (or the
- *  form) has no named slots. */
-export function slotOf(
-  container: ControlSpec | undefined,
-  slot: string | undefined,
-): string | null {
-  // A UserControl's slots are its project's: keep the one stored.
-  if (container && controlShape(container.type).open) return slot ?? null;
-  const names = container ? slotNames(container) : [];
-  if (!names.length) return null;
-  return slot !== undefined && names.includes(slot) ? slot : names[0];
-}
-
-/** A flowing container's layout — a Box whose `flow` prop is row, column or
- *  grid, or a widget that lays its children out itself (a Toolbar); null for
- *  a placed container and any other control. */
-export function flowOfControl(control: ControlSpec | undefined): FlowProps | null {
-  if (!control) return null;
-  const direction = controlShape(control.type).flow ?? flowDirection(control.props);
-  return direction ? flowOf(direction, control.props) : null;
 }
 
 /** Whether the control's container lays it out (a Row or Box), so its
@@ -907,7 +834,7 @@ export function absoluteRect(doc: FormDoc, id: string): Rect | null {
 }
 
 /** Pull every direct child of `container` back inside its (new) size. */
-function clampChildren(controls: ControlSpec[], doc: FormDoc, container: string): void {
+function clampChildren(controls: ControlSpec[], container: string): void {
   const parents = parentMap(controls);
   const bounds = controls.find((c) => c.id === container);
   if (!bounds) return;
@@ -990,7 +917,11 @@ export function setTabIndex(doc: FormDoc, id: string, index: number): FormDoc {
   const at = ordered.findIndex((c) => c.id === id);
   if (at < 0) return doc;
   const [moved] = ordered.splice(at, 1);
-  ordered.splice(Math.max(0, Math.min(Math.round(index), ordered.length)), 0, moved);
+  ordered.splice(
+    Math.max(0, Math.min(Math.round(index), ordered.length)),
+    0,
+    checkedInvariant(moved, "required moved"),
+  );
   const next = new Map(ordered.map((c, i) => [c.id, i]));
   if (doc.controls.every((c) => c.tabIndex === next.get(c.id))) return doc;
   return {
@@ -1099,7 +1030,7 @@ export function resizeControl(doc: FormDoc, id: string, rect: Rect): FormDoc {
   if (!before || !after) throw new Error(`Missing resized control ${id}`);
   // Anchored children follow the container's edges (WinForms' designer).
   reanchor(controls, id, before, after);
-  clampChildren(controls, next, id);
+  clampChildren(controls, id);
   return { ...next, controls };
 }
 
@@ -1340,7 +1271,7 @@ export function placeInStack(doc: FormDoc, ids: readonly string[], index: number
   const moving = doc.controls.filter((c) => wanted.has(c.id));
   if (!moving.length) return doc;
   const parents = parentMap(doc.controls);
-  const home = parents.get(moving[0].id) ?? null;
+  const home = parents.get(checkedInvariant(moving[0], "required moving[0]").id) ?? null;
   const rest = doc.controls.filter((c) => !wanted.has(c.id));
   const siblings = rest.filter((c) => (parents.get(c.id) ?? null) === home);
   const at = Math.max(0, Math.min(siblings.length, Math.trunc(index)));
@@ -1348,9 +1279,14 @@ export function placeInStack(doc: FormDoc, ids: readonly string[], index: number
   // very end when there is none).
   const pivot =
     at < siblings.length
-      ? rest.indexOf(siblings[at])
+      ? rest.indexOf(checkedInvariant(siblings[at], "required siblings[at]"))
       : siblings.length
-        ? rest.indexOf(siblings[siblings.length - 1]) + 1
+        ? rest.indexOf(
+            checkedInvariant(
+              siblings[siblings.length - 1],
+              "required siblings[siblings.length - 1]",
+            ),
+          ) + 1
         : rest.length;
   const controls = [...rest.slice(0, pivot), ...moving, ...rest.slice(pivot)];
   return controls.every((c, i) => c === doc.controls[i]) ? doc : { ...doc, controls };
@@ -1488,8 +1424,12 @@ const PROP_ORDER = [
 
 function orderedProps(props: Readonly<Record<string, PropValue>>): Record<string, PropValue> {
   const out: Record<string, PropValue> = {};
-  for (const key of PROP_ORDER) if (key in props) out[key] = props[key];
-  for (const key of Object.keys(props).sort()) if (!(key in out)) out[key] = props[key];
+  for (const key of PROP_ORDER) {
+    const value = props[key];
+    if (value !== undefined) out[key] = value;
+  }
+  for (const [key, value] of Object.entries(props).sort(([a], [b]) => a.localeCompare(b)))
+    if (!(key in out)) out[key] = value;
   return out;
 }
 
@@ -1530,68 +1470,6 @@ export function surfaceRecord(form: FormSpec): Record<string, YamlValue> {
   return out;
 }
 
-/** A UserControl's `exposed`, `raises` and `icon` off its spec's record. */
-function parseSurface(
-  raw: Record<string, unknown>,
-  at: string,
-): { exposed?: ExposedProp[]; raises?: RaisedEvent[]; icon?: string; slots?: UserControlSlot[] } {
-  const out: {
-    exposed?: ExposedProp[];
-    raises?: RaisedEvent[];
-    icon?: string;
-    slots?: UserControlSlot[];
-  } = {};
-  if (raw.icon !== undefined) out.icon = str(raw.icon, `${at}icon`);
-  if (raw.slots !== undefined) {
-    if (!Array.isArray(raw.slots)) throw new FormParseError(`${at}slots must be a list.`);
-    const slots = raw.slots.map((x, i): UserControlSlot => {
-      if (!isRecord(x)) throw new FormParseError(`${at}slots[${String(i)}] must be an object.`);
-      return {
-        name: str(x.name, `${at}slots[${String(i)}].name`),
-        control: str(x.control, `${at}slots[${String(i)}].control`),
-      };
-    });
-    if (slots.length) out.slots = slots;
-  }
-  const list = (v: unknown, what: string): unknown[] => {
-    if (v === undefined) return [];
-    if (!Array.isArray(v)) throw new FormParseError(`${at}${what} must be a list.`);
-    return v;
-  };
-  const exposed = list(raw.exposed, "exposed").map((e, i): ExposedProp => {
-    const where = `${at}exposed[${String(i)}]`;
-    if (!isRecord(e)) throw new FormParseError(`${where} must be an object.`);
-    const name = str(e.name, `${where}.name`);
-    if (!HANDLER_RE.test(name)) throw new FormParseError(`${where}.name "${name}" is not a name.`);
-    return {
-      name,
-      control: str(e.control, `${where}.control`),
-      prop: str(e.prop, `${where}.prop`),
-    };
-  });
-  const raises = list(raw.raises, "raises").map((e, i): RaisedEvent => {
-    const where = `${at}raises[${String(i)}]`;
-    if (!isRecord(e)) throw new FormParseError(`${where} must be an object.`);
-    const name = str(e.name, `${where}.name`);
-    if (!CLASS_NAME_RE.test(name))
-      throw new FormParseError(`${where}.name "${name}" is not an event name (like Changed).`);
-    const params = list(e.params, `raises[${String(i)}].params`).map((p, j): AppParam => {
-      if (!isRecord(p))
-        throw new FormParseError(`${where}.params[${String(j)}] must be an object.`);
-      const type = p.type ?? "any";
-      if (!(PARAM_TYPES as readonly unknown[]).includes(type))
-        throw new FormParseError(
-          `${where}.params[${String(j)}].type must be one of ${PARAM_TYPES.join(", ")}.`,
-        );
-      return { name: str(p.name, `${where}.params[${String(j)}].name`), type: type as ParamType };
-    });
-    return { name, params };
-  });
-  if (exposed.length) out.exposed = exposed;
-  if (raises.length) out.raises = raises;
-  return out;
-}
-
 // ── Colours in the file ────────────────────────────────────────────────────
 // A colour is written as a theme colour's name (`backColor: accent`), a hex
 // (`backColor: "#336699"`), or — when it differs in dark mode — a mapping
@@ -1608,32 +1486,6 @@ function colorYaml(value: PropValue): YamlValue {
     : { light: color.light, dark: color.dark, opacity: color.opacity };
 }
 
-/** A colour read from the file, as its stored text. Anything that is not a
- *  colour in the file's form is the default (null), so paint never sees a
- *  bad string and a hand-edited file still opens. */
-function colorFromYaml(value: unknown): string | null {
-  if (isRecord(value)) {
-    const light = typeof value.light === "string" ? normalizeHex(value.light) : null;
-    const dark = typeof value.dark === "string" ? normalizeHex(value.dark) : null;
-    if (!light || !dark) return null;
-    const pair = Color.adaptive(light, dark);
-    if (value.opacity === undefined) return pair.toString();
-    const opacity = value.opacity;
-    if (typeof opacity !== "number" || !Number.isFinite(opacity) || opacity < 0 || opacity > 1)
-      return null;
-    return pair.withOpacity(opacity).toString();
-  }
-  if (typeof value !== "string" || value.includes("/")) return null;
-  return Color.parse(value)?.toString() ?? null;
-}
-
-/** The keys of a control type's colour props. */
-function colorKeys(type: string): ReadonlySet<string> {
-  return new Set(
-    (builtinControlType(type)?.props ?? []).filter((p) => p.kind === "color").map((p) => p.key),
-  );
-}
-
 /** The form's properties that have a blank-form default, in file order. */
 const FORM_SWITCHES = [
   "resizable",
@@ -1647,20 +1499,6 @@ const FORM_SWITCHES = [
   "startPosition",
   "allowDrop",
 ] as const satisfies readonly (keyof FormSpec)[];
-const MOBILE_FORM_KEYS = new Set<string>([
-  "text",
-  "width",
-  "height",
-  "resizable",
-  "titlebar",
-  "closable",
-  "minimizable",
-  "maximizable",
-  "utility",
-  "backColor",
-  "startPosition",
-  "allowDrop",
-]);
 
 /** What a derived row (`DesignRow.derived`) reads on a control that has not
  *  set it: its reader's answer given the control's other rows. Undefined for
@@ -1765,8 +1603,17 @@ function mobileRecord(
 /** A control's changed props, colours in their file form. */
 function yamlProps(c: ControlSpec): YamlRecord {
   const colors = colorKeys(c.type);
+  // Files have always treated an omitted sizing axis as Fixed. Keep that
+  // contract even when a new Toolbox control now starts with Hug or Fill.
+  const props = changedProps(c);
+  if (builtinControlType(c.type))
+    for (const key of ["widthSizing", "heightSizing"] as const) {
+      const mode = c.props[key];
+      if (mode === undefined || mode === "fixed") Reflect.deleteProperty(props, key);
+      else props[key] = mode;
+    }
   return Object.fromEntries(
-    Object.entries(changedProps(c)).map(([key, value]) => [
+    Object.entries(orderedProps(props)).map(([key, value]) => [
       key,
       colors.has(key) ? colorYaml(value) : value,
     ]),
@@ -1806,6 +1653,15 @@ export function commandRecord(c: CommandSpec): YamlRecord {
     ...(c.enabled ? {} : { enabled: false }),
     ...(c.handler ? { handler: c.handler } : {}),
     ...(c.tag ? { tag: c.tag } : {}),
+    ...(c.binds && Object.keys(c.binds).length
+      ? {
+          binds: Object.fromEntries(
+            Object.entries(c.binds)
+              .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
+              .map(([k, b]) => [k, b.formula]),
+          ),
+        }
+      : {}),
   };
 }
 
@@ -1828,357 +1684,6 @@ export function serializeForm(doc: FormDoc): string {
   return writeYaml(formRecord(doc));
 }
 
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
-}
-
-function num(value: unknown, what: string): number {
-  if (typeof value !== "number" || !Number.isFinite(value))
-    throw new FormParseError(`${what} must be a number.`);
-  return value;
-}
-
-/** The form's BackColor from the file (see "Colours in the file"). */
-function formBackColor(value: unknown): string | null {
-  return colorFromYaml(value);
-}
-
-function str(value: unknown, what: string): string {
-  if (typeof value !== "string") throw new FormParseError(`${what} must be a string.`);
-  return value;
-}
-
-function propValue(value: unknown, what: string): PropValue {
-  if (value === null || ["string", "number", "boolean"].includes(typeof value))
-    return value as PropValue;
-  throw new FormParseError(`${what} must be a string, number, boolean, or null.`);
-}
-
-function parseMobile(
-  raw: unknown,
-  what: string,
-  colors: ReadonlySet<string>,
-  allowed?: ReadonlySet<string>,
-): { mobile?: Record<string, PropValue> } {
-  if (raw === undefined) return {};
-  if (!isRecord(raw)) throw new FormParseError(`${what} must be an object.`);
-  const mobile: Record<string, PropValue> = {};
-  for (const [key, value] of Object.entries(raw)) {
-    if (allowed && !allowed.has(key))
-      throw new FormParseError(`${what}.${key} cannot be overridden.`);
-    if (!allowed && (key === "name" || key === "tabIndex" || key.startsWith("on:")))
-      throw new FormParseError(`${what}.${key} cannot be overridden.`);
-    mobile[key] = colors.has(key) ? colorFromYaml(value) : propValue(value, `${what}.${key}`);
-    if (["left", "top", "width", "height"].includes(key)) {
-      if (typeof mobile[key] !== "number" || !Number.isFinite(mobile[key]))
-        throw new FormParseError(`${what}.${key} must be a number.`);
-    }
-    if (allowed && key !== "backColor") {
-      const original = blankForm().form[key as keyof FormSpec];
-      if (typeof mobile[key] !== typeof original)
-        throw new FormParseError(`${what}.${key} has the wrong value type.`);
-      if (key === "startPosition" && !isFormStartPosition(mobile[key]))
-        throw new FormParseError(`${what}.${key} must be a start position.`);
-    }
-  }
-  return Object.keys(mobile).length ? { mobile } : {};
-}
-
-/** `states:` — every state and field must be a known one holding a value of
- *  its kind, so a typo is named rather than silently never applied. */
-function parseStates(raw: unknown, what: string): { states?: StateLooks } {
-  if (raw === undefined) return {};
-  if (!isRecord(raw)) throw new FormParseError(`${what} must be an object.`);
-  const states: Partial<Record<StateName, Record<string, PropValue>>> = {};
-  for (const [name, rawFields] of Object.entries(raw)) {
-    if (!isStateName(name)) throw new FormParseError(`${what}.${name} is not a state.`);
-    if (!isRecord(rawFields)) throw new FormParseError(`${what}.${name} must be an object.`);
-    const fields: Record<string, PropValue> = {};
-    for (const [key, rawValue] of Object.entries(rawFields)) {
-      const field = stateField(key);
-      if (!field) throw new FormParseError(`${what}.${name}.${key} is not a state field.`);
-      if (rawValue === null || rawValue === undefined) continue;
-      if (field.kind === "color") {
-        // Like every colour in the file, a bad one is the default, not a
-        // refusal: the field is dropped so a hand-edited file still opens.
-        const color = colorFromYaml(rawValue);
-        if (color === null) stateDebug(`${what}.${name}.${key} is not a colour; dropped.`);
-        else fields[key] = color;
-        continue;
-      }
-      if (!stateValueFits(field, rawValue as PropValue))
-        throw new FormParseError(`${what}.${name}.${key} is not a valid ${field.label} value.`);
-      fields[key] = rawValue as PropValue;
-    }
-    states[name] = fields;
-  }
-  return Object.keys(states).length ? { states } : {};
-}
-
-function parseHandlers(raw: unknown, what: string): { handlers?: Record<string, string> } {
-  if (raw === undefined) return {};
-  if (!isRecord(raw)) throw new FormParseError(`${what} must be an object.`);
-  const handlers: Record<string, string> = {};
-  for (const [event, method] of Object.entries(raw)) {
-    if (typeof method !== "string" || !HANDLER_RE.test(method))
-      throw new FormParseError(`${what}.${event} must be a method name.`);
-    handlers[event] = method;
-  }
-  return Object.keys(handlers).length ? { handlers } : {};
-}
-
-/** An object's id (OBJECT_ID_RE); a file with any other is refused. */
-function objectId(raw: unknown, what: string): string {
-  const id = str(raw, what);
-  if (!OBJECT_ID_RE.test(id))
-    throw new FormParseError(
-      `${what} ${JSON.stringify(id)} is not an id: letters, digits, _ and - only.`,
-    );
-  return id;
-}
-
-function parseControl(raw: unknown, index: number): ControlSpec {
-  const at = `controls[${String(index)}]`;
-  if (!isRecord(raw)) throw new FormParseError(`${at} must be an object.`);
-  const type = str(raw.type, `${at}.type`);
-  // A type that is not a Toolbox control is kept as it is (F15): a
-  // UserControl of the project or a library, resolved by the project's
-  // registry — or none, which the designer shows as a placeholder.
-  if (!CONTROL_NAME_TYPE_RE.test(type))
-    throw new FormParseError(`${at}.type "${type}" is not a control type name.`);
-  const builtin = builtinControlType(type);
-  const props: Record<string, PropValue> = {};
-  const rawProps = raw.props ?? {};
-  if (!isRecord(rawProps)) throw new FormParseError(`${at}.props must be an object.`);
-  const colors = colorKeys(type);
-  for (const [key, value] of Object.entries(rawProps))
-    props[key] = colors.has(key) ? colorFromYaml(value) : propValue(value, `${at}.props.${key}`);
-  const name = str(raw.name, `${at}.name`);
-  const shape = controlNameShape(name);
-  if (shape) throw new FormParseError(`${at}.name "${name}": ${shape}`);
-  return {
-    id: objectId(raw.id, `${at}.id`),
-    type,
-    name,
-    // A control its container lays out (a Toolbar's button) has none.
-    x: raw.x === undefined ? 0 : num(raw.x, `${at}.x`),
-    y: raw.y === undefined ? 0 : num(raw.y, `${at}.y`),
-    width: num(raw.width, `${at}.width`),
-    height: num(raw.height, `${at}.height`),
-    tabIndex: typeof raw.tabIndex === "number" ? raw.tabIndex : index,
-    ...(raw.locked === true ? { locked: true } : {}),
-    ...(raw.hidden === true ? { hidden: true } : {}),
-    ...(typeof raw.parent === "string" ? { parent: raw.parent } : {}),
-    ...(typeof raw.slot === "string" ? { slot: raw.slot } : {}),
-    ...parseHandlers(raw.handlers, `${at}.handlers`),
-    ...parseBinds(raw.binds, `${at}.binds`),
-    ...(type === "DataTable" && raw.table !== undefined
-      ? { table: parseDataTableSpec(raw.table, `${at}.table`) }
-      : type === "DataTable"
-        ? { table: newDataTableSpec() }
-        : {}),
-    props: builtin ? { ...builtin.defaultProps(name), ...props } : props,
-    ...parseMobile(raw.mobile, `${at}.mobile`, colors),
-    ...parseStates(raw.states, `${at}.states`),
-  };
-}
-
-/** `binds:` — a one-way formula as a string, a two-way one as a map. */
-function parseBinds(raw: unknown, what: string): { binds?: Record<string, BindSpec> } {
-  if (raw === undefined) return {};
-  if (!isRecord(raw)) throw new FormParseError(`${what} must be an object.`);
-  const binds: Record<string, BindSpec> = {};
-  for (const [key, value] of Object.entries(raw)) {
-    if (typeof value === "string") binds[key] = { formula: value };
-    else if (isRecord(value) && typeof value.formula === "string")
-      binds[key] =
-        value.twoWay === true
-          ? { formula: value.formula, twoWay: true }
-          : { formula: value.formula };
-    else throw new FormParseError(`${what}.${key} must be a formula, or { formula, twoWay }.`);
-  }
-  return Object.keys(binds).length ? { binds } : {};
-}
-
-function parseCommand(raw: unknown, at: string): CommandSpec {
-  if (!isRecord(raw)) throw new FormParseError(`${at} must be an object.`);
-  const id = objectId(raw.id, `${at}.id`);
-  const parent = typeof raw.parent === "string" ? { parent: raw.parent } : {};
-  const name = str(raw.name, `${at}.name`);
-  const shape = controlNameShape(name);
-  if (shape) throw new FormParseError(`${at}.name "${name}": ${shape}`);
-  if (RESERVED_COMMAND_NAMES.has(name))
-    throw new FormParseError(`${at}.name "${name}" is a word toolbars and title lists reserve.`);
-  const text = (value: unknown, what: string) => (value == null ? "" : str(value, what));
-  const handler = text(raw.handler, `${at}.handler`);
-  if (handler && !HANDLER_RE.test(handler))
-    throw new FormParseError(`${at}.handler "${handler}" is not a method name.`);
-  let shortcut = text(raw.shortcut, `${at}.shortcut`) || null;
-  if (shortcut) {
-    try {
-      // Kept in canonical order, so the panel's warnings compare it.
-      shortcut = checkShortcut(shortcut);
-    } catch (error) {
-      throw new FormParseError(`${at}.shortcut: ${(error as Error).message}`);
-    }
-  }
-  return {
-    id,
-    ...parent,
-    name,
-    text: text(raw.text, `${at}.text`),
-    icon: text(raw.icon, `${at}.icon`) || null,
-    group: text(raw.group, `${at}.group`),
-    shortcut,
-    toggle: raw.toggle === true,
-    checked: raw.checked === true,
-    enabled: raw.enabled !== false,
-    handler: handler || null,
-    tag: text(raw.tag, `${at}.tag`),
-  };
-}
-
-function stringList(raw: unknown, at: string): string[] {
-  if (raw === undefined || raw === null) return [];
-  if (!Array.isArray(raw)) throw new FormParseError(`${at} must be an array.`);
-  return raw.map((entry, i) => str(entry, `${at}[${String(i)}]`));
-}
-
-function parseToolbar(raw: unknown, at: string): FormToolbarSpec {
-  if (raw === undefined || raw === null) return DEFAULT_FORM_TOOLBAR;
-  if (!isRecord(raw)) throw new FormParseError(`${at} must be an object.`);
-  const labels = raw.labels ?? "icons";
-  if (labels !== "icons" && labels !== "icons-and-text")
-    throw new FormParseError(`${at}.labels must be "icons" or "icons-and-text".`);
-  return { entries: stringList(raw.entries, `${at}.entries`), labels };
-}
-
-function parsePopup(raw: unknown, at: string): PopupSpec {
-  if (!isRecord(raw)) throw new FormParseError(`${at} must be an object.`);
-  const name = str(raw.name, `${at}.name`);
-  const shape = controlNameShape(name);
-  if (shape) throw new FormParseError(`${at}.name "${name}": ${shape}`);
-  return {
-    id: objectId(raw.id, `${at}.id`),
-    name,
-    items: stringList(raw.items, `${at}.items`),
-  };
-}
-
-/** One form's fields (`form`, `controls`, `commands`, `code`, …) off one entry of
- *  a project's `forms`. `at` prefixes the error paths ("forms[1].") so a
- *  project error says which form. A missing optional field takes its
- *  blank-form default. `userControl`: it is a UserControl's surface (its
- *  size floor is USER_CONTROL_MIN, and its spec is marked). */
-export function parseFormRecord(
-  raw: Record<string, unknown>,
-  at = "",
-  { userControl = false }: { readonly userControl?: boolean } = {},
-): FormDoc {
-  const min = userControl ? USER_CONTROL_MIN : FORM_MIN;
-  if (!isRecord(raw.form)) throw new FormParseError(`${at}form must be an object.`);
-  const blank = blankForm().form;
-  const name = str(raw.form.name ?? blank.name, "form.name");
-  const form: FormSpec = {
-    name,
-    // A form's Text starts as its name, so a file leaves it out while it is.
-    text: str(raw.form.text ?? name, "form.text"),
-    width: Math.max(min.width, num(raw.form.width ?? blank.width, "form.width")),
-    height: Math.max(min.height, num(raw.form.height ?? blank.height, "form.height")),
-    resizable: raw.form.resizable !== false,
-    titlebar: raw.form.titlebar !== false,
-    closable: raw.form.closable !== false,
-    minimizable: raw.form.minimizable !== false,
-    maximizable: raw.form.maximizable !== false,
-    utility: raw.form.utility === true,
-    backColor: formBackColor(raw.form.backColor),
-    locked: raw.form.locked === true,
-    startPosition: isFormStartPosition(raw.form.startPosition)
-      ? raw.form.startPosition
-      : blank.startPosition,
-    allowDrop: raw.form.allowDrop === true,
-    ...parseMobile(raw.form.mobile, `${at}form.mobile`, new Set(["backColor"]), MOBILE_FORM_KEYS),
-    ...parseHandlers(raw.form.handlers, `${at}form.handlers`),
-    ...(userControl ? { userControl: true as const, ...parseSurface(raw.form, `${at}form.`) } : {}),
-  };
-  if (!CLASS_NAME_RE.test(form.name))
-    throw new FormParseError(`form.name "${form.name}" is not a valid name.`);
-  const rawControls = raw.controls ?? [];
-  if (!Array.isArray(rawControls)) throw new FormParseError("controls must be an array.");
-  const parsed = rawControls.map(parseControl);
-  const ids = new Set<string>();
-  for (const c of parsed) {
-    if (ids.has(c.id)) throw new FormParseError(`Duplicate control id "${c.id}".`);
-    ids.add(c.id);
-  }
-  // A parent that is not a container on this form (or makes a cycle) is
-  // dropped: the control sits on the form, where its x/y put it.
-  const parents = parentMap(parsed);
-  const byId = new Map(parsed.map((c) => [c.id, c]));
-  const controls = parsed.map((c) => {
-    if (c.parent === undefined || parents.get(c.id) !== c.parent) {
-      if (c.parent === undefined && c.slot === undefined) return c;
-      const { parent: _dropped, slot: _slot, ...rest } = c;
-      return rest;
-    }
-    // A slot its container does not have is its container's first; a
-    // control its container lays out has no Left/Top of its own.
-    const container = byId.get(c.parent);
-    const placed = flowOfControl(container) ? { ...c, x: 0, y: 0 } : c;
-    const slot = slotOf(container, c.slot);
-    if ((c.slot ?? null) === slot) return placed;
-    const { slot: _slot, ...rest } = placed;
-    return slot === null ? rest : { ...rest, slot };
-  });
-  if (raw.menus !== undefined)
-    throw new FormParseError(
-      `${at}menus: is no longer a form key. A form's menu is now commands: (with toolbar:, titleCommands: and popups:).`,
-    );
-  const rawCommands = raw.commands ?? [];
-  if (!Array.isArray(rawCommands)) throw new FormParseError(`${at}commands must be an array.`);
-  const parsedCommands = rawCommands.map((m, i) => parseCommand(m, `${at}commands[${String(i)}]`));
-  // A parent that is gone, or makes a cycle, is dropped: the command moves
-  // to the top level (a peer deleted the submenu it was put in).
-  const commandUp = commandParents(parsedCommands);
-  const commands = parsedCommands.map((m) => {
-    if (m.parent === undefined || commandUp.get(m.id) === m.parent) return m;
-    const { parent: _dropped, ...rest } = m;
-    return rest;
-  });
-  const rawPopups = raw.popups ?? [];
-  if (!Array.isArray(rawPopups)) throw new FormParseError(`${at}popups must be an array.`);
-  const popups = rawPopups.map((p, i) => parsePopup(p, `${at}popups[${String(i)}]`));
-  const titleCommands = stringList(raw.titleCommands, `${at}titleCommands`);
-  const toolbar = parseToolbar(raw.toolbar, `${at}toolbar`);
-  for (const entry of [...commands, ...popups]) {
-    if (ids.has(entry.id)) throw new FormParseError(`Duplicate id "${entry.id}".`);
-    ids.add(entry.id);
-  }
-  // The component tray (F16 § 4): ids and names share the controls'.
-  const rawTray = raw.tray ?? [];
-  if (!Array.isArray(rawTray)) throw new FormParseError(`${at}tray must be an array.`);
-  const tray: TrayItemSpec[] = rawTray.map((entry: unknown, i) =>
-    parseTrayItem(entry, `${at}tray[${String(i)}]`),
-  );
-  for (const t of tray) {
-    if (ids.has(t.id)) throw new FormParseError(`Duplicate id "${t.id}".`);
-    ids.add(t.id);
-    if (controls.some((c) => c.name === t.name) || tray.some((o) => o !== t && o.name === t.name))
-      throw new FormParseError(`Two things on ${form.name} are named "${t.name}".`);
-  }
-  const code = raw.code === undefined ? defaultCode(form.name) : str(raw.code, "code");
-  return {
-    form,
-    controls,
-    ...(tray.length ? { tray } : {}),
-    commands,
-    titleCommands,
-    toolbar,
-    popups,
-    code,
-  };
-}
-
 // ── Presentation helpers (pure) ───────────────────────────────────────────
 
 export function pathLabel(path: string | null | undefined): string {
@@ -2195,7 +1700,7 @@ export function selectionLabel(
 ): string {
   const selected = doc.controls.filter((c) => selection.includes(c.id));
   if (selected.length === 1) {
-    const c = selected[0];
+    const c = checkedInvariant(selected[0], "required selected[0]");
     const size = laidOut?.(c.id) ?? c;
     return `${c.name} — ${String(c.x)}, ${String(c.y)} × ${String(Math.round(size.width))} × ${String(Math.round(size.height))}`;
   }

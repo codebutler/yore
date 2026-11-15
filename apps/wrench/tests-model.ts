@@ -393,7 +393,8 @@ export function createTestsModel(): TestsModel {
       const id = rowId(r.file, r.path);
       const list = [...all.get()];
       const at = list.findIndex((x) => x.id === id);
-      const made = row(r.file, r.path, at >= 0 ? list[at].line : null, r.status, r);
+      const previous = at >= 0 ? list[at] : undefined;
+      const made = row(r.file, r.path, previous?.line ?? null, r.status, r);
       if (at >= 0) list[at] = made;
       else {
         // After the file's last row (its rows are together), else at the end.

@@ -186,7 +186,7 @@ function pumpFrame() {
   const dst = new Uint32Array(pixels.buffer);
   const n = w * h;
   for (let i = 0, s = ptr; i < n; i++, s += 4) {
-    dst[i] = heap[s + 2] | (heap[s + 1] << 8) | (heap[s] << 16) | 0xff000000;
+    dst[i] = (heap[s + 2] ?? 0) | ((heap[s + 1] ?? 0) << 8) | ((heap[s] ?? 0) << 16) | 0xff000000;
   }
   const resized = w !== lastW || h !== lastH;
   lastW = w;
@@ -301,12 +301,13 @@ function pumpAudio() {
   const base = active._qemu_wasm_audio_out_buf();
   const heap = active.HEAPU8;
   const bytes = new Uint8Array(n);
-  for (let i = 0; i < n; i++) bytes[i] = heap[base + ((tail + i) % audioRingSize)];
+  for (let i = 0; i < n; i++) bytes[i] = heap[base + ((tail + i) % audioRingSize)] ?? 0;
   active._qemu_wasm_audio_out_set_tail((tail + n) % audioRingSize);
   const pcm = new Int16Array(bytes.buffer, 0, n >> 1);
   if (audioDebugTimer) {
     audioPumped += n;
-    for (let i = 0; i < pcm.length; i += 7) audioPeak = Math.max(audioPeak, Math.abs(pcm[i]));
+    for (let i = 0; i < pcm.length; i += 7)
+      audioPeak = Math.max(audioPeak, Math.abs(pcm[i] ?? Number.NaN));
   }
   self.postMessage(
     { type: "audio", pcm, freq: audioFreq, channels: audioChannels },
@@ -343,7 +344,7 @@ function pumpChr() {
     const heap = engine.HEAPU8;
     const n = (head - tail + chrRingSize) % chrRingSize;
     const data = new Uint8Array(n);
-    for (let i = 0; i < n; i++) data[i] = heap[base + ((tail + i) % chrRingSize)];
+    for (let i = 0; i < n; i++) data[i] = heap[base + ((tail + i) % chrRingSize)] ?? 0;
     engine._qemu_wasm_chr_out_set_tail(slot, head);
     if (slot === monitorSlot) noteMonitorOutput(data);
     self.postMessage({ type: "serial-out", uart: slot, data }, { transfer: [data.buffer] });
@@ -360,7 +361,7 @@ function chrReceive(slot: number, bytes: Uint8Array) {
   const base = engine._qemu_wasm_chr_in_buf(slot);
   const heap = engine.HEAPU8;
   for (let i = 0; i < bytes.length; i++) {
-    heap[base + ((head + i) % chrRingSize)] = bytes[i];
+    heap[base + ((head + i) % chrRingSize)] = bytes[i] ?? 0;
   }
   engine._qemu_wasm_chr_in_set_head(slot, (head + bytes.length) % chrRingSize);
   return true;
@@ -858,7 +859,7 @@ function createLazyPartsFile(
     },
   });
   const stream_ops = { ...node.stream_ops };
-  stream_ops.read = (stream, buffer, offset, length, position) => {
+  stream_ops.read = (_stream, buffer, offset, length, position) => {
     if (position >= size) return 0;
     const n = Math.min(size - position, length);
     let done = 0;
@@ -874,7 +875,7 @@ function createLazyPartsFile(
     return n;
   };
   if (writable) {
-    stream_ops.write = (stream, buffer, offset, length, position) => {
+    stream_ops.write = (_stream, buffer, offset, length, position) => {
       if (position >= size) return 0;
       const n = Math.min(size - position, length);
       let done = 0;

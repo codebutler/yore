@@ -84,7 +84,7 @@ gpu(
       if (args[0] === "dump") return JSON.stringify(read(lib.ax_dump));
       if (args[0] === "focused") return JSON.stringify(read(lib.ax_focused));
       const result = lib.ax_act(
-        new TextEncoder().encode(`${args[1]}\0`),
+        new TextEncoder().encode(`${String(args[1])}\0`),
         args[0] === "press" ? 0 : 1,
       );
       return result === 1 ? "0" : `failed ${String(result)}`;

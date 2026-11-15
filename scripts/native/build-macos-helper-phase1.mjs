@@ -176,7 +176,7 @@ const helperDependencies = dependencies(helper);
 for (const dependency of [...addonDependencies, ...helperDependencies]) {
   assert.ok(
     dependency.startsWith("/System/Library/") || dependency.startsWith("/usr/lib/"),
-    `Unapproved non-system dependency: ${dependency}`,
+    `Unapproved non-system dependency: ${String(dependency)}`,
   );
 }
 assert.equal(

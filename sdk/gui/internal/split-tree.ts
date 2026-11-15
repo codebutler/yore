@@ -103,7 +103,7 @@ export function findPath<L extends SplitLeaf>(
   if (match(node)) return [];
   if (!isSplit(node)) return null;
   for (let index = 0; index < node.children.length; index++) {
-    const found = findPath(node.children[index], match);
+    const found = findPath(requiredItem(node.children, index), match);
     if (found) return [index, ...found];
   }
   return null;
@@ -126,7 +126,8 @@ export function replaceAt<L extends SplitLeaf>(
 ): SplitTree<L> | null {
   if (!path.length) return next;
   if (!isSplit(root)) return root;
-  const [index, ...rest] = path;
+  const index = requiredItem(path, 0);
+  const rest = path.slice(1);
   const child = root.children[index];
   if (!child) return root;
   const replaced = replaceAt(child, rest, next);
@@ -200,11 +201,14 @@ export function normalizeSplit<L extends SplitLeaf>(
   });
 
   if (!kept.length) return null;
-  if (kept.length === 1) return kept[0];
+  if (kept.length === 1) return requiredItem(kept, 0);
 
   const pixel = kept.some((child) => policy.flexes(child));
   const clamped = sizes.map((size, index) => {
-    if (pixel) return policy.flexes(kept[index]) ? 1 : Math.max(policy.minPx, Math.round(size));
+    if (pixel)
+      return policy.flexes(requiredItem(kept, index))
+        ? 1
+        : Math.max(policy.minPx, Math.round(size));
     return Math.max(policy.minWeight, size);
   });
   if (sameArray(kept, node.children) && sameArray(clamped, node.sizes)) return node;
@@ -224,3 +228,4 @@ export function resizeAt<L extends SplitLeaf>(
   if (!sizes.every((size) => Number.isFinite(size) && size > 0)) return root;
   return replaceAt(root, path, { ...split, sizes: [...sizes] }) ?? root;
 }
+import { requiredItem } from "../../std/array.ts";

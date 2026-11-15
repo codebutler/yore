@@ -200,7 +200,7 @@ test("the selected page worker factory chooses the worker rasterizer without ins
     expect(spawned[0].sent.map((message) => message.op)).toEqual(["init", "encode"]);
   } finally {
     rasterizer.dispose();
-    release();
+    await release();
   }
   expect(spawned[0].terminated).toBe(true);
 });

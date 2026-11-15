@@ -9,13 +9,12 @@ import { workerMessage } from "./worker-host-values.ts";
 // it. On the native desktop the render thread's canvas arrives as a native
 // WebGL surface; it becomes a canvas whose WebGL 2 context is ANGLE over that
 // surface, committed each time the engine presents. The spawning worker sends
-// the name, the glue, that port and (native) the WebGL implementation's
+// the name, that port and (native) the WebGL implementation's
 // module; messages that arrive before the glue has installed its handler are
 // replayed to it. `localStorage["yore.gecko.glTrace"]="1"` logs, on native,
 // every WebGL call the binding lacks or that raises a GL error.
 
 import {
-  evaluateGeckoScript,
   prepareGeckoWorkerScope,
   transferable,
   installGeckoGlobal,
@@ -27,13 +26,13 @@ import {
 } from "./gecko-worker-host.ts";
 import type { NativeWorkerWebGLModule } from "../webgl-worker.ts";
 import type { NativeWebGLWorkerSurface, WorkerWebGL } from "../renderer/worker-surface-contract.ts";
+import { startPthread as startGeckoPthread } from "../../../vendor/gecko/gecko-engine.mjs";
 import { isNativeWebGLWorkerSurface } from "../renderer/worker-surface-contract.ts";
 
 interface PthreadBoot {
   type: "yore-gecko-pthread";
   engineUrl: string;
   name: string;
-  source: Blob;
   frames?: MessagePort;
   nativeWebGL?: string;
   glTrace?: boolean;
@@ -44,7 +43,6 @@ function isPthreadBoot(value: unknown): value is PthreadBoot {
     value.type === "yore-gecko-pthread" &&
     typeof value.engineUrl === "string" &&
     typeof value.name === "string" &&
-    value.source instanceof Blob &&
     (value.frames === undefined || value.frames instanceof MessagePort) &&
     (value.nativeWebGL === undefined || typeof value.nativeWebGL === "string") &&
     (value.glTrace === undefined || typeof value.glTrace === "boolean")
@@ -92,7 +90,14 @@ async function startPthread(data: PthreadBoot): Promise<void> {
     for (const queued of early.splice(0))
       self.dispatchEvent(new MessageEvent("message", { data: queued.data }));
   }
-  evaluateGeckoScript(await data.source.text(), "gecko-pthread.js");
+  // The factory installs its handler synchronously. Replay messages right
+  // away, as the classic entrypoint did; its returned promise does not
+  // represent the pthread's later WASM initialization.
+  startGeckoPthread().catch((error: unknown) => {
+    queueMicrotask(() => {
+      throw error;
+    });
+  });
   const handler = self.onmessage;
   for (const queued of early.splice(0)) handler?.call(self, queued);
 }

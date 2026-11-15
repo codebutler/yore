@@ -74,8 +74,8 @@ export function pageAtCenter(layout: ColumnLayout, scrollTop: number, viewHeight
   let best = 0;
   let bestDistance = Infinity;
   for (let i = 0; i < layout.tops.length; i++) {
-    const top = layout.tops[i];
-    const distance = Math.abs(top + layout.heights[i] / 2 - mid);
+    const top = requiredItem(layout.tops, i);
+    const distance = Math.abs(top + requiredItem(layout.heights, i) / 2 - mid);
     if (distance < bestDistance) {
       bestDistance = distance;
       best = i;
@@ -98,11 +98,12 @@ export function pagesNear(
   let first = -1;
   let last = -1;
   for (let i = 0; i < layout.tops.length; i++) {
-    const top = layout.tops[i];
+    const top = requiredItem(layout.tops, i);
     if (top > to) break;
-    if (top + layout.heights[i] < from) continue;
+    if (top + requiredItem(layout.heights, i) < from) continue;
     if (first < 0) first = i;
     last = i;
   }
   return first < 0 ? null : [first, last];
 }
+import { requiredItem } from "../../std/array.ts";

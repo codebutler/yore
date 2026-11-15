@@ -66,12 +66,18 @@ export class GridAxis {
     this.count = count;
     this.#starts = new Float64Array(count + 1);
     for (let index = 1; index <= count; index++)
-      this.#starts[index] = this.#starts[index - 1] + (sizeOf(index) || defaultSize);
+      this.#starts[index] = this.#at(index - 1) + (sizeOf(index) || defaultSize);
+  }
+
+  #at(index: number): number {
+    const value = this.#starts[index];
+    if (value === undefined) throw new RangeError(`Grid axis offset ${index} is out of range`);
+    return value;
   }
 
   /** Where item `index` (from 1) starts. */
   start(index: number): number {
-    return this.#starts[Math.max(0, Math.min(this.count, index - 1))];
+    return this.#at(Math.max(0, Math.min(this.count, index - 1)));
   }
 
   /** Item `index`'s size. */
@@ -81,7 +87,7 @@ export class GridAxis {
 
   /** All the items, end to end. */
   get total(): number {
-    return this.#starts[this.count];
+    return this.#at(this.count);
   }
 
   /** The item at an offset, clamped to the axis. */
@@ -90,7 +96,7 @@ export class GridAxis {
       high = this.count;
     while (low < high) {
       const middle = (low + high + 1) >> 1;
-      if (this.#starts[middle - 1] <= offset) low = middle;
+      if (this.#at(middle - 1) <= offset) low = middle;
       else high = middle - 1;
     }
     return low;

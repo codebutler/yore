@@ -45,6 +45,13 @@ const K = new Uint32Array([
 
 const rotr = (x: number, n: number) => (x >>> n) | (x << (32 - n));
 
+function at<T>(values: ArrayLike<T>, index: number): T {
+  const value = values[index];
+  if (value === undefined)
+    throw new RangeError(`SHA-256 buffer index ${String(index)} is out of range`);
+  return value;
+}
+
 class Sha256 {
   h: Uint32Array;
   block: Uint8Array;
@@ -86,18 +93,31 @@ class Sha256 {
     const w = this.w;
     for (let t = 0; t < 16; t++) {
       const o = t * 4;
-      w[t] = (block[o] << 24) | (block[o + 1] << 16) | (block[o + 2] << 8) | block[o + 3];
+      w[t] =
+        (at(block, o) << 24) |
+        (at(block, o + 1) << 16) |
+        (at(block, o + 2) << 8) |
+        at(block, o + 3);
     }
     for (let t = 16; t < 64; t++) {
-      const s0 = rotr(w[t - 15], 7) ^ rotr(w[t - 15], 18) ^ (w[t - 15] >>> 3);
-      const s1 = rotr(w[t - 2], 17) ^ rotr(w[t - 2], 19) ^ (w[t - 2] >>> 10);
-      w[t] = (w[t - 16] + s0 + w[t - 7] + s1) | 0;
+      const x = at(w, t - 15),
+        y = at(w, t - 2);
+      const s0 = rotr(x, 7) ^ rotr(x, 18) ^ (x >>> 3);
+      const s1 = rotr(y, 17) ^ rotr(y, 19) ^ (y >>> 10);
+      w[t] = (at(w, t - 16) + s0 + at(w, t - 7) + s1) | 0;
     }
-    let [a, b, c, d, e, f, g, h] = this.h;
+    let a = at(this.h, 0),
+      b = at(this.h, 1),
+      c = at(this.h, 2),
+      d = at(this.h, 3),
+      e = at(this.h, 4),
+      f = at(this.h, 5),
+      g = at(this.h, 6),
+      h = at(this.h, 7);
     for (let t = 0; t < 64; t++) {
       const S1 = rotr(e, 6) ^ rotr(e, 11) ^ rotr(e, 25);
       const ch = (e & f) ^ (~e & g);
-      const t1 = (h + S1 + ch + K[t] + w[t]) | 0;
+      const t1 = (h + S1 + ch + at(K, t) + at(w, t)) | 0;
       const S0 = rotr(a, 2) ^ rotr(a, 13) ^ rotr(a, 22);
       const maj = (a & b) ^ (a & c) ^ (b & c);
       const t2 = (S0 + maj) | 0;
@@ -111,14 +131,14 @@ class Sha256 {
       a = (t1 + t2) | 0;
     }
     const H = this.h;
-    H[0] = (H[0] + a) | 0;
-    H[1] = (H[1] + b) | 0;
-    H[2] = (H[2] + c) | 0;
-    H[3] = (H[3] + d) | 0;
-    H[4] = (H[4] + e) | 0;
-    H[5] = (H[5] + f) | 0;
-    H[6] = (H[6] + g) | 0;
-    H[7] = (H[7] + h) | 0;
+    H[0] = (at(H, 0) + a) | 0;
+    H[1] = (at(H, 1) + b) | 0;
+    H[2] = (at(H, 2) + c) | 0;
+    H[3] = (at(H, 3) + d) | 0;
+    H[4] = (at(H, 4) + e) | 0;
+    H[5] = (at(H, 5) + f) | 0;
+    H[6] = (at(H, 6) + g) | 0;
+    H[7] = (at(H, 7) + h) | 0;
   }
 
   /** Finalize and return the lowercase hex digest. */
@@ -135,7 +155,7 @@ class Sha256 {
     pad.push((lo >>> 24) & 0xff, (lo >>> 16) & 0xff, (lo >>> 8) & 0xff, lo & 0xff);
     this.update(new Uint8Array(pad));
     let out = "";
-    for (let i = 0; i < 8; i++) out += this.h[i].toString(16).padStart(8, "0");
+    for (let i = 0; i < 8; i++) out += at(this.h, i).toString(16).padStart(8, "0");
     return out;
   }
 }

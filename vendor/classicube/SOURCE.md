@@ -60,3 +60,16 @@ The pc app boots straight into ClassiCube's launcher, which offers
 settings persist to IndexedDB via CCFS). Multiplayer is intentionally not wired
 up — it would require a live WebSocket proxy + login to classicube.net, a remote
 runtime dependency that violates the project's no-remote-dependencies rule.
+
+## Worker ES modules
+
+The worker hosts import the generated ES modules. After the engine's normal
+build or refresh, run:
+
+```sh
+bun scripts/vendor-engine-modules.mjs classicube
+```
+
+The build-time adapter and its loading contract are documented in
+[docs/engine-modules.md](../../docs/engine-modules.md). Keep the original
+classic artifacts as reproducible inputs; do not edit generated modules.

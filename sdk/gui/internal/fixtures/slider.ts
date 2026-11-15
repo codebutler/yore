@@ -13,7 +13,9 @@ export function sliderFixture() {
   const sliders = [0, 50, 100, 50].map((value, index) =>
     new Slider(value).controlId(`slider-fixture-${String(index)}`),
   );
-  sliders[3].control({ enabled: false });
+  const disabledSlider = sliders[3];
+  if (!disabledSlider) throw new Error("Slider fixture is missing its disabled slider");
+  disabledSlider.control({ enabled: false });
   root.children(sliders);
   return { root, sliders };
 }
@@ -31,7 +33,9 @@ export function verticalSliderFixture() {
   const sliders = [0, 50, 100, 50].map((value, index) =>
     new Slider(value).vertical().controlId(`vertical-slider-fixture-${String(index)}`),
   );
-  sliders[3].control({ enabled: false });
+  const disabledSlider = sliders[3];
+  if (!disabledSlider) throw new Error("Vertical slider fixture is missing its disabled slider");
+  disabledSlider.control({ enabled: false });
   root.children(sliders);
   return { root, sliders };
 }

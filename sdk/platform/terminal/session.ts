@@ -1,7 +1,8 @@
 import type { WidgetId } from "../renderer/types.ts";
 export type TerminalSessionId = WidgetId | symbol;
 import { loadTerminalKeyEncoder, type TerminalKeyEncoder } from "./key-encoder.ts";
-import { workerHost, type OwnedWorker } from "../worker-host.ts";
+import { terminalWorkerService } from "./worker-service.ts";
+import type { HostWorker, OwnedHostWorker } from "../host-worker.ts";
 import { terminalFontSize } from "../font-assets.ts";
 import { isInteractiveTerminal } from "./options.ts";
 import type {
@@ -28,8 +29,8 @@ export class TerminalSession {
   get fontSize(): number {
     return isInteractiveTerminal(this.options) ? terminalFontSize() : this.options.fontSize;
   }
-  readonly worker: Worker;
-  readonly #owned: OwnedWorker;
+  readonly worker: HostWorker<{ serial: number; input: TerminalInput }, TerminalOutput>;
+  readonly #owned: OwnedHostWorker<{ serial: number; input: TerminalInput }, TerminalOutput>;
   grid: TerminalGrid | null = null;
   size: TerminalSurfaceSize = { cols: 80, rows: 24 };
   cellWidth = 8;
@@ -50,7 +51,7 @@ export class TerminalSession {
     public paint: (grid: TerminalGrid) => void,
     colors: TerminalColors,
   ) {
-    this.#owned = workerHost().createModuleWorker(new URL("./worker.ts", import.meta.url));
+    this.#owned = terminalWorkerService.create();
     this.worker = this.#owned.worker;
     this.#owned.signal.addEventListener(
       "abort",
@@ -67,12 +68,12 @@ export class TerminalSession {
         else this.#encoder = encoder;
       })
       .catch(() => {});
-    this.worker.onmessage = ({ data }: { data: TerminalOutput }) => {
+    this.worker.onMessage((data) => {
       this.#receive(data);
-    };
-    this.worker.onerror = (event) => {
-      this.#fail(event.message || "Terminal worker stopped");
-    };
+    });
+    this.worker.onError((error) => {
+      this.#fail(error instanceof Error ? error.message : String(error));
+    });
     this.send({
       type: "init",
       options,
@@ -144,7 +145,12 @@ export class TerminalSession {
           previous.marks.length !== grid.marks.length ||
           grid.marks.some((mark, i) => {
             const old = previous.marks[i];
-            return old.line !== mark.line || old.exit !== mark.exit || old.running !== mark.running;
+            return (
+              !old ||
+              old.line !== mark.line ||
+              old.exit !== mark.exit ||
+              old.running !== mark.running
+            );
           })
         )
           e.onMarks(grid.marks);
@@ -209,6 +215,7 @@ export class TerminalSession {
     if (action.type === "read-viewport") return this.viewport();
     if (action.type === "scroll-to-line") this.send({ type: "scroll", line: action.line });
     else if (action.type === "write" || action.type === "search") this.send(action);
+    return undefined;
   }
   rebind(events: TerminalSurfaceEvents, paint?: (grid: TerminalGrid) => void) {
     if (paint) {

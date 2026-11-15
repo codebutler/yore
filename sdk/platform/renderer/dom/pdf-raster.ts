@@ -176,7 +176,9 @@ function computedStyles(element: Element, scale: number): (clone: Document) => v
     const targets = [...target.children].filter((child) => !skipped(child));
     if (sources.length !== targets.length) return;
     sources.forEach((child, index) => {
-      copy(child, targets[index]);
+      const targetChild = targets[index];
+      if (!targetChild) throw new Error(`PDF clone child ${String(index)} is missing`);
+      copy(child, targetChild);
     });
   };
   return (clone) => {

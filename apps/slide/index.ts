@@ -231,6 +231,7 @@ export function create() {
       onShare: () => {
         const entry = getEntry();
         if (entry) return onShareClick(entry);
+        return;
       },
       canShare,
       onPlay: () => getEntry()?.driver?.startPlay(),

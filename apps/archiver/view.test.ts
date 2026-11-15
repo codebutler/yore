@@ -36,7 +36,7 @@ function press(id: WidgetNode["id"], clickCount = 1): WidgetEvent {
   };
 }
 
-// The path bar measures its crumbs to keep the last one in view; answer
+// The path field measures its crumbs to keep the last one in view; answer
 // every measurement with an empty box.
 class MeasuringRenderer extends RecordingRenderer {
   override command(...args: Parameters<RecordingRenderer["command"]>) {
@@ -153,8 +153,9 @@ test("Archiver retains its table, capability previews, commands, and lifecycle",
   expect(view.root.lifecycle).toBe("mounted");
   let nodes = descendants(view.root);
   expect(nodes.some((node) => node.state.content.text === "README.txt")).toBe(true);
-  // The toolbar slot: the shared path bar (its root crumb names the archive)
-  // and the view switch are toolbar items; Extract and View are commands.
+  // The toolbar slot: Back/Forward/Up, Extract and View are commands; the
+  // shared path field (its root crumb names the archive) and the view switch
+  // are toolbar items.
   // Opening another archive is the document command Open… (doc.open).
   const bar = view.root
     .toolbarItems()
@@ -169,9 +170,13 @@ test("Archiver retains its table, capability previews, commands, and lifecycle",
         : [],
     );
   expect(bar.some((node) => node.state.content.text === "proof.zip")).toBe(true);
+  // Back/Forward/Up are the window's commands, not buttons inside the field.
   for (const label of ["Back", "Forward", "Up"])
-    expect(bar.some((node) => node.state.semantics.label === label)).toBe(true);
+    expect(bar.some((node) => node.state.semantics.label === label)).toBe(false);
   expect(view.root.toolbarEntries()).toEqual([
+    "archiver.back",
+    "archiver.forward",
+    "archiver.up",
     "archiver.path",
     "archiver.mode",
     "archiver.extract",

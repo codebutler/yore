@@ -338,7 +338,11 @@ export function create(context: AppFactoryContext) {
   }
 
   async function copyAddress(): Promise<void> {
-    const nav = globalThis.navigator as { clipboard?: { writeText(s: string): Promise<void> } };
+    const nav = (
+      globalThis as typeof globalThis & {
+        navigator: { clipboard?: { writeText(s: string): Promise<void> } };
+      }
+    ).navigator;
     try {
       await nav.clipboard?.writeText(currentIdentity().pubkey);
     } catch (e) {

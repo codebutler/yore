@@ -74,7 +74,10 @@ export function selectedBinding(
   if (direct) return { source: direct, transform: "" };
   const match = /^Fn\.new \{\|value\| ([\s\S]*) \}\.call\(([^()]*)\)$/.exec(text);
   if (!match) return null;
-  const source = sources.find((s) => s.valueExpression === match[2]);
-  if (!source || transformedBinding(source, match[1]) !== text) return null;
-  return { source, transform: match[1] };
+  const transform = match[1];
+  const valueExpression = match[2];
+  if (transform === undefined || valueExpression === undefined) return null;
+  const source = sources.find((s) => s.valueExpression === valueExpression);
+  if (!source || transformedBinding(source, transform) !== text) return null;
+  return { source, transform };
 }

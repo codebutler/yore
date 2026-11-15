@@ -118,7 +118,7 @@ function classify(binary) {
   for (const path of paths) {
     assert.ok(
       path.startsWith("/System/Library/") || path.startsWith("/usr/lib/"),
-      `Unapproved dependency in ${binary}: ${path}`,
+      `Unapproved dependency in ${binary}: ${String(path)}`,
     );
   }
   return paths.map((path) => ({ path, classification: "system" }));

@@ -90,7 +90,7 @@ const TEXT_EXTS = new Set([
 
 function extOf(name: string): string {
   const m = /\.([^.]+)$/.exec(name || "");
-  return m ? m[1].toLowerCase() : "";
+  return m?.[1]?.toLowerCase() ?? "";
 }
 
 export { formatSize, formatDate, typeLabel, entryVisual };
@@ -281,7 +281,7 @@ export function createArchiverStore(win: Window | null): ArchiverStore {
   // no change to Archiver, and non-claimed entries keep their instant glyph.
   async function resolveEntryIcons(list: ArchiveEntry[]): Promise<void> {
     const gen = ++iconGen;
-    const { pluginsClaiming } = await import("../../sdk/system/files/internal/plugins.js");
+    const { pluginsClaiming } = await import("../../sdk/system/files/internal/plugins.ts");
     for (const e of list) {
       if (entryIcons.has(e.path)) continue;
       // The cheap claims gate (name/extension + macType) decides whether any
@@ -356,7 +356,8 @@ export function createArchiverStore(win: Window | null): ArchiverStore {
     return childrenOf(entries, at).folders.map((f) => f.name);
   }
   function isFolder(at: string[]): boolean {
-    return at.length === 0 || folderNames(at.slice(0, -1)).includes(at[at.length - 1]);
+    const name = at.at(-1);
+    return name === undefined || folderNames(at.slice(0, -1)).includes(name);
   }
   function selectRow(row: ArcRow | null): void {
     selected.set(row);

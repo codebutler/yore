@@ -2,7 +2,7 @@
 // are delivered synchronously by the client before it dispatches a host call.
 import type { DrawingPicture } from "../platform/drawing/thread.ts";
 import type { DebugMessage } from "./debug-engine.ts";
-import type { WrenDebugVariable } from "./types.ts";
+import type { LocalValue, WrenDebugVariable } from "./types.ts";
 import type { SurfaceRequest } from "../platform/drawing/thread.ts";
 import type { PainterCommand } from "../platform/drawing/recording-surface.ts";
 
@@ -85,12 +85,18 @@ export type Response =
   | { type: "localTrace"; text: string }
   // A picture (Request "surface" op "picture") reached its surface.
   | { type: "pictureDrawn"; surface: number }
-  | { type: "error"; kind: number; module: string; line: number; message: string }
-  | { type: "call"; id: number; name: string; arg: string }
-  | { type: "callBin"; id: number; name: string; arg: Uint8Array }
+  | { type: "error"; kind: number; module: string; line: number; message: string; context?: number }
+  | { type: "call"; id: number; name: string; arg: string; context?: number }
+  | { type: "callBin"; id: number; name: string; arg: Uint8Array; context?: number }
   // A one-way host call (Host.post): no id, no reply; `frames` is where it
   // was made, for a failure's stack trace (VMHost.post).
-  | { type: "post"; name: string; arg: string; frames?: string }
+  | {
+      type: "post";
+      name: string;
+      arg: string | readonly LocalValue[];
+      frames?: string;
+      context?: number;
+    }
   // Sent from inside the hooks while the worker blocks on the control block:
   // stops, command replies, and host calls from code a command runs.
   | DebugMessage;

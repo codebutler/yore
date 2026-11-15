@@ -320,7 +320,7 @@ export function createMigration(spec) {
       edit(
         statement.getStart(),
         statement.end,
-        `import ${typeOnly}${defaultImport}${list} from ${quote}${moduleSpecifier}${quote};`,
+        `import ${typeOnly}${defaultImport}${list} from ${String(quote)}${moduleSpecifier}${String(quote)};`,
       );
     }
     return { source: apply(source, edits), notes };
@@ -429,7 +429,7 @@ export function createMigration(spec) {
         if (last) {
           const at = last.index + last[0].length;
           const nl = last[1] === "\n" || last[1] === "" ? "\n" : "\\n";
-          out = `${out.slice(0, at)}${nl}${last[2]}import "${targetModule}" for ${target}${out.slice(at)}`;
+          out = `${out.slice(0, at)}${nl}${String(last[2])}import "${targetModule}" for ${target}${out.slice(at)}`;
         }
       }
     }

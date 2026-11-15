@@ -33,6 +33,12 @@ import { onWindowResize } from "../../sdk/platform/display.ts";
 import { onGlobalKeys } from "../../sdk/platform/input.ts";
 import { onPointer } from "../../sdk/system/screen.ts";
 import type { Dispose } from "../../sdk/platform/lifecycle.ts";
+
+function byteAt(bytes: Uint8Array, index: number): number {
+  const value = bytes[index];
+  if (value === undefined) throw new RangeError(`Executor shared byte ${index} is out of range`);
+  return value;
+}
 import { dataUrlFromPixels } from "../../sdk/platform/canvas.ts";
 import { readLocalStorage } from "../../sdk/platform/storage.ts";
 import { cancelFrame, requestFrame } from "../../sdk/lib/frame-clock.ts";
@@ -203,9 +209,9 @@ function convertRect(
     let src = buf + (srcY + y) * rowBytes + srcX * 4;
     let dst = ((dstY + y) * image.width + dstX) * 4;
     for (let x = 0; x < w; x++) {
-      out[dst] = B[src + 1];
-      out[dst + 1] = B[src + 2];
-      out[dst + 2] = B[src + 3];
+      out[dst] = byteAt(B, src + 1);
+      out[dst + 1] = byteAt(B, src + 2);
+      out[dst + 2] = byteAt(B, src + 3);
       out[dst + 3] = 255;
       src += 4;
       dst += 4;
@@ -234,7 +240,7 @@ function convertRect1bit(
     let dst = ((dstY + y) * image.width + dstX) * 4;
     for (let x = 0; x < w; x++) {
       const sx = srcX + x;
-      const byte = B[srcRow + (sx >> 3)] ?? 0;
+      const byte = byteAt(B, srcRow + (sx >> 3)) ?? 0;
       const black = (byte & (0x80 >> (sx & 7))) !== 0;
       const v = black ? 0 : 255;
       out[dst] = v;
@@ -270,9 +276,9 @@ function convertScreenRect(
 // Mac Roman ≈ latin1 for the ASCII range titles are mostly in; decode
 // pascal-string bytes permissively.
 function decodeTitle(bytes: Uint8Array): string {
-  const len = Math.min(bytes[0], TITLE_BYTES - 1);
+  const len = Math.min(byteAt(bytes, 0), TITLE_BYTES - 1);
   let s = "";
-  for (let i = 1; i <= len; i++) s += String.fromCharCode(bytes[i]);
+  for (let i = 1; i <= len; i++) s += String.fromCharCode(byteAt(bytes, i));
   return s;
 }
 
@@ -305,13 +311,19 @@ export function createRootlessCompositor(
   // can starve that follow-up blit (#734) — pulse briefly so pending dirty
   // is consumed without waiting on the next user gesture.
   let mountCatchupUntil = 0;
-  let mountCatchupTimer = 0;
+  let mountCatchupTimer: ReturnType<typeof setTimeout> | null = null;
   let disposeResize: Dispose | null = null;
   let disposeKeys: Dispose | null = null;
 
   // Heap views are re-fetched every use: memory growth replaces them.
   const u32 = () => mod.HEAPU32;
   const u8 = () => mod.HEAPU8;
+
+  function wordAt(words: Uint32Array, index: number): number {
+    const value = words[index];
+    if (value === undefined) throw new RangeError(`Executor shared word ${index} is out of range`);
+    return value;
+  }
 
   // Gated diagnostics (CLAUDE.md's instrument-before-theorizing rule):
   // localStorage["yore.executor.rootlessDebug"]="1" makes the poll loop narrate
@@ -350,7 +362,7 @@ export function createRootlessCompositor(
       console.log("[executor-rootless] input-ring", { type, x, y, aux, head, tail });
     if (head - tail >= RING_CAP) return; // full — drop (engine is wedged)
     const rec = ringW + RING_HDR_WORDS + (head % RING_CAP) * RING_REC_WORDS;
-    U[rec + 0] = type;
+    U[rec] = type;
     U[rec + 1] = x | 0;
     U[rec + 2] = y | 0;
     U[rec + 3] = aux | 0;
@@ -411,6 +423,7 @@ export function createRootlessCompositor(
         dragging = true;
         return { type: "prevent-default" };
       }
+      return undefined;
     });
     cv.onRightClick(() => ({ type: "prevent-default" }));
     // Retained-canvas pointer capture can lose the terminal pointerup when
@@ -564,12 +577,12 @@ export function createRootlessCompositor(
   }
 
   function mbarHeight(): number {
-    return u32()[tableW + H_MBAR] | 0;
+    return wordAt(u32(), tableW + H_MBAR) | 0;
   }
 
   function screenSize(): { w: number; h: number } {
     const U = u32();
-    return { w: U[tableW + H_SCREENW] | 0, h: U[tableW + H_SCREENH] | 0 };
+    return { w: wordAt(U, tableW + H_SCREENW) | 0, h: wordAt(U, tableW + H_SCREENH) | 0 };
   }
 
   // Visible host rect: intersection of the guest struct rect with the
@@ -651,7 +664,7 @@ export function createRootlessCompositor(
     const U = u32();
     for (let i = 0; i < MAX_WINS; i++) {
       const sw = tableW + HDR_WORDS + i * SLOT_WORDS;
-      if ((U[sw + S_HWND] | 0) === (hwnd | 0)) return sw;
+      if ((wordAt(U, sw + S_HWND) | 0) === (hwnd | 0)) return sw;
     }
     return -1;
   }
@@ -666,12 +679,12 @@ export function createRootlessCompositor(
     // may be no later tick to retry, so draw-once modals stay blank (#734).
     if (!view.window || !view.canvas || !view.image) return;
     const B = u8();
-    const buf = U[slotW + S_BUF];
-    const rowBytes = U[slotW + S_ROWBYTES];
-    let dl = U[slotW + S_DL] | 0;
-    let dt = U[slotW + S_DT] | 0;
-    let dr = U[slotW + S_DR] | 0;
-    let db = U[slotW + S_DB] | 0;
+    const buf = wordAt(U, slotW + S_BUF);
+    const rowBytes = wordAt(U, slotW + S_ROWBYTES);
+    let dl = wordAt(U, slotW + S_DL) | 0;
+    let dt = wordAt(U, slotW + S_DT) | 0;
+    let dr = wordAt(U, slotW + S_DR) | 0;
+    let db = wordAt(U, slotW + S_DB) | 0;
     dl = Math.max(0, Math.min(dl, view.w));
     dr = Math.max(dl, Math.min(dr, view.w));
     dt = Math.max(0, Math.min(dt, view.h));
@@ -697,7 +710,7 @@ export function createRootlessCompositor(
     mountCatchupUntil = performance.now() + 1000;
     if (mountCatchupTimer || disposed) return;
     const pulse = (): void => {
-      mountCatchupTimer = 0;
+      mountCatchupTimer = null;
       if (disposed) return;
       const U = u32();
       for (const view of views.values()) {
@@ -839,10 +852,10 @@ export function createRootlessCompositor(
   function blitStrip(): void {
     if (!strip?.canvas || !strip.image) return;
     const U = u32();
-    const buf = U[tableW + H_SCREENBUF];
-    const rowBytes = U[tableW + H_SCREENRB];
+    const buf = wordAt(U, tableW + H_SCREENBUF);
+    const rowBytes = wordAt(U, tableW + H_SCREENRB);
     if (!buf || !rowBytes) return;
-    const bpp = U[tableW + H_BPP] | 0;
+    const bpp = wordAt(U, tableW + H_BPP) | 0;
     convertScreenRect(u8(), buf, rowBytes, bpp, 0, 0, strip.image, 0, 0, strip.w, strip.h);
     blitCanvasPixels(strip.canvas, strip.image, 0, 0);
   }
@@ -930,18 +943,18 @@ export function createRootlessCompositor(
     if (!overlay) return;
     const U = u32();
     const B = u8();
-    const buf = U[tableW + H_SCREENBUF];
-    const rowBytes = U[tableW + H_SCREENRB];
+    const buf = wordAt(U, tableW + H_SCREENBUF);
+    const rowBytes = wordAt(U, tableW + H_SCREENRB);
     if (!buf || !rowBytes) return;
-    const bpp = U[tableW + H_BPP] | 0;
+    const bpp = wordAt(U, tableW + H_BPP) | 0;
     // Rebuild canvas set when the rect list changes; reblit every frame
     // (menus animate hover state).
     for (let i = 0; i < menuCount && i < MAX_MENUS; i++) {
       const m = tableW + MENUS_OFF + i * 4;
-      const l = U[m] | 0,
-        t = U[m + 1] | 0,
-        r = U[m + 2] | 0,
-        b = U[m + 3] | 0;
+      const l = wordAt(U, m) | 0,
+        t = wordAt(U, m + 1) | 0,
+        r = wordAt(U, m + 2) | 0,
+        b = wordAt(U, m + 3) | 0;
       const w = r - l,
         h = b - t;
       if (w <= 0 || h <= 0) continue;
@@ -979,15 +992,15 @@ export function createRootlessCompositor(
 
   function syncGrowOutline(): void {
     const U = u32();
-    if (U[tableW + H_VERSION] < 5) return;
+    if (wordAt(U, tableW + H_VERSION) < 5) return;
     const seq = Atomics.load(U, tableW + H_SEQ);
     if (seq & 1) return;
     const offset = tableW + GROW_OFF;
-    const hwnd = U[offset];
-    const l = U[offset + 1] | 0;
-    const t = U[offset + 2] | 0;
-    const r = U[offset + 3] | 0;
-    const b = U[offset + 4] | 0;
+    const hwnd = wordAt(U, offset);
+    const l = wordAt(U, offset + 1) | 0;
+    const t = wordAt(U, offset + 2) | 0;
+    const r = wordAt(U, offset + 3) | 0;
+    const b = wordAt(U, offset + 4) | 0;
     if (Atomics.load(U, tableW + H_SEQ) !== seq) return;
     if (!hwnd || r <= l || b <= t) {
       if (rootlessDebug && growOutline) console.log("[executor-rootless] grow-end");
@@ -1042,20 +1055,20 @@ export function createRootlessCompositor(
     const seq = Atomics.load(U, tableW + C_SEQ);
     if (seq === lastCursorSeq) return;
     lastCursorSeq = seq;
-    if (!U[tableW + C_VISIBLE]) {
+    if (!wordAt(U, tableW + C_VISIBLE)) {
       applyCursor({ type: "named", value: "none" });
       return;
     }
     const img = makeCanvasPixels(16, 16);
     for (let i = 0; i < 256; i++) {
-      const v = U[tableW + C_PIXELS + i];
+      const v = wordAt(U, tableW + C_PIXELS + i);
       img.data[i * 4] = (v >>> 16) & 255;
       img.data[i * 4 + 1] = (v >>> 8) & 255;
       img.data[i * 4 + 2] = v & 255;
       img.data[i * 4 + 3] = v >>> 24;
     }
-    const hx = U[tableW + C_HOTX] | 0;
-    const hy = U[tableW + C_HOTY] | 0;
+    const hx = wordAt(U, tableW + C_HOTX) | 0;
+    const hy = wordAt(U, tableW + C_HOTY) | 0;
     applyCursor({ type: "image", image: dataUrlFromPixels(img), hotspot: [hx, hy] });
   }
 
@@ -1063,14 +1076,14 @@ export function createRootlessCompositor(
   // The guest screen tracks the Yore viewport so whole-screen apps keep
   // filling it as the window resizes.
 
-  let resizeTimer = 0;
+  let resizeTimer: ReturnType<typeof setTimeout> | undefined;
   const onDesktopResize = (): void => {
     clearTimeout(resizeTimer);
     resizeTimer = setTimeout(() => {
       if (disposed) return;
       const U = u32();
-      const curW = U[tableW + H_SCREENW] | 0;
-      const curH = U[tableW + H_SCREENH] | 0;
+      const curW = wordAt(U, tableW + H_SCREENW) | 0;
+      const curH = wordAt(U, tableW + H_SCREENH) | 0;
       const wa = workingArea();
       const w = Math.max(640, wa.width);
       const h = Math.max(480, wa.height);
@@ -1086,27 +1099,29 @@ export function createRootlessCompositor(
     raf = requestFrame(tick);
     const U = u32();
     if (rootlessDebug && ++dbgTicks % 60 === 0) {
-      const magicOk = U[tableW + H_MAGIC] === YORE_MAGIC;
-      const verOk = U[tableW + H_VERSION] === 4 || U[tableW + H_VERSION] === YORE_VERSION;
+      const magicOk = wordAt(U, tableW + H_MAGIC) === YORE_MAGIC;
+      const verOk =
+        wordAt(U, tableW + H_VERSION) === 4 || wordAt(U, tableW + H_VERSION) === YORE_VERSION;
       let vis = 0;
       if (magicOk && verOk) {
         for (let i = 0; i < MAX_WINS; i++) {
           const sw = tableW + HDR_WORDS + i * SLOT_WORDS;
-          if (U[sw + S_HWND] && U[sw + S_FLAGS] & 1) vis++;
+          if (wordAt(U, sw + S_HWND) && wordAt(U, sw + S_FLAGS) & 1) vis++;
         }
       }
       console.log(
         `[executor-rootless] tick#${String(dbgTicks)} magic=${String(magicOk)} ver=${String(verOk)} ` +
-          `mbarH=${String(U[tableW + H_MBAR] | 0)} menus=${String(U[tableW + H_MENUCOUNT] | 0)} ` +
-          `front=${String(U[tableW + H_FRONT])} guestVisibleWindows=${String(vis)} yoreWindows=${String(views.size)}`,
+          `mbarH=${String(wordAt(U, tableW + H_MBAR) | 0)} menus=${String(wordAt(U, tableW + H_MENUCOUNT) | 0)} ` +
+          `front=${String(wordAt(U, tableW + H_FRONT))} guestVisibleWindows=${String(vis)} yoreWindows=${String(views.size)}`,
       );
     }
-    if (U[tableW + H_MAGIC] !== YORE_MAGIC) return; // engine not up yet
-    if (U[tableW + H_VERSION] !== 4 && U[tableW + H_VERSION] !== YORE_VERSION) return; // ABI mismatch
+    if (wordAt(U, tableW + H_MAGIC) !== YORE_MAGIC) return; // engine not up yet
+    if (wordAt(U, tableW + H_VERSION) !== 4 && wordAt(U, tableW + H_VERSION) !== YORE_VERSION)
+      return; // ABI mismatch
 
     // Menu bar strip + dropdown overlay (the Classic-style global bar).
-    const mbarH = U[tableW + H_MBAR] | 0;
-    const screenW = U[tableW + H_SCREENW] | 0;
+    const mbarH = wordAt(U, tableW + H_MBAR) | 0;
+    const screenW = wordAt(U, tableW + H_SCREENW) | 0;
     if (
       strip?.window &&
       strip.canvas &&
@@ -1125,7 +1140,7 @@ export function createRootlessCompositor(
     }
     if (!strip && mbarH > 0 && screenW > 0) mountStrip(screenW, mbarH);
     syncCursor();
-    const menuCount = U[tableW + H_MENUCOUNT] | 0;
+    const menuCount = wordAt(U, tableW + H_MENUCOUNT) | 0;
     syncMenus(menuCount);
     syncGrowOutline();
     // One gate for all Classic system chrome: the Platinum menubar strip
@@ -1151,17 +1166,17 @@ export function createRootlessCompositor(
     const live = new Set<number>();
     for (let i = 0; i < MAX_WINS; i++) {
       const slotW = tableW + HDR_WORDS + i * SLOT_WORDS;
-      const hwnd = U[slotW + S_HWND];
+      const hwnd = wordAt(U, slotW + S_HWND);
       if (!hwnd) continue;
-      const flags = U[slotW + S_FLAGS];
+      const flags = wordAt(U, slotW + S_FLAGS);
       const visible = (flags & 1) !== 0;
       if (!visible) continue;
       live.add(hwnd);
 
-      const gx = U[slotW + S_SX] | 0;
-      const gy = U[slotW + S_SY] | 0;
-      const w = U[slotW + S_SW] | 0;
-      const h = U[slotW + S_SH] | 0;
+      const gx = wordAt(U, slotW + S_SX) | 0;
+      const gy = wordAt(U, slotW + S_SY) | 0;
+      const w = wordAt(U, slotW + S_SW) | 0;
+      const h = wordAt(U, slotW + S_SH) | 0;
       if (w <= 0 || h <= 0) continue;
 
       let view = views.get(hwnd);
@@ -1173,7 +1188,7 @@ export function createRootlessCompositor(
         view = mountView(hwnd, decodeTitle(titleBytes), w, h, (flags & 4) !== 0);
         view.gx = gx;
         view.gy = gy;
-        view.lastTitleSeq = U[slotW + S_TITLESEQ];
+        view.lastTitleSeq = wordAt(U, slotW + S_TITLESEQ);
         views.set(hwnd, view);
         continue; // still mounting; blit after semantic window + flushBlit
       }
@@ -1232,7 +1247,7 @@ export function createRootlessCompositor(
         fitView(view);
       }
 
-      const titleSeq = U[slotW + S_TITLESEQ];
+      const titleSeq = wordAt(U, slotW + S_TITLESEQ);
       if (titleSeq !== view.lastTitleSeq) {
         view.lastTitleSeq = titleSeq;
         const titleBytes = u8().subarray(
@@ -1253,7 +1268,7 @@ export function createRootlessCompositor(
     // top of its siblings. This path covers guest-initiated raises too —
     // showWindowGroup → bringToFront is idempotent when already frontmost
     // as a cluster, and still re-orders siblings under independent-stack.
-    const frontHwnd = U[tableW + H_FRONT];
+    const frontHwnd = wordAt(U, tableW + H_FRONT);
     if (frontHwnd !== lastFrontHwnd) {
       lastFrontHwnd = frontHwnd;
       const fv = views.get(frontHwnd);
@@ -1282,7 +1297,7 @@ export function createRootlessCompositor(
     if (raf) cancelFrame(raf);
     raf = 0;
     if (mountCatchupTimer) clearTimeout(mountCatchupTimer);
-    mountCatchupTimer = 0;
+    mountCatchupTimer = null;
     mountCatchupUntil = 0;
     disposeResize?.();
     disposeResize = null;

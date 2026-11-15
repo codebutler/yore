@@ -1,15 +1,21 @@
-import { bindModuleWorkerFactory, type ModuleWorker } from "../../../platform/make-worker.ts";
-import { beginMagicSnifferSession, sniffMagic } from "./magic.ts";
+import { workerService, type HostWorker } from "../../../platform/host-worker.ts";
+import { createMagicSniffer } from "./magic.ts";
+import type { MagicReply, MagicRequest } from "./magic-contract.ts";
 import { expect, test } from "bun:test";
 
 test("sniffer shutdown drains requests, rejects late work, and cannot retire a new session", async () => {
   const moduleUrl = new URL("./magic.ts", import.meta.url).href;
+  const factoryUrl = new URL("./magic-worker-factory.ts", import.meta.url).href;
+  const hostUrl = new URL("../../../../scripts/native/worker-factories.ts", import.meta.url).href;
   const child = Bun.spawn(
     [
       process.execPath,
       "-e",
       `
     import assert from "node:assert/strict";
+    const {magicWorkers} = await import(${JSON.stringify(factoryUrl)});
+    const {nativeWorkerFactories} = await import(${JSON.stringify(hostUrl)});
+    const releaseHost = magicWorkers.bind(nativeWorkerFactories.magic);
     const {beginMagicSnifferSession, sniffMagic} = await import(${JSON.stringify(moduleUrl)});
     const stop = beginMagicSnifferSession();
     const bytes = new TextEncoder().encode("A plain text file.\\n");
@@ -22,6 +28,7 @@ test("sniffer shutdown drains requests, rejects late work, and cannot retire a n
     await stop();
     assert.equal((await sniffMagic(bytes)).mime, "text/plain");
     await stopReplacement();
+    await releaseHost();
     console.log("SNIFFER_CLOSED");
   `,
     ],
@@ -39,46 +46,56 @@ test("sniffer shutdown drains requests, rejects late work, and cannot retire a n
 for (const mode of ["empty-reply", "worker-failure"] as const) {
   test(`sniffer retains ${mode} and awaits failed-generation retirement`, async () => {
     const retirement = Promise.withResolvers<undefined>();
+    const terminationStarted = Promise.withResolvers<undefined>();
     const retired = new Error("retirement failed");
     let terminations = 0;
-    class FixtureWorker extends EventTarget implements ModuleWorker {
-      onmessage: Worker["onmessage"] = null;
-      onmessageerror: Worker["onmessageerror"] = null;
-      onerror: Worker["onerror"] = null;
-      postMessage(message: unknown): void {
-        if (typeof message !== "object" || message === null || !("id" in message)) {
-          throw new Error("Expected owner-issued sniffer request");
-        }
+    const replies = new Set<(reply: MagicReply) => void>();
+    const failures = new Set<(error: unknown) => void>();
+    const exits = new Set<() => void>();
+    const workerFailure = new Error("worker failed");
+    const raw: HostWorker<MagicRequest, MagicReply> = {
+      postMessage(request) {
         queueMicrotask(() => {
           if (mode === "empty-reply") {
-            this.onmessage?.call(
-              this,
-              new MessageEvent("message", { data: { id: message.id, error: "" } }),
-            );
+            for (const listener of replies) listener({ id: request.id, error: "" });
           } else {
-            this.onerror?.call(this, new ErrorEvent("error", { message: "worker failed" }));
+            for (const listener of failures) listener(workerFailure);
           }
         });
-      }
-      terminate(): Promise<void> {
+      },
+      onMessage(listener) {
+        replies.add(listener);
+        return () => replies.delete(listener);
+      },
+      onError(listener) {
+        failures.add(listener);
+        return () => failures.delete(listener);
+      },
+      onExit(listener) {
+        exits.add(listener);
+        return () => exits.delete(listener);
+      },
+      terminate() {
         terminations++;
+        terminationStarted.resolve(undefined);
         return retirement.promise;
-      }
-    }
-    const release = bindModuleWorkerFactory(() => new FixtureWorker());
-    const stop = beginMagicSnifferSession();
+      },
+    };
+    const fixtureWorkers = workerService<MagicRequest, MagicReply>("magic session fixture");
+    const release = fixtureWorkers.bind(() => raw);
+    const sniffer = createMagicSniffer(() => fixtureWorkers.create());
     try {
-      let failure: unknown;
+      let receivedFailure: unknown;
       try {
-        await sniffMagic(new Uint8Array([1]));
+        await sniffer.sniff(new Uint8Array([1]));
       } catch (error) {
-        failure = error;
+        receivedFailure = error;
       }
-      expect(failure).toBeInstanceOf(Error);
-      expect(failure instanceof Error ? failure.message : null).toBe(
+      expect(receivedFailure).toBeInstanceOf(Error);
+      expect(receivedFailure instanceof Error ? receivedFailure.message : null).toBe(
         mode === "empty-reply" ? "" : "worker failed",
       );
-      const closing = stop();
+      const closing = sniffer.dispose();
       let closed = false;
       const observed = closing.then(
         () => {
@@ -90,16 +107,15 @@ for (const mode of ["empty-reply", "worker-failure"] as const) {
           return error;
         },
       );
-      await Promise.resolve();
-      await Promise.resolve();
+      await terminationStarted.promise;
       expect(terminations).toBe(1);
       expect(closed).toBe(false);
       retirement.reject(retired);
       expect(await observed).toBe(retired);
     } finally {
       retirement.resolve(undefined);
-      await stop().catch(() => {});
-      release();
+      await sniffer.dispose().catch(() => {});
+      await release().catch(() => {});
     }
   });
 }

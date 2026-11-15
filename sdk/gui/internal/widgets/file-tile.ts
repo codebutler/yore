@@ -43,6 +43,32 @@ export function commitFileTileRename(
   return commitRename(tile, commit);
 }
 
+/** A file tile's picture size by default, in pixels. */
+const FILE_TILE_ICON = 24;
+
+/** The glyph metrics of a tile whose picture is `icon` pixels: the box
+ *  around it, its type mark and badge growing with it. At 24 these are the
+ *  classic 28/24/12/9. */
+function fileTileMetrics(icon: number) {
+  return {
+    box: icon + 4,
+    icon,
+    overlay: Math.max(12, Math.round(icon / 2)),
+    overlayOffset: -2,
+    badge: Math.max(9, Math.round(icon * 0.375)),
+  };
+}
+
+/** The widest a tile's name may be under an `icon`-pixel picture. */
+function fileTileLabelWidth(icon: number): number {
+  return Math.max(76, icon + 52);
+}
+
+/** The tile width an icon grid of `icon`-pixel file tiles needs. */
+export function fileTileWidth(icon: number): number {
+  return fileTileLabelWidth(Math.max(16, Math.round(icon))) + 4;
+}
+
 const SYNC_TOOLTIP = { up: "Uploading…", down: "Downloading…" } as const;
 
 /**
@@ -63,22 +89,19 @@ export class FileTile extends Text {
   }
   readonly #glyph: Icon;
   readonly #label: IconGridLabel;
+  #iconSize = FILE_TILE_ICON;
 
   /** A tile named `title`, with the glyph `spec` (a plain file's when null). */
   private constructor(title: string, spec: IconSpec | null, badges: FileTileBadges) {
     super();
     this.style("inline");
     this.#glyph = new Icon(spec ?? "px-file", {
-      box: 28,
-      icon: 24,
-      overlay: 12,
-      overlayOffset: -2,
-      badge: 9,
+      ...fileTileMetrics(FILE_TILE_ICON),
       isAlias: badges.isAlias ?? false,
       isShared: badges.isShared ?? false,
     });
     this.#label = new IconGridLabel(title)
-      .maxW(76)
+      .maxW(fileTileLabelWidth(FILE_TILE_ICON))
       .lineHeight(1.1)
       .textAlign("center")
       .wordBreak("break-word");
@@ -108,6 +131,21 @@ export class FileTile extends Text {
   spec(value: IconSpec | null): this {
     this.#glyph.spec(value);
     return this;
+  }
+
+  /** The size of the file's picture, in pixels (24 by default): its glyph
+   *  or thumbnail, and the room its name has under it. */
+  iconSize(px: number): this {
+    const icon = Math.max(16, Math.round(px));
+    this.#iconSize = icon;
+    this.#glyph.metrics(fileTileMetrics(icon));
+    this.#label.maxW(fileTileLabelWidth(icon));
+    return this;
+  }
+
+  /** The size of the file's picture, in pixels. */
+  getIconSize(): number {
+    return this.#iconSize;
   }
 
   /** The syncing badge, and the tooltip naming its direction. */

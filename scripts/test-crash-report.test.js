@@ -398,7 +398,7 @@ test("no test title carries a runner status marker", () => {
       for (const [, , title] of readFileSync(file, "utf8").matchAll(TITLE)) {
         titles++;
         if (RUNNER_MARKERS.some((m) => title.includes(m))) {
-          offenders.push(`${file.slice(root.length)}: ${title}`);
+          offenders.push(`${file.slice(root.length)}: ${String(title)}`);
         }
       }
     }

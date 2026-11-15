@@ -2,6 +2,7 @@
 // the classic string-options face over the same drop-down).
 
 import { Style } from "../style.ts";
+import { requiredItem } from "../../../std/array.ts";
 import type { MenuHandle, MenuItem } from "../menu-engine.ts";
 import { effect, signal, untrack, type ReadSignal } from "../../../std/signal.ts";
 import { Icon } from "./icon.ts";
@@ -310,7 +311,7 @@ export class Select extends Widget {
     const items = this.#optionsNow().items;
     if (!Number.isInteger(index) || index < 0 || index >= items.length)
       throw new RangeError(`Select.getOption: no option at ${String(index)}.`);
-    return items[index];
+    return requiredItem(items, index);
   }
 
   /** The index of an option, or -1. */

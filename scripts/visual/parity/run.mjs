@@ -41,7 +41,7 @@ if (args.timeout) limits.push("--deadline", String(Date.now() + Number(args.time
 const step = (command) => {
   console.log(`$ ${command.join(" ")}`);
   const result = spawnSync(process.execPath, command, { stdio: "inherit" });
-  if (result.status !== 0) throw new Error(`${command[0]} exited ${String(result.status)}`);
+  if (result.status !== 0) throw new Error(`${String(command[0])} exited ${String(result.status)}`);
 };
 
 for (const renderer of renderers) {

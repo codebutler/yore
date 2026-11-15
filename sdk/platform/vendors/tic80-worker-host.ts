@@ -6,6 +6,7 @@
 // typed values and capability handles with it.
 
 import type { WorkerWebGL, WorkerSurfaceValue } from "../renderer/worker-surface-contract.ts";
+import createTic80 from "../../../vendor/tic80/tic80.mjs";
 import { watchCanvasCommits } from "../worker-canvas-commits.ts";
 import { NativeWorkerWebGLCanvas } from "../native/webgl/worker-canvas.ts";
 import { SoftwareCanvas } from "../../std/software-canvas2d.ts";
@@ -169,7 +170,7 @@ export interface Tic80WorkerHost {
   /** `onCommit` fires once per turn in which the engine drew — the surface
    *  commit a display-paced host needs (the engine cannot be asked to post it). */
   canvas(value: Tic80CanvasTransfer, onCommit?: () => void): Promise<Tic80CanvasCapability>;
-  loadModule(base: string, config: Tic80ModuleConfig): Promise<void>;
+  loadModule(config: Tic80ModuleConfig): Promise<void>;
   mountLiveFileSystem(factory: (fileSystem: Tic80FileSystem) => Tic80MountDriver): void;
   dispatchInput(data: Tic80Input): void;
   stopAudio(): void;
@@ -308,27 +309,22 @@ export function installTic80WorkerHost(): Tic80WorkerHost {
       });
       return surface as unknown as Tic80CanvasCapability;
     },
-    async loadModule(base, config) {
-      Object.assign(self, { Module: config });
-      const url = base + "vendor/tic80/tic80.js";
-      if (typeof guest.importScripts === "function") guest.importScripts(url);
-      else {
-        const response = await fetch(url);
-        if (!response.ok) throw new Error(`Failed to load TIC-80: ${String(response.status)}`);
-        // Execute only the fixed vendored classic bundle with its expected worker environment.
-        // oxlint-disable-next-line typescript/no-implied-eval
-        const initialize = new Function(
-          "module",
-          "process",
-          "var Module=self.Module;\n" +
-            (await response.text()) +
-            "\nself.Module=Module;self.FS=FS;",
-        ) as (this: typeof globalThis, module: undefined, process: undefined) => unknown;
-        initialize.call(self, undefined, undefined);
-      }
-      if (guest.specialHTMLTargets)
-        for (const key of ["#canvas", "canvas", "#tic80-canvas", "tic80-canvas"])
-          guest.specialHTMLTargets[key] = surface;
+    loadModule(config) {
+      const module: unknown = createTic80(config);
+      if (
+        typeof module !== "object" ||
+        module === null ||
+        !("FS" in module) ||
+        !("specialHTMLTargets" in module)
+      )
+        throw new TypeError("TIC-80 bundle did not return its runtime");
+      Object.assign(self, { Module: module, FS: module.FS });
+      const targets = module.specialHTMLTargets;
+      if (typeof targets !== "object" || targets === null)
+        throw new TypeError("TIC-80 runtime has no canvas targets");
+      for (const key of ["#canvas", "canvas", "#tic80-canvas", "tic80-canvas"])
+        Reflect.set(targets, key, surface);
+      return Promise.resolve();
     },
     mountLiveFileSystem(factory) {
       const vmFS = guest.FS;

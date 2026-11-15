@@ -5,6 +5,7 @@ import type { DesktopPointerSample, DesktopRightClickSample } from "./input-cont
 import type { ThemePalette } from "./theme-palette.ts";
 import type { TypographyState } from "./renderer/types.ts";
 import { AsyncRetirement } from "./async-retirement.ts";
+import type { TextCaretStyle } from "./renderer/text-caret.ts";
 
 export interface UiScheduler {
   now(): number;
@@ -31,6 +32,7 @@ export interface UiEnvironmentServices {
       readonly palette: ThemePalette;
       readonly colorScheme: "light" | "dark";
       readonly reducedMotion: boolean;
+      readonly textCaretStyle?: TextCaretStyle;
     };
     subscribe(listener: () => void): Dispose;
   };

@@ -3,24 +3,29 @@
 const pending = new Map<number, () => void>();
 let nextToken = 1;
 
+/** The browser's animation-frame pair, which native runtimes lack. */
+interface AnimationFrames {
+  requestAnimationFrame(callback: (time: number) => void): number;
+  cancelAnimationFrame(id: number): void;
+}
+const scope: typeof globalThis & Partial<AnimationFrames> = globalThis;
+
+function hasAnimationFrames(host: typeof scope): host is typeof scope & AnimationFrames {
+  return typeof host.requestAnimationFrame === "function";
+}
+
 export function requestFrame(callback: (time: number) => void): number {
   const token = nextToken++;
   const run = (time: number) => {
     pending.delete(token);
     callback(time);
   };
-  if (typeof globalThis.requestAnimationFrame === "function") {
-    const id = globalThis.requestAnimationFrame(run);
-    pending.set(token, () => {
-      globalThis.cancelAnimationFrame(id);
-    });
+  if (hasAnimationFrames(scope)) {
+    const id = scope.requestAnimationFrame(run);
+    pending.set(token, () => scope.cancelAnimationFrame(id));
   } else {
-    const id = setTimeout(() => {
-      run(performance.now());
-    }, 16);
-    pending.set(token, () => {
-      clearTimeout(id);
-    });
+    const id = setTimeout(() => run(performance.now()), 16);
+    pending.set(token, () => clearTimeout(id));
   }
   return token;
 }

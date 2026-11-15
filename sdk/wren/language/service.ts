@@ -1,3 +1,4 @@
+import { defined as checkedInvariant } from "../invariants.ts";
 import { itemAt } from "../../std/array.ts";
 // The Wren language service — pure, headless, bun-tested. One resolver for
 // every code-intelligence feature of a Wren editor: what a hover says, where
@@ -66,6 +67,7 @@ import {
   classObject,
   cls as classType,
   mayBeNull,
+  NULL,
   nonNull,
   sameType,
   type Field,
@@ -250,12 +252,12 @@ function around<T>(
   let best = -1;
   while (lo <= hi) {
     const mid = (lo + hi) >> 1;
-    if (from(items[mid]) <= offset) {
+    if (from(checkedInvariant(items[mid], "required items[mid]")) <= offset) {
       best = mid;
       lo = mid + 1;
     } else hi = mid - 1;
   }
-  const item = best >= 0 ? items[best] : null;
+  const item = best >= 0 ? checkedInvariant(items[best], "required items[best]") : null;
   return item && offset <= to(item) ? item : null;
 }
 
@@ -281,7 +283,7 @@ function assignmentsOf(scopes: UnitScopes): ReadonlyMap<string, readonly number[
     byName = new Map();
     const t = scopes.tokens;
     for (let k = 0; k < t.length; k++) {
-      const x = t[k];
+      const x = checkedInvariant(t[k], "required t[k]");
       if (x.kind !== "ident" || t[k + 1]?.text !== "=" || t[k - 1]?.text === ".") continue;
       const list = byName.get(x.text);
       if (list) list.push(x.start);
@@ -336,7 +338,7 @@ function outlineMember(
   const base = m.name.replace(/=$/, "");
   let nameTok: Token | undefined;
   for (let k = tokenIndexFrom(scopes.tokens, m.start); k < scopes.tokens.length; k++)
-    if (scopes.tokens[k].text === base) {
+    if (checkedInvariant(scopes.tokens[k], "required scopes.tokens[k]").text === base) {
       nameTok = scopes.tokens[k];
       break;
     }
@@ -362,6 +364,12 @@ function outlineMember(
     ...(description ? { description } : {}),
     definition: { kind: "source", unit: unit.id, line: pos.line, col: pos.col },
     ...(m.foreign ? { foreign: true } : {}),
+    ...(!returns && m.returnsNothing && kind !== "constructor" && kind !== "setter"
+      ? { returnsNothing: true }
+      : {}),
+    ...(!returns && m.expressionBody && kind !== "constructor" && kind !== "setter"
+      ? { resultExpression: m.expressionBody }
+      : {}),
     ...(deprecated !== undefined ? { deprecated } : {}),
   };
 }
@@ -455,8 +463,8 @@ function openerOf(tokens: readonly Token[], close: number): number {
   if (!open) return -1;
   let depth = 0;
   for (let k = close; k >= 0; k--) {
-    const x = tokens[k].text;
-    if (tokens[k].kind !== "punct") continue;
+    const x = checkedInvariant(tokens[k], "required tokens[k]").text;
+    if (checkedInvariant(tokens[k], "required tokens[k]").kind !== "punct") continue;
     if (x === shut) depth++;
     else if (x === open && --depth === 0) return k;
   }
@@ -470,8 +478,8 @@ function closerOf(tokens: readonly Token[], open: number): number {
   const shut = opened === "(" ? ")" : opened === "[" ? "]" : opened === "{" ? "}" : null;
   let depth = 0;
   for (let k = open; k < tokens.length; k++) {
-    const x = tokens[k].text;
-    if (tokens[k].kind !== "punct") continue;
+    const x = checkedInvariant(tokens[k], "required tokens[k]").text;
+    if (checkedInvariant(tokens[k], "required tokens[k]").kind !== "punct") continue;
     if (x === opened) depth++;
     else if (x === shut && --depth === 0) return k;
   }
@@ -522,7 +530,8 @@ const NOT_INDEXED = new Set([...NOT_CALLS, "else"]);
  *  A value on an earlier line ends its statement there. */
 function indexes(tokens: readonly Token[], k: number): boolean {
   const before = itemAt(tokens, k - 1);
-  if (!before || before.line !== tokens[k].line) return false;
+  if (!before || before.line !== checkedInvariant(tokens[k], "required tokens[k]").line)
+    return false;
   if (before.kind === "ident") return !NOT_INDEXED.has(before.text);
   // `if (ready) [1]`: a statement's condition, not a value.
   if (before.text === ")") {
@@ -595,7 +604,7 @@ function paramNames(m: LangMember): string[] {
     ? m.params.map((p) => p.name)
     : parameterSpans(m.display, 0).map((s) => m.display.slice(s.start, s.end));
   return names.map((raw, i) => {
-    const name = raw.split(/:| as /)[0].trim();
+    const name = checkedInvariant(raw.split(/:| as /)[0], "required raw.split(/:| as /)[0]").trim();
     return /^[a-z][A-Za-z0-9_]*$/.test(name) ? name : `arg${String(i + 1)}`;
   });
 }
@@ -932,9 +941,11 @@ export function createWrenLanguageService(opts: LanguageServiceOptions): WrenLan
     const classes = receiverClasses(type);
     if (!classes) return [];
     const per = classes.map((c) => classMembers(c.name, c.static));
-    if (per.length === 1) return per[0];
+    if (per.length === 1) return checkedInvariant(per[0], "required per[0]");
     const rest = per.slice(1).map((l) => new Set(l.map((x) => x.member.name)));
-    return per[0].filter((x) => rest.every((names) => names.has(x.member.name)));
+    return checkedInvariant(per[0], "required per[0]").filter((x) =>
+      rest.every((names) => names.has(x.member.name)),
+    );
   }
   function classMembers(
     className: string,
@@ -1029,7 +1040,7 @@ export function createWrenLanguageService(opts: LanguageServiceOptions): WrenLan
     const itemEnd = (k: number, close: number) => {
       let depth = 0;
       for (; k < close; k++) {
-        const x = t[k].text;
+        const x = checkedInvariant(t[k], "required t[k]").text;
         if (x === "(" || x === "[" || x === "{") depth++;
         else if (x === ")" || x === "]" || x === "}") depth--;
         else if (x === "," && depth === 0) break;
@@ -1087,7 +1098,7 @@ export function createWrenLanguageService(opts: LanguageServiceOptions): WrenLan
         const end = itemEnd(j, k - 1);
         let colon = -1;
         for (let c = j, depth = 0; c < end; c++) {
-          const x = t[c].text;
+          const x = checkedInvariant(t[c], "required t[c]").text;
           if (x === "(" || x === "[" || x === "{") depth++;
           else if (x === ")" || x === "]" || x === "}") depth--;
           else if (x === ":" && depth === 0) {
@@ -1139,17 +1150,17 @@ export function createWrenLanguageService(opts: LanguageServiceOptions): WrenLan
         continue;
       }
       if (t[k]?.text === "." && t[k + 1]?.kind === "ident" && k + 1 < to) {
-        parts.push(t[k + 1].text);
+        parts.push(checkedInvariant(t[k + 1], "required t[k + 1]").text);
         k += 2;
         continue;
       }
       break;
     }
     // A comparison makes it something else.
-    if (k < to && COMPARISON.has(t[k].text)) return undefined;
+    if (k < to && COMPARISON.has(checkedInvariant(t[k], "required t[k]").text)) return undefined;
     // So may any operator; a certain answer reads the whole expression.
     if (k < to) return undefined;
-    if (base) return walkType(base, parts, ctx.inferring, calls);
+    if (base) return walkType(base, parts, calls);
     const at = contextAt(ctx.unit, first.start, ctx.inferring);
     return resolveChain(at, parts, calls)?.type;
   }
@@ -1157,24 +1168,18 @@ export function createWrenLanguageService(opts: LanguageServiceOptions): WrenLan
   function walkType(
     type: Type,
     names: readonly string[],
-    inferring: Set<string>,
     calls: readonly (CallSite | undefined)[] = [],
   ): Type | undefined {
     let r: Type | undefined = type;
     for (const [i, name] of names.entries()) {
       if (!r) return undefined;
-      r = step(r, name, inferring, calls[i])?.type;
+      r = step(r, name, calls[i])?.type;
     }
     return r;
   }
   /** One step of a chain from a value of class `via`: a member, or a
    *  subscript (`[]`) into a List's or Map's elements. */
-  function step(
-    via: Type,
-    name: string,
-    inferring: Set<string>,
-    site?: CallSite,
-  ): Resolution | null {
+  function step(via: Type, name: string, site?: CallSite): Resolution | null {
     const called = site !== undefined;
     if (name.startsWith("[]")) {
       // A record read by a string literal gives that field's type; any
@@ -1327,7 +1332,7 @@ export function createWrenLanguageService(opts: LanguageServiceOptions): WrenLan
       if (open + 1 < end) {
         args = 1;
         for (let k = open + 1, depth = 0; k < end; k++) {
-          const x = t[k].text;
+          const x = checkedInvariant(t[k], "required t[k]").text;
           if (x === "(" || x === "[" || x === "{") depth++;
           else if (x === ")" || x === "]" || x === "}") depth--;
           else if (x === "," && depth === 0) args++;
@@ -1340,7 +1345,11 @@ export function createWrenLanguageService(opts: LanguageServiceOptions): WrenLan
     let via: Type | undefined;
     if (t[end - 1]?.text === ".") {
       const start = chainStart(t, end - 2);
-      via = inferTokens(contextAt(ctx.unit, t[start].start, ctx.inferring), start, end - 1);
+      via = inferTokens(
+        contextAt(ctx.unit, checkedInvariant(t[start], "required t[start]").start, ctx.inferring),
+        start,
+        end - 1,
+      );
     } else via = receiverType(contextAt(ctx.unit, name.start, ctx.inferring)) ?? undefined;
     if (!via) return undefined;
     const members = overloadsOf(via, name.text);
@@ -1401,9 +1410,37 @@ export function createWrenLanguageService(opts: LanguageServiceOptions): WrenLan
   function inferMember(owner: LangClass, member: LangMember): Type | undefined {
     if (member.returns) return member.returns;
     if (!fromSource(owner) || member.definition?.kind !== "source") return undefined;
-    // An override says what it returns by what it overrides (§ 3.9); a
-    // body says nothing certain (it may return other things elsewhere).
-    return overridden(owner.name, member.name, member.isStatic, arityOf(member))?.returns;
+    // An override says what it returns by what it overrides (§ 3.9). A
+    // body says nothing certain, except one that can only give back null.
+    const declared = overridden(owner.name, member.name, member.isStatic, arityOf(member))?.returns;
+    if (declared) return declared;
+    if (member.returnsNothing) return NULL;
+    return member.resultExpression
+      ? expressionResult(member.definition.unit, member.resultExpression)
+      : undefined;
+  }
+  /** Members whose one-line body is being typed, so `a { b }` / `b { a }`
+   *  ends instead of recursing. */
+  const typingBodies = new Set<string>();
+  /** The certain type of a one-line body's expression, or undefined. */
+  function expressionResult(
+    unitId: string,
+    [start, end]: readonly [number, number],
+  ): Type | undefined {
+    const key = `${unitId}:${String(start)}`;
+    const unit = unitNamed(unitId);
+    if (!unit || typingBodies.has(key)) return undefined;
+    typingBodies.add(key);
+    try {
+      const tokens = analyze(unit.source).tokens;
+      const from = tokenIndexFrom(tokens, start);
+      let to = from;
+      while (to < tokens.length && checkedInvariant(tokens[to], "required tokens[to]").end <= end)
+        to++;
+      return inferTokens(contextAt(unit, start), from, to);
+    } finally {
+      typingBodies.delete(key);
+    }
   }
 
   // ── Resolution ───────────────────────────────────────────────────────────
@@ -1484,7 +1521,7 @@ export function createWrenLanguageService(opts: LanguageServiceOptions): WrenLan
     if (shut <= open + 1) return out;
     let from = open + 1;
     for (let k = from, depth = 0; k <= shut; k++) {
-      const x = t[k].text;
+      const x = checkedInvariant(t[k], "required t[k]").text;
       if (k === shut || (x === "," && depth === 0)) {
         out.push([from, k]);
         from = k + 1;
@@ -1499,15 +1536,23 @@ export function createWrenLanguageService(opts: LanguageServiceOptions): WrenLan
   function blockResult(ctx: Context, block: readonly [number, number]): Type | undefined {
     const t = ctx.scopes.tokens;
     const [open, shut] = block;
-    if (t[shut].line !== t[open].line) return undefined;
+    if (
+      checkedInvariant(t[shut], "required t[shut]").line !==
+      checkedInvariant(t[open], "required t[open]").line
+    )
+      return undefined;
     let from = open + 1;
     if (t[from]?.text === "|") {
       from++;
-      while (from < shut && t[from].text !== "|") from++;
+      while (from < shut && checkedInvariant(t[from], "required t[from]").text !== "|") from++;
       from++;
     }
     if (from >= shut) return undefined;
-    return inferTokens(contextAt(ctx.unit, t[from].start, ctx.inferring), from, shut);
+    return inferTokens(
+      contextAt(ctx.unit, checkedInvariant(t[from], "required t[from]").start, ctx.inferring),
+      from,
+      shut,
+    );
   }
   /** A call's type arguments (a generic method's own, and for a
    *  constructor its class's), from the types of what it is given: each
@@ -1751,7 +1796,7 @@ export function createWrenLanguageService(opts: LanguageServiceOptions): WrenLan
     let r = resolveHead(ctx, head);
     for (const [i, name] of rest.entries()) {
       if (!r?.type) return null;
-      r = step(r.type, name, ctx.inferring, calls[i + 1]);
+      r = step(r.type, name, calls[i + 1]);
     }
     return r;
   }
@@ -2185,7 +2230,7 @@ export function createWrenLanguageService(opts: LanguageServiceOptions): WrenLan
     let k = -1;
     for (let lo = 0, hi = tokens.length - 1; lo <= hi; ) {
       const mid = (lo + hi) >> 1;
-      if (tokens[mid].start < offset) {
+      if (checkedInvariant(tokens[mid], "required tokens[mid]").start < offset) {
         k = mid;
         lo = mid + 1;
       } else hi = mid - 1;
@@ -2210,8 +2255,8 @@ export function createWrenLanguageService(opts: LanguageServiceOptions): WrenLan
     let depth = 0;
     let commas = 0;
     const frames: number[] = [];
-    for (; k >= 0 && tokens[k].start >= floor; k--) {
-      const tok = tokens[k];
+    for (; k >= 0 && checkedInvariant(tokens[k], "required tokens[k]").start >= floor; k--) {
+      const tok = checkedInvariant(tokens[k], "required tokens[k]");
       if (tok.kind !== "punct") continue;
       const x = tok.text;
       if (x === ")" || x === "]" || x === "}") depth++;
@@ -2228,8 +2273,12 @@ export function createWrenLanguageService(opts: LanguageServiceOptions): WrenLan
         commas = 0;
       } else if (x === "," && depth === 0) commas++;
     }
-    if (k < 0 || tokens[k].start < floor) return null;
-    if (tokens[k].text !== "(" && !(subscripts && tokens[k].text === "[")) return null;
+    if (k < 0 || checkedInvariant(tokens[k], "required tokens[k]").start < floor) return null;
+    if (
+      checkedInvariant(tokens[k], "required tokens[k]").text !== "(" &&
+      !(subscripts && checkedInvariant(tokens[k], "required tokens[k]").text === "[")
+    )
+      return null;
     return { open: k, argument: commas, frames };
   }
 
@@ -2244,7 +2293,11 @@ export function createWrenLanguageService(opts: LanguageServiceOptions): WrenLan
     if (tokens[open]?.text === "[") {
       const start = chainStart(tokens, open - 1);
       if (start >= open) return null;
-      const via = inferTokens(contextAt(unit, tokens[start].start), start, open);
+      const via = inferTokens(
+        contextAt(unit, checkedInvariant(tokens[start], "required tokens[start]").start),
+        start,
+        open,
+      );
       const found = via ? overloadsOf(via, "[]") : [];
       if (!via || found.length === 0) return null;
       found.sort((a, b) => arityOf(a.member) - arityOf(b.member));
@@ -2257,7 +2310,11 @@ export function createWrenLanguageService(opts: LanguageServiceOptions): WrenLan
     const ctx = contextAt(unit, name.start);
     if (tokens[open - 2]?.text === ".") {
       const start = chainStart(tokens, open - 3);
-      via = inferTokens(contextAt(unit, tokens[start].start), start, open - 2);
+      via = inferTokens(
+        contextAt(unit, checkedInvariant(tokens[start], "required tokens[start]").start),
+        start,
+        open - 2,
+      );
       if (via) found = overloadsOf(via, name.text);
     } else {
       const r = resolveHead(ctx, name.text);
@@ -2288,7 +2345,7 @@ export function createWrenLanguageService(opts: LanguageServiceOptions): WrenLan
     if (close > open + 1) {
       written = 1;
       for (let j = open + 1, d = 0; j < close; j++) {
-        const x = tokens[j].text;
+        const x = checkedInvariant(tokens[j], "required tokens[j]").text;
         if (x === "(" || x === "[" || x === "{") d++;
         else if (x === ")" || x === "]" || x === "}") d--;
         else if (x === "," && d === 0) written++;
@@ -2312,22 +2369,34 @@ export function createWrenLanguageService(opts: LanguageServiceOptions): WrenLan
     const floor = here.member?.bodyStart ?? (here.cls ? here.cls.open + 1 : 0);
     // A string or comment the caret is inside is no place for help.
     const k = tokenBefore(tokens, offset);
-    if (k >= 0 && tokens[k].kind === "string" && tokens[k].end > offset) return null;
+    if (
+      k >= 0 &&
+      checkedInvariant(tokens[k], "required tokens[k]").kind === "string" &&
+      checkedInvariant(tokens[k], "required tokens[k]").end > offset
+    )
+      return null;
     let call = enclosingCall(tokens, k, floor, false, true);
     let callee = call && calleeAt(unit, tokens, call.open);
     // A subscript whose `[]` is unknown (an untyped value, a class without
     // one) is an argument like any other: help for the call around it. A
     // list literal resets the argument count, so scanning on from before
     // its `[` counts the outer call's arguments.
-    while (call && !callee && tokens[call.open].text === "[") {
+    while (
+      call &&
+      !callee &&
+      checkedInvariant(tokens[call.open], "required tokens[call.open]").text === "["
+    ) {
       call = enclosingCall(tokens, call.open - 1, floor, false, true);
       callee = call && calleeAt(unit, tokens, call.open);
     }
     if (!call || !callee) return null;
     const { via, found } = callee;
     const active = activeOverload(tokens, call.open, call.argument, found);
-    const arity = arityOf(found[active].member);
-    const pos = positionOf(scopes, tokens[call.open].start);
+    const arity = arityOf(checkedInvariant(found[active], "required found[active]").member);
+    const pos = positionOf(
+      scopes,
+      checkedInvariant(tokens[call.open], "required tokens[call.open]").start,
+    );
     return {
       line: pos.line,
       col: pos.col,
@@ -2361,12 +2430,17 @@ export function createWrenLanguageService(opts: LanguageServiceOptions): WrenLan
     const prev = itemAt(tokens, k);
     if (prev?.kind !== "ident" || !/^(as|of|or)$/.test(prev.text)) return null;
     let first = k;
-    while (first > 0 && tokens[first - 1].line === prev.line) first--;
+    while (
+      first > 0 &&
+      checkedInvariant(tokens[first - 1], "required tokens[first - 1]").line === prev.line
+    )
+      first--;
     if (tokens[first]?.text === "import") return null;
     if (prev.text === "of" && tokens[k - 1]?.text !== "(") return null;
     if (prev.text === "or") {
       let typed = false;
-      for (let j = first; j < k; j++) if (tokens[j].text === "as") typed = true;
+      for (let j = first; j < k; j++)
+        if (checkedInvariant(tokens[j], "required tokens[j]").text === "as") typed = true;
       if (!typed) return null;
     }
     const options: ArgumentCompletions["options"][number][] = [];
@@ -2406,7 +2480,7 @@ export function createWrenLanguageService(opts: LanguageServiceOptions): WrenLan
     const here = contextAt(unit, offset);
     const floor = here.member?.bodyStart ?? (here.cls ? here.cls.open + 1 : 0);
     let k = tokenBefore(tokens, offset);
-    const tok = k >= 0 ? tokens[k] : null;
+    const tok = k >= 0 ? checkedInvariant(tokens[k], "required tokens[k]") : null;
     // Where the word being completed starts, and whether it is inside quotes.
     let from = offset;
     let inString = false;
@@ -2424,7 +2498,13 @@ export function createWrenLanguageService(opts: LanguageServiceOptions): WrenLan
     if (inString && tokens[k]?.text === "[" && k > 0) {
       const start = chainStart(tokens, k - 1);
       const via =
-        start <= k - 1 ? inferTokens(contextAt(unit, tokens[start].start), start, k) : undefined;
+        start <= k - 1
+          ? inferTokens(
+              contextAt(unit, checkedInvariant(tokens[start], "required tokens[start]").start),
+              start,
+              k,
+            )
+          : undefined;
       const fields = via && recordFields(via);
       if (fields) {
         const pos = positionOf(scopes, from);
@@ -2448,7 +2528,10 @@ export function createWrenLanguageService(opts: LanguageServiceOptions): WrenLan
     const callee = calleeAt(unit, tokens, call.open);
     if (!callee) return null;
     const { found } = callee;
-    const member = found[activeOverload(tokens, call.open, call.argument, found)].member;
+    const member = checkedInvariant(
+      found[activeOverload(tokens, call.open, call.argument, found)],
+      "required found[activeOverload(tokens, call.open, call.argument, found)]",
+    ).member;
     const given = member.params?.[call.argument]?.type;
     if (!given) return null;
     // A program's record is held by name: its fields, for the options.
@@ -2457,8 +2540,9 @@ export function createWrenLanguageService(opts: LanguageServiceOptions): WrenLan
     const steps: ArgumentStep[] = [];
     const frames = [...call.frames].reverse();
     for (let i = 0; i < frames.length; i++) {
-      const openAt = frames[i];
-      const until = i + 1 < frames.length ? frames[i + 1] : k + 1;
+      const openAt = checkedInvariant(frames[i], "required frames[i]");
+      const until =
+        i + 1 < frames.length ? checkedInvariant(frames[i + 1], "required frames[i + 1]") : k + 1;
       const step = stepIn(tokens, openAt, until);
       if (!step) return null;
       steps.push(step);
@@ -2636,7 +2720,11 @@ export function createWrenLanguageService(opts: LanguageServiceOptions): WrenLan
     valueIn(unit: SourceUnit, from: number, to: number): Type | undefined {
       const t = analyze(unit.source).tokens;
       if (from < 0 || to > t.length || from >= to) return undefined;
-      return inferTokens(contextAt(unit, t[from].start), from, to);
+      return inferTokens(
+        contextAt(unit, checkedInvariant(t[from], "required t[from]").start),
+        from,
+        to,
+      );
     },
     paramType(found: { owner: LangClass; member: LangMember }, via: Type, index: number) {
       const p = found.member.params?.[index]?.type;
@@ -2651,7 +2739,11 @@ export function createWrenLanguageService(opts: LanguageServiceOptions): WrenLan
       if (end < 0 || end >= t.length) return undefined;
       const start = chainStart(t, end);
       if (start > end) return undefined;
-      return inferTokens(contextAt(unit, t[start].start), start, end + 1);
+      return inferTokens(
+        contextAt(unit, checkedInvariant(t[start], "required t[start]").start),
+        start,
+        end + 1,
+      );
     },
     receiverAt: (unit: SourceUnit, offset: number) => receiverType(contextAt(unit, offset)),
     resolveAt: (unit: SourceUnit, offset: number, parts: readonly string[]) =>
@@ -2788,8 +2880,8 @@ export function createWrenLanguageService(opts: LanguageServiceOptions): WrenLan
         seen.add(id);
         let nameAt = m.start;
         for (let k = tokenIndexFrom(scopes.tokens, m.start); k < scopes.tokens.length; k++)
-          if (scopes.tokens[k].text === name) {
-            nameAt = scopes.tokens[k].start;
+          if (checkedInvariant(scopes.tokens[k], "required scopes.tokens[k]").text === name) {
+            nameAt = checkedInvariant(scopes.tokens[k], "required scopes.tokens[k]").start;
             break;
           }
         out.push({ name, kind, container: cls.name, definition: at(nameAt), unit: unit.id });
@@ -2874,7 +2966,12 @@ export function createWrenLanguageService(opts: LanguageServiceOptions): WrenLan
         const scopes = analyze(unit.source);
         const tokens = scopes.tokens;
         let to = tokens.length;
-        while (to > 0 && (tokens[to - 1].text === "" || tokens[to - 1].text === "\n")) to--;
+        while (
+          to > 0 &&
+          (checkedInvariant(tokens[to - 1], "required tokens[to - 1]").text === "" ||
+            checkedInvariant(tokens[to - 1], "required tokens[to - 1]").text === "\n")
+        )
+          to--;
         if (to === 0) return null;
         const ctx = contextAt(unit, 0);
         return inferTokens(ctx, 0, to) ?? null;

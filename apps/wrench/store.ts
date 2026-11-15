@@ -164,6 +164,7 @@ import {
   moveCommand,
   popupById,
   renamePopup as renamePopupIn,
+  setCommandBind,
   setCommandProp,
   setPopupItems as setPopupItemsIn,
   setToolbar as setToolbarIn,
@@ -645,6 +646,9 @@ export interface WrenchStore {
   canStepCommand(id: string, step: CommandStep): boolean;
   /** Set one property of a command; the message to show when it is refused. */
   setCommandProp(id: string, key: CommandPropKey, value: string | boolean | null): string | null;
+  /** Bind a command's Enabled, Checked, Text or Icon to a formula (null
+   *  unbinds), one step; the message to show when it is refused. */
+  setCommandBind(id: string, key: string, formula: string | null): string | null;
   /** The method the command's Run runs: its Handler, written when it is not
    *  yet — and wired first to a new method when it has none (one step). The
    *  caret for its body. */
@@ -813,7 +817,7 @@ export function wrenchShortcut(
     return standardChord(command as StandardCommand, on);
   // A Mac keyboard's Delete key is Backspace (⌫).
   if (command === "delete" && on === "mac") return "backspace";
-  return Object.hasOwn(WRENCH_SHORTCUTS, command) ? WRENCH_SHORTCUTS[command] : null;
+  return propertyAt(WRENCH_SHORTCUTS, command) ?? null;
 }
 
 /** Every chord a command runs on, the one its hint shows first. */
@@ -1138,7 +1142,10 @@ export function createWrenchStore(initial: FormDoc, options: WrenchStoreOptions 
 
   /** "button1", or "3 controls". */
   function namesOf(ids: readonly string[], d: FormDoc = doc.get()): string {
-    if (ids.length === 1) return controlIn(d, ids[0])?.name ?? "control";
+    if (ids.length === 1) {
+      const id = ids[0];
+      return id === undefined ? "control" : (controlIn(d, id)?.name ?? "control");
+    }
     return `${String(ids.length)} controls`;
   }
 
@@ -1681,14 +1688,21 @@ export function createWrenchStore(initial: FormDoc, options: WrenchStoreOptions 
               ? { x: change.x, y: change.y, width: change.width, height: change.height }
               : { x: change.x, y: change.y, ...types().type(change.token).defaultSize },
           });
-          // Drawn into a Row/Column: at its place among the controls there.
-          // A UserControl from a pack it does not import yet brings its import
-          // (F15.5).
+          // A drawn size is explicit; a click keeps the control's default sizing.
+          const placedDoc = change.dragged
+            ? setProp(
+                setProp(added.doc, added.control.id, "widthSizing", "fixed"),
+                added.control.id,
+                "heightSizing",
+                "fixed",
+              )
+            : added.doc;
+          // A UserControl from a pack it does not import yet brings its import (F15.5).
           record(
             withImport(
               change.index === undefined
-                ? added.doc
-                : placeInStack(added.doc, [added.control.id], change.index),
+                ? placedDoc
+                : placeInStack(placedDoc, [added.control.id], change.index),
               change.token,
             ),
             `Add ${added.control.name}`,
@@ -1698,7 +1712,6 @@ export function createWrenchStore(initial: FormDoc, options: WrenchStoreOptions 
           break;
         }
         case "move": {
-          // Dropped into (or out of) a container: its frame, and on top there.
           const positions = change.positions;
           let next =
             change.parent !== undefined
@@ -1711,7 +1724,6 @@ export function createWrenchStore(initial: FormDoc, options: WrenchStoreOptions 
                   change.slot,
                 )
               : moveControls(current, change.ids, change.dx, change.dy);
-          // Out of a Row/Column: where each was laid out, in the new frame.
           if (positions)
             next = applyRects(
               next,
@@ -1720,13 +1732,11 @@ export function createWrenchStore(initial: FormDoc, options: WrenchStoreOptions 
                 return c ? [{ id: p.id, x: p.x, y: p.y, width: c.width, height: c.height }] : [];
               }),
             );
-          // Into (or within) a Row/Column: its place among the controls there.
           if (change.index !== undefined) next = placeInStack(next, change.ids, change.index);
           record(next, `Move ${namesOf(change.ids)}`);
           break;
         }
         case "resize": {
-          // A control in a Row/Column keeps its (meaningless) Left/Top.
           const control = controlIn(current, change.id);
           let next = resizeControl(
             current,
@@ -1735,13 +1745,14 @@ export function createWrenchStore(initial: FormDoc, options: WrenchStoreOptions 
               ? { ...change, x: control.x, y: control.y }
               : change,
           );
-          // Sizing an axis by hand makes it Fixed (Figma).
           for (const axis of handleAxesOf(change.handle))
             if (control && axisMode(control.props, axis) !== "fixed")
               next = setProp(next, change.id, SIZING_KEY[axis], "fixed");
           record(next, `Resize ${namesOf([change.id])}`);
           break;
         }
+        default:
+          throw new TypeError(`Unknown Wrench change: ${String(change)}`);
       }
     },
     setLaidOut(fn) {
@@ -1968,7 +1979,9 @@ export function createWrenchStore(initial: FormDoc, options: WrenchStoreOptions 
           // Keep each control where it is on the form: shift it by the old
           // container's origin minus the new one's.
           const origin = (id: string | null) => (id ? absoluteRect(base, id) : null);
-          const from = origin(parents.get(moving[0]) ?? null);
+          const firstMoving = moving[0];
+          if (firstMoving === undefined) throw new Error("Moving control list is empty");
+          const from = origin(parents.get(firstMoving) ?? null);
           const to = origin(target);
           const moved = reparentControls(
             base,
@@ -2066,7 +2079,7 @@ export function createWrenchStore(initial: FormDoc, options: WrenchStoreOptions 
         ? (trayKind(tray.kind)?.events.find((e) => e.name === event)?.sample ?? null)
         : ids.length
           ? sharedSample(types(), d, ids, event)
-          : (eventObjects(types(), d)[0].samples[event] ?? null);
+          : (eventObjects(types(), d)[0]?.samples[event] ?? null);
       // The extras a row's control passes (F16 § 6.4), when every selected
       // control is in a Repeater and they agree.
       const extras = new Set(
@@ -2078,9 +2091,10 @@ export function createWrenchStore(initial: FormDoc, options: WrenchStoreOptions 
           ),
         ),
       );
+      const onlyExtra = [...extras][0];
       const extra =
-        !tray && ids.length && extras.size === 1
-          ? (JSON.parse([...extras][0]) as string[] | null)
+        !tray && ids.length && extras.size === 1 && onlyExtra !== undefined
+          ? (JSON.parse(onlyExtra) as string[] | null)
           : null;
       // The wiring and the method it runs are one step.
       const edit = writeHandler(next, name, sample, extra ?? []);
@@ -2265,7 +2279,7 @@ export function createWrenchStore(initial: FormDoc, options: WrenchStoreOptions 
         };
         recordCommands(
           kept,
-          `${item.name} ${key[0].toUpperCase()}${key.slice(1)} → ${String(value)}`,
+          `${item.name} ${key.charAt(0).toUpperCase()}${key.slice(1)} → ${String(value)}`,
         );
         return engine(id, followed);
       }
@@ -2281,8 +2295,23 @@ export function createWrenchStore(initial: FormDoc, options: WrenchStoreOptions 
         next,
         key === "name"
           ? `Rename ${item.name} → ${shown}`
-          : `${item.name} ${key[0].toUpperCase()}${key.slice(1)} → ${shown}`,
+          : `${item.name} ${key.charAt(0).toUpperCase()}${key.slice(1)} → ${shown}`,
       );
+      return null;
+    },
+    setCommandBind(id, key, formula) {
+      if (running.get()) return "The program is running. End it to edit the form.";
+      if (readOnly.get()) return "This copy is read only until the host is back.";
+      const item = commandById(doc.get(), id);
+      if (!item) return null;
+      let next: FormDoc;
+      try {
+        next = setCommandBind(doc.get(), id, key, formula);
+      } catch (err) {
+        return (err as Error).message;
+      }
+      const row = `${item.name}.${key[0]!.toUpperCase()}${key.slice(1)}`;
+      recordCommands(next, formula?.trim() ? `Bind ${row}` : `Unbind ${row}`);
       return null;
     },
     ensureCommandHandler(id) {

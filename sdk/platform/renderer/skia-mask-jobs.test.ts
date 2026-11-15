@@ -1,7 +1,27 @@
 import { fixturePromise } from "../../std/testing/promise.ts";
 import { required as requireFixture } from "../../std/testing/required.ts";
 import { expect, test } from "bun:test";
-import { SkiaMaskJobs } from "./skia-mask-jobs.ts";
+import { browserMaskJobSchedule } from "./browser-mask-job-scheduler.ts";
+import { bindMaskJobScheduler, SkiaMaskJobs } from "./skia-mask-jobs.ts";
+
+test("a stale scheduler release cannot clear a new binding of the same function", async () => {
+  const scheduled: Array<() => void> = [];
+  const schedule = (run: () => void) => {
+    scheduled.push(run);
+  };
+  const releaseFirst = bindMaskJobScheduler(schedule);
+  releaseFirst();
+  const releaseSecond = bindMaskJobScheduler(schedule);
+  releaseFirst();
+  try {
+    const done = new SkiaMaskJobs().enqueue(() => Promise.resolve(42), "source");
+    expect(scheduled).toHaveLength(1);
+    requireFixture(scheduled[0], "Expected scheduled job")();
+    expect(await done).toBe(42);
+  } finally {
+    releaseSecond();
+  }
+});
 
 function fixture() {
   let time = 0;
@@ -153,7 +173,7 @@ test("stalled frame clocks fall back to a timeout and cannot run a slice twice",
     Object.defineProperty(globalThis, key, { configurable: true, writable: true, value });
   }
   try {
-    const queue = new SkiaMaskJobs(32, 2);
+    const queue = new SkiaMaskJobs(32, 2, undefined, browserMaskJobSchedule);
     const done = queue.enqueue(() => {
       return fixturePromise(() => {
         built++;
@@ -197,7 +217,7 @@ test("frame-paced jobs yield to a task and race the fallback without running twi
       Object.defineProperty(globalThis, key, { configurable: true, writable: true, value });
     }
     try {
-      const done = new SkiaMaskJobs().enqueue(() => {
+      const done = new SkiaMaskJobs(32, 2, undefined, browserMaskJobSchedule).enqueue(() => {
         return fixturePromise(() => {
           built++;
         });
@@ -248,7 +268,7 @@ test("hosts without a frame clock yield without the stalled-clock delay", async 
   }
   try {
     let ran = false;
-    const done = new SkiaMaskJobs().enqueue(() => {
+    const done = new SkiaMaskJobs(32, 2, undefined, browserMaskJobSchedule).enqueue(() => {
       return fixturePromise(() => {
         ran = true;
         return 42;

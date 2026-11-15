@@ -212,9 +212,11 @@ export const SCENARIOS: Scenario[] = [
     turns: ["open Mail"],
     grade: (r: RunResult) => {
       const opens = r.calls.filter((c) => c.name === "open_app");
-      if (opens.length !== 1) return fail(`${String(opens.length)} open_app calls`);
-      const raw = opens[0].arguments;
-      const app = argumentRecord(raw) ? raw.app : undefined;
+      if (opens.length !== 1) return fail(`${opens.length} open_app calls`);
+      const open = opens[0];
+      if (!open) return fail("missing open_app call");
+      const args = open.arguments;
+      const app = argumentRecord(args) ? args.app : undefined;
       return app === "mail" ? pass() : fail(`opened ${String(app)}`);
     },
   },

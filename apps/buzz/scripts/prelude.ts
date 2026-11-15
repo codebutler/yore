@@ -175,8 +175,14 @@ const BUZZ_CLASSES = ["Chat", "Sys", "Storage"] as const;
 export function missingBuzzImport(source: string): string | null {
   const code = source.replace(/\/\/[^\n]*/g, "").replace(/"(?:[^"\\]|\\.)*"/g, '""');
   const imported = new Set<string>();
-  for (const m of source.matchAll(/^\s*import\s+"buzz"\s+for\s+([^\n]*)/gm))
-    for (const n of m[1].split(",")) imported.add(n.trim().split(/\s+/)[0]);
+  for (const m of source.matchAll(/^\s*import\s+"buzz"\s+for\s+([^\n]*)/gm)) {
+    const names = m[1];
+    if (names === undefined) continue;
+    for (const n of names.split(",")) {
+      const name = n.trim().split(/\s+/)[0];
+      if (name !== undefined) imported.add(name);
+    }
+  }
   const used = BUZZ_CLASSES.filter((c) => new RegExp(`\\b${c}\\s*\\.`).test(code));
   const lacking = used.filter((c) => !imported.has(c));
   if (!lacking.length) return null;

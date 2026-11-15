@@ -11,6 +11,7 @@ import { isWindowUserClosed, setWindowUserClosed } from "./window-policy-state.t
 import { windowAnimationState } from "./window-state.ts";
 import { registerDragCompanions, registerReflowCluster } from "./index.ts";
 import { windowSystem } from "../../../gui/internal/widgets/window.ts";
+import { toDevicePixel } from "../../../platform/renderer/window-frame-math.ts";
 
 interface DockState {
   target: string | null;
@@ -153,14 +154,17 @@ export function collectDockSubtree(node: Window): Window[] {
   if (!group) return [node];
   const all = members(group),
     out = [node];
-  for (let i = 0; i < out.length; i++)
+  for (let i = 0; i < out.length; i++) {
+    const parent = out[i];
+    if (!parent) continue;
     for (const frame of all)
       if (
         !out.includes(frame) &&
         !windowSystem(frame).isGroupDetached() &&
-        dock(frame).target === title(out[i])
+        dock(frame).target === title(parent)
       )
         out.push(frame);
+  }
   return out;
 }
 export function findDockTarget(
@@ -340,6 +344,7 @@ function fitColumnHeight(child: Window, all: Window[]): void {
     current = next;
   }
   const last = column[column.length - 1];
+  if (!last) return;
   child.setGeometry({
     height: Math.max(0, Math.round(last.frame().top + size(last).h - childFrame.top)),
   });
@@ -397,13 +402,21 @@ export function bindClusterDrag(frame: Window): void {
         );
         for (const s of starts) if (s.frame !== frame) windowSystem(s.frame).setCarried("carried");
       }
-      if (event.type === "drag-move" && starts)
+      // A carried member follows the lead's delta on the device-pixel grid,
+      // as the lead does (`windowDragPosition`): a member at an odd CSS px
+      // offset from the lead would otherwise land between device pixels at
+      // a fractional scale and re-record its raster every frame. The grid is
+      // the one the lead's renderer placed the step on, carried by the
+      // event, so the two can never disagree.
+      if (event.type === "drag-move" && starts) {
+        const { scale } = event.gesture;
         for (const s of starts)
           if (s.frame !== frame)
             s.frame.setGeometry({
-              left: s.left + event.gesture.delta.x,
-              top: s.top + event.gesture.delta.y,
+              left: toDevicePixel(s.left + event.gesture.delta.x, scale),
+              top: toDevicePixel(s.top + event.gesture.delta.y, scale),
             });
+      }
       if (event.type === "drag-end" && starts && head) {
         const captured = starts,
           delta = {
@@ -415,7 +428,11 @@ export function bindClusterDrag(frame: Window): void {
         activeDrags.delete(frame);
         for (const s of captured) {
           if (s.frame !== frame) {
-            s.frame.setGeometry({ left: s.left + delta.x, top: s.top + delta.y });
+            // Settled in whole CSS px, as the lead settles.
+            s.frame.setGeometry({
+              left: Math.round(s.left + delta.x),
+              top: Math.round(s.top + delta.y),
+            });
             windowSystem(s.frame).setCarried("settling");
             s.frame.own(
               widgetKernel(s.frame)

@@ -1,7 +1,12 @@
+import { bindCompressionHost } from "./compression.ts";
+import { streamCompressionHost } from "./stream-compression.ts";
+
 import type { CanvasPixels } from "./renderer/canvas-values-contract.ts";
 import { encodeTiles } from "./desktop-tiles.ts";
 import { deflateTiles } from "./desktop-tile-compression.ts";
 import { compressedPngBytesFromRgba } from "./pixels-png.ts";
+
+bindCompressionHost(streamCompressionHost);
 
 const scope = self as unknown as {
   onmessage:

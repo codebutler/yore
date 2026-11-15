@@ -1,5 +1,6 @@
 // Module-worker creation shared by browser, native and headless services.
 // The browser host installs its service-worker loading workaround at startup.
+import { bindRendererWebWorkers } from "./renderer/renderer-worker-web-bindings.ts";
 
 /** Hosts may report asynchronous termination; browser workers return immediately. */
 export type ModuleWorker = Omit<Worker, "terminate"> & {
@@ -16,14 +17,17 @@ export function hasModuleWorkerFactory(): boolean {
   return selectedFactory !== null;
 }
 
-export function bindModuleWorkerFactory(factory: ModuleWorkerFactory): () => void {
+export function bindModuleWorkerFactory(factory: ModuleWorkerFactory): () => Promise<void> {
   if (selectedFactory) throw new Error("Module worker factory is already bound");
+  const releaseRendererWorkers = bindRendererWebWorkers(factory);
   selectedFactory = factory;
-  let active = true;
+  let released: Promise<void> | null = null;
   return () => {
-    if (!active) return;
-    active = false;
-    if (selectedFactory === factory) selectedFactory = null;
+    if (released) return released;
+    released = releaseRendererWorkers().then(() => {
+      if (selectedFactory === factory) selectedFactory = null;
+    });
+    return released;
   };
 }
 

@@ -1,31 +1,31 @@
-// RGBA → PNG data URL for plugin-extracted file icons (classic Mac
-// ICN#/icl8 families, PE .ico entries). Uses OffscreenCanvas so it
-// works from any context; returns null where no canvas exists (bun
-// tests import the pure decoders directly and never call this).
+// RGBA → compressed PNG data URL for plugin-extracted file icons. The
+// existing portable encoder preserves pixels in browser, Bun and workers;
+// each realm supplies its compression host, without a canvas dependency.
 //
-// Deliberately main-thread: every caller feeds a bounded decode
-// (≤ 48×48×4 bytes for Mac families, ≤ 256×256 for ICO) — microseconds
-// of CPU, well under the workers rule's ~50ms carve-out. If a future
-// plugin feeds unbounded pixels, move this behind a module worker
-// (macintalk pattern) rather than growing the budget.
+// Bounded main-thread preprocessing: Mac families are 16/32 pixels and
+// the ICO decoder rejects dimensions above 256. Compression is asynchronous.
+import { compressedPngBytesFromRgba } from "../../../../platform/pixels-png.ts";
 
 export async function rgbaToDataUrl(
   rgba: Uint8ClampedArray<ArrayBuffer>,
   width: number,
   height: number,
 ): Promise<string | null> {
-  if (typeof OffscreenCanvas === "undefined") return null;
-  try {
-    const canvas = new OffscreenCanvas(width, height);
-    const ctx = canvas.getContext("2d");
-    if (!ctx) return null;
-    ctx.putImageData(new ImageData(rgba, width, height), 0, 0);
-    const blob = await canvas.convertToBlob({ type: "image/png" });
-    const buf = new Uint8Array(await blob.arrayBuffer());
-    let bin = "";
-    for (let i = 0; i < buf.length; i++) bin += String.fromCharCode(buf[i]);
-    return "data:image/png;base64," + btoa(bin);
-  } catch {
+  if (
+    !Number.isSafeInteger(width) ||
+    !Number.isSafeInteger(height) ||
+    width < 1 ||
+    height < 1 ||
+    width > 256 ||
+    height > 256 ||
+    width * height * 4 !== rgba.length
+  )
     return null;
-  }
+  // Invalid images remain absent. A missing host or compression failure is
+  // reported explicitly rather than silently discarding a valid file icon.
+  const png = await compressedPngBytesFromRgba(width, height, rgba);
+  let binary = "";
+  for (let offset = 0; offset < png.length; offset += 8192)
+    binary += String.fromCharCode(...png.subarray(offset, offset + 8192));
+  return `data:image/png;base64,${btoa(binary)}`;
 }

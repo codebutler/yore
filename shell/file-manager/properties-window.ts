@@ -236,12 +236,14 @@ async function buildBody(
   // record-level xattrs. Re-renders on followById fires from
   // showProperties below, so dragging a sticky updates its open Info
   // window live.
-  const metaEntries: [string, string | undefined][] = [];
+  const metaEntries: [string, string][] = [];
   for (const key of Object.keys(entry)) {
     if (SYSTEM_FIELDS.has(key) || covered.has(key)) continue;
     const value = entry[key];
     if (value === undefined) continue;
-    metaEntries.push([titleCase(key), formatPropertyValue(value)]);
+    const formatted = formatPropertyValue(value);
+    if (formatted === undefined) continue;
+    metaEntries.push([titleCase(key), formatted]);
   }
   if (metaEntries.length) {
     root.child(sectionHeading(tk, "Metadata"));

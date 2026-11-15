@@ -155,10 +155,11 @@ function mentionContext(textarea: TextArea): { start: number; query: string } | 
   while (i > 0) {
     const ch = value[i - 1];
     if (ch === "@") {
-      if (i - 1 > 0 && /[A-Za-z0-9_]/.test(value[i - 2])) return null;
+      const beforeMention = value[i - 2];
+      if (beforeMention && /[A-Za-z0-9_]/.test(beforeMention)) return null;
       return { start: i - 1, query: value.slice(i, caret) };
     }
-    if (!/[A-Za-z0-9_]/.test(ch)) return null;
+    if (!ch || !/[A-Za-z0-9_]/.test(ch)) return null;
     i--;
   }
   return null;

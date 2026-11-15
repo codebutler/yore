@@ -111,8 +111,6 @@ describe("Edit and Continue on the real VM", () => {
   const lifecycle = () => ({
     methods: {
       "wrench.form": () => "null",
-      "wrench.enter": () => "null",
-      "wrench.leave": () => "null",
     },
     hosts: {},
   });

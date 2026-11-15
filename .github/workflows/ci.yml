@@ -27,12 +27,12 @@ name: CI
 # branch, but the checkout below pulls the PR HEAD, so PR code executes with the
 # base repo's token. That is safe here ONLY because pc is private and
 # single-repo (PRs come from in-repo claude/** branches, never untrusted forks),
-# permissions are contents:read, and no secrets are referenced in this workflow.
+# permissions are contents:read and pull-requests:read, and no secrets are referenced.
 # Do NOT add a secret to this job without revisiting this — it would become a
 # classic "pwn request".
 on:
   pull_request_target:
-    types: [opened, synchronize, reopened]
+    types: [opened, synchronize, reopened, closed]
   push:
     branches:
       - main
@@ -41,8 +41,11 @@ on:
 
 permissions:
   contents: read
+  pull-requests: read # paths-filter reads PR files, including renames/deletions
 
 # New pushes to the same PR (or main) supersede in-flight runs.
+# Closing/merging a PR enters that same group to cancel its obsolete run.
+# The close event skips checks before requesting a runner or joining the Lima queue.
 #
 # rebuild-catalogs.yml's follow-up commit touches only the generated catalogs,
 # and the merge before it already ran CI, so the `checks` job's `if:` skips it.
@@ -77,11 +80,13 @@ jobs:
     name: check (checks, xs)
     # Skip rebuild-catalogs.yml's catalog-only commit on push (see the
     # concurrency comment above). The run is recorded as skipped, where a
-    # trigger-level paths-ignore left no run at all. PRs and dispatches always
-    # run. Folded scalar: an unquoted `chore:` in `if:` is invalid YAML.
+    # trigger-level paths-ignore left no run at all. Closed PRs cancel their
+    # previous run through workflow concurrency, but do not queue new checks.
+    # Folded scalar: an unquoted `chore:` in `if:` is invalid YAML.
     if: >-
-      github.event_name != 'push' ||
-      github.event.head_commit.message != 'chore: regenerate blog feed and help index'
+      github.event.action != 'closed' &&
+      (github.event_name != 'push' ||
+      github.event.head_commit.message != 'chore: regenerate blog feed and help index')
     runs-on: [self-hosted, linux, ARM64, lima]
     # Several of these jobs running at once share the Lima host's CPUs. Under
     # that load typecheck and tests balloon from minutes to 15+ minutes and
@@ -99,6 +104,29 @@ jobs:
         with:
           bun-version: 1.4.2
       - run: bun install --frozen-lockfile
+      # Fixture-based codemod tests need not run for an unrelated app change.
+      # Include the SDK: toolkit migration fixtures compile against its real
+      # declarations. The two whole-repository migration checks remain in the
+      # unconditional test suite. Pushes, dispatches and failed filters run all.
+      - uses: dorny/paths-filter@v3.0.2
+        if: github.event_name == 'pull_request_target'
+        id: migrations
+        continue-on-error: true
+        with:
+          filters: |
+            migrations:
+              - '.github/workflows/ci.yml'
+              - 'package.json'
+              - 'bun.lock'
+              - 'bun.lockb'
+              - 'bunfig.toml'
+              - 'tsconfig*.json'
+              - 'jsconfig.json'
+              - 'scripts/**'
+              - 'sdk/**'
+              - 'vendor/**'
+              - 'patches/**'
+              - 'docs/superpowers/plans/2026-09-24-ts-tree-map.json'
       - name: format
         if: ${{ !cancelled() }}
         run: bun run format:check
@@ -117,6 +145,9 @@ jobs:
         run: sudo apt-get update && sudo apt-get install -y xorriso
       - name: test # bun test (pure-logic unit tests)
         if: ${{ !cancelled() }}
+        env:
+          # GitHub's PR-files API caps results at 3000; never filter a truncated diff.
+          CI_MIGRATION_TESTS: ${{ github.event.pull_request.changed_files >= 3000 || steps.migrations.outcome != 'success' || steps.migrations.outputs.migrations != 'false' }}
         run: bun run test
 
       # Through scripts/test.mjs like the unit tests, so a test that only

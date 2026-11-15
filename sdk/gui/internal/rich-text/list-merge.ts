@@ -1,4 +1,3 @@
-import { requiredValue } from "../invariant.ts";
 import { buildOffsetMap } from "../../../platform/text-offsets.ts";
 import { resolveRichTreePoint } from "../../../platform/renderer/rich-text-selection.ts";
 import { richSelectionPoints, richSelectionOffsets, richTreePoint } from "./selection.ts";
@@ -8,6 +7,12 @@ import {
   type RichDocumentOptions,
 } from "./document.ts";
 import type { RichHtmlNode } from "../../../platform/renderer/rich-text-html.ts";
+
+function requiredAt<T>(items: readonly T[], index: number, label: string): T {
+  const item = items[index];
+  if (item === undefined) throw new RangeError(`${label} ${index} is missing`);
+  return item;
+}
 
 /** Coalesce fully selected adjacent lists without discarding container metadata.
  * Authored styles/numbering and distinct IDs keep their own list boundaries. */
@@ -39,12 +44,13 @@ export function mergeRichLists(
   const plain = (node: RichHtmlNode) => Object.keys(node.attributes).every((key) => key === "id");
   const aliases = new Map<RichHtmlNode, RichHtmlNode>();
   const latest = (node: RichHtmlNode) => {
-    while (aliases.has(node))
-      node = requiredValue(aliases.get(node), "list-merge.ts: expected aliases.get(node)");
-    return node;
+    while (true) {
+      const alias = aliases.get(node);
+      if (!alias) return node;
+      node = alias;
+    }
   };
   let merged = false;
-  const hasMerged = () => merged;
   const visit = (node: RichHtmlNode): RichHtmlNode => {
     if (options.offsets?.isEmbed?.(node)) return node;
     const children = node.childNodes.map(visit),
@@ -55,7 +61,7 @@ export function mergeRichLists(
     children.forEach((child, index) => {
       positions[index] = output.length;
       const previous = output.at(-1),
-        selected = covered(node.childNodes[index]);
+        selected = covered(requiredAt(node.childNodes, index, "Rich list child"));
       if (
         previous?.tagName === kind &&
         child.tagName === kind &&
@@ -97,16 +103,26 @@ export function mergeRichLists(
         mapped[index] = boundaries.get(point.offset) ?? {
           node: result,
           offset:
-            node.nodeType === 3 || node.nodeType === 8 ? point.offset : positions[point.offset],
+            node.nodeType === 3 || node.nodeType === 8
+              ? point.offset
+              : requiredAt(positions, point.offset, "Rich list boundary"),
         };
     });
     return result;
   };
   const root = visit(original.root);
-  if (!hasMerged()) return state;
+  if (!merged) return state;
   const treeSelection = {
-    anchor: richTreePoint(root, latest(mapped[0].node), mapped[0].offset),
-    focus: richTreePoint(root, latest(mapped[1].node), mapped[1].offset),
+    anchor: richTreePoint(
+      root,
+      latest(requiredAt(mapped, 0, "Mapped selection").node),
+      requiredAt(mapped, 0, "Mapped selection").offset,
+    ),
+    focus: richTreePoint(
+      root,
+      latest(requiredAt(mapped, 1, "Mapped selection").node),
+      requiredAt(mapped, 1, "Mapped selection").offset,
+    ),
   };
   return transactRichDocument(
     state,

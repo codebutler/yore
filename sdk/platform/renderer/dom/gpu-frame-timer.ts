@@ -1,3 +1,4 @@
+import { requiredValue as checkedInvariant } from "../../required-value.ts";
 // GPU time of a browser Skia desktop frame (GPU-drag-idle Task 1), from a
 // WebGL2 TIME_ELAPSED query (`EXT_disjoint_timer_query_webgl2`) around the
 // frame's GL work: begun at acquire, ended right after the surface flush.
@@ -99,7 +100,7 @@ export class GpuFrameTimer {
       return;
     }
     while (this.#pending.length) {
-      const entry = this.#pending[0];
+      const entry = checkedInvariant(this.#pending[0], "required this.#pending[0]");
       if (!this.gl.getQueryParameter(entry.query, this.gl.QUERY_RESULT_AVAILABLE)) break;
       this.#pending.shift();
       const ns = Number(this.gl.getQueryParameter(entry.query, this.gl.QUERY_RESULT));

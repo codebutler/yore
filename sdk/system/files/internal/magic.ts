@@ -1,6 +1,3 @@
-import { AsyncRetirement } from "../../../platform/async-retirement.ts";
-import { promiseFrom } from "../../../std/promise.ts";
-import type { MagicReply, MagicRequest } from "./magic-protocol.ts";
 // Magic-byte sniffer — REAL file/libmagic 5.45 with the full magic database
 // (vendor/file/file.wasm, the same binary behind the terminal's `file`).
 // Given the head of a file's bytes, resolves { kind, mime, description } when
@@ -19,85 +16,141 @@ import type { MagicReply, MagicRequest } from "./magic-protocol.ts";
 // Wire's share indexer, and sdk/system/files/internal/type-detect.js (the VFS-level seam that adds
 // per-entry caching for Filer / Desktop / picker / Quick Look).
 
-import { createModuleWorker, type ModuleWorker } from "../../../platform/make-worker.ts";
-import { SNIFF_HEAD_BYTES } from "./magic-core.ts";
+import type { OwnedHostWorker } from "../../../platform/host-worker.ts";
+import { hostWorkerEvents } from "../../../platform/host-worker-events.ts";
+import { magicWorkers } from "./magic-worker-factory.ts";
+import {
+  MAGIC_MAX_BATCH,
+  SNIFF_HEAD_BYTES,
+  type MagicRequest,
+  type MagicReply,
+  type SniffResult,
+} from "./magic-contract.ts";
 
-const WORKER_URL = new URL("./magic-worker.ts", import.meta.url);
-const MAX_BATCH = 64; // bounds the worker's transient MemVfs (~32 MB worst case)
+// Keep native String coercion for host failures, including arbitrary thrown values.
+function magicFailureText(error: unknown): string {
+  // oxlint-disable-next-line typescript/no-base-to-string
+  return String(error || "magic worker error");
+}
 
-type SniffResult = { kind: string | null; mime: string; description: string };
+type MagicOwner = OwnedHostWorker<MagicRequest, MagicReply>;
+interface RunningWorker {
+  readonly owned: MagicOwner;
+  removeEvents: () => void;
+}
 
-// Each desktop owns one generation; stale disposal never touches its replacement.
-function createSniffer() {
-  let worker: ModuleWorker | null = null;
-  const retirements = new AsyncRetirement();
+/** One desktop generation. Disposal drains accepted work, then awaits every
+ * owned thread, including crashed workers replaced earlier in the session. */
+export function createMagicSniffer(spawn: () => MagicOwner = () => magicWorkers.create()) {
+  let worker: RunningWorker | null = null;
   let nextId = 1;
-  const pending: Map<
+  const pending = new Map<
     number,
-    { resolve: (results: (SniffResult | null)[]) => void; reject: (err: Error) => void }
-  > = new Map();
-  let queue: {
+    {
+      resolve: (results: readonly (SniffResult | null)[]) => void;
+      reject: (error: unknown) => void;
+    }
+  >();
+  const queue: {
     bytes: Uint8Array<ArrayBuffer>;
-    resolve: (r: SniffResult | null) => void;
-    reject: (err: unknown) => void;
+    resolve: (result: SniffResult | null) => void;
+    reject: (error: unknown) => void;
   }[] = [];
   let flushScheduled = false;
   const requests = new Set<Promise<SniffResult | null>>();
+  const retiring = new Set<Promise<void>>();
+  const retirementFailures: unknown[] = [];
   let closing: Promise<void> | null = null;
 
-  /** Terminal owner teardown: settle acquired requests before retiring this
-   * exact worker, and reject any request arriving after shutdown admission. */
+  function retire(): void {
+    const previous = worker;
+    if (!previous) return;
+    worker = null;
+    previous.removeEvents();
+    let retirement: Promise<void>;
+    try {
+      retirement = previous.owned.dispose();
+    } catch (error) {
+      // Preserve an opaque disposal failure for the owning session barrier.
+      // oxlint-disable-next-line typescript/prefer-promise-reject-errors
+      retirement = Promise.reject(error);
+    }
+    retiring.add(retirement);
+    void retirement.then(
+      () => {
+        retiring.delete(retirement);
+      },
+      (error: unknown) => {
+        retirementFailures.push(error);
+        retiring.delete(retirement);
+      },
+    );
+  }
+
   function dispose(): Promise<void> {
     return (closing ??= Promise.resolve().then(async () => {
       await Promise.allSettled(requests);
-      const owned = worker;
-      worker = null;
-      if (owned) {
-        owned.onmessage = null;
-        owned.onerror = null;
-        retirements.own(promiseFrom(() => owned.terminate()));
-      }
-      await retirements.settled();
+      retire();
+      await Promise.allSettled(retiring);
+      if (retirementFailures.length === 1) throw retirementFailures[0];
+      if (retirementFailures.length)
+        throw new AggregateError(retirementFailures, "File sniffer worker retirement failed");
     }));
   }
 
-  function getWorker() {
+  function getWorker(): MagicOwner {
     if (!worker) {
-      const owned = createModuleWorker(WORKER_URL);
-      worker = owned;
-      owned.onmessage = (e: MessageEvent<MagicReply>) => {
-        const { id } = e.data;
-        const p = pending.get(id);
-        if (!p) return;
-        pending.delete(id);
-        if ("error" in e.data) p.reject(new Error(e.data.error));
-        else p.resolve(e.data.results);
-      };
-      owned.onerror = (e) => {
-        if (worker !== owned) return;
-        // A dead worker fails everything in flight; drop it so the next
-        // sniff spawns a fresh one (macintalk pattern).
-        for (const p of pending.values()) p.reject(new Error(e.message || "magic worker error"));
-        pending.clear();
-        retirements.own(promiseFrom(() => owned.terminate()));
-        worker = null;
-      };
+      const running: RunningWorker = { owned: spawn(), removeEvents: () => {} };
+      worker = running;
+      let registrationFailure: unknown;
+      try {
+        running.removeEvents = hostWorkerEvents(
+          running.owned,
+          (reply) => {
+            if (worker !== running) return;
+            const request = pending.get(reply.id);
+            if (!request) return;
+            pending.delete(reply.id);
+            if ("error" in reply) request.reject(new Error(reply.error));
+            else request.resolve(reply.results);
+          },
+          (error) => {
+            if (worker !== running) return;
+            const failure = error instanceof Error ? error : new Error(magicFailureText(error));
+            registrationFailure = failure;
+            for (const request of pending.values()) request.reject(failure);
+            pending.clear();
+            // Replacement stays lazy and may start while this exact old thread
+            // exits. Its retirement remains owned by the session above.
+            retire();
+          },
+        );
+        // A host may report failure while subscribing. Retire already cleared
+        // the active handle; detach the subscriptions returned afterward too.
+        if (worker !== running) {
+          running.removeEvents();
+          throw registrationFailure;
+        }
+      } catch (error) {
+        retire();
+        throw error;
+      }
     }
-    return worker;
+    return worker.owned;
   }
 
-  function flush() {
+  function flush(): void {
     flushScheduled = false;
     while (queue.length) {
-      const batch = queue.splice(0, MAX_BATCH);
+      const batch = queue.splice(0, MAGIC_MAX_BATCH);
       const id = nextId++;
-      // Heads were sliced fresh in sniffMagic, so their buffers are ours to
-      // transfer — the caller's original bytes are never neutered.
-      const buffers = batch.map((r) => r.bytes.buffer);
-      new Promise<(SniffResult | null)[]>((resolve, reject) => {
+      // Only the freshly copied heads cross by transfer. Never detach input
+      // owned by the caller, including subviews or shared-buffer inputs.
+      const buffers = batch.map((request) => request.bytes.buffer);
+      new Promise<readonly (SniffResult | null)[]>((resolve, reject) => {
         pending.set(id, { resolve, reject });
         try {
-          getWorker().postMessage({ id, buffers } satisfies MagicRequest, buffers);
+          getWorker().worker.postMessage({ id, buffers } satisfies MagicRequest, buffers);
         } catch (error) {
           pending.delete(id);
           // Preserve the original postMessage transport failure.
@@ -119,23 +172,15 @@ function createSniffer() {
     }
   }
 
-  /**
-   * Sniff a file's content with real libmagic. Pass the head of the file (up
-   * to SNIFF_HEAD_BYTES is used; more is fine — it's sliced).
-   * @param {Uint8Array | null | undefined} bytes
-   * @returns {Promise<{ kind: string|null, mime: string, description: string } | null>}
-   */
   async function sniff(bytes: Uint8Array | null | undefined): Promise<SniffResult | null> {
     if (closing) throw new Error("File sniffer session has ended");
     if (!bytes || bytes.byteLength === 0) return null;
-    // slice() (not subarray) so the queued head owns a fresh, transferable
-    // buffer and never aliases the caller's.
     const head = bytes.slice(0, Math.min(bytes.byteLength, SNIFF_HEAD_BYTES));
     const request = new Promise<SniffResult | null>((resolve, reject) => {
       queue.push({ bytes: head, resolve, reject });
       if (!flushScheduled) {
         flushScheduled = true;
-        setTimeout(flush, 0); // one tick's worth of requests → one batch
+        setTimeout(flush, 0);
       }
     });
     requests.add(request);
@@ -154,11 +199,11 @@ function createSniffer() {
     },
   };
 }
-let current = createSniffer();
+let current = createMagicSniffer();
 
 /** Acquire the shared service for one desktop lifetime. */
 export function beginMagicSnifferSession(): () => Promise<void> {
-  if (current.closing) current = createSniffer();
+  if (current.closing) current = createMagicSniffer();
   const owned = current;
   return () => owned.dispose();
 }

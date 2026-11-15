@@ -14,13 +14,8 @@ import { promiseFrom } from "../../sdk/std/promise.ts";
 // this renderer boundary, so the app module never names a native audio type.
 
 import { loadSampleRuntime } from "../../sdk/system/audio/backends.ts";
-import {
-  ensureAudio,
-  getAudioCtx,
-  getMasterGain,
-  audioNow,
-  audioOutputLatencySec,
-} from "../../sdk/platform/audio.ts";
+import { ensureAudio, audioNow, audioOutputLatencySec } from "../../sdk/platform/audio.ts";
+import { getAudioCtx, getMasterGain } from "../../sdk/system/audio/backends.ts";
 import { playDrumHit } from "../../sdk/platform/drum-synth.ts";
 import type { AmpMidi } from "./backend.ts";
 
@@ -205,7 +200,7 @@ export class SoundfontBackend {
   startTime = 0; // audioNow() - songTime at play start
   pausedAt = 0;
   trackCursors: number[] = [];
-  tickTimerId: number | null = null;
+  tickTimerId: ReturnType<typeof setInterval> | null = null;
   mutedChannels: Set<number> = new Set();
 
   async init() {
@@ -267,14 +262,17 @@ export class SoundfontBackend {
       this.startTime = audioNow() + 0.05 - fromSec;
       this.trackCursors = this.currentMidi.tracks.map((track) => {
         let i = 0;
-        while (i < track.notes.length && track.notes[i].time < fromSec) i++;
+        while (i < track.notes.length) {
+          const note = track.notes[i];
+          if (!note) throw new RangeError(`Soundfont note index ${i} is out of range`);
+          if (note.time >= fromSec) break;
+          i++;
+        }
         return i;
       });
       this.playing = true;
       this._tick();
-      this.tickTimerId = setInterval(() => {
-        this._tick();
-      }, SCHEDULE_INTERVAL_MS);
+      this.tickTimerId = setInterval(() => this._tick(), SCHEDULE_INTERVAL_MS);
     });
   }
 
@@ -287,7 +285,13 @@ export class SoundfontBackend {
         // Advance cursor past any notes inside the schedule horizon so we
         // don't dump a backlog the moment the channel is unmuted.
         let cursor = this.trackCursors[i];
-        while (cursor < track.notes.length && track.notes[cursor].time <= horizon) cursor++;
+        if (cursor === undefined) throw new RangeError(`Soundfont cursor ${i} is missing`);
+        while (cursor < track.notes.length) {
+          const note = track.notes[cursor];
+          if (!note) throw new RangeError(`Soundfont note index ${cursor} is out of range`);
+          if (note.time > horizon) break;
+          cursor++;
+        }
         this.trackCursors[i] = cursor;
         return;
       }
@@ -296,8 +300,10 @@ export class SoundfontBackend {
       const inst = loaded instanceof Promise ? null : (loaded ?? null);
       if (!isDrum && !inst) return;
       let cursor = this.trackCursors[i];
+      if (cursor === undefined) throw new RangeError(`Soundfont cursor ${i} is missing`);
       while (cursor < track.notes.length) {
         const note = track.notes[cursor];
+        if (!note) throw new RangeError(`Soundfont note index ${cursor} is out of range`);
         if (note.time > horizon) break;
         const when = this.startTime + note.time;
         if (isDrum) {

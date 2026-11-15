@@ -1,3 +1,4 @@
+import { requiredValue as checkedInvariant } from "../../../platform/required-value.ts";
 // proxy-http.ts — minimal HTTP/1.1 request/response over a byte duplex.
 // Pure / headless-safe.
 
@@ -53,8 +54,8 @@ export async function readHttpRequest(
     const requestLine = lines[0] || "";
     const m = /^([A-Z]+)\s+(\S+)\s+HTTP\/1\.[01]$/i.exec(requestLine);
     if (!m) throw new Error("bad request line");
-    const method = m[1].toUpperCase();
-    const rawUrl = m[2];
+    const method = checkedInvariant(m[1], "required m[1]").toUpperCase();
+    const rawUrl = checkedInvariant(m[2], "required m[2]");
     const headers: Record<string, string> = {};
     for (let i = 1; i < lines.length; i++) {
       const line = lines[i];

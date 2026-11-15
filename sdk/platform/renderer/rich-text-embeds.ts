@@ -5,8 +5,12 @@ import type { RichTextTreeNode } from "./rich-text-contract.ts";
  * `img` and a picture `img` (a dropped image's bytes as a data URL). Each is
  * one character of the editing offset space and is never descended into, by
  * the worker and by every renderer alike. */
-export function isRichEmbed(node: RichTextTreeNode): boolean {
-  const classes = (propertyAt(node.attributes, "class") ?? "").split(/\s+/u);
+export function isRichEmbed(
+  node: Partial<Pick<RichTextTreeNode, "tagName" | "attributes">>,
+): boolean {
+  const classes = (
+    (node.attributes ? propertyAt(node.attributes, "class") : undefined) ?? ""
+  ).split(/\s+/u);
   return (
     (node.tagName === "svg" && classes.includes("fancytext")) ||
     (node.tagName === "IMG" && (classes.includes("clipart") || classes.includes("picture")))

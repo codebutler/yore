@@ -1,3 +1,5 @@
+import { requiredItem } from "../../std/array.ts";
+
 // Pure FancyText scene recipes and SVG serialization. The closed scene holds
 // text layers, paint and baselines; no browser nodes are created or traversed.
 export interface FancyTextStyle {
@@ -389,7 +391,7 @@ function writeSvg(scene: FancyTextScene, text: string, styleId: number): string 
           ? 'cx="50%" cy="50%" r="50%"'
           : `x1="0" y1="0" x2="${String(direction === "horizontal" || direction === "diagonal" ? 1 : 0)}" y2="${String(direction === "horizontal" ? 0 : 1)}"`;
       defs.push(
-        `<${tag} id="${id}" ${coordinates}>${stops.map(([offset, color]) => `<stop offset="${escape(offset)}" stop-color="${escape(color)}"/>`).join("")}</${tag}>`,
+        `<${tag} id="${id}" ${coordinates}>${stops.map((stop) => `<stop offset="${escape(requiredItem(stop, 0))}" stop-color="${escape(requiredItem(stop, 1))}"/>`).join("")}</${tag}>`,
       );
       fill = `url(#${id})`;
     }

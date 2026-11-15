@@ -9,7 +9,7 @@
 import { widgetKernel } from "../widget-kernel-access.ts";
 import { expect, test } from "bun:test";
 import { Box } from "../../toolkit.ts";
-import { Repeater } from "./repeater.ts";
+import { Repeater, type RepeaterRow } from "./repeater.ts";
 import { RecordingRenderer } from "../../widget-kernel.ts";
 import { effect, root } from "../../../std/signal.ts";
 
@@ -184,6 +184,80 @@ test("data-backed repeaters keep overlapping rows through 200 one-row scrolls", 
   mounted.dispose();
 });
 
+test("rows on request: the program fills the rows in view and gets each back as it leaves", () => {
+  const needed: number[] = [];
+  const released: RepeaterRow[] = [];
+  const list = new Repeater().h(200).scrollY().rowsSelectable(true);
+  list.estimatedRowSize(20);
+  list.onRowNeeded(({ index, row }) => {
+    needed.push(index);
+    row.child(new Box().h(20));
+  });
+  list.onRowReleased(({ row }) => {
+    released.push(row);
+    row.dispose();
+  });
+  const renderer = new RecordingRenderer();
+  const mounted = list.mount(renderer, "rows-on-request");
+  list.rowCount(5000);
+  renderer.emit({ type: "resize", id: list.id, width: 320, height: 200 });
+  expect(list.getRowCount()).toBe(5000);
+  // Only the rows near the view are asked for.
+  expect(needed.length).toBeLessThan(30);
+  expect(Math.max(...needed)).toBeLessThan(30);
+  const first = list.childNodes[0]!.childNodes[0]!.childNodes[0] as RepeaterRow;
+  renderer.emit({ type: "scroll", id: list.id, left: 0, top: 4000 * 20, width: 320, height: 200 });
+  // The first row went back to the program, which disposed it.
+  expect(released).toContain(first);
+  expect(first.lifecycle).toBe("disposed");
+  expect(needed).toContain(4000);
+  // A smaller count keeps the rows still in range; the pick past it clears.
+  list.selectedIndex(4002);
+  const askedBefore = needed.length;
+  list.rowCount(4005);
+  expect(needed.length).toBe(askedBefore);
+  expect(list.getSelectedIndex()).toBe(4002);
+  list.rowCount(10);
+  expect(list.getSelectedIndex()).toBe(null);
+  mounted.dispose();
+  // Rows the program never took back go with the list.
+  expect(released.every((row) => row.lifecycle === "disposed")).toBe(true);
+});
+
+test("rows on request: the empty note follows the count, and the list keeps its size to scroll", () => {
+  const list = new Repeater().h(100).empty("Nothing here");
+  list.onRowNeeded(({ row }) => void row.child(new Box().h(24)));
+  const renderer = new RecordingRenderer();
+  const mounted = list.mount(renderer, "rows-on-request-note");
+  const note = () => list.childNodes.find((n) => n !== list.childNodes[0]) as Box;
+  list.rowCount(0);
+  expect(note().isVisible()).toBe(true);
+  list.rowCount(4000);
+  // The note set before any row was asked for hides once there are rows.
+  expect(note().isVisible()).toBe(false);
+  // The list scrolls itself, and its spacer keeps the whole list's height
+  // (a flex item that shrank to the view would leave nothing to scroll).
+  expect(list.state.layout.overflowY).toBe("auto");
+  const spacer = list.childNodes[0] as Box;
+  expect(spacer.state.layout.height).toEqual({ unit: "px", value: 4000 * 24 });
+  expect(spacer.state.layout.shrink).toBe(0);
+  mounted.dispose();
+});
+
+test("rows on request a program has not taken back are disposed with the list", () => {
+  const rows: RepeaterRow[] = [];
+  const list = new Repeater().h(100).scrollY();
+  list.onRowNeeded(({ row }) => void rows.push(row));
+  const renderer = new RecordingRenderer();
+  const mounted = list.mount(renderer, "rows-on-request-dispose");
+  list.rowCount(1000);
+  renderer.emit({ type: "scroll", id: list.id, left: 0, top: 500 * 24, width: 320, height: 100 });
+  mounted.dispose();
+  list.dispose();
+  expect(rows.length).toBeGreaterThan(0);
+  expect(rows.every((row) => row.lifecycle === "disposed")).toBe(true);
+});
+
 test("changing the rows inside an effect does not make the effect depend on them", () => {
   // Wrench's designer builds a placed UserControl's image inside an effect:
   // a Repeater on it, whose template child was appended there, read its rows
@@ -215,4 +289,55 @@ test("changing the rows inside an effect does not make the effect depend on them
   list.remove(list.getRows()[1]);
   stop();
   expect(runs).toBe(1);
+});
+
+// A selectable list subscribes to presses itself, so the renderer reports a
+// press on the LIST (the nearest widget with a press handler), never on the
+// row inside it; the row is the one the pointer went down on. Telnet's
+// Favorites never opened on a double-click: the press named the list, which
+// is no row.
+test("a double-click activates the row the pointer went down on, though the press names the list", () => {
+  const rows = [new Box().h(24), new Box().h(24), new Box().h(24)];
+  const list = new Repeater().rowsSelectable(true);
+  list.replaceChildren(rows);
+  const activated: number[] = [];
+  list.onItemActivate((index) => activated.push(index));
+  const renderer = new RecordingRenderer();
+  const mounted = list.mount(renderer, "activate-repeater");
+  const bounds = { left: 0, top: 0, right: 200, bottom: 24, width: 200, height: 24 };
+  const modifiers = { ctrl: false, meta: false, shift: false, alt: false };
+  const click = (clickCount: number) => {
+    for (const phase of ["down", "up"] as const)
+      renderer.emit({
+        type: "pointer",
+        id: rows[1]!.id,
+        phase,
+        pointerId: 1,
+        pointerType: "mouse",
+        primary: true,
+        button: 0,
+        buttons: phase === "down" ? 1 : 0,
+        clientX: 10,
+        clientY: 30,
+        pressure: 0.5,
+        bounds,
+        modifiers,
+      });
+    renderer.emit({
+      type: "press",
+      id: list.id,
+      button: 0,
+      clientX: 10,
+      clientY: 30,
+      clickCount,
+      bounds,
+      modifiers,
+    });
+  };
+  click(1);
+  expect(list.getSelectedIndex()).toBe(1);
+  expect(activated).toEqual([]);
+  click(2);
+  expect(activated).toEqual([1]);
+  mounted.dispose();
 });

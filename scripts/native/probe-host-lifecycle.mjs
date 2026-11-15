@@ -24,7 +24,7 @@ const args = process.argv.slice(2).filter((arg) => arg !== "--");
 for (let index = 0; index < args.length; index++) {
   if (args[index] === "--addon" && args[index + 1]) addonPath = resolve(args[++index]);
   else if (args[index] === "--out" && args[index + 1]) output = resolve(args[++index]);
-  else throw new Error(`Unknown or incomplete option: ${args[index]}`);
+  else throw new Error(`Unknown or incomplete option: ${String(args[index])}`);
 }
 
 const root = dirname(output);

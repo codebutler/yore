@@ -1,3 +1,4 @@
+import { requiredValue as checkedInvariant } from "../required-value.ts";
 import type { SkiaApi, SkiaCanvas, SkiaImage } from "./skia-api.ts";
 import type { SkiaEffectMeshBackend, EffectMeshResource } from "./skia-effect-mesh.ts";
 
@@ -90,10 +91,20 @@ export function texturedGrid(positions: Float32Array, cols: number, rows: number
         [1, 1],
         [0, 1],
       ]) {
-        const col = x + dx,
-          row = y + dy;
+        const col = x + checkedInvariant(dx, "required dx"),
+          row = y + checkedInvariant(dy, "required dy");
         const j = (row * (cols + 1) + col) * 2;
-        vertices.set([positions[j], positions[j + 1], col / cols, row / rows, 1, 0], i);
+        vertices.set(
+          [
+            checkedInvariant(positions[j], "required positions[j]"),
+            checkedInvariant(positions[j + 1], "required positions[j + 1]"),
+            col / cols,
+            row / rows,
+            1,
+            0,
+          ],
+          i,
+        );
         i += 6;
       }
     }

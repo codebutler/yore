@@ -1,6 +1,7 @@
 import { required as requireFixture } from "../../std/testing/required.ts";
 import { expect, test } from "bun:test";
 import { fileURLToPath } from "node:url";
+import { readFileSync } from "node:fs";
 import init from "../../../vendor/canvaskit/canvaskit.cjs";
 import { Button } from "../../gui/internal/widgets/button.ts";
 import { Box } from "../../gui/internal/widgets/box.ts";
@@ -8,12 +9,16 @@ import type { ButtonControlInput, FocusObservation, WidgetHostInputSink } from "
 import { themePalette } from "../theme-palette.ts";
 import { SkiaText } from "./skia-text.ts";
 import { SkiaWidgetRenderer } from "./skia-renderer.ts";
+import { CORE_FONT_ASSETS } from "../font-assets.ts";
 
 const kit = await init({
   locateFile: (name) =>
     fileURLToPath(new URL(`../../../vendor/canvaskit/${name}`, import.meta.url)),
 });
 const ignored = { type: "ignored" } as const;
+const uiFont = new Uint8Array(
+  readFileSync(new URL(`../../../${CORE_FONT_ASSETS.ui[0].path}`, import.meta.url)),
+);
 
 function fixture(observeFocus: (observation: FocusObservation) => void = () => {}) {
   const button = new Button("Go").w(20).h(20);
@@ -24,7 +29,7 @@ function fixture(observeFocus: (observation: FocusObservation) => void = () => {
     kit.MakeSurface(80, 80),
     "skia-button-input.test.ts:22: expected kit.MakeSurface(80, 80)",
   );
-  const text = new SkiaText(kit, {});
+  const text = new SkiaText(kit, { ui: uiFont });
   const renderer = new SkiaWidgetRenderer();
   const calls: ButtonControlInput[] = [];
   let nextOperation = 40;

@@ -21,7 +21,7 @@
 // the call site — and gets back opaque `Stoppable` handles to push onto its
 // own scheduledNodes cleanup list.
 
-import { getAudioCtx } from "./audio.ts";
+import { getAudioCtx } from "./web-audio.ts";
 
 /** Anything schedulable-then-stoppable — mirrors backend-soundfont.ts's own
  *  `Stoppable` type (soundfont handles + raw source nodes share this shape). */

@@ -1,6 +1,7 @@
 // The desktop services a sandboxed test run (`refuseUnfaked: "desktop"`,
 // sdk/wren/stdlib.ts) would otherwise refuse, although a program has every
 // reason to use them: its own preferences, its tray icon, a notification,
+// what it tells the desktop's awareness,
 // the size of the desktop it runs on, whether the network is on. Each is a
 // private, empty version for the length of one test: nothing reaches the
 // page's own preferences, tray, notifications or network settings. They are
@@ -20,6 +21,7 @@ import { Network } from "../../generated/system/network/Network.ts";
 import { Security } from "../../generated/system/security/Security.ts";
 import { Notify } from "../../generated/system/notify/Notify.ts";
 import { Notification } from "../../generated/system/notify/Notification.ts";
+import { Awareness } from "../../generated/system/awareness-publish/Awareness.ts";
 
 /** The desktop a test run's program sees (`Screen.width`/`height`). */
 const TEST_SCREEN = { width: 1280, height: 800 } as const;
@@ -83,6 +85,9 @@ export function createStandIns(enabled: boolean): StandIns {
         internet: () => ({ enabled: false, provider: "" }),
         internetProviders: () => [],
       }),
+      // What the program tells the desktop's awareness (tasks due today)
+      // reaches no desktop.
+      stub(Awareness, { setTasksDueToday: () => {} }),
       stub(Security, {
         grants: () => [],
         revoke: () => false,

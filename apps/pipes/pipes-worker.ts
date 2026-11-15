@@ -59,8 +59,16 @@ function key(x: number, y: number) {
   return x * 100000 + y;
 }
 
+function directionAt(index: number): PipeDir {
+  const direction = DIRS[index];
+  if (direction === undefined) throw new RangeError(`Invalid pipe direction index: ${index}`);
+  return direction;
+}
+
 function pickColor(): Color {
-  return COLORS[Math.floor(Math.random() * COLORS.length)];
+  const color = COLORS[Math.floor(Math.random() * COLORS.length)];
+  if (color === undefined) throw new RangeError("Pipe color palette is empty");
+  return color;
 }
 
 function freshState(): PipesState {
@@ -79,7 +87,7 @@ function spawnPipe(s: PipesState) {
     const x = Math.floor(Math.random() * s.cols);
     const y = Math.floor(Math.random() * s.rows);
     if (s.occupied.has(key(x, y))) continue;
-    const dir = DIRS[Math.floor(Math.random() * 4)];
+    const dir = directionAt(Math.floor(Math.random() * 4));
     s.occupied.add(key(x, y));
     s.pipes.push({ x, y, dir, color: pickColor(), alive: true });
     return;
@@ -99,11 +107,11 @@ function step(s: PipesState) {
       dir =
         dir.dx !== 0
           ? Math.random() < 0.5
-            ? DIRS[2]
-            : DIRS[3]
+            ? directionAt(2)
+            : directionAt(3)
           : Math.random() < 0.5
-            ? DIRS[0]
-            : DIRS[1];
+            ? directionAt(0)
+            : directionAt(1);
     }
 
     // Try the chosen direction; if blocked, try the other three.

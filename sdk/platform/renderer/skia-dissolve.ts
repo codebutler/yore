@@ -1,3 +1,4 @@
+import { requiredValue as checkedInvariant } from "../required-value.ts";
 import type { SkiaApi, SkiaCanvas, SkiaImage, SkiaShader } from "./skia-api.ts";
 import type { EffectMeshResource, SkiaEffectMeshBackend } from "./skia-effect-mesh.ts";
 import { dissolveMeshPrograms, effectParticleVertices } from "./skia-effect-programs.ts";
@@ -100,8 +101,14 @@ export class SkiaDissolve {
       }
       const front = dissolveOrigin(rect, origin);
       this.#parameters.set([front ? 1 : 0, front?.u ?? 0, front?.v ?? 0, front?.near ?? 0], 8);
-      this.#parameters.set([front?.far ?? 1, ...style.sweep, cellPx[0]], 12);
-      this.#parameters.set([cellPx[1], rect.width / 190, rect.height / 190, 1], 16);
+      this.#parameters.set(
+        [front?.far ?? 1, ...style.sweep, checkedInvariant(cellPx[0], "required cellPx[0]")],
+        12,
+      );
+      this.#parameters.set(
+        [checkedInvariant(cellPx[1], "required cellPx[1]"), rect.width / 190, rect.height / 190, 1],
+        16,
+      );
       this.#parameters.set(
         [image.width(), image.height(), style.tilt?.degrees ?? 0, style.tilt?.perspective ?? 1200],
         20,

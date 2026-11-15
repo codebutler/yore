@@ -151,8 +151,11 @@ export function toTimeInput(d: Date) {
   return String(d.getHours()).padStart(2, "0") + ":" + String(d.getMinutes()).padStart(2, "0");
 }
 
-export function parseTimeInput(s: string) {
+export function parseTimeInput(s: string): [number, number] {
   if (!s) return [0, 0];
-  const [h, m] = s.split(":").map(Number);
+  const parts = s.split(":").map(Number);
+  const h = parts[0];
+  const m = parts[1];
+  if (h === undefined || m === undefined) throw new Error("Invalid calendar time input");
   return [h || 0, m || 0];
 }

@@ -26,31 +26,23 @@ type Slice = {
   stoppedBy: "empty" | "count" | "time";
 };
 
-function scheduleSlice(run: () => void): void {
-  let fired = false;
-  let frameId: number | undefined;
-  let taskId: ReturnType<typeof setTimeout> | undefined;
-  const fire = () => {
-    if (fired) return;
-    fired = true;
-    clearTimeout(timeout);
-    if (taskId !== undefined) clearTimeout(taskId);
-    if (frameId !== undefined && typeof cancelAnimationFrame === "function")
-      cancelAnimationFrame(frameId);
-    run();
+let hostSchedule: ((run: () => void) => void) | null = null;
+
+/** The browser supplies its frame-paced scheduler; native hosts yield with a timer. */
+export function bindMaskJobScheduler(schedule: (run: () => void) => void): () => void {
+  if (hostSchedule) throw new Error("Mask job scheduler is already bound");
+  hostSchedule = schedule;
+  let active = true;
+  return () => {
+    if (!active) return;
+    active = false;
+    if (hostSchedule === schedule) hostSchedule = null;
   };
-  const hasFrames = typeof requestAnimationFrame === "function";
-  // Native/worker hosts without rAF still yield between slices, but do not
-  // wait for a frame clock that does not exist. Browsers retain the stall cap.
-  const timeout = setTimeout(fire, hasFrames ? 50 : 0);
-  if (hasFrames)
-    frameId = requestAnimationFrame(() => {
-      frameId = undefined;
-      if (fired) return;
-      // Keep the slice frame-paced, but yield the rendering opportunity before
-      // starting it. Even work after our draw in rAF delays the browser's commit.
-      taskId = setTimeout(fire, 0);
-    });
+}
+
+function scheduleSlice(run: () => void): void {
+  if (hostSchedule) hostSchedule(run);
+  else setTimeout(run, 0);
 }
 
 export class SkiaMaskJobs {

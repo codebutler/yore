@@ -20,7 +20,9 @@ export function editorDecorations(
   for (let i = 0; i < text.length; i++) if (text[i] === "\n") starts.push(i + 1);
   const offset = (line: number, col: number) => {
     const row = Math.max(0, Math.min(starts.length - 1, line - 1));
-    return Math.min((starts[row + 1] ?? text.length + 1) - 1, starts[row] + Math.max(0, col - 1));
+    const start = starts[row];
+    if (start === undefined) throw new Error("Editor decoration line start is missing");
+    return Math.min((starts[row + 1] ?? text.length + 1) - 1, start + Math.max(0, col - 1));
   };
   const overlays: TextRangeState[] = [...syntax];
   for (const token of code.semanticTokens) {
@@ -90,9 +92,15 @@ export function mergeEditorRanges(overlays: readonly TextRangeState[]): readonly
   let previous = 0;
   for (const [position, event] of [...events].sort(([a], [b]) => a - b)) {
     if (position > previous && active.size) {
-      const sources = [...active].sort((a, b) => a - b).map((i) => overlays[i].format);
-      const format: TextRangeFormat = {};
-      for (const source of sources) Object.assign(format, source);
+      const format: TextRangeFormat = Object.assign(
+        {},
+        ...[...active]
+          .sort((a, b) => a - b)
+          .flatMap((i) => {
+            const overlay = overlays[i];
+            return overlay ? [overlay.format] : [];
+          }),
+      );
       ranges.push({ start: previous, end: position, format });
     }
     for (const i of event.remove) active.delete(i);

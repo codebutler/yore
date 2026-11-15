@@ -343,6 +343,8 @@ function composeView(cx: ViewCx, opts: ComposeViewOpts) {
     .child(
       new Button("Send")
         .dialog({ primary: true })
+        // Sending remains the explicit Mod+Enter command.
+        .defaultButton(false)
         .shortcut(cx.shortcut("send"))
         .tooltip("Send")
         .bindEnabled(canSend)

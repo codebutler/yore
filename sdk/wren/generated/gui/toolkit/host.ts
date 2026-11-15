@@ -544,6 +544,7 @@ export const membersWidget = (o: M.Widget): ClassImpl<typeof D.Widget> => {
       opacity: (a, _c) => {
         o.opacity(a.value);
       },
+      getOpacity: (_a, _c) => o.getOpacity(),
       colorScheme: (a, _c) => {
         o.colorScheme(nul(a.mode));
       },
@@ -640,9 +641,10 @@ export const membersWidget = (o: M.Widget): ClassImpl<typeof D.Widget> => {
           typeof a.value === "string" ? literal(a.value, ["inherit"] as const) : a.value,
         );
       },
-      ellipsis: (_a, _c) => {
-        o.ellipsis();
+      ellipsis: (a, _c) => {
+        o.ellipsis(opt(a.on));
       },
+      isEllipsis: (_a, _c) => o.isEllipsis(),
       hover: (a, _c) => {
         o.hover(wrapStyle.unwrap(a.style));
       },
@@ -888,7 +890,9 @@ export const membersWidget = (o: M.Widget): ClassImpl<typeof D.Widget> => {
               state: p0.state,
               x: p0.x,
               y: p0.y,
-              dragSource: p0.dragSource == null ? null : wrapWidget.wrap(p0.dragSource),
+              dragSource: ((value) => (value == null ? null : wrapWidget.wrap(value)))(
+                p0.dragSource,
+              ),
               data: p0.data,
             },
           });
@@ -900,7 +904,9 @@ export const membersWidget = (o: M.Widget): ClassImpl<typeof D.Widget> => {
             e: {
               x: p0.x,
               y: p0.y,
-              dragSource: p0.dragSource == null ? null : wrapWidget.wrap(p0.dragSource),
+              dragSource: ((value) => (value == null ? null : wrapWidget.wrap(value)))(
+                p0.dragSource,
+              ),
               data: p0.data,
               paths: [...p0.paths],
             },
@@ -912,7 +918,7 @@ export const membersWidget = (o: M.Widget): ClassImpl<typeof D.Widget> => {
           fire({
             e: {
               dropped: p0.dropped,
-              target: p0.target == null ? null : wrapWidget.wrap(p0.target),
+              target: ((value) => (value == null ? null : wrapWidget.wrap(value)))(p0.target),
             },
           });
         });
@@ -1246,7 +1252,9 @@ export const membersFrame = (o: M.Frame): ClassImpl<typeof D.Frame> => {
   return {
     props: {
       ...base.props,
-      titleWidget: { get: () => (o.titleWidget == null ? null : wrapText.wrap(o.titleWidget)) },
+      titleWidget: {
+        get: () => ((value) => (value == null ? null : wrapText.wrap(value)))(o.titleWidget),
+      },
     },
     methods: {
       ...base.methods,
@@ -1363,7 +1371,7 @@ export const membersButton = (o: M.Button): ClassImpl<typeof D.Button> => {
       },
       getMenu: (_a, _c) => {
         const r = o.getMenu();
-        return r == null ? null : wrapMenu.wrap(r);
+        return ((value) => (value == null ? null : wrapMenu.wrap(value)))(r);
       },
       dropdown: (a, _c) => {
         o.dropdown(opt(a.on));
@@ -1847,7 +1855,9 @@ export const membersWindow = (o: M.Window): ClassImpl<typeof D.Window> => {
   return {
     props: {
       ...base.props,
-      document: { get: () => (o.document == null ? null : wrapDocument.wrap(o.document)) },
+      document: {
+        get: () => ((value) => (value == null ? null : wrapDocument.wrap(value)))(o.document),
+      },
     },
     methods: {
       ...base.methods,
@@ -1880,14 +1890,14 @@ export const membersWindow = (o: M.Window): ClassImpl<typeof D.Window> => {
       },
       command: (a, _c) => {
         const r = o.command(a.id);
-        return r == null ? null : wrapCommand.wrap(r);
+        return ((value) => (value == null ? null : wrapCommand.wrap(value)))(r);
       },
       undoHistory: (a, _c) => {
         o.undoHistory(a.value == null ? null : wrapUndoHistory.unwrap(a.value));
       },
       getUndoHistory: (_a, _c) => {
         const r = o.getUndoHistory();
-        return r == null ? null : wrapUndoHistory.wrap(r);
+        return ((value) => (value == null ? null : wrapUndoHistory.wrap(value)))(r);
       },
       titleCommands: (a, _c) => {
         o.titleCommands([...a.entries]);
@@ -2372,6 +2382,10 @@ export const bindings: readonly ServiceBinding[] = [
       return r.map((x) => x);
     },
     resolveColorHex: (a, c) => M.resolveColorHex(revive(T_Color, a.color), c.environment),
+    slashCrumbs: (a, _c) => {
+      const r = M.slashCrumbs(a.path, opt(a.rootLabel));
+      return r.map((x) => x);
+    },
     openListbox: (a, c) => {
       const r = M.openListbox(
         ((r) => ({ ...compact(r), anchor: wrapWidget.unwrap(r.anchor) }))(a.options),
@@ -2556,6 +2570,7 @@ export const bindings: readonly ServiceBinding[] = [
                           ? literal(r.minHeight, ["content"] as const)
                           : r.minHeight,
                   }))(r.frame),
+                  document: r.document == null ? undefined : wrapDocument.unwrap(r.document),
                 })(a.options),
         ),
       ),

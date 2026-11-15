@@ -29,7 +29,7 @@ const hash = async (file) =>
 /** @param {string[]} command @param {string} [cwd] */
 function run(command, cwd = repository) {
   const result = Bun.spawnSync(command, { cwd, stdout: "pipe", stderr: "pipe" });
-  assert.equal(result.exitCode, 0, `${command[0]}: ${result.stderr.toString()}`);
+  assert.equal(result.exitCode, 0, `${String(command[0])}: ${result.stderr.toString()}`);
   return result.stdout.toString();
 }
 
@@ -73,7 +73,7 @@ export async function copyNativeLibrary(source, directory, copied = new Map()) {
         if (!(error instanceof Error) || !("code" in error) || error.code !== "ENOENT") throw error;
       }
     }
-    assert.ok(selected, `Cannot resolve ${dependency} from ${source}`);
+    assert.ok(selected, `Cannot resolve ${String(dependency)} from ${source}`);
     const child = await copyNativeLibrary(selected, directory, copied);
     run([
       "/usr/bin/install_name_tool",
@@ -300,7 +300,10 @@ if (import.meta.main) {
           : flag === "--rtc"
             ? "rtc"
             : undefined;
-    assert.ok(key && process.argv[i + 1], `Unknown or incomplete option: ${process.argv[i]}`);
+    assert.ok(
+      key && process.argv[i + 1],
+      `Unknown or incomplete option: ${String(process.argv[i])}`,
+    );
     options[key] = resolve(process.argv[i + 1]);
   }
   assert.ok(

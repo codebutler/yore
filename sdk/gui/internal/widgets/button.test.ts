@@ -48,6 +48,33 @@ test("Button exposes native type, enabled binding, and dialog recipes semantical
   expect(button.isEnabled()).toBe(false);
 });
 
+test("ordinary dialog buttons use the shared face in every interaction state", () => {
+  const plain = new Button("Cancel");
+  const dialog = new Button("Cancel").dialog();
+  for (const context of [
+    {},
+    { hovered: true },
+    { pressed: true },
+    { enabled: false },
+    { focused: true, focusVisible: true },
+  ]) {
+    expect(resolveWidgetStyle(plain.state.layout, plain.state.paint, context)).toEqual(
+      resolveWidgetStyle(dialog.state.layout, dialog.state.paint, context),
+    );
+  }
+  expect(plain.getFont().size).toBe(15);
+  expect(plain.getPadX()).toBe(16);
+  expect(new Button().look("tool").getFont().size).toBe(14);
+  expect(new Button().size(18).getFont().size).toBe(18);
+});
+
+test("the shared hover face preserves authored border and ink", () => {
+  const button = new Button().noBorder().foreground(accentColor(0.5));
+  const hovered = resolveWidgetStyle(button.state.layout, button.state.paint, { hovered: true });
+  expect(hovered.paint.border?.width).toBe(0);
+  expect(hovered.paint.foreground).toEqual({ token: "accent", opacity: 0.5 });
+});
+
 test("Button click callbacks retain legacy-compatible coordinates and event control", () => {
   const renderer = new RecordingRenderer();
   const samples: Array<{ x: number; y: number; left: number; bottom: number; shift: boolean }> = [];

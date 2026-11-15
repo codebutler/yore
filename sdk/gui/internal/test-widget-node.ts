@@ -115,11 +115,6 @@ export class TestWidgetNode extends WidgetNode {
   override onFocusEvent(...args: Parameters<WidgetNode["onFocusEvent"]>): this {
     return super.onFocusEvent(...args);
   }
-  override onWindowTitleLabelEditEvent(
-    ...args: Parameters<WidgetNode["onWindowTitleLabelEditEvent"]>
-  ): this {
-    return super.onWindowTitleLabelEditEvent(...args);
-  }
   override onWindowFrameEvent(...args: Parameters<WidgetNode["onWindowFrameEvent"]>): this {
     return super.onWindowFrameEvent(...args);
   }

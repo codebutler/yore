@@ -85,7 +85,8 @@ export function staticFs({
       if (key === sub || !key.startsWith(childPrefix)) continue;
       const remainder = key.slice(childPrefix.length);
       if (!remainder) continue;
-      names.add(remainder.split("/")[0]);
+      const name = remainder.split("/")[0];
+      if (name) names.add(name);
     }
     return [...names].map((name) => {
       const fullSub = childPrefix === "/" ? "/" + name : childPrefix + name;

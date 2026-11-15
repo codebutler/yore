@@ -16,6 +16,7 @@
 // Workers use CanvasKit for direct drawing or for synchronous font metrics
 // while recording command frames. Presentation pixels stay renderer-owned.
 
+import initializeCanvasKit from "../../../vendor/canvaskit/canvaskit.mjs";
 import { SkiaDrawingSurface, type SurfaceMaker } from "./skia-surface.ts";
 import type {
   Canvas as KitCanvas,
@@ -25,16 +26,10 @@ import type {
   Typeface,
 } from "../../../vendor/canvaskit/canvaskit.cjs";
 import { CORE_FONT_FACES } from "../font-assets.ts";
+import { SurfaceManager } from "./surface-manager.ts";
 import { CommandSurface } from "./command-surface.ts";
 import type { DrawingAppearance, DrawingSurfaceSize, DrawingPicture } from "./thread.ts";
-import {
-  registerSurface,
-  replayPicture,
-  unregisterSurface,
-  type PictureCommand,
-  type FontSpec,
-  type PixelsSpec,
-} from "./surfaces.ts";
+import { replayPicture, type FontSpec } from "./surfaces.ts";
 
 /** Where this thread fetches CanvasKit and fonts from: the site's root URL
  *  (a Blob-shim worker has no base URL of its own). */
@@ -73,25 +68,7 @@ export function loadDrawingKit(assets: DrawingAssets): Promise<CanvasKit> {
   kitPromise ??= (async () => {
     const started = performance.now();
     const base = new URL("vendor/canvaskit/", assets.root).href;
-    // The loader is UMD (`canvaskit.cjs`): a module worker cannot import it,
-    // so evaluate it with a CommonJS `module` of our own — and with no
-    // `process`. Emscripten's glue takes its Node branch wherever it sees a
-    // Node-shaped `process` (Bun, so the native host's workers, has one)
-    // and calls `require("fs")`, which a Function body does not have: the
-    // surface never attached and every Painter was told its canvas "is not
-    // drawn here". Without it the glue reads no files of its own; the wasm
-    // is fetched below, the same way on every host.
-    const source = await (await fetch(`${base}canvaskit.cjs`)).text();
-    const mod: { exports: unknown } = { exports: {} };
-    // Evaluate only the pinned UMD loader with its explicit CommonJS scope.
-    // oxlint-disable-next-line typescript/no-implied-eval
-    const evaluate = new Function("module", "exports", "process", source) as (
-      module: { exports: unknown },
-      exports: unknown,
-      process: undefined,
-    ) => void;
-    evaluate(mod, mod.exports, undefined);
-    const init = mod.exports as CanvasKitInit;
+    const init = initializeCanvasKit as CanvasKitInit;
     const shared = assets.kitModule;
     // Emscripten never settles init when instantiateWasm fails, so a failure
     // rejects the load from here (on success `failure` simply never settles).
@@ -103,15 +80,20 @@ export function loadDrawingKit(assets: DrawingAssets): Promise<CanvasKit> {
       init({
         locateFile: (file) => `${base}${file}`,
         instantiateWasm: (imports, receive) => {
+          assets.trace?.(`worker: CanvasKit instantiating (${shared ? "shared" : "streaming"})`);
           const instantiated = shared
             ? WebAssembly.instantiate(shared, imports).then((instance) => ({
                 instance,
                 module: shared,
               }))
             : WebAssembly.instantiateStreaming(fetch(`${base}canvaskit.wasm`), imports);
-          instantiated.then(({ instance, module }) => {
-            receive(instance, module);
-          }, failed);
+          instantiated
+            .then(({ instance, module }) => {
+              assets.trace?.("worker: CanvasKit WASM instantiated; handing it to the factory");
+              receive(instance, module);
+              assets.trace?.("worker: CanvasKit factory received WASM");
+            })
+            .catch(failed);
           return {};
         },
       }),
@@ -229,13 +211,16 @@ function fontKey(name: string): string {
       : "";
 }
 
-const surfaces = new Map<number, KitSurface | CommandSurface>();
-/** Surfaces whose renderer composites them from snapshots (a browser Skia
- *  lease): how each sends the renderer the frame it just showed. */
-const publishers = new Map<number, () => void>();
-/** How to read each surface's pixels: its own, or (a surface that streams
- *  its pictures to a renderer) its last picture drawn again in raster. */
-const readers = new Map<number, () => PixelsSpec | null>();
+const manager = new SurfaceManager(
+  (line) => trace(line),
+  () => tracing !== null,
+);
+export const resizeSurface = manager.resizeSurface.bind(manager);
+export const setSurfaceAppearance = manager.setSurfaceAppearance.bind(manager);
+export const drawPicture = manager.drawPicture.bind(manager);
+export const readSurface = manager.readSurface.bind(manager);
+export const detachSurface = manager.detachSurface.bind(manager);
+export const flushSurfaces = manager.flushSurfaces.bind(manager);
 
 /** A canvas the page handed over: load CanvasKit (once) and the UI face,
  *  then register the surface its painters name. */
@@ -269,9 +254,9 @@ export async function attachSurface(
         ),
         present,
       );
-  surfaces.set(id, surface);
-  readers.set(
+  manager.attach(
     id,
+    surface,
     surface instanceof KitSurface
       ? () => surface.pixels()
       : () => {
@@ -292,63 +277,9 @@ export async function attachSurface(
             raster.dispose();
           }
         },
+    publish,
   );
-  if (publish) publishers.set(id, publish);
-  registerSurface(id, surface);
   trace(
     `worker: surface ${String(id)} attached in ${(performance.now() - attachStarted).toFixed(1)} ms (${String(size.width)}x${String(size.height)}@${String(size.density)})`,
   );
-}
-
-export function resizeSurface(id: number, size: DrawingSurfaceSize): void {
-  surfaces.get(id)?.resize(size);
-}
-
-export function setSurfaceAppearance(id: number, appearance: DrawingAppearance): void {
-  surfaces.get(id)?.appearance(appearance);
-}
-
-/** Draw a whole picture as one frame of a surface (a Shape's
- *  drawing) and show it. True when it drew. */
-export function drawPicture(
-  id: number,
-  frame: number,
-  picture: readonly PictureCommand[],
-): boolean {
-  const surface = surfaces.get(id);
-  if (!surface) return false;
-  replayPicture(surface.begin(frame), picture);
-  if (!surface.flush()) return false;
-  publishers.get(id)?.();
-  return true;
-}
-
-/** What a surface shows now (straight RGBA), or null for one not held here. */
-export function readSurface(id: number): PixelsSpec | null {
-  return readers.get(id)?.() ?? null;
-}
-
-export function detachSurface(id: number): void {
-  const surface = surfaces.get(id);
-  if (!surface) return;
-  surfaces.delete(id);
-  readers.delete(id);
-  publishers.delete(id);
-  unregisterSurface(id);
-  surface.dispose();
-}
-
-/** End the frames drawn since the last call: the ids of the surfaces that
- *  showed a new one. */
-export function flushSurfaces(): number[] {
-  const out: number[] = [];
-  const started = tracing ? performance.now() : 0;
-  for (const [id, surface] of surfaces)
-    if (surface.flush()) {
-      publishers.get(id)?.();
-      out.push(id);
-    }
-  if (tracing && out.length)
-    trace(`worker: flushed ${out.join(",")} in ${(performance.now() - started).toFixed(2)} ms`);
-  return out;
 }

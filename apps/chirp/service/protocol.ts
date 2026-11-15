@@ -108,10 +108,12 @@ function parseTokens(text: unknown, sigil: string) {
   const seen = new Set();
   let m;
   while ((m = re.exec(text)) !== null) {
-    const tok = m[2].toLowerCase();
-    if (!seen.has(tok)) {
-      seen.add(tok);
-      out.push(tok);
+    const tok = m[2];
+    if (!tok) continue;
+    const normalized = tok.toLowerCase();
+    if (!seen.has(normalized)) {
+      seen.add(normalized);
+      out.push(normalized);
     }
   }
   return out;

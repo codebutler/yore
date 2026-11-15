@@ -24,6 +24,7 @@ import {
   type FileWatch,
 } from "../../sdk/system/files.ts";
 import { fileSharing, sharedFolders } from "../../sdk/system/sharing.ts";
+import { mountVolume, unmountVolume } from "../../sdk/system/neighbors.ts";
 
 import {
   loadAll,
@@ -147,6 +148,15 @@ export function create(context: AppFactoryContext) {
   let republishTimer: ReturnType<typeof setTimeout> | null = null;
   let refreshTimer: ReturnType<typeof setInterval> | null = null;
   const sourceWatches = new Map<string, FileWatch>();
+  // The Neighbors shares Calendar holds mounted for its subscriptions. A
+  // share has to be mounted to be read; Calendar mounts each one, under its
+  // own name, when you open Calendar or choose Refresh, and lets go when it
+  // quits. The 15-minute check also tries a subscription whose share it has
+  // not reached yet this run (a neighbor not online when Calendar opened);
+  // once reached, it reads only what is still mounted, so an Eject is never
+  // undone behind your back: that holds until you open Calendar or Refresh.
+  const heldShares = new Set<string>();
+  const reached = new Set<string>();
   let syncUnsub: (() => void) | null = null;
   const syncingPaths = new Set<string>();
   let storeWired = false;
@@ -232,7 +242,10 @@ export function create(context: AppFactoryContext) {
           ),
         onCalendarMenu: (id, x, y) => {
           observeCalendarOperation(
-            calendarMenu(id, x, y, updateSidebar),
+            calendarMenu(id, x, y, updateSidebar, async (subscription) => {
+              await holdShares([subscription]);
+              await refreshSubscription(subscription);
+            }),
             "[calendar] calendar menu failed:",
           );
         },
@@ -274,13 +287,16 @@ export function create(context: AppFactoryContext) {
     });
     sharedUnsub = sharedFolders.on(updateSidebar);
     fileSharingUnsub = fileSharing.on(updateSidebar);
-    refreshTimer = setInterval(
-      () =>
-        void refreshSubscriptions().catch((error: unknown) => {
-          traceRefreshFailure("poll", error);
-        }),
-      15 * 60_000,
-    );
+    refreshTimer = setInterval(() => {
+      observeCalendarOperation(
+        holdShares(
+          listCalendars()
+            .filter((folder) => folder.subscription && !reached.has(folder.id))
+            .map((folder) => folder.id),
+        ).then(() => refreshSubscriptions()),
+        "[calendar] refresh poll failed:",
+      );
+    }, 15 * 60_000);
     syncUnsub = subscribeSyncStatus((path, state) => {
       if (state === "idle") syncingPaths.delete(path);
       else syncingPaths.add(path);
@@ -304,9 +320,10 @@ export function create(context: AppFactoryContext) {
     await loadAll();
     wireStoreOnce();
     await republishAll(listCalendars());
-    void refreshSubscriptions().catch((error: unknown) => {
-      traceRefreshFailure("show", error);
-    });
+    observeCalendarOperation(
+      holdShares().then(() => refreshSubscriptions()),
+      "[calendar] refresh show failed:",
+    );
     updateSidebar();
     renderCurrentView();
   }
@@ -327,15 +344,18 @@ export function create(context: AppFactoryContext) {
 
   function updateSidebar(): void {
     const settings = published();
-    const folders = listCalendars().map((folder) => ({
-      ...folder,
-      ...(propertyAt(settings, folder.id)
-        ? {
-            publishedPath: settings[folder.id].path,
-            publishedShared: publicationIsShared(settings[folder.id].path),
-          }
-        : {}),
-    }));
+    const folders = listCalendars().map((folder) => {
+      const setting = propertyAt(settings, folder.id);
+      return {
+        ...folder,
+        ...(setting
+          ? {
+              publishedPath: setting.path,
+              publishedShared: publicationIsShared(setting.path),
+            }
+          : {}),
+      };
+    });
     const reconciled = reconcileHiddenCalendars(hiddenCalendars, folders);
     if ([...reconciled].some((id) => !hiddenCalendars.has(id))) {
       hiddenCalendars = reconciled;
@@ -360,6 +380,21 @@ export function create(context: AppFactoryContext) {
 
   function traceRefreshFailure(id: string, error: unknown): void {
     traceCalendar("subscription refresh failed", { calendar: id, cause: String(error) });
+  }
+
+  // Mounts the shares the given subscriptions (all, by default) read from,
+  // held for Calendar. YoreNet asks no sign-in, so nothing prompts; a share
+  // that cannot be mounted just stays unread (the refresh says so).
+  async function holdShares(ids?: string[]): Promise<void> {
+    for (const folder of listCalendars()) {
+      const source = folder.subscription?.source;
+      if (!source || (ids && !ids.includes(folder.id))) continue;
+      const result = await mountVolume(source, { holder: "calendar", prompt: false });
+      if ("ok" in result) {
+        heldShares.add(result.path);
+        reached.add(folder.id);
+      } else traceCalendar("subscription share not mounted", { source, result });
+    }
   }
 
   async function refreshSubscriptions(): Promise<void> {
@@ -494,6 +529,7 @@ export function create(context: AppFactoryContext) {
           conflict: !!parent?.conflict,
           onChoose: () => {
             if (parent) return chooseConflict(parent, win);
+            return;
           },
           onSave: () => doSave(),
           onCancel: () => closeWindow(win),
@@ -700,6 +736,7 @@ export function create(context: AppFactoryContext) {
       displayed.add(contents);
       const name = parseConflictName(version.path.split("/").pop() || "");
       const when = new Date(version.event.updatedAt ?? version.event.createdAt ?? 0);
+      const firstNoteLine = version.event.notes?.split("\n")[0];
       const details = new Box()
         .flexCol()
         .gap(2)
@@ -709,9 +746,7 @@ export function create(context: AppFactoryContext) {
           new Text(version.event.title || "(untitled)").weight(700),
           new Text(new Date(version.event.dtStart).toLocaleString()).size(12),
           ...(version.event.location ? [new Text(version.event.location).size(12)] : []),
-          ...(version.event.notes?.split("\n")[0]
-            ? [new Text(version.event.notes.split("\n")[0]).size(12)]
-            : []),
+          ...(firstNoteLine ? [new Text(firstNoteLine).size(12)] : []),
           new Text(`Saved ${when.toLocaleString()} · ${name ? "Saved version" : "Original file"}`)
             .size(11)
             .preWrap(),
@@ -862,9 +897,14 @@ export function create(context: AppFactoryContext) {
     if (refreshTimer) clearInterval(refreshTimer);
     for (const watch of sourceWatches.values()) watch.cancel();
     sourceWatches.clear();
+    const releaseShares = Promise.all(
+      [...heldShares].map((path) => unmountVolume(path, { holder: "calendar" })),
+    );
+    heldShares.clear();
     syncUnsub?.();
     tray.dispose();
-    return app.onQuit();
+    const quit = app.onQuit();
+    return Promise.all([releaseShares, quit]).then(() => {});
   }
 
   async function openUrl(url: string): Promise<boolean> {
@@ -896,6 +936,11 @@ export async function runFileAction(id: string, ctx: { entry: unknown }): Promis
         await alertDialog("Only a calendar in Neighbors can be subscribed.");
         return;
       }
+      const sourceName = match[1];
+      if (!sourceName) {
+        await alertDialog("The calendar's Neighbors source could not be determined.");
+        return;
+      }
       const text = await readText(path).catch(() => "");
       const parsed = parseCalendar(text);
       if (!parsed) {
@@ -908,11 +953,11 @@ export async function runFileAction(id: string, ctx: { entry: unknown }): Promis
         return;
       }
       const ok = await confirmDialog(
-        `Subscribe to “${parsed.name}” from ${match[1]}? It stays read-only and updates when ${match[1]} changes it.`,
+        `Subscribe to “${parsed.name}” from ${sourceName}? It stays read-only and updates when ${sourceName} changes it.`,
         { title: "Subscribe in Calendar", okLabel: "Subscribe" },
       );
       if (!ok) return;
-      await createSubscription(path, match[1], text);
+      await createSubscription(path, sourceName, text);
       await openApp("calendar");
     },
     (message) => alertDialog(`Calendar could not subscribe: ${message}`),

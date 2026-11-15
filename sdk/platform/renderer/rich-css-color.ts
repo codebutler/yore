@@ -6,13 +6,18 @@ import {
   encodeIdentifier,
   walk,
 } from "../../../vendor/css-parser/css-parser.mjs";
-import type { RgbColor } from "./types.ts";
+import type { RgbColor } from "./color-contract.ts";
 interface Node {
   type: string;
   name?: string;
   value?: string;
   unit?: string;
   children?: { forEach(fn: (node: Node) => void): void };
+}
+function requiredAt<T>(values: readonly T[], index: number, label: string): T {
+  const value = values[index];
+  if (value === undefined) throw new RangeError(`${label} index ${String(index)} is out of range`);
+  return value;
 }
 const list = (node: Node) => {
   const result: Node[] = [];
@@ -65,10 +70,12 @@ function cssNamedColor(name: string): RgbColor | null {
   if (!namedColors) {
     namedColors = new Map();
     const words = NAMED_SOURCE.split(" ");
+    if (words.length % 2 !== 0) throw new Error("Invalid CSS named-color table");
     for (let index = 0; index < words.length; index += 2) {
-      const hex = words[index + 1];
+      const name = requiredAt(words, index, "CSS named color name");
+      const hex = requiredAt(words, index + 1, "CSS named color value");
       const channel = (at: number) => parseInt(hex.slice(at, at + 2), 16);
-      namedColors.set(words[index], [channel(0), channel(2), channel(4)]);
+      namedColors.set(name, [channel(0), channel(2), channel(4)]);
     }
   }
   const rgb = namedColors.get(name);
@@ -91,7 +98,7 @@ export function richCssColor(
   if (matchProperty("color", ast).error) throw new Error(`Invalid CSS color: ${value}`);
   const nodes = list(ast);
   if (nodes.length !== 1) throw new Error(`Unresolved CSS color: ${value}`);
-  const node = nodes[0];
+  const node = requiredAt(nodes, 0, "CSS color node");
   const result = (rgb: readonly number[], opacity = 1): RgbColor =>
     Object.freeze({
       rgb: Object.freeze(rgb.map((n) => clamp(n, 0, 255))) as readonly [number, number, number],
@@ -99,7 +106,7 @@ export function richCssColor(
     });
   if (node.type === "Hash") {
     let hex = node.value;
-    if (hex === undefined) throw new Error("CSS hash has no value");
+    if (hex === undefined) throw new Error("CSS color hash has no value");
     if (hex.length <= 4)
       hex = Array.from(hex)
         .map((c) => c + c)
@@ -120,13 +127,14 @@ export function richCssColor(
     const channels = list(node).filter((child) => child.type !== "Operator");
     if (channels.length !== 3 && channels.length !== 4)
       throw new Error(`Unresolved CSS color: ${value}`);
-    const alpha = channels[3] ? scalar(channels[3], 1) : 1;
+    const alphaNode = channels[3];
+    const alpha = alphaNode ? scalar(alphaNode, 1) : 1;
     if (name.startsWith("rgb"))
       return result(
         channels.slice(0, 3).map((channel) => scalar(channel, 255)),
         alpha,
       );
-    const hue = channels[0];
+    const hue = requiredAt(channels, 0, "CSS hue channel");
     let angle: number;
     if (hue.type === "Number") angle = scalar(hue, 1);
     else if (hue.type === "Dimension") {
@@ -139,8 +147,8 @@ export function richCssColor(
     } else throw new Error("Unresolved hue channel");
     if (!Number.isFinite(angle)) throw new Error("Non-finite hue");
     const h = (((angle % 360) + 360) % 360) / 30,
-      s = clamp(scalar(channels[1], 100), 0, 100) / 100,
-      l = clamp(scalar(channels[2], 100), 0, 100) / 100;
+      s = clamp(scalar(requiredAt(channels, 1, "CSS saturation channel"), 100), 0, 100) / 100,
+      l = clamp(scalar(requiredAt(channels, 2, "CSS lightness channel"), 100), 0, 100) / 100;
     const a = s * Math.min(l, 1 - l);
     const channel = (n: number) => {
       const k = (n + h) % 12;

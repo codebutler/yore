@@ -33,6 +33,12 @@ const text = new TextDecoder();
 const bytes = new TextEncoder();
 const tag = (data: Uint8Array, at: number) => String.fromCharCode(...data.subarray(at, at + 4));
 
+function requiredAt<T>(values: ArrayLike<T>, index: number, label: string): T {
+  const value = values[index];
+  if (value === undefined) throw new RangeError(`${label} index ${index} is out of range`);
+  return value;
+}
+
 export function parseSong(input: Uint8Array): Song {
   let data = input;
   if (tag(data, 0) === "RIFF") {
@@ -55,7 +61,10 @@ export function parseSong(input: Uint8Array): Song {
   let end = data.length;
   const read = () => {
     if (pos >= end) throw new Error("Truncated MIDI event.");
-    return data[pos++];
+    const value = data[pos];
+    if (value === undefined) throw new Error("Truncated MIDI event.");
+    pos++;
+    return value;
   };
   const uint = (count: number) => {
     let value = 0;
@@ -209,12 +218,17 @@ export function lanes(song: Song): Lane[] {
       const notes: Note[] = [];
       for (const event of events) {
         const kind = event.status & 0xf0;
-        const [pitch, velocity] = event.data;
-        if (kind === 0x90 && velocity > 0) {
+        const pitch = event.data[0];
+        const velocity = event.data[1];
+        if (kind === 0x90 && pitch !== undefined && velocity !== undefined && velocity > 0) {
           const queue = waiting.get(pitch) ?? [];
           queue.push(event);
           waiting.set(pitch, queue);
-        } else if (kind === 0x80 || (kind === 0x90 && velocity === 0)) {
+        } else if (
+          pitch !== undefined &&
+          velocity !== undefined &&
+          (kind === 0x80 || (kind === 0x90 && velocity === 0))
+        ) {
           const on = waiting.get(pitch)?.shift();
           if (on)
             notes.push({
@@ -223,7 +237,7 @@ export function lanes(song: Song): Lane[] {
               tick: on.tick,
               duration: event.tick - on.tick,
               pitch,
-              velocity: on.data[1],
+              velocity: requiredAt(on.data, 1, "MIDI note-on velocity"),
               channel,
             });
         }
@@ -247,8 +261,11 @@ export function tempoMap(song: Song): { tick: number; seconds: number; micros: n
     .sort((a, b) => a.tick - b.tick || a.id - b.id);
   const map = [{ tick: 0, seconds: 0, micros: 500000 }];
   for (const event of tempos) {
-    const prev = map[map.length - 1];
-    const micros = event.data[0] * 65536 + event.data[1] * 256 + event.data[2];
+    const prev = requiredAt(map, map.length - 1, "MIDI tempo map point");
+    const micros =
+      requiredAt(event.data, 0, "MIDI tempo value") * 65536 +
+      requiredAt(event.data, 1, "MIDI tempo value") * 256 +
+      requiredAt(event.data, 2, "MIDI tempo value");
     if (micros > 0)
       map.push({
         tick: event.tick,
@@ -264,6 +281,7 @@ export function tickSeconds(song: Song, tick: number, map = tempoMap(song)): num
       .slice()
       .reverse()
       .find((t) => t.tick <= tick) ?? map[0];
+  if (!point) throw new Error("MIDI tempo map is empty.");
   return point.seconds + ((tick - point.tick) * point.micros) / song.ppq / 1e6;
 }
 export function secondsTick(song: Song, seconds: number, map = tempoMap(song)): number {
@@ -272,6 +290,7 @@ export function secondsTick(song: Song, seconds: number, map = tempoMap(song)): 
       .slice()
       .reverse()
       .find((t) => t.seconds <= seconds) ?? map[0];
+  if (!point) throw new Error("MIDI tempo map is empty.");
   return point.tick + ((seconds - point.seconds) * 1e6 * song.ppq) / point.micros;
 }
 export function blankSong(): Song {

@@ -5,12 +5,12 @@ import {
   workerMessage,
   workerRecord,
   sendWorkerMessage,
-  evaluateWorkerScript,
 } from "./worker-host-values.ts";
 // v86's worker-only platform adapter. The vendored classic build still gets
 // the compatibility objects it expects, but the application worker sees only
 // typed emulator values and opaque rendering capabilities.
 
+import createV86 from "../../../vendor/v86/libv86.mjs";
 import { SoftwareCanvas } from "../../std/software-canvas2d.ts";
 import { FetchXmlHttpRequest } from "./fetch-xml-http-request.ts";
 
@@ -204,7 +204,6 @@ export interface V86EmulatorConfig extends V86ConfigRecord {
   readonly initial_state?: V86ConfigRecord;
 }
 export interface V86WorkerHost {
-  loadV86(url: string): Promise<void> | void;
   createCanvas(width: number, height: number): V86CanvasCapability;
   createScreenContainer(canvas: V86CanvasCapability): V86ContainerCapability;
   canvasSize(canvas: V86CanvasCapability): { readonly width: number; readonly height: number };
@@ -213,6 +212,12 @@ export interface V86WorkerHost {
 }
 
 export function installV86WorkerHost(): V86WorkerHost {
+  // Select the browser asset loader after the host can supply XHR.
+  const V86: unknown = createV86({
+    XMLHttpRequest: workerGlobal("XMLHttpRequest") ?? FetchXmlHttpRequest,
+  });
+  if (typeof XMLHttpRequest === "undefined")
+    installWorkerGlobal("XMLHttpRequest", FetchXmlHttpRequest);
   if (typeof OffscreenCanvas === "undefined")
     installWorkerGlobal("OffscreenCanvas", SoftwareCanvas);
   const Canvas = typeof OffscreenCanvas === "undefined" ? SoftwareCanvas : OffscreenCanvas;
@@ -282,23 +287,6 @@ export function installV86WorkerHost(): V86WorkerHost {
   });
 
   return {
-    async loadV86(url) {
-      const importScripts = workerGlobal("importScripts");
-      if (typeof importScripts === "function") Reflect.apply(importScripts, undefined, [url]);
-      else {
-        const response = await fetch(url);
-        if (!response.ok) throw new Error(`Failed to load v86: ${String(response.status)}`);
-        const source = await response.text();
-        // These explicit parameters keep the browser asset loader selected.
-        // The source is a pinned, local vendored file, never guest content.
-        evaluateWorkerScript(
-          source,
-          ["process", "module", "XMLHttpRequest"],
-          [undefined, undefined, FetchXmlHttpRequest],
-          self,
-        );
-      }
-    },
     createCanvas(width, height) {
       const canvas = new Canvas(width, height);
       // Opaque producer handle; every later operation resolves this same retained canvas.
@@ -337,7 +325,7 @@ export function installV86WorkerHost(): V86WorkerHost {
       });
     },
     createEmulator(config) {
-      const constructor = workerGlobal("V86");
+      const constructor = V86;
       if (typeof constructor !== "function")
         throw new TypeError("v86 bundle did not publish its constructor");
       const emulator: unknown = Reflect.construct(constructor, [config]);

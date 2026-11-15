@@ -39,6 +39,7 @@ workerCanvas()
     const maxR = Math.hypot(width, height) / 2;
     for (let i = 0; i < stars.length; i++) {
       const s = stars[i];
+      if (s === undefined) continue;
       s.depth -= SPEED * s.speed * elapsed;
       if (s.depth <= 0.02) {
         stars[i] = spawnStar(false);

@@ -159,6 +159,10 @@ export const bindings: readonly ServiceBinding[] = [
       return await bytesOf(r);
     },
     readText: async (a, _c) => await M.readText(a.path),
+    readTexts: async (a, _c) => {
+      const r = await M.readTexts([...a.paths]);
+      return [...r];
+    },
     writeText: async (a, c) =>
       await M.writeText(a.path, a.text, {
         ...((r) => ({ ...compact(r) }))(a.opts),
@@ -171,7 +175,7 @@ export const bindings: readonly ServiceBinding[] = [
       }),
     readFork: async (a, _c) => {
       const r = await M.readFork(a.path, a.name);
-      return r == null ? null : await bytesOf(r);
+      return (async (value) => (value == null ? null : await bytesOf(value)))(r);
     },
     readURL: async (a, _c) => await M.readURL(a.path),
     remove: async (a, _c) => {

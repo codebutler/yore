@@ -17,7 +17,9 @@ export function formatSize(mb: number | undefined): string {
 // runs silently in the worker.
 const SPINNER_FRAMES = "⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏";
 export function spinnerFrame(tick: number): string {
-  return SPINNER_FRAMES[(tick || 0) % SPINNER_FRAMES.length] ?? SPINNER_FRAMES[0];
+  const frame = SPINNER_FRAMES[(tick || 0) % SPINNER_FRAMES.length];
+  if (!frame) throw new Error("Spinner frame table is empty");
+  return frame;
 }
 
 export interface StatusState {
@@ -65,8 +67,10 @@ export function splitStageDirections(text: string): ReplySegment[] {
     if (start > last) {
       segments.push({ text: text.slice(last, start), em: false, start: last, end: start });
     }
-    segments.push({ text: m[1], em: true, start: start + 1, end: start + m[0].length - 1 });
-    last = start + m[0].length;
+    const [full, emphasized] = m;
+    if (!full || !emphasized) continue;
+    segments.push({ text: emphasized, em: true, start: start + 1, end: start + full.length - 1 });
+    last = start + full.length;
   }
   if (last < text.length) {
     segments.push({ text: text.slice(last), em: false, start: last, end: text.length });

@@ -14,7 +14,7 @@ using namespace yore::skia;
  * until Skia releases the borrowed texture, which is after its GPU reads. */
 extern "C" __attribute__((visibility("default"))) uint32_t ys_worker_surface_import(
     uint32_t hostToken, uint32_t surfaceToken) {
-  return boundary<uint32_t>(0, [&]() -> uint32_t {
+  return mainBoundary<uint32_t>(0, [&]() -> uint32_t {
     auto host = get<Host>(hostToken);
     auto frame = yore::webgl::takeSurfaceFrame(surfaceToken);
     if (!frame) return 0;

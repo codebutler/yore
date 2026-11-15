@@ -195,7 +195,7 @@ function writeSequence(list: readonly YamlValue[], indent: number, lines: string
       // `- first: …` then the rest of the mapping under it.
       const start = lines.length;
       writeMapping(item, indent + 2, lines);
-      lines[start] = `${pad}- ${lines[start].slice(indent + 2)}`;
+      lines[start] = `${pad}- ${defined(lines[start], "required lines[start]").slice(indent + 2)}`;
     } else writeValue(`${pad}-`, item, indent + 2, lines);
   }
 }

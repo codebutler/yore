@@ -212,6 +212,7 @@ function packagesView(cx: ViewCx): { root: Window } & Omit<PackagesView, "dispos
     )
     .child(
       new ListView<string>()
+        .noBorder()
 
         .picking(false)
         .onRowNeeded(({ index, row }) => {

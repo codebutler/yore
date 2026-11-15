@@ -126,7 +126,7 @@ function* iterateRule(dtStart: number, rule: RecurRule, interval: number) {
   } else if (rule.freq === "MONTHLY") {
     yield* iterateMonthly(dtStart, rule, interval);
   } else if (rule.freq === "YEARLY") {
-    yield* iterateYearly(dtStart, rule, interval);
+    yield* iterateYearly(dtStart, interval);
   } else {
     // Unknown freq — emit only the seed so we don't drop the event entirely.
     yield dtStart;
@@ -137,8 +137,9 @@ function* iterateRule(dtStart: number, rule: RecurRule, interval: number) {
 // weekday within each window-week; otherwise emit on dtStart's weekday.
 function* iterateWeekly(dtStart: number, rule: RecurRule, interval: number) {
   const seed = new Date(dtStart);
-  const dayCodes: string[] =
-    rule.byday && rule.byday.length ? rule.byday : [WEEKDAY_CODES[seed.getDay()]];
+  const defaultDay = WEEKDAY_CODES[seed.getDay()];
+  if (defaultDay === undefined) throw new RangeError("Invalid weekday index");
+  const dayCodes: string[] = rule.byday && rule.byday.length ? rule.byday : [defaultDay];
   const dayIdxs = dayCodes
     .map((code: string) => WEEKDAY_CODES.indexOf(code))
     .filter((i: number) => i >= 0)
@@ -203,7 +204,7 @@ function* iterateMonthly(dtStart: number, rule: RecurRule, interval: number) {
 // YEARLY: every `interval` years on dtStart's month/day. Feb-29 yearly
 // skips non-leap years (Outlook 2003 behavior — pick the policy, don't
 // silently jitter to Feb-28).
-function* iterateYearly(dtStart: number, rule: RecurRule, interval: number) {
+function* iterateYearly(dtStart: number, interval: number) {
   const seed = new Date(dtStart);
   const targetMonth = seed.getMonth();
   const targetDay = seed.getDate();

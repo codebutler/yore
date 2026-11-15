@@ -47,9 +47,14 @@ import {
 } from "./data-source.ts";
 import { canvasPainterWorker } from "../../sdk/gui/canvas-surface.ts";
 import type { MapInk, MapStep } from "./map-frame.ts";
-import { propertyAt } from "../../sdk/std/record.ts";
 
 const PINS_PATH = "/Home/Documents/Atlas Pushpins.json";
+
+function requiredAt<T>(values: readonly T[], index: number, label: string): T {
+  const value = values[index];
+  if (value === undefined) throw new RangeError(`${label} index ${index} is out of range`);
+  return value;
+}
 
 // ── structural slices of data-source.js's dataset shapes (checkJs:false) ──
 interface RingFeature {
@@ -58,6 +63,7 @@ interface RingFeature {
 interface LineFeature {
   pts: [number, number, ...number[]][];
 }
+type RoadClass = "P" | "S" | "A" | "L" | "O" | "_";
 interface RoadFeature extends LineFeature {
   cls?: unknown;
 }
@@ -265,8 +271,8 @@ export function mountAtlasEngine(host: Box, state: AtlasState, win: Window): Atl
     for (const o of overlays) o.src.refresh(W, H, unproject);
     const provider = (layer: "land" | "rivers") => {
       for (let i = overlays.length - 1; i >= 0; i--) {
-        const o = overlays[i];
-        const arr = o.src[layer];
+        const o = requiredAt(overlays, i, "Atlas overlay");
+        const arr = layer === "land" ? o.src.land : o.src.rivers;
         if (o.provides.includes(layer) && arr.length) return o.src;
       }
       return null;
@@ -331,11 +337,20 @@ export function mountAtlasEngine(host: Box, state: AtlasState, win: Window): Atl
       });
     };
     if (d.tiled) {
-      const groups: Record<string, RoadFeature[]> = { P: [], S: [], A: [], L: [], O: [], _: [] };
-      for (const r of roadsToDraw) (propertyAt(groups, String(r.cls)) || groups._).push(r);
-      const WMUL: Record<string, number> = { O: 0.5, L: 0.65, A: 0.9, _: 1, S: 1.4, P: 2 };
-      for (const c of ["O", "L", "A", "_", "S", "P"])
-        if (groups[c].length) strokeRoads(groups[c], WMUL[c]);
+      const groups: Record<RoadClass, RoadFeature[]> = { P: [], S: [], A: [], L: [], O: [], _: [] };
+      for (const r of roadsToDraw) {
+        const roadClass: RoadClass =
+          r.cls === "P" || r.cls === "S" || r.cls === "A" || r.cls === "L" || r.cls === "O"
+            ? r.cls
+            : "_";
+        groups[roadClass].push(r);
+      }
+      const WMUL: Record<RoadClass, number> = { O: 0.5, L: 0.65, A: 0.9, _: 1, S: 1.4, P: 2 };
+      for (const c of ["O", "L", "A", "_", "S", "P"] as const) {
+        const group = groups[c];
+        const width = WMUL[c];
+        if (group.length) strokeRoads(group, width);
+      }
     } else {
       strokeRoads(roadsToDraw, 1);
     }
@@ -402,6 +417,8 @@ export function mountAtlasEngine(host: Box, state: AtlasState, win: Window): Atl
   // ---- routing (graph build/search is pure logic in store.ts) --------------
   function computeRoute(): void {
     if (isDisposed() || !data || routePts.length < 2) return;
+    const startPoint = requiredAt(routePts, 0, "Atlas route start");
+    const endPoint = requiredAt(routePts, 1, "Atlas route end");
     if (!graph) graph = buildRoadGraph(data.roads);
     state.message.set("Calculating route…");
     // defer so the message paints before the (synchronous) search
@@ -409,16 +426,14 @@ export function mountAtlasEngine(host: Box, state: AtlasState, win: Window): Atl
       routeTimers.delete(timer);
       // A clear, edition change, or disposal can revoke this deferred route.
       const g = graph;
-      const start = routePts.at(0);
-      const end = routePts.at(1);
-      if (isDisposed() || !g || !start || !end) return;
-      const a = nearestGraphNode(g, start.lon, start.lat);
-      const b = nearestGraphNode(g, end.lon, end.lat);
+      if (isDisposed() || !g) return;
+      const a = nearestGraphNode(g, startPoint.lon, startPoint.lat);
+      const b = nearestGraphNode(g, endPoint.lon, endPoint.lat);
       const res = a && b ? findRoute(g, a, b) : null;
       if (res) {
         // stitch the clicked endpoints onto the snapped network path
         routePath = {
-          coords: [[start.lon, start.lat], ...res.coords, [end.lon, end.lat]],
+          coords: [[startPoint.lon, startPoint.lat], ...res.coords, [endPoint.lon, endPoint.lat]],
         };
         state.message.set(`Route: ${Math.round(res.miles).toLocaleString()} mi via highways`);
       } else {

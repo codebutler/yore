@@ -139,4 +139,5 @@ export async function runFileAction(
     return extractArchiveInPlace(path);
   }
   console.warn(`[archiver] unknown file action "${id}"`);
+  return undefined;
 }

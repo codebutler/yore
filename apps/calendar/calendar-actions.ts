@@ -86,6 +86,7 @@ export async function shareCalendar(id: string): Promise<void> {
   const chosen = new Set<string>();
   const selection = new Text("Select people to receive a YorePost card.").size(12);
   const list = new ListView<string>()
+    .noBorder()
     .empty("No known people yet. Paste a Mail address below.")
     .h(180);
   const picker: PickerForm = {
@@ -195,6 +196,8 @@ export async function calendarMenu(
   x: number,
   y: number,
   changed?: () => void,
+  /** How Refresh runs (Calendar's mounts the subscription's share first). */
+  refresh: (id: string) => Promise<void> = refreshSubscription,
 ): Promise<void> {
   const folder = calendar(id);
   if (!folder) return;
@@ -221,7 +224,7 @@ export async function calendarMenu(
         ? [
             new Menu("Refresh").onClick(
               () =>
-                void refreshSubscription(id).catch((error: unknown) =>
+                void refresh(id).catch((error: unknown) =>
                   console.error("[calendar] refresh failed:", error),
                 ),
             ),

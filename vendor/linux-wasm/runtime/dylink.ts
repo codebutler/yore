@@ -105,15 +105,17 @@ class Cursor {
     this.b = bytes;
     this.i = at;
   }
-  u8() {
-    return this.b[this.i++];
+  u8(): number {
+    const value = this.b[this.i++];
+    if (value === undefined) throw new Error("dylink: truncated WebAssembly input");
+    return value;
   }
   uleb() {
     let r = 0;
     let s = 0;
     let x;
     do {
-      x = this.b[this.i++];
+      x = this.u8();
       r += (x & 0x7f) * 2 ** s;
       s += 7;
     } while (x & 0x80);
@@ -124,7 +126,7 @@ class Cursor {
     let s = 0;
     let x;
     do {
-      x = this.b[this.i++];
+      x = this.u8();
       r |= (x & 0x7f) << s;
       s += 7;
     } while (x & 0x80);
@@ -375,6 +377,7 @@ function buildSigLookup(
     const fi = byName.get(name);
     if (fi === undefined) return null;
     const ti = fi < funcImportCount ? funcImportTypes[fi] : funcTypes[fi - funcImportCount];
+    if (ti === undefined) return null;
     const t = types[ti];
     if (!t || t.results.length > 1) return null;
     const params: WasmValType[] = [];
@@ -385,7 +388,9 @@ function buildSigLookup(
     }
     let result: WasmValType | null = null;
     if (t.results.length === 1) {
-      const r = VT_NAME[t.results[0]];
+      const resultType = t.results[0];
+      if (resultType === undefined) return null;
+      const r = VT_NAME[resultType];
       if (!r) return null;
       result = r;
     }
@@ -683,7 +688,9 @@ export class DynamicLoader {
       mod = new WebAssembly.Module(genCanonicalThunk(sig));
       this.thunkModules.set(key, mod);
     }
-    return new WebAssembly.Instance(mod, { e: { f: fn } }).exports.thunk;
+    const thunk = new WebAssembly.Instance(mod, { e: { f: fn } }).exports.thunk;
+    if (!thunk) throw new Error("dylink: canonical thunk export is missing");
+    return thunk;
   }
 
   /**
@@ -803,27 +810,32 @@ export class DynamicLoader {
         const r = this.resolveExport(imp.name);
         if (r && isFunctionExport(r.value)) {
           envImports[imp.name] = r.value;
-        } else if (typeof this.baseEnv[imp.name] !== "undefined") {
-          envImports[imp.name] = this.baseEnv[imp.name];
         } else {
-          this.log(`[dylink] load(${name}): unresolved function import env.${imp.name}`);
-          return -DL_ERRNO.ENOEXEC;
+          const baseImport = this.baseEnv[imp.name];
+          if (baseImport !== undefined) envImports[imp.name] = baseImport;
+          else {
+            this.log(`[dylink] load(${name}): unresolved function import env.${imp.name}`);
+            return -DL_ERRNO.ENOEXEC;
+          }
         }
       } else if (imp.kind === KIND_GLOBAL) {
         const r = this.resolveExport(imp.name);
         if (r && r.value instanceof WebAssembly.Global) envImports[imp.name] = r.value;
-        else if (this.baseEnv[imp.name] instanceof WebAssembly.Global)
-          envImports[imp.name] = this.baseEnv[imp.name];
         else {
-          this.log(`[dylink] load(${name}): unresolved global import env.${imp.name}`);
-          return -DL_ERRNO.ENOEXEC;
+          const baseImport = this.baseEnv[imp.name];
+          if (baseImport instanceof WebAssembly.Global) envImports[imp.name] = baseImport;
+          else {
+            this.log(`[dylink] load(${name}): unresolved global import env.${imp.name}`);
+            return -DL_ERRNO.ENOEXEC;
+          }
         }
       } else if (imp.kind === KIND_TAG) {
-        envImports[imp.name] = this.baseEnv[imp.name];
-        if (!envImports[imp.name]) {
+        const baseImport = this.baseEnv[imp.name];
+        if (baseImport === undefined) {
           this.log(`[dylink] load(${name}): unresolved tag import env.${imp.name}`);
           return -DL_ERRNO.ENOEXEC;
         }
+        envImports[imp.name] = baseImport;
       }
     }
 
@@ -863,6 +875,8 @@ export class DynamicLoader {
         );
       }
     }
+    const stackPointer = this.baseEnv.__stack_pointer;
+    if (stackPointer === undefined) throw new Error("dylink: __stack_pointer import is missing");
     const imports: Record<string, EnvImports> = {
       env: {
         ...envImports,
@@ -871,7 +885,7 @@ export class DynamicLoader {
         __memory_base: g(memoryBase, false),
         __table_base: g(tableBase, false),
         __table_base32: new WebAssembly.Global({ value: "i32", mutable: false }, tableBase),
-        __stack_pointer: this.baseEnv.__stack_pointer,
+        __stack_pointer: stackPointer,
       },
       "GOT.mem": gotMem,
       "GOT.func": gotFunc,
@@ -963,6 +977,7 @@ export class DynamicLoader {
     for (const entry of snap.opLog) {
       if (entry.op === "load") {
         const m = snap.modules[next++];
+        if (!m) throw new Error("[dylink] replay: module snapshot is incomplete");
         const h = this.load(new Uint8Array(m.bytes), m.memoryBase, {
           name: m.name,
           global: m.global,
@@ -978,8 +993,9 @@ export class DynamicLoader {
         this.opLog.push({ ...entry });
       } else {
         const m = this.modules[entry.module];
+        if (!m) throw new Error(`[dylink] replay: module ${entry.module} is missing`);
         const fn = instanceOf(m).exports[entry.name];
-        if (!isFunctionExport(fn)) {
+        if (fn === undefined || !isFunctionExport(fn)) {
           throw new Error(`[dylink] replay: ${m.name} lost export ${entry.name}`);
         }
         // Re-install at a fresh slot; growth order matches the original log,

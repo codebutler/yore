@@ -32,6 +32,12 @@ export const NINEP_TCP_PORT = 564; // standard 9pfs port
 const MIN_FRAME = 7;
 const MAX_FRAME = 2 * 1024 * 1024;
 
+function byteAt(bytes: Uint8Array, index: number): number {
+  const byte = bytes[index];
+  if (byte === undefined) throw new RangeError(`9P frame byte ${String(index)} is missing`);
+  return byte;
+}
+
 /**
  * Accumulate stream chunks into whole 9P frames.
  * @param {(frame: Uint8Array) => void} onFrame  called with each complete frame
@@ -59,7 +65,8 @@ export function createNinePFramer(
     }
     for (;;) {
       if (buf.length < 4) return;
-      const size = buf[0] | (buf[1] << 8) | (buf[2] << 16) | (buf[3] << 24);
+      const size =
+        byteAt(buf, 0) | (byteAt(buf, 1) << 8) | (byteAt(buf, 2) << 16) | (byteAt(buf, 3) << 24);
       if (size < MIN_FRAME || size > MAX_FRAME) {
         dead = true;
         onError(`9p/tcp: bad frame size ${String(size)}`);

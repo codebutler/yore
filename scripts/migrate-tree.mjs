@@ -830,21 +830,27 @@ export function planRewrites(root, tree, map, moves, opts = {}) {
         const dir = m[3];
         if (
           dirs.has(dir) ||
-          !tree.files.some(/** @param {string} f */ (f) => f.startsWith(`${dir}/`) && moves.has(f))
+          !tree.files.some(
+            /** @param {string} f */ (f) => f.startsWith(`${String(dir)}/`) && moves.has(f),
+          )
         )
           continue;
         /** @type {Set<string>} */
         const targets = new Set();
         for (const [from, to] of opts.entries)
-          if (from.startsWith(`${dir}/`)) targets.add(from.endsWith("/") ? `${to}**` : to);
+          if (from.startsWith(`${String(dir)}/`)) targets.add(from.endsWith("/") ? `${to}**` : to);
         if (
-          tree.files.some(/** @param {string} f */ (f) => f.startsWith(`${dir}/`) && !moves.has(f))
+          tree.files.some(
+            /** @param {string} f */ (f) => f.startsWith(`${String(dir)}/`) && !moves.has(f),
+          )
         )
-          targets.add(`${dir}/**`);
+          targets.add(`${String(dir)}/**`);
         const start = m.index;
         const end = start + m[0].length;
         if (taken.some(([a, b]) => start < b && end > a)) continue;
-        const value = [...targets].map((t) => `${m[1]}${m[2]}${t}${m[2]}`).join("\n");
+        const value = [...targets]
+          .map((t) => `${String(m[1])}${String(m[2])}${t}${String(m[2])}`)
+          .join("\n");
         out.push({ start, end, value, kind: "mention" });
         taken.push([start, end]);
       }

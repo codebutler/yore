@@ -212,6 +212,7 @@ export function create() {
       onShare: () => {
         const entry = getEntry();
         if (entry) return onShareClick(entry);
+        return;
       },
       canShare,
       onShareStatusClick: () => getEntry()?.shareInfo?.toggle(),

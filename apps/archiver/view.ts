@@ -1,5 +1,5 @@
 import { promiseFrom } from "../../sdk/std/promise.ts";
-// Archiver's window — the window's toolbar slot (the shared path bar over the
+// Archiver's window — the window's toolbar slot (Back/Forward/Up, the shared path field over the
 // archive's folders, Filer's view switch, Extract and View), the entries in
 // Filer's icon, list or column view, status bar,
 // and the preview overlay — built on the retained sdk/gui toolkit. All state comes
@@ -37,7 +37,7 @@ import { saveMediaSource } from "../../sdk/system/media-save.ts";
 import type { Widget, Window } from "../../sdk/gui/toolkit.ts";
 import { mountView } from "../../sdk/gui/view.ts";
 import { mountedEnvironmentOf } from "../../sdk/gui/environment.ts";
-import { PathBar, type PathBarFolders } from "../../sdk/system/files/path-bar.ts";
+import { PathField, type PathFieldFolders } from "../../sdk/system/files/path-field.ts";
 import {
   rowKey,
   rowPath,
@@ -59,7 +59,7 @@ export interface ArchiverViewHandle {
   dispose(): void;
 }
 
-// In-archive folders as the path bar's slash paths ("/docs/img").
+// In-archive folders as the path field's slash paths ("/docs/img").
 function archivePath(crumbs: readonly string[]): string {
   return "/" + crumbs.join("/");
 }
@@ -73,44 +73,29 @@ export function buildArchiverView(window: Window, store: ArchiverStore): Archive
 
 function archiverView(window: Window, store: ArchiverStore): { root: Window } {
   // ── Commands and the toolbar slot ────────────────────────────────
-  // One row, like Filer's: the shared path bar (Back/Forward/Up and the
+  // One row, like Filer's: Back/Forward/Up, the shared path field (the
   // in-archive breadcrumb), the view switch, and the archive's own tools.
   // Opening another archive is the document command Open… (doc.open).
-  const folders: PathBarFolders = {
+  const folders: PathFieldFolders = {
     isFolder: (path) => promiseFrom(() => store.isFolder(archiveCrumbs(path))),
-    list: (path) => {
-      return promiseFrom(() => {
+    list: (path) =>
+      promiseFrom(() => {
         const at = archiveCrumbs(path);
         return store
           .folderNames(at)
           .map((name) => ({ path: archivePath([...at, name]), label: name }));
-      });
-    },
+      }),
   };
-  // Rebuilt when the folder or the history changes (Filer does the same):
-  // its nav buttons read their enabled state as it is built.
-  const pathBar = bindWidget(
+  // Rebuilt when the folder or the archive changes (Filer does the same).
+  const pathField = bindWidget(
     () =>
-      new PathBar({
+      new PathField({
         path: archivePath(store.crumbs.get()),
-        variant: "toolbar",
         folders,
         rootLabel: store.archiveName.get() || "/",
         onNavigate: (path) => {
           store.navigate(archiveCrumbs(path));
         },
-        goBack: () => {
-          store.goBack();
-        },
-        goForward: () => {
-          store.goForward();
-        },
-        goUp: () => {
-          store.goUp();
-        },
-        canGoBack: () => store.canGoBack.get(),
-        canGoForward: () => store.canGoForward.get(),
-        canGoUp: () => store.canGoUp.get(),
       }),
   )
     .grow()
@@ -129,6 +114,7 @@ function archiverView(window: Window, store: ArchiverStore): { root: Window } {
       .onRun(() => {
         const sel = store.selected.get();
         if (sel && sel.kind === "file") return ownOperation(() => store.openView(sel.entry));
+        return;
       }),
     new Command("archiver.back", "Back")
       .icon("arrow-left")
@@ -220,15 +206,26 @@ function archiverView(window: Window, store: ArchiverStore): { root: Window } {
       store.setViewMode(value);
     });
 
-  // The path bar and the view switch are toolbar items; the path bar fills
+  // The path field and the view switch are toolbar items; the path field fills
   // the row, as the old toolbar's did.
-  window.addToolbarItem(new ToolbarItem("archiver.path", "Path").icon("folder").content(pathBar));
+  window.addToolbarItem(new ToolbarItem("archiver.path", "Path").icon("folder").content(pathField));
   window.addToolbarItem(
     new ToolbarItem("archiver.mode", "View As").icon("grid-2x2").content(viewToggle),
   );
-  window.toolbar(["archiver.path", "archiver.mode", "archiver.extract", "archiver.view"], {
-    id: "main",
-  });
+  window.toolbar(
+    [
+      "archiver.back",
+      "archiver.forward",
+      "archiver.up",
+      "archiver.path",
+      "archiver.mode",
+      "archiver.extract",
+      "archiver.view",
+    ],
+    {
+      id: "main",
+    },
+  );
 
   function listBody(): Widget {
     // Rebuilt when the listing, the selection or a decoded icon changes (the
@@ -361,7 +358,7 @@ function archiverView(window: Window, store: ArchiverStore): { root: Window } {
             .columns(
               chain.map((at) => ({
                 id: folderKey(at),
-                label: at.length ? at[at.length - 1] : store.archiveName.get(),
+                label: at.at(-1) ?? store.archiveName.get(),
                 items: items(store.rowsAt(at)),
               })),
             )

@@ -9,12 +9,12 @@ import {
   sendWorkerMessage,
   eventSurface,
   workerPixelCanvas,
-  evaluateWorkerScript,
 } from "./worker-host-values.ts";
 // ScummVM's worker-only Emscripten host. Browser compatibility objects remain
 // inside this platform adapter; the app worker exchanges only typed values and
 // an opaque rendering capability.
 
+import createScummVMModule from "../../../vendor/scummvm/scummvm.mjs";
 import { watchCanvasCommits } from "../worker-canvas-commits.ts";
 import { SoftwareCanvas } from "../../std/software-canvas2d.ts";
 import { createLegacyWorkerInputEvent } from "./legacy-worker-input-event.ts";
@@ -209,7 +209,7 @@ export interface ScummWorkerHost {
   /** `onCommit` fires once per turn in which the engine drew — the surface
    *  commit a display-paced host needs (the engine cannot be asked to post it). */
   canvas(value: ScummCanvasTransfer, onCommit?: () => void): ScummCanvasCapability;
-  loadModule(base: string): Promise<ScummModuleFactory>;
+  loadModule(): Promise<ScummModuleFactory>;
   dispatchInput(data: ScummInput): void;
   stopAudio(): void;
 }
@@ -282,27 +282,11 @@ export function installScummWorkerHost(): ScummWorkerHost {
       // Opaque producer handle; the retained admitted canvas stays the same object.
       return surface as unknown as ScummCanvasCapability;
     },
-    async loadModule(base) {
-      const url = base + "vendor/scummvm/scummvm.js";
-      const importScripts = workerGlobal("importScripts");
-      if (typeof importScripts === "function") {
-        Reflect.apply(importScripts, undefined, [url]);
-        const factory = workerGlobal("createScummVMModule");
-        if (!isScummFactory(factory))
-          throw new TypeError("ScummVM bundle did not publish its factory");
-        return factory;
-      }
-      const response = await fetch(url);
-      if (!response.ok) throw new Error(`Failed to load ScummVM: ${String(response.status)}`);
-      const factory = evaluateWorkerScript(
-        (await response.text()) + "\nreturn createScummVMModule;",
-        ["module", "process"],
-        [undefined, undefined],
-        self,
-      );
+    loadModule() {
+      const factory: unknown = createScummVMModule;
       if (!isScummFactory(factory))
-        throw new TypeError("ScummVM bundle did not return its factory");
-      return factory;
+        throw new TypeError("ScummVM bundle did not publish its factory");
+      return Promise.resolve(factory);
     },
     dispatchInput(data) {
       if (!surface) return;

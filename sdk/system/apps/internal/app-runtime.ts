@@ -1,3 +1,4 @@
+import { requiredValue as checkedInvariant } from "../../../platform/required-value.ts";
 import { AsyncRetirement } from "../../../platform/async-retirement.ts";
 import type { Window } from "../../../gui/toolkit.ts";
 import { windowSystem } from "../../../gui/internal/widgets/window.ts";
@@ -30,6 +31,9 @@ export interface AppRuntimeEvents {
   processesChanged(): void;
   servicesChanged(): void;
   onWindowClosed(handler: (settlement: WindowClosedSettlement) => void): () => void;
+  /** A worker app's worker died without being quit: the host tells the user
+   * (a death is otherwise only a console line, and the app just vanishes). */
+  appDied?(app: Readonly<{ id: string; label: string }>, error: Error): void;
 }
 
 export interface AppRuntimeScheduling {
@@ -786,6 +790,7 @@ export function createAppRuntime({
         console.error("[registry] app worker died:", id, error);
         rec.worker = null;
         discardRecord(id, rec);
+        events.appDied?.({ id, label: rec.entry?.label ?? id }, error);
       },
     });
     rec.worker = handle;
@@ -1298,10 +1303,10 @@ export function createAppRuntime({
         entry.worker &&
         currentWorker().handoffEligible &&
         windows.length === 1 &&
-        windowSystem(windows[0]).instanceKey() == null &&
+        windowSystem(checkedInvariant(windows[0], "required windows[0]")).instanceKey() == null &&
         rec.tray.size === 0
       ) {
-        const frame = windows[0];
+        const frame = checkedInvariant(windows[0], "required windows[0]");
         const oldWorker = currentWorker();
         let replacement: AppWorkerHandle | null = null;
         const waitForStage = <T>(promise: Promise<T>, phase: string): Promise<T> =>
@@ -1329,6 +1334,7 @@ export function createAppRuntime({
               console.error("[registry] replacement app worker died:", id, error);
               rec.worker = null;
               discardRecord(id, rec);
+              events.appDied?.({ id, label: entry.label }, error);
             },
           });
           flagLog(APP_WORKER_DEBUG, "apps-worker", "hmr staged", id, workerEntry);
@@ -1485,9 +1491,15 @@ export function createAppRuntime({
         return false;
 
       const previousSeam = workerApp ? undefined : developmentSeamOf(previous);
+      const previousWindow = windows[0];
       let probed: AppInstance | null = null;
       let probedOwnership: ReturnType<typeof ownUnpublished> | null = null;
-      if (previousSeam && windows.length === 1 && previousSeam.owns(windows[0])) {
+      if (
+        previousSeam &&
+        windows.length === 1 &&
+        previousWindow &&
+        previousSeam.owns(previousWindow)
+      ) {
         probed = createNextInstance();
         probedOwnership = ownUnpublished(probed);
         const nextSeam = developmentSeamOf(probed);
@@ -1501,7 +1513,7 @@ export function createAppRuntime({
           try {
             await raceOperation(
               runtimeOperation,
-              Promise.resolve(previousSeam.release(windows[0])),
+              Promise.resolve(previousSeam.release(previousWindow)),
             );
             assertCurrent();
           } catch (error) {
@@ -1511,7 +1523,7 @@ export function createAppRuntime({
           rec.module = nextModule;
           rec.instance = probed;
           probedOwnership.publish();
-          await raceOperation(runtimeOperation, nextSeam.adopt(windows[0]));
+          await raceOperation(runtimeOperation, nextSeam.adopt(previousWindow));
           assertCurrent();
           if (rec.tray.size >= trayBefore) {
             notifyProcessesChanged();
@@ -1564,7 +1576,9 @@ export function createAppRuntime({
         await raceOperation(runtimeOperation, nextInstance.show?.());
         // The relaunched window would otherwise land on the next cascade slot.
         const reopened = appWindows(id);
-        if (frameRect && reopened.length === 1) reopened[0].setGeometry(frameRect);
+        const reopenedWindow = reopened[0];
+        if (frameRect && reopened.length === 1 && reopenedWindow)
+          reopenedWindow.setGeometry(frameRect);
         if (!wasVisible) nextInstance.hide?.();
       }
       return true;

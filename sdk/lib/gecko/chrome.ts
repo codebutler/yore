@@ -11,6 +11,7 @@ import { desktopEnvironment } from "../../system/environment/internal/ui-environ
 import { fromEngineUrl } from "./url.ts";
 import type { Window } from "../../gui/toolkit.ts";
 import { readLocalStorage } from "../../platform/storage.ts";
+import { requiredItem } from "../../std/array.ts";
 
 export interface GeckoContextMenuFlags {
   link?: boolean;
@@ -130,12 +131,13 @@ export function engineToViewport(
 }
 
 function pushSep(items: GeckoMenuItem[]): void {
-  if (items.length && !items[items.length - 1].separator) items.push({ separator: true });
+  if (items.length && !requiredItem(items, items.length - 1).separator)
+    items.push({ separator: true });
 }
 
 function trimSeps(items: GeckoMenuItem[]): GeckoMenuItem[] {
-  while (items.length && items[0].separator) items.shift();
-  while (items.length && items[items.length - 1].separator) items.pop();
+  while (items.length && requiredItem(items, 0).separator) items.shift();
+  while (items.length && requiredItem(items, items.length - 1).separator) items.pop();
   return items;
 }
 
@@ -470,7 +472,7 @@ export function confirmExButtons(
   const labels = [t0, t1, t2].filter((x): x is string => !!x);
   return {
     okLabel: labels[0] || "OK",
-    cancelLabel: labels.length > 1 ? labels[labels.length - 1] : null,
+    cancelLabel: labels.length > 1 ? requiredItem(labels, labels.length - 1) : null,
     extra: labels.length > 2 ? labels.slice(1, -1) : [],
   };
 }

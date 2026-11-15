@@ -25,7 +25,7 @@ const MARKDOWN_ENTITIES: Record<string, string> = {
 
 /** marked escapes `&<>"'` in the text it keeps; runs hold the characters. */
 function unescape(text: string): string {
-  return text.replace(/&(?:amp|lt|gt|quot|#39);/g, (entity) => MARKDOWN_ENTITIES[entity]);
+  return text.replace(/&(?:amp|lt|gt|quot|#39);/g, (entity) => MARKDOWN_ENTITIES[entity] ?? entity);
 }
 
 /** Runs for a list of marked inline tokens (also the block-level document

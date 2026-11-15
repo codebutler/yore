@@ -166,6 +166,10 @@ export class YogaLayoutBox {
   #disposed = false;
   #hasMeasure = false;
   #measureCallback: Parameters<YogaLayoutBox["measure"]>[0] = null;
+  #intrinsicWidth: (() => number) | undefined;
+  #ownsContentMinimum = false;
+  #contentMinimumCount = 0;
+  #calculatedSize: readonly [number | undefined, number | undefined] | null = null;
   /**
    * The last input `update()` applied, reduced to what it reads. Re-applying
    * equal values is not free in Yoga: some setters mark the node dirty
@@ -221,6 +225,12 @@ export class YogaLayoutBox {
     // an applied one.
     this.#applied = null;
     this.#applyStyle(layout, paint, metrics, gutter);
+    const ownsMinimum =
+      layout.minWidth?.unit === "min-content" || layout.minHeight?.unit === "min-content";
+    if (ownsMinimum !== this.#ownsContentMinimum) {
+      this.#ownsContentMinimum = ownsMinimum;
+      this.#adjustMinimumCount(ownsMinimum ? 1 : -1);
+    }
     this.#applied = {
       layout: plainClone(layout),
       borders,
@@ -312,9 +322,13 @@ export class YogaLayoutBox {
       const result = sized(value, axis);
       return result === "auto" ? undefined : result;
     };
-    node.setMinWidth(limit(layout.minWidth, "x"));
+    // Yoga's intrinsic minimum setters do not enforce a content floor.
+    // calculate() measures and supplies it; other unsupported uses still fail.
+    const minimum = (value: Length | undefined, axis: "x" | "y") =>
+      value?.unit === "min-content" ? undefined : limit(value, axis);
+    node.setMinWidth(minimum(layout.minWidth, "x"));
     node.setMaxWidth(limit(layout.maxWidth, "x"));
-    node.setMinHeight(limit(layout.minHeight, "y"));
+    node.setMinHeight(minimum(layout.minHeight, "y"));
     node.setMaxHeight(limit(layout.maxHeight, "y"));
     node.setGap(Gutter.Row, layout.rowGap ?? layout.gap ?? 0);
     node.setGap(
@@ -460,19 +474,31 @@ export class YogaLayoutBox {
         if (parent === child) throw new Error("Cyclic layout tree");
       }
     }
-    while (this.#children.length) this.#remove(this.#children[0]);
+    while (this.#children.length) {
+      const child = this.#children[0];
+      if (!child) throw new Error("Yoga child list is inconsistent");
+      this.#remove(child);
+    }
     for (const child of children) {
       if (child.#parent) child.#parent.#remove(child);
       this.#node.insertChild(child.#node, this.#children.length);
       this.#children.push(child);
       child.#parent = this;
+      this.#adjustMinimumCount(child.#contentMinimumCount);
     }
   }
 
   #remove(child: YogaLayoutBox): void {
     this.#node.removeChild(child.#node);
     this.#children.splice(this.#children.indexOf(child), 1);
+    this.#adjustMinimumCount(-child.#contentMinimumCount);
     child.#parent = null;
+  }
+
+  #adjustMinimumCount(delta: number): void {
+    if (!delta) return;
+    this.#contentMinimumCount += delta;
+    if (this.#parent) this.#parent.#adjustMinimumCount(delta);
   }
 
   measure(
@@ -483,12 +509,14 @@ export class YogaLayoutBox {
           constraints: { widthExact: boolean; heightExact: boolean },
         ) => { width: number; height: number })
       | null,
+    intrinsicWidth?: () => number,
   ): void {
     this.#assertLive();
     if (callback && this.#children.length)
       throw new Error("Layout containers cannot have a text measure function");
     this.#hasMeasure = callback !== null;
     this.#measureCallback = callback;
+    this.#intrinsicWidth = intrinsicWidth;
     this.#node.setMeasureFunc(
       callback
         ? (width, widthMode, height, heightMode) =>
@@ -510,13 +538,124 @@ export class YogaLayoutBox {
     // The Yoga JS bridge memoizes the last width/height result on the callback.
     // Native markDirty clears Yoga's cache, but does not clear that JS memo.
     // New semantic content needs a fresh wrapper even at identical constraints.
-    this.measure(this.#measureCallback);
+    this.measure(this.#measureCallback, this.#intrinsicWidth);
     this.#node.markDirty();
   }
 
   calculate(width?: number, height?: number): void {
     this.#assertLive();
+    if (
+      this.#contentMinimumCount &&
+      (this.#node.isDirty() ||
+        this.#calculatedSize?.[0] !== width ||
+        this.#calculatedSize?.[1] !== height)
+    ) {
+      const minima: YogaLayoutBox[] = [];
+      const visit = (box: YogaLayoutBox) => {
+        if (!box.#contentMinimumCount) return;
+        for (const child of box.#children) visit(child);
+        const layout = box.#applied?.layout;
+        if (layout?.minWidth?.unit === "min-content") {
+          box.#node.setMinWidth(box.#contentMinimum("width"));
+          minima.push(box);
+        } else if (layout?.minHeight?.unit === "min-content") minima.push(box);
+        if (layout?.minHeight?.unit === "min-content") box.#node.setMinHeight(undefined);
+      };
+      visit(this);
+      // Inline minima must settle before measuring wrapping at the actual
+      // allocated width. Block minima then prevent flex/grid compression.
+      this.#node.calculateLayout(width, height, Direction.LTR);
+      for (const box of minima)
+        if (box.#applied?.layout.minHeight?.unit === "min-content")
+          box.#node.setMinHeight(box.#contentMinimum("height"));
+    }
     this.#node.calculateLayout(width, height, Direction.LTR);
+    this.#calculatedSize = [width, height];
+  }
+
+  /** Measure on a private tree so intrinsic probes never disturb the live
+   * tree's allocated sizes or Yoga measurement cache. Yoga still owns row,
+   * column, grid, padding, border and gap composition. */
+  #contentMinimum(axis: "width" | "height"): number {
+    const clone = (source: YogaLayoutBox, root: boolean): YogaLayoutBox => {
+      const box = new YogaLayoutBox();
+      const children: YogaLayoutBox[] = [];
+      try {
+        box.#node.copyStyle(source.#node);
+        const layout = source.#applied?.layout;
+        box.#node.setFlexGrow(0);
+        box.#node.setFlexShrink(0);
+        box.#node.setFlexBasis("auto");
+        if (layout?.minWidth?.unit === "min-content") box.#node.setMinWidth(undefined);
+        if (layout?.minHeight?.unit === "min-content") box.#node.setMinHeight(undefined);
+        if (axis === "width") {
+          if (root || layout?.width?.unit === "percent" || layout?.width?.unit === "fill")
+            box.#node.setWidth("auto");
+          // Every item of a wrapping row may take its own line at min-content.
+          if (layout?.mode === "row" && layout.wrap)
+            box.#node.setFlexDirection(FlexDirection.Column);
+        } else {
+          const inlineEdges =
+            layout?.boxSizing === "content-box"
+              ? [Edge.Left, Edge.Right].reduce(
+                  (sum, edge) =>
+                    sum +
+                    source.#node.getComputedPadding(edge) +
+                    source.#node.getComputedBorder(edge),
+                  0,
+                )
+              : 0;
+          box.#node.setWidth(Math.max(0, source.#node.getComputedWidth() - inlineEdges));
+          if (root || layout?.height?.unit === "percent" || layout?.height?.unit === "fill")
+            box.#node.setHeight("auto");
+        }
+        if (root) {
+          box.#node.setPositionType(PositionType.Static);
+          if (axis === "width") box.#node.setMaxWidth(undefined);
+          else box.#node.setMaxHeight(undefined);
+        }
+        if (source.#measureCallback) {
+          const measure = source.#measureCallback;
+          box.measure((width, height, constraints) => {
+            if (axis !== "width" || !source.#intrinsicWidth)
+              return measure(width, height, constraints);
+            const minimum = source.#intrinsicWidth();
+            const result = measure(minimum, height, { ...constraints, widthExact: false });
+            return { width: minimum, height: result.height };
+          });
+        }
+        for (const child of source.#children) {
+          const childLayout = child.#applied?.layout;
+          if (childLayout?.position === "absolute" || childLayout?.position === "fixed") continue;
+          children.push(clone(child, false));
+        }
+        box.children(children);
+        return box;
+      } catch (error) {
+        box.dispose();
+        for (const child of children) child.dispose();
+        throw error;
+      }
+    };
+    const probe = clone(this, true);
+    try {
+      probe.#node.calculateLayout(undefined, undefined, Direction.LTR);
+      const size =
+        axis === "width" ? probe.#node.getComputedWidth() : probe.#node.getComputedHeight();
+      if (this.#applied?.layout.boxSizing !== "content-box") return size;
+      const edges = axis === "width" ? [Edge.Left, Edge.Right] : [Edge.Top, Edge.Bottom];
+      return Math.max(
+        0,
+        size -
+          edges.reduce(
+            (sum, edge) =>
+              sum + probe.#node.getComputedPadding(edge) + probe.#node.getComputedBorder(edge),
+            0,
+          ),
+      );
+    } finally {
+      probe.dispose();
+    }
   }
 
   /** Whether an input under this box changed since its last `calculate`:
@@ -566,9 +705,14 @@ export class YogaLayoutBox {
   dispose(): void {
     if (this.#disposed) return;
     if (this.#parent) this.#parent.#remove(this);
-    while (this.#children.length) this.#children[0].dispose();
+    while (this.#children.length) {
+      const child = this.#children[0];
+      if (!child) throw new Error("Yoga child list is inconsistent");
+      child.dispose();
+    }
     this.#node.dispose();
     this.#measureCallback = null;
+    this.#intrinsicWidth = undefined;
     this.#config.dispose();
     YogaLayoutBox.#liveCount--;
     this.#disposed = true;

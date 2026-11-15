@@ -7,6 +7,29 @@ import { layoutDeclarations, paintDeclarations } from "./style-declarations.ts";
 const set = (declarations: ReturnType<typeof layoutDeclarations>) =>
   declarations.filter(([, value]) => value !== undefined);
 
+test("a box with no content minimum lowers a min-content floor to zero", () => {
+  const changes = {
+    minWidth: { unit: "min-content" },
+    minHeight: { unit: "min-content" },
+    width: { unit: "auto" },
+  } as const;
+  expect(set(layoutDeclarations(changes))).toEqual([
+    ["width", "auto"],
+    ["min-width", "min-content"],
+    ["min-height", "min-content"],
+  ]);
+  // A canvas: its intrinsic size is its backing store (box × density), so a
+  // min-content floor would grow it by the density on every resize.
+  expect(set(layoutDeclarations(changes, { contentMinimum: false }))).toEqual([
+    ["width", "auto"],
+    ["min-width", "0px"],
+    ["min-height", "0px"],
+  ]);
+  expect(
+    set(layoutDeclarations({ minWidth: { unit: "px", value: 40 } }, { contentMinimum: false })),
+  ).toEqual([["min-width", "40px"]]);
+});
+
 test("every layout mode lowers to its display", () => {
   expect(set(layoutDeclarations({ mode: "row" }))).toEqual([
     ["display", "flex"],

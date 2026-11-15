@@ -23,7 +23,7 @@ type Row = Omit<DesignRow, "default" | "derived"> & { readonly defaultTag?: stri
 /** The `@wren-default` word that marks a derived row (see `DesignRow.derived`). */
 export const DERIVED_DEFAULT = "auto";
 
-const title = (name: string) => name[0].toUpperCase() + name.slice(1);
+const title = (name: string) => defined(name[0], "required name[0]").toUpperCase() + name.slice(1);
 const words = (value: string) =>
   title(value.replace(/([a-z0-9])([A-Z])/g, "$1 $2").replace(/[-_]/g, " "));
 
@@ -79,7 +79,7 @@ function kindOf(type: TypeIR): DesignRowKind | null {
 /** A list option of a control's tag (`omit=font,KeyDown`, `rows=text,gap`). */
 function listOption(c: ClassIR, name: string): Set<string> {
   const m = new RegExp(`(?:^|\\s)${name}=(\\S+)`).exec(c.control?.spec ?? "");
-  return new Set(m ? m[1].split(",") : []);
+  return new Set(m ? defined(m[1], "required m[1]").split(",") : []);
 }
 
 /** The inherited rows and events a control leaves out (`omit=font,KeyDown`). */
@@ -127,11 +127,11 @@ export function designRows(
   const kinds = new Map<string, DesignRowKind>();
   for (const entry of listOption(c, "rows")) {
     const [key, label, kind] = entry.split(":");
-    if (label) labels.set(key, label);
-    if (kind) kinds.set(key, kind as DesignRowKind);
-    if (!design.has(key)) {
+    if (label) labels.set(defined(key, "required key"), label);
+    if (kind) kinds.set(defined(key, "required key"), kind as DesignRowKind);
+    if (!design.has(defined(key, "required key"))) {
       const p = [...lineage(c, classes)].flatMap((k) => k.props).find((x) => x.name === key);
-      design.set(key, {
+      design.set(defined(key, "required key"), {
         row: true,
         tag: p?.design?.tag ?? "",
         ...(p?.design?.default !== undefined ? { default: p.design.default } : {}),
@@ -224,6 +224,13 @@ export async function probeDesigner(
       if (!c.control) continue;
       const where = `${c.file}: ${c.name} @wren-control`;
       const tag = pairs(c.control.spec, where, problems);
+      const sizing: { width?: "fixed" | "hug" | "fill"; height?: "fixed" | "hug" | "fill" } = {};
+      for (const axis of ["width", "height"] as const) {
+        const mode = tag.get(`${axis}Sizing`);
+        if (mode === undefined) continue;
+        if (mode === "fixed" || mode === "hug" || mode === "fill") sizing[axis] = mode;
+        else problems.push(`${where}: ${axis}Sizing=${mode} must be fixed, hug or fill.`);
+      }
       const icon = tag.get("icon") ?? `wrench-${c.name.toLowerCase()}`;
       const toolbox = tag.get("toolbox");
       if (toolbox !== undefined && toolbox !== "hidden")
@@ -289,6 +296,7 @@ export async function probeDesigner(
         ...(toolbox === "hidden" ? { toolbox: "hidden" as const } : {}),
         icon,
         size: size(tag.get("size"), { width: 100, height: 30 }),
+        ...(Object.keys(sizing).length ? { sizing } : {}),
         min: size(tag.get("min"), { width: 8, height: 8 }),
         container: c.control.container ?? (c.control.slots?.length ? "place" : null),
         flow: c.control.flow ?? null,

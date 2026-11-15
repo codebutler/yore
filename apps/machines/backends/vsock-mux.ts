@@ -364,6 +364,7 @@ export class VsockMux {
       const credit = conn.creditAvailable();
       if (credit <= 0) break; // guest window full — wait for a credit update
       const head = pending[0];
+      if (!head) throw new Error("Vsock pending queue is inconsistent");
       const n = Math.min(head.length, credit, MAX_PKT_PAYLOAD);
       this._emit(conn.hostPort, conn.guestPort, VIRTIO_VSOCK_OP_RW, head.subarray(0, n), 0, conn);
       conn.txCnt = (conn.txCnt + n) >>> 0;

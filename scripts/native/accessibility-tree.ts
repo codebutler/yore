@@ -5,7 +5,7 @@
 // recomputed at most every 100 ms (about 0.5 ms for a desktop with Page open,
 // since frames are measured only when asked) and sent only when it changed.
 // `yore.a11y.debug` = "1" traces each publication and action (`[native-a11y]`).
-import type { NativeSkiaWindow } from "../../sdk/platform/native/skia/ffi.ts";
+import type { NativeSkiaWindow } from "../../sdk/platform/native/skia/objects.ts";
 import type { AccessibleNode } from "../../sdk/platform/renderer/accessible-tree.ts";
 import type { SkiaDesktopEnvironment } from "../../sdk/platform/renderer/skia-desktop-environment.ts";
 import {

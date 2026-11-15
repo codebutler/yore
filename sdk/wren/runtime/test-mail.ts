@@ -97,7 +97,7 @@ export function createTestMailbox(me: { pubkey: string; screenName: string }): T
     list: ({ folder }) => [...(folders.get(folder) ?? [])],
     read: ({ id }) => {
       const hit = find(id);
-      return hit ? hit.items[hit.at] : null;
+      return hit ? defined(hit.items[hit.at], "required hit.items[hit.at]") : null;
     },
     markRead: ({ id }) => {
       const hit = find(id);
@@ -108,7 +108,7 @@ export function createTestMailbox(me: { pubkey: string; screenName: string }): T
     saveDraft: ({ draft, id }) => {
       const hit = id ? find(id) : null;
       if (hit) {
-        const m = hit.items[hit.at];
+        const m = defined(hit.items[hit.at], "required hit.items[hit.at]");
         hit.items[hit.at] = { ...m, envelope: { ...m.envelope, ...draftFields(draft) } };
         return m.id;
       }

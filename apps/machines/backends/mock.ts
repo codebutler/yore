@@ -117,6 +117,7 @@ export const mockBackend: Backend = {
       const pulseTimer = setInterval(() => {
         if (paused) return;
         const p = pulseKinds[pulseIdx++ % pulseKinds.length];
+        if (p === undefined) return;
         activity.pulse(p.kind, p.id);
       }, 350);
       return {

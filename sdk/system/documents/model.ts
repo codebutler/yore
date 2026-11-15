@@ -160,7 +160,7 @@ export async function ensureDraftsDir(documentCfg: DocumentCfg): Promise<string>
   const iconedIndex = segments.length - 2;
   let current = "";
   for (let index = 0; index < segments.length; index++) {
-    current += `/${segments[index]}`;
+    current += `/${String(segments[index])}`;
     if (current === "/Home") continue;
     const options =
       folderIcon && index === iconedIndex ? { icon: appFolderIcon(folderIcon) } : undefined;

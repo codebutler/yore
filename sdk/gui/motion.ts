@@ -1,4 +1,3 @@
-import { requiredValue } from "./internal/invariant.ts";
 import { motionEase } from "../platform/renderer/motion-easing.ts";
 
 /** A pose in a finite motion sequence. Omitted components use the identity pose. */
@@ -36,17 +35,29 @@ const REST: Required<MotionPose> = {
   saturation: 1,
 };
 
+const MOTION_PROPERTIES: readonly (keyof MotionPose)[] = [
+  "translateX",
+  "translateY",
+  "scaleX",
+  "scaleY",
+  "rotateDegrees",
+  "opacity",
+  "saturation",
+];
+
 /** Sample a sequence. Easing applies between keyframes, including held poses. */
 export function sampleMotion(sequence: MotionSequence, elapsedMs: number): Required<MotionPose> {
   const progress = Math.max(0, Math.min(1, elapsedMs / sequence.durationMs));
   const frames = sequence.frames;
+  if (frames.length === 0) throw new Error("Motion sequence has no keyframes");
   const next = frames.findIndex((frame) => frame.offset > progress);
   const a = frames[next < 0 ? frames.length - 1 : Math.max(0, next - 1)];
   const b = next < 0 ? a : frames[next];
+  if (!a || !b) throw new Error("Motion sequence has an incomplete keyframe range");
   const t =
     a === b ? 0 : motionEase((progress - a.offset) / (b.offset - a.offset), sequence.easing);
   const result = { ...REST };
-  for (const key of Object.keys(REST) as (keyof MotionPose)[]) {
+  for (const key of MOTION_PROPERTIES) {
     const start = a[key] ?? REST[key],
       end = b[key] ?? REST[key];
     result[key] = start + (end - start) * t;
@@ -62,17 +73,18 @@ export function sampleMotion(sequence: MotionSequence, elapsedMs: number): Requi
 }
 
 export function validateMotion(sequence: MotionSequence): void {
+  const first = sequence.frames[0];
+  const last = sequence.frames.at(-1);
   if (
     !Number.isFinite(sequence.durationMs) ||
     sequence.durationMs <= 0 ||
     sequence.frames.length < 2 ||
-    sequence.frames[0].offset !== 0 ||
-    requiredValue(sequence.frames.at(-1), "motion.ts: expected sequence.frames.at(-1)").offset !==
-      1 ||
+    first?.offset !== 0 ||
+    last?.offset !== 1 ||
     sequence.frames.some(
       (frame, i) =>
         Object.values(frame).some((value) => !Number.isFinite(value)) ||
-        (i > 0 && frame.offset <= sequence.frames[i - 1].offset),
+        (i > 0 && frame.offset <= (sequence.frames[i - 1]?.offset ?? Infinity)),
     )
   ) {
     throw new Error("Motion requires a positive duration and ordered finite keyframes from 0 to 1");

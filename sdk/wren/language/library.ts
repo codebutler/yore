@@ -1,3 +1,4 @@
+import { defined as checkedInvariant } from "../invariants.ts";
 import { propertyAt } from "../../std/record.ts";
 // The Wren library as the language service reads it: the core classes (List,
 // Fiber — from the VM's own source), pc's desktop library (VFS, Dialog — the
@@ -140,7 +141,7 @@ export function memberName(display: string): string {
   const d = display.replace(/^static\s+/, "");
   if (d.startsWith("[")) return d.includes("]=") ? "[]=" : "[]";
   const setter = /^([A-Za-z_]\w*)=\(/.exec(d);
-  if (setter) return `${setter[1]}=`;
+  if (setter) return `${String(setter[1])}=`;
   return d.replace(/[([].*$/, "");
 }
 
@@ -254,8 +255,10 @@ function bindingPropType(desc: ClassyDesc, name: string): WrenType | undefined {
   // Own keys only: `toString` must not find Object.prototype's.
   if (desc.kind === "value" && Object.hasOwn(desc.fields, name)) return desc.fields[name];
   if (desc.kind === "value" && Object.hasOwn(desc.staticProps, name))
-    return desc.staticProps[name].type;
-  return Object.hasOwn(desc.props, name) ? desc.props[name].type : undefined;
+    return checkedInvariant(desc.staticProps[name], "required desc.staticProps[name]").type;
+  return Object.hasOwn(desc.props, name)
+    ? checkedInvariant(desc.props[name], "required desc.props[name]").type
+    : undefined;
 }
 
 /** A binding type's own class, looking through `optional`/`default`. */
@@ -309,7 +312,9 @@ function bindingParams(
     // A bindable property's setter also takes a reactive value: assigning
     // a Signal, Computed or Fn binds it (F16 § 2.1).
     const bindable =
-      desc.kind !== "value" && Object.hasOwn(desc.props, prop) && desc.props[prop].bind;
+      desc.kind !== "value" &&
+      Object.hasOwn(desc.props, prop) &&
+      checkedInvariant(desc.props[prop], "required desc.props[prop]").bind;
     if (bindable) {
       const value = fromWrenType(type);
       return [{ name: names[0] ?? "value", type: union(value, followsType(value)) }];

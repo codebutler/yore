@@ -610,12 +610,13 @@ export class DataTable extends Widget {
     if (this.#windowed && (range.start !== this.#range.start || range.end !== this.#range.end))
       windowDebug("DataTable", "rows", range.start, range.end, "of", count);
     this.#range = range;
-    const body = table.childNodes[1];
+    const body = requiredValue(table.childNodes[1], "data-table.ts: expected table body");
     const specs = new Map(this.#columns.map((column) => [column.id, column]));
     const rows = this.#model.rowsIn(range.start, range.end);
     for (let offset = 0; offset < rows.length; offset++) {
       const index = range.start + offset;
       const value = rows[offset];
+      if (!value) continue;
       let row = oldRows.get(value.original.id);
       if (!row) {
         row = makeTableRow()
@@ -932,6 +933,7 @@ export class DataTable extends Widget {
       if (x < bounds.left || x > bounds.right || y < bounds.top || y > bounds.bottom) continue;
       return { id, after: x >= bounds.left + bounds.width / 2 };
     }
+    return undefined;
   }
 
   #showColumnDrop(target: DataTableColumnDrop | undefined): void {

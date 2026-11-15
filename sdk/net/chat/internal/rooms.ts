@@ -570,7 +570,7 @@ async function requestBackfill(state: RoomState, peerId?: string) {
   const id = requireRoomIdentity();
   const sc = scopeFor(state.slug);
   const msgs = matchingMessages(state, await messagesFor(sc, { limit: Infinity }));
-  const sinceTs = msgs.length > 0 ? msgs[msgs.length - 1].ts : 0;
+  const sinceTs = msgs.at(-1)?.ts ?? 0;
   const payload = { sinceTs, requesterPubkey: id.pubkey, ts: Date.now() };
   const sig = await signAsMe(payload);
   try {

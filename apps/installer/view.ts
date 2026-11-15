@@ -232,6 +232,7 @@ function installerView(cx: ViewCx): { root: Window } & Omit<InstallerView, "disp
       .background(bgInput())
       .p(6);
     const components = new ListView<number>()
+      .noBorder()
       .grow()
       .minH(0)
       .picking(false)

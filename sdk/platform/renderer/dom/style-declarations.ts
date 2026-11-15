@@ -12,6 +12,7 @@ import type { BorderState, LayoutState, Length, PaintState } from "../types.ts";
 import { cssColor as color } from "./css-color.ts";
 import { cssCursor } from "./css-cursor.ts";
 import { domFontFamily, fauxBoldFaceCss } from "./dom-fonts.ts";
+import { CHECKERBOARD_SURFACE } from "../checkerboard-surface.ts";
 import {
   alignContent,
   alignItems,
@@ -69,9 +70,24 @@ const LENGTHS: ReadonlyArray<readonly [keyof LayoutState, string]> = [
   ["maxHeight", "max-height"],
 ];
 
+/** How the element realizing a layout sizes itself. */
+export interface LayoutElementTraits {
+  /** False for an element whose CSS intrinsic size is not content: a
+   *  `<canvas>`'s is its backing store, the box times the display density.
+   *  A min-content floor there lowers to zero, as a Yoga canvas leaf (no
+   *  measure) resolves it; otherwise a Fill canvas at density 2 grows by
+   *  its backing on every resize until the backing caps (#2325 turned every
+   *  Fill floor into min-content, and the desktop layer's savers and
+   *  wallpapers drew a picture six times the screen). */
+  readonly contentMinimum?: boolean;
+}
+
 /** Every layout key a widget or recipe may carry, lowered. `verticalAlignment`
  *  and `hidden` are left to the renderer: they depend on the element. */
-export function layoutDeclarations(changes: Partial<LayoutState>): Declaration[] {
+export function layoutDeclarations(
+  changes: Partial<LayoutState>,
+  traits: LayoutElementTraits = {},
+): Declaration[] {
   const out: Declaration[] = [];
   if ("boxSizing" in changes) out.push(["box-sizing", changes.boxSizing]);
   if ("mode" in changes) {
@@ -105,7 +121,11 @@ export function layoutDeclarations(changes: Partial<LayoutState>): Declaration[]
   for (const [key, property] of LENGTHS) {
     if (key in changes) {
       const value = changes[key] as Length | undefined;
-      out.push([property, value && length(value)]);
+      const floorless =
+        traits.contentMinimum === false &&
+        value?.unit === "min-content" &&
+        (key === "minWidth" || key === "minHeight");
+      out.push([property, floorless ? "0px" : value && length(value)]);
     }
   }
   // Placed from the frame's middle: half its padding box plus the offset, on
@@ -251,8 +271,7 @@ const MOTION_PROPERTIES = {
   shadow: "box-shadow",
 } as const;
 
-const CHECKERBOARD =
-  "linear-gradient(45deg, rgb(var(--c-accent) / .06) 25%, transparent 25%) 0 0 / 16px 16px,linear-gradient(-45deg, rgb(var(--c-accent) / .06) 25%, transparent 25%) 0 8px / 16px 16px,linear-gradient(45deg, transparent 75%, rgb(var(--c-accent) / .06) 75%) 8px -8px / 16px 16px";
+const CHECKERBOARD = `repeating-conic-gradient(rgb(var(--c-accent) / ${String(CHECKERBOARD_SURFACE.opacity)}) 0 25%, transparent 0 50%) 0 0 / ${String(CHECKERBOARD_SURFACE.square * 2)}px ${String(CHECKERBOARD_SURFACE.square * 2)}px`;
 
 /** Every paint key that lowers to a declaration of its own. Left to the
  *  renderer, because they set attributes or read other properties:

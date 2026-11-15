@@ -295,7 +295,11 @@ export class DocumentTabs extends Widget {
 
   /** A widget pinned at the right end of the bar (Terminal's "+"). */
   trailing(widget?: Widget): this {
-    while (this.#trailing.childNodes.length) this.#trailing.childNodes[0].dispose();
+    while (this.#trailing.childNodes.length) {
+      const child = this.#trailing.childNodes[0];
+      if (!child) throw new Error("Trailing tab widget list is inconsistent");
+      child.dispose();
+    }
     if (widget) this.#trailing.child(widget);
     return this;
   }

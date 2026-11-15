@@ -1,3 +1,4 @@
+import { requiredValue as checkedInvariant } from "../../../platform/required-value.ts";
 // nicks.ts — map Buzz roster screen names ↔ IRC/OSCAR nicks.
 // Pure helpers + a small mutable registry for a proxy session.
 
@@ -62,7 +63,7 @@ export function resolveNick(map: Map<string, NickEntry>, nick: string): NickEntr
   if (hit) return hit;
   const m = SUFFIX_RE.exec(raw);
   if (m) {
-    const suf = m[1].toLowerCase();
+    const suf = checkedInvariant(m[1], "required m[1]").toLowerCase();
     for (const e of map.values()) {
       if (pubkeySuffix(e.pubkey) === suf) return e;
     }

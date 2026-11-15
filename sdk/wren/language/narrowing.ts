@@ -1,3 +1,4 @@
+import { defined as checkedInvariant } from "../invariants.ts";
 import { itemAt } from "../../std/array.ts";
 // Narrowing (docs/superpowers/plans/2026-09-29-wren-type-hints.md § 5.2,
 // slice T8): what a test the code itself makes proves about a variable
@@ -41,7 +42,7 @@ const EXITS = new Set(["return", "break", "continue"]);
 function closing(t: readonly Token[], open: number): number {
   let depth = 0;
   for (let k = open; k < t.length; k++) {
-    const x = t[k].text;
+    const x = checkedInvariant(t[k], "required t[k]").text;
     if (x === "(" || x === "[" || x === "{") depth++;
     else if (x === ")" || x === "]" || x === "}") {
       depth--;
@@ -56,7 +57,7 @@ function closing(t: readonly Token[], open: number): number {
 function enclosingBrace(t: readonly Token[], k: number): number {
   let depth = 0;
   for (let j = k - 1; j >= 0; j--) {
-    const x = t[j].text;
+    const x = checkedInvariant(t[j], "required t[j]").text;
     if (x === "}" || x === ")" || x === "]") depth++;
     else if (x === "(" || x === "[") depth = Math.max(0, depth - 1);
     else if (x === "{") {
@@ -70,11 +71,11 @@ function enclosingBrace(t: readonly Token[], k: number): number {
 /** The last token of the statement starting at `k` on one line: up to the
  *  line's end, or a closing bracket that is not the statement's own. */
 function statementEnd(t: readonly Token[], k: number): number {
-  const line = t[k].line;
+  const line = checkedInvariant(t[k], "required t[k]").line;
   let depth = 0;
   let last = k;
-  for (let j = k; j < t.length && t[j].line === line; j++) {
-    const x = t[j].text;
+  for (let j = k; j < t.length && checkedInvariant(t[j], "required t[j]").line === line; j++) {
+    const x = checkedInvariant(t[j], "required t[j]").text;
     if (x === "(" || x === "[" || x === "{") depth++;
     else if (x === ")" || x === "]" || x === "}") {
       if (depth === 0) break;
@@ -118,8 +119,11 @@ function exits(t: readonly Token[], k: number): boolean {
 function blockExits(t: readonly Token[], open: number, close: number): boolean {
   let depth = 0;
   for (let j = open + 1; j < close; j++) {
-    const x = t[j].text;
-    const starts = j === open + 1 || t[j - 1].line < t[j].line;
+    const x = checkedInvariant(t[j], "required t[j]").text;
+    const starts =
+      j === open + 1 ||
+      checkedInvariant(t[j - 1], "required t[j - 1]").line <
+        checkedInvariant(t[j], "required t[j]").line;
     if (depth === 0 && starts && exits(t, j)) return true;
     if (x === "(" || x === "[" || x === "{") depth++;
     else if (x === ")" || x === "]" || x === "}") depth--;
@@ -137,7 +141,7 @@ export function guardTable(t: readonly Token[], sourceEnd: number): GuardTable {
     if (to > from) guards.push({ name, from, to, narrows });
   };
   for (let k = 0; k < t.length; k++) {
-    const tok = t[k];
+    const tok = checkedInvariant(t[k], "required t[k]");
     // `x = …` (not `==`, not a `var` declaration, not a member `.x =`).
     if (
       tok.kind === "ident" &&
@@ -167,7 +171,10 @@ export function guardTable(t: readonly Token[], sourceEnd: number): GuardTable {
       const braced = body.text === "{";
       const bodyEnd = braced ? closing(t, bodyStart) : statementEnd(t, bodyStart);
       if (bodyEnd < 0) continue;
-      const inside = { from: braced ? body.end : t[close].end, to: t[bodyEnd].end };
+      const inside = {
+        from: braced ? body.end : checkedInvariant(t[close], "required t[close]").end,
+        to: checkedInvariant(t[bodyEnd], "required t[bodyEnd]").end,
+      };
       const positive = test.op === "!=" || test.op === "is";
       if (positive) {
         if (whole || conjunct) add(test.name, inside.from, inside.to, narrowTo(test));
@@ -183,9 +190,14 @@ export function guardTable(t: readonly Token[], sourceEnd: number): GuardTable {
           const elseBraced = elseTok.text === "{";
           const elseEnd = elseBraced ? closing(t, elseStart) : statementEnd(t, elseStart);
           if (elseEnd >= 0) {
-            add(test.name, elseBraced ? elseTok.end : t[after].end, t[elseEnd].end, {
-              kind: "nonNull",
-            });
+            add(
+              test.name,
+              elseBraced ? elseTok.end : checkedInvariant(t[after], "required t[after]").end,
+              checkedInvariant(t[elseEnd], "required t[elseEnd]").end,
+              {
+                kind: "nonNull",
+              },
+            );
             after = elseEnd + 1;
           }
         }
@@ -195,7 +207,9 @@ export function guardTable(t: readonly Token[], sourceEnd: number): GuardTable {
       const brace = enclosingBrace(t, k);
       const blockEnd = brace < 0 ? sourceEnd : itemAt(t, closing(t, brace))?.start;
       if (blockEnd === undefined) continue;
-      add(test.name, t[bodyEnd].end, blockEnd, { kind: "nonNull" });
+      add(test.name, checkedInvariant(t[bodyEnd], "required t[bodyEnd]").end, blockEnd, {
+        kind: "nonNull",
+      });
       continue;
     }
     // Expressions: `x != null && …`, `x == null || …`, `x == null ? a : …`,
@@ -204,7 +218,7 @@ export function guardTable(t: readonly Token[], sourceEnd: number): GuardTable {
     if (!test) continue;
     const next = itemAt(t, k + 3);
     if (!next) continue;
-    const end = t[statementEnd(t, k)].end;
+    const end = checkedInvariant(t[statementEnd(t, k)], "required t[statementEnd(t, k)]").end;
     const nonNullSide = test.op === "!=" || test.op === "is";
     if ((next.text === "&&" && nonNullSide) || (next.text === "||" && test.op === "==")) {
       add(test.name, next.end, end, narrowTo(test));
@@ -212,8 +226,12 @@ export function guardTable(t: readonly Token[], sourceEnd: number): GuardTable {
       // The `:` at this depth.
       let depth = 0;
       let colon = -1;
-      for (let j = k + 4; j < t.length && t[j].line === next.line; j++) {
-        const x = t[j].text;
+      for (
+        let j = k + 4;
+        j < t.length && checkedInvariant(t[j], "required t[j]").line === next.line;
+        j++
+      ) {
+        const x = checkedInvariant(t[j], "required t[j]").text;
         if (x === "(" || x === "[" || x === "{") depth++;
         else if (x === ")" || x === "]" || x === "}") depth--;
         else if (x === ":" && depth === 0) {
@@ -223,8 +241,17 @@ export function guardTable(t: readonly Token[], sourceEnd: number): GuardTable {
         if (depth < 0) break;
       }
       if (colon < 0) continue;
-      if (nonNullSide) add(test.name, next.end, t[colon].start, narrowTo(test));
-      else add(test.name, t[colon].end, end, { kind: "nonNull" });
+      if (nonNullSide)
+        add(
+          test.name,
+          next.end,
+          checkedInvariant(t[colon], "required t[colon]").start,
+          narrowTo(test),
+        );
+      else
+        add(test.name, checkedInvariant(t[colon], "required t[colon]").end, end, {
+          kind: "nonNull",
+        });
     }
   }
   return { guards, assignments };

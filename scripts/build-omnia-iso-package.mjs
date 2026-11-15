@@ -85,7 +85,9 @@ for (const [kind, srcDir, ext] of [
     continue; // dir absent (e.g. maps not fetched) — skip
   }
   for (const name of names) {
-    files[`/nations-media/${kind}/${name}`] = new Uint8Array(readFileSync(`${srcDir}/${name}`));
+    files[`/nations-media/${String(kind)}/${name}`] = new Uint8Array(
+      readFileSync(`${String(srcDir)}/${name}`),
+    );
     media++;
   }
 }

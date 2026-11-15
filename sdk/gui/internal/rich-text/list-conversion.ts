@@ -8,6 +8,12 @@ import {
 } from "./document.ts";
 import type { RichHtmlNode } from "../../../platform/renderer/rich-text-html.ts";
 
+function requiredAt<T>(items: readonly T[], index: number, label: string): T {
+  const item = items[index];
+  if (item === undefined) throw new RangeError(`${label} ${index} is missing`);
+  return item;
+}
+
 /** Split selected items into converted lists. Untouched ordered fragments keep
  * their original ordinals, including reversed lists and LI value resets. */
 export function convertRichLists(
@@ -107,9 +113,18 @@ export function convertRichLists(
     return [result];
   };
   const root = visit(state.current.root)[0];
+  if (!root) return state;
   const treeSelection = {
-    anchor: richTreePoint(root, mapped[0].node, mapped[0].offset),
-    focus: richTreePoint(root, mapped[1].node, mapped[1].offset),
+    anchor: richTreePoint(
+      root,
+      requiredAt(mapped, 0, "Mapped selection").node,
+      requiredAt(mapped, 0, "Mapped selection").offset,
+    ),
+    focus: richTreePoint(
+      root,
+      requiredAt(mapped, 1, "Mapped selection").node,
+      requiredAt(mapped, 1, "Mapped selection").offset,
+    ),
   };
   return transactRichDocument(
     state,

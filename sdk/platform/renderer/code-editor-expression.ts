@@ -1,3 +1,4 @@
+import { requiredValue as checkedInvariant } from "../required-value.ts";
 /** True when `prefix` (a line's text up to the caret) ends inside a string
  *  literal or a line comment. Deliberately a per-line scan and not a syntax
  *  tree walk. Known gaps:
@@ -38,7 +39,8 @@ export function expressionAt(text: string, index: number): { start: number; end:
   while (word.test(text[end] ?? "")) end++;
   let start = index;
   for (;;) {
-    while (start > 0 && word.test(text[start - 1])) start--;
+    while (start > 0 && word.test(checkedInvariant(text[start - 1], "required text[start - 1]")))
+      start--;
     // Take the name before a dot, as long as one is there — through its
     // subscripts (`list[0].name`).
     if (text[start - 1] === "." && text[start - 2] !== ".") {

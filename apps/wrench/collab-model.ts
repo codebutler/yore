@@ -363,6 +363,7 @@ function wholeDeepEntry(key: string, value: unknown): boolean {
   const parts = key.split(SEP);
   return (
     parts.length === 2 &&
+    parts[0] !== undefined &&
     DEEP_FIELDS.has(parts[0]) &&
     isPlainObject(value) &&
     Object.keys(value).length > 0
@@ -389,7 +390,11 @@ function writeOrder(arr: Y.Array<string>, next: readonly string[]): void {
   for (const [kind, index] of diffSequence(current, next as string[])) {
     if (kind === "keep") at++;
     else if (kind === "del") arr.delete(at, 1);
-    else arr.insert(at++, [next[index]]);
+    else {
+      const name = next[index];
+      if (name === undefined) throw new RangeError(`Missing order entry at ${index}`);
+      arr.insert(at++, [name]);
+    }
   }
 }
 
@@ -423,7 +428,7 @@ function writeCode(text: Y.Text, next: string, tight = false): void {
 }
 
 function sameIds(a: readonly { id: string }[], b: readonly { id: string }[]): boolean {
-  return a.length === b.length && a.every((x, i) => x.id === b[i].id);
+  return a.length === b.length && a.every((x, i) => x.id === b[i]?.id);
 }
 
 function newForm(forms: Y.Map<Field>, id: string): Field {
@@ -1154,7 +1159,9 @@ function followRenames(
   let changed = false;
   const wasChanged = () => changed;
   const out = names.map((n, i) => {
-    const to = refs[i].id === null ? undefined : renamed.get(refs[i].id);
+    const ref = refs[i];
+    if (ref === undefined) throw new RangeError(`Missing rename reference at ${i}`);
+    const to = ref.id === null ? undefined : renamed.get(ref.id);
     if (to === undefined) return n;
     changed = true;
     return to;

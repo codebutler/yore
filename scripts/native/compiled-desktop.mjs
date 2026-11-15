@@ -42,7 +42,7 @@ if (process.argv[2] === "--session") {
         "Yore [--app <id>] [--profile <directory>]\nYore --smoke-test <output-directory>",
       );
       process.exit(0);
-    } else throw new Error(`Unknown or incomplete option: ${option}`);
+    } else throw new Error(`Unknown or incomplete option: ${String(option)}`);
   }
   if (appId && !/^[a-z0-9][a-z0-9-]*$/.test(appId)) throw new Error(`Invalid app id: ${appId}`);
   const { launchNativeSession, superviseNativeSessions } = await import("./session-supervisor.ts");

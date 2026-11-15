@@ -1,3 +1,4 @@
+import { requiredValue as checkedInvariant } from "../../platform/required-value.ts";
 import { propertyAt } from "../../std/record.ts";
 // Cross-app scripting dictionary — see docs/cross-app-scripting.md §7.
 //
@@ -39,8 +40,6 @@ import { propertyAt } from "../../std/record.ts";
 // At boot, synthesizeAppClasses() walks every registered manifest with
 // `verbs:` and produces a single Wren source string defining the per-app
 // classes — that source is appended to the stdlib bootstrap.
-
-const _PRIMITIVE_TYPES = new Set(["string", "int", "num", "bool", "list", "record", "any", "void"]);
 
 // A normalized arg/return type spec (`type` may be absent on malformed
 // manifest input — typeMatches falls through to its default: reject).
@@ -332,7 +331,8 @@ export function scriptClassFor<T extends DictionaryApp>(apps: Record<string, T>,
 export function assertNoClassCollisions(apps: AppsMap) {
   const claimed = new Map<string, string>(); // className -> appId
   for (const appId of Object.keys(apps)) {
-    if (!apps[appId].verbs) continue;
+    const app = apps[appId];
+    if (!app?.verbs) continue;
     const className = scriptClassFor(apps, appId);
     if (!className) continue;
     if (claimed.has(className)) {
@@ -387,7 +387,7 @@ export function synthesizeAppClasses(apps: AppsMap) {
   assertNoClassCollisions(fixed);
   const taken = new Set(
     Object.keys(fixed)
-      .filter((id) => fixed[id].verbs)
+      .filter((id) => checkedInvariant(fixed[id], "required fixed[id]").verbs)
       .map((id) => scriptClassFor(fixed, id)),
   );
   apps = Object.fromEntries(

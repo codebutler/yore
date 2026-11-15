@@ -7,18 +7,26 @@
 // scattered match however many word starts those hit. The matched characters
 // come back so a list can mark them.
 
+import { requiredItem } from "./array.ts";
+
 export interface FuzzyMatch {
   readonly score: number;
   /** Indexes into the text of the characters the query matched, in order. */
   readonly marks: readonly number[];
 }
 
+function requiredChar(text: string, index: number): string {
+  if (index < 0 || index >= text.length)
+    throw new Error(`Fuzzy text index invariant failed at ${String(index)}.`);
+  return text.charAt(index);
+}
+
 /** Whether `text[i]` starts a word: the first character, one after `_`,
  *  `.`, space or `-`, a capital after a lowercase letter, a digit run. */
 function wordStart(text: string, i: number): boolean {
   if (i === 0) return true;
-  const prev = text[i - 1];
-  const ch = text[i];
+  const prev = requiredChar(text, i - 1);
+  const ch = requiredChar(text, i);
   if (prev === "_" || prev === "." || prev === " " || prev === "-" || prev === "/") return true;
   if (/[A-Z]/.test(ch) && /[a-z0-9]/.test(prev)) return true;
   return /[0-9]/.test(ch) && !/[0-9]/.test(prev);
@@ -44,7 +52,7 @@ function runMatch(q: string, lq: string, text: string, lt: string): FuzzyMatch |
   let score = RUN_TIER + m * 6 - 5 - Math.min(at, 10) * 0.2;
   if (wordStart(text, at)) score += 8;
   if (at === 0) score += 6;
-  for (let i = 0; i < m; i++) if (text[at + i] === q[i]) score += 0.5;
+  for (let i = 0; i < m; i++) if (requiredChar(text, at + i) === requiredChar(q, i)) score += 0.5;
   return { score, marks: Array.from({ length: m }, (_, i) => at + i) };
 }
 
@@ -64,7 +72,7 @@ export function fuzzyMatch(query: string, text: string): FuzzyMatch | null {
   if (run) return { score: run.score + exact - n * 0.05, marks: run.marks };
   // Quick reject: not a subsequence.
   for (let i = 0, j = 0; i < m; i++, j++) {
-    j = lt.indexOf(lq[i], j);
+    j = lt.indexOf(requiredChar(lq, i), j);
     if (j < 0) return null;
   }
   // best[i][j]: the best score with query[i] matched at text[j]; from[i][j]
@@ -76,22 +84,22 @@ export function fuzzyMatch(query: string, text: string): FuzzyMatch | null {
     best.push(Array.from({ length: n }, () => NONE));
     from.push(Array.from({ length: n }, () => -1));
     for (let j = i; j < n; j++) {
-      if (lt[j] !== lq[i]) continue;
+      if (requiredChar(lt, j) !== requiredChar(lq, i)) continue;
       let own = 1;
       if (wordStart(text, j)) own += 8;
-      if (text[j] === q[i]) own += 0.5;
+      if (requiredChar(text, j) === requiredChar(q, i)) own += 0.5;
       if (i === 0) {
-        best[i][j] = own + (j === 0 ? 6 : 0) - Math.min(j, 10) * 0.2;
+        requiredItem(best, i)[j] = own + (j === 0 ? 6 : 0) - Math.min(j, 10) * 0.2;
         continue;
       }
       for (let k = i - 1; k < j; k++) {
-        const prev = best[i - 1][k];
+        const prev = requiredItem(requiredItem(best, i - 1), k);
         if (prev === NONE) continue;
         const gap = j - k - 1;
         const score = prev + own + (gap === 0 ? 5 : -Math.min(gap, 8) * 0.3);
-        if (score > best[i][j]) {
-          best[i][j] = score;
-          from[i][j] = k;
+        if (score > requiredItem(requiredItem(best, i), j)) {
+          requiredItem(best, i)[j] = score;
+          requiredItem(from, i)[j] = k;
         }
       }
     }
@@ -99,15 +107,15 @@ export function fuzzyMatch(query: string, text: string): FuzzyMatch | null {
   let end = -1;
   let top = NONE;
   for (let j = 0; j < n; j++)
-    if (best[m - 1][j] > top) {
-      top = best[m - 1][j];
+    if (requiredItem(requiredItem(best, m - 1), j) > top) {
+      top = requiredItem(requiredItem(best, m - 1), j);
       end = j;
     }
   if (end < 0) return null;
   const marks: number[] = [];
   for (let i = m - 1, j = end; i >= 0; i--) {
     marks.unshift(j);
-    j = from[i][j];
+    j = requiredItem(requiredItem(from, i), j);
   }
   return { score: top - n * 0.05, marks };
 }

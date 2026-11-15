@@ -129,7 +129,7 @@ export function attachInlineCompletion<T>(
     const selection = widget.getSelection()?.from ?? 0;
     const before = widget.getValue().slice(0, selection);
     const m = triggerRe.exec(before);
-    if (m) render(opts.getCandidates(m[1]));
+    if (m?.[1] !== undefined) render(opts.getCandidates(m[1]));
     else destroy();
   }
 
@@ -150,7 +150,10 @@ export function attachInlineCompletion<T>(
       listbox.highlight(highlightIndex);
     } else if (key.key === "Enter" && highlightIndex >= 0) {
       key.preventDefault();
-      accept(items[highlightIndex]);
+      {
+        const item = items[highlightIndex];
+        if (item !== undefined) accept(item);
+      }
     } else if (key.key === "Escape") {
       destroy();
     }

@@ -1,3 +1,4 @@
+import { defined } from "../invariants.ts";
 // Descriptor → Wren source. The output is compiled into the VM's bootstrap as
 // library code (createVM's stdlib/`library` slot), so its frames are labelled
 // `stdlib` and never blamed on a user line. Every host member calls the
@@ -52,7 +53,7 @@ import {
   type Params,
   type WrenType,
 } from "./types.ts";
-import { FLUSH } from "../host-source.ts";
+import { FLUSH, POST_ARGS } from "../host-source.ts";
 import { WATCHDOG_MESSAGE } from "../debug-protocol.ts";
 
 /** The host method a parked call is waited on again through
@@ -72,6 +73,10 @@ export const ANSWER = "__wren.answer";
 /** A fired block that did not run (released before its turn, or ended by
  *  the watchdog): an awaited run waiting on it fails (EventDesc.awaited). */
 export const DROPPED = "__wren.dropped";
+/** Adopt a synchronous callback on a live host object's owner. */
+export const OWN = "__wren.own";
+/** Release a synchronous callback from Wren as soon as its wiring goes away. */
+export const RELEASE = "__wren.release";
 
 /** Most params a `t.fn` block may declare (the block runner's arity arms). */
 export const MAX_FN_PARAMS = 8;
@@ -229,16 +234,41 @@ class Answers_ {
   }
 }
 class Callbacks_ {
-  static add(fn, decode) {
+  static next_() {
     if (__fns == null) {
       __fns = {}
       __decode = {}
       __next = 0
     }
     __next = __next + 1
-    __fns[__next] = fn
-    __decode[__next] = decode
     return __next
+  }
+  static add(fn, decode) {
+    var id = next_()
+    __fns[id] = fn
+    __decode[id] = decode
+    return id
+  }
+  // Registration waits for validation/adoption. A flush's earlier posts
+  // (including the owner's construction) are applied before this call.
+  // The wrapper keeps only its id: release drops the user closure itself.
+  static own_(owner, fn) {
+    if (!(fn is Fn)) Fiber.abort("Expected a callback function.")
+    var ownerId = owner.id_
+    var id = next_()
+    Host.callJSON("${OWN}", {"id": id, "owner": ownerId})
+    __fns[id] = fn
+    var invoke = Fn.new {|args|
+      var live = __fns[id]
+      if (live == null) return null
+      return run_(live, args)
+    }
+    tagContext_(invoke, id)
+    return [id, invoke]
+  }
+  static releaseOwned_(owned) {
+    release(owned[0])
+    Host.postJSON("${RELEASE}", owned[0])
   }
   static release(id) {
     if (__fns == null) return
@@ -251,10 +281,11 @@ class Callbacks_ {
   static resume_(r) {
     while (r is Map && r.containsKey("__wren_resume")) {
       for (run in r["run"]) early_(run[0], run[1], run[2])
-      r = JSON_.parse(Host.call("${RESUME}", JSON_.stringify(r["__wren_resume"])))
+      r = Host.parse(Host.call("${RESUME}", JSON_.stringify(r["__wren_resume"])))
     }
     return r
   }
+  foreign static tagContext_(fn, id)
   foreign static reportErrors_(fiber)
   static fireQueue_(ticket, id, json, run) {
     return runBlock_(id, json, false, ticket, run)
@@ -274,12 +305,14 @@ class Callbacks_ {
       Host.post("${DROPPED}", "%(run)")
       return
     }
-    var a = JSON_.parse(json)
+    var a = Host.parse(json)
     if (__decode[id] != null) a = __decode[id].call(a)
     var ts = Answers_.take_()
     Host.post("${BLOCK}", "[%(id),%(run)]")
     Answers_.enter_(ts)
-    var f = Fiber.new { run_(fn, a) }
+    var invoke = Fn.new { run_(fn, a) }
+    tagContext_(invoke, id)
+    var f = Fiber.new(invoke)
     reportErrors_(f)
     var r = f.try()
     Answers_.leave_(ts)
@@ -465,7 +498,7 @@ function checks(name: string, type: WrenType, label = name): string[] {
     }
   })();
   if (!type.optional || plain.length === 0) return plain;
-  if (plain.length === 1) return [`if (${name} != null) ${plain[0]}`];
+  if (plain.length === 1) return [`if (${name} != null) ${defined(plain[0], "single check")}`];
   return [`if (${name} != null) {`, ...plain.map((s) => `  ${s}`), `}`];
 }
 
@@ -540,7 +573,7 @@ function localResult(expr: string, type: WrenType): string {
     case "handle":
       return `Refs_.local(${wrenString(requiredTypeClass(type).name)}, ${expr})`;
     default:
-      return localSlot(type) === "scalar" ? expr : decode(`JSON_.parse(${expr})`, type);
+      return localSlot(type) === "scalar" ? expr : decode(`Host.parse(${expr})`, type);
   }
 }
 
@@ -557,10 +590,72 @@ function localCall(wire: string, lead: readonly string[], params: Params): strin
   return `LocalHost_.local(${args.join(", ")})`;
 }
 
+// ── Positional posts ─────────────────────────────────────────────────────
+//
+// A one-way post's arguments cross as typed slots of the synchronous local
+// foreign (`LocalHost_.local(POST_ARGS, wire, receiver?, a, b, …)`), not as a
+// JSON map: numbers, strings, bools and null as themselves, a handle as its
+// id, a value as its cached wire text, anything else as JSON text. Building
+// the map and stringifying it in Wren allocated a String per piece, and in a
+// large program each one cost a share of a collection over the whole heap
+// (docs/superpowers/plans/2026-11-04-wren-wire-without-json.md).
+// dispatch.ts's `fromSlot` decodes by the same `localSlot` table.
+
+/** The most params a positional post takes: Wren's 16 slots, less the
+ *  marker, the wire, the receiver and the frames wren_host.c appends. */
+export const MAX_POST_PARAMS = 12;
+
+/** A positional post's receiver slot, from the map entry the JSON wire
+ *  would have carried, or undefined when it has no slot form. */
+function leadSlots(lead: readonly string[]): string[] | undefined {
+  if (lead.length === 0) return [];
+  if (lead.length !== 1) return undefined;
+  if (lead[0] === `"self": id_`) return ["id_"];
+  // A value's fields: the text it keeps (a value read from the host is
+  // that text already), as JSON_ would have written it.
+  if (lead[0] === `"self": toMap_`) return ["wire_"];
+  return undefined;
+}
+
+function postSlot(name: string, type: WrenType): string {
+  // A block crosses as its Callbacks_ id, a number.
+  if (type.type === "fn") return encode(name, type);
+  switch (localSlot(type)) {
+    case "scalar":
+      return name;
+    case "handle":
+      return `(${name} == null ? null : ${name}.id_)`;
+    case "value":
+      // A Map literal may stand for a value: it crosses as its JSON.
+      return `(${name} == null ? null : (${name} is Value_ ? ${name}.wire_ : Host.stringify(${name})))`;
+    default:
+      return `Host.stringify(${encode(name, type)})`;
+  }
+}
+
+/** The positional post for a one-way member, or undefined when one of its
+ *  params cannot cross as a slot (bytes ride the waited binary call). */
+function postArgs(wire: string, lead: readonly string[], params: Params): string | undefined {
+  const receiver = leadSlots(lead);
+  const names = Object.keys(params);
+  if (!receiver || names.length > MAX_POST_PARAMS) return undefined;
+  if (names.some((n) => localSlot(defined(params[n], "post parameter")) === "bytes"))
+    return undefined;
+  const slots = [
+    wrenString(POST_ARGS),
+    wrenString(wire),
+    ...receiver,
+    ...names.map((n) => postSlot(n, defined(params[n], "post parameter"))),
+  ];
+  return `LocalHost_.local(${slots.join(", ")})`;
+}
+
 /** The body of one full-arity host member: checks, then the host call. */
 function callBody(call: Call): string[] {
   if (call.local) {
-    const lines = Object.keys(call.params).flatMap((n) => checks(n, call.params[n]));
+    const lines = Object.keys(call.params).flatMap((n) =>
+      checks(n, defined(call.params[n], "required call.params[n]")),
+    );
     const invoke = localCall(call.wire, call.lead, call.params);
     lines.push(
       call.returns.type === "void" ? invoke : `return ${localResult(invoke, call.returns)}`,
@@ -568,30 +663,41 @@ function callBody(call: Call): string[] {
     return lines;
   }
   const names = Object.keys(call.params);
-  const bytesParam = names.find((n) => call.params[n].type === "bytes");
+  const bytesParam = names.find(
+    (n) => defined(call.params[n], "required call.params[n]").type === "bytes",
+  );
   const stringLists = names.filter((n) => {
-    const type = call.params[n];
+    const type = defined(call.params[n], "required call.params[n]");
     return type.type === "list" && type.of?.type === "string";
   });
   const entries = [
     ...call.lead,
     ...names
       .filter((n) => n !== bytesParam && (call.nowait || !stringLists.includes(n)))
-      .map((n) => `${wrenString(n)}: ${encode(n, call.params[n])}`),
+      .map(
+        (n) => `${wrenString(n)}: ${encode(n, defined(call.params[n], "required call.params[n]"))}`,
+      ),
   ];
   const map = `{${entries.join(", ")}}`;
-  const lines = names.flatMap((n) => checks(n, call.params[n]));
+  const lines = names.flatMap((n) => checks(n, defined(call.params[n], "required call.params[n]")));
   const ret = call.returns;
   if (stringLists.length && !call.nowait) {
     const payload = `Host.encodeLists(${wrenString(call.wire)}, JSON_.stringify(${map}), [${stringLists.join(", ")}], [${stringLists.map(wrenString).join(", ")}], ${bytesParam ?? '""'})`;
     const raw = `Host.callBin(${wrenString(call.wire)}, ${payload})`;
-    lines.push(`return ${ret.type === "bytes" ? raw : decode(`JSON_.parse(${raw})`, ret)}`);
+    lines.push(
+      `return ${ret.type === "bytes" ? raw : decode(`Callbacks_.resume_(Host.parse(${raw}))`, ret)}`,
+    );
   } else if (bytesParam !== undefined || ret.type === "bytes") {
     const payload = `JSON_.stringify(${map}) + "\\n"${bytesParam ? ` + ${bytesParam}` : ""}`;
     const raw = `Host.callBin(${wrenString(call.wire)}, ${payload})`;
-    lines.push(`return ${ret.type === "bytes" ? raw : decode(`JSON_.parse(${raw})`, ret)}`);
+    lines.push(
+      `return ${ret.type === "bytes" ? raw : decode(`Callbacks_.resume_(Host.parse(${raw}))`, ret)}`,
+    );
   } else if (call.nowait) {
-    lines.push(`Host.postJSON(${wrenString(call.wire)}, ${map})`);
+    lines.push(
+      postArgs(call.wire, call.lead, call.params) ??
+        `Host.postJSON(${wrenString(call.wire)}, ${map})`,
+    );
   } else {
     lines.push(`return ${decode(`Host.callJSON(${wrenString(call.wire)}, ${map})`, ret)}`);
   }
@@ -599,8 +705,8 @@ function callBody(call: Call): string[] {
 }
 
 function block(head: string, body: readonly string[], indent: string): string[] {
-  if (body.length === 1 && !body[0].includes("\n"))
-    return [`${indent}${head} { ${body[0].replace(/^return /, "")} }`];
+  if (body.length === 1 && !defined(body[0], "required body[0]").includes("\n"))
+    return [`${indent}${head} { ${defined(body[0], "required body[0]").replace(/^return /, "")} }`];
   return [`${indent}${head} {`, ...body.map((l) => `${indent}  ${l}`), `${indent}}`];
 }
 
@@ -613,7 +719,11 @@ function vmBody(params: Params, wren: string): string[] {
 function requiredCount(params: Params): number {
   const names = Object.keys(params);
   let required = names.length;
-  while (required > 0 && params[names[required - 1]].optional) required--;
+  while (
+    required > 0 &&
+    defined(params[defined(names[required - 1], "parameter name")], "parameter").optional
+  )
+    required--;
   return required;
 }
 
@@ -640,7 +750,7 @@ function methodLines(
       // A host member sends null (the dispatcher applies a default); a VM
       // member gets its default here.
       const missing = (n: string) => {
-        const d = m.params[n].default;
+        const d = defined(m.params[n], "required m.params[n]").default;
         return m.where === "vm" && d !== undefined ? literal(d as ConstDesc["value"]) : "null";
       };
       const full = names.map((n, i) => (i < arity ? n : missing(n))).join(", ");
@@ -663,7 +773,10 @@ function methodLines(
         local,
         nowait,
       });
-      body[body.length - 1] = body[body.length - 1].replace(/^return /, "");
+      body[body.length - 1] = defined(
+        body[body.length - 1],
+        "required body[body.length - 1]",
+      ).replace(/^return /, "");
       out.push(...block(head, [...body, "return this"], "  "));
     } else {
       const nowait = m.nowait === true && !local && m.returns.type === "void";
@@ -721,7 +834,8 @@ function propLines(
         ? [localCall(`${wire}=`, lead, { value: p.type })]
         : [
             // A setter is a one-way post: the page is told, the fiber goes on.
-            `Host.postJSON(${wrenString(`${wire}=`)}, {${[...lead, `"value": ${encode("value", p.type)}`].join(", ")}})`,
+            postArgs(`${wire}=`, lead, { value: p.type }) ??
+              `Host.postJSON(${wrenString(`${wire}=`)}, {${[...lead, `"value": ${encode("value", p.type)}`].join(", ")}})`,
           ]),
     "return value",
   ];
@@ -771,7 +885,7 @@ function ctorLines(
         for (let arity = requiredCount(c.params); arity <= names.length; arity++) {
           const args = names.map((n, i) => {
             if (i < arity) return n;
-            const d = c.params[n].default;
+            const d = defined(c.params[n], "required c.params[n]").default;
             return d === undefined ? "null" : literal(d as ConstDesc["value"]);
           });
           out.push(
@@ -785,10 +899,12 @@ function ctorLines(
         const ps = names.slice(0, arity);
         out.push(`  // ${owner}.${name}(${ps.join(", ")})`);
         const locals = names.slice(arity).map((n) => {
-          const d = c.params[n].default;
+          const d = defined(c.params[n], "required c.params[n]").default;
           return `var ${n} = ${d === undefined ? "null" : literal(d as ConstDesc["value"])}`;
         });
-        const given = Object.fromEntries(ps.map((n) => [n, c.params[n]]));
+        const given = Object.fromEntries(
+          ps.map((n) => [n, defined(c.params[n], "required c.params[n]")]),
+        );
         out.push(
           `  construct ${name}(${ps.join(", ")}) {`,
           ...[...locals, ...vmBody(given, c.wren ?? fallback(c, name, names))].map(
@@ -805,7 +921,7 @@ function ctorLines(
 /** A host constructor's late form (ctorLines): `new` is `lateNew_`; with
  *  its class, the body only that class has (`lateFormNew_`). */
 export function lateConstructorName(ctor: string, owner = ""): string {
-  return `late${owner}${ctor[0].toUpperCase()}${ctor.slice(1)}_`;
+  return `late${owner}${defined(ctor[0], "required ctor[0]").toUpperCase()}${ctor.slice(1)}_`;
 }
 
 /** A fragment's members, indented into a class body. */
@@ -884,14 +1000,21 @@ function classSource(c: ClassDesc): string {
     }
     const fnType: WrenType = { type: "fn", params: e.args };
     // Subscribing returns the object, so a chain reads on (`b.onClick {…}`
-    // inside `children([…])`), as the TypeScript hook returns `this`.
+    // inside `children([…])`), as the TypeScript hook returns `this`. It is
+    // a one-way post, like a fluent setter: the page applies it in order
+    // before anything the program does next, and a failure is a runtime
+    // error at the line that subscribed while the program goes on.
     const body = callBody({
       wire: `${c.wire}.${method}`,
       lead: self,
       params: { fn: fnType },
       returns: { type: "void" },
+      nowait: true,
     });
-    body[body.length - 1] = body[body.length - 1].replace(/^return /, "");
+    body[body.length - 1] = defined(
+      body[body.length - 1],
+      "required body[body.length - 1]",
+    ).replace(/^return /, "");
     lines.push(...block(`${method}(fn)`, [...body, "return this"], "  "));
   }
   lines.push(...fragment(c.wren), "}");

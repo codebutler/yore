@@ -153,11 +153,18 @@ function pushSample(rec: { samples?: Sample[] | null }, bytes: number) {
   rec.samples = rec.samples || [];
   rec.samples.push({ t: now, bytes });
   const cutoff = now - 2000;
-  while (rec.samples.length && rec.samples[0].t < cutoff) rec.samples.shift();
+  while (rec.samples.length) {
+    const oldest = rec.samples[0];
+    if (!oldest || oldest.t >= cutoff) break;
+    rec.samples.shift();
+  }
 }
 export function speedBps(rec: { samples?: Sample[] | null }) {
   if (!rec.samples || rec.samples.length < 2) return 0;
-  const span = rec.samples[rec.samples.length - 1].t - rec.samples[0].t;
+  const first = rec.samples[0];
+  const last = rec.samples.at(-1);
+  if (!first || !last) return 0;
+  const span = last.t - first.t;
   if (span <= 0) return 0;
   const bytes = rec.samples.reduce((s: number, x: { bytes: number }) => s + x.bytes, 0);
   return (bytes * 1000) / span;

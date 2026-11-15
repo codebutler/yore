@@ -1290,15 +1290,22 @@ test("Notes: plain/rich document, exports, URL and new-note verb", async () => {
     await sample.deliver({ kind: "url", url: "notes:new", scheme: "notes", rest: "new" });
     const path = await sample.tell("newNote", { text: "Call Ada" });
     expect(path).toBe("/Home/Documents/Notes/Note 2.wrennote");
+    if (typeof path !== "string") throw new Error("Notes new-note verb did not return a path");
     expect(
       fixtureObject(
         requiredFixtureValue(
-          files.get(path as string),
-          "Notes: plain/rich document, exports, URL and new-note verb requires files.get(path as string)",
+          files.get(path),
+          "Notes: plain/rich document, exports, URL and new-note verb requires files.get(path)",
         ),
       ),
     ).toMatchObject({ text: "Call Ada", rich: false });
     expect(sample.calls.filter((c) => c[0] === "program" && c[1] === "openFile")).toHaveLength(2);
+    const opened = sample.copies().filter((form) => form.shown);
+    expect(opened).toHaveLength(3);
+    expect(opened.map((form) => sample.formWindow(form.id).document?.path)).toContain(path);
+    // Reopening the same file consumes the intent without making another copy.
+    await sample.deliver({ kind: "open", paths: [path] });
+    expect(sample.copies().filter((form) => form.shown)).toHaveLength(3);
     expect(sample.vm.errors()).toEqual([]);
   } finally {
     await sample.vm.dispose();

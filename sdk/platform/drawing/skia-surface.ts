@@ -1,3 +1,4 @@
+import { requiredValue as checkedInvariant } from "../required-value.ts";
 // Renderer-owned realization of the closed Painter vocabulary, shared by
 // transferred worker surfaces and command-stream presentation surfaces.
 import type {
@@ -187,6 +188,7 @@ export class SkiaDrawingSurface implements DrawingSurface, DrawingBackend {
     const halves = text.split("/");
     const hex =
       halves.length === 2 && this.#appearance.colorScheme === "dark" ? halves[1] : halves[0];
+    if (hex === undefined) throw new Error("Color text has no component");
     const body = hex.replace(/^#/, "");
     const n = Number.parseInt(
       body.length === 3
@@ -319,7 +321,8 @@ export class SkiaDrawingSurface implements DrawingSurface, DrawingBackend {
         const c = halftoneInk(x, y, spec.density) ? ink : surface;
         if (!c) continue;
         const i = (y * 4 + x) * 4;
-        for (let k = 0; k < 4; k++) bytes[i + k] = Math.round(c[k] * 255);
+        for (let k = 0; k < 4; k++)
+          bytes[i + k] = Math.round(checkedInvariant(c[k], "required c[k]") * 255);
       }
     const image = kit.MakeImage(
       {
@@ -744,7 +747,7 @@ export function buildKitPath(kit: CanvasKit, spec: PathSpec): KitPath {
   try {
     const v = spec.verbs;
     for (let i = 0; i < v.length; ) {
-      const op = v[i];
+      const op = checkedInvariant(v[i], "required v[i]");
       if (op === PATH_VERBS.moveTo) {
         i = addRun(kit, b, v, i);
         continue;
@@ -752,7 +755,7 @@ export function buildKitPath(kit: CanvasKit, spec: PathSpec): KitPath {
       i++;
       const count = VERB_ARGS[op];
       if (count === undefined) throw new Error(`Path: unknown verb ${String(op)}`);
-      const a = (k: number) => v[i + k];
+      const a = (k: number) => checkedInvariant(v[i + k], "required v[i + k]");
       switch (op) {
         case PATH_VERBS.lineTo:
           b.lineTo(a(0), a(1));
@@ -800,19 +803,17 @@ export function buildKitPath(kit: CanvasKit, spec: PathSpec): KitPath {
 
 /** Per PathSpec verb code: the numbers that follow it in a run of point
  *  verbs (moves, lines, curves, closes), or -1 for a verb that ends a run. */
-const RUN_ARGS = Int8Array.from({ length: 16 }, (_, op) =>
-  op === PATH_VERBS.moveTo || op === PATH_VERBS.lineTo
-    ? 2
-    : op === PATH_VERBS.quadTo
-      ? 4
-      : op === PATH_VERBS.cubicTo
-        ? 6
-        : op === PATH_VERBS.conicTo
-          ? 5
-          : op === PATH_VERBS.close
-            ? 0
-            : -1,
-);
+function runArguments(): Int8Array {
+  const out = new Int8Array(16).fill(-1);
+  out[PATH_VERBS.moveTo] = 2;
+  out[PATH_VERBS.lineTo] = 2;
+  out[PATH_VERBS.quadTo] = 4;
+  out[PATH_VERBS.cubicTo] = 6;
+  out[PATH_VERBS.conicTo] = 5;
+  out[PATH_VERBS.close] = 0;
+  return out;
+}
+const RUN_ARGS = runArguments();
 
 /** The run of point verbs starting at `start` (a move), added in one call:
  *  where the run ends. */
@@ -831,7 +832,7 @@ function addRun(kit: CanvasKit, b: SkiaPathBuilder, v: readonly number[], start:
     weights = 0;
   // Count first, so the arrays are made once at their size.
   for (; i < v.length; ) {
-    const count = RUN_ARGS[v[i]] ?? -1;
+    const count = RUN_ARGS[checkedInvariant(v[i], "required v[i]")] ?? -1;
     if (count < 0) break;
     if (count === 5) weights++;
     verbs++;
@@ -846,17 +847,21 @@ function addRun(kit: CanvasKit, b: SkiaPathBuilder, v: readonly number[], start:
     pi = 0,
     wi = 0;
   for (i = start; i < end; ) {
-    const op = v[i++];
+    const op = checkedInvariant(v[i++], "required v[i++]");
     const count = RUN_ARGS[op];
-    verbList[vi++] = codes[op];
+    const code = codes[op];
+    if (count === undefined || code === undefined) throw new Error("Path run verb is missing");
+    verbList[vi++] = code;
     if (count === 5) {
-      pointList[pi++] = v[i];
-      pointList[pi++] = v[i + 1];
-      pointList[pi++] = v[i + 2];
-      pointList[pi++] = v[i + 3];
+      pointList[pi++] = checkedInvariant(v[i], "required v[i]");
+      pointList[pi++] = checkedInvariant(v[i + 1], "required v[i + 1]");
+      pointList[pi++] = checkedInvariant(v[i + 2], "required v[i + 2]");
+      pointList[pi++] = checkedInvariant(v[i + 3], "required v[i + 3]");
       if (!weightList) throw new Error("Path conic weight storage is missing");
-      weightList[wi++] = v[i + 4];
-    } else for (let k = 0; k < count; k++) pointList[pi++] = v[i + k];
+      weightList[wi++] = checkedInvariant(v[i + 4], "required v[i + 4]");
+    } else
+      for (let k = 0; k < count; k++)
+        pointList[pi++] = checkedInvariant(v[i + k], "required v[i + k]");
     i += count;
   }
   b.addVerbsPointsWeights(verbList, pointList, weightList);

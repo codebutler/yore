@@ -2,6 +2,7 @@ import type { ControlState } from "../../platform/renderer/types.ts";
 
 function decimal(value: number) {
   const [mantissa, power = "0"] = value.toString().split("e");
+  if (mantissa === undefined) throw new Error("Numeric value has no mantissa");
   const fraction = mantissa.includes(".") ? mantissa.length - mantissa.indexOf(".") - 1 : 0;
   return { coefficient: BigInt(mantissa.replace(".", "")), exponent: Number(power) - fraction };
 }
@@ -12,15 +13,13 @@ function decimal(value: number) {
  * https://html.spec.whatwg.org/multipage/input.html#range-state-(type=range)
  */
 export function sliderState(control: Readonly<ControlState>) {
-  const authoredMin = control.min,
-    authoredMax = control.max,
-    authoredStep = control.step;
-  const min = authoredMin !== undefined && Number.isFinite(authoredMin) ? authoredMin : 0;
-  const max = authoredMax !== undefined && Number.isFinite(authoredMax) ? authoredMax : 100;
+  const minOption = control.min;
+  const maxOption = control.max;
+  const stepOption = control.step;
+  const min = minOption !== undefined && Number.isFinite(minOption) ? minOption : 0;
+  const max = maxOption !== undefined && Number.isFinite(maxOption) ? maxOption : 100;
   const step =
-    authoredStep !== undefined && Number.isFinite(authoredStep) && authoredStep > 0
-      ? authoredStep
-      : 1;
+    stepOption !== undefined && Number.isFinite(stepOption) && stepOption > 0 ? stepOption : 1;
   const source = control.value ?? "";
   const parsed = /^-?(?:\d+(?:\.\d+)?|\.\d+)(?:[eE][+-]?\d+)?$/.test(source) ? Number(source) : NaN;
   const initial = Number.isFinite(parsed) ? parsed : min / 2 + max / 2;
@@ -31,13 +30,14 @@ export function sliderState(control: Readonly<ControlState>) {
   // fixed significant-digit rounding corrupts large integral slider values.
   const parts = [min, max, step, bounded].map(decimal);
   const exponent = Math.min(...parts.map((part) => part.exponent));
-  const [lo, hi, increment, requested] = parts.map(
-    (part) => part.coefficient * 10n ** BigInt(part.exponent - exponent),
-  );
+  const scaled = parts.map((part) => part.coefficient * 10n ** BigInt(part.exponent - exponent));
+  const [lo, hi, increment, requested] = scaled;
+  if (lo === undefined || hi === undefined || increment === undefined || requested === undefined)
+    throw new Error("Slider range did not produce four scaled values");
   const distance = requested - lo;
   const nearest = distance / increment + ((distance % increment) * 2n >= increment ? 1n : 0n);
   const last = (hi - lo) / increment;
   const snapped = lo + (nearest > last ? last : nearest) * increment;
-  const value = Number(`${String(snapped)}e${String(exponent)}`);
+  const value = Number(`${snapped}e${exponent}`);
   return { min, max, step, value };
 }

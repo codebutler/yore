@@ -1,3 +1,6 @@
+import { bindCompressionHost } from "./compression.ts";
+import { streamCompressionHost } from "./stream-compression.ts";
+
 import { applyTiles, maximumTileBytes } from "./desktop-tiles.ts";
 import { inflateTiles } from "./desktop-tile-compression.ts";
 import type { CanvasPixels } from "./renderer/canvas-values-contract.ts";
@@ -11,6 +14,8 @@ type Request =
       readonly bytes: Uint8Array;
       readonly encoding: "tiles" | "tiles-deflate";
     };
+
+bindCompressionHost(streamCompressionHost);
 
 const scope = self as unknown as {
   onmessage: ((event: MessageEvent<Request>) => void) | null;

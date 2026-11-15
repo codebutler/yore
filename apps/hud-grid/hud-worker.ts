@@ -9,7 +9,7 @@ import { Paint } from "../../sdk/gui/drawing.ts";
 import { Color } from "../../sdk/std/color.ts";
 import { Font } from "../../sdk/std/font.ts";
 import type { JsonValue } from "../../sdk/std/json-value.ts";
-import type { DesktopObstaclesMessage } from "../../sdk/system/wallpaper.ts";
+import type { DesktopObstaclesMessage } from "../../sdk/system/wallpaper/worker.ts";
 import { bracketPaths, edgeTicks, insideAny, makeDrift, stepDrift, type Drift } from "./layer.ts";
 
 const CELL = 10; // the desktop's blueprint grid
@@ -88,14 +88,12 @@ workerCanvas()
 
     const bracket = line(0.35);
     for (const path of bracketPaths(aw, ah))
-      for (let i = 0; i < path.length - 1; i++)
-        p.drawLine(
-          ax + path[i][0],
-          ay + path[i][1],
-          ax + path[i + 1][0],
-          ay + path[i + 1][1],
-          bracket,
-        );
+      for (let i = 0; i < path.length - 1; i++) {
+        const from = path[i];
+        const to = path[i + 1];
+        if (from === undefined || to === undefined) continue;
+        p.drawLine(ax + from[0], ay + from[1], ax + to[0], ay + to[1], bracket);
+      }
 
     // Hex glyphs, centred on their point (the old align center / baseline
     // middle).

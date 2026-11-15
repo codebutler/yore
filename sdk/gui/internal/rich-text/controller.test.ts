@@ -313,7 +313,11 @@ test("dispose cancels preparation, prevents late installation and awaits exact w
   expect(await opened).toBe(signal.reason);
   expect(commits).toBe(0);
   expect(done).toBe(false);
+  // Consumer cancellation precedes thread exit. Await the real worker's
+  // cached disposal barrier; the controller must still own the extra retirement.
+  await originalDispose();
   expect(stopped).toBe(true);
+  expect(done).toBe(false);
   retired.resolve(undefined);
   await disposal;
   expect(done).toBe(true);

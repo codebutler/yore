@@ -1,4 +1,5 @@
 import { requiredValue } from "./invariant.ts";
+import { requiredItem } from "../../std/array.ts";
 import { sliderState } from "./slider-model.ts";
 import type {
   SliderControlEffect,
@@ -191,7 +192,7 @@ export class MountedSliderController {
     let nextEffectIndex = 0;
     try {
       for (; nextEffectIndex < transitioned.effects.length; nextEffectIndex++) {
-        const effect = transitioned.effects[nextEffectIndex];
+        const effect = requiredItem(transitioned.effects, nextEffectIndex);
         if (route && (!route() || !this.hooks.current())) throw new StaleSliderRoute();
         finalResponse = combine(finalResponse, this.#applyEffect(effect));
       }

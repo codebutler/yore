@@ -1,3 +1,4 @@
+import { requiredValue as checkedInvariant } from "../../required-value.ts";
 import { promiseFrom } from "../../../std/promise.ts";
 import { richRenderedText } from "../rich-rendered-text.ts";
 import { isEmptyRichPage } from "../rich-page-placeholder.ts";
@@ -281,7 +282,7 @@ function liveRangeWithin(root: SelectionRoot, container: HTMLElement): Range | n
       composed = null;
     }
     if (composed && composed.length) {
-      const sr = composed[0];
+      const sr = checkedInvariant(composed[0], "required composed[0]");
       if (container.contains(sr.startContainer)) {
         try {
           const live = document.createRange();
@@ -885,7 +886,8 @@ export class RichTextSurface {
     }
     this.sharedFindRanges = ranges;
     css.highlights.set(this.highlightName, new Highlight(...ranges));
-    const active = new Highlight(...(ranges[find.active] ? [ranges[find.active]] : []));
+    const activeRange = ranges[find.active];
+    const active = new Highlight(...(activeRange ? [activeRange] : []));
     active.priority = 1;
     css.highlights.set(`${this.highlightName}-active`, active);
   }
@@ -1191,6 +1193,7 @@ export class RichTextSurface {
     if (selected && this.editor.contains(selected.element)) {
       const index = Array.from(this.editor.querySelectorAll("*")).indexOf(selected.element);
       const copy = clone.querySelectorAll("*")[index];
+      if (!copy) throw new RangeError(`Selected rich embed clone ${String(index)} is missing`);
       if (selected.original === null) copy.removeAttribute("class");
       else copy.setAttribute("class", selected.original);
     }
@@ -1227,8 +1230,9 @@ export class RichTextSurface {
     const originals = this.editor.querySelectorAll<HTMLElement>("[style]");
     const copies = clone.querySelectorAll<HTMLElement>("[style]");
     originals.forEach((element, index) => {
-      if (LIVE_COLOR.test(element.style.color))
-        copies[index].style.color = getComputedStyle(element).color;
+      const copy = copies[index];
+      if (!copy) throw new RangeError(`Standalone rich text clone ${String(index)} is missing`);
+      if (LIVE_COLOR.test(element.style.color)) copy.style.color = getComputedStyle(element).color;
     });
     for (const element of clone.querySelectorAll(`[${richTextColorAttribute}]`))
       element.removeAttribute(richTextColorAttribute);
@@ -1530,7 +1534,11 @@ export class RichTextSurface {
       if (this.isDisposed()) throw this.retiredError;
       return result.current.source;
     }
-    for (let i = ranges.length - 1; i >= 0; i--) this.replaceRange(ranges[i], text);
+    for (let i = ranges.length - 1; i >= 0; i--) {
+      const range = ranges[i];
+      if (!range) throw new RangeError(`Rich text range ${String(i)} is missing`);
+      this.replaceRange(range, text);
+    }
     return this.getHtml();
   }
 
@@ -1801,7 +1809,10 @@ export class RichTextSurface {
         span.className = HIT_CLASS;
         span.textContent = value.slice(piece.start, piece.end);
         frag.appendChild(span);
-        spansByRange[piece.rangeIdx].push(span);
+        checkedInvariant(
+          spansByRange[piece.rangeIdx],
+          "required spansByRange[piece.rangeIdx]",
+        ).push(span);
         cursor = piece.end;
       }
       if (cursor === 0) continue;
@@ -1856,10 +1867,15 @@ export class RichTextSurface {
     this.markActive(index);
     const spans = index < 0 ? undefined : this.hitSpans.at(index);
     if (!spans || spans.length === 0) return;
-    spans[0].scrollIntoView({ block: "nearest", behavior: "smooth" });
+    checkedInvariant(spans[0], "required spans[0]").scrollIntoView({
+      block: "nearest",
+      behavior: "smooth",
+    });
     const range = document.createRange();
-    range.setStartBefore(spans[0]);
-    range.setEndAfter(spans[spans.length - 1]);
+    range.setStartBefore(checkedInvariant(spans[0], "required spans[0]"));
+    range.setEndAfter(
+      checkedInvariant(spans[spans.length - 1], "required spans[spans.length - 1]"),
+    );
     this.applyRange(range);
   }
 

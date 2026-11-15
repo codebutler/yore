@@ -1,4 +1,4 @@
-import { itemAt } from "../../std/array.ts";
+import { itemAt, requiredItem } from "../../std/array.ts";
 // The MilkDrop preset pack: thousands of `.milk` files (and, optionally, the
 // textures they sample) in ONE buffer, so a visualizer fetches a single file
 // instead of ten thousand. Pure and headless: it imports nothing, so a worker
@@ -87,7 +87,7 @@ export function encodePresetPack(entries: readonly PackEntry[]): Uint8Array {
   out.set(index, HEADER);
   const base = HEADER + index.length;
   ordered.forEach((e, i) => {
-    out.set(e.bytes, base + rows[i].offset);
+    out.set(e.bytes, base + requiredItem(rows, i).offset);
   });
   return out;
 }

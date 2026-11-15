@@ -8,18 +8,34 @@ const hex2 = (n: number) =>
     .padStart(2, "0");
 
 // "40 70 140" (an rgb-triplet token) -> [40, 70, 140]
-function triplet(cs: CSSStyleDeclaration, name: string): number[] {
-  return cs.getPropertyValue(name).trim().split(/\s+/).map(Number);
+function triplet(cs: CSSStyleDeclaration, name: string): [number, number, number] {
+  const values = cs.getPropertyValue(name).trim().split(/\s+/).map(Number);
+  const [red, green, blue] = values;
+  if (red === undefined || green === undefined || blue === undefined || values.length !== 3)
+    throw new Error(`Invalid terminal color token ${name}`);
+  return [red, green, blue];
 }
 
-function hexFromTriplet([r, g, b]: number[]) {
+function hexFromTriplet([r, g, b]: readonly [number, number, number]) {
   return `#${hex2(r)}${hex2(g)}${hex2(b)}`;
 }
 
 // alpha-blend `top` (triplet) over `bottom` (#rrggbb) — selection tint.
 function blend(top: number[], bottom: string, alpha: number) {
-  const b = [1, 3, 5].map((i) => parseInt(bottom.slice(i, i + 2), 16));
-  return hexFromTriplet(top.map((t, i) => t * alpha + b[i] * (1 - alpha)));
+  const [topRed, topGreen, topBlue] = top;
+  const background: [number, number, number] = [
+    parseInt(bottom.slice(1, 3), 16),
+    parseInt(bottom.slice(3, 5), 16),
+    parseInt(bottom.slice(5, 7), 16),
+  ];
+  if (topRed === undefined || topGreen === undefined || topBlue === undefined)
+    throw new Error("Terminal selection color must have three channels");
+  const [backgroundRed, backgroundGreen, backgroundBlue] = background;
+  return hexFromTriplet([
+    topRed * alpha + backgroundRed * (1 - alpha),
+    topGreen * alpha + backgroundGreen * (1 - alpha),
+    topBlue * alpha + backgroundBlue * (1 - alpha),
+  ]);
 }
 
 const darkQuery = () => window.matchMedia("(prefers-color-scheme: dark)");

@@ -122,7 +122,8 @@ export function* iterMentions(
   MENTION_RE.lastIndex = 0;
   let m: RegExpExecArray | null;
   while ((m = MENTION_RE.exec(text)) !== null) {
-    yield { index: m.index, length: m[0].length, name: m[1] };
+    const [full, name] = m;
+    if (full && name) yield { index: m.index, length: full.length, name };
   }
 }
 

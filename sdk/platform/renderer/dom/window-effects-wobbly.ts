@@ -307,8 +307,12 @@ function draw(run: WobbleRun) {
   for (const m of ordered) {
     evaluateSubMesh(run.model, rangeWithin(union, m.rect), MESH, MESH, m.positions);
     for (let i = 0; i < m.positions.length; i += 2) {
-      m.positions[i] = (m.positions[i] / vw) * 2 - 1;
-      m.positions[i + 1] = 1 - (m.positions[i + 1] / vh) * 2;
+      const x = m.positions[i],
+        y = m.positions[i + 1];
+      if (x === undefined || y === undefined)
+        throw new Error("Wobble mesh has an incomplete point");
+      m.positions[i] = (x / vw) * 2 - 1;
+      m.positions[i + 1] = 1 - (y / vh) * 2;
     }
     gl.bindBuffer(gl.ARRAY_BUFFER, st.clipBuf);
     gl.bufferData(gl.ARRAY_BUFFER, m.positions, gl.DYNAMIC_DRAW);

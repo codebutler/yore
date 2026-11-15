@@ -517,6 +517,32 @@ describe("native SQLite userFS transaction and connection ownership", () => {
     }
   });
 
+  test("read transactions keep ledger mutation methods readonly", async () => {
+    const storage = createNativeSqliteUserFsStorage({ rootDirectory: newRoot("readonly-ledger") });
+    const state = {
+      recordId: "readonly-record",
+      rev: 1,
+      capturedRev: 0,
+      capturedVid: null,
+      lastSid: null,
+      lastWriteAt: 10,
+      burstStart: 10,
+    };
+    try {
+      await storage.ready();
+      await storage.write((tx) => tx.ledger.putState(state));
+      await expect(storage.read((tx) => tx.ledger.putState({ ...state, rev: 2 }))).rejects.toThrow(
+        "Readonly transaction",
+      );
+      await expect(
+        storage.read((tx) => tx.ledger.deleteSession("missing-session")),
+      ).rejects.toThrow("Readonly transaction");
+      expect(await storage.read((tx) => tx.ledger.getState(state.recordId))).toEqual(state);
+    } finally {
+      await storage.dispose();
+    }
+  });
+
   test("serializes admitted work, drains it on stable disposal, and rejects new work", async () => {
     const storage = createNativeSqliteUserFsStorage({ rootDirectory: newRoot("dispose") });
     await storage.ready();

@@ -9,16 +9,8 @@ import { promiseFrom } from "../../../std/promise.ts";
 import type * as VfsModule from "../../files.ts";
 import type { PackageEntry } from "./registry.ts";
 
-/** The user cancelled an install (a script sees `CANCELLED: …`). */
-export class CancelError extends Error {
-  pkgId: string;
-  readonly code = "CANCELLED";
-  constructor(pkgId: string) {
-    super(`Install cancelled: ${pkgId}`);
-    this.name = "CancelError";
-    this.pkgId = pkgId;
-  }
-}
+import { CancelError } from "../cancel.ts";
+export { CancelError } from "../cancel.ts";
 
 // Coalesce the streamed chunks into a Blob every ~64 MB so the pending JS-heap
 // buffer stays bounded; the Blob parts themselves are disk-backed.
@@ -290,6 +282,7 @@ export async function planComponents(
   const out: ComponentPlan[] = [];
   for (let i = 0; i < entries.length; i++) {
     const entry = entries[i];
+    if (!entry) throw new RangeError(`Missing package entry at index ${String(i)}`);
     const existing = await stat(`${DISCS_DIR}/${String(entry.isoName)}`);
     const optional = !!flags[i]?.optional;
     out.push(
@@ -441,6 +434,7 @@ export function ensurePackage(pkgId: string): Promise<string | undefined> {
       verify: verifyBlob,
       ui: (installer as unknown as { installerUI: () => InstallDeps["ui"] }).installerUI(),
     });
+    return undefined;
   })();
   inflightFiles.set(pkgId, work);
   return work.finally(() => inflightFiles.delete(pkgId));
@@ -494,9 +488,10 @@ export function ensureApp(appId: string): Promise<Record<string, string>> {
     // Fast path: one required component behaves exactly like ensureDisc, which
     // now shows a single-row Choose Components page of its own (installCore) —
     // so this still surfaces the component checklist, just built for one disc.
-    if (specs.length === 1 && !specs[0].optional) {
-      const path = await ensureDisc(specs[0].id);
-      return { [specs[0].id]: path };
+    const onlySpec = specs[0];
+    if (specs.length === 1 && onlySpec && !onlySpec.optional) {
+      const path = await ensureDisc(onlySpec.id);
+      return { [onlySpec.id]: path };
     }
 
     const { deps } = await wireDeps();

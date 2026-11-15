@@ -58,7 +58,9 @@ export function richWordSelection(
 ): RichTextTreeSelection {
   const source = new RichDocumentSource(richBlockFlow(root, isEmbed), isEmbed);
   const position = source.position(point, 1);
-  const text = source.paragraphs[position.block].source.text;
+  const paragraph = source.paragraphs[position.block];
+  if (!paragraph) throw new RangeError(`Rich text block ${String(position.block)} is out of range`);
+  const text = paragraph.source.text;
   const run = containing(words.segment(text), text, Math.min(position.offset, text.length - 1));
   if (!run) return { anchor: point, focus: point };
   return {
@@ -75,7 +77,9 @@ export function richParagraphSelection(
 ): RichTextTreeSelection {
   const source = new RichDocumentSource(richBlockFlow(root, isEmbed), isEmbed);
   const position = source.position(point, 1);
-  const text = source.paragraphs[position.block].source.text;
+  const paragraph = source.paragraphs[position.block];
+  if (!paragraph) throw new RangeError(`Rich text block ${String(position.block)} is out of range`);
+  const text = paragraph.source.text;
   return {
     anchor: source.point({ block: position.block, offset: 0 }, 1),
     focus: source.point({ block: position.block, offset: text.length }, -1),

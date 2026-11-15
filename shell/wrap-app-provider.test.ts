@@ -1,4 +1,5 @@
 import { required as requiredFixtureValue } from "../sdk/std/testing/required.ts";
+import { SHIPPED_WRAP_PROJECTS } from "./bundled-wap-catalog.ts";
 import { expect, test } from "bun:test";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -6,11 +7,7 @@ import { join } from "node:path";
 import { bindStorageHost, type KeyValueStorage } from "../sdk/platform/storage-host.ts";
 import { bindFileSystem } from "../sdk/system/files/internal/files-binding.ts";
 import { createNativeVfs } from "../sdk/system/apps/internal/native-app-vfs.ts";
-import {
-  migrateLegacyWrapFiles,
-  seedShippedWraps,
-  SHIPPED_WRAP_PROJECTS,
-} from "./wrap-app-provider.ts";
+import { migrateLegacyWrapFiles, seedShippedWraps } from "./wrap-app-provider.ts";
 
 test("installed Wrap files move to Wap without losing edits, identity or shortcuts", async () => {
   const values = new Map<string, string>();
@@ -59,7 +56,7 @@ test("installed Wrap files move to Wap without losing edits, identity or shortcu
       "yore.document.recents:Wrench",
       JSON.stringify([oldPath, null, 42, { path: oldPath }]),
     );
-    await migrateLegacyWrapFiles();
+    await migrateLegacyWrapFiles(SHIPPED_WRAP_PROJECTS);
 
     const moved = await vfs.stat(stored);
     expect(await vfs.stat(oldStored)).toBeNull();
@@ -111,7 +108,7 @@ test("read-only Apps migration saves an edited bundled project in Home", async (
       shippedSource: "/apps/wrench/samples/hello.wrench",
     });
 
-    await seedShippedWraps();
+    await seedShippedWraps(SHIPPED_WRAP_PROJECTS);
 
     expect((await vfs.stat("/Home/Library/Installed Apps"))?.hidden).toBe(true);
     expect((await vfs.list("/Home/Library")).map((entry) => entry.name)).not.toContain(

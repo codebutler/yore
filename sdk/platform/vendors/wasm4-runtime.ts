@@ -1,3 +1,4 @@
+import { requiredValue as checkedInvariant } from "../required-value.ts";
 // The WASM-4 cartridge ABI, independent of the browser's Lit player and GL.
 // The memory map, drawing rules and bundled font follow the vendored v2.7.1
 // runtime (MIT); presentation, input, audio and persistent storage are ports.
@@ -48,7 +49,9 @@ export class Wasm4Framebuffer {
     const pixel = y * WASM4_WIDTH + x;
     const at = pixel >>> 2;
     const shift = (pixel & 3) << 1;
-    this.#pixels[at] = (this.#pixels[at] & ~(3 << shift)) | (color << shift);
+    this.#pixels[at] =
+      (checkedInvariant(this.#pixels[at], "required this.#pixels[at]") & ~(3 << shift)) |
+      (color << shift);
   }
 
   hline(x: number, y: number, length: number): void {
@@ -200,8 +203,12 @@ export class Wasm4Framebuffer {
           sourceX +
           (flipX ? width - column - 1 : column);
         const value = twoBits
-          ? (sprite[bit >>> 2] >>> (6 - ((bit & 3) << 1))) & 3
-          : (sprite[bit >>> 3] >>> (7 - (bit & 7))) & 1;
+          ? (checkedInvariant(sprite[bit >>> 2], "required sprite[bit >>> 2]") >>>
+              (6 - ((bit & 3) << 1))) &
+            3
+          : (checkedInvariant(sprite[bit >>> 3], "required sprite[bit >>> 3]") >>>
+              (7 - (bit & 7))) &
+            1;
         const color = this.color(value);
         if (color !== null) this.point(px, py, color);
       }
@@ -211,7 +218,7 @@ export class Wasm4Framebuffer {
   text(bytes: ArrayLike<number>, x: number, y: number): void {
     let px = x;
     for (let index = 0; index < bytes.length; index++) {
-      const char = bytes[index];
+      const char = checkedInvariant(bytes[index], "required bytes[index]");
       if (char === 0) return;
       if (char === 10) {
         y += 8;
@@ -227,7 +234,14 @@ export class Wasm4Framebuffer {
     const palette = new Uint32Array(memory.buffer, 4, 4);
     const output = new Uint8ClampedArray(WASM4_WIDTH * WASM4_HEIGHT * 4);
     for (let index = 0; index < WASM4_WIDTH * WASM4_HEIGHT; index++) {
-      const color = palette[(this.#pixels[index >>> 2] >>> ((index & 3) << 1)) & 3];
+      const color = checkedInvariant(
+        palette[
+          (checkedInvariant(this.#pixels[index >>> 2], "required this.#pixels[index >>> 2]") >>>
+            ((index & 3) << 1)) &
+            3
+        ],
+        "required palette[(this.#pixels[index >>> 2] >>> ((index & 3) << 1)) & 3]",
+      );
       const at = index * 4;
       output[at] = (color >>> 16) & 255;
       output[at + 1] = (color >>> 8) & 255;

@@ -154,7 +154,8 @@ export class Wasm4Console extends Canvas {
     this.#gamepads.fill(0);
     for (const code of this.#keys) {
       const mapped = wasm4Key(code);
-      if (mapped) this.#gamepads[mapped.player] |= mapped.button;
+      if (mapped)
+        this.#gamepads[mapped.player] = (this.#gamepads[mapped.player] ?? 0) | mapped.button;
     }
     this.#sendInput();
   }
@@ -162,7 +163,8 @@ export class Wasm4Console extends Canvas {
   #sendInput(): void {
     const physical = wasm4Gamepads(gamepadSnapshots());
     const gamepads = this.#gamepads.map(
-      (buttons, index) => buttons | physical[index] | (index === 0 ? this.#virtualGamepad : 0),
+      (buttons, index) =>
+        buttons | (physical[index] ?? 0) | (index === 0 ? this.#virtualGamepad : 0),
     );
     const signature = `${gamepads.join(",")}:${String(this.#mouseX)}:${String(this.#mouseY)}:${String(this.#buttons)}`;
     if (signature === this.#lastInput) return;

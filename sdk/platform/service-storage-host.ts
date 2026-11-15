@@ -1,3 +1,4 @@
+import { propertyAt } from "../std/record.ts";
 /** Durable, transactional storage for shared services and programs. Store
  * names and keys are logical identifiers; only host adapters know IndexedDB
  * or SQLite. A program database (Beacon, Chirp, Wire, chat history) is
@@ -62,7 +63,8 @@ export function validateServiceStores(
   database: ServiceDatabaseName,
   stores: readonly ServiceStoreName[],
 ): void {
-  if (!stores.length || stores.some((store) => !STORES[database]?.includes(store)))
+  const supported = propertyAt(STORES, database);
+  if (!stores.length || !supported || stores.some((store) => !supported.includes(store)))
     throw new TypeError(`Invalid ${database} service store`);
 }
 

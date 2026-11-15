@@ -353,7 +353,7 @@ const suspect = {};
 /** @param {string} name */
 async function blankCheck(name) {
   try {
-    const png = PNG.sync.read(await readFile(`${OUT}/${name}.png`));
+    const png = PNG.sync.read(await readFile(`${String(OUT)}/${name}.png`));
     const { width: w, height: h, data } = png;
     const step = Math.max(1, Math.floor(Math.sqrt((w * h) / 4096))); // ~4k samples
     const colors = new Set();
@@ -558,7 +558,7 @@ async function shootEl(handle, name, { solo = false, preserveFocus = false } = {
         await page.waitForTimeout(80);
       }
       if (!frame) throw new Error("TIC-80 did not reach its stable console cursor frame");
-      await writeFile(`${OUT}/${name}.png`, frame);
+      await writeFile(`${String(OUT)}/${name}.png`, frame);
     } else if (name === "filer") {
       // VFS notifications can start another asynchronous FolderView render
       // between the ready check and the screenshot. That render deliberately
@@ -589,14 +589,14 @@ async function shootEl(handle, name, { solo = false, preserveFocus = false } = {
         await page.waitForTimeout(80);
       }
       if (!frame) throw new Error("Filer did not reach a painted root-folder tile frame");
-      await writeFile(`${OUT}/${name}.png`, frame);
+      await writeFile(`${String(OUT)}/${name}.png`, frame);
     } else if (painted.position === "fixed") {
       // locator.screenshot() always performs its own scroll-into-view step,
       // even when a fixed floater is already fully visible. That scroll
       // repositions narrow menus through their scroll listener. Clip the
       // already-measured viewport box instead so capture is side-effect free.
       await page.screenshot({
-        path: `${OUT}/${name}.png`,
+        path: `${String(OUT)}/${name}.png`,
         clip: {
           x: painted.x,
           y: painted.y,
@@ -605,7 +605,7 @@ async function shootEl(handle, name, { solo = false, preserveFocus = false } = {
         },
       });
     } else {
-      await handle.screenshot({ path: `${OUT}/${name}.png` });
+      await handle.screenshot({ path: `${String(OUT)}/${name}.png` });
     }
     shot.push(name);
     await blankCheck(name);
@@ -668,7 +668,7 @@ async function shootDesktop(name) {
     // element shots. Keep the Start menu only for its two explicit scenes.
     const hideStartMenu = !name.startsWith("sys-start-menu");
     await page.evaluate(`(${HIDE_CLUTTER})(false, ${String(hideStartMenu)})`).catch(() => {});
-    await page.screenshot({ path: `${OUT}/${name}__desktop.png` });
+    await page.screenshot({ path: `${String(OUT)}/${name}__desktop.png` });
     shot.push(`${name}__desktop`);
     await blankCheck(`${name}__desktop`);
   } finally {
@@ -1534,7 +1534,7 @@ for (const sc of SCENES) {
 }
 
 await writeFile(
-  `${OUT}/manifest.json`,
+  `${String(OUT)}/manifest.json`,
   JSON.stringify(
     {
       base: BASE,
@@ -1561,7 +1561,7 @@ await writeFile(
 await browser.close();
 const errCount = Object.keys(errors).length;
 console.log(
-  `shot ${String(shot.length)} window(s) → ${OUT}` +
+  `shot ${String(shot.length)} window(s) → ${String(OUT)}` +
     (errCount ? `  (${String(errCount)} skipped/failed — see manifest.json)` : ""),
 );
 for (const [name, why] of Object.entries(suspect)) console.warn(`  SUSPECT ${name}: ${why}`);

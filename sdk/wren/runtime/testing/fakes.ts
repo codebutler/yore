@@ -21,6 +21,7 @@ import type { ServiceBinding } from "../../bindings/define.ts";
 import type { RunPause } from "../runtime.ts";
 import { ProgramFailure } from "./program-failure.ts";
 import { Files } from "../../generated/system/files/Files.ts";
+import { createTestNetwork } from "../test-sockets.ts";
 import { FileWatch } from "../../generated/system/files/FileWatch.ts";
 import { Clipboard } from "../../generated/system/clipboard/Clipboard.ts";
 import { Dialog } from "../../generated/system/dialog/Dialog.ts";
@@ -46,6 +47,7 @@ import type { FakeSet } from "../../../system/testing/internal/host.ts";
 import { provideNetFakes, type NetFakeSet } from "../../../net/testing/internal/host.ts";
 import { fakePubkey } from "../test-delivery.ts";
 import { createStandIns } from "./stand-ins.ts";
+import { createDocumentHost } from "./document-host.ts";
 
 /** A document Printer.print sent: its pages and the options it gave. */
 export interface PrintedDocument {
@@ -126,10 +128,19 @@ export interface FakeHttp {
   reply(url: string): FakeHttpReply;
 }
 
+/** The kinds of file call a test can step into (`Fake.files.onNext`). */
+export type FileOperation = "read" | "write" | "remove" | "uniqueName" | "list";
+
 export interface FakeFilesApi {
+  /** Run `run` while the program's next `operation` call is in flight. */
+  onNext(operation: FileOperation, run: () => void): void;
+  /** Make the program's next `operation` call fail with `message`. */
+  failNext(operation: FileOperation, message: string): void;
   read(path: string): string | null;
   /** Put a file there (its type is its extension); no watch hears it. */
-  write(path: string, text: string): void;
+  write(path: string, text: string, type?: string): void;
+  /** Remove a private file and its listing metadata. */
+  remove(path: string): void;
   exists(path: string): boolean;
   /** What is at `path`: "folder", a file's type (its extension, or what
    *  `Files.write` gave), or null when nothing is. */
@@ -281,7 +292,12 @@ export interface FakeHubs {
  *  the program host use besides. */
 export interface Fakes extends FakeSet {
   readonly bindings: readonly ServiceBinding[];
+  /** The test's in-memory virtual network: its Socket binding is one of
+   *  `bindings` (a harness that binds Socket itself binds this one, so
+   *  FakeNet.sockets and the program share one network). */
+  readonly sockets: ReturnType<typeof createTestNetwork>;
   readonly files: FakeFilesApi;
+  readonly documents: ReturnType<typeof createDocumentHost>;
   readonly dialogs: FakeDialogs;
   readonly http: FakeHttp;
   readonly clock: FakeClock;
@@ -427,7 +443,8 @@ export function createFakes(opts: FakeOptions = {}): Fakes {
       const at = timerHosts.indexOf(host);
       if (at >= 0) timerHosts.splice(at, 1);
       for (let i = timerList.length - 1; i >= 0; i--)
-        if (hostOf.get(timerList[i]) === host) timerList.splice(i, 1);
+        if (hostOf.get(defined(timerList[i], "required timerList[i]")) === host)
+          timerList.splice(i, 1);
     },
   };
 
@@ -572,11 +589,21 @@ export function createFakes(opts: FakeOptions = {}): Fakes {
   const folderOf = (p: string) => p.slice(0, p.lastIndexOf("/"));
   const nameOf = (p: string) => p.slice(p.lastIndexOf("/") + 1);
   const filesApi: FakeFilesApi = {
+    onNext: (operation, run) => {
+      fileHooks.set(operation, [...(fileHooks.get(operation) ?? []), { run }]);
+    },
+    failNext: (operation, message) => {
+      fileHooks.set(operation, [...(fileHooks.get(operation) ?? []), { fail: message }]);
+    },
     map: files,
     read: (path) => files.get(path) ?? null,
-    write(path, text) {
+    write(path, text, type) {
       files.set(path, text);
-      fileTypes.set(path, typeOfPath(path));
+      fileTypes.set(path, type ?? typeOfPath(path));
+    },
+    remove(path) {
+      files.delete(path);
+      fileTypes.delete(path);
     },
     exists: (path) => files.has(path) || fileTypes.has(path),
     type: (path) => fileTypes.get(path) ?? (files.has(path) ? typeOfPath(path) : null),
@@ -598,20 +625,79 @@ export function createFakes(opts: FakeOptions = {}): Fakes {
   const printed: PrintedDocument[] = [];
 
   const standIns = createStandIns(opts.standIns === true);
+  const documents = createDocumentHost({ files: filesApi, dialogs, timers, sessions, user: card });
 
+  const sockets = createTestNetwork();
+  // What a test arranged for the program's next file call of a kind
+  // (Fake.files.onNext / failNext): a block to run while it is in flight,
+  // or an error for it to fail with.
+  const macrotask = () => new Promise<void>((resolve) => setTimeout(resolve, 0));
+  const fileHooks = new Map<FileOperation, ({ run: () => void } | { fail: string })[]>();
+  const fileGate = async (operation: FileOperation) => {
+    const next = fileHooks.get(operation)?.shift();
+    if (!next) return;
+    if ("fail" in next) throw new Error(next.fail);
+    // The calling VM is parked in this call now: a block of the test's
+    // runs before the call answers (a nested file call of its own included).
+    await macrotask();
+    next.run();
+    await macrotask();
+  };
   const bindings: ServiceBinding[] = [
+    documents.binding,
     // The Files members samples use, typed against the descriptor.
     stub(Files, {
+      stat: ({ path }) => documents.files.stat(path),
+      statById: ({ id }) => documents.files.readById(id),
+      pathFor: ({ id }) => documents.files.pathFor(id),
+      readById: ({ id }) => {
+        const entry = documents.files.readById(id);
+        if (!entry) throw new Error(`ENOENT: ${id}`);
+        return entry;
+      },
+      writeById: async ({ id, record }) => {
+        await fileGate("write");
+        return documents.files.writeById(id, record);
+      },
+      move: ({ srcPath, dstPath }) => documents.files.move(srcPath, dstPath),
+      remove: async ({ path }) => {
+        await fileGate("remove");
+        documents.files.remove(path);
+      },
+      // Deleting by id: nothing happens when the entry is already gone.
+      removeById: async ({ id }) => {
+        await fileGate("remove");
+        const path = documents.files.pathFor(id);
+        if (path !== null) documents.files.remove(path);
+      },
+      // base, or base with " (2)", " (3)"… before its extension.
+      uniqueName: async ({ parent, base }) => {
+        await fileGate("uniqueName");
+        const dot = base.lastIndexOf(".");
+        const [stem, ext] = dot > 0 ? [base.slice(0, dot), base.slice(dot)] : [base, ""];
+        let name = base;
+        for (let n = 2; filesApi.exists(`${parent}/${name}`); n++)
+          name = `${stem} (${String(n)})${ext}`;
+        return name;
+      },
+      moveToTrash: ({ path }) => documents.files.trash(path),
       exists: ({ path }) => filesApi.exists(path),
-      readText: ({ path }) => {
+      readText: async ({ path }) => {
+        await fileGate("read");
         const body = files.get(path);
         if (body === undefined) throw new Error(`ENOENT: ${path}`);
         return body;
       },
-      writeText: ({ path, text }) => {
+      // One read for them all, as the desktop's is one transaction.
+      readTexts: async ({ paths }) => {
+        await fileGate("read");
+        return paths.map((path) => files.get(path) ?? null);
+      },
+      writeText: async ({ path, text }) => {
+        await fileGate("write");
         files.set(path, text);
         fileTypes.set(path, "txt");
-        return { path, id: "v_1", type: "txt", body: text };
+        return defined(documents.files.stat(path), "written file stat");
       },
       // A watch hears what `notify` (the test's "another program") reports
       // under its prefix; the run's own writes are not reported.
@@ -625,24 +711,31 @@ export function createFakes(opts: FakeOptions = {}): Fakes {
       },
       // A record written whole (a made app's own file type), a folder, and a
       // folder's listing: what Sticky Notes uses.
-      write: ({ path, record }) => {
+      write: async ({ path, record }) => {
+        await fileGate("write");
         const type = record.type ?? "file";
         files.set(path, typeof record.body === "string" ? record.body : "");
         fileTypes.set(path, type);
-        return { path, id: `v_${path}`, type, name: nameOf(path) };
+        return defined(documents.files.stat(path), "written file stat");
       },
       mkdir: ({ path }) => {
         fileTypes.set(path, "folder");
         return { path, id: `v_${path}`, type: "folder", name: nameOf(path) };
       },
-      list: ({ path }) =>
-        filesApi.list(path).map((p) => ({
-          path: p,
-          id: `v_${p}`,
-          type: defined(fileTypes.get(p), "fileTypes.get(p) must exist"),
-          name: nameOf(p),
-        })),
+      list: async ({ path }) =>
+        (await fileGate("list"), filesApi.list(path)).map(
+          (p) =>
+            documents.files.stat(p) ?? {
+              path: p,
+              id: `v_${p}`,
+              type: defined(fileTypes.get(p), "file type"),
+              name: nameOf(p),
+            },
+        ),
     }),
+    // The virtual network, in memory: a test listens (Socket.listen) and the
+    // program connects to it, on any host; a port nothing listens on refuses.
+    sockets.binding,
     stub(Clipboard, {
       read: () => clipboard.text,
       write: ({ text }) => void (clipboard.text = text),
@@ -759,6 +852,34 @@ export function createFakes(opts: FakeOptions = {}): Fakes {
     if (born !== generation) throw new Error(`${what} belongs to a test that has ended.`);
   };
   const net: NetFakeSet = {
+    sockets: {
+      listen(port) {
+        const born = generation;
+        const label = `FakeSocketServer ${String(port)}`;
+        const server = sockets.serve(port);
+        return {
+          port,
+          received: () => server.received(),
+          connections: () => server.connections(),
+          async send(bytes) {
+            alive(born, label);
+            // Deliver once the calling VM is parked in this call, so a block
+            // of its own (a test that is the program) runs before the call
+            // answers; then let every program handle it.
+            await macrotask();
+            if (!server.send(bytes))
+              throw new Error(`${label}: the program has no open connection to it.`);
+            await macrotask();
+            await quiesce("FakeSocketServer.send");
+          },
+          async close() {
+            alive(born, label);
+            server.close();
+            await quiesce("FakeSocketServer.close");
+          },
+        };
+      },
+    },
     rooms: {
       async join(name, peer, app) {
         const born = generation;
@@ -890,7 +1011,9 @@ export function createFakes(opts: FakeOptions = {}): Fakes {
     bindings,
     terminal,
     net,
+    sockets,
     files: filesApi,
+    documents,
     dialogs,
     http,
     clock,
@@ -959,6 +1082,8 @@ export function createFakes(opts: FakeOptions = {}): Fakes {
       },
     },
     reset() {
+      documents.reset();
+      sockets.reset();
       nowMs = startInstant();
       randomSeed = DEFAULT_RANDOM_SEED;
       timerSerial = 0;
@@ -970,6 +1095,7 @@ export function createFakes(opts: FakeOptions = {}): Fakes {
       stubs.clear();
       seedHttp();
       files.clear();
+      fileHooks.clear();
       for (const [p, text] of seedFiles) files.set(p, text);
       seedFileTypes();
       watches.length = 0;

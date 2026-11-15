@@ -201,6 +201,33 @@ describe("bursts", () => {
 });
 
 describe("explicit moments", () => {
+  test("a checkpoint retains dictionary content and metadata through the ledger view", async () => {
+    const w = world();
+    const blob = new Blob([new Uint8Array([1, 2, 3, 4])]);
+    const forks = { rsrc: new Blob([new Uint8Array([5, 6])]) };
+    const custom = { creator: "test", flags: [1, 2] };
+    const live: LedgerRecord = {
+      id: "bytes",
+      type: "file",
+      modifiedAt: w.now(),
+      parentId: "documents",
+      name: "bytes.bin",
+      blob,
+      forks,
+      custom,
+    };
+    const vid = await captureLive(w.store, live, "checkpoint", w.now(), "Kept");
+    expect(vid).not.toBeNull();
+    const version = w.versions.get(vid!);
+    expect(version?.size).toBe(6);
+    expect(version?.label).toBe("Kept");
+    expect(version?.snapshot).toEqual(live);
+    expect(version?.snapshot).not.toBe(live);
+    expect(version?.snapshot.blob).toBe(blob);
+    expect(version?.snapshot.forks).toBe(forks);
+    expect(version?.snapshot.custom).toBe(custom);
+  });
+
   test("Save (a checkpoint) during a burst keeps the live state, and the burst goes on", async () => {
     const w = world();
     await w.write("f", "draft", { source: "text" });

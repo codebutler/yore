@@ -34,7 +34,8 @@ export class EditorCompletionEdits {
       const value = itemAt(lines, line - 1);
       if (value === undefined) return null;
       const length = value.length - (line < lines.length && value.endsWith("\r") ? 1 : 0);
-      return col - 1 <= length ? starts[line - 1] + col - 1 : null;
+      const start = starts[line - 1];
+      return col - 1 <= length && start !== undefined ? start + col - 1 : null;
     };
     for (const option of scope?.symbols ?? []) {
       if (staleSource && option.additionalEdits?.length) {
@@ -110,7 +111,7 @@ export class EditorCompletionEdits {
       (option) => this.resolve(option, document, completion.from, completion.to) !== null,
     );
     return options.length
-      ? { ...completion, options, selected: Math.max(0, options.indexOf(selected)) }
+      ? { ...completion, options, selected: selected ? Math.max(0, options.indexOf(selected)) : 0 }
       : null;
   }
 }

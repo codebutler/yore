@@ -225,7 +225,8 @@ export function staleBindings(
   selected: readonly { readonly id: string }[],
   failed: PreviewFailures | undefined,
 ): readonly PropertyBinding[] {
-  const rows = selected.length === 1 ? failed?.get(selected[0].id) : undefined;
+  const only = selected.length === 1 ? selected[0] : undefined;
+  const rows = only === undefined ? undefined : failed?.get(only.id);
   if (!rows) return bound;
   return bound.map((b) =>
     propertyAt(rows, b.key) === undefined ? b : { ...b, stale: rows[b.key] },
@@ -305,6 +306,7 @@ export function previewNeeded(before: ProjectDoc | null, after: ProjectDoc): boo
   for (let i = 0; i < formsA.length; i++) {
     const a = formsA[i];
     const b = formsB[i];
+    if (a === undefined || b === undefined) return true;
     if (a === b) continue;
     if (a.id !== b.id) return true;
     const { form: specA, controls: controlsA, ...docA } = a.doc;

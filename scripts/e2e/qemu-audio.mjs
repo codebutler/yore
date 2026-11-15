@@ -85,7 +85,8 @@ for (;;) {
 // createBuffer so every scheduled chunk bumps a tally with its peak amplitude
 // (silence vs. a real tone). This proves PCM crossed worker→host→AudioContext.
 await page.evaluate(async () => {
-  const { ensureAudio, getAudioCtx } = await import("/sdk/platform/audio.ts");
+  const { ensureAudio } = await import("/sdk/platform/audio.ts");
+  const { getAudioCtx } = await import("/sdk/platform/web-audio.ts");
   ensureAudio();
   const ctx = getAudioCtx();
   if (!ctx) throw new Error("AudioContext was not initialized");

@@ -2,6 +2,7 @@
 // Artwork is serialized by a renderer-neutral scene writer.
 
 import { type DialogParent } from "../system/dialog.ts";
+import { requiredItem } from "../std/array.ts";
 import { customDialog } from "../system/dialog.ts";
 import { Box, Button, Input, Image, Text } from "../gui/toolkit.ts";
 import { FANCY_TEXT_STYLES, renderFancyText, type FancyTextStyle } from "./internal/fancy-text.ts";
@@ -45,7 +46,7 @@ export async function openFancyTextPicker(
     .scrollY();
   wrap.children([new Box().flexRow().gap(8).children([label, input]), grid]);
 
-  let selectedId = Number(initialStyle) || FANCY_TEXT_STYLES[0].id;
+  let selectedId = Number(initialStyle) || requiredItem(FANCY_TEXT_STYLES, 0).id;
   let acceptDialog = () => {};
   const tiles = new Map<number, Button>();
 

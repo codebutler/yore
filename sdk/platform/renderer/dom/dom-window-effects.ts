@@ -267,7 +267,7 @@ async function genieMinimize(
   );
   const snapshot = stored[0];
   if (!snapshot) return false;
-  const warped = await runGenie(native(lead), target, "minimize", {
+  const warped = await runGenie(target, "minimize", {
     snapshot,
     rect: snapshot.rect,
     onPrimed: () => {
@@ -302,7 +302,7 @@ async function genieRestore(
     windowEffectsCompositor.skip(member, true);
   }
   const liveRect = () => restoreOverlayBox(revealRect(lead), snapshot.rect);
-  const warped = await runGenie(native(lead), target, "restore", {
+  const warped = await runGenie(target, "restore", {
     snapshot,
     rect: liveRect,
     onFinish: () => {
@@ -537,8 +537,10 @@ function frame(id: WidgetId): WindowHandle {
   return value;
 }
 const domWindowEffects: WindowEffectsHost = {
-  sheet: (id, target, direction, onFrame) =>
-    runGenie(native(frame(id)), target, direction, { neck: "top", onFrame }).then(Boolean),
+  sheet: (id, target, direction, onFrame) => {
+    frame(id); // an unknown window still rejects, as it did when the frame was passed
+    return runGenie(target, direction, { neck: "top", onFrame }).then(Boolean);
+  },
   hostsEnabled: windowEffectsCompositor.hostsEnabled,
   flip: (ids, target, direction, done) => {
     flip(ids.map(frame), target, direction, done);

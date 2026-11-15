@@ -188,7 +188,7 @@ export function makeShareInfo({
       parentUnsub = onAppWindowClose(app, (w) => {
         if (w === parentWin) destroy();
       });
-    let copiedTimer: number | null = null;
+    let copiedTimer: ReturnType<typeof setTimeout> | null = null;
     copyBtn.onClick(() => {
       const copied = copyText(link);
       copyBtn.text("Copied!");

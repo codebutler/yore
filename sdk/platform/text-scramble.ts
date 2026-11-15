@@ -9,8 +9,9 @@ export function scrambleText(target: string, progress: number, rand: () => numbe
   let out = "";
   for (let i = 0; i < target.length; i++) {
     const ch = target[i];
+    if (ch === undefined) throw new Error("Scramble source character is missing");
     if (i < settled || ch === " ") out += ch;
-    else out += GLYPHS[Math.floor(rand() * GLYPHS.length) % GLYPHS.length];
+    else out += String(GLYPHS[Math.floor(rand() * GLYPHS.length) % GLYPHS.length]);
   }
   return out;
 }

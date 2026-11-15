@@ -18,7 +18,6 @@ test("unsubscribe during a delayed remote read prevents the metadata write", asy
     await remoteRead;
     if (
       await canCommitSubscription(
-        "sub",
         "/Home/Library/Calendar/Remote",
         () => current.get("sub"),
         () => fixturePromise(() => true),
@@ -36,7 +35,6 @@ test("unsubscribe during a delayed remote read prevents the metadata write", asy
   });
   expect(
     await canCommitSubscription(
-      "sub",
       "/Home/Library/Calendar/Remote",
       () => current.get("sub"),
       () => fixturePromise(() => false),

@@ -2,22 +2,23 @@ import type { SkiaRichDocument } from "./skia-rich-document.ts";
 import type { RichTextTreePresentation } from "./rich-text-contract.ts";
 import { awaitRichEditingGeometry as awaitEditingGeometry } from "./skia-editing-proxy.ts";
 
-type Layout = Pick<
-  SkiaRichDocument,
-  | "width"
-  | "height"
-  | "treeCaret"
-  | "treeRanges"
-  | "treeHit"
-  | "treeVertical"
-  | "treeHorizontal"
-  | "treeLineEdge"
-  | "treeBoundary"
-  | "draw"
-  | "drawBackground"
-  | "objects"
-  | "dispose"
-> &
+type Layout = Partial<Pick<SkiaRichDocument, "treeCaretCell">> &
+  Pick<
+    SkiaRichDocument,
+    | "width"
+    | "height"
+    | "treeCaret"
+    | "treeRanges"
+    | "treeHit"
+    | "treeVertical"
+    | "treeHorizontal"
+    | "treeLineEdge"
+    | "treeBoundary"
+    | "draw"
+    | "drawBackground"
+    | "objects"
+    | "dispose"
+  > &
   Partial<Pick<SkiaRichDocument, "paintReady" | "assertExportable" | "prepareRanges">>;
 
 export interface SkiaRichView {

@@ -46,7 +46,7 @@ const VIU_APPLETS = new URL("../../../../../vendor/viu/applets.json", import.met
 
 /** Read bytes from a URL. Works in the browser (relative asset) and under Bun
  * (whose `fetch` handles the `file:` URL `import.meta.url` resolves to). */
-async function loadBytes(url: URL | RequestInfo) {
+async function loadBytes(url: URL) {
   return new Uint8Array(await (await fetch(url)).arrayBuffer());
 }
 
@@ -223,9 +223,9 @@ export function makeWorkerBinRunner({
   const map = appletMap(packages);
   return (ctx: WasiCtx) => {
     const applet = ctx.argv[0];
-    const pkg = map.get(applet);
+    const pkg = applet === undefined ? undefined : map.get(applet);
     if (!pkg) {
-      ctx.stderr.write(enc.encode(`${applet}: command not found\n`));
+      ctx.stderr.write(enc.encode(`${String(applet)}: command not found\n`));
       return Promise.resolve(127);
     }
     const sab = createSab();
@@ -286,7 +286,7 @@ export function makeWorkerBinRunner({
           "worker failed to load — see console (usually a module/COEP/SharedArrayBuffer issue)",
         );
         console.error("[wasi] applet worker error:", applet, e, "nested:", e.error);
-        ctx.stderr.write(enc.encode(`${applet}: worker error: ${detail}\n`));
+        ctx.stderr.write(enc.encode(`${String(applet)}: worker error: ${detail}\n`));
         finish(1);
       };
       worker.postMessage({
@@ -337,9 +337,9 @@ export function makeBinRunner({
   const map = appletMap(packages);
   return async (ctx: WasiCtx) => {
     const applet = ctx.argv[0];
-    const pkg = map.get(applet);
+    const pkg = applet === undefined ? undefined : map.get(applet);
     if (!pkg) {
-      ctx.stderr.write(enc.encode(`${applet}: command not found\n`));
+      ctx.stderr.write(enc.encode(`${String(applet)}: command not found\n`));
       return 127;
     }
     const stdin = await ctx.stdin.readAll();

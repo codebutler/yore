@@ -38,6 +38,9 @@ import {
   loadDiskOverlay,
   saveDiskOverlay,
   deleteDiskOverlay,
+  loadNvram,
+  saveNvram,
+  deleteNvram,
   markBooted,
   updateVmSettings,
   mergeVmConfig,
@@ -235,6 +238,15 @@ export function createMachines(context: AppFactoryContext) {
         }
       } catch (err) {
         console.error("[machines] disk flush failed", err);
+      }
+    }
+    if (handle.saveNvram) {
+      try {
+        const nvram = await handle.saveNvram();
+        teardownDbg(id, "saveNvram", nvram.size, "bytes", ms());
+        await saveNvram(id, nvram);
+      } catch (err) {
+        console.error("[machines] nvram flush failed", err);
       }
     }
     if (opts.mode === "final") {
@@ -485,6 +497,10 @@ export function createMachines(context: AppFactoryContext) {
       // OS supports it; Automatic (or an unsupported pick) uses the default.
       const picked = galleryView?.engine.get() ?? "";
       const backendId = picked && entry.engines.includes(picked) ? picked : entry.engines[0];
+      if (!backendId) {
+        await alertDialog("No available emulator backend can run this machine profile.");
+        return;
+      }
       const rec = await createVm({
         name: entry.profile.name,
         backendId,
@@ -592,6 +608,8 @@ export function createMachines(context: AppFactoryContext) {
       if (!ok) return;
       await deleteDiskOverlay(vmId);
       await deleteSnapshot(vmId);
+      // The pristine disk starts with the machine's factory settings too.
+      await deleteNvram(vmId);
       const closing = closeWindow(win);
       settingsOpenFor = null;
       const refreshing = refresh();
@@ -823,6 +841,7 @@ export function createMachines(context: AppFactoryContext) {
     }
     const savedState = await loadSnapshot(id);
     const diskOverlay = await loadDiskOverlay(id);
+    const nvram = await loadNvram(id);
 
     let handle: VmHandle | null = null;
     let paused = false;
@@ -1050,7 +1069,7 @@ export function createMachines(context: AppFactoryContext) {
       // vmView.screenHost is a retained Box. The backend composes its retained
       // Canvas or TerminalSurface into it; screen-host.ts only handles the
       // value-only guest geometry used to fit the window.
-      handle = await bootGuestScreen(
+      handle = (await bootGuestScreen(
         vmView.screenHost,
         win,
         backend,
@@ -1058,7 +1077,9 @@ export function createMachines(context: AppFactoryContext) {
         savedState,
         onProgress,
         diskOverlay,
-      );
+        nvram,
+        vm.id,
+      )) as VmHandle;
     } catch (err) {
       console.error("[machines] boot failed", err);
       const msg = (err as { message?: string } | undefined)?.message ?? err;
@@ -1070,6 +1091,19 @@ export function createMachines(context: AppFactoryContext) {
       return;
     }
     if (!isDownloading()) vmView.statusText.set(`${vm.name} — running`);
+    // The guest turned the machine off itself (Special ▸ Shut Down): that is a
+    // Power Off whose save and teardown the manager still owes.
+    handle.onPowerOff?.(({ reason, error }) => {
+      teardownDbg(id, "guest powered off:", reason, error ? "(error)" : "");
+      if (error) {
+        vmView.statusText.set(`${vm.name} — stopped: ${reason}`);
+        return;
+      }
+      vmView.statusText.set(`${vm.name} — shut down`);
+      const closing = closeWindow(win);
+      vmRetirement.own(closing);
+      observeMachinesFailure(closing, "[machines] guest power-off close failed");
+    });
     // Populate the VirtualBox-style device cluster from the backend's reported
     // hardware, and make the CD/DVD indicator interactive only when this
     // backend supports removable media (v86 and QEMU do; Mini vMac has no

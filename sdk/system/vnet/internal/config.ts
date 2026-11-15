@@ -84,7 +84,7 @@ const toLong = (ip: string) => {
   const p = ip.split(".");
   if (p.length !== 4) throw new Error(`bad ip: ${ip}`);
   return (
-    p.reduce((acc: number, o: string) => {
+    p.reduce((acc: number, o) => {
       const n = Number(o);
       if (!Number.isInteger(n) || n < 0 || n > 255) throw new Error(`bad ip: ${ip}`);
       return (acc << 8) + n;
@@ -95,6 +95,7 @@ const toIp = (n: number) => [24, 16, 8, 0].map((s) => (n >>> s) & 0xff).join("."
 
 export function parseCidr(cidr: string) {
   const [ip, prefixStr] = configText(cidr).split("/");
+  if (ip === undefined || prefixStr === undefined) throw new Error(`bad cidr: ${configText(cidr)}`);
   const prefix = Number(prefixStr);
   if (!Number.isInteger(prefix) || prefix < 0 || prefix > 32) throw new Error(`bad cidr: ${cidr}`);
   const mask = prefix === 0 ? 0 : (0xffffffff << (32 - prefix)) >>> 0;
@@ -126,7 +127,11 @@ export function parseCidr6(cidr: string) {
   const fullBytes = Math.floor(prefix / 8);
   const rem = prefix % 8;
   network.set(addr.subarray(0, fullBytes));
-  if (rem) network[fullBytes] = addr[fullBytes] & (0xff << (8 - rem));
+  if (rem) {
+    const partial = addr[fullBytes];
+    if (partial === undefined) throw new Error("IPv6 address is incomplete");
+    network[fullBytes] = partial & (0xff << (8 - rem));
+  }
   return {
     ip: formatIp(addr),
     prefix,

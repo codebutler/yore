@@ -88,12 +88,19 @@ export const WORKER_RUNTIME_SCRIPTS = [
   "lib/byte-provider.js",
   "lib/pe.js",
   "lib/process-boot.js",
+  "lib/ne-load-error.js",
+  "lib/ne-image.js",
+  "lib/ne-invoke.js",
+  "lib/ne-lifecycle.js",
+  "lib/ne-sources.js",
+  "lib/ne-guest-bridge.js",
   "lib/dll-loader.js",
   "lib/storage.js",
   "lib/filesystem.js",
   "lib/font-substitutions.js",
   "lib/host-audio.js",
   "lib/host-window.js",
+  "lib/render-worker.js",
   "lib/worker-imports.js",
   "lib/vfs-seed.js",
   "lib/host-imports.js",
@@ -236,7 +243,7 @@ export function normalizeNewlines(s: string): string {
 /** Decode a guest clipboard byte range as Latin-1 (1 byte = 1 codepoint). */
 export function latin1Decode(bytes: Uint8Array): string {
   let out = "";
-  for (let i = 0; i < bytes.length; i++) out += String.fromCharCode(bytes[i]);
+  for (const byte of bytes) out += String.fromCharCode(byte);
   return out;
 }
 
@@ -465,6 +472,7 @@ export async function resolveDllSet(opts: {
     // removing it so the existing length proof also covers the value's type.
     const name = queue[0];
     queue.shift();
+    if (name === undefined) throw new Error("Runtime DLL queue contains an empty slot");
     if (resolved.has(name)) continue;
     const bytes =
       opts.byBase.get(name) ??

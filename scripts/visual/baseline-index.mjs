@@ -40,7 +40,7 @@ const exists = (p) =>
 /** @param {string} name */
 async function classify(name) {
   const id = name.replace(/__\d+$/, "");
-  const app = `${tree}/apps/${id}`;
+  const app = `${String(tree)}/apps/${id}`;
   if (!(await exists(app)))
     return { id, kind: "scene", area: "system scene (see SCENES in shoot-windows.mjs)" };
   if (await exists(`${app}/view.ts`)) return { id, kind: "toolkit", area: `apps/${id}/` };

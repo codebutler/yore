@@ -18,7 +18,7 @@ for (let index = 0; index < args.length; index++) {
   else if (args[index] === "--out" && args[index + 1]) output = resolve(args[++index]);
   else if (args[index] === "--hold-ms" && args[index + 1]) holdMilliseconds = Number(args[++index]);
   else if (args[index] === "--child") childMode = true;
-  else throw new Error(`Unknown or incomplete option: ${args[index]}`);
+  else throw new Error(`Unknown or incomplete option: ${String(args[index])}`);
 }
 assert.ok(Number.isFinite(holdMilliseconds) && holdMilliseconds >= 50 && holdMilliseconds <= 2000);
 

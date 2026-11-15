@@ -1,3 +1,4 @@
+import { requiredValue as checkedInvariant } from "../required-value.ts";
 // An AudioContext for a worker guest that schedules decoded buffers (what
 // Emscripten's OpenAL does: queue AudioBuffers on buffer sources, back to
 // back, against `currentTime`). A worker has no AudioContext, and the native
@@ -95,13 +96,15 @@ class Buffer {
     return this.length / this.sampleRate;
   }
   getChannelData(channel: number) {
-    return this.#channels[channel];
+    const value = this.#channels[channel];
+    if (!value) throw new RangeError("Audio channel is out of range");
+    return value;
   }
   copyToChannel(source: Float32Array, channel: number, offset = 0) {
-    this.#channels[channel].set(source, offset);
+    this.getChannelData(channel).set(source, offset);
   }
   copyFromChannel(target: Float32Array, channel: number, offset = 0) {
-    target.set(this.#channels[channel].subarray(offset, offset + target.length));
+    target.set(this.getChannelData(channel).subarray(offset, offset + target.length));
   }
 }
 
@@ -168,7 +171,9 @@ export function createScheduledAudioContextClass(options: ScheduledAudioOptions)
           const channels = [];
           for (let c = 0; c < buffer.numberOfChannels; c++) {
             const data = buffer.getChannelData(c).slice(first);
-            if (level !== 1) for (let i = 0; i < data.length; i++) data[i] *= level;
+            if (level !== 1)
+              for (let i = 0; i < data.length; i++)
+                data[i] = checkedInvariant(data[i], "Audio sample") * level;
             channels.push(data);
           }
           if (channels[0]?.length) options.onPcm(buffer.sampleRate, channels);

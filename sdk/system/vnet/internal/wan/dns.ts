@@ -44,6 +44,7 @@ function skipName(resp: Uint8Array, offset: number): number {
   for (;;) {
     if (o >= resp.length) return resp.length;
     const b = resp[o];
+    if (b === undefined) return resp.length;
     if (b === 0) return o + 1;
     if ((b & 0xc0) === 0xc0) return o + 2; // a compression pointer ends the name
     o += b + 1;

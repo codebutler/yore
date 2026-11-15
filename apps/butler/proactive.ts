@@ -104,7 +104,11 @@ export function installProactive(deps: ProactiveDeps): ProactiveHandle {
 
   function recordModelCall(at: number): boolean {
     const cutoff = at - 60 * 60_000;
-    while (modelCalls.length && modelCalls[0] < cutoff) modelCalls.shift();
+    while (modelCalls.length) {
+      const oldest = modelCalls[0];
+      if (oldest === undefined || oldest >= cutoff) break;
+      modelCalls.shift();
+    }
     if (modelCalls.length >= MODEL_BUDGET_PER_HOUR) return false;
     modelCalls.push(at);
     return true;

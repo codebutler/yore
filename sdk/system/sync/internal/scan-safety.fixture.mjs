@@ -173,6 +173,6 @@ if (mode === "missing-root") {
   assert.equal(share.synced["same.txt"].hash, sameHash);
   assert.equal(share.synced["oversized.bin"], undefined, "oversized file is not announced");
 } else {
-  throw new Error(`unknown scan-safety mode: ${mode}`);
+  throw new Error(`unknown scan-safety mode: ${String(mode)}`);
 }
 await stopSession(share.id);

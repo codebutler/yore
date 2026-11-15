@@ -725,11 +725,11 @@ describe("the preview's stand-ins", () => {
 
   test("a service member the fake leaves out says it has no stand-in", async () => {
     const out = await previewBoundValues(
-      moduleCalling('import "system/files" for Files', 'Files.stat("/Home/Documents")'),
+      moduleCalling('import "system/files" for Files', 'Files.read("/Home/Documents")'),
       "Form1",
       {},
     );
-    expect(out.error).toBe("Files.stat has no stand-in in a design preview");
+    expect(out.error).toBe("Files.read has no stand-in in a design preview");
   });
 
   test("the deadline starts once the VM is up and before the project's code runs", async () => {

@@ -103,7 +103,7 @@ test("aborted worker capture terminates and leaves cut selection intact", async 
     expect(terminated).toBe(true);
     expect(wasDeleted()).toBe(false);
   } finally {
-    unbind();
+    await unbind();
   }
 });
 
@@ -141,7 +141,7 @@ test("worker error rejects deferred clipboard data and preserves cut", async () 
     expect(terminated).toBe(true);
     expect(wasDeleted()).toBe(false);
   } finally {
-    unbind();
+    await unbind();
   }
 });
 

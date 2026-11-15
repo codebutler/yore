@@ -20,6 +20,7 @@ git -C "$SOURCE" diff --cached --quiet
 [[ $(shasum -a 256 "$HERE/patches/memory.patch" | cut -d' ' -f1) == 7183b206ae5e71b942bf72fce59e9bec695b9c94ddf8942dea8983d2ae3f4bc9 ]]
 [[ $(shasum -a 256 "$HERE/patches/mesh.patch" | cut -d' ' -f1) == be8dda7c1495edf83ce668bdf5ad3e09a1419a0c8ba20d847174fe306bd39272 ]]
 [[ $(shasum -a 256 "$HERE/patches/paragraph-cache-unresolved.patch" | cut -d' ' -f1) == edb094494d0752576ec1c13d451e8ac6f0ff258babc0e54ced993aa44659b589 ]]
+[[ $(shasum -a 256 "$HERE/patches/svg.patch" | cut -d' ' -f1) == 69247c3d75887345e256e85653f4172444ba887dd0ca9c1486fdbb574d080352 ]]
 git -C "$SOURCE" apply --check "$HERE/patches/css-line-height.patch"
 git -C "$SOURCE" apply --check "$HERE/patches/memory.patch"
 git -C "$SOURCE" apply "$HERE/patches/css-line-height.patch"
@@ -30,6 +31,9 @@ git -C "$SOURCE" apply "$HERE/patches/mesh.patch"
 # Applies on top of the line-height patch, which also edits ParagraphCache.cpp.
 git -C "$SOURCE" apply --check "$HERE/patches/paragraph-cache-unresolved.patch"
 git -C "$SOURCE" apply "$HERE/patches/paragraph-cache-unresolved.patch"
+# Applies on top of the others (it extends compile.sh, BUILD.gn and index.d.ts).
+git -C "$SOURCE" apply --check "$HERE/patches/svg.patch"
+git -C "$SOURCE" apply "$HERE/patches/svg.patch"
 
 docker run --rm --platform linux/amd64 -v "$SOURCE:/src" -w /src "$IMAGE" \
   bash -lc 'third_party/externals/emsdk/emsdk install 4.0.7 &&
@@ -37,7 +41,7 @@ docker run --rm --platform linux/amd64 -v "$SOURCE:/src" -w /src "$IMAGE" \
     source third_party/externals/emsdk/emsdk_env.sh &&
     emcc --version | head -1 | grep -F "4.0.7" &&
     bash modules/canvaskit/compile.sh release no_skottie no_sksl_trace no_alias_font \
-      no_effects_deserialization no_encode_jpeg no_encode_webp legacy_draw_vertices no_embedded_font'
+      no_effects_deserialization no_encode_jpeg no_encode_webp legacy_draw_vertices no_embedded_font svg'
 
 STAGE=$(mktemp -d)
 trap 'rm -rf "$STAGE"' EXIT
@@ -47,3 +51,6 @@ cp "$SOURCE/modules/canvaskit/npm_build/types/index.d.ts" "$STAGE/canvaskit.d.ct
 cp "$SOURCE/LICENSE" "$STAGE/LICENSE"
 bun "$HERE/write-source-manifest.mjs" "$STAGE"
 cp "$STAGE"/{canvaskit.cjs,canvaskit.wasm,canvaskit.d.cts,LICENSE,manifest.json} "$HERE/"
+
+# Browser and native worker hosts import this generated factory statically.
+bun "$HERE/../../scripts/vendor-engine-modules.mjs" canvaskit

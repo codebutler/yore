@@ -1,6 +1,6 @@
 // The platform side of MeshView: owns the worker and its transferable surface.
 import { createModuleWorker, type ModuleWorker } from "../make-worker.ts";
-import { postCanvasToWorker } from "../canvas.ts";
+import { postCanvasToWorker } from "../canvas-worker-bridge.ts";
 import type { CanvasWorkerTransfer } from "./canvas-values-contract.ts";
 import type { MeshScene } from "./mesh-contract.ts";
 

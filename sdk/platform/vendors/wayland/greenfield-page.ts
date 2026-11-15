@@ -1,3 +1,4 @@
+import { requiredValue as checkedInvariant } from "../../required-value.ts";
 // The slice of a web page Greenfield touches, for its worker. Greenfield is
 // written for a document: it makes canvases with document.createElement,
 // draws cursors and server-side decorations in 2D, paces its renderer with
@@ -137,7 +138,7 @@ export async function installGreenfieldPage(root: string): Promise<GreenfieldPag
       style,
     );
     if (picture) {
-      const pixels = pictures.get(picture[1]);
+      const pixels = pictures.get(checkedInvariant(picture[1], "required picture[1]"));
       if (!pixels) return;
       cursorListener?.({
         ...pixels,

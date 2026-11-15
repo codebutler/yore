@@ -62,7 +62,7 @@ function identity(token: string, shifted: boolean): KeyIdentity | null {
   if (/^[0-9]$/.test(name)) {
     const number = Number(name);
     return {
-      key: shifted ? ")!@#$%^&*("[number] : name,
+      key: shifted ? ")!@#$%^&*(".charAt(number) : name,
       code: `Digit${name}`,
       keyCode: 48 + number,
       location: 0,

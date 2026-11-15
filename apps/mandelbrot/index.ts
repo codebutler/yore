@@ -259,21 +259,27 @@ export function create() {
     const lightG = isDark ? 230 : 180;
     const lightB = isDark ? 255 : 230;
     const data = imageData.data;
+    const valueAt = (values: ArrayLike<number>, index: number, label: string): number => {
+      const value = values[index];
+      if (value === undefined) throw new RangeError(`${label} index ${index} is out of range`);
+      return value;
+    };
     const N: number = iterBuf.length;
     const maxIter = adaptiveMaxIter(cam.halfW);
 
     for (let i = 0; i < N; i++) {
       const off = i * 4;
       // Lerp visibility alpha toward target (1 open, 0 masked).
-      const targetA = mask[i] ? 0 : 1;
-      cellAlpha[i] += (targetA - cellAlpha[i]) * MASK_FADE_RATE;
-      const vis = cellAlpha[i];
+      const targetA = valueAt(mask, i, "Mandelbrot visibility mask") ? 0 : 1;
+      const previousAlpha = valueAt(cellAlpha, i, "Mandelbrot cell alpha");
+      cellAlpha[i] = previousAlpha + (targetA - previousAlpha) * MASK_FADE_RATE;
+      const vis = valueAt(cellAlpha, i, "Mandelbrot cell alpha");
       if (vis < 0.01) {
         data[off + 3] = 0;
         continue;
       }
 
-      const iter = iterBuf[i];
+      const iter = valueAt(iterBuf, i, "Mandelbrot iteration buffer");
       let r, g, b, a;
       if (iter < 0) {
         // In the set: deepest accent, solid stain at the cap.
@@ -415,6 +421,7 @@ export function create() {
           return "consume";
         }
       }
+      return undefined;
     }, "mouse");
     const offContextMenu = pointerActions.contextMenu((p) => {
       if (isMaskedAtClient(p.x, p.y)) return;

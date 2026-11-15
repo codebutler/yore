@@ -368,6 +368,7 @@ function tick(now: number) {
 
   for (let i = _runs.length - 1; i >= 0; i--) {
     const run = _runs[i];
+    if (!run) throw new Error("Dissolve run is missing");
     if (!run.done) continue;
     gl.deleteTexture(run.tex);
     if (run.seedBuf) gl.deleteBuffer(run.seedBuf);

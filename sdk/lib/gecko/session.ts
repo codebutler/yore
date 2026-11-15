@@ -47,6 +47,7 @@ import {
   noteTitle,
 } from "./poller.ts";
 import { fromEngineUrl, toEngineUrl } from "./url.ts";
+import { requiredItem } from "../../std/array.ts";
 import {
   displayUrlFromEngine,
   reverseContextMenuInfo,
@@ -236,14 +237,13 @@ export async function startGecko(
     launch.overlay(message);
   };
 
-  progress("Installing engine…");
+  progress("Preparing engine…");
   const disc = await controller.resources();
   signal.throwIfAborted();
   progress("Loading engine…");
-  const [js, wasm] = await Promise.all([
-    fetch(disc.bundleUrl).then((response) => response.blob()),
-    fetch(disc.wasmUrl).then((response) => response.blob()),
-  ]);
+  const response = await fetch(disc.wasmUrl);
+  if (!response.ok) throw new Error(`Gecko wasm: ${String(response.status)}`);
+  const wasm = await response.blob();
   signal.throwIfAborted();
 
   const box = canvas.measureLayout();
@@ -747,7 +747,7 @@ export async function startGecko(
     ownsStatus: true,
     load(options) {
       if (stoppedError()) return;
-      const zone = options.zone || zones()[0];
+      const zone = options.zone || requiredItem(zones(), 0);
       void navigate(toEngineUrl(options.url, { zone, pubkey: options.pubkey }), "Loading…");
     },
     reload() {
@@ -823,7 +823,6 @@ export async function startGecko(
       width,
       height,
       displayPaced: transfer.displayPaced,
-      js,
       wasm,
       compressed: disc.compressed,
       env: engineEnv(),
@@ -853,7 +852,10 @@ export async function startGecko(
     startPoll();
     canvas.focus();
     void navigate(
-      toEngineUrl(first.url, { zone: first.zone || zones()[0], pubkey: first.pubkey }),
+      toEngineUrl(first.url, {
+        zone: first.zone || requiredItem(zones(), 0),
+        pubkey: first.pubkey,
+      }),
       "Loading…",
     );
     return session;

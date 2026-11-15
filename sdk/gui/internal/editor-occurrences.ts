@@ -1,5 +1,10 @@
-import { requiredValue } from "./invariant.ts";
 import type { EditingSelection } from "./editing-session-contract.ts";
+
+function requiredAt<T>(items: readonly T[], index: number, label: string): T {
+  const item = items[index];
+  if (item === undefined) throw new RangeError(`${label} ${index} is missing`);
+  return item;
+}
 
 /** Literal search uses the previous editor's Unicode compatibility normalization
  * while returning offsets into the unchanged UTF-16 document. KMP keeps repeated
@@ -9,7 +14,7 @@ export function* editorOccurrences(text: string, query: string, from = 0, to = t
   if (!needle) return;
   const prefix = new Uint32Array(needle.length);
   for (let i = 1, matched = 0; i < needle.length; i++) {
-    while (matched && needle[i] !== needle[matched]) matched = prefix[matched - 1];
+    while (matched && needle[i] !== needle[matched]) matched = prefix[matched - 1] ?? 0;
     if (needle[i] === needle[matched]) matched++;
     prefix[i] = matched;
   }
@@ -18,22 +23,21 @@ export function* editorOccurrences(text: string, query: string, from = 0, to = t
     count = 0;
   for (let offset = from; offset < to; ) {
     const start = offset;
-    const point = String.fromCodePoint(
-      requiredValue(
-        text.codePointAt(offset),
-        "editor-occurrences.ts: expected text.codePointAt(offset)",
-      ),
-    );
+    const codePoint = text.codePointAt(offset);
+    if (codePoint === undefined) break;
+    const point = String.fromCodePoint(codePoint);
     offset += point.length;
     if (offset > to) break;
     const normalized = point.normalize("NFKD");
     for (let i = 0; i < normalized.length; i++) {
       starts[count % needle.length] = start;
-      while (matched && normalized[i] !== needle[matched]) matched = prefix[matched - 1];
+      while (matched && normalized[i] !== needle[matched]) matched = prefix[matched - 1] ?? 0;
       if (normalized[i] === needle[matched]) matched++;
       count++;
       if (matched === needle.length) {
-        yield { from: starts[(count - needle.length) % needle.length], to: offset };
+        const matchStart = starts[(count - needle.length) % needle.length];
+        if (matchStart === undefined) throw new RangeError("Occurrence offset is missing");
+        yield { from: matchStart, to: offset };
         matched = 0;
         // One match consumes the original code point, even if its normalization
         // expands (for example a ligature). Never select a byte range twice.
@@ -54,17 +58,23 @@ export function selectEditorOccurrences(
     from: Math.min(r.anchor, r.focus),
     to: Math.max(r.anchor, r.focus),
   }));
-  if (all && (ranges.length !== 1 || bounds[0].from === bounds[0].to)) return null;
+  if (primary < 0 || primary >= ranges.length) return null;
+  const first = bounds[0];
+  if (!first) return null;
+  if (all && (ranges.length !== 1 || first.from === first.to)) return null;
   if (bounds.some((r) => r.from === r.to)) {
     const words = ranges.map((r) => {
       const word = wordAt(r.focus);
       return word ? { anchor: word.from, focus: word.to } : { anchor: r.focus, focus: r.focus };
     });
-    return words.some((r, i) => r.anchor !== ranges[i].anchor || r.focus !== ranges[i].focus)
+    return words.some((r, i) => {
+      const original = requiredAt(ranges, i, "Selection");
+      return r.anchor !== original.anchor || r.focus !== original.focus;
+    })
       ? { ranges: words, primary }
       : null;
   }
-  const query = text.slice(bounds[0].from, bounds[0].to);
+  const query = text.slice(first.from, first.to);
   if (bounds.some((r) => text.slice(r.from, r.to) !== query)) return null;
   if (all) {
     const matches: EditingSelection[] = [];
@@ -72,23 +82,26 @@ export function selectEditorOccurrences(
     for (const match of editorOccurrences(text, query)) {
       // Same selection-count guard as the prior search keymap.
       if (matches.length > 1000) return null;
-      if (match.from === bounds[primary].from) main = matches.length;
+      if (match.from === requiredAt(bounds, primary, "Selection bound").from) main = matches.length;
       matches.push({ anchor: match.from, focus: match.to });
     }
     return matches.length ? { ranges: matches, primary: main } : null;
   }
-  const main = bounds[primary],
-    word = wordAt(ranges[primary].focus);
-  const wholeWord = word?.from === main.from && word.to === main.to;
-  const last = bounds[bounds.length - 1];
-  for (const [from, to] of [
+  const main = requiredAt(bounds, primary, "Selection bound");
+  const primaryRange = requiredAt(ranges, primary, "Selection");
+  const word = wordAt(primaryRange.focus);
+  const wholeWord = word !== null && word.from === main.from && word.to === main.to;
+  const last = requiredAt(bounds, bounds.length - 1, "Selection bound");
+  const searchRanges: readonly [number, number][] = [
     [last.to, text.length],
     [0, Math.max(0, last.from - 1)],
-  ]) {
+  ];
+  for (const [from, to] of searchRanges) {
     for (const match of editorOccurrences(text, query, from, to)) {
       if (bounds.some((r) => r.from === match.from)) continue;
       const foundWord = wholeWord ? wordAt(match.from) : null;
-      if (wholeWord && (foundWord?.from !== match.from || foundWord.to !== match.to)) continue;
+      if (wholeWord && (!foundWord || foundWord.from !== match.from || foundWord.to !== match.to))
+        continue;
       return {
         ranges: [...ranges, { anchor: match.from, focus: match.to }],
         primary,

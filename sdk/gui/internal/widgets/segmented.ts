@@ -116,7 +116,7 @@ const LIST_AND_ICONS: readonly SegmentedOption<string>[] = [
  * @wren-category Bars
  */
 export class Segmented<T extends string = string> extends Widget {
-  readonly #current: Signal<T>;
+  readonly #current: Signal<T | "">;
   readonly #changeCallbacks: Array<(value: T) => void> = [];
   #variant: SegmentedVariant;
   /** The layout and paint an "icons" row replaced (to restore). */
@@ -143,7 +143,7 @@ export class Segmented<T extends string = string> extends Widget {
     const given =
       options ?? (variant === "icons" ? (LIST_AND_ICONS as readonly SegmentedOption<T>[]) : []);
     structuralLimit("Segmented", given.length, 128);
-    this.#current = signal<T>(given[0]?.value ?? "");
+    this.#current = signal<T | "">(given[0]?.value ?? "");
     this.#look(given);
   }
 
@@ -330,8 +330,9 @@ export class Segmented<T extends string = string> extends Widget {
     return this;
   }
 
-  /** The selected segment's value. */
-  getValue(): T {
+  /** The selected segment's value.
+   *  @wren-type String */
+  getValue(): T | "" {
     return this.#current.get();
   }
 

@@ -1,4 +1,3 @@
-import { requiredValue } from "../invariant.ts";
 import { resolveRichTreePoint } from "../../../platform/renderer/rich-text-selection.ts";
 import { normalizeRichParagraphs } from "./paragraph-normalization.ts";
 import { selectedRichParagraphs } from "./block-format.ts";
@@ -64,7 +63,12 @@ export function editRichListItems(
   for (const paragraph of paragraphs) {
     let item: RichHtmlNode | undefined = paragraph;
     while (item && item.tagName !== "LI") item = projected.parents.get(item);
-    if (item) selected.add(source.items[projected.items.indexOf(item)]);
+    if (item) {
+      const index = projected.items.indexOf(item);
+      const sourceItem = source.items[index];
+      if (!sourceItem) throw new Error("Rich list normalization lost item identity");
+      selected.add(sourceItem);
+    }
   }
   // An item already moves with its selected ancestor; do not indent it twice.
   for (const item of selected) {
@@ -79,8 +83,11 @@ export function editRichListItems(
   }
   const updates = new Map<RichHtmlNode, RichHtmlNode>();
   const latest = (node: RichHtmlNode): RichHtmlNode => {
-    while (updates.has(node))
-      node = requiredValue(updates.get(node), "list-items.ts: expected updates.get(node)");
+    while (updates.has(node)) {
+      const updated = updates.get(node);
+      if (!updated) throw new Error("Rich list update map is inconsistent");
+      node = updated;
+    }
     return node;
   };
   const replaceChildren = (node: RichHtmlNode, children: readonly RichHtmlNode[]): RichHtmlNode => {
@@ -103,11 +110,13 @@ export function editRichListItems(
   if (root === original.root) return state;
   const final = collect(root);
   const relocate = (point: typeof selection.anchor) => {
-    const node = resolveRichTreePoint(original.root, point);
+    const node: RichHtmlNode = resolveRichTreePoint(original.root, point);
     if (node.nodeType === 3 || node.nodeType === 8 || !node.childNodes.length)
       return richTreePoint(root, latest(node), point.offset);
     const after = point.offset === node.childNodes.length;
-    const child = latest(node.childNodes[after ? point.offset - 1 : point.offset]);
+    const boundaryChild = node.childNodes[after ? point.offset - 1 : point.offset];
+    if (!boundaryChild) throw new Error("Rich list selection boundary has no child");
+    const child = latest(boundaryChild);
     const parent = final.parents.get(child);
     if (!parent) throw new Error("Rich list indentation lost its selection boundary");
     return richTreePoint(root, parent, parent.childNodes.indexOf(child) + (after ? 1 : 0));

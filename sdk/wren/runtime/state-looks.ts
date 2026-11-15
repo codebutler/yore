@@ -81,11 +81,16 @@ export interface StateField {
   readonly step?: number;
 }
 
+/** How an outline is drawn. */
+const LINE_PATTERNS = ["solid", "dashed", "dotted"] as const;
+
 /** The paint fields a state look may set, in Properties order. */
 export const STATE_FIELDS: readonly StateField[] = [
   { key: "background", label: "Background", kind: "color" },
   { key: "foreground", label: "Foreground", kind: "color" },
   { key: "border", label: "Border", kind: "color" },
+  { key: "outline", label: "Outline", kind: "color" },
+  { key: "outlineStyle", label: "Outline Style", kind: "enum", options: LINE_PATTERNS },
   { key: "opacity", label: "Opacity", kind: "number", min: 0, max: 1, step: 0.05 },
   { key: "weight", label: "Weight", kind: "enum", options: WEIGHT_NAMES },
   { key: "underline", label: "Underline", kind: "boolean" },
@@ -182,6 +187,19 @@ export function lowerStateLook(fields: Readonly<Record<string, PropValue>>): Pai
           color: colorThemeValue(defined(color, "color must exist")),
         };
         break;
+      case "outline": {
+        // One pixel round the box, not taking space, drawn as Outline
+        // Style says (solid when it says nothing that fits).
+        const style = fields["outlineStyle"];
+        const pattern = LINE_PATTERNS.find((p) => p === style) ?? "solid";
+        out.outline = {
+          width: 1,
+          offset: 0,
+          pattern,
+          color: colorThemeValue(defined(color, "required color")),
+        };
+        break;
+      }
       case "shadow":
         out.shadow = {
           offsetX: 0,

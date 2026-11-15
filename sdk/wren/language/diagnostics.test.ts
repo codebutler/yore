@@ -88,7 +88,7 @@ describe("the shipped texts are clean", () => {
       });
       for (const [unit, list] of svc.problems()) {
         units++;
-        for (const d of list) found.push(`${file} ${unit} ${brief([d])[0]}`);
+        for (const d of list) found.push(`${file} ${unit} ${String(brief([d])[0])}`);
       }
     }
     expect(units).toBeGreaterThanOrEqual(files.length);

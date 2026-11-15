@@ -113,7 +113,18 @@ export function floodFill(pixels: PixelBuffer, x: number, y: number, targetHex: 
   const at = (px: number, py: number) => (py * W + px) * 4;
 
   const sIdx = at(x, y);
-  const seed = [data[sIdx], data[sIdx + 1], data[sIdx + 2], data[sIdx + 3]];
+  const seedRed = data[sIdx];
+  const seedGreen = data[sIdx + 1];
+  const seedBlue = data[sIdx + 2];
+  const seedAlpha = data[sIdx + 3];
+  if (
+    seedRed === undefined ||
+    seedGreen === undefined ||
+    seedBlue === undefined ||
+    seedAlpha === undefined
+  )
+    return false;
+  const seed: readonly [number, number, number, number] = [seedRed, seedGreen, seedBlue, seedAlpha];
   const tgt = hexToRGBA(targetHex);
   if (seed[0] === tgt[0] && seed[1] === tgt[1] && seed[2] === tgt[2] && seed[3] === tgt[3])
     return false;
@@ -126,9 +137,8 @@ export function floodFill(pixels: PixelBuffer, x: number, y: number, targetHex: 
 
   const stack = [x, y];
   while (stack.length) {
-    const py = stack[stack.length - 1];
-    const px = stack[stack.length - 2];
-    stack.length -= 2;
+    const py = stack.pop()!;
+    const px = stack.pop()!;
     let lx = px;
     while (lx >= 0 && matches(at(lx, py))) lx--;
     lx++;
@@ -161,7 +171,7 @@ export function floodFill(pixels: PixelBuffer, x: number, y: number, targetHex: 
   return true;
 }
 
-export function hexToRGBA(hex: string) {
+export function hexToRGBA(hex: string): readonly [number, number, number, number] {
   const n = parseInt(hex.slice(1), 16);
   return [(n >> 16) & 255, (n >> 8) & 255, n & 255, 255];
 }
@@ -178,7 +188,7 @@ export function pickColorAt(pixels: PixelBuffer, x: number, y: number): string {
 
 /** 4×4 Bayer ordered-dither matrix (thresholds 0..15). In a halftone of
  *  density d, the pixel at (x, y) takes the ink when BAYER4[y % 4][x % 4] / 16 < d. */
-export const BAYER4: readonly (readonly number[])[] = [
+export const BAYER4: readonly (readonly [number, number, number, number])[] = [
   [0, 8, 2, 10],
   [12, 4, 14, 6],
   [3, 11, 1, 9],
@@ -187,7 +197,11 @@ export const BAYER4: readonly (readonly number[])[] = [
 
 /** Whether the pixel at x, y takes the ink in a halftone of `density` (0 to 1). */
 export function halftoneInk(x: number, y: number, density: number): boolean {
-  return BAYER4[y & 3][x & 3] / 16 < Math.max(0, Math.min(1, density));
+  const row = BAYER4[y & 3];
+  if (!row) throw new Error("Bayer matrix row is missing");
+  const threshold = row[x & 3];
+  if (threshold === undefined) throw new Error("Bayer matrix column is missing");
+  return threshold / 16 < Math.max(0, Math.min(1, density));
 }
 
 /** `color`'s bytes, as painted (its own hex, never a theme token — the

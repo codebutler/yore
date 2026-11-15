@@ -48,8 +48,12 @@ export class ExportRef {
     this.value = value;
   }
 }
+/** A host function given as an import. `Function` as well as WasmFunction:
+ *  scriptc compiles a record of typed functions (`(id: number) => void`) only
+ *  into `Function` slots, and a typed caller's import record is one. */
+export type HostFunction = WasmFunction | Function;
 export type ImportValue =
-  | WasmFunction
+  | HostFunction
   | Memory
   | Table
   | Global
@@ -155,7 +159,14 @@ function readValue(slot: number, code: number): WasmValue {
 // the callback then answers the runtime's default 0: the guest must not run on
 // as if the call had succeeded.
 interface HostEntry {
-  fn: WasmFunction;
+  // Function: what both kinds of HostFunction are, so `apply` takes either.
+  fn: Function;
+  /** The call with its arguments read from scratch, made once per import at
+   *  link time with the arity's typed view: a typed call, where `apply` on a
+   *  `Function` runs in scriptc's dynamic tier (an argument array walked by an
+   *  iterator, its keys formatted with snprintf: 23% of a suspending Wren host
+   *  call's time). NO_INVOKE past MAX_TYPED_ARITY, which keeps `apply`. */
+  invoke: () => unknown;
   params: number[];
   results: number[];
   name: string;
@@ -175,11 +186,17 @@ const REPORT_EVERY = CALL_STATS ? Number(process.env.YW_CALLSTATS_EVERY || 5000)
 let hostMs = 0;
 
 function reportCalls(): void {
-  const rows = hostFunctions
-    .filter((h) => h.calls > 0)
-    .sort((a, b) => b.ms - a.ms)
-    .slice(0, 8)
-    .map((h) => `${h.name}=${String(h.calls)}/${String(Math.round(h.ms))}ms`);
+  // Plain loops: scriptc refuses the generic array methods over HostEntry
+  // in some programs (SC1090 in the Linux runtime's build).
+  const used: HostEntry[] = [];
+  for (const h of hostFunctions) if (h.calls > 0) used.push(h);
+  used.sort((a, b) => b.ms - a.ms);
+  const rows: string[] = [];
+  for (let i = 0; i < used.length && i < 8; i++) {
+    const h = used[i];
+    if (!h) throw new Error("Missing used host entry");
+    rows.push(`${h.name}=${String(h.calls)}/${String(Math.round(h.ms))}ms`);
+  }
   console.error(
     `[yw-calls] ${String(callTotal)} calls, ${String(Math.round(hostMs))} ms in host: ${rows.join(" ")}`,
   );
@@ -188,6 +205,7 @@ function reportCalls(): void {
 function hostHandler(hostId: number): number {
   if (!CALL_STATS) return hostCall(hostId);
   const host = hostFunctions[hostId];
+  if (host === undefined) return hostCall(hostId);
   const t = performance.now();
   const status = hostCall(hostId);
   const ms = performance.now() - t;
@@ -201,15 +219,21 @@ function hostHandler(hostId: number): number {
 function hostCall(hostId: number): number {
   const host = hostFunctions[hostId];
   try {
-    const params = host.params;
-    const args: WasmValue[] = [];
-    for (let i = 0; i < params.length; i++) args.push(readValue(i, params[i]));
-    const result = host.fn.apply(undefined, args);
+    if (host === undefined) throw new RuntimeError(`unknown host function ${String(hostId)}`);
+    let result: unknown;
+    const invoke = host.invoke;
+    if (invoke !== NO_INVOKE) result = invoke();
+    else {
+      const params = host.params;
+      const args: WasmValue[] = [];
+      for (let i = 0; i < params.length; i++) args.push(readValue(i, params[i]!));
+      result = host.fn.apply(undefined, args);
+    }
     const results = host.results;
-    if (results.length === 1) writeValue(0, results[0], result);
+    if (results.length === 1) writeValue(0, results[0]!, result);
     else if (results.length > 1) {
       const list = result as unknown[];
-      for (let i = 0; i < results.length; i++) writeValue(i, results[i], list[i]);
+      for (let i = 0; i < results.length; i++) writeValue(i, results[i]!, list[i]);
     }
     return 1;
   } catch (error) {
@@ -218,15 +242,81 @@ function hostCall(hostId: number): number {
   }
 }
 
-function hostFunction(fn: WasmFunction, params: number[], results: number[], name: string): number {
+// The typed views of a host function, one per arity. A dynamic value becomes
+// a typed function in scriptc only by assignment from `any` to a fixed-arity
+// type, so each view is made once here, never on the call path.
+type V = WasmValue;
+const MAX_TYPED_ARITY = 9;
+/** Past MAX_TYPED_ARITY: hostCall keeps `apply`. */
+const NO_INVOKE = (): unknown => undefined;
+function typedInvoke(fn: unknown, params: number[]): () => unknown {
+  // oxlint-disable-next-line typescript/no-explicit-any -- the one route scriptc compiles from a dynamic function to a typed one
+  const dynamic: any = fn;
+  const p = params;
+  const a = (i: number): V => readValue(i, p[i]!);
+  switch (p.length) {
+    case 0: {
+      const f: () => unknown = dynamic;
+      return () => f();
+    }
+    case 1: {
+      const f: (a0: V) => unknown = dynamic;
+      return () => f(a(0));
+    }
+    case 2: {
+      const f: (a0: V, a1: V) => unknown = dynamic;
+      return () => f(a(0), a(1));
+    }
+    case 3: {
+      const f: (a0: V, a1: V, a2: V) => unknown = dynamic;
+      return () => f(a(0), a(1), a(2));
+    }
+    case 4: {
+      const f: (a0: V, a1: V, a2: V, a3: V) => unknown = dynamic;
+      return () => f(a(0), a(1), a(2), a(3));
+    }
+    case 5: {
+      const f: (a0: V, a1: V, a2: V, a3: V, a4: V) => unknown = dynamic;
+      return () => f(a(0), a(1), a(2), a(3), a(4));
+    }
+    case 6: {
+      const f: (a0: V, a1: V, a2: V, a3: V, a4: V, a5: V) => unknown = dynamic;
+      return () => f(a(0), a(1), a(2), a(3), a(4), a(5));
+    }
+    case 7: {
+      const f: (a0: V, a1: V, a2: V, a3: V, a4: V, a5: V, a6: V) => unknown = dynamic;
+      return () => f(a(0), a(1), a(2), a(3), a(4), a(5), a(6));
+    }
+    case 8: {
+      const f: (a0: V, a1: V, a2: V, a3: V, a4: V, a5: V, a6: V, a7: V) => unknown = dynamic;
+      return () => f(a(0), a(1), a(2), a(3), a(4), a(5), a(6), a(7));
+    }
+    case MAX_TYPED_ARITY: {
+      const f: (a0: V, a1: V, a2: V, a3: V, a4: V, a5: V, a6: V, a7: V, a8: V) => unknown = dynamic;
+      return () => f(a(0), a(1), a(2), a(3), a(4), a(5), a(6), a(7), a(8));
+    }
+    default:
+      return NO_INVOKE;
+  }
+}
+
+function hostFunction(fn: HostFunction, params: number[], results: number[], name: string): number {
   if (!handlerInstalled) {
     yw.setHostHandler(hostHandler);
     handlerInstalled = true;
   }
-  hostFunctions.push({ fn, params, results, name, calls: 0, ms: 0 });
-  for (let i = 0; i < params.length; i++) scratch.setBigInt64(i * 8, BigInt(params[i]), true);
+  hostFunctions.push({
+    fn,
+    invoke: typedInvoke(fn, params),
+    params,
+    results,
+    name,
+    calls: 0,
+    ms: 0,
+  });
+  for (let i = 0; i < params.length; i++) scratch.setBigInt64(i * 8, BigInt(params[i]!), true);
   for (let i = 0; i < results.length; i++)
-    scratch.setBigInt64((params.length + i) * 8, BigInt(results[i]), true);
+    scratch.setBigInt64((params.length + i) * 8, BigInt(results[i]!), true);
   return yw.funcNewHost(hostFunctions.length - 1, params.length, results.length);
 }
 
@@ -248,12 +338,13 @@ function exportedFunction(id: number): WasmFunction {
   for (let i = 0; i < nresults; i++)
     results.push(Number(scratch.getBigInt64((nparams + i) * 8, true)));
   const wrapper: WasmFunction = (...args: unknown[]): unknown => {
-    for (let i = 0; i < params.length; i++) writeValue(i, params[i], i < args.length ? args[i] : 0);
+    for (let i = 0; i < params.length; i++)
+      writeValue(i, params[i]!, i < args.length ? args[i] : 0);
     if (yw.funcCall(id) !== 0) throw takeError(new RuntimeError(lastError()));
     if (results.length === 0) return undefined;
-    if (results.length === 1) return readValue(0, results[0]);
+    if (results.length === 1) return readValue(0, results[0]!);
     const list: WasmValue[] = [];
-    for (let i = 0; i < results.length; i++) list.push(readValue(i, results[i]));
+    for (let i = 0; i < results.length; i++) list.push(readValue(i, results[i]!));
     return list;
   };
   wrappers.set(id, wrapper);
@@ -551,7 +642,7 @@ export class Tag {
     const list = field(descriptor, "parameters");
     const parameters: string[] = Array.isArray(list) ? list.map((p) => String(p)) : [];
     for (let i = 0; i < parameters.length; i++)
-      scratch.setBigInt64(i * 8, BigInt(valueCode(parameters[i])), true);
+      scratch.setBigInt64(i * 8, BigInt(valueCode(parameters[i]!)), true);
     const id = yw.tagNew(parameters.length);
     if (id < 0) throw new TypeError(lastError());
     this.id = id;
@@ -624,7 +715,10 @@ export class Instance {
   readonly exports: Record<string, unknown>;
   // `module` is checked here rather than typed: JavaScript callers hand in
   // values their own JSDoc types as the browser's WebAssembly.Module.
-  constructor(module: unknown, importObject: ImportObject = {}) {
+  // `importObject` is read namespace by namespace with Reflect.get, so any
+  // object will do: a typed caller's record of `Function`s (sdk/platform/
+  // wasm.ts's WasmImports) converts to no union here.
+  constructor(module: unknown, importObject: object = {}) {
     if (!(module instanceof Module))
       throw new TypeError("WebAssembly.Instance(): argument 0 must be a WebAssembly.Module");
     const shape = shapeOf(module.id);
@@ -648,8 +742,8 @@ export class Instance {
       importPair(imp, lookup(imp.module, imp.name) as ImportValue | undefined),
     );
     for (let i = 0; i < pairs.length; i++) {
-      scratch.setBigInt64(i * 16, BigInt(pairs[i][0]), true);
-      scratch.setBigInt64(i * 16 + 8, BigInt(pairs[i][1]), true);
+      scratch.setBigInt64(i * 16, BigInt(pairs[i]![0]), true);
+      scratch.setBigInt64(i * 16 + 8, BigInt(pairs[i]![1]), true);
     }
     const instance = yw.instantiate(module.id);
     if (instance < 0) throw takeError(new LinkError(lastError()));
@@ -667,9 +761,9 @@ export class Instance {
     // (vmlinux exports 11,927; binding its exports took ~50 ms per worker).
     const exports: Record<string, unknown> = {};
     for (let i = 0; i < shape.exports.length; i++) {
-      const e = shape.exports[i];
+      const e = shape.exports[i]!;
       const kind = kinds[i];
-      const id = ids[i];
+      const id = ids[i]!;
       if (kind === K_FUNC) exports[e.name] = exportedFunction(id);
       else if (kind === K_MEMORY) exports[e.name] = new Memory({ __yw: "memory", id });
       else if (kind === K_TABLE) exports[e.name] = new Table({ __yw: "table", id });

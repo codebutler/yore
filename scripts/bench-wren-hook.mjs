@@ -1,7 +1,7 @@
 // What the W2 line hook and the W3 watchdog cost a Wren program, measured in
 // wasm (the engine pc actually ships). Compares, in one process:
 //
-//   baseline  — a build of the VM from before the change (pass its glue path)
+//   baseline  — a build of the VM from before the change (pass its wren.wasm)
 //   hook off  — the vendored VM, no hook installed (every normal interpret)
 //   watchdog  — the vendored VM with the watchdog's interrupt hook installed
 //   armed     — the vendored VM armed for debugging with no breakpoints: an
@@ -16,14 +16,18 @@
 //   git show <old-rev>:vendor/wren/wren_host.c > /tmp/old/wren_host.c
 //   WREN_SRC=<checkout of the old VM> bash /tmp/old/build.sh
 //
-// Run: bun scripts/bench-wren-hook.mjs /tmp/old/wren.mjs   (or node)
+// The baseline must be a glue-free build (build.sh from the typed loader on):
+// sdk/wren/wasm.ts loads both.
+//
+// Run: bun scripts/bench-wren-hook.mjs /tmp/old/wren.wasm
 // Interleaves variants, reports each one's fastest of N runs.
-import { nativeObject, callNativeMethod } from "./native/native-addon-call.mjs";
 import { pathToFileURL } from "node:url";
 import { resolve } from "node:path";
+import { engineWasmHost } from "../sdk/platform/engine-wasm.ts";
+import { loadWren, WREN_WASM_URL } from "../sdk/wren/wasm.ts";
 
 const baselinePath = process.argv[2];
-if (!baselinePath) throw new Error("usage: bench-wren-hook.mjs <baseline wren.mjs> [runs]");
+if (!baselinePath) throw new Error("usage: bench-wren-hook.mjs <baseline wren.wasm> [runs]");
 const RUNS = Number(process.argv[3] ?? 7);
 
 const PROGRAMS = {
@@ -61,111 +65,61 @@ var count = 0
 for (s in joined.split(",")) if (s == "99") count = count + 1`,
 };
 
-globalThis.__wrenHosts = {
+const unused = () => {
+  throw new Error("not used by the benchmark");
+};
+/** @type {import("../sdk/wren/wasm.ts").WrenCallbacks} */
+const callbacks = {
   write() {},
-  /** @param {number} _id @param {number} _type @param {string} _module @param {number} _line @param {string} message */
   error(_id, _type, _module, _line, message) {
     throw new Error(message);
   },
   call: () => Promise.resolve(""),
   callBin: () => Promise.resolve(new Uint8Array(0)),
+  callSync: unused,
+  callBinSync: unused,
+  loadModule: () => null,
+  resolveModule: () => null,
+  callLocal: unused,
+  localBinary: () => null,
+  releaseLocal() {},
   debugPoll: () => 0,
   watchdogPoll: () => 0,
   debugPause: () => 1,
 };
 
-/** @param {unknown} value */
-function admitBenchmarkModule(value) {
-  const owner = nativeObject(value, "Wren benchmark module");
-  /** @param {string} method @param {unknown[]} args */
-  function numeric(method, args) {
-    const result = callNativeMethod(owner, method, args);
-    if (typeof result !== "number") throw new TypeError(`Wren ${method} returned no number`);
-    return result;
-  }
-  return {
-    /** @param {string} name @param {string[]} types @param {unknown[]} args */
-    callNumber(name, types, args) {
-      return numeric("ccall", [name, "number", types, args]);
-    },
-    /** @param {number} id */
-    freeVm(id) {
-      callNativeMethod(owner, "ccall", ["wren_vm_free", null, ["number"], [id]]);
-    },
-    /** @param {string} source */
-    lengthBytesUTF8(source) {
-      return numeric("lengthBytesUTF8", [source]);
-    },
-    /** @param {number} bytes */
-    _malloc(bytes) {
-      return numeric("_malloc", [bytes]);
-    },
-    /** @param {string} source @param {number} pointer @param {number} bytes */
-    stringToUTF8(source, pointer, bytes) {
-      callNativeMethod(owner, "stringToUTF8", [source, pointer, bytes]);
-    },
-    /** @param {number} pointer */
-    _free(pointer) {
-      callNativeMethod(owner, "_free", [pointer]);
-    },
-    /** @param {number} id */
-    _wren_watchdog_enable(id) {
-      callNativeMethod(owner, "_wren_watchdog_enable", [id]);
-    },
-    /** @param {number} id @param {number} offset */
-    _wren_debug_enable(id, offset) {
-      callNativeMethod(owner, "_wren_debug_enable", [id, offset]);
-    },
-    /** @param {number} id @param {number} line */
-    _wren_debug_add_breakpoint(id, line) {
-      callNativeMethod(owner, "_wren_debug_add_breakpoint", [id, line]);
-    },
-    /** @param {number} id @param {number} armed */
-    _wren_debug_arm(id, armed) {
-      callNativeMethod(owner, "_wren_debug_arm", [id, armed]);
-    },
-  };
-}
-/** @param {string} path */
-async function load(path) {
-  /** @type {unknown} */
-  const namespace = await import(pathToFileURL(resolve(path)).href);
-  const module = nativeObject(namespace, "Wren benchmark factory module");
-  /** @type {unknown} */
-  const factory = Reflect.get(module, "default");
-  if (typeof factory !== "function") throw new TypeError("Wren benchmark module has no factory");
-  /** @type {unknown} */
-  const result = await Reflect.apply(factory, undefined, []);
-  return admitBenchmarkModule(result);
+/** @param {URL} url */
+function load(url) {
+  return loadWren(engineWasmHost, callbacks, url);
 }
 
-/** @param {ReturnType<typeof admitBenchmarkModule>} module @param {string} source @param {boolean} arm @param {boolean} [watchdog] @param {boolean} [breakpoint] */
-function time(module, source, arm, watchdog = false, breakpoint = false) {
-  const id = module.callNumber("wren_vm_new", [], []);
-  const bytes = module.lengthBytesUTF8(source) + 1;
-  const ptr = module._malloc(bytes);
-  module.stringToUTF8(source, ptr, bytes);
+/** @param {import("../sdk/wren/wasm.ts").WrenWasm} module @param {string} source @param {boolean} arm @param {boolean} [watchdog] @param {boolean} [breakpoint] */
+async function time(module, source, arm, watchdog = false, breakpoint = false) {
+  const id = module.wren_vm_new(0);
+  const bytes = module.utf8Length(source) + 1;
+  const ptr = module.malloc(bytes);
+  module.writeUtf8(source, ptr, bytes);
   try {
-    if (watchdog) module._wren_watchdog_enable(id);
+    if (watchdog) module.wren_watchdog_enable(id);
     if (arm) {
-      module._wren_debug_enable(id, 0);
-      if (breakpoint) module._wren_debug_add_breakpoint(id, 100000);
-      module._wren_debug_arm(id, 1);
+      module.wren_debug_enable(id, 0);
+      if (breakpoint) module.wren_debug_add_breakpoint(id, 100000);
+      module.wren_debug_arm(id, 1, 0);
     }
     const started = performance.now();
-    const rc = module.callNumber("wren_vm_interpret", ["number", "number"], [id, ptr]);
+    const rc = await module.interpret(id, ptr);
     const elapsed = performance.now() - started;
     if (rc !== 0) throw new Error(`interpret failed: ${String(rc)}`);
     return elapsed;
   } finally {
-    module._free(ptr);
-    module.freeVm(id);
+    module.free(ptr);
+    module.wren_vm_free(id);
   }
 }
 
-const baseline = await load(baselinePath);
-const vendored = await load(new URL("../vendor/wren/wren.mjs", import.meta.url).pathname);
-/** @type {Record<string,(source:string)=>number>} */
+const baseline = await load(pathToFileURL(resolve(baselinePath)));
+const vendored = await load(WREN_WASM_URL);
+/** @type {Record<string, (src: string) => Promise<number>>} */
 const variants = {
   baseline: (src) => time(baseline, src, false),
   "hook off": (src) => time(vendored, src, false),
@@ -178,20 +132,19 @@ console.log(
   `runtime: ${typeof Bun !== "undefined" ? `bun ${Bun.version}` : `node ${process.version}`}, fastest of ${String(RUNS)}`,
 );
 for (const [name, source] of Object.entries(PROGRAMS)) {
-  const best = Object.fromEntries(
-    Object.keys(variants).map(/** @returns {[string,number]} */ (v) => [v, Infinity]),
-  );
+  const best = Object.fromEntries(Object.keys(variants).map((v) => [v, Infinity]));
   for (let run = 0; run < RUNS; run++) {
     for (const [variant, fn] of Object.entries(variants)) {
-      best[variant] = Math.min(best[variant], fn(source));
+      best[variant] = Math.min(best[variant] ?? Infinity, await fn(source));
     }
   }
   /** @param {string} v */
-  const pct = (v) => `${((best[v] / best.baseline - 1) * 100).toFixed(1).padStart(6)}%`;
+  const pct = (v) =>
+    `${(((best[v] ?? Infinity) / (best.baseline ?? Infinity) - 1) * 100).toFixed(1).padStart(6)}%`;
   console.log(
-    `${name.padEnd(8)} baseline ${best.baseline.toFixed(1).padStart(7)} ms` +
+    `${name.padEnd(8)} baseline ${(best.baseline ?? Infinity).toFixed(1).padStart(7)} ms` +
       ["hook off", "watchdog", "armed", "hook on"]
-        .map((v) => `  ${v} ${best[v].toFixed(1).padStart(7)} ms ${pct(v)}`)
+        .map((v) => `  ${v} ${(best[v] ?? Infinity).toFixed(1).padStart(7)} ms ${pct(v)}`)
         .join(""),
   );
 }

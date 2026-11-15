@@ -35,6 +35,7 @@ import {
   Frame,
 } from "../../sdk/gui/toolkit.ts";
 import { mountView, onCleanup, type ViewCx } from "../../sdk/gui/view.ts";
+import { confirmMacWritesStop } from "../../sdk/system/appletalk.ts";
 import { on } from "../../sdk/system/bus.ts";
 import { TOPIC_VNET_STATE } from "../../sdk/system/vnet.ts";
 import { GATEWAY_CIDR6_AUTO } from "../../sdk/system/vnet/internal/config.ts";
@@ -154,7 +155,7 @@ class IpInput {
         })
         .onInput((v) => {
           const clean = v.replace(/\D/g, "");
-          if (clean !== v) this.octets[i].value(clean);
+          if (clean !== v) this.octets[i]?.value(clean);
           if (clean.length === 3) this.octets[i + 1]?.focus();
         }),
     );
@@ -182,7 +183,7 @@ class IpInput {
 
   setValue(s: string): void {
     const parts = s.split(".");
-    this.octets.forEach((inp, i) => inp.value(itemAt(parts, i) !== undefined ? parts[i] : ""));
+    this.octets.forEach((inp, i) => inp.value(itemAt(parts, i) ?? ""));
   }
 }
 
@@ -341,6 +342,12 @@ function networkView(cx: ViewCx, hooks: Hooks): { root: Window } & Omit<NetworkV
   // ── event handlers ──
 
   async function onToggleEnabled(next: boolean): Promise<void> {
+    // The network off ends every Mac's AppleShare session: ask first if a
+    // Mac is copying a file to this computer.
+    if (!next && !(await confirmMacWritesStop("Turn Network Off"))) {
+      enableCheck.checked(true);
+      return;
+    }
     const err = await setEnabled(next);
     if (err) {
       enableCheck.checked(!next);
@@ -423,7 +430,7 @@ function networkView(cx: ViewCx, hooks: Hooks): { root: Window } & Omit<NetworkV
     .padX(7)
     .resize("vertical")
     .minH(52)
-    .focusStyle(new Style().border(accent(0.65)).background(accent(0.1)).focusRing());
+    .focusStyle(new Style().background(accent(0.1)).focusRing());
 
   const PORTS_EMPTY: VnetPort = { id: "\0empty", mac: "" };
   const portsList = each(

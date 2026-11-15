@@ -13,12 +13,14 @@ import {
   setPopupItems,
   setToolbar,
 } from "./command-model.ts";
-import { addForm, blankProject, replaceForm, type DocumentSpec } from "./project-model.ts";
-import { desktopKeyRoute, desktopVisualTakesKey } from "./run-commands.ts";
+import { addForm, blankProject, replaceForm } from "./project-model.ts";
+import {
+  desktopKeyRoute,
+  desktopVisualTakesKey,
+} from "../../system/wallpaper/internal/desktop-layer.ts";
 import { tidySeparators } from "./command-tree.ts";
 import { Menu } from "../../gui/toolkit.ts";
 import type { HistoryTimeline } from "../../gui/internal/history-timeline.ts";
-import { documentCfgFor } from "./document-runtime.ts";
 import { menuRows } from "../../gui/internal/menu-tree.ts";
 import { curatedList, paletteGroups, searchRows } from "../../gui/internal/palette-model.ts";
 import { RecordingRenderer } from "../../gui/widget-kernel.ts";
@@ -438,19 +440,7 @@ class Form1 is Form {
 });
 
 describe("a document form", () => {
-  const SPEC: DocumentSpec = {
-    form: "f_1",
-    label: "Jotter",
-    type: "jot",
-    icon: "note",
-    content: "text",
-    share: true,
-    exports: [],
-  };
-
   test("its palette: the form's commands and title list, no menu rows", () => {
-    const cfg = documentCfgFor(SPEC, "droplet:Jotter", { open: () => fixturePromise(() => true) });
-    expect("extraMenuItems" in cfg).toBe(false);
     const win = new Window({ frame: { name: "doc", document: true } });
     fixtureCommands(win);
     const list = curatedList(win);
@@ -626,46 +616,26 @@ class Form1 is Form {
   test("code changes enabled and label: the toolbar button and the command follow", async () => {
     const { run } = await start();
     const win = run.formWindow();
-    const mounted = widgetKernel(win).mount(new RecordingRenderer(), "desktop");
-    const slot = windowFrameNode(win).childNodes.find((c) => c instanceof WindowToolbar);
-    const buttons = (slot?.bar()?.childNodes ?? []).filter((c) => c instanceof Button);
-    expect(buttons).toHaveLength(2);
-    expect(buttons[1].isEnabled()).toBe(true);
-    await run.command("statusBar");
-    expect(run.vm.errors()).toEqual([]);
-    expect(buttons[1].isEnabled()).toBe(false);
-    expect(
-      requireFixture(
-        win.command("open"),
-        'run-commands.test.ts:603: expected win.command("open")',
-      ).isEnabled(),
-    ).toBe(false);
-    expect(
-      requireFixture(
-        win.command("statusBar"),
-        'run-commands.test.ts:604: expected win.command("statusBar")',
-      ).isChecked(),
-    ).toBe(false);
-    expect(
-      requireFixture(
-        win.command("open"),
-        'run-commands.test.ts:605: expected win.command("open")',
-      ).getIcon(),
-    ).toBe("folder");
-    // Set from code as the Commands panel spells it: a chord, Ctrl or ⌘.
-    expect(
-      requireFixture(
-        win.command("open"),
-        'run-commands.test.ts:607: expected win.command("open")',
-      ).getShortcut(),
-    ).toBe("mod+p");
-    expect(
-      requireFixture(
-        win.command("create"),
-        'run-commands.test.ts:608: expected win.command("create")',
-      ).getLabel(),
-    ).toBe("Create (false)");
-    mounted.dispose();
+    expect(win.lifecycle).toBe("mounted");
+    try {
+      const slot = windowFrameNode(win).childNodes.find((c) => c instanceof WindowToolbar);
+      const buttons = (slot?.bar()?.childNodes ?? []).filter((c) => c instanceof Button);
+      expect(buttons).toHaveLength(2);
+      expect(requireFixture(buttons[1], "status toolbar button").isEnabled()).toBe(true);
+      await run.command("statusBar");
+      expect(run.vm.errors()).toEqual([]);
+      expect(requireFixture(buttons[1], "status toolbar button").isEnabled()).toBe(false);
+      expect(requireFixture(win.command("open"), "command open").isEnabled()).toBe(false);
+      expect(requireFixture(win.command("statusBar"), "command statusBar").isChecked()).toBe(false);
+      expect(requireFixture(win.command("open"), "command open").getIcon()).toBe("folder");
+      // Set from code as the Commands panel spells it: a chord, Ctrl or ⌘.
+      expect(requireFixture(win.command("open"), "command open").getShortcut()).toBe("mod+p");
+      expect(requireFixture(win.command("create"), "command create").getLabel()).toBe(
+        "Create (false)",
+      );
+    } finally {
+      run.vm.dispose();
+    }
   });
 
   test("a designed popup's row runs its command; a code-made Menu still pops up", async () => {

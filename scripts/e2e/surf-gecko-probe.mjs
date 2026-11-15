@@ -56,7 +56,9 @@ function command(args, input) {
     maxBuffer: 16 * 1024 * 1024,
   });
   if (result.status !== 0)
-    throw new Error(`${args[0]}: ${String(result.stderr || result.stdout || result.error)}`);
+    throw new Error(
+      `${String(args[0])}: ${String(result.stderr || result.stdout || result.error)}`,
+    );
   return result.stdout.trim();
 }
 /** @param {string} source @returns {unknown} */

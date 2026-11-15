@@ -168,7 +168,7 @@ export function parseNativeDesktopManualArguments(args, homeDirectory) {
     } else if (args[index] === "--no-angle") {
       angleCache = null;
       angleExplicit = false;
-    } else throw new Error(`Unknown or incomplete option: ${args[index]}`);
+    } else throw new Error(`Unknown or incomplete option: ${String(args[index])}`);
   }
   if (appId !== undefined) assert.match(appId, /^[a-z0-9][a-z0-9-]*$/, "App id is invalid");
   profile ??= resolve(testRoot, `${appId ?? "desktop"}-profile`);

@@ -32,6 +32,8 @@ export function length(value: Length): string {
       return "fit-content";
     case "max-content":
       return "max-content";
+    case "min-content":
+      return "min-content";
     case "auto":
       return "auto";
   }

@@ -1,7 +1,7 @@
 import { requiredProperty as requiredFixtureProperty } from "../std/testing/required.ts";
 import { required as requireFixture } from "../std/testing/required.ts";
 import { expect, test } from "bun:test";
-import { postCanvasToWorker } from "./canvas.ts";
+import { postCanvasToWorker } from "./canvas-worker-bridge.ts";
 import { registerBrowserWorkerSurface } from "./browser-canvas-worker-transfer.ts";
 import { registerNativeWorkerSurface } from "./native/canvas-worker-transfer.ts";
 import { workerFramePublisher } from "./worker-frame-publisher.ts";

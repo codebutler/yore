@@ -22,7 +22,7 @@ function tagValues(tags: readonly (readonly string[])[], name: string): string[]
   return tags
     .filter((t) => t[0] === name)
     .map((t) => t[1])
-    .filter(Boolean);
+    .filter((value): value is string => value !== undefined && value.length > 0);
 }
 
 function replyToId(tags: readonly (readonly string[])[]): string | undefined {
@@ -30,14 +30,14 @@ function replyToId(tags: readonly (readonly string[])[]): string | undefined {
   const marked = tags.find((t) => t[0] === "e" && t[3] === "reply");
   if (marked?.[1]) return marked[1];
   const es = tagValues(tags, "e");
-  return es.length ? es[es.length - 1] : undefined;
+  return es.at(-1);
 }
 
 function rootId(tags: readonly (readonly string[])[]): string | undefined {
   const marked = tags.find((t) => t[0] === "e" && t[3] === "root");
   if (marked?.[1]) return marked[1];
   const es = tagValues(tags, "e");
-  return es[0];
+  return es.at(0);
 }
 
 function imetaFromTags(tags: readonly (readonly string[])[]): ChirpEvent["media"] | undefined {
@@ -46,8 +46,10 @@ function imetaFromTags(tags: readonly (readonly string[])[]): ChirpEvent["media"
   if (!imeta) return undefined;
   const map: Record<string, string> = {};
   for (let i = 1; i < imeta.length; i++) {
-    const parts = imeta[i].split(/\s+/);
-    if (parts.length >= 2) map[parts[0]] = parts.slice(1).join(" ");
+    const value = imeta[i];
+    if (!value) continue;
+    const [key, ...rest] = value.split(/\s+/);
+    if (key && rest.length > 0) map[key] = rest.join(" ");
   }
   const url = map.url;
   const mime = map.m || "application/octet-stream";

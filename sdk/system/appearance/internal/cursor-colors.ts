@@ -9,5 +9,7 @@ export function cursorColorForPubkey(pubkey: string) {
   let h = 0;
   const s = pubkey || "";
   for (let i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) | 0;
-  return CURSOR_COLORS[Math.abs(h) % CURSOR_COLORS.length];
+  const color = CURSOR_COLORS[Math.abs(h) % CURSOR_COLORS.length];
+  if (color === undefined) throw new Error("Cursor color palette is empty");
+  return color;
 }

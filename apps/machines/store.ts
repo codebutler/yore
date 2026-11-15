@@ -3,6 +3,7 @@
 //   vm.json       — VmRecord metadata
 //   snapshot      — opaque save-state Blob (RAM/device; whole-file replace)
 //   disks/hda     — sparse dirty-block overlay (CBHD; VirtualBox-style COW)
+//   nvram         — opaque non-volatile settings memory (a Mac's PRAM)
 //
 // Formerly IndexedDB `yore-machines` (vms + snapshots). Phase 2 of the VFS
 // storage plan: bytes and metadata live in the filesystem so Filer can see
@@ -34,6 +35,7 @@ export const VMS_DIR = `${MACHINES_DIR}/vms`;
 export const VM_JSON = "vm.json";
 export const VM_SNAPSHOT = "snapshot";
 export const VM_DISK_HDA = "disks/hda";
+export const VM_NVRAM = "nvram";
 
 // ── Pure display helpers (ported from the classic manager.js) ────────
 const MB = 1024 * 1024;
@@ -131,6 +133,11 @@ export function vmSnapshotPath(id: string): string {
 
 export function vmDiskPath(id: string, name: "hda" = "hda"): string {
   return `${vmDir(id)}/disks/${name}`;
+}
+
+/** The guest's non-volatile memory (a classic Mac's parameter RAM). */
+export function vmNvramPath(id: string): string {
+  return `${vmDir(id)}/${VM_NVRAM}`;
 }
 
 /** True when a parsed object looks like a VmRecord. */
@@ -364,6 +371,44 @@ export async function loadDiskOverlay(vmId: string): Promise<Blob | undefined> {
   } catch {
     return undefined;
   }
+}
+
+/** Persist the guest's NVRAM. Empty blobs leave a prior copy alone: a guest
+ *  that has not written its NVRAM this session still has the last one. */
+export async function saveNvram(vmId: string, blob: Blob): Promise<void> {
+  if (!blob || blob.size === 0) return;
+  await wipeLegacyIdb();
+  const v = await vfs();
+  await mkdirp(v, vmDir(vmId));
+  await v.write(vmNvramPath(vmId), {
+    type: "file",
+    blob,
+    mime: "application/octet-stream",
+    size: blob.size,
+    origName: VM_NVRAM,
+    versioning: false,
+  });
+}
+
+export async function loadNvram(vmId: string): Promise<Blob | undefined> {
+  await wipeLegacyIdb();
+  const v = await vfs();
+  const path = vmNvramPath(vmId);
+  const st = await v.stat(path);
+  if (!st || st.type === "folder") return undefined;
+  try {
+    const blob = await v.readBlob(path);
+    return blob.size > 0 ? blob : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+export async function deleteNvram(vmId: string): Promise<void> {
+  await wipeLegacyIdb();
+  const v = await vfs();
+  const path = vmNvramPath(vmId);
+  if (await v.stat(path)) await v.remove(path);
 }
 
 export async function deleteDiskOverlay(vmId: string): Promise<void> {

@@ -1,3 +1,4 @@
+import { requiredValue as checkedInvariant } from "../../required-value.ts";
 import { WINDOW_MORPH_CURVE } from "../window-motion.ts";
 // sdk/platform/renderer/dom/window.ts — the interned window handle (#627 Phase 4 / #874 W1).
 //
@@ -619,10 +620,22 @@ export class WindowHandle {
         frame.style.transition = "none";
         if (hosted) this.win.style.transition = "none";
         for (const name of ["left", "top", "width", "height"])
-          restore(frame, name, authoredFrame[name]);
+          restore(
+            frame,
+            name,
+            checkedInvariant(authoredFrame[name], "required authoredFrame[name]"),
+          );
         if (hosted && authoredWindow) {
-          restore(this.win, "width", authoredWindow.width);
-          restore(this.win, "height", authoredWindow.height);
+          restore(
+            this.win,
+            "width",
+            checkedInvariant(authoredWindow.width, "required authoredWindow.width"),
+          );
+          restore(
+            this.win,
+            "height",
+            checkedInvariant(authoredWindow.height, "required authoredWindow.height"),
+          );
         }
         this.forceFrameLayout();
         restore(frame, "transition", oldFrameTransition);

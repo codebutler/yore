@@ -1,11 +1,11 @@
-import type { Inspection } from "../../plugins.js";
 // pe-icons VFS plugin — heavy half (cheap matchers live in
-// sdk/system/files/internal/plugins.js). A pure-inspect plugin: Windows executables
+// sdk/system/files/internal/plugins.ts). A pure-inspect plugin: Windows executables
 // (.exe/.dll/.scr) and standalone .ico files show their REAL embedded
 // icon in Filer/Desktop/Quick Look via the detection chain's raster
 // glyph channel. No foldIngest, no openWith — Wine's manifest already
 // owns .exe/.scr routing. DOM-free and VFS-free; bun-importable.
 
+import type { Inspection } from "../../plugins.ts";
 import { peIcon, peInfo, decodeIcoFile, type RgbaImage } from "./pe-resources.ts";
 
 const MACHINES: Partial<Record<number, string>> = {
@@ -45,7 +45,11 @@ async function iconGlyph(
   if (!decoded) return null;
   if ("png" in decoded) {
     let bin = "";
-    for (let i = 0; i < decoded.png.length; i++) bin += String.fromCharCode(decoded.png[i]);
+    for (let i = 0; i < decoded.png.length; i++) {
+      const byte = decoded.png[i];
+      if (byte === undefined) throw new RangeError("Invalid PNG byte index");
+      bin += String.fromCharCode(byte);
+    }
     return { fileImg: "data:image/png;base64," + btoa(bin) };
   }
   const { rgbaToDataUrl } = await import("../icon-encode.ts");

@@ -103,7 +103,8 @@ export class RichTextWhitespace {
       high = this.#segments.length;
     while (low < high) {
       const middle = (low + high) >>> 1;
-      if (this.#segments[middle].to < offset) low = middle + 1;
+      const segment = this.#segments[middle];
+      if (!segment || segment.to < offset) low = middle + 1;
       else high = middle;
     }
     const segment = itemAt(this.#segments, low);
@@ -128,6 +129,10 @@ export class RichTextWhitespace {
     while (low < high) {
       const middle = (low + high) >>> 1;
       const segment = this.#segments[middle];
+      if (!segment) {
+        high = middle;
+        continue;
+      }
       if (affinity < 0 ? segment.end < offset : segment.start <= offset) low = middle + 1;
       else high = middle;
     }

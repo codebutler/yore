@@ -3,6 +3,7 @@
 // one Table and no loose parts.
 
 import { requiredValue } from "../invariant.ts";
+import { requiredItem } from "../../../std/array.ts";
 import { projectTableBorders } from "./table-borders.ts";
 import type { LayoutState, Length } from "../../../platform/renderer/types.ts";
 import { WidgetNode } from "../../widget-kernel.ts";
@@ -265,7 +266,9 @@ export class Table extends Widget {
     if (live.length !== this.#rows.length) this.#rows = live;
     const offsets = [0];
     for (let i = 0; i < live.length; i++)
-      offsets.push(offsets[i] + (this.#heights.get(live[i]) ?? this.#estimate));
+      offsets.push(
+        requiredItem(offsets, i) + (this.#heights.get(requiredItem(live, i)) ?? this.#estimate),
+      );
     this.#offsets = offsets;
   }
 
@@ -308,11 +311,11 @@ export class Table extends Widget {
       });
     const spacers = (this.#spacers ??= [makeTableRow(), makeTableRow()]);
     for (const spacer of spacers) spacerRows.add(spacer);
-    spacers[0].h(this.#offsets[range.start]);
-    spacers[1].h(total - this.#offsets[range.end]);
+    requiredItem(spacers, 0).h(requiredItem(this.#offsets, range.start));
+    requiredItem(spacers, 1).h(total - requiredItem(this.#offsets, range.end));
     this.#windowing = true;
     try {
-      body.replaceChildren([spacers[0], ...rows, spacers[1]]);
+      body.replaceChildren([requiredItem(spacers, 0), ...rows, requiredItem(spacers, 1)]);
     } finally {
       this.#windowing = false;
     }

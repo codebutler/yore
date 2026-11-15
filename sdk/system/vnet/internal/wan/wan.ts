@@ -23,8 +23,10 @@
 // IP tuple, so one stub guest MAC serves every guest). The slirp's ARP
 // responder and on-LAN filter are inert on this path (only off-LAN unicast that
 // lwIP already routed ever arrives). Why gateway termination and not a bridged
-// slirp tap: the vendored tcpip.js bridge does not switch unicast tap→tap, so a
-// slirp on a separate tap could never receive guest frames (pc#714).
+// slirp tap (pc#714): that slirp answered as its tap's OWN hardware address, and
+// lwIP's bridge hands a unicast for any port's own address to the CPU by design
+// (bridgeif_is_local_mac), so it never received guest frames. Terminating at the
+// gateway also keeps egress L3: one routed TUN, no extra bridge port.
 //
 // The WebSocket lives inside the Wisp client, so wan.ts itself has no DOM
 // dependency and stays headless-testable with a fake TUN + fake client. See
@@ -40,31 +42,39 @@ import { formatIp, ETHERTYPE_IPV4, ETHERTYPE_IPV6 } from "./codecs.ts";
 // stripped back to raw IP. Any stable value works; flows are keyed by IP tuple.
 const STUB_GUEST_MAC = new Uint8Array([0x52, 0x54, 0x00, 0xcb, 0x02, 0x00]);
 
+function byteAt(bytes: Uint8Array, offset: number): number {
+  const byte = bytes[offset];
+  if (byte === undefined) throw new RangeError(`IP packet byte ${String(offset)} is missing`);
+  return byte;
+}
+
 /** Cheap L3/L4 summary of a raw IP packet lwIP forwarded out the TUN (guest →
  *  wan). Only built when wanDebug is on — traces whether a guest's off-LAN SYN
  *  actually reaches the slirp. */
 function wanRxSummary(ip: Uint8Array): string {
   if (ip.length < 1) return `${String(ip.length)}B`;
-  const version = ip[0] >> 4;
+  const version = byteAt(ip, 0) >> 4;
   if (version === 6) {
     if (ip.length < 40) return `IPv6 ${String(ip.length)}B`;
-    const next = ip[6];
+    const next = byteAt(ip, 6);
     const dip = formatIp(ip.subarray(24, 40));
     const l4 = 40;
     if ((next === 6 || next === 17) && ip.length >= l4 + 4) {
-      const dp = (ip[l4 + 2] << 8) | ip[l4 + 3];
-      const flags = next === 6 && ip.length > l4 + 13 ? ` flags 0x${ip[l4 + 13].toString(16)}` : "";
+      const dp = (byteAt(ip, l4 + 2) << 8) | byteAt(ip, l4 + 3);
+      const flags =
+        next === 6 && ip.length > l4 + 13 ? ` flags 0x${byteAt(ip, l4 + 13).toString(16)}` : "";
       return `${next === 6 ? "TCP6" : "UDP6"} → [${dip}]:${String(dp)}${flags}`;
     }
     return `IPv6 next ${String(next)} → [${dip}]`;
   }
   if (ip.length < 20) return `${String(ip.length)}B`;
-  const proto = ip[9];
-  const dip = `${String(ip[16])}.${String(ip[17])}.${String(ip[18])}.${String(ip[19])}`;
-  const l4 = (ip[0] & 0x0f) * 4;
+  const proto = byteAt(ip, 9);
+  const dip = `${String(byteAt(ip, 16))}.${String(byteAt(ip, 17))}.${String(byteAt(ip, 18))}.${String(byteAt(ip, 19))}`;
+  const l4 = (byteAt(ip, 0) & 0x0f) * 4;
   if (proto === 6 || proto === 17) {
-    const dp = (ip[l4 + 2] << 8) | ip[l4 + 3];
-    const flags = proto === 6 ? ` flags 0x${ip[l4 + 13].toString(16)}` : "";
+    if (ip.length < l4 + (proto === 6 ? 14 : 4)) return `proto ${String(proto)} → ${dip}`;
+    const dp = (byteAt(ip, l4 + 2) << 8) | byteAt(ip, l4 + 3);
+    const flags = proto === 6 ? ` flags 0x${byteAt(ip, l4 + 13).toString(16)}` : "";
     return `${proto === 6 ? "TCP" : "UDP"} → ${dip}:${String(dp)}${flags}`;
   }
   return `proto ${String(proto)} → ${dip}`;
@@ -159,7 +169,9 @@ export function wrapIp(routerMac: Uint8Array, ip: Uint8Array): Uint8Array {
   const frame = new Uint8Array(14 + ip.length);
   frame.set(routerMac, 0);
   frame.set(STUB_GUEST_MAC, 6);
-  const ethertype = ip.length > 0 && ip[0] >> 4 === 6 ? ETHERTYPE_IPV6 : ETHERTYPE_IPV4;
+  const firstByte = ip[0];
+  const ethertype =
+    firstByte !== undefined && firstByte >> 4 === 6 ? ETHERTYPE_IPV6 : ETHERTYPE_IPV4;
   frame[12] = ethertype >> 8;
   frame[13] = ethertype & 0xff;
   frame.set(ip, 14);

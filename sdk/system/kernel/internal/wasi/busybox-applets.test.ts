@@ -161,7 +161,7 @@ describe("default-enabled BusyBox applets in the real WASI host", () => {
     ["mke2fs", "ext2", ["-F", "-L", "YORE_EXT"]],
     ["mkfs.minix", "minix", []],
   ] as const) {
-    test(`${command} creates a recognizable filesystem image`, () => {
+    test(`${String(command)} creates a recognizable filesystem image`, () => {
       // BusyBox always formats FAT32; use enough clusters for FAT32 probing.
       const size = (type === "vfat" ? 64 : 4) * 1024 * 1024;
       const mem = MemVfs.from({ Home: { "disk.img": new Uint8Array(size) } });
@@ -170,7 +170,7 @@ describe("default-enabled BusyBox applets in the real WASI host", () => {
       expect(formatted.code).toBe(0);
       const identified = run(["blkid", "disk.img"], mem);
       expect(identified.code).toBe(0);
-      expect(identified.out).toContain(`TYPE="${type}"`);
+      expect(identified.out).toContain(`TYPE="${String(type)}"`);
       if (type === "vfat") expect(identified.out).toContain('LABEL="YORE_FAT"');
       if (type === "ext2") expect(identified.out).toContain('LABEL="YORE_EXT"');
       if (command === "mkfs.minix") {
@@ -315,7 +315,7 @@ describe("default-enabled BusyBox applets in the real WASI host", () => {
     ["bzip2", "bunzip2"],
     ["lzop", "unlzop"],
   ]) {
-    test(`${compressor} and ${decompressor} round-trip binary data through stdin`, () => {
+    test(`${String(compressor)} and ${String(decompressor)} round-trip binary data through stdin`, () => {
       const original = Uint8Array.from({ length: 8192 }, (_, i) => i % 256);
       const packed = run([compressor, "-c"], fixture(), original);
       expect(packed.code).toBe(0);

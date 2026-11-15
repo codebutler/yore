@@ -1,8 +1,9 @@
+import { requiredValue as checkedInvariant } from "../required-value.ts";
 import { workerStack } from "./worker-host-values.ts";
 // Gecko's worker-only host: runs the gecko.js embedding wrapper (and the
 // Emscripten engine runtime it starts) inside a worker instead of a page.
-// The wrapper expects a page: a <canvas> with DOM listeners, a <script> tag
-// to evaluate the engine glue, `requestAnimationFrame` for its paint loop and
+// The wrapper expects a page: a <canvas> with DOM listeners,
+// `requestAnimationFrame` for its paint loop and
 // `navigator.clipboard`. Here those are small stand-ins: its canvas IS the
 // worker's drawing surface (an OffscreenCanvas in a browser, a software
 // canvas on native), the session's input arrives as DOM-shaped events, the
@@ -143,29 +144,11 @@ interface GuestNode {
   parentElement: GuestNode | null;
   parentNode: GuestNode | null;
 }
-interface GuestScript {
-  src: string;
-  onload?: () => unknown;
-  onerror?: (error: unknown) => unknown;
-}
 
 const ACTIVE_MS = 16;
 const IDLE_MS = 125;
 /** Frames without a change before the paint loop slows down. */
 const IDLE_AFTER = 30;
-
-/** Evaluate a classic script in this worker's global scope without letting
- *  it see Node: Bun answers `process.versions.node`, and the glue refuses to
- *  run in an environment it was not built for. */
-export function evaluateGeckoScript(source: string, filename: string): void {
-  const view = new Proxy(globalThis, {
-    get: (target, key): unknown => (key === "process" ? undefined : Reflect.get(target, key)),
-    has: (target, key) => key !== "process" && Reflect.has(target, key),
-  });
-  // oxlint-disable-next-line typescript/no-implied-eval -- Execute the pinned Gecko classic bundle with its original worker receiver and hidden Node marker.
-  const evaluate = new Function("process", "globalThis", `${source}\n//# sourceURL=${filename}`);
-  Reflect.apply(evaluate, self, [undefined, view]);
-}
 
 /** A 1x1 stand-in for the decoy canvas the glue hands its main pthread
  *  (OFFSCREENCANVASES_TO_PTHREAD), where OffscreenCanvas does not exist. */
@@ -228,33 +211,20 @@ function fingerprint(data: Uint8ClampedArray): number {
   let hash = words.length | 0;
   const step = 61;
   for (let i = (hash * 7) % step; i < words.length; i += step)
-    hash = (Math.imul(hash ^ words[i], 0x01000193) + i) | 0;
+    hash =
+      (Math.imul(hash ^ checkedInvariant(words[i], "frame fingerprint word"), 0x01000193) + i) | 0;
   return hash;
 }
 
 export function installGeckoWorkerHost(options: GeckoHostOptions): GeckoWorkerHost {
   const log = options.log ?? noop;
   prepareGeckoWorkerScope(options.engineUrl);
-  const isBun = typeof Reflect.get(globalThis, "Bun") !== "undefined";
 
-  // The engine's pthreads start in a bootstrap (gecko-pthread.ts): under Bun,
-  // to give them what Bun's workers lack; where frames go over a port, to
-  // export the render thread's frames. The glue's own source is the Blob
-  // behind the URL it spawns them with.
+  // All pthreads import the same vendored module through our module-worker
+  // bootstrap. It installs native capabilities and optional frame forwarding
+  // before starting Emscripten, then replays any early messages.
   const exportFrames = options.onRenderFrame;
-  if (isBun || exportFrames) {
-    const blobs = new Map<string, Blob | MediaSource>();
-    const createObjectURL = URL.createObjectURL.bind(URL);
-    URL.createObjectURL = (blob) => {
-      const url = createObjectURL(blob);
-      blobs.set(url, blob);
-      return url;
-    };
-    const revokeObjectURL = URL.revokeObjectURL.bind(URL);
-    URL.revokeObjectURL = (url) => {
-      blobs.delete(url);
-      revokeObjectURL(url);
-    };
+  {
     const RealWorker = self.Worker;
     const bootstrap = new URL("./gecko-pthread.ts", import.meta.url).href;
     installGeckoGlobal(
@@ -281,7 +251,6 @@ export function installGeckoWorkerHost(options: GeckoHostOptions): GeckoWorkerHo
                 type: "yore-gecko-pthread",
                 name: init.name,
                 engineUrl: options.engineUrl,
-                source: blobs.get(String(url)),
                 frames: channel?.port2,
                 glTrace: !!options.glTrace,
                 nativeWebGL: options.nativeWebGL,
@@ -299,23 +268,6 @@ export function installGeckoWorkerHost(options: GeckoHostOptions): GeckoWorkerHo
     );
   }
 
-  // The wrapper evaluates the engine glue with a <script> tag.
-  const head = {
-    appendChild(script: GuestScript) {
-      void (async () => {
-        try {
-          const response = await fetch(script.src);
-          if (!response.ok) throw new Error(`engine glue: ${String(response.status)}`);
-          evaluateGeckoScript(await response.text(), "gecko-engine.js");
-          script.onload?.();
-        } catch (error) {
-          log(`engine glue failed: ${geckoErrorText(error)}`);
-          script.onerror?.(error);
-        }
-      })().catch(geckoWorkerFailure);
-      return script;
-    },
-  };
   // Elements the wrapper makes: in GPU mode a <div> it wraps the canvas in
   // and the <canvas> it draws popups into. They keep their parents, which the
   // wrapper reads back; the popup canvas is the overlay surface.
@@ -347,8 +299,8 @@ export function installGeckoWorkerHost(options: GeckoHostOptions): GeckoWorkerHo
     return node;
   };
   installGeckoGlobal("document", {
-    head,
-    body: head,
+    head: { appendChild: noop },
+    body: { appendChild: noop },
     querySelector: () => null,
     getElementById: () => null,
     createElement: (tag: unknown) =>

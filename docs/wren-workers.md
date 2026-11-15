@@ -69,7 +69,8 @@ or release a stack parked in a host promise that never settles.
 ## Host failures without rebuilding wasm
 
 The existing C exports do not include `wrenAbortFiber`. Letting a rejection
-escape `EM_ASYNC_JS` strands `handleSleep`. The leaf engine now catches a host
+escape a suspending host call strands the unwound stack (`sdk/wren/wasm.ts`
+resumes it only with an answer). The leaf engine now catches a host
 failure, records its message, and returns an empty value normally. The Wren
 `Host` wrapper consumes that error through the bridge-private
 `__wren.takeError` call, then uses `Fiber.abort`. This check stays inside the
@@ -93,7 +94,7 @@ thread instead of the page: `gui/drawing` (a Canvas's `Painter` and its
 runs. Its generated Wren calls `LocalHost_.local(wire, receiver?, a, …)`, a
 synchronous foreign in `vendor/wren/wren_host.c` (`fn_local`) that reads each
 argument slot by type (number, string, bool, null) into flat arrays and makes
-one `EM_JS` call: no ASYNCIFY suspend, no JSON, no message to the page.
+one import call: no ASYNCIFY suspend, no JSON, no message to the page.
 `sdk/wren/bindings/local.ts` decodes by the same descriptor types the emitter
 encoded with and calls the same generated adapters `dispatch.ts` does
 (`GENERATED_LOCAL_MODULES` in `sdk/wren/generated/local.ts`); a worker VM
@@ -126,9 +127,14 @@ machine): 10–125 ms a load, 3 of 19 sample programs loaded `gui/drawing`,
   class no events: nothing in that thread can call the VM back.
 
 **Drawing.** A Canvas with a Paint handler hands its surface to the
-program's worker (`worker-client.ts`'s `DrawingThread`: `attach` posts the
-transferred canvas with the site root, since the Blob-shim worker has no
-base URL of its own). `sdk/platform/drawing/canvaskit-surface.ts` loads
+program's worker (`worker-client.ts`'s `DrawingThread`). Shared `attach` sends
+its closed drawing target, size, appearance and site root through the owned
+worker protocol. Browser/Bun factory adapters resolve that target immediately
+before posting: the concrete wire carries the OffscreenCanvas and any private
+frame port, or the existing command-stream `canvas: null`. No native canvas or
+raw worker lookup enters the shared client. The site root remains explicit
+because a Blob-shim worker has no base URL of its own.
+`sdk/platform/drawing/canvaskit-surface.ts` loads
 CanvasKit there on the first surface, and a frame's draws land on it
 directly. Work that follows an attach waits for it, so a Paint always finds
 its surface. When a request finishes, the worker flushes the surfaces it
@@ -136,6 +142,12 @@ drew and names them on the result (`committed`); the page reports each as
 the Canvas's `workerFrameCommitted()` when display-paced, and tells every
 canvas the worker is free (`idle`), which is how the Canvas knows its
 Update, then its Paint, has run.
+
+This client boundary does not admit a scriptc drawing worker. The concrete
+browser/Bun runtime still reaches `surface-host` and CanvasKit vendor glue;
+a lazy import does not remove that compiler dependency. A scriptc worker needs
+its own literal entry, Wasmtime binding, real static-Skia drawing realization
+and frame-port transport before it can implement this service.
 
 Measured (2026-09-26, Chromium via agent-browser, SwiftShader, dpr 1,
 Apple M-series): a `drawCircle` with a reused paint ~3 µs end to end

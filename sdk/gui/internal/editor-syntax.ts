@@ -14,7 +14,6 @@ import {
 import type { CodeEditorLanguage } from "../../platform/renderer/code-editor-contract.ts";
 import type { TextRangeState, TextRangeFormat } from "../../platform/renderer/types.ts";
 import type { EditorCommentKind, EditorCommentRegion } from "./editor-comments.ts";
-import { itemAt } from "../../std/array.ts";
 
 export interface EditorSyntaxSnapshot {
   readonly nodes: readonly EditorSyntaxNode[];
@@ -146,7 +145,7 @@ export function editorLiteralAt(
     if (token.startsWith("//")) return !/[\r\n]$/.test(token);
     if (token.startsWith("/*")) return !token.endsWith("*/");
     if (token.startsWith("<!--")) return !token.endsWith("-->");
-    const quote = token[0];
+    const quote = token.charAt(0);
     if (!"\"'`".includes(quote)) return false;
     if (token.length === 1 || token.at(-1) !== quote) return true;
     let escapes = 0;
@@ -176,6 +175,12 @@ export class EditorSyntax {
   #comments: readonly EditorCommentRegion[] = [];
   #nodes: readonly EditorSyntaxNode[] = [];
 
+  #nodeAt(index: number): EditorSyntaxNode {
+    const node = this.#nodes[index];
+    if (!node) throw new RangeError(`Editor syntax node ${index} is missing`);
+    return node;
+  }
+
   snapshot(text: string, language: CodeEditorLanguage): EditorSyntaxSnapshot {
     const ranges = this.ranges(text, language);
     return { ranges, literals: this.#literals, comments: this.#comments, nodes: this.#nodes };
@@ -198,26 +203,30 @@ export class EditorSyntax {
     // Resolve the innermost node strictly containing the caret. At an edge,
     // navigation starts in the parent so it can enter the adjacent construct.
     for (;;) {
-      const children = this.#nodes[current].children;
+      const children = this.#nodeAt(current).children;
       let low = 0,
         high = children.length;
       while (low < high) {
         const middle = (low + high) >>> 1;
-        if (this.#nodes[children[middle]].to <= offset) low = middle + 1;
+        const child = children[middle];
+        if (child === undefined) throw new RangeError("Editor syntax child is missing");
+        if (this.#nodeAt(child).to <= offset) low = middle + 1;
         else high = middle;
       }
-      const child = itemAt(children, low);
-      if (child === undefined || this.#nodes[child].from >= offset) break;
+      const child = children[low];
+      if (child === undefined || this.#nodeAt(child).from >= offset) break;
       current = child;
     }
     // Traverse toward the nearest meaningful child, skipping separator tokens.
     for (;;) {
-      const children = this.#nodes[current].children;
+      const children = this.#nodeAt(current).children;
       let low = 0,
         high = children.length;
       while (low < high) {
         const middle = (low + high) >>> 1;
-        const child = this.#nodes[children[middle]];
+        const childIndex = children[middle];
+        if (childIndex === undefined) throw new RangeError("Editor syntax child is missing");
+        const child = this.#nodeAt(childIndex);
         if (direction > 0 ? child.to <= offset : child.from < offset) low = middle + 1;
         else high = middle;
       }
@@ -225,7 +234,8 @@ export class EditorSyntax {
       let next: number | undefined;
       while (index >= 0 && index < children.length) {
         const candidate = children[index];
-        const node = this.#nodes[candidate];
+        if (candidate === undefined) throw new RangeError("Editor syntax candidate is missing");
+        const node = this.#nodeAt(candidate);
         if (
           node.children.length ||
           node.to - node.from > 2 ||
@@ -239,17 +249,19 @@ export class EditorSyntax {
       if (next === undefined) break;
       current = next;
     }
-    const node = this.#nodes[current];
+    const node = this.#nodeAt(current);
     if (node.tagEdge === -direction && node.parent >= 0) {
-      const siblings = this.#nodes[this.#nodes[current].parent].children;
-      const mate = siblings.find((index) => this.#nodes[index].tagEdge === direction);
-      if (mate !== undefined) return direction > 0 ? this.#nodes[mate].to : this.#nodes[mate].from;
+      const siblings = this.#nodeAt(this.#nodeAt(current).parent).children;
+      const mate = siblings.find((index) => this.#nodeAt(index).tagEdge === direction);
+      if (mate !== undefined)
+        return direction > 0 ? this.#nodeAt(mate).to : this.#nodeAt(mate).from;
     }
-    const token = node.to - node.from === 1 ? text[node.from] : "";
+    const token = node.to - node.from === 1 ? text.charAt(node.from) : "";
     if (token.length === 1 && (direction > 0 ? "([{".includes(token) : ")]}".includes(token))) {
       const pair = this.brackets(text, language, node.from);
-      if (pair.length === 2 && pair.every((bracket) => bracket.matched))
-        return direction > 0 ? pair[1].offset + 1 : pair[1].offset;
+      const match = pair[1];
+      if (pair.length === 2 && match && pair.every((bracket) => bracket.matched))
+        return direction > 0 ? match.offset + 1 : match.offset;
     }
     return direction > 0 ? node.to : node.from;
   }
@@ -262,18 +274,20 @@ export class EditorSyntax {
     const resolve = (side: -1 | 1) => {
       let current = 0;
       for (;;) {
-        const children = this.#nodes[current].children;
+        const children = this.#nodeAt(current).children;
         let low = 0,
           high = children.length;
         while (low < high) {
           const middle = (low + high) >>> 1;
-          const child = this.#nodes[children[middle]];
+          const childIndex = children[middle];
+          if (childIndex === undefined) throw new RangeError("Editor syntax child is missing");
+          const child = this.#nodeAt(childIndex);
           if (side === 1 ? child.to <= from : child.to < from) low = middle + 1;
           else high = middle;
         }
-        const next = itemAt(children, low);
+        const next = children[low];
         if (next === undefined) return current;
-        const node = this.#nodes[next];
+        const node = this.#nodeAt(next);
         if (side === 1 ? node.from > from : node.from >= from) return current;
         current = next;
       }
@@ -281,12 +295,12 @@ export class EditorSyntax {
     let current = resolve(1);
     if (from === to) {
       const before = resolve(-1),
-        left = this.#nodes[before],
-        right = this.#nodes[current];
+        left = this.#nodeAt(before),
+        right = this.#nodeAt(current);
       if (left.from >= right.from && left.to <= right.to) current = before;
     }
     while (current >= 0) {
-      const node = this.#nodes[current];
+      const node = this.#nodeAt(current);
       if (
         node.parent >= 0 &&
         node.from <= from &&
@@ -332,27 +346,31 @@ export class EditorSyntax {
         high = this.#literals.length;
       while (low < high) {
         const middle = (low + high) >>> 1;
-        if (this.#literals[middle].start <= at) low = middle + 1;
+        const range = this.#literals[middle];
+        if (range && range.start <= at) low = middle + 1;
         else high = middle;
       }
-      const range = itemAt(this.#literals, low - 1);
+      const range = this.#literals[low - 1];
       return range && at < range.end;
     };
+    const charAt = (index: number) => text.charAt(index);
+    const isBracket = (index: number) => "()[]{}".includes(charAt(index)) && charAt(index) !== "";
     const candidates = navigation
       ? [
-          ")]}".includes(text[offset - 1]) ? offset - 1 : -1,
-          "([{".includes(text[offset]) ? offset : -1,
-          "([{".includes(text[offset - 1]) ? offset - 1 : -1,
-          ")]}".includes(text[offset]) ? offset : -1,
+          ")]}".includes(charAt(offset - 1)) && charAt(offset - 1) !== "" ? offset - 1 : -1,
+          "([{".includes(charAt(offset)) && charAt(offset) !== "" ? offset : -1,
+          "([{".includes(charAt(offset - 1)) && charAt(offset - 1) !== "" ? offset - 1 : -1,
+          ")]}".includes(charAt(offset)) && charAt(offset) !== "" ? offset : -1,
         ]
       : [offset, offset - 1];
     const from = candidates.find(
-      (at) => at >= 0 && at < text.length && "()[]{}".includes(text[at]) && !literal(at),
+      (at) => at >= 0 && at < text.length && isBracket(at) && !literal(at),
     );
     if (from === undefined) return [];
     const opening = "([{",
       closing = ")]}",
-      first = text[from];
+      first = charAt(from);
+    if (!first) return [];
     const direction = opening.includes(first) ? 1 : -1;
     const starts = direction === 1 ? opening : closing;
     const ends = direction === 1 ? closing : opening;
@@ -360,13 +378,13 @@ export class EditorSyntax {
     let at = from + direction,
       scanned = 0;
     for (; at >= 0 && at < text.length && scanned < 10_000; at += direction, scanned++) {
-      const character = text[at];
-      if (!"()[]{}".includes(character) || literal(at)) continue;
+      const character = charAt(at);
+      if (!isBracket(at) || literal(at)) continue;
       if (starts.includes(character)) stack.push(character);
       else {
-        const opening = stack.pop();
-        const matched =
-          opening !== undefined && starts.indexOf(opening) === ends.indexOf(character);
+        const previous = stack.pop();
+        if (previous === undefined) throw new Error("Bracket stack became empty before its match");
+        const matched = starts.indexOf(previous) === ends.indexOf(character);
         if (!matched || !stack.length)
           return [
             { offset: from, matched },
@@ -430,7 +448,11 @@ export class EditorSyntax {
           children: [],
           ...(tagEdge ? { tagEdge } : {}),
         });
-        if (parent >= 0) nodes[parent].children.push(index);
+        if (parent >= 0) {
+          const parentNode = nodes[parent];
+          if (!parentNode) throw new RangeError(`Editor syntax parent ${parent} is missing`);
+          parentNode.children.push(index);
+        }
         parents.push(index);
         const kind =
           node.name === "Script"
@@ -455,8 +477,10 @@ export class EditorSyntax {
       // The existing stream language exposes classified tokens as flat syntax
       // nodes. Unclassified identifiers and punctuation remain gaps between them.
       nodes.push({ from: 0, to: text.length, parent: -1, children: [] });
+      const root = nodes[0];
+      if (!root) throw new Error("Wren syntax root is missing");
       for (const range of ranges) {
-        nodes[0].children.push(nodes.length);
+        root.children.push(nodes.length);
         nodes.push({ from: range.start, to: range.end, parent: 0, children: [] });
       }
     }
@@ -467,10 +491,11 @@ export class EditorSyntax {
       highlightTree(this.#tree, highlighter, (start, end, kinds) => {
         if (kinds.split(" ").some((kind) => kind === "comment" || kind === "string"))
           this.#literals.push({ start, end });
-        const sources = kinds.split(" ").map((kind) => formats[kind] ?? {});
-        const format: TextRangeFormat = {};
-        for (const source of sources) Object.assign(format, source);
-        ranges.push({ start, end, format });
+        ranges.push({
+          start,
+          end,
+          format: Object.assign({}, ...kinds.split(" ").map((kind) => formats[kind] ?? {})),
+        });
       });
     if (language === "html" || language === "markdown") {
       const islands: { start: number; end: number }[] = [];
@@ -485,8 +510,10 @@ export class EditorSyntax {
         },
       });
       for (const island of islands) {
-        for (let i = ranges.length - 1; i >= 0; i--)
-          if (ranges[i].start < island.end && ranges[i].end > island.start) ranges.splice(i, 1);
+        for (let i = ranges.length - 1; i >= 0; i--) {
+          const range = ranges[i];
+          if (range && range.start < island.end && range.end > island.start) ranges.splice(i, 1);
+        }
         const embedded = wren(text.slice(island.start, island.end), island.start);
         this.#literals = this.#literals.filter(
           (range) => range.end <= island.start || range.start >= island.end,

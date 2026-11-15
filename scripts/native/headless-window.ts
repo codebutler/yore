@@ -10,9 +10,9 @@ import type {
   NativeSkiaEvent,
   NativeSkiaStatus,
   NativeSkiaWindow,
-} from "../../sdk/platform/native/skia/ffi.ts";
+} from "../../sdk/platform/native/skia/objects.ts";
 import type { SkiaApi, SkiaCanvas, SkiaSurface } from "../../sdk/platform/renderer/skia-api.ts";
-import type { SkiaDesktopGeometry } from "../../sdk/platform/renderer/skia-desktop-environment.ts";
+import type { SkiaDesktopGeometry } from "../../sdk/platform/renderer/skia-frame-contract.ts";
 
 /** One presented frame: RGBA, unpremultiplied, sRGB, `width × height × 4`. */
 export interface HeadlessFrame {
@@ -138,7 +138,7 @@ export function createHeadlessWindow(
           );
           presentedFrame = id;
           presentedAt = performance.now();
-          if (!pixels) throw new Error("Headless frame readback failed");
+          if (!(pixels instanceof Uint8Array)) throw new Error("Headless frame readback failed");
           const frame = {
             width: requested.surfacePixels.width,
             height: requested.surfacePixels.height,

@@ -35,12 +35,12 @@ import { widgetStateIn } from "../host-services.ts";
 import {
   computed,
   effect,
-  root,
   signal,
   untrack,
   type ReadSignal,
   type Signal,
 } from "../../../std/signal.ts";
+import { detachedRoot } from "../../../std/internal/reactive.ts";
 import { Box } from "./box.ts";
 import { EmptyNote } from "./empty-note.ts";
 import { Icon } from "./icon.ts";
@@ -50,7 +50,6 @@ import { Menu } from "../menu-tree.ts";
 import type { WidgetEventResponse } from "../../../platform/renderer/types.ts";
 import { Widget, accentColor, buttonColor, foregroundColor, transparentColor } from "./widget.ts";
 import { widgetKernel } from "../widget-kernel-access.ts";
-import { itemAt } from "../../../std/array.ts";
 
 /** What pressing a palette item does. */
 export type ToolPaletteItemKind = "tool" | "action" | "toggle";
@@ -71,6 +70,9 @@ export interface ToolPaletteItem {
    *  option (Burst's Snap), shown pressed while `toggled`, reported by
    *  `onToggle`. */
   readonly kind?: ToolPaletteItemKind;
+  /** With `dragTools`, whether this tool drags out (true by default; a
+   *  designer's Pointer places nothing, so it does not). */
+  readonly drags?: boolean;
 }
 
 /** A run of buttons; a rule separates it from the group before. */
@@ -212,10 +214,8 @@ export class ToolPalette<T extends string = string> extends Widget {
   #onAction: ((id: string) => void) | null = null;
   #onToggle: ((id: string) => void) | null = null;
   #onLock: ((tool: T) => void) | null = null;
-  #onDrop: ((tool: T, clientX: number, clientY: number) => void) | null = null;
-  #dropHandler(): ((tool: T, clientX: number, clientY: number) => void) | null {
-    return this.#onDrop;
-  }
+  /** Whether the tools drag out (`dragTools`). */
+  readonly #toolDrag = signal(false);
   /** The roving tab stop: the last cell the keyboard or a click landed on,
    *  stamped with the main tool active at the time. A tool change made
    *  elsewhere (a shortcut) moves the stop back to the new active tool. */
@@ -389,10 +389,19 @@ export class ToolPalette<T extends string = string> extends Widget {
     return this;
   }
 
-  /** A tool was dragged out of the palette and released at a screen point. */
-  onToolDrop(handler: (tool: T, clientX: number, clientY: number) => void): this {
-    this.#onDrop = handler;
+  /**
+   * Lets the user drag a tool out of the palette onto a widget that allows
+   * drops (a designer's surface). The drag is the toolkit's own, so its
+   * outline follows the pointer, and it carries `{"tool": id}` as its data.
+   */
+  dragTools(on = true): this {
+    this.#toolDrag.set(on);
     return this;
+  }
+
+  /** Whether the tools drag out (`dragTools`). */
+  isDragTools(): boolean {
+    return this.#toolDrag.get();
   }
 
   /** The tool the app keeps armed for repeated use (a designer's "sticky"
@@ -641,29 +650,10 @@ export class ToolPalette<T extends string = string> extends Widget {
     }
 
     const id = item.id;
-    let drag: { pointer: number; x: number; y: number; moved: boolean } | null = null;
-    let suppressClick = false;
-    face.onPointer((event) => {
-      if (!this.#onDrop || (item.kind ?? "tool") !== "tool") return;
-      if (event.phase === "down" && event.button === 0) {
-        drag = { pointer: event.pointerId, x: event.clientX, y: event.clientY, moved: false };
-        face.capturePointer(event.pointerId);
-      } else if (drag && event.pointerId === drag.pointer) {
-        if (event.phase === "move")
-          drag.moved ||= Math.abs(event.clientX - drag.x) + Math.abs(event.clientY - drag.y) > 5;
-        if (event.phase === "up" || event.phase === "cancel") {
-          face.releasePointer(drag.pointer);
-          if (event.phase === "up" && drag.moved) {
-            suppressClick = true;
-            setTimeout(() => {
-              suppressClick = false;
-            }, 0);
-            this.#dropHandler()?.call(this, id as T, event.clientX, event.clientY);
-          }
-          drag = null;
-        }
-      }
-    });
+    // A tool drags out through the toolkit's drag (drag-drop.ts), which draws
+    // the outline that follows the pointer and swallows the release's click.
+    if ((item.kind ?? "tool") === "tool" && item.drags !== false)
+      face.dragData({ tool: id }).own(effect(() => face.draggable(this.#toolDrag.get())));
     if (item.kind === "toggle") {
       face
         .bindPressed(computed(() => this.#toggled.get().has(id)))
@@ -680,17 +670,13 @@ export class ToolPalette<T extends string = string> extends Widget {
     widgetKernel(face).interactions({ localKeys: TOOL_PALETTE_KEYS });
     widgetKernel(
       face.onClick((sample) => {
-        if (suppressClick) {
-          suppressClick = false;
-          return;
-        }
         this.#roveTo(index);
         this.#activate(index);
         // The second click of a double-click: pick first, then lock.
         if (sample.clickCount > 1 && (item.kind ?? "tool") === "tool" && run.selection === null)
           this.#onLock?.(item.id as T);
       }),
-    ).onKeyEvent((event): WidgetEventResponse | undefined => {
+    ).onKeyEvent((event): WidgetEventResponse | void => {
       if (event.kind !== "down" || event.composing) return;
       const { ctrl, meta, alt } = event.modifiers;
       if (ctrl || meta || alt) return;
@@ -704,7 +690,7 @@ export class ToolPalette<T extends string = string> extends Widget {
       if (next === null) return;
       if (next !== index) {
         this.#roveTo(next);
-        this.#cells[next].widget.focus();
+        this.#cells[next]?.widget.focus();
       }
       return { type: "consume" };
     });
@@ -727,7 +713,7 @@ export class ToolPalette<T extends string = string> extends Widget {
     this.#lockable = true;
     // Its own root: `bindLocked` calls this from inside its effect, whose next
     // run would otherwise dispose the bindings made here.
-    root(() => {
+    detachedRoot(() => {
       for (const cell of this.#cells)
         if ((cell.item.kind ?? "tool") === "tool" && cell.run.selection === null)
           this.#lockFace(cell.widget, cell.item.id);
@@ -739,7 +725,7 @@ export class ToolPalette<T extends string = string> extends Widget {
   }
 
   #activate(index: number): void {
-    const cell = itemAt(this.#cells, index);
+    const cell = this.#cells[index];
     if (!cell) return;
     const { item, run } = cell;
     if (item.kind === "action") this.#onAction?.(item.id);
@@ -761,7 +747,7 @@ export class ToolPalette<T extends string = string> extends Widget {
     const up = key === "ArrowUp";
     const runs = this.#runs.filter((run) => this.#runShown(run));
     const runIndex = runs.findIndex((run) => index >= run.start && index < run.start + run.count);
-    const run = itemAt(runs, runIndex);
+    const run = runs[runIndex];
     if (!run) return index;
     const columns = this.#columns.get();
     const offset = index - run.start;
@@ -771,7 +757,7 @@ export class ToolPalette<T extends string = string> extends Widget {
     const target = up ? row - 1 : row + 1;
     if (target >= 0 && target < rows)
       return run.start + Math.min(target * columns + column, run.count - 1);
-    const other = itemAt(runs, runIndex + (up ? -1 : 1));
+    const other = runs[runIndex + (up ? -1 : 1)];
     if (!other) return index;
     const base = up ? (Math.ceil(other.count / columns) - 1) * columns : 0;
     return other.start + Math.min(base + column, other.count - 1);

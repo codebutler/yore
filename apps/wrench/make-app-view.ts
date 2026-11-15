@@ -95,7 +95,9 @@ export function makeAppBody(
   },
 ): MakeAppBody {
   const name = signal(initial.name);
-  const icon = signal(initial.icon || MADE_APP_ICONS[0].id);
+  const firstIcon = MADE_APP_ICONS[0];
+  if (firstIcon === undefined) throw new Error("Make App icon list is empty");
+  const icon = signal(initial.icon || firstIcon.id);
   const target = signal(initial.target ?? itemAt(opts.targets, 0)?.id ?? "");
   let startMenu = initial.startMenu;
   let desktop = initial.desktop;

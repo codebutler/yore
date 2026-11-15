@@ -27,7 +27,7 @@ const listBox = (file) => ({
     args.length === 0
       ? { args: "", chain: "" }
       : args.length === 1
-        ? { args: "", chain: `.options(${args[0]})` }
+        ? { args: "", chain: `.options(${String(args[0])})` }
         : null,
 });
 

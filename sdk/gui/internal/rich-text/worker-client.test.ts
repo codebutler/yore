@@ -1,5 +1,7 @@
-import assert from "node:assert/strict";
-import { requiredProperty } from "../../../std/testing/required.ts";
+import { controlledEditorWorker } from "../editor-worker-host.fixture.ts";
+import type { RichWorkerRequest, RichWorkerReply } from "./worker-contract.ts";
+import { workerService } from "../../../platform/host-worker.ts";
+import { webWorker } from "../../../platform/web-worker.ts";
 import { expect, test } from "bun:test";
 import { RichEditingWorker } from "./worker-client.ts";
 
@@ -30,12 +32,9 @@ test("real rich worker owns edits, provisional composition and history", async (
       baseRevision: 0,
       command: { type: "read" },
     });
-    expect(
-      await stale.catch((error: unknown) => {
-        assert(error instanceof Error);
-        return error.message;
-      }),
-    ).toBe("Rich editing command has a stale base revision");
+    expect(await stale.catch((error: Error) => error.message)).toBe(
+      "Rich editing command has a stale base revision",
+    );
   } finally {
     await client.dispose();
   }
@@ -46,8 +45,6 @@ test("real worker delegates custom URL decisions in order and preserves local er
   const failure = { code: "LINK_POLICY_FAILED" };
   const client = new RichEditingWorker((href) => {
     seen.push(href);
-    // Preserve the deliberate non-Error sentinel identity asserted by this failure oracle.
-    // oxlint-disable-next-line typescript/only-throw-error
     if (href === "fail:item") throw failure;
     return href.startsWith("allow:");
   });
@@ -66,7 +63,7 @@ test("real worker delegates custom URL decisions in order and preserves local er
           content: { type: "html", html: '<a href="fail:item">x</a>' },
         },
       })
-      .catch((error: unknown) => error);
+      .catch((error) => error);
     expect(result).toBe(failure);
     const after = await client.apply({
       session: client.session,
@@ -85,18 +82,9 @@ test("dispose awaits the exact termination promise, rejects pending work and is 
   const terminated = new Promise<void>((resolve) => {
     finish = resolve;
   });
-  const worker = {
-    onmessage: null,
-    onerror: null,
-    onmessageerror: null,
-    postMessage() {},
-    terminate: () => terminated,
-  };
-  const client = new RichEditingWorker(
-    () => false,
-    () => worker as unknown as Worker,
-  );
-  const opened = client.open("pending").catch((error: unknown) => error);
+  const host = controlledEditorWorker<RichWorkerRequest, RichWorkerReply>(() => terminated);
+  const client = new RichEditingWorker(() => false, host.spawn);
+  const opened = client.open("pending").catch((error) => error);
   const disposal = client.dispose();
   expect(client.dispose()).toBe(disposal);
   expect((await opened).name).toBe("AbortError");
@@ -115,62 +103,47 @@ test("termination failure retains identity and a crashed owner never silently re
   const failure = { cause: "worker crashed" },
     retirement = { cause: "termination failed" };
   let spawned = 0;
-  const worker = {
-    onmessage: null,
-    onerror: null as ((event: ErrorEvent) => void) | null,
-    onmessageerror: null,
-    postMessage() {},
-    // Preserve the deliberate non-Error sentinel identity asserted by this failure oracle.
-    // oxlint-disable-next-line typescript/prefer-promise-reject-errors
-    terminate: () => Promise.reject(retirement),
-  };
+  const host = controlledEditorWorker<RichWorkerRequest, RichWorkerReply>(() =>
+    Promise.reject(retirement),
+  );
   const client = new RichEditingWorker(
     () => false,
     () => {
       spawned++;
-      return worker as unknown as Worker;
+      return host.spawn();
     },
   );
-  const opened = client.open("pending").catch((error: unknown) => error);
-  requiredProperty(
-    worker,
-    "onerror",
-    "termination failure retains identity and a crashed owner never silently respawns requires stable method onerror",
-  ).onerror({ error: failure } as ErrorEvent);
+  const opened = client.open("pending").catch((error) => error);
+  host.fail(failure);
   expect(await opened).toBe(failure);
   expect(
     await client
       .apply({ session: client.session, baseRevision: 0, command: { type: "read" } })
-      .catch((error: unknown) => error),
+      .catch((error) => error),
   ).toBe(failure);
   expect(spawned).toBe(1);
-  expect(await client.dispose().catch((error: unknown) => error)).toBe(retirement);
+  expect(await client.dispose().catch((error) => error)).toBe(retirement);
 });
 
 test("a malformed success reply rejects and retires the worker instead of publishing success", async () => {
-  let stopped = false;
-  const worker = {
-    onmessage: null as ((event: MessageEvent) => void) | null,
-    onerror: null,
-    onmessageerror: null,
-    postMessage() {},
-    terminate() {
-      stopped = true;
-    },
-  };
+  const service = workerService<RichWorkerRequest, RichWorkerReply>("malformed rich fixture");
+  const release = service.bind(() =>
+    webWorker(
+      new Worker(new URL("./malformed-worker.fixture.ts", import.meta.url), { type: "module" }),
+    ),
+  );
+  const owned = service.create();
   const client = new RichEditingWorker(
     () => false,
-    () => worker as unknown as Worker,
+    () => owned,
   );
-  const opened = client.open("x").catch((error: unknown) => error);
-  requiredProperty(
-    worker,
-    "onmessage",
-    "a malformed success reply rejects and retires the worker instead of publishing success requires stable method onmessage",
-  ).onmessage({ data: { type: "result", id: 1, ok: true, snapshot: {} } } as MessageEvent);
-  expect(await opened).toBeInstanceOf(Error);
-  expect(stopped).toBe(true);
-  await client.dispose();
+  try {
+    await expect(client.open("x")).rejects.toBeInstanceOf(Error);
+    await client.dispose();
+    expect(owned.signal.aborted).toBe(true);
+  } finally {
+    await release();
+  }
 });
 
 test("queued typing uses the preceding caret while delayed replacement retains its revision", async () => {
@@ -195,10 +168,7 @@ test("queued typing uses the preceding caret while delayed replacement retains i
           content: { type: "text", text: "late" },
         },
       })
-      .catch((error: unknown) => {
-        assert(error instanceof Error);
-        return error.message;
-      });
+      .catch((error: Error) => error.message);
     await selection;
     const results = await Promise.all(typed);
     expect(results.map((result) => result.current.html)).toEqual([
@@ -224,10 +194,7 @@ test("queued composition commits before following typing, and rejected input can
     const second = client.input({ type: "preedit", text: "日本", start: 2, length: 0 });
     const rejected = client
       .input({ type: "insert-text", text: "wrong" })
-      .catch((error: unknown) => {
-        assert(error instanceof Error);
-        return error.message;
-      });
+      .catch((error: Error) => error.message);
     const commit = client.input({ type: "commit-composition" });
     const typed = client.input({ type: "insert-text", text: "語" });
     await opened;
@@ -239,10 +206,9 @@ test("queued composition commits before following typing, and rejected input can
     expect(result.current.html).toBe("<p>日本語x</p>");
     expect(result.undo).toEqual(["Composition", "Typing"]);
     expect(
-      await client.input({ type: "insert-text", text: "blocked" }, true).catch((error: unknown) => {
-        assert(error instanceof Error);
-        return error.message;
-      }),
+      await client
+        .input({ type: "insert-text", text: "blocked" }, true)
+        .catch((error: Error) => error.message),
     ).toBe("Rich editing document is read only");
     expect((await client.input({ type: "undo" })).current.html).toBe("<p>日本x</p>");
   } finally {
@@ -337,10 +303,7 @@ test("selection fragment reads are version-bound, read-only and stable across la
         baseRevision: revision,
         command: { type: "read-selection-fragment" },
       })
-      .catch((error: unknown) => {
-        assert(error instanceof Error);
-        return error;
-      });
+      .catch((error: Error) => error);
     expect(failure).toBeInstanceOf(Error);
     expect((failure as Error).message).toContain("stale base revision");
     trace("asserted");
@@ -416,4 +379,25 @@ test("worker confirms shared link edits and exact-caret link lookup", async () =
   } finally {
     await client.dispose();
   }
+});
+
+test("realm shutdown wakes every shared policy waiter before the thread is retired", async () => {
+  let wokeBeforeTermination = false;
+  const host = controlledEditorWorker<RichWorkerRequest, RichWorkerReply>(async () => {
+    wokeBeforeTermination = host.sent.every(
+      (request) => Atomics.load(new Int32Array(request.policyReply), 0) === 3,
+    );
+  });
+  const client = new RichEditingWorker(() => true, host.spawn);
+  const first = client.open("pending").catch((error: unknown) => error);
+  const second = client
+    .input({ type: "insert-text", text: "queued" })
+    .catch((error: unknown) => error);
+  expect(host.sent.length).toBe(2);
+  await host.release();
+  expect(await first).toMatchObject({ message: "editor fixture worker disposed" });
+  expect(await second).toBe(await first);
+  expect(wokeBeforeTermination).toBe(true);
+  expect(host.listeners()).toBe(0);
+  await client.dispose();
 });

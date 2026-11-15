@@ -3,6 +3,7 @@
 // the gecko.js wrapper's options and methods to the session protocol, and
 // turns the wrapper's page callbacks (prompts, pickers, saves, sockets, the
 // clipboard) into requests the page answers.
+import { Gecko as VendoredGecko } from "../../../../vendor/gecko/gecko.mjs";
 import {
   installGeckoWorkerHost,
   type GeckoWorkerHost,
@@ -264,7 +265,6 @@ async function boot(message: GeckoBoot): Promise<void> {
   );
   const forward = exported ? workerBitmapForwarder(message, "canvas") : null;
   let publishOverlay: (() => void) | null = null;
-  const engineUrl = URL.createObjectURL(message.js);
   const wasmUrl = URL.createObjectURL(message.wasm);
   host = installGeckoWorkerHost({
     engineUrl: import.meta.url,
@@ -296,7 +296,7 @@ async function boot(message: GeckoBoot): Promise<void> {
   // the render thread (or need nothing where the renderer shows the canvas).
   const publish = gpu ? null : workerFramePublisher(message, "canvas", surface);
   if (gpu && overlay) publishOverlay = workerFramePublisher(message, "overlay", overlay);
-  const { Gecko } = (await import(/* @vite-ignore */ engineUrl)) as { Gecko: GeckoConstructor };
+  const Gecko = VendoredGecko as unknown as GeckoConstructor;
   if (isStopped()) return;
   const lookupScope = createScopeIndexLookup(() => scopes);
   engine = new Gecko({

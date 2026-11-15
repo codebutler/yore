@@ -8,7 +8,7 @@ import { runBootSession, revealDesktop, reportBootProgress } from "./boot-sessio
 import { startDesktop, type DesktopBootOptions } from "./boot.ts";
 import { armUiSounds } from "./ui-sounds/index.ts";
 import { dispatchUrl } from "../sdk/system/urls.ts";
-import type { DesktopHostPlatform } from "./desktop-runtime.ts";
+import type { DesktopHostPlatform } from "./desktop-runtime-composition.ts";
 
 // Promise rejection handlers forward the logger's opaque completion; keep
 // runtime console member lookup, receiver and promise adoption unchanged.

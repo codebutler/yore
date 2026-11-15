@@ -164,7 +164,7 @@ describe("on the VM", () => {
     }
   });
 
-  test("a Fill control in a slot keeps its designed width until the slot has a size, then stretches with it", async () => {
+  test("a Fill control in a slot keeps its designed width until the slot has a size, then fills it inside its inset", async () => {
     const sample = await run(slotFillForm());
     try {
       expect(sample.vm.errors()).toEqual([]);
@@ -177,16 +177,18 @@ describe("on the VM", () => {
       expect(before.at).toEqual({ x: 8, y: 8, w: 60, h: 24 });
       const width = before.frame.w;
       expect(width).toBeGreaterThan(68);
-      // The slot reports its first size: the control is anchored to it from
-      // its designed rectangle.
+      // The slot reports its first size: a slot has no designed size, so the
+      // gap the rectangle leaves in that first size means nothing (it is
+      // whatever size the window opened at). The Fill axis keeps its leading
+      // inset at the far edge too; the Fixed axis stays where it was.
       await sample.emit({ type: "resize", id: pane.id, width, height: before.frame.h });
-      expect(input.state.layout.right).toEqual({ unit: "px", value: width - 8 - 60 });
-      expect(laidOut(box, input, pane).at).toEqual({ x: 8, y: 8, w: 60, h: 24 });
+      expect(input.state.layout.right).toEqual({ unit: "px", value: 8 });
+      expect(laidOut(box, input, pane).at).toEqual({ x: 8, y: 8, w: width - 16, h: 24 });
       // The slot grows: the Fill control grows by as much.
       sample.widget("c_split").width(400);
       const after = laidOut(box, input, pane);
       expect(after.frame.w).toBeGreaterThan(width);
-      expect(after.at).toEqual({ x: 8, y: 8, w: 60 + (after.frame.w - width), h: 24 });
+      expect(after.at).toEqual({ x: 8, y: 8, w: after.frame.w - 16, h: 24 });
     } finally {
       await sample.vm.dispose();
     }

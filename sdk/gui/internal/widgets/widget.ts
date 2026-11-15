@@ -523,6 +523,7 @@ export const length = (value: LengthValue): Length => {
   if (token === "100%") return fillLength();
   if (token === "fit-content") return contentLength();
   if (token === "max-content") return maxContentLength();
+  if (token === "min-content") return { unit: "min-content" };
   if (token === "none") return { unit: "none" };
   const match = /^(-?(?:\d+\.?\d*|\.\d+))(px|em|%|vw|vh)$/.exec(token);
   if (!match) throw new Error(`unsupported retained length: ${value}`);
@@ -651,9 +652,11 @@ export class Widget extends WidgetNode {
         saturation: "saturation" in changes ? changes.saturation : rest.saturation,
         motion: "motion" in changes ? changes.motion : rest.motion,
       };
-      return super.paint({ ...changes, ...this.#keyframePresentation() });
+      super.paint({ ...changes, ...this.#keyframePresentation() });
+      return this;
     }
-    return super.paint(changes);
+    super.paint(changes);
+    return this;
   }
 
   #authoredTransform(): PaintState["transform"] {
@@ -991,6 +994,11 @@ export class Widget extends WidgetNode {
     return this.state.semantics.label ?? "";
   }
 
+  /** Follows a signal with the name a screen reader says for the widget. */
+  bindAriaLabel(value: ReadSignal<string>): this {
+    return this.own(effect(() => this.ariaLabel(value.get())));
+  }
+
   /**
    * A widget names itself through `semantics({ label })`: that is its own name,
    * and a name given with `ariaLabel` is kept over it.
@@ -1274,7 +1282,9 @@ export class Widget extends WidgetNode {
     if (!Number.isFinite(grow) || !Number.isFinite(shrink)) {
       throw new Error(`unsupported retained flex shorthand: ${value}`);
     }
-    return this.layout({ grow, shrink, basis: length(match[3]) });
+    const basis = match[3];
+    if (basis === undefined) throw new Error(`unsupported retained flex shorthand: ${value}`);
+    return this.layout({ grow, shrink, basis: length(basis) });
   }
 
   /** Positions the widget where it flows, and makes it the frame its absolutely placed children use. */
@@ -2099,6 +2109,11 @@ export class Widget extends WidgetNode {
     return this.paint({ opacity: value });
   }
 
+  /** How opaque the widget is, from 0 (invisible) to 1. */
+  getOpacity(): number {
+    return this.state.paint.opacity ?? 1;
+  }
+
   /** Paint this subtree as the desktop would in light or dark mode — theme
    *  colours and light/dark pairs resolve for that mode, in the user's
    *  current accent — whatever mode the desktop is in; null follows the
@@ -2404,9 +2419,14 @@ export class Widget extends WidgetNode {
     return this.paint({ typography: { ...this.state.paint.typography, letterSpacing: value } });
   }
 
-  /** Ends text that does not fit with an ellipsis (…) instead of wrapping it. */
-  ellipsis(): this {
-    return this.paint({ typography: { ...this.state.paint.typography, ellipsis: true } });
+  /** Ends text that does not fit with an ellipsis (…) instead of wrapping it (false: wraps again). */
+  ellipsis(on = true): this {
+    return this.paint({ typography: { ...this.state.paint.typography, ellipsis: on } });
+  }
+
+  /** Whether text that does not fit ends with an ellipsis. */
+  isEllipsis(): boolean {
+    return this.state.paint.typography?.ellipsis === true;
   }
 
   /**
@@ -3558,6 +3578,7 @@ export class Widget extends WidgetNode {
       }
       if (host !== active.sourceHost) return { host, item: null, id: null, after: true };
     }
+    return undefined;
   }
 
   #reorderItems(): Widget[] {

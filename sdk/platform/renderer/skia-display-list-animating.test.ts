@@ -428,3 +428,191 @@ test("theme/scale/font change repaints cached display-list roots", async () => {
     h.dispose();
   }
 });
+
+// A widget motion (a tray icon's traffic flash: `#539 box [brightness]`) used
+// to send the whole taskbar direct for every frame of the flash. A motion of
+// paint-only properties (opacity, brightness, colours) keeps the list and
+// repaints only the moving node's extent, as a painter animation does.
+
+/** A taskbar-shaped row: captions, and a small tray icon box to flash. */
+function trayRow(build: (icon: Box) => void) {
+  return () => {
+    const icon = new Box()
+      .w(16)
+      .h(16)
+      .background(Color.rgb(40, 90, 160))
+      .brightness(1);
+    build(icon);
+    const root = new Box()
+      .flow("row")
+      .w(300)
+      .h(40)
+      .p(8)
+      .gap(8)
+      .items("center")
+      .background(Color.rgb(236, 236, 242))
+      .child(new Text("Start"))
+      .child(new Text("Mail — Inbox"))
+      .child(icon);
+    return { root, icon };
+  };
+}
+
+test("a paint-only widget motion repaints only the moving node's extent", () => {
+  const icons: Box[] = [];
+  const h = harness(
+    300,
+    40,
+    trayRow((icon) => icons.push(icon)),
+  );
+  try {
+    h.frame();
+    h.frame();
+    // The flash: brightness up over 220 ms, as the tray's pulse does.
+    for (const icon of icons) icon.motion(["brightness"], 220, "linear").brightness(1.6);
+    let next = h.frame();
+    expect(h.cached.tree.widgetMotion.active).toBe(true);
+    expect(difference(next.ours, next.theirs)).toEqual(SAME);
+    const outcomes: string[] = [];
+    for (const time of [40, 80, 120, 160, 200]) {
+      h.clock.time = time;
+      h.cached.walks.full = h.cached.walks.culled = 0;
+      next = h.frame();
+      outcomes.push(`${next.paint.outcome}${next.paint.detail ? ` (${next.paint.detail})` : ""}`);
+      // Kept: the list is drawn around the icon, which alone repaints.
+      expect(h.cached.tree.blitPlanKind()).toBe("around");
+      expect(h.cached.walks).toEqual({ full: 0, culled: 1 });
+      expect(difference(next.ours, next.theirs)).toEqual(SAME);
+    }
+    expect(outcomes).toEqual(Array(5).fill("reused (animating extents: 1)"));
+    // Past its end: the motion stops, and the list records the end state once.
+    h.clock.time = 260;
+    next = h.frame();
+    expect(h.cached.tree.widgetMotion.active).toBe(false);
+    expect(difference(next.ours, next.theirs).max).toBeLessThanOrEqual(1);
+    h.clock.time = 300;
+    next = h.frame();
+    next = h.frame();
+    expect(next.paint.outcome).toBe("reused");
+    expect(next.paint.detail).toBeUndefined();
+    expect(difference(next.ours, next.theirs)).toEqual(SAME);
+  } finally {
+    h.dispose();
+  }
+});
+
+test("a widget motion of a layout or transform property still paints the list direct", () => {
+  for (const [property, change] of [
+    ["width", (icon: Box) => icon.motion(["width"], 220, "linear").w(40)],
+    ["transform", (icon: Box) => icon.motion(["transform"], 220, "linear").translate(6, 0)],
+  ] as const) {
+    const icons: Box[] = [];
+    const h = harness(
+      300,
+      40,
+      trayRow((icon) => icons.push(icon)),
+    );
+    try {
+      h.frame();
+      h.frame();
+      for (const icon of icons) change(icon);
+      h.frame();
+      h.clock.time = 80;
+      const next = h.frame();
+      expect({ property, outcome: next.paint.outcome }).toEqual({
+        property,
+        outcome: "direct:motion",
+      });
+      expect(difference(next.ours, next.theirs)).toEqual(SAME);
+    } finally {
+      h.dispose();
+    }
+  }
+});
+
+// The taskbar's hover sweep: a layout motion (a button's width) ends while a
+// paint-only fade on the same root still runs. Keeping the list then
+// re-recorded it for the new layout, a record thrown away when the fade
+// ended (+0.4 ms on the sweep's p95). It paints direct until every motion
+// ends, then records once.
+test("a layout motion that ends mid-fade paints direct and records once at the fade's end", () => {
+  const rows: { grow: Box; fade: Box }[] = [];
+  const h = harness(300, 40, () => {
+    const grow = new Box()
+      .w(16)
+      .h(16)
+      .background(Color.rgb(40, 90, 160));
+    const fade = new Box()
+      .w(16)
+      .h(16)
+      .background(Color.rgb(160, 90, 40))
+      .brightness(1);
+    rows.push({ grow, fade });
+    const root = new Box()
+      .flow("row")
+      .w(300)
+      .h(40)
+      .p(8)
+      .gap(8)
+      .items("center")
+      .background(Color.rgb(236, 236, 242))
+      .child(new Text("Start"))
+      .child(grow)
+      .child(fade);
+    return { root };
+  });
+  try {
+    h.frame();
+    h.frame();
+    for (const { grow, fade } of rows) {
+      grow.motion(["width"], 100, "linear").w(24);
+      fade.motion(["brightness"], 300, "linear").brightness(1.6);
+    }
+    const outcomes: string[] = [];
+    for (const time of [0, 40, 80, 120, 160, 200, 240, 280, 340, 380, 420]) {
+      h.clock.time = time;
+      const next = h.frame();
+      outcomes.push(`${time} ${next.paint.outcome}`);
+      expect({ time, ...difference(next.ours, next.theirs) }).toEqual({ time, ...SAME });
+    }
+    // The width settles inside the 120 ms flush; the brightness runs on.
+    expect(outcomes.slice(0, 8)).toEqual(
+      [0, 40, 80, 120, 160, 200, 240, 280].map((time) => `${time} direct:motion`),
+    );
+    expect(outcomes.slice(8)).toEqual(["340 recorded", "380 reused", "420 reused"]);
+  } finally {
+    h.dispose();
+  }
+});
+
+test("a paint-only widget motion too wide to draw around is refused as motion", () => {
+  const boxes: Box[] = [];
+  const h = harness(300, 40, () => {
+    const wide = new Box()
+      .w(280)
+      .h(32)
+      .background(Color.rgb(40, 90, 160))
+      .brightness(1);
+    boxes.push(wide);
+    const root = new Box()
+      .w(300)
+      .h(40)
+      .p(4)
+      .background(Color.rgb(236, 236, 242))
+      .child(wide);
+    return { root };
+  });
+  try {
+    h.frame();
+    h.frame();
+    for (const wide of boxes) wide.motion(["brightness"], 220, "linear").brightness(1.6);
+    h.frame();
+    h.clock.time = 80;
+    const next = h.frame();
+    expect(next.paint.outcome).toBe("direct:motion");
+    expect(next.paint.detail).toContain("extents cover");
+    expect(difference(next.ours, next.theirs)).toEqual(SAME);
+  } finally {
+    h.dispose();
+  }
+});

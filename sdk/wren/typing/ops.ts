@@ -1,3 +1,4 @@
+import { defined as checkedInvariant } from "../invariants.ts";
 import { itemAt } from "../../std/array.ts";
 // What the language service asks of a Type (docs/superpowers/plans/
 // 2026-09-29-wren-type-hints.md, slice T5c): which classes answer a member
@@ -74,7 +75,9 @@ export function receiverClasses(type: Type): { name: string; static: boolean }[]
 /** The one class a type answers with (Null dropped), or undefined. */
 export function className(type: Type): string | undefined {
   const classes = receiverClasses(type);
-  return classes?.length === 1 ? classes[0].name : undefined;
+  return classes?.length === 1
+    ? checkedInvariant(classes[0], "required classes[0]").name
+    : undefined;
 }
 
 /** Whether it is a class itself (`Contacts` in `Contacts.load()`), not an

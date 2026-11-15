@@ -1,19 +1,16 @@
 // Audio POLICY: the desktop-wide master volume/mute preference (persisted +
 // mirrored on the bus) and the system beep.
 //
-// The Web Audio MECHANISM — the single AudioContext, the master gain, the
-// analysers, the DOM-free readers over them, worklet-module loading, and the
-// PCM/mix/DAC scheduling buses — lives one layer down in
-// `sdk/platform/audio.ts`, so that nothing under `sdk/` has to import upward
-// to reach an AudioContext (see that file's header for the full
-// mechanism/policy line). Import the plumbing from there; import the
-// preferences and the beep from here. The volume state and its bus property
-// are audio/internal/volume.ts.
+// Portable playback operations live in sdk/platform/audio.ts. The selected
+// output host owns native PCM; browser and graph-worker composition explicitly
+// bind the Web Audio realization in sdk/platform/web-audio.ts. This policy
+// module keeps preferences and public playback lifetimes without importing a
+// graph implementation. The volume state and its bus property are
+// audio/internal/volume.ts.
 //
-// All backend-specific synthesis logic (instrument loading, drum synthesis,
-// GM patch mapping, FluidSynth/SoundFont init) lives in the MIDI backend
-// modules (js/midi-fluidsynth.ts + apps/amp/backend-*.ts) — neither this
-// module nor the platform one knows anything about them.
+// MIDI implementations are supplied through the platform synth factory. The
+// public Synth owns song and note lifetimes; the bound implementation owns
+// SoundFont loading and its graph resources.
 
 /**
  * The desktop's sound: the master volume every program plays at, mute, and
@@ -29,6 +26,7 @@
  * @wren-service
  */
 
+import { requiredValue as checkedInvariant } from "../platform/required-value.ts";
 import { readLocalStorage } from "../platform/storage.ts";
 import {
   audioNow,
@@ -41,7 +39,7 @@ import {
   readWaveData,
   type SoundPlayback,
 } from "../platform/audio.ts";
-import { FluidSynthBackend } from "../platform/vendors/fluid-synth.ts";
+import { createMidiSynthBackend, type MidiSynthBackend } from "../platform/midi-synth.ts";
 import { ensureMidiParser, parseMidi } from "../platform/vendors/midi-parser.ts";
 import { firstNoteSec, startPlaybackLoop, unwrapRiffMidi } from "./midi-playback.ts";
 import { mutedNow, storeMuted, storeVolume, volumeNow } from "./audio/internal/volume.ts";
@@ -441,7 +439,10 @@ export class SoundStream {
     const channels = Array.from({ length: this.#channels }, () => new Float32Array(n));
     for (let i = 0; i < n; i++)
       for (let c = 0; c < this.#channels; c++)
-        channels[c][i] = Math.max(-1, Math.min(1, samples[i * this.#channels + c] ?? 0));
+        checkedInvariant(channels[c], "required channels[c]")[i] = Math.max(
+          -1,
+          Math.min(1, samples[i * this.#channels + c] ?? 0),
+        );
     this.#player.play(this.#rate, channels);
   }
 
@@ -470,7 +471,7 @@ export interface SongOptions {
   readonly fromSeconds?: number;
 }
 
-let makeSynth: (backend: FluidSynthBackend) => Synth;
+let makeSynth: (backend: MidiSynthBackend) => Synth;
 
 /**
  * A General MIDI synthesizer (the SoundFont Settings chose): play notes on it, or a whole MIDI song.
@@ -490,7 +491,7 @@ let makeSynth: (backend: FluidSynthBackend) => Synth;
  * ```
  */
 export class Synth {
-  readonly #backend: FluidSynthBackend;
+  readonly #backend: MidiSynthBackend;
   #song: { duration: number; skip: number; loop: boolean } | null = null;
   #watch: { stop(): void } | null = null;
   readonly #ended: (() => void)[] = [];
@@ -501,7 +502,7 @@ export class Synth {
     makeSynth = (backend) => new Synth(backend);
   }
 
-  private constructor(backend: FluidSynthBackend) {
+  private constructor(backend: MidiSynthBackend) {
     this.#backend = backend;
   }
 
@@ -640,7 +641,7 @@ export class Synth {
  * Starts a General MIDI synthesizer; loading its SoundFont takes a moment the first time.
  */
 export async function synth(options: { signal?: AbortSignal } = {}): Promise<Synth> {
-  const backend = new FluidSynthBackend(soundFontUrl());
+  const backend = createMidiSynthBackend(soundFontUrl());
   try {
     await backend.init();
   } catch (error) {

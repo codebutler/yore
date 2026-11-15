@@ -13,7 +13,10 @@ import type { ThemeColor } from "./types.ts";
 
 /** A colour as CSS serializes a computed one: `rgb(r, g, b)`, or
  *  `rgba(r, g, b, a)` when it is not opaque. */
-export function computedCssColor([r, g, b, a]: readonly number[]): string {
+export function computedCssColor(channels: readonly number[]): string {
+  const [r, g, b, a] = channels;
+  if (r === undefined || g === undefined || b === undefined || a === undefined)
+    throw new RangeError("Computed rich text color requires four channels");
   const channel = (value: number) => Math.round(Math.min(1, Math.max(0, value)) * 255);
   const alpha = Math.round(Math.min(1, Math.max(0, a)) * 1000) / 1000;
   return alpha === 1

@@ -29,6 +29,11 @@ if (import.meta.main && process.argv[2] === "child") {
     bootUser: "Teapot Test",
   });
   await desktop.ready;
+  const surfaces = desktop.renderer.workerSurfaces;
+  assert.ok(surfaces, "library has no native WebGL (build it with --angle-cache)");
+  const registry = dlopen(required(library, "Teapot native library missing"), {
+    yw_live: { args: [], returns: FFIType.u32 },
+  });
   const sdl = dlopen(
     parseSdlBuildManifest(
       await readFile(
@@ -85,7 +90,8 @@ if (import.meta.main && process.argv[2] === "child") {
           );
       },
     );
-  const { minimizeWindow, restoreWindow } = await import("../../sdk/system/windows.ts");
+  const { minimizeWindow, restoreWindow, closeWindow } =
+    await import("../../sdk/system/windows.ts");
   const trees = () =>
     desktop.renderer.host.inputRoots
       .snapshot()
@@ -199,18 +205,9 @@ if (import.meta.main && process.argv[2] === "child") {
     assert.ok((await frames(300)) >= 5);
 
     // Quit: the worker, its context and the surface are all released.
-    await desktop.owner.windows.close(win);
-    // The desktop composes pixel and WebGL providers; observe the actual
-    // native WebGL registry ABI, as the session-shutdown check below does.
-    const closedRegistry = dlopen(required(library, "Teapot native library missing"), {
-      yw_live: { args: [], returns: FFIType.u32 },
-    });
-    try {
-      for (let i = 0; i < 200 && closedRegistry.symbols.yw_live() !== 0; i++) await Bun.sleep(10);
-      assert.equal(closedRegistry.symbols.yw_live(), 0);
-    } finally {
-      closedRegistry.close();
-    }
+    await closeWindow(win);
+    for (let i = 0; i < 200 && registry.symbols.yw_live() !== 0; i++) await Bun.sleep(10);
+    assert.equal(registry.symbols.yw_live(), 0);
     console.log(JSON.stringify({ running, parked, previewed, size, initial }));
 
     // Ending the session with Teapot still drawing (logout) releases it too.
@@ -223,9 +220,6 @@ if (import.meta.main && process.argv[2] === "child") {
     assert.equal(desktop.renderer.native.resources, 0);
     sdl.close();
   }
-  const registry = dlopen(required(library, "scripts/native/teapot-gpu.test.ts:190"), {
-    yw_live: { args: [], returns: FFIType.u32 },
-  });
   for (let i = 0; i < 200 && registry.symbols.yw_live() !== 0; i++) await Bun.sleep(10);
   assert.equal(registry.symbols.yw_live(), 0, "native WebGL objects outlived the session");
   registry.close();

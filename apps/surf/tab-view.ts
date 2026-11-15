@@ -318,6 +318,7 @@ function build(options: SurfTabOptions, disposeRoot: () => void): SurfTabView {
       const { alertDialog } = await import("../../sdk/system/dialog.ts");
       await alertDialog("This proof could not be loaded.", { title: "Signature Inspector" });
     }
+    return;
   }
 
   // Only a shown page's engine is unparked (laid out and on screen).

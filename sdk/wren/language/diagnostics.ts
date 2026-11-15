@@ -1,3 +1,4 @@
+import { defined } from "../invariants.ts";
 import { propertyAt } from "../../std/record.ts";
 import { itemAt } from "../../std/array.ts";
 // Diagnostics for one Wren unit — pure, headless, bun-tested
@@ -210,7 +211,7 @@ function handlerRule(host: DiagnosticsHost, unitId: string, scopes: UnitScopes, 
     const classOf = (text: string) => {
       const t = parseType(text);
       const classes = t ? receiverClasses(t) : null;
-      return classes?.length === 1 ? classes[0].name : undefined;
+      return classes?.length === 1 ? defined(classes[0], "required classes[0]").name : undefined;
     };
     for (const [i, param] of m.parameters.entries()) {
       const sample = passed[i] ?? null;
@@ -253,16 +254,20 @@ export function editDistance(a: string, b: string): number {
   const n = b.length;
   if (Math.abs(m - n) > 3) return 99;
   const d: number[][] = Array.from({ length: m + 1 }, (_, i) => [i, ...Array<number>(n).fill(0)]);
-  for (let j = 1; j <= n; j++) d[0][j] = j;
+  for (let j = 1; j <= n; j++) defined(d[0], "distance first row")[j] = j;
   for (let i = 1; i <= m; i++)
     for (let j = 1; j <= n; j++) {
       const cost = a[i - 1] === b[j - 1] ? 0 : 1;
-      let v = Math.min(d[i - 1][j] + 1, d[i][j - 1] + 1, d[i - 1][j - 1] + cost);
+      let v = Math.min(
+        defined(defined(d[i - 1], "distance row")[j], "distance cell") + 1,
+        defined(defined(d[i], "distance row")[j - 1], "distance cell") + 1,
+        defined(defined(d[i - 1], "distance row")[j - 1], "distance cell") + cost,
+      );
       if (i > 1 && j > 1 && a[i - 1] === b[j - 2] && a[i - 2] === b[j - 1])
-        v = Math.min(v, d[i - 2][j - 2] + 1);
-      d[i][j] = v;
+        v = Math.min(v, defined(defined(d[i - 2], "distance row")[j - 2], "distance cell") + 1);
+      defined(d[i], "distance row")[j] = v;
     }
-  return d[m][n];
+  return defined(defined(d[m], "distance row")[n], "distance cell");
 }
 
 /** The names `name` is probably a slip of: the nearest ones — a different
@@ -279,14 +284,14 @@ export function closestNames(name: string, candidates: Iterable<string>): string
   }
   scored.sort((a, b) => a.d - b.d || a.name.localeCompare(b.name));
   return scored
-    .filter((s) => s.d === scored[0].d)
+    .filter((s) => s.d === defined(scored[0], "closest name").d)
     .slice(0, 3)
     .map((s) => s.name);
 }
 
 function didYouMean(names: readonly string[]): string {
   if (names.length === 0) return "";
-  const last = names[names.length - 1];
+  const last = defined(names[names.length - 1], "last suggested name");
   const list = names.length === 1 ? last : `${names.slice(0, -1).join(", ")} or ${last}`;
   return ` Did you mean ${list}?`;
 }
@@ -299,7 +304,7 @@ function article(word: string): string {
 function aritiesText(arities: readonly number[]): string {
   const list = [...new Set(arities)].sort((a, b) => a - b);
   if (list.length === 1 && list[0] === 0) return "no arguments";
-  const last = list[list.length - 1];
+  const last = defined(list[list.length - 1], "required list[list.length - 1]");
   const head =
     list.length === 1 ? String(last) : `${list.slice(0, -1).join(", ")} or ${String(last)}`;
   return `${head} argument${last === 1 && list.length === 1 ? "" : "s"}`;
@@ -349,7 +354,7 @@ export function unitDiagnostics(host: DiagnosticsHost, unitId: string): LangDiag
     handlerRule(host, unitId, scopes, report);
     assignRule(host, unit, scopes, report);
     keyRule(host, unit, scopes, report);
-    if (host.typing() === "strict") untypedRule(scopes, report);
+    if (host.typing() === "strict") untypedRule(host, unit, scopes, report);
     const level = host.typing();
     return found.flatMap((d) => atLevel(d, level) ?? []);
   });
@@ -358,9 +363,9 @@ export function unitDiagnostics(host: DiagnosticsHost, unitId: string): LangDiag
   return out.filter(
     (d, i) =>
       i === 0 ||
-      d.start !== out[i - 1].start ||
-      d.end !== out[i - 1].end ||
-      d.code !== out[i - 1].code,
+      d.start !== defined(out[i - 1], "required out[i - 1]").start ||
+      d.end !== defined(out[i - 1], "required out[i - 1]").end ||
+      d.code !== defined(out[i - 1], "required out[i - 1]").code,
   );
 }
 
@@ -389,11 +394,11 @@ type Use =
 
 /** The index of the bracket that closes the one opening at `open`. */
 function closer(tokens: readonly Token[], open: number): number {
-  const opened = tokens[open].text;
+  const opened = defined(tokens[open], "required tokens[open]").text;
   const shut = opened === "(" ? ")" : opened === "[" ? "]" : "}";
   let depth = 0;
   for (let k = open; k < tokens.length; k++) {
-    const t = tokens[k];
+    const t = defined(tokens[k], "required tokens[k]");
     if (t.kind !== "punct") continue;
     if (t.text === opened) depth++;
     else if (t.text === shut && --depth === 0) return k;
@@ -415,7 +420,7 @@ function useAt(tokens: readonly Token[], k: number, blockCall: boolean): Use | n
     if (close > k + 2) {
       args = 1;
       for (let j = k + 2, depth = 0; j < close; j++) {
-        const x = tokens[j];
+        const x = defined(tokens[j], "required tokens[j]");
         if (x.kind !== "punct") continue;
         if (x.text === "(" || x.text === "[" || x.text === "{") depth++;
         else if (x.text === ")" || x.text === "]" || x.text === "}") depth--;
@@ -425,7 +430,11 @@ function useAt(tokens: readonly Token[], k: number, blockCall: boolean): Use | n
     if (trailingBlock(tokens, close)) args++;
     return { kind: "call", args, parens: true, open: k + 1, close };
   }
-  if (next?.text === "{" && next.line === tokens[k].line && blockCall)
+  if (
+    next?.text === "{" &&
+    next.line === defined(tokens[k], "required tokens[k]").line &&
+    blockCall
+  )
     return { kind: "call", args: 1, parens: false };
   return { kind: "read" };
 }
@@ -522,8 +531,8 @@ function memberRules(
             use.open !== undefined && use.close !== undefined
               ? {
                   kind: "strip-parens",
-                  start: tokens[use.open].start,
-                  end: tokens[use.close].end,
+                  start: defined(tokens[use.open], "required tokens[use.open]").start,
+                  end: defined(tokens[use.close], "required tokens[use.close]").end,
                 }
               : undefined,
           );
@@ -543,7 +552,7 @@ function memberRules(
             more.length && use.close !== undefined && !trailingBlock(tokens, use.close)
               ? {
                   kind: "add-args",
-                  at: tokens[use.close].start,
+                  at: defined(tokens[use.close], "required tokens[use.close]").start,
                   written: use.args,
                   overloads: more.map((o) => o.params),
                 }
@@ -578,7 +587,7 @@ function memberRules(
         host.arityOf(x.owner, x.member) === use.args,
     );
     if (fits.length !== 1) return;
-    const found = fits[0];
+    const found = defined(fits[0], "required fits[0]");
     // A trailing block (`list.each {|a, b| … }`) against the Fn it is
     // given: more parameters than it is called with is not-callable.
     const block =
@@ -624,8 +633,12 @@ function memberRules(
     let close = open + 2;
     let expecting = true;
     let depth = 0;
-    for (; close < tokens.length && tokens[close].text !== "|"; close++) {
-      const x = tokens[close];
+    for (
+      ;
+      close < tokens.length && defined(tokens[close], "required tokens[close]").text !== "|";
+      close++
+    ) {
+      const x = defined(tokens[close], "required tokens[close]");
       if (x.text === "(") depth++;
       else if (x.text === ")") depth--;
       else if (x.text === "," && depth === 0) expecting = true;
@@ -640,8 +653,8 @@ function memberRules(
     const given = fn.params.length;
     const kept = names.slice(0, given).map((n) => n.text);
     report(
-      tokens[open + 1].start,
-      tokens[close].end,
+      defined(tokens[open + 1], "required tokens[open + 1]").start,
+      defined(tokens[close], "required tokens[close]").end,
       "warning",
       "not-callable",
       `${at.text} calls its block with ${given === 0 ? "nothing" : `${String(given)} value${given === 1 ? "" : "s"}`}; this block takes ${String(names.length)}.`,
@@ -653,8 +666,8 @@ function memberRules(
             title: given === 0 ? "Remove the block's parameters" : `Keep |${kept.join(", ")}|`,
             spans: [
               {
-                start: tokens[open + 1].start,
-                end: tokens[close].end,
+                start: defined(tokens[open + 1], "required tokens[open + 1]").start,
+                end: defined(tokens[close], "required tokens[close]").end,
                 text: given === 0 ? "" : `|${kept.join(", ")}|`,
               },
             ],
@@ -665,7 +678,7 @@ function memberRules(
   };
 
   for (let k = 0; k < tokens.length; k++) {
-    const t = tokens[k];
+    const t = defined(tokens[k], "required tokens[k]");
     if (t.kind !== "ident" || WREN_KEYWORDS.has(t.text)) continue;
     const o = byStart.get(t.start);
     // Not indexed (an attribute's name) or a declaration: nothing to check.
@@ -674,7 +687,7 @@ function memberRules(
     if (dotted) {
       const via = host.valueBefore(unit, k - 2);
       if (!via) continue;
-      possiblyNull(host, unit, scopes, k, via, report);
+      possiblyNull(unit, scopes, k, via, report);
       const viaName = className(via);
       if (!viaName) continue;
       const all = host.membersOf(via);
@@ -702,7 +715,7 @@ function memberRules(
       }
       // Only its own class reaches a private member (F15 Decision 6).
       if (named.every((x) => x.member.private)) {
-        const owner = named[0].owner.name;
+        const owner = defined(named[0], "required named[0]").owner.name;
         const self = host.receiverAt(unit, t.start);
         if (!self || className(self) !== owner) {
           report(
@@ -787,7 +800,7 @@ function argumentSpans(tokens: readonly Token[], open: number, close: number): [
   let from = open + 1;
   let depth = 0;
   for (let k = open + 1; k < close; k++) {
-    const x = tokens[k].text;
+    const x = defined(tokens[k], "required tokens[k]").text;
     if (x === "(" || x === "[" || x === "{") depth++;
     else if (x === ")" || x === "]" || x === "}") depth--;
     else if (x === "," && depth === 0) {
@@ -813,7 +826,7 @@ function mismatch(
   declared: Type,
 ): Type | null {
   let value = nonNull(actual) ?? actual;
-  const lone = to === from + 1 ? tokens[from] : null;
+  const lone = to === from + 1 ? defined(tokens[from], "required tokens[from]") : null;
   if (lone?.kind === "string" && !lone.text.includes("%(") && lone.text.startsWith('"'))
     value = { kind: "literal", value: lone.text.slice(1, -1) };
   else if (lone?.kind === "number" && Number.isFinite(Number(lone.text)))
@@ -871,7 +884,7 @@ function mapLiteralFor(
   let entryStart = from + 1;
   const entries: [number, number][] = [];
   for (let k = from + 1, depth = 0; k < to - 1; k++) {
-    const x = tokens[k].text;
+    const x = defined(tokens[k], "required tokens[k]").text;
     if (x === "(" || x === "[" || x === "{") depth++;
     else if (x === ")" || x === "]" || x === "}") depth--;
     else if (x === "," && depth === 0) {
@@ -904,10 +917,14 @@ function mapLiteralFor(
     const actual = value && mismatch(host, tokens, a + 2, b, value, field.type);
     if (actual) reportMismatch(tokens, a + 2, b, actual, field.type, `"${name}"`, report);
   }
-  const missing = names.filter((n) => !fields[n].optional && !seen.has(n));
+  const missing = names.filter(
+    (n) => !defined(fields[n], "required fields[n]").optional && !seen.has(n),
+  );
   if (missing.length) {
-    const close = tokens[to - 1];
-    const added = missing.map((n) => `"${n}": ${placeholder(fields[n].type)}`).join(", ");
+    const close = defined(tokens[to - 1], "required tokens[to - 1]");
+    const added = missing
+      .map((n) => `"${n}": ${placeholder(defined(fields[n], "required fields[n]").type)}`)
+      .join(", ");
     report(
       tokens[from].start,
       tokens[from].end,
@@ -967,10 +984,15 @@ function keyRule(
 ): void {
   const tokens = scopes.tokens;
   for (let k = 1; k < tokens.length - 2; k++) {
-    if (tokens[k].text !== "[") continue;
-    const key = tokens[k + 1];
-    if (key.kind !== "string" || tokens[k + 2].text !== "]" || key.text.includes("%(")) continue;
-    const before = tokens[k - 1];
+    if (defined(tokens[k], "required tokens[k]").text !== "[") continue;
+    const key = defined(tokens[k + 1], "required tokens[k + 1]");
+    if (
+      key.kind !== "string" ||
+      defined(tokens[k + 2], "required tokens[k + 2]").text !== "]" ||
+      key.text.includes("%(")
+    )
+      continue;
+    const before = defined(tokens[k - 1], "required tokens[k - 1]");
     // A subscript follows a value; `[` after anything else opens a list.
     if (
       !(
@@ -1024,8 +1046,8 @@ function conversion(
   const chain = tokens
     .slice(from, to)
     .every((t) => t.kind !== "punct" || t.text === "." || t.text === "(" || t.text === ")");
-  const start = tokens[from].start;
-  const end = tokens[to - 1].end;
+  const start = defined(tokens[from], "required tokens[from]").start;
+  const end = defined(tokens[to - 1], "required tokens[to - 1]").end;
   return {
     title: "Convert with .toString",
     spans: chain
@@ -1060,8 +1082,8 @@ function reportMismatch(
     });
   }
   report(
-    tokens[from].start,
-    tokens[to - 1].end,
+    defined(tokens[from], "required tokens[from]").start,
+    defined(tokens[to - 1], "required tokens[to - 1]").end,
     "warning",
     "type-mismatch",
     `${capitalized(article(said(actual)))} does not fit ${where}, which is ${article(said(declared))}.`,
@@ -1076,8 +1098,8 @@ function valueToLineEnd(tokens: readonly Token[], k: number): [number, number] {
   const line = tokens[k]?.line;
   let depth = 0;
   let j = k;
-  for (; j < tokens.length && tokens[j].line === line; j++) {
-    const x = tokens[j].text;
+  for (; j < tokens.length && defined(tokens[j], "required tokens[j]").line === line; j++) {
+    const x = defined(tokens[j], "required tokens[j]").text;
     if (x === "(" || x === "[" || x === "{") depth++;
     else if (x === ")" || x === "]" || x === "}") {
       if (depth === 0) break;
@@ -1099,7 +1121,7 @@ function isBlockLiteral(tokens: readonly Token[], open: number): boolean {
     // `if (…) {`, `while (…) {`, `for (…) {` — or a call's `f(x) {`.
     let depth = 0;
     for (let j = open - 1; j >= 0; j--) {
-      const x = tokens[j].text;
+      const x = defined(tokens[j], "required tokens[j]").text;
       if (x === ")") depth++;
       else if (x === "(" && --depth === 0) {
         const head = tokens[j - 1]?.text;
@@ -1132,7 +1154,7 @@ function assignRule(
     reportMismatch(tokens, l.init[0], l.init[1], actual, declared, l.name, report, l.annotation);
   }
   for (let k = 0; k < tokens.length; k++) {
-    const t = tokens[k];
+    const t = defined(tokens[k], "required tokens[k]");
     // `x = v` / `_f = v` (not `==`, not a member `.x = v`, not `var x =`).
     if (
       t.kind === "ident" &&
@@ -1187,8 +1209,12 @@ function assignRule(
     if (!cls || !m?.returns) continue;
     // A return inside a block literal returns from the block.
     let inBlock = false;
-    for (let j = k - 1, depth = 0; j >= 0 && tokens[j].start >= (m.bodyStart ?? 0); j--) {
-      const x = tokens[j].text;
+    for (
+      let j = k - 1, depth = 0;
+      j >= 0 && defined(tokens[j], "required tokens[j]").start >= (m.bodyStart ?? 0);
+      j--
+    ) {
+      const x = defined(tokens[j], "required tokens[j]").text;
       if (x === "}") depth++;
       else if (x === "{") {
         if (depth > 0) depth--;
@@ -1200,7 +1226,7 @@ function assignRule(
     }
     if (inBlock) continue;
     const [from, to] = valueToLineEnd(tokens, k + 1);
-    if (from >= to || tokens[from].line !== t.line) continue;
+    if (from >= to || defined(tokens[from], "required tokens[from]").line !== t.line) continue;
     const declared = memberTypes(cls, m, (name) => host.named(name)).returns;
     if (declared && mapLiteralFor(host, unit, tokens, from, to, declared, report)) continue;
     const found = declared && host.valueIn(unit, from, to);
@@ -1217,9 +1243,15 @@ const NULL_MEMBERS = new Set(["toString", "type", "is"]);
  *  getter's result with no type written. Each is info with Add annotation:
  *  ` as ` where the type goes (type completion opens after `as `). An
  *  override's are its overridden member's (§ 3.9), a setter's result and
- *  a constructor's are not results, and a `_`-private member is its
- *  class's business. */
-function untypedRule(scopes: UnitScopes, report: Report): void {
+ *  a constructor's are not results, a body that can only give back null
+ *  is Null's (`returnsNothing`), a one-line body whose value is certain is
+ *  that value's, and a `_`-private member is its class's business. */
+function untypedRule(
+  host: DiagnosticsHost,
+  unit: SourceUnit,
+  scopes: UnitScopes,
+  report: Report,
+): void {
   const add = (at: number, name: string, what: string) => {
     report(at, at + name.length, "info", "untyped", `${what} has no type.`, [], {
       kind: "edits",
@@ -1239,7 +1271,19 @@ function untypedRule(scopes: UnitScopes, report: Report): void {
         m.kind === "method" ||
         m.kind === "getter" ||
         (m.kind === "static" && !m.name.endsWith("="));
-      if (result && !m.returns && m.bodyStart !== null) {
+      if (result && !m.returns && !m.returnsNothing && m.bodyStart !== null) {
+        // A one-line body whose value is certain says its own type.
+        if (m.expressionBody) {
+          const [start, end] = m.expressionBody;
+          const from = tokenIndexFrom(scopes.tokens, start);
+          let to = from;
+          while (
+            to < scopes.tokens.length &&
+            defined(scopes.tokens[to], "expression token").end <= end
+          )
+            to++;
+          if (host.valueIn(unit, from, to)) continue;
+        }
         // After the head: the parameter list's close, or the name.
         const head = scopes.tokens.find(
           (t) => t.start >= m.start && t.text === m.name.replace(/=$/, ""),
@@ -1249,7 +1293,7 @@ function untypedRule(scopes: UnitScopes, report: Report): void {
         if (scopes.tokens[end + 1]?.text === "(") {
           let depth = 0;
           for (let j = end + 1; j < scopes.tokens.length; j++) {
-            const x = scopes.tokens[j].text;
+            const x = defined(scopes.tokens[j], "required scopes.tokens[j]").text;
             if (x === "(") depth++;
             else if (x === ")" && --depth === 0) {
               end = j;
@@ -1257,7 +1301,7 @@ function untypedRule(scopes: UnitScopes, report: Report): void {
             }
           }
         }
-        const tok = scopes.tokens[end];
+        const tok = defined(scopes.tokens[end], "required scopes.tokens[end]");
         report(head.start, head.end, "info", "untyped", `${m.name}'s result has no type.`, [], {
           kind: "edits",
           fixes: [
@@ -1305,7 +1349,6 @@ const LINE_CONTINUES = new Set([
  *  answered. The fix puts `if (x == null) return` before the statement, in
  *  a member body, when the statement starts its line. */
 function possiblyNull(
-  host: DiagnosticsHost,
   unit: SourceUnit,
   scopes: UnitScopes,
   k: number,
@@ -1314,7 +1357,7 @@ function possiblyNull(
 ): void {
   const tokens = scopes.tokens;
   const recv = itemAt(tokens, k - 2);
-  const member = tokens[k];
+  const member = defined(tokens[k], "required tokens[k]");
   if (!recv || recv.kind !== "ident" || tokens[k - 3]?.text === ".") return;
   // An explicit `or Null`: Any may be null too, but says nothing.
   const nullable =
@@ -1346,11 +1389,12 @@ function possiblyNull(
   );
   const startsLine =
     first >= 0 &&
-    !LINE_CONTINUES.has(tokens[first].text) &&
+    !LINE_CONTINUES.has(defined(tokens[first], "required tokens[first]").text) &&
     !(
       first > 0 &&
-      LINE_CONTINUES.has(tokens[first - 1].text) &&
-      tokens[first - 1].line < tokens[first].line
+      LINE_CONTINUES.has(defined(tokens[first - 1], "required tokens[first - 1]").text) &&
+      defined(tokens[first - 1], "required tokens[first - 1]").line <
+        defined(tokens[first], "required tokens[first]").line
     );
   const guard = `if (${recv.text} == null) return`;
   report(
@@ -1445,21 +1489,29 @@ const PURE_PUNCT = new Set([
 function unusedRepair(scopes: UnitScopes, k: number): DiagnosticRepair {
   const tokens = scopes.tokens;
   const source = scopes.source;
-  const start = tokens[k - 1].start;
+  const start = defined(tokens[k - 1], "required tokens[k - 1]").start;
   // The `=` follows the name, or its annotation.
   const eq =
-    tokens[k + 1]?.text === "as" && tokens[k + 1].line === tokens[k].line
+    tokens[k + 1]?.text === "as" &&
+    defined(tokens[k + 1], "required tokens[k + 1]").line ===
+      defined(tokens[k], "required tokens[k]").line
       ? Math.max(typeEnd(tokens, k + 2), k + 2)
       : k + 1;
   if (tokens[eq]?.text !== "=")
-    return { kind: "unused", start, end: tokens[eq - 1].end, value: null, pure: true };
+    return {
+      kind: "unused",
+      start,
+      end: defined(tokens[eq - 1], "required tokens[eq - 1]").end,
+      value: null,
+      pure: true,
+    };
   const first = eq + 1;
   let depth = 0;
   let last = first;
   for (let j = first; j < tokens.length; j++) {
-    const t = tokens[j];
+    const t = defined(tokens[j], "required tokens[j]");
     if (j > first && depth === 0) {
-      const prev = tokens[j - 1];
+      const prev = defined(tokens[j - 1], "required tokens[j - 1]");
       const broke = source.slice(prev.end, t.start).includes("\n");
       // A line break ends the statement unless an operator continues it.
       if (broke && !(prev.kind === "punct" && CONTINUES.has(prev.text))) break;
@@ -1476,11 +1528,15 @@ function unusedRepair(scopes: UnitScopes, k: number): DiagnosticRepair {
   const value = { start: tokens[first]?.start ?? start, end: tokens[last]?.end ?? start };
   let pure = true;
   for (let j = first; j <= last && pure; j++) {
-    const t = tokens[j];
+    const t = defined(tokens[j], "required tokens[j]");
     const next = tokens[j + 1];
     if (t.kind === "string") pure = !t.text.includes("%(");
     else if (t.kind === "ident")
-      pure = j === last || (next.text !== "(" && next.text !== "{" && next.text !== ".");
+      pure =
+        j === last ||
+        (defined(next, "required next").text !== "(" &&
+          defined(next, "required next").text !== "{" &&
+          defined(next, "required next").text !== ".");
     else if (t.kind === "punct") pure = PURE_PUNCT.has(t.text);
   }
   return { kind: "unused", start, end: value.end, value, pure };
@@ -1563,7 +1619,7 @@ function notImportedRule(
   const spans = importSpans(tokens);
   const declared = new Set(scopes.locals.filter((l) => l.kind === "module").map((l) => l.name));
   for (let k = 0; k < tokens.length; k++) {
-    const t = tokens[k];
+    const t = defined(tokens[k], "required tokens[k]");
     if (t.kind !== "ident" || !/^[A-Z]/.test(t.text)) continue;
     if (tokens[k - 1]?.text === "." || tokens[k - 1]?.text === "class") continue;
     if (imported.has(t.text) || declared.has(t.text)) continue;
@@ -1589,7 +1645,11 @@ function importRule(host: DiagnosticsHost, scopes: UnitScopes, report: Report): 
   const importable = host.importableModules();
   const modules = Object.keys(importable);
   for (let k = 0; k < tokens.length; k++) {
-    if (tokens[k].text !== "import" || tokens[k].kind !== "ident") continue;
+    if (
+      defined(tokens[k], "required tokens[k]").text !== "import" ||
+      defined(tokens[k], "required tokens[k]").kind !== "ident"
+    )
+      continue;
     const path = itemAt(tokens, k + 1);
     if (path?.kind !== "string" || path.text.startsWith('"""')) continue;
     const name = path.text.slice(1, path.text.endsWith('"') ? -1 : undefined);
@@ -1613,7 +1673,7 @@ function importRule(host: DiagnosticsHost, scopes: UnitScopes, report: Report): 
     if (tokens[j]?.text !== "for") continue;
     j++;
     while (tokens[j]?.kind === "ident") {
-      const v = tokens[j];
+      const v = defined(tokens[j], "required tokens[j]");
       if (!names.includes(v.text)) {
         const guess = closestNames(v.text, names);
         report(

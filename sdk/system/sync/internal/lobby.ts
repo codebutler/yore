@@ -156,14 +156,17 @@ export async function joinShareRoom(share: ShareRecord, hooks: ShareRoomHooks): 
   recvManGet((raw, peerId) => {
     const p = wirePayload("manGet", raw);
     if (p && accepts("manGet", p.shareId)) return hooks.onManGet(p, peerId);
+    return undefined;
   });
   recvManPut((raw, peerId) => {
     const p = wirePayload("manPut", raw);
     if (p && accepts("manPut", p.shareId)) return hooks.onManPut(p, peerId);
+    return undefined;
   });
   recvNeed((raw, peerId) => {
     const p = wirePayload("need", raw);
     if (p && accepts("need", p.shareId)) return hooks.onNeed(p, peerId);
+    return undefined;
   });
   recvChunk((bytes, peerId, rawMeta) => {
     const meta = wirePayload("chunk", rawMeta);
@@ -194,6 +197,7 @@ export async function joinShareRoom(share: ShareRecord, hooks: ShareRoomHooks): 
   recvAck((raw, peerId) => {
     const p = wirePayload("ack", raw);
     if (p && accepts("ack", p.shareId)) return hooks.onAck(p, peerId);
+    return undefined;
   });
 
   room.onPeerLeave((peerId) => {

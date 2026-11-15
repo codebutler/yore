@@ -5,11 +5,10 @@
 // while the window is closed) and showing unparks it, re-rendering the same
 // tab/search/selection state the user left.
 
-import type { AppFactoryContext } from "../../sdk/system/apps.ts";
-import { toolkitApp } from "../../sdk/system/windows/toolkit-app.ts";
+import { toolkitApp, type ToolkitAppContext } from "../../sdk/system/windows/toolkit.ts";
 import { buildGlyphsView, type GlyphsView } from "./view.ts";
 
-export function create(context: AppFactoryContext) {
+export function create(context: ToolkitAppContext) {
   return toolkitApp<GlyphsView>(
     context,
     {

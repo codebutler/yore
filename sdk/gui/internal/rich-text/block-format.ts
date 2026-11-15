@@ -153,6 +153,7 @@ export function selectedRichParagraphs(
           const nested = find(child.childNodes, reverse);
           if (nested) return nested;
         }
+        return undefined;
       };
       const container = point.node as RichHtmlNode;
       if (container.nodeType !== 3 && container.nodeType !== 8) {

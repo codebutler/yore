@@ -5,6 +5,7 @@
 import type { WidgetId } from "./renderer/types.ts";
 
 export type DesktopObstacleKind = "window" | "taskbar" | "icon";
+/** One visible obstacle, with its bounds in desktop pixels. */
 export interface DesktopObstacleRect {
   /** Which one it is, kept while it stays on the desktop (a window that
    *  moves keeps its id). */
@@ -16,9 +17,13 @@ export interface DesktopObstacleRect {
    *  and for a window the renderer did not build as an application frame.
    *  A correlation token only: it resolves nothing. */
   readonly frame: WidgetId | null;
+  /** The left edge in desktop pixels. */
   readonly left: number;
+  /** The top edge in desktop pixels. */
   readonly top: number;
+  /** The right edge in desktop pixels. */
   readonly right: number;
+  /** The bottom edge in desktop pixels. */
   readonly bottom: number;
 }
 export const DEFAULT_DESKTOP_OBSTACLES: readonly DesktopObstacleKind[] = [

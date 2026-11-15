@@ -23,6 +23,7 @@ import {
   referenceSearchText,
 } from "./reference.ts";
 import { buildMemoryIndex, searchMemoryIndex, type MemoryFtsIndex } from "../../sdk/std/fts.ts";
+import { fuzzyFilter } from "../../sdk/std/fuzzy.ts";
 import type { IndexEntry, WrenCatalog } from "./wren-store.ts";
 import { propertyAt } from "../../sdk/std/record.ts";
 
@@ -520,15 +521,74 @@ export function ancestors(parentOf: Map<string, string>, value: string): string[
   return chain;
 }
 
-export function breadcrumb(
-  labelOf: Map<string, string>,
-  parentOf: Map<string, string>,
-  value: string,
-): string {
-  return [...ancestors(parentOf, value).reverse(), value]
-    .map((id) => labelOf.get(id))
-    .filter(Boolean)
-    .join(" › ");
+// ── Location field (crumbs + typing a topic) ────────────────────────────
+
+/** One crumb of the Location field (the address field's AddressCrumb). */
+export interface LocationCrumb {
+  readonly label: string;
+  /** The page a press opens; none for the page you are on. */
+  readonly address?: string;
+}
+
+/** A completion row of the Location field. */
+export interface LocationSuggestion {
+  readonly address: string;
+  readonly label: string;
+  readonly detail?: string;
+}
+
+/** The page a section opens: its own Overview, if it has one. A section
+ *  without one is not a page (the Contents tree only expands it), so its
+ *  crumb is not a link either. */
+export function sectionPage(outline: Outline, id: string): string | null {
+  const overview = outline.leaves.find(
+    (leaf) => outline.parentOf.get(leaf.id) === id && leaf.label === "Overview",
+  );
+  return overview?.id ?? null;
+}
+
+/** The Location field's crumbs for a page: its sections, then the page. */
+export function locationCrumbs(outline: Outline, value: string): LocationCrumb[] {
+  const chain = [...ancestors(outline.parentOf, value).reverse(), value];
+  return chain
+    .filter((id) => outline.labelOf.has(id))
+    .map((id) => {
+      if (id === value) return { label: outline.labelOf.get(id)! };
+      const page = sectionPage(outline, id);
+      return page
+        ? { label: outline.labelOf.get(id)!, address: page }
+        : { label: outline.labelOf.get(id)! };
+    });
+}
+
+const MAX_LOCATION_SUGGESTIONS = 8;
+
+/** Pages whose title fits what is typed, best first, each with its sections. */
+export function locationSuggestions(outline: Outline, text: string): LocationSuggestion[] {
+  const query = text.trim();
+  if (!query) return [];
+  return fuzzyFilter(query, outline.leaves, (leaf) => leaf.label)
+    .slice(0, MAX_LOCATION_SUGGESTIONS)
+    .map(({ item }) => ({
+      address: item.id,
+      label: item.label,
+      detail: ancestors(outline.parentOf, item.id)
+        .reverse()
+        .map((id) => outline.labelOf.get(id))
+        .filter(Boolean)
+        .join(" / "),
+    }));
+}
+
+/** The page a typed location names: a page id, a title, or the best match. */
+export function resolveLocation(outline: Outline, text: string): string | null {
+  const query = text.trim();
+  if (!query) return null;
+  if (outline.leaves.some((leaf) => leaf.id === query)) return query;
+  const lower = query.toLowerCase();
+  const exact = outline.leaves.find((leaf) => leaf.label.toLowerCase() === lower);
+  if (exact) return exact.id;
+  return fuzzyFilter(query, outline.leaves, (leaf) => leaf.label)[0]?.item.id ?? null;
 }
 
 // ── Navigation history (back/forward + current topic) ───────────────────

@@ -126,6 +126,11 @@ export function raiseStyledText(state: StyledTextState): Run {
   const closeLink = () => {
     if (openLink === undefined) return;
     const link = state.links[openLink];
+    if (!link) {
+      linkParts = [];
+      openLink = undefined;
+      return;
+    }
     let linked = run(...linkParts).link(link.href);
     if (link.hover) {
       const hover = link.hover;

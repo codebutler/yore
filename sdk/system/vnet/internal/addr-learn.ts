@@ -56,14 +56,25 @@ interface MacEntry {
 
 const HEX = Array.from({ length: 256 }, (_, i) => i.toString(16).padStart(2, "0"));
 
+function byteAt(bytes: Uint8Array, index: number): number {
+  const byte = bytes[index];
+  if (byte === undefined) throw new RangeError(`Address frame byte ${String(index)} is missing`);
+  return byte;
+}
+
+function hexAt(index: number): string {
+  const value = HEX[index];
+  if (value === undefined) throw new RangeError(`MAC byte ${String(index)} is out of range`);
+  return value;
+}
+
 function formatMac(bytes: Uint8Array): string {
-  return `${HEX[bytes[0]]}:${HEX[bytes[1]]}:${HEX[bytes[2]]}:${HEX[bytes[3]]}:${HEX[bytes[4]]}:${
-    HEX[bytes[5]]
-  }`;
+  if (bytes.length !== 6) throw new RangeError("A MAC address must contain six bytes");
+  return `${hexAt(byteAt(bytes, 0))}:${hexAt(byteAt(bytes, 1))}:${hexAt(byteAt(bytes, 2))}:${hexAt(byteAt(bytes, 3))}:${hexAt(byteAt(bytes, 4))}:${hexAt(byteAt(bytes, 5))}`;
 }
 
 function isUnspecified(addr: Uint8Array): boolean {
-  for (let i = 0; i < addr.length; i++) if (addr[i] !== 0) return false;
+  for (let i = 0; i < addr.length; i++) if (byteAt(addr, i) !== 0) return false;
   return true;
 }
 
@@ -86,16 +97,16 @@ export function createAddrLearner(
 
   /** Record a 16-byte IPv6 address, bucketed link-local vs ULA/global. */
   function recordIp6(addr: Uint8Array, e: MacEntry, ts: number): void {
-    if (addr[0] === 0xff) return; // multicast ff00::/8
+    if (byteAt(addr, 0) === 0xff) return; // multicast ff00::/8
     if (isUnspecified(addr)) return; // ::
-    const linkLocal = addr[0] === 0xfe && (addr[1] & 0xc0) === 0x80; // fe80::/10
+    const linkLocal = byteAt(addr, 0) === 0xfe && (byteAt(addr, 1) & 0xc0) === 0x80; // fe80::/10
     (linkLocal ? e.ip6LinkLocal : e.ip6).set(formatIp(addr), ts);
   }
 
   function learn(frame: Uint8Array): void {
     // Hot path: bail on non-IP ethertypes (ARP, LLDP, …) before any parsing.
     if (frame.length < 34) return;
-    const ethertype = (frame[12] << 8) | frame[13];
+    const ethertype = (byteAt(frame, 12) << 8) | byteAt(frame, 13);
     if (ethertype !== ETHERTYPE_IPV4 && ethertype !== ETHERTYPE_IPV6) return;
 
     const p = parseEthernet(frame);
@@ -104,14 +115,18 @@ export function createAddrLearner(
     const ts = now();
     if (p.ipv4) {
       const src = p.ipv4.src;
-      if (src[0] >= 224) return; // multicast (224-239) / reserved / broadcast
+      if (byteAt(src, 0) >= 224) return; // multicast (224-239) / reserved / broadcast
       if (isUnspecified(src)) return; // 0.0.0.0 (DHCP discover)
-      const e = entryFor(formatMac(eth.src), ts);
+      const ethernet = p.eth;
+      if (!ethernet) return;
+      const e = entryFor(formatMac(ethernet.src), ts);
       e.ip4.set(formatIp(src), ts);
       return;
     }
     if (!p.ipv6) return;
-    const e = entryFor(formatMac(eth.src), ts);
+    const ethernet = p.eth;
+    if (!ethernet) return;
+    const e = entryFor(formatMac(ethernet.src), ts);
     recordIp6(p.ipv6.src, e, ts);
     // NDP target learning. An NA's target is the SENDER's own address; an
     // NS's target is the address being LOOKED UP — someone else's, unless the

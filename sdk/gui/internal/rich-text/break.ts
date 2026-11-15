@@ -152,7 +152,9 @@ export function breakRichDocument(
         right = node.childNodes.slice(point.offset);
       } else {
         const index = path[depth];
-        const [a, b] = split(node.childNodes[index], depth + 1);
+        const child = index === undefined ? undefined : node.childNodes[index];
+        if (index === undefined || !child) throw new Error("Rich paragraph split path is invalid");
+        const [a, b] = split(child, depth + 1);
         left = node.childNodes.slice(0, index);
         right = node.childNodes.slice(index + 1);
         if (meaningful(a) || !left.some(meaningful)) left.push(a);
@@ -193,7 +195,9 @@ export function breakRichDocument(
       if (hadContent && at === 0) {
         const before = wrapper(left.childNodes);
         nextRoot = { ...root, childNodes: [before, ...right.childNodes] };
-        caretTarget = right.childNodes[0];
+        const firstRight = right.childNodes[0];
+        if (!firstRight) throw new Error("Rich paragraph split produced no right-side content");
+        caretTarget = firstRight;
       } else {
         const before = hadContent ? left.childNodes : [wrapper(left.childNodes)];
         right = wrapper(right.childNodes);

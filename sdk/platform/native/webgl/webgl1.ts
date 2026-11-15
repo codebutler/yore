@@ -20,6 +20,13 @@
 import * as runtimeFFI from "bun:ffi";
 import type { NativeDrawingBuffer } from "./drawing-buffer.ts";
 
+function glOutput(values: ArrayLike<number>, index: number, label: string): number {
+  const value = values[index];
+  if (value === undefined)
+    throw new RangeError(`${label} output index ${String(index)} is missing`);
+  return value;
+}
+
 // ---------------------------------------------------------------------------
 // GLES symbol table
 
@@ -1485,7 +1492,10 @@ class NativeWebGLRenderingContext {
       create: () => {
         if (!live()) return null;
         generate(1, this.#u32);
-        return new NativeWebGLVertexArrayObject(this.#generation, this.#u32[0]);
+        return new NativeWebGLVertexArrayObject(
+          this.#generation,
+          glOutput(this.#u32, 0, "Vertex array name"),
+        );
       },
       delete: (array) => {
         if (!array || !live() || array.deleted) return;
@@ -1581,7 +1591,7 @@ class NativeWebGLRenderingContext {
 
   #integer(pname: number): number {
     this.#gl.glGetIntegerv(pname, this.#i32);
-    return this.#i32[0];
+    return glOutput(this.#i32, 0, "Integer query");
   }
 
   #extensionEnabled(name: string): boolean {
@@ -1795,7 +1805,7 @@ class NativeWebGLRenderingContext {
         return this.#integer(pname) >>> 0;
       case "float":
         gl.glGetFloatv(pname, this.#f32);
-        return this.#f32[0];
+        return glOutput(this.#f32, 0, "Float query");
       case "float2":
         gl.glGetFloatv(pname, this.#f32);
         return this.#f32.slice(0, 2);
@@ -1842,7 +1852,7 @@ class NativeWebGLRenderingContext {
       return null;
     }
     this.#gl.glGetBufferParameteriv(target, pname, this.#i32);
-    return this.#i32[0];
+    return glOutput(this.#i32, 0, "Buffer query");
   }
 
   getFramebufferAttachmentParameter(
@@ -1867,12 +1877,12 @@ class NativeWebGLRenderingContext {
       C.FRAMEBUFFER_ATTACHMENT_OBJECT_TYPE,
       this.#i32,
     );
-    const type = this.#i32[0];
+    const type = glOutput(this.#i32, 0, "Framebuffer attachment type");
     if (pname === C.FRAMEBUFFER_ATTACHMENT_OBJECT_TYPE) return type;
     if (pname === C.FRAMEBUFFER_ATTACHMENT_OBJECT_NAME) {
       if (type === C.NONE) return null;
       gl.glGetFramebufferAttachmentParameteriv(target, attachment, pname, this.#i32);
-      const name = this.#i32[0];
+      const name = glOutput(this.#i32, 0, "Framebuffer attachment name");
       return (
         (type === C.TEXTURE ? this.#textures.get(name) : this.#renderbuffers.get(name)) ?? null
       );
@@ -1883,7 +1893,7 @@ class NativeWebGLRenderingContext {
         pname === C.FRAMEBUFFER_ATTACHMENT_TEXTURE_CUBE_MAP_FACE)
     ) {
       gl.glGetFramebufferAttachmentParameteriv(target, attachment, pname, this.#i32);
-      return this.#i32[0];
+      return glOutput(this.#i32, 0, "Framebuffer texture parameter");
     }
     this.#error(C.INVALID_ENUM);
     return null;
@@ -1912,7 +1922,7 @@ class NativeWebGLRenderingContext {
       case C.RENDERBUFFER_DEPTH_SIZE:
       case C.RENDERBUFFER_STENCIL_SIZE:
         this.#gl.glGetRenderbufferParameteriv(target, pname, this.#i32);
-        return this.#i32[0];
+        return glOutput(this.#i32, 0, "Renderbuffer parameter");
       default:
         this.#error(C.INVALID_ENUM);
         return null;
@@ -1942,7 +1952,7 @@ class NativeWebGLRenderingContext {
       return null;
     }
     this.#gl.glGetTexParameteriv(target, pname, this.#i32);
-    return this.#i32[0];
+    return glOutput(this.#i32, 0, "Texture parameter");
   }
 
   #vertexAttribIndex(index: number): boolean {
@@ -1957,7 +1967,7 @@ class NativeWebGLRenderingContext {
     const gl = this.#gl;
     const integer = () => {
       gl.glGetVertexAttribiv(index, pname, this.#i32);
-      return this.#i32[0];
+      return glOutput(this.#i32, 0, "Vertex attribute parameter");
     };
     switch (pname) {
       case C.VERTEX_ATTRIB_ARRAY_BUFFER_BINDING:
@@ -2467,7 +2477,7 @@ class NativeWebGLRenderingContext {
 
   #programInteger(program: NativeWebGLProgram, pname: number): number {
     this.#gl.glGetProgramiv(program.glName, pname, this.#i32);
-    return this.#i32[0];
+    return glOutput(this.#i32, 0, "Program parameter");
   }
 
   useProgram(program: WebGLProgram | null): void {
@@ -2534,12 +2544,14 @@ class NativeWebGLRenderingContext {
     read: (object: number, size: number, length: GlPointer, log: GlPointer) => void,
   ): string {
     query(name, GL_INFO_LOG_LENGTH, this.#i32);
-    const size = this.#i32[0];
+    const size = glOutput(this.#i32, 0, "Info log length");
     if (size <= 0) return "";
     const log = new Uint8Array(size);
     this.#outLength[0] = 0;
     read(name, size, this.#outLength, log);
-    return DECODER.decode(log.subarray(0, Math.min(this.#outLength[0], size)));
+    return DECODER.decode(
+      log.subarray(0, Math.min(glOutput(this.#outLength, 0, "Info log result length"), size)),
+    );
   }
 
   getShaderInfoLog(shader: WebGLShader): string | null {
@@ -2572,7 +2584,11 @@ class NativeWebGLRenderingContext {
     range.fill(0);
     precision.fill(0);
     this.#gl.glGetShaderPrecisionFormat(shadertype, precisiontype, range, precision);
-    return new NativeWebGLShaderPrecisionFormat(range[0], range[1], precision[0]);
+    return new NativeWebGLShaderPrecisionFormat(
+      glOutput(range, 0, "Shader precision range minimum"),
+      glOutput(range, 1, "Shader precision range maximum"),
+      glOutput(precision, 0, "Shader precision"),
+    );
   }
 
   #activeInfo(
@@ -2699,13 +2715,15 @@ class NativeWebGLRenderingContext {
     if (kind === "float") {
       this.#f32.fill(0);
       this.#gl.glGetUniformfv(p.glName, l.location, this.#f32);
-      return count === 1 ? this.#f32[0] : this.#f32.slice(0, count);
+      return count === 1 ? glOutput(this.#f32, 0, "Uniform float") : this.#f32.slice(0, count);
     }
     this.#i32.fill(0);
     this.#gl.glGetUniformiv(p.glName, l.location, this.#i32);
     if (kind === "bool")
-      return count === 1 ? this.#i32[0] !== 0 : Array.from(this.#i32.subarray(0, count), Boolean);
-    return count === 1 ? this.#i32[0] : this.#i32.slice(0, count);
+      return count === 1
+        ? glOutput(this.#i32, 0, "Uniform boolean") !== 0
+        : Array.from(this.#i32.subarray(0, count), Boolean);
+    return count === 1 ? glOutput(this.#i32, 0, "Uniform integer") : this.#i32.slice(0, count);
   }
 
   // --- uniforms ------------------------------------------------------------
@@ -3265,8 +3283,11 @@ class NativeWebGLRenderingContext {
       for (let row = 0; row < height; row++) {
         const end = row * stride + rowBytes;
         for (let i = row * stride; i < end; i += bpp) {
-          const alpha = out[i + bpp - 1];
-          for (let c = 0; c < bpp - 1; c++) out[i + c] = Math.round((out[i + c] * alpha) / 255);
+          const alpha = glOutput(out, i + bpp - 1, "Pixel alpha");
+          for (let c = 0; c < bpp - 1; c++) {
+            const component = glOutput(out, i + c, "Pixel component");
+            out[i + c] = Math.round((component * alpha) / 255);
+          }
         }
       }
     }
@@ -3370,10 +3391,10 @@ class NativeWebGLRenderingContext {
       const sourceRow = (this.#flipY ? height - 1 - row : row) * width * 4;
       for (let x = 0; x < width; x++) {
         const s = sourceRow + x * 4;
-        const a = data[s + 3];
-        let r = data[s],
-          g = data[s + 1],
-          b = data[s + 2];
+        const a = glOutput(data, s + 3, "Pixel alpha");
+        let r = glOutput(data, s, "Pixel red"),
+          g = glOutput(data, s + 1, "Pixel green"),
+          b = glOutput(data, s + 2, "Pixel blue");
         if (this.#premultiplyAlpha) {
           r = Math.round((r * a) / 255);
           g = Math.round((g * a) / 255);
@@ -3601,6 +3622,7 @@ class NativeWebGLRenderingContext {
     } finally {
       this.#buffer.readEnd();
     }
+    return undefined;
   }
 
   copyTexImage2D(
@@ -3998,17 +4020,19 @@ class NativeWebGL2RenderingContext extends NativeWebGLRenderingContext {
     const gl = this.#es3.gles;
     const out = new Int32Array(1);
     gl.glGetProgramiv(name, ACTIVE_UNIFORM_BLOCKS, out);
-    if (index < 0 || index >= out[0]) {
+    if (index < 0 || index >= glOutput(out, 0, "Active uniform block count")) {
       this.#es3.error(C.INVALID_VALUE);
       return null;
     }
     out[0] = 0;
     gl.glGetActiveUniformBlockiv(name, index, UNIFORM_BLOCK_NAME_LENGTH, out);
-    const capacity = Math.max(1, out[0]);
+    const capacity = Math.max(1, glOutput(out, 0, "Active uniform block name length"));
     const bytes = new Uint8Array(capacity);
     const length = new Int32Array(1);
     gl.glGetActiveUniformBlockName(name, index, capacity, length, bytes);
-    return DECODER.decode(bytes.subarray(0, Math.min(length[0], capacity)));
+    return DECODER.decode(
+      bytes.subarray(0, Math.min(glOutput(length, 0, "Uniform block name length"), capacity)),
+    );
   }
 }
 Object.defineProperty(NativeWebGL2RenderingContext.prototype, "VERTEX_ARRAY_BINDING", {

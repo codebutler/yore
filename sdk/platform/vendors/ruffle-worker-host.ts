@@ -5,7 +5,6 @@ import {
   workerTemplate,
   workerMessage,
   workerRecord,
-  evaluateWorkerScript,
   isWorkerNativeWebGLSurface,
   workerDrawingCanvas,
   type WorkerDrawingCanvas,
@@ -24,6 +23,7 @@ import type { WorkerWebGL } from "../renderer/worker-surface-contract.ts";
 // SharedObjects are a Storage the session seeds from and saves to the
 // desktop's files, and the session's input arrives as DOM-shaped events.
 
+import coreChunk from "../../../vendor/ruffle/core.mjs";
 import { watchCanvasCommits } from "../worker-canvas-commits.ts";
 import { NativeWorkerWebGLCanvas } from "../native/webgl/worker-canvas.ts";
 import { createLegacyWorkerInputEvent } from "./legacy-worker-input-event.ts";
@@ -31,7 +31,6 @@ import { createScheduledAudioContextClass } from "./scheduled-audio-context.ts";
 
 /** The core chunk and its wasm: the vanilla build (no wasm extensions), which
  *  every host's engine runs. */
-const CORE_CHUNK = "vendor/ruffle/core.ruffle.99037c3e46986c91597b.js";
 const CORE_WASM = "vendor/ruffle/2ff4ebe4b64161970b9a.wasm";
 
 /** What the player reports to the session. */
@@ -384,17 +383,9 @@ export async function installRuffleWorkerHost(
 
   async function loadCore() {
     // The chunk is a webpack chunk: give it the four runtime helpers it uses.
-    const source = await (await fetch(new URL(CORE_CHUNK, options.root))).text();
-    const chunks: unknown[] = [];
-    installWorkerGlobal("webpackChunkruffle_selfhosted", chunks);
-    evaluateWorkerScript(source, ["module", "process"], [undefined, undefined], self);
-    const modules: Record<string, unknown> = {};
-    for (const chunk of chunks) {
-      if (!Array.isArray(chunk)) throw new TypeError("Ruffle core chunk is not a tuple");
-      const entries: unknown = chunk[1];
-      if (!workerRecord(entries)) throw new TypeError("Ruffle core chunk has no module table");
-      Object.assign(modules, entries);
-    }
+    const entries: unknown = coreChunk[1];
+    if (!workerRecord(entries)) throw new TypeError("Ruffle core chunk has no module table");
+    const modules = entries;
     const cache = new Map<string, { exports: unknown }>();
     const require = (id: string | number): unknown => {
       const key = String(id),
@@ -471,7 +462,7 @@ export async function installRuffleWorkerHost(
       ["clientHeight", cssHeight],
       ["offsetWidth", cssWidth],
       ["offsetHeight", cssHeight],
-    ]) {
+    ] as const) {
       Object.defineProperty(surface, name, { value, configurable: true });
       Object.defineProperty(container, name, { value, configurable: true });
     }

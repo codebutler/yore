@@ -241,7 +241,7 @@ async function main() {
   await browser.close();
 
   writeFileSync(OUT, JSON.stringify(report, null, 2));
-  console.log(`\n[eval] wrote ${OUT}`);
+  console.log(`\n[eval] wrote ${String(OUT)}`);
   printScorecard(report);
 }
 

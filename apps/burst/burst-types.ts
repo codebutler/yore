@@ -45,8 +45,8 @@ export interface BurstBox {
 export interface BurstPathPoint {
   x: number;
   y: number;
-  h1?: number[] | null;
-  h2?: number[] | null;
+  h1?: [x: number, y: number] | null;
+  h2?: [x: number, y: number] | null;
 }
 
 export interface BurstSlice {

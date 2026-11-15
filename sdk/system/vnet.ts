@@ -30,6 +30,8 @@ import { getIdentity, getIdentitySync } from "./neighbors/identity.ts";
 import { formatIp, parseIpv6Text } from "./vnet/internal/wan/codecs.ts";
 import type { VnetConfig } from "./vnet/internal/config.ts";
 import { makeSlot } from "./vnet/internal/tap-pool.ts";
+import { frameDebugOn, logFrame, refreshFrameDebug } from "./vnet/internal/frame-debug.ts";
+import { checkStationMac } from "./vnet/internal/station-mac.ts";
 import {
   createAddrLearner,
   type AddrLearner,
@@ -81,6 +83,7 @@ import { isOscarHijackName } from "./chat-proxy/internal/oscar-hosts.ts";
 
 /** A paired readable/writable of ethernet frames (a tap) or bytes (a TCP conn). */
 type StreamPair = { readable: ReadableStream<Uint8Array>; writable: WritableStream<Uint8Array> };
+// The pinned lwIP connection also owns full-duplex shutdown.
 type TcpConnection = StreamPair & { close(): Promise<void> };
 
 interface NetworkInterface {
@@ -251,9 +254,6 @@ function currentStack(): NetworkStack | null {
 let hostScopes: HostScopeRegistry<NetworkInterface> | null = null;
 let bridge: BridgeInterface | null = null;
 let dhcpServer: DhcpServer | null = null;
-// DnsServer handle — never read after creation (dns.serve()'s only role is
-// keeping the server alive), so there's nothing to type beyond "opaque".
-let _dnsServer: unknown = null;
 // The optional Wisp terminator handle. Route selection never reads this;
 // default-gateway state comes from the FIB's ordinary /0 entry.
 let wanHandle: WanHandle | null = null;
@@ -303,6 +303,24 @@ function hasDefaultGateway(): boolean {
 const POOL_SIZE = 8;
 /** @type {Array<ReturnType<typeof makeSlot>>} */
 let tapPool: Array<ReturnType<typeof makeSlot<TapInterface>>> = [];
+/** The pool taps' own hardware addresses: 52:54:00:cb:02:01 … :08. */
+const poolTapMac = (i: number) => `52:54:00:cb:02:${String(i + 1).padStart(2, "0")}`;
+
+// HOST STATION PORT — one more bridge tap, created with the pool and reserved
+// for a station that runs on the host (a protocol engine in a worker that
+// speaks on the LAN as a peer of the guests). It never takes a guest slot, so
+// guests keep all POOL_SIZE. Like a pool tap it lives as long as the stack and
+// is leased, never removed; the station's registration outlives a
+// disable()/enable() cycle and is re-leased on enable. See addHostPort().
+const HOST_TAP_MAC = "52:54:00:cb:03:01";
+let hostSlot: ReturnType<typeof makeSlot<TapInterface>> | null = null;
+interface HostStationRecord {
+  id: string;
+  mac: string;
+  stream: StreamPair;
+  release: (() => void) | null;
+}
+let hostStation: HostStationRecord | null = null;
 
 function loadConfig() {
   try {
@@ -491,21 +509,25 @@ async function enableNow(generation: number) {
   // TAP POOL note in the header — the live stack never removes an interface).
   tapPool = [];
   for (let i = 0; i < POOL_SIZE; i++) {
-    const tap = await netStack.interfaces.createTap({
-      mac: `52:54:00:cb:02:${String(i + 1).padStart(2, "0")}`,
-    });
+    const tap = await netStack.interfaces.createTap({ mac: poolTapMac(i) });
     tapPool.push(makeSlot(tap));
     checkCurrent();
   }
+  const stationSlot = makeSlot(await netStack.interfaces.createTap({ mac: HOST_TAP_MAC }));
+  hostSlot = stationSlot;
+  checkCurrent();
 
   // The wan0 uplink is an OPT-IN L3 TUN (a routed interface, NOT a bridge port).
   // With a non-zero IP + /0 netmask it is lwIP's catch-all default route, so
   // every off-LAN guest packet — which the guest sends to the gateway (10.0.2.1)
   // per its DHCP default route — is FORWARDED out the TUN as raw IP, where the
   // slirp terminator re-originates it as a Wisp stream (see ./wan/). On by
-  // default (until the user turns it off). This replaces the old bridged-slirp-tap design, which could never
-  // receive guest frames because the vendored tcpip.js bridge doesn't switch
-  // unicast tap→tap (pc#714, proven by sdk/system/vnet/internal/bridge-unicast.test.ts).
+  // default (until the user turns it off). This replaces the old bridged-slirp-tap
+  // design (pc#714), which never received guest frames: that slirp answered as
+  // its tap's OWN hardware address, and lwIP's bridge hands a unicast for any
+  // port's own address to the CPU, by design (bridgeif_is_local_mac; see
+  // bridge-unicast.test.ts). Unicast between guests' own MACs IS switched —
+  // see sdk/system/vnet/internal/bridge-switching.test.ts.
   //
   // The provider is resolved HERE (not cached in prefs): a Puter relay token is
   // short-lived, so we re-mint it on each enable(). A resolve failure (bad token,
@@ -559,7 +581,7 @@ async function enableNow(generation: number) {
 
   bridge =
     (await netStack.interfaces.createBridge({
-      ports: tapPool.map((s) => s.tap),
+      ports: [...tapPool.map((s) => s.tap), stationSlot.tap],
       mac: GW_MAC,
       ip: `${gw}/${String(prefix)}`,
     })) ?? null;
@@ -618,7 +640,7 @@ async function enableNow(generation: number) {
   // resolver falls through to routing instead: it egresses the uplink if UDP
   // gateway egress is available, otherwise it simply fails and the guest must
   // use the gateway resolver (10.0.2.1). No hijacking, no source spoofing.
-  _dnsServer = await dns.serve({
+  await dns.serve({
     host: gw,
     request: buildDnsRequestHandler(config, cidr6Text),
   });
@@ -659,9 +681,11 @@ async function enableNow(generation: number) {
   enabled = true;
 
   // Re-attach any ports registered while disabled.
+  refreshFrameDebug();
   for (const p of ports.values()) {
     attachPort(p);
   }
+  if (hostStation) leaseHostStation(hostStation);
 
   // Host services (the 9P VFS export, the /Ctl desktop-control bridge, …):
   // make sure the built-ins are registered, then start their listeners on the
@@ -729,6 +753,12 @@ async function disableNow() {
       detachFromSlot(p);
     });
   tapPool = [];
+  const station = hostStation;
+  if (station) {
+    await release(() => station.release?.());
+    station.release = null;
+  }
+  hostSlot = null;
   await release(() => closingWan?.disable());
   await release(() => closingTun?.close());
   await release(async () => {
@@ -749,7 +779,6 @@ async function disableNow() {
   stack = null;
   bridge = null;
   dhcpServer = null;
-  _dnsServer = null;
   wanError = null;
   liveCidr6 = null;
   await release(announce);
@@ -825,7 +854,11 @@ export function dnsQueryOverStack(
           resolve(result);
         };
         const joined = (): Uint8Array => {
-          if (chunks.length === 1) return chunks[0];
+          if (chunks.length === 1) {
+            const only = chunks[0];
+            if (!only) throw new Error("DNS response chunk is missing");
+            return only;
+          }
           const out = new Uint8Array(total);
           let i = 0;
           for (const c of chunks) {
@@ -839,7 +872,11 @@ export function dnsQueryOverStack(
           total += data.length;
           if (expected < 0 && total >= 2) {
             const b = joined();
-            expected = (b[0] << 8) | b[1];
+            const high = b[0],
+              low = b[1];
+            if (high === undefined || low === undefined)
+              throw new Error("DNS response length prefix is incomplete");
+            expected = (high << 8) | low;
           }
           if (expected >= 0 && total >= expected + 2) finish(joined().subarray(2, 2 + expected));
         };
@@ -1045,6 +1082,7 @@ export function addPort(
           } catch {
             /* learning must never break the frame path */
           }
+          if (frameDebugOn()) logFrame(id, frame);
           controller.enqueue(frame);
         },
       }),
@@ -1053,6 +1091,7 @@ export function addPort(
   };
   const p = { id, stream: learned, mac, release: null, waiting: false, learner };
   ports.set(id, p);
+  refreshFrameDebug();
   if (enabled) {
     attachPort(p);
   }
@@ -1067,6 +1106,74 @@ export function addPort(
       detachFromSlot(p);
       ports.delete(id);
       pumpWaiting();
+      announce();
+    },
+  };
+}
+
+function leaseHostStation(station: HostStationRecord) {
+  if (!hostSlot || station.release) return;
+  station.release = hostSlot.lease(station.stream);
+}
+
+/**
+ * Attach a HOST station to the LAN on the bridge port reserved for it: a peer
+ * of the guests that runs on the host (a protocol engine in a worker), not a
+ * guest. It is just a port. Frames the station writes enter the bridge and are
+ * switched or flooded like a guest's; frames for its MAC, broadcast, multicast
+ * and unknown unicast come back. vnet reads no ethertype for it.
+ *
+ * - **Guest slots are untouched:** the station has a tap of its own beside the
+ *   pool, so all POOL_SIZE guest slots stay free for VMs.
+ * - **`mac` is required:** the address the station transmits from. It may not
+ *   be the gateway's, a pool tap's or the station tap's own hardware address
+ *   (lwIP hands a unicast for any of those to the gateway stack, never to the
+ *   port), nor a group address; such a MAC throws. Only this declared address
+ *   is checked.
+ * - **One station at a time:** a second call while one is registered throws,
+ *   whether or not the network is up. `detach()` frees it (idempotent).
+ * - **Survives a stack re-cycle:** registered while disabled, it attaches on
+ *   the next enable(); a disable()/enable() releases and re-leases it.
+ * - **Not a guest in status:** it is not in `getStatus().ports` and gets no
+ *   address learning, so it never appears in the VM roster, VM DNS names or
+ *   the reach policy's guest lookup. `getStatus().hostStation` reports it.
+ */
+export function addHostPort(
+  stream: { readable: ReadableStream<Uint8Array>; writable: WritableStream<Uint8Array> },
+  opts: { mac: string },
+): { id: string; detach(): void } {
+  if (hostStation) {
+    throw new Error(`vnet: a host station (${hostStation.mac}) is already attached`);
+  }
+  const reserved = [GW_MAC, HOST_TAP_MAC];
+  for (let i = 0; i < POOL_SIZE; i++) reserved.push(poolTapMac(i));
+  const mac = checkStationMac(opts.mac, reserved);
+  const id = "host-station";
+  refreshFrameDebug();
+  // Wrapped ONCE here, never per lease: a re-lease after a stack re-cycle must
+  // not re-pipe an already-locked stream (see addPort's learner note).
+  const traced: StreamPair = {
+    readable: stream.readable.pipeThrough(
+      new TransformStream<Uint8Array, Uint8Array>({
+        transform(frame, controller) {
+          if (frameDebugOn()) logFrame(id, frame);
+          controller.enqueue(frame);
+        },
+      }),
+    ),
+    writable: stream.writable,
+  };
+  const station: HostStationRecord = { id, mac, stream: traced, release: null };
+  hostStation = station;
+  if (enabled) leaseHostStation(station);
+  announce();
+  return {
+    id,
+    detach() {
+      if (hostStation !== station) return;
+      station.release?.();
+      station.release = null;
+      hostStation = null;
       announce();
     },
   };
@@ -1123,6 +1230,8 @@ export function getStatus() {
       // the full per-MAC snapshot (incl. link-local) is getPortAddrs(id).
       addrs: flattenAddrs(p.learner.snapshot()),
     })),
+    // The host station on its reserved port (addHostPort); not a guest.
+    hostStation: hostStation ? { mac: hostStation.mac, attached: !!hostStation.release } : null,
     services: services.listServices(),
     // leases is Map<string, DhcpLease> where DhcpLease = { ip, mac, expiresAt }
     leases: dhcpServer?.leases ? [...dhcpServer.leases.values()].map(leaseShape) : [],
@@ -1358,7 +1467,11 @@ export async function hostConnect(
   if (!ip) throw new Error(`vnet: cannot resolve ${host}`);
   if (scopeIndex === undefined && ip.includes(":")) {
     const address = parseIpv6Text(ip);
-    if (address[0] === 0xfe && (address[1] & 0xc0) === 0x80) {
+    const first = address[0],
+      second = address[1];
+    if (first === undefined || second === undefined)
+      throw new Error("IPv6 parser returned an incomplete address");
+    if (first === 0xfe && (second & 0xc0) === 0x80) {
       throw new HostScopeError(
         `vnet: IPv6 link-local destination ${ip} requires a scope`,
         "EINVAL",

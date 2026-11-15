@@ -84,7 +84,7 @@ describe("prelude source", () => {
       ["text1", "c_lbl"],
       ["listView1", "c_lst"],
     ])
-      expect(src).toContain(`  ${name} { WrenchForms_.own_(this, "${id}") }`);
+      expect(src).toContain(`  ${String(name)} { WrenchForms_.own_(this, "${String(id)}") }`);
     // It IS a toolkit Form, made on its first use; Wrench's lifecycle runs
     // around the Form's own show, showDialog and close.
     expect(src).toContain('    super.lateNew_(WrenchForms_.frame_(this, "f_1"))');
@@ -194,6 +194,7 @@ class Form1 is Form {
   button1_Click() {
     button1.text = "one"
     Forms.Form2.button1.text = "two, from Form1"
+    Forms.Form2.show()
   }
 }
 `,

@@ -14,7 +14,7 @@ export function faceClip(phi: number, A: number, vw: number, vh: number) {
   const cb = Math.cos(beta);
   const sb = Math.sin(beta);
   // quad corners (lx, ly) top-left, top-right, bottom-right, bottom-left
-  const corners = [
+  const corners: readonly (readonly [number, number])[] = [
     [-W / 2, H / 2],
     [W / 2, H / 2],
     [W / 2, -H / 2],
@@ -22,7 +22,7 @@ export function faceClip(phi: number, A: number, vw: number, vh: number) {
   ];
   // Each corner → (ndcX*w, ndcY*w, w) so the GPU does the perspective divide
   // and interpolates the texture perspective-correctly across the quad.
-  const proj = corners.map(([lx, ly]) => {
+  const proj: [number, number, number][] = corners.map(([lx, ly]) => {
     const x = lx * cb + d * sb;
     const z = -lx * sb + d * cb;
     const w = camZ - z;
@@ -33,6 +33,10 @@ export function faceClip(phi: number, A: number, vw: number, vh: number) {
     return [ndcX * w, ndcY * w, w];
   });
   // two triangles: 0,1,2  0,2,3
-  const p = proj;
-  return new Float32Array([...p[0], ...p[1], ...p[2], ...p[0], ...p[2], ...p[3]]);
+  const p0 = proj[0];
+  const p1 = proj[1];
+  const p2 = proj[2];
+  const p3 = proj[3];
+  if (!p0 || !p1 || !p2 || !p3) throw new Error("Cube face projection requires four corners");
+  return new Float32Array([...p0, ...p1, ...p2, ...p0, ...p2, ...p3]);
 }

@@ -8,6 +8,13 @@ const PENDING = 0;
 const RECT = 1;
 const NONE = 2;
 
+function rectValue(values: Float64Array, index: number): number {
+  const value = values[index];
+  if (value === undefined)
+    throw new Error(`App worker rect buffer is missing value ${String(index)}.`);
+  return value;
+}
+
 export function createSyncRectRead(): SharedArrayBuffer {
   return new SharedArrayBuffer(RECT_BYTES);
 }
@@ -25,6 +32,7 @@ export function answerSyncRectRead(buffer: SharedArrayBuffer, result: RenderResu
 }
 
 export function waitForSyncRectRead(buffer: SharedArrayBuffer): RenderResult {
+  if (buffer.byteLength < RECT_BYTES) throw new Error("app worker rect buffer is too short");
   const status = new Int32Array(buffer, 0, 1);
   if (Atomics.load(status, 0) === PENDING) Atomics.wait(status, 0, PENDING, 5000);
   const answer = Atomics.load(status, 0);
@@ -34,12 +42,12 @@ export function waitForSyncRectRead(buffer: SharedArrayBuffer): RenderResult {
   return {
     type: "rect",
     rect: {
-      left: values[0],
-      top: values[1],
-      right: values[2],
-      bottom: values[3],
-      width: values[4],
-      height: values[5],
+      left: rectValue(values, 0),
+      top: rectValue(values, 1),
+      right: rectValue(values, 2),
+      bottom: rectValue(values, 3),
+      width: rectValue(values, 4),
+      height: rectValue(values, 5),
     },
   };
 }

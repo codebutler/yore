@@ -5,7 +5,7 @@ import {
   type FileSystemHost,
 } from "../../sdk/system/files/internal/files-binding.ts";
 import { bindAppRuntime } from "../../sdk/system/apps.ts";
-import { createTreeStore, type TreeNodeData } from "./places-tree.ts";
+import { createTreeStore, probesForChildren, type TreeNodeData } from "./places-tree.ts";
 import { propertyAt } from "../../sdk/std/record.ts";
 
 // A tiny folder tree served with a delay per listing, so the store's boot
@@ -99,5 +99,59 @@ test("expanding a folder while a rebuild runs keeps its children", async () => {
   } finally {
     store.destroy();
     unbind();
+  }
+});
+
+test("nothing below /Neighbors is listed to draw a triangle", async () => {
+  // Expanding Neighbors with N peers used to list every peer's shares (one
+  // network request each) just to decide whether each host had a triangle,
+  // and again on every roster change.
+  const peers = ["Ada", "Bob", "Cy", "Dee", "Eve"];
+  const listed: string[] = [];
+  const tree: Record<string, string[]> = {
+    ...FOLDERS,
+    "/Neighbors": peers,
+    ...Object.fromEntries(peers.map((p) => [`/Neighbors/${p}`, ["Shared"]])),
+  };
+  const entry = (path: string) => ({
+    id: path,
+    path,
+    name: path.slice(path.lastIndexOf("/") + 1),
+    type: "folder",
+  });
+  const unbindFs = bindFileSystem({
+    list: async (path: string) => {
+      listed.push(path);
+      return (tree[path] ?? []).map((n) => entry(path === "/" ? `/${n}` : `${path}/${n}`));
+    },
+    stat: async (path: string) => entry(path),
+    listMounts: () => [{ path: "/Neighbors" }],
+    isEjectable: () => false,
+    watch: () => ({ cancel() {} }),
+    invalidate: () => {},
+  } as unknown as FileSystemHost);
+  const unbindApps = bindAppRuntime({
+    APPS: {},
+    iconForType: () => null,
+  } as unknown as Parameters<typeof bindAppRuntime>[0]);
+  const store = createTreeStore({ onChange: () => {} });
+  try {
+    await settle(20);
+    await store.toggle("/Neighbors", true);
+    await settle(20);
+    expect(childLabels(store.roots(), "/Neighbors")).toEqual(peers);
+    // Every host still has a triangle; none was listed to earn it.
+    const hostNodes = store.roots().find((r) => r.id === "/Neighbors")!.children!;
+    expect(hostNodes.every((h) => Array.isArray(h.children))).toBe(true);
+    expect(listed.filter((p) => p.startsWith("/Neighbors"))).toEqual(["/Neighbors"]);
+    // Expanding one host lists that host only.
+    await store.toggle("/Neighbors/Bob", true);
+    expect(listed.filter((p) => p.startsWith("/Neighbors/"))).toEqual(["/Neighbors/Bob"]);
+    expect(probesForChildren("/Neighbors/Bob/Shared")).toBe(false);
+    expect(probesForChildren("/Home")).toBe(true);
+  } finally {
+    store.destroy();
+    unbindApps();
+    unbindFs();
   }
 });

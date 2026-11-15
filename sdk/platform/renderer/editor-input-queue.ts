@@ -1,3 +1,4 @@
+import { requiredValue as checkedInvariant } from "../required-value.ts";
 /** A geometry-dependent attempt must suspend before changing document state. */
 export class EditorInputPending {
   constructor(readonly ready: Promise<void>) {}
@@ -78,7 +79,7 @@ export class EditorInputQueue {
       try {
         await ready;
         while (!this.#disposed && this.#waiting.length) {
-          const attempt = this.#waiting[0];
+          const attempt = checkedInvariant(this.#waiting[0], "required this.#waiting[0]");
           try {
             attempt();
             this.#waiting.shift();

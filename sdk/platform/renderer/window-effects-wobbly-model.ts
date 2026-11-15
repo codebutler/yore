@@ -1,3 +1,4 @@
+import { requiredValue as checkedInvariant } from "../required-value.ts";
 import { itemAt } from "../../std/array.ts";
 // Wobbly windows — the spring lattice, with no DOM or GL in sight.
 //
@@ -224,7 +225,9 @@ export function patchPoint(model: WobbleModel, u: number, v: number) {
     for (let c = 0; c < GRID; c++) {
       const p = itemAt(model.points, r * GRID + c);
       if (!p) continue;
-      const w = bv[r] * bu[c];
+      const w =
+        checkedInvariant(bv[r], "vertical Bernstein coefficient") *
+        checkedInvariant(bu[c], "horizontal Bernstein coefficient");
       x += p.x * w;
       y += p.y * w;
     }
@@ -281,16 +284,16 @@ export function evaluateSubMesh(
   for (let r = 0; r <= rows; r++) {
     const bv = bernstein(v0 + ((v1 - v0) * r) / rows);
     for (let c = 0; c <= cols; c++) {
-      const wu = bu[c];
+      const wu = checkedInvariant(bu[c], "horizontal Bernstein coefficients");
       let x = 0;
       let y = 0;
       for (let gr = 0; gr < GRID; gr++) {
-        const wv = bv[gr];
+        const wv = checkedInvariant(bv[gr], "vertical Bernstein coefficient");
         if (wv === 0) continue;
         for (let gc = 0; gc < GRID; gc++) {
           const p = itemAt(model.points, gr * GRID + gc);
           if (!p) continue;
-          const w = wv * wu[gc];
+          const w = wv * checkedInvariant(wu[gc], "horizontal Bernstein coefficient");
           x += p.x * w;
           y += p.y * w;
         }

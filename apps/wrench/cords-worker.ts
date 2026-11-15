@@ -298,9 +298,11 @@ canvas
       if (id === DRAG_CORD) {
         painter.drawPath(path, DRAG);
         const a = points[0];
-        painter.drawCircle(a.x, a.y, 3, DOT.rest);
-        const b = points[points.length - 1];
-        painter.drawCircle(b.x, b.y, 4, DOT.rest);
+        const b = points.at(-1);
+        if (a !== undefined && b !== undefined) {
+          painter.drawCircle(a.x, a.y, 3, DOT.rest);
+          painter.drawCircle(b.x, b.y, 4, DOT.rest);
+        }
         continue;
       }
       if (c.twoWay) painter.drawPath(path, TWO_WAY);
@@ -325,7 +327,8 @@ canvas
         }
       }
       const a = points[0];
-      const b = points[points.length - 1];
+      const b = points.at(-1);
+      if (a === undefined || b === undefined) continue;
       painter.drawCircle(a.x, a.y, 3, DOT[c.state]);
       painter.drawCircle(b.x, b.y, 3, DOT[c.state]);
     }

@@ -172,7 +172,7 @@ let pagerActive: Signal<boolean>[] = [];
 let pagerLabel: Signal<string> | null = null;
 
 function updatePager() {
-  for (let i = 0; i < pagerActive.length; i++) pagerActive[i].set(i === current);
+  for (let i = 0; i < pagerActive.length; i++) pagerActive[i]?.set(i === current);
   pagerLabel?.set(`Desktop ${String(current + 1)} of ${String(NUM_DESKTOPS)}`);
 }
 
@@ -241,6 +241,8 @@ export function createDesktopPager(): Box {
   const label = signal(`Desktop ${String(current + 1)} of ${String(NUM_DESKTOPS)}`);
   const grid = new Box().gridCols(2).gap(2).w(16).h(16).radioGroup();
   for (let i = 0; i < NUM_DESKTOPS; i++) {
+    const activeCell = active[i];
+    if (!activeCell) throw new RangeError(`Missing desktop pager cell ${String(i)}`);
     const hovered = signal(false);
     const cell = widgetKernel(
       new Box()
@@ -252,13 +254,13 @@ export function createDesktopPager(): Box {
         .cursor("pointer")
         .ariaLabel(`Desktop ${String(i + 1)}`)
         .radioControl()
-        .bindCheckedState(active[i])
+        .bindCheckedState(activeCell)
         .tabIndex(0)
         // Tab reaches each cell from the taskbar; show which one has it.
         .focusStyle(new Style().focusRing("outside"))
         .bindBackground(
           computed(() =>
-            active[i].get() ? accent(hovered.get() ? 1 : 0.95) : fg(hovered.get() ? 0.45 : 0.25),
+            activeCell.get() ? accent(hovered.get() ? 1 : 0.95) : fg(hovered.get() ? 0.45 : 0.25),
           ),
         )
         .onPointer((event) => {

@@ -16,7 +16,7 @@ const ESCAPES: Record<string, string> = {
   ">": "&gt;",
   '"': "&quot;",
 };
-const escape = (text: string) => text.replace(/[&<>"]/g, (c) => ESCAPES[c]);
+const escape = (text: string) => text.replace(/[&<>"]/g, (c) => ESCAPES[c] ?? c);
 
 function wrapRange(text: string, format: TextRangeFormat): string {
   let html = escape(text).replace(/\n/g, "<br>");
@@ -57,7 +57,9 @@ export function inlineHtml(state: StyledTextState): string {
     if (range.link !== openLink) {
       closeLink();
       if (range.link !== undefined) {
-        html += `<a href="${escape(state.links[range.link].href)}">`;
+        const link = state.links[range.link];
+        if (!link) throw new RangeError(`Styled text link ${String(range.link)} is out of range`);
+        html += `<a href="${escape(link.href)}">`;
         openLink = range.link;
       }
     }
@@ -81,7 +83,8 @@ export function documentHtml(blocks: readonly RichTextBlock[]): string {
         case "list": {
           const tag = block.ordered ? "ol" : "ul";
           const items = block.items.map((item) => {
-            const only = item.length === 1 && item[0].kind === "paragraph" ? item[0] : null;
+            const first = item[0];
+            const only = item.length === 1 && first?.kind === "paragraph" ? first : null;
             return `<li>${only ? inlineHtml(only.text) : documentHtml(item)}</li>`;
           });
           return `<${tag}>${items.join("")}</${tag}>`;

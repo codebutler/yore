@@ -1,3 +1,4 @@
+import { requiredValue as checkedInvariant } from "../required-value.ts";
 import { propertyAt } from "../../std/record.ts";
 // Skia paint-outcome trace — why each root painted the way it did, and why
 // the frame was drawn at all.
@@ -26,13 +27,13 @@ import { propertyAt } from "../../std/record.ts";
 // With the flag off every function returns before reading a clock, making a
 // string or calling a thunk: detail and cause may be thunks for that reason.
 
-import { storageHost } from "../storage-host.ts";
+import { storageHost, storageHostBound } from "../storage-host.ts";
 
 const FLAG = "yore.skia.paintTraceDebug";
 /** How many frames the ring keeps. */
 export const PAINT_TRACE_FRAMES = 240;
 /** Causes kept per frame; the rest are counted. */
-const CAUSES_PER_FRAME = 32;
+export const CAUSES_PER_FRAME = 32;
 
 export type PaintOutcome =
   | "reused"
@@ -99,6 +100,9 @@ interface OpenFrame {
 }
 
 let on: boolean | undefined;
+/** The last read threw: the flag is read again at the next frame, not on
+ *  every call (the trace is asked many times a frame). */
+let readFailed = false;
 let installed = false;
 let ring: OpenFrame[] = [];
 let frameNumber = 0;
@@ -108,18 +112,30 @@ let pending: PaintTraceCause[] = [];
 let pendingDropped = 0;
 const labels = new Map<number, string>();
 
-/** True while the trace records. Reads the flag once. */
+/** True while the trace records. Reads the flag once it can: with no
+ *  storage bound yet (a headless test, an early frame) the trace is off for
+ *  now and the flag is read again later; after a read that throws, it is
+ *  read again at the next frame (`beginPaintTraceFrame`). */
 export function paintTraceEnabled(): boolean {
   if (on === undefined) {
+    if (!storageHostBound() || readFailed) return false;
+    let value: boolean;
     try {
-      on = storageHost().local.get(FLAG) === "1";
+      value = storageHost().local.get(FLAG) === "1";
     } catch {
-      // No storage bound (a headless test): the trace stays off.
-      on = false;
+      readFailed = true;
+      return false;
     }
+    on = value;
     if (on) install();
   }
   return on;
+}
+
+/** Forget the flag, so the next `paintTraceEnabled` reads storage again (tests). */
+export function resetPaintTraceFlag(): void {
+  on = undefined;
+  readFailed = false;
 }
 
 /** Turn the trace on or off without the flag (tests, a console session). */
@@ -150,6 +166,8 @@ function install(): void {
 
 /** A frame starts drawing: the causes raised since the last one are its own. */
 export function beginPaintTraceFrame(): void {
+  // A flag read that threw is tried again once a frame.
+  readFailed = false;
   if (!paintTraceEnabled()) return;
   if (depth++ > 0) return;
   open = {
@@ -253,7 +271,7 @@ function callerFrames(stack: string | undefined): string[] {
   if (frames.length === 0) return [];
   const [via, ...rest] = frames;
   const above = rest.filter((frame) => !RENDERER_FRAMES.test(frame)).slice(0, 2);
-  return [via, ...(above.length ? above : rest.slice(0, 2))];
+  return [checkedInvariant(via, "required via"), ...(above.length ? above : rest.slice(0, 2))];
 }
 
 /** Drop the origin and a dev server's query string from a stack frame. */

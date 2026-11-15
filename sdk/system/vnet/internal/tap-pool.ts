@@ -1,7 +1,4 @@
-type FrameStream = {
-  readable: ReadableStream<Uint8Array>;
-  writable: WritableStream<Uint8Array>;
-};
+type FrameStream = { readable: ReadableStream<Uint8Array>; writable: WritableStream<Uint8Array> };
 
 // Opt-in tracing (shares cb.vnet.wanDebug) of frames the bridge delivers DOWN to
 // a leased guest. Paired with wan.ts's `wan tun tx`, it brackets lwIP's forward:
@@ -16,18 +13,23 @@ function poolDbgOn(): boolean {
     return false;
   }
 }
+function byteAt(frame: Uint8Array, index: number): number {
+  const byte = frame[index];
+  if (byte === undefined) throw new RangeError(`Ethernet frame byte ${String(index)} is missing`);
+  return byte;
+}
 function frameSummary(f: Uint8Array): string | null {
-  if (f.length < 34 || f[12] !== 0x08 || f[13] !== 0x00) return null; // not IPv4
-  const ihl = (f[14] & 0x0f) * 4;
-  const proto = f[14 + 9];
-  const dip = `${String(f[14 + 16])}.${String(f[14 + 17])}.${String(f[14 + 18])}.${String(f[14 + 19])}`;
+  if (f.length < 34 || byteAt(f, 12) !== 0x08 || byteAt(f, 13) !== 0x00) return null; // not IPv4
+  const ihl = (byteAt(f, 14) & 0x0f) * 4;
+  const proto = byteAt(f, 14 + 9);
+  const dip = `${String(byteAt(f, 14 + 16))}.${String(byteAt(f, 14 + 17))}.${String(byteAt(f, 14 + 18))}.${String(byteAt(f, 14 + 19))}`;
   const l4 = 14 + ihl;
   if (proto === 6 && f.length >= l4 + 14) {
-    const dport = (f[l4 + 2] << 8) | f[l4 + 3];
-    return `TCP → ${dip}:${String(dport)} flags 0x${f[l4 + 13].toString(16)}`;
+    const dport = (byteAt(f, l4 + 2) << 8) | byteAt(f, l4 + 3);
+    return `TCP → ${dip}:${String(dport)} flags 0x${byteAt(f, l4 + 13).toString(16)}`;
   }
   if (proto === 17 && f.length >= l4 + 4)
-    return `UDP → ${dip}:${String((f[l4 + 2] << 8) | f[l4 + 3])}`;
+    return `UDP → ${dip}:${String((byteAt(f, l4 + 2) << 8) | byteAt(f, l4 + 3))}`;
   return null;
 }
 

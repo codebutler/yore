@@ -147,7 +147,7 @@ function format(source: string): Formatted {
   let mapColon = false;
 
   const unaryAt = (k: number): boolean => {
-    const t = tokens[k];
+    const t = defined(tokens[k], "required tokens[k]");
     if (t.kind !== "punct" || (t.text !== "-" && t.text !== "!" && t.text !== "~")) return false;
     const p = prevCode;
     if (!p) return true;
@@ -202,7 +202,7 @@ function format(source: string): Formatted {
   };
 
   for (let k = 0; k < tokens.length; k++) {
-    const t = tokens[k];
+    const t = defined(tokens[k], "required tokens[k]");
     if (t.kind === "newline") {
       breaks++;
       line++;
@@ -227,7 +227,7 @@ function format(source: string): Formatted {
       // Leading closers pop before this line's level is known.
       let closers = 0;
       for (let j = k; j < tokens.length; j++) {
-        const x = tokens[j];
+        const x = defined(tokens[j], "required tokens[j]");
         if (x.kind === "punct" && CLOSERS.has(x.text)) closers++;
         else break;
       }
@@ -350,7 +350,7 @@ function expressionAfter(p: Token | undefined): boolean {
  *  `[foreign] class Name [is Base] {`. */
 function isClassHead(tokens: readonly Token[], k: number): boolean {
   let j = k - 1;
-  while (j >= 0 && tokens[j].kind !== "newline") j--;
+  while (j >= 0 && defined(tokens[j], "required tokens[j]").kind !== "newline") j--;
   const first = itemAt(tokens, j + 1);
   const second = itemAt(tokens, j + 2);
   return (
@@ -412,8 +412,8 @@ export function formatEdits(source: string, range?: LineRange): FormatEdit[] {
   // The source lines the result keeps, with their new text.
   const kept = new Map<number, string>();
   for (let i = 0; i < after.length; i++) {
-    const from = formatted.origin[i];
-    if (!kept.has(from)) kept.set(from, after[i]);
+    const from = defined(formatted.origin[i], "required formatted.origin[i]");
+    if (!kept.has(from)) kept.set(from, defined(after[i], "required after[i]"));
   }
   const inRange = (l: number) => !range || (l >= range.from && l <= range.to);
   const edits: FormatEdit[] = [];
@@ -433,9 +433,9 @@ export function formatEdits(source: string, range?: LineRange): FormatEdit[] {
       else if (l > 1)
         edits.push({
           line: l - 1,
-          col: before[l - 2].length + 1,
+          col: defined(before[l - 2], "required before[l - 2]").length + 1,
           endLine: end,
-          endCol: before[end - 1].length + 1,
+          endCol: defined(before[end - 1], "required before[end - 1]").length + 1,
           text: "",
         });
       else
@@ -443,13 +443,13 @@ export function formatEdits(source: string, range?: LineRange): FormatEdit[] {
           line: 1,
           col: 1,
           endLine: end,
-          endCol: before[end - 1].length + 1,
+          endCol: defined(before[end - 1], "required before[end - 1]").length + 1,
           text: "",
         });
       l = end + 1;
       continue;
     }
-    const old = before[l - 1];
+    const old = defined(before[l - 1], "required before[l - 1]");
     if (next !== old) {
       let p = 0;
       while (p < old.length && p < next.length && old[p] === next[p]) p++;

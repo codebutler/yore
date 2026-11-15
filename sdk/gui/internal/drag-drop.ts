@@ -178,6 +178,7 @@ function applyFileDrop(widget: Widget, services: UiHostServices | null): void {
 /** Forget a disposed widget. */
 export function forgetDragWidget(widget: Widget): void {
   targets.delete(widget);
+  ownFeedback.delete(widget);
   cancelDragOf(widget);
 }
 
@@ -201,7 +202,7 @@ interface Session {
 }
 
 interface Ghost {
-  move(left: number, top: number, over: boolean): void;
+  move(left: number, top: number, over: boolean, hidden: boolean): void;
   close(): void;
 }
 
@@ -353,16 +354,45 @@ function begin(s: Session): void {
     { data: s.source.getDragData(), target: who(s.target) },
     s.candidates.map((c) => [who(c.target), c.rect]),
   );
-  void openGhost(s);
   raise(s, dragMoveSteps<Widget>(null, s.target));
+  void openGhost(s);
 }
 
 function move(s: Session): void {
   const target = targetAt(s.candidates, s.at.x, s.at.y);
   const steps = dragMoveSteps(s.target, target);
   s.target = target;
-  s.ghost?.move(s.at.x - s.grab.x, s.at.y - s.grab.y, target !== null);
+  // The target hears it first: one that draws where the drop lands
+  // (`showDropFeedback`) hides the outline while the drag is over it.
   raise(s, steps);
+  placeGhost(s);
+}
+
+function placeGhost(s: Session): void {
+  const target = s.target;
+  s.ghost?.move(
+    s.at.x - s.grab.x,
+    s.at.y - s.grab.y,
+    target !== null,
+    target !== null && ownFeedback.has(target),
+  );
+}
+
+/** Drop targets drawing their own drop feedback now (`showDropFeedback`). */
+const ownFeedback = new WeakSet<Widget>();
+
+/**
+ * The drop target shows where a drop would land itself (a designer's
+ * landing box), so while a drag is over it the toolkit's outline is hidden;
+ * false shows the outline again. A target sets it as it starts and stops
+ * drawing its own.
+ */
+export function showDropFeedback(target: Widget, on: boolean): void {
+  if (on === ownFeedback.has(target)) return;
+  if (on) ownFeedback.add(target);
+  else ownFeedback.delete(target);
+  const s = live.get(scopeOf(target));
+  if (s?.begun && s.target === target) placeGhost(s);
 }
 
 function finish(s: Session, drop: boolean): void {
@@ -431,9 +461,14 @@ function rootOf(widget: Widget): Widget {
   return at;
 }
 
+/** Whether the widget can take a drop now: shown, and neither it nor an
+ *  ancestor is inert or disabled (those take no pointer, so no drop). */
 function showing(widget: Widget): boolean {
-  for (let at: Widget | null = widget; at; at = at.parent as Widget | null)
+  for (let at: Widget | null = widget; at; at = at.parent as Widget | null) {
     if (!at.isVisible()) return false;
+    const state = widgetKernel(at).state;
+    if (state.semantics.inert === true || state.control.enabled === false) return false;
+  }
   return true;
 }
 
@@ -471,8 +506,9 @@ async function openGhost(s: Session): Promise<void> {
     .children([outline]);
   surface.open(widgetKernel(s.source).requireEnvironment());
   s.ghost = {
-    move(left, top, over) {
+    move(left, top, over, hidden) {
       outline
+        .hidden(hidden)
         .left(Math.round(left))
         .top(Math.round(top))
         // Accent over something that takes it; dim otherwise.
@@ -482,7 +518,7 @@ async function openGhost(s: Session): Promise<void> {
       surface.close();
     },
   };
-  s.ghost.move(s.at.x - s.grab.x, s.at.y - s.grab.y, s.target !== null);
+  placeGhost(s);
 }
 
 /** Files landed on `widget` (the renderer found it, innermost first). */

@@ -1,3 +1,4 @@
+import { requiredValue as checkedInvariant } from "../required-value.ts";
 import type { ThemeColor } from "./types.ts";
 
 type ThemeChannel = Extract<ThemeColor, { token: string; opacity: number }>["token"];
@@ -48,7 +49,11 @@ export function normalizeRichTextColor(value: unknown): ThemeColor {
         if (rgb.length !== 3 || !rgb.every(rgbChannel) || !unit(color.opacity))
           throw new Error("Invalid rich text RGB color");
         return Object.freeze({
-          rgb: Object.freeze([rgb[0], rgb[1], rgb[2]] as const),
+          rgb: Object.freeze([
+            checkedInvariant(rgb[0], "red channel"),
+            checkedInvariant(rgb[1], "green channel"),
+            checkedInvariant(rgb[2], "blue channel"),
+          ] as const),
           opacity: color.opacity,
         });
       }

@@ -1,3 +1,4 @@
+import { requiredValue as checkedInvariant } from "../../../../platform/required-value.ts";
 // flap.ts — OSCAR FLAP framing. Pure leaf.
 
 export const FLAP_MARKER = 0x2a;
@@ -49,9 +50,13 @@ export function createFlapParser(onFrame: (f: FlapFrame) => void): {
           buf = buf.subarray(idx);
           if (buf.length < 6) return;
         }
-        const channel = buf[1];
-        const seq = (buf[2] << 8) | buf[3];
-        const len = (buf[4] << 8) | buf[5];
+        const channel = checkedInvariant(buf[1], "required buf[1]");
+        const seq =
+          (checkedInvariant(buf[2], "required buf[2]") << 8) |
+          checkedInvariant(buf[3], "required buf[3]");
+        const len =
+          (checkedInvariant(buf[4], "required buf[4]") << 8) |
+          checkedInvariant(buf[5], "required buf[5]");
         if (buf.length < 6 + len) return;
         const payload = buf.subarray(6, 6 + len);
         buf = buf.subarray(6 + len);

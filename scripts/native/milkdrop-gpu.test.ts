@@ -6,7 +6,7 @@ import { expect, test } from "bun:test";
 import { createNativeSkia } from "../../sdk/platform/native/skia/ffi.ts";
 import { verifyAngleArtifacts } from "../../sdk/platform/native/webgl/artifacts.ts";
 import { createNativeWorkerSurfaces } from "../../sdk/platform/native/webgl/worker-surfaces.ts";
-import { postCanvasBindingsToWorker } from "../../sdk/platform/canvas.ts";
+import { postCanvasBindingsToWorker } from "../../sdk/platform/canvas-worker-bridge.ts";
 
 const library = process.env.YORE_SKIA_FFI_LIBRARY;
 const angleCache = process.env.YORE_ANGLE_CACHE;

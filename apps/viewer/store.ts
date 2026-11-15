@@ -26,7 +26,8 @@ export function nextZoom(scale: number, dir: number): number {
     return clampScale(scale * 1.25);
   }
   for (let i = ZOOM_STEPS.length - 1; i >= 0; i--) {
-    if (ZOOM_STEPS[i] < scale - EPS) return ZOOM_STEPS[i];
+    const step = ZOOM_STEPS[i];
+    if (step !== undefined && step < scale - EPS) return step;
   }
   return clampScale(scale / 1.25);
 }

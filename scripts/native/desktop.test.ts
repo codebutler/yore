@@ -1,3 +1,4 @@
+import { required as strictFixture } from "../../sdk/std/testing/required.ts";
 import { promiseFrom } from "../../sdk/std/promise.ts";
 import { required } from "../../sdk/std/testing/required.ts";
 import { createAppearancePreferences } from "../../sdk/system/appearance/internal/preferences.ts";
@@ -402,27 +403,29 @@ test("native paint preference reads avoid I/O and update exactly on OS or accent
       palette: themePalette("light", "blue"),
       colorScheme: "light",
       reducedMotion: false,
+      textCaretStyle: "block",
     });
     expect(
       Array.from({ length: 1000 }, () => preferences.read()).every((value) => value === initial),
     ).toBe(true);
-    expect(reads).toBe(2);
+    expect(reads).toBe(3);
     const changes: unknown[] = [];
     const stop = preferences.subscribe(() => changes.push(preferences.read()));
     preferences.updateOs({ dark: false, reducedMotion: false });
     storage.local.set("unrelated", "ignored");
-    expect(reads).toBe(2);
+    expect(reads).toBe(3);
     expect(changes).toHaveLength(0);
     preferences.updateOs({ dark: true, reducedMotion: true });
-    expect(reads).toBe(2);
+    expect(reads).toBe(3);
     expect(preferences.read()).toEqual({
       accent: "blue",
       palette: themePalette("dark", "blue"),
       colorScheme: "dark",
       reducedMotion: true,
+      textCaretStyle: "block",
     });
     storage.local.set("yore.accent", "purple");
-    expect(reads).toBe(3);
+    expect(reads).toBe(4);
     expect(preferences.read().palette).toEqual(themePalette("dark", "purple"));
     storage.local.set("yore.accent", "purple");
     expect(changes).toHaveLength(2);
@@ -520,6 +523,78 @@ test("native preference notification snapshots survive subscriber reentry and di
 });
 
 gpuTest(
+  "a lost GPU device leaves frames unavailable, logs once and spins no retry",
+  async () => {
+    const { createNativeRenderer } = await import("./desktop.ts");
+    const { NativeSkiaDeviceLost } = await import("../../sdk/platform/native/skia/ffi.ts");
+    const { fileURLToPath } = await import("node:url");
+    const { themePalette } = await import("../../sdk/platform/theme-palette.ts");
+    const { Box } = await import("../../sdk/gui/internal/widgets/box.ts");
+    const host = await createNativeRenderer({
+      library: strictFixture(
+        process.env.YORE_SKIA_FFI_LIBRARY,
+        "expected process.env.YORE_SKIA_FFI_LIBRARY",
+      ),
+      preferences: {
+        read: () => ({ palette: themePalette("light"), colorScheme: "light", reducedMotion: true }),
+        subscribe: () => () => {},
+      },
+      links: { open() {} },
+      repository: fileURLToPath(new URL("../../", import.meta.url)),
+    });
+    const logged: string[] = [];
+    const error = console.error;
+    console.error = (...args: unknown[]) => void logged.push(String(args[0]));
+    const acquire = host.window.acquireFrame.bind(host.window);
+    try {
+      const root = new Box().w(120).h(80);
+      const mount = host.host.environment.mount(root);
+      host.scheduler.advance(16);
+      await Bun.sleep(30);
+      const submitted = host.window.poll().submitted;
+      expect(submitted).toBeGreaterThan(0);
+      // The device goes while a frame is out: its present fails.
+      let acquires = 0;
+      let lostAtAcquire = false;
+      host.window.acquireFrame = (geometry) => {
+        acquires++;
+        if (lostAtAcquire) throw new NativeSkiaDeviceLost("GPU context lost");
+        const frame = acquire(geometry);
+        return {
+          ...frame,
+          present() {
+            throw new NativeSkiaDeviceLost("GPU context lost");
+          },
+        };
+      };
+      root.w(110);
+      expect(() => host.scheduler.advance(16)).not.toThrow();
+      expect(acquires).toBe(1);
+      // Every later acquire fails too: the frame is unavailable, not an error.
+      lostAtAcquire = true;
+      root.w(100);
+      expect(() => host.scheduler.advance(16)).not.toThrow();
+      expect(() => host.host.drawNow()).not.toThrow();
+      expect(acquires).toBe(3);
+      // Said once, for both.
+      expect(logged.filter((line) => line.startsWith("[native-gpu]"))).toHaveLength(1);
+      // Nothing retries on its own: no frame is scheduled, and the pump's
+      // retry (an unshown frame, a geometry race) has nothing to retry.
+      expect(host.scheduler.pending).toBe(0);
+      for (let i = 0; i < 10; i++) host.retryFrame();
+      expect(acquires).toBe(3);
+      expect(host.window.poll().submitted).toBe(submitted);
+      mount.dispose();
+    } finally {
+      host.window.acquireFrame = acquire;
+      console.error = error;
+      await host.dispose();
+    }
+  },
+  30_000,
+);
+
+gpuTest(
   "native resize races drop stale receipts and retry without retiring the desktop",
   async () => {
     const { createNativeRenderer } = await import("./desktop.ts");
@@ -584,6 +659,48 @@ gpuTest(
       }).toThrow("injected GPU failure");
     } finally {
       await host.dispose();
+    }
+  },
+  30_000,
+);
+
+test.skipIf(!process.env.YORE_SKIA_FFI_LIBRARY)(
+  "a native session preserves the test realm's prebound typed worker hosts",
+  async () => {
+    const { startNativeDesktop } = await import("./desktop.ts");
+    const { hasDesktopWorkerFactories } = await import("../../shell/desktop-worker-factories.ts");
+    const { wrenWorkers } = await import("../../sdk/wren/worker-factory.ts");
+    const profile = await mkdtemp(join(tmpdir(), "yore-prebound-workers-"));
+    const storage = createNativeStorage(profile);
+    storage.local.set("yore.welcome.disabled", "1");
+    storage.local.set("yore.saver.disabled", "1");
+    storage.dispose();
+    expect(hasDesktopWorkerFactories()).toBe(true);
+    try {
+      const desktop = await startNativeDesktop({
+        library: strictFixture(
+          process.env.YORE_SKIA_FFI_LIBRARY,
+          "expected process.env.YORE_SKIA_FFI_LIBRARY",
+        ),
+        profile,
+        bootUser: "Worker Test",
+        headless: {},
+        width: 800,
+        height: 600,
+      });
+      try {
+        await desktop.ready;
+        await desktop.owner.runtime.openApp("calc");
+        const { appWindows } = await import("../../sdk/system/apps.ts");
+        for (let i = 0; i < 100 && appWindows("calc").length === 0; i++) await Bun.sleep(50);
+        expect(appWindows("calc").length).toBe(1);
+      } finally {
+        await desktop.dispose();
+      }
+      expect(hasDesktopWorkerFactories()).toBe(true);
+      await wrenWorkers.create().dispose();
+    } finally {
+      await rm(profile, { recursive: true, force: true });
     }
   },
   30_000,

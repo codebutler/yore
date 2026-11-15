@@ -1,5 +1,5 @@
 import { itemAt } from "../../std/array.ts";
-import { createModuleWorker, hasModuleWorkerFactory, terminateWorker } from "../make-worker.ts";
+import { richClipboardWorkerService } from "./renderer-workers.ts";
 import { buildRichClipboardPayload } from "./rich-clipboard-serialize.ts";
 import type { RichTextTreeNode } from "./rich-text-contract.ts";
 
@@ -13,6 +13,12 @@ export type RichClipboardMode = "dom" | "skia" | "text";
 /** Below this, synchronous serialization stayed under a frame in the 1 MB
  * control. Both renderers use the same cutoff for the expensive worker path. */
 export const RICH_CLIPBOARD_OFFLOAD_THRESHOLD = 1_048_576;
+
+function requiredAt<T>(values: readonly T[], index: number, label: string): T {
+  const value = values[index];
+  if (value === undefined) throw new RangeError(`${label} index ${String(index)} is out of range`);
+  return value;
+}
 
 export const richClipboardShouldOffload = (textLength: number): boolean =>
   textLength > RICH_CLIPBOARD_OFFLOAD_THRESHOLD;
@@ -32,9 +38,9 @@ const debug = (phase: string, ms: number) => {
  * unchanged, avoiding a second ten-megabyte transfer to the host. */
 export function singleRichParagraphText(root: RichTextTreeNode): string | null {
   if (root.nodeType !== 11 || root.childNodes.length !== 1) return null;
-  const paragraph = root.childNodes[0];
+  const paragraph = requiredAt(root.childNodes, 0, "Clipboard paragraph");
   if (paragraph.tagName !== "P" || paragraph.childNodes.length !== 1) return null;
-  const child = paragraph.childNodes[0];
+  const child = requiredAt(paragraph.childNodes, 0, "Clipboard paragraph child");
   return child.nodeType === 3 ? (child.data ?? "") : null;
 }
 
@@ -68,7 +74,7 @@ export async function mapRichClipboardTree(
   let started = performance.now();
   while (stack.length) {
     check();
-    const frame = stack[stack.length - 1];
+    const frame = requiredAt(stack, stack.length - 1, "Clipboard traversal frame");
     const child = itemAt(frame.source.childNodes, frame.index++);
     if (child) {
       const target = copy(child);
@@ -100,8 +106,9 @@ export async function prepareRichClipboardPayload(
   if (signal?.aborted) throw signal.reason;
   // Native Skia hosts may deliberately omit the browser worker factory. Keep
   // copy/cut functional there; the old serializer is the supported fallback.
-  if (!hasModuleWorkerFactory()) return buildRichClipboardPayload(root, mode);
-  const worker = createModuleWorker(new URL("./rich-clipboard-payload-worker.ts", import.meta.url));
+  if (!richClipboardWorkerService.bound()) return buildRichClipboardPayload(root, mode);
+  const owned = richClipboardWorkerService.create();
+  const worker = owned.worker;
   try {
     return await new Promise<RichClipboardPayload>((resolve, reject) => {
       const abort = () => {
@@ -114,12 +121,7 @@ export async function prepareRichClipboardPayload(
         abort();
         return;
       }
-      worker.onmessage = ({
-        data,
-      }: MessageEvent<
-        | { type: "result"; payload: RichClipboardPayload; sourceText?: boolean }
-        | { type: "error"; message: string }
-      >) => {
+      worker.onMessage((data) => {
         debug("reply", performance.now() - requested);
         signal?.removeEventListener("abort", abort);
         if (data.type === "result") {
@@ -132,15 +134,17 @@ export async function prepareRichClipboardPayload(
             resolve({ ...data.payload, text });
           } else resolve(data.payload);
         } else reject(new Error(data.message));
-      };
-      worker.onerror = (event) => {
+      });
+      worker.onError((error) => {
         signal?.removeEventListener("abort", abort);
-        reject(new Error(event.message || "Rich clipboard worker failed"));
-      };
-      worker.onmessageerror = () => {
+        // Preserve the exact failure reported by the host worker.
+        // oxlint-disable-next-line typescript/prefer-promise-reject-errors
+        reject(error);
+      });
+      worker.onExit(() => {
         signal?.removeEventListener("abort", abort);
-        reject(new Error("Unreadable rich clipboard worker reply"));
-      };
+        reject(new Error("Rich clipboard worker exited"));
+      });
       const requested = performance.now();
       try {
         worker.postMessage({ root, mode });
@@ -153,6 +157,6 @@ export async function prepareRichClipboardPayload(
       }
     });
   } finally {
-    await terminateWorker(worker);
+    await owned.dispose();
   }
 }

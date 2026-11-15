@@ -435,7 +435,10 @@ export function createProjectStore(
     const next = userControlEntries.get().map((e) => ({ id: e.id, doc: e.store.doc.get() }));
     const same =
       next.length === lastUserControls.length &&
-      next.every((u, i) => u.id === lastUserControls[i].id && u.doc === lastUserControls[i].doc);
+      next.every((u, i) => {
+        const previous = lastUserControls[i];
+        return previous !== undefined && u.id === previous.id && u.doc === previous.doc;
+      });
     if (!same) lastUserControls = next;
     return lastUserControls;
   }
@@ -769,7 +772,9 @@ export function createProjectStore(
       tabs.set(reopen);
       forgetTabs(removed);
       front.set(MAIN_WINDOW);
-      activeTab.set(reopen[0].id);
+      const first = reopen[0];
+      if (first === undefined) return [];
+      activeTab.set(first.id);
       const form = reopen.find((t) => untrack(() => entries.get()).some((e) => e.id === t.unit));
       if (form) lastForm.set(form.unit);
       return reopen.map((t) => t.id);
@@ -1058,7 +1063,7 @@ export function createProjectStore(
           .map((t) => t.id);
         tabs.set(left);
         forgetTabs(removed);
-        if (!left.some((t) => t.id === activeTab.get())) activeTab.set(left[0].id);
+        if (!left.some((t) => t.id === activeTab.get())) activeTab.set(left[0]?.id ?? null);
       } else openInitialTabs(next);
     },
     restore(next, label) {
@@ -1208,6 +1213,7 @@ export function createFollowStore(active: ReadSignal<WrenchStore>): WrenchStore 
     stepCommand: (id, step) => now().stepCommand(id, step),
     canStepCommand: (id, step) => now().canStepCommand(id, step),
     setCommandProp: (id, key, value) => now().setCommandProp(id, key, value),
+    setCommandBind: (id, key, formula) => now().setCommandBind(id, key, formula),
     ensureCommandHandler: (id) => now().ensureCommandHandler(id),
     titleCommands: read((x) => x.titleCommands),
     setTitleCommands: (names) => now().setTitleCommands(names),

@@ -87,15 +87,23 @@ interface PixelImage {
   readonly data: Uint8ClampedArray;
 }
 
+function byteAt(bytes: ArrayLike<number>, index: number): number {
+  const value = bytes[index];
+  if (value === undefined) throw new RangeError(`Pixel byte ${index} is outside the buffer`);
+  return value;
+}
+
 function color(style: string): readonly [number, number, number, number] {
   const hex = /^#([0-9a-f]{6})$/i.exec(style);
-  if (hex) {
-    const value = Number.parseInt(hex[1], 16);
+  const hexDigits = hex?.[1];
+  if (hexDigits !== undefined) {
+    const value = Number.parseInt(hexDigits, 16);
     return [(value >> 16) & 255, (value >> 8) & 255, value & 255, 255];
   }
   const short = /^#([0-9a-f]{3})$/i.exec(style);
-  if (short) {
-    const value = Number.parseInt(short[1], 16);
+  const shortDigits = short?.[1];
+  if (shortDigits !== undefined) {
+    const value = Number.parseInt(shortDigits, 16);
     return [((value >> 8) & 15) * 17, ((value >> 4) & 15) * 17, (value & 15) * 17, 255];
   }
   const rgb = /^rgba?\(\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)(?:\s*,\s*([\d.]+))?\s*\)$/i.exec(style);
@@ -357,12 +365,42 @@ export class SoftwareCanvasContext {
     let dw: number;
     let dh: number;
     if (args.length === 2) {
-      [dx, dy] = args;
+      const x = args[0];
+      const y = args[1];
+      if (x === undefined || y === undefined) throw new Error("Incomplete drawImage arguments");
+      dx = x;
+      dy = y;
       [dw, dh] = [sw, sh];
     } else if (args.length === 4) {
-      [dx, dy, dw, dh] = args;
+      const values = args.slice(0, 4);
+      const [x, y, width, height] = values;
+      if (x === undefined || y === undefined || width === undefined || height === undefined)
+        throw new Error("Incomplete drawImage arguments");
+      dx = x;
+      dy = y;
+      dw = width;
+      dh = height;
     } else if (args.length === 8) {
-      [sx, sy, sw, sh, dx, dy, dw, dh] = args;
+      const [sourceX, sourceY, sourceWidth, sourceHeight, x, y, width, height] = args;
+      if (
+        sourceX === undefined ||
+        sourceY === undefined ||
+        sourceWidth === undefined ||
+        sourceHeight === undefined ||
+        x === undefined ||
+        y === undefined ||
+        width === undefined ||
+        height === undefined
+      )
+        throw new Error("Incomplete drawImage arguments");
+      sx = sourceX;
+      sy = sourceY;
+      sw = sourceWidth;
+      sh = sourceHeight;
+      dx = x;
+      dy = y;
+      dw = width;
+      dh = height;
     } else {
       throw new Error("Unsupported Canvas2D drawImage signature");
     }
@@ -390,7 +428,12 @@ export class SoftwareCanvasContext {
         this.#write(
           dest,
           dst,
-          [pixels[src], pixels[src + 1], pixels[src + 2], pixels[src + 3]],
+          [
+            byteAt(pixels, src),
+            byteAt(pixels, src + 1),
+            byteAt(pixels, src + 2),
+            byteAt(pixels, src + 3),
+          ],
           false,
         );
       }
@@ -409,31 +452,31 @@ export class SoftwareCanvasContext {
     }
     const alpha = (rgba[3] / 255) * this.globalAlpha;
     if (this.globalCompositeOperation === "destination-in") {
-      dest[offset + 3] = Math.round(dest[offset + 3] * alpha);
+      dest[offset + 3] = Math.round(byteAt(dest, offset + 3) * alpha);
       return;
     }
     if (this.globalCompositeOperation === "difference") {
       for (let channel = 0; channel < 3; channel++)
         dest[offset + channel] = Math.round(
-          dest[offset + channel] * (1 - alpha) +
-            Math.abs(dest[offset + channel] - rgba[channel]) * alpha,
+          byteAt(dest, offset + channel) * (1 - alpha) +
+            Math.abs(byteAt(dest, offset + channel) - byteAt(rgba, channel)) * alpha,
         );
       return;
     }
     if (alpha === 0) return;
-    if (alpha === 1 || dest[offset + 3] === 0) {
+    if (alpha === 1 || byteAt(dest, offset + 3) === 0) {
       dest[offset] = rgba[0];
       dest[offset + 1] = rgba[1];
       dest[offset + 2] = rgba[2];
       dest[offset + 3] = Math.round(alpha * 255);
       return;
     }
-    const old = dest[offset + 3] / 255;
+    const old = byteAt(dest, offset + 3) / 255;
     const out = alpha + old * (1 - alpha);
     if (!out) return;
     for (let channel = 0; channel < 3; channel++)
       dest[offset + channel] = Math.round(
-        (rgba[channel] * alpha + dest[offset + channel] * old * (1 - alpha)) / out,
+        (byteAt(rgba, channel) * alpha + byteAt(dest, offset + channel) * old * (1 - alpha)) / out,
       );
     dest[offset + 3] = Math.round(out * 255);
   }

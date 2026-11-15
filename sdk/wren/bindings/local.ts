@@ -281,7 +281,9 @@ export function bindLocal(services: readonly ServiceBinding[]): LocalBindings {
     const accessor = (self: unknown, name: string) => {
       const props = erased(self).props;
       if (!props) throw new TypeError(`Wren object is missing properties for ${name}`);
-      return props[name];
+      const value = props[name];
+      if (!value) throw new TypeError(`Wren object is missing property ${name}`);
+      return value;
     };
     for (const [name, p] of Object.entries(c.props)) {
       if (p.where !== "host") continue;
@@ -312,7 +314,9 @@ export function bindLocal(services: readonly ServiceBinding[]): LocalBindings {
         run: (self, a) => {
           const methods = erased(self).methods;
           if (!methods) throw new TypeError(`Wren object has no methods for ${name}`);
-          return methods[name](a, NO_CALLER);
+          const method = methods[name];
+          if (!method) throw new TypeError(`Wren object has no method ${name}`);
+          return method.call(methods, a, NO_CALLER);
         },
       });
     }

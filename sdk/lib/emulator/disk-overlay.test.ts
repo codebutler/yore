@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 import {
   applyDiskOverlay,
   applyDiskOverlayReadableStreamInPlace,
+  bootDiskImage,
   packDiskOverlay,
   packFromQemuDirties,
   packFromTinyEmuDirties,
@@ -109,5 +110,70 @@ describe("disk-overlay", () => {
     expect(target[blockSize]).toBe(0x31);
     expect(target[3 * blockSize]).toBe(0x72);
     expect(target[0]).toBe(0);
+  });
+});
+
+describe("bootDiskImage", () => {
+  const BS = 4;
+  const block = (v: number) => new Uint8Array(BS).fill(v);
+  const base = new Uint8Array([1, 1, 1, 1, 2, 2, 2, 2, 3, 3, 3, 3, 4, 4, 4, 4]);
+  // The vendored first-boot layer changes blocks 1 and 2.
+  const layer = packDiskOverlay(
+    [
+      { index: 1, data: block(7) },
+      { index: 2, data: block(8) },
+    ],
+    BS,
+  );
+  const prepared = applyDiskOverlay(base, layer);
+
+  test("a machine with no overlay boots base + layer and carries the layer's blocks", () => {
+    const r = bootDiskImage(base, null, layer);
+    expect(r.source).toBe("layer");
+    expect([...r.disk]).toEqual([...prepared]);
+    expect(r.carry).toEqual([1, 2]);
+    expect(r.blockSize).toBe(BS);
+  });
+
+  test("a machine with an overlay boots base + overlay, never the layer", () => {
+    const own = packDiskOverlay(
+      [
+        { index: 0, data: block(9) },
+        { index: 3, data: block(5) },
+      ],
+      BS,
+    );
+    const r = bootDiskImage(base, own, layer);
+    expect(r.source).toBe("overlay");
+    expect([...r.disk]).toEqual([...applyDiskOverlay(base, own)]);
+    expect(r.carry).toEqual([0, 3]);
+  });
+
+  test("the first save holds the layer, so later boots do not need it", () => {
+    const first = bootDiskImage(base, null, layer);
+    // What the backend saves: every carried (marked-dirty) block of the disk.
+    const saved = packDiskOverlay(
+      first.carry.map((index) => ({ index, data: first.disk.slice(index * BS, index * BS + BS) })),
+      BS,
+    );
+    expect([...bootDiskImage(base, saved, null).disk]).toEqual([...prepared]);
+    expect([...bootDiskImage(base, saved, layer).disk]).toEqual([...prepared]);
+  });
+
+  test("after Reset Hard Disk (empty or absent overlay) the layer applies again", () => {
+    expect(bootDiskImage(base, new Uint8Array(0), layer).source).toBe("layer");
+    expect([...bootDiskImage(base, new Uint8Array(0), layer).disk]).toEqual([...prepared]);
+    expect(bootDiskImage(base, null, layer).source).toBe("layer");
+  });
+
+  test("an unreadable overlay is ignored and the machine gets the layer", () => {
+    expect(bootDiskImage(base, new Uint8Array([1, 2, 3]), layer).source).toBe("layer");
+  });
+
+  test("with no layer and no overlay the base boots as it is", () => {
+    const r = bootDiskImage(base, null, null);
+    expect(r.source).toBe("base");
+    expect([...r.disk]).toEqual([...base]);
+    expect(r.carry).toEqual([]);
   });
 });

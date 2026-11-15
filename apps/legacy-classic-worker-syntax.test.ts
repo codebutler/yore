@@ -4,6 +4,8 @@ import { readFileSync } from "node:fs";
 import { transform } from "../vendor/sucrase/sucrase.mjs";
 
 for (const path of [
+  "../sdk/lib/doom/internal/doom-worker.ts",
+  "../sdk/platform/vendors/doom-pthread.ts",
   "dosbox/dosbox-worker.ts",
   "scummvm/scummvm-worker.ts",
   "tic80/tic80-worker.ts",

@@ -1,3 +1,4 @@
+import { defined as checkedInvariant } from "./invariants.ts";
 import { itemAt } from "../std/array.ts";
 // Wren error presentation and live-diagnostic ownership, shared by the apps
 // that edit and run Wren (Scribe, Wrench). Leaf module: no wasm, no DOM.
@@ -35,6 +36,8 @@ export interface WrenErrorRecord {
   /** A post the page could not apply (VMHost.post), not the error that
    *  stopped a fiber: reported with the frames the post was made in. */
   readonly post?: boolean;
+  /** Native callback context captured before an error unwinds. */
+  readonly context?: number;
 }
 
 function isUserFrame(record: WrenErrorRecord): boolean {
@@ -53,16 +56,25 @@ export function wrenErrorsToDiagnostics(
 ): CodeEditorDiagnostic[] {
   const out: CodeEditorDiagnostic[] = [];
   for (let i = 0; i < records.length; i++) {
-    const rec = records[i];
+    const rec = checkedInvariant(records[i], "required records[i]");
     if (rec.type === WREN_ERROR_COMPILE) {
       if (rec.line > 0) out.push({ line: rec.line, message: rec.message, severity: "error" });
       continue;
     }
     if (rec.type !== WREN_ERROR_RUNTIME) continue;
 
-    for (let j = i + 1; j < records.length && records[j].type === WREN_ERROR_STACK_TRACE; j++) {
-      if (!isUserFrame(records[j])) continue;
-      out.push({ line: records[j].line, message: rec.message, severity: "error" });
+    for (
+      let j = i + 1;
+      j < records.length &&
+      checkedInvariant(records[j], "required records[j]").type === WREN_ERROR_STACK_TRACE;
+      j++
+    ) {
+      if (!isUserFrame(checkedInvariant(records[j], "required records[j]"))) continue;
+      out.push({
+        line: checkedInvariant(records[j], "required records[j]").line,
+        message: rec.message,
+        severity: "error",
+      });
       break;
     }
   }
@@ -77,7 +89,7 @@ export function wrenErrorsToDiagnostics(
  * message is held back, with any library frames ahead of it, until the first
  * user frame supplies its line, so the transcript's `main:N:` names the same
  * line the editor marks. Compile errors print straight through; each frame
- * prints under its own module (`stdlib:13: checked_(_)`).
+ * prints under its own module (`stdlib:12: call(_,_)`).
  *
  * Returns a push/flush pair rather than a whole-list function so the caller
  * can keep interleaving these with the script's own `System.print` output.

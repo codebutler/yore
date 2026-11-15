@@ -144,7 +144,9 @@ export function controlRef(formId: string, controlId: string): string {
 /** The form and control a `controlRef` names, or null. */
 export function parseControlRef(ref: string): { formId: string; controlId: string } | null {
   const m = /^control:([^:]+):(.+)$/.exec(ref);
-  return m ? { formId: m[1], controlId: m[2] } : null;
+  const formId = m?.[1];
+  const controlId = m?.[2];
+  return formId === undefined || controlId === undefined ? null : { formId, controlId };
 }
 
 /** M2's naming rules for a rename the language service plans: a control,

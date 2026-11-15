@@ -1,8 +1,10 @@
+import { requiredValue as checkedInvariant } from "../required-value.ts";
 import { propertyAt } from "../../std/record.ts";
 import { itemAt } from "../../std/array.ts";
 import { promiseFrom } from "../../std/promise.ts";
 import { SkiaRichParagraphCache } from "./skia-rich-paragraph.ts";
 import { textMeasureTrace } from "./skia-text-measure-debug.ts";
+import { skiaColor } from "./skia-values.ts";
 // The Skia realization of the retained `RichTextEditor`. The document, its
 // selection and its history belong to the toolkit's shared rich editing owner
 // (the same one the DOM renderer projects); this port lays its presented tree
@@ -60,6 +62,7 @@ import {
 import type { SkiaText } from "./skia-text.ts";
 import { buildOffsetMap, type OffsetNode } from "../text-offsets.ts";
 import { CaretBlink } from "./caret-blink.ts";
+import type { TextCaretStyle } from "./text-caret.ts";
 import { isRichEmbed, richEmbedKind } from "./rich-text-embeds.ts";
 import { richEmbedPlacement } from "./rich-embed-art.ts";
 import { richTabTarget } from "./rich-tab-target.ts";
@@ -180,6 +183,7 @@ type RichFindTree = {
 };
 
 export class SkiaRichText {
+  caretStyle: TextCaretStyle = "block";
   readonly #preparedFind = new WeakMap<object, { find: object; tree: RichFindTree }>();
   readonly #paragraphCache = new SkiaRichParagraphCache();
   #cacheContext = "";
@@ -640,6 +644,7 @@ export class SkiaRichText {
       }
       return;
     }
+    this.#surface.caretStyle = this.caretStyle;
     this.#surface.draw(
       canvas,
       foreground,
@@ -950,7 +955,7 @@ export class SkiaRichText {
         (node) => {
           const value = propertyAt(node.attributes, richTextColorAttribute);
           if (value === undefined) return node.attributes;
-          const [r, g, b, a] = Array.from(this.services.color(decodeRichTextColor(value)));
+          const [r, g, b, a] = skiaColor(this.services.color(decodeRichTextColor(value)));
           const color = `rgba(${String(Math.round(r * 255))}, ${String(Math.round(g * 255))}, ${String(Math.round(b * 255))}, ${String(a)})`;
           const { [richTextColorAttribute]: _resolved, ...attributes } = node.attributes;
           const style = (propertyAt(attributes, "style") ?? "")
@@ -1328,7 +1333,9 @@ export class SkiaRichText {
     let node = snapshot.presentation.root;
     let found: { node: RichTextTreeNode; path: readonly number[] } | null = null;
     for (let depth = 0; depth < point.path.length; depth++) {
-      const child = itemAt(node.childNodes, point.path[depth]);
+      const childIndex = point.path[depth];
+      if (childIndex === undefined) return null;
+      const child = node.childNodes[childIndex];
       if (!child) return null;
       node = child;
       if (
@@ -1347,7 +1354,12 @@ export class SkiaRichText {
     const inside = rects.some(
       (rect) => at.x >= rect.left && at.x < rect.right && at.y >= rect.top && at.y < rect.bottom,
     );
-    return inside ? { href: found.node.attributes.href, path: found.path.join("/") } : null;
+    return inside
+      ? {
+          href: checkedInvariant(found.node.attributes.href, "required found.node.attributes.href"),
+          path: found.path.join("/"),
+        }
+      : null;
   }
 
   scroll(dx: number, dy: number): void {
@@ -2018,6 +2030,7 @@ export class SkiaRichText {
     if (!find(root)) return null;
     for (let index = ancestors.length - 1; index >= 0; index--) {
       const node = ancestors[index];
+      if (!node) continue;
       if (node.nodeType !== 1 || node.tagName !== "A") continue;
       const span = map.spanOf(node);
       const text = (value: RichTextTreeNode): string =>

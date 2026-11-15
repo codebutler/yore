@@ -1,6 +1,6 @@
 // Help view (sdk/gui toolkit, DOM-free) — the documentation/help center,
 // styled after the classic MSDN Library: a Back/Forward/Home toolbar with a
-// breadcrumb locator, dockable panels (the Contents tree, a keyword Index
+// Location field (the page's sections as crumbs; type a page's title to go there), dockable panels (the Contents tree, a keyword Index
 // with a filter field, and full-text Search), tabbed together left of the
 // article pane by default.
 //
@@ -29,6 +29,7 @@
 // TypeScript examples are embeds the view fills with read-only CodeEditors.
 
 import {
+  AddressField,
   Box,
   Button,
   CodeEditor,
@@ -69,7 +70,9 @@ import {
   loadSearchText,
   buildOutline,
   outlineToTreeNodes,
-  breadcrumb,
+  locationCrumbs,
+  locationSuggestions,
+  resolveLocation,
   createHelpHistory,
   createHelpSearch,
   buildIndexEntries,
@@ -168,7 +171,28 @@ function helpView(
   const currentSig = signal<string | null>(null); // mirrors helpHistory.current() for bindings
   const canBack = signal(false);
   const canForward = signal(false);
-  const locatorText = signal("");
+  // The Location field: the page's sections as crumbs, and a page's title
+  // typed (with suggestions) to go there.
+  const location = new AddressField({
+    label: "Location",
+    typeLabel: "Type a page title",
+    browseLabel: "Show the location",
+  })
+    .placeholder("Type a page title")
+    .h(TOOLBAR_FIELD_HEIGHT)
+    .onNavigate((page) => select(page))
+    .onInput((text) => location.completions(locationSuggestions(outline, text)))
+    .onSubmit((text) => {
+      const page = resolveLocation(outline, text);
+      if (page) select(page);
+      else location.edit(text);
+    });
+  function showLocation(value: string | null): void {
+    location
+      .value(value ?? "")
+      .crumbs(value ? locationCrumbs(outline, value) : [])
+      .editText(value ? (outline.labelOf.get(value) ?? "") : "");
+  }
   // The language switch changes only the Reference's pages.
   const onReferencePage = computed(() => isReferencePage(currentSig.get()));
   const indexEntries = signal<readonly IndexEntry[]>([]);
@@ -303,7 +327,7 @@ function helpView(
     const label =
       own === "Overview" ? (outline.labelOf.get(outline.parentOf.get(value) ?? "") ?? own) : own;
     cx.window.title(label && value !== "welcome" ? `Help — ${label}` : TITLE);
-    locatorText.set(breadcrumb(outline.labelOf, outline.parentOf, value));
+    showLocation(value);
   }
 
   // Central navigation. `push` records history (off for back/forward replay).
@@ -418,31 +442,8 @@ function helpView(
   win.addToolbarItem(
     new ToolbarItem("help.locator", "Location")
       .icon("book-open")
-      // Framed and filling the toolbar like Filer's path bar (its toolbar
-      // variant's crumb box) and Surf's address field.
-      .content(
-        new Box()
-          .grow()
-          .minW(0)
-          .h(TOOLBAR_FIELD_HEIGHT)
-          .flexRow()
-          .items("center")
-          .padX(6)
-          .padY(2)
-          .boxBorder()
-          .border(accent(0.35))
-          .background(accent(0.06))
-          .child(
-            new Text()
-              .size(13)
-              .foreground(fg(0.7))
-              .clip()
-              .nowrap()
-              .ellipsis()
-              .minW(0)
-              .bindText(locatorText),
-          ),
-      ),
+      // The same address field as Filer's path and Surf's address.
+      .content(new Box().grow().minW(0).flexRow().items("center").child(location)),
   );
   // The switch shows only on the Reference's pages. An item without content
   // takes no room on the toolbar, and a content it gives up is disposed, so
@@ -465,6 +466,7 @@ function helpView(
     if (lang === seenLanguage) return;
     seenLanguage = lang;
     outline = buildOutline(APPS, reference.catalog(), lang, wren);
+    showLocation(untrack(() => currentSig.get()));
     renderTree();
     const cur = helpHistory.current();
     if (cur != null) {
@@ -478,6 +480,7 @@ function helpView(
   const indexKey = (entry: { label: string; value: string }) =>
     `${entry.label}\u0000${entry.value}`;
   const indexList = new ListView<string>()
+    .noBorder()
     .virtual({ estimateSize: 26 })
     .bindValue(
       computed(() => {
@@ -570,6 +573,7 @@ function helpView(
     .child(new Text().padX(10).padY(4).size(13).foreground(fg(0.6)).bindText(searchStatus))
     .child(
       new ListView<string>()
+        .noBorder()
         .bindValue(computed(() => currentSig.get()))
         .onChange((value) => {
           select(value);
@@ -623,6 +627,7 @@ function helpView(
     const catalog = reference.catalog();
     refLinks = catalog ? referenceLinkMap(catalog) : new Map<string, string>();
     outline = buildOutline(APPS, catalog, language.get(), wren);
+    showLocation(untrack(() => currentSig.get()));
     indexEntries.set(
       buildIndexEntries(outline, [
         ...wren.indexEntries(),

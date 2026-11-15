@@ -156,7 +156,7 @@ function pairCost(active: boolean): number {
 const off = median(samples.off);
 console.log(
   `environment: bun ${Bun.version}, CanvasKit CPU surface, ${String(os.cpus().length)} cores ` +
-    `(${os.cpus()[0]?.model}), ${String(roots.length)} roots, ${String(FRAMES * BLOCKS)} frames per mode`,
+    `(${String(os.cpus()[0]?.model)}), ${String(roots.length)} roots, ${String(FRAMES * BLOCKS)} frames per mode`,
 );
 for (const mode of ["off", "on", "detail"] as const) {
   const ms = median(samples[mode]);

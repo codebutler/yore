@@ -192,6 +192,7 @@ async function mountAndOpenIso(
       parent,
     );
   }
+  return undefined;
 }
 
 // Types that open themselves (launch / indirection) rather than via a
@@ -211,7 +212,9 @@ export async function candidateAppsFor(entry: OpenableEntry | null | undefined) 
   const add = (id: string | null, isDefault: boolean) => {
     if (!id || seen.has(id) || !propertyAt(APPS, id)) return;
     seen.add(id);
-    out.push({ id, label: APPS[id].label || id, icon: APPS[id].icon || null, isDefault });
+    const app = APPS[id];
+    if (!app) throw new Error(`File opener app ${id} is missing`);
+    out.push({ id, label: app.label || id, icon: app.icon || null, isDefault });
   };
   if (isIsoEntry(entry)) {
     out.push({ id: MOUNT_ISO_ID, label: "Mount Image", icon: "px-cd", isDefault: true });
@@ -276,6 +279,25 @@ async function openViaApp(appId: string, entry: OpenableEntry, parent: DialogPar
     const reason = error instanceof Error ? error.message : String(error);
     showOpenError(`Can’t open “${entryName(entry)}” — ${reason}`, entry, parent);
   }
+  return undefined;
+}
+
+// An alias, shortcut or startup item that points into Neighbors is an
+// explicit open: its host is connected and its share mounted first, through
+// the Neighbors service's one helper for that. When that fails, the host's
+// folder opens instead, where its state panel says why (and offers Try
+// Again). A host that is not on the network at all goes on, so the usual
+// "broken alias" report covers it. Returns whether the open should go on.
+async function readyNeighborTarget(path: string, parent: DialogParent): Promise<boolean> {
+  if (!path.startsWith("/Neighbors/")) return true;
+  const { ensureMounted } = await import("../../neighbors/internal/service.ts");
+  const outcome = await ensureMounted(path, { parent });
+  if ("ok" in outcome) return true;
+  if (!("error" in outcome)) return false;
+  if (!outcome.hostPath) return true;
+  const host = await vfsStat(outcome.hostPath).catch(() => null);
+  if (host) await openViaApp("filer", host, parent);
+  return false;
 }
 
 /** `parent` is the window the open was requested from (a Filer folder), so any
@@ -289,12 +311,18 @@ export async function openEntry(
 
   // 1. Aliases: resolve once and re-dispatch.
   if (entry.type === "alias") {
+    if (typeof entry.target === "string" && !(await readyNeighborTarget(entry.target, parent)))
+      return;
     const resolved = await resolveAlias(entry.path || "");
     if (!resolved) {
       throw new BrokenAliasError(entry);
     }
     return openEntry(resolved, parent);
   }
+
+  // A file or folder in Neighbors opened from anywhere (a desktop icon, a
+  // recent item, a droplet) is an explicit open too.
+  if (typeof entry.path === "string" && !(await readyNeighborTarget(entry.path, parent))) return;
 
   // 2-4. App-like entries — launch semantics, not file-open.
   if (entry.type === "app" || entry.type === "game") {
@@ -330,6 +358,7 @@ export async function openEntry(
       await dispatchUrl(entry.target);
       return;
     }
+    if (!(await readyNeighborTarget(entry.target, parent))) return;
     const resolved = await vfsStat(entry.target);
     if (resolved) return openEntry(resolved, parent);
     return;

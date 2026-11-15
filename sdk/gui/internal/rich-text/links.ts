@@ -211,6 +211,7 @@ export function setRichLink(
         offset: point.offset > index ? point.offset + children.length - 1 : point.offset,
       };
     const sibling = point.path[parentPath.length];
+    if (sibling === undefined) return point;
     if (sibling > index)
       return {
         ...point,
@@ -225,7 +226,11 @@ export function setRichLink(
       return { path: parentPath, offset: index + point.offset };
     return {
       ...point,
-      path: [...parentPath, index + point.path[path.length], ...point.path.slice(path.length + 1)],
+      path: [
+        ...parentPath,
+        index + (point.path[path.length] ?? 0),
+        ...point.path.slice(path.length + 1),
+      ],
     };
   };
   const treeSelection = { anchor: relocate(selection.anchor), focus: relocate(selection.focus) };

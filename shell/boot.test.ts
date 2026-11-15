@@ -55,9 +55,11 @@ module("sdk/system/scripting/internal/system-events.ts", {
 });
 module("shell/tray/yorenet.ts", { initNetwork: install("yorenet") });
 module("shell/internet-toast.ts", { initInternetToast: install("internet-toast") });
+module("shell/appletalk-trigger.ts", { initAppleTalkTrigger: install("appletalk-trigger") });
 module("shell/system-defaults.ts", { seedSystemDefaults: async () => {} });
 module("shell/awareness.ts", { installAwareness: install("awareness") });
-module("sdk/platform/storage.ts", { readLocalStorage: () => null });
+let networkEnabled = true;
+module("sdk/platform/storage.ts", { readLocalStorage: () => networkEnabled ? null : "0" });
 module("sdk/platform/files.ts", { canPickHostDirectory: () => true });
 let finishRemount;
 let remount = new Promise(resolve => { finishRemount = resolve; });
@@ -82,7 +84,8 @@ module("sdk/system/vnet.ts", {
   },
 });
 const { startDesktop } = await import(root + "shell/boot.ts");
-const boot = await startDesktop({ environment: { services: { assets: {} } }, platform: { desktop: { shellMounted() {}, desktopLaidOut() {} } } });
+const { DESKTOP_BOOT_SERVICES } = await import(root + "shell/boot-services-full.ts");
+const boot = await startDesktop({ bootServices: DESKTOP_BOOT_SERVICES, environment: { services: { assets: {} } }, platform: { desktop: { shellMounted() {}, desktopLaidOut() {} } } });
 while (!calls.includes("restore") || !calls.includes("remount-started")) await new Promise(resolve => setTimeout(resolve, 0));
 const disposal = boot.dispose();
 assert.equal(calls.at(-1), "disable");
@@ -112,7 +115,7 @@ failDesktop = true;
 restore = Promise.resolve();
 shutdown = new Promise(resolve => { finishShutdown = resolve; });
 let rolledBack = false;
-const failedBoot = startDesktop({ environment: { services: { assets: {} } }, platform: { desktop: { shellMounted() {}, desktopLaidOut() {} } } }).catch(error => {
+const failedBoot = startDesktop({ bootServices: DESKTOP_BOOT_SERVICES, environment: { services: { assets: {} } }, platform: { desktop: { shellMounted() {}, desktopLaidOut() {} } } }).catch(error => {
   rolledBack = true; return error;
 });
 while (!calls.includes("disable")) await new Promise(resolve => setTimeout(resolve, 0));
@@ -123,6 +126,48 @@ assert.equal(failure.errors[0].message, "desktop startup failed");
 assert.equal(failure.errors[1].errors[0].message, "taskbar cleanup failed");
 assert.ok(calls.includes("meta"));
 assert.ok(!calls.includes("startup"));
+calls.length = 0;
+failDesktop = false;
+const localBoot = await startDesktop({ bootServices: [], environment: { services: { assets: {} } }, platform: { desktop: { shellMounted() {}, desktopLaidOut() {} } } });
+const localFailure = await localBoot.dispose().catch(error => error);
+assert.deepEqual(localFailure.errors.map(e => e.message), ["taskbar cleanup failed"]);
+assert.ok(calls.includes("desktop-ready") && calls.includes("startup"));
+for (const service of ["restore", "disable", "yorenet", "internet-toast", "appletalk-trigger", "awareness"]) assert.ok(!calls.includes(service), service);
+calls.length = 0;
+let finishService;
+let reenteredDisposal;
+const servicePending = new Promise(resolve => { finishService = resolve; });
+const multiBoot = await startDesktop({
+  bootServices: [
+    () => ({ beginShutdown() { calls.push("service-failed"); throw new Error("service shutdown failed"); } }),
+    () => ({
+      afterShellMounted(own) { own(() => calls.push("service-cleanup")); },
+      beginShutdown() { calls.push("service-pending"); reenteredDisposal = multiBoot.dispose(); return servicePending; },
+    }),
+  ],
+  environment: { services: { assets: {} } },
+  platform: { desktop: { shellMounted() {}, desktopLaidOut() {} } },
+});
+let multiSettled = false;
+const originalDisposal = multiBoot.dispose();
+assert.equal(reenteredDisposal, originalDisposal);
+const multiDisposal = originalDisposal.catch(error => { multiSettled = true; return error; });
+assert.deepEqual(calls.slice(-2), ["service-failed", "service-pending"]);
+await new Promise(resolve => setTimeout(resolve, 0));
+assert.equal(multiSettled, false);
+assert.ok(calls.includes("service-cleanup") && calls.includes("meta"));
+finishService();
+const multiFailure = await multiDisposal;
+assert.deepEqual(multiFailure.errors.map(e => e.message), ["service shutdown failed", "taskbar cleanup failed"]);
+calls.length = 0;
+networkEnabled = false;
+const disabledBoot = await startDesktop({ bootServices: DESKTOP_BOOT_SERVICES, environment: { services: { assets: {} } }, platform: { desktop: { shellMounted() {}, desktopLaidOut() {} } } });
+assert.ok(!calls.includes("restore"));
+const disabledFailure = await disabledBoot.dispose().catch(error => error);
+assert.deepEqual(disabledFailure.errors.map(e => e.message), ["taskbar cleanup failed"]);
+// TCP/IP can be enabled in Settings after boot; shutdown still reaches the
+// module even though this lifetime never restored it.
+assert.equal(calls.filter(c => c === "disable").length, 1);
 console.log("shared boot disposal assertions passed");
 `,
     ],

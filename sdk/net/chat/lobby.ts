@@ -177,7 +177,7 @@ export async function rejoinLobby({
 // data channels actually open, vs when our wire-level handlers fire.
 // Stops itself after 60s — if peers haven't shown up by then, they're
 // not coming via this set of trackers.
-let peerSetPollTimer: number | null = null;
+let peerSetPollTimer: ReturnType<typeof setInterval> | null = null;
 let peerSetPollStartedAt = 0;
 const peerSetSeen = new Set<string>();
 function startPeerSetPoll(room: LobbyRoom) {

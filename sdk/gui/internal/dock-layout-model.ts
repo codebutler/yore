@@ -47,7 +47,7 @@ import {
   type SplitSide,
   type SplitSizePolicy,
 } from "./split-tree.ts";
-import { itemAt } from "../../std/array.ts";
+import { itemAt, requiredItem } from "../../std/array.ts";
 import { propertyAt } from "../../std/record.ts";
 
 /** An edge of a dock layout. */
@@ -301,10 +301,15 @@ export function nearestSide(root: DockTree, panel: string): DockSide {
   const center = pathOfCenter(root);
   if (!own || !center) return "right";
   let depth = 0;
-  while (itemAt(own, depth) !== undefined && own[depth] === center[depth]) depth++;
+  while (
+    itemAt(own, depth) !== undefined &&
+    itemAt(center, depth) !== undefined &&
+    requiredItem(own, depth) === requiredItem(center, depth)
+  )
+    depth++;
   const split = nodeAt(root, own.slice(0, depth));
   if (!split || split.kind !== "split") return "right";
-  const before = own[depth] < center[depth];
+  const before = requiredItem(own, depth) < requiredItem(center, depth);
   return split.axis === "x" ? (before ? "left" : "right") : before ? "top" : "bottom";
 }
 
@@ -346,7 +351,7 @@ function normalizeTree(
       return true;
     });
     if (!panels.length) return null;
-    const active = panels.includes(node.active) ? node.active : panels[0];
+    const active = panels.includes(node.active) ? node.active : requiredItem(panels, 0);
     if (active === node.active && sameArray(panels, node.panels)) return node;
     return { kind: "tabs", panels, active };
   }
@@ -434,7 +439,7 @@ function withoutPanel(root: DockTree, panel: string): DockTree {
         panels,
         active:
           group.active === panel
-            ? panels[Math.min(group.panels.indexOf(panel), panels.length - 1)]
+            ? requiredItem(panels, Math.min(group.panels.indexOf(panel), panels.length - 1))
             : group.active,
       }
     : null;
@@ -477,7 +482,7 @@ function commonPath(root: DockTree, leaves: readonly string[]): DockPath | null 
   if (!paths.length) return null;
   const common: number[] = [];
   for (let depth = 0; ; depth++) {
-    const index = itemAt(paths[0], depth);
+    const index = itemAt(requiredItem(paths, 0), depth);
     if (index === undefined || paths.some((path) => path[depth] !== index)) break;
     common.push(index);
   }
@@ -491,22 +496,22 @@ export function anchorOf(root: DockTree, panel: string): DockAnchor | null {
   const group = nodeAt(root, path) as DockTabs;
   if (group.panels.length > 1) {
     const index = group.panels.indexOf(panel);
-    const beside = group.panels[index === 0 ? 1 : index - 1];
+    const beside = requiredItem(group.panels, index === 0 ? 1 : index - 1);
     return { kind: "tab", beside, index };
   }
   if (!path.length) return null;
   const parentPath = path.slice(0, -1);
   const parent = nodeAt(root, parentPath) as DockSplit;
-  const index = path[path.length - 1];
+  const index = requiredItem(path, path.length - 1);
   const neighbourIndex = index > 0 ? index - 1 : index + 1;
-  const neighbour = parent.children[neighbourIndex];
+  const neighbour = requiredItem(parent.children, neighbourIndex);
   const side: DockSide =
     parent.axis === "x" ? (index > 0 ? "right" : "left") : index > 0 ? "bottom" : "top";
-  const own = parent.sizes[index];
+  const own = requiredItem(parent.sizes, index);
   if (parent.children.some(hasCenter)) {
     return { kind: "beside", of: leavesOf(neighbour), side, px: own };
   }
-  const share = own / (own + parent.sizes[neighbourIndex]);
+  const share = own / (own + requiredItem(parent.sizes, neighbourIndex));
   return { kind: "beside", of: leavesOf(neighbour), side, share };
 }
 

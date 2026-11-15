@@ -374,16 +374,23 @@ export class ToolbarCustomizer extends Box {
     switch (key) {
       case "ArrowDown":
       case "ArrowRight":
-        if (order.length) this.#wellSelection.set(order[Math.min(at + 1, order.length - 1)]);
+        if (order.length) {
+          const next = order[Math.min(at + 1, order.length - 1)];
+          if (next !== undefined) this.#wellSelection.set(next);
+        }
         return { type: "consume" as const };
       case "ArrowUp":
       case "ArrowLeft":
-        if (order.length) this.#wellSelection.set(order[Math.max(at - 1, 0)]);
+        if (order.length) {
+          const previous = order[Math.max(at - 1, 0)];
+          if (previous !== undefined) this.#wellSelection.set(previous);
+        }
         return { type: "consume" as const };
       case "Enter":
         if (!this.addSelectedWell()) return;
         return { type: "consume" as const };
     }
+    return undefined;
   }
 
   #barKey(kind: "down" | "up", key: string, alt: boolean) {
@@ -410,6 +417,7 @@ export class ToolbarCustomizer extends Box {
         this.removeAt(current);
         return { type: "consume" as const };
     }
+    return undefined;
   }
 
   // ── Drops ──────────────────────────────────────────────────────────────
@@ -438,7 +446,9 @@ export class ToolbarCustomizer extends Box {
       target.slice(BAR_PREFIX.length),
       after,
     );
-    this.#model.onChange({ entries: moved.map((i) => entries[i]) });
+    this.#model.onChange({
+      entries: moved.flatMap((i) => (entries[i] === undefined ? [] : [entries[i]])),
+    });
     this.#barSelection.set(moved.indexOf(Number(item.slice(BAR_PREFIX.length))));
   }
 

@@ -73,7 +73,9 @@ export function floodBrushSurface(
 export function bytesFromImageSource(source: string): Uint8Array {
   const match = /^data:image\/(?:png|jpeg|webp);base64,([A-Za-z0-9+/=]+)$/.exec(source);
   if (!match) throw new Error("Brush image must be an encoded image data URL");
-  const binary = atob(match[1]);
+  const payload = match[1];
+  if (payload === undefined) throw new Error("Brush image data URL has no payload");
+  const binary = atob(payload);
   return Uint8Array.from(binary, (character) => character.charCodeAt(0));
 }
 
@@ -140,13 +142,16 @@ export function applyStroke(stroke: StrokeEnvelope, target: CanvasDrawing): void
       const pts = stroke.points || [];
       if (pts.length === 0) return;
       if (pts.length === 1) {
-        paintStamp(target, color, size, pts[0].x, pts[0].y);
+        const point = pts[0];
+        if (!point) throw new Error("Brush stroke point is missing");
+        paintStamp(target, color, size, point.x, point.y);
         return;
       }
       paintStroke(target, color, size, (canvas, paint) => {
         for (let i = 1; i < pts.length; i++) {
           const a = pts[i - 1],
             b = pts[i];
+          if (!a || !b) throw new RangeError("Brush stroke segment is incomplete");
           canvas.drawLine(a.x, a.y, b.x, b.y, paint);
         }
       });
@@ -159,9 +164,9 @@ export function applyStroke(stroke: StrokeEnvelope, target: CanvasDrawing): void
         paintStamp(target, color, size, start.x, start.y);
         return;
       }
-      paintStroke(target, color, size, (canvas, paint) => {
-        canvas.drawLine(start.x, start.y, end.x, end.y, paint);
-      });
+      paintStroke(target, color, size, (canvas, paint) =>
+        canvas.drawLine(start.x, start.y, end.x, end.y, paint),
+      );
       return;
     }
     case "rect":
@@ -179,9 +184,8 @@ export function applyStroke(stroke: StrokeEnvelope, target: CanvasDrawing): void
       return;
     }
     case "fill": {
-      const { point } = stroke;
-      if (!point) throw new TypeError("Fill strokes require a point");
-      floodBrushSurface(target, point.x, point.y, color);
+      if (!stroke.point) throw new TypeError("Fill strokes require a point");
+      floodBrushSurface(target, stroke.point.x, stroke.point.y, color);
       return;
     }
     case "clear":
@@ -199,8 +203,11 @@ export function applyStroke(stroke: StrokeEnvelope, target: CanvasDrawing): void
 
 export function newStrokeId(): string {
   const b = crypto.getRandomValues(new Uint8Array(16));
-  b[6] = (b[6] & 0x0f) | 0x40;
-  b[8] = (b[8] & 0x3f) | 0x80;
+  const version = b[6];
+  const variant = b[8];
+  if (version === undefined || variant === undefined) throw new Error("UUID buffer is incomplete");
+  b[6] = (version & 0x0f) | 0x40;
+  b[8] = (variant & 0x3f) | 0x80;
   let h = "";
   for (const x of b) h += x.toString(16).padStart(2, "0");
   return `${h.slice(0, 8)}-${h.slice(8, 12)}-${h.slice(12, 16)}-${h.slice(16, 20)}-${h.slice(20, 32)}`;

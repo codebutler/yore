@@ -188,9 +188,12 @@ export class Toolbar extends Widget {
       const { holder, more } = this.#overflowChrome();
       more.hidden(false);
       host = this.measure();
-      const first = items[0].measure();
+      const firstItem = items[0];
+      if (!firstItem) return;
+      const first = firstItem.measure();
       const inset = Math.max(0, first.left - host.left);
-      const gap = items.length > 1 ? Math.max(0, items[1].measure().left - first.right) : 0;
+      const secondItem = items[1];
+      const gap = secondItem ? Math.max(0, secondItem.measure().left - first.right) : 0;
       const pinned = pinnedTrailing(items);
       const firstPinned = itemAt(pinned, 0);
       const reserve = firstPinned
@@ -208,6 +211,7 @@ export class Toolbar extends Widget {
       const out: Widget[] = [];
       for (let i = items.length - 1; i >= 0; i--) {
         const item = items[i];
+        if (!item) continue;
         if (item instanceof Spacer || pinned.includes(item)) continue;
         const overflowable = item instanceof Button || item instanceof ToolbarSeparator;
         const kept = items.slice(0, i + 1).filter((w) => !(w instanceof Spacer));

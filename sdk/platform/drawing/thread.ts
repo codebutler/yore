@@ -59,7 +59,7 @@ export type SurfaceRequest =
       readonly type: "surface";
       readonly op: "attach";
       readonly surface: number;
-      readonly canvas: OffscreenCanvas | null;
+      readonly target: DrawingTarget;
       readonly size: DrawingSurfaceSize;
       readonly appearance: DrawingAppearance;
       /** The site's root URL (CanvasKit, fonts): a Blob worker has none. */

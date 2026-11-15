@@ -64,6 +64,7 @@ export class MeshView extends Widget {
               Math.max(-1.2, Math.min(1.4, this.#scene.pitch + event.movementY * 0.01)),
             );
         } else if (event.phase === "up" || event.phase === "cancel") dragging = false;
+        return undefined;
       });
     onCanvasWorkerFrameDue(this.#canvas, () => this.#host?.frameDue());
     this.#canvas.onResize(({ width, height }) =>

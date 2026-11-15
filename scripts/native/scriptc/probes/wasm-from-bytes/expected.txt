@@ -1,0 +1,7 @@
+wren: hello from wren
+wren: sum 300000
+wren: [1, 2, 3]
+wren: echo(ü)
+wren: cba
+result: 0
+calls: 0 2002

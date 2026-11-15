@@ -1,3 +1,4 @@
+import { requiredValue as checkedInvariant } from "../../../platform/required-value.ts";
 import { mimeForName } from "../../files/internal/mime.ts";
 
 /** HTML accept tokens are selection hints; unknown tokens impose no restriction. */
@@ -8,7 +9,10 @@ export function acceptsFile(accept: string | undefined, name: string, mime?: str
     .map((value) => value.trim())
     .filter((value) => /^\.[^/\s]+$/.test(value) || /^[\w.+-]+\/(?:[\w.+-]+|\*)$/.test(value));
   if (!tokens.length) return true;
-  const type = (mime || mimeForName(name)).toLowerCase().split(";", 1)[0];
+  const type = checkedInvariant(
+    (mime || mimeForName(name)).toLowerCase().split(";", 1)[0],
+    'required (mime || mimeForName(name)).toLowerCase().split(";", 1)[0]',
+  );
   return tokens.some((token) =>
     token.startsWith(".")
       ? name.toLowerCase().endsWith(token)

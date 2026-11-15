@@ -53,7 +53,8 @@ echo ">> Relinking as a MODULARIZE factory at -O2"
 OBJS=$(ls "$WORK"/cc/build/web/src/*.o "$WORK"/cc/build/web/src/webclient/*.o)
 ( cd "$WORK/cc" && emcc -O2 -s WASM=1 -s NO_EXIT_RUNTIME=1 -s ABORTING_MALLOC=0 \
     -s ALLOW_MEMORY_GROWTH=1 -s TOTAL_STACK=256Kb \
-    -s MODULARIZE=1 -s EXPORT_NAME=createClassiCube \
+    -s MODULARIZE=1 -s EXPORT_NAME=createClassiCube -sEXPORT_ES6=1 -sENVIRONMENT=web,worker \
+    --pre-js "$HERE/module-pre.js" \
     -s "EXPORTED_RUNTIME_METHODS=['pauseMainLoop','resumeMainLoop','JSEvents','specialHTMLTargets']" \
     --js-library src/webclient/interop_web.js \
     -o "$HERE/ClassiCube.js" $OBJS )
@@ -69,3 +70,6 @@ echo "   (not rebuilt here; refresh manually from https://www.classicube.net/sta
 echo ">> Done. Artifacts:"
 sha256sum "$HERE/ClassiCube.js" "$HERE/ClassiCube.wasm" "$HERE/default.zip"
 rm -rf "$WORK"
+
+# Emit the worker-host ES module after all engine glue codemods.
+bun "${HERE}/../../scripts/vendor-engine-modules.mjs" classicube

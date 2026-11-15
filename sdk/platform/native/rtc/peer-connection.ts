@@ -139,12 +139,14 @@ export function iceServerUrls(servers: readonly RTCIceServer[] = []): string[] {
     for (const url of Array.isArray(server.urls) ? server.urls : [server.urls]) {
       const match = /^(stuns?|turns?):(?:\/\/)?(.*)$/i.exec(url);
       if (!match) continue;
-      const scheme = match[1].toLowerCase();
+      const schemeCapture = match[1];
+      if (!schemeCapture) continue;
+      const scheme = schemeCapture.toLowerCase();
       const credentials =
         scheme.startsWith("turn") && server.username !== undefined
           ? `${encodeURIComponent(server.username)}:${encodeURIComponent(server.credential ?? "")}@`
           : "";
-      result.push(`${scheme}:${credentials}${match[2]}`);
+      result.push(`${scheme}:${credentials}${String(match[2])}`);
     }
   return result;
 }

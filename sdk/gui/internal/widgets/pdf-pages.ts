@@ -34,7 +34,7 @@ import { Widget, foregroundColor, percent } from "./widget.ts";
 import { Box } from "./box.ts";
 import { EmptyNote } from "./empty-note.ts";
 import { PdfPageView } from "./pdf-page-view.ts";
-import { itemAt } from "../../../std/array.ts";
+import { itemAt, requiredItem } from "../../../std/array.ts";
 
 export type { PdfOutlineEntry } from "../../../platform/pdf.ts";
 export type { PdfFit } from "../pdf-layout.ts";
@@ -539,7 +539,7 @@ export class PdfPages extends Widget {
       view.onHighlight((placement) => {
         if (this.#revealPage !== page || !this.#view.height) return;
         this.#revealPage = null;
-        const top = this.#layout.tops[page] + placement.top + placement.height / 2;
+        const top = requiredItem(this.#layout.tops, page) + placement.top + placement.height / 2;
         this.#scrollTo(Math.max(0, top - this.#view.height / 2), false);
       });
       return view;
@@ -596,7 +596,7 @@ export class PdfPages extends Widget {
       this.#layout = layoutPages(sizes, this.#zoomScale);
       this.#drawn.clear();
       this.#views.forEach((view, page) => {
-        const box = scaledSize(sizes[page], this.#zoomScale);
+        const box = scaledSize(requiredItem(sizes, page), this.#zoomScale);
         view.width(box.width).height(box.height).show(null, page, this.#zoomScale);
       });
       this.#drawNear();
@@ -618,7 +618,7 @@ export class PdfPages extends Widget {
     for (let page = near[0]; page <= near[1]; page++) {
       if (this.#drawn.has(page)) continue;
       this.#drawn.add(page);
-      this.#views[page].show(document.id, page, this.#zoomScale);
+      requiredItem(this.#views, page).show(document.id, page, this.#zoomScale);
     }
   }
 
@@ -641,7 +641,7 @@ export class PdfPages extends Widget {
     const count = this.#views.length;
     if (!count) return;
     const page = Math.max(0, Math.min(count - 1, index));
-    const top = this.#layout.tops[page];
+    const top = requiredItem(this.#layout.tops, page);
     this.#scrollTo(top, smooth);
     this.#setPage(page, false);
   }
@@ -730,7 +730,7 @@ export class PdfPages extends Widget {
     if (!count) return;
     this.#current = ((index % count) + count) % count;
     this.#markCurrent();
-    const match = this.#matches[this.#current];
+    const match = requiredItem(this.#matches, this.#current);
     this.#goToPage(match.page, false);
     this.#revealPage = match.page;
     this.#views[match.page]?.reveal();

@@ -189,21 +189,29 @@ export interface Pair {
 // invert the dotto map (emoji → file becomes file → emoji, what the tiles and
 // statusbar look up by). Each fetch degrades to {} so a missing sidecar file
 // never blanks the whole browser.
-export async function loadGlyphData(): Promise<GlyphData> {
-  // Resolved against this module, not the page: the native desktop has no
-  // page URL, and a bare "img/icons/…" fetch failed there, leaving the
-  // browser empty with nothing said.
-  const json = (path: string): Promise<unknown> =>
-    fetch(new URL(`../../${path}`, import.meta.url))
-      .then((r) => r.json())
+export async function loadGlyphData(
+  read: (path: string) => Promise<Uint8Array>,
+): Promise<GlyphData> {
+  const json = (path: string, validate: (value: unknown) => unknown): Promise<unknown> =>
+    read(path)
+      .then((bytes) => validate(JSON.parse(new TextDecoder().decode(bytes))))
       .catch((error: unknown) => {
         console.warn(`[glyphs] could not load ${path}:`, error);
         return {};
       });
-  const [manifest, dottoMap, nounAttribution] = await Promise.all<[unknown, unknown, unknown]>([
-    json(ICONS_ROOT + "manifest.json"),
-    json(ICONS_ROOT + "dotto/emoji-map.json"),
-    json(ICONS_ROOT + "noun-project/attribution.json"),
+  const [manifest, dottoMap, nounAttribution] = await Promise.all([
+    json(ICONS_ROOT + "manifest.json", (value) => {
+      if (!manifestRecord(value)) throw new TypeError("Invalid icon manifest");
+      return value;
+    }),
+    json(ICONS_ROOT + "dotto/emoji-map.json", (value) => {
+      if (!emojiRecord(value)) throw new TypeError("Invalid emoji map");
+      return value;
+    }),
+    json(ICONS_ROOT + "noun-project/attribution.json", (value) => {
+      if (!attributionRecord(value)) throw new TypeError("Invalid icon attribution");
+      return value;
+    }),
   ]);
   return admitGlyphData(manifest, dottoMap, nounAttribution);
 }
@@ -216,6 +224,7 @@ export function joinPairs(data: GlyphData | null, activeId: string): Pair[] {
   const out: Pair[] = [];
   for (const id of ids) {
     const set = SET_BY_ID[id];
+    if (!set) continue;
     for (const file of data.manifest[id] || []) out.push({ set, file });
   }
   return out;

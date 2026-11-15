@@ -38,7 +38,7 @@ export function testOutline(source: string): TestMark[] {
   const literal = (t: Token | undefined): string | null =>
     t && t.kind === "string" && t.text.startsWith('"') ? t.text.slice(1, -1) : null;
   for (let i = 0; i < tokens.length; i++) {
-    const t = tokens[i];
+    const t = defined(tokens[i], "required tokens[i]");
     if (t.kind === "punct") {
       if (t.text === "(") parens++;
       else if (t.text === ")") {

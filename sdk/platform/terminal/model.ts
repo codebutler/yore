@@ -28,7 +28,11 @@ import type {
 } from "./grid.ts";
 
 const enc = new TextEncoder();
-const rgb = (c: { r: number; g: number; b: number }) => (c.r << 16) | (c.g << 8) | c.b;
+const rgb = (c: { r: number | undefined; g: number | undefined; b: number | undefined }) => {
+  if (c.r === undefined || c.g === undefined || c.b === undefined)
+    throw new Error("Terminal color is missing an RGB channel");
+  return (c.r << 16) | (c.g << 8) | c.b;
+};
 const compare = (a: TerminalPoint, b: TerminalPoint) => a.row - b.row || a.column - b.column;
 
 /** One byte stream, one VT and one selection. Runs headless in a worker. */
@@ -384,8 +388,16 @@ export class TerminalModel {
           const kind = (text: string) =>
             /\s/u.test(text) ? 0 : /[\p{L}\p{N}_]/u.test(text) ? 1 : 2;
           const selected = kind(cells[start]?.text ?? " ");
-          while (start > 0 && kind(cells[start - 1].text) === selected) start--;
-          while (end < cells.length && kind(cells[end].text) === selected) end++;
+          while (start > 0) {
+            const previous = cells[start - 1];
+            if (!previous || kind(previous.text) !== selected) break;
+            start--;
+          }
+          while (end < cells.length) {
+            const next = cells[end];
+            if (!next || kind(next.text) !== selected) break;
+            end++;
+          }
         }
         this.#select(
           { row: input.point.row, column: start },
@@ -513,10 +525,28 @@ export class TerminalModel {
         if (![1, 2, 3].includes(channels)) return null;
         const rgba = new Uint8Array(count * 4);
         for (let i = 0, j = 0; i < pixels.length; i += channels, j += 4) {
-          rgba[j] = pixels[i];
-          rgba[j + 1] = channels === 3 ? pixels[i + 1] : pixels[i];
-          rgba[j + 2] = channels === 3 ? pixels[i + 2] : pixels[i];
-          rgba[j + 3] = channels === 2 ? pixels[i + 1] : 255;
+          const first = pixels[i];
+          if (first === undefined) return null;
+          const second = pixels[i + 1];
+          const third = pixels[i + 2];
+          if (channels === 3) {
+            if (second === undefined || third === undefined) return null;
+            rgba[j] = first;
+            rgba[j + 1] = second;
+            rgba[j + 2] = third;
+            rgba[j + 3] = 255;
+          } else if (channels === 2) {
+            if (second === undefined) return null;
+            rgba[j] = first;
+            rgba[j + 1] = first;
+            rgba[j + 2] = first;
+            rgba[j + 3] = second;
+          } else {
+            rgba[j] = first;
+            rgba[j + 1] = first;
+            rgba[j + 2] = first;
+            rgba[j + 3] = 255;
+          }
         }
         pixels = rgba;
       }
@@ -556,9 +586,12 @@ export class TerminalModel {
       before.foreground === this.#colors.foreground &&
       before.background === this.#colors.background &&
       before.alternate === vt.isAlternateScreen();
-    const lines = Array.from({ length: vt.rows }, (_, y) =>
-      unchanged && top === history && !vt.isRowDirty(y) ? this.#plainLines[y] : this.#line(top + y),
-    );
+    const lines = Array.from({ length: vt.rows }, (_, y) => {
+      const cachedLine = this.#plainLines[y];
+      return unchanged && cachedLine && top === history && !vt.isRowDirty(y)
+        ? cachedLine
+        : this.#line(top + y);
+    });
     const linkCandidate =
       this.#hasLinks ||
       lines.some(
@@ -606,10 +639,13 @@ export class TerminalModel {
       }
       if (virtual.size)
         for (let row = 0; row < lines.length; row++) {
-          const line = [...lines[row]];
+          const sourceLine = lines[row];
+          if (!sourceLine) continue;
+          const line = [...sourceLine];
           for (let column = 0; column < line.length; column++) {
-            const cell = line[column],
-              part = kittyPlaceholder(cell.text, cell.foreground);
+            const cell = line[column];
+            if (!cell) continue;
+            const part = kittyPlaceholder(cell.text, cell.foreground);
             if (!part) continue;
             const placement = virtual.get(part.image);
             if (!placement || !placement.gridCols || !placement.gridRows) continue;

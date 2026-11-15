@@ -1,3 +1,4 @@
+import { requiredValue as checkedInvariant } from "../required-value.ts";
 import { CHECK_CONTROL_DEFAULTS, checkControlPaint } from "./check-control-defaults.ts";
 import { SLIDER_DEFAULTS, sliderIntrinsicSize } from "./slider-defaults.ts";
 import { progressDefaults } from "./progress-defaults.ts";
@@ -209,15 +210,15 @@ class IndexHeap {
     let at = items.push(index) - 1;
     while (at > 0) {
       const parent = (at - 1) >> 1;
-      if (items[parent] <= index) break;
-      items[at] = items[parent];
+      if (checkedInvariant(items[parent], "required items[parent]") <= index) break;
+      items[at] = checkedInvariant(items[parent], "required items[parent]");
       at = parent;
     }
     items[at] = index;
   }
   pop(): number {
     const items = this.#items;
-    const top = items[0];
+    const top = checkedInvariant(items[0], "required items[0]");
     const last = items.pop();
     if (last === undefined) throw new Error("Cannot pop an empty layout index heap");
     if (items.length) {
@@ -226,9 +227,14 @@ class IndexHeap {
         const left = 2 * at + 1;
         if (left >= items.length) break;
         const right = left + 1;
-        const child = right < items.length && items[right] < items[left] ? right : left;
-        if (items[child] >= last) break;
-        items[at] = items[child];
+        const child =
+          right < items.length &&
+          checkedInvariant(items[right], "required items[right]") <
+            checkedInvariant(items[left], "required items[left]")
+            ? right
+            : left;
+        if (checkedInvariant(items[child], "required items[child]") >= last) break;
+        items[at] = checkedInvariant(items[child], "required items[child]");
         at = child;
       }
       items[at] = last;
@@ -373,7 +379,12 @@ export class SceneLayout implements LaidOutScene {
    */
   readonly #measures = new Map<
     WidgetId,
-    { inputs: unknown; callback: MeasureCallback; intrinsicMinimum?: number }
+    {
+      inputs: unknown;
+      callback: MeasureCallback;
+      intrinsicMinimum?: number;
+      intrinsicWidth?: () => number;
+    }
   >();
   #windowBodyViewportRects = new Map<WidgetId, Rect>();
   /** Each `flow` container's lowest float bottom, from the last pass: its
@@ -412,6 +423,8 @@ export class SceneLayout implements LaidOutScene {
    */
   readonly #resolvedStyles = new Map<WidgetId, ResolvedStyleMemo>();
   readonly #placedStyles = new Map<WidgetId, PlacedStyleMemo>();
+  readonly #inlineHugDependents = new Map<WidgetId, Set<WidgetId>>();
+  #inlineDependencyVisits = 0;
   #environmentKey: unknown = null;
   /** The scene structure the box tree was last checked against. */
   #structure: { readonly scene: RetainedScene; readonly revision: number } | null = null;
@@ -447,6 +460,7 @@ export class SceneLayout implements LaidOutScene {
   #forgetStyles(): void {
     this.#resolvedStyles.clear();
     this.#placedStyles.clear();
+    this.#inlineHugDependents.clear();
     // Every node styles again: no flush may skip one.
     this.#since = null;
   }
@@ -514,7 +528,8 @@ export class SceneLayout implements LaidOutScene {
         const bodies = node.children.filter(
           (child) => scene.get(child).kind === "window-body" && scene.get(child).parent === id,
         );
-        if (bodies.length === 1) this.#frameBodies.add(bodies[0]);
+        const body = bodies.length === 1 ? bodies[0] : undefined;
+        if (body !== undefined) this.#frameBodies.add(body);
       }
       // A settled pass keeps only what is still laid out.
       const settled = this.#settled;
@@ -553,6 +568,7 @@ export class SceneLayout implements LaidOutScene {
       inputs: unknown,
       callback: MeasureCallback,
       intrinsicMinimum?: number,
+      intrinsicWidth?: () => number,
     ) => {
       const current = this.#measures.get(id);
       const changed = !current || !plainEqual(current.inputs, inputs);
@@ -561,9 +577,20 @@ export class SceneLayout implements LaidOutScene {
       this.#measures.set(id, {
         inputs: changed ? plainClone(inputs) : current.inputs,
         callback,
+        intrinsicWidth,
         intrinsicMinimum: intrinsicMinimum ?? (changed ? undefined : current.intrinsicMinimum),
       });
-      if (!current) box.measure((...args) => layoutEntry(this.#measures, id).callback(...args));
+      if (!current || !!current.intrinsicWidth !== !!intrinsicWidth)
+        box.measure(
+          (...args) => layoutEntry(this.#measures, id).callback(...args),
+          intrinsicWidth
+            ? () => {
+                const measure = layoutEntry(this.#measures, id).intrinsicWidth;
+                if (!measure) throw new Error("Intrinsic width measure is no longer available");
+                return measure();
+              }
+            : undefined,
+        );
       if (changed) box.invalidateMeasurement();
     };
     let previous = this.#rawOutput;
@@ -601,6 +628,7 @@ export class SceneLayout implements LaidOutScene {
     }
     this.#styled = 0;
     this.#visited = 0;
+    this.#inlineDependencyVisits = 0;
     const misses = layoutMemoDebug() ? new Map<string, number>() : null;
     const miss = (reason: string) => misses?.set(reason, (misses.get(reason) ?? 0) + 1);
     // A pass may visit only what changed (#2014) when every node it skips
@@ -859,6 +887,11 @@ export class SceneLayout implements LaidOutScene {
             Object.is(placed.deps.imageWidth, imageSize?.width) &&
             Object.is(placed.deps.imageHeight, imageSize?.height) &&
             sameChildState(scene, node.children, placed.deps) &&
+            (placed.deps.inlineHug === undefined ||
+              plainEqual(
+                placed.deps.inlineHug,
+                this.#inlineHugDecision(scene, styles, id, resolved.layout),
+              )) &&
             (placed.deps.hugsThrough === undefined ||
               (node.parent !== null &&
                 placed.deps.hugsThrough === this.#hugsThrough(scene, styles, id, node.parent)))
@@ -889,6 +922,7 @@ export class SceneLayout implements LaidOutScene {
           this.#styled++;
           // Set when the content-basis rule below hugs through containers.
           let hugsThrough: boolean | undefined;
+          let inlineHug: InlineHugDecision | undefined;
           const placedDeps: PlacedStyleDeps | null = remembers
             ? {
                 layout: resolved.layout,
@@ -941,8 +975,10 @@ export class SceneLayout implements LaidOutScene {
           // box that hugs its content (a toast) with no intrinsic width.
           const soleTextLeaf =
             node.children.length === 1 &&
-            scene.get(node.children[0]).kind === "text" &&
-            scene.get(node.children[0]).children.length === 0;
+            scene.get(checkedInvariant(node.children[0], "required node.children[0]")).kind ===
+              "text" &&
+            scene.get(checkedInvariant(node.children[0], "required node.children[0]")).children
+              .length === 0;
           if (
             (resolved.layout.mode === undefined || resolved.layout.mode === "block") &&
             !withinInline &&
@@ -951,9 +987,17 @@ export class SceneLayout implements LaidOutScene {
             !soleTextLeaf &&
             node.children.every((child) => inlineFormattingChild(scene.get(child)))
           ) {
-            if (
+            const shapesText =
               environment.inlineParagraph &&
-              node.children.some((child) => scene.get(child).kind === "text")
+              node.children.some((child) => scene.get(child).kind === "text");
+            if (shapesText) inlineHug = this.#inlineHugDecision(scene, styles, id, resolved.layout);
+            if (
+              shapesText &&
+              // A content-sized inline group still needs its descendants'
+              // intrinsic contribution. Taking them out of flow would make
+              // the group zero-sized before paragraph projection can run.
+              // Keep the existing in-flow row realization for this case.
+              inlineHug?.value === false
             ) {
               inlineContexts.add(id);
               const height = previousInlineHeights.get(id);
@@ -1256,7 +1300,7 @@ export class SceneLayout implements LaidOutScene {
                   (paint.borderRight?.width ?? paint.border?.width ?? 0);
             let minimum = intrinsicMinimum + lead + edges;
             for (const limit of [resolved.layout.width, resolved.layout.maxWidth]) {
-              if (limit === undefined || limit.unit === "auto") continue;
+              if (limit === undefined || limit.unit === "auto" || limit.unit === "none") continue;
               const value = resolveLayoutLength(limit, { ...metrics, fontSize }, "x");
               if (typeof value === "number") minimum = Math.min(minimum, Math.max(0, value));
             }
@@ -1347,7 +1391,7 @@ export class SceneLayout implements LaidOutScene {
           // both never flips between two fingerprints within one flush.
           if (image && !node.children.length && text === null) {
             const minimum = (value: LayoutState["minWidth"], axis: "x" | "y") => {
-              if (!value || value.unit === "auto") return 0;
+              if (!value || value.unit === "auto" || value.unit === "min-content") return 0;
               const result = resolveLayoutLength(value, { ...metrics, fontSize }, axis);
               return typeof result === "number" ? result : 0;
             };
@@ -1419,6 +1463,14 @@ export class SceneLayout implements LaidOutScene {
                 };
               },
               intrinsicMinimum,
+              intrinsicWidth: () => {
+                if (!environment.intrinsicText)
+                  throw new Error("Content minimum text measurement requires intrinsicText");
+                return (
+                  environment.intrinsicText(text, layoutTypography(paint), styled, id).minWidth +
+                  lead
+                );
+              },
             };
           } else if (
             (node.kind === "text-field" || node.kind === "text-area") &&
@@ -1452,6 +1504,7 @@ export class SceneLayout implements LaidOutScene {
               measureSpec.inputs,
               measureSpec.callback,
               measureSpec.intrinsicMinimum,
+              measureSpec.intrinsicWidth,
             );
           if (placedDeps) {
             const before = this.#placedStyles.get(id)?.item;
@@ -1466,15 +1519,25 @@ export class SceneLayout implements LaidOutScene {
               if (layout !== kept.layout || paint !== kept.paint) kept = { ...kept, layout, paint };
             }
             styles.set(id, kept);
+            this.#forgetPlacedStyle(id);
             this.#placedStyles.set(id, {
-              deps: hugsThrough === undefined ? placedDeps : { ...placedDeps, hugsThrough },
+              deps: {
+                ...placedDeps,
+                ...(hugsThrough === undefined ? {} : { hugsThrough }),
+                ...(inlineHug === undefined ? {} : { inlineHug }),
+              },
               item: kept,
               inlineContext: inlineContexts.has(id),
               hidden: hiddenSubtree.has(id),
               thin: thinScrollbars.has(id),
               scrollbarSize: scrollbarSizes.get(id),
             });
-          } else this.#placedStyles.delete(id);
+            for (const ancestor of inlineHug?.ancestors ?? []) {
+              let dependents = this.#inlineHugDependents.get(ancestor);
+              if (!dependents) this.#inlineHugDependents.set(ancestor, (dependents = new Set()));
+              dependents.add(id);
+            }
+          } else this.#forgetPlacedStyle(id);
         };
         // The nodes whose style this pass changed (a sparse pass lays out only
         // these anew when no box moved), and whether one is in an inline
@@ -1494,7 +1557,7 @@ export class SceneLayout implements LaidOutScene {
           if (seeds === null) throw new Error("Sparse layout requires dirty seeds");
           for (const id of seeds) queue(id);
           while (heap.size) {
-            const id = order[heap.pop()];
+            const id = checkedInvariant(order[heap.pop()], "required order[heap.pop()]");
             const before = styles.get(id);
             const flagsBefore = subtreeFlags(results, id);
             const barBefore = scrollbarSizes.get(id);
@@ -1516,12 +1579,22 @@ export class SceneLayout implements LaidOutScene {
             const children = scene.get(id).children;
             if (after !== before) restyled.add(id);
             // Children read its layout and paint, grandchildren its layout.
-            if (after?.layout !== before?.layout)
+            if (after?.layout !== before?.layout) {
+              // Inline intrinsic sizing can read beyond the grandparent. Only
+              // its recorded dependents need revisiting for this ancestor.
+              for (const dependent of this.#inlineHugDependents.get(id) ?? []) {
+                this.#inlineDependencyVisits++;
+                if (dependent !== id) queue(dependent);
+              }
               for (const child of children) {
                 queue(child);
                 for (const grandchild of scene.get(child).children) queue(grandchild);
               }
-            else if (after?.paint !== before?.paint || flagsAfter !== flagsBefore || flows.has(id))
+            } else if (
+              after?.paint !== before?.paint ||
+              flagsAfter !== flagsBefore ||
+              flows.has(id)
+            )
               for (const child of children) queue(child);
           }
           if (flows.size) readsFlow = true;
@@ -2223,7 +2296,7 @@ export class SceneLayout implements LaidOutScene {
       height: rect.height,
     });
     for (let index = 0; index < texts.length; index++) {
-      const part = texts[index];
+      const part = checkedInvariant(texts[index], "required texts[index]");
       const rects = geometry.ranges[index] ?? [];
       const union = unionRects(rects.map(absolute));
       const item = layoutEntry(output, part.id);
@@ -2270,6 +2343,31 @@ export class SceneLayout implements LaidOutScene {
     return geometry.height;
   }
 
+  /** Number of recorded inline dependents examined by the last sparse flush. */
+  get lastFlushInlineDependencyVisits(): number {
+    return this.#inlineDependencyVisits;
+  }
+
+  #forgetPlacedStyle(id: WidgetId): void {
+    for (const ancestor of this.#placedStyles.get(id)?.deps.inlineHug?.ancestors ?? []) {
+      const dependents = this.#inlineHugDependents.get(ancestor);
+      dependents?.delete(id);
+      if (dependents?.size === 0) this.#inlineHugDependents.delete(ancestor);
+    }
+    this.#placedStyles.delete(id);
+  }
+
+  #inlineHugDecision(
+    scene: RetainedScene,
+    styles: ReadonlyMap<WidgetId, { readonly layout: LayoutState }>,
+    id: WidgetId,
+    layout: LayoutState,
+  ): InlineHugDecision {
+    const ancestors: WidgetId[] = [];
+    const value = this.#hugsWidth(scene, styles, id, true, layout, ancestors);
+    return { value, ancestors };
+  }
+
   /** Whether a box's width is its content's (fit-content): an auto-width
    * item that does not grow in a row, or is not stretched in a column, or
    * one that grows, stretches or fills a block inside a box whose width is
@@ -2282,15 +2380,20 @@ export class SceneLayout implements LaidOutScene {
     styles: ReadonlyMap<WidgetId, { readonly layout: LayoutState }>,
     id: WidgetId,
     throughContainers: boolean,
+    ownLayout?: LayoutState,
+    ancestors?: WidgetId[],
   ): boolean {
-    const layout = styles.get(id)?.layout;
+    if (ancestors && !ancestors.includes(id)) ancestors.push(id);
+    const layout = ownLayout ?? styles.get(id)?.layout;
     if (!layout || (layout.width !== undefined && layout.width.unit !== "auto")) return false;
     if (layout.position === "absolute" || layout.position === "fixed")
       return layout.left === undefined || layout.right === undefined;
     const parent = scene.get(id).parent;
     if (parent === null) return false;
+    if (ancestors && !ancestors.includes(parent)) ancestors.push(parent);
     const outer = styles.get(parent)?.layout;
-    const outward = () => throughContainers && this.#hugsWidth(scene, styles, parent, true);
+    const outward = () =>
+      throughContainers && this.#hugsWidth(scene, styles, parent, true, undefined, ancestors);
     if (outer?.mode === "row") return (layout.grow ?? 0) <= 0 || outward();
     if (outer?.mode === "column") {
       const align =
@@ -2537,7 +2640,7 @@ export class SceneLayout implements LaidOutScene {
         this.#attached.delete(box);
         this.#measures.delete(id);
         this.#resolvedStyles.delete(id);
-        this.#placedStyles.delete(id);
+        this.#forgetPlacedStyle(id);
       }
       for (const [, box] of staleViewports) {
         box.children([]);
@@ -2627,12 +2730,13 @@ function inlineFormattingChild(node: SceneNode): boolean {
   if (node.state.layout.position === "absolute" || node.state.layout.position === "fixed")
     return false;
   if (node.state.layout.inline !== undefined) return node.state.layout.inline;
-  if (node.kind === "text")
+  if (node.kind === "text" || node.kind === "link")
     // An authored mode without `inline` is block-level, as the DOM lowers it
     // (`display: block`/`flex`/`grid`), whatever the text style's default.
     return (
       node.state.layout.mode === undefined &&
-      (node.state.content.textStyle === "inline" ||
+      (node.kind === "link" ||
+        node.state.content.textStyle === "inline" ||
         node.state.content.textStyle === "bold" ||
         node.state.content.textStyle === "code")
     );
@@ -2717,6 +2821,12 @@ interface MeasureSpec {
   readonly inputs: unknown;
   readonly callback: MeasureCallback;
   readonly intrinsicMinimum?: number;
+  readonly intrinsicWidth?: () => number;
+}
+
+interface InlineHugDecision {
+  readonly value: boolean;
+  readonly ancestors: readonly WidgetId[];
 }
 
 /** Everything a node's placement reads besides what a flush shares. */
@@ -2738,6 +2848,7 @@ interface PlacedStyleDeps {
    *  reads further ancestors and the row's other children; absent when it
    *  did not look that far. Checked again before the placement is reused. */
   readonly hugsThrough?: boolean;
+  readonly inlineHug?: InlineHugDecision;
   readonly withinInline: boolean;
   readonly parentInline: boolean;
   readonly parentHidden: boolean;
@@ -2779,7 +2890,7 @@ function sameChildState(
     for (let i = 0; i < children.length; i++) if (deps.children[i] !== children[i]) return false;
   }
   for (let i = 0; i < children.length; i++) {
-    const child = scene.get(children[i]);
+    const child = scene.get(checkedInvariant(children[i], "required children[i]"));
     if (deps.childStates[i] !== child.state || deps.childChildren[i] !== child.children)
       return false;
   }

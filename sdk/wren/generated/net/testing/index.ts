@@ -3,6 +3,8 @@
 
 import type { AnyDesc } from "../../../bindings/define.ts";
 import { FakeNet } from "./FakeNet.ts";
+import { FakeSockets } from "./FakeSockets.ts";
+import { FakeSocketServer } from "./FakeSocketServer.ts";
 import { FakeRooms } from "./FakeRooms.ts";
 import { FakeRoomPeer } from "./FakeRoomPeer.ts";
 import { FakeChat } from "./FakeChat.ts";
@@ -11,6 +13,8 @@ import { FakeSessions } from "./FakeSessions.ts";
 import { FakeRoomMessage } from "./FakeRoomMessage.ts";
 export {
   FakeNet,
+  FakeSockets,
+  FakeSocketServer,
   FakeRooms,
   FakeRoomPeer,
   FakeChat,
@@ -19,12 +23,14 @@ export {
   FakeRoomMessage,
 };
 
-/** `import "net/testing" for FakeNet, FakeRooms, FakeRoomPeer, FakeChat, FakeChatMember, FakeSessions, FakeRoomMessage` */
+/** `import "net/testing" for FakeNet, FakeSockets, FakeSocketServer, FakeRooms, FakeRoomPeer, FakeChat, FakeChatMember, FakeSessions, FakeRoomMessage` */
 export const MODULE = {
   path: "net/testing",
   file: "sdk/net/testing.ts",
   descriptors: [
     FakeNet,
+    FakeSockets,
+    FakeSocketServer,
     FakeRooms,
     FakeRoomPeer,
     FakeChat,

@@ -280,6 +280,7 @@ export function createTestsView(opts: TestsViewOptions): TestsView {
       const row = selected.get();
       const line = failure.get()?.line;
       if (row && line) return opts.onGoTo(row.file, line);
+      return;
     });
   const failureBox = new Box()
     .flexCol()

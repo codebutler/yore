@@ -139,12 +139,12 @@ function click(selector) {
 async function sample(name, selector) {
   await pause(700);
   const { rect: r, host: h } = geometry(selector);
-  cmd(["screenshot", `${output}/${name}.png`]);
+  cmd(["screenshot", `${String(output)}/${name}.png`]);
   const dataUrl = z.string().parse(ev("geckoProbeEngine.canvas.toDataURL()"));
   const payload = dataUrl.split(",").at(1);
   if (payload === undefined) throw new Error("Gecko canvas data URL has no encoded pixels");
   const raw = PNG.sync.read(Buffer.from(payload, "base64"));
-  const screen = PNG.sync.read(readFileSync(`${output}/${name}.png`));
+  const screen = PNG.sync.read(readFileSync(`${String(output)}/${name}.png`));
   if (!report.environment) throw new Error("Repaint environment was not initialized");
   const scale = report.environment.dpr;
   if (raw.width !== Math.round(h.width * scale)) throw Error("Unexpected canvas scale");

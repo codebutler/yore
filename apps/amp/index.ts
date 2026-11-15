@@ -554,11 +554,13 @@ export function create() {
   }
   function playerNext(): void {
     const i = pickAdjacent(1, true);
-    if (i >= 0) void openAndPlay(store.library[i]);
+    const track = store.library[i];
+    if (i >= 0 && track) void openAndPlay(track);
   }
   function playerPrev(): void {
     const i = pickAdjacent(-1, true);
-    if (i >= 0) void openAndPlay(store.library[i]);
+    const track = store.library[i];
+    if (i >= 0 && track) void openAndPlay(track);
   }
 
   function handleTrackEnd(): void {
@@ -572,7 +574,8 @@ export function create() {
       return;
     }
     const next = pickAdjacent(1, store.repeatMode.get() === "all");
-    if (next >= 0) void openAndPlay(store.library[next]);
+    const track = store.library[next];
+    if (next >= 0 && track) void openAndPlay(track);
     else playerStop();
   }
 
@@ -725,15 +728,28 @@ export function create() {
     const bins = trayEqBuf;
     const peak = (lo: number, hi: number): number => {
       let m = 0;
-      for (let i = lo; i <= hi && i < bins.length; i++) if (bins[i] > m) m = bins[i];
+      for (let i = lo; i <= hi && i < bins.length; i++) {
+        const value = bins[i];
+        if (value !== undefined && value > m) m = value;
+      }
       return m / 255;
     };
     const bands = [peak(1, 4), peak(5, 15), peak(16, 40)];
     const equalizer: [number, number, number] = [0, 0, 0];
-    for (let i = 0; i < 3; i++) {
-      trayEqDecay[i] = Math.max(bands[i], trayEqDecay[i] * 0.86);
-      equalizer[i] = trayEqDecay[i];
-    }
+    const [low, mid, high] = bands;
+    const [decayLow, decayMid, decayHigh] = trayEqDecay;
+    if (
+      low === undefined ||
+      mid === undefined ||
+      high === undefined ||
+      decayLow === undefined ||
+      decayMid === undefined ||
+      decayHigh === undefined
+    )
+      throw new Error("Tray equalizer requires three bands");
+    equalizer[0] = trayEqDecay[0] = Math.max(low, decayLow * 0.86);
+    equalizer[1] = trayEqDecay[1] = Math.max(mid, decayMid * 0.86);
+    equalizer[2] = trayEqDecay[2] = Math.max(high, decayHigh * 0.86);
     updateTray("amp", { equalizer });
   }
 
@@ -974,8 +990,10 @@ export function create() {
       setWindowGeom("Amp", { left: x, top: y, width: w, height: ctrlH }, "amp");
       y += ctrlH;
       for (let i = 0; i < subs.length; i++) {
+        const panelId = subs[i];
+        if (!panelId) throw new RangeError(`Panel index ${i} is out of range`);
         const h = i === subs.length - 1 ? wa.height - (y - wa.top) : each;
-        setWindowGeom(PANEL_TITLE[subs[i]], { left: x, top: y, width: w, height: h }, "amp");
+        setWindowGeom(PANEL_TITLE[panelId], { left: x, top: y, width: w, height: h }, "amp");
         y += h;
       }
     }

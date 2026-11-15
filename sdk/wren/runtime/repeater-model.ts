@@ -1,3 +1,4 @@
+import { defined as checkedInvariant } from "../invariants.ts";
 // The Repeater control (F16 § 6): a container whose controls are a ROW
 // TEMPLATE. Pure and a leaf (the prelude imports it, so it must not import
 // form-model): which controls of a form are template controls, the extent
@@ -118,5 +119,5 @@ export function repeaterItemType(
   const type = item.type?.replace(/\s+/g, " ").trim();
   if (!type) return null;
   const m = /^(?:Signal\(of |Computed\(of )?List\(of (.+?)\)\)?$/.exec(type);
-  return m ? m[1] : null;
+  return m ? checkedInvariant(m[1], "required m[1]") : null;
 }

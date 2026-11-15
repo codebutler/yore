@@ -228,12 +228,13 @@ export function initWindowSwitcher(): () => void {
 
   const start = (hold: SwitcherHold, direction: 1 | -1): boolean => {
     const windows = recentSemanticWindows().filter(switchable);
-    if (windows.length === 0) return false;
+    const firstWindow = windows[0];
+    if (firstWindow === undefined) return false;
     const s: Session = {
       hold,
       windows,
       index: signal(
-        firstIndex(direction, windows.length, windowSystem(windows[0]).frameState().active),
+        firstIndex(direction, windows.length, windowSystem(firstWindow).frameState().active),
       ),
       showTimer: undefined,
       surface: null,

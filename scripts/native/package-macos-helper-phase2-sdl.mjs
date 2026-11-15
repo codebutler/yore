@@ -35,7 +35,7 @@ for (let index = 2; index < process.argv.length; index++) {
     bundle = resolve(process.argv[++index]);
     explicitBundle = true;
   } else if (process.argv[index] === "--catalog-desktop") catalogDesktop = true;
-  else throw new Error(`Unknown or incomplete option: ${process.argv[index]}`);
+  else throw new Error(`Unknown or incomplete option: ${String(process.argv[index])}`);
 }
 if (catalogDesktop && !explicitBundle)
   bundle = resolve(outputDirectory, "YoreNativeHelperPhase2SDLCatalog.app");
@@ -236,7 +236,7 @@ for (const dependency of helperDependencies) {
     dependency === "@rpath/libSDL3.0.dylib" ||
       dependency.startsWith("/System/Library/") ||
       dependency.startsWith("/usr/lib/"),
-    `Unapproved bundled helper dependency: ${dependency}`,
+    `Unapproved bundled helper dependency: ${String(dependency)}`,
   );
 }
 assert.ok(helperDependencies.includes("@rpath/libSDL3.0.dylib"));

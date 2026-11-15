@@ -153,14 +153,17 @@ export class PdfThumbnails extends Widget {
     const to = this.#scrollTop + this.#viewHeight * (DRAW_AHEAD + 1);
     for (let page = 0; page < sizes.length; page++) {
       const top = this.#tops[page];
-      if (top > to) break;
       const size = sizes[page];
+      const thumb = this.#thumbs[page];
+      if (top === undefined || size === undefined || thumb === undefined)
+        throw new Error(`Thumbnail layout is incomplete at page ${page}`);
+      if (top > to) break;
       const fullHeight =
         Math.round(THUMB_WIDTH * (size.height / size.width)) + LABEL_GAP + LABEL_HEIGHT;
       if (top + fullHeight < from) continue;
       if (this.#drawn.has(page)) continue;
       this.#drawn.add(page);
-      this.#thumbs[page].picture.child(this.#pages.pagePreview(page, THUMB_WIDTH));
+      thumb.picture.child(this.#pages.pagePreview(page, THUMB_WIDTH));
     }
   }
 

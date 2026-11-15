@@ -100,7 +100,7 @@ function wasm4View(cx: ViewCx): Wasm4View {
         .flexCol()
         .clip()
         .cursor("pointer")
-        .background(hexColor(COLORS[store.games.get().indexOf(game) % COLORS.length]))
+        .background(hexColor(colorForGame(game, store.games.get())))
         .w("100%")
         .tooltip(game.label)
         .onClick(() => {
@@ -410,6 +410,14 @@ function wasm4View(cx: ViewCx): Wasm4View {
     commands,
     showError: store.showError,
   };
+}
+
+function colorForGame(game: CatalogGame, games: readonly CatalogGame[]): string {
+  const index = games.indexOf(game);
+  if (index < 0) throw new Error("Cannot choose a color for a game outside the catalog");
+  const color = COLORS[index % COLORS.length];
+  if (!color) throw new Error("WASM-4 game color palette is empty");
+  return color;
 }
 export function buildWasm4View(window: Window): Wasm4View {
   return mountView(window, wasm4View);

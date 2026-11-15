@@ -86,7 +86,7 @@ function stripStringsAndComments(s: string) {
         i += 2;
       }
     } else {
-      out += c;
+      out += s.charAt(i);
       i++;
     }
   }

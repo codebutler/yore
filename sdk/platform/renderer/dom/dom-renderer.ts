@@ -1,3 +1,4 @@
+import { requiredValue as checkedInvariant } from "../../required-value.ts";
 import { mediaElementPlayer } from "./media-element-player.ts";
 import { prepareCopiedText } from "../../clipboard.ts";
 import { InsetBackground } from "./inset-background.ts";
@@ -226,7 +227,6 @@ interface Attachment {
   visibilityObserver: IntersectionObserver | null;
   fileDragDisposer: (() => void) | null;
   fileDragBlobUrl: string | null;
-  titleLabelEditCancel: ((emit: boolean) => void) | null;
   nativeButtonPointerOperations?: Map<number, { operation: number; ready: boolean }>;
   nativeButtonKeyOperation?: { operation: number; key: " " | "Enter" };
   nativeButtonProgrammaticOperation?: number;
@@ -533,7 +533,7 @@ function adoptionSource(tree: DomTree, id: WidgetId): DomTree | null {
  *  where they are until the caller places the root. */
 function adoptSubtree(tree: DomTree, from: DomTree, id: WidgetId): Attachment {
   const moved = subtreeOf(from, id);
-  const root = moved[0];
+  const root = checkedInvariant(moved[0], "required moved[0]");
   if (root.parent !== null) {
     const oldParent = from.attachments.get(root.parent);
     if (oldParent) oldParent.children = oldParent.children.filter((child) => child !== id);
@@ -1078,7 +1078,9 @@ function focusedWithin(attachment: Attachment): HTMLElement | null {
 
 function applyLayout(element: HTMLElement, changes: Partial<LayoutState>): void {
   const style = element.style;
-  for (const [property, value] of layoutDeclarations(changes)) setStyle(style, property, value);
+  const traits = { contentMinimum: !(element instanceof HTMLCanvasElement) };
+  for (const [property, value] of layoutDeclarations(changes, traits))
+    setStyle(style, property, value);
   if ("verticalAlignment" in changes) applyVerticalAlignment(element, changes.verticalAlignment);
   if ("hidden" in changes) element.hidden = changes.hidden ?? false;
 }
@@ -1398,6 +1400,7 @@ function restyle(attachment: Attachment): void {
     const child = tree.attachments.get(id);
     return child?.kind === "icon" && child.iconClass !== null;
   });
+  const windowActive = enclosingFrame(attachment)?.chromeEnvironment().active !== false;
   const context = widgetPaintContext(
     attachment.kind,
     {
@@ -1413,8 +1416,16 @@ function restyle(attachment: Attachment): void {
     },
     {
       ...interactions.observe(attachment),
+      ...(!windowActive
+        ? {
+            focused: false,
+            focusVisible: false,
+            focusWithin: false,
+            focusWithinVisible: false,
+          }
+        : {}),
       parentHovered: parent ? interactions.observe(parent).hovered : false,
-      focusMarkVisible: focusMarkVisible(attachment),
+      focusMarkVisible: focusMarkVisible(attachment) && windowActive,
     },
   );
   let resolved = resolveWidgetStyle(
@@ -1465,6 +1476,7 @@ function restyle(attachment: Attachment): void {
   let elementPaint = insetFill(attachment, nextPaint);
   // A code editor's layers cover its host, so it draws its outline itself.
   if (attachment.codeEditor) {
+    attachment.codeEditor.windowActive(windowActive);
     attachment.codeEditor.outline(elementPaint.outline);
     const { outline: _outline, ...rest } = elementPaint;
     elementPaint = rest;
@@ -1697,7 +1709,14 @@ function enclosingFrame(attachment: Attachment): DomWindowFrameAttachment | null
 function restyleChrome(window: Attachment): void {
   restyle(window);
   const visit = (attachment: Attachment) => {
-    if (isFrameChromeKind(attachment.kind)) restyle(attachment);
+    const observed = interactions.observe(attachment);
+    if (
+      isFrameChromeKind(attachment.kind) ||
+      observed.focused ||
+      observed.focusWithin ||
+      attachment.paintState.focusMark
+    )
+      restyle(attachment);
     for (const id of attachment.children) {
       const child = attachment.home.attachments.get(id);
       if (child && !child.windowFrame) visit(child);
@@ -1722,22 +1741,6 @@ function setLeadingText(element: HTMLElement, text: string): void {
   const first = element.firstChild;
   if (first?.nodeType === Node.TEXT_NODE) first.nodeValue = text;
   else element.insertBefore(document.createTextNode(text), first);
-}
-
-function leadingText(element: HTMLElement): string {
-  const first = element.firstChild;
-  return first?.nodeType === Node.TEXT_NODE ? (first.nodeValue ?? "") : "";
-}
-
-function selectLeadingText(element: HTMLElement): void {
-  const first = element.firstChild;
-  if (first?.nodeType !== Node.TEXT_NODE) return;
-  const selection = window.getSelection();
-  if (!selection) return;
-  const range = document.createRange();
-  range.selectNodeContents(first);
-  selection.removeAllRanges();
-  selection.addRange(range);
 }
 
 function applyContent(
@@ -2316,7 +2319,7 @@ function bindWindowFrameChildren(
   };
   collect(childSnapshots);
   attachment.windowFrame?.bindChildren(children, directBodies);
-  attachment.windowBody = directBodies.length === 1 ? directBodies[0] : null;
+  attachment.windowBody = directBodies.length === 1 ? (directBodies[0] ?? null) : null;
 }
 
 /** Drop a pending preserve when `tree` is realizing `id` again. Leaving the
@@ -2403,7 +2406,6 @@ function realize(tree: DomTree, snapshot: RenderSnapshot): Attachment {
     visibilityObserver: null,
     fileDragDisposer: null,
     fileDragBlobUrl: null,
-    titleLabelEditCancel: null,
   };
   tree.attachments.set(snapshot.id, attachment);
   tree.elements.set(attachment.element, snapshot.id);
@@ -2978,6 +2980,7 @@ function reconcileChildren(
   let before: ChildNode | null = null;
   for (let index = inline.length - 1; index >= 0; index--) {
     const child = inline[index];
+    if (!child) throw new RangeError(`Inline child index ${String(index)} is out of range`);
     if (child.element.parentNode !== childParent || child.element.nextSibling !== before) {
       placeBefore(childParent, child.element, before);
     }
@@ -2989,6 +2992,7 @@ function reconcileChildren(
     before = null;
     for (let index = portaled.length - 1; index >= 0; index--) {
       const child = portaled[index];
+      if (!child) throw new RangeError(`Portaled child index ${String(index)} is out of range`);
       if (child.element.parentNode !== portalRoot || child.element.nextSibling !== before) {
         placeBefore(portalRoot, child.element, before);
       }
@@ -3018,8 +3022,6 @@ function forget(tree: DomTree, id: WidgetId, preserve = false): void {
   attachment.fileDragDisposer = null;
   if (attachment.fileDragBlobUrl) URL.revokeObjectURL(attachment.fileDragBlobUrl);
   attachment.fileDragBlobUrl = null;
-  attachment.titleLabelEditCancel?.(false);
-  attachment.titleLabelEditCancel = null;
   attachment.windowFrame?.dispose();
   interactions.forget(attachment);
   attachmentOfElement.delete(attachment.element);
@@ -4500,78 +4502,6 @@ function installEventRouting(
   tree.routingDisposers = previousDisposers;
 }
 
-function windowTitleLabelCommand(
-  tree: DomTree,
-  attachment: Attachment,
-  action: Extract<RenderCommand, { type: "window-title-label" }>["action"],
-): void {
-  if (attachment.kind !== "window-title-label") {
-    throw new Error("window-title-label command requires a window title label");
-  }
-  if (action.type === "cancel-edit") {
-    attachment.titleLabelEditCancel?.(true);
-    return;
-  }
-
-  attachment.titleLabelEditCancel?.(true);
-  const { element } = attachment;
-  const priorText = leadingText(element);
-  setLeadingText(element, action.initial);
-  element.setAttribute("contenteditable", "plaintext-only");
-
-  let done = false;
-  const restoreChildren = () => {
-    for (const id of attachment.children) {
-      const child = tree.attachments.get(id);
-      if (child) element.append(child.element);
-    }
-  };
-  const finish = (
-    outcome: { readonly type: "commit"; readonly value: string } | { readonly type: "cancel" },
-    emit: boolean,
-  ) => {
-    if (done) return;
-    done = true;
-    element.removeEventListener("keydown", onKeyDown);
-    element.removeEventListener("blur", onBlur);
-    element.removeAttribute("contenteditable");
-    restoreChildren();
-    if (outcome.type === "cancel") setLeadingText(element, priorText);
-    attachment.titleLabelEditCancel = null;
-    if (emit)
-      tree.events({
-        type: "window-title-label-edit",
-        id: attachment.id,
-        outcome,
-      });
-  };
-  const commit = () => {
-    finish({ type: "commit", value: leadingText(element).trim() }, true);
-  };
-  const cancel = (emit: boolean) => {
-    finish({ type: "cancel" }, emit);
-  };
-  const onKeyDown = (event: KeyboardEvent) => {
-    if (event.key === "Enter") {
-      event.preventDefault();
-      commit();
-    } else if (event.key === "Escape") {
-      event.preventDefault();
-      cancel(true);
-    }
-  };
-  const onBlur = () => {
-    if (leadingText(element).trim() === action.initial) cancel(true);
-    else commit();
-  };
-
-  element.addEventListener("keydown", onKeyDown);
-  element.addEventListener("blur", onBlur);
-  attachment.titleLabelEditCancel = cancel;
-  selectLeadingText(element);
-  element.focus();
-}
-
 /** The type and ink every root on a mount target inherits when no widget
  *  names its own: the same `WINDOW_TYPOGRAPHY` a Skia scene starts its
  *  layout from and the `WINDOW_FOREGROUND` its painter seeds. Written on the
@@ -5459,9 +5389,6 @@ export class DomWidgetRenderer
         });
         return { type: "none" };
       }
-      case "window-title-label":
-        windowTitleLabelCommand(tree, current, command.action);
-        return { type: "none" };
       case "window-frame":
         if (!current.windowFrame)
           throw new Error("window-frame command requires an application window");
@@ -5661,9 +5588,11 @@ function remoteDomHoverAt(id: number, hit: RemoteDomHit | null, sample: DesktopP
     else owner.tree.events(event);
   };
   if (previous && !previous.tree.stopped)
-    for (let i = oldPath.length - 1; i >= common; i--) emit(previous, oldPath[i], "leave");
+    for (let i = oldPath.length - 1; i >= common; i--)
+      emit(previous, checkedInvariant(oldPath[i], "required oldPath[i]"), "leave");
   if (hit && !hit.tree.stopped)
-    for (let i = common; i < nextPath.length; i++) emit(hit, nextPath[i], "enter");
+    for (let i = common; i < nextPath.length; i++)
+      emit(hit, checkedInvariant(nextPath[i], "required nextPath[i]"), "enter");
   if (hit && !hit.tree.stopped) remoteDomHover.set(id, hit);
   else remoteDomHover.delete(id);
 }

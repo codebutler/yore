@@ -1,3 +1,4 @@
+import { requiredValue as checkedInvariant } from "../../required-value.ts";
 import { itemAt } from "../../../std/array.ts";
 // html-in-canvas — permanent nested canvas hosts for system effects.
 //
@@ -1357,7 +1358,11 @@ type ParsedShadow = { color: string; dx: number; dy: number; blur: number; sprea
 
 /** CSS lists the topmost shadow first; canvas draws later calls on top. */
 export function paintShadowsInCssOrder<T>(shadows: readonly T[], paint: (shadow: T) => void): void {
-  for (let i = shadows.length - 1; i >= 0; i--) paint(shadows[i]);
+  for (let i = shadows.length - 1; i >= 0; i--) {
+    const shadow = shadows[i];
+    if (shadow === undefined) throw new RangeError(`Shadow index ${String(i)} is out of range`);
+    paint(shadow);
+  }
 }
 
 /**
@@ -1391,10 +1396,12 @@ function parseBoxShadows(css: string): ParsedShadow[] {
       .match(/-?[\d.]+px/g)
       ?.map(parseFloat);
     if (!lengths || lengths.length < 2) continue;
+    const [dx, dy] = lengths;
+    if (dx === undefined || dy === undefined) continue;
     out.push({
       color,
-      dx: lengths[0],
-      dy: lengths[1],
+      dx,
+      dy,
       blur: lengths[2] ?? 0,
       spread: lengths[3] ?? 0,
     });
@@ -1453,12 +1460,14 @@ export function windowShadow(win: HTMLElement): WindowShadow | null {
   // Computed shadow colors are always rgb()/rgba() in Chrome.
   const n = s.color.match(/-?[\d.]+/g)?.map(Number);
   if (!n || n.length < 3) return null;
+  const [red, green, blue, alpha] = n;
+  if (red === undefined || green === undefined || blue === undefined) return null;
   return {
     dx: s.dx,
     dy: s.dy,
     blur: s.blur,
     spread: s.spread,
-    rgba: [n[0] / 255, n[1] / 255, n[2] / 255, itemAt(n, 3) === undefined ? 1 : n[3]],
+    rgba: [red / 255, green / 255, blue / 255, alpha ?? 1],
   };
 }
 
@@ -2448,7 +2457,7 @@ export async function snapshotDesktopComposite(): Promise<HTMLCanvasElement | nu
     const dpr = dprNow();
     let taskbarRestored = false;
     for (let i = 0; i < layers.length; i++) {
-      const { element, rect, z } = layers[i];
+      const { element, rect, z } = checkedInvariant(layers[i], "required layers[i]");
       if (!taskbarRestored && z >= taskbarStageZ()) {
         // The screen bitmap already contains the taskbar. Repaint it after
         // lower body layers, which live behind it in the actual DOM stack.

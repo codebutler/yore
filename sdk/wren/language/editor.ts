@@ -1,3 +1,4 @@
+import { defined as checkedInvariant } from "../invariants.ts";
 // A Wren code editor's code intelligence — UI wiring only, for any app's
 // CodeEditor (Wrench's Code and declaration tabs, Scribe, Slide's button scripts).
 // Hover docs, Go to Definition (F12 and the right-click menu), completion,
@@ -721,8 +722,9 @@ export function wireCodeLanguage(editor: CodeEditor, opts: CodeLanguageOpts): Co
     const before = (d: CodeEditorDiagnostic) =>
       at(d).line < caret.line || (at(d).line === caret.line && at(d).col < caret.col);
     const target = forward
-      ? (list.find(after) ?? list[0])
-      : ([...list].reverse().find(before) ?? list[list.length - 1]);
+      ? (list.find(after) ?? checkedInvariant(list[0], "required list[0]"))
+      : ([...list].reverse().find(before) ??
+        checkedInvariant(list[list.length - 1], "required list[list.length - 1]"));
     editor.setSelection(at(target));
     editor.focus();
     langDebug("editor goToProblem", { unit, forward, target });

@@ -160,6 +160,10 @@ class Files {
   // decoded as UTF-8.
   static readText(path as String) as String
 
+  // Reads several files as text at once, in the order given: null where there
+  // is no file (or it cannot be read).
+  static readTexts(paths as List(of String)) as List(of String or Null)
+
   // Writes text to path as a text file and returns the file's entry.
   static writeText(path as String, text as String) as FileEntry
 

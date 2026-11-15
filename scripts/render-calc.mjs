@@ -399,7 +399,7 @@ function parseArgs(argv) {
     else if (flag === "--scenario" && value) scenario = value;
     else if (flag === "--theme" && value) theme = value;
     else if (flag === "--accent" && value) accent = value;
-    else throw new Error(`Unknown or incomplete option ${flag}`);
+    else throw new Error(`Unknown or incomplete option ${String(flag)}`);
   }
   return { out, scale, scenario, theme, accent };
 }

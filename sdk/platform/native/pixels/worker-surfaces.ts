@@ -4,9 +4,27 @@
 import { registerNativeWorkerSurface } from "../canvas-worker-transfer.ts";
 import type { SkiaApi } from "../../renderer/skia-api.ts";
 import type { SkiaWorkerSurfaces } from "../../renderer/skia-renderer.ts";
-import { isRecord } from "../../../std/record.ts";
 
 const MAX_PIXELS = 16_777_216;
+
+/** A frame message that carries pixels (the worker's
+ *  `WorkerPixelFrameMessage`), its fields not yet checked. */
+interface PixelFrameCandidate {
+  readonly type: "frame";
+  readonly width?: unknown;
+  readonly height?: unknown;
+  readonly pixels: unknown;
+}
+
+function isPixelFrame(data: unknown): data is PixelFrameCandidate {
+  return (
+    typeof data === "object" &&
+    data !== null &&
+    "type" in data &&
+    data.type === "frame" &&
+    "pixels" in data
+  );
+}
 
 export interface NativePixelWorkerSurfaces extends SkiaWorkerSurfaces {
   dispose(): void;
@@ -44,11 +62,12 @@ export function createNativePixelWorkerSurfaces(kit: SkiaApi): NativePixelWorker
       let pending: { width: number; height: number; pixels: Uint8ClampedArray } | null = null;
       channel.port1.onmessage = (event: MessageEvent<unknown>) => {
         const message = event.data;
-        if (!isRecord(message) || message.type !== "frame") return;
+        if (!isPixelFrame(message)) return;
         const { width: frameWidth, height: frameHeight, pixels } = message;
         if (
           open &&
           typeof frameWidth === "number" &&
+          typeof frameHeight === "number" &&
           Number.isSafeInteger(frameWidth) &&
           typeof frameHeight === "number" &&
           Number.isSafeInteger(frameHeight) &&

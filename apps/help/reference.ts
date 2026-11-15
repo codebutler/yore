@@ -45,7 +45,10 @@ export function refValue(moduleId: string, classKey?: string): string {
 /** `{ module, cls }` of a reference page value, or null. */
 export function parseRefValue(value: string): { module: string; cls: string | null } | null {
   const m = /^ref:([^:]+)(?::(.+))?$/.exec(value);
-  return m ? { module: m[1], cls: itemAt(m, 2) ?? null } : null;
+  if (!m) return null;
+  const module = itemAt(m, 1);
+  if (module === undefined) return null;
+  return { module, cls: itemAt(m, 2) ?? null };
 }
 
 export const LANGUAGE_LABELS: Record<ReferenceLanguage, string> = {
@@ -293,7 +296,7 @@ function memberKind(x: RefMember, lang: ReferenceLanguage): RefMemberKind {
 /** The member's name as `lang` spells it (the other language's when it has
  *  none), for tables and headings. */
 function memberLabel(x: RefMember, lang: ReferenceLanguage, owner: string | null): string {
-  if (lang === "wren" && x.wren) return x.wren.signatures[0];
+  if (lang === "wren" && x.wren) return x.wren.signatures[0] ?? x.wren.name;
   if (lang === "ts" && x.ts) {
     const n = x.ts.name;
     if (x.ts.kind === "constructor") return `new ${owner ?? ""}(…)`;
@@ -302,7 +305,7 @@ function memberLabel(x: RefMember, lang: ReferenceLanguage, owner: string | null
   }
   const other = x.ts ?? x.wren;
   if (!other) throw new Error("Reference member has no language side");
-  return x.wren && other === x.wren ? x.wren.signatures[0] : other.name;
+  return x.wren && other === x.wren ? (x.wren.signatures[0] ?? other.name) : other.name;
 }
 
 /** How a page names why Wren lacks something. */

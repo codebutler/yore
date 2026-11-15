@@ -21,9 +21,11 @@ import {
 } from "../../../platform/font-assets.ts";
 import { createSkiaDesktopEnvironment } from "../../../platform/renderer/skia-desktop-environment.ts";
 import { SkiaText } from "../../../platform/renderer/skia-text.ts";
+import { canvasKitEffectMeshBackend } from "../../../platform/renderer/canvaskit-effect-mesh.ts";
+import type { SkiaEffectMeshBackend } from "../../../platform/renderer/skia-effect-mesh.ts";
 import { themePalette } from "../../../platform/theme-palette.ts";
 import { FRAME_UNSAVED_CLOSE } from "../../../platform/renderer/frame-defaults.ts";
-import { Input, Text, type Window } from "../../../gui/toolkit.ts";
+import { Box, Input, Text, type Window } from "../../../gui/toolkit.ts";
 import { windowSystem } from "../../../gui/internal/widgets/window.ts";
 import { captureFocus, restoreFocus } from "../../../gui/internal/focus-restore.ts";
 import { inputRoutingScopeFor } from "../../../gui/internal/input-routing-scope.ts";
@@ -34,6 +36,7 @@ import { bindWindowMounts } from "../mount.ts";
 import { bindAppRuntime } from "../../apps.ts";
 import type { AppRuntime } from "../../apps/internal/app-runtime.ts";
 import { setWindowCloseAction } from "./window-policy-state.ts";
+import { publishWindowAnchor } from "./minimize-anchors.ts";
 import {
   closeWindow,
   minimizeWindow,
@@ -51,7 +54,7 @@ const kit = await init({
     fileURLToPath(new URL(`../../../../vendor/canvaskit/${name}`, import.meta.url)),
 });
 
-async function desktop() {
+async function desktop(options: { effects?: SkiaEffectMeshBackend } = {}) {
   const width = 800;
   const height = 600;
   const assetRoot = resolve(import.meta.dir, "../../../..");
@@ -77,6 +80,7 @@ async function desktop() {
   const palette = themePalette("light");
   const host = await createSkiaDesktopEnvironment({
     kit,
+    ...(options.effects ? { effects: options.effects } : {}),
     frame: {
       surface: {
         ownership: "owned",
@@ -258,6 +262,39 @@ test("native window policy: unsaved mark, close actions, minimize, workspaces an
     showWindowGroup(a);
     await d.settle(600);
   } finally {
+    d.dispose();
+  }
+});
+
+test("software desktop minimizes without effects and keeps drawing", async () => {
+  // A CPU surface (the browser's software fallback, #2250): the effect
+  // meshes cannot draw, so a minimize goes straight to its end state.
+  const d = await desktop({ effects: canvasKitEffectMeshBackend(kit, () => false) });
+  const button = new Box().w(40).h(20);
+  const anchor = d.environment.mount(button);
+  try {
+    const win = await d.mount("Alpha", { minId: "software-alpha" });
+    const stopAnchor = publishWindowAnchor(win, button);
+    await d.settle(16);
+    d.host.drawNow();
+
+    minimizeWindow(win);
+    await d.settle(16);
+    expect(() => d.host.drawNow()).not.toThrow();
+    expect(windowSystem(win).frameState().minimized).toBe(true);
+
+    restoreWindow("software-alpha");
+    await d.settle(16);
+    expect(() => d.host.drawNow()).not.toThrow();
+    expect(windowSystem(win).frameState()).toMatchObject({ minimized: false, visible: true });
+
+    expect(await closeWindow(win)).toBe(true);
+    await d.settle(300);
+    expect(() => d.host.drawNow()).not.toThrow();
+    expect(win.lifecycle).toBe("disposed");
+    stopAnchor();
+  } finally {
+    anchor.dispose();
     d.dispose();
   }
 });

@@ -133,15 +133,16 @@ export async function publishCalendar(folder: CalendarFolder): Promise<boolean> 
   if (!existing) await mkdir(dir);
   const filename = await uniqueName(dir, `${safeName(folder.name)}-${folder.id}.ics`);
   const path = `${dir}/${filename}`;
-  const next = {
+  const next: Record<string, Published> = {
     ...published(),
     [folder.id]: {
       path,
-      detail: busy.isChecked() ? ("busy" as const) : ("full" as const),
+      detail: busy.isChecked() ? "busy" : "full",
       notes: notes.isChecked(),
     },
   };
-  if (!(await writePublication(folder, next[folder.id], true))) return false;
+  const nextSetting = next[folder.id];
+  if (!nextSetting || !(await writePublication(folder, nextSetting, true))) return false;
   save(next);
   traceCalendar("published", { calendar: folder.id, path });
   return true;
@@ -185,14 +186,16 @@ export async function republishAll(folders: CalendarFolder[]): Promise<void> {
       traceCalendar("orphan cleanup failed", { calendar: id, error: String(error) });
     }
   }
-  for (const folder of folders)
-    if (propertyAt(settings, folder.id) && !folder.subscription) {
+  for (const folder of folders) {
+    const setting = propertyAt(settings, folder.id);
+    if (setting && !folder.subscription) {
       try {
-        await writePublication(folder, settings[folder.id]);
+        await writePublication(folder, setting);
       } catch (error) {
         traceCalendar("republish failed", { calendar: folder.id, error: String(error) });
       }
     }
+  }
 }
 
 export async function stopPublishing(id: string): Promise<void> {

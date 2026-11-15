@@ -40,7 +40,9 @@ export function richSelectionContext<Context>(
         state = unknown;
         break;
       }
-      node = node.childNodes[index];
+      const child = node.childNodes[index];
+      if (!child) throw new Error("Rich selection context path is invalid");
+      node = child;
       state = resolve(state, node);
     }
     if (options.isEmbed?.(node) || node.nodeType === 8) state = unknown;

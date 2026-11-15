@@ -156,10 +156,14 @@ try {
       return state.href.includes(host) && /about:neterror/.test(state.uri);
     }, 60000);
     const state = page();
-    check(`${name}: ends on Gecko's error page`, ended && state.uri.includes(`e=${code}`), {
-      ...state,
-      ms: Date.now() - before,
-    });
+    check(
+      `${String(name)}: ends on Gecko's error page`,
+      ended && state.uri.includes(`e=${String(code)}`),
+      {
+        ...state,
+        ms: Date.now() - before,
+      },
+    );
     cmd(["screenshot", join(output, `${name.replace(/ /g, "-")}.png`)]);
     previous = name;
   }

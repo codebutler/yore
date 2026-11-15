@@ -6,6 +6,7 @@ function fixture() {
     peak = 0,
     puts = 0,
     streams = 0;
+  const gains = new Map<number, number>();
   const driver: AudioDriver = {
     ensure() {},
     open() {
@@ -19,8 +20,10 @@ function fixture() {
       for (const value of data) peak = Math.max(peak, Math.abs(value));
     },
     queued: () => bytes,
-    gain() {},
-    readGain: () => 1,
+    gain(stream, value) {
+      gains.set(stream, value);
+    },
+    readGain: (stream) => gains.get(stream) ?? 1,
     flush() {},
     close() {
       bytes = 0;
@@ -173,6 +176,25 @@ test("cancel pending initialization aborts its owned download before awaited ret
     await task.dispose();
     expect(f.tasks.resources).toBe(0);
     expect(f.host.resources).toBe(0);
+  } finally {
+    await f.tasks.dispose();
+    f.host.dispose();
+  }
+});
+
+test("graph initialization restores unity gain so the selected output applies master volume once", async () => {
+  const f = fixture();
+  f.host.setGain(0.4);
+  const task = f.create({ initialMasterGain: 0.2 });
+  try {
+    await task.call("ready");
+    task.setRunning(true);
+    await until(
+      () => f.bytes > 0,
+      () => f.host.pump(),
+    );
+    expect(f.peak).toBeGreaterThan(0.99);
+    expect(f.host.gains).toEqual([0.4]);
   } finally {
     await f.tasks.dispose();
     f.host.dispose();

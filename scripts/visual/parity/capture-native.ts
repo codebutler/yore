@@ -40,7 +40,8 @@ function parseArgs(argv: string[]) {
   const args: Record<string, string> = {};
   for (let i = 0; i < argv.length; i += 2) {
     const key = argv[i]?.replace(/^--/, "");
-    if (!key || argv.at(i + 1) === undefined) throw new Error(`bad argument near ${argv[i]}`);
+    if (!key || argv.at(i + 1) === undefined)
+      throw new Error(`bad argument near ${String(argv[i])}`);
     args[key] = requirePresent(argv[i + 1], "argv[i + 1]");
   }
   if (!args.out)
@@ -373,7 +374,7 @@ async function child() {
           error:
             record.error && record.error.startsWith("crash screen")
               ? record.error
-              : `the native desktop died during this scene${errors.length ? `: ${errors[0].split("\n")[0]}` : ""}`,
+              : `the native desktop died during this scene${errors.length ? `: ${String(errors[0].split("\n")[0])}` : ""}`,
         };
       }
       manifest.scenes[scene.name] = record;
@@ -381,7 +382,7 @@ async function child() {
       console.log(
         record.status === "ok"
           ? `${String((record.windows as unknown[]).length)} window(s)`
-          : `${String(record.status)}${record.error ? `: ${record.error.split("\n")[0]}` : ""}`,
+          : `${String(record.status)}${record.error ? `: ${String(record.error.split("\n")[0])}` : ""}`,
       );
       if (died) break;
       rmSync(currentPath, { force: true });

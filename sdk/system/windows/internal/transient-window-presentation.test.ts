@@ -1,6 +1,6 @@
 import { required as requireFixture } from "../../../std/testing/required.ts";
 import { expect, test } from "bun:test";
-import { Box, Input, Window } from "../../../gui/toolkit.ts";
+import { Box, Button, Input, Window } from "../../../gui/toolkit.ts";
 import { Form } from "../../../gui/form.ts";
 import { attachHostServices } from "../../../gui/internal/host-services.ts";
 import type { KeyInput } from "../../../platform/keyboard.ts";
@@ -455,13 +455,15 @@ test("a closing modal or sheet gives the keys and focus back as it starts to lea
     try {
       const field = new Input();
       const other = new Input();
+      let entered = 0;
+      const accept = new Button("Accept").defaultButton(true).onClick(() => entered++);
       const parent = await host.mounts.mountWindow(
         {
           app: "probe",
           title: "Parent",
           width: 300,
           height: 200,
-          body: new Box().child(field).child(other),
+          body: new Box().child(field).child(other).child(accept),
         },
         null,
       );
@@ -489,6 +491,25 @@ test("a closing modal or sheet gives the keys and focus back as it starts to lea
           field.id,
         );
         inputs.observeFocus({ id: field.id, focused: true });
+        const beforeEnter = entered;
+        for (const kind of ["down", "up"] as const)
+          inputs.key({
+            kind,
+            key: "Enter",
+            code: "Enter",
+            keyCode: 13,
+            location: 0,
+            repeat: false,
+            shift: false,
+            ctrl: false,
+            alt: false,
+            meta: false,
+            inText: true,
+            composing: false,
+            preventDefault() {},
+            consume() {},
+          });
+        expect(entered).toBe(beforeEnter + 1);
         // A click on another field during the animation is not undone when
         // the departure ends: the focus is not moved a second time.
         inputs.observeFocus({ id: field.id, focused: false });

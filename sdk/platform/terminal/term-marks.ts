@@ -62,7 +62,10 @@ export function createPromptMarks() {
     ids: () => marks.map((m) => m.id),
     list: (): TerminalMark[] => marks.map(({ line, exit, running }) => ({ line, exit, running })),
     prev(line: number): number | null {
-      for (let i = marks.length - 1; i >= 0; i--) if (marks[i].line < line) return marks[i].line;
+      for (let i = marks.length - 1; i >= 0; i--) {
+        const mark = marks[i];
+        if (mark && mark.line < line) return mark.line;
+      }
       return null;
     },
     next(line: number): number | null {

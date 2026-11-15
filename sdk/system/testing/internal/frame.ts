@@ -1,3 +1,4 @@
+import { requiredValue as checkedInvariant } from "../../../platform/required-value.ts";
 // What a recorded Canvas frame drew, as a test asks about it: its
 // rectangles, circles, text and lines, how many paths, and which text covers
 // a point. Pure: plain values over a RecordingSurface's PainterCommands
@@ -79,7 +80,7 @@ export function frameQueries(commands: readonly PainterCommand[]): FrameQueries 
     paths,
     textAt(x, y) {
       for (let i = texts.length - 1; i >= 0; i--) {
-        const t = texts[i];
+        const t = checkedInvariant(texts[i], "required texts[i]");
         const width = t.text.length * t.size * 0.5;
         if (x >= t.x && x <= t.x + width && y >= t.y - t.size * 0.8 && y <= t.y) return t.text;
       }

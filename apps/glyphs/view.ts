@@ -11,29 +11,27 @@
 // (visible list → empty), releasing every tile; reopening re-renders from
 // state, so the user sees the same view they left.
 
+import { Box } from "../../sdk/gui/box.ts";
+import { Link } from "../../sdk/gui/link.ts";
+import { Sidebar, type SidebarGroup } from "../../sdk/gui/sidebar.ts";
+import { SplitView } from "../../sdk/gui/split-view.ts";
+import { SearchField } from "../../sdk/gui/search-field.ts";
+import { StatusBar } from "../../sdk/gui/status-bar.ts";
+import { EmptyState } from "../../sdk/gui/empty-state.ts";
+import { TileGrid } from "../../sdk/gui/tile-grid.ts";
+import { Text } from "../../sdk/gui/text.ts";
+import { Image } from "../../sdk/gui/image.ts";
+import type { Window } from "../../sdk/gui/window.ts";
+import { environmentOf } from "../../sdk/gui/environment.ts";
 import {
-  Box,
-  Link,
-  Sidebar,
-  SplitView,
-  SearchField,
-  StatusBar,
-  Command,
-  ToolbarItem,
-  EmptyState,
-  TileGrid,
-  signal,
-  computed,
-  effect,
   accentColor as accent,
   transparentColor as transparent,
-  type SidebarGroup,
-  type Window,
   type Widget,
-  Style,
-  Text,
-  Image,
-} from "../../sdk/gui/toolkit.ts";
+} from "../../sdk/gui/widget.ts";
+import { Style } from "../../sdk/gui/style.ts";
+import { Command } from "../../sdk/gui/commands.ts";
+import { ToolbarItem } from "../../sdk/gui/toolbar-item.ts";
+import { signal, computed, effect } from "../../sdk/std/signal.ts";
 import { mountView, type ViewCx } from "../../sdk/gui/view.ts";
 import {
   ICONS_ROOT,
@@ -51,6 +49,12 @@ import {
 import { untrack } from "../../sdk/std/signal.ts";
 import { bindWidget } from "../../sdk/gui/reactive.ts";
 import { propertyAt } from "../../sdk/std/record.ts";
+
+function setById(id: string): IconSet {
+  const set = SET_BY_ID[id];
+  if (!set) throw new Error(`Unknown icon set: ${id}`);
+  return set;
+}
 
 interface Selection {
   setId: string;
@@ -87,7 +91,8 @@ function glyphsView(cx: ViewCx): { root: Window } & Omit<GlyphsView, "dispose"> 
 
   // Load manifest + dotto emoji map + noun-project attribution (store);
   // everything renders reactively once `data` lands.
-  const ready = loadGlyphData()
+  const assets = environmentOf(cx.window).services.assets;
+  const ready = loadGlyphData((path) => assets.read(path))
     .then((d) => {
       data.set(d);
     })
@@ -228,7 +233,7 @@ function glyphsView(cx: ViewCx): { root: Window } & Omit<GlyphsView, "dispose"> 
       .bindText(
         computed(() => {
           const q = search.get();
-          const label = active.get() === ALL_SET_ID ? "all sets" : SET_BY_ID[active.get()].label;
+          const label = active.get() === ALL_SET_ID ? "all sets" : setById(active.get()).label;
           return q ? `No matches for "${q}" in ${label}.` : `Nothing in ${label}.`;
         }),
       )
@@ -273,7 +278,7 @@ function glyphsView(cx: ViewCx): { root: Window } & Omit<GlyphsView, "dispose"> 
     const sel = activeSelection.get();
     const parts: Array<Text | Link> = [];
     if (sel) {
-      const set = SET_BY_ID[sel.setId];
+      const set = setById(sel.setId);
       const stem = sel.file.replace(/\.svg$/, "");
       const emoji = set.id === "dotto" ? d.dottoFileToEmoji[sel.file] || "" : "";
       parts.push(setLabelWidget(set), new Text().style("inline").text(stem));
@@ -293,9 +298,7 @@ function glyphsView(cx: ViewCx): { root: Window } & Omit<GlyphsView, "dispose"> 
         : `${String(totalCount)} icons`;
       const isAll = active.get() === ALL_SET_ID;
       parts.push(
-        isAll
-          ? new Text().style("inline").text("all sets")
-          : setLabelWidget(SET_BY_ID[active.get()]),
+        isAll ? new Text().style("inline").text("all sets") : setLabelWidget(setById(active.get())),
         new Text().style("inline").text(summary),
       );
     }
@@ -327,6 +330,7 @@ function glyphsView(cx: ViewCx): { root: Window } & Omit<GlyphsView, "dispose"> 
       else idx = list.length - 1;
     }
     const p = list[idx];
+    if (!p) throw new RangeError(`Icon selection index ${idx} is out of range`);
     selection.set({ setId: p.set.id, file: p.file });
     grid.revealIndex(idx);
   }

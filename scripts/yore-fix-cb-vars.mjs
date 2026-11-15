@@ -69,7 +69,7 @@ for (const [file, entries] of files) {
       if (!varProps.length) continue;
       let to = a.text;
       for (const prop of new Set(varProps)) {
-        to = to.replaceAll(`yore.${prop}`, `yore.${prop}`);
+        to = to.replaceAll(`yore.${String(prop)}`, `yore.${String(prop)}`);
       }
       if (to !== a.text) {
         if (!fixesByFile.has(file)) fixesByFile.set(file, []);

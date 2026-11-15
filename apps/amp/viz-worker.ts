@@ -26,8 +26,12 @@ const barFill = new Paint().shader(Gradient.halftone(ink, 0.5));
 const peakFill = new Paint().color(ink);
 
 function wavePath(points: readonly number[], closed: boolean): Path {
-  const path = new Path().moveTo(points[0], points[1]);
-  for (let i = 2; i < points.length; i += 2) path.lineTo(points[i], points[i + 1]);
+  const path = new Path().moveTo(points[0] ?? 0, points[1] ?? 0);
+  for (let i = 2; i + 1 < points.length; i += 2) {
+    const x = points[i];
+    const y = points[i + 1];
+    if (x !== undefined && y !== undefined) path.lineTo(x, y);
+  }
   return closed ? path.close() : path;
 }
 
@@ -52,7 +56,8 @@ workerCanvas()
         const w = Math.max(1, x1 - x0 - 1);
         p.drawRect(x0, H - v * H, w, v * H, barFill);
         const peak = f.peaks[i];
-        if (peak >= 0) p.drawRect(x0, Math.round(H - peak * H), w, 2, peakFill);
+        if (peak !== undefined && peak >= 0)
+          p.drawRect(x0, Math.round(H - peak * H), w, 2, peakFill);
       });
       return;
     }
@@ -63,6 +68,7 @@ workerCanvas()
     // on top, but it is fainter by then.
     for (let age = 0; age < trail.length; age++) {
       const past = trail[age];
+      if (past === undefined) continue;
       const k = age + 1;
       p.save();
       p.translate(cx, cy);

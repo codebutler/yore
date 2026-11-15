@@ -17,7 +17,7 @@ export function createEnteredForms(onDrop?: (fid: string, block: number) => void
     },
     leave(fid) {
       for (let i = entries.length - 1; i >= 0; i--)
-        if (entries[i].fid === fid) {
+        if (defined(entries[i], "entered form").fid === fid) {
           entries.splice(i);
           break;
         }
@@ -26,20 +26,23 @@ export function createEnteredForms(onDrop?: (fid: string, block: number) => void
       const live = new Set(running);
       for (let i = entries.length - 1; i >= 0; i--)
         if (
-          entries[i].block !== null &&
-          !live.has(defined(entries[i].block, "entries[i].block must exist"))
+          defined(entries[i], "entered form").block !== null &&
+          !live.has(
+            defined(defined(entries[i], "entered form").block, "entered form block must exist"),
+          )
         ) {
-          const [dropped] = entries.splice(i, 1);
+          const dropped = defined(entries.splice(i, 1)[0], "dropped form");
           onDrop?.(dropped.fid, defined(dropped.block, "dropped.block must exist"));
         }
       const inner = running.at(-1) ?? null;
       for (let i = entries.length - 1; i >= 0; i--)
-        if (entries[i].block === inner) return entries[i].fid;
+        if (defined(entries[i], "entered form").block === inner)
+          return defined(entries[i], "entered form").fid;
       return inner === null ? null : ownerOf(inner);
     },
     interpretSettled() {
       for (let i = entries.length - 1; i >= 0; i--)
-        if (entries[i].block === null) entries.splice(i, 1);
+        if (defined(entries[i], "entered form").block === null) entries.splice(i, 1);
     },
   };
 }

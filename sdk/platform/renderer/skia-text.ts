@@ -9,7 +9,7 @@ import { textMeasureTrace } from "./skia-text-measure-debug.ts";
 import type { RasterParagraphInput } from "./skia-text-raster.ts";
 import { SkiaTextTiles } from "./skia-text-tiles.ts";
 import { SkiaTextRasterThread } from "./skia-text-raster-thread.ts";
-import { hasModuleWorkerFactory } from "../make-worker.ts";
+import { textRasterWorkerService } from "./renderer-workers.ts";
 import { wordAround } from "./word-boundary.ts";
 import { SkiaDeferredMeasure, type TextMeasureScope } from "./skia-deferred-measure.ts";
 import type {
@@ -83,7 +83,7 @@ export class SkiaText {
     tiles?.dispose();
     // Browser CanvasKit owns its own worker; native's paragraph backend has
     // a separate asynchronous shaping contract and never starts a web worker.
-    if (!hasModuleWorkerFactory()) return;
+    if (!textRasterWorkerService.bound()) return;
     const raster = (this.#rasterThread = new SkiaTextRasterThread(this.#assets));
     this.#tiles = new SkiaTextTiles(
       this.kit,
@@ -168,11 +168,13 @@ export class SkiaText {
 
   /** An SVG document whose text is set in this renderer's fonts (families
    *  named by their resolved aliases). Refused where the host has no SVG
-   *  module (CanvasKit). */
+   *  module. */
   makeSvg(bytes: Uint8Array): SkiaSvgDocument {
     if (this.#disposed) throw new Error("Text renderer is disposed");
     if (!this.kit.MakeSVG) throw new Error("This Skia host does not draw SVG documents");
-    return this.kit.MakeSVG(this.#fonts.provider, bytes);
+    const document = this.kit.MakeSVG(this.#fonts.provider, bytes);
+    if (!document) throw new Error("Invalid SVG document");
+    return document;
   }
 
   /** A resolved family alias's ascent, descent and x-height at a size. */
@@ -184,13 +186,15 @@ export class SkiaText {
   ): { readonly ascent: number; readonly descent: number; readonly xHeight: number } {
     if (this.#disposed) throw new Error("Text renderer is disposed");
     if (!this.kit.fontMetrics) throw new Error("This Skia host does not report font metrics");
-    return this.kit.fontMetrics(
+    const metrics = this.kit.fontMetrics(
       this.#fonts.provider,
       family,
       size,
       weight,
       italic ? this.kit.FontSlant.Italic : this.kit.FontSlant.Upright,
     );
+    if (!metrics) throw new Error(`Unknown font family: ${family}`);
+    return metrics;
   }
 
   /** Whether this host has a face for a typeface role. */

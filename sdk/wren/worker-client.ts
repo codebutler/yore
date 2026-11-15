@@ -1,5 +1,6 @@
 import { defined } from "./invariants.ts";
-import { createModuleWorker, terminateWorker } from "../platform/make-worker.ts";
+import type { HostWorker } from "../platform/host-worker.ts";
+import { wrenWorkers } from "./worker-factory.ts";
 import { postDrawingTarget } from "../platform/drawing/drawing-target.ts";
 import type { DrawingSurfaceEvents, DrawingThread } from "../platform/drawing/thread.ts";
 import type { PainterCommand } from "../platform/drawing/recording-surface.ts";
@@ -73,8 +74,9 @@ export async function createWorkerVM(
 ): Promise<WrenEngine> {
   // GitHub Pages serves the worker script through sw.js. Chromium blocks that
   // reconstructed top-level module worker (ERR_BLOCKED_BY_RESPONSE); the Blob
-  // shim in createModuleWorker is the path that actually starts.
-  let worker: Worker | null = createModuleWorker(new URL("./vm-worker.ts", import.meta.url));
+  // shim supplied by the browser factory is the path that actually starts.
+  const owned = wrenWorkers.create();
+  let worker: HostWorker<Request, Response> | null = owned.worker;
   const bridgeDebug = readLocalStorage("yore.wren.bridgeDebug") === "1";
   let alive = true;
   let nextRequest = 0;
@@ -120,8 +122,8 @@ export async function createWorkerVM(
     paused = false;
     clock?.dispose();
     death = error;
-    exited = terminateWorker(worker);
     worker = null;
+    exited = owned.dispose();
     for (const job of pending.values()) job.reject(error);
     pending.clear();
     for (const reply of replies.splice(0)) reply.reject(error);
@@ -152,8 +154,8 @@ export async function createWorkerVM(
     try {
       const result =
         message.type === "call"
-          ? await host.call(message.name, message.arg)
-          : transferableBytes(await host.callBin(message.name, message.arg));
+          ? await host.call(message.name, message.arg, message.context)
+          : transferableBytes(await host.callBin(message.name, message.arg, message.context));
       // A promise may outlive disposal. Never reply to a dead worker (or
       // detach the host's result buffer after its consumer has been killed).
       if (!worker) return;
@@ -172,7 +174,7 @@ export async function createWorkerVM(
     }
   }
 
-  worker.onmessage = ({ data }: MessageEvent<Response>) => {
+  worker.onMessage((data) => {
     if (!worker) return;
     try {
       switch (data.type) {
@@ -193,14 +195,14 @@ export async function createWorkerVM(
           console.log("[wren-local] worker", data.text);
           break;
         case "error":
-          host.onError(data.kind, data.module, data.line, data.message);
+          host.onError(data.kind, data.module, data.line, data.message, false, data.context);
           break;
         case "call":
         case "callBin":
           void call(data);
           break;
         case "post":
-          host.post?.(data.name, data.arg, data.frames);
+          host.post?.(data.name, data.arg, data.frames, data.context);
           break;
         case "paused":
           paused = true;
@@ -264,21 +266,24 @@ export async function createWorkerVM(
     } catch (error) {
       die(new Error(errorMessage(error)));
     }
-  };
+  });
   /** A host call from code a command runs on the stopped worker, which waits
    *  on SYNC for the answer in the mailbox. */
   async function syncCall(message: {
     type: "syncCall" | "syncCallBin";
     name: string;
     arg: string | Uint8Array;
+    context?: number;
   }) {
     let bytes: Uint8Array;
     let flags = 0;
     try {
       bytes =
         message.type === "syncCall"
-          ? new TextEncoder().encode(await host.call(message.name, message.arg as string))
-          : await host.callBin(message.name, message.arg as Uint8Array);
+          ? new TextEncoder().encode(
+              await host.call(message.name, message.arg as string, message.context),
+            )
+          : await host.callBin(message.name, message.arg as Uint8Array, message.context);
     } catch (error) {
       bytes = new TextEncoder().encode(errorMessage(error));
       flags = 1;
@@ -318,13 +323,18 @@ export async function createWorkerVM(
     return run;
   }
 
-  worker.onerror = (event) => {
-    event.preventDefault();
-    die(new Error(event.message || "wren: worker failed"));
-  };
-  worker.onmessageerror = () => {
-    die(new Error("wren: worker message could not be decoded"));
-  };
+  worker.onError((error) => {
+    die(error instanceof Error ? error : new Error(errorMessage(error)));
+  });
+  owned.signal.addEventListener(
+    "abort",
+    () => {
+      die(new Error("wren: worker exited"));
+    },
+    {
+      once: true,
+    },
+  );
 
   const debuggerControl: EngineDebugger | undefined =
     words && debug

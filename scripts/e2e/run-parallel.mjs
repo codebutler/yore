@@ -77,7 +77,7 @@ for (let i = 0; i < args.length; i++) {
   }
   const eq = args[i].indexOf("=");
   if (eq < 0) {
-    console.error(`bad spec (want "label=command"): ${args[i]}`);
+    console.error(`bad spec (want "label=command"): ${String(args[i])}`);
     process.exit(2);
   }
   const match = args[i].slice(0, eq).match(/^(.*?)(?:@(\d+))?$/);

@@ -1,4 +1,7 @@
-import { createModuleWorker, type ModuleWorker } from "../../platform/make-worker.ts";
+import type { OwnedHostWorker } from "../../platform/host-worker.ts";
+import { editorSyntaxWorkers } from "./editor-worker-factories.ts";
+import { hostWorkerEvents } from "../../platform/host-worker-events.ts";
+import type { EditorSyntaxInput, EditorSyntaxReply } from "./editor-worker-contract.ts";
 import type { CodeEditorLanguage } from "../../platform/renderer/code-editor-contract.ts";
 import type { EditorSyntaxSnapshot } from "./editor-syntax.ts";
 
@@ -15,7 +18,8 @@ interface Request {
  * Supersession rejects stale consumers immediately without queueing every edit
  * or discarding the parser's incremental tree after every keystroke. */
 export class EditorSyntaxTask {
-  #worker: ModuleWorker | null = null;
+  #worker: OwnedHostWorker<EditorSyntaxInput, EditorSyntaxReply> | null = null;
+  #removeEvents: (() => void) | null = null;
   #active: Request | null = null;
   #queued: Request | null = null;
   #sequence = 0;
@@ -24,10 +28,7 @@ export class EditorSyntaxTask {
   readonly #retiring = new Set<Promise<void>>();
   readonly #failures: unknown[] = [];
 
-  constructor(
-    private readonly spawn = () =>
-      createModuleWorker(new URL("./editor-syntax-worker.ts", import.meta.url)),
-  ) {}
+  constructor(private readonly spawn = () => editorSyntaxWorkers.create()) {}
 
   run(document: string, language: CodeEditorLanguage): Promise<EditorSyntaxSnapshot> {
     if (this.#disposed) return Promise.reject(new Error("Editor syntax task is disposed"));
@@ -61,29 +62,26 @@ export class EditorSyntaxTask {
     try {
       if (!this.#worker) {
         const worker = (this.#worker = this.spawn());
-        worker.onmessage = (
-          event: MessageEvent<{ id: number; result?: EditorSyntaxSnapshot; error?: unknown }>,
-        ) => {
-          if (this.#worker !== worker || event.data.id !== this.#active?.id) return;
-          const request = this.#active;
-          this.#active = null;
-          if (!request.cancelled) {
-            if (event.data.error !== undefined) request.reject(event.data.error);
-            else if (event.data.result) request.resolve(event.data.result);
-            else request.reject(new Error("Syntax worker returned no result"));
-          }
-          this.#pump();
-        };
-        worker.onerror = (event) => {
-          if (this.#worker === worker) this.#fail(event.error ?? new Error(event.message));
-        };
-        worker.onmessageerror = () => {
-          if (this.#worker === worker)
-            this.#fail(new Error("Syntax worker result could not be decoded"));
-        };
+        this.#removeEvents = hostWorkerEvents(
+          worker,
+          (data) => {
+            if (this.#worker !== worker || data.id !== this.#active?.id) return;
+            const request = this.#active;
+            this.#active = null;
+            if (!request.cancelled) {
+              if (data.error !== undefined) request.reject(data.error);
+              else if (data.result) request.resolve(data.result);
+              else request.reject(new Error("Syntax worker returned no result"));
+            }
+            this.#pump();
+          },
+          (error) => {
+            if (this.#worker === worker) this.#fail(error);
+          },
+        );
       }
       const { id, document, language } = this.#active;
-      this.#worker.postMessage({ id, document, language });
+      this.#worker.worker.postMessage({ id, document, language });
     } catch (error) {
       this.#fail(error);
     }
@@ -99,19 +97,18 @@ export class EditorSyntaxTask {
     const worker = this.#worker;
     if (!worker) return;
     this.#worker = null;
-    worker.onmessage = worker.onerror = worker.onmessageerror = null;
+    this.#removeEvents?.();
+    this.#removeEvents = null;
     let retirement: Promise<void>;
     try {
-      retirement = Promise.resolve(worker.terminate()).then(() => {});
+      retirement = Promise.resolve(worker.dispose()).then(() => {});
     } catch (error) {
-      // Preserve the original worker, host callback, or retirement failure identity for its owner.
-      // oxlint-disable-next-line typescript/prefer-promise-reject-errors
       retirement = Promise.reject(error);
     }
     this.#retiring.add(retirement);
     void retirement.then(
       () => this.#retiring.delete(retirement),
-      (error: unknown) => {
+      (error) => {
         this.#failures.push(error);
         this.#retiring.delete(retirement);
       },

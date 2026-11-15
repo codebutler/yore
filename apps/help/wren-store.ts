@@ -320,12 +320,15 @@ export function createWrenCatalog(
       if (value === "wren:app-classes") return appClassesMarkdown();
       const guide = /^wren:guide:(.+)$/.exec(value);
       if (guide) {
-        const md = await fetchText(`docs/wren/guide/${guide[1]}.md`);
-        return `${md.trimEnd()}\n\n${ATTRIBUTION}\n`;
+        const guideName = guide[1];
+        if (guideName !== undefined) {
+          const md = await fetchText(`docs/wren/guide/${guideName}.md`);
+          return `${md.trimEnd()}\n\n${ATTRIBUTION}\n`;
+        }
       }
       const coreMatch = /^wren:core:(.+)$/.exec(value);
-      if (coreMatch && core.has(coreMatch[1])) {
-        const name = coreMatch[1];
+      const name = coreMatch?.[1];
+      if (name !== undefined && core.has(name)) {
         const doc = parseClassDoc(await fetchText(classDocPath("core", name)));
         const importLine = (OPTIONAL_CLASSES as readonly string[]).includes(name)
           ? `import "${name.toLowerCase()}" for ${name}`

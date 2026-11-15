@@ -158,10 +158,10 @@ export async function unlockedExtract(
   }
 }
 
-// Where each entry lands when extracting the whole archive under `root`.
+// Where each entry lands, relative to the extraction root.
 // When `topRename` is set, the top-level path segment is swapped for it
 // (collision-safe alongside-extraction — see extractArchiveInPlace).
-function targetFor(root: string, e: ArchiveEntry, topRename: string | null) {
+function targetFor(e: ArchiveEntry, topRename: string | null) {
   const dirSegs = segs(e.dir);
   let name = e.name;
   if (topRename) {
@@ -262,7 +262,9 @@ export async function extractArchiveInPlace(path: string): Promise<ExtractResult
       // Single top-level item extracted alongside the archive — uniquify
       // its name so we never overwrite an existing file/folder.
       root = parent;
-      topRename = await uniqueName(parent, tops[0]);
+      const top = tops[0];
+      if (top === undefined) throw new Error("Archive has no top-level item to extract");
+      topRename = await uniqueName(parent, top);
     }
 
     // Progress dialog: a determinate n/total bar that auto-closes when the
@@ -285,7 +287,7 @@ export async function extractArchiveInPlace(path: string): Promise<ExtractResult
         if (readCancelled()) break;
         try {
           const file = await unlockedExtract(handle, e, null);
-          const { dirSegs, name: outName } = targetFor(root, e, topRename);
+          const { dirSegs, name: outName } = targetFor(e, topRename);
           const dirAbs = await ensureDirChain(root, dirSegs);
           const record = await buildExtractRecord(handle, e, file);
           await vfsWrite(joinPath(dirAbs, outName), record);

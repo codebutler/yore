@@ -53,7 +53,8 @@ export const minivmacBackend: Backend = {
     // Acquire before any await so two near-simultaneous launches can't both pass.
     acquireSlot("minivmac", "Mini vMac");
     try {
-      const cv = new Canvas().backing(512, 342);
+      // A Tab stop, so the focus a press asks for lands and keys reach the guest.
+      const cv = new Canvas().backing(512, 342).tabIndex(0);
       const screen = mountGuestScreen(container, cv, { width: 512, height: 342 });
 
       const config = profile.config as unknown as MinivmacConfig;

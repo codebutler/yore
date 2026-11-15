@@ -1,3 +1,4 @@
+import { requiredValue as checkedInvariant } from "./required-value.ts";
 // Window budget — main-thread time charged to the window that caused it (#1969).
 //
 //   localStorage["yore.windows.budgetDebug"] = "1"   // then reload
@@ -239,7 +240,8 @@ export class WindowBudgetLedger {
     if (token === 0) return;
     const stack = this.#stack;
     let index = stack.length - 1;
-    while (index >= 0 && stack[index].token !== token) index--;
+    while (index >= 0 && checkedInvariant(stack[index], "required stack[index]").token !== token)
+      index--;
     if (index < 0) return; // reset since, or never recorded
     const now = this.#now();
     while (stack.length > index) {
@@ -358,8 +360,14 @@ export class WindowBudgetLedger {
     let recentWorstFrameMs = 0;
     let recentWorstSliceMs = 0;
     for (let i = record.count - kept; i < record.count; i++) {
-      const ms = record.ring[i % this.#frames];
-      const slice = record.sliceRing[i % this.#frames];
+      const ms = checkedInvariant(
+        record.ring[i % this.#frames],
+        "required record.ring[i % this.#frames]",
+      );
+      const slice = checkedInvariant(
+        record.sliceRing[i % this.#frames],
+        "required record.sliceRing[i % this.#frames]",
+      );
       recentMs.push(ms);
       recentTotalMs += ms;
       if (ms > recentWorstFrameMs) recentWorstFrameMs = ms;
@@ -369,7 +377,7 @@ export class WindowBudgetLedger {
     for (const kind of WINDOW_BUDGET_KINDS) byKind[kind] = record.byKind.get(kind) ?? 0;
     return Object.freeze({
       recentMs: Object.freeze(recentMs),
-      lastFrameMs: kept ? recentMs[kept - 1] : 0,
+      lastFrameMs: kept ? checkedInvariant(recentMs[kept - 1], "required recentMs[kept - 1]") : 0,
       recentTotalMs,
       recentWorstFrameMs,
       recentWorstSliceMs,

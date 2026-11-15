@@ -20,8 +20,16 @@ export type MeshHostFactory = (
   retire: (completion: Promise<void>) => void,
 ) => MeshHost;
 let factory: MeshHostFactory | null = null;
-export function provideMeshHost(value: MeshHostFactory | null): void {
+/** The concrete desktop owns the binding until its renderer has shut down. */
+export function bindMeshHost(value: MeshHostFactory): () => void {
+  if (factory) throw new Error("Mesh host already bound");
   factory = value;
+  let active = true;
+  return () => {
+    if (!active) return;
+    active = false;
+    if (factory === value) factory = null;
+  };
 }
 export function createMeshHost(...args: Parameters<MeshHostFactory>): MeshHost {
   if (!factory) throw new Error("MeshView needs a desktop renderer.");

@@ -1,4 +1,6 @@
-import { describe, expect, test } from "bun:test";
+import { registerWindowSystemAdapter } from "../../../gui/internal/window-system-adapters.ts";
+import { windowSystemDouble } from "../../../gui/internal/testing/window-system-double.ts";
+import { afterEach, describe, expect, test } from "bun:test";
 import type { Window } from "../../../gui/toolkit.ts";
 import type {
   DesktopInputAdmission,
@@ -185,6 +187,11 @@ class FakeInputRoots implements DesktopInputRoots {
 
 type FrameState = ReturnType<Window["frameState"]>;
 
+const adapterReleases: Array<() => void> = [];
+afterEach(() => {
+  for (const release of adapterReleases.splice(0).reverse()) release();
+});
+
 function fakeWindow(frameId: WidgetId, app: string) {
   let revision = 0;
   let zIndex: number | null = 0;
@@ -205,7 +212,7 @@ function fakeWindow(frameId: WidgetId, app: string) {
     apply?: (patch: Partial<FrameState>) => void;
     geometry?: () => void;
   } = {};
-  const window = {
+  const facade = {
     _presentationAlive: () => true,
     frameId: () => frameId,
     app: () => app,
@@ -235,7 +242,9 @@ function fakeWindow(frameId: WidgetId, app: string) {
     notePointerActivation: () => {},
     releaseInputFocus: () => window,
     blockTitlePress: () => () => {},
-  } as unknown as Window;
+  };
+  const window: Window = facade as unknown as Window;
+  adapterReleases.push(registerWindowSystemAdapter(window, windowSystemDouble(facade)));
   return { window, hooks };
 }
 

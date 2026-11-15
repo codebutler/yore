@@ -114,8 +114,19 @@ const trail = new Map<number, number>();
 const pulses: { col: number; row: number; time: number }[] = [];
 
 // Four crosshair points; collapse to the cursor when nothing is hovered.
-const crosshairs = [0, 1, 2, 3].map(() => ({ x: 0, y: 0 }));
-const crosshairTargets = [0, 1, 2, 3].map(() => ({ x: 0, y: 0 }));
+type Crosshair = { x: number; y: number };
+const crosshairs: [Crosshair, Crosshair, Crosshair, Crosshair] = [
+  { x: 0, y: 0 },
+  { x: 0, y: 0 },
+  { x: 0, y: 0 },
+  { x: 0, y: 0 },
+];
+const crosshairTargets: [Crosshair, Crosshair, Crosshair, Crosshair] = [
+  { x: 0, y: 0 },
+  { x: 0, y: 0 },
+  { x: 0, y: 0 },
+  { x: 0, y: 0 },
+];
 let crosshairsActive = false;
 
 // Label state: position + per-char animation (typewriter for the inner text
@@ -261,6 +272,7 @@ function draw(p: Painter, now: number) {
   // PULSE_SPEED cells/ms and fades over PULSE_LIFE.
   for (let i = pulses.length - 1; i >= 0; i--) {
     const pulse = pulses[i];
+    if (pulse === undefined) continue;
     const age = now - pulse.time;
     if (age > PULSE_LIFE) {
       pulses.splice(i, 1);
@@ -314,6 +326,7 @@ function draw(p: Painter, now: number) {
   for (let i = 0; i < 4; i++) {
     const ch = crosshairs[i];
     const target = crosshairTargets[i];
+    if (ch === undefined || target === undefined) continue;
     if (resizing) {
       ch.x = target.x;
       ch.y = target.y;
@@ -427,6 +440,15 @@ function relabel(text: string, now: number) {
 
   const oldInner = labelChars.filter((c) => !c.removing).slice(1, -1);
   const newInner = text.slice(1, -1);
+  const requiredAt = <T>(values: readonly T[], index: number, label: string): T => {
+    const value = values[index];
+    if (value === undefined) throw new RangeError(`${label} index ${index} is out of range`);
+    return value;
+  };
+  const requiredChar = (value: string | undefined, label: string): string => {
+    if (value === undefined) throw new RangeError(`Missing ${label}`);
+    return value;
+  };
   const diff = newInner.length - oldInner.length;
   const builtInner: LabelChar[] = [];
 
@@ -434,14 +456,23 @@ function relabel(text: string, now: number) {
     const leftAdds = Math.ceil(diff / 2);
     const rightAdds = Math.floor(diff / 2);
     for (let i = 0; i < leftAdds; i++)
-      builtInner.push(fresh(newInner[i], now + (leftAdds - 1 - i) * SIDE_REVEAL_STAGGER));
+      builtInner.push(
+        fresh(
+          requiredChar(newInner[i], "left reveal character"),
+          now + (leftAdds - 1 - i) * SIDE_REVEAL_STAGGER,
+        ),
+      );
     for (let i = 0; i < oldInner.length; i++) {
-      retarget(oldInner[i], newInner[leftAdds + i]);
-      builtInner.push(oldInner[i]);
+      const old = requiredAt(oldInner, i, "existing label character");
+      retarget(old, requiredChar(newInner[leftAdds + i], "retained label character"));
+      builtInner.push(old);
     }
     for (let i = 0; i < rightAdds; i++)
       builtInner.push(
-        fresh(newInner[leftAdds + oldInner.length + i], now + i * SIDE_REVEAL_STAGGER),
+        fresh(
+          requiredChar(newInner[leftAdds + oldInner.length + i], "right reveal character"),
+          now + i * SIDE_REVEAL_STAGGER,
+        ),
       );
   } else {
     const removeTotal = -diff;
@@ -452,11 +483,16 @@ function relabel(text: string, now: number) {
       ch.scaleStartTime = now + stagger;
       ch.removing = true;
     };
-    for (let i = 0; i < leftRemoves; i++) remove(oldInner[i], i * SIDE_REVEAL_STAGGER);
-    for (let i = 0; i < newInner.length; i++) retarget(oldInner[leftRemoves + i], newInner[i]);
+    for (let i = 0; i < leftRemoves; i++)
+      remove(requiredAt(oldInner, i, "left removal character"), i * SIDE_REVEAL_STAGGER);
+    for (let i = 0; i < newInner.length; i++)
+      retarget(
+        requiredAt(oldInner, leftRemoves + i, "retained old label character"),
+        requiredChar(newInner[i], "retained new label character"),
+      );
     for (let i = 0; i < rightRemoves; i++)
       remove(
-        oldInner[leftRemoves + newInner.length + i],
+        requiredAt(oldInner, leftRemoves + newInner.length + i, "right removal character"),
         (rightRemoves - 1 - i) * SIDE_REVEAL_STAGGER,
       );
     builtInner.push(...oldInner);
@@ -478,10 +514,10 @@ function relabel(text: string, now: number) {
   const last = itemAt(labelChars, labelChars.length - 1);
   const leftBracket = first ?? bracket("[");
   const rightBracket = last && !last.removing ? last : bracket("]");
-  leftBracket.target = text[0];
+  leftBracket.target = requiredChar(text[0], "left label bracket");
   leftBracket.targetCode = text.charCodeAt(0);
   leftBracket.targetScale = 1;
-  rightBracket.target = text[text.length - 1];
+  rightBracket.target = requiredChar(text[text.length - 1], "right label bracket");
   rightBracket.targetCode = text.charCodeAt(text.length - 1);
   rightBracket.targetScale = 1;
   labelChars = [leftBracket, ...builtInner, rightBracket];
@@ -491,6 +527,7 @@ function relabel(text: string, now: number) {
 function animateLabel(now: number) {
   for (let i = labelChars.length - 1; i >= 0; i--) {
     const ch = labelChars[i];
+    if (ch === undefined) continue;
     if (ch.scale !== ch.targetScale && now >= ch.scaleStartTime) {
       const t = Math.min(1, (now - ch.scaleStartTime) / SCALE_ANIM_MS);
       const startScale = ch.targetScale === 0 ? 1 : 0;

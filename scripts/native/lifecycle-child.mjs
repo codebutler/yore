@@ -24,7 +24,7 @@ for (let index = 0; index < args.length; index++) {
   else if (args[index] === "--js-out" && args[index + 1]) jsOutput = resolve(args[++index]);
   else if (args[index] === "--native-out" && args[index + 1]) nativeOutput = resolve(args[++index]);
   else if (args[index] === "--mode" && args[index + 1]) mode = args[++index];
-  else throw new Error(`Unknown or incomplete option: ${args[index]}`);
+  else throw new Error(`Unknown or incomplete option: ${String(args[index])}`);
 }
 assert.ok(addonPath && jsOutput && nativeOutput && mode);
 await mkdir(dirname(jsOutput), { recursive: true });

@@ -1,12 +1,14 @@
 import { required as requireFixture } from "../../../std/testing/required.ts";
 import { expect, test } from "bun:test";
 import { fileURLToPath } from "node:url";
+import { readFileSync } from "node:fs";
 import init from "../../../../vendor/canvaskit/canvaskit.cjs";
 import { recordingEnvironment } from "../../../gui/test-environment.ts";
 import { Button, Window } from "../../../gui/toolkit.ts";
 import type { DesktopKeyboardIngress } from "../../../platform/desktop-input-routing.ts";
 import { createSkiaDesktopEnvironment } from "../../../platform/renderer/skia-desktop-environment.ts";
 import { SkiaText } from "../../../platform/renderer/skia-text.ts";
+import { CORE_FONT_ASSETS } from "../../../platform/font-assets.ts";
 import { DesktopInputRouter } from "./desktop-input-router.ts";
 import { DesktopWindowSystem } from "./desktop-window-system.ts";
 
@@ -38,11 +40,11 @@ function key(kind: "down" | "up") {
 test("desktop recovery fail-closes a same-widget key reacquired by real renderer cleanup", async () => {
   const servicesOwner = recordingEnvironment(160);
   const { geometry: _geometry, ...services } = servicesOwner.environment.services;
-  const surface = requireFixture(
-    kit.MakeSurface(160, 100),
-    "desktop-input-router-skia.test.ts:40: expected kit.MakeSurface(160, 100)",
+  const surface = requireFixture(kit.MakeSurface(160, 100), "Skia surface");
+  const uiFont = new Uint8Array(
+    readFileSync(new URL(`../../../../${CORE_FONT_ASSETS.ui[0].path}`, import.meta.url)),
   );
-  const text = new SkiaText(kit, {});
+  const text = new SkiaText(kit, { ui: uiFont });
   const host = await createSkiaDesktopEnvironment({
     kit,
     frame: {

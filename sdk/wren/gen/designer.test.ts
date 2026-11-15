@@ -29,6 +29,7 @@ function live(kind: string, value: DesignValue): unknown {
 describe("designer metadata", () => {
   test("covers every control Wrench's Toolbox offers", () => {
     expect(DESIGNER_CONTROLS.map((c) => c.widget)).toEqual([
+      "AddressField",
       "Artboard",
       "AssistantCharacter",
       "AudioPlayer",
@@ -111,9 +112,9 @@ describe("designer metadata", () => {
         .map((r) => r.key)
         .sort();
     // Every control's Accessible Name is derived: its default is the name the widget gives itself.
-    expect(derived("Button")).toEqual(["ariaLabel", "padX", "padY", "rounded"]);
+    expect(derived("Button")).toEqual(["ariaLabel", "font", "padX", "padY", "rounded"]);
     expect(derived("Text")).toEqual(["ariaLabel", "padX", "padY", "rounded"]);
-    expect(derived("Box")).toEqual(["ariaLabel", "rounded"]);
+    expect(derived("Box")).toEqual(["ariaLabel", "padX", "padY", "rounded"]);
     expect(derived("Input")).toEqual(["ariaLabel"]);
   });
 

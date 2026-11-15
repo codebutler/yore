@@ -524,7 +524,7 @@ function isToolkitModuleFrom(sourcePath, value) {
 /** @param {string} value */
 function canonicalWidgetModule(value) {
   const match = /^(.*\/sdk\/gui)\/widgets\/[^/]+\.ts([?#].*)?$/.exec(value);
-  return match ? `${match[1]}/toolkit.ts${match.at(2) ?? ""}` : null;
+  return match ? `${String(match[1])}/toolkit.ts${match.at(2) ?? ""}` : null;
 }
 /** @param {string} imported */
 function canonicalWidgetImportName(imported) {
@@ -580,7 +580,7 @@ function semanticElement(
     const importedNode = element.propertyName;
     const before = source.slice(importedNode.getStart(), importedNode.end);
     const replacement = ts.isStringLiteral(importedNode)
-      ? `${before[0]}${publicName}${before[before.length - 1]}`
+      ? `${String(before[0])}${publicName}${String(before[before.length - 1])}`
       : publicName;
     return replacement + source.slice(importedNode.end, element.end);
   }
@@ -588,7 +588,7 @@ function semanticElement(
   if (publicName === alias) return publicName;
   const raw = source.slice(element.name.getStart(), element.name.end);
   const name = ts.isStringLiteral(element.name)
-    ? `${raw[0]}${publicName}${raw[raw.length - 1]}`
+    ? `${String(raw[0])}${publicName}${String(raw[raw.length - 1])}`
     : publicName;
   return `${name} as ${alias}`;
 }
@@ -611,7 +611,7 @@ function semanticName(
     const importedNode = element.propertyName;
     const before = source.slice(importedNode.getStart(), importedNode.end);
     const replacement = ts.isStringLiteral(importedNode)
-      ? `${before[0]}${publicName}${before[before.length - 1]}`
+      ? `${String(before[0])}${publicName}${String(before[before.length - 1])}`
       : publicName;
     return replacement + source.slice(importedNode.end, element.end);
   }
@@ -620,7 +620,7 @@ function semanticName(
   if (publicName === alias) return publicName;
   const raw = source.slice(element.name.getStart(), element.name.end);
   const name = ts.isStringLiteral(element.name)
-    ? `${raw[0]}${publicName}${raw[raw.length - 1]}`
+    ? `${String(raw[0])}${publicName}${String(raw[raw.length - 1])}`
     : publicName;
   return `${name} as ${alias}`;
 }
@@ -648,7 +648,7 @@ function typedColorChange(element, source) {
   const importedNode = element.propertyName ?? element.name;
   const before = source.slice(importedNode.getStart(), importedNode.end);
   const replacement = ts.isStringLiteral(importedNode)
-    ? `${before[0]}${replacementName}${before[before.length - 1]}`
+    ? `${String(before[0])}${replacementName}${String(before[before.length - 1])}`
     : replacementName;
   if (element.propertyName && localText(element) === replacementName) {
     const raw = source.slice(element.getStart(), element.end);
@@ -790,7 +790,7 @@ function widgetImportChange(element, source, renameMap = WIDGET_RENAMES) {
   const prefix = source.slice(element.getStart(), importedNode.getStart());
   const beforeImported = source.slice(importedNode.getStart(), importedNode.end);
   const importedReplacement = ts.isStringLiteral(importedNode)
-    ? `${beforeImported[0]}${replacementName}${beforeImported[beforeImported.length - 1]}`
+    ? `${String(beforeImported[0])}${replacementName}${String(beforeImported[beforeImported.length - 1])}`
     : replacementName;
   const local = localText(element);
   const next =
@@ -936,7 +936,7 @@ function widgetNamespaceChanges(
     const before = source.slice(property.getStart(), property.end);
     const next =
       ts.isStringLiteral(property) || ts.isNoSubstitutionTemplateLiteral(property)
-        ? `${before[0] === "`" ? "`" : before[0]}${replacement}${before[before.length - 1]}`
+        ? `${String(before[0] === "`" ? "`" : before[0])}${replacement}${String(before[before.length - 1])}`
         : replacement;
     if (before !== next)
       edits.push({
@@ -1756,7 +1756,7 @@ function exportRewrite(sourceFile, source, path, renameNames) {
       const sourceToken = source.slice(importedNode.getStart(), importedNode.end);
       const nextSource =
         ts.isStringLiteral(importedNode) || ts.isNoSubstitutionTemplateLiteral(importedNode)
-          ? `${sourceToken[0]}${replacementName}${sourceToken[sourceToken.length - 1]}`
+          ? `${String(sourceToken[0])}${replacementName}${String(sourceToken[sourceToken.length - 1])}`
           : replacementName;
       const next = compatibility
         ? `${prefix}${nextSource} as ${sourceName}`
@@ -2071,7 +2071,7 @@ function namespaceColorChanges(sourceFile, source, namespaceBindings, unsupporte
           if (replacement) {
             const before = source.slice(argument.getStart(), argument.end);
             const quote = before[0] === "`" ? "`" : before[0];
-            const next = `${quote}${replacement}${quote}`;
+            const next = `${String(quote)}${replacement}${String(quote)}`;
             edits.push({
               start: argument.getStart(),
               end: argument.end,
@@ -3007,7 +3007,7 @@ export function migrateSource(
       });
     const module = statement.moduleSpecifier;
     const beforeModule = text.slice(module.getStart(), module.end);
-    const replacementModule = `${beforeModule[0]}${target.canonical}${beforeModule[beforeModule.length - 1]}`;
+    const replacementModule = `${String(beforeModule[0])}${target.canonical}${String(beforeModule[beforeModule.length - 1])}`;
     if (beforeModule !== replacementModule)
       edits.push({
         start: module.getStart(),
@@ -3067,7 +3067,7 @@ export function migrateSource(
     );
     const node = record.statement.moduleSpecifier;
     const before = text.slice(node.getStart(), node.end);
-    const replacement = `${before[0]}${record.canonical}${before[before.length - 1]}`;
+    const replacement = `${String(before[0])}${record.canonical}${String(before[before.length - 1])}`;
     if (before !== replacement)
       edits.push({
         start: node.getStart(),

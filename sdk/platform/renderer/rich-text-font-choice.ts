@@ -82,7 +82,7 @@ export function resolveRichFontChoice(
     const match = raw?.match(/^([+-]?)(\d+)/);
     if (match) {
       const value = Number(match[2]) * (match[1] === "-" ? -1 : 1) + (match[1] ? 3 : 0);
-      size = sizes[Math.min(7, Math.max(1, value)) - 1];
+      size = sizes[Math.min(7, Math.max(1, value)) - 1] ?? null;
     }
   }
   const defaults = { family, size };

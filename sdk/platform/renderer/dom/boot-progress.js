@@ -3,8 +3,19 @@
 // load before the page can show it.
 import { BOOT_LOOK, litSegments } from "../boot-look.js";
 
-/** @typedef {{root:HTMLDivElement,bar:HTMLDivElement,segments:HTMLSpanElement[],label:HTMLDivElement,animations:Animation[],indeterminate?:boolean}} Readout */
-/** @type {WeakMap<HTMLElement,Readout>} */
+/**
+ * One host's readout: its elements and the running indeterminate light.
+ * @typedef {{
+ *   root: HTMLElement,
+ *   bar: HTMLElement,
+ *   segments: HTMLElement[],
+ *   label: HTMLElement,
+ *   animations: Animation[],
+ *   indeterminate?: boolean,
+ * }} Readout
+ */
+
+/** @type {WeakMap<HTMLElement, Readout>} */
 const readouts = new WeakMap();
 /** @param {number} opacity */
 const accent = (opacity) => `rgb(var(--c-accent) / ${String(opacity)})`;
@@ -39,7 +50,7 @@ export function bootCurtainStyle() {
   };
 }
 
-/** @param {"left"|"right"} side */
+/** @param {"left" | "right"} side */
 function ticks(side) {
   const t = BOOT_LOOK.ticks;
   return div({
@@ -52,7 +63,7 @@ function ticks(side) {
   });
 }
 
-/** @param {HTMLElement} host */
+/** @param {HTMLElement} host @returns {Readout} */
 function createReadout(host) {
   const { title, bar: b, label: l } = BOOT_LOOK;
   const root = div({
@@ -109,8 +120,7 @@ function createReadout(host) {
   return readout;
 }
 
-/** @param {Readout} readout
- * @param {boolean} on */
+/** @param {Readout} readout @param {boolean} on */
 function runIndeterminate(readout, on) {
   for (const animation of readout.animations) animation.cancel();
   readout.animations = [];

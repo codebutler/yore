@@ -84,7 +84,7 @@ export function resolveRichElementTypography(
     if (size) {
       const value = Number(size[2]) * (size[1] === "-" ? -1 : 1) + (size[1] ? 3 : 0);
       defaults = resolve(
-        `font-size:${richFontSizeKeywords[Math.min(7, Math.max(1, value)) - 1]}`,
+        `font-size:${String(richFontSizeKeywords[Math.min(7, Math.max(1, value)) - 1])}`,
         defaults,
       );
     }

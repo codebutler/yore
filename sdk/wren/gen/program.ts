@@ -1,3 +1,4 @@
+import { defined as checkedInvariant } from "../invariants.ts";
 import { itemAt } from "../../std/array.ts";
 // TypeScript → the generator's IR (ir.ts), with the TypeScript 6 compiler
 // API (`typescript-api`; TypeScript 7 has no programmatic API). Reads every
@@ -90,7 +91,9 @@ function templatePrefix(type: ts.Type): string | undefined {
   if (!(type.flags & ts.TypeFlags.TemplateLiteral)) return undefined;
   const t = type as ts.TemplateLiteralType;
   if (t.texts.length !== 2 || t.texts[1] !== "" || !t.texts[0]) return undefined;
-  return t.types[0].flags & ts.TypeFlags.String ? t.texts[0] : undefined;
+  return checkedInvariant(t.types[0], "required t.types[0]").flags & ts.TypeFlags.String
+    ? t.texts[0]
+    : undefined;
 }
 
 export function findTaggedModules(root: string): string[] {
@@ -120,7 +123,7 @@ function writtenTypeName(node: ts.Node | undefined): string | undefined {
   const names: string[] = [];
   for (const t of refs)
     if (ts.isTypeReferenceNode(t) && ts.isIdentifier(t.typeName)) names.push(t.typeName.text);
-  const name = names.length === 1 ? names[0] : "";
+  const name = names.length === 1 ? checkedInvariant(names[0], "required names[0]") : "";
   return !name ||
     /^(Extract|Exclude|Omit|Pick|Partial|Required|Readonly|Record|NonNullable)$/.test(name)
     ? undefined
@@ -384,7 +387,7 @@ export function readProgram(
     const index = checker.getIndexInfosOfType(type);
     return (
       index.length === 1 &&
-      !!(index[0].keyType.flags & ts.TypeFlags.String) &&
+      !!(checkedInvariant(index[0], "required index[0]").keyType.flags & ts.TypeFlags.String) &&
       checker.getPropertiesOfType(type).length === 0
     );
   }
@@ -487,7 +490,11 @@ export function readProgram(
         case "union": {
           const rest = t.of.filter((x) => !(x.kind === "class" && x.name === "Null"));
           if (rest.length < t.of.length) {
-            const inner = ir(rest.length === 1 ? rest[0] : { kind: "union", of: rest });
+            const inner = ir(
+              rest.length === 1
+                ? checkedInvariant(rest[0], "required rest[0]")
+                : { kind: "union", of: rest },
+            );
             return inner && { ...inner, optional: true };
           }
           if (rest.every((x) => x.kind === "literal" && typeof x.value === "string"))
@@ -625,14 +632,17 @@ export function readProgram(
     if (calls.length) {
       if (ctx.position !== "param")
         return fail("a function is only a parameter type (a block the script passes).");
-      return mapFn(calls[0], ctx);
+      return mapFn(checkedInvariant(calls[0], "required calls[0]"), ctx);
     }
     // A String-keyed Map of scalars (`Record<string, string>`, request
     // headers; a property grid's `string | number | boolean` values): no
     // named properties, one string index signature. Scalars cross the wire
     // as themselves, so a union of them needs no per-value conversion.
     if (isStringMap(type)) {
-      const value = checker.getIndexInfosOfType(type)[0].type;
+      const value = checkedInvariant(
+        checker.getIndexInfosOfType(type)[0],
+        "required checker.getIndexInfosOfType(type)[0]",
+      ).type;
       const of = mapType(
         value,
         { ...ctx, position: ctx.position === "return" ? "return" : "field" },
@@ -779,7 +789,8 @@ export function readProgram(
       problems.push(`${ctx.where}: ${why}`);
       return null;
     };
-    if (rest.length === 1) return mapType(rest[0], ctx, depth + 1);
+    if (rest.length === 1)
+      return mapType(checkedInvariant(rest[0], "required rest[0]"), ctx, depth + 1);
     const strings = rest.filter(
       (t) => t.flags & (ts.TypeFlags.String | ts.TypeFlags.TemplateLiteral),
     );
@@ -798,7 +809,10 @@ export function readProgram(
         !bools.includes(t),
     );
     const parts: TypeIR[] = [];
-    const prefix = strings.length === 1 ? templatePrefix(strings[0]) : undefined;
+    const prefix =
+      strings.length === 1
+        ? templatePrefix(checkedInvariant(strings[0], "required strings[0]"))
+        : undefined;
     if (prefix && !literals.length && ctx.position !== "return")
       parts.push({ k: "string", prefix });
     else if (strings.length) parts.push({ k: ctx.text ? "text" : "string" });
@@ -808,7 +822,9 @@ export function readProgram(
           ? { k: "enum", options: writtenOrder(literals.map((l) => l.value)) }
           : {
               k: "string",
-              ...(ctx.position !== "return" ? { literals: [literals[0].value] } : {}),
+              ...(ctx.position !== "return"
+                ? { literals: [checkedInvariant(literals[0], "required literals[0]").value] }
+                : {}),
             },
       );
     if (numbers.length) {
@@ -836,7 +852,7 @@ export function readProgram(
     }
     const shaped = objects.filter((o) => !checker.isArrayType(o) && !isClassType(o));
     if (shaped.length === 1) {
-      const one = mapType(shaped[0], ctx, depth + 1);
+      const one = mapType(checkedInvariant(shaped[0], "required shaped[0]"), ctx, depth + 1);
       if (!one) return null;
       parts.push(one);
     } else if (shaped.length > 1) {
@@ -864,7 +880,7 @@ export function readProgram(
         }
       }
     }
-    if (parts.length === 1) return parts[0];
+    if (parts.length === 1) return checkedInvariant(parts[0], "required parts[0]");
     // Two values (or handles) of different classes are told apart by class
     // (`fill is Gradient`), so a class is its own alternative.
     const kinds = parts.map((p) =>
@@ -1029,7 +1045,10 @@ export function readProgram(
       // recorded in the VM, read by the embedder after the handler.
       if (tags?.local) {
         const sigs = pt.getCallSignatures();
-        if (sigs.length !== 1 || sigs[0].parameters.length !== 0) {
+        if (
+          sigs.length !== 1 ||
+          checkedInvariant(sigs[0], "required sigs[0]").parameters.length !== 0
+        ) {
           problems.push(`${where}: @wren-local is for a method with no parameters.`);
           ok = false;
           continue;
@@ -1340,7 +1359,10 @@ export function readProgram(
           (e) => e.owner === owner && nameOf(e.member) === n && !ts.isAccessor(e.member),
         );
         if (prior >= 0) {
-          if (hasBody(m) && !hasBody(sources[prior].member))
+          if (
+            hasBody(m) &&
+            !hasBody(checkedInvariant(sources[prior], "required sources[prior]").member)
+          )
             sources[prior] = { owner, file, member: m };
           continue;
         }
@@ -1364,7 +1386,7 @@ export function readProgram(
         for (let b: ts.ClassDeclaration | null = base; b; b = baseClassOf(b))
           for (const m of b.members) inherited.add(nameOf(m));
         for (let i = sources.length - 1; i >= 0; i--) {
-          const m = sources[i].member;
+          const m = checkedInvariant(sources[i], "required sources[i]").member;
           const n = nameOf(m);
           if (
             n !== "constructor" &&
@@ -1372,7 +1394,11 @@ export function readProgram(
             ts.getCombinedModifierFlags(m) & ts.ModifierFlags.Override
           ) {
             // Its design tags still refine the row on this class.
-            const t = tagsOf(m, "member", `${sources[i].file}: ${ir.name}.${n}`);
+            const t = tagsOf(
+              m,
+              "member",
+              `${checkedInvariant(sources[i], "required sources[i]").file}: ${ir.name}.${n}`,
+            );
             if (t.design !== undefined || t.default !== undefined) {
               const overrides = new Map(ir.designOverrides ?? []);
               overrides.set(n, {
@@ -1404,7 +1430,8 @@ export function readProgram(
         ts.isTypeReferenceNode(m.type) &&
         m.type.typeName.getText() === "Promise" &&
         m.type.typeArguments?.length === 1 &&
-        m.type.typeArguments[0].kind === ts.SyntaxKind.ThisType);
+        checkedInvariant(m.type.typeArguments[0], "required m.type.typeArguments[0]").kind ===
+          ts.SyntaxKind.ThisType);
     /** A member's `@wren-slot`s: a constructor's Widget parameters, or a
      *  fluent setter's one Widget parameter (`setter` its name). */
     const addSlots = (
@@ -1421,7 +1448,12 @@ export function readProgram(
       const slots = [...(ir.control.slots ?? [])];
       for (const slot of tags.slots) {
         const index = m.parameters.findIndex((p) => p.name.getText() === slot.param);
-        const type = index < 0 ? null : checker.getTypeAtLocation(m.parameters[index]);
+        const type =
+          index < 0
+            ? null
+            : checker.getTypeAtLocation(
+                checkedInvariant(m.parameters[index], "required m.parameters[index]"),
+              );
         const widget =
           type && /^Widget\b/.test(checker.typeToString(checker.getNonNullableType(type)));
         if (index < 0 || !widget) {
@@ -1633,7 +1665,7 @@ export function readProgram(
           // takes (`background(value: Color | null)`), not when the
           // parameter merely has a default (`enabled(value = true)`).
           if (fluent && crossing.length === 1 && fn.params.length === 1) {
-            const type = crossing[0].type;
+            const type = checkedInvariant(crossing[0], "required crossing[0]").type;
             const design =
               tags.design !== undefined || tags.default !== undefined
                 ? {
@@ -1692,7 +1724,7 @@ export function readProgram(
     // sugar over the two methods, so Wrench's assignments and a chain are
     // the same member.
     for (const [name, { fn, type, design }] of fluentOne) {
-      const cap = name[0].toUpperCase() + name.slice(1);
+      const cap = checkedInvariant(name[0], "required name[0]").toUpperCase() + name.slice(1);
       const reader = [name, `is${cap}`, `get${cap}`].map((n) => readers.get(n)).find(Boolean);
       if (!reader) continue;
       // A computed that reads the property follows it when an event of the
@@ -1888,21 +1920,24 @@ export function readProgram(
       const firstDeclaration = nonNull[0]?.getSymbol()?.declarations?.[0];
       const objectLike =
         nonNull.length === 1 &&
-        nonNull[0].flags & ts.TypeFlags.Object &&
-        !nonNull[0].getCallSignatures().length &&
-        !checker.isArrayType(nonNull[0]) &&
-        !checker.isTupleType(nonNull[0]) &&
-        !isStringMap(nonNull[0]) &&
+        checkedInvariant(nonNull[0], "required nonNull[0]").flags & ts.TypeFlags.Object &&
+        !checkedInvariant(nonNull[0], "required nonNull[0]").getCallSignatures().length &&
+        !checker.isArrayType(checkedInvariant(nonNull[0], "required nonNull[0]")) &&
+        !checker.isTupleType(checkedInvariant(nonNull[0], "required nonNull[0]")) &&
+        !isStringMap(checkedInvariant(nonNull[0], "required nonNull[0]")) &&
         !(firstDeclaration && ts.isClassDeclaration(firstDeclaration)) &&
-        !forcedValue(nonNull[0], pWhere) &&
+        !forcedValue(checkedInvariant(nonNull[0], "required nonNull[0]"), pWhere) &&
         !ctx.typeExpr;
       if (
         objectLike &&
-        !["Uint8Array", "ArrayBuffer", "Blob"].includes(nonNull[0].getSymbol()?.name ?? "")
+        !["Uint8Array", "ArrayBuffer", "Blob"].includes(
+          checkedInvariant(nonNull[0], "required nonNull[0]").getSymbol()?.name ?? "",
+        )
       ) {
-        const rec = mapRecord(nonNull[0], ctx, 0);
+        const rec = mapRecord(checkedInvariant(nonNull[0], "required nonNull[0]"), ctx, 0);
         const recordDecl =
-          nonNull[0].aliasSymbol?.declarations?.[0] ?? nonNull[0].getSymbol()?.declarations?.[0];
+          checkedInvariant(nonNull[0], "required nonNull[0]").aliasSymbol?.declarations?.[0] ??
+          checkedInvariant(nonNull[0], "required nonNull[0]").getSymbol()?.declarations?.[0];
         const recordName =
           recordDecl &&
           (ts.isInterfaceDeclaration(recordDecl) || ts.isTypeAliasDeclaration(recordDecl)) &&
@@ -1937,7 +1972,7 @@ export function readProgram(
           name: tsName,
           tsName,
           type: { k: "any" },
-          context: contextFields[0].context,
+          context: checkedInvariant(contextFields[0], "required contextFields[0]").context,
           contextFields,
         });
         continue;
@@ -2008,7 +2043,7 @@ export function readProgram(
       return fail(`takes exactly one index parameter, not ${String(m.parameters.length)}.`);
     const fn = readFunction(m, "[]", where, tags);
     if (!fn) return null;
-    const p = fn.params[0];
+    const p = checkedInvariant(fn.params[0], "required fn.params[0]");
     if (p.rest) return fail(`takes one required index; the rest parameter ${p.tsName} is not one.`);
     if (p.context)
       return fail(
@@ -2194,7 +2229,7 @@ export function readProgram(
     }
     // One object parameter is the sample itself; scalars (or none) become
     // the fields of a value class made for the event.
-    const only = params.length === 1 ? params[0] : null;
+    const only = params.length === 1 ? checkedInvariant(params[0], "required params[0]") : null;
     if (only && only.type.k === "value")
       return {
         name,
@@ -2400,7 +2435,7 @@ export function readProgram(
           const doc = documented(docOf(jsDocs(tagNode)), where);
           const type = mapType(bus, { where, position: "return" });
           if (!type) continue;
-          const stem = name[0].toUpperCase() + name.slice(1);
+          const stem = checkedInvariant(name[0], "required name[0]").toUpperCase() + name.slice(1);
           const sample = `${stem}ChangeEvent`;
           const cls: ClassBuilder = {
             name: sample,
@@ -2526,7 +2561,9 @@ export function readProgram(
         continue;
       }
       const [first, ...rest] = list.map(chain);
-      const common = first.find((name) => rest.every((c) => c.includes(name)));
+      const common = checkedInvariant(first, "required first").find((name) =>
+        rest.every((c) => c.includes(name)),
+      );
       if (!common) continue;
       // Generic in the object: `PressSample(of Button)` is a Button's, and
       // its `source` a Button (design § 3.4); a bare `PressSample` is the

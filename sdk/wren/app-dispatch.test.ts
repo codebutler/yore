@@ -1,4 +1,3 @@
-import { windowSystem } from "../gui/internal/widgets/window.ts";
 import { propertyAt } from "../std/record.ts";
 import type {
   DispatchWindow,
@@ -9,50 +8,6 @@ import type {
   DispatcherDependencies,
 } from "./app-dispatch.ts";
 
-// Exercise the existing unbranded Window system fallback with its real object
-// identity, then project only the capabilities this dispatcher consumes.
-function projectLegacySystem(window: DispatchWindow): DispatchWindowSystem {
-  const system: unknown = Reflect.apply(windowSystem, undefined, [window]);
-  if (system !== window) throw new Error("Legacy window system fallback changed fixture identity");
-  const invoke = (name: string): unknown => {
-    const fn: unknown = Reflect.get(system, name);
-    if (typeof fn !== "function") throw new TypeError(`Legacy window has no ${name}`);
-    const value: unknown = Reflect.apply(fn, system, []);
-    return value;
-  };
-  return {
-    instanceKey() {
-      const value = invoke("instanceKey");
-      if (value != null && typeof value !== "string" && typeof value !== "number")
-        throw new TypeError("Legacy window key is not scalar");
-      return value;
-    },
-    group() {
-      const value = invoke("group");
-      if (value !== null && typeof value !== "string")
-        throw new TypeError("Legacy window group is invalid");
-      return value;
-    },
-    frameState() {
-      const value = invoke("frameState");
-      if (
-        value === null ||
-        typeof value !== "object" ||
-        !("minimized" in value) ||
-        typeof value.minimized !== "boolean" ||
-        !("closed" in value) ||
-        typeof value.closed !== "boolean" ||
-        !("active" in value) ||
-        typeof value.active !== "boolean"
-      )
-        throw new TypeError("Legacy window state is invalid");
-      const collapsed = "collapsed" in value ? value.collapsed : undefined;
-      if (collapsed !== undefined && typeof collapsed !== "boolean")
-        throw new TypeError("Legacy window collapsed flag is invalid");
-      return { minimized: value.minimized, closed: value.closed, active: value.active, collapsed };
-    },
-  };
-}
 type StubWindow = ReturnType<typeof stubWin>;
 interface FixtureOptions {
   apps?: Record<string, DispatchAppEntry>;
@@ -63,7 +18,10 @@ interface FixtureOptions {
   dictionary?: DispatcherDependencies["dictionary"];
 }
 import { fixturePromise } from "../std/testing/promise.ts";
-import { test, expect } from "bun:test";
+
+import { afterEach, test, expect } from "bun:test";
+import { registerWindowSystemAdapter } from "../gui/internal/window-system-adapters.ts";
+import { windowSystemDouble } from "../gui/internal/testing/window-system-double.ts";
 import { createAppDispatcher, DispatchError, isStandardVerb } from "./app-dispatch.ts";
 import { YoreError } from "../std/errors.ts";
 
@@ -117,12 +75,16 @@ function makeFixture({
       registry,
       wm,
       dictionary,
-      projectWindowSystem: projectLegacySystem,
     }),
     calls,
     activations: trackedActivations,
   };
 }
+
+const adapterReleases: (() => void)[] = [];
+afterEach(() => {
+  for (const release of adapterReleases.splice(0).reverse()) release();
+});
 
 // A semantic Window-shaped stub. `id` is instanceKey (the stable id
 // ensureWindowId prefers); `label` is the title resolveNamedWindow matches
@@ -148,7 +110,7 @@ function stubWin({
 } = {}) {
   const flags = { minimized, active, closed, collapsed: false };
   const frame = { ...bounds };
-  return {
+  const win = {
     instanceKey: () => id,
     label: () => label || "",
     name: () => label || "",
@@ -161,6 +123,17 @@ function stubWin({
     _flags: flags,
     _frame: frame,
   };
+  adapterReleases.push(
+    registerWindowSystemAdapter(
+      win,
+      windowSystemDouble({
+        instanceKey: win.instanceKey,
+        group: win.group,
+        frameState: win.frameState,
+      }),
+    ),
+  );
+  return win;
 }
 
 test("isStandardVerb covers every Standard Suite verb", () => {

@@ -20,7 +20,11 @@ export type { TerminalSurfaceEvents } from "../../terminal/events.ts";
 
 function colors(): TerminalColors {
   const theme = currentTheme();
-  const color = (name: string) => parseInt(theme[name].slice(1), 16);
+  const color = (name: string) => {
+    const value = theme[name];
+    if (value === undefined) throw new Error(`Terminal theme is missing ${name}`);
+    return parseInt(value.slice(1), 16);
+  };
   return {
     foreground: color("foreground"),
     background: color("background"),

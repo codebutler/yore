@@ -59,7 +59,7 @@ import { workingArea } from "../../sdk/system/windows/internal/index.ts";
 import { onPointer } from "../../sdk/system/screen.ts";
 import type { Dispose } from "../../sdk/platform/lifecycle.ts";
 import { Box, Canvas, hexColor as hex } from "../../sdk/gui/toolkit.ts";
-import { postCanvasToWorker } from "../../sdk/platform/canvas.ts";
+import { postCanvasToWorker } from "../../sdk/lib/engine-worker.ts";
 import { readLocalStorage } from "../../sdk/platform/storage.ts";
 import { workerPersistentStore } from "../../sdk/lib/worker-persistent-store.ts";
 import { commitCanvasWorkerFrame, transferCanvasToWorker } from "../../sdk/gui/canvas-surface.ts";
@@ -263,7 +263,7 @@ export function createExecutorDriver(
   let macServicer: MacVolumeServicer | null = null;
   let macTcpServicer: MacTcpServicer | null = null;
   let compositor: RootlessCompositor | null = null;
-  let scrapTimer: number | null = null;
+  let scrapTimer: ReturnType<typeof setInterval> | null = null;
   let exited = false;
   const cleanups: Dispose[] = [];
   const pcmPlayer = createPcmPlayer();

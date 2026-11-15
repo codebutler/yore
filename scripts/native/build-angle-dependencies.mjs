@@ -13,7 +13,9 @@ const hash = async (path) => digest(await Bun.file(path).arrayBuffer());
 const run = (cmd, cwd) => {
   const result = Bun.spawnSync(cmd, { cwd, stdout: "pipe", stderr: "pipe" });
   if (!result.success)
-    throw new Error(`${cmd[0]} failed (${String(result.exitCode)}): ${result.stderr.toString()}`);
+    throw new Error(
+      `${String(cmd[0])} failed (${String(result.exitCode)}): ${result.stderr.toString()}`,
+    );
   return result.stdout.toString().trim();
 };
 /** @param {string} directory @param {...string} args */
@@ -253,7 +255,7 @@ if (import.meta.main) {
     else if (arg === "--build") options.build = true;
     else if (arg === "--cache") options.cache = args[++i];
     else if (arg === "--jobs") options.jobs = Number(args[++i]);
-    else throw new Error(`Unknown ANGLE build argument: ${arg}`);
+    else throw new Error(`Unknown ANGLE build argument: ${String(arg)}`);
   }
   console.log(await buildAngle(options));
 }

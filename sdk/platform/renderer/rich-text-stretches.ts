@@ -31,7 +31,10 @@ export function richStretchesHtml(runs: readonly RichTextStretch[]): string {
       if (stretch.underline) html = `<u>${html}</u>`;
       if (stretch.italic) html = `<i>${html}</i>`;
       if (stretch.bold) html = `<b>${html}</b>`;
-      lines[lines.length - 1] += html;
+      const last = lines.length - 1;
+      const line = lines[last];
+      if (line === undefined) throw new Error("Rich text has no output line");
+      lines[last] = line + html;
     });
   return lines.map((line) => `<p>${line || "<br>"}</p>`).join("");
 }
@@ -122,6 +125,7 @@ export function htmlRichStretches(html: string): RichTextStretch[] {
   // A trailing break the editor keeps (an empty last paragraph) is no text.
   while (out.length) {
     const last = out[out.length - 1];
+    if (!last) break;
     const text = last.text.replace(/\n+$/, "");
     if (text === last.text) break;
     if (text) out[out.length - 1] = { ...last, text };

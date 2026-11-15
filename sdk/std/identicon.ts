@@ -47,12 +47,27 @@ export async function identiconSvg(pubkeyHex: string, size = 32): Promise<string
   const hash = await sha256(hexToBytes(pubkeyHex));
 
   // 15 bits for the 3×5 fill pattern (left half + middle column).
-  const bits = (hash[0] << 16) | (hash[1] << 8) | hash[2];
+  const byte0 = hash[0];
+  const byte1 = hash[1];
+  const byte2 = hash[2];
+  const byte3 = hash[3];
+  const byte4 = hash[4];
+  const byte5 = hash[5];
+  if (
+    byte0 === undefined ||
+    byte1 === undefined ||
+    byte2 === undefined ||
+    byte3 === undefined ||
+    byte4 === undefined ||
+    byte5 === undefined
+  )
+    throw new Error("SHA-256 returned an incomplete digest");
+  const bits = (byte0 << 16) | (byte1 << 8) | byte2;
 
   // Color: HSL from later hash bytes. Constrain to vivid but not eye-melting.
-  const hue = ((hash[3] * 360) / 256) | 0;
-  const sat = 55 + (hash[4] % 25); // 55-80%
-  const light = 38 + (hash[5] % 18); // 38-56%
+  const hue = ((byte3 * 360) / 256) | 0;
+  const sat = 55 + (byte4 % 25); // 55-80%
+  const light = 38 + (byte5 % 18); // 38-56%
   const fill = hslHex(hue, sat, light);
   const bg = hslHex(hue, 30, 94);
 

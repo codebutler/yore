@@ -1,3 +1,5 @@
+import type { SkiaDesktopGeometry, SkiaDesktopAcquiredFrame } from "./skia-frame-contract.ts";
+export type { SkiaDesktopGeometry, SkiaDesktopAcquiredFrame } from "./skia-frame-contract.ts";
 import { registerWindowPreviews } from "./window-preview.ts";
 import { SkiaDesktopEffects } from "./skia-desktop-effects.ts";
 import { registerDesktopEffects } from "./desktop-effects.ts";
@@ -51,28 +53,8 @@ export type SkiaDesktopResource<T> =
       readonly dispose: Dispose;
     };
 
-export interface SkiaDesktopGeometry {
-  readonly surfacePixels: { readonly width: number; readonly height: number };
-  readonly geometry: { readonly width: number; readonly height: number; readonly scale: number };
-}
-
 export interface SkiaDesktopFrameTarget extends SkiaDesktopGeometry {
   readonly surface: SkiaDesktopResource<Surface>;
-}
-
-export interface SkiaDesktopAcquiredFrame {
-  readonly surface: Surface;
-  /** 1 when `surface` still holds the frame this environment last presented
-   *  on it, 0 (or absent) when it may not: just made, resized, lost. Only a
-   *  host that can prove its contents survived reports 1. */
-  readonly bufferAge?: 0 | 1;
-  /** Show the frame. `damage` is what changed since the last presented
-   *  frame, in device px; outside it the surface holds what was presented
-   *  before. A host that cannot present partially presents in full. Not
-   *  called when nothing changed (empty damage), except from `drawNow()`,
-   *  which always presents `FULL_DAMAGE`. */
-  present(damage: OutputDamage): void;
-  release(): void;
 }
 
 export interface SkiaDesktopFrameSnapshot {
@@ -212,7 +194,9 @@ interface FrameRecord {
   damage: OutputDamage;
 }
 
-/** The profiler's damage note: how many rects and what fraction of the surface. */
+/** The profiler's damage note: how many rects and what fraction of the surface
+ *  the frame presented. A `drawNow` frame presents `FULL_DAMAGE` and is noted
+ *  as fraction 1 (`SkiaFrameSample.damage`). */
 function noteDamage(damage: OutputDamage, surface: Surface, age: 0 | 1): void {
   if (damage.kind === "full") {
     noteSkiaDamage(1, 1, age);
@@ -344,6 +328,9 @@ export async function createSkiaDesktopEnvironment(
   let stopEffects: (() => void) | undefined;
   let stopMonoFont: Dispose | undefined;
   let stopCodeFont: Dispose | undefined;
+  /** Set once the renderer exists: an initialization that fails before
+   *  then has none to release. */
+  let releaseRendererObjects: (() => void) | undefined;
   const releaseResources = () => {
     const errors: unknown[] = [];
     stopMonoFont?.();
@@ -366,6 +353,11 @@ export async function createSkiaDesktopEnvironment(
       } catch (error) {
         errors.push(error);
       }
+    }
+    try {
+      releaseRendererObjects?.();
+    } catch (error) {
+      errors.push(error);
     }
     geometryListeners.clear();
     rootRetiringListeners.clear();
@@ -721,6 +713,9 @@ export async function createSkiaDesktopEnvironment(
         throw new AggregateError(failures, "Skia desktop root teardown failed");
     }
   })("broker", () => currentTrees().reverse());
+  releaseRendererObjects = () => {
+    renderer.releaseEngineObjects();
+  };
 
   const target: SkiaTarget = {
     editingHost: options.editingHost,
@@ -749,6 +744,9 @@ export async function createSkiaDesktopEnvironment(
       return colorScheme;
     },
     clock: services.scheduler,
+    get textCaretStyle() {
+      return services.preferences.read().textCaretStyle ?? "block";
+    },
     get reducedMotion() {
       if (isDisposed()) throw new Error("Skia desktop environment is disposed");
       const reducedMotion = services.preferences.read().reducedMotion;

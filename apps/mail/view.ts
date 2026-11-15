@@ -109,7 +109,8 @@ function mailView(window: Window, opts: MailViewOpts): Omit<MailViewHandle, "dis
       .tooltip(tip)
       .bindEnabled(hasSelection)
       .onRun(() => run());
-    if (chords.length) command.shortcut(chords[0], ...chords.slice(1));
+    const firstChord = chords[0];
+    if (firstChord !== undefined) command.shortcut(firstChord, ...chords.slice(1));
     window.addCommand(command);
   }
   window.titleCommands([]);

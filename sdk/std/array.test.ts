@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { itemAt } from "./array.ts";
+import { itemAt, requiredItem } from "./array.ts";
 
 test("optional index reads preserve bracket behavior instead of wrapping", () => {
   const values = ["first", "last"];
@@ -31,4 +31,15 @@ test("index reads evaluate only the requested property and preserve failures", (
   expect(itemAt(values, 0)).toBe("value");
   expect(reads).toBe(1);
   expect(() => itemAt(values, 1)).toThrow(failure);
+});
+
+test("requiredItem checks presence while preserving explicit undefined values", () => {
+  const values = ["first", undefined, "third"];
+  expect(requiredItem(values, 1)).toBeUndefined();
+  expect(() => requiredItem(values, 4)).toThrow("index 4");
+  expect(() => requiredItem(values, -1)).toThrow("index -1");
+  expect(() => requiredItem(values, 1.5)).toThrow("index 1.5");
+  const sparse: string[] = [];
+  sparse.length = 1;
+  expect(() => requiredItem(sparse, 0)).toThrow("index 0");
 });

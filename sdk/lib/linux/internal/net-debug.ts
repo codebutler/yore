@@ -49,25 +49,32 @@ try {
 
 /** A compact one-line classification of an ethernet frame. */
 function classify(f: Uint8Array): string {
-  if (f.length < 14) return `runt ${String(f.length)}B`;
-  const ethertype = (f[12] << 8) | f[13];
+  if (f.length < 14) return `runt ${f.length}B`;
+  const byte = (index: number): number => {
+    const value = f[index];
+    if (value === undefined) throw new RangeError(`Ethernet frame byte ${index} is missing`);
+    return value;
+  };
+  const ethertype = (byte(12) << 8) | byte(13);
   if (ethertype === 0x0806) {
     // ARP: opcode at bytes 20-21 (1 = request, 2 = reply); target IP at 38-41.
-    const op = (f[20] << 8) | f[21];
-    const tip =
-      f.length >= 42 ? `${String(f[38])}.${String(f[39])}.${String(f[40])}.${String(f[41])}` : "?";
-    return `ARP ${op === 1 ? "who-has" : op === 2 ? "reply" : "op" + String(op)} ${tip}`;
+    if (f.length < 22) return `ARP runt ${f.length}B`;
+    const op = (byte(20) << 8) | byte(21);
+    const tip = f.length >= 42 ? `${byte(38)}.${byte(39)}.${byte(40)}.${byte(41)}` : "?";
+    return `ARP ${op === 1 ? "who-has" : op === 2 ? "reply" : "op" + op} ${tip}`;
   }
-  if (ethertype !== 0x0800) return `ethertype 0x${ethertype.toString(16)} ${String(f.length)}B`;
-  const ihl = (f[14] & 0x0f) * 4;
-  const proto = f[14 + 9];
-  const src = `${String(f[14 + 12])}.${String(f[14 + 13])}.${String(f[14 + 14])}.${String(f[14 + 15])}`;
-  const dst = `${String(f[14 + 16])}.${String(f[14 + 17])}.${String(f[14 + 18])}.${String(f[14 + 19])}`;
+  if (ethertype !== 0x0800) return `ethertype 0x${ethertype.toString(16)} ${f.length}B`;
+  if (f.length < 34) return `IPv4 runt ${f.length}B`;
+  const ihl = (byte(14) & 0x0f) * 4;
+  const proto = byte(14 + 9);
+  const src = `${byte(14 + 12)}.${byte(14 + 13)}.${byte(14 + 14)}.${byte(14 + 15)}`;
+  const dst = `${byte(14 + 16)}.${byte(14 + 17)}.${byte(14 + 18)}.${byte(14 + 19)}`;
   const l4 = 14 + ihl;
   if (proto === 1) return `ICMP ${src} → ${dst}`;
   if (proto === 6 || proto === 17) {
-    const sp = (f[l4] << 8) | f[l4 + 1];
-    const dp = (f[l4 + 2] << 8) | f[l4 + 3];
+    if (f.length < l4 + 4) return `${proto === 6 ? "TCP" : "UDP"} runt ${f.length}B`;
+    const sp = (byte(l4) << 8) | byte(l4 + 1);
+    const dp = (byte(l4 + 2) << 8) | byte(l4 + 3);
     const kind = proto === 6 ? "TCP" : "UDP";
     const dns =
       sp === 53 || dp === 53
@@ -79,9 +86,9 @@ function classify(f: Uint8Array): string {
     // packet — the wan gateway MAC (52:54:00:cb:00:03) means it's using the
     // uplink default route.
     const dmac = Array.from(f.subarray(0, 6), (b) => b.toString(16).padStart(2, "0")).join(":");
-    return `${kind}${dns} ${src}:${String(sp)} → ${dst}:${String(dp)} ${String(f.length)}B dmac ${dmac}`;
+    return `${kind}${dns} ${src}:${sp} → ${dst}:${dp} ${f.length}B dmac ${dmac}`;
   }
-  return `IP proto ${String(proto)} ${src} → ${dst} ${String(f.length)}B`;
+  return `IP proto ${proto} ${src} → ${dst} ${f.length}B`;
 }
 
 /** The subset of the guest NIC device this tap forwards. */
@@ -111,7 +118,7 @@ export function wrapNetForDebug(net: NetDevice): NetDevice {
   const readable = net.readable.pipeThrough(
     new TransformStream<Uint8Array, Uint8Array>({
       transform(chunk, ctrl) {
-        if (logging) console.log(`${PREFIX} TX#${String(++tx)} ${classify(chunk)}`);
+        if (logging) console.log(`${PREFIX} TX#${++tx} ${classify(chunk)}`);
         ctrl.enqueue(chunk);
       },
     }),
@@ -120,7 +127,7 @@ export function wrapNetForDebug(net: NetDevice): NetDevice {
   const netWriter = net.writable.getWriter();
   const writable = new WritableStream<Uint8Array>({
     write(chunk) {
-      if (logging) console.log(`${PREFIX} RX#${String(++rx)} ${classify(chunk)}`);
+      if (logging) console.log(`${PREFIX} RX#${++rx} ${classify(chunk)}`);
       return netWriter.write(chunk);
     },
     close() {
@@ -130,11 +137,5 @@ export function wrapNetForDebug(net: NetDevice): NetDevice {
       return netWriter.abort(reason);
     },
   });
-  return {
-    readable,
-    writable,
-    setLinkUp: (up: boolean) => {
-      net.setLinkUp(up);
-    },
-  };
+  return { readable, writable, setLinkUp: (up: boolean) => net.setLinkUp(up) };
 }

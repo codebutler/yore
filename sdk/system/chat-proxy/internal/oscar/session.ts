@@ -1,3 +1,4 @@
+import { requiredValue as checkedInvariant } from "../../../../platform/required-value.ts";
 // session.ts — OSCAR auth + BOS facade for classic AIM 4.x/5.x.
 // Single-port multiplex on :5190 (cookie reconnect = BOS). Debug:
 // localStorage["yore.buzz.oscarDebug"]="1"
@@ -244,9 +245,9 @@ export function handleOscarConnection(socket: TcpConn): Promise<void> {
         FG_BUCP,
       ];
       const famPayload = new Uint8Array(families.length * 2);
-      for (let i = 0; i < families.length; i++) {
-        famPayload[i * 2] = (families[i] >> 8) & 0xff;
-        famPayload[i * 2 + 1] = families[i] & 0xff;
+      for (const [i, family] of families.entries()) {
+        famPayload[i * 2] = (family >> 8) & 0xff;
+        famPayload[i * 2 + 1] = family & 0xff;
       }
       sendSnac(FG_OSERVICE, 0x0003, famPayload);
 
@@ -278,7 +279,7 @@ export function handleOscarConnection(socket: TcpConn): Promise<void> {
         if (tName) name = tlvString(tName);
         if (!name && payload.length > 1) {
           const nlen = payload[0];
-          if (nlen > 0 && nlen < 32 && 1 + nlen <= payload.length) {
+          if (nlen !== undefined && nlen > 0 && nlen < 32 && 1 + nlen <= payload.length) {
             name = dec.decode(payload.subarray(1, 1 + nlen));
           }
         }
@@ -412,9 +413,13 @@ export function handleOscarConnection(socket: TcpConn): Promise<void> {
         // Channel message to host (outgoing IM)
         let o = 8; // skip cookie
         if (o >= payload.length) return;
-        const channel = (payload[o] << 8) | payload[o + 1];
+        const high = payload[o],
+          low = payload[o + 1];
+        if (high === undefined || low === undefined) return;
+        const channel = (high << 8) | low;
         o += 2;
         const nlen = payload[o++];
+        if (nlen === undefined) return;
         const toName = dec.decode(payload.subarray(o, o + nlen));
         o += nlen;
         const tlvs = decodeTlvs(payload.subarray(o));
@@ -443,7 +448,7 @@ export function handleOscarConnection(socket: TcpConn): Promise<void> {
       // ── SSI / Feedbag ──
       if (family === FG_SSI && subtype === 0x0002) {
         const maxByClass = new Uint8Array(25 * 2);
-        for (const [id, max] of [
+        const classLimits: [number, number][] = [
           [0, 61],
           [1, 61],
           [2, 100],
@@ -460,8 +465,8 @@ export function handleOscarConnection(socket: TcpConn): Promise<void> {
           [19, 1],
           [20, 200],
           [24, 4],
-        ])
-          maxByClass.set(u16be(max), id * 2);
+        ];
+        for (const [id, max] of classLimits) maxByClass.set(u16be(max), id * 2);
         sendSnac(
           FG_SSI,
           0x0003,
@@ -550,7 +555,11 @@ export function handleOscarConnection(socket: TcpConn): Promise<void> {
       if (family === FG_CHAT_NAV && subtype === 0x0008) {
         // Create/join room request — exchange(2) + name
         let o = 0;
-        const exchange = o + 2 <= payload.length ? (payload[o] << 8) | payload[o + 1] : 4;
+        const exchange =
+          o + 2 <= payload.length
+            ? (checkedInvariant(payload[o], "OSCAR exchange high byte") << 8) |
+              checkedInvariant(payload[o + 1], "OSCAR exchange low byte")
+            : 4;
         o += 2;
         const nlen = payload[o++] || 0;
         const roomName = dec.decode(payload.subarray(o, o + nlen)) || "lobby";
@@ -582,7 +591,9 @@ export function handleOscarConnection(socket: TcpConn): Promise<void> {
       if (family === FG_CHAT && subtype === 0x0005) {
         // Outgoing chat message
         if (payload.length < 4) return;
-        const roomId = (payload[0] << 8) | payload[1];
+        const roomId =
+          (checkedInvariant(payload[0], "OSCAR room high byte") << 8) |
+          checkedInvariant(payload[1], "OSCAR room low byte");
         const tlvs = decodeTlvs(payload.subarray(2));
         const msgTlv = findTlv(tlvs, 0x0001);
         let text = msgTlv ? tlvString(msgTlv) : "";

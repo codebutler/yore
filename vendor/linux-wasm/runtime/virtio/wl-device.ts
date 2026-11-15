@@ -269,7 +269,11 @@ export class WlDevice extends VirtioWasmDevice {
       if (this._shmDebug) {
         let sum = 0;
         const n = Math.min(view.length, 360 * 4);
-        for (let i = 0; i < n; i++) sum = (sum + view[i]) | 0;
+        for (let i = 0; i < n; i++) {
+          const byte = view[i];
+          if (byte === undefined) throw new RangeError("WLAN frame exceeds its data view");
+          sum = (sum + byte) | 0;
+        }
         this.log(
           `[virtio-wl] shm vfd_id=${vfdId} view @0x${offset.toString(16)}+${region.size} ` +
             `firstRowSum=${sum >>> 0} head=${view[0]},${view[1]},${view[2]},${view[3]}`,

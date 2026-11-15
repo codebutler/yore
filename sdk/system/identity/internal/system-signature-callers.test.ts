@@ -31,7 +31,11 @@ function nobleSignerImport(source: string): boolean {
     /\bimport\s+\*\s+as\s+([\w$]+)\s+from\s*["'][^"']*noble-secp[^"']*["']/g,
   )) {
     const local = match[1];
-    if (new RegExp(`\\b${local}\\s*\\.\\s*schnorr\\s*\\.\\s*sign(?:Async)?\\s*\\(`).test(source))
+    if (
+      new RegExp(`\\b${String(local)}\\s*\\.\\s*schnorr\\s*\\.\\s*sign(?:Async)?\\s*\\(`).test(
+        source,
+      )
+    )
       return true;
   }
   return false;

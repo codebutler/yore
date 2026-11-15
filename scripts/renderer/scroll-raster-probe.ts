@@ -358,7 +358,7 @@ export function installScrollRasterProbe(
       }
     };
     cache.withoutAtlasChanges(() => {
-      const drawnVariants = new Set<string>();
+      const drawnVariants = new Map<string, number>();
       const paintImage = () => {
         if (reuse) {
           stats.reused++;
@@ -426,7 +426,7 @@ export function installScrollRasterProbe(
       if (sampled) cache.collectAtlasVariants(drawnVariants, paintImage);
       else paintImage();
       if (reason) atlasVersions.clear();
-      for (const variant of drawnVariants) atlasVersions.set(variant, cache.atlasVersion(variant));
+      for (const [variant, version] of drawnVariants) atlasVersions.set(variant, version);
       stats.sampledVariants = atlasVersions.size;
       if (!reuse || reason) image = requirePresent(surface, "surface").makeImageSnapshot();
       if (!image) throw new Error("Scroll probe snapshot failed");

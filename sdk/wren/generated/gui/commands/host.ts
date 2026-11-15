@@ -77,7 +77,7 @@ export const membersCommand = (o: M.Command): ClassImpl<typeof D.Command> => {
       },
       getSubmenu: (_a, _c) => {
         const r = o.getSubmenu();
-        return r == null ? null : wrapMenu.wrap(r);
+        return ((value) => (value == null ? null : wrapMenu.wrap(value)))(r);
       },
       getChildren: (_a, _c) => {
         const r = o.getChildren();

@@ -4,7 +4,9 @@
 //                                                       against a full compose
 //   localStorage["yore.skia.outputDamageVerifyDetail"] = "1"  (with verify) on a
 //       mismatch, composes the roots one by one in full and under the clip and
-//       logs the first root that differs ("first differing root")
+//       logs the first root that differs ("first differing root"), and keeps
+//       the presented and full pixels over the difference, inside the clip or
+//       not, in `globalThis.yoreOutputDamageCrops` (the last 4)
 // With either on, `yoreOutputDamage.dump()` logs the recent frames and
 // `yoreOutputDamage.frames()` returns them. Log prefix `[skia-output-damage]`.
 // Installed by the first `drawSurface`.
@@ -38,19 +40,24 @@ let installed = false;
 let serial = 0;
 const recent: OutputDamageFrame[] = [];
 
-/** Read the flags once and, when either is on, install `yoreOutputDamage`. */
+/** Read the flags once and, when either is on, install `yoreOutputDamage`.
+ *  Storage not bound yet, or a read that throws: read it at a later frame. */
 export function installOutputDamageDebug(): void {
-  // Storage is not bound yet: read it at a later frame.
   if (installed || !storageHostBound()) return;
+  let read: { tint: boolean; verify: boolean; detail: boolean };
   try {
-    tint = storageHost().local.get("yore.skia.outputDamageDebug") === "1";
-    verify = storageHost().local.get("yore.skia.outputDamageVerify") === "1";
-    detail = verify && storageHost().local.get("yore.skia.outputDamageVerifyDetail") === "1";
+    const local = storageHost().local;
+    const wantsVerify = local.get("yore.skia.outputDamageVerify") === "1";
+    read = {
+      tint: local.get("yore.skia.outputDamageDebug") === "1",
+      verify: wantsVerify,
+      detail: wantsVerify && local.get("yore.skia.outputDamageVerifyDetail") === "1",
+    };
   } catch {
     return;
-  } finally {
-    installed = true;
   }
+  installed = true;
+  ({ tint, verify, detail } = read);
   if (tint || verify) exposeGlobal();
 }
 
@@ -90,10 +97,12 @@ export function setOutputDamageDebug(flags: {
   if (tint || verify) exposeGlobal();
 }
 
-/** Forget every recorded frame and turn the flags off (tests). The ring keeps
+/** Forget every recorded frame and turn the flags off, to be read from
+ *  storage again at the next frame (tests). The ring keeps
  *  only the last RECENT frames, so a file that left it full makes a later
  *  "frames since I started" slice come back empty. */
 export function resetOutputDamageDebug(): void {
+  installed = false;
   tint = false;
   verify = false;
   detail = false;

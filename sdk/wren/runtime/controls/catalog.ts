@@ -1,0 +1,105 @@
+// Data-only control catalog shared by the project reader and live registry.
+import { DESIGNER_CONTROLS } from "../../generated/designer/index.ts";
+import { controlMetadata, type ControlMetadata } from "./metadata.ts";
+import type { ControlSlot } from "./types.ts";
+
+/** Toolbox order for the classic controls: pictures and text first, then
+ *  the buttons, the lists, the ranges, the files, the shapes and the layout
+ *  boxes. */
+const TOOLBOX_ORDER = [
+  "Canvas",
+  "Text",
+  "Input",
+  "TextArea",
+  "Frame",
+  "Button",
+  "Checkbox",
+  "Radio",
+  "Select",
+  "ListView",
+  "Slider",
+  "Image",
+  "Progress",
+  "FolderList",
+  "FileList",
+  "Shape",
+  "Box",
+];
+
+/** All built-in controls, including ones hidden from the Toolbox. Existing
+ *  forms and Wren code can still resolve hidden types. */
+export const BUILTIN_DESIGNS = [
+  ...TOOLBOX_ORDER.map((name) => {
+    const design = DESIGNER_CONTROLS.find((c) => c.widget === name);
+    if (!design) throw new Error(`Wrench: ${name} has no designer metadata (@wren-control).`);
+    return design;
+  }),
+  ...DESIGNER_CONTROLS.filter((c) => !c.tray && !TOOLBOX_ORDER.includes(c.widget)).sort(
+    (a, b) => a.category.localeCompare(b.category) || a.widget.localeCompare(b.widget),
+  ),
+];
+
+const BUILTIN_METADATA = BUILTIN_DESIGNS.map(controlMetadata);
+
+/** The controls offered for new placement in Wrench. */
+export const CONTROL_METADATA: readonly ControlMetadata[] = BUILTIN_METADATA.filter((type) => {
+  const design = DESIGNER_CONTROLS.find((control) => control.widget === type.type);
+  return design?.toolbox !== "hidden";
+});
+
+/** A Toolbox control (a toolkit widget), or null for any other type name. */
+export function builtinControlMetadata(type: string): ControlMetadata | null {
+  return BUILTIN_METADATA.find((k) => k.type === type) ?? null;
+}
+
+/** What the form model needs to know about a control of `type` without the
+ *  project around it: its name stem, sizes and whether it holds others. A
+ *  Toolbox control's come from its type; any other type (a UserControl,
+ *  F15, or one no library provides) is a plain box the form cannot see
+ *  into (`open`): the controls placed in it keep the parent and slot they
+ *  store, and the project's registry decides placement (F15.6). */
+export interface ControlShape {
+  readonly label: string;
+  readonly namePrefix: string;
+  readonly defaultSize: { readonly width: number; readonly height: number };
+  readonly minSize: { readonly width: number; readonly height: number };
+  readonly container: boolean;
+  readonly flow?: "row" | "column";
+  /** It lays its flowed children out itself (a Toolbar). */
+  readonly ownFlow?: boolean;
+  /** Its named child containers, in order (none: it is the one container). */
+  readonly slots: readonly ControlSlot[];
+  /** One slot per value of this list property (a TabbedPane's tabs). */
+  readonly slotList?: string;
+  /** Its controls are a row template (a Repeater, F16 § 6). */
+  readonly repeats?: true;
+  /** A type only the project knows (a UserControl, F15.6): whether it holds
+   *  others, and in which slots, is its registry's to say, so the form keeps
+   *  the parent and slot its controls store. */
+  readonly open?: true;
+}
+
+export const OTHER_SHAPE = {
+  defaultSize: { width: 120, height: 60 },
+  minSize: { width: 16, height: 16 },
+  container: false,
+  slots: [],
+  open: true,
+} as const;
+
+export function controlShape(type: string): ControlShape {
+  const builtin = builtinControlMetadata(type);
+  if (!builtin) return { label: type, namePrefix: type, ...OTHER_SHAPE };
+  return {
+    label: builtin.label,
+    namePrefix: builtin.namePrefix,
+    defaultSize: builtin.defaultSize,
+    minSize: builtin.minSize,
+    container: builtin.container === true,
+    ...(builtin.flow ? { flow: builtin.flow } : {}),
+    ...(builtin.ownFlow ? { ownFlow: true } : {}),
+    slots: builtin.slots ?? [],
+    ...(builtin.slotList ? { slotList: builtin.slotList } : {}),
+    ...(builtin.repeats ? { repeats: true } : {}),
+  };
+}

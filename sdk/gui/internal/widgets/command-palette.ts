@@ -27,6 +27,7 @@
 import { observeActionFailure, withCommandCompletionOwner } from "../action-completion.ts";
 import type { UiEnvironment } from "../../../platform/ui-environment.ts";
 import { fuzzyFilter } from "../../../std/fuzzy.ts";
+import { requiredItem } from "../../../std/array.ts";
 import { computed, effect, root, signal, untrack, type ReadSignal } from "../../../std/signal.ts";
 import type { Command } from "../../commands.ts";
 import { captureFocus, restoreFocus } from "../focus-restore.ts";
@@ -435,7 +436,7 @@ export class CommandPalette extends Popover {
     if (!pickable.length) return;
     const now = this.#chosen.get();
     const at = now === null ? -1 : pickable.indexOf(now);
-    this.#chosen.set(pickable[Math.max(0, Math.min(pickable.length - 1, at + by))]);
+    this.#chosen.set(requiredItem(pickable, Math.max(0, Math.min(pickable.length - 1, at + by))));
   }
 
   /** What the field holds when it shows a list of commands: `>` when a

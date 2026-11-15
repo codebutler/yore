@@ -315,7 +315,9 @@ export function createNinePClient(
       // one when following.
       let linkIdx = -1;
       for (let i = 0; i < r.qids.length; i++) {
-        if (!(r.qids[i].type & QT.SYMLINK)) continue;
+        const qid = r.qids[i];
+        if (!qid) throw new Error(`9P walk omitted qid ${String(i)}`);
+        if (!(qid.type & QT.SYMLINK)) continue;
         if (i < segs.length - 1 || follow) {
           linkIdx = i;
           break;
@@ -323,11 +325,13 @@ export function createNinePClient(
       }
       if (linkIdx < 0) {
         if (r.fid != null && r.qids.length === segs.length) {
+          const qid = segs.length ? r.qids[segs.length - 1] : rootQid;
+          if (!qid) throw new Error("9P root walk returned no qid");
           return {
             fid: r.fid,
             // start() (module invariant: must run before any other op) always
             // sets rootQid before resolvePath can be called for real.
-            qid: segs.length ? r.qids[segs.length - 1] : (rootQid as Qid),
+            qid,
           };
         }
         if (r.fid != null) await clunk(r.fid);

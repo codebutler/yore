@@ -40,26 +40,35 @@ export const BUTTON_DEFAULTS = {
   washStates: true,
   layout: {
     boxSizing: "border-box",
+    verticalAlignment: "middle",
     align: "center",
     justify: "center",
     minWidth: { unit: "px", value: 72 },
-    padding: { top: 3, right: 12, bottom: 3, left: 12 },
+    padding: { top: 3, right: 16, bottom: 3, left: 16 },
   },
   paint: {
-    border: { width: 1, pattern: "solid", color: { token: "accent", opacity: 0.4 } },
+    border: { width: 1, pattern: "solid", color: { token: "foreground", opacity: 0.55 } },
     radius: 0,
     background: { token: "button" },
     foreground: { token: "foreground", opacity: 0.9 },
     typography: {
       align: "center",
-      size: 14,
+      size: 15,
       letterSpacing: 0.05,
       lineHeight: { unit: "px", value: 18 },
     },
     cursor: "pointer",
     states: {
-      hover: { background: { token: "accent", opacity: 0.1 } },
-      pressed: { background: { token: "accent", opacity: 0.18 } },
+      hover: {
+        background: { token: "accent", opacity: 0.12 },
+        border: { width: 1, pattern: "solid", color: { token: "accent", opacity: 0.7 } },
+        foreground: { token: "accent", opacity: 1 },
+      },
+      pressed: {
+        background: { token: "accent", opacity: 0.12 },
+        border: { width: 1, pattern: "solid", color: { token: "accent", opacity: 0.7 } },
+        foreground: { token: "accent", opacity: 1 },
+      },
       focus: { focusRing: "inside" },
     },
   },
@@ -674,10 +683,7 @@ export const INPUT_DEFAULTS = {
     typography: { family: "ui", size: 16, letterSpacing: 0.03 },
     outline: "none",
   },
-  focused: {
-    border: { width: 1, pattern: "solid", color: { token: "accent", opacity: 0.8 } },
-    focusRing: "inside",
-  },
+  focused: { focusRing: "inside" },
   disabled: FIELD_DISABLED,
 } as const satisfies WidgetRecipeDefaults;
 
@@ -695,7 +701,7 @@ export const TEXT_AREA_DEFAULTS = {
     foreground: { token: "foreground", opacity: 0.9 },
     typography: { family: "ui", size: 14, letterSpacing: 0.03 },
   },
-  focused: { border: FIELD_BORDER, focusRing: "inside" },
+  focused: { focusRing: "inside" },
   disabled: FIELD_DISABLED,
 } as const satisfies WidgetRecipeDefaults;
 

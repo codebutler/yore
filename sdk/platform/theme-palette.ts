@@ -1,4 +1,4 @@
-import type { RgbColor, ThemeColor } from "./renderer/types.ts";
+import type { RgbColor, ThemeColor } from "./renderer/color-contract.ts";
 
 export type ThemePalette = Readonly<
   Record<Exclude<Extract<ThemeColor, { token: string }>["token"], "inherit">, RgbColor>
@@ -297,8 +297,15 @@ export function resolveThemeColor(
       b = resolveThemeColor(value.mix[1], palette, inherited, scheme);
     const weight = Math.max(0, Math.min(1, value.ratio));
     const alpha = a.opacity * weight + b.opacity * (1 - weight);
-    const component = (i: number) =>
-      alpha ? (a.rgb[i] * a.opacity * weight + b.rgb[i] * b.opacity * (1 - weight)) / alpha : 0;
+    const component = (i: number) => {
+      const aComponent = a.rgb[i];
+      const bComponent = b.rgb[i];
+      if (aComponent === undefined || bComponent === undefined)
+        throw new RangeError("Theme color component is out of range");
+      return alpha
+        ? (aComponent * a.opacity * weight + bComponent * b.opacity * (1 - weight)) / alpha
+        : 0;
+    };
     return { rgb: [component(0), component(1), component(2)], opacity: alpha };
   }
   if (value.token === "inherit") return inherited;

@@ -1,5 +1,8 @@
 import { builtinPosition, parseBuiltinPositions } from "./builtin-positions.ts";
 import { promiseFrom } from "../../sdk/std/promise.ts";
+import { startBackgroundServices } from "../background-service-lifetime.ts";
+import type { DesktopBackgroundServices } from "../background-service-lifetime.ts";
+export type { DesktopBackgroundServices } from "../background-service-lifetime.ts";
 import { confirmEmptyTrash } from "../file-manager/file-operations.ts";
 import { desktopEnvironment } from "../../sdk/system/environment/internal/ui-environment.ts";
 // Desktop icon renderer. Reads /Home/Desktop entries from the VFS,
@@ -41,11 +44,8 @@ import {
   type FileIcon,
 } from "../../sdk/system/files.ts";
 import { openEntry as openFileEntry } from "../../sdk/system/files/internal/file-opener.ts";
-import {
-  glyphForEntry,
-  glyphForPath,
-  upgradeGlyphSpecWhenDetected,
-} from "../../sdk/system/icons.ts";
+import { glyphForEntry, glyphForPath } from "../../sdk/system/icons.ts";
+import { upgradeGlyph } from "../../sdk/system/icons/internal/thumbnails.ts";
 import { desktopIconSurface, type DesktopIconModel } from "./surface.ts";
 import { pushHandler, isTextInput } from "../../sdk/system/keyboard.ts";
 import { toggleHelp } from "../window-shortcuts.ts";
@@ -163,9 +163,9 @@ export function saveBuiltinPosition(id: string, pos: IconPos) {
 
 let currentDesktop: ReturnType<typeof createDesktop> | null = null;
 
-export async function initDesktop(): Promise<() => void> {
+export async function initDesktop(services: DesktopBackgroundServices): Promise<() => void> {
   if (currentDesktop) throw new Error("Desktop icons are already initialized");
-  const owner = createDesktop();
+  const owner = createDesktop(services);
   currentDesktop = owner;
   const dispose = () => {
     if (currentDesktop === owner) currentDesktop = null;
@@ -180,7 +180,7 @@ export async function initDesktop(): Promise<() => void> {
   }
 }
 
-function createDesktop() {
+function createDesktop(services: DesktopBackgroundServices) {
   let disposed = false;
   const isDisposed = () => disposed;
   const stops: Array<() => void> = [];
@@ -201,6 +201,7 @@ function createDesktop() {
       onDesktopDrop: async (paths, point) => {
         for (let index = 0; index < paths.length; index += 1) {
           const source = paths[index];
+          if (source === undefined) throw new RangeError(`Desktop drop path ${index} is missing`);
           const name = source.slice(source.lastIndexOf("/") + 1);
           const moved = await dropOnFolder(source, "/Home/Desktop", dropKeys(point));
           if (moved) {
@@ -229,7 +230,9 @@ function createDesktop() {
             },
             area,
           );
-          await vfsPatch(paths[index], savedPosition(position, area)).catch((error: unknown) =>
+          const path = paths[index];
+          if (path === undefined) throw new RangeError(`External drop path ${index} is missing`);
+          await vfsPatch(path, savedPosition(position, area)).catch((error: unknown) =>
             console.warn("[desktop] external drop position patch failed:", error),
           );
         }
@@ -581,9 +584,11 @@ function createDesktop() {
               }
             : undefined,
           onGlyphUpgrade: spec.entry
-            ? (apply) => {
-                upgradeGlyphSpecWhenDetected(spec.entry, apply);
-              }
+            ? (() => {
+                const entry = spec.entry;
+                if (!entry) return undefined;
+                return (apply) => upgradeGlyph(entry, apply, { thumbnail: 32 });
+              })()
             : undefined,
         };
       }),
@@ -600,36 +605,10 @@ function createDesktop() {
     // The background network services: each starts once its module loads
     // and stops with this desktop, so a finished session leaves no lobby
     // heartbeat running (it once announced into a released app runtime).
-    const services: Array<[string, () => Promise<{ start(): Promise<void>; stop(): unknown }>]> = [
-      ["net-fs", () => import("../../sdk/system/neighbors/internal/bootstrap.ts")],
-      ["net-web", () => import("../../sdk/system/web/internal/bootstrap.ts")],
-      ["shell-server", () => import("../../sdk/system/shell-server/internal/bootstrap.ts")],
-      ["remote-desktop", () => import("../../sdk/net/remote-desktop-host.ts")],
-      ["sharing-indicator", () => import("../tray/sharing.ts")],
-      ["folder-sync", () => import("../../sdk/system/sync/internal/bootstrap.ts")],
-    ];
-    for (const [name, load] of services)
-      load()
-        .then((m) => {
-          if (disposed) return;
-          stops.push(
-            () =>
-              void Promise.resolve(m.stop()).catch((e: unknown) =>
-                console.warn(`[desktop] ${name} stop failed:`, e),
-              ),
-          );
-          return m.start();
-        })
-        .catch((e: unknown) => console.warn(`[desktop] ${name} bootstrap failed:`, e));
-    // Mail's transport starts on demand (Mail, Calendar invites) and has
-    // no owner to stop it: it leaves its room with the session.
-    stops.push(
-      () =>
-        void import("../../sdk/system/mail/internal/net.ts")
-          .then((m) => {
-            m.stop();
-          })
-          .catch((e: unknown) => console.warn("[desktop] mail transport stop failed:", e)),
+    startBackgroundServices(
+      services,
+      () => !disposed,
+      (stop) => stops.push(stop),
     );
     await rerender();
     if (disposed) return;

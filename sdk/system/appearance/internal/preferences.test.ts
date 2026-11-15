@@ -1,6 +1,7 @@
 import { expect, test } from "bun:test";
 import { createAppearancePreferences } from "./preferences.ts";
 import { COLOR_SCHEME_KEY } from "./color-scheme-prefs.ts";
+import { TEXT_CARET_STYLE_KEY } from "./text-caret-prefs.ts";
 
 test("color scheme follows the OS until a choice overrides it, then resumes following", () => {
   const values = new Map<string, string>();
@@ -43,5 +44,18 @@ test("color scheme follows the OS until a choice overrides it, then resumes foll
   preferences.updateOs({ dark: true, reducedMotion: false });
   expect(preferences.read().colorScheme).toBe("dark");
   expect(schemes).toEqual(["dark", "light", "dark", "light", "light", "dark"]);
+  expect(preferences.read().textCaretStyle).toBe("block");
+  values.set(TEXT_CARET_STYLE_KEY, "underline");
+  changed({ key: TEXT_CARET_STYLE_KEY, origin: "local" });
+  expect(preferences.read().textCaretStyle).toBe("underline");
+  const snapshot = preferences.read();
+  changed({ key: TEXT_CARET_STYLE_KEY, origin: "local" });
+  expect(preferences.read()).toBe(snapshot);
+  values.set(TEXT_CARET_STYLE_KEY, "bar");
+  changed({ key: TEXT_CARET_STYLE_KEY, origin: "local" });
+  expect(preferences.read().textCaretStyle).toBe("bar");
+  values.delete(TEXT_CARET_STYLE_KEY);
+  changed({ key: TEXT_CARET_STYLE_KEY, origin: "local" });
+  expect(preferences.read().textCaretStyle).toBe("block");
   preferences.dispose();
 });

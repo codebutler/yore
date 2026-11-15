@@ -285,13 +285,11 @@ export async function openRunDialog(initialValue = "") {
 
   bodyBox.child(new Box().opacity(0.7).size(13).mB(6).text("Type an app name, VFS path, or URL."));
 
-  // Always show a border — only its color signals focus — so focusing or
-  // blurring the field never changes the box size (a border that appears
-  // from nothing shifts everything below it).
+  // Keep the frame steady; the inset ring signals focus.
   const input = new Input({ bare: true })
     .w("100%")
     .border(accent(0.35))
-    .focusStyle(new Style().border(accent(0.95)).focusRing());
+    .focusStyle(new Style().focusRing());
   input.spellcheck(false);
   input.autocomplete("off");
   if (initialValue) input.value(initialValue);
@@ -311,10 +309,9 @@ export async function openRunDialog(initialValue = "") {
   // Browse… sits far-left (margin-right:auto) — opens the file picker as a
   // SHEET attached to this Run window (it slides out of Run, dimming it),
   // and fills the input with the chosen path. Run stays open underneath.
-  const browseWidget = new Button("Browse…").dialog();
+  const browseWidget = new Button("Browse…").focusOnPress(false);
   browseWidget.mR("auto");
-  browseWidget.onPointerPress(async (event) => {
-    event.preventDefault();
+  browseWidget.onClick(async () => {
     const owner = activeWin;
     if (!owner) return;
     const { pickPath } = await import("../sdk/system/dialog/internal/file-picker.ts");
@@ -336,13 +333,12 @@ export async function openRunDialog(initialValue = "") {
     input.focus();
   });
   btnsBox.child(browseWidget);
-  const cancelWidget = new Button("Cancel").dialog();
-  cancelWidget.onPointerPress((event) => {
-    event.preventDefault();
+  const cancelWidget = new Button("Cancel").focusOnPress(false);
+  cancelWidget.onClick(() => {
     close();
   });
   btnsBox.child(cancelWidget);
-  const okWidget = new Button("Run").dialog({ primary: true });
+  const okWidget = new Button("Run").dialog({ primary: true }).focusOnPress(false);
   okWidget.onPointerPress((event) => {
     event.preventDefault();
     ownRunOperation(() => activate(state));
@@ -564,11 +560,15 @@ export async function openRunDialog(initialValue = "") {
     return true;
   });
 
-  requestAnimationFrame(() => {
-    if (activeWin !== win) return;
-    input.focus();
-    if (initialValue) input.selectAll();
-  });
+  win.own(
+    widgetKernel(input)
+      .requireEnvironment()
+      .services.scheduler.frame(() => {
+        if (activeWin !== win) return;
+        input.focus();
+        if (initialValue) input.selectAll();
+      }),
+  );
 }
 
 export function initRunDialog() {

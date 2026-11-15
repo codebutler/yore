@@ -1,3 +1,4 @@
+import { defined as checkedInvariant } from "../../invariants.ts";
 import { propertyAt } from "../../../std/record.ts";
 import { itemAt } from "../../../std/array.ts";
 // A FormDriver (sdk/system/testing/internal/host.ts) over a running program:
@@ -23,18 +24,27 @@ import { promiseFrom } from "../../../std/promise.ts";
 import type { FormDriver, FrameData } from "../../../system/testing/internal/host.ts";
 import type { DriverModifiers } from "../../../system/testing.ts";
 import { ListView } from "../../../gui/lists.ts";
+import type { Command } from "../../../gui/commands.ts";
+import type { Window } from "../../../gui/toolkit.ts";
 import type { RasterImage, Rasterizer } from "../../../platform/drawing/raster.ts";
-import type { PaintedFrame, ProgramHost } from "./program-host.ts";
+import type { PaintedFrame, ProgramHost, ProgramFormTarget } from "./program-host.ts";
 import { ProgramFailure } from "./program-failure.ts";
 
-/** Each running program's drivers, by form name: one form is one driver,
- *  so a test's TestForm for it is one Wren object however it was reached. */
-const driversOf = new WeakMap<ProgramHost, Map<string, FormDriver>>();
+/** One driver per adopted Form instance. A reused run id cannot retarget
+ *  the driver of a closed window to its replacement. */
+const driversOf = new WeakMap<ProgramHost, WeakMap<ProgramFormTarget["window"], FormDriver>>();
 /** Each running program's drivers of windows code built, by index. */
 const windowDriversOf = new WeakMap<ProgramHost, Map<number, FormDriver>>();
 
 /** What a window code built answers for a control by name (spec deviation
  *  11a): its widgets are the program's own objects, not a form's. */
+/** A window's command by name, as a test reads it. */
+function commandOf(window: Window, form: string, name: string): Command {
+  const found = window.command(name);
+  if (!found) throw new Error(`${form} has no command "${name}".`);
+  return found;
+}
+
 const NO_NAMED_CONTROLS = "A window built in code has no named controls; use its widgets' own API.";
 /** What a window code built answers for a snapshot of itself: it has no
  *  designed controls to compose; its Canvas has a frame of its own. */
@@ -45,13 +55,14 @@ const NO_WINDOW_SNAPSHOT = "A window built in code cannot be snapshotted; snapsh
  *  pixels; the caller owns it. */
 export function createFormDriver(
   host: ProgramHost,
-  formName: string,
+  form: string | ProgramFormTarget,
   raster: Rasterizer,
 ): FormDriver {
+  const target = typeof form === "string" ? host.formTarget(form) : form;
   let drivers = driversOf.get(host);
-  if (!drivers) driversOf.set(host, (drivers = new Map<string, FormDriver>()));
-  let driver = drivers.get(formName);
-  if (!driver) drivers.set(formName, (driver = makeDriver(host, formName, raster)));
+  if (!drivers) driversOf.set(host, (drivers = new WeakMap<Window, FormDriver>()));
+  let driver = drivers.get(target.window);
+  if (!driver) drivers.set(target.window, (driver = makeDriver(host, target, raster)));
   return driver;
 }
 
@@ -90,7 +101,12 @@ export function frameData(frame: PaintedFrame, raster: Rasterizer): FrameData {
         );
       const img = await (image ??= raster.rasterize(commands, { width, height }, "light"));
       const i = (Math.floor(y) * img.width + Math.floor(x)) * 4;
-      return [img.rgba[i], img.rgba[i + 1], img.rgba[i + 2], img.rgba[i + 3]];
+      return [
+        checkedInvariant(img.rgba[i], "required img.rgba[i]"),
+        checkedInvariant(img.rgba[i + 1], "required img.rgba[i + 1]"),
+        checkedInvariant(img.rgba[i + 2], "required img.rgba[i + 2]"),
+        checkedInvariant(img.rgba[i + 3], "required img.rgba[i + 3]"),
+      ];
     },
   };
 }
@@ -124,10 +140,15 @@ function advanceOn(host: ProgramHost, ms: number): Promise<void> {
   });
 }
 
-function makeDriver(host: ProgramHost, formName: string, raster: Rasterizer): FormDriver {
-  const formId = host.formId(formName);
+function makeDriver(host: ProgramHost, target: ProgramFormTarget, raster: Rasterizer): FormDriver {
+  const { id: formId, name: formName } = target;
+  const current = () => !host.hasEnded() && host.currentFormTarget(target);
+  const requireCurrent = () => {
+    if (!current()) throw new Error(`${formName} has closed`);
+  };
 
   const idOf = (name: string): string => {
+    requireCurrent();
     const id = host.controlId(name, formId);
     if (id === null) throw new Error(`${formName} has no control "${name}"`);
     return id;
@@ -135,7 +156,7 @@ function makeDriver(host: ProgramHost, formName: string, raster: Rasterizer): Fo
   /** Why the user cannot act on this form now (`what` names the action),
    *  or nothing: the program has ended, or the form is not shown. */
   const unreachable = (what: string): string | null => {
-    if (host.hasEnded()) return `${what}: ${formName} has closed`;
+    if (!current()) return `${what}: ${formName} has closed`;
     if (!driver.isShown()) return `${what}: ${formName} is not shown`;
     return null;
   };
@@ -145,7 +166,7 @@ function makeDriver(host: ProgramHost, formName: string, raster: Rasterizer): Fo
   const reachable = (name: string): string => {
     // A closed form has no controls (the next load builds new ones): what
     // the user cannot reach is said before what the form holds.
-    if (host.hasEnded()) throw new Error(`${name} cannot be reached: ${formName} has closed`);
+    if (!current()) throw new Error(`${name} cannot be reached: ${formName} has closed`);
     if (!driver.isShown()) throw new Error(`${name} is hidden: ${formName} is not shown`);
     const id = idOf(name);
     if (host.get(id, "visible") === false) throw new Error(`${name} is hidden`);
@@ -177,7 +198,8 @@ function makeDriver(host: ProgramHost, formName: string, raster: Rasterizer): Fo
   const driver: FormDriver = {
     name: formName,
     lookup: (name) => host.widget(idOf(name)),
-    isShown: () => host.shown().includes(formName),
+    command: (name) => commandOf(target.window, formName, name),
+    isShown: () => current() && target.window.isVisible(),
     async click(name) {
       const id = reachable(name);
       await act(`click ${name}`, () => host.click(id));
@@ -202,8 +224,8 @@ function makeDriver(host: ProgramHost, formName: string, raster: Rasterizer): Fo
       const focused = host.focusedControl();
       const target = (focused !== null && host.controlId(focused, formId)) || "Form";
       const data = { key, ...modifiers };
-      await act(`press ${key}`, () => host.fire(target, "KeyDown", data, formName));
-      await act(`press ${key}`, () => host.fire(target, "KeyUp", data, formName));
+      await act(`press ${key}`, () => host.fire(target, "KeyDown", data, formId));
+      await act(`press ${key}`, () => host.fire(target, "KeyUp", data, formId));
     },
     async select(name, value) {
       const id = reachable(name);
@@ -222,6 +244,9 @@ function makeDriver(host: ProgramHost, formName: string, raster: Rasterizer): Fo
           host.type(id, "selectedIndex", index);
         } else {
           host.type(id, "value", value);
+          // A value control's Change carries the value picked (a Segmented's,
+          // a Select's): its handler reads e.value.
+          return host.fire(id, "Change", { value });
         }
         return host.fire(id, "Change");
       });
@@ -251,9 +276,13 @@ function makeDriver(host: ProgramHost, formName: string, raster: Rasterizer): Fo
       if (host.hasEnded()) throw new Error(`paint ${name}: ${formName} has closed`);
       return frameData(await host.paintSized(id), raster);
     },
-    documentValue: () => host.document()?.value ?? null,
+    documentValue() {
+      requireCurrent();
+      return target.window.document?.value ?? null;
+    },
     async exportAs(format) {
-      const document = host.document();
+      requireCurrent();
+      const document = target.window.document;
       if (!document) throw new Error(`${formName} has no document to export`);
       const exported = await host.exportAs(format, document.value);
       if (typeof exported !== "string") throw new Error(`export ${format} did not return text`);
@@ -271,12 +300,13 @@ function makeDriver(host: ProgramHost, formName: string, raster: Rasterizer): Fo
       await host.frame(id, elapsed);
     },
     async snapshot() {
-      if (host.hasEnded()) throw new Error(`snapshot: ${formName} has closed`);
-      return frameData(await host.formSnapshot(formName), raster);
+      requireCurrent();
+      return frameData(await host.formSnapshot(formId), raster);
     },
     advance: (ms) => advanceOn(host, ms),
     async close() {
-      await act(`close ${formName}`, () => host.close(formName));
+      requireCurrent();
+      await act(`close ${formName}`, () => host.close(formId));
     },
     async open(form) {
       await act(`open ${form}`, () => host.showForm(form));
@@ -318,6 +348,7 @@ function makeWindowDriver(host: ProgramHost, index: number, raster: Rasterizer):
     lookup() {
       throw new Error(NO_NAMED_CONTROLS);
     },
+    command: (name) => commandOf(window, window.getTitle(), name),
     isShown: () => host.windowOpen(index),
     click: refuse,
     doubleClick: refuse,
@@ -330,9 +361,13 @@ function makeWindowDriver(host: ProgramHost, index: number, raster: Rasterizer):
         throw new Error(NO_NAMED_CONTROLS);
       });
     },
-    documentValue: () => host.document()?.value ?? null,
+    documentValue() {
+      if (!host.windowOpen(index)) throw new Error(`${window.getTitle()} has closed`);
+      return window.document?.value ?? null;
+    },
     async exportAs(format) {
-      const document = host.document();
+      if (!host.windowOpen(index)) throw new Error(`${window.getTitle()} has closed`);
+      const document = window.document;
       if (!document) throw new Error(`${window.getTitle()} has no document to export`);
       const exported = await host.exportAs(format, document.value);
       if (typeof exported !== "string") throw new Error(`export ${format} did not return text`);

@@ -30,8 +30,11 @@ test("custom screen and ramsize; can mute and disable cdrom", () => {
   expect(p).not.toContain("cdrom /cdrom0\n");
 });
 
-test("extra disks become additional disk prefs lines", () => {
+test("extra disks are declared write-protected; the boot disk is not", () => {
   const p = buildBasiliskPrefs({ extraDisks: ["/Infinite HD"] });
   expect(p).toContain("disk /disk0\n");
-  expect(p).toContain("disk /Infinite HD\n");
+  // `*` is Basilisk's read-only marker (disk.cpp DiskInit): the guest sees a
+  // locked volume instead of one whose every write fails.
+  expect(p).toContain("disk */Infinite HD\n");
+  expect(p).not.toContain("disk /Infinite HD\n");
 });

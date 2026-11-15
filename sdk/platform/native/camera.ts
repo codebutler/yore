@@ -1,3 +1,4 @@
+import { requiredValue as checkedInvariant } from "../required-value.ts";
 // The native desktop's camera host (sdk/platform/camera.ts) over the native
 // library's camera (skia/camera.mm): SDL3 frames as RGBA copies, Apple
 // Vision's person mask computed off this thread. Every call is a short copy
@@ -108,7 +109,12 @@ export function createNativeCameraHost(
         return promiseFrom(() => {
           if (!handle || !segmenting) return null;
           const bytes = s.ys_camera_mask(handle, info, info);
-          if (bytes) mask = { width: info[0], height: info[1], data: take(bytes) };
+          if (bytes)
+            mask = {
+              width: checkedInvariant(info[0], "camera width"),
+              height: checkedInvariant(info[1], "camera height"),
+              data: take(bytes),
+            };
           else if (failure()) throw named(failure());
           return mask;
         });
@@ -119,7 +125,12 @@ export function createNativeCameraHost(
         return promiseFrom(() => {
           if (!handle) return null;
           const bytes = s.ys_camera_frame(handle, info, info);
-          if (bytes) last = { width: info[0], height: info[1], data: take(bytes) };
+          if (bytes)
+            last = {
+              width: checkedInvariant(info[0], "camera width"),
+              height: checkedInvariant(info[1], "camera height"),
+              data: take(bytes),
+            };
           else if (failure()) throw named(failure());
           return last;
         });

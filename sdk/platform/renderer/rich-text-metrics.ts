@@ -39,6 +39,7 @@ function scalar(value: string): { value: number; unit: string } | null {
   (parse(value, { context: "value" }) as ValueNode).children?.forEach((node) => nodes.push(node));
   if (nodes.length !== 1) return null;
   const node = nodes[0];
+  if (!node) return null;
   if (!["Dimension", "Percentage", "Number"].includes(node.type)) return null;
   const numeric = Number(node.value);
   if (!Number.isFinite(numeric)) return null;

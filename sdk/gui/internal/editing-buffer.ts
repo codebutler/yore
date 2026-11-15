@@ -26,7 +26,7 @@ const editingSelection = (range: SelectionRange): EditingSelection => ({
     : { bidi: { level: range.bidiLevel, association: range.assoc } }),
 });
 const sameSelections = (a: EditorSelection, b: EditorSelection): boolean =>
-  a.eq(b, true) && a.ranges.every((range, index) => range.bidiLevel === b.ranges[index].bidiLevel);
+  a.eq(b, true) && a.ranges.every((range, index) => range.bidiLevel === b.ranges[index]?.bidiLevel);
 
 interface SelectionHistory {
   undo: EditorSelection[];
@@ -253,7 +253,7 @@ export class EditingBuffer {
       now - group.time < TYPING_GROUP_MS &&
       last &&
       last.ranges.length === selection.ranges.length &&
-      last.ranges.every((range, index) => range.empty === selection.ranges[index].empty)
+      last.ranges.every((range, index) => range.empty === selection.ranges[index]?.empty)
     )
       return;
     this.#selectionGroup = event ? { time: now, event } : null;

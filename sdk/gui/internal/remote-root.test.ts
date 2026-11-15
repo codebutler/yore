@@ -599,12 +599,18 @@ test("a worker that never acknowledges cannot hold a picture past its deadline",
   h.remote.child(tile);
   await h.settle();
   const id = windowFrameNode(h.real).id;
-  h.emit(press(h.shadowOf(tile.id).id));
-  expect(windowPresentationHeld(id)).toBe(true);
-  expect(windowPresentationHeld(id, performance.now() + APP_WORKER_PRESENTATION_HOLD_MS)).toBe(
-    false,
-  );
-  h.dispose();
+  // Acquisition and the first read must share a clock instant: the real
+  // 12 ms budget can expire between them if this process is descheduled.
+  const now = performance.now();
+  const clock = jest.spyOn(performance, "now").mockReturnValue(now);
+  try {
+    h.emit(press(h.shadowOf(tile.id).id));
+    expect(windowPresentationHeld(id)).toBe(true);
+    expect(windowPresentationHeld(id, now + APP_WORKER_PRESENTATION_HOLD_MS)).toBe(false);
+  } finally {
+    clock.mockRestore();
+    h.dispose();
+  }
 });
 
 test("disposing a shadow mid-hold releases its picture exactly once", async () => {

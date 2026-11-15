@@ -318,7 +318,7 @@ try {
           `document.querySelector('#request')?.textContent.includes(${JSON.stringify("Query: " + expected)})`,
         ),
       );
-      check(`${engine}: ${selector} navigation`, true);
+      check(`${engine}: ${String(selector)} navigation`, true);
       await nav("/compare/");
     }
     for (const [selector, expected] of [
@@ -332,7 +332,7 @@ try {
           `document.querySelector('#request')?.textContent.includes(${JSON.stringify(expected)})`,
         ),
       );
-      check(`${engine}: ${selector} action and encoded fields`, true);
+      check(`${engine}: ${String(selector)} action and encoded fields`, true);
       if (selector.includes("post-form"))
         check(
           `${engine}: POST retains action query`,
@@ -409,15 +409,15 @@ try {
     ["blue", "rgb(40, 70, 140)", "rgb(242, 246, 250)"],
     ["dark-green", "rgb(115, 215, 155)", "rgb(17, 34, 23)"],
   ]) {
-    const sample = report.samples[`gecko-${mode}`];
-    if (!sample) throw new Error(`Missing ${mode} document sample`);
+    const sample = report.samples[`gecko-${String(mode)}`];
+    if (!sample) throw new Error(`Missing ${String(mode)} document sample`);
     check(
-      `${mode}: document theme`,
+      `${String(mode)}: document theme`,
       sample.h1.color === color && sample.body.background === background,
       sample,
     );
     check(
-      `${mode}: document fonts`,
+      `${String(mode)}: document fonts`,
       sample.h1.font === "Workbench, monospace" &&
         sample.body.font === "Cairo, sans-serif" &&
         sample.input.font === "VT323, sans-serif",

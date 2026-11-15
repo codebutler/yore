@@ -122,6 +122,7 @@ function glyphPath(strokes: string): Path {
   for (const stroke of strokes.split("|")) {
     stroke.split(" ").forEach((point, i) => {
       const [x, y] = point.split(",").map(Number);
+      if (x === undefined || y === undefined) return;
       const px = x - GLYPH_W / 2;
       const py = y - GLYPH_H / 2;
       if (i === 0) path.moveTo(px, py);
@@ -144,7 +145,9 @@ const PICK_POOL: readonly number[] = [
 ];
 
 function pick(): number {
-  return PICK_POOL[(Math.random() * PICK_POOL.length) | 0];
+  const index = PICK_POOL[(Math.random() * PICK_POOL.length) | 0];
+  if (index === undefined) throw new Error("Matrix glyph pool is empty");
+  return index;
 }
 
 // One paint per alpha step: glyphs fade through ALPHA_STEPS shades of the
@@ -224,6 +227,7 @@ workerCanvas()
 
       for (let si = col.strands.length - 1; si >= 0; si--) {
         const s = col.strands[si];
+        if (s === undefined) continue;
         s.pos += s.speed * dt;
         const cellPx = s.scale * CELL;
         const headRow = Math.floor(s.pos);
@@ -253,9 +257,11 @@ workerCanvas()
     p.saveLayer(GLOW);
     for (let i = 0; i < columns.length; i++) {
       const col = columns[i];
+      if (col === undefined) continue;
       const xCenter = i * CELL + CELL / 2;
       for (let si = col.strands.length - 1; si >= 0; si--) {
         const s = col.strands[si];
+        if (s === undefined) continue;
         const cellPx = s.scale * CELL;
         const headRow = Math.floor(s.pos);
         const unit = (s.scale / SCALE_MAX) * GLYPH_UNIT;
@@ -271,12 +277,14 @@ workerCanvas()
           const index = itemAt(s.chars, r);
           if (index === undefined) continue;
           const glyph = GLYPHS[index];
+          if (glyph === undefined) continue;
           const alpha =
             t === 0 ? HEAD_ALPHA * s.alphaMul : TRAIL_MAX_ALPHA * (1 - t / s.trail) * s.alphaMul;
           p.save();
           p.translate(xCenter, rowYTop + cellPx / 2);
           p.scale(glyph.mirrored ? -unit : unit, unit);
-          p.drawPath(glyph.path, GLYPH_PAINTS[Math.round(alpha * ALPHA_STEPS)]);
+          const paint = GLYPH_PAINTS[Math.round(alpha * ALPHA_STEPS)];
+          if (paint !== undefined) p.drawPath(glyph.path, paint);
           p.restore();
         }
       }

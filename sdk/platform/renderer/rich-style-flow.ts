@@ -122,14 +122,17 @@ export function richStyleFlow(
         );
       });
     };
-    for (let index = flow.from; index < flow.to; index++)
+    for (let index = flow.from; index < flow.to; index++) {
+      const child = container.childNodes[index];
+      if (!child) throw new RangeError(`Rich style child ${String(index)} is out of range`);
       visit(
-        container.childNodes[index],
+        child,
         [...flow.path, index],
         flow.source.offset({ path: flow.path, offset: index }),
         flow.source.offset({ path: flow.path, offset: index + 1 }),
         parent,
       );
+    }
     return Object.freeze({ ...flow, computed: parent, runs: Object.freeze(runs) });
   };
   const captured: RichComputedStyle = Object.freeze({

@@ -15,12 +15,7 @@ import { Window } from "../../sdk/gui/internal/widgets/window.ts";
 import { startNativeDesktop, createNativeStorage } from "./desktop.ts";
 const library = process.env.YORE_SKIA_FFI_LIBRARY;
 const gpu = process.env.YORE_SKIA_GPU_TESTS === "1";
-if (
-  import.meta.main &&
-  ["child", "verify"].includes(
-    required(process.argv[2], "scripts/native/external-file-drop-gpu.test.ts:11"),
-  )
-) {
+if (import.meta.main && ["child", "verify"].includes(process.argv[2] ?? "")) {
   const profile = required(process.argv[3], "scripts/native/external-file-drop-gpu.test.ts:12");
   const storage = createNativeStorage(profile);
   storage.local.set("yore.saver.disabled", "1");
@@ -276,7 +271,10 @@ if (
         const image = await screenshot();
         if (process.env.YORE_NATIVE_DROP_SCREENSHOT)
           await writeFile(
-            process.env.YORE_NATIVE_DROP_SCREENSHOT.replace(/\.png$/, `-${mode.split(" ")[0]}.png`),
+            process.env.YORE_NATIVE_DROP_SCREENSHOT.replace(
+              /\.png$/,
+              `-${String(mode.split(" ")[0])}.png`,
+            ),
             image,
           );
       }

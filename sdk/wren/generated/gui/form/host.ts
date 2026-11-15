@@ -6,6 +6,7 @@ import { compact, handleClass, literal, opt } from "../../../bindings/marshal.ts
 import * as M from "../../../../gui/form.ts";
 import * as D from "./index.ts";
 import { membersWindow } from "../toolkit/host.ts";
+import { wrapDocument } from "../document/host.ts";
 import { wrapWidget } from "../toolkit/host.ts";
 
 export const membersForm = (o: M.Form): ClassImpl<typeof D.Form> => {
@@ -70,6 +71,7 @@ export const bindings: readonly ServiceBinding[] = [
                           ? literal(r.minHeight, ["content"] as const)
                           : r.minHeight,
                   }))(r.frame),
+                  document: r.document == null ? undefined : wrapDocument.unwrap(r.document),
                 })(a.options),
         ),
       ),

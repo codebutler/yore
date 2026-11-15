@@ -12,6 +12,7 @@
 // API.
 
 import { observeActionFailure } from "./action-completion.ts";
+import { requiredItem } from "../../std/array.ts";
 import type { Color } from "../../std/color.ts";
 import type { JsonValue } from "../../std/json-value.ts";
 import { effect, type ReadSignal } from "../../std/signal.ts";
@@ -494,7 +495,8 @@ export class Menu {
     for (const item of this.#items) {
       if (!item.#visible) continue;
       if (item.#separator) {
-        if (out.length && !out[out.length - 1].separator) out.push({ separator: true });
+        if (out.length && !requiredItem(out, out.length - 1).separator)
+          out.push({ separator: true });
         continue;
       }
       if (item.#header) {
@@ -512,18 +514,23 @@ export class Menu {
       // A submenu: an item with items, or one that fills itself on open.
       if (item.#items.some((kid) => kid.#visible) || item.#opens.length)
         out.push({ ...look, items: item });
-      else
-        out.push({
+      else {
+        const row: MenuItem = {
           ...look,
           ...(item.#checked ? { current: true } : {}),
           ...(item.#indicator ? { indicator: item.#indicator } : {}),
           ...(item.#hint ? { shortcut: item.#hint } : {}),
           ...(item.#keepOpen ? { keepOpen: true } : {}),
           // An item nothing listens to runs nothing (a palette leaves it out).
-          ...(item.#clicks.length ? { action: () => item.#invoke() } : {}),
-        });
+        };
+        if (item.#clicks.length) {
+          const action: MenuItem["action"] = () => item.#invoke();
+          row.action = action;
+        }
+        out.push(row);
+      }
     }
-    while (out.length && out[out.length - 1].separator) out.pop();
+    while (out.length && requiredItem(out, out.length - 1).separator) out.pop();
     return out;
   }
 }

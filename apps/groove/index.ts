@@ -36,7 +36,10 @@ function newSong(): Song {
   const song = blankSong();
   const old = loadState();
   const micros = Math.round(60e6 / old.bpm);
-  song.tracks[0][0].data = [(micros >> 16) & 255, (micros >> 8) & 255, micros & 255];
+  const firstTrack = song.tracks[0];
+  const tempo = firstTrack?.[0];
+  if (!tempo) throw new Error("New MIDI song is missing its tempo event");
+  tempo.data = [(micros >> 16) & 255, (micros >> 8) & 255, micros & 255];
   let id = nextId(song);
   const drums = [
     {
@@ -51,10 +54,12 @@ function newSong(): Song {
   const pitches = [36, 38, 42, 46, 39, 45, 75, 51];
   old.pattern.forEach((row, v) => {
     row.forEach((on, step) => {
+      const pitch = pitches[v];
+      if (pitch === undefined) throw new Error(`Missing drum pitch for row ${v}`);
       if (on)
         drums.push(
-          { id: id++, tick: step * 120, status: 0x99, data: [pitches[v], 100] },
-          { id: id++, tick: step * 120 + 100, status: 0x89, data: [pitches[v], 0] },
+          { id: id++, tick: step * 120, status: 0x99, data: [pitch, 100] },
+          { id: id++, tick: step * 120 + 100, status: 0x89, data: [pitch, 0] },
         );
     });
   });

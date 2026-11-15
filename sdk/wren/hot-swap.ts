@@ -1,3 +1,4 @@
+import { defined as checkedInvariant } from "./invariants.ts";
 import { itemAt } from "../std/array.ts";
 // Edit and continue, the pure half: find and rename the class declaration a
 // hot swap compiles, and turn the fork's wrenReplaceMethods result into a
@@ -55,7 +56,7 @@ export function renameClassDeclaration(source: string, from: string, to: string)
       continue;
     }
     const match = /^class\s+([A-Za-z_][A-Za-z0-9_]*)/.exec(source.slice(i));
-    const before = i === 0 ? "" : source[i - 1];
+    const before = i === 0 ? "" : checkedInvariant(source[i - 1], "required source[i - 1]");
     if (match && !/[A-Za-z0-9_]/.test(before)) {
       if (match[1] !== from) return null;
       const at = i + match[0].length - from.length;

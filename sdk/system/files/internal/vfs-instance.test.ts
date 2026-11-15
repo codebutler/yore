@@ -1,11 +1,12 @@
 import { fixturePromise } from "../../../std/testing/promise.ts";
 import { required as requireFixture } from "../../../std/testing/required.ts";
+import { createFetchFileContentHost } from "../../../platform/fetch-file-content.ts";
 import { bindFileSystem } from "./files-binding.ts";
 import { invalidate } from "./changes.ts";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { expect, test } from "bun:test";
-import { mkdtempSync } from "node:fs";
+import { mkdtempSync, rmSync } from "node:fs";
 import { readFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 import {
@@ -216,6 +217,56 @@ test("upload source dispatches mounted range reads without asking for a full Blo
   }
 });
 
+test("a backend's readsBytes keeps record bytes for the paths it does not serve", async () => {
+  // The Neighbors composite streams one source's files and not another's:
+  // the paths it does not serve must read exactly as they would from a
+  // backend with no readBlob (YoreNet's body-in-record reads, data: URLs).
+  const rootDirectory = mkdtempSync(join(tmpdir(), "yore-vfs-reads-bytes-"));
+  const vfs = createNativeVfs({ rootDirectory, catalog });
+  const served: string[] = [];
+  const backend: BackendFs = {
+    async list() {
+      return [];
+    },
+    async stat(sub) {
+      if (sub === "/body.txt")
+        return { id: "b", type: "note", name: "body.txt", path: sub, body: "inline" };
+      if (sub === "/pic.png")
+        return {
+          id: "p",
+          type: "image",
+          name: "pic.png",
+          path: sub,
+          body: "data:image/png;base64,AA==",
+        };
+      return { id: "s", type: "file", name: "stream.bin", path: sub, size: 3 };
+    },
+    readsBytes: (sub) => sub === "/stream.bin",
+    async readBlob(sub) {
+      served.push(sub);
+      return new Blob(["abc"]);
+    },
+    async openReadSource(sub) {
+      served.push("range " + sub);
+      return { size: 3, read: async () => Uint8Array.of(97), close: async () => {} };
+    },
+  };
+  try {
+    await vfs.init();
+    vfs.mount("/Mixed", backend);
+    expect(await (await vfs.readBlob("/Mixed/body.txt")).text()).toBe("inline");
+    expect(await vfs.readURL("/Mixed/pic.png")).toBe("data:image/png;base64,AA==");
+    expect(await vfs.openReadSource("/Mixed/body.txt")).toBeInstanceOf(Blob);
+    expect(served).toEqual([]);
+    expect(await (await vfs.readBlob("/Mixed/stream.bin")).text()).toBe("abc");
+    const source = await vfs.openReadSource("/Mixed/stream.bin");
+    expect(source instanceof Blob).toBe(false);
+    expect(served).toEqual(["/stream.bin", "range /stream.bin"]);
+  } finally {
+    await vfs.dispose();
+  }
+});
+
 test("Apps presents installed Wap copies read only while Home holds their editable source", async () => {
   const rootDirectory = mkdtempSync(join(tmpdir(), "yore-apps-readonly-"));
   const vfs = createNativeVfs({ rootDirectory, catalog });
@@ -357,6 +408,40 @@ test("hidden Home records remain addressable without appearing in listings", asy
   }
 });
 
+test("readTexts reads many files at once as readText reads each, null where there is none", async () => {
+  const rootDirectory = mkdtempSync(join(tmpdir(), "yore-vfs-texts-"));
+  const vfs = createNativeVfs({ rootDirectory, catalog });
+  try {
+    await vfs.init();
+    // A folder with enough files to be listed once, and one looked up by name.
+    await vfs.mkdir("/Home/Many");
+    await vfs.mkdir("/Home/Few");
+    const paths: string[] = [];
+    for (let i = 0; i < 40; i++) {
+      const path = `/Home/Many/task ${String(i)}`;
+      await vfs.write(path, { type: "task", body: JSON.stringify({ id: i }) });
+      paths.push(path);
+    }
+    await vfs.write("/Home/Few/a.txt", { type: "file", body: "plain" });
+    await vfs.writeBlob("/Home/Few/b.bin", new TextEncoder().encode("from a blob"));
+    paths.push(
+      "/Home/Few/a.txt",
+      "/Home/Few/b.bin",
+      "/Home/Few/missing",
+      "/Home/Many",
+      "/Nowhere/x",
+    );
+    const texts = await vfs.readTexts(paths);
+    expect(texts.length).toBe(paths.length);
+    for (let i = 0; i < 40; i++)
+      expect(texts[i]).toBe(await vfs.readText(requireFixture(paths[i], "expected paths[i]")));
+    expect(texts.slice(40)).toEqual(["plain", "from a blob", null, null, null]);
+  } finally {
+    await vfs.dispose();
+    rmSync(rootDirectory, { recursive: true, force: true });
+  }
+});
+
 test("Games omits an empty Beta folder and shows it when a beta game exists", async () => {
   const rootDirectory = mkdtempSync(join(tmpdir(), "yore-vfs-beta-"));
   const empty = createNativeVfs({ rootDirectory, catalog });
@@ -495,7 +580,11 @@ test("dispose drains an admitted readURL before revoking its late object URL", a
       return baseUserFs.stat(path);
     },
   };
-  const instance = createVfsInstance({ userFs, mountedVolumes: appVolumes(userFs, catalog) });
+  const instance = createVfsInstance({
+    userFs,
+    mountedVolumes: appVolumes(userFs, catalog),
+    fileContent: createFetchFileContentHost(new URL("../../../../", import.meta.url)),
+  });
   let url: string | null = null;
   try {
     await instance.init();
@@ -714,4 +803,85 @@ test("host suspension closes sessions without retiring the filesystem, and teard
     await vfs.dispose();
   }
   expect(removed).toBe(1);
+});
+
+test("persisted legacy null kinds and string icons remain readable alongside new records", async () => {
+  const rootDirectory = mkdtempSync(join(tmpdir(), "yore-legacy-file-records-"));
+  const backend = createNativeSqliteUserFs({ rootDirectory });
+  try {
+    await backend.init();
+    await backend.mkdir("/Documents");
+    // Seed the old persisted shape below the typed writer boundary.
+    await backend.write("/Documents/Legacy Mac", {
+      type: "file",
+      kind: null,
+      icon: "px-apple",
+      body: "legacy bytes",
+      macType: "APPL",
+      macCreator: "TEST",
+      creator: "executor",
+    });
+  } finally {
+    await backend.dispose();
+  }
+  const vfs = createNativeVfs({ rootDirectory, catalog: {} });
+  try {
+    await vfs.init();
+    const path = "/Home/Documents/Legacy Mac";
+    const legacy = await vfs.stat(path);
+    expect(legacy?.icon).toEqual({ base: "px-apple" });
+    expect(legacy?.macType).toBe("APPL");
+    expect(
+      await requireFixture(await vfs.readBlob(path), "expected (await vfs.readBlob(path))").text(),
+    ).toBe("legacy bytes");
+    expect((await vfs.list("/Home/Documents")).find((entry) => entry.path === path)?.icon).toEqual({
+      base: "px-apple",
+    });
+    await applicationVfs(vfs).write("/Home/Documents/New Mac", {
+      type: "file",
+      icon: { base: "px-apple" },
+      body: "new bytes",
+      macType: "APPL",
+      macCreator: "TEST",
+      creator: "executor",
+    });
+    expect((await vfs.stat("/Home/Documents/New Mac"))?.kind).toBeUndefined();
+    expect((await vfs.stat("/Home/Documents/New Mac"))?.icon).toEqual(legacy?.icon);
+  } finally {
+    await vfs.dispose();
+    rmSync(rootDirectory, { recursive: true, force: true });
+  }
+});
+
+test("a patch replacing a Blob, a fork or the payload, is never taken for a no-op", async () => {
+  // A Blob stringifies to "{}", so a JSON comparison once called a second
+  // resource fork "unchanged" and dropped it (an AppleShare Mac's Desktop
+  // file kept its first 286 bytes after the Finder wrote 26,904).
+  const rootDirectory = mkdtempSync(join(tmpdir(), "yore-vfs-patch-blob-"));
+  const vfs = createNativeVfs({ rootDirectory, catalog: {} });
+  try {
+    await vfs.init();
+    const path = "/Home/Desktop file";
+    const entry = await vfs.write(path, { type: "file", size: 0 });
+    const id = entry.id as string;
+    const fork = (n: number) => ({ forks: { rsrc: new Blob([new Uint8Array(n).fill(7)]) } });
+    await vfs.patchById(id, fork(286));
+    expect((await vfs.readFork(path, "rsrc"))?.size).toBe(286);
+    await vfs.patchById(id, fork(26_904));
+    expect((await vfs.readFork(path, "rsrc"))?.size).toBe(26_904);
+    await vfs.patch(path, fork(12));
+    expect((await vfs.readFork(path, "rsrc"))?.size).toBe(12);
+    // Plain values still compare by content: equal ones are skipped.
+    await vfs.patchById(id, { macType: "TEXT", meta: { x: 1, tags: ["a"] } });
+    let notified = 0;
+    const watch = vfs.watch(path, () => notified++);
+    await vfs.patchById(id, { macType: "TEXT", meta: { x: 1, tags: ["a"] } });
+    expect(notified).toBe(0);
+    await vfs.patchById(id, { meta: { x: 1, tags: ["b"] } });
+    expect((await vfs.stat(path))?.meta).toEqual({ x: 1, tags: ["b"] });
+    watch.cancel();
+  } finally {
+    await vfs.dispose();
+    rmSync(rootDirectory, { recursive: true, force: true });
+  }
 });

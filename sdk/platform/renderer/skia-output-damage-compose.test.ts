@@ -31,7 +31,12 @@ import {
   resetOutputDamageDebug,
   setOutputDamageDebug,
 } from "./output-damage-debug.ts";
-import { BLIT_OCCLUDED, setPaintTraceEnabled, type PaintTraceFrame } from "./skia-paint-trace.ts";
+import {
+  BLIT_OCCLUDED,
+  BLIT_SKIPPED,
+  setPaintTraceEnabled,
+  type PaintTraceFrame,
+} from "./skia-paint-trace.ts";
 import type { SkiaImage } from "./skia-api.ts";
 import type { EffectMeshResource, SkiaEffectMeshBackend } from "./skia-effect-mesh.ts";
 import type { Rect } from "./types.ts";
@@ -848,17 +853,26 @@ test("running window effects compose a full frame", async () => {
   d.full();
   expect(rectsOf(d.age1().damage)).toEqual([]);
   void effects.morphResize(a.tree.scene.rootId, () => a.root.setGeometry({ width: 280 }));
-  const running = d.age1();
-  expect(running.damage.kind).toBe("full");
+  // Running: the morph's frames are full (it starts inside `paint`).
+  expect(d.age1().damage.kind).toBe("full");
   now += 1000;
-  // The run ends inside this frame's paint.
+  // The exact sequence from the frame the run ends: full, full, full, quiet.
+  // 1. The run ends inside this frame's paint (its last frame plans full).
   expect(d.age1().damage.kind).toBe("full");
-  // The frame after it is full once (the effects' settle frame); the
-  // window's own geometry change may take one more; then quiet.
+  // 2. The effects' settle frame. The window lays out at its own geometry
+  //    again after the morph (`#finish` flushes it): its third input change
+  //    in a row, so it re-prepares direct, and a direct window presents with
+  //    null bounds.
   expect(d.age1().damage.kind).toBe("full");
-  let quiet = false;
-  for (let i = 0; i < 3 && !quiet; i++) quiet = damageIsQuiet(d.age1().damage);
-  expect(quiet).toBe(true);
+  expect(a.tree.blitPlanKind()).toBe("direct");
+  expect(a.tree.presentation([0, 0]).bounds).toBeNull();
+  // 3. Full again: the last frame presented the window with null bounds,
+  //    and null bounds diffed against a rect are the whole output. The
+  //    window records again and has bounds.
+  expect(d.age1().damage.kind).toBe("full");
+  expect(a.tree.presentation([0, 0]).bounds).not.toBeNull();
+  // 4. Quiet.
+  expect(damageIsQuiet(d.age1().damage)).toBe(true);
 });
 
 function damageIsQuiet(damage: OutputDamage): boolean {
@@ -1300,6 +1314,250 @@ test("a wobble cancelled mid-drag draws the window where it went", async () => {
   d.check();
 });
 
+// Output damage follow-up (B1 review): the surface loses its meshes (a GPU
+// context lost to the CPU fallback) while effects are mid-run. Each effect
+// lands its end state (`#dropMeshEffects`), and every frame after it is
+// what a full compose of the same state shows.
+
+/** `drawingBackend`, whose meshes go away while `gpu.on` is false. */
+function losableEffects(d: ReturnType<typeof desk>, now: () => number, gpu: { on: boolean }) {
+  const effects = new SkiaWindowEffects(
+    kit,
+    { ...drawingBackend(), available: () => gpu.on },
+    () => d.trees,
+    () => {},
+    now,
+    () => false,
+  );
+  disposers.push(() => {
+    effects.dispose();
+  });
+  d.useEffects(effects);
+  return effects;
+}
+
+/** Every image the effects snapshot from an offscreen of their own (the
+ *  surfaces they make while painting), until `restore`. */
+function effectSnapshots(d: ReturnType<typeof desk>, effects: SkiaWindowEffects) {
+  const snapshots: object[] = [];
+  const offscreens = new WeakSet();
+  const canvasProto = Object.getPrototypeOf(d.surface.getCanvas()) as {
+    makeSurface(info: unknown): object | null;
+  };
+  const surfaceProto = Object.getPrototypeOf(d.surface) as { makeImageSnapshot(): SkiaImage };
+  const makeSurfaceValue: unknown = Object.getOwnPropertyDescriptor(
+    canvasProto,
+    "makeSurface",
+  )?.value;
+  const makeImageSnapshotValue: unknown = Object.getOwnPropertyDescriptor(
+    surfaceProto,
+    "makeImageSnapshot",
+  )?.value;
+  if (typeof makeSurfaceValue !== "function" || typeof makeImageSnapshotValue !== "function")
+    throw new Error("CanvasKit snapshot methods are unavailable.");
+  const paint = effects.paint.bind(effects);
+  let painting = false;
+  effects.paint = (...args) => {
+    painting = true;
+    try {
+      paint(...args);
+    } finally {
+      painting = false;
+    }
+  };
+  canvasProto.makeSurface = function (this: unknown, info: unknown) {
+    const made: unknown = Reflect.apply(makeSurfaceValue, this, [info]);
+    if (painting && made) offscreens.add(made);
+    return made;
+  };
+  surfaceProto.makeImageSnapshot = function (this: object) {
+    const image: unknown = Reflect.apply(makeImageSnapshotValue, this, []);
+    if (offscreens.has(this)) {
+      if (typeof image !== "object" || image === null) throw new Error("Expected image snapshot.");
+      snapshots.push(image);
+    }
+    return image;
+  };
+  return {
+    snapshots,
+    restore(this: void) {
+      canvasProto.makeSurface = makeSurfaceValue as typeof canvasProto.makeSurface;
+      surfaceProto.makeImageSnapshot =
+        makeImageSnapshotValue as typeof surfaceProto.makeImageSnapshot;
+      effects.paint = paint;
+    },
+  };
+}
+
+test("a wobble dropped mid-gesture leaves the window where the drag put it", async () => {
+  const d = desk(640, 420);
+  const a = d.window(30, 20, "A");
+  d.window(380, 220, "B");
+  await d.settle();
+  let now = 0;
+  const gpu = { on: true };
+  const effects = losableEffects(d, () => now, gpu);
+  d.full();
+  const box = a.tree.rect(a.tree.scene.rootId);
+  const gesture = requireFixture(
+    effects.wobble([a.tree.scene.rootId], { x: box.left + 20, y: box.top + 10 }),
+    "Expected wobble gesture",
+  );
+  const drag = verifiedFrames(d, 4, (frame) => {
+    now += 16;
+    a.root.setGeometry({ left: 30 + (frame + 1) * 20, top: 20 + (frame + 1) * 10 });
+  });
+  expect(drag.mismatches).toEqual([]);
+  expect(effects.animating).toBe(true);
+  gpu.on = false;
+  now += 16;
+  const lost = verifiedFrames(d, 3, () => (now += 16));
+  expect(lost.mismatches).toEqual([]);
+  expect(effects.animating).toBe(false);
+  // The gesture's own end is harmless once the wobble is gone.
+  expect(() => {
+    gesture.release();
+  }).not.toThrow();
+  const rect = a.tree.rect(a.tree.scene.rootId);
+  expect({ left: rect.left, top: rect.top }).toEqual({ left: 110, top: 60 });
+  d.check();
+});
+
+test("a sheet dropped mid-flight lands its last step", async () => {
+  const d = desk(640, 420);
+  const parent = d.window(60, 40, "Parent");
+  const sheet = d.window(80, 70, "Sheet");
+  await d.settle();
+  let now = 0;
+  const gpu = { on: true };
+  const effects = losableEffects(d, () => now, gpu);
+  d.full();
+  const neck = () => {
+    const r = parent.tree.rect(parent.tree.scene.rootId);
+    return { left: r.left + 40, top: r.top + 20, width: 120, height: 4 };
+  };
+  const steps: number[] = [];
+  const slid = effects.sheet(sheet.tree.scene.rootId, neck, "minimize", (progress) => {
+    steps.push(progress);
+    parent.root.setGeometry({ left: 60 + Math.round(progress * 50), top: 40 });
+  });
+  const flight = verifiedFrames(d, 3, () => (now += 40));
+  expect(flight.mismatches).toEqual([]);
+  expect(steps.at(-1)).toBeLessThan(1);
+  gpu.on = false;
+  const lost = verifiedFrames(d, 3, () => (now += 40));
+  expect(lost.mismatches).toEqual([]);
+  expect(await slid).toBe(true);
+  expect(effects.animating).toBe(false);
+  expect(steps.at(-1)).toBe(1);
+  expect(parent.tree.rect(parent.tree.scene.rootId).left).toBe(110);
+  d.check();
+});
+
+test("a reveal dissolve dropped mid-flight ends shown", async () => {
+  const d = desk(640, 420);
+  const a = d.window(30, 20, "A");
+  d.window(380, 220, "B");
+  await d.settle();
+  let now = 0;
+  const gpu = { on: true };
+  const effects = losableEffects(d, () => now, gpu);
+  d.full();
+  const revealed = effects.reveal([a.tree.scene.rootId], "fade");
+  const flight = verifiedFrames(d, 3, () => (now += 40));
+  expect(flight.mismatches).toEqual([]);
+  expect(effects.animating).toBe(true);
+  gpu.on = false;
+  const lost = verifiedFrames(d, 3, () => (now += 40));
+  expect(lost.mismatches).toEqual([]);
+  expect(await revealed).toBe(true);
+  expect(effects.animating).toBe(false);
+  expect(a.tree.visible).toBe(true);
+  d.check();
+});
+
+test("a pending close capture resolves when the surface loses its meshes", async () => {
+  const d = desk(640, 420);
+  d.window(30, 20, "A");
+  const b = d.window(380, 220, "B");
+  await d.settle();
+  let now = 0;
+  const gpu = { on: true };
+  const effects = losableEffects(d, () => now, gpu);
+  d.full(); // `hostsEnabled` needs a painted frame.
+  const { snapshots, restore } = effectSnapshots(d, effects);
+  disposers.push(() => {
+    restore();
+  });
+  const captured = effects.prepareCloseCapture([b.tree.scene.rootId]);
+  // Lost before the frame that would capture it: it resolves without one.
+  gpu.on = false;
+  const lost = verifiedFrames(d, 1, () => (now += 16));
+  expect(lost.mismatches).toEqual([]);
+  const release = await captured;
+  expect(snapshots).toEqual([]);
+  expect(() => {
+    release();
+  }).not.toThrow();
+  // The close's dissolve then has no mesh to play: the window just goes.
+  effects.dissolve("fade", [b.tree.scene.rootId], null);
+  expect(effects.animating).toBe(false);
+  b.close();
+  const after = verifiedFrames(d, 2, () => (now += 16));
+  expect(after.mismatches).toEqual([]);
+  d.check();
+});
+
+test("held minimized and prepared-close snapshots are deleted when the meshes go", async () => {
+  const d = desk(1024, 640);
+  const a = d.window(30, 20, "A");
+  const b = d.window(700, 300, "B");
+  await d.settle();
+  let now = 0;
+  const gpu = { on: true };
+  const effects = losableEffects(d, () => now, gpu);
+  d.full();
+  const { snapshots, restore } = effectSnapshots(d, effects);
+  try {
+    const target = { left: 300, top: 610, width: 60, height: 24 };
+    const minimized = effects.genieMinimize(
+      a.tree.scene.rootId,
+      target,
+      [a.tree.scene.rootId],
+      () => {
+        a.tree.visible = false;
+      },
+    );
+    const genie = verifiedFrames(d, 16, () => (now += 40));
+    expect(genie.mismatches).toEqual([]);
+    expect(await minimized).toBe(true);
+    const captured = effects.prepareCloseCapture([b.tree.scene.rootId]);
+    verifiedFrames(d, 1, () => (now += 16));
+    await captured;
+    // Held: A's minimized snapshot (its later restore's source) and B's
+    // prepared close snapshot.
+    expect(snapshots.filter((image) => !snapshotDeleted(image))).toHaveLength(2);
+    gpu.on = false;
+    const lost = verifiedFrames(d, 2, () => (now += 16));
+    expect(lost.mismatches).toEqual([]);
+    expect(snapshots.every((image) => snapshotDeleted(image))).toBe(true);
+    // A stays minimized, B shown.
+    expect(a.tree.visible).toBe(false);
+    expect(b.tree.visible).toBe(true);
+    d.check();
+    // Back on a GPU, a restore captures the live window, not the old snapshot.
+    gpu.on = true;
+    a.tree.visible = true;
+    const restored = effects.genieRestore(a.tree.scene.rootId, target, [a.tree.scene.rootId]);
+    const restore = verifiedFrames(d, 16, () => (now += 40));
+    expect(restore.mismatches).toEqual([]);
+    expect(await restored).toBe(true);
+    d.check();
+  } finally {
+    restore();
+  }
+});
+
 test("a run queued by a prepare-time callback after a bounded read composes the frame whole", async () => {
   const d = desk(1024, 640);
   const a = d.window(30, 20, "A");
@@ -1365,6 +1623,14 @@ function workerHost(frames: SkiaImage[]): SkiaWorkerSurfaces {
   };
 }
 
+function snapshotDeleted(image: object): boolean {
+  const isDeleted: unknown = Reflect.get(image, "isDeleted");
+  if (typeof isDeleted !== "function") throw new Error("Expected image deletion probe.");
+  const deleted: unknown = Reflect.apply(isDeleted, image, []);
+  if (typeof deleted !== "boolean") throw new Error("Image deletion probe returned a non-boolean.");
+  return deleted;
+}
+
 function grey(width: number, height: number, level: number): SkiaImage {
   return requireFixture(
     kit.MakeImage(
@@ -1382,21 +1648,41 @@ function grey(width: number, height: number, level: number): SkiaImage {
   );
 }
 
-/** The paint trace's outcomes for one root in the frame `run` draws. */
+/** The paint trace's outcomes for one root in the first frame `run` draws
+ *  (the age-1 frame of a `d.check()`, not the full compose after it),
+ *  selected by the trace's frame number, not by its place in the ring. */
 function outcomesOf(tree: SkiaTree, run: () => void): string[] {
   setPaintTraceEnabled(true);
-  try {
-    run();
-    const frames = requireFixture(
+  const traced = () =>
+    requireFixture(
       (globalThis as { yoreSkiaPaint?: { frames(): PaintTraceFrame[] } }).yoreSkiaPaint,
-      "Expected benchmark fixture: (\n      globalThis as { yoreSkiaPaint?: { frames(): PaintTraceFrame[] } }\n    ).yoreSkiaPaint",
+      "Expected paint trace global",
     ).frames();
-    return requireFixture(frames.at(-1), "Expected benchmark fixture: frames\n      .at(-1)")
+  try {
+    const before = traced().at(-1)?.frame ?? -1;
+    run();
+    const frame = traced().find((f) => f.frame > before);
+    expect(frame).toBeDefined();
+    return requireFixture(frame, "Expected a new paint trace frame")
       .paints.filter((paint) => paint.root === tree.scene.rootId)
       .map((paint) => paint.outcome);
   } finally {
     setPaintTraceEnabled(false);
   }
+}
+
+/** The output-damage frames (`yoreOutputDamage.frames()`) recorded while
+ *  `run` draws, selected by their recorded frame number. */
+function damageFramesOf(run: () => void): { verified?: string; age: 0 | 1 }[] {
+  const recorded = () =>
+    (
+      globalThis as {
+        yoreOutputDamage?: { frames(): { frame: number; verified?: string; age: 0 | 1 }[] };
+      }
+    ).yoreOutputDamage?.frames() ?? [];
+  const before = recorded().at(-1)?.frame ?? -1;
+  run();
+  return recorded().filter((frame) => frame.frame > before);
 }
 
 for (const verify of [false, true])
@@ -1455,8 +1741,11 @@ for (const verify of [false, true])
     // is occluded in that pass, not just outside the damage.
     upper.buttons[0].text("Uno");
     upper.mounted.flush();
-    const covered = outcomesOf(lower.tree, () => {
-      result = d.age1();
+    let covered: string[] = [];
+    const coveredFrames = damageFramesOf(() => {
+      covered = outcomesOf(lower.tree, () => {
+        result = d.age1();
+      });
     });
     expect(rectsOf(result.damage).length).toBeGreaterThan(0);
     expect(covered).toContain(BLIT_OCCLUDED);
@@ -1466,16 +1755,7 @@ for (const verify of [false, true])
     const covering = pixels(d.surface);
     d.full();
     expect(maxDelta(covering, pixels(d.surface))).toBe(0);
-    if (verify) {
-      const frames = requireFixture(
-        (globalThis as { yoreOutputDamage?: { frames(): { verified?: string }[] } })
-          .yoreOutputDamage,
-        "Expected benchmark fixture: (\n        globalThis as { yoreOutputDamage?: { frames(): { verified?: string }[] } }\n      ).yoreOutputDamage",
-      ).frames();
-      expect(
-        requireFixture(frames.at(-2), "Expected benchmark fixture: frames.at(-2)").verified,
-      ).toBe("match");
-    }
+    if (verify) expect(coveredFrames.map((frame) => frame.verified)).toEqual(["match"]);
     // Uncovered: the upper window closes; the lower one is presented with its
     // latest frame, and its worker gets the callback.
     upper.close();
@@ -1593,11 +1873,14 @@ test("a window whose effect is running is not opaque", async () => {
   d.age1();
   expect(effects.animating).toBe(true);
   expect(upper.tree.presentation([0, 0]).opaque).toBeNull();
-  // The effect frames are full composes: the result is what one shows.
+  // The effect frames are full composes: the result is what one shows,
+  // and the window beneath is drawn, not occluded.
   lower.swatch.background(Color.rgb(220, 30, 30));
   lower.mounted.flush();
   now += 100;
-  d.check();
+  const outcomes = outcomesOf(lower.tree, () => d.check());
+  expect(outcomes.length).toBeGreaterThan(0);
+  expect(outcomes).not.toContain(BLIT_OCCLUDED);
   now += 1000;
   d.check();
   d.check();
@@ -1689,8 +1972,11 @@ test("a partly covered root that paints live is painted once per pass, pixels eq
     }
   };
   let result!: ReturnType<typeof d.age1>;
+  let frames: { verified?: string; age: 0 | 1 }[] = [];
   try {
-    result = d.age1();
+    frames = damageFramesOf(() => {
+      result = d.age1();
+    });
   } finally {
     lower.tree.blit = blit;
   }
@@ -1704,13 +1990,7 @@ test("a partly covered root that paints live is painted once per pass, pixels eq
   // The oracle composed the same state whole, in the same frame and with the
   // same live paint: a later full compose would draw the settled window from
   // its picture instead, which differs by rounding.
-  const frames = requireFixture(
-    (globalThis as { yoreOutputDamage?: { frames(): { verified?: string }[] } }).yoreOutputDamage,
-    "Expected benchmark fixture: (\n    globalThis as { yoreOutputDamage?: { frames(): { verified?: string }[] } }\n  ).yoreOutputDamage",
-  ).frames();
-  expect(requireFixture(frames.at(-1), "Expected benchmark fixture: frames.at(-1)").verified).toBe(
-    "match",
-  );
+  expect(frames.map((frame) => frame.verified)).toEqual(["match"]);
 });
 
 for (const scale of [1, 1.5])
@@ -1825,7 +2105,7 @@ for (const scale of [1, 1.5])
 // the nodes involved at age 1, and the pixels equal a full compose.
 
 /** A taskbar-shaped display-list root of buttons and, optionally, a
- *  spinner, mounted at (40, 30) on a 400x200 desk. */
+ *  spinner, mounted at (10, 30) on a 400x200 desk. */
 function buttonBar(spinner = false) {
   const buttons = [
     new Button("One").w(80).h(24),
@@ -1892,6 +2172,7 @@ test("a display list whose only change is focus composes just the focused button
   expect(tree.focus).toBe(bar.buttons[1].id);
   const result = d.check();
   const rects = rectsOf(result.damage);
+  expect(rects.length).toBeGreaterThan(0);
   const caption = tree.rect(bar.caption.id);
   const third = tree.rect(bar.buttons[2].id);
   for (const rect of rects) {
@@ -1933,9 +2214,254 @@ test("a display list that re-records while a node animates joins the animating r
   expect(covered(caption)).toBe(true);
   expect(covered(spinner)).toBe(true);
   expect(area(rects)).toBeLessThan(380 * 40);
-  // A hover change in the same record joins in too.
-  const one = tree.rect(bar.buttons[0].id);
-  d.renderer.pointer(tree, { type: "move", x: one.left + 10, y: one.top + 10 });
+  // A hover change in the same record joins in too: with the pointer
+  // already over the bar (on the second button), the caption changes again
+  // and the pointer moves to the first button, in one frame.
+  const one = tree.rect(requireFixture(bar.buttons[0], "Expected first button").id);
+  const two = tree.rect(requireFixture(bar.buttons[1], "Expected second button").id);
+  d.renderer.pointer(tree, { type: "move", x: two.left + 10, y: two.top + 10 });
   clock.t += 125;
   d.check();
+  bar.caption.text("Done");
+  mounted.flush();
+  d.renderer.pointer(tree, { type: "move", x: one.left + 10, y: one.top + 10 });
+  expect(tree.hover).toBe(requireFixture(bar.buttons[0], "Expected first bar button").id);
+  clock.t += 125;
+  const joined = rectsOf(d.check().damage);
+  const joinedCovers = (inner: Rect) =>
+    joined.some(
+      (r) =>
+        r.left <= inner.left &&
+        r.top <= inner.top &&
+        r.right >= inner.right &&
+        r.bottom >= inner.bottom,
+    );
+  expect(joinedCovers(one)).toBe(true);
+  expect(joinedCovers(tree.rect(bar.caption.id))).toBe(true);
+  expect(joinedCovers(spinner)).toBe(true);
 });
+
+test("a display list's paint-only widget motion composes just the moving node", async () => {
+  const clock: Clock = {
+    t: 0,
+    now() {
+      return this.t;
+    },
+  };
+  const d = desk(400, 200, 1, { clock });
+  const bar = buttonBar();
+  const icon = new Box()
+    .w(16)
+    .h(16)
+    .background(Color.rgb(40, 90, 160))
+    .brightness(1);
+  bar.root.child(icon);
+  const { tree, mounted } = d.box(bar.root, 10, 30);
+  await d.settle();
+  // A tray flash: the icon's brightness rises over 220 ms.
+  icon.motion(["brightness"], 220, "linear").brightness(1.6);
+  mounted.flush();
+  d.check();
+  expect(tree.widgetMotion.active).toBe(true);
+  const box = tree.rect(icon.id);
+  for (const t of [40, 80, 120, 160, 200]) {
+    clock.t = t;
+    const rects = rectsOf(d.check().damage);
+    expect(tree.blitPlanKind()).toBe("around");
+    expect(rects.length).toBeGreaterThan(0);
+    // The icon (rounded out and outset for antialiasing), not the bar.
+    for (const rect of rects) {
+      expect(rect.left).toBeGreaterThanOrEqual(box.left - 4);
+      expect(rect.right).toBeLessThanOrEqual(box.right + 4);
+      expect(rect.top).toBeGreaterThanOrEqual(box.top - 4);
+      expect(rect.bottom).toBeLessThanOrEqual(box.bottom + 4);
+    }
+  }
+  clock.t = 260;
+  d.check();
+  clock.t = 300;
+  d.check();
+  expect(tree.widgetMotion.active).toBe(false);
+  expect(damageIsQuiet(d.check().damage)).toBe(true);
+});
+
+test("the verify oracle leaves each root's presented canvases as the frame's own compose did", async () => {
+  // The oracle's whole compose samples every root's canvases, ones the
+  // clipped frame left on screen unchanged too; on a match the frame
+  // presents what its own compose sampled, so worker callbacks and video
+  // presentation do not change with the oracle on.
+  const run = async (verify: boolean) => {
+    resetOutputDamageDebug();
+    setOutputDamageDebug({ verify });
+    const frames: SkiaImage[] = [];
+    const d = desk(640, 420, 1, { workerSurfaces: workerHost(frames) });
+    const canvas = new Canvas().w(40).h(30);
+    const a = d.window(20, 20, "A", new Box().w(120).h(80).p(8).child(canvas));
+    const b = d.window(360, 40, "B");
+    project(d.renderer, a.tree, frameState(false));
+    project(d.renderer, b.tree, frameState(true));
+    await d.settle();
+    transferCanvasToWorker(canvas, 40, 30, { context: "webgl" });
+    a.mounted.flush();
+    await d.settle();
+    await Promise.resolve();
+    frames.push(grey(40, 30, 120));
+    commitCanvasWorkerFrame(canvas);
+    d.full();
+    // A full frame samples it.
+    expect([...a.tree.presentedCanvases]).toEqual([canvas.id]);
+    d.age1();
+    // A change in B alone: A is on screen unchanged, its canvas not sampled.
+    requireFixture(b.buttons[0], "Expected first button in B").text("Uno");
+    b.mounted.flush();
+    const result = d.age1();
+    expect(rectsOf(result.damage).length).toBeGreaterThan(0);
+    const frame = (
+      globalThis as { yoreOutputDamage?: { frames(): { verified?: string }[] } }
+    ).yoreOutputDamage
+      ?.frames()
+      .at(-1);
+    return { canvases: [...a.tree.presentedCanvases], verified: frame?.verified };
+  };
+  const off = await run(false);
+  const on = await run(true);
+  expect(on.verified).toBe("match");
+  expect(off.canvases).toEqual([]);
+  expect(on.canvases).toEqual(off.canvases);
+});
+
+test("a root drawn in one damage pass records no skip for the passes it misses", async () => {
+  const d = desk(640, 420);
+  const a = d.window(20, 20, "A");
+  const b = d.window(400, 40, "B");
+  const c = d.window(400, 240, "C");
+  await d.settle();
+  d.age1();
+  // Two changes far apart: one pass over A, one over B; C meets neither.
+  requireFixture(a.buttons[0], "Expected first button in A").text("Uno");
+  requireFixture(b.buttons[0], "Expected first button in B").text("Uno");
+  a.mounted.flush();
+  b.mounted.flush();
+  setPaintTraceEnabled(true);
+  try {
+    const result = d.age1();
+    expect(rectsOf(result.damage).length).toBeGreaterThanOrEqual(2);
+    const paints = requireFixture(
+      requireFixture(
+        (globalThis as { yoreSkiaPaint?: { frames(): PaintTraceFrame[] } }).yoreSkiaPaint,
+        "Expected paint trace global",
+      )
+        .frames()
+        .at(-1),
+      "Expected paint trace frame",
+    ).paints;
+    const outcomes = (tree: SkiaTree) =>
+      paints.filter((paint) => paint.root === tree.scene.rootId).map((paint) => paint.outcome);
+    expect(outcomes(a.tree)).not.toContain(BLIT_SKIPPED);
+    expect(outcomes(b.tree)).not.toContain(BLIT_SKIPPED);
+    // Once, however many passes it missed.
+    expect(outcomes(c.tree).filter((outcome) => outcome === BLIT_SKIPPED)).toHaveLength(1);
+  } finally {
+    setPaintTraceEnabled(false);
+  }
+});
+
+test("the compose's background paint is deleted when the renderer releases its engine objects", async () => {
+  const proto = kit.Paint.prototype as { setBlendMode(mode: unknown): void };
+  const setBlendModeValue: unknown = Object.getOwnPropertyDescriptor(proto, "setBlendMode")?.value;
+  if (typeof setBlendModeValue !== "function")
+    throw new Error("Paint setBlendMode is unavailable.");
+  const sources: Array<{ isDeleted(): boolean }> = [];
+  proto.setBlendMode = function (this: { isDeleted(): boolean }, mode: unknown) {
+    if (mode === kit.BlendMode.Src) sources.push(this);
+    Reflect.apply(setBlendModeValue, this, [mode]);
+  };
+  try {
+    const d = desk(320, 240);
+    const a = d.window(20, 20, "A");
+    await d.settle();
+    requireFixture(a.buttons[0], "Expected first button in A").text("Uno");
+    a.mounted.flush();
+    d.age1();
+    const alive = () => sources.filter((paint) => !paint.isDeleted());
+    expect(alive().length).toBe(1);
+    d.renderer.releaseEngineObjects();
+    expect(alive()).toEqual([]);
+    // A later frame makes it again.
+    requireFixture(a.buttons[0], "Expected first button in A").text("One");
+    a.mounted.flush();
+    d.age1();
+    expect(alive().length).toBe(1);
+    d.renderer.releaseEngineObjects();
+  } finally {
+    proto.setBlendMode = setBlendModeValue as typeof proto.setBlendMode;
+  }
+});
+
+for (const scale of [1, 1.5, 2]) {
+  test(`shade redraws only the moving edge at scale ${String(scale)}`, async () => {
+    const callbacks = new Set<(time: number) => void>();
+    const clock: Clock = {
+      t: 0,
+      now() {
+        return this.t;
+      },
+      frame(callback) {
+        callbacks.add(callback);
+        return () => {
+          callbacks.delete(callback);
+        };
+      },
+    };
+    const d = desk(800, 600, scale, { clock });
+    const stationary = d.box(
+      new Box()
+        .w(20)
+        .h(20)
+        .background(Color.rgb(50, 60, 70)),
+      10,
+      10,
+    );
+    const w = d.window(70, 60, "Shade", undefined, { width: 240, height: 280 });
+    await d.settle();
+    const advance = (time: number) => {
+      clock.t = time;
+      const pending = [...callbacks];
+      callbacks.clear();
+      for (const callback of pending) callback(time);
+    };
+    for (const collapsed of [true, false]) {
+      const start = clock.t;
+      w.root.applyFrameState({ collapsed });
+      d.check();
+      for (const elapsed of [25, 50, 75, 100, 125]) {
+        advance(start + elapsed);
+        const result = d.check();
+        // Only the rolling tree was pinned; both clocks restore independently.
+        expect(stationary.tree.pinClock(null)).toBeNull();
+        expect(w.tree.pinClock(null)).toBeNull();
+        const rects = rectsOf(result.damage);
+        expect(area(rects)).toBeGreaterThan(0);
+        expect(area(rects)).toBeLessThan(240 * 280 * scale * scale * 0.6);
+        // The unchanged title bar must not be inside the moving band's damage.
+        expect(rects.every((r) => r.top > 60 * scale)).toBe(true);
+      }
+      advance(start + 150);
+      d.check();
+      expect(w.tree.shade).toBeNull();
+    }
+    // A reversal midway through a roll still clears the old bottom shadow.
+    w.root.applyFrameState({ collapsed: true });
+    d.check();
+    advance(clock.t + 60);
+    d.check();
+    w.root.applyFrameState({ collapsed: false });
+    advance(clock.t + 30);
+    d.check();
+    // Content and position changes during shade still contribute their damage.
+    w.swatch.background(Color.rgb(240, 30, 30));
+    d.check();
+    w.tree.left += 37;
+    d.check();
+  });
+}

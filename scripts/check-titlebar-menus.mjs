@@ -146,7 +146,10 @@ export function findTitlebarMenuHooks(source, language = "ts") {
   }
   for (const match of code.matchAll(menubar)) {
     if (chainHasMenu(code, match.index + match[0].length))
-      add(lineOf(match.index), `a "${match[2]}" menu button is a menubar: make its items Commands`);
+      add(
+        lineOf(match.index),
+        `a "${String(match[2])}" menu button is a menubar: make its items Commands`,
+      );
   }
   if (language === "ts") {
     for (const match of code.matchAll(NEW_WINDOW)) {

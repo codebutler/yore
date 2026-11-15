@@ -22,7 +22,7 @@ use std::time::Duration;
 use wasmtime::{
     AsContextMut, Caller, Config, Engine, Extern, ExternType, Func, FuncType, Global, GlobalType,
     Instance, Memory, MemoryType, Module, Mutability, Ref, RefType, SharedMemory, Store,
-    StoreContextMut, Table, TableType, Tag, TagType, Val, ValType, WaitResult,
+    StoreContextMut, Table, TableType, Tag, TagType, Val, ValRaw, ValType, WaitResult,
 };
 
 // ── value encoding ──────────────────────────────────────────────────────────
@@ -151,6 +151,14 @@ struct FuncEntry {
     func: Func,
     params: Vec<u8>,
     results: Vec<u8>,
+    /// Every parameter and result is a number, so a call can pass the scratch
+    /// slots as raw values (`Func::call_unchecked`): no `Val` vectors, and no
+    /// second type check of arguments the caller already wrote by type.
+    numeric: bool,
+}
+
+fn all_numeric(codes: &[u8]) -> bool {
+    codes.iter().all(|c| matches!(*c, T_I32 | T_I64 | T_F32 | T_F64))
 }
 
 struct ThreadState {
@@ -251,11 +259,10 @@ fn func_id(func: Func, ctx: &mut StoreContextMut<'_, ()>) -> i64 {
         return *id;
     }
     let ty = func.ty(&*ctx);
-    st.funcs.push(FuncEntry {
-        func,
-        params: ty.params().map(|t| code_of(&t)).collect(),
-        results: ty.results().map(|t| code_of(&t)).collect(),
-    });
+    let params: Vec<u8> = ty.params().map(|t| code_of(&t)).collect();
+    let results: Vec<u8> = ty.results().map(|t| code_of(&t)).collect();
+    let numeric = all_numeric(&params) && all_numeric(&results);
+    st.funcs.push(FuncEntry { func, params, results, numeric });
     let id = (st.funcs.len() - 1) as i64;
     st.func_ids.insert(key, id);
     id
@@ -416,7 +423,8 @@ pub extern "C" fn yw_func_new_host(host_id: i32, nparams: i32, nresults: i32) ->
         })
     });
     let key = with_store(|mut ctx| func.to_raw(&mut ctx) as usize);
-    st.funcs.push(FuncEntry { func, params, results });
+    let numeric = all_numeric(&params) && all_numeric(&results);
+    st.funcs.push(FuncEntry { func, params, results, numeric });
     let id = (st.funcs.len() - 1) as i32;
     st.func_ids.insert(key, id as i64);
     id
@@ -426,10 +434,15 @@ pub extern "C" fn yw_func_new_host(host_id: i32, nparams: i32, nresults: i32) ->
 /// Returns 0, or 1 after a trap (message in the error slot).
 #[unsafe(no_mangle)]
 pub extern "C" fn yw_func_call(id: i32) -> i32 {
-    let Some(entry) = state().funcs.get(id as usize).cloned() else {
+    let Some(entry) = state().funcs.get(id as usize) else {
         set_error(format!("unknown function {id}"));
         return 1;
     };
+    if entry.numeric {
+        let (func, np, nr) = (entry.func, entry.params.len(), entry.results.len());
+        return call_numeric(func, np, nr);
+    }
+    let entry = entry.clone();
     with_store(|mut ctx| {
         let args: Vec<Val> = entry
             .params
@@ -452,6 +465,45 @@ pub extern "C" fn yw_func_call(id: i32) -> i32 {
             }
         }
     })
+}
+
+/// `yw_func_call` for a signature of numbers only. A scratch slot holds an
+/// i32 or f32 zero-extended and an i64 or f64 as its bits, which is the
+/// little-endian `ValRaw` of each, so the slots are copied into raw values,
+/// called without re-checking their types (the entry's own types wrote them),
+/// and copied back.
+fn call_numeric(func: Func, nparams: usize, nresults: usize) -> i32 {
+    // A nested call (a host function calling an export) gets its own buffer:
+    // the outer one is read by Wasmtime on entry and written again on return.
+    let mut raw: [ValRaw; 16] = [ValRaw::u64(0); 16];
+    let mut heap: Vec<ValRaw>;
+    let n = nparams.max(nresults);
+    let buf: &mut [ValRaw] = if n <= raw.len() {
+        &mut raw[..n]
+    } else {
+        heap = vec![ValRaw::u64(0); n];
+        &mut heap[..]
+    };
+    {
+        let scratch = &state().scratch;
+        for i in 0..nparams {
+            buf[i] = ValRaw::u64(scratch[i]);
+        }
+    }
+    let result = with_store(|ctx| unsafe { func.call_unchecked(ctx, buf as *mut [ValRaw]) });
+    match result {
+        Ok(()) => {
+            let scratch = &mut state().scratch;
+            for i in 0..nresults {
+                scratch[i] = buf[i].get_u64();
+            }
+            0
+        }
+        Err(e) => {
+            set_error(format!("{e:#}"));
+            1
+        }
+    }
 }
 
 /// The function's signature into scratch (params then results); returns the
@@ -792,3 +844,7 @@ pub extern "C" fn yw_instantiate(module_id: i32) -> i32 {
     st.instances.push(instance);
     (st.instances.len() - 1) as i32
 }
+
+#[cfg(test)]
+#[path = "wasm_call_tests.rs"]
+mod call_tests;

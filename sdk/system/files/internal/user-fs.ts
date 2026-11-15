@@ -87,7 +87,7 @@
 // plugin). The bag is generic: user-fs stores it like any other field,
 // versions-policy counts it as content (a fork write must install a NEW
 // forks object — identity compare), and vfs.readFork(path, name) is the
-// read seam. VFS plugins (sdk/system/files/internal/plugins.js) own the semantics.
+// read seam. VFS plugins (sdk/system/files/internal/plugins.ts) own the semantics.
 //
 // Apps don't reach into these fields directly — vfs.readBlob() /
 // vfs.readURL() / vfs.readFork() abstract over the backing.
@@ -681,13 +681,16 @@ async function packOne(vid: number) {
   const sources = streamSources(snapshot);
   const buffers = await Promise.all(sources.map(sourceBytes));
   const encoded = await encodeStreams(buffers);
+  if (encoded.length !== sources.length)
+    throw new Error("Version pack encoder returned an incomplete source list");
+  const encodedSources = sources.map((source, i) => {
+    const chunks = encoded[i];
+    if (!chunks) throw new Error(`Version pack encoder omitted source ${String(i)}`);
+    return { source, chunks };
+  });
   const encodedAt = performance.now();
   await tx("readwrite", async (_s, t) => {
-    const done = await commitPack(
-      packStore(t),
-      vid,
-      sources.map((source, i) => ({ source, chunks: encoded[i] })),
-    );
+    const done = await commitPack(packStore(t), vid, encodedSources);
     await reqAsync(databaseStore(t, PACK_QUEUE).delete(vid));
     await reqAsync(databaseStore(t, PENDING).delete(vid));
     if (done) await pruneRecord(ledger(t), row.recordId, Date.now());

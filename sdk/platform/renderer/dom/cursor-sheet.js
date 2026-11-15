@@ -12,8 +12,7 @@ import { CURSOR_SET, cursorImageUrl } from "../cursor-set.js";
 
 /** @import { CursorEntry } from "../cursor-set.js" */
 
-/** @param {"light"|"dark"} scheme
- * @param {(entry:CursorEntry)=>boolean|undefined} [only] */
+/** @param {string} scheme @param {(entry: CursorEntry) => boolean | undefined} [only] */
 function declarations(scheme, only) {
   let body = "";
   for (const [name, entry] of Object.entries(CURSOR_SET)) {
@@ -39,8 +38,9 @@ export function cursorSheetCss() {
  *  recipe's, written inline by the renderer as Skia draws it. The rules
  *  cursors.css kept for `a[href], button, [role=…]` and text fields never
  *  reached a window body's shadow root, and no element outside one took
- *  its cursor from them, so they went. */
-/** @param {Document} document */
+ *  its cursor from them, so they went.
+ *
+ * @param {Document} document */
 export function installCursorSheet(document) {
   if (document.querySelector("style[data-yore-cursors]")) return;
   const style = document.createElement("style");

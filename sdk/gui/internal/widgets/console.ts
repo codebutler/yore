@@ -517,6 +517,7 @@ export class Console extends Widget {
       if (!this.#virtual && this.#entries.length > VIRTUAL_THRESHOLD) {
         const stale = this.#output.childNodes.slice();
         const virtual = new ListView<string>()
+          .noBorder()
           .virtual({ estimateSize: ROW_ESTIMATE, measureRows: true })
           .onRowNeeded(({ key, row }) => {
             // A transcript line is the row: no row padding, wash or pointer.

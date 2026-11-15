@@ -1,31 +1,28 @@
+import type { EditorBidiInput } from "./editor-worker-contract.ts";
+import { controlledEditorWorker } from "./editor-worker-host.fixture.ts";
 import { expect, test } from "bun:test";
 import { EditorBidiTask } from "./editor-bidi-task.ts";
-import type { EditorBidiRequest } from "./editor-bidi-contract.ts";
+import type {
+  EditorBidiRequest,
+  EditorBidiReply,
+  EditorBidiResult,
+} from "./editor-bidi-contract.ts";
 
 const request = (text = "abc אבג xyz"): EditorBidiRequest => ({
   lines: [{ text }],
   carets: [{ line: 0, selection: { anchor: 4, focus: 4 } }],
   right: true,
 });
-const controlled = (terminate = () => Promise.resolve()) => {
-  const sent: { id: number; request: EditorBidiRequest }[] = [];
-  const worker = {
-    onmessage: null as Worker["onmessage"],
-    onerror: null as Worker["onerror"],
-    onmessageerror: null as Worker["onmessageerror"],
-    postMessage(value: (typeof sent)[number]) {
-      sent.push(value);
-    },
-    terminate,
-  };
-  const deliver = (data: unknown): unknown =>
-    worker.onmessage?.call(worker as unknown as Worker, { data } as MessageEvent);
-  return { worker, sent, deliver, spawn: () => worker as unknown as Worker };
+const controlled = (terminate = () => Promise.resolve()) =>
+  controlledEditorWorker<EditorBidiInput, EditorBidiReply>(terminate);
+const deliverMalformed = (host: ReturnType<typeof controlled>, value: unknown) => {
+  // @ts-expect-error Exercise malformed data arriving across the runtime worker boundary.
+  host.deliver(value);
 };
 const outcome = <T>(promise: Promise<T>) =>
   promise.then(
     (value) => ({ ok: true as const, value }),
-    (error: unknown) => ({ ok: false as const, error }),
+    (error) => ({ ok: false as const, error }),
   );
 
 test("owned bidi worker returns visual movement and retires naturally", async () => {
@@ -67,7 +64,11 @@ test("bidi cancellation and explicit worker errors preserve undefined failure va
   host.deliver({ id: host.sent[1].id, ok: false, error: undefined });
   expect(await second).toEqual({ ok: false, error: undefined });
   const invalid = outcome(task.run(request()));
-  host.deliver({ id: host.sent[2].id, ok: true, result: [{ anchor: 999, focus: 999 }] });
+  host.deliver({
+    id: host.sent[2].id,
+    ok: true,
+    result: [{ anchor: 999, focus: 999, bidi: { level: 0, association: 1 } }],
+  });
   expect(await invalid).toMatchObject({
     ok: false,
     error: { message: "Bidi worker returned an invalid result" },
@@ -88,37 +89,32 @@ test("worker replacement awaits old retirement and disposal is one exact barrier
   const task = new EditorBidiTask(() => (++starts === 1 ? firstHost.spawn() : secondHost.spawn()));
   const first = outcome(task.run(request()));
   const failure = { worker: "failed" };
-  firstHost.worker.onerror?.call(
-    firstHost.worker as unknown as Worker,
-    { error: failure } as ErrorEvent,
-  );
+  firstHost.fail(failure);
   const firstOutcome = await first;
   expect(firstOutcome.ok).toBe(false);
   if (!firstOutcome.ok) expect(firstOutcome.error).toBe(failure);
   const second = task.run(request());
   expect(starts).toBe(1);
   release();
-  await Promise.resolve();
+  await Bun.sleep(0);
   expect(starts).toBe(2);
   secondHost.deliver({ id: secondHost.sent[0].id, ok: true, result: [null] });
   expect(await second).toEqual([null]);
   const disposal = task.dispose();
   expect(task.dispose()).toBe(disposal);
   await disposal;
-  expect(firstHost.worker.onmessage).toBeNull();
-  expect(secondHost.worker.onmessage).toBeNull();
+  expect(firstHost.listeners()).toBe(0);
+  expect(secondHost.listeners()).toBe(0);
 });
 
 test("retirement rejection is retained by disposal and later requests", async () => {
   const failure = { retirement: "failed" };
-  // Preserve the deliberate non-Error sentinel identity asserted by this failure oracle.
-  // oxlint-disable-next-line typescript/prefer-promise-reject-errors
   const host = controlled(() => Promise.reject(failure));
   const task = new EditorBidiTask(host.spawn);
   const pending = outcome(task.run(request()));
-  host.worker.onerror?.call(host.worker as unknown as Worker, { error: "worker" } as ErrorEvent);
+  host.fail("worker");
   await pending;
-  await Promise.resolve();
+  await Bun.sleep(0);
   const next = await outcome(task.run(request()));
   expect(next.ok).toBe(false);
   if (!next.ok) expect(next.error).toBe(failure);
@@ -131,13 +127,46 @@ test("sparse worker results cannot admit missing selections", async () => {
   const host = controlled();
   const task = new EditorBidiTask(host.spawn);
   const pending = outcome(task.run(request()));
-  const sparse: unknown[] = [];
+  const sparse: EditorBidiResult[number][] = [];
   sparse.length = 1;
   host.deliver({ id: host.sent[0].id, ok: true, result: sparse });
   expect(await pending).toMatchObject({
     ok: false,
     error: { message: "Bidi worker returned an invalid result" },
   });
+  await task.dispose();
+});
+
+test("worker boundary rejects malformed ranges and preserves valid result identity", async () => {
+  const malformed: unknown[] = [
+    [42],
+    [{}],
+    [{ anchor: 4, focus: 4, bidi: { level: "1", association: 1 } }],
+    [{ anchor: 4, focus: 4, bidi: { level: 1, association: 9 } }],
+    { length: 1 },
+  ];
+  for (const result of malformed) {
+    const host = controlled();
+    const task = new EditorBidiTask(host.spawn);
+    const pending = outcome(task.run(request()));
+    const sent = host.sent[0];
+    if (!sent) throw new Error("Bidi fixture did not receive its ordering request");
+    deliverMalformed(host, { id: sent.id, ok: true, result });
+    expect(await pending).toMatchObject({
+      ok: false,
+      error: { message: "Bidi worker returned an invalid result" },
+    });
+    await task.dispose();
+  }
+
+  const host = controlled();
+  const task = new EditorBidiTask(host.spawn);
+  const result = [{ anchor: 4, focus: 4, bidi: { level: 1, association: 1 } }];
+  const pending = task.run(request());
+  const sent = host.sent[0];
+  if (!sent) throw new Error("Bidi fixture did not receive its ordering request");
+  host.deliver({ id: sent.id, ok: true, result });
+  expect(await pending).toBe(result);
   await task.dispose();
 });
 
@@ -158,7 +187,7 @@ test("closing active bidi work cancels its consumer and awaits worker terminatio
   });
   expect(await pending).toMatchObject({ ok: false, error: { name: "AbortError" } });
   expect(task.dispose()).toBe(disposal);
-  expect(host.worker.onmessage).toBeNull();
+  expect(host.listeners()).toBe(0);
   expect(retired).toBe(false);
   release();
   await disposal;
@@ -173,13 +202,9 @@ test("synchronous worker send and termination failures retain exact identities",
   const sendFailure = { send: "failed" };
   const retireFailure = { terminate: "failed" };
   const host = controlled(() => {
-    // Preserve the deliberate non-Error sentinel identity asserted by this failure oracle.
-    // oxlint-disable-next-line typescript/only-throw-error
     throw retireFailure;
   });
   host.worker.postMessage = () => {
-    // Preserve the deliberate non-Error sentinel identity asserted by this failure oracle.
-    // oxlint-disable-next-line typescript/only-throw-error
     throw sendFailure;
   };
   const task = new EditorBidiTask(host.spawn);
@@ -236,33 +261,17 @@ test("complete run queries reject gaps, overlaps and missing coverage", async ()
   }
 });
 
-test("worker boundary rejects malformed ranges and preserves valid result identity", async () => {
+test("host shutdown rejects active and queued bidi work and detaches listeners", async () => {
   const host = controlled();
   const task = new EditorBidiTask(host.spawn);
-  try {
-    for (const result of [
-      [42],
-      [{}],
-      [{ anchor: 4, focus: 4, bidi: { level: "1", association: 1 } }],
-      [{ anchor: 4, focus: 4, bidi: { level: 1, association: 9 } }],
-      { length: 1 },
-    ]) {
-      const pending = outcome(task.run(request()));
-      const sent = host.sent.at(-1);
-      if (!sent) throw new Error("Bidi fixture did not receive its ordering request");
-      host.deliver({ id: sent.id, ok: true, result });
-      expect(await pending).toMatchObject({
-        ok: false,
-        error: { message: "Bidi worker returned an invalid result" },
-      });
-    }
-    const result = [{ anchor: 4, focus: 4, bidi: { level: 1, association: 1 } }];
-    const pending = task.run(request());
-    const sent = host.sent.at(-1);
-    if (!sent) throw new Error("Bidi fixture did not receive its ordering request");
-    host.deliver({ id: sent.id, ok: true, result });
-    expect(await pending).toBe(result);
-  } finally {
-    await task.dispose();
-  }
+  const active = outcome(task.run(request()));
+  const queued = outcome(task.run(request("next")));
+  await host.release();
+  expect(await active).toMatchObject({ ok: false, error: { name: "AbortError" } });
+  expect(await queued).toMatchObject({
+    ok: false,
+    error: { message: "editor fixture worker disposed" },
+  });
+  expect(host.listeners()).toBe(0);
+  await task.dispose();
 });

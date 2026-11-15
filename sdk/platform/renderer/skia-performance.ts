@@ -1,3 +1,4 @@
+import { requiredValue as checkedInvariant } from "../required-value.ts";
 import { propertyAt } from "../../std/record.ts";
 // Opt-in bounded CPU frame capture. This measures submission, NOT GPU completion;
 // a host that can time its GPU attaches that later (`noteSkiaGpuTime`).
@@ -27,7 +28,11 @@ export interface SkiaFrameSample {
   readonly scheduleDelay?: number;
   /** Scheduler callback timestamp minus the previous callback's; absent on the first frame and for drawNow. */
   readonly interval?: number;
-  /** Output damage the frame presented; absent when the frame did not note any. */
+  /** Output damage the frame presented; absent when the frame did not note any.
+   *  A `drawNow` frame presents the whole surface (a host that reads pixels
+   *  in `present`, a screenshot or a retried present, gets all of it), so it
+   *  records fraction 1 even when its compose drew nothing new: the number is
+   *  what the host was handed, not what the renderer redrew. */
   readonly damage?: SkiaFrameDamage;
   readonly start: number;
   readonly duration: number;
@@ -116,7 +121,7 @@ export class SkiaFrameProfiler {
     const i = this.#samples.findIndex((sample) => sample.start === time.start);
     if (i >= 0)
       this.#samples[i] = {
-        ...this.#samples[i],
+        ...checkedInvariant(this.#samples[i], "required this.#samples[i]"),
         gpuMs: time.gpuMs,
         ...(time.gpuSpanMs !== undefined ? { gpuSpanMs: time.gpuSpanMs } : {}),
       };

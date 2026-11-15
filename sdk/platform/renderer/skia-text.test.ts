@@ -151,6 +151,10 @@ test("plain preformatted text preserves spaces and hard lines without soft wrapp
     expect(text.measure(" 12\r\n3 ", style, 1)).toEqual(text.measure(" 12\n3 ", style, 1));
     // "1", then a tab to the 64px stop, then "2".
     expect(text.measure("1\t2", style).width).toBe(72);
+    // Carets at spaces, tabs and EOL paint a blank cell. Normal paragraph
+    // measurement collapses that cell; preformatted measurement retains it.
+    expect(text.measure(" ", { ...style, pre: false }).width).toBe(0);
+    expect(text.measure(" ", style).width).toBe(8);
   } finally {
     text.dispose();
   }
@@ -191,8 +195,16 @@ test("display role inks Bitcount in the text colour and keeps fractional browser
       let inked = 0,
         palette = 0;
       for (let i = 0; i < pixels.length; i += 4) {
-        if (pixels[i + 1] > pixels[i] + 60 && pixels[i + 1] > pixels[i + 2] + 60) inked++;
-        if (pixels[i] > pixels[i + 1] + 10 && pixels[i + 2] > pixels[i + 1] + 10) palette++;
+        if (
+          pixelAt(pixels, i + 1) > pixelAt(pixels, i) + 60 &&
+          pixelAt(pixels, i + 1) > pixelAt(pixels, i + 2) + 60
+        )
+          inked++;
+        if (
+          pixelAt(pixels, i) > pixelAt(pixels, i + 1) + 10 &&
+          pixelAt(pixels, i + 2) > pixelAt(pixels, i + 1) + 10
+        )
+          palette++;
       }
       expect(inked).toBeGreaterThan(20);
       expect(palette).toBe(0);
@@ -538,8 +550,16 @@ test("ellipsis keeps display glyphs inked in the text colour when truncated", ()
       let inked = 0,
         palette = 0;
       for (let i = 0; i < pixels.length; i += 4) {
-        if (pixels[i + 1] > pixels[i] + 60 && pixels[i + 1] > pixels[i + 2] + 60) inked++;
-        if (pixels[i] > pixels[i + 1] + 10 && pixels[i + 2] > pixels[i + 1] + 10) palette++;
+        if (
+          pixelAt(pixels, i + 1) > pixelAt(pixels, i) + 60 &&
+          pixelAt(pixels, i + 1) > pixelAt(pixels, i + 2) + 60
+        )
+          inked++;
+        if (
+          pixelAt(pixels, i) > pixelAt(pixels, i + 1) + 10 &&
+          pixelAt(pixels, i + 2) > pixelAt(pixels, i + 1) + 10
+        )
+          palette++;
       }
       expect(inked).toBeGreaterThan(10);
       expect(palette).toBe(0);
@@ -764,6 +784,11 @@ test("worker measurements publish a layout revision and retire with their font g
     const estimate = text.measure(value, style, 100);
     await Bun.sleep(0);
     expect(workers).toHaveLength(1);
+    const staleMessage = requiredFixtureProperty(
+      requireFixture(workers[0], "Expected active worker"),
+      "onmessage",
+      "Missing test capability: onmessage",
+    ).onmessage;
     await text.registerFallbackFont("late", face.slice(0));
     expect(workers[0].terminated).toBe(true);
     text.measure(value, style, 100);
@@ -780,16 +805,12 @@ test("worker measurements publish a layout revision and retire with their font g
       maxContentWidth: 5000,
       lines: 50,
     };
-    requiredFixtureProperty(
-      workers[0],
-      "onmessage",
-      "Missing test capability: onmessage",
-    ).onmessage({ data: { id: 1, result: metrics } });
+    staleMessage({ data: { id: 1, result: metrics } });
     await Bun.sleep(0);
     expect(changed).toBe(0);
     expect(text.measurementRevision).toBe(0);
     requiredFixtureProperty(
-      workers[1],
+      requireFixture(workers[1], "Expected replacement worker"),
       "onmessage",
       "Missing test capability: onmessage",
     ).onmessage({ data: { id: 1, result: metrics } });
@@ -803,7 +824,11 @@ test("worker measurements publish a layout revision and retire with their font g
   } finally {
     stop();
     text.dispose();
-    unbind();
+    await unbind();
   }
   expect(workers.every((worker) => worker.terminated)).toBe(true);
 });
+
+function pixelAt(pixels: Uint8Array, index: number): number {
+  return requireFixture(pixels[index], `Missing pixel at index ${String(index)}`);
+}

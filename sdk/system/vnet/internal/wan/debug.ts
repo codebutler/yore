@@ -19,6 +19,12 @@ export function dbg(...args: unknown[]): void {
   if (wanDebugEnabled()) console.log("[vnet-wan]", ...args);
 }
 
+function byteAt(bytes: Uint8Array, offset: number): number {
+  const byte = bytes[offset];
+  if (byte === undefined) throw new RangeError(`IPv4 packet byte ${String(offset)} is missing`);
+  return byte;
+}
+
 /**
  * For a raw IPv4 packet carrying a TCP segment with the SYN flag set (a SYN or
  * SYN/ACK — the return-path frames a guest connect hinges on), return a decoded
@@ -28,20 +34,24 @@ export function dbg(...args: unknown[]): void {
  * guest that rejects the frame can be diagnosed OFFLINE from one capture.
  */
 export function tcpSynDetail(ip: Uint8Array): string | null {
-  if (ip.length < 40 || ip[0] >> 4 !== 4 || ip[9] !== 6) return null; // not IPv4/TCP
-  const ihl = (ip[0] & 0x0f) * 4;
+  if (ip.length < 40 || byteAt(ip, 0) >> 4 !== 4 || byteAt(ip, 9) !== 6) return null; // not IPv4/TCP
+  const ihl = (byteAt(ip, 0) & 0x0f) * 4;
   const t = ihl; // TCP header offset within the IP packet
   if (ip.length < t + 20) return null;
-  const flags = ip[t + 13];
+  const flags = byteAt(ip, t + 13);
   if (!(flags & 0x02)) return null; // SYN only
-  const u16 = (o: number) => (ip[o] << 8) | ip[o + 1];
+  const u16 = (o: number) => (byteAt(ip, o) << 8) | byteAt(ip, o + 1);
   const u32 = (o: number) =>
-    (ip[o] * 0x1000000 + (ip[o + 1] << 16) + (ip[o + 2] << 8) + ip[o + 3]) >>> 0;
+    (byteAt(ip, o) * 0x1000000 +
+      (byteAt(ip, o + 1) << 16) +
+      (byteAt(ip, o + 2) << 8) +
+      byteAt(ip, o + 3)) >>>
+    0;
   const hex = Array.from(ip.subarray(0, t + 20), (b) => b.toString(16).padStart(2, "0")).join("");
   return (
     `SYN${flags & 0x10 ? "/ACK" : ""} seq=${String(u32(t + 4))} ack=${String(u32(t + 8))} ` +
-    `ttl=${String(ip[8])} win=${String(u16(t + 14))} ipck=0x${u16(10).toString(16)} tcpck=0x${u16(t + 16).toString(16)} ` +
-    `doff=${String((ip[t + 12] >> 4) * 4)} | ${hex}`
+    `ttl=${String(byteAt(ip, 8))} win=${String(u16(t + 14))} ipck=0x${u16(10).toString(16)} tcpck=0x${u16(t + 16).toString(16)} ` +
+    `doff=${String((byteAt(ip, t + 12) >> 4) * 4)} | ${hex}`
   );
 }
 import { readLocalStorage } from "../../../../platform/storage.ts";

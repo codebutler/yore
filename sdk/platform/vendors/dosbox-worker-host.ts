@@ -5,6 +5,7 @@ import { workerStack, workerConcat } from "./worker-host-values.ts";
 // worker exchanges only a canvas capability, input values, and engine events.
 
 import type { LegacyWorkerInputValues } from "./legacy-worker-input-event.ts";
+import loadDos from "../../../vendor/dosbox/js-dos.mjs";
 import { watchCanvasCommits } from "../worker-canvas-commits.ts";
 import { SoftwareCanvas } from "../../std/software-canvas2d.ts";
 import { createLegacyWorkerInputEvent } from "./legacy-worker-input-event.ts";
@@ -384,17 +385,7 @@ export function installDosboxWorkerHost(): DosboxWorkerHost {
       return surface as unknown as DosboxCanvasCapability;
     },
     async loadDos(base) {
-      const url = base + "vendor/dosbox/js-dos.js";
-      const importScripts: unknown = Reflect.get(globalThis, "importScripts");
-      if (typeof importScripts === "function") Reflect.apply(importScripts, undefined, [url]);
-      else {
-        const response = await fetch(url);
-        if (!response.ok) throw new Error(`Failed to load js-dos: ${String(response.status)}`);
-        // oxlint-disable-next-line typescript/no-implied-eval -- Execute the pinned same-origin js-dos classic bundle with its original worker receiver and hidden Node markers.
-        const load = new Function("module", "process", await response.text());
-        Reflect.apply(load, globalThis, [undefined, undefined]);
-      }
-      const candidate: unknown = Reflect.get(globalThis, "Dos");
+      const candidate: unknown = await loadDos(base);
       if (typeof candidate !== "function") throw new TypeError("DOSBox bundle did not publish Dos");
       return (canvas, options) => {
         const command: unknown = Reflect.apply(candidate, undefined, [canvas, options]);

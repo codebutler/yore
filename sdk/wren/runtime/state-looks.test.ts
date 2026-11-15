@@ -40,6 +40,17 @@ describe("lowerStateLook", () => {
     ).toEqual({});
   });
 
+  test("an outline is one pixel round the box, drawn as Outline Style says", () => {
+    const accent = colorThemeValue(
+      requireFixture(Color.parse("accent@0.6"), 'expected Color.parse("accent@0.6")'),
+    );
+    expect(lowerStateLook({ outline: "accent@0.6", outlineStyle: "dashed" })).toEqual({
+      outline: { width: 1, offset: 0, pattern: "dashed", color: accent },
+    });
+    expect(lowerStateLook({ outline: "accent@0.6" }).outline?.pattern).toBe("solid");
+    expect(lowerStateLook({ outlineStyle: "dotted" })).toEqual({});
+  });
+
   test("an unchecked underline stays false", () => {
     expect(lowerStateLook({ underline: false })).toEqual({ underline: false });
   });

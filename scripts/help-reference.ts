@@ -404,11 +404,11 @@ function readTypeScript(root: string, files: readonly string[]): Map<string, TsM
           isStatic,
           signatures: [
             tidy(
-              `${statik}${readonly}${name}${optional}: ${
+              `${statik}${readonly}${name}${optional}: ${String(
                 calls.length && !m.type
                   ? callSignatures("", type, m)[0]
-                  : checker.typeToString(type, m, FORMAT)
-              }`,
+                  : checker.typeToString(type, m, FORMAT),
+              )}`,
             ),
           ],
           ...docOf(m),

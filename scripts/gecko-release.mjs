@@ -36,7 +36,8 @@ export function verifyProvenance(dist, expectedCommit) {
     throw new Error("Candidate source provenance does not match the requested commit");
   }
   const names = Object.keys(provenance.files);
-  const artifactPattern = /^(gecko\.js|gecko\.wasm(?:\.zst)?|gecko-assets\.json)$/;
+  const artifactPattern =
+    /^(gecko\.js|gecko-(?:engine|pthread)\.mjs|gecko\.wasm(?:\.zst)?|gecko-assets\.json)$/;
   const actualNames = readdirSync(dist).filter((name) => artifactPattern.test(name));
   if (actualNames.sort().join("\n") !== [...names].sort().join("\n")) {
     throw new Error("Candidate contains missing or unrecorded engine files");
@@ -44,8 +45,11 @@ export function verifyProvenance(dist, expectedCommit) {
   if (!names.includes("gecko.js") || !names.some((name) => /^gecko\.wasm(?:\.zst)?$/.test(name))) {
     throw new Error("Candidate is missing runnable engine files");
   }
+  const moduleEngine = names.includes("gecko-engine.mjs");
+  if (moduleEngine !== names.includes("gecko-pthread.mjs"))
+    throw new Error("Candidate is missing an engine module or its pthread entrypoint");
   for (const [name, identity] of Object.entries(provenance.files)) {
-    if (!/^(gecko\.js|gecko\.wasm(?:\.zst)?|gecko-assets\.json)$/.test(name)) {
+    if (!artifactPattern.test(name)) {
       throw new Error(`Unexpected candidate file: ${name}`);
     }
     const bytes = readFileSync(join(dist, name));
@@ -60,7 +64,7 @@ export function verifyProvenance(dist, expectedCommit) {
     .split(/\r?\n/)
     .filter(Boolean);
   const newStubs = findNewMissingFunctionStubs(
-    readFileSync(join(dist, "gecko.js"), "utf8"),
+    readFileSync(join(dist, moduleEngine ? "gecko-engine.mjs" : "gecko.js"), "utf8"),
     baseline,
   );
   if (newStubs.length) {

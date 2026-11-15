@@ -91,7 +91,8 @@ function withoutMonitorNone(args: string[]): string[] {
       i++;
       continue;
     }
-    out.push(args[i]);
+    const arg = args[i];
+    if (arg !== undefined) out.push(arg);
   }
   return out;
 }

@@ -140,7 +140,7 @@ export class EditorSearch {
       end = Math.max(selection.anchor, selection.focus);
     const current = matches.findIndex((match) => match.from === start && match.to === end);
     if (current >= 0)
-      return matches[(current + (forward ? 1 : matches.length - 1)) % matches.length];
+      return matches[(current + (forward ? 1 : matches.length - 1)) % matches.length] ?? null;
     return forward
       ? (matches.find((match) => match.from >= end) ?? itemAt(matches, 0) ?? null)
       : ([...matches].reverse().find((match) => match.to <= start) ?? matches.at(-1) ?? null);

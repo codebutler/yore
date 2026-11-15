@@ -12,7 +12,7 @@ import { GENERATED_MODULES } from "../generated/index.ts";
 import { Files } from "../generated/system/files/Files.ts";
 import { Clipboard } from "../generated/system/clipboard/Clipboard.ts";
 import { lineCount } from "../source-lines.ts";
-import { bindHost, defineService, method, stub, t } from "./index.ts";
+import { bindHost, defineService, instanceOf, method, stub, t } from "./index.ts";
 import { emitWrenModule } from "./emit-wren.ts";
 import { lintDescriptor } from "./lint.ts";
 import { bindingClass } from "./model.ts";
@@ -122,7 +122,9 @@ describe("compile gate", () => {
   test("no module imports one it names nothing from", async () => {
     const modules = await loadStdlibModules();
     const bare = Object.entries(modules).flatMap(([name, source]) =>
-      [...source.matchAll(/^import ("[^"]+")$/gm)].map((line) => `${name}: import ${line[1]}`),
+      [...source.matchAll(/^import ("[^"]+")$/gm)].map(
+        (line) => `${name}: import ${String(line[1])}`,
+      ),
     );
     expect(bare).toEqual([]);
   });
@@ -204,6 +206,46 @@ describe("readers", () => {
       kind: "method",
       isStatic: true,
     });
+  });
+
+  test("a call that takes a string list answers early with blocks that come due while it waits", async () => {
+    // A List(of String) argument rides Host.callBin; it once answered only
+    // when the call did, so a watch block fired during Files.readTexts ran
+    // after it (Tasks' reload read a folder another program changed).
+    const { FileWatch } = await import("../generated/system/files/FileWatch.ts");
+    const { createTestVM, tick } = await import("../test-vm.ts");
+    let watcher: ((a: { change: { path: string } }) => void) | null = null;
+    const vm = await createTestVM({
+      stdlib: true,
+      hosts: {
+        bindings: [
+          stub(Files, {
+            watch: ({ fn }) => {
+              watcher = fn as typeof watcher;
+              return instanceOf(FileWatch, {
+                props: { active: { get: () => true } },
+                methods: { cancel: () => {} },
+              });
+            },
+            readTexts: async ({ paths }) => {
+              await new Promise((r) => setTimeout(r, 1));
+              watcher?.({ change: { path: "/Home/a" } });
+              await new Promise((r) => setTimeout(r, 5));
+              return paths.map((p) => `text of ${p}`);
+            },
+          }),
+        ],
+      },
+    });
+    await vm.interpret(
+      'import "system/files" for Files\nFiles.watch("/Home") {|c| System.print("changed %(c.path)") }\nSystem.print(Files.readTexts(["/Home/a", "/Home/b"]))',
+    );
+    await tick();
+    expect(vm.errors()).toEqual([]);
+    expect(vm.output().trim().split("\n")).toEqual([
+      "changed /Home/a",
+      "[text of /Home/a, text of /Home/b]",
+    ]);
   });
 
   test("blocks a host call fires before and while it waits run in the order fired", async () => {

@@ -15,6 +15,8 @@ import { createEtherRingReader } from "./basilisk-ether-ring.ts";
 import { readClipboardText } from "./basilisk-clipboard.ts";
 import { CD_CTRL, CD_OP, CD_MAX_BYTES } from "./basilisk-cd-mailbox.ts";
 import { prepareEmscriptenWorker } from "./emscripten-worker-env.ts";
+import { createAudioPacer } from "./basilisk-audio-pacer.ts";
+import { XPRAM_PATH, applyPramReport, isXpramImage, sameBytes } from "./basilisk-xpram.ts";
 
 const CDROM_NAME = "/cdrom0";
 
@@ -39,8 +41,22 @@ let frame: Uint8Array;
 let dirtyBits: Uint8Array;
 let disks: DiskSlot[] = [];
 let lastDiskAct = 0;
+let diskDebug = false;
+const diskWriteCounts = new Map<string, { ok: number; refused: number }>();
+function traceDiskWrite(id: number, start: number, count: number, n: number): void {
+  if (!diskDebug) return;
+  const name = disks[id]?.name ?? `#${String(id)}`;
+  const c = diskWriteCounts.get(name) ?? { ok: 0, refused: 0 };
+  if (n === count) c.ok++;
+  else c.refused++;
+  diskWriteCounts.set(name, c);
+  if (n !== count || id !== 0)
+    postToHost({
+      type: "engine-log",
+      line: `[basilisk-disk] write ${name} @${String(start)} +${String(count)} -> ${String(n)} (ok ${String(c.ok)}, refused ${String(c.refused)})`,
+    });
+}
 let audioPort: MessagePort | null = null;
-let audioQueued = 0;
 let etherRead: ((dest: Uint8Array) => number) | null = null;
 /** Max frames drained per EtherInterrupt burst — prevents a vnet flood from
  *  trapping the emul thread in ether_js.cpp's while(etherRead) loop. */
@@ -49,13 +65,24 @@ let clipboardSAB: SharedArrayBuffer | null = null;
 let cdCtrl: Int32Array | null = null;
 let cdImage: Uint8Array | null = null;
 let moduleFS: EmuFS | null = null;
+/** Last XPRAM image posted to the host, and when the file was last checked. */
+let xpramPosted: Uint8Array | null = null;
+let xpramCheckedAt = 0;
+/** The engine's XPRAM as best known: the file as last read, plus the bytes
+ *  its once-a-second report has said changed since (applyPramReport). */
+let xpramLive: Uint8Array | null = null;
+/** The file's bytes when last read, so an unchanged file never overrides the
+ *  report's newer bytes. */
+let xpramFile: Uint8Array | null = null;
+const XPRAM_CHECK_MS = 1000;
 
 const ETHER_READ_BURST = 32;
-/** Pretend the JS audio buffer is full until the host marks the AudioContext
- *  running — otherwise AudioRefresh spams INTFLAG_AUDIO through Welcome-to-
- *  Macintosh and the boot progress bar freezes (Infinite Mac gates the same
- *  way via audioContextRunningFlagAddr). */
-const AUDIO_BUFFER_FULL = 1 << 20;
+/** Paces the guest's audio interrupts in real time. It replaced a gate that
+ *  reported the buffer full until a user gesture unlocked the AudioContext
+ *  (so AudioRefresh would not spam INTFLAG_AUDIO through Welcome to
+ *  Macintosh), and a queued estimate that never drained: both left a playing
+ *  sound waiting forever, which hung the improper-shutdown alert. */
+const audioPacer = createAudioPacer();
 
 interface EmuFS {
   mkdir: (path: string) => void;
@@ -91,7 +118,8 @@ function markDirty(start: number, count: number): void {
   const first = Math.floor(start / DISK_BLOCK_SIZE);
   const last = Math.floor((end - 1) / DISK_BLOCK_SIZE);
   for (let b = first; b <= last; b++) {
-    dirtyBits[b >> 3] |= 1 << (b & 7);
+    const byteIndex = b >> 3;
+    dirtyBits[byteIndex] = (dirtyBits[byteIndex] ?? 0) | (1 << (b & 7));
   }
 }
 
@@ -131,13 +159,44 @@ function drainCdMailbox(): void {
   }
 }
 
+/** Post the engine's XPRAM file to the host when it changed (basilisk-xpram.ts).
+ *  The emulator thread never returns to onmessage, so the worker pushes. */
+function checkXpram(): void {
+  const fs = moduleFS;
+  const now = Date.now();
+  if (!fs || now - xpramCheckedAt < XPRAM_CHECK_MS) return;
+  xpramCheckedAt = now;
+  try {
+    if (fs.analyzePath(XPRAM_PATH).exists) {
+      const file = fs.readFile(XPRAM_PATH);
+      if (isXpramImage(file) && !sameBytes(file, xpramFile)) {
+        xpramFile = file.slice();
+        xpramLive = file.slice();
+      }
+    }
+  } catch {
+    /* keep what the report said */
+  }
+  const bytes = xpramLive;
+  if (!isXpramImage(bytes) || sameBytes(bytes, xpramPosted)) return;
+  xpramPosted = bytes.slice();
+  const copy = bytes.slice();
+  postToHost({ type: "xpram", bytes: copy }, [copy.buffer]);
+}
+
+/** Hands the host everything ExtFS left in /Shared: every regular file,
+ *  empty ones and the engine's .finf/.rsrc helpers included (a resource-only
+ *  file is an empty data file plus its .rsrc helper), and every directory,
+ *  so the host can tell a folder's Finder info from a file's
+ *  (basilisk-extfs-seed.ts foldExtfsFiles). */
 function flushExtfs(): void {
   const fs = moduleFS;
   if (!fs) {
-    postToHost({ type: "extfs-flush", files: [] });
+    postToHost({ type: "extfs-flush", files: [], dirs: [] });
     return;
   }
   const files: Array<{ relPath: string; bytes: ArrayBuffer }> = [];
+  const dirs: string[] = [];
   const walk = (dir: string, prefix: string) => {
     let names: string[];
     try {
@@ -156,8 +215,9 @@ function flushExtfs(): void {
       }
       const rel = prefix ? `${prefix}/${name}` : name;
       if (fs.isDir(st.mode)) {
+        dirs.push(rel);
         walk(path, rel);
-      } else if (fs.isFile(st.mode) && st.size > 0 && st.size <= 2 * 1024 * 1024) {
+      } else if (fs.isFile(st.mode) && st.size <= 2 * 1024 * 1024) {
         try {
           const data = fs.readFile(path);
           const copy = data.buffer.slice(
@@ -173,7 +233,7 @@ function flushExtfs(): void {
   };
   walk("/Shared", "");
   const transfer = files.map((f) => f.bytes);
-  postToHost({ type: "extfs-flush", files }, transfer);
+  postToHost({ type: "extfs-flush", files, dirs }, transfer);
 }
 
 function reportBootFailure(error: unknown): void {
@@ -204,6 +264,10 @@ async function boot({
   screenH,
   extraDisks,
   extfsSeed,
+  xpram,
+  etherAddress,
+  engineLog,
+  diskDebug: diskDbg,
 }: {
   engineUrl: string;
   romBytes: ArrayBuffer;
@@ -223,7 +287,16 @@ async function boot({
   extraDisks?: Array<{ name: string; bytes: ArrayBuffer }>;
   /** Files to seed under /Shared at preRun. */
   extfsSeed?: Array<{ relPath: string; bytes: ArrayBuffer }>;
+  /** The VM's saved parameter RAM, written where the engine loads it. */
+  xpram?: ArrayBuffer;
+  /** The machine's Ethernet address, 6 bytes; null draws a random one. */
+  etherAddress?: number[] | null;
+  /** Forward the engine's stdout/stderr to the page (`yore.machines.basiliskLog`). */
+  engineLog?: boolean;
+  /** Log non-boot-disk and refused writes (`yore.machines.basiliskDiskDebug`). */
+  diskDebug?: boolean;
 }) {
+  diskDebug = diskDbg === true;
   control = new Int32Array(controlSAB);
   frame = new Uint8Array(framebufferSAB);
   dirtyBits = new Uint8Array(dirtyBitmapSAB);
@@ -244,6 +317,12 @@ async function boot({
   }
   // Empty removable CD slot — Basilisk opens it at boot via prefs `cdrom`.
   disks.push({ name: CDROM_NAME, bytes: new Uint8Array(0), removable: true });
+  if (diskDebug)
+    for (const [id, d] of disks.entries())
+      postToHost({
+        type: "engine-log",
+        line: `[basilisk-disk] disk ${String(id)} ${d.name} ${String(d.bytes.length)} B ${id === 0 ? "writable" : "writes refused"}`,
+      });
 
   Atomics.store(control, INPUT.running, 1);
   Atomics.store(control, INPUT.mouseButtonState, -1);
@@ -264,8 +343,10 @@ async function boot({
     arguments: string[];
     preRun: (() => void)[];
     onExit: () => void;
+    print: (line: string) => void;
+    printErr?: (line: string) => void;
     FS: EmuFS;
-    HEAPU8: Uint8Array;
+    HEAPU8: Uint8Array<ArrayBuffer>;
   }
 
   const module = {
@@ -282,7 +363,8 @@ async function boot({
         for (const f of extfsSeed ?? []) {
           const parts = f.relPath.split("/").filter(Boolean);
           if (!parts.length) continue;
-          const fileName = parts[parts.length - 1];
+          const fileName = parts.at(-1);
+          if (fileName === undefined) throw new Error("ExtFS seed has no filename");
           const parent = parts.length === 1 ? "/Shared" : "/Shared/" + parts.slice(0, -1).join("/");
           ensureDir(module.FS, parent);
           try {
@@ -291,13 +373,41 @@ async function boot({
             console.warn("[basilisk] extfs seed failed:", f.relPath, e);
           }
         }
+        const savedXpram = xpram ? new Uint8Array(xpram) : null;
+        if (isXpramImage(savedXpram)) {
+          const slash = XPRAM_PATH.lastIndexOf("/");
+          ensureDir(module.FS, XPRAM_PATH.slice(0, slash));
+          module.FS.createDataFile(
+            XPRAM_PATH.slice(0, slash),
+            XPRAM_PATH.slice(slash + 1),
+            savedXpram,
+            true,
+            true,
+            true,
+          );
+          // Already the host's copy: only post when the engine changes it.
+          xpramPosted = savedXpram.slice();
+          xpramFile = savedXpram.slice();
+          xpramLive = savedXpram.slice();
+        }
         module.FS.createDataFile("/", "rom", rom, true, false);
         module.FS.createDataFile("/", "prefs", new TextEncoder().encode(prefs), true, false);
       },
     ],
     onExit: () => {
-      postToHost({ type: "exit" });
+      engineStopped("onExit");
     },
+    print: (line: string) => {
+      if (xpramLive) applyPramReport(xpramLive, line);
+      if (engineLog) postToHost({ type: "engine-log", line });
+    },
+    ...(engineLog
+      ? {
+          printErr: (line: string) => {
+            postToHost({ type: "engine-log", line, err: true });
+          },
+        }
+      : {}),
   } as EmuModule;
 
   (self as unknown as { workerApi: unknown }).workerApi = {
@@ -344,7 +454,10 @@ async function boot({
     idleWait: () => {
       try {
         drainCdMailbox();
+        checkXpram();
         if (Atomics.load(control, INPUT.stopFlag) === 1) {
+          xpramCheckedAt = 0;
+          checkXpram();
           flushExtfs();
           Atomics.store(control, INPUT.running, 0);
         }
@@ -418,8 +531,12 @@ async function boot({
       write: (id: number, ptr: number, start: number, count: number) => {
         if (!disks[id]) return 0;
         // Only the boot disk (id 0) is writable / dirty-tracked.
-        if (id !== 0) return 0;
+        if (id !== 0) {
+          traceDiskWrite(id, start, count, 0);
+          return 0;
+        }
         const n = Math.min(count, disks[id].bytes.length - start);
+        traceDiskWrite(id, start, count, Math.max(0, n));
         if (n <= 0) return 0;
         disks[id].bytes.set(module.HEAPU8.subarray(ptr, ptr + n), start);
         markDirty(start, n);
@@ -431,30 +548,37 @@ async function boot({
     },
 
     didOpenAudio: (freq: number, format: number, channels: number) => {
+      audioPacer.open(freq, format, channels);
       audioPort?.postMessage({ type: "open", freq, format, channels });
       // Host sets audioContextRunningFlag after ensureAudio / user gesture.
     },
     enqueueAudio: (ptr: number, len: number) => {
-      // Match Infinite Mac: don't fill a buffer we can't play yet. Flooding
+      if (len <= 0) return 0;
+      // The guest's sound takes its real duration whether or not it can be
+      // heard yet (basilisk-audio-pacer.ts): an alert's beep must finish.
+      audioPacer.enqueue(len, performance.now());
+      // Match Infinite Mac: don't post a buffer we can't play yet. Flooding
       // postMessage here during Welcome-to-Macintosh starves extension load.
-      if (!Atomics.load(control, INPUT.audioContextRunningFlag)) return 0;
-      if (!audioPort || len <= 0) return 0;
+      if (!Atomics.load(control, INPUT.audioContextRunningFlag) || !audioPort) return len;
       const bytes = module.HEAPU8.slice(ptr, ptr + len);
       audioPort.postMessage({ type: "pcm", bytes }, [bytes.buffer]);
-      audioQueued += len;
-      // Decay the queued estimate so audioBufferSize stays finite.
-      if (audioQueued > len * 8) audioQueued = len * 4;
       return len;
     },
-    audioBufferSize: () => {
-      if (!Atomics.load(control, INPUT.audioContextRunningFlag)) return AUDIO_BUFFER_FULL;
-      return audioQueued;
-    },
+    audioBufferSize: () => audioPacer.buffered(performance.now()),
 
+    // Patch 0003: the engine asks for the machine's own address first and
+    // falls back to etherSeed's random one when this answers 0.
+    etherAddress: (ptr: number) => {
+      if (!etherAddress || etherAddress.length !== 6) return 0;
+      module.HEAPU8.set(etherAddress, ptr);
+      return 1;
+    },
     etherSeed: () => {
       const buf = new Uint32Array(1);
       crypto.getRandomValues(buf);
-      return buf[0];
+      const seed = buf[0];
+      if (seed === undefined) throw new Error("Ethernet seed buffer is empty");
+      return seed;
     },
     etherInit: (mac: string) => {
       postToHost({ type: "ether-init", mac });
@@ -477,11 +601,46 @@ async function boot({
     },
   };
 
-  // The selected pinned BasiliskII modularized Emscripten entry is an async factory.
-  const { default: emulator } = (await import(engineUrl)) as {
-    default: (config: typeof module) => Promise<unknown>;
-  };
-  // Do NOT await — emulator(module) starts the blocking main loop.
+  const namespace: unknown = await import(engineUrl);
+  if (
+    typeof namespace !== "object" ||
+    namespace === null ||
+    !("default" in namespace) ||
+    typeof namespace.default !== "function"
+  )
+    throw new TypeError("Basilisk bundle did not publish its factory");
+  const emulator = namespace.default;
   module.wasmBinary = await prepareEmscriptenWorker(engineUrl, "BasiliskII.wasm");
-  emulator(module).catch(reportBootFailure);
+  // The factory runs main() inside its own promise: `run()` calls main and the
+  // promise settles only after main returns. While the guest runs, its loop
+  // blocks this worker and idleWait does the XPRAM check. main() returns when
+  // the engine stops: the guest's Shut Down (the ROM's PowerOff trap is
+  // patched to QuitEmulator) or an engine fatal error. QuitEmulator's
+  // XPRAMExit writes the file a last time, and the glue never calls onExit
+  // (it keeps the runtime alive), so this is the one place that sees it.
+  Promise.resolve(Reflect.apply(emulator, undefined, [module]))
+    .then(
+      () => {
+        engineStopped("main returned");
+      },
+      (err: unknown) => {
+        engineStopped(`the engine failed: ${String(err)}`, true);
+      },
+    )
+    .catch(reportBootFailure);
+}
+
+let engineHasStopped = false;
+/** The engine's main() is over and idleWait will never run again: send the
+ *  host the last PRAM and ExtFS state it would otherwise have pulled at
+ *  destroy(), then say the machine is off. */
+function engineStopped(reason: string, failed = false): void {
+  if (engineHasStopped) return;
+  engineHasStopped = true;
+  if (Atomics.load(control, INPUT.stopFlag) === 1) return; // host already stopping it
+  xpramCheckedAt = 0;
+  checkXpram();
+  flushExtfs();
+  Atomics.store(control, INPUT.running, 0);
+  postToHost({ type: "exit", reason, failed });
 }

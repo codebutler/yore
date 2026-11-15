@@ -27,7 +27,6 @@ import {
   addDays,
   sameDay,
   startOfDay,
-  WEEKDAY_LABELS,
   formatDateShort,
   formatDateLong,
   formatTime,
@@ -202,7 +201,7 @@ function gutterCell(text = ""): Widget {
 }
 
 function dayHeadCell(day: Date, isToday: boolean): Widget {
-  const dow = new Box().weight(700).text(WEEKDAY_LABELS[day.getDay()]);
+  const dow = new Box().weight(700).text(day.toLocaleDateString(undefined, { weekday: "short" }));
   const date = new Box().size(11).foreground(fg(0.7)).text(formatDateShort(day));
   const cell = new Box()
     .flexCol()

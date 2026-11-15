@@ -202,10 +202,14 @@ async function renderScripted(body: string, ctx: RenderCtx): Promise<string> {
   while ((m = BLOCK_RE.exec(body)) !== null) {
     segments.push(body.slice(last, m.index));
     // <?= expr ?> echoes the expression's string form; <?wren … ?> runs verbatim.
-    codes.push(m[1] === "=" ? `System.write((${m[2]}).toString)` : m[2]);
+    const marker = m[1],
+      expression = m[2];
+    if (marker === undefined || expression === undefined)
+      throw new Error("Web template parser returned an incomplete block");
+    codes.push(marker === "=" ? `System.write((${expression}).toString)` : expression);
     // The body starts after "<?" + marker ("=" or "wren"); count newlines up to
     // there so a script error can be reported at its real line in the page.
-    const bodyStart = m.index + 2 + m[1].length;
+    const bodyStart = m.index + 2 + marker.length;
     startLines.push(1 + (body.slice(0, bodyStart).match(/\n/g) || []).length);
     last = BLOCK_RE.lastIndex;
   }
@@ -251,9 +255,13 @@ async function renderScripted(body: string, ctx: RenderCtx): Promise<string> {
         `\nReq.prime(${wrenStrExpr(ctx.path || "/")}, ${wrenStrExpr(ctx.method || "GET")}, ${q.keys}, ${q.vals}, ${b.keys}, ${b.vals}, ${wrenStrExpr(ctx.signer?.pubkey || "")}, ${wrenStrExpr(ctx.signer?.screenName || "")}, ${wrenStrExpr(ctx.signer?.signature || "")}, ${wrenStrExpr(ctx.signer?.time || "")}, ${wrenStrExpr(ctx.signer?.proof ? JSON.stringify(ctx.signer.proof) : "")})\n`,
     );
     for (let i = 0; i < codes.length; i++) {
+      const code = codes[i];
+      const startLine = startLines[i];
+      if (code === undefined || startLine === undefined)
+        throw new Error(`Web template block ${String(i)} is incomplete`);
       buf = "";
-      base = startLines[i];
-      await vm.interpret(codes[i]);
+      base = startLine;
+      await vm.interpret(code);
       outputs.push(buf);
     }
   } catch (e) {
@@ -271,9 +279,13 @@ async function renderScripted(body: string, ctx: RenderCtx): Promise<string> {
   const writes: [string, string][] = [];
   let result = "";
   for (let i = 0; i < segments.length; i++) {
-    result += segments[i];
+    const segment = segments[i];
+    if (segment === undefined) throw new Error(`Web template segment ${String(i)} is missing`);
+    result += segment;
     if (i < outputs.length) {
-      result += outputs[i].replace(SET_RE, (_match: string, k: string, v: string) => {
+      const output = outputs[i];
+      if (output === undefined) throw new Error(`Web template output ${String(i)} is missing`);
+      result += output.replace(SET_RE, (_match: string, k: string, v: string) => {
         writes.push([k, v]);
         return "";
       });

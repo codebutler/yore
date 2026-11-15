@@ -97,7 +97,9 @@ export function parseStack(body: string): SlideStack {
   // Cards: every card needs a valid bgId pointing into backgrounds.
   // If missing or stale, fall back to the first bg.
   const validBgIds = new Set(backgrounds.map((b) => b.id));
-  const fallbackBgId = backgrounds[0].id;
+  const firstBackground = backgrounds[0];
+  if (!firstBackground) throw new Error("A slide stack must have a background");
+  const fallbackBgId = firstBackground.id;
   const cards: SlideCard[] =
     Array.isArray(r.cards) && r.cards.length
       ? r.cards.map((c) => normalizeCard(c, validBgIds, fallbackBgId))
@@ -185,16 +187,23 @@ export function resizeStack(stack: SlideStack, width: number, height: number): b
 
 export function currentBg(stack: SlideStack): SlideBackground {
   const card = stack.cards[stack.current];
-  return stack.backgrounds.find((b) => b.id === card.bgId) ?? stack.backgrounds[0];
+  if (!card) throw new RangeError(`Slide index ${stack.current} is out of range`);
+  const background = stack.backgrounds.find((b) => b.id === card.bgId) ?? stack.backgrounds[0];
+  if (!background) throw new Error("A slide stack must have a background");
+  return background;
 }
 
 export function bgForCard(stack: SlideStack, card: SlideCard): SlideBackground {
-  return stack.backgrounds.find((b) => b.id === card.bgId) ?? stack.backgrounds[0];
+  const background = stack.backgrounds.find((b) => b.id === card.bgId) ?? stack.backgrounds[0];
+  if (!background) throw new Error("A slide stack must have a background");
+  return background;
 }
 
 export function addCardAfter(stack: SlideStack, index: number) {
   // Adjacency rule: new card inherits the current card's bgId.
-  const card = newCard(stack.cards[index].bgId);
+  const source = stack.cards[index];
+  if (!source) throw new RangeError(`Slide index ${index} is out of range`);
+  const card = newCard(source.bgId);
   stack.cards.splice(index + 1, 0, card);
   stack.current = index + 1;
   return card;
@@ -248,6 +257,7 @@ export function assignBg(stack: SlideStack, cardIndex: number, bgId: string) {
 
 export function duplicateCard(stack: SlideStack, index: number) {
   const src = stack.cards[index];
+  if (!src) throw new RangeError(`Slide index ${index} is out of range`);
   const clone = {
     id: "card-" + rand(),
     bgId: src.bgId,

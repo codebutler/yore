@@ -388,7 +388,7 @@ export function dropletProblem(source: unknown): string | null {
   const src = String(source || "");
   const found = /^([ \t]*)class\s+Main\b([^{\n]*)/m.exec(src);
   if (!found) return null;
-  if (/^\s*is\s+Droplet\b/.test(found[2])) return null;
+  if (/^\s*is\s+Droplet\b/.test(found[2] ?? "")) return null;
   const line = src.slice(0, found.index).split("\n").length;
   const text = src.slice(found.index).split("\n")[0] ?? "";
   const fixed = text.replace(

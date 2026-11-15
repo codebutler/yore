@@ -1,10 +1,12 @@
 // Deterministic graph task used by the host-lifetime regression suite.
 import { promiseFrom } from "../../../std/promise.ts";
-import { getAudioCtx, getMasterGain } from "../../audio.ts";
+import { getAudioCtx, getMasterGain } from "../../web-audio.ts";
+import { setMasterGainValue } from "../../audio.ts";
 import { readAudioAsset } from "../../audio-assets.ts";
 import type { AudioTaskDefinition } from "../../audio-task.ts";
 export async function create(options: {
   fail?: boolean;
+  initialMasterGain?: number;
   delay?: number;
   failDispose?: boolean;
   asset?: string;
@@ -18,7 +20,7 @@ export async function create(options: {
     globalThis.fetch = async (_url, init) => {
       Atomics.store(started, 0, 1);
       Atomics.notify(started, 0);
-      return new Promise<Response>((resolve, reject) => {
+      return new Promise<Response>((_resolve, reject) => {
         const signal = init?.signal;
         signal?.addEventListener(
           "abort",
@@ -40,6 +42,7 @@ export async function create(options: {
     }
   }
   if (options.fail) throw new Error("fixture initialization failed");
+  if (options.initialMasterGain !== undefined) setMasterGainValue(options.initialMasterGain);
   const context = getAudioCtx(),
     master = getMasterGain();
   if (!context || !master) throw new Error("Audio task fixture requires a bound graph");

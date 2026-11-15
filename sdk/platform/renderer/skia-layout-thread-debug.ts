@@ -1,3 +1,4 @@
+import { requiredValue as checkedInvariant } from "../required-value.ts";
 // Layout-thread watch (#1974) — which windows lay out in a worker, and what
 // it costs each side.
 //
@@ -24,7 +25,10 @@ let installed: boolean | undefined;
 function percentile(values: readonly number[], p: number): number {
   if (!values.length) return 0;
   const sorted = [...values].sort((a, b) => a - b);
-  return sorted[Math.min(sorted.length - 1, Math.floor(p * sorted.length))];
+  return checkedInvariant(
+    sorted[Math.min(sorted.length - 1, Math.floor(p * sorted.length))],
+    "required sorted[Math.min(sorted.length - 1, Math.floor(p * sorted.length))]",
+  );
 }
 const round = (ms: number) => Math.round(ms * 10) / 10;
 

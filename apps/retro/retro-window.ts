@@ -224,6 +224,10 @@ export function createRetroDriver(view: RetroView): RetroDriver {
       if (!system || !definition) return;
       const title =
         typeof entry.title === "string" ? entry.title : filename.replace(/\.[^.]+$/, "");
+      const color = COLORS[index % COLORS.length];
+      const mark = SYSTEM_MARKS[system];
+      if (!color || !mark)
+        throw new RangeError(`Retro game index ${index} has incomplete metadata`);
       const label = definition.label;
       const cover = new Box()
         .flexCol()
@@ -231,9 +235,9 @@ export function createRetroDriver(view: RetroView): RetroDriver {
         .items("center")
         .w("100%")
         .h(104)
-        .background(hex(COLORS[index % COLORS.length]))
+        .background(hex(color))
         .children([
-          new Text(SYSTEM_MARKS[system]).size(30).foreground(hex("#ffffff")),
+          new Text(mark).size(30).foreground(hex("#ffffff")),
           new Text(label).size(10).foreground(hex("#eeeeee")),
         ]);
       const tile = new Box()

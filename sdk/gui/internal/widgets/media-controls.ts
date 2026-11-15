@@ -257,7 +257,7 @@ export class MediaControls extends Widget {
       }
       placeholder.dispose();
       overlay.close();
-      if (this.lifecycle === "mounted") this.childNodes[0].childNodes.at(-1)?.focus();
+      if (this.lifecycle === "mounted") this.childNodes[0]?.childNodes.at(-1)?.focus();
     };
     this.#closePresentation = close;
     controls.#closePresentation = close;
@@ -279,7 +279,7 @@ export class MediaControls extends Widget {
       player.flush();
       stage.child(player);
       player.flush();
-      controls.childNodes[0].childNodes.at(-1)?.focus();
+      controls.childNodes[0]?.childNodes.at(-1)?.focus();
     } catch (error) {
       close();
       throw error;

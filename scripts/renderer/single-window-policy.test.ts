@@ -103,7 +103,7 @@ test("isolated host handles real frame-control clicks and renders visibility tra
       ["minimized-hover", "window-minimize"],
       ["collapsed-hover", "window-collapse"],
     ]) {
-      const hover = PNG.sync.read(readFileSync(join(out, `${name}.png`)));
+      const hover = PNG.sync.read(readFileSync(join(out, `${String(name)}.png`)));
       const node = result.nodes.find((node) => node.kind === kind);
       let changed = 0;
       for (let y = 0; y < initial.height; y++)

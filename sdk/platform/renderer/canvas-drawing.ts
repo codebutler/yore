@@ -51,7 +51,11 @@ function paintValue(kit: SkiaApi, spec: PaintSpec, resolve?: ResolveColor): Skia
   const color = colorValue(kit, spec.color, resolve);
   const paint = new kit.Paint();
   paint.setColor(color);
-  if (spec.alpha !== 1) paint.setAlphaf(paint.getColor()[3] * spec.alpha);
+  if (spec.alpha !== 1) {
+    const alpha = paint.getColor()[3];
+    if (alpha === undefined) throw new Error("Skia paint returned no alpha channel");
+    paint.setAlphaf(alpha * spec.alpha);
+  }
   paint.setAntiAlias(spec.antialias);
   paint.setStyle(spec.mode === "stroke" ? kit.PaintStyle.Stroke : kit.PaintStyle.Fill);
   paint.setStrokeWidth(spec.strokeWidth);

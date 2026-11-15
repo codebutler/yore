@@ -239,7 +239,7 @@ test("long editor frames defer shaping, publish tiles, and replay selection, com
     session.dispose();
     text.dispose();
     surface.dispose();
-    unbind();
+    await unbind();
     await Bun.sleep(5);
     raster.dispose();
   }
@@ -334,6 +334,6 @@ test("persistent editor failure cannot hold font changes or repeatedly restart t
     text.dispose();
     session.dispose();
     surface.dispose();
-    unbind();
+    await unbind();
   }
 });

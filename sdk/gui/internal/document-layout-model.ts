@@ -35,7 +35,7 @@ import {
   type SplitSide,
   type SplitSizePolicy,
 } from "./split-tree.ts";
-import { itemAt } from "../../std/array.ts";
+import { itemAt, requiredItem } from "../../std/array.ts";
 
 /** One group of document tabs: a strip and the pane of its shown tab. */
 export interface DocGroup {
@@ -140,7 +140,7 @@ export function findGroup(value: DocumentLayoutValue, id: string): DocGroup | nu
 }
 
 export function focusedGroup(value: DocumentLayoutValue): DocGroup {
-  return findGroup(value, value.focusedGroup) ?? groupsIn(value.root)[0];
+  return findGroup(value, value.focusedGroup) ?? requiredItem(groupsIn(value.root), 0);
 }
 
 function pathOfGroup(root: DocTree, id: string): SplitPath | null {
@@ -173,7 +173,8 @@ function normalizeTree(node: DocTree, seen: Set<string>): DocTree | null {
     return true;
   });
   if (!tabs.length) return null;
-  const active = group.active !== null && tabs.includes(group.active) ? group.active : tabs[0];
+  const active =
+    group.active !== null && tabs.includes(group.active) ? group.active : requiredItem(tabs, 0);
   if (active === group.active && sameArray(tabs, group.tabs)) return group;
   return { kind: "group", id: group.id, tabs, active };
 }
@@ -196,7 +197,7 @@ export function normalize(value: DocumentLayoutValue): DocumentLayoutValue {
   const groups = groupsIn(root);
   const focused = groups.some((group) => group.id === value.focusedGroup)
     ? value.focusedGroup
-    : groups[0].id;
+    : requiredItem(groups, 0).id;
   if (root === value.root && focused === value.focusedGroup) return value;
   return { version: 1, root, focusedGroup: focused };
 }
@@ -223,7 +224,7 @@ export function reconcile(
   const root = replaceAt<DocGroup>(next.root, path, {
     ...group,
     tabs: [...group.tabs, ...added],
-    active: added[added.length - 1],
+    active: requiredItem(added, added.length - 1),
   });
   return normalize({ ...next, root: root ?? next.root, focusedGroup: group.id });
 }
@@ -267,7 +268,10 @@ export function removeTab(value: DocumentLayoutValue, tab: string): DocumentLayo
   const index = group.tabs.indexOf(tab);
   const tabs = group.tabs.filter((id) => id !== tab);
   if (tabs.length) {
-    const active = group.active === tab ? (tabs[index] ?? tabs[index - 1]) : group.active;
+    const active =
+      group.active === tab
+        ? requiredItem(tabs, index < tabs.length ? index : index - 1)
+        : group.active;
     const root = replaceAt<DocGroup>(value.root, path, { ...group, tabs, active }) ?? value.root;
     return normalize({ ...value, root });
   }
@@ -285,7 +289,7 @@ export function removeTab(value: DocumentLayoutValue, tab: string): DocumentLayo
   const parent = nodeAt<DocGroup>(value.root, parentPath);
   let withSizes = value.root;
   if (parent && isSplit(parent)) {
-    const index = path[path.length - 1];
+    const index = requiredItem(path, path.length - 1);
     const neighbour = index > 0 ? index - 1 : index + 1;
     const sizes = [...parent.sizes];
     sizes[neighbour] = (sizes[neighbour] ?? 0) + (sizes[index] ?? 0);
@@ -410,7 +414,7 @@ export function neighbourGroup(
   for (let depth = path.length - 1; depth >= 0; depth--) {
     const parent = nodeAt<DocGroup>(value.root, path.slice(0, depth));
     if (!parent || !isSplit(parent) || parent.axis !== axis) continue;
-    const sibling = itemAt(parent.children, path[depth] + step);
+    const sibling = itemAt(parent.children, requiredItem(path, depth) + step);
     if (sibling) return edgeGroup(sibling, axis, step);
   }
   return null;
@@ -419,7 +423,9 @@ export function neighbourGroup(
 function edgeGroup(node: DocTree, axis: "x" | "y", step: number): DocGroup {
   if (!isSplit(node)) return node;
   const child =
-    node.axis === axis && step < 0 ? node.children[node.children.length - 1] : node.children[0];
+    node.axis === axis && step < 0
+      ? requiredItem(node.children, node.children.length - 1)
+      : requiredItem(node.children, 0);
   return edgeGroup(child, axis, step);
 }
 

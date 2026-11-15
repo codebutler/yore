@@ -1,4 +1,7 @@
-import { createModuleWorker, type ModuleWorker } from "../../platform/make-worker.ts";
+import type { OwnedHostWorker } from "../../platform/host-worker.ts";
+import { editorIndentationWorkers } from "./editor-worker-factories.ts";
+import { hostWorkerEvents } from "../../platform/host-worker-events.ts";
+import type { EditorIndentationInput, EditorIndentationReply } from "./editor-worker-contract.ts";
 import type { CodeEditorLanguage } from "../../platform/renderer/code-editor-contract.ts";
 import type { EditingSelection } from "./editing-session-contract.ts";
 import type { EditorIndentation } from "./editor-indentation-contract.ts";
@@ -17,7 +20,8 @@ interface Request {
  * Results are edits only; the shared session admits them against its revision.
  * Cancellation rejects consumers immediately; disposal awaits worker retirement. */
 export class EditorIndentationTask {
-  #worker: ModuleWorker | null = null;
+  #worker: OwnedHostWorker<EditorIndentationInput, EditorIndentationReply> | null = null;
+  #removeEvents: (() => void) | null = null;
   #active: Request | null = null;
   #queued: Request | null = null;
   #sequence = 0;
@@ -26,10 +30,7 @@ export class EditorIndentationTask {
   readonly #retiring = new Set<Promise<void>>();
   readonly #failures: unknown[] = [];
 
-  constructor(
-    private readonly spawn = () =>
-      createModuleWorker(new URL("./editor-indentation-worker.ts", import.meta.url)),
-  ) {}
+  constructor(private readonly spawn = () => editorIndentationWorkers.create()) {}
 
   run(
     document: string,
@@ -68,29 +69,26 @@ export class EditorIndentationTask {
     try {
       if (!this.#worker) {
         const worker = (this.#worker = this.spawn());
-        worker.onmessage = (
-          event: MessageEvent<{ id: number; result?: EditorIndentation; error?: unknown }>,
-        ) => {
-          if (this.#worker !== worker || event.data.id !== this.#active?.id) return;
-          const request = this.#active;
-          this.#active = null;
-          if (!request.cancelled) {
-            if (event.data.error !== undefined) request.reject(event.data.error);
-            else if (event.data.result) request.resolve(event.data.result);
-            else request.reject(new Error("Indentation worker returned no result"));
-          }
-          this.#pump();
-        };
-        worker.onerror = (event) => {
-          if (this.#worker === worker) this.#fail(event.error ?? new Error(event.message));
-        };
-        worker.onmessageerror = () => {
-          if (this.#worker === worker)
-            this.#fail(new Error("Indentation worker result could not be decoded"));
-        };
+        this.#removeEvents = hostWorkerEvents(
+          worker,
+          (data) => {
+            if (this.#worker !== worker || data.id !== this.#active?.id) return;
+            const request = this.#active;
+            this.#active = null;
+            if (!request.cancelled) {
+              if (data.error !== undefined) request.reject(data.error);
+              else if (data.result) request.resolve(data.result);
+              else request.reject(new Error("Indentation worker returned no result"));
+            }
+            this.#pump();
+          },
+          (error) => {
+            if (this.#worker === worker) this.#fail(error);
+          },
+        );
       }
       const { id, document, language, selections } = this.#active;
-      this.#worker.postMessage({ id, document, language, selections });
+      this.#worker.worker.postMessage({ id, document, language, selections });
     } catch (error) {
       this.#fail(error);
     }
@@ -106,19 +104,18 @@ export class EditorIndentationTask {
     const worker = this.#worker;
     if (!worker) return;
     this.#worker = null;
-    worker.onmessage = worker.onerror = worker.onmessageerror = null;
+    this.#removeEvents?.();
+    this.#removeEvents = null;
     let retirement: Promise<void>;
     try {
-      retirement = Promise.resolve(worker.terminate()).then(() => {});
+      retirement = Promise.resolve(worker.dispose()).then(() => {});
     } catch (error) {
-      // Preserve the original worker, host callback, or retirement failure identity for its owner.
-      // oxlint-disable-next-line typescript/prefer-promise-reject-errors
       retirement = Promise.reject(error);
     }
     this.#retiring.add(retirement);
     void retirement.then(
       () => this.#retiring.delete(retirement),
-      (error: unknown) => {
+      (error) => {
         this.#failures.push(error);
         this.#retiring.delete(retirement);
       },

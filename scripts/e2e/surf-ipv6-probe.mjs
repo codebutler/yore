@@ -231,7 +231,7 @@ try {
     ["ipv6", `http://[${peer.ipv6}]/`],
     ["friendly", `http://${peer.hostname.toLowerCase()}/`],
   ]) {
-    const url = `${root}ipv6-probe/?case=${kind}`;
+    const url = `${String(root)}ipv6-probe/?case=${String(kind)}`;
     ev(
       reader,
       `import('/sdk/system/apps.ts').then(a=>a.loadAppModule('surf')).then(m=>m.open({url:${JSON.stringify(url)}})).then(()=>true)`,
@@ -239,7 +239,7 @@ try {
     try {
       await until(() =>
         doc(
-          `document.querySelector('#publisher')?.textContent===${JSON.stringify(peer.pubkey)} && document.querySelector('#request')?.textContent===${JSON.stringify(`Request: ${kind}`)}`,
+          `document.querySelector('#publisher')?.textContent===${JSON.stringify(peer.pubkey)} && document.querySelector('#request')?.textContent===${JSON.stringify(`Request: ${String(kind)}`)}`,
         ),
       );
       const page = z
@@ -255,28 +255,28 @@ try {
           ),
         );
       check(
-        `${kind}: page, query and original HTTP origin`,
+        `${String(kind)}: page, query and original HTTP origin`,
         page.href === url && page.h1 === "IPv6 socket bridge verified" && page.table,
         page,
       );
       await until(() =>
         doc("Array.from(document.fonts).some(f=>f.status==='loaded'&&f.family.includes('Cairo'))"),
       );
-      check(`${kind}: font subresource loads`, true);
-      cmd(reader, ["screenshot", join(output, `${kind}.png`)]);
+      check(`${String(kind)}: font subresource loads`, true);
+      cmd(reader, ["screenshot", join(output, `${String(kind)}.png`)]);
       click("#relative");
       await until(() =>
         doc("document.querySelector('#request')?.textContent==='Request: relative'"),
       );
       check(
-        `${kind}: relative navigation preserves origin`,
-        doc("location.href") === `${root}ipv6-probe/next.md?case=relative`,
+        `${String(kind)}: relative navigation preserves origin`,
+        doc("location.href") === `${String(root)}ipv6-probe/next.md?case=relative`,
       );
       click("#submit");
       await until(() => doc("document.querySelector('#request')?.textContent==='Request: form'"));
       check(
-        `${kind}: GET form preserves origin`,
-        doc("location.href") === `${root}ipv6-probe/next.md?case=form`,
+        `${String(kind)}: GET form preserves origin`,
+        doc("location.href") === `${String(root)}ipv6-probe/next.md?case=form`,
       );
     } catch (error) {
       /** @type {unknown} */
@@ -288,8 +288,8 @@ try {
       } catch (stateError) {
         state = String(stateError);
       }
-      check(`${kind}: renders within deadline`, false, { error: String(error), state });
-      cmd(reader, ["screenshot", join(output, `${kind}-failure.png`)]);
+      check(`${String(kind)}: renders within deadline`, false, { error: String(error), state });
+      cmd(reader, ["screenshot", join(output, `${String(kind)}-failure.png`)]);
     }
   }
 } catch (error) {

@@ -62,6 +62,7 @@ export function pushHandler(
       } catch (error) {
         console.error(`[keyboard] handler "${name}" threw:`, error);
       }
+      return undefined;
     },
     options,
   );

@@ -108,6 +108,12 @@ const SHAPE_STEPS: Record<string, HistoryLabel> = {
 };
 const MIN_SIZE = 2;
 
+function requiredAt<T>(values: readonly T[], index: number, label: string): T {
+  const value = values[index];
+  if (value === undefined) throw new RangeError(`${label} index ${index} is out of range`);
+  return value;
+}
+
 type DragState =
   | { mode: "rotate"; cx: number; cy: number; startRot: number; startAngle: number }
   | { mode: "resize"; handle: string; startBox: BurstBox; recorded: boolean }
@@ -244,14 +250,18 @@ export function createBurstDriver(
 
   const ready = (async () => {
     await loadDoc(entry);
-    entry.activeLayerId = documentFor(entry).layers[documentFor(entry).layers.length - 1].id;
+    entry.activeLayerId = requiredAt(
+      documentFor(entry).layers,
+      documentFor(entry).layers.length - 1,
+      "Burst layer",
+    ).id;
     entry.history = createHistory({
       snapshot: () => serialize(entry.doc),
       restore: (state: string) => {
         entry.doc = parse(state) as BurstDoc;
         const live = [...entry.selectedIds].filter((id) => findById(documentFor(entry), id));
         entry.selectedIds = new Set(live);
-        entry.selectedId = live.length ? live[live.length - 1] : null;
+        entry.selectedId = live.at(-1) ?? null;
         renderAll(entry);
         scheduleSave(entry);
       },
@@ -458,7 +468,7 @@ function selectedObjs(entry: BurstEntry): BurstObj[] {
 }
 function setSelection(entry: BurstEntry, ids: BurstId[]): void {
   entry.selectedIds = new Set(ids);
-  entry.selectedId = ids.length ? ids[ids.length - 1] : null;
+  entry.selectedId = ids.at(-1) ?? null;
   renderAll(entry);
 }
 function selOnly(entry: BurstEntry, id: BurstId | null): void {
@@ -470,7 +480,7 @@ function toggleSelection(entry: BurstEntry, id: BurstId): void {
   if (ids.has(id)) ids.delete(id);
   else ids.add(id);
   entry.selectedIds = ids;
-  entry.selectedId = ids.has(id) ? id : ids.size ? [...ids][ids.size - 1] : null;
+  entry.selectedId = ids.has(id) ? id : (Array.from(ids).at(-1) ?? null);
   renderAll(entry);
 }
 
@@ -606,7 +616,7 @@ function drawPenPreview(entry: BurstEntry, surface: VectorSurfaceBuilder): void 
       stroke: { color: Color.hex("#1e90ff"), width: 1 },
     } as VectorCanvasNode;
     nodes.push(path);
-    const lastPt = pts[pts.length - 1];
+    const lastPt = requiredAt(pts, pts.length - 1, "Burst pen point");
     const cursorPen = entry.pen;
     if (!cursorPen) throw new TypeError("Burst pen path disappeared before reading its cursor");
     const cursor = cursorPen.cursor;
@@ -759,7 +769,7 @@ function onPointerDown(entry: BurstEntry, e: VectorCanvasPointerSample): void {
   if (entry.tool === "pen") {
     const pt = { x: maybeSnap(entry, p.x), y: maybeSnap(entry, p.y) };
     const pts = entry.pen?.points;
-    if (pts && pts.length >= 3 && dist(pt, pts[0]) <= CLOSE_DIST) {
+    if (pts && pts.length >= 3 && dist(pt, requiredAt(pts, 0, "Burst pen point")) <= CLOSE_DIST) {
       finishPen(entry, true);
       return;
     }
@@ -832,7 +842,7 @@ function onPointerMove(entry: BurstEntry, e: VectorCanvasPointerSample): void {
     entry.pen.cursor = { x: maybeSnap(entry, p.x), y: maybeSnap(entry, p.y) };
     const ai = entry.pen.activeIndex;
     if (ai != null && e.buttons & 1) {
-      const a = entry.pen.points[ai];
+      const a = requiredAt(entry.pen.points, ai, "Active Burst pen point");
       a.h2 = [p.x, p.y];
       a.h1 = [2 * a.x - p.x, 2 * a.y - p.y];
     }
@@ -855,7 +865,7 @@ function onPointerMove(entry: BurstEntry, e: VectorCanvasPointerSample): void {
     const inside = objectsInRect(documentFor(entry), rect).map((o) => o.id);
     const ids = drag.add ? new Set([...drag.base, ...inside]) : new Set(inside);
     entry.selectedIds = ids;
-    entry.selectedId = ids.size ? [...ids][ids.size - 1] : null;
+    entry.selectedId = Array.from(ids).at(-1) ?? null;
     renderCanvasOnly(entry);
     return;
   }
@@ -901,7 +911,7 @@ function onPointerMove(entry: BurstEntry, e: VectorCanvasPointerSample): void {
   } else if (drag.mode === "anchor" && obj.kind === "path") {
     const points = obj.points;
     if (!points) throw new TypeError("Burst path has no editable points");
-    const a = points[drag.idx];
+    const a = requiredAt(points, drag.idx, "Burst path anchor");
     const nx = maybeSnap(entry, p.x);
     const ny = maybeSnap(entry, p.y);
     const dx = nx - a.x;
@@ -909,18 +919,16 @@ function onPointerMove(entry: BurstEntry, e: VectorCanvasPointerSample): void {
     a.x = nx;
     a.y = ny;
     if (a.h1) {
-      a.h1[0] += dx;
-      a.h1[1] += dy;
+      a.h1 = [a.h1[0] + dx, a.h1[1] + dy];
     }
     if (a.h2) {
-      a.h2[0] += dx;
-      a.h2[1] += dy;
+      a.h2 = [a.h2[0] + dx, a.h2[1] + dy];
     }
     syncPathBox(obj);
   } else if (drag.mode === "handle" && obj.kind === "path") {
     const points = obj.points;
     if (!points) throw new TypeError("Burst path has no editable points");
-    const a = points[drag.idx];
+    const a = requiredAt(points, drag.idx, "Burst path anchor");
     const key: "h1" | "h2" = drag.which === 1 ? "h1" : "h2";
     const other: "h1" | "h2" = drag.which === 1 ? "h2" : "h1";
     a[key] = [p.x, p.y];
@@ -1188,7 +1196,11 @@ function deleteLayerAction(entry: BurstEntry): void {
   const layer = documentFor(entry).layers.find((l) => l.id === entry.activeLayerId);
   if (layer) for (const o of layer.objects) entry.selectedIds.delete(o.id);
   removeLayer(documentFor(entry), entry.activeLayerId as BurstId);
-  entry.activeLayerId = documentFor(entry).layers[documentFor(entry).layers.length - 1].id;
+  entry.activeLayerId = requiredAt(
+    documentFor(entry).layers,
+    documentFor(entry).layers.length - 1,
+    "Burst layer",
+  ).id;
   if (entry.selectedId != null && !findById(documentFor(entry), entry.selectedId))
     entry.selectedId = null;
   renderAll(entry);
@@ -1319,7 +1331,7 @@ function enterSymbolEdit(entry: BurstEntry, instance: BurstObj): void {
 function exitSymbolEdit(entry: BurstEntry): void {
   const se = entry.symbolEdit;
   if (!se) return;
-  se.symbol.children = documentFor(entry).layers[0].objects;
+  se.symbol.children = requiredAt(documentFor(entry).layers, 0, "Symbol edit layer").objects;
   syncSymbolBox(se.symbol);
   const mainDoc = se.mainDoc;
   if (!mainDoc) throw new TypeError("Burst symbol edit has no parent document");

@@ -30,7 +30,7 @@ import type { CodeEditorSelectionRange as U_CodeEditorSelectionRange } from "../
 import type { Length as U_Length } from "../../../../platform/renderer/types.ts";
 import type { ListItem as U_ListItem } from "../../../../gui/styled-document.ts";
 import type { StyledDocument as U_StyledDocument } from "../../../../gui/styled-document.ts";
-import type { ThemeColor as U_ThemeColor } from "../../../../platform/renderer/types.ts";
+import type { ThemeColor as U_ThemeColor } from "../../../../platform/renderer/color-contract.ts";
 import { membersWidget } from "../toolkit/host.ts";
 import { wrapRun } from "../styled-text/host.ts";
 import { wrapWidget } from "../toolkit/host.ts";
@@ -318,7 +318,7 @@ export const membersConsole = (o: M.Console): ClassImpl<typeof D.Console> => {
       },
       promptEditor: (_a, _c) => {
         const r = o.promptEditor();
-        return r == null ? null : wrapCodeEditor.wrap(r);
+        return ((value) => (value == null ? null : wrapCodeEditor.wrap(value)))(r);
       },
       focusPrompt: (_a, _c) => {
         o.focusPrompt();
@@ -773,7 +773,7 @@ export const membersPdfPages = (o: M.PdfPages): ClassImpl<typeof D.PdfPages> => 
       pageCount: (_a, _c) => o.pageCount(),
       pageSizes: (_a, _c) => {
         const r = o.pageSizes();
-        return r == null ? null : [...r];
+        return ((value) => (value == null ? null : [...value]))(r);
       },
       pagePreview: (a, _c) => {
         const r = o.pagePreview(a.page, a.width);

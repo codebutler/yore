@@ -201,8 +201,11 @@ System.print(c.call())
 
   test("an overload by arity: every one listed, the one the arguments match active", () => {
     const h = help("c.call(3)", "(");
-    expect(h?.signatures.map((s) => s.label)).toEqual(["Contact.call()", "Contact.call(times)"]);
-    expect(shown(h)).toBe("Contact.call([times])");
+    expect(h?.signatures.map((s) => s.label)).toEqual([
+      "Contact.call() as Null",
+      "Contact.call(times) as Null",
+    ]);
+    expect(shown(h)).toBe("Contact.call([times]) as Null");
     // Nothing written yet in an empty call: the no-argument one.
     const empty = svc.signatureHelp("main", pos(src, "System.print(c.call())", "()", 1));
     expect(empty?.active).toBe(0);
@@ -224,7 +227,7 @@ System.print(c.call())
   });
 
   test("an empty argument after a comma; not a call; after the call", () => {
-    expect(shown(help('Contacts.add("x", )', ", "))).toBe("Contacts.add(name, [phone])");
+    expect(shown(help('Contacts.add("x", )', ", "))).toBe("Contacts.add(name, [phone]) as Contact");
     expect(help('if (c.name == "Ada")', "(")).toBeNull();
     expect(help("c.call(3)", "c.call(3)")).toBeNull();
   });

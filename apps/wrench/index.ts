@@ -932,6 +932,7 @@ export function create() {
       onApplyCode: () => {
         const entry = entryOf();
         if (entry) return applyCode(entry, true);
+        return;
       },
       library,
       watchLibraries: () =>
@@ -972,18 +973,22 @@ export function create() {
       onMakeApp: () => {
         const entry = entryOf();
         if (entry) return openMakeApp(entry);
+        return;
       },
       onRemove: (unit) => {
         const entry = entryOf();
         if (entry) return removeUnit(entry, unit);
+        return;
       },
       onRunTests: (filter) => {
         const entry = entryOf();
         if (entry) return runProjectTests(entry, filter);
+        return;
       },
       onDebugTest: (filter) => {
         const entry = entryOf();
         if (entry) return debugProjectTest(entry, filter);
+        return;
       },
       onTestsOnSave: (on) => {
         const entry = entryOf();
@@ -1085,15 +1090,18 @@ export function create() {
       onRestart: () => {
         const entry = entryOf();
         if (entry) return restart(entry, selectedRunTarget(entry));
+        return;
       },
       onHelpClass: (help) => void openHelp(help),
       onAddResource: () => {
         const entry = entryOf();
         if (entry) return addResource(entry);
+        return;
       },
       onRemoveResource: (name) => {
         const entry = entryOf();
         if (entry) return removeResource(entry, name);
+        return;
       },
       onRejected: (message) => void alertDialog(message, { title: "Wrench" }),
       promptHandlerName: (event, suggestion) =>
@@ -1111,10 +1119,12 @@ export function create() {
       onOptions: () => {
         const win = winOf();
         if (win) return openOptions(win);
+        return;
       },
       onPrint: () => {
         const win = winOf();
         if (win) return openPrint(win);
+        return;
       },
       onSave: () => saveNow(entryOf() ?? undefined),
       settings,
@@ -1128,6 +1138,7 @@ export function create() {
       onShare: () => {
         const entry = entryOf();
         if (entry) return onShareClick(entry);
+        return;
       },
       sharing: computed(() => {
         shareChanged.get();
@@ -1136,6 +1147,7 @@ export function create() {
       onPrintSetup: () => {
         const win = winOf();
         if (win) return openPrintSetup(win);
+        return;
       },
       onHelp: () => openHelp(),
     };

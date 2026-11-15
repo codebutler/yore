@@ -7,11 +7,13 @@ import { createNativeVfs } from "../../sdk/system/apps/internal/native-app-vfs.t
 import { bindFileSystem } from "../../sdk/system/files/internal/files-binding.ts";
 import { applicationVfs } from "../../sdk/system/files/internal/vfs-instance.ts";
 import {
+  recordForFile,
   beginExternalDropImports,
   importExternalDropFilesInto,
   importDropFilesInto,
   importOutsideDrop,
 } from "./external-drop.ts";
+import { buildMacBinary } from "../../sdk/system/files/internal/plugins/classic-mac/macbinary.ts";
 import { beginMagicSnifferSession } from "../../sdk/system/files/internal/magic.ts";
 import {
   ALIAS_EXPORT_REFUSAL,
@@ -132,4 +134,51 @@ test("files dropped after the desktop has ended are reported, not silently dropp
   expect(warnings.map((args) => args.join(" ")).join("\n")).toContain(
     "the desktop has ended: 1 dropped file was not imported",
   );
+});
+
+test("unknown imports omit kind and persist structured glyphs; MacBinary imports retain both forks", async () => {
+  const root = await mkdtemp(join(tmpdir(), "yore-import-records-"));
+  const owner = createNativeVfs({ rootDirectory: root, catalog: {} });
+  const files = applicationVfs(owner);
+  await owner.init();
+  const unbind = bindFileSystem({ ...files, invalidate: owner.invalidate });
+  const closeImports = beginExternalDropImports();
+  const closeMagic = beginMagicSnifferSession();
+  try {
+    const unknown = await recordForFile(new File([], "unknown"));
+    expect(unknown.record).not.toHaveProperty("kind");
+    expect(unknown.record.icon).toEqual({ base: "px-file" });
+    const mac = buildMacBinary({
+      name: "Mac App",
+      type: "APPL",
+      creator: "TEST",
+      finderFlags: 0,
+      data: new Uint8Array([1, 2, 3]),
+      rsrc: new Uint8Array([4, 5, 6]),
+    });
+    const paths = await importDropFilesInto(
+      [new File([], "unknown"), new File([mac], "Mac App.bin")],
+      "/Home/Documents",
+    );
+    expect(paths).toEqual(["/Home/Documents/unknown", "/Home/Documents/Mac App"]);
+    const unknownEntry = await files.stat(paths[0]);
+    expect(unknownEntry?.kind).toBeUndefined();
+    expect(unknownEntry?.icon).toEqual({ base: "px-file" });
+    const macEntry = await files.stat(paths[1]);
+    expect(macEntry?.kind).toBeUndefined();
+    expect(macEntry?.icon).toEqual({ base: "px-apple" });
+    expect(macEntry?.macType).toBe("APPL");
+    expect(new Uint8Array(await (await files.readBlob(paths[1]))!.arrayBuffer())).toEqual(
+      new Uint8Array([1, 2, 3]),
+    );
+    expect(new Uint8Array(await (await files.readFork(paths[1], "rsrc"))!.arrayBuffer())).toEqual(
+      new Uint8Array([4, 5, 6]),
+    );
+  } finally {
+    await closeImports();
+    await closeMagic();
+    unbind();
+    await owner.dispose();
+    await rm(root, { recursive: true });
+  }
 });

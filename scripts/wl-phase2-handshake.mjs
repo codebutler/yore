@@ -139,7 +139,7 @@ const result = await page.evaluate(async () => {
     const passM = transcript.match(/RESULT wl-handshake PASS (\d+)/);
     const globals = [
       ...transcript.matchAll(/wlhandshake: global #\d+ name=\d+ interface=(\S+) version=(\d+)/g),
-    ].map((m) => `${m[1]}@${m[2]}`);
+    ].map((m) => `${String(m[1])}@${String(m[2])}`);
     const handle_kill = () => {
       try {
         handle.kill();

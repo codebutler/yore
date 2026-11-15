@@ -14,6 +14,11 @@ import { RichTextWhitespace } from "./rich-text-whitespace.ts";
 import { resolveRichTreePoint } from "./rich-text-selection.ts";
 
 const SVG = "http://www.w3.org/2000/svg";
+function requiredAt<T>(items: readonly T[], index: number, label: string): T {
+  const item = items[index];
+  if (item === undefined) throw new RangeError(`${label} ${String(index)} is missing`);
+  return item;
+}
 const textOf = (node: RichTextTreeNode): string =>
   node.nodeType === 3 ? (node.data ?? "") : node.childNodes.map(textOf).join("");
 
@@ -34,8 +39,15 @@ export function richRenderedText(
   // Whether a row is followed by another row of its table, in any row group.
   const rowsAfter = (path: readonly number[]): boolean => {
     const chain: RichTextTreeNode[] = [root];
-    for (const index of path) chain.push(chain[chain.length - 1].childNodes[index]);
-    const row = chain[chain.length - 1];
+    for (const index of path)
+      chain.push(
+        requiredAt(
+          requiredAt(chain, chain.length - 1, "Rich tree ancestor").childNodes,
+          index,
+          "Rich tree child",
+        ),
+      );
+    const row = requiredAt(chain, chain.length - 1, "Rich tree row");
     const table = [...chain].reverse().find((node) => node.tagName === "TABLE");
     if (!table) return false;
     const rows = table.childNodes.flatMap((child) =>
@@ -45,7 +57,7 @@ export function richRenderedText(
           ? child.childNodes.filter((node) => node.tagName === "TR")
           : [],
     );
-    return rows.length > 0 && rows[rows.length - 1] !== row;
+    return rows.length > 0 && requiredAt(rows, rows.length - 1, "Rich table row") !== row;
   };
   // An embed's own text, as Chromium's innerText reads embedded art: an image
   // has none, and each SVG `text` element is a block of its text.
@@ -75,7 +87,10 @@ export function richRenderedText(
       const find = (node: RichTextTreeNode, path: readonly number[]) => {
         if (isEmbed(node)) {
           // The point in its parent just before it.
-          const before = { path: path.slice(0, -1), offset: path[path.length - 1] };
+          const before = {
+            path: path.slice(0, -1),
+            offset: requiredAt(path, path.length - 1, "Embed path"),
+          };
           embeds.push({ at: whitespace.toDisplay(flow.source.offset(before)), node });
           return;
         }
@@ -84,7 +99,7 @@ export function richRenderedText(
         });
       };
       for (let index = flow.from; index < flow.to; index++)
-        find(container.childNodes[index], [...flow.path, index]);
+        find(requiredAt(container.childNodes, index, "Paragraph child"), [...flow.path, index]);
       let from = 0;
       for (const { at, node } of embeds) {
         items.push(whitespace.text.slice(from, at), ...embedItems(node));
@@ -103,7 +118,7 @@ export function richRenderedText(
     });
     if (required) items.push(required);
     const parentPath = flow.path.slice(0, -1);
-    const index = flow.path[flow.path.length - 1];
+    const index = flow.path.at(-1) ?? -1;
     if (cell) {
       const parent = resolveRichTreePoint(root, { path: parentPath, offset: 0 });
       if (nextElement(parent, index, ["TD", "TH"])) items.push("\t");

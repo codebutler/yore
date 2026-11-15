@@ -27,6 +27,7 @@
  */
 
 import type { JsonValue } from "../std/json-value.ts";
+import { requiredItem } from "../std/array.ts";
 import type { DrawingThread } from "../platform/drawing/thread.ts";
 import type { ProgramContext } from "../std/program-context.ts";
 import type { UiEnvironment } from "../platform/ui-environment.ts";
@@ -397,7 +398,7 @@ export class Form extends Window {
       for (; i < handlers.length; i++) {
         let ran: void | Promise<void>;
         try {
-          ran = withLoadContext([this], handlers[i]);
+          ran = withLoadContext([this], requiredItem(handlers, i));
         } catch (cause) {
           failure ??= { cause };
           continue;

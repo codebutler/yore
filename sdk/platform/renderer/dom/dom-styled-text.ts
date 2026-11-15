@@ -73,6 +73,7 @@ function linkAnchor(
   runs: LinkRun[],
 ): HTMLAnchorElement {
   const link = state.links[index];
+  if (!link) throw new RangeError(`Styled text link ${String(index)} is out of range`);
   const anchor = document.createElement("a");
   anchor.setAttribute("href", link.href);
   anchor.setAttribute("data-yore-run-link", String(index));

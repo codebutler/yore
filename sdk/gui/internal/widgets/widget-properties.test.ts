@@ -185,7 +185,7 @@ test("onMouseDown names the button and places the point in the widget", () => {
 
 test("padX, padY and rounded read the effective value, the recipe's default included", () => {
   const button = new Button("x");
-  expect(button.getPadX()).toBe(12);
+  expect(button.getPadX()).toBe(16);
   expect(button.getPadY()).toBe(3);
   expect(button.getRounded()).toBe(0);
   // An explicit zero is an authored value, not "unset".

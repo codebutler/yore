@@ -1,6 +1,7 @@
-// Only the vendored glue's environment detection and classic-script loading
+// Only the vendored glue's environment detection and module loading
 // live here. WAD selection, configuration and persistence belong to the app.
 import type { SdlCanvasCapability } from "./sdl2-software-worker-host.ts";
+import createDoomModule from "../../../vendor/doom/doom.mjs";
 export { installSdlWorkerHost } from "./sdl2-software-worker-host.ts";
 
 /** The runtime the glue resolves to. `FS` is Emscripten's filesystem object;
@@ -27,24 +28,13 @@ export async function loadDoomModule<FS>(
   config: DoomModuleConfig<FS>,
 ): Promise<DoomModule<FS>> {
   const url = new URL("vendor/doom/doom.js", base);
-  let factory: Factory;
-  if (url.protocol === "file:") {
-    const moduleName = "node:module";
-    // Native-only Node core ABI; this browser project has no ambient Node types.
-    const { createRequire } = (await import(moduleName)) as {
-      createRequire: (this: void, filename: string) => (filename: string) => unknown;
-    };
-    factory = createRequire(import.meta.url)(decodeURIComponent(url.pathname)) as Factory;
-  } else {
-    (globalThis as unknown as { importScripts(url: string): void }).importScripts(url.href);
-    factory = (globalThis as unknown as { createDoomModule: Factory }).createDoomModule;
-  }
+  const factory = createDoomModule as Factory;
   return factory({
     ...config,
     mainScriptUrlOrBlob:
       url.protocol === "file:"
         ? decodeURIComponent(url.pathname)
-        : new URL("sdk/platform/vendors/doom-pthread.js", base).href,
+        : new URL("sdk/platform/vendors/doom-pthread.ts", base).href,
     locateFile: () => new URL("vendor/doom/doom.wasm", base).href,
     // SDL's worker proxy initializes before main() and reads this environment.
     ENV: { TEXTSCREEN_FONT: "normal" },

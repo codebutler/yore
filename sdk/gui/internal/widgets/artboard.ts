@@ -420,6 +420,7 @@ export class Artboard extends Widget {
         this.#outline.w(outer.width).h(outer.height);
         this.#onResize?.({ width, height, phase: "preview" });
       }
+      return undefined;
     });
   }
 }

@@ -1,3 +1,4 @@
+import { defined as checkedInvariant } from "./invariants.ts";
 // The worker half of the Wren debugger (Wrench W2, F18). It runs on the VM's
 // own thread, inside the hooks of vendor/wren/wren_host.c: `poll` answers the
 // line hook's periodic check for pause requests and breakpoint edits, and
@@ -30,45 +31,19 @@ import {
   type WrenEvaluation,
   type WrenValueRef,
 } from "./debug-protocol.ts";
-import { TAKE_ERROR } from "./host-source.ts";
+import type { WrenWasm } from "./wasm.ts";
 
-/** The wasm exports this engine reads. Frame/variable reads and every
- *  command are only valid while the hook is stopped inside `stop`. */
-export type DebugExports = {
-  _wren_debug_enable(id: number, offset: number): void;
-  _wren_debug_set_offset(id: number, offset: number): void;
-  _wren_debug_arm(id: number, armed: number, stepInto: number): void;
-  _wren_debug_clear_breakpoints(id: number): void;
-  _wren_debug_add_breakpoint(id: number, line: number): void;
-  _wren_debug_frame_count(id: number): number;
-  _wren_debug_frame_line(id: number, frame: number): number;
-  _wren_debug_frame_module(id: number, frame: number): number;
-  _wren_debug_frame_function(id: number, frame: number): number;
-  _wren_debug_variable_count(id: number, frame: number): number;
-  _wren_debug_variable(id: number, frame: number, index: number): number;
-  _wren_debug_error(id: number): number;
-  _wren_debug_set_line(id: number, line: number): number;
-  _wren_debug_interpret(id: number, source: number): number;
-  _wren_debug_evaluate(id: number, frame: number, source: number, expression: number): number;
-  _wren_debug_release_results(id: number): void;
-  _wren_debug_children(id: number, kind: number, a: number, b: number, path: number): number;
-  _wren_debug_children_count(): number;
-  _wren_debug_stop_on_errors(id: number, on: number): void;
-  _wren_vm_replace_methods(id: number, target: number, source: number): number;
-  _wren_vm_replace_detail(): number;
-  _malloc(bytes: number): number;
-  _free(ptr: number): void;
-  UTF8ToString(ptr: number): string;
-  lengthBytesUTF8(text: string): number;
-  stringToUTF8(text: string, ptr: number, maxBytes: number): void;
-};
+/** The wasm exports this engine reads (the loaded module). Frame/variable
+ *  reads and every command are only valid while the hook is stopped inside
+ *  `stop`. */
+export type DebugExports = Omit<WrenWasm, "interpret" | "wren_vm_new">;
 
 /** What the engine posts to the client (worker-protocol.ts carries them). */
 export type DebugMessage =
   | { type: "paused"; pause: RawDebugPause }
   | { type: "debugReply"; reply: DebugReply }
-  | { type: "syncCall"; name: string; arg: string }
-  | { type: "syncCallBin"; name: string; arg: Uint8Array }
+  | { type: "syncCall"; name: string; arg: string; context?: number }
+  | { type: "syncCallBin"; name: string; arg: Uint8Array; context?: number }
   // A trace line, only when the client asked for them (ClientDebug.trace).
   | { type: "trace"; text: string };
 
@@ -81,10 +56,12 @@ export type DebugEngine = {
   /** The hook's periodic check. Nonzero = a pause was requested. */
   poll(): number;
   /** Reports a stop, services commands, blocks until resumed, returns the resume code. */
-  stop(reason: number, line: number): number;
+  stop(reason: number, line: number, context?: number): number;
   /** A host call from code a command runs (see wren_host.c's host_call_sync). */
-  callSync(name: string, arg: string): string;
-  callBinSync(name: string, arg: Uint8Array): Uint8Array;
+  callSync(name: string, arg: string, context?: number): string;
+  /** The error the last sync call failed with ("" for none), taken once. */
+  takeSyncError(): string;
+  callBinSync(name: string, arg: Uint8Array, context?: number): Uint8Array;
 };
 
 /** Deep recursion stops long before this; the snapshot stays bounded. */
@@ -98,21 +75,21 @@ function readStrings(
 ): { strings: string[]; end: number } {
   const strings: string[] = [];
   for (let i = 0; i < count; i++) {
-    const text = module.UTF8ToString(ptr);
+    const text = module.utf8ToString(ptr);
     strings.push(text);
-    ptr += module.lengthBytesUTF8(text) + 1;
+    ptr += module.utf8Length(text) + 1;
   }
   return { strings, end: ptr };
 }
 
 function withString<T>(module: DebugExports, text: string, run: (ptr: number) => T): T {
-  const bytes = module.lengthBytesUTF8(text) + 1;
-  const ptr = module._malloc(bytes);
-  module.stringToUTF8(text, ptr, bytes);
+  const bytes = module.utf8Length(text) + 1;
+  const ptr = module.malloc(bytes);
+  module.writeUtf8(text, ptr, bytes);
   try {
     return run(ptr);
   } finally {
-    module._free(ptr);
+    module.free(ptr);
   }
 }
 
@@ -135,57 +112,58 @@ export function createDebugEngine(
     if (tracing) send({ type: "trace", text });
   };
   let version = -1;
-  // A sync host call's error, for the TAKE_ERROR call the stdlib's wrapper
-  // makes right after a failed call.
+  // A sync host call's error, taken by wren_host.c right after the call
+  // (host_take_error, main.ts's takeError).
   let syncError = "";
-  module._wren_debug_enable(id, offset);
-  module._wren_debug_stop_on_errors(id, stopOnErrors ? 1 : 0);
+  module.wren_debug_enable(id, offset);
+  module.wren_debug_stop_on_errors(id, stopOnErrors ? 1 : 0);
 
   function syncBreakpoints() {
     const next = readBreakpoints(words, version);
     if (!next) return;
-    module._wren_debug_clear_breakpoints(id);
-    for (const line of next.lines) module._wren_debug_add_breakpoint(id, line);
+    module.wren_debug_clear_breakpoints(id);
+    for (const line of next.lines) module.wren_debug_add_breakpoint(id, line);
     version = next.version;
   }
 
   function variable(fields: string[]): WrenDebugVariable {
     return {
-      name: fields[0],
-      type: fields[1],
-      value: fields[2],
+      name: checkedInvariant(fields[0], "required fields[0]"),
+      type: checkedInvariant(fields[1], "required fields[1]"),
+      value: checkedInvariant(fields[2], "required fields[2]"),
       children: Number(fields[3]) || 0,
     };
   }
 
   function variables(frame: number): WrenDebugVariable[] {
     const list: WrenDebugVariable[] = [];
-    const count = module._wren_debug_variable_count(id, frame);
+    const count = module.wren_debug_variable_count(id, frame);
     for (let i = 0; i < count; i++) {
       // "name\0type\0value\0children\0", overwritten by the next read.
-      const ptr = module._wren_debug_variable(id, frame, i);
+      const ptr = module.wren_debug_variable(id, frame, i);
       if (ptr) list.push(variable(readStrings(module, ptr, 4).strings));
     }
     return list;
   }
 
-  function snapshot(reason: number, line: number): RawDebugPause {
+  function snapshot(reason: number, line: number, context?: number): RawDebugPause {
     const frames: RawDebugFrame[] = [];
-    const count = Math.min(module._wren_debug_frame_count(id), MAX_FRAMES);
+    const count = Math.min(module.wren_debug_frame_count(id), MAX_FRAMES);
     for (let frame = 0; frame < count; frame++) {
       frames.push({
-        function: module.UTF8ToString(module._wren_debug_frame_function(id, frame)),
-        module: module.UTF8ToString(module._wren_debug_frame_module(id, frame)),
-        line: module._wren_debug_frame_line(id, frame),
+        function: module.utf8ToString(module.wren_debug_frame_function(id, frame)),
+        module: module.utf8ToString(module.wren_debug_frame_module(id, frame)),
+        line: module.wren_debug_frame_line(id, frame),
         variables: variables(frame),
       });
     }
     const stopReason = STOP_REASONS[reason] ?? "pause";
     return {
+      ...(context !== undefined ? { context } : {}),
       reason: stopReason,
       line,
       ...(stopReason === "error"
-        ? { message: module.UTF8ToString(module._wren_debug_error(id)) }
+        ? { message: module.utf8ToString(module.wren_debug_error(id)) }
         : {}),
       frames,
       globals: variables(-1),
@@ -194,20 +172,28 @@ export function createDebugEngine(
 
   function evaluate(frame: number, source: string, expression: boolean): WrenEvaluation {
     const ptr = withString(module, source, (src) =>
-      module._wren_debug_evaluate(id, frame, src, expression ? 1 : 0),
+      module.wren_debug_evaluate(id, frame, src, expression ? 1 : 0),
     );
     // "result\0type\0value\0children\0handle\0"
     const [result, type, value, children, handle] = readStrings(module, ptr, 5).strings;
     if (result !== "0") {
       // The value is the error: a compile message, or the runtime error
       // (a string, shown quoted).
-      const message = type === "String" ? value.replace(/^"|"$/g, "") : value;
+      const message =
+        type === "String"
+          ? checkedInvariant(value, "required value").replace(/^"|"$/g, "")
+          : checkedInvariant(value, "required value");
       return { ok: false, kind: result === "1" ? "compile" : "runtime", message };
     }
     const index = Number(handle);
     return {
       ok: true,
-      value: variable(["", type, value, children]),
+      value: variable([
+        "",
+        checkedInvariant(type, "required type"),
+        checkedInvariant(value, "required value"),
+        checkedInvariant(children, "required children"),
+      ]),
       ref: index >= 0 ? { root: { kind: "result", handle: index }, path: [] } : null,
     };
   }
@@ -218,9 +204,9 @@ export function createDebugEngine(
     const b =
       root.kind === "frame" ? root.index : root.kind === "global" ? root.index : root.handle;
     const ptr = withString(module, ref.path.join(","), (path) =>
-      module._wren_debug_children(id, ROOT_KINDS[root.kind], a, b, path),
+      module.wren_debug_children(id, ROOT_KINDS[root.kind], a, b, path),
     );
-    const count = module._wren_debug_children_count();
+    const count = module.wren_debug_children_count();
     const { strings } = readStrings(module, ptr, count * 4);
     const list: WrenDebugVariable[] = [];
     for (let i = 0; i < count; i++) list.push(variable(strings.slice(i * 4, i * 4 + 4)));
@@ -239,25 +225,23 @@ export function createDebugEngine(
       case "setLine":
         return {
           op: "setLine",
-          result: SET_LINE_RESULTS[module._wren_debug_set_line(id, command.line)] ?? "not-stopped",
+          result: SET_LINE_RESULTS[module.wren_debug_set_line(id, command.line)] ?? "not-stopped",
         };
       case "interpret":
         return {
           op: "interpret",
-          result: withString(module, command.source, (src) =>
-            module._wren_debug_interpret(id, src),
-          ),
+          result: withString(module, command.source, (src) => module.wren_debug_interpret(id, src)),
         };
       case "replace": {
         const code = withString(module, command.target, (target) =>
           withString(module, command.source, (src) =>
-            module._wren_vm_replace_methods(id, target, src),
+            module.wren_vm_replace_methods(id, target, src),
           ),
         );
         return {
           op: "replace",
           code,
-          detail: module.UTF8ToString(module._wren_vm_replace_detail()),
+          detail: module.utf8ToString(module.wren_vm_replace_detail()),
         };
       }
     }
@@ -271,13 +255,13 @@ export function createDebugEngine(
 
   return {
     setOffset(offset) {
-      module._wren_debug_set_offset(id, offset);
+      module.wren_debug_set_offset(id, offset);
     },
     arm(armed, stepInto = false) {
       // A pause requested while nothing ran must not stop the next program.
       const pending = Atomics.exchange(words, PAUSE, 0);
       syncBreakpoints();
-      module._wren_debug_arm(id, armed ? 1 : 0, armed && stepInto ? 1 : 0);
+      module.wren_debug_arm(id, armed ? 1 : 0, armed && stepInto ? 1 : 0);
       lastPoll = -1;
       trace(`arm(${String(armed)}) stepInto=${String(stepInto)} pauseWordWas=${String(pending)}`);
     },
@@ -288,12 +272,12 @@ export function createDebugEngine(
       lastPoll = pause;
       return pause;
     },
-    stop(reason, line) {
+    stop(reason, line, context) {
       trace(`stop reason=${String(STOP_REASONS[reason] ?? reason)} line=${String(line)}`);
       Atomics.store(words, PAUSE, 0);
       // Cleared before the report, so a resume can never be lost to it.
       Atomics.store(words, RESUME, 0);
-      send({ type: "paused", pause: snapshot(reason, line) });
+      send({ type: "paused", pause: snapshot(reason, line, context) });
       for (;;) {
         while (Atomics.load(words, RESUME) === 0) Atomics.wait(words, RESUME, 0);
         const code = Atomics.load(words, RESUME);
@@ -308,21 +292,24 @@ export function createDebugEngine(
         send({ type: "debugReply", reply });
         // A moved frame is a new stop: report where it is now.
         if (reply.op === "setLine" && reply.result === "moved") {
-          send({ type: "paused", pause: snapshot(reason, module._wren_debug_frame_line(id, 0)) });
+          send({
+            type: "paused",
+            pause: snapshot(reason, module.wren_debug_frame_line(id, 0), context),
+          });
         }
       }
-      module._wren_debug_release_results(id);
+      module.wren_debug_release_results(id);
       syncBreakpoints();
       return Atomics.load(words, RESUME);
     },
-    callSync(name, arg) {
-      if (name === TAKE_ERROR) {
-        const error = syncError;
-        syncError = "";
-        return error;
-      }
+    takeSyncError() {
+      const error = syncError;
+      syncError = "";
+      return error;
+    },
+    callSync(name, arg, context) {
       Atomics.store(words, SYNC, 0);
-      send({ type: "syncCall", name, arg });
+      send({ type: "syncCall", name, arg, context });
       const { bytes, flags } = awaitSync();
       const text = new TextDecoder().decode(bytes);
       if (flags) {
@@ -331,9 +318,9 @@ export function createDebugEngine(
       }
       return text;
     },
-    callBinSync(name, arg) {
+    callBinSync(name, arg, context) {
       Atomics.store(words, SYNC, 0);
-      send({ type: "syncCallBin", name, arg });
+      send({ type: "syncCallBin", name, arg, context });
       const { bytes, flags } = awaitSync();
       if (flags) {
         syncError = new TextDecoder().decode(bytes);

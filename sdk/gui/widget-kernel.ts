@@ -24,6 +24,7 @@ import type { EditingRequest, EditingPresentation } from "../platform/renderer/e
 // string protocol.
 
 import { flagLog, perfPhase } from "../platform/perf-debug.ts";
+import { requiredItem } from "../std/array.ts";
 import { readPersistentValue } from "../platform/renderer/persistent-storage.ts";
 import {
   describeBudgetWindow,
@@ -473,8 +474,11 @@ function compareWidgetOrder(left: WidgetNode, right: WidgetNode): number | null 
   const parent = a[index - 1];
   // Most refreshes change one member. Scanning for these two children avoids
   // allocating a map of every ordinary sibling in a wide list.
-  const leftAt = parent.childNodes.indexOf(a[index]);
-  const rightAt = parent.childNodes.indexOf(b[index]);
+  const leftNode = a[index];
+  const rightNode = b[index];
+  if (!parent || !leftNode || !rightNode) return null;
+  const leftAt = parent.childNodes.indexOf(leftNode);
+  const rightAt = parent.childNodes.indexOf(rightNode);
   if (leftAt < 0 || rightAt < 0) return null;
   return leftAt - rightAt;
 }
@@ -618,7 +622,6 @@ function interactionFor(type: WidgetEvent["type"]): keyof InteractionState {
   if (type === "context-press") return "contextPress";
   if (type === "key") return "keyboard";
   if (type === "text-input") return "textInput";
-  if (type === "window-title-label-edit") return "windowTitleLabelEdit";
   if (type === "rich-text-input") return "richTextInput";
   if (type === "rich-text-error") return "richTextError";
   if (type === "rich-text-paste") return "richTextPaste";
@@ -1032,7 +1035,8 @@ export class WidgetNode {
     if ("hidden" in changes) this.#queueTooltipSemantics();
     // What this box is to its children (a row, a column, positioned) and
     // to itself (positioned or in flow) decides what their sizing means.
-    if ("position" in changes) this.#resolveSizing();
+    if ("position" in changes || "overflowX" in changes || "overflowY" in changes)
+      this.#resolveSizing();
     if ("mode" in changes || "align" in changes)
       for (const child of this.childNodes) child.#resolveSizing();
     return this;
@@ -1168,12 +1172,19 @@ export class WidgetNode {
   }
 
   #sizingContext(): SizingContext {
-    const own = this.state.layout.position;
-    if (own === "absolute" || own === "fixed") return { container: "absolute" };
+    const { position: own, overflowX, overflowY } = this.state.layout;
+    const shrinksX =
+      overflowX === "auto" ||
+      overflowX === "scroll" ||
+      this.state.paint.typography?.ellipsis === true;
+    const shrinksY = overflowY === "auto" || overflowY === "scroll";
+    const scrolls = shrinksX || shrinksY ? { shrinks: { width: shrinksX, height: shrinksY } } : {};
+    if (own === "absolute" || own === "fixed") return { container: "absolute", ...scrolls };
     const parent = this.parent;
-    if (!parent) return { container: "block" };
+    if (!parent) return { container: "block", ...scrolls };
     const { mode, align } = parent.state.layout;
     return {
+      ...scrolls,
       container: mode === "row" || mode === "column" || mode === "grid" ? mode : "block",
       ...(align !== undefined ? { align } : {}),
       ...(parent.#sizing ? { containerSizing: parent.#sizing } : {}),
@@ -1191,8 +1202,11 @@ export class WidgetNode {
       this.#ownStates = changes.states;
       changes = { ...changes, states: composeStateLayers(changes.states, this.#stateOverrides) };
     }
+    const ellipsis = this.state.paint.typography?.ellipsis === true;
     this.#update("paint", changes);
     if ("visibility" in changes) this.#queueTooltipSemantics();
+    // Text cut with an ellipsis may be narrower than it: its sizing says so.
+    if ((this.state.paint.typography?.ellipsis === true) !== ellipsis) this.#resolveSizing();
     // Anchored children's offsets are measured from inside the borders.
     if (
       "border" in changes ||
@@ -1303,13 +1317,6 @@ export class WidgetNode {
     phase: WidgetEventPhase = "bubble",
   ): this {
     return this.#on("focus", handler, phase);
-  }
-
-  protected onWindowTitleLabelEditEvent(
-    handler: WidgetEventHandler<Extract<WidgetEvent, { type: "window-title-label-edit" }>>,
-    phase: WidgetEventPhase = "bubble",
-  ): this {
-    return this.#on("window-title-label-edit", handler, phase);
   }
 
   protected onWindowFrameEvent(
@@ -2172,13 +2179,14 @@ export class WidgetNode {
       this.#cancelMountedActions = null;
       if (this.lifecycle !== "mounted") return;
       while (this.#mountedActions.length && isMounted(this)) {
-        const action = this.#mountedActions[0];
+        const action = requiredItem(this.#mountedActions, 0);
         this.#mountedActions.shift();
         action();
       }
     };
-    if (this.environment) {
-      this.#cancelMountedActions = this.environment.services.scheduler.microtask(run);
+    const environment = this.environment;
+    if (environment) {
+      this.#cancelMountedActions = environment.services.scheduler.microtask(run);
     } else {
       // Low-level renderer mounts may omit services; no browser API is needed.
       this.#cancelMountedActions = () => {
@@ -2366,8 +2374,7 @@ export class WidgetNode {
   }
 
   protected invokeRenderer(command: RenderCommand): RenderResult {
-    // Void / `this`-returning leftovers (WebView.postMessage, title-label
-    // edits, …) no-op. Typed readers must use `invokeRendererResult`.
+    // Void / `this`-returning leftovers (WebView.postMessage, …) no-op. Typed readers must use `invokeRendererResult`.
     if (!live(this)) return { type: "none" };
     if (!this._root) throw new Error("widget is not mounted");
     return this._root.command(command);
@@ -2509,7 +2516,11 @@ export class WidgetNode {
       root?.unindexSubtree(this);
       parent.#queueChildren();
     }
-    while (this.childNodes.length) this.childNodes[0].dispose();
+    while (this.childNodes.length) {
+      const child = this.childNodes[0];
+      if (!child) break;
+      child.dispose();
+    }
     this.#cancelMountedActions?.();
     this.#cancelMountedActions = null;
     this.#mountedActions = [];
@@ -3053,15 +3064,15 @@ class MountedRoot<TTarget, TTree> implements WidgetRoot, RootKeyRoute, OutsidePr
     const ordered: WidgetNode[] = [];
     let kept = 0;
     for (const node of changed) {
-      while (kept < retained.length && compare(retained[kept], node) < 0)
-        ordered.push(retained[kept++]);
+      while (kept < retained.length && compare(requiredItem(retained, kept), node) < 0)
+        ordered.push(requiredItem(retained, kept++));
       if (invalidOrder()) {
         this.#rebuildCheckOrder();
         return;
       }
       ordered.push(node);
     }
-    while (kept < retained.length) ordered.push(retained[kept++]);
+    while (kept < retained.length) ordered.push(requiredItem(retained, kept++));
     this.#orderedCheckNodes = ordered;
     this.#checkOrderDirty.clear();
   }
@@ -4896,6 +4907,17 @@ class MountedRoot<TTarget, TTree> implements WidgetRoot, RootKeyRoute, OutsidePr
       }
     }
     if (ownerDebugEnabled()) ownerDbg("press-walk", { pressed: pressed.id, stop: null });
+    // Release text editing when a primary press lands on ordinary content.
+    // Other keyboard focus owners (such as a container during a pointer
+    // chord) retain their focus. Explicit keep-focus controls returned above.
+    if (this.renderer.inputConfig.pressFocusExecutor === "shared") {
+      const owner = this.#inputScope?.focus.current();
+      if (owner?.root === this) {
+        const node = this.#find(owner.id);
+        if (node && (this.textEditState(node) !== null || this.#richEditors.has(owner.id)))
+          this.#requestFocus(null, false, true);
+      }
+    }
   }
 
   ownsFocus = (id: WidgetId): boolean => {
@@ -5273,6 +5295,7 @@ class MountedRoot<TTarget, TTree> implements WidgetRoot, RootKeyRoute, OutsidePr
         if (current < 0 || peers.length < 2) return this.#keyResult(true, "suppress", response);
         const delta = input.key === "ArrowRight" || input.key === "ArrowDown" ? 1 : -1;
         const next = peers[(current + delta + peers.length) % peers.length];
+        if (!next) return this.#keyResult(true, "suppress", response);
         const sourceRoute = this.#captureRoute(id).isCurrent;
         next.root.requestFocus(next.id, (confirmed) => {
           const source = this.#find(id);
@@ -5594,11 +5617,13 @@ class MountedRoot<TTarget, TTree> implements WidgetRoot, RootKeyRoute, OutsidePr
         ? stops.length - 1
         : current - 1
       : (current + 1) % stops.length;
-    const requested = stops[next].root.requestFocus(stops[next].id, () => {}, "tab");
+    const target = stops[next];
+    if (!target) return this.#keyResult(false, "allow", response);
+    const requested = target.root.requestFocus(target.id, () => {}, "tab");
     tabDbg("traverse", {
       from: currentId,
       fromIndex: current,
-      to: stops[next].id,
+      to: target.id,
       toIndex: next,
       stops: stops.length,
       requested,
@@ -6331,9 +6356,11 @@ class MountedRoot<TTarget, TTree> implements WidgetRoot, RootKeyRoute, OutsidePr
         return genericPress
           ? strongerEventResponse(response, { type: "prevent-default" })
           : response;
+      const node = path[index];
+      if (!node) continue;
       response = strongerEventResponse(
         response,
-        path[index]._dispatch(event, "capture", genericPress ? routeIsCurrent : pathIsCurrent),
+        node._dispatch(event, "capture", genericPress ? routeIsCurrent : pathIsCurrent),
       );
       if (!routeIsCurrent())
         return genericPress

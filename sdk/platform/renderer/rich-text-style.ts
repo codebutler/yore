@@ -352,7 +352,9 @@ export function richFontChoiceValue(choice: unknown): {
     choice.size > 7
   )
     throw new Error("Invalid rich font size");
-  return { property: "size", value: richFontSizeKeywords[choice.size - 1] };
+  const value = richFontSizeKeywords[choice.size - 1];
+  if (value === undefined) throw new Error("Invalid rich font size");
+  return { property: "size", value };
 }
 export function richFontChoiceAttributes(choice: RichFontChoice): Readonly<Record<string, string>> {
   const { property, value } = richFontChoiceValue(choice);

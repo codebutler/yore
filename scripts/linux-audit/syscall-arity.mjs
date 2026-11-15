@@ -44,7 +44,7 @@ for (const [label, dir, probe] of [
   ["kernel", KERNEL, "scripts/syscall.tbl"],
 ]) {
   if (!existsSync(join(dir, probe))) {
-    console.error(`missing ${label} tree at ${dir} (no ${probe}).`);
+    console.error(`missing ${String(label)} tree at ${String(dir)} (no ${String(probe)}).`);
     console.error("Run scripts/linux-audit/fetch-trees.sh first, or set MUSL_SRC/KERNEL_SRC.");
     process.exit(2);
   }
@@ -376,7 +376,7 @@ for (const file of walk(join(MUSL, "src"), [".c", ".h"]).concat(
       // Explicit __syscallN whose literal count disagrees with N — N wins
       // (that's the import actually linked), but flag it loudly.
       console.error(
-        `NOTE ${rel}:${String(line)} explicit ${m[1]}${m[2]} called with ${String(arity)} args`,
+        `NOTE ${rel}:${String(line)} explicit ${String(m[1])}${String(m[2])} called with ${String(arity)} args`,
       );
       arity = Number(m[2]);
     }

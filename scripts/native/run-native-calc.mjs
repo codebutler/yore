@@ -99,7 +99,7 @@ for (let index = 0; index < args.length; index++) {
     durationMilliseconds = Number(args[++index]);
   else if (args[index] === "--out" && args[index + 1]) output = resolve(args[++index]);
   else if (args[index] === "--no-programmatic-resize") exerciseProgrammaticResize = false;
-  else throw new Error(`Unknown or incomplete option: ${args[index]}`);
+  else throw new Error(`Unknown or incomplete option: ${String(args[index])}`);
 }
 assert.ok(Number.isFinite(durationMilliseconds) && durationMilliseconds >= 250);
 assert.equal(typeof window, "undefined");

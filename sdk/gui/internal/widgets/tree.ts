@@ -9,7 +9,8 @@ import {
   listPageSize,
   listViewportHeight,
 } from "../list-navigation.ts";
-import { type ReadSignal, effect, root, signal, untrack } from "../../../std/signal.ts";
+import { type ReadSignal, effect, signal, untrack } from "../../../std/signal.ts";
+import { detachedRoot } from "../../../std/internal/reactive.ts";
 import {
   WINDOW_OVERSCAN,
   WINDOW_ROWS,
@@ -35,7 +36,7 @@ import {
   windowColor,
 } from "./widget.ts";
 import { widgetKernel } from "../widget-kernel-access.ts";
-import { itemAt } from "../../../std/array.ts";
+import { itemAt, requiredItem } from "../../../std/array.ts";
 
 /** A small on/off button at the end of a row (a layer's lock or eye). */
 export interface TreeNodeToggle {
@@ -305,7 +306,7 @@ class TreeRow extends Widget {
       .join("\n");
     if (key === this.#toolsKey) return;
     this.#toolsKey = key;
-    while (this.#tools.childNodes.length) this.#tools.childNodes[0].dispose();
+    while (this.#tools.childNodes.length) requiredItem(this.#tools.childNodes, 0).dispose();
     this.#tools.hidden(toggles.length === 0).children(
       toggles.map((toggle) =>
         widgetKernel(
@@ -947,9 +948,9 @@ export class Tree extends Widget {
     // Rows own their bindings. Built under the caller's owner (an app that
     // drives `nodes()` from an effect), a re-run of that effect would dispose
     // every row's `selected` binding and freeze the highlight.
-    root(() => {
+    detachedRoot(() => {
       for (let index = range.start; index < range.end; index++)
-        rows.push(this.#rowFor(this.#flat[index]));
+        rows.push(this.#rowFor(requiredItem(this.#flat, index)));
     });
     this.#realized = rows;
     if (this.#windowed) {
@@ -1296,7 +1297,7 @@ export class Tree extends Widget {
           end: Math.min(this.#flat.length, index + WINDOW_OVERSCAN + 1),
         });
       else this.#renderWindow();
-      const row = this.#rows.get(this.#flat[index].node.id);
+      const row = this.#rows.get(requiredItem(this.#flat, index).node.id);
       if (row?.lifecycle === "mounted" && this.#realized.includes(row)) row.scrollIntoView(block);
       return;
     }
@@ -1314,7 +1315,7 @@ export class Tree extends Widget {
     }
     // A tree that grows to its rows is scrolled by its pane instead:
     // its own scroll never moves, so the realized row scrolls that one in.
-    const row = this.#rows.get(this.#flat[index].node.id);
+    const row = this.#rows.get(requiredItem(this.#flat, index).node.id);
     if (row?.lifecycle === "mounted" && this.#realized.includes(row))
       row.scrollIntoView(moved ? "nearest" : block);
   }

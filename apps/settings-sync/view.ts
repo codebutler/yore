@@ -37,7 +37,11 @@ interface Hooks {
 }
 
 async function copyText(text: string): Promise<boolean> {
-  const nav = globalThis.navigator as { clipboard?: { writeText(s: string): Promise<void> } };
+  const nav = (
+    globalThis as typeof globalThis & {
+      navigator: { clipboard?: { writeText(s: string): Promise<void> } };
+    }
+  ).navigator;
   try {
     await nav.clipboard?.writeText(text);
     return true;

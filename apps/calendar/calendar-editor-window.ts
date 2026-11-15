@@ -529,6 +529,7 @@ export function createEditorDriver(
 
   const applyCategory = (value: string) => {
     const category = CATEGORIES.find((item) => item.key === value) ?? CATEGORIES[0];
+    if (!category) throw new Error("Calendar category palette is empty");
     form.categorySwatch.background(hex(category.color));
   };
   form.category.onChange(applyCategory);
@@ -709,12 +710,18 @@ function populate(form: FormWidgets, event: EventSeed): void {
   form.interval.value(String(recurrence?.interval || 1));
   if (recurrence?.byday) {
     for (let i = 0; i < WEEKDAY_CODES.length; i++) {
-      form.bydayBoxes[i].checked(recurrence.byday.includes(WEEKDAY_CODES[i]));
+      const box = form.bydayBoxes[i];
+      const weekday = WEEKDAY_CODES[i];
+      if (!box || !weekday) throw new RangeError(`Calendar weekday index ${i} is missing`);
+      box.checked(recurrence.byday.includes(weekday));
     }
   } else {
     const seedDay = WEEKDAY_CODES[new Date(event.dtStart).getDay()];
     for (let i = 0; i < WEEKDAY_CODES.length; i++) {
-      form.bydayBoxes[i].checked(WEEKDAY_CODES[i] === seedDay);
+      const box = form.bydayBoxes[i];
+      const weekday = WEEKDAY_CODES[i];
+      if (!box || !weekday) throw new RangeError(`Calendar weekday index ${i} is missing`);
+      box.checked(weekday === seedDay);
     }
   }
   if (recurrence?.until) {
@@ -818,7 +825,11 @@ function collectRecur(form: FormWidgets, dtStart: number): RecurRule | null {
   const interval = Math.max(1, parseInt(form.interval.getValue(), 10) || 1);
   const rule: RecurRule = { freq, interval };
   if (freq === "WEEKLY") {
-    const byday = WEEKDAY_CODES.filter((_, index) => form.bydayBoxes[index].isChecked());
+    const byday = WEEKDAY_CODES.filter((_, index) => {
+      const box = form.bydayBoxes[index];
+      if (!box) throw new RangeError(`Calendar weekday checkbox ${index} is missing`);
+      return box.isChecked();
+    });
     if (byday.length) rule.byday = byday;
   } else if (freq === "MONTHLY") {
     rule.bymonthday = new Date(dtStart).getDate();

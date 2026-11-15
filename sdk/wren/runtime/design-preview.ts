@@ -1,3 +1,4 @@
+import { defined as checkedInvariant } from "../invariants.ts";
 import { itemAt } from "../../std/array.ts";
 // A design-time look at a form's bound rows: the project's modules and the
 // form are booted once, headless, exactly as a Run boots them up to the
@@ -115,7 +116,11 @@ function errorLine(e: unknown): string {
   if (records) {
     try {
       const first = itemAt(
-        JSON.parse(records[1]) as { module?: string; line?: number; message?: string }[],
+        JSON.parse(checkedInvariant(records[1], "required records[1]")) as {
+          module?: string;
+          line?: number;
+          message?: string;
+        }[],
         0,
       );
       if (first?.message) {

@@ -60,7 +60,10 @@ export function createCamDriver(output: Canvas, cb: CamCallbacks): CamDriver {
   };
 
   function currentFilter(): CamFilter {
-    return FILTERS[state.filterIdx];
+    const filter = FILTERS[state.filterIdx];
+    if (filter === undefined)
+      throw new RangeError(`Invalid camera filter index: ${state.filterIdx}`);
+    return filter;
   }
   function setStatus(msg: string): void {
     cb.onStatus(msg);

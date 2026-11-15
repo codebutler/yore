@@ -87,12 +87,13 @@ export const migrations = [
           file: "tabs.ts",
           rewrite: /** @param {string[]} args */ (args) => {
             if (args.length === 0) return { args: '[], { variant: "strip" }', chain: "" };
-            if (args.length === 1) return { args: `${args[0]}, { variant: "strip" }`, chain: "" };
+            if (args.length === 1)
+              return { args: `${String(args[0])}, { variant: "strip" }`, chain: "" };
             const opts = args[1].replace(/\s+/g, " ").trim();
             if (/^\{ ?variant: "(subtle|strip)" ?\}$/.test(opts))
               return { args: args.join(", "), chain: "" };
             if (/^\{ ?subtle: true ?\}$/.test(opts))
-              return { args: `${args[0]}, { variant: "subtle" }`, chain: "" };
+              return { args: `${String(args[0])}, { variant: "subtle" }`, chain: "" };
             return null;
           },
         },
@@ -128,7 +129,9 @@ export const migrations = [
         {
           file: "combo-box.ts",
           rewrite: /** @param {string[]} args */ (args) =>
-            args.length > 1 ? null : { args: "", chain: args.length ? `.options(${args[0]})` : "" },
+            args.length > 1
+              ? null
+              : { args: "", chain: args.length ? `.options(${String(args[0])})` : "" },
         },
       ],
     ]),

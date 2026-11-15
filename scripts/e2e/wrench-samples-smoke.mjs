@@ -937,9 +937,9 @@ await check("animated canvases", async () => {
     const painted = await until("30 animated frames", () =>
       window.__smokeFrames.done >= 30 ? { ...window.__smokeFrames } : null,
     );
-    assert.doesNotMatch(evaluate(runText), /Error|error:/, `no error in the ${file} run`);
+    assert.doesNotMatch(evaluate(runText), /Error|error:/, `no error in the ${String(file)} run`);
     results.push(
-      `${file.replace(".wrench", "")}: ${what} (${String(painted.paints)} Paints, ${String(painted.done)} frames done)`,
+      `${file.replace(".wrench", "")}: ${String(what)} (${String(painted.paints)} Paints, ${String(painted.done)} frames done)`,
     );
   }
 });

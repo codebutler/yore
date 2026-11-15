@@ -1,3 +1,4 @@
+import { requiredValue as checkedInvariant } from "../required-value.ts";
 import { CORE_FONT_FACES } from "../font-assets.ts";
 import { themePalette, themeSurfaces, type AccentId, type ThemeMode } from "../theme-palette.ts";
 import { SCROLLBAR_CHEVRONS, scrollbarArrowSvg } from "../renderer/scrollbar-art.ts";
@@ -52,7 +53,11 @@ export function geckoTheme(
     dark: mode === "dark",
     selection: {
       background: hex(
-        palette.accent.rgb.map((channel, i) => channel * 0.18 + palette.window.rgb[i] * 0.82),
+        palette.accent.rgb.map(
+          (channel, i) =>
+            channel * 0.18 +
+            checkedInvariant(palette.window.rgb[i], "required palette.window.rgb[i]") * 0.82,
+        ),
       ),
       text: hex(palette.foreground.rgb),
     },

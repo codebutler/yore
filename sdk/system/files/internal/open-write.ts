@@ -79,7 +79,8 @@ export function partsByteLength(parts: readonly Blob[]): number {
 
 /** Coalesce parts into one Blob (composite view — no copy of bytes). */
 export function coalesceBlob(parts: readonly Blob[], mime?: string): Blob {
-  if (parts.length === 1 && (!mime || parts[0].type === mime)) return parts[0];
+  const only = parts[0];
+  if (parts.length === 1 && only && (!mime || only.type === mime)) return only;
   return new Blob(parts as Blob[], mime ? { type: mime } : undefined);
 }
 

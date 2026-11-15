@@ -1,3 +1,4 @@
+import { requiredValue as checkedInvariant } from "../../../platform/required-value.ts";
 // The document dialog: how a document app starts a new document or opens one.
 // Tabs over one dialog — New (the app's templates), each of the app's sources
 // (Wrench's installed apps), Existing (the file picker's browse view, filtered
@@ -125,7 +126,10 @@ export async function showDocumentDialog(
   // ── New: the app's templates ─────────────────────────────────────────
   if (templates.length) {
     const chosen = choiceSignal("new");
-    chosen.set({ kind: "template", template: templates[0] });
+    chosen.set({
+      kind: "template",
+      template: checkedInvariant(templates[0], "required templates[0]"),
+    });
     const grid = new IconGrid()
       .tileWidth(TILE_WIDTH)
       .ariaLabel("New document templates")
@@ -248,6 +252,7 @@ export async function showDocumentDialog(
   const recentChoice = choiceSignal("recent");
   if (recents[0]) recentChoice.set({ kind: "file", path: recents[0].path });
   const recentList = new ListView<string>()
+    .noBorder()
     .bindRows(
       signal(
         recents.map((row) => ({

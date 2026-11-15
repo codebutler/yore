@@ -56,9 +56,11 @@ describe("core.wren", () => {
           types.members.get(sig),
           "core.test.ts:51: expected types.members.get(sig)",
         );
-        if (m.returns && !t.returns) unread.push(`${cls.name}.${sig} returns ${m.returns.text}`);
+        if (m.returns && !t.returns)
+          unread.push(`${cls.name}.${String(sig)} returns ${m.returns.text}`);
         m.parameters.forEach((p, i) => {
-          if (p.type && !t.params[i]) unread.push(`${cls.name}.${sig} ${p.name} as ${p.type.text}`);
+          if (p.type && !t.params[i])
+            unread.push(`${cls.name}.${String(sig)} ${p.name} as ${p.type.text}`);
         });
       }
       if (cls.superclassType && !types.superclassType)

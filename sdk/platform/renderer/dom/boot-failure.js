@@ -1,6 +1,5 @@
 // Early failure presentation is JavaScript so it works before SW TypeScript control.
-/** @param {string} title
- * @param {string} detail */
+/** @param {string} title @param {string} detail */
 export function showBootFailure(title, detail) {
   // boot.js is a <head> script, so the early failures (no serviceWorker at
   // all; register() rejecting in a microtask) land while the parser hasn't

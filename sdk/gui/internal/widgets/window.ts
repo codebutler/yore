@@ -1,4 +1,3 @@
-import { withCommandCompletionOwner } from "../action-completion.ts";
 import { setWindowGeometryKey } from "../window-frame/geometry-key.ts";
 import type {
   Dispose,
@@ -104,16 +103,18 @@ import { flagLog } from "../../../platform/perf-debug.ts";
 import { FRAME_EDGE } from "../../../platform/renderer/frame-defaults.ts";
 import type { WindowHost } from "../host-services.ts";
 import { setWindowDrawing } from "../window-drawing.ts";
-import { documentOf, type WindowDocument } from "../document.ts";
+import { windowLifetime } from "../window-lifetime.ts";
+import {
+  attachDocument,
+  documentAttached,
+  documentFrame,
+  documentOf,
+  type WindowDocument,
+} from "../document.ts";
 import type { DrawingThread } from "../../../platform/drawing/thread.ts";
 import type { ProgramContext } from "../../../std/program-context.ts";
 import { widgetKernel } from "../widget-kernel-access.ts";
-
-// Promise rejection handlers forward the logger's opaque completion; keep
-// runtime console member lookup, receiver and promise adoption unchanged.
-declare const console: Omit<typeof globalThis.console, "warn"> & {
-  warn(...args: unknown[]): unknown;
-};
+import { registeredWindowSystemAdapter } from "../window-system-adapters.ts";
 
 /** The page a window's prints start from (`Window.pageSetup`). */
 export interface PageSetup {
@@ -242,6 +243,12 @@ let codeWindows = 0;
 
 export interface WindowOptions {
   readonly frame: WindowFrameOptions;
+  /** The document it shows (a document app's window for one file, from
+   *  DocumentKind.onOpen): `window.document` from the start, its frame's
+   *  label and document icon (a peer's copy of a shared document has no file
+   *  and no document chrome), and the desktop mounts it with the document
+   *  chrome. */
+  readonly document?: WindowDocument | null;
 }
 
 export interface WindowFrameTransition {
@@ -318,6 +325,10 @@ export interface WindowSystem {
    *  its close box — while it is still mounted, before its host takes it
    *  away. Once. Not run for a window disposed without leaving. */
   onLeave(fn: () => void): void;
+  /** Reserves this detached window for an external presentation of its content.
+   *  Ordinary show/dialog admission is refused while claimed. The release is
+   *  for construction rollback; a successful presentation owns its disposal. */
+  claimPresentation(): () => void;
   /** Whether the window is on its desktop: mounted and not left (closed by
    *  its window system). A Form whose Unload is running is closed
    *  (`isClosed()`) and still here — a valid owner for the sheet that asks
@@ -567,10 +578,14 @@ const DEFAULT_BODY_SIZE = { width: 320, height: 200 } as const;
  */
 export class Window extends WindowBody {
   static {
-    // A test double that stands in for a Window carries the system half's
-    // methods itself; a real Window builds its half once.
+    // Real Windows build their private half once. Structural fixtures must
+    // register an explicit adapter before entering window policy.
     windowSystem = (w) => {
-      if (!(#system in w)) return w as unknown as WindowSystem;
+      if (!(#system in w)) {
+        const adapter = registeredWindowSystemAdapter(w);
+        if (!adapter) throw new TypeError("Window has no registered window system adapter");
+        return adapter;
+      }
       return (w.#system ??= {
         frameId: () => w.frameId(),
         frameMounted: () => w.#frame.lifecycle === "mounted" && w.#frame._root !== null,
@@ -595,7 +610,18 @@ export class Window extends WindowBody {
         iconPixels: () => w.iconPixels(),
         isOnCurrentWorkspace: () => w.isOnCurrentWorkspace(),
         onDesktop: () => w.#onDesktop(),
-        onLeave: (fn) => void w.#leaveHooks.push(fn),
+        onLeave: (fn) => {
+          w.#leaveHooks.push(fn);
+        },
+        claimPresentation: () => {
+          if (w.#presentationClaim || w.#frame.lifecycle !== "detached" || w.isClosed())
+            throw new Error("The window already has a presentation or is closed.");
+          const claim = {};
+          w.#presentationClaim = claim;
+          return () => {
+            if (w.#presentationClaim === claim) w.#presentationClaim = null;
+          };
+        },
         instanceKey: () => w.instanceKey(),
         selectInputLead: (selected, fallback) => w.selectInputLead(selected, fallback),
         notePointerActivation: (pointerId, activated) => {
@@ -624,12 +650,8 @@ export class Window extends WindowBody {
           w.#frame.append(w.#workerToolbarHolder);
           w.#syncWorkerToolbarContent();
         },
-        syncWorkerToolbarContent: () => {
-          w.#syncWorkerToolbarContent();
-        },
-        syncMirroredToolbarContent: () => {
-          w.#syncMirroredToolbarContent();
-        },
+        syncWorkerToolbarContent: () => w.#syncWorkerToolbarContent(),
+        syncMirroredToolbarContent: () => w.#syncMirroredToolbarContent(),
         bindWorkerChromeIntent: (handler) => {
           w.#workerChromeIntent = handler;
           return () => {
@@ -681,9 +703,7 @@ export class Window extends WindowBody {
           return () => void w.#titleBlocks.delete(blocked);
         },
         setTitleIconProxy: (proxy) => w.#setTitleIconProxy(proxy),
-        refreshTitleIconExport: () => {
-          w.#refreshTitleIconExport();
-        },
+        refreshTitleIconExport: () => w.#refreshTitleIconExport(),
         paletteList: async () => {
           // A listener that never settles holds the list back only so long.
           let timer: ReturnType<typeof setTimeout> | undefined;
@@ -759,7 +779,11 @@ export class Window extends WindowBody {
     if (!options) this.paintBackground(windowColor());
     options ??= { frame: { name: `window-${String(++codeWindows)}` } };
     validateWindowFrameInitialGeometry(options.frame);
-    const frame = Object.freeze({ ...options.frame });
+    const document = options.document ?? null;
+    const frame = Object.freeze({
+      ...options.frame,
+      ...(document ? documentFrame(document) : {}),
+    });
     validateWindowFrameInitialGeometry(frame);
     this.#frameOptions = frame;
     this.#name = frame.name;
@@ -768,9 +792,7 @@ export class Window extends WindowBody {
     this.#groupLead = frame.groupLead ?? false;
     this.#independentClose = frame.independentClose ?? false;
     this.#frame = buildApplicationWindow(this, frame, {
-      publishState: () => {
-        this.#frameStateTick.set(++this.#frameStatePublication);
-      },
+      publishState: () => this.#frameStateTick.set(++this.#frameStatePublication),
     });
     this.#frame._setDeferredKeyCommands(
       (sample, focusId) => this.#runCommandKeys(sample, focusId)?.type === "consume",
@@ -800,6 +822,12 @@ export class Window extends WindowBody {
     this.own(() => {
       disposeToolbarItems(untrack(() => this.#toolbarItems.get()));
     });
+    // The document it shows, from the start; its host then gives the window
+    // what a document window has before it is shown.
+    if (document) {
+      attachDocument(this, document);
+      documentAttached(document, this);
+    }
   }
 
   // A pressable title (every app window's) opens the Command Palette, hung
@@ -845,9 +873,7 @@ export class Window extends WindowBody {
       return;
     });
     const hovered = signal(false);
-    pill.onHoverChange((on) => {
-      hovered.set(on);
-    });
+    pill.onHoverChange((on) => hovered.set(on));
     const shown = computed(() => {
       // Touch is the host's to say, readable once mounted (a frame-state
       // publication follows the mount).
@@ -1186,13 +1212,7 @@ export class Window extends WindowBody {
   /** Runs the command a key press names, if one is enabled; `focusId` is the
    *  focused widget the press came from (null: nothing in the window). */
   #runCommandKeys(sample: ChordSample, focusId: WidgetId | null): WidgetEventResponse | undefined {
-    const command = this.#matchCommandKey(sample, focusId);
-    if (!command) return undefined;
-    const environment = this.environment;
-    const ran = environment
-      ? withCommandCompletionOwner(command, environment.retirement, () => command.run())
-      : command.run();
-    return ran ? { type: "consume" } : undefined;
+    return this.#matchCommandKey(sample, focusId)?.run() ? { type: "consume" } : undefined;
   }
 
   #matchCommandKey(sample: ChordSample, focusId: WidgetId | null): Command | null {
@@ -1215,9 +1235,7 @@ export class Window extends WindowBody {
         walk(command.getChildren());
       }
     };
-    untrack(() => {
-      walk(this.#commands.get());
-    });
+    untrack(() => walk(this.#commands.get()));
     let exactMatch = false;
     for (const exact of [true, false]) {
       if (!exact && exactMatch) break;
@@ -1619,7 +1637,7 @@ export class Window extends WindowBody {
   /** Whether the window is rolled up to its titlebar. */
   #toolbarRolledUp(): boolean {
     this.#frameStateTick.get();
-    return this.#frame.lifecycle === "mounted" && this.frameState().collapsed;
+    return this.#frame.lifecycle === "mounted" && (this.frameState().collapsed ?? false);
   }
 
   /** Makes the slot the first time the window gets a toolbar, and keeps it
@@ -1646,9 +1664,7 @@ export class Window extends WindowBody {
       effect(() => {
         const wanted = this.#toolbarWanted();
         const rolledUp = this.#toolbarRolledUp();
-        untrack(() => {
-          this.#placeToolbarSlot(slot, wanted, rolledUp);
-        });
+        untrack(() => this.#placeToolbarSlot(slot, wanted, rolledUp));
       });
       return dispose;
     });
@@ -1903,6 +1919,8 @@ export class Window extends WindowBody {
     return this.#opened.then(() => this);
   }
 
+  #presentationClaim: object | null = null;
+
   /** Puts the window on the desktop the first time (a subclass's dialog
    *  shows as a sheet on its owner); after that brings it back. The window
    *  host is `environment`'s, else the one `owner` is shown in. */
@@ -1914,7 +1932,10 @@ export class Window extends WindowBody {
     program?: ProgramContext,
     environment?: UiEnvironment,
   ): this {
+    if (this.#presentationClaim) throw new Error("The window already has a presentation.");
     if (drawing) setWindowDrawing(this, drawing);
+    const lifetime = windowLifetime(this) ?? signal;
+    if (lifetime?.aborted) throw new Error("the program that showed the window has ended");
     if (this.#frame.lifecycle === "mounted") {
       if (this.#host?.show) this.#host.show(this);
       else this.setVisibility(true).activate();
@@ -1923,12 +1944,7 @@ export class Window extends WindowBody {
     if (this.#frame.lifecycle === "disposed") throw new Error("the window was closed");
     // The host before the lifetime: a show that cannot happen keeps nothing.
     const host = windowHostFor(owner, environment);
-    if (signal) {
-      if (signal.aborted) throw new Error("the program that showed the window has ended");
-      keepWindow(signal, this, () => {
-        this.leave();
-      });
-    }
+    if (lifetime) keepWindow(lifetime, this, () => this.leave());
     this.#host = host;
     const shown = host.present(this, {
       owner,
@@ -1954,9 +1970,7 @@ export class Window extends WindowBody {
     const frame: WidgetNode = this.#frame;
     if (joining && frame.lifecycle === "detached") {
       markWindowOpening(joining, this);
-      const settled = () => {
-        windowSettled(joining, this);
-      };
+      const settled = () => windowSettled(joining, this);
       this.own(settled);
       this.afterMount(settled);
       if (shown instanceof Promise) void shown.then(settled, settled);
@@ -2176,9 +2190,7 @@ export class Window extends WindowBody {
         const next = value.get();
         if (next === previous) return;
         previous = next;
-        untrack(() => {
-          handler(next);
-        });
+        untrack(() => handler(next));
       }),
     );
   }
@@ -2292,16 +2304,16 @@ export class Window extends WindowBody {
 
   /** Whether the window is asking for attention (its taskbar button pulses). */
   attention(): boolean {
-    return this.frameState().attention;
+    return this.frameState().attention ?? false;
   }
 
   /** Whether the window is maximized. */
   isMaximized(): boolean {
-    return this.frameState().maximized;
+    return this.frameState().maximized ?? false;
   }
 
   private isOnCurrentWorkspace(): boolean {
-    return !this.frameState().offDesktop;
+    return !(this.frameState().offDesktop ?? false);
   }
 
   private instanceKey(): string | number | null {

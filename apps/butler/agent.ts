@@ -207,7 +207,8 @@ export function resolveAnimation(name?: unknown): AssistantGesture | null {
   if (typeof name !== "string") return null;
   const key = name.trim().toLowerCase();
   if (!key) return null;
-  if (propertyAt(ANIMATION_MAP, key)) return ANIMATION_MAP[key];
+  const animation = propertyAt(ANIMATION_MAP, key);
+  if (animation) return animation;
   // Fall back to a trailing/embedded direction word for non-standard names
   // ("PointLeft", "glance_up", …).
   if (/left/.test(key)) return "gesture-left";

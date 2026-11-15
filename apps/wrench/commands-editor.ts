@@ -29,10 +29,13 @@ import {
   effect,
   signal,
   untrack,
+  type PropertyBinding,
+  type PropertyFormulaRequest,
   type PropertySection,
   type PropertyValues,
   type TreeNode,
 } from "../../sdk/gui/toolkit.ts";
+import { COMMAND_BIND_KEYS } from "../../sdk/wren/runtime/form-model.ts";
 import { ICON_NAMES } from "../../sdk/gui/icon-catalog.ts";
 import { openContextMenu } from "../../sdk/gui/menu.ts";
 import {
@@ -58,6 +61,9 @@ export interface CommandsEditorOptions {
   readonly environment: () => ContextMenuEnvironment;
   /** Read-only (a Run, a peer with no host). */
   readonly locked: { get(): boolean };
+  /** Edit the formula of a command's bound row (Enabled, Checked, Text,
+   *  Icon): the popover the Properties window uses. */
+  readonly editFormula?: (id: string, request: PropertyFormulaRequest) => void;
 }
 
 /** The panel's own commands (its toolbar buttons). They are not registered on
@@ -130,9 +136,19 @@ const refId = (list: ListRef, index: number) =>
 /** The list and place a reference row names, or null for any other row. */
 function parseRef(id: string): { list: ListRef; index: number } | null {
   const plain = /^(title|toolbar):(\d+)$/.exec(id);
-  if (plain) return { list: { kind: plain[1] as "title" | "toolbar" }, index: Number(plain[2]) };
+  if (plain) {
+    const kind = plain[1];
+    const index = plain[2];
+    if ((kind !== "title" && kind !== "toolbar") || index === undefined) return null;
+    return { list: { kind }, index: Number(index) };
+  }
   const popup = /^p:([^:]+):(\d+)$/.exec(id);
-  return popup ? { list: { kind: "popup", id: popup[1] }, index: Number(popup[2]) } : null;
+  if (!popup) return null;
+  const popupId = popup[1];
+  const index = popup[2];
+  return popupId === undefined || index === undefined
+    ? null
+    : { list: { kind: "popup", id: popupId }, index: Number(index) };
 }
 
 /** The list a section row (or a popup's row) is, or null. */
@@ -140,7 +156,8 @@ function parseList(id: string): ListRef | null {
   if (id === TREE_TITLE) return { kind: "title" };
   if (id === TREE_TOOLBAR) return { kind: "toolbar" };
   const popup = /^p:([^:]+)$/.exec(id);
-  return popup ? { kind: "popup", id: popup[1] } : null;
+  const popupId = popup?.[1];
+  return popupId === undefined ? null : { kind: "popup", id: popupId };
 }
 
 const LIST_NAMES = {
@@ -511,6 +528,7 @@ export function buildCommandsEditor(
       const to = row.index + (s === "up" ? -1 : 1);
       if (to < 0 || to >= names.length) return;
       const [moved] = names.splice(row.index, 1);
+      if (moved === undefined) return;
       names.splice(to, 0, moved);
       if (setList(row.list, names)) pick(refId(row.list, to));
     }
@@ -543,8 +561,13 @@ export function buildCommandsEditor(
     const rest = commands.get().filter((c) => !gone.has(c.id));
     const top = commandChildren(rest, null);
     const inGroup = top.filter((c) => c.group === group);
-    if (index < inGroup.length) return top.indexOf(inGroup[index]);
-    return inGroup.length ? top.indexOf(inGroup[inGroup.length - 1]) + 1 : top.length;
+    if (index < inGroup.length) {
+      const command = inGroup[index];
+      if (command === undefined) throw new RangeError(`Missing command in group ${group}`);
+      return top.indexOf(command);
+    }
+    const last = inGroup.at(-1);
+    return last ? top.indexOf(last) + 1 : top.length;
   }
 
   function drop({ id, parent, index }: CommandsDrop): void {
@@ -577,13 +600,17 @@ export function buildCommandsEditor(
     if (intoList) {
       const same = listId(intoList) === listId(ref.list);
       if (!same) {
-        addRef(intoList, index, names[ref.index]);
+        const name = names[ref.index];
+        if (name === undefined) return;
+        addRef(intoList, index, name);
         return;
       }
       // Within its list: the index counts the moving row already out.
+      const moving = names[ref.index];
+      if (moving === undefined) return;
       const rest = names.filter((_, i) => i !== ref.index);
       const at = Math.max(0, Math.min(rest.length, index));
-      if (setList(ref.list, [...rest.slice(0, at), names[ref.index], ...rest.slice(at)]))
+      if (setList(ref.list, [...rest.slice(0, at), moving, ...rest.slice(at)]))
         pick(refId(ref.list, at));
       return;
     }
@@ -832,9 +859,20 @@ export function buildCommandsEditor(
       return { labels: store.toolbar.get().labels };
     return {};
   });
+  // A command's Enabled, Checked, Text and Icon may follow a formula (F16 § 5):
+  // a bound row shows its formula, and `=` or a click on it edits it.
+  const bound = computed((): readonly PropertyBinding[] => {
+    const c = currentCommand.get();
+    return Object.entries(c?.binds ?? {}).map(([key, b]) => ({ key, formula: b.formula }));
+  });
   const grid = new PropertyGrid({ persistKey: "wrench.commands-editor" })
     .bindSections(sections)
     .bindValues(values)
+    .bindBound(bound)
+    .onEditFormula((request) => {
+      const c = untrack(() => currentCommand.get());
+      if (c && COMMAND_BIND_KEYS.includes(request.key)) opts.editFormula?.(c.id, request);
+    })
     .onEdit((change) => {
       // Text fields preview every keystroke; the model changes on commit.
       if (change.phase !== "commit") return;

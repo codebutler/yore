@@ -14,7 +14,7 @@ let sdlBuildDirectory;
 for (let index = 2; index < process.argv.length; index++) {
   if (process.argv[index] === "--sdl-build" && index + 1 < process.argv.length)
     sdlBuildDirectory = resolve(process.argv[++index]);
-  else throw new Error(`Unknown or incomplete option: ${process.argv[index]}`);
+  else throw new Error(`Unknown or incomplete option: ${String(process.argv[index])}`);
 }
 assert.ok(sdlBuildDirectory, "--sdl-build is required");
 assert.equal(process.platform, "darwin");
@@ -112,7 +112,7 @@ const binaryDependencies = dependencies(testBinary);
 for (const dependency of binaryDependencies) {
   assert.ok(
     dependency.startsWith("/System/Library/") || dependency.startsWith("/usr/lib/"),
-    `Unexpected native input test dependency: ${dependency}`,
+    `Unexpected native input test dependency: ${String(dependency)}`,
   );
 }
 assert.ok(!binaryDependencies.some((dependency) => dependency.includes("SDL")));

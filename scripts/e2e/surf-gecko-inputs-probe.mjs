@@ -44,7 +44,8 @@ function command(args, input) {
     timeout: 180000,
     maxBuffer: 16 * 1024 * 1024,
   });
-  if (r.status !== 0) throw new Error(`${args[0]}: ${String(r.stderr || r.stdout || r.error)}`);
+  if (r.status !== 0)
+    throw new Error(`${String(args[0])}: ${String(r.stderr || r.stdout || r.error)}`);
   return r.stdout.trim();
 }
 /** @param {string} source @returns {unknown} */

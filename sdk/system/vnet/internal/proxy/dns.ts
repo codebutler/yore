@@ -1,3 +1,4 @@
+import { requiredValue as checkedInvariant } from "../../../../platform/required-value.ts";
 // dns.ts — resolve name-<fullkey>.<zone> / <fullkey>.pk.<zone> → AAAA.
 // No roster: the key is in the label. Also answers service labels under a
 // zone (irc.buzz.internal / aim.buzz.internal) as the gateway.
@@ -241,7 +242,7 @@ function parseKeyRest(rest: string): { pubkey: string; display?: string } | null
   if (rest.includes(".")) {
     const pubkey = pubkeyFromSplitDnsRest(rest);
     if (!pubkey) return null;
-    const left = rest.split(".")[0];
+    const left = checkedInvariant(rest.split(".")[0], 'required rest.split(".")[0]');
     const m = /^(.+)-[0-9a-f]{32}$/.exec(left);
     return { pubkey, display: m?.[1] };
   }

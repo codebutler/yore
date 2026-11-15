@@ -54,7 +54,7 @@ export function createOmniaHistory(): OmniaHistory {
       const next = hIndex + delta;
       if (next < 0 || next >= history.length) return null;
       hIndex = next;
-      return history[hIndex];
+      return history[hIndex] ?? null;
     },
     setRestoring(v: boolean): void {
       restoring = v;
@@ -71,7 +71,9 @@ export function pickOfTheDay(list: Entry[]): Entry {
   const key = `${String(d.getFullYear())}-${String(d.getMonth())}-${String(d.getDate())}`;
   let h = 0;
   for (let i = 0; i < key.length; i++) h = (h * 31 + key.charCodeAt(i)) >>> 0;
-  return list[h % list.length];
+  const entry = list[h % list.length];
+  if (!entry) throw new Error("Cannot choose an article from an empty section list");
+  return entry;
 }
 
 // ── Full-text search capability ──────────────────────────────────────────

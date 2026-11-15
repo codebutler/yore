@@ -125,7 +125,10 @@ export function createSpeechPlayback(
       if (!energy) return t;
       const x = t * 256,
         index = Math.min(255, Math.floor(x));
-      return energy[index] + (energy[index + 1] - energy[index]) * (x - index);
+      const left = energy[index];
+      const right = energy[index + 1];
+      if (left === undefined || right === undefined) return t;
+      return left + (right - left) * (x - index);
     },
     dispose() {
       if (disposal) return disposal;

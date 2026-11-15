@@ -1,3 +1,4 @@
+import { requiredValue as checkedInvariant } from "../../required-value.ts";
 import { PcmProducer } from "./producer.ts";
 import type { AudioMediaFactory } from "../../media-contract.ts";
 import type { createAudioOutput } from "./output.ts";
@@ -134,7 +135,8 @@ export function nativeAudioMedia(
             }
             if (volume !== 1)
               for (const channel of channels)
-                for (let i = 0; i < channel.length; i++) channel[i] *= volume;
+                for (let i = 0; i < channel.length; i++)
+                  channel[i] = checkedInvariant(channel[i], "required channel[i]") * volume;
             target.play(outputRate, channels);
             submitted += count;
           })

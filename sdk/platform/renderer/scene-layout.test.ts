@@ -6,6 +6,7 @@ import { expect, test } from "bun:test";
 import { Box } from "../../gui/internal/widgets/box.ts";
 import { Button, setButtonRecipe } from "../../gui/internal/widgets/button.ts";
 import { Text } from "../../gui/internal/widgets/text.ts";
+import { Link } from "../../gui/internal/widgets/link.ts";
 import { Image } from "../../gui/internal/widgets/image.ts";
 import { Icon } from "../../gui/internal/widgets/icon.ts";
 import { Input } from "../../gui/internal/widgets/input.ts";
@@ -39,6 +40,24 @@ const environment: SceneLayoutEnvironment = {
     height: Number(style.size),
   }),
 };
+
+test("a Link authored as a block keeps its line instead of joining following inline text", () => {
+  const link = new Link("https://example.com/", "Details").display("block");
+  const following = new Text("After").style("inline");
+  const root = new Box().w(200).children([link, following]);
+  const scene = new RetainedScene(root.snapshot());
+  const layout = new SceneLayout();
+  try {
+    layout.flush(scene, environment);
+    expect(layout.get(link.id).rect.width).toBe(200);
+    expect(layout.get(following.id).rect.top).toBeGreaterThanOrEqual(
+      layout.get(link.id).rect.bottom,
+    );
+  } finally {
+    layout.dispose();
+    scene.dispose();
+  }
+});
 
 test("a paint transform can be added and cleared across layout flushes", () => {
   const root = new Box().w(100).h(50);
@@ -878,6 +897,32 @@ test("verticalAlignment places a block box's own text and its children", () => {
     expect(layout.get(piece.id).rect.top - layout.get(pieces.id).rect.top).toBe(40);
   } finally {
     layout.dispose();
+  }
+});
+
+test("standard buttons center captions at fixed and intrinsic heights, with explicit alignment winning", () => {
+  const fixed = new Button("&Connect").w(108).h(40);
+  const hug = new Button("Save").w(108).heightSizing("hug");
+  const top = new Button("Top").w(108).h(40).verticalAlignment("top");
+  const bottom = new Button("Bottom").w(108).h(40).verticalAlignment("bottom");
+  const root = new Box().flexCol().children([fixed, hug, top, bottom]);
+  const scene = new RetainedScene(root.snapshot());
+  const layout = new SceneLayout();
+  try {
+    layout.flush(scene, environment);
+    for (const button of [fixed, hug]) {
+      const node = layout.get(button.id);
+      const text = node.textRect ?? node.contentRect;
+      expect(text.top + text.height / 2).toBe(node.rect.top + node.rect.height / 2);
+    }
+    expect(layout.get(hug.id).rect.height).toBeLessThan(40);
+    expect(layout.get(top.id).textRect?.top ?? layout.get(top.id).contentRect.top).toBe(
+      layout.get(top.id).contentRect.top,
+    );
+    expect(layout.get(bottom.id).textRect?.bottom).toBe(layout.get(bottom.id).contentRect.bottom);
+  } finally {
+    layout.dispose();
+    scene.dispose();
   }
 });
 
@@ -1801,7 +1846,7 @@ test("a preview state reaches the resolved paint through scene layout", () => {
     expect(layout.get(tinted.id).paint.overlay).toBeUndefined();
     scene.apply([{ type: "paint", id: tinted.id, changes: { previewState: "hover" } }]);
     layout.flush(scene, environment);
-    expect(layout.get(tinted.id).paint.overlay).toEqual({ token: "accent", opacity: 0.1 });
+    expect(layout.get(tinted.id).paint.overlay).toEqual({ token: "accent", opacity: 0.12 });
     scene.apply([{ type: "paint", id: tinted.id, changes: { previewState: undefined } }]);
     layout.flush(scene, environment);
     expect(layout.get(tinted.id).paint.overlay).toBeUndefined();

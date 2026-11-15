@@ -128,7 +128,7 @@ for (let i = 0; i < marks.length; i++) {
   const cur = marks[i];
   const end = i + 1 < marks.length ? marks[i + 1].start : text.length;
   const body = text.slice(cur.bodyStart, end);
-  const key = `${cur.month}-${String(cur.day)}`;
+  const key = `${String(cur.month)}-${String(cur.day)}`;
   const prior = byKey.get(key);
   if (!prior) byKey.set(key, { month: cur.month, day: cur.day, raw: body });
   else prior.raw += "\n\n" + body;

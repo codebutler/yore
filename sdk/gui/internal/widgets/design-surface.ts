@@ -1,6 +1,7 @@
 // Retained artboard policy. The renderer realizes widgets and pointer capture;
 // document geometry belongs to the caller and changes only through proposals.
 import { requiredValue } from "../invariant.ts";
+import { requiredItem } from "../../../std/array.ts";
 import { effect, signal, untrack, root, type ReadSignal } from "../../../std/signal.ts";
 import {
   absoluteRect,
@@ -44,6 +45,7 @@ import {
 } from "./widget.ts";
 import type { VectorCanvasPoint } from "../../../platform/renderer/vector-canvas-contract.ts";
 import { widgetKernel } from "../widget-kernel-access.ts";
+import { showDropFeedback } from "../drag-drop.ts";
 
 export type {
   DesignItem,
@@ -228,6 +230,8 @@ export class DesignSurface<T extends DesignItem = DesignItem> extends Widget {
   #chrome = new Box().absolute().inset(0).z(1).noPointer();
   #capture = new Box().absolute().inset(0).z(2).ownsTouch();
   #overlay: Widget | null = null;
+  /** A held tool's landing place (`dropPreview`). */
+  #drop: DesignRect | null = null;
   /** "No items" while it has none. */
   readonly #emptyNote = new EmptyNote(
     () => this.#itemList.get().length === 0,
@@ -813,29 +817,89 @@ export class DesignSurface<T extends DesignItem = DesignItem> extends Widget {
     return this;
   }
 
-  /** Place a Toolbox tool released over this surface at its default size. */
-  createAt(token: string, clientX: number, clientY: number): boolean {
-    const bounds = this.measure();
-    const x = clientX - bounds.left;
-    const y = clientY - bounds.top;
-    if (x < 0 || y < 0 || x > bounds.width || y > bounds.height) return false;
+  /** Place a tool dropped on this surface at its default size: x and y are
+   *  in the surface's own pixels (a Drop sample's). It lands where
+   *  `dropPreview` showed it. */
+  createAt(token: string, x: number, y: number): boolean {
+    this.dropPreview(null);
+    const place = this.#placeAt(x, y);
+    if (!place) return false;
+    // A drop into a slot's frame is a drop into its container's slot.
+    const into = place.parent === null ? undefined : this.#frameOwner(place.parent);
+    const change: DesignChange = {
+      type: "create",
+      token,
+      x: place.x,
+      y: place.y,
+      width: 0,
+      height: 0,
+      dragged: false,
+      ...(into
+        ? { parent: into.id, slot: into.slot }
+        : place.parent === null
+          ? {}
+          : { parent: place.parent }),
+      ...(place.index === undefined ? {} : { index: place.index }),
+    };
+    for (const fn of this.#change) fn(change);
+    return true;
+  }
+
+  /**
+   * Shows where a tool held over the surface would land (a drag from a tool
+   * palette): a box of the given size at the place `createAt(token, x, y)`
+   * would put it — snapped, inside the container under the point and kept
+   * within it, or as an insertion line in a row or column. x and y are the point in the
+   * surface's own pixels (a DragOver sample's), width and height the size
+   * the new item will have; null clears it.
+   */
+  dropPreview(preview: DesignRect | null): this {
+    const was = this.#drop;
+    this.#drop = preview ? { ...preview } : null;
+    // The landing box stands in for the drag's own outline.
+    showDropFeedback(this, this.#drop !== null);
+    if (
+      was?.x !== this.#drop?.x ||
+      was?.y !== this.#drop?.y ||
+      was?.width !== this.#drop?.width ||
+      was?.height !== this.#drop?.height
+    )
+      this.#paintChrome();
+    return this;
+  }
+
+  /** The drop being previewed (see `dropPreview`), or null. */
+  getDropPreview(): DesignRect | null {
+    return this.#drop ? { ...this.#drop } : null;
+  }
+
+  /** Where a tool dropped at surface point (x, y) lands: the innermost
+   *  container under it (null: the surface) and, in that container's frame,
+   *  the snapped top-left; in a row or column, the index and its line. */
+  #placeAt(
+    x: number,
+    y: number,
+  ): {
+    parent: string | null;
+    x: number;
+    y: number;
+    index?: number;
+    line: DesignRect | null;
+  } | null {
+    const bounds = this.#bounds();
+    if (x < 0 || y < 0 || x > bounds.width || y > bounds.height) return null;
     const parent = dropTarget(this.#view(), x, y)?.id ?? null;
     const origin = this.#originOf(parent);
     const frame = this.#frameOf(parent);
     const grid = this.#snap ? this.#grid : 1;
-    const change: DesignChange = {
-      type: "create",
-      token,
+    const flow = parent === null ? null : this.#flowDrop(parent, x, y, new Set());
+    return {
+      parent,
       x: Math.max(0, Math.min(frame.width, snap(x - origin.x, grid))),
       y: Math.max(0, Math.min(frame.height, snap(y - origin.y, grid))),
-      width: 0,
-      height: 0,
-      dragged: false,
-      ...(parent === null ? {} : { parent }),
-      ...(parent === null ? {} : { index: this.#flowDrop(parent, x, y, new Set())?.index }),
+      ...(flow ? { index: flow.index } : {}),
+      line: flow?.line ?? null,
     };
-    for (const fn of this.#change) fn(change);
-    return true;
   }
 
   /** An item was double-clicked (null: the empty surface). */
@@ -1154,7 +1218,11 @@ export class DesignSurface<T extends DesignItem = DesignItem> extends Widget {
     });
   }
   #buildChrome(): void {
-    while (this.#chrome.childNodes.length) this.#chrome.childNodes[0].dispose();
+    while (this.#chrome.childNodes.length) {
+      const child = this.#chrome.childNodes[0];
+      if (!child) break;
+      child.dispose();
+    }
     if (this.#tool.kind === "interact") return;
     for (const id of this.#highlight.ids) {
       const item = this.#viewed(id);
@@ -1220,6 +1288,55 @@ export class DesignSurface<T extends DesignItem = DesignItem> extends Widget {
           .border(accentColor(0.6), 1, "dashed")
           .noPointer(),
       );
+    }
+    const drop = this.#drop ? this.#placeAt(this.#drop.x, this.#drop.y) : null;
+    if (drop && this.#drop) {
+      // A held tool: the container it would land in, then the line in a row
+      // or column, or the box it would be at its default size.
+      if (drop.parent !== null) {
+        const box = this.#viewed(drop.parent);
+        const rect = box && (absoluteRect(this.#view(), box.id, (i) => i, this.#parents) ?? box);
+        if (rect)
+          this.#chrome.child(
+            new Box()
+              .absolute()
+              .left(rect.x)
+              .top(rect.y)
+              .w(rect.width)
+              .h(rect.height)
+              .border(accentColor(), 2)
+              .noPointer(),
+          );
+      }
+      if (drop.line)
+        this.#chrome.child(
+          new Box()
+            .absolute()
+            .left(drop.line.x)
+            .top(drop.line.y)
+            .w(drop.line.width)
+            .h(drop.line.height)
+            .background(accentColor())
+            .noPointer(),
+        );
+      else {
+        // Kept inside its container, as a new item is.
+        const origin = this.#originOf(drop.parent);
+        const frame = this.#frameOf(drop.parent);
+        const width = Math.max(1, Math.min(this.#drop.width, frame.width));
+        const height = Math.max(1, Math.min(this.#drop.height, frame.height));
+        this.#chrome.child(
+          new Box()
+            .absolute()
+            .left(origin.x + Math.max(0, Math.min(drop.x, frame.width - width)))
+            .top(origin.y + Math.max(0, Math.min(drop.y, frame.height - height)))
+            .w(width)
+            .h(height)
+            .border(accentColor(), 1, "dashed")
+            .background(accentColor(0.1))
+            .noPointer(),
+        );
+      }
     }
     for (const item of selected) {
       const rect = this.#absolute(item);
@@ -1417,6 +1534,7 @@ export class DesignSurface<T extends DesignItem = DesignItem> extends Widget {
     const operation = gesture.operation;
     if (operation.kind === "move" && gesture.originals.length) {
       const anchor = gesture.originals[0];
+      if (!anchor) return;
       // Items that share a container may leave it: the innermost container
       // under the pointer that is not moving becomes their parent, and the
       // proposal is in its frame. A selection across containers keeps each
@@ -1482,7 +1600,7 @@ export class DesignSurface<T extends DesignItem = DesignItem> extends Widget {
           x: item.x - shift.x,
           y: item.y - shift.y,
         }));
-        const start = framed[0];
+        const start = requiredItem(framed, 0);
         const frame = this.#frameOf(over);
         const clamped = clampMove(
           framed,
@@ -1500,13 +1618,15 @@ export class DesignSurface<T extends DesignItem = DesignItem> extends Widget {
                 x: item.width > frame.width ? 0 : item.x,
                 y: item.height > frame.height ? 0 : item.y,
               }));
+        const firstMoved = moved[0];
+        if (!firstMoved) return;
         gesture.shift = { x: -shift.x, y: -shift.y };
         gesture.target = over !== from ? over : null;
         gesture.change = {
           type: "move",
           ids: gesture.originals.map((item) => item.id),
-          dx: moved[0].x - anchor.x,
-          dy: moved[0].y - anchor.y,
+          dx: firstMoved.x - anchor.x,
+          dy: firstMoved.y - anchor.y,
           ...(over !== from ? { parent: over } : {}),
           // Out of a row/column: where each lands, since its stored x/y never
           // said where it was laid out.

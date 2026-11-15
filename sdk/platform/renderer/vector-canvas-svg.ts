@@ -101,7 +101,10 @@ class Element implements VectorSvgElement {
 /** A fixed colour as SVG tools have always read it: `#rrggbb`, or legacy
  *  `rgba()` when translucent. */
 function fixedColor(value: RgbColor): string {
-  const [r, g, b] = value.rgb.map((c) => Math.round(c));
+  const [red, green, blue] = value.rgb;
+  const r = Math.round(red);
+  const g = Math.round(green);
+  const b = Math.round(blue);
   return value.opacity >= 1
     ? `#${[r, g, b].map((c) => c.toString(16).padStart(2, "0")).join("")}`
     : `rgba(${String(r)}, ${String(g)}, ${String(b)}, ${String(value.opacity)})`;
@@ -109,7 +112,10 @@ function fixedColor(value: RgbColor): string {
 
 /** A resolved theme colour, the way a browser's computed style spells it. */
 function resolvedColor(value: RgbColor): string {
-  const [r, g, b] = value.rgb.map((c) => Math.round(c));
+  const [red, green, blue] = value.rgb;
+  const r = Math.round(red);
+  const g = Math.round(green);
+  const b = Math.round(blue);
   const alpha = Math.round(value.opacity * 1000) / 1000;
   return alpha >= 1
     ? `rgb(${String(r)}, ${String(g)}, ${String(b)})`
@@ -122,27 +128,34 @@ function finite(value: number, fallback = 0): number {
   return Number.isFinite(value) ? value : fallback;
 }
 
+function requiredAt<T>(items: readonly T[], index: number, label: string): T {
+  const item = items[index];
+  if (item === undefined) throw new RangeError(`${label} ${String(index)} is missing`);
+  return item;
+}
+
 /** A path's SVG path data: its curves, or its straight-edged rings. */
 export function vectorPathData(node: Extract<VectorCanvasNode, { kind: "path" }>): string {
   if (node.rings) {
     return node.rings
       .filter((ring) => ring.length > 0)
-      .map(
-        (ring) =>
-          `M ${String(ring[0].x)} ${String(ring[0].y)} ${ring
-            .slice(1)
-            .map((point) => `L ${String(point.x)} ${String(point.y)}`)
-            .join(" ")} Z`,
-      )
+      .map((ring) => {
+        const first = requiredAt(ring, 0, "Path ring point");
+        return `M ${String(first.x)} ${String(first.y)} ${ring
+          .slice(1)
+          .map((point) => `L ${String(point.x)} ${String(point.y)}`)
+          .join(" ")} Z`;
+      })
       .join(" ");
   }
   const points = node.points ?? [];
   if (!points.length) return "";
-  let result = `M ${String(points[0].x)} ${String(points[0].y)}`;
+  const first = requiredAt(points, 0, "Path point");
+  let result = `M ${String(first.x)} ${String(first.y)}`;
   const segments = node.closed ? points.length : points.length - 1;
   for (let index = 0; index < segments; index++) {
-    const start = points[index];
-    const end = points[(index + 1) % points.length];
+    const start = requiredAt(points, index, "Path point");
+    const end = requiredAt(points, (index + 1) % points.length, "Path point");
     const c1 = start.handleOut ?? [start.x, start.y];
     const c2 = end.handleIn ?? [end.x, end.y];
     result += ` C ${String(c1[0])} ${String(c1[1])} ${String(c2[0])} ${String(c2[1])} ${String(end.x)} ${String(end.y)}`;
@@ -202,8 +215,8 @@ export function vectorGeometryBounds(
     const curve = node.points ?? [];
     const segments = node.closed ? curve.length : curve.length - 1;
     for (let index = 0; index < segments; index++) {
-      const start = curve[index];
-      const end = curve[(index + 1) % curve.length];
+      const start = requiredAt(curve, index, "Path point");
+      const end = requiredAt(curve, (index + 1) % curve.length, "Path point");
       const c1 = start.handleOut ?? [start.x, start.y];
       const c2 = end.handleIn ?? [end.x, end.y];
       xs.push(...cubicExtremes(start.x, c1[0], c2[0], end.x));
@@ -334,7 +347,8 @@ class SceneBuilder {
       );
     const lines = vectorTextLines(node);
     if (lines.length === 1) {
-      element.children.push(...this.#runs(lines[0], node.fontSize));
+      const line = requiredAt(lines, 0, "Vector text line");
+      element.children.push(...this.#runs(line, node.fontSize));
       return;
     }
     lines.forEach((line, index) => {

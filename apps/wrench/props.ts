@@ -386,7 +386,9 @@ export function specsFor(
       ? [...USER_CONTROL_PROPS, ...eventRows(doc, USER_CONTROL_EVENTS)]
       : [...formSpecs(doc), ...eventRows(doc, FORM_EVENTS)];
   const kinds = [...new Set(controls.map((c) => c.type))];
-  let specs = types.type(kinds[0]).props;
+  const firstKind = kinds[0];
+  if (firstKind === undefined) throw new Error("Selected controls have no types");
+  let specs = types.type(firstKind).props;
   for (const type of kinds.slice(1)) {
     const keys = new Set(types.type(type).props.map((p) => p.key));
     specs = specs.filter((p) => keys.has(p.key));
@@ -566,7 +568,10 @@ export function trayDefaultsFor(doc: FormDoc, item: TrayItemSpec): GridValues {
     if (eventOfKey(spec.key) !== null) out[spec.key] = "";
     else if (spec.key === "type" || spec.key === "value" || spec.key === "formula")
       out[spec.key] = "";
-    else if (spec.key in defaults) out[spec.key] = toGridValue(defaults[spec.key]);
+    else if (spec.key in defaults) {
+      const value = defaults[spec.key];
+      if (value !== undefined) out[spec.key] = toGridValue(value);
+    }
   }
   return out;
 }
@@ -926,7 +931,7 @@ export function valuesFor(
     return types.type(target.type).defaultProps(target.name)[key] ?? null;
   };
   for (const spec of specs) {
-    const first = read(targets[0], spec.key);
+    const first = read(targets[0] ?? null, spec.key);
     // A read-only switch reads like the editable one does (True/False).
     values[spec.key] =
       spec.kind === "readonly" && typeof first === "boolean"

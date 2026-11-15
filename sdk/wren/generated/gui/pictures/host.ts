@@ -8,13 +8,12 @@ import {
   nul,
   opt,
   prefixed,
+  requiredEventField,
   revive,
-  type VariantFields,
 } from "../../../bindings/marshal.ts";
 import * as M from "../../../../gui/pictures.ts";
 import * as D from "./index.ts";
 import { Color as T_Color } from "../../../../std/color.ts";
-import type { CanvasTextInput as U_CanvasTextInput } from "../../../../platform/renderer/types.ts";
 import { membersWidget } from "../toolkit/host.ts";
 
 export const membersCanvas = (o: M.Canvas): ClassImpl<typeof D.Canvas> => {
@@ -51,13 +50,12 @@ export const membersCanvas = (o: M.Canvas): ClassImpl<typeof D.Canvas> => {
       ...base.events,
       TextInput: (fire) => {
         o.onTextInput((p0) => {
-          const sample = p0 as VariantFields<U_CanvasTextInput>;
           fire({
             e: {
-              type: sample.type,
-              text: nul(sample.text),
-              start: nul(sample.start),
-              length: nul(sample.length),
+              type: requiredEventField("type" in p0 ? p0.type : undefined, "onTextInput.type"),
+              text: nul("text" in p0 ? p0.text : undefined),
+              start: nul("start" in p0 ? p0.start : undefined),
+              length: nul("length" in p0 ? p0.length : undefined),
             },
           });
         });

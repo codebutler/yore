@@ -1,8 +1,10 @@
 import { widgetKernel } from "./internal/widget-kernel-access.ts";
 import { expect, test } from "bun:test";
 import { resolveSizing, Sizing, type SizingContext } from "./sizing.ts";
+import { Color } from "../std/color.ts";
 import { Box } from "./internal/widgets/box.ts";
 import { Text } from "./internal/widgets/text.ts";
+import { Image } from "./internal/widgets/image.ts";
 import { RecordingRenderer } from "./widget-kernel.ts";
 import { RetainedScene } from "../platform/renderer/retained-scene.ts";
 import { SceneLayout, type SceneLayoutEnvironment } from "../platform/renderer/scene-layout.ts";
@@ -16,7 +18,7 @@ test("Fill along a row shares the free space; across it stretches", () => {
     shrink: 1,
     basis: { unit: "px", value: 0 },
     width: { unit: "auto" },
-    minWidth: { unit: "px", value: 0 },
+    minWidth: { unit: "min-content" },
   });
   expect(resolveSizing({ height: Sizing.fill() }, row)).toMatchObject({
     alignSelf: "stretch",
@@ -69,15 +71,13 @@ test("positioned and block contexts", () => {
   });
 });
 
-test("a Fill axis outside a flow has a zero minimum", () => {
-  // `block` is what a grid or plain box resolves as; Fill must not hold the
-  // item at its content's minimum, or a grid track cannot shrink below it.
+test("a Fill axis outside a flow has a content minimum", () => {
+  // Content remains legible even when the container is narrower than it.
   for (const container of ["block", "absolute"] as const) {
     const ctx = { container };
-    expect(resolveSizing({ width: Sizing.fill() }, ctx).minWidth).toEqual({ unit: "px", value: 0 });
+    expect(resolveSizing({ width: Sizing.fill() }, ctx).minWidth).toEqual({ unit: "min-content" });
     expect(resolveSizing({ height: Sizing.fill() }, ctx).minHeight).toEqual({
-      unit: "px",
-      value: 0,
+      unit: "min-content",
     });
     expect(resolveSizing({ width: Sizing.fill({ min: 40 }) }, ctx).minWidth).toEqual({
       unit: "px",
@@ -127,6 +127,12 @@ const environment: SceneLayoutEnvironment = {
     safeArea: { top: 0, left: 0, right: 0, bottom: 0 },
   },
   typography: { family: "ui", size: 20 },
+  intrinsicText: (text, style) => ({
+    minWidth:
+      (style.nowrap ? text.length : Math.max(0, ...text.split(/\s+/).map((word) => word.length))) *
+      10,
+    maxWidth: text.length * 10,
+  }),
   // 10px per character, one 20px line.
   measureText: (text, _style, width) => ({
     width: Math.min(width ?? Infinity, text.length * 10),
@@ -234,7 +240,153 @@ test("resolveSizing: Hug across a stretching grid's rows starts instead of stret
     resolveSizing({ height: Sizing.hug() }, { container: "grid", align: "center" }).alignSelf,
   ).toBe("auto");
   expect(resolveSizing({ height: Sizing.fill() }, { container: "grid" }).minHeight).toEqual({
-    unit: "px",
-    value: 0,
+    unit: "min-content",
   });
+});
+
+test("layout: Fill controls retain text, padding and borders in tight rows, columns and grids", () => {
+  for (const mode of ["row", "column", "grid"] as const) {
+    const label = new Text("LongCaption").nowrap();
+    const control = new Box()
+      .flexRow()
+      .p(4)
+      .border(Color.foreground)
+      .widthSizing("fill")
+      .heightSizing("fill");
+    control.child(label);
+    const root = new Box().flow(mode).w(20).h(10).child(control);
+    const [rect] = laidOut(root, [control]);
+    expect(rect!.w).toBe(120);
+    expect(rect!.h).toBe(30);
+  }
+});
+
+test("layout: explicit Fill minima permit a scrolling viewport to shrink", () => {
+  const content = new Text("LongCaption").nowrap();
+  const viewport = new Box()
+    .flexCol()
+    .widthSizing(Sizing.fill({ min: 0 }))
+    .heightSizing(Sizing.fill({ min: 0 }))
+    .overflow("auto")
+    .child(content);
+  const root = new Box().flexRow().w(20).h(10).child(viewport);
+  expect(laidOut(root, [viewport])[0]).toMatchObject({ w: 20, h: 10 });
+});
+
+test("layout: a Fill viewport that scrolls itself has no content floor", () => {
+  // A long list (Tasks with thousands of rows) Fills a column above a status
+  // bar: it scrolls, so it must shrink to the room left, not push the bar out.
+  const rows = Array.from({ length: 50 }, (_, i) => new Text(`Row ${i}`).h(20));
+  const list = new Box().flexCol().scrollY().heightSizing("fill").widthSizing("fill");
+  for (const row of rows) list.child(row);
+  const footer = new Box().h(26).child(new Text("5000 tasks left"));
+  const root = new Box().flexCol().w(100).h(200).child(list).child(footer);
+  const [listRect, footerRect] = laidOut(root, [list, footer]);
+  expect(listRect).toMatchObject({ h: 174 });
+  expect(footerRect).toMatchObject({ y: 174, h: 26 });
+});
+
+test("Fill text cut with an ellipsis has no content floor across, whichever is set first", () => {
+  // DOM's min-content of a no-wrap line is the whole line: a floor there
+  // pushed a long task title's due date out of its row.
+  const minWidth = (t: Text) =>
+    (t as unknown as { state: { layout: { minWidth?: unknown } } }).state.layout.minWidth;
+  const before = new Text("A long title").nowrap().ellipsis().widthSizing("fill");
+  const after = new Text("A long title").nowrap().widthSizing("fill");
+  new Box().flexRow().child(before).child(after);
+  expect(minWidth(before)).toEqual({ unit: "px", value: 0 });
+  expect(minWidth(after)).toEqual({ unit: "min-content" });
+  after.ellipsis();
+  expect(minWidth(after)).toEqual({ unit: "px", value: 0 });
+  after.ellipsis(false);
+  expect(minWidth(after)).toEqual({ unit: "min-content" });
+});
+
+test("layout: content minima update after caption edits, removal and container resize", () => {
+  const label = new Text("longword").nowrap();
+  const control = new Box().flexRow().p(2).widthSizing("fill").heightSizing("fill").child(label);
+  const root = new Box().flexRow().w(30).h(10).child(control);
+  const renderer = new RecordingRenderer();
+  root.mount(renderer, "root");
+  const scene = new RetainedScene(root.snapshot());
+  const layout = new SceneLayout();
+  const flush = () => {
+    root.flush();
+    for (const patches of renderer.batches.splice(0)) scene.apply(patches);
+    layout.flush(scene, environment);
+    return layout.get(control.id).rect;
+  };
+  try {
+    expect(flush()).toMatchObject({ width: 84, height: 24 });
+    label.text("a");
+    expect(flush()).toMatchObject({ width: 30, height: 24 });
+    root.w(100).h(50);
+    expect(flush()).toMatchObject({ width: 100, height: 50 });
+    control.clearChildren();
+    root.w(2).h(2);
+    expect(flush()).toMatchObject({ width: 4, height: 4 });
+  } finally {
+    layout.dispose();
+    root.dispose();
+  }
+});
+
+test("layout: hidden and positioned descendants do not inflate a Fill minimum", () => {
+  const control = new Box().flexRow().widthSizing("fill").heightSizing("fill");
+  control.children([
+    new Text("ok"),
+    new Text("positioned-caption").absolute(),
+    new Text("hidden-caption").hidden(true),
+  ]);
+  const root = new Box().flexRow().w(10).h(10).child(control);
+  expect(laidOut(root, [control])[0]).toMatchObject({ w: 20, h: 20 });
+});
+
+test("layout: a Fill grid's content minimum includes tracks, gaps and nested controls", () => {
+  const left = new Text("abc").widthSizing("fill");
+  const right = new Text("abcde").widthSizing("fill");
+  const grid = new Box()
+    .flow("grid")
+    .gridColumns(2)
+    .gap(4)
+    .p(2)
+    .widthSizing("fill")
+    .heightSizing("fill")
+    .children([left, right]);
+  const root = new Box().flexRow().w(20).h(10).child(grid);
+  // Equal fractional columns each accommodate the widest caption.
+  expect(laidOut(root, [grid])[0]).toMatchObject({ w: 108, h: 24 });
+});
+
+test("layout: a Fill text's block minimum follows wrapping at its allocated width", () => {
+  const text = new Text("aaaa bbbb cccc").widthSizing("fill").heightSizing("fill");
+  const root = new Box().flexRow().w(60).h(10).child(text);
+  const scene = new RetainedScene(root.snapshot());
+  const layout = new SceneLayout();
+  const wrapped: SceneLayoutEnvironment = {
+    ...environment,
+    measureText: (_text, _style, width) => ({
+      width: width === undefined ? 140 : Math.min(140, Math.max(40, width)),
+      height: width === undefined || width >= 140 ? 20 : width >= 90 ? 40 : 60,
+    }),
+  };
+  try {
+    layout.flush(scene, wrapped);
+    expect(layout.get(text.id).rect).toMatchObject({ width: 60, height: 60 });
+  } finally {
+    layout.dispose();
+  }
+});
+
+test("layout: an image's content minimum respects its definite height and aspect ratio", () => {
+  const image = new Image().widthSizing("fill").h(25);
+  const root = new Box().flexRow().w(20).h(30).child(image);
+  const scene = new RetainedScene(root.snapshot());
+  const layout = new SceneLayout();
+  try {
+    layout.flush(scene, { ...environment, imageSize: () => ({ width: 100, height: 50 }) });
+    expect(layout.get(image.id).rect).toMatchObject({ width: 50, height: 25 });
+  } finally {
+    layout.dispose();
+  }
 });

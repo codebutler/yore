@@ -436,7 +436,9 @@ export class SkiaVectorCanvasPainter {
     const stops = fill.stops;
     if (!stops.length) return false;
     if (stops.length === 1) {
-      paint.setColor(this.#color(stops[0].color));
+      const stop = stops[0];
+      if (!stop) throw new Error("Single gradient stop is missing");
+      paint.setColor(this.#color(stop.color));
       return true;
     }
     if (!(bounds.width > 0 && bounds.height > 0)) return false;

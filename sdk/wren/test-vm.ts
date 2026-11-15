@@ -1,8 +1,8 @@
 // Test-only harness around createVM. The Wren wasm runs fine under `bun
-// test` as-is (the vendored glue's ENVIRONMENT_IS_NODE branch reads
-// wren.wasm off disk, and bun's fetch resolves the file: URLs the stdlib
-// loader uses), so this file adds no loader shim — only the plumbing every
-// executed-VM test wants: captured output, captured errors, disposal.
+// test` as-is (the test preload binds Bun's WebAssembly as the realm's wasm
+// host, and bun's fetch resolves the file: URLs the loaders use), so this
+// file adds no loader shim — only the plumbing every executed-VM test wants:
+// captured output, captured errors, disposal.
 //
 // Not imported by app code. Nothing here may become a production seam
 // without moving it out of a *-vm.ts named "test".
@@ -116,6 +116,28 @@ export async function createTestVM(
 /** Let pending microtasks *and* one macrotask run — enough for a parked fiber. */
 export function tick(): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, 0));
+}
+
+/**
+ * Wait, a macrotask at a time, until `ready()` holds: the VM's own signal
+ * (parked, a line printed, a block settled), never a guess at how long it
+ * takes. A worker VM on a loaded CI runner can need far more than the
+ * hundred ticks the old loops gave it, and a loop that gave up silently
+ * then failed an unrelated assertion. The deadline only turns a real hang
+ * into a failure that names what never happened, well before the test's
+ * own timeout.
+ */
+export async function until(
+  ready: () => boolean | Promise<boolean>,
+  what: string,
+  ms = 4_000,
+): Promise<void> {
+  const deadline = performance.now() + ms;
+  while (!(await ready())) {
+    if (performance.now() >= deadline)
+      throw new Error(`until: ${what} (not after ${String(ms)} ms)`);
+    await tick();
+  }
 }
 
 /**

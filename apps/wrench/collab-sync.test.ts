@@ -178,6 +178,31 @@ describe("Wrench collaboration — sync", () => {
     converged(host, peer);
   });
 
+  test("a click-placed button keeps Hug height on both peers and in the saved file", () => {
+    const { host, peer } = session();
+    form(host).applyChange({ type: "create", token: "Button", x: 10, y: 10, dragged: false });
+    expect(control(form(host), "button1").props.heightSizing).toBe("hug");
+    expect(control(form(peer), "button1").props.heightSizing).toBe("hug");
+    const saved: unknown = readYaml(host.serialize());
+    assert(
+      saved !== null &&
+        typeof saved === "object" &&
+        "forms" in saved &&
+        isUnknownArray(saved.forms),
+    );
+    const savedForm = saved.forms.at(0);
+    assert(
+      savedForm !== null &&
+        typeof savedForm === "object" &&
+        "controls" in savedForm &&
+        isUnknownArray(savedForm.controls),
+    );
+    const savedControl = savedForm.controls.at(0);
+    assert(savedControl !== null && typeof savedControl === "object" && "props" in savedControl);
+    expect(savedControl.props).toEqual({ heightSizing: "hug" });
+    converged(host, peer);
+  });
+
   test("an omitted prop and an explicit default read the same from the Y.Doc", () => {
     const { host } = session();
     const button = place(form(host), "Button");

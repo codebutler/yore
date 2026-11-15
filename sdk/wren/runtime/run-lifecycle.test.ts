@@ -1,10 +1,11 @@
+import { required as strictFixture } from "../../std/testing/required.ts";
 import { fixturePromise } from "../../std/testing/promise.ts";
 // A form's lifecycle on the real run host (runtime.ts, real windows on a
 // recorded desktop): inside its own Unload — and in another form's code
 // while that Unload runs — `Forms.X` is still the closing form, never a
 // fresh copy that would load; once its Unload has run, it is a fresh one.
 
-import { afterAll, beforeAll, describe, expect, test } from "bun:test";
+import { afterAll, beforeAll, describe, expect, spyOn, test } from "bun:test";
 import { bindAppRuntime } from "../../system/apps.ts";
 import { createAppRuntime } from "../../system/apps/internal/app-runtime.ts";
 import type { AppFactoryContext } from "../../system/apps/internal/app-registry-types.ts";
@@ -14,11 +15,22 @@ import { bindDesktopWindowSystem } from "../../system/windows/internal/desktop-w
 import { DesktopWindowSystem } from "../../system/windows/internal/desktop-window-system.ts";
 import { environmentRootHost } from "../../system/windows/internal/semantic-window-mounts.ts";
 import { addControl, setCode } from "./form-model.ts";
-import { addForm, blankProject, replaceForm, type ProjectDoc } from "./project-model.ts";
-import { startRun, type RunCallbacks, type RunOutput } from "./runtime.ts";
+import {
+  addForm,
+  blankProject,
+  codeOnlyProject,
+  replaceForm,
+  setModuleCode,
+  type ProjectDoc,
+} from "./project-model.ts";
+import { startRun, type RunCallbacks, type RunOutput, type RunHandle } from "./runtime.ts";
 import { wireByName } from "./test-wiring.ts";
 import { recordingWindowEnvironment } from "../../gui/test-environment.ts";
 import { installDesktopEnvironment } from "../../system/environment/internal/ui-environment.ts";
+import { startProgramHost } from "./testing/program-host.ts";
+import { ProgramSession } from "./program-session.ts";
+import { deliverIntent } from "../../system/program/internal/program.ts";
+import { until as awaitUntil } from "../test-vm.ts";
 
 const host = recordingWindowEnvironment(1024, 720);
 const releases: (() => void)[] = [];
@@ -74,6 +86,77 @@ afterAll(() => {
   for (const release of releases.reverse()) release();
 });
 
+test("last-window close ends desktop and sandbox program-owned subscriptions alike", async () => {
+  const p = setModuleCode(
+    codeOnlyProject(),
+    "m_main",
+    `import "gui/form" for Form
+import "system/program" for Program
+class Main {
+  static run() {
+    Program.onLaunch { System.print("late launch") }
+    Form.new().title("Only window").show()
+    System.print("ready")
+  }
+}`,
+  );
+  const sessions: ProgramSession[] = [];
+  const open = ProgramSession.prototype.open;
+  const watching = spyOn(ProgramSession.prototype, "open").mockImplementation(function (
+    this: ProgramSession,
+    ...args: Parameters<typeof open>
+  ) {
+    sessions.push(this);
+    return open.apply(this, args);
+  });
+  const printed: string[] = [];
+  const output: RunOutput[] = [];
+  const desktop = startRun(
+    p,
+    {
+      output: (e) => void output.push(e),
+      print: (e) => void printed.push(e.text),
+      state() {},
+      diagnostics() {},
+      showCode() {},
+      code: () => "",
+      projectName: () => "End probe",
+    },
+    { app: "wrench-run", mode: "app", title: "End probe", path: "", placeKey: "end-probe" },
+  );
+  let sandbox: Awaited<ReturnType<typeof startProgramHost>> | undefined;
+  try {
+    await awaitUntil(() => {
+      host.scheduler.flush();
+      return printed.includes("ready") && desktop.windows().length === 1;
+    }, "desktop startup");
+    const desktopOwner = strictFixture(sessions[0], "expected sessions[0]");
+    await strictFixture(desktop.windows()[0], "expected desktop.windows()[0]").close();
+    await awaitUntil(() => {
+      host.scheduler.flush();
+      return desktop.state() === "ended";
+    }, "desktop automatic End");
+    await desktop.ended;
+    expect(desktopOwner.signal.aborted).toBe(true);
+    deliverIntent(desktopOwner.program, { kind: "launch" });
+    expect(printed).toEqual(["ready"]);
+    expect(output.filter((e) => e.kind === "error")).toEqual([]);
+    sandbox = await startProgramHost(p, { thread: "main", endWhenClosed: true });
+    const sandboxOwner = strictFixture(sessions[1], "expected sessions[1]");
+    expect(await sandbox.closeWindow(0)).toBe(0);
+    expect(sandbox.hasEnded()).toBe(true);
+    expect(sandboxOwner.signal.aborted).toBe(true);
+    deliverIntent(sandboxOwner.program, { kind: "launch" });
+    expect(await sandbox.settled()).toBe(0);
+    expect(sandbox.vm.output()).toBe("ready\n");
+  } finally {
+    watching.mockRestore();
+    desktop.end();
+    await desktop.ended;
+    await sandbox?.dispose();
+  }
+});
+
 function project(code1: string, code2: string): ProjectDoc {
   let p = blankProject();
   p = addForm(p, "f_2").project;
@@ -84,7 +167,11 @@ function project(code1: string, code2: string): ProjectDoc {
 }
 
 /** Run `p`, then `line` once Form1 is up; what the run printed by `until`. */
-async function run(p: ProjectDoc, line: string, until: string): Promise<string[]> {
+async function run(
+  p: ProjectDoc,
+  line: string | ((handle: RunHandle) => void),
+  until: string,
+): Promise<string[]> {
   const printed: string[] = [];
   const output: RunOutput[] = [];
   let state = "";
@@ -112,16 +199,129 @@ async function run(p: ProjectDoc, line: string, until: string): Promise<string[]
     if (!done()) throw new Error(`never ${what}: ${JSON.stringify({ state, printed, output })}`);
   };
   try {
-    await pump(() => printed.includes("ready"), "ready");
-    handle.evaluate(line);
+    await pump(() => printed.includes("ready") && handle.windows().length > 0, "ready");
+    if (typeof line === "string") handle.evaluate(line);
+    else line(handle);
     await pump(() => printed.includes(until), `printed ${until}`);
     return printed.filter((s) => s !== "ready" && s !== line);
   } finally {
     handle.end();
+    await handle.ended;
   }
 }
 
+test("shared preparation preserves desktop diagnostics and sandbox error attribution", async () => {
+  for (const sample of [
+    { code: "// missing\nclass Other {}", line: 1, message: "code has no class Form1" },
+    { code: "// wrong base\nclass Form1 {}", line: 2, message: "class must be declared" },
+    {
+      code: 'import "gui/form" for Form\nclass Form1 is Form {\n  bad() { var = 1 }\n}\n',
+      line: 3,
+      message: "Expected expression",
+    },
+    {
+      code: 'import "gui/form" for Form\nimport "/Missing.wrench" for Missing\nclass Form1 is Form {}\n',
+      line: 2,
+      message: "Missing.wrench",
+    },
+  ]) {
+    const base = blankProject();
+    const p = replaceForm(
+      base,
+      "f_1",
+      setCode(strictFixture(base.forms[0], "expected base.forms[0]").doc, sample.code),
+    );
+    const diagnostics: { unit: string; line: number; message: string }[] = [];
+    const shown: [string, number][] = [];
+    const handle = startRun(
+      p,
+      {
+        output() {},
+        print() {},
+        state() {},
+        diagnostics: (items) => diagnostics.push(...items),
+        showCode: (unit, line) => shown.push([unit, line]),
+        code: () => "",
+        projectName: () => "Source probe",
+      },
+      {
+        app: "wrench-run",
+        mode: "ide",
+        title: "Source probe",
+        path: "",
+        placeKey: "probe",
+        readLibrary: async () => null,
+      },
+    );
+    try {
+      await handle.ended;
+      expect(diagnostics).toHaveLength(1);
+      expect(diagnostics[0]).toMatchObject({ unit: "f_1", line: sample.line });
+      expect(strictFixture(diagnostics[0], "expected diagnostics[0]").message).toContain(
+        sample.message,
+      );
+      // Only a VM compile error opens the source editor automatically.
+      expect(shown).toEqual(sample.message === "Expected expression" ? [["f_1", 3]] : []);
+      // The test API continues to reject; it does not emit IDE callbacks.
+      await expect(startProgramHost(p)).rejects.toThrow(sample.message);
+    } finally {
+      handle.end();
+      await handle.ended;
+    }
+  }
+}, 20000);
+
 describe("Forms.X while its form closes", () => {
+  test("a form shown by another form keeps its own lifetime when the caller closes", async () => {
+    const printed = await run(
+      project(
+        `import "gui/form" for Form
+import "gui/commands" for Command
+class Form1 is Form {
+  Form_Load() {
+    var command = Command.new("probe", "Probe")
+    command.onRun { probe() }
+    addCommand(command)
+    System.print("ready")
+  }
+  probe() {
+    Forms.Form2.show()
+    Forms.Form2.hide()
+    Forms.Form2.show()
+    close()
+    System.print("caller closed")
+    Forms.Form2.probe()
+  }
+}
+`,
+        `import "gui/form" for Form
+class Form2 is Form {
+  Form_Load() { System.print("detail loaded") }
+  Form_Unload() { System.print("detail unloaded") }
+  probe() {
+    System.print("detail visible %(isVisible())")
+    close()
+    System.print("done")
+  }
+}
+`,
+      ),
+      (handle) =>
+        strictFixture(
+          strictFixture(handle.windows()[0], "expected handle.windows()[0]").command("probe"),
+          'expected handle.windows()[0]!.command("probe")',
+        ).run(),
+      "done",
+    );
+    expect(printed).toEqual([
+      "detail loaded",
+      "caller closed",
+      "detail visible true",
+      "detail unloaded",
+      "done",
+    ]);
+  });
+
   test("its own Unload and another form's code see the closing form; then a fresh one", async () => {
     const printed = await run(
       project(

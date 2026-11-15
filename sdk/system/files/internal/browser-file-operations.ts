@@ -1,3 +1,4 @@
+import { createFetchFileContentHost } from "../../../platform/fetch-file-content.ts";
 // Browser composition. All filesystem behavior lives in createVfsInstance.
 import { createVfsInstance, appFolderIcon } from "./vfs-instance.ts";
 import { defaultLiveWriterRegistry } from "./open-write.ts";
@@ -64,6 +65,7 @@ export function installBrowserFileBroadcast(channel: VfsBroadcastChannel | null)
   };
 }
 export const browserFileSystem = createVfsInstance({
+  fileContent: createFetchFileContentHost(new URL("../../../../", import.meta.url)),
   liveWriters: defaultLiveWriterRegistry(),
   broadcast: (receive) => {
     receiveBroadcast = receive;
@@ -105,6 +107,7 @@ export const {
   move,
   readBlob,
   readText,
+  readTexts,
   writeText,
   writeBlob,
   readFork,

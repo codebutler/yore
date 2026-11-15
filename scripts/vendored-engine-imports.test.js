@@ -36,7 +36,7 @@ test("every relative import in the vendored engine resolves to a vendored file",
     const src = readFileSync(f, "utf8");
     for (const m of src.matchAll(/^import[^"']*["'](\.[^"']+)["']/gm)) {
       const target = normalize(join(dirname(f), m[1]));
-      if (!existsSync(target)) missing.push(`${f.slice(ROOT.length + 1)} imports ${m[1]}`);
+      if (!existsSync(target)) missing.push(`${f.slice(ROOT.length + 1)} imports ${String(m[1])}`);
     }
   }
   expect(missing).toEqual([]);

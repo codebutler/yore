@@ -418,6 +418,7 @@ export function stopSaver() {
       import("../sdk/system/apps.ts")
         .then((m) => {
           if (lifetime === previewLifetime) return m.openApp("settings-screensaver");
+          return undefined;
         })
         .catch((error: unknown) => console.error("[screensaver] reopening settings failed", error));
     }

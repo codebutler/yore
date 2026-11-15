@@ -2,17 +2,12 @@ import { defined } from "./invariants.ts";
 // In-thread engine. Also runs inside each worker, without stdlib/DOM imports.
 import { checkRandomSeed } from "./random-seed.ts";
 import { resolveModuleName } from "./module-names.ts";
-import createWrenModule from "../../vendor/wren/wren.mjs";
-import {
-  createDebugEngine,
-  type DebugEngine,
-  type DebugExports,
-  type DebugMessage,
-} from "./debug-engine.ts";
+import { wasmHost } from "../platform/wasm.ts";
+import { loadWren, type WrenCallbacks, type WrenWasm } from "./wasm.ts";
+import { createDebugEngine, type DebugEngine, type DebugMessage } from "./debug-engine.ts";
 import { ABORT } from "./debug-protocol.ts";
-import { TAKE_ERROR } from "./host-source.ts";
 import { LOCAL_LOAD } from "./local-loader.ts";
-import { POST } from "./host-source.ts";
+import { POST, POST_ARGS } from "./host-source.ts";
 import {
   errorMessage,
   type InterpretOptions,
@@ -23,28 +18,11 @@ import {
 } from "./types.ts";
 import { promiseFrom } from "../std/promise.ts";
 
-// The slice of the Emscripten factory output this module uses. The vendored
-// glue ships untyped; `ccall` genuinely returns whatever the C signature
-// says (number here, or a Promise under ASYNCIFY), hence unknown + casts at
-// each call site.
-type WrenModule = DebugExports & {
-  ccall: (
-    name: string,
-    returnType: string | null,
-    argTypes: string[],
-    args: unknown[],
-    opts?: { async?: boolean },
-  ) => unknown;
-  _wren_watchdog_enable: (id: number) => void;
-  _malloc: (bytes: number) => number;
-  _free: (ptr: number) => void;
-  lengthBytesUTF8: (str: string) => number;
-  stringToUTF8: (str: string, ptr: number, maxBytes: number) => void;
-};
-
-let modulePromise: Promise<WrenModule> | null = null;
-function loadModule(): Promise<WrenModule> {
-  if (!modulePromise) modulePromise = createWrenModule() as Promise<WrenModule>;
+// One Wren module per realm (its heap holds every VM this realm makes),
+// loaded through the realm's wasm host on first use.
+let modulePromise: Promise<WrenWasm> | null = null;
+function loadModule(): Promise<WrenWasm> {
+  if (!modulePromise) modulePromise = loadWren(wasmHost(), callbacks);
   return modulePromise;
 }
 
@@ -84,10 +62,9 @@ export type EngineDebug = {
  *  VMs only. The page sets ABORT; the VM's interrupt hook polls it. */
 export type EngineWatchdog = { control: SharedArrayBuffer };
 
-// Rejections MUST NOT escape EM_ASYNC_JS: handleSleep never resumes them.
-// Return to Wren normally, then Host's wrapper consumes the local error and
-// aborts the fiber. The C shim binds by signature, so RawHost_ needs no rebuild.
-(globalThis as { __wrenHosts?: unknown }).__wrenHosts = {
+// Rejections must return to the suspended stack normally. The C bridge then
+// consumes the saved error synchronously and aborts the fiber.
+const callbacks: WrenCallbacks = {
   write(id: number, text: string) {
     const h = hosts.get(id);
     if (h && !h.disposed) h.write(text);
@@ -96,24 +73,30 @@ export type EngineWatchdog = { control: SharedArrayBuffer };
   // registered with the VM before it ran anything. null: no such module.
   loadModule(id: number, name: string) {
     const h = hosts.get(id);
-    return h && Object.hasOwn(h.modules, name) ? h.modules[name] : null;
+    return h && Object.hasOwn(h.modules, name) ? (h.modules[name] ?? null) : null;
   },
   // An import's canonical name (wren_host.c's resolveModuleFn): a Wrench
   // library's absolute path; null keeps the name as written.
   resolveModule(id: number, importer: string, name: string) {
     return resolveModuleName(importer, name, hosts.get(id)?.mainPath);
   },
-  error(id: number, type: number, module: string, line: number, message: string) {
+  error(id: number, type: number, module: string, line: number, message: string, context: number) {
     const h = hosts.get(id);
-    if (h && !h.disposed) h.onError(type, module, line, message);
+    if (h && !h.disposed) h.onError(type, module, line, message, false, context);
   },
-  async call(id: number, name: string, arg: string) {
-    const h = defined(hosts.get(id), "hosts.get(id) must exist");
-    if (name === TAKE_ERROR) {
-      const error = h.error;
-      h.error = "";
-      return error;
-    }
+  // The error the last host call failed with ("" for none), taken once.
+  // Code the debugger runs inside a stop calls synchronously; its error is
+  // the debug engine's.
+  takeError(id: number) {
+    const h = hosts.get(id);
+    if (!h) return "";
+    const nested = h.debug?.takeSyncError() ?? "";
+    const error = h.error || nested;
+    h.error = "";
+    return error;
+  },
+  async call(id: number, name: string, arg: string, context: number) {
+    const h = defined(hosts.get(id), "VM host missing");
     // fn_local missed: load the module's bindings here, in this thread. The
     // answer is "" or why it failed (fn_local aborts with it), never Host's
     // pending error, which the next Host.call would read.
@@ -129,7 +112,7 @@ export type EngineWatchdog = { control: SharedArrayBuffer };
     }
     try {
       if (isHostDisposed(h)) throw new Error("wren: VM disposed");
-      const result = await h.call(name, arg);
+      const result = await h.call(name, arg, context);
       if (isHostDisposed(h)) throw new Error("wren: VM disposed");
       return result;
     } catch (error) {
@@ -138,20 +121,32 @@ export type EngineWatchdog = { control: SharedArrayBuffer };
     }
   },
   // LocalHost_.local: synchronous, in this thread (wren_host.c's fn_local).
-  callLocal(id: number, args: LocalValue[]) {
+  callLocal(id: number, args: LocalValue[], context: number) {
     const h = hosts.get(id);
     if (!h || h.disposed) throw new Error("wren: VM disposed");
     // Host.post: a one-way call to the page, in this thread, never parked.
+    // A generated post's positional slots: the frames ride last.
+    if (args[0] === POST_ARGS) {
+      const frames = args[args.length - 1];
+      h.post?.(
+        String(args[1] ?? ""),
+        args.slice(2, -1),
+        typeof frames === "string" ? frames : "",
+        context,
+      );
+      return null;
+    }
     if (args[0] === POST) {
       h.post?.(
         String(args[1] ?? ""),
         String(args[2] ?? ""),
         typeof args[3] === "string" ? args[3] : "",
+        context,
       );
       return null;
     }
     if (!h.local) throw new Error("wren: this VM answers no local calls");
-    return h.local(args);
+    return h.local(args, context);
   },
   // Which of a local member's slots are raw bytes (wren_host.c asks first).
   localBinary(id: number, wire: string) {
@@ -165,15 +160,15 @@ export type EngineWatchdog = { control: SharedArrayBuffer };
   debugPoll(id: number) {
     return hosts.get(id)?.debug?.poll() ?? 0;
   },
-  debugPause(id: number, reason: number, line: number) {
-    return hosts.get(id)?.debug?.stop(reason, line) ?? 1;
+  debugPause(id: number, reason: number, line: number, context: number) {
+    return hosts.get(id)?.debug?.stop(reason, line, context) ?? 1;
   },
   // Host calls from code the debugger runs while the program is stopped.
-  callSync(id: number, name: string, arg: string) {
-    return hosts.get(id)?.debug?.callSync(name, arg) ?? "";
+  callSync(id: number, name: string, arg: string, context: number) {
+    return hosts.get(id)?.debug?.callSync(name, arg, context) ?? "";
   },
-  callBinSync(id: number, name: string, bytes: Uint8Array) {
-    return hosts.get(id)?.debug?.callBinSync(name, bytes) ?? new Uint8Array(0);
+  callBinSync(id: number, name: string, bytes: Uint8Array, context: number) {
+    return hosts.get(id)?.debug?.callBinSync(name, bytes, context) ?? new Uint8Array(0);
   },
   // The interrupt hook's call, every few thousand loop iterations and calls.
   // Only VMs with a watchdog install that hook.
@@ -182,11 +177,11 @@ export type EngineWatchdog = { control: SharedArrayBuffer };
     if (!h?.watchdog || !h.running) return 0;
     return Atomics.load(h.watchdog, ABORT) === h.running ? 1 : 0;
   },
-  async callBin(id: number, name: string, bytes: Uint8Array) {
-    const h = defined(hosts.get(id), "hosts.get(id) must exist");
+  async callBin(id: number, name: string, bytes: Uint8Array, context: number) {
+    const h = defined(hosts.get(id), "VM host missing");
     try {
       if (isHostDisposed(h)) throw new Error("wren: VM disposed");
-      const result = await h.callBin(name, bytes);
+      const result = await h.callBin(name, bytes, context);
       if (isHostDisposed(h)) throw new Error("wren: VM disposed");
       return result;
     } catch (error) {
@@ -196,7 +191,7 @@ export type EngineWatchdog = { control: SharedArrayBuffer };
   },
 };
 
-// One suspended stack per Emscripten module. In the main backend this queue
+// One suspended stack per Wren module. In the main backend this queue
 // spans all VMs; a worker has one module and one VM, so only that VM waits.
 let tail = Promise.resolve();
 function enqueue<T>(job: () => T | Promise<T>): Promise<T> {
@@ -209,14 +204,12 @@ function isHostDisposed(host: { disposed: boolean }): boolean {
   return host.disposed;
 }
 
-async function interpret(Module: WrenModule, id: number, source: string | null | undefined) {
-  const ptr = allocUtf8(Module, source ?? "");
+async function interpret(Module: WrenWasm, id: number, source: string) {
+  const ptr = allocUtf8(Module, source);
   try {
-    return (await Module.ccall("wren_vm_interpret", "number", ["number", "number"], [id, ptr], {
-      async: true,
-    })) as number;
+    return await Module.interpret(id, ptr);
   } finally {
-    Module._free(ptr);
+    Module.free(ptr);
   }
 }
 
@@ -235,14 +228,8 @@ export async function createMainVM(
   if (randomSeed !== undefined) checkRandomSeed(randomSeed);
   const Module = await loadModule();
   const id = await enqueue(() => {
-    const id = Module.ccall(
-      "wren_vm_new",
-      "number",
-      ["number"],
-      [checkAnnotations ? 1 : 0],
-    ) as number;
-    if (id >= 0 && randomSeed !== undefined)
-      Module.ccall("wren_vm_set_random_seed", null, ["number", "number"], [id, randomSeed >>> 0]);
+    const id = Module.wren_vm_new(checkAnnotations ? 1 : 0);
+    if (id >= 0 && randomSeed !== undefined) Module.wren_vm_set_random_seed(id, randomSeed >>> 0);
     return id;
   });
   if (id < 0) throw new Error("wren: VM table full");
@@ -265,20 +252,20 @@ export async function createMainVM(
       enqueue(() => {
         if (isHostDisposed(h)) throw new Error("wren: VM disposed");
         const globals: WrenDebugVariable[] = [];
-        const count = Module._wren_debug_variable_count(id, -1);
+        const count = Module.wren_debug_variable_count(id, -1);
         for (let i = 0; i < count; i++) {
-          let ptr = Module._wren_debug_variable(id, -1, i);
+          let ptr = Module.wren_debug_variable(id, -1, i);
           if (!ptr) continue;
           const fields: string[] = [];
           for (let field = 0; field < 4; field++) {
-            const value = Module.UTF8ToString(ptr);
+            const value = Module.utf8ToString(ptr);
             fields.push(value);
-            ptr += Module.lengthBytesUTF8(value) + 1;
+            ptr += Module.utf8Length(value) + 1;
           }
           globals.push({
-            name: fields[0],
-            type: fields[1],
-            value: fields[2],
+            name: defined(fields[0], "required fields[0]"),
+            type: defined(fields[1], "required fields[1]"),
+            value: defined(fields[2], "required fields[2]"),
             children: Number(fields[3]) || 0,
           });
         }
@@ -328,7 +315,7 @@ export async function createMainVM(
       // Queued like an interpret: never under a suspended ASYNCIFY stack.
       return enqueue(() => {
         if (isHostDisposed(h)) throw new Error("wren: VM disposed");
-        Module.ccall("wren_vm_set_random_seed", null, ["number", "number"], [id, seed >>> 0]);
+        Module.wren_vm_set_random_seed(id, seed >>> 0);
       });
     },
     replaceMethods(target, source) {
@@ -341,17 +328,12 @@ export async function createMainVM(
           const targetPtr = allocUtf8(Module, target);
           const sourcePtr = allocUtf8(Module, source);
           try {
-            const code = Module.ccall(
-              "wren_vm_replace_methods",
-              "number",
-              ["number", "number", "number"],
-              [id, targetPtr, sourcePtr],
-            ) as number;
-            const detail = Module.ccall("wren_vm_replace_detail", "string", [], []) as string;
+            const code = Module.wren_vm_replace_methods(id, targetPtr, sourcePtr);
+            const detail = Module.utf8ToString(Module.wren_vm_replace_detail());
             return { code, detail };
           } finally {
-            Module._free(targetPtr);
-            Module._free(sourcePtr);
+            Module.free(targetPtr);
+            Module.free(sourcePtr);
           }
         })
           .then(resolve, reject)
@@ -367,7 +349,7 @@ export async function createMainVM(
         // Never free a VM under a suspended ASYNCIFY stack. Main-thread VMs
         // cannot interrupt compute or cancel an already-started host promise.
         void enqueue(() => {
-          Module.ccall("wren_vm_free", null, ["number"], [id]);
+          Module.wren_vm_free(id);
           hosts.delete(id);
         });
       });
@@ -387,10 +369,10 @@ export async function createMainVM(
         debug.stopOnErrors,
         debug.trace,
       );
-    else Module._wren_debug_enable(id, 0);
+    else Module.wren_debug_enable(id, 0);
     if (watchdog) {
       h.watchdog = new Int32Array(watchdog.control);
-      Module._wren_watchdog_enable(id);
+      Module.wren_watchdog_enable(id);
     }
     return vm;
   } catch (error) {
@@ -403,9 +385,9 @@ export async function createMainVM(
   }
 }
 
-function allocUtf8(Module: WrenModule, str: string) {
-  const bytes = Module.lengthBytesUTF8(str) + 1;
-  const ptr = Module._malloc(bytes);
-  Module.stringToUTF8(str, ptr, bytes);
+function allocUtf8(Module: WrenWasm, str: string) {
+  const bytes = Module.utf8Length(str) + 1;
+  const ptr = Module.malloc(bytes);
+  Module.writeUtf8(str, ptr, bytes);
   return ptr;
 }

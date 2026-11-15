@@ -126,6 +126,7 @@ export function buildCallStackPanel(opts: DebugPanelOpts): Box {
   });
   const current = computed(() => `f${String(opts.frame.get())}`);
   const list = new ListView<string>()
+    .noBorder()
     .bindRows(computed(() => rows.get().map((row) => ({ id: row.id, label: row.label }))))
     .bindValue(current)
     .onChange((id) => {

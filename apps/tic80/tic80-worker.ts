@@ -185,7 +185,7 @@ async function boot(msg: BootMessage): Promise<void> {
   };
 
   try {
-    await host.loadModule(msg.base, config);
+    await host.loadModule(config);
   } catch (error) {
     self.postMessage({
       type: "err",

@@ -8,13 +8,11 @@ import { required as requireFixture } from "../std/testing/required.ts";
 // waited (that run's end, or End stopping it, settled the later run).
 
 import { describe, expect, test } from "bun:test";
-import { createTestVM } from "./test-vm.ts";
+import { createTestVM, until } from "./test-vm.ts";
 import { createVM } from "./index.ts";
 import type { HostBindings } from "./bindings/dispatch.ts";
 
 const THREADS = ["main", "worker"] as const;
-
-const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
 /** How a run settled, or "pending" while it has not. */
 function outcome(run: Promise<void>): () => string {
@@ -29,9 +27,13 @@ function outcome(run: Promise<void>): () => string {
   return () => state;
 }
 
-async function settle(states: (() => string)[], ms = 3000): Promise<void> {
-  for (let waited = 0; waited < ms && states.some((s) => s() === "pending"); waited += 10)
-    await sleep(10);
+/** Wait until `count` runs were fired and every one of them has settled. */
+function settle(states: (() => string)[], count: number, ms?: number): Promise<void> {
+  return until(
+    () => states.length >= count && states.every((s) => s() !== "pending"),
+    `${String(count)} awaited runs settle`,
+    ms,
+  );
 }
 
 describe("awaited runs settle per run", () => {
@@ -40,34 +42,24 @@ describe("awaited runs settle per run", () => {
       let bindings: HostBindings | null = null;
       const currentBindings = (): HostBindings | null => bindings;
       const runs: (() => string)[] = [];
+      let id = 0;
       const vm = await createTestVM({
         thread,
         stdlib: true,
-        hosts: { bindings: [], onBindings: (b) => void (bindings = b) },
+        hosts: {
+          bindings: [],
+          onBindings: (b) => void (bindings = b),
+          // The second run comes due while the first sleeps (parked): fired
+          // as the sleep starts waiting, not by a timer racing the sleep.
+          onWait: (wire) => {
+            if (wire === "std/time.Time.sleep" && runs.length === 1)
+              runs.push(outcome(requireFixture(bindings, "expected bindings").fire(id, [], true)));
+          },
+        },
         methods: {
           "probe.arm": (arg) => {
-            const id = JSON.parse(arg) as number;
-            runs.push(
-              outcome(
-                requireFixture(
-                  currentBindings(),
-                  "awaited-runs-vm.test.ts:45: expected bindings",
-                ).fire(id, [], true),
-              ),
-            );
-            // The second run comes due while the first sleeps (parked).
-            setTimeout(
-              () =>
-                runs.push(
-                  outcome(
-                    requireFixture(
-                      currentBindings(),
-                      "awaited-runs-vm.test.ts:47: expected bindings",
-                    ).fire(id, [], true),
-                  ),
-                ),
-              10,
-            );
+            id = JSON.parse(arg) as number;
+            runs.push(outcome(requireFixture(currentBindings(), "bindings").fire(id, [], true)));
             return "null";
           },
         },
@@ -86,8 +78,7 @@ id = Callbacks_.add(Fn.new {
 Host.callJSON("probe.arm", id)
 `);
         expect(rc).toBe(0);
-        for (let i = 0; i < 100 && runs.length < 2; i++) await sleep(10);
-        await settle(runs);
+        await settle(runs, 2);
         expect(vm.errors()).toEqual([]);
         expect(vm.output()).toBe("run 1\nend 1\n");
         expect(runs.map((s) => s())).toEqual(["ran", "the block did not run"]);
@@ -148,8 +139,7 @@ var id = Callbacks_.add(Fn.new {
 Host.callJSON("probe.arm", id)
 `);
         expect(rc).toBe(0);
-        for (let i = 0; i < 100 && !runs.length; i++) await sleep(10);
-        await settle(runs);
+        await settle(runs, 1);
         expect(vm.output()).toBe("run 1\nrun 2\n");
         expect(runs.map((s) => s())).toEqual(["the block failed"]);
       } finally {
@@ -199,17 +189,9 @@ Host.callJSON("probe.id", id)
         false,
       );
       // Fired while the first run spins: queued behind it.
-      await sleep(10);
-      const runs = [
-        outcome(
-          requireFixture(currentBindings(), "awaited-runs-vm.test.ts:153: expected bindings").fire(
-            block,
-            [],
-            true,
-          ),
-        ),
-      ];
-      await settle(runs, 10000);
+      await until(() => out.includes("run 1\n"), "the first run starts spinning");
+      const runs = [outcome(requireFixture(currentBindings(), "bindings").fire(block, [], true))];
+      await settle(runs, 1, 10_000);
       expect(out).toBe("run 1\nrun 2\n");
       expect(runs.map((s) => s())).toEqual(["ran"]);
     } finally {

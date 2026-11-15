@@ -916,10 +916,11 @@ async function migrateTypes() {
   } catch (err) {
     console.warn("[system-defaults] type migration walk failed:", err);
   }
-  for (const [legacy, modern] of [
+  const docFolderMoves: readonly (readonly [string, string])[] = [
     ["/Home/Library/Doc", "/Home/Library/Page"],
     ["/Home/Documents/Doc", "/Home/Documents/Page"],
-  ]) {
+  ];
+  for (const [legacy, modern] of docFolderMoves) {
     try {
       const src = await stat(legacy);
       if (!src) continue;

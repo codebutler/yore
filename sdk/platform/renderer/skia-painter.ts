@@ -1,4 +1,6 @@
+import { requiredValue as checkedInvariant } from "../required-value.ts";
 import type { TextMeasureScope } from "./skia-deferred-measure.ts";
+import type { TextCaretStyle } from "./text-caret.ts";
 import { animationSample, pulseBackground } from "./animation-frames.ts";
 import { frameControlMark } from "./frame-chrome-style.ts";
 import { edgeStrokeRects } from "./edge-strokes.ts";
@@ -11,7 +13,7 @@ import { SLIDER_DEFAULTS, sliderGeometry } from "./slider-defaults.ts";
 import { PROGRESS_DEFAULTS, PROGRESS_INDETERMINATE_RECIPE } from "./progress-defaults.ts";
 import { motionEase } from "./motion-easing.ts";
 import { backgroundTiles, linearGeometry } from "./linear-gradient.ts";
-import { radialGeometry, radialRamp } from "./radial-gradient.ts";
+import { radialGeometry, radialRamp, withHardStopBias } from "./radial-gradient.ts";
 import { BLUEPRINT_FILTERS } from "./blueprint-filters.ts";
 import {
   GLYPH_DEFAULTS,
@@ -23,6 +25,7 @@ import {
   GLYPH_SYNC_PERIOD_MS,
 } from "./glyph-layout.ts";
 import { SkiaIcons } from "./skia-icons.ts";
+import { CHECKERBOARD_SURFACE } from "./checkerboard-surface.ts";
 import { codeEditorInsets, codeEditorType } from "./code-editor-presentation.ts";
 import {
   drawsMenuCaret,
@@ -44,6 +47,7 @@ import type {
   SkiaImage as Image,
   SkiaPaint as Paint,
 } from "./skia-api.ts";
+import { skiaAt, skiaColor, skiaRect } from "./skia-values.ts";
 import {
   FRAME_CONTROL_PATHS,
   FRAME_CONTROL_RULE,
@@ -100,18 +104,20 @@ function controlScalarValue(
  *  `turn` (0–1) of a revolution: about the box's centre, as CSS's
  *  `rotate()`, or as `perspective() rotateX(tilt) rotateY()` projected back
  *  onto the plane. */
+type Matrix3 = [number, number, number, number, number, number, number, number, number];
+
 export function spinMatrix(
   spin: Extract<NonNullable<PaintState["animation"]>, { kind: "spin" }>,
   rect: Rect,
   turn: number,
-): number[] {
+): Matrix3 {
   const cx = (rect.left + rect.right) / 2,
     cy = (rect.top + rect.bottom) / 2;
   const theta = turn * 2 * Math.PI;
   const cos = Math.cos(theta),
     sin = Math.sin(theta);
   // H maps (u, v, 1), relative to the centre, to homogeneous screen space.
-  let h: number[];
+  let h: Matrix3;
   if (spin.axis === "z") h = [cos, -sin, 0, sin, cos, 0, 0, 0, 1];
   else {
     const tilt = (spin.tiltXDegrees * Math.PI) / 180;
@@ -152,8 +158,8 @@ export function glyphFilterBoundsSupported(canvas: Canvas): boolean {
   const m = canvas.getTotalMatrix?.();
   return (
     m !== undefined &&
-    m[0] > 0 &&
-    m[4] > 0 &&
+    checkedInvariant(m[0], "required m[0]") > 0 &&
+    checkedInvariant(m[4], "required m[4]") > 0 &&
     m[1] === 0 &&
     m[3] === 0 &&
     m[6] === 0 &&
@@ -167,6 +173,7 @@ export class SkiaPainter {
   readonly #icons: SkiaIcons;
   #progressTile: Image | null = null;
   #progressTilePixels = 0;
+  #checkerTile: Image | null = null;
   readonly #spins = new Map<WidgetId, number>();
   #vectorPainter: SkiaVectorCanvasPainter | null = null;
   #progressAnimating = false;
@@ -212,6 +219,7 @@ export class SkiaPainter {
   richText: (id: WidgetId) => SkiaRichText | null = () => null;
   richTextFocused: (id: WidgetId) => boolean = () => false;
   editorFocused: (id: WidgetId) => boolean = () => false;
+  textCaretStyle: () => TextCaretStyle = () => "block";
   scrollMetrics: (id: WidgetId) => SkiaScrollbarMetrics | null = () => null;
   scrollbarHover: (id: WidgetId) => SkiaScrollbarHover | null = () => null;
   /** Paint a source-shared mask after the widget's own box/background. */
@@ -418,8 +426,67 @@ export class SkiaPainter {
     this.#progressTile?.delete();
     this.#progressTile = null;
     this.#progressTilePixels = 0;
+    this.#checkerTile?.delete();
+    this.#checkerTile = null;
     this.#spins.clear();
     this.#progressAnimating = false;
+  }
+
+  /** `checkerboardSurface()`: a 2×2-pixel tile (one pixel per square),
+   *  scaled up with nearest sampling and repeated from the padding box. */
+  #checkerboard(
+    canvas: Canvas,
+    fill: Rect,
+    origin: Rect,
+    style: PaintState,
+    foreground: RgbColor,
+  ): void {
+    if (fill.width <= 0 || fill.height <= 0) return;
+    let tile = this.#checkerTile;
+    if (!tile) {
+      const transparent = [0, 0, 0, 0],
+        white = [255, 255, 255, 255];
+      tile = this.kit.MakeImage(
+        {
+          width: 2,
+          height: 2,
+          alphaType: this.kit.AlphaType.Unpremul,
+          colorType: this.kit.ColorType.RGBA_8888,
+          colorSpace: this.kit.ColorSpace.SRGB,
+        },
+        new Uint8Array([...transparent, ...white, ...white, ...transparent]),
+        8,
+      );
+      if (!tile) throw new Error("Could not allocate Skia checkerboard tile");
+      this.#checkerTile = tile;
+    }
+    const square = CHECKERBOARD_SURFACE.square;
+    const paint = new this.kit.Paint();
+    let shader: ReturnType<Image["makeShaderOptions"]> | null = null;
+    let tint: ReturnType<CanvasKit["ColorFilter"]["MakeBlend"]> | null = null;
+    try {
+      shader = tile.makeShaderOptions(
+        this.kit.TileMode.Repeat,
+        this.kit.TileMode.Repeat,
+        this.kit.FilterMode.Nearest,
+        this.kit.MipmapMode.None,
+        [square, 0, origin.left, 0, square, origin.top, 0, 0, 1],
+      );
+      tint = this.kit.ColorFilter.MakeBlend(
+        this.#color({ token: "accent", opacity: 1 }, foreground),
+        this.kit.BlendMode.SrcIn,
+      );
+      paint.setAntiAlias(style.radius !== undefined && style.radius !== 0);
+      paint.setColor(this.kit.WHITE);
+      paint.setAlphaf(CHECKERBOARD_SURFACE.opacity);
+      paint.setColorFilter(tint);
+      paint.setShader(shader);
+      this.#fillBox(canvas, fill, style, paint);
+    } finally {
+      tint?.delete();
+      shader?.delete();
+      paint.delete();
+    }
   }
 
   #progressHatch(
@@ -814,7 +881,9 @@ export class SkiaPainter {
           const border = overrides[side];
           if (!border || border.width <= 0) continue;
           paint.setColor(this.#color(border.color, inherited));
-          canvas.drawRect(this.#rect(edgeRects[side](border.width)), paint);
+          const edgeRect = edgeRects[side];
+          if (!edgeRect) throw new RangeError(`Missing border edge geometry ${String(side)}`);
+          canvas.drawRect(this.#rect(edgeRect(border.width)), paint);
         }
       } finally {
         paint.delete();
@@ -887,6 +956,7 @@ export class SkiaPainter {
         const border = borders[side];
         if (!border || border.width <= 0) continue;
         const polygon = points[side];
+        if (!polygon) throw new RangeError(`Missing border polygon ${String(side)}`);
         let builder: InstanceType<CanvasKit["PathBuilder"]> | null = new this.kit.PathBuilder();
         let path: ReturnType<InstanceType<CanvasKit["PathBuilder"]>["detachAndDelete"]> | null =
           null;
@@ -944,20 +1014,23 @@ export class SkiaPainter {
       paint.setAntiAlias(true);
       paint.setColor(this.#color(shadow.color, inherited));
       if (filter) paint.setMaskFilter(filter);
-      const bounds = this.kit.LTRBRect(
-        rect.left + shadow.offsetX - shadow.spread,
-        rect.top + shadow.offsetY - shadow.spread,
-        rect.right + shadow.offsetX + shadow.spread,
-        rect.bottom + shadow.offsetY + shadow.spread,
+      const bounds = skiaRect(
+        this.kit.LTRBRect(
+          rect.left + shadow.offsetX - shadow.spread,
+          rect.top + shadow.offsetY - shadow.spread,
+          rect.right + shadow.offsetX + shadow.spread,
+          rect.bottom + shadow.offsetY + shadow.spread,
+        ),
       );
       if (bounds[2] > bounds[0] && bounds[3] > bounds[1]) {
+        const [left, top, right, bottom] = bounds;
         const shadowRect = {
-          left: bounds[0],
-          top: bounds[1],
-          right: bounds[2],
-          bottom: bounds[3],
-          width: bounds[2] - bounds[0],
-          height: bounds[3] - bounds[1],
+          left,
+          top,
+          right,
+          bottom,
+          width: right - left,
+          height: bottom - top,
         };
         const shadowBox = spreadRoundedBox(shape, shadowRect, shadow.spread);
         canvas.drawRRect(this.#rrect(shadowBox), paint);
@@ -977,11 +1050,13 @@ export class SkiaPainter {
     inherited: RgbColor,
   ): void {
     const box = roundedBox(rect, style, "padding");
-    const hole = this.kit.LTRBRect(
-      box.rect.left + shadow.offsetX + shadow.spread,
-      box.rect.top + shadow.offsetY + shadow.spread,
-      box.rect.right + shadow.offsetX - shadow.spread,
-      box.rect.bottom + shadow.offsetY - shadow.spread,
+    const hole = skiaRect(
+      this.kit.LTRBRect(
+        box.rect.left + shadow.offsetX + shadow.spread,
+        box.rect.top + shadow.offsetY + shadow.spread,
+        box.rect.right + shadow.offsetX - shadow.spread,
+        box.rect.bottom + shadow.offsetY - shadow.spread,
+      ),
     );
     const margin =
       Math.max(Math.abs(shadow.offsetX), Math.abs(shadow.offsetY)) +
@@ -1103,7 +1178,6 @@ export class SkiaPainter {
       const foreground = style.foreground
         ? resolveThemeColor(style.foreground, this.#themePalette(), inherited, this.colorScheme())
         : inherited;
-      if (style.texture) throw new Error(`Unsupported Skia paint feature on ${String(id)}`);
       canvas.save();
       let layer: Paint | null = null;
       let ownOverflowClip = false;
@@ -1187,8 +1261,10 @@ export class SkiaPainter {
           canvas.saveLayer(layer, extent ? this.#rect(extent) : undefined);
         }
         const shadows = style.shadows ?? (style.shadow ? [style.shadow] : []);
-        for (let i = shadows.length - 1; i >= 0; i--)
-          if (!shadows[i].inset) this.#shadow(canvas, rect, shadows[i], foreground, style.radius);
+        for (let i = shadows.length - 1; i >= 0; i--) {
+          const shadow = skiaAt(shadows, i, "Box shadow");
+          if (!shadow.inset) this.#shadow(canvas, rect, shadow, foreground, style.radius);
+        }
         const paint = new this.kit.Paint();
         try {
           const inset = style.backgroundInset;
@@ -1207,6 +1283,14 @@ export class SkiaPainter {
             paint.setColor(this.#color(style.background, foreground));
             this.#fillBox(canvas, fillRect, style, paint);
           }
+          if (style.texture === "checkerboard")
+            this.#checkerboard(
+              canvas,
+              fillRect,
+              inset ? fillRect : paddingBoxRect(rect, style),
+              style,
+              foreground,
+            );
           const gradient = style.repeatingLinearGradient ?? style.linearGradient;
           if (gradient && gradient.stops.length >= 2) {
             // CSS sizes a background gradient to the padding box and repeats
@@ -1249,8 +1333,11 @@ export class SkiaPainter {
             fillRect.height > 0
           ) {
             const geometry = radialGeometry(style.radialGradient, paddingBoxRect(fillRect, style));
-            const ramp = radialRamp(style.radialGradient.stops, (value) =>
-              resolveThemeColor(value, this.#themePalette(), foreground, this.colorScheme()),
+            const ramp = withHardStopBias(
+              radialRamp(style.radialGradient.stops, (value) =>
+                resolveThemeColor(value, this.#themePalette(), foreground, this.colorScheme()),
+              ),
+              geometry,
             );
             const shader = this.kit.Shader.MakeRadialGradient(
               [0, 0],
@@ -1312,8 +1399,10 @@ export class SkiaPainter {
                 foreground,
               );
           }
-          for (let i = shadows.length - 1; i >= 0; i--)
-            if (shadows[i].inset) this.#insetShadow(canvas, rect, style, shadows[i], foreground);
+          for (let i = shadows.length - 1; i >= 0; i--) {
+            const shadow = skiaAt(shadows, i, "Inset box shadow");
+            if (shadow.inset) this.#insetShadow(canvas, rect, style, shadow, foreground);
+          }
           this.#borders(canvas, rect, style, foreground);
           if (style.titledFrame) {
             const frame = style.titledFrame;
@@ -1369,12 +1458,13 @@ export class SkiaPainter {
                 }
                 if (layer.role === "overlay") {
                   const h = GLYPH_DEFAULTS.overlayHalo;
-                  for (const [dx, dy] of [
+                  const offsets: readonly (readonly [number, number])[] = [
                     [h, 0],
                     [-h, 0],
                     [0, h],
                     [0, -h],
-                  ]) {
+                  ];
+                  for (const [dx, dy] of offsets) {
                     const filter = this.kit.ImageFilter.MakeDropShadow(
                       dx,
                       dy,
@@ -1784,6 +1874,11 @@ export class SkiaPainter {
               node.state.content.codeEditor?.readOnly ?? node.state.control.readOnly ?? false;
             // An absent motion preference keeps the caret steady.
             editor.reducedMotion = this.reducedMotion() !== false;
+            editor.caretStyle = this.textCaretStyle();
+            editor.caretBackground = this.#color(
+              style.background ?? { token: transparent ? "window" : "input" },
+              foreground,
+            );
             editor.colorFor = (value) => this.#color(value, foreground);
             editor.isCodeEditor = node.kind === "code-editor";
             editor.drawFoldIcon = editor.isCodeEditor
@@ -1815,6 +1910,7 @@ export class SkiaPainter {
           this.terminal(id)?.draw(canvas, content);
           const richText = this.richText(id);
           if (richText) {
+            richText.caretStyle = this.textCaretStyle();
             richText.sync(content);
             this.#paintTextShadow(id, () => {
               richText.draw(
@@ -1835,7 +1931,7 @@ export class SkiaPainter {
                   canvas,
                   inlineParagraph.text,
                   {
-                    ...style.typography,
+                    ...checkedInvariant(style.typography, "required style.typography"),
                     resolvedTextShadow: style.typography?.textShadow
                       ? this.#color(style.typography.textShadow.color, foreground)
                       : undefined,
@@ -1848,7 +1944,7 @@ export class SkiaPainter {
                   {
                     color: (value) => this.#color(value, foreground),
                     icon: (name, rect, color) => {
-                      const [r, g, b, a] = color as Float32Array;
+                      const [r, g, b, a] = skiaColor(color);
                       this.#icons.draw(
                         canvas,
                         name,
@@ -1879,7 +1975,7 @@ export class SkiaPainter {
                   canvas,
                   textValue,
                   {
-                    ...style.typography,
+                    ...checkedInvariant(style.typography, "required style.typography"),
                     resolvedTextShadow: style.typography?.textShadow
                       ? this.#color(style.typography.textShadow.color, foreground)
                       : undefined,
@@ -1895,7 +1991,7 @@ export class SkiaPainter {
                     ? {
                         color: (value) => this.#color(value, foreground),
                         icon: (name, rect, color) => {
-                          const [r, g, b, a] = color as Float32Array;
+                          const [r, g, b, a] = skiaColor(color);
                           this.#icons.draw(
                             canvas,
                             name,
@@ -2086,7 +2182,9 @@ export class SkiaPainter {
               .map((child) => scene.get(child))
               .filter((child) => child.kind === "window-body" && child.parent === node.id);
             const viewport =
-              directBodies.length === 1 ? layout.windowBodyViewport(directBodies[0].id) : null;
+              directBodies.length === 1
+                ? layout.windowBodyViewport(skiaAt(directBodies, 0, "Direct window body").id)
+                : null;
             if (viewport) {
               paint.setColor(this.#color(FRAME_EDGE.color, foreground));
               canvas.drawRect(
@@ -2109,15 +2207,22 @@ export class SkiaPainter {
             }
             const out = style.outline,
               offset = out.offset + out.width;
+            // Inset outlines frame the client area, beside the scrollbars.
+            const gutter = out.offset < 0 ? item.scrollbarGutter : undefined;
+            const left =
+              rect.left +
+              (out.offset < 0 && node.kind === "code-editor" ? (editor?.gutterWidth ?? 0) : 0);
+            const right = rect.right - (gutter?.right ?? 0);
+            const bottom = rect.bottom - (gutter?.bottom ?? 0);
             this.#border(
               canvas,
               {
-                left: rect.left - offset,
-                right: rect.right + offset,
+                left: left - offset,
+                right: right + offset,
                 top: rect.top - offset,
-                bottom: rect.bottom + offset,
-                width: rect.width + offset * 2,
-                height: rect.height + offset * 2,
+                bottom: bottom + offset,
+                width: right - left + offset * 2,
+                height: bottom - rect.top + offset * 2,
               },
               { ...out, pattern: out.pattern ?? "solid" },
               foreground,

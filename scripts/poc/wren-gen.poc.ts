@@ -49,6 +49,14 @@ import { t, type Params, type WrenType } from "../../sdk/wren/bindings/types.ts"
 import { createTestVM } from "../../sdk/wren/test-vm.ts";
 import { RecordingRenderer } from "../../sdk/gui/widget-kernel.ts";
 import * as toolkit from "../../sdk/gui/toolkit.ts";
+import { bindWasmHost } from "../../sdk/platform/wasm.ts";
+import { engineWasmHost } from "../../sdk/platform/engine-wasm.ts";
+
+// A CLI realm is a Bun host: compile wasm with Bun's own WebAssembly.
+bindWasmHost(engineWasmHost);
+import { bindGeneratedBindingsSource } from "../../sdk/wren/generated-bindings-source.ts";
+import { fullGeneratedBindings } from "../../sdk/wren/full-generated-bindings.ts";
+bindGeneratedBindingsSource(fullGeneratedBindings);
 
 const root = process.cwd();
 const TOOLKIT = "sdk/gui/toolkit.ts";
@@ -843,7 +851,7 @@ const explain = process.argv.indexOf("--explain");
 if (explain > 0) {
   const name = process.argv[explain + 1];
   const sym = widgets.get(name);
-  if (!sym) throw new Error(`no widget ${name}`);
+  if (!sym) throw new Error(`no widget ${String(name)}`);
   const info = classifyWidget(sym);
   console.log(printDescriptor(info));
   console.log(

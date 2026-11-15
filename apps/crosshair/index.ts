@@ -12,7 +12,8 @@
 // hover so a minimizing window stops being framed before its morph starts.
 
 import { getResizingWindow } from "../../sdk/system/windows/internal/state.ts";
-import { desktopVisual, getObstacleRects } from "../../sdk/system/wallpaper.ts";
+import { desktopVisual } from "../../sdk/system/wallpaper/worker.ts";
+import { getObstacleRects } from "../../sdk/system/wallpaper.ts";
 import type { PainterWorker } from "../../sdk/gui/canvas-surface.ts";
 import { workingArea } from "../../sdk/system/windows/internal/index.ts";
 import { on as busOn } from "../../sdk/system/bus.ts";

@@ -5,6 +5,7 @@
 // webworker lib doesn't type `localStorage` — a Window-only API).
 
 import {
+  AddressField,
   Box,
   CodeEditor,
   EmptyState,
@@ -29,6 +30,8 @@ import {
   regLeavesUnder,
   toTreeViewNodes,
   ancestorPathIds,
+  regCrumbs,
+  regKeySuggestions,
   registryValuePreview,
   registryValueLanguage,
   jsonFoldRanges,
@@ -98,10 +101,50 @@ export function buildRegistryTab(win: Window): Box {
     .bindEnabled(computed(() => !delDisabled.get()))
     .bindBackground(computed(() => (delDisabled.get() ? bgButton() : accent(0.08))))
     .onClick(() => void onDelete());
+  // Where you are, regedit-style: the selection's branches as crumbs (each
+  // selects that branch), and a key typed (with suggestions) to go to it.
+  const address = new AddressField({
+    label: "Key",
+    typeLabel: "Type a key",
+    browseLabel: "Show the selected key",
+  })
+    .placeholder("Type a key")
+    .grow()
+    .minW(80)
+    .onNavigate((path) => {
+      selection.set({ kind: "branch", path });
+      editing.set(false);
+    })
+    .onInput((text) =>
+      address.completions(
+        regKeySuggestions(keys.get(), text).map((key) => ({ address: key, label: key })),
+      ),
+    )
+    .onSubmit((text) => {
+      const key = text.trim();
+      if (getItem(key) == null) {
+        address.edit(text);
+        return;
+      }
+      selection.set({ kind: "leaf", key });
+      editing.set(false);
+      for (const path of ancestorPathIds(key)) treeView.expand(path);
+    });
+  address.own(
+    effect(() => {
+      const sel = selection.get();
+      address
+        .value(sel ? (sel.kind === "leaf" ? `key:${sel.key}` : `branch:${sel.path}`) : "")
+        .crumbs(sel ? regCrumbs(sel) : [])
+        .editText(sel?.kind === "leaf" ? sel.key : "");
+    }),
+  );
+
   const toolbar = monToolbar()
     .child(monBtn("New Key").onClick(() => void onNewKey()))
     .child(delBtn)
     .child(monBtn("Refresh").onClick(refresh))
+    .child(address)
     .child(countLabel);
 
   // .mon-reg-detail

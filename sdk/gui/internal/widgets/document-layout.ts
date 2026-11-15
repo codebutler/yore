@@ -28,6 +28,7 @@
 // (`[doc-layout-drag]`): arm, lift, every target change, the drop, cancels.
 
 import { requiredValue } from "../invariant.ts";
+import { requiredItem } from "../../../std/array.ts";
 import { flagLog } from "../../../platform/perf-debug.ts";
 import type { UiEnvironment } from "../../../platform/ui-environment.ts";
 import type { WidgetNode } from "../../widget-kernel.ts";
@@ -733,7 +734,7 @@ export class DocumentLayout<T extends DocumentLayoutTab = DocumentLayoutTab> ext
           }
           requests.push({
             owner,
-            tab: tabs[0],
+            tab: requiredItem(tabs, 0),
             rect: fitWindowRect(win.rect, workArea()),
             restore: { value: win.value, tabs },
           });
@@ -1123,7 +1124,7 @@ export class DocumentLayout<T extends DocumentLayoutTab = DocumentLayoutTab> ext
     }
     if (!shell) {
       shell = createSplitShell(node, this.#splitShell, (slot, index) => {
-        const child = children[index];
+        const child = requiredItem(children, index);
         if (fresh.has(child)) slot.child(child);
         else moves.push(() => slot.child(child));
       });

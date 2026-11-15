@@ -9,9 +9,12 @@ import { required as requireFixture } from "../../../../std/testing/required.ts"
 // the real stack; only the Wisp hop is faked (no relay in the sandbox — real
 // end-to-end egress is a deploy check).
 //
-// This is the regression proof for the bug #710 root-caused: the bridge does
-// NOT switch unicast tap→tap, so a slirp on a bridged tap could never receive
-// guest frames. Terminating at the gateway (which DOES receive them) is the fix.
+// This is the regression proof for the bug #710 root-caused: a slirp on a
+// bridged tap answered as that tap's own hardware address, and lwIP's bridge
+// delivers a unicast for any port's own address to the CPU, never the port
+// (bridgeif_is_local_mac; see ../bridge-unicast.test.ts), so the slirp never
+// received guest frames. Terminating at the gateway (which DOES receive them)
+// is the fix.
 
 import { test, expect, beforeAll } from "bun:test";
 import { dhcpServeOptions, DEFAULT_CONFIG } from "../config.ts";

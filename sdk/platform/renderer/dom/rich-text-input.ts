@@ -1,5 +1,8 @@
 import { promiseFrom } from "../../../std/promise.ts";
 import { preparePastedText } from "../../clipboard.ts";
+import { textCaretStyle, onTextCaretStyleChange, prefersReducedMotion } from "../../preferences.ts";
+import { textCaretRect, textCaretCharacter } from "../text-caret.ts";
+import { CaretBlink } from "../caret-blink.ts";
 import { writeRichClipboard } from "./rich-text-clipboard.ts";
 import { projectiveCoordinates } from "./projective-coordinates.ts";
 import { hostsEnabled } from "./compositor.ts";
@@ -18,6 +21,12 @@ import type {
   RichTextPasteSample,
   RichTextPasteVerdict,
 } from "../rich-text-contract.ts";
+
+function requiredAt<T>(values: readonly T[], index: number, label: string): T {
+  const value = values[index];
+  if (value === undefined) throw new RangeError(`${label} index ${String(index)} is out of range`);
+  return value;
+}
 
 /** Browser text/IME transport. The textarea holds only the in-flight OS input,
  * never the rich document. Its worker owner supplies history and formatting. */
@@ -38,6 +47,10 @@ export class RichTextInputReceiver {
   #lastCaret: { range: Range; collapsed: boolean } | null = null;
   readonly #probes: HTMLElement[];
   readonly #restorePosition: () => void;
+  readonly #blink = new CaretBlink(() => {
+    if (this.#canvasCaret)
+      this.#canvasCaret.style.visibility = this.#blink.visible ? "visible" : "hidden";
+  });
   readonly #plane = [
     { x: 0, y: 0 },
     { x: 64, y: 0 },
@@ -117,12 +130,11 @@ export class RichTextInputReceiver {
       zIndex: this.#outsideCanvasHost ? "2147483647" : "auto",
     });
     layer.append(input);
-    // The hosted window canvas can cover a body-mounted receiver. Draw the
-    // caret in the same top-level layer instead of relying on the textarea's
-    // native caret, which may also be clipped by its 1px input box.
-    const canvasCaret = this.#outsideCanvasHost ? host.ownerDocument.createElement("span") : null;
+    // The view paints the chosen caret shape, including a reversed glyph for
+    // a block. With hosted canvases it lives above the canvas beside the receiver.
+    const canvasCaret = host.ownerDocument.createElement("span");
     this.#canvasCaret = canvasCaret;
-    if (canvasCaret) {
+    {
       canvasCaret.setAttribute("aria-hidden", "true");
       Object.assign(canvasCaret.style, {
         position: "absolute",
@@ -135,6 +147,10 @@ export class RichTextInputReceiver {
     if (this.#outsideCanvasHost) host.ownerDocument.body.append(layer);
     else host.append(layer);
     const options = { signal: this.#listeners.signal };
+    const stopCaret = onTextCaretStyleChange(() => {
+      if (this.#lastCaret) this.presentCaret(this.#lastCaret.range, this.#lastCaret.collapsed);
+    });
+    this.#listeners.signal.addEventListener("abort", stopCaret, { once: true });
     const platform = /Mac|iPhone|iPad|iPod/.test(navigator.platform) ? "mac" : "other";
     input.addEventListener(
       "keydown",
@@ -330,6 +346,7 @@ export class RichTextInputReceiver {
       "blur",
       () => {
         if (this.#canvasCaret) this.#canvasCaret.style.display = "none";
+        this.#blink.enable(false);
         richTextDebug("receiver:blur", {
           active: richTextActiveElement(host.ownerDocument),
           connected: input.isConnected,
@@ -457,8 +474,8 @@ export class RichTextInputReceiver {
     return this.#pendingInputs > 0;
   }
 
-  /** Anchor the OS receiver to the admitted view's caret. The browser paints
-   * its own blinking caret; candidate text remains in the shared projection. */
+  /** Anchor the invisible OS receiver and paint the admitted view's caret.
+   * Candidate text remains in the shared projection. */
   presentCaret(range: Range, collapsed: boolean, reveal = false): void {
     if (this.#listeners.signal.aborted) throw this.#retired;
     this.#lastCaret = { range, collapsed };
@@ -477,12 +494,12 @@ export class RichTextInputReceiver {
     );
     // A transformed zero-width caret spans one of the screen rectangle's
     // diagonals. Choose the diagonal vertical in the receiver's local plane.
-    const diagonals = [
+    const diagonals: [{ x: number; y: number }, { x: number; y: number }][] = [
       [toLocal({ x: bounds.left, y: bounds.top }), toLocal({ x: bounds.right, y: bounds.bottom })],
       [toLocal({ x: bounds.right, y: bounds.top }), toLocal({ x: bounds.left, y: bounds.bottom })],
     ];
     diagonals.sort((a, b) => Math.abs(a[0].x - a[1].x) - Math.abs(b[0].x - b[1].x));
-    const [top, bottom] = diagonals[0].sort((a, b) => a.y - b.y);
+    const [top, bottom] = requiredAt(diagonals, 0, "Rich caret diagonal").sort((a, b) => a.y - b.y);
     const viewportStyle = getComputedStyle(this.viewport);
     const clipX = viewportStyle.overflowX !== "visible";
     const clipY = viewportStyle.overflowY !== "visible";
@@ -533,6 +550,14 @@ export class RichTextInputReceiver {
         : range.startContainer.parentElement;
     if (!element) throw new Error("Rich caret has no style context");
     const style = getComputedStyle(element);
+    const context = this.#input.ownerDocument.createElement("canvas").getContext("2d");
+    if (!context) throw new Error("Rich caret measurement requires a 2D context");
+    context.font = `${style.fontStyle} ${style.fontWeight} ${style.fontSize} ${style.fontFamily}`;
+    const cellWidth = context.measureText(
+      range.startContainer.nodeType === 3
+        ? textCaretCharacter(range.startContainer.textContent ?? "", range.startOffset)
+        : " ",
+    ).width;
     const viewportBounds = this.#outsideCanvasHost ? this.viewport.getBoundingClientRect() : null;
     const screenX = viewportBounds
       ? Math.max(viewportBounds.left, Math.min(bounds.left, viewportBounds.right - 1))
@@ -546,25 +571,54 @@ export class RichTextInputReceiver {
       clipPath: `inset(${String(clipTop)}px ${String(clipRight)}px ${String(clipBottom)}px ${String(clipLeft)}px)`,
       height: `${String(bottom.y - top.y)}px`,
       fontFamily: style.fontFamily,
+      width: `${String(Math.max(1, cellWidth) + 1)}px`,
       fontSize: style.fontSize,
       fontWeight: style.fontWeight,
       fontStyle: style.fontStyle,
       lineHeight: `${String(bottom.y - top.y)}px`,
-      caretColor: this.#outsideCanvasHost
-        ? "transparent"
-        : collapsed && !outside
-          ? style.color
-          : "transparent",
+      caretColor: "transparent",
     });
     if (this.#canvasCaret) {
-      if (!viewportBounds) throw new Error("Canvas caret requires viewport geometry");
-      const visibleTop = Math.max(bounds.top, viewportBounds.top);
-      const visibleBottom = Math.min(bounds.bottom, viewportBounds.bottom);
+      const visibleTop = viewportBounds ? Math.max(bounds.top, viewportBounds.top) : y - upper;
+      const visibleBottom = viewportBounds
+        ? Math.min(bounds.bottom, viewportBounds.bottom)
+        : visibleTop + height;
+      const caretStyle = textCaretStyle();
+      const shape = textCaretRect(
+        {
+          left: viewportBounds ? screenX : x - left,
+          top: visibleTop,
+          height: Math.max(0, visibleBottom - visibleTop),
+        },
+        caretStyle,
+        cellWidth,
+      );
+      const character =
+        range.startContainer.nodeType === 3
+          ? textCaretCharacter(range.startContainer.textContent ?? "", range.startOffset)
+          : " ";
+      const background = viewportStyle.backgroundColor;
+      this.#canvasCaret.textContent = caretStyle === "block" ? character : "";
+      this.#blink.enable(collapsed && this.#input.matches(":focus") && !prefersReducedMotion());
+      if (reveal) this.#blink.reset();
       Object.assign(this.#canvasCaret.style, {
-        left: `${String(screenX)}px`,
-        top: `${String(visibleTop)}px`,
-        height: `${String(Math.max(0, visibleBottom - visibleTop))}px`,
+        left: `${String(shape.left)}px`,
+        top: `${String(shape.top)}px`,
+        width: `${String(shape.width)}px`,
+        height: `${String(shape.height)}px`,
         backgroundColor: style.color,
+        color:
+          background === "rgba(0, 0, 0, 0)" || background === "transparent"
+            ? "var(--bg-input)"
+            : background,
+        fontFamily: style.fontFamily,
+        fontSize: style.fontSize,
+        fontWeight: style.fontWeight,
+        fontStyle: style.fontStyle,
+        lineHeight: `${String(shape.height)}px`,
+        whiteSpace: "pre",
+        overflow: "hidden",
+        visibility: this.#blink.visible ? "visible" : "hidden",
         display:
           collapsed && !outside && visibleBottom > visibleTop && this.#input.matches(":focus")
             ? "block"
@@ -631,6 +685,7 @@ export class RichTextInputReceiver {
   }
 
   dispose(): void {
+    this.#blink.dispose();
     this.#listeners.abort(this.#retired);
     this.#lastCaret = null;
     this.#layer.remove();

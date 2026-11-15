@@ -368,7 +368,11 @@ function standardVerdict(id, r) {
   if (r.openErr) {
     record(id, "FAIL", `openApp threw: ${r.openErr}`);
   } else if (otherPageErrors.length) {
-    record(id, "FAIL", `${String(otherPageErrors.length)} pageerror(s): ${otherPageErrors[0]}`);
+    record(
+      id,
+      "FAIL",
+      `${String(otherPageErrors.length)} pageerror(s): ${String(otherPageErrors[0])}`,
+    );
   } else if (!r.painted) {
     record(id, "FAIL", `did not paint (0 pageerrors): ${JSON.stringify(r.info)}`);
   } else {
@@ -425,7 +429,11 @@ for (const id of PACKAGE) {
   await bootDesktop(page);
   const r = await openAndCheck(page, id, { timeout: 20000, settleMs: 2000 });
   if (r.newPageErrors.length) {
-    record(id, "FAIL", `${String(r.newPageErrors.length)} pageerror(s): ${r.newPageErrors[0]}`);
+    record(
+      id,
+      "FAIL",
+      `${String(r.newPageErrors.length)} pageerror(s): ${String(r.newPageErrors[0])}`,
+    );
   } else if (r.painted) {
     if (!r.info.ok) throw new Error("Painted package app has no paint signature");
     record(
@@ -478,7 +486,7 @@ for (const id of HEAVY) {
     record(
       id,
       "FAIL",
-      `${String(r.newPageErrors.length)} pageerror(s) opening hub: ${r.newPageErrors[0]}`,
+      `${String(r.newPageErrors.length)} pageerror(s) opening hub: ${String(r.newPageErrors[0])}`,
     );
   } else if (!r.painted) {
     record(id, "FAIL", `hub did not paint (0 pageerrors): ${JSON.stringify(r.info)}`);

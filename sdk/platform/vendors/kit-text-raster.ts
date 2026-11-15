@@ -1,3 +1,4 @@
+import { requiredValue as checkedInvariant } from "../required-value.ts";
 // Text for worker engines whose software Canvas2D draws with fillText. A
 // browser worker's OffscreenCanvas has its own text; a native worker has none,
 // so this rasterizes CSS-font text with CanvasKit and the bundled Liberation
@@ -103,7 +104,9 @@ export async function loadKitTextRaster(root: string): Promise<SoftwareTextRaste
           colorSpace: kit.ColorSpace.SRGB,
         });
         const coverage = new Uint8Array(width * height);
-        if (pixels) for (let i = 0; i < coverage.length; i++) coverage[i] = pixels[i * 4 + 3];
+        if (pixels)
+          for (let i = 0; i < coverage.length; i++)
+            coverage[i] = checkedInvariant(pixels[i * 4 + 3], "required pixels[i * 4 + 3]");
         return { left: -1, top: top - 1, width, height, coverage };
       } finally {
         paint.delete();

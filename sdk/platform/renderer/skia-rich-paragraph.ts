@@ -25,6 +25,7 @@ import {
 } from "./skia-editing-proxy.ts";
 import { textMeasureTrace } from "./skia-text-measure-debug.ts";
 import { TEXT_RASTER_NATIVE_UNIT_LIMIT } from "./skia-text-raster.ts";
+import { skiaAt } from "./skia-values.ts";
 
 type Shape = ReturnType<SkiaText["editingLayout"]>;
 type LineMetrics = ReturnType<Shape["getLineMetrics"]>[number];
@@ -223,14 +224,16 @@ export class SkiaRichParagraph {
         let y = 0,
           from = 0;
         for (let guard = 0; guard <= display.length + bands.length; guard++) {
-          const band = bands.find((candidate) => y < candidate.bottom) ?? bands[bands.length - 1];
+          const band =
+            bands.find((candidate) => y < candidate.bottom) ??
+            skiaAt(bands, bands.length - 1, "Rich wrap band");
           const lineWidth = Math.max(0, width - band.left - band.right);
           const rest = await shapeSlice(from, display.length, lineWidth);
           const lines = rest.getLineMetrics();
           let taken = 0,
             height = 0;
           while (taken < lines.length && (taken === 0 || y + height < band.bottom)) {
-            height += lines[taken].height;
+            height += skiaAt(lines, taken, "Rich paragraph line").height;
             taken++;
           }
           if (taken >= lines.length) {
@@ -243,7 +246,7 @@ export class SkiaRichParagraph {
             });
             break;
           }
-          const end = from + lines[taken].startIndex;
+          const end = from + skiaAt(lines, taken, "Rich paragraph line").startIndex;
           rest.dispose();
           if (end <= from) throw new Error("Rich paragraph wrapping made no progress");
           const shape = await shapeSlice(from, end, lineWidth);
@@ -354,7 +357,7 @@ export class SkiaRichParagraph {
 
   get height(): number {
     if (this.#replacement) return this.#replacement.height;
-    const last = this.segments[this.segments.length - 1];
+    const last = skiaAt(this.segments, this.segments.length - 1, "Rich paragraph segment");
     return last.top + last.shape.height;
   }
   get width(): number {
@@ -366,11 +369,11 @@ export class SkiaRichParagraph {
    * affinity picks the earlier one's end or the later one's start. */
   #segmentAt(at: number, affinity: -1 | 1): Segment {
     for (let index = 0; index < this.segments.length; index++) {
-      const segment = this.segments[index];
+      const segment = skiaAt(this.segments, index, "Rich paragraph segment");
       const last = index === this.segments.length - 1;
       if (at < segment.end || last || (at === segment.end && affinity < 0)) return segment;
     }
-    return this.segments[this.segments.length - 1];
+    return skiaAt(this.segments, this.segments.length - 1, "Rich paragraph segment");
   }
 
   #place<T extends { left: number; top: number }>(segment: Segment, box: T): T {
@@ -392,7 +395,7 @@ export class SkiaRichParagraph {
   #segmentAtY(y: number): Segment {
     return (
       this.segments.find((segment) => y < segment.top + segment.shape.height) ??
-      this.segments[this.segments.length - 1]
+      skiaAt(this.segments, this.segments.length - 1, "Rich paragraph segment")
     );
   }
 
@@ -433,7 +436,7 @@ export class SkiaRichParagraph {
     const at = this.offsets.toDisplay(offset, affinity);
     const lines = this.#lines();
     for (let index = 0; index < lines.length - 1; index++) {
-      const next = lines[index + 1].startIndex;
+      const next = skiaAt(lines, index + 1, "Rich paragraph line").startIndex;
       if (at < next || (at === next && affinity < 0 && this.offsets.text[at - 1] !== "\n"))
         return index;
     }
@@ -536,14 +539,17 @@ export class SkiaRichParagraph {
   /** Min-content and max-content widths (of an unwrapped paragraph). */
   get intrinsic(): { readonly min: number; readonly max: number } {
     if (this.#replacement) return this.#replacement.intrinsic;
-    return this.segments[0].shape.intrinsic();
+    return skiaAt(this.segments, 0, "Rich paragraph segment").shape.intrinsic();
   }
 
   /** The first line's baseline, from the paragraph's top. */
   get firstBaseline(): number {
     if (this.#replacement) return this.#replacement.firstBaseline;
-    const line = itemAt(this.segments[0].shape.getLineMetrics(), 0);
-    if (!line) throw new Error("Rich paragraph has no line");
+    const line = skiaAt(
+      skiaAt(this.segments, 0, "Rich paragraph segment").shape.getLineMetrics(),
+      0,
+      "Rich paragraph line",
+    );
     return line.baseline;
   }
 
@@ -551,8 +557,11 @@ export class SkiaRichParagraph {
    * height reports its primary font's). */
   get firstAscent(): number {
     if (this.#replacement) return this.#replacement.firstAscent;
-    const line = itemAt(this.segments[0].shape.getLineMetrics(), 0);
-    if (!line) throw new Error("Rich paragraph has no line");
+    const line = skiaAt(
+      skiaAt(this.segments, 0, "Rich paragraph segment").shape.getLineMetrics(),
+      0,
+      "Rich paragraph line",
+    );
     return line.ascent;
   }
 

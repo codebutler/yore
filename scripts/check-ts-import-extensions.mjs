@@ -101,7 +101,7 @@ if (problems.length) {
   );
   for (const p of problems) {
     console.error(
-      `  ${p.file}\n    import "${p.spec}"  →  no such .js; use the .ts twin (${p.twin})`,
+      `  ${p.file}\n    import "${String(p.spec)}"  →  no such .js; use the .ts twin (${p.twin})`,
     );
   }
   console.error(

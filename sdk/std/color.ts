@@ -375,8 +375,10 @@ export class Color {
     if (isToken(value)) return make(value, "", "", opacity);
     const halves = value.split("/");
     if (halves.length === 2) {
-      const light = normalizeHex(halves[0]);
-      const dark = normalizeHex(halves[1]);
+      const [lightHalf, darkHalf] = halves;
+      if (lightHalf === undefined || darkHalf === undefined) return null;
+      const light = normalizeHex(lightHalf);
+      const dark = normalizeHex(darkHalf);
       return light && dark ? make("", light, dark, opacity) : null;
     }
     const hex = normalizeHex(colorInputText(value));

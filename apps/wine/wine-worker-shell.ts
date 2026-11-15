@@ -60,7 +60,7 @@ import {
   openFolderDialog,
 } from "../../sdk/system/dialog.ts";
 import { createWineAudioBridge } from "../../sdk/platform/audio-bridge.ts";
-import { postCanvasBindingsToWorker, postCanvasToWorker } from "../../sdk/platform/canvas.ts";
+import { postCanvasBindingsToWorker, postCanvasToWorker } from "../../sdk/lib/engine-worker.ts";
 import type { CanvasWorkerTransfer } from "../../sdk/platform/renderer/canvas-values-contract.ts";
 import { readBlob, write as vfsWrite } from "../../sdk/system/files.ts";
 import * as vfs from "../../sdk/system/files.ts";
@@ -757,6 +757,7 @@ export function createWineWorkerDriver(
         mouse("up", { clientX: e.x, clientY: e.y, button: 0, detail: e.detail });
         return "prevent-default";
       }
+      return undefined;
     });
 
     cv.onPointer((e) => {
@@ -840,6 +841,7 @@ export function createWineWorkerDriver(
         post({ type: "input", hwnd: 0, kind: p.phase, ...local(p), button: p.button });
         return { type: "prevent-default" };
       }
+      return undefined;
     });
     canvas.onRightClick(() => ({ type: "prevent-default" }));
     dropdown = {

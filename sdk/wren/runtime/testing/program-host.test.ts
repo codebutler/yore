@@ -1,7 +1,8 @@
 import { required as requireFixture } from "../../../std/testing/required.ts";
+import { heldClock } from "../../held-clock.ts";
 import { describe, expect, test } from "bun:test";
 import { addControl, setBind, setCode, setFormProp } from "../form-model.ts";
-import { blankProject, replaceForm } from "../project-model.ts";
+import { addForm, addUserControl, blankProject, replaceForm } from "../project-model.ts";
 import { wireByName } from "../test-wiring.ts";
 import { startProgramHost } from "./program-host.ts";
 import { createFakes } from "./fakes.ts";
@@ -84,6 +85,10 @@ class Form1 is Form {
       },
     });
     expect(host.shown()).toEqual(["Form1"]);
+    const original = host.formWindow();
+    expect(original.lifecycle).toBe("mounted");
+    expect(widgetKernel(original).environment).toBe(host.environment);
+    expect(host.formBox("Form1")).toBe(original);
     expect(host.startupForm()).toBe("Form1");
     const formId = host.formId("Form1");
     expect(host.controlId("go", formId)).toBe("c_b");
@@ -99,10 +104,197 @@ class Form1 is Form {
     expect(await host.close()).toBe(0);
     expect(host.shown()).toEqual([]);
     expect(host.loaded()).toEqual([]);
+    expect(original.lifecycle).toBe("disposed");
     expect(await host.showForm("Form1")).toBe(0);
+    expect(host.formWindow()).not.toBe(original);
+    expect(host.formWindow().lifecycle).toBe("mounted");
     expect(host.shown()).toEqual(["Form1"]);
     expect(await host.settled()).toBe(0);
     await host.dispose();
+  });
+
+  for (const thread of ["main", "worker"] as const) {
+    test(`${thread}: nested Load callbacks retain their own form lifetime`, async () => {
+      let p = addForm(blankProject(), "f_2").project;
+      p = replaceForm(
+        p,
+        "f_1",
+        setCode(
+          requireFixture(p.forms[0], "expected p.forms[0]").doc,
+          `import "gui/form" for Form
+class Form1 is Form {
+  Form_Load() { Forms.Form2.show() }
+}
+`,
+        ),
+      );
+      p = replaceForm(
+        p,
+        "f_2",
+        setCode(
+          requireFixture(p.forms[1], "expected p.forms[1]").doc,
+          `import "gui/form" for Form
+import "std/timers" for Timers
+class Form2 is Form {
+  Form_Load() {
+    Timers.every(100) { System.print("detail tick") }
+  }
+}
+`,
+        ),
+      );
+      const host = await startProgramHost(wireByName(p), { thread });
+      try {
+        const timer = requireFixture(
+          host.fakes.timers.list()[0],
+          "expected host.fakes.timers.list()[0]",
+        );
+        expect(timer).toBeDefined();
+        expect(timer.formId).toBe("f_2");
+        expect(host.formWindow("Form2").lifecycle).toBe("mounted");
+        expect(await host.close("Form1")).toBe(0);
+        expect(host.formWindow("Form2").lifecycle).toBe("mounted");
+        expect(host.fakes.timers.list()).toHaveLength(1);
+        expect(await host.tick(timer.id)).toBe(0);
+        expect(host.vm.output()).toBe("detail tick\n");
+        expect(await host.close("Form2")).toBe(0);
+        // The fake keeps its manually driven timer entry; the owned callback
+        // must have been released when its form closed.
+        expect(await host.tick(timer.id)).toBe(0);
+        expect(host.vm.output()).toBe("detail tick\n");
+      } finally {
+        await host.dispose();
+      }
+    });
+  }
+
+  for (const thread of ["main", "worker"] as const) {
+    test(`${thread}: a custom event raised from another form keeps its subscriber's owner`, async () => {
+      let p = addUserControl(addForm(blankProject(), "f_2").project, "u_part").project;
+      const unit = requireFixture(p.userControls[0], "expected p.userControls[0]");
+      p = {
+        ...p,
+        userControls: [
+          {
+            ...unit,
+            doc: setCode(
+              setFormProp(unit.doc, "raises", [{ name: "Changed", params: [] }]),
+              `class ${unit.doc.form.name} is UserControl {
+  fire() { raise("Changed") }
+}
+`,
+            ),
+          },
+        ],
+      };
+      let main = addControl(
+        requireFixture(p.forms[0], "expected p.forms[0]").doc,
+        unit.doc.form.name,
+        {
+          id: "c_part",
+          name: "part",
+          rect: { x: 0, y: 0 },
+        },
+      ).doc;
+      main = {
+        ...main,
+        controls: main.controls.map((c) => ({ ...c, handlers: { Changed: "partChanged" } })),
+      };
+      p = replaceForm(
+        p,
+        "f_1",
+        setCode(
+          main,
+          `import "gui/form" for Form
+import "std/timers" for Timers
+class Form1 is Form {
+  partChanged(e) { Timers.every(100) { System.print("main tick") } }
+}
+`,
+        ),
+      );
+      p = replaceForm(
+        p,
+        "f_2",
+        setCode(
+          requireFixture(p.forms[1], "expected p.forms[1]").doc,
+          `import "gui/form" for Form
+class Form2 is Form {
+  Form_Load() { Forms.Form1.part.fire() }
+}
+`,
+        ),
+      );
+      const host = await startProgramHost(wireByName(p), { thread });
+      try {
+        expect(await host.showForm("Form2")).toBe(0);
+        const timer = requireFixture(
+          host.fakes.timers.list()[0],
+          "expected host.fakes.timers.list()[0]",
+        );
+        expect(timer).toBeDefined();
+        expect(timer.formId).toBe("f_1");
+        expect(await host.close("Form2")).toBe(0);
+        expect(await host.tick(timer.id)).toBe(0);
+        expect(host.vm.output()).toBe("main tick\n");
+        expect(await host.close("Form1")).toBe(0);
+        expect(await host.tick(timer.id)).toBe(0);
+        expect(host.vm.output()).toBe("main tick\n");
+      } finally {
+        await host.dispose();
+      }
+    });
+  }
+
+  for (const thread of ["main", "worker"] as const) {
+    test(`${thread}: Program.end disposes its sandbox without ending a simultaneous run`, async () => {
+      const first = await startProgramHost(project(), { thread });
+      const second = await startProgramHost(project(), { thread });
+      const firstWindow = first.formWindow();
+      const secondWindow = second.formWindow();
+      const ended = new Promise<void>((resolve) => {
+        first.environment.own(resolve);
+      });
+      try {
+        // End owns teardown, not delivery of the enclosing interpret's reply.
+        // A worker may exit before that reply reaches its caller.
+        const requestedEnd = first.vm
+          .interpret('import "system/program" for Program\nProgram.end()')
+          .then(
+            (rc) => ({ rc }),
+            (error: unknown) => ({ error }),
+          );
+        await ended;
+        const outcome = await requestedEnd;
+        if ("error" in outcome) {
+          expect(outcome.error).toBeInstanceOf(Error);
+          expect(outcome.error).toHaveProperty("message", "wren: VM disposed");
+        } else expect(outcome.rc).toBe(0);
+        expect(firstWindow.lifecycle).toBe("disposed");
+        expect(first.environment.disposed).toBe(true);
+        expect(secondWindow.lifecycle).toBe("mounted");
+        expect(second.environment.disposed).toBe(false);
+        expect(await second.click("go")).toBe(0);
+        expect(second.fakes.dialogs.shown()).toHaveLength(1);
+      } finally {
+        await first.dispose();
+        await second.dispose();
+      }
+    });
+  }
+
+  test("ending the sandbox disposes a loaded form that was never shown", async () => {
+    const host = await startProgramHost(addForm(blankProject(), "f_2").project);
+    try {
+      expect(await host.vm.interpret("Forms.Form2.load()")).toBe(0);
+      const unshown = host.formWindow("Form2");
+      expect(unshown.lifecycle).toBe("detached");
+      expect(unshown.isVisible()).toBe(false);
+      await host.dispose();
+      expect(unshown.lifecycle).toBe("disposed");
+    } finally {
+      await host.dispose();
+    }
   });
 
   test("stopBeforeLoad boots through the bound rows and stops: no Load, never shown", async () => {
@@ -230,6 +422,7 @@ import "std/timers" for Timers
 class Form1 is Form {
   Form_Load() {
     Timers.after(1000) {
+      System.print("timer entered")
       while (true) {}
     }
   }
@@ -241,10 +434,16 @@ class Form1 is Form {
 }
 `,
     );
+    // This checks End during the early timer, not how quickly Form.show boots
+    // on a loaded runner. Hold the budget until the timer's loop actually runs.
+    const clock = heldClock();
+    let reports = 0;
     const host = await startProgramHost(wireByName(replaceForm(blankProject(), "f_1", doc)), {
       watchdog: {
         budgetMs: 50,
-        onNotResponding: (control) => {
+        timers: clock.timers,
+        onNotResponding(control) {
+          reports++;
           control.end();
         },
       },
@@ -256,8 +455,20 @@ class Form1 is Form {
       expect(host.parked()).toBe(true);
       const timer = host.fakes.timers.list()[0];
       expect(timer).toBeDefined();
-      const ticking = host.tick(timer.id);
+      const ticking = host.tick(requireFixture(timer, "timer").id);
+      for (
+        let i = 0;
+        i < 1000 && (!host.vm.output().includes("timer entered\n") || clock.armedMs() === null);
+        i++
+      )
+        await new Promise((resolve) => setTimeout(resolve, 1));
+      expect(host.vm.output()).toContain("timer entered\n");
+      expect(clock.armedMs()).toBe(50);
+      expect(reports).toBe(0);
+      clock.expire();
       await Promise.all([clicking, ticking]);
+      expect(reports).toBe(1);
+      expect(clock.armedMs()).toBeNull();
       expect(host.vm.errors().filter((error) => error.message === WATCHDOG_MESSAGE)).toHaveLength(
         1,
       );

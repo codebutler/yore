@@ -40,9 +40,9 @@ beforeAll(() => {
     }),
   ];
 });
-afterAll(() => {
+afterAll(async () => {
   endLayoutThreads();
-  for (const undo of release) undo();
+  for (const undo of release) await undo();
 });
 
 function mountWindow(content: Box | CodeEditor = new Box().w(100).h(40)) {

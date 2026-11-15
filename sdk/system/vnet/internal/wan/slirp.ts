@@ -53,6 +53,12 @@ function packetLayer<K extends "arp" | "eth" | "icmp" | "ipv6" | "ipv4" | "udp" 
   return layer;
 }
 
+function byteAt(bytes: Uint8Array, offset: number): number {
+  const byte = bytes[offset];
+  if (byte === undefined) throw new RangeError(`IP address byte ${String(offset)} is missing`);
+  return byte;
+}
+
 /* For the complete TCP state diagram see:
  *   https://en.wikipedia.org/wiki/File:Tcp_state_diagram_fixed_new.svg
  * TIME_WAIT is skipped — we transition directly to CLOSED instead.
@@ -178,12 +184,18 @@ export class Slirp {
    * Wisp (relays refuse a "connection" to a broadcast address anyway).
    */
   private isForwardable(ip: Uint8Array): boolean {
-    if (ip[0] === 0 || ip[0] >= 224) return false;
+    if (ip.length !== 4) return false;
+    if (byteAt(ip, 0) === 0 || byteAt(ip, 0) >= 224) return false;
     const lan = this.ctx.lan;
     if (lan) {
+      if (lan.mask.length !== 4 || lan.network.length !== 4)
+        throw new Error("WAN IPv4 LAN configuration must contain four bytes");
       let onLan = true;
       for (let i = 0; i < 4; i++) {
-        if ((ip[i] & lan.mask[i]) !== (lan.network[i] & lan.mask[i])) {
+        if (
+          (byteAt(ip, i) & byteAt(lan.mask, i)) !==
+          (byteAt(lan.network, i) & byteAt(lan.mask, i))
+        ) {
           onLan = false;
           break;
         }
@@ -202,26 +214,26 @@ export class Slirp {
     if (ip.length !== 16) return false;
     // ::/128 unspecified, ::1/128 loopback
     let nonzero = false;
-    for (let i = 0; i < 15; i++) if (ip[i] !== 0) nonzero = true;
-    if (!nonzero && (ip[15] === 0 || ip[15] === 1)) return false;
+    for (let i = 0; i < 15; i++) if (byteAt(ip, i) !== 0) nonzero = true;
+    if (!nonzero && (byteAt(ip, 15) === 0 || byteAt(ip, 15) === 1)) return false;
     // fe80::/10 link-local
-    if (ip[0] === 0xfe && (ip[1] & 0xc0) === 0x80) return false;
+    if (byteAt(ip, 0) === 0xfe && (byteAt(ip, 1) & 0xc0) === 0x80) return false;
     // ff00::/8 multicast
-    if (ip[0] === 0xff) return false;
+    if (byteAt(ip, 0) === 0xff) return false;
     const lan6 = this.ctx.lan6;
     if (lan6 && lan6.network.length === 16) {
       const bytes = lan6.prefixLen >> 3;
       const rem = lan6.prefixLen & 7;
       let onLan = true;
       for (let i = 0; i < bytes; i++) {
-        if (ip[i] !== lan6.network[i]) {
+        if (byteAt(ip, i) !== byteAt(lan6.network, i)) {
           onLan = false;
           break;
         }
       }
       if (onLan && rem) {
         const mask = (0xff << (8 - rem)) & 0xff;
-        if ((ip[bytes] & mask) !== (lan6.network[bytes] & mask)) onLan = false;
+        if ((byteAt(ip, bytes) & mask) !== (byteAt(lan6.network, bytes) & mask)) onLan = false;
       }
       if (onLan) return false;
     }

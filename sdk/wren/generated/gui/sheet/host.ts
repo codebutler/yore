@@ -2,11 +2,10 @@
 // change the TypeScript (types, JSDoc, @wren-* tags) and regenerate.
 
 import { constructorsOf, type ClassImpl, type ServiceBinding } from "../../../bindings/define.ts";
-import { compact, handleClass, nul, type VariantFields } from "../../../bindings/marshal.ts";
+import { compact, handleClass, nul, requiredEventField } from "../../../bindings/marshal.ts";
 import * as M from "../../../../gui/sheet.ts";
 import * as D from "./index.ts";
 import type { SheetImage as S_SheetImage } from "../../../../gui/internal/widgets/sheet.ts";
-import type { SheetImageAction as U_SheetImageAction } from "../../../../gui/internal/widgets/sheet.ts";
 import { membersWidget } from "../toolkit/host.ts";
 
 export const membersSheet = (o: M.Sheet): ClassImpl<typeof D.Sheet> => {
@@ -86,14 +85,13 @@ export const membersSheet = (o: M.Sheet): ClassImpl<typeof D.Sheet> => {
       },
       ImageAction: (fire) => {
         o.onImageAction((p0) => {
-          const sample = p0 as VariantFields<U_SheetImageAction>;
           fire({
             e: {
-              type: sample.type,
-              imageId: nul(sample.imageId),
-              anchor: nul(sample.anchor),
-              w: nul(sample.w),
-              h: nul(sample.h),
+              type: requiredEventField("type" in p0 ? p0.type : undefined, "onImageAction.type"),
+              imageId: nul("imageId" in p0 ? p0.imageId : undefined),
+              anchor: nul("anchor" in p0 ? p0.anchor : undefined),
+              w: nul("w" in p0 ? p0.w : undefined),
+              h: nul("h" in p0 ? p0.h : undefined),
             },
           });
         });

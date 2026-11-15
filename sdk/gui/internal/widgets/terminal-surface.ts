@@ -60,6 +60,8 @@ export interface TerminalKeySample extends TerminalKey {
  */
 export class TerminalSurface extends Widget {
   readonly #options: TerminalSurfaceOptions;
+  /** Output written before the terminal was shown: it is shown once ready. */
+  #pending: Uint8Array[] = [];
   /** A terminal; an interactive one if no options are given. */
   constructor(options: TerminalSurfaceOptions = { mode: "interactive" }) {
     super("terminal-surface");
@@ -76,6 +78,17 @@ export class TerminalSurface extends Widget {
     // A Tab stop in its own right: its focusable input is private to the
     // renderer, which forwards traversal focus there.
     this.focusStop();
+    // A program may write before its terminal is on screen (a banner, a
+    // "Connection failed" line): keep that output until the terminal is ready.
+    this.onTerminalReadyEvent(() => this.#flush());
+  }
+
+  /** Shows the output written before the terminal was mounted, in order. */
+  #flush(): void {
+    if (this.lifecycle !== "mounted") return;
+    const pending = this.#pending;
+    this.#pending = [];
+    for (const bytes of pending) this.#command({ type: "write", bytes });
   }
 
   /** In a designer the surface is inert, and its cursor does not blink. */
@@ -98,6 +111,11 @@ export class TerminalSurface extends Widget {
 
   /** Shows a program's output: text and escape sequences. */
   write(bytes: Uint8Array): this {
+    if (this.lifecycle !== "mounted") {
+      this.#pending.push(bytes);
+      return this;
+    }
+    this.#flush();
     this.#command({ type: "write", bytes });
     return this;
   }

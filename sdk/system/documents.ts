@@ -1211,7 +1211,9 @@ async function ensureDocumentsDir(documentCfg: DocumentCfg) {
   const iconedIndex = segments.length - 1; // /Home/Documents/<appLabel>
   let cur = "";
   for (let i = 0; i < segments.length; i++) {
-    cur += "/" + segments[i];
+    const segment = segments[i];
+    if (segment === undefined) throw new Error("Document folder path segment is missing");
+    cur += "/" + segment;
     if (cur === "/Home") continue;
     const opts = folderIcon && i === iconedIndex ? { icon: appFolderIcon(folderIcon) } : undefined;
     try {

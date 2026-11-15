@@ -25,7 +25,7 @@ for (let index = 0; index < args.length; index++) {
   if (args[index] === "--addon" && args[index + 1]) addonPath = resolve(args[++index]);
   else if (args[index] === "--bundle" && args[index + 1]) bundlePath = resolve(args[++index]);
   else if (args[index] === "--out" && args[index + 1]) output = resolve(args[++index]);
-  else throw new Error(`Unknown or incomplete option: ${args[index]}`);
+  else throw new Error(`Unknown or incomplete option: ${String(args[index])}`);
 }
 assert.ok(bundlePath.startsWith("/private/tmp/"), "Probe bundle must stay beneath /private/tmp");
 assert.equal(
@@ -137,7 +137,7 @@ const classifyDependencies = async (binary, otoolOutput) => {
       resolvedPath = resolve(dirname(binary), path.slice("@loader_path/".length));
     else if (path.startsWith("@executable_path/"))
       resolvedPath = resolve(macos, path.slice("@executable_path/".length));
-    else assert.fail(`Unapproved dynamic dependency in ${binary}: ${path}`);
+    else assert.fail(`Unapproved dynamic dependency in ${binary}: ${String(path)}`);
     const metadata = await lstat(resolvedPath);
     assert.ok(metadata.isFile(), `Bundle-relative dependency is not a file: ${resolvedPath}`);
     assert.ok(

@@ -142,8 +142,8 @@ function markedLabel(label: string, marks: readonly number[]): Text {
   for (let i = 0; i < label.length; i++) {
     const marked = set.has(i);
     const last = runs.at(-1);
-    if (last && last.marked === marked) last.text += label[i];
-    else runs.push({ text: label[i], marked });
+    if (last && last.marked === marked) last.text += label.charAt(i);
+    else runs.push({ text: label.charAt(i), marked });
   }
   return text.replaceChildren(
     runs.map((run) =>
@@ -289,6 +289,7 @@ const QUICK_OPEN_LIST_MIN_HEIGHT = 32;
  *  never so short its empty note cannot show. */
 export function quickOpenList(fill: (index: number, row: ListViewRow) => void): ListView<string> {
   return new ListView<string>()
+    .noBorder()
     .onRowNeeded(({ index, row }) => {
       fill(index, row);
     })

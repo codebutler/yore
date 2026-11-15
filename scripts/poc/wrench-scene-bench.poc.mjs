@@ -14,7 +14,15 @@
 // nothing else. Times are per frame, median of the frame loop.
 
 import { createVM } from "../../sdk/wren/index.ts";
+import { bindWasmHost } from "../../sdk/platform/wasm.ts";
+import { engineWasmHost } from "../../sdk/platform/engine-wasm.ts";
 import { registerSurface } from "../../sdk/platform/drawing/surfaces.ts";
+
+// A CLI realm is a Bun host: compile wasm with Bun's own WebAssembly.
+bindWasmHost(engineWasmHost);
+import { bindGeneratedBindingsSource } from "../../sdk/wren/generated-bindings-source.ts";
+import { fullGeneratedBindings } from "../../sdk/wren/full-generated-bindings.ts";
+bindGeneratedBindingsSource(fullGeneratedBindings);
 
 const N = Number(process.argv[2] ?? 2000);
 const FRAMES = 30;

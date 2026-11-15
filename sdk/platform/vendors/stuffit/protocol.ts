@@ -1,4 +1,4 @@
-import type { SitEntryMeta } from "./index.js";
+import type { SitEntryMeta } from "./index.ts";
 
 export type StuffitOperation =
   | { op: "open"; buf: ArrayBuffer }

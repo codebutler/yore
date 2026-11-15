@@ -137,12 +137,16 @@ export class Font {
   static parse(text: string): Font | null {
     const m = /^\s*(\S+)\s+(\d+)px((?:\s+(?:bold|italic|underline))*)\s*$/.exec(text);
     if (!m) return null;
-    const name = m[1] === "default" ? "" : m[1];
+    const rawName = m[1];
+    const rawSize = m[2];
+    const rawStyles = m[3];
+    if (rawName === undefined || rawSize === undefined || rawStyles === undefined) return null;
+    const name = rawName === "default" ? "" : rawName;
     if (!FONT_FAMILIES.some((f) => f.value === name)) return null;
-    const styles = new Set(m[3].trim().split(/\s+/));
+    const styles = new Set(rawStyles.trim().split(/\s+/));
     return new Font(
       name,
-      Number(m[2]),
+      Number(rawSize),
       styles.has("bold"),
       styles.has("italic"),
       styles.has("underline"),

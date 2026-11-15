@@ -1,4 +1,3 @@
-import { browserAudioMedia } from "./media/browser.ts";
 import type {
   AudioMedia,
   AudioMediaFactory,
@@ -6,15 +5,15 @@ import type {
   MediaEvent,
 } from "./media-contract.ts";
 export type { AudioMedia, Dispose } from "./media-contract.ts";
-let factory: AudioMediaFactory = browserAudioMedia;
+let factory: AudioMediaFactory | null = null;
 export function bindAudioMedia(create: AudioMediaFactory) {
-  if (factory !== browserAudioMedia) throw new Error("Audio media host already bound");
+  if (factory) throw new Error("Audio media host already bound");
   factory = create;
   let active = true;
   return () => {
     if (!active) return;
     active = false;
-    if (factory === create) factory = browserAudioMedia;
+    if (factory === create) factory = null;
   };
 }
 interface MediaSession {
@@ -55,6 +54,7 @@ export function beginAudioMediaSession() {
 export function createAudioMedia(): AudioMedia {
   const owner = session,
     create = factory;
+  if (!create) throw new Error("unavailable: Audio media host in this realm");
   if (owner?.closing) throw new Error("Audio media session closing");
   let peer: AudioMediaPeer | null = null;
   let revision = 0,

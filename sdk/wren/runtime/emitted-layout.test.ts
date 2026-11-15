@@ -353,6 +353,19 @@ describe("state looks", () => {
     });
   });
 
+  test("a designed outline runs as a one-pixel outline in its Outline Style", async () => {
+    let doc = setStateValue(flowForm(), "c_btn", "selected", "outline", "accent@0.6");
+    doc = setStateValue(doc, "c_btn", "selected", "outlineStyle", "dashed");
+    await using(doc, (s) => {
+      expect(s.widget("c_btn").state.paint.states?.selected?.outline).toEqual({
+        width: 1,
+        offset: 0,
+        pattern: "dashed",
+        color: accent(0.6),
+      });
+    });
+  });
+
   test("a selectedStyle from code merges over the designed look", async () => {
     const code = `import "gui/form" for Form
 import "gui/toolkit" for Style

@@ -1,3 +1,4 @@
+import type { LocalValue } from "./wasm.ts";
 import type { DrawingThread } from "../platform/drawing/thread.ts";
 import type { ServiceBinding } from "./bindings/define.ts";
 import type { WatchdogTimers } from "./watchdog.ts";
@@ -211,6 +212,8 @@ export type WrenDebugFrame = {
 };
 
 export type WrenDebugPause = {
+  /** Native callback context captured before debugger evaluation or unwind. */
+  context?: number;
   reason: WrenStopReason;
   /** The caller's source line the program stopped before (for an error
    *  stop, the line that failed). */
@@ -303,7 +306,14 @@ export type VMOptions = {
   write?: (text: string) => void;
   /** `post`: the record is a failed post's (its runtime error, then its
    *  frames), not the error that stopped a fiber. */
-  onError?: (type: number, module: string, line: number, message: string, post?: boolean) => void;
+  onError?: (
+    type: number,
+    module: string,
+    line: number,
+    message: string,
+    post?: boolean,
+    context?: number,
+  ) => void;
   /** Observes a host call that failed: its member, what it threw (the same
    *  object) and the message the script's error carries. A test runner
    *  tells a failure it has already reported from a new one by identity. */
@@ -369,10 +379,14 @@ export type VMHosts = {
    *  reaching the real service, window or printer, and so does a member a
    *  replacing fake still shares with the real implementation (bar a vetted
    *  pure helper). `"all"` (the design-time preview) refuses everything but
-   *  `std/`; `"desktop"` (a test run) refuses `system/` and `net/` (its `gui/`
-   *  widgets act on the run's own UI environment, given as the caller's).
+   *  `std/`; `"desktop"` (a test run) refuses `system/`, `net/` and the
+   *  `lib/documents` factory (its `gui/` widgets act on the run's own UI
+   *  environment, given as the caller's).
    *  Absent: no sandbox. */
   readonly refuseUnfaked?: RefuseUnfaked;
+  /** Additional per-call host-member restriction. Composes with (and cannot
+   *  relax) refuseUnfaked. VM-local values and drawing do not cross it. */
+  readonly refuseMember?: BindContext["refuseMember"];
   /** The VM's host bindings, once made: an embedder that hands the VM
    *  objects it did not ask for (Wrench's controls) interns them here. */
   readonly onBindings?: (bindings: HostBindings) => void;
@@ -381,21 +395,31 @@ export type VMHosts = {
 export type VMHost = {
   debugPaused?(paused: boolean): void;
   write(text: string): void;
-  onError(type: number, module: string, line: number, message: string, post?: boolean): void;
-  call(name: string, arg: string): Promise<string>;
-  callBin(name: string, bytes: Uint8Array): Promise<Uint8Array>;
+  onError(
+    type: number,
+    module: string,
+    line: number,
+    message: string,
+    post?: boolean,
+    context?: number,
+  ): void;
+  call(name: string, arg: string, context?: number): Promise<string>;
+  callBin(name: string, bytes: Uint8Array, context?: number): Promise<Uint8Array>;
   /** A one-way call (`Host.post`): applied in order with the waited calls,
    *  never answered; a failure is reported through `onError` as a runtime
    *  error naming the member, then `frames` (where the post was made,
    *  innermost first: `module\x1fline\x1ffunction\x1e` each, read by the
    *  VM at the call) as its stack trace. `__wren.flush` begin/end brackets
-   *  a reactive flush, whose posts the page applies as one batch. Absent:
+   *  a reactive flush, whose posts the page applies as one batch. `arg` is
+   *  a list for a generated post whose arguments are positional slots
+   *  (host-source.ts's POST_ARGS), answered by the bindings' `slotMethods`.
+   *  Absent:
    *  posts are dropped. */
-  post?(name: string, arg: string, frames?: string): void;
+  post?(name: string, arg: string | readonly LocalValue[], frames?: string, context?: number): void;
   /** A worker-placed module's call (`LocalHost_.local(id, …)`), answered
    *  synchronously in the VM's own thread. The first argument is the
    *  member's id; a throw aborts the calling fiber with its message. */
-  local?(args: readonly LocalValue[]): LocalValue;
+  local?(args: readonly LocalValue[], context?: number): LocalValue;
   /** The argument slots of the local member `wire` that carry raw bytes
    *  (they arrive as a Uint8Array), or null for none. */
   localBinary?(wire: string): readonly number[] | null;
@@ -409,7 +433,7 @@ export type VMHost = {
 
 /** What crosses `LocalHost_.local` either way: typed slots, no JSON.
  *  `undefined` in is a slot of any other type (a List, an instance). */
-export type LocalValue = number | string | boolean | Uint8Array | null | undefined;
+export type { LocalValue } from "./wasm.ts";
 
 export function errorMessage(error: unknown): string {
   return (error instanceof Error ? error.message : String(error)) || "Host call failed";

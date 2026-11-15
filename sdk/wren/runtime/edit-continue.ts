@@ -1,3 +1,4 @@
+import { defined as checkedInvariant } from "../invariants.ts";
 // Edit and Continue, the pure half: decide what an edit made while the program
 // runs can do to it. Only the form's class is live: its method bodies swap
 // into the running program (WrenVM.hotSwap over the fork's
@@ -42,7 +43,10 @@ function split(source: string, formName: string) {
 function sameTokens(a: string, b: string): boolean {
   const x = tokenize(a);
   const y = tokenize(b);
-  return x.length === y.length && x.every((t, i) => t.text === y[i].text);
+  return (
+    x.length === y.length &&
+    x.every((t, i) => t.text === checkedInvariant(y[i], "required y[i]").text)
+  );
 }
 
 /** What the running program can do with `code`, given it runs `live`. */

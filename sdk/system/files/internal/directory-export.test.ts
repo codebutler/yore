@@ -12,7 +12,7 @@ import {
   beginFileExports,
   prepareFileDragSnapshot,
 } from "./file-transfer.ts";
-import { encodeTransferZip } from "./transfer-zip.ts";
+import { encodeTransferZip } from "./transfer-zip-encode.ts";
 
 function acceptedSnapshot(value: Awaited<ReturnType<typeof prepareFileDragSnapshot>>) {
   const snapshot = requireFixture(value, "expected a prepared file snapshot");

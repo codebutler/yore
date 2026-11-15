@@ -1,6 +1,6 @@
 import { fixturePromise } from "../../../std/testing/promise.ts";
 import { required as requireFixture } from "../../../std/testing/required.ts";
-import { describe, expect, test } from "bun:test";
+import { describe, expect, spyOn, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import {
   blankProject,
@@ -17,6 +17,7 @@ import { wireByName } from "../test-wiring.ts";
 import { currentTest, setTestingHost, testingHost } from "../../../system/testing/internal/host.ts";
 import { runTests } from "./runner.ts";
 import { createFakes } from "./fakes.ts";
+import * as fakeServices from "./fakes.ts";
 import { createTestVM, tick } from "../../test-vm.ts";
 import type { TestResult } from "./protocol.ts";
 import type { SnapshotStore } from "./snapshots.ts";
@@ -864,9 +865,9 @@ Testie.test("Open") {|it|
       ],
       onResult: (r) => results.push(r),
     }).done;
-    expect(results.map((r) => [r.path.at(-1), r.status])).toEqual([
-      ["named", "pass"],
-      ["missing", "fail"],
+    expect(results.map((r) => [r.path.at(-1), r.status, r.failure?.message])).toEqual([
+      ["named", "pass", undefined],
+      ["missing", "fail", expect.stringContaining("no form Nope")],
     ]);
     expect(
       requireFixture(results[1].failure, "runner.test.ts:844: expected results[1].failure").message,
@@ -874,10 +875,45 @@ Testie.test("Open") {|it|
   }, 20000);
 
   test("stop() during TestRun.start() ends the booting program; the next run boots cleanly", async () => {
-    let handle: ReturnType<typeof runTests> | null = null;
+    const entered = Promise.withResolvers<undefined>();
+    const release = Promise.withResolvers<null>();
+    const calls: unknown[][] = [];
     const results: TestResult[] = [];
-    handle = runTests({
-      project: sample("tic-tac-toe.wrench"),
+    const output: string[] = [];
+    const plain = blankProject();
+    const loading = wireByName(
+      replaceForm(
+        plain,
+        "f_1",
+        setCode(
+          requireFixture(plain.forms[0], "expected plain.forms[0]").doc,
+          `import "gui/form" for Form
+import "system/scripting/apps" for Apps
+class Form1 is Form {
+  Form_Load() {
+    Apps.tell("boot-probe", "ready", null)
+    System.print("load returned")
+  }
+}
+`,
+        ),
+      ),
+    );
+    // Both VMs use the runner's registered fake service. Reaching this call
+    // proves the program's Load is suspended, regardless of boot speed.
+    const create = fakeServices.createFakes;
+    const factory = spyOn(fakeServices, "createFakes").mockImplementation((options) =>
+      create({
+        ...options,
+        apps: (id, verb, args) => {
+          calls.push([id, verb, args]);
+          entered.resolve(undefined);
+          return release.promise;
+        },
+      }),
+    );
+    const handle = runTests({
+      project: loading,
       files: [
         {
           id: "t",
@@ -885,51 +921,75 @@ Testie.test("Open") {|it|
           code: `import "wren-testie/testie" for Testie
 import "system/testing" for TestRun
 Testie.test("Stop") {|it|
-  it.test("boots") {
-    Host.call("arm", "")
-    TestRun.start()
-    Host.call("park", "")
-  }
+  it.test("boots") { TestRun.start() }
 }
 `,
         },
       ],
-      methods: {
-        // Stop just after TestRun.start() is asked: while the program
-        // boots (or, on a fast host, once it runs and the test is parked).
-        arm: () => {
-          setTimeout(() => {
-            requireFixture(handle, "runner.test.ts:872: expected handle").stop();
-          }, 1);
-          return null;
+      onResult: (r) => results.push(r),
+      onOutput: (text) => output.push(text),
+    });
+    try {
+      await Promise.race([
+        entered.promise,
+        handle.done.then(() => {
+          throw new Error(`run ended before Load waited: ${JSON.stringify(results)}`);
+        }),
+      ]);
+      expect(calls).toEqual([["boot-probe", "ready", null]]);
+      expect(output.join("\n")).not.toContain("load returned");
+      handle.stop();
+      await handle.done;
+      expect(results).toEqual([]);
+      expect(output.join("\n")).not.toContain("load returned");
+    } finally {
+      handle.stop();
+      release.resolve(null);
+      factory.mockRestore();
+      await handle.done;
+    }
+    // A fresh program boots on the same page after that interrupted Load.
+    const next: TestResult[] = [];
+    await runTests({
+      project: plain,
+      files: [
+        {
+          id: "u",
+          name: "U",
+          code: `import "wren-testie/testie" for Testie, Expect
+import "system/testing" for TestRun
+Testie.test("Next") {|it| it.test("boots") { Expect.value(TestRun.start().name).toEqual("Form1") } }
+`,
         },
-        park: () => new Promise(() => {}),
-      },
+      ],
+      onResult: (r) => next.push(r),
+    }).done;
+    expect(next.map((r) => [r.status, r.failure?.message])).toEqual([["pass", undefined]]);
+  }, 20000);
+
+  test("stop() before startup begins produces no result or test VM", async () => {
+    const results: TestResult[] = [];
+    const vms: WrenVM[] = [];
+    const handle = runTests({
+      project: blankProject(),
+      files: [
+        {
+          id: "t",
+          name: "T",
+          code: `import "wren-testie/testie" for Testie
+import "system/testing" for TestRun
+Testie.test("Stop") {|it| it.test("boots") { TestRun.start() } }
+`,
+        },
+      ],
+      onVM: (vm) => vms.push(vm),
       onResult: (r) => results.push(r),
     });
+    handle.stop();
     await handle.done;
+    expect(vms).toEqual([]);
     expect(results).toEqual([]);
-    // The next run's program boots and ends cleanly on the same page.
-    const { results: next } = await (async () => {
-      const out: TestResult[] = [];
-      await runTests({
-        project: sample("tic-tac-toe.wrench"),
-        files: [
-          {
-            id: "u",
-            name: "U",
-            code: `import "wren-testie/testie" for Testie, Expect
-import "system/testing" for TestRun
-Testie.test("Next") {|it| it.test("boots") { Expect.value(TestRun.start().name).toEqual("Match") } }
-`,
-          },
-        ],
-        onResult: (r) => out.push(r),
-      }).done;
-      return { results: out };
-    })();
-    expect(next.map((r) => r.status)).toEqual(["pass"]);
-  }, 20000);
+  });
 
   test("afterEach after a failure still sees the test's fakes; the next test starts clean", async () => {
     const { results, output } = await run(`import "wren-testie/testie" for Testie, Expect
@@ -2602,7 +2662,7 @@ test("Help's Dice example passes as written: the rolls it quotes are the ones dr
   if (!die) throw new Error("the Dice example declares no Die");
   const testFile = example.replace(die[0], "");
   const m = addModule(blankProject());
-  const p = setModuleCode(m.project, m.id, `import "random" for Random\n${die[1]}\n`);
+  const p = setModuleCode(m.project, m.id, `import "random" for Random\n${String(die[1])}\n`);
   let doc = addControl(p.forms[0].doc, "Button", {
     rect: { x: 10, y: 10, width: 80, height: 24 },
     name: "roll",

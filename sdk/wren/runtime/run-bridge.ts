@@ -26,13 +26,16 @@ export interface ErrorReport {
   readonly frame?: string;
   /** A post the page could not apply, not what stopped a fiber. */
   readonly post?: boolean;
+  readonly context?: number;
 }
 
 /** The library an import could not load because it does not compile (the
  *  VM's "Could not compile module '<path>'." runtime error), or null. */
 export function uncompiledLibrary(message: string): string | null {
   const m = /^Could not compile module '(.+)'\.$/.exec(message);
-  return m && isLibraryImport(m[1]) ? m[1] : null;
+  return m && isLibraryImport(defined(m[1], "required m[1]"))
+    ? defined(m[1], "required m[1]")
+    : null;
 }
 
 /** One interpret's error records → reports. `dispatch` marks an interpret of
@@ -48,7 +51,7 @@ export function errorReports(
   // runtime error is only the consequence, and their own errors say why.
   const broken = new Set<string>();
   for (let i = 0; i < records.length; i++) {
-    const rec = records[i];
+    const rec = defined(records[i], "required records[i]");
     if (rec.type === WREN_ERROR_COMPILE) {
       if (rec.module === USER_MODULE)
         out.push({ kind: "compile", message: rec.message, line: rec.line > 0 ? rec.line : null });
@@ -72,8 +75,13 @@ export function errorReports(
     let frameName: string | undefined;
     // The innermost frame of code someone wrote: the program's, or a
     // library's (a library is user code too; the stdlib is not).
-    for (let j = i + 1; j < records.length && records[j].type === WREN_ERROR_STACK_TRACE; j++) {
-      const frame = records[j];
+    for (
+      let j = i + 1;
+      j < records.length &&
+      defined(records[j], "required records[j]").type === WREN_ERROR_STACK_TRACE;
+      j++
+    ) {
+      const frame = defined(records[j], "required records[j]");
       if (frame.line <= 0) continue;
       if (isLibraryImport(frame.module)) {
         line = frame.line;
@@ -94,6 +102,7 @@ export function errorReports(
       ...(module ? { module } : {}),
       ...(frameName ? { frame: frameName } : {}),
       ...(rec.post ? { post: true } : {}),
+      ...(rec.context ? { context: rec.context } : {}),
     });
   }
   return out;

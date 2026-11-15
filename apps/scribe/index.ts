@@ -381,6 +381,7 @@ export function create() {
 
   function openFile(entry: { path?: string } | null | undefined): Promise<void> | undefined {
     if (entry?.path) return track(show(entry.path));
+    return undefined;
   }
   function scheduleFocus(win: ScribeWin): void {
     const timer = setTimeout(() => {

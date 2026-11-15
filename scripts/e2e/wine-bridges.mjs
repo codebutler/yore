@@ -220,7 +220,7 @@ console.log("[e2e] guest survived the upload round-trip ✓");
 
 // ── Audio bridge sanity: no crash; ctx wired iff the guest emitted ops ─────
 const audioState = await page.evaluate(async () => {
-  const audio = await import("/sdk/platform/audio.ts");
+  const audio = await import("/sdk/platform/web-audio.ts");
   const ctx = audio.getAudioCtx();
   return ctx ? ctx.state : null;
 });

@@ -1,7 +1,7 @@
 // sdk/system/files/internal/type-detect.js — VFS-level file-type detection for entries that carry no
 // useful type/creator metadata or have contested extensions (terminal-written
 // blobs, user-added ROMs, files on read-only mounts). A provider CHAIN: VFS plugins
-// (sdk/system/files/internal/plugins.js — format-specific inspectors like classic-mac) get first
+// (sdk/system/files/internal/plugins.ts — format-specific inspectors like classic-mac) get first
 // claim; the terminal fallback reads the head of the file through the normal
 // VFS seam (openReadSource — works on every backing: userFS, mounted ISOs, network
 // shares) and identifies it with REAL libmagic (sdk/system/files/internal/magic.js → the vendored
@@ -19,9 +19,9 @@
 import { promiseFrom } from "../../../std/promise.ts";
 import { readBlob, readFork } from "../../files.ts";
 import { boundFileSystem } from "./files-binding.ts";
-import { pluginsClaiming, loadPlugin } from "./plugins.js";
+import { pluginsClaiming, loadPlugin, type PluginIo } from "./plugins.ts";
 import { sniffMagic } from "./magic.ts";
-import { SNIFF_HEAD_BYTES } from "./magic-core.ts";
+import { SNIFF_HEAD_BYTES } from "./magic-contract.ts";
 import type { GlyphIcon, GlyphSpec } from "../../../platform/renderer/glyph-contract.ts";
 
 // kind → glyph class, same families external-drop assigns at import time
@@ -49,23 +49,13 @@ export interface Detection {
 }
 
 // The subset of a VFS entry detection reads. Plugins receive the whole entry
-// (they read extra fields like macType/forks off it via `any`), so this only
+// (including plugin metadata such as macType/forks), so this only
 // names what the chain itself touches.
 interface DetectEntry {
   type?: string;
   path?: string | null;
   id?: string;
   size?: number;
-}
-
-// The bounded reader surface a plugin's inspect() gets. The default (pluginIo)
-// is backed by the real VFS; detectBytes injects an in-memory one so the SAME
-// chain can identify bytes that aren't a VFS record (e.g. a file inside an
-// archive Archiver has open).
-interface PluginIo {
-  readBlob(path: string): Promise<Blob | null>;
-  readFork(path: string, name: string): Promise<Blob | null>;
-  readHead(path: string, n?: number): Promise<Uint8Array | null>;
 }
 
 const cache: Map<string, Promise<Detection | null>> = new Map();

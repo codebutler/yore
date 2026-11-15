@@ -160,6 +160,7 @@ function layerOf(entry: SlideEntry, layer: SlideLayer): SlideCard | SlideBackgro
   const stack = entry.stack;
   if (!stack) throw new TypeError("Slide stack is not ready");
   const card = stack.cards[stack.current];
+  if (!card) throw new Error(`Slide stack has no card at index ${stack.current}`);
   return layer === "background" ? bgForCard(stack, card) : card;
 }
 
@@ -1398,6 +1399,7 @@ export function createSlideDriver(host: Slide, entry: SlideEntry): SlideDriver {
           if (sessionPromise) {
             const running = sessionPromise.then((session) => {
               if (entry.playState || presentationActive) return session.run(target.src);
+              return;
             });
             const owner = mountedEnvironmentOf(entry.win);
             if (owner) owner.retirement.own(running);

@@ -187,7 +187,8 @@ export function createStartMenu(dependencies: StartMenuDependencies) {
           else if (event.key === "Home") active = 0;
           else if (event.key === "End") active = items.length - 1;
           else if (event.key === "ArrowRight" && items[active]?.expand) {
-            items[active].expand?.();
+            const activeItem = items[active];
+            activeItem?.expand?.();
             return true;
           } else if (event.key === "ArrowLeft" && opts.onLeft) {
             opts.onLeft();
@@ -843,6 +844,7 @@ export function createStartMenu(dependencies: StartMenuDependencies) {
           closeMenus();
           return item.activate();
         } else if (folder) return showSubmenu(row, item, ownerDepth, event);
+        return;
       });
     });
     const pinEntry = item.vfsEntry;
@@ -905,6 +907,7 @@ export function createStartMenu(dependencies: StartMenuDependencies) {
             closeMenus();
             return item.activate();
           }
+          return;
         });
       },
       expand: folder

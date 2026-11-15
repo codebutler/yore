@@ -80,21 +80,25 @@ function normalizedRadii(
   rect: Rect,
   value: PaintState["radius"],
 ): readonly [number, number, number, number, number, number, number, number] {
-  const corners = (
+  const corners: readonly [number, number, number, number] =
     typeof value === "number"
       ? [value, value, value, value]
-      : [value?.topLeft ?? 0, value?.topRight ?? 0, value?.bottomRight ?? 0, value?.bottomLeft ?? 0]
-  ).map((corner) => Math.max(0, corner));
+      : [
+          value?.topLeft ?? 0,
+          value?.topRight ?? 0,
+          value?.bottomRight ?? 0,
+          value?.bottomLeft ?? 0,
+        ];
   const [topLeft, topRight, bottomRight, bottomLeft] = corners;
   return normalizePairs(rect, [
-    topLeft,
-    topLeft,
-    topRight,
-    topRight,
-    bottomRight,
-    bottomRight,
-    bottomLeft,
-    bottomLeft,
+    Math.max(0, topLeft),
+    Math.max(0, topLeft),
+    Math.max(0, topRight),
+    Math.max(0, topRight),
+    Math.max(0, bottomRight),
+    Math.max(0, bottomRight),
+    Math.max(0, bottomLeft),
+    Math.max(0, bottomLeft),
   ]);
 }
 

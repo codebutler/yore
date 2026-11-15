@@ -157,6 +157,7 @@ export class RemoteDesktopSurface extends Widget {
           const host = hosts.find((candidate) => candidate.pubkey === this.#pubkey);
           if (host) this.#connectHost(directory, host);
         });
+        return undefined;
       })
       .catch((error: unknown) => {
         if (!this.#closed) this.#stop(error instanceof Error ? error.message : String(error), true);

@@ -1,3 +1,4 @@
+import { requiredValue as checkedInvariant } from "../../../platform/required-value.ts";
 // proxy.ts — Server's HTTP plugin: guest HTTP ↔ net-web webReq.
 // Loads without opening Server/Surf windows. Key-bearing DNS labels are
 // self-describing; friendly HTTP hosts resolve against the live server roster.
@@ -53,7 +54,7 @@ function peerKeyFromHost(hostHeader: string | undefined): string | null {
   // match the first half against pubkeyFromDnsLabel's 32-hex form and route
   // on half a key — which resolves to nobody.
   if (labels.length >= 2) {
-    const split = pubkeyFromSplitDnsRest(`${labels[0]}.${labels[1]}`);
+    const split = pubkeyFromSplitDnsRest(`${String(labels[0])}.${String(labels[1])}`);
     if (split) return split;
   }
   return pubkeyFromDnsLabel(labels[0] ?? host);
@@ -86,7 +87,7 @@ async function routablePeerKey(
         )
         .map((server) => server.pubkey),
     );
-    return keys.size === 1 ? [...keys][0] : null;
+    return keys.size === 1 ? checkedInvariant([...keys][0], "required [...keys][0]") : null;
   } catch {
     return null;
   }
@@ -141,7 +142,7 @@ async function handleAppLink(
   if (!match) return false;
   let target: string;
   try {
-    target = decodeURIComponent(match[1]);
+    target = decodeURIComponent(checkedInvariant(match[1], "required match[1]"));
   } catch {
     return false;
   }
@@ -272,8 +273,14 @@ export async function handleConnection(conn: ProxyConn): Promise<void> {
   // falls through as an unknown Host.
   if (matchLocalFileHost(req.headers.host, listProxyDnsZones())) {
     if (
-      !isSameLocalOrigin(req.headers.host, req.headers.origin) ||
-      !isSameLocalOrigin(req.headers.host, req.headers.referer)
+      !isSameLocalOrigin(
+        checkedInvariant(req.headers.host, "required req.headers.host"),
+        req.headers.origin,
+      ) ||
+      !isSameLocalOrigin(
+        checkedInvariant(req.headers.host, "required req.headers.host"),
+        req.headers.referer,
+      )
     ) {
       await writeHttpResponse(conn.socket.writable, { status: 403, body: "Forbidden" });
       return;
@@ -341,7 +348,9 @@ export async function handleConnection(conn: ProxyConn): Promise<void> {
   const targetPath = /^\/\.yore\/(open|submit)\/(.+)$/.exec(req.path);
   if (targetPath) {
     try {
-      const target = new URL(decodeURIComponent(targetPath[2]));
+      const target = new URL(
+        decodeURIComponent(checkedInvariant(targetPath[2], "required targetPath[2]")),
+      );
       if (target.protocol !== "yore:") throw new Error("Unsupported scheme");
       await nw.ensureNetworkForBrowse();
       const authority = decodeURIComponent(target.hostname);

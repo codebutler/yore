@@ -22,7 +22,7 @@ import {
   Widget,
   accentColor,
 } from "./widget.ts";
-import { itemAt } from "../../../std/array.ts";
+import { itemAt, requiredItem } from "../../../std/array.ts";
 
 /** How one tile of an IconGrid behaves. */
 export interface IconGridTileOptions {
@@ -241,6 +241,9 @@ export class IconGrid extends Widget {
       .minH(0)
       .scroll()
       .noSelect()
+      // Reserve the marquee gesture before a browser can claim it for panning
+      // and cancel the pointer stream. Scrolling remains on the scrollbars.
+      .ownsTouch()
       .semantics({ role: "grid", focusable: true })
       // One Tab stop for the whole grid; arrows move the selection inside it.
       .focusStop()
@@ -637,7 +640,7 @@ export class IconGrid extends Widget {
       while (
         next >= 0 &&
         next < this.#ordered.length &&
-        this.#ordered[next].opts.selectable === false
+        requiredItem(this.#ordered, next).opts.selectable === false
       )
         next += skip;
       if (direction === "left" || direction === "right") {

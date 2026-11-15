@@ -9,6 +9,7 @@ import {
   DISK_BLOCK_SIZE,
   framebufferByteLength,
   dirtyBitmapByteLength,
+  markRestoredBlocks,
   tryAcquireUiLock,
   releaseUiLock,
 } from "./basilisk-protocol.ts";
@@ -23,6 +24,20 @@ import type { Canvas } from "../../../gui/toolkit.ts";
 import { blitCanvasPixels } from "../../../gui/canvas-surface.ts";
 import { widgetKernel } from "../../../gui/internal/widget-kernel-access.ts";
 import { workerHost } from "../../../platform/worker-host.ts";
+import { readLocalStorage } from "../../../platform/storage.ts";
+import { factoryXpram, isXpramImage } from "./basilisk-xpram.ts";
+
+// localStorage["yore.machines.basiliskLog"]="1" forwards the engine's own
+// stdout/stderr (Basilisk's printf: PRAM changes, driver messages) to the
+// page console as `[basilisk-engine]` lines. The worker's console is otherwise
+// invisible to anything that only reads the page.
+const ENGINE_LOG = readLocalStorage("yore.machines.basiliskLog") === "1";
+// localStorage["yore.machines.basiliskDiskDebug"]="1" logs every write the
+// guest makes to a disk other than the boot disk, and every write the worker
+// refuses, as `[basilisk-disk]` lines (it implies basiliskLog's forwarding).
+// A volume the guest believes writable but whose writes the host drops is
+// the failure it exists to show.
+const DISK_DEBUG = readLocalStorage("yore.machines.basiliskDiskDebug") === "1";
 
 export interface BasiliskDirtyBlock {
   index: number;
@@ -32,6 +47,9 @@ export interface BasiliskDirtyBlock {
 export interface BasiliskExtfsFile {
   relPath: string;
   bytes: Uint8Array;
+  /** A directory (no bytes): lets the caller tell a folder's Finder info
+   *  helper from a file's. */
+  dir?: boolean;
 }
 
 export interface BasiliskEngineHandle {
@@ -41,6 +59,9 @@ export interface BasiliskEngineHandle {
   readDisk(index?: number): Promise<Uint8Array | null>;
   /** Dirty 4 KiB blocks since boot (host packs into CBHD). */
   readDirtyBlocks(): BasiliskDirtyBlock[];
+  /** The guest's parameter RAM as the engine last saved it (basilisk-xpram.ts);
+   *  until it saves, what the session booted with. */
+  readXpram(): Uint8Array;
   insertCd(image: ArrayBuffer): Promise<void>;
   ejectCd(): Promise<void>;
   /** Push browser/pc clipboard text into the guest SAB (call on user gesture). */
@@ -50,6 +71,10 @@ export interface BasiliskEngineHandle {
   /** Guest MAC announced via etherInit (may be null until boot). */
   getEthernetMac(): string | null;
   markAudioRunning(): void;
+  /** Called once when the engine stops by itself: main() returned (the guest
+   *  shut the machine down, or the engine quit on its own), or it threw
+   *  (`failed`). Not called for destroy(). */
+  onStopped(cb: (stop: { reason: string; failed: boolean }) => void): void;
   /** Signals stop, waits for ExtFS flush, terminates the worker. */
   destroy(): Promise<BasiliskExtfsFile[]>;
 }
@@ -59,8 +84,12 @@ export function startBasiliskEngine({
   canvas: canvasHandle,
   romBytes,
   diskBytes,
+  restoredBlocks,
   extraDisks,
   extfsSeed,
+  xpram,
+  factoryNodeHint,
+  etherAddress,
   ramsize,
   screenW: prefW = 640,
   screenH: prefH = 480,
@@ -75,10 +104,21 @@ export function startBasiliskEngine({
   canvas: Canvas;
   romBytes: Uint8Array;
   diskBytes: Uint8Array;
+  /** Blocks of `diskBytes` that already differ from the base image (a restored overlay). */
+  restoredBlocks?: { indices: Iterable<number>; blockSize: number };
   /** Read-only side volumes (e.g. Infinite HD stub). */
   extraDisks?: Array<{ name: string; bytes: Uint8Array }>;
   /** Seed files for ExtFS /Shared (relative paths). */
   extfsSeed?: Array<{ relPath: string; bytes: Uint8Array }>;
+  /** Parameter RAM saved by an earlier session; anything but a whole, signed
+   *  image boots from factoryXpram() instead. */
+  xpram?: Uint8Array | null;
+  /** The AppleTalk node a machine with no saved PRAM tries first (its
+   *  factory image's hint, basilisk-xpram.ts). A saved image keeps its own. */
+  factoryNodeHint?: number;
+  /** The machine's Ethernet address (6 bytes, unicast). The engine (patch
+   *  0003) uses it instead of drawing a random one each boot. */
+  etherAddress?: Uint8Array | null;
   ramsize?: number;
   screenW?: number;
   screenH?: number;
@@ -99,6 +139,8 @@ export function startBasiliskEngine({
     new Uint8Array(diskSAB).set(diskBytes);
     const dirtyBitmapSAB = new SharedArrayBuffer(dirtyBitmapByteLength(diskBytes.length));
     const dirtyBits = new Uint8Array(dirtyBitmapSAB);
+    if (restoredBlocks)
+      markRestoredBlocks(dirtyBits, restoredBlocks.indices, restoredBlocks.blockSize);
 
     const etherSAB = new SharedArrayBuffer(ETHER_RING_BYTES);
     const etherWriter = createEtherRingWriter(etherSAB);
@@ -126,43 +168,77 @@ export function startBasiliskEngine({
     let alive = true;
     let paused = false;
     let etherMac: string | null = null;
+    // A machine with no saved parameter RAM boots from the factory image.
+    let latestXpram: Uint8Array = isXpramImage(xpram)
+      ? xpram.slice()
+      : factoryXpram({ nodeHint: factoryNodeHint });
     let extfsFlushResolve: ((files: BasiliskExtfsFile[]) => void) | null = null;
     let mediaResolve: ((ok: boolean) => void) | null = null;
     let destruction: Promise<BasiliskExtfsFile[]> | null = null;
+    /** Set when the engine stopped by itself; it sent its ExtFS files then. */
+    let stoppedFiles: BasiliskExtfsFile[] | null = null;
+    const stoppedListeners: Array<(stop: { reason: string; failed: boolean }) => void> = [];
 
     worker.onmessage = ({ data: m }: MessageEvent<BasiliskWorkerEvent>) => {
       switch (m.type) {
-        case "video":
+        case "video": {
           screenW = m.w;
           screenH = m.h;
           canvas.backing(m.w, m.h);
           break;
-        case "exit":
+        }
+        case "exit": {
+          // The engine's main() returned; the worker already sent the last PRAM
+          // and ExtFS state. The canvas keeps its last frame.
+          if (!alive) return;
           alive = false;
+          stoppedFiles ??= [];
+          const stop = { reason: m.reason ?? "stopped", failed: m.failed === true };
+          if (stop.failed) console.error("[basilisk] engine stopped:", stop.reason);
+          else if (ENGINE_LOG) console.log("[basilisk-engine] stopped:", stop.reason);
+          for (const cb of stoppedListeners.splice(0)) cb(stop);
           break;
-        case "disk-activity":
+        }
+        case "disk-activity": {
           onDiskActivity?.(m.kind, m.id);
           break;
-        case "net-send":
+        }
+        case "net-send": {
           onNetSend?.(m.frame);
           break;
-        case "ether-init":
+        }
+        case "xpram": {
+          const bytes = new Uint8Array(m.bytes);
+          if (isXpramImage(bytes)) latestXpram = bytes;
+          break;
+        }
+        case "engine-log": {
+          console.log("[basilisk-engine]", m.line);
+          break;
+        }
+        case "ether-init": {
           etherMac = m.mac;
           break;
-        case "clip-out":
+        }
+        case "clip-out": {
           if (m.text) void copyText(m.text);
           break;
+        }
         case "cd-ack":
-        case "cd-ejected":
+        case "cd-ejected": {
           mediaResolve?.(true);
           mediaResolve = null;
           break;
+        }
         case "extfs-flush": {
           const files: BasiliskExtfsFile[] = m.files.map((f) => ({
             relPath: f.relPath,
             bytes: new Uint8Array(f.bytes),
           }));
-          extfsFlushResolve?.(files);
+          for (const relPath of m.dirs ?? [])
+            files.push({ relPath, bytes: new Uint8Array(0), dir: true });
+          if (extfsFlushResolve) extfsFlushResolve(files);
+          else stoppedFiles = files; // sent unasked: the engine is stopping itself
           extfsFlushResolve = null;
           break;
         }
@@ -210,6 +286,10 @@ export function startBasiliskEngine({
         screenH: prefH,
         extraDisks: extraPayload,
         extfsSeed: seedPayload,
+        xpram: latestXpram.slice().buffer,
+        etherAddress: etherAddress ? Array.from(etherAddress) : null,
+        engineLog: ENGINE_LOG || DISK_DEBUG,
+        diskDebug: DISK_DEBUG,
       },
       [audio.port],
     );
@@ -266,10 +346,10 @@ export function startBasiliskEngine({
       | { type: "keydown"; mkc: number }
       | { type: "keyup"; mkc: number };
     const inputQueue: InputEv[] = [];
-    let inputFlushTimer = 0;
+    let inputFlushTimer: ReturnType<typeof setTimeout> | null = null;
 
     const flushInput = () => {
-      inputFlushTimer = 0;
+      inputFlushTimer = null;
       if (!inputQueue.length || paused) return;
       if (!tryAcquireUiLock(control)) {
         inputFlushTimer = setTimeout(flushInput, 0);
@@ -289,6 +369,7 @@ export function startBasiliskEngine({
         let i = 0;
         for (; i < inputQueue.length; i++) {
           const ev = inputQueue[i];
+          if (!ev) throw new Error("Basilisk input queue entry is missing");
           if (ev.type === "mousemove") {
             hasPos = true;
             x = ev.x;
@@ -383,7 +464,7 @@ export function startBasiliskEngine({
       const blocks: BasiliskDirtyBlock[] = [];
       const nBlocks = Math.ceil(disk.byteLength / DISK_BLOCK_SIZE);
       for (let i = 0; i < nBlocks; i++) {
-        if (dirtyBits[i >> 3] & (1 << (i & 7))) {
+        if (((dirtyBits[i >> 3] ?? 0) & (1 << (i & 7))) !== 0) {
           const off = i * DISK_BLOCK_SIZE;
           const end = Math.min(off + DISK_BLOCK_SIZE, disk.byteLength);
           const data = new Uint8Array(DISK_BLOCK_SIZE);
@@ -427,6 +508,9 @@ export function startBasiliskEngine({
       readDirtyBlocks(): BasiliskDirtyBlock[] {
         return collectDirtyBlocks();
       },
+      readXpram(): Uint8Array {
+        return latestXpram.slice();
+      },
       async insertCd(image: ArrayBuffer) {
         if (image.byteLength > CD_MAX_BYTES) {
           throw new Error(`CD image too large (max ${String(CD_MAX_BYTES)} bytes)`);
@@ -462,10 +546,19 @@ export function startBasiliskEngine({
       markAudioRunning() {
         Atomics.store(control, INPUT.audioContextRunningFlag, 1);
       },
+      onStopped(cb) {
+        if (alive) stoppedListeners.push(cb);
+      },
       destroy() {
         return (destruction ??= (async () => {
-          alive = false;
           cancelPoll?.();
+          if (!alive && stoppedFiles) {
+            // main() already returned: nothing will answer a stop request.
+            audio.stop();
+            await owner.dispose();
+            return stoppedFiles;
+          }
+          alive = false;
           const flushP = new Promise<BasiliskExtfsFile[]>((resolve) => {
             const t = setTimeout(() => {
               extfsFlushResolve = null;

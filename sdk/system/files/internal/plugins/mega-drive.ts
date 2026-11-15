@@ -1,3 +1,5 @@
+import type { Inspection } from "../plugins.ts";
+
 // Mega Drive / Genesis ROMs identify themselves at the start of the cartridge
 // header. This format knowledge belongs to detection, not the file opener.
 const SIGNATURE_OFFSET = 0x100;
@@ -15,7 +17,7 @@ export function isMegaDriveRom(head: Uint8Array | null | undefined): boolean {
 export async function inspect(
   entry: { path?: string | null },
   io: { readHead(path: string, n?: number): Promise<Uint8Array | null> },
-) {
+): Promise<Inspection | null> {
   if (!entry.path || !isMegaDriveRom(await io.readHead(entry.path, 0x120))) return null;
   return {
     mime: "application/x-sega-mega-drive-rom",

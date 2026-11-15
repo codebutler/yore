@@ -1,3 +1,4 @@
+import { requiredValue as checkedInvariant } from "../../../../platform/required-value.ts";
 // Stateful inbound policy for packets targeting a local guest. Routing has
 // already selected the YoreNet interface; this layer decides only whether the
 // packet may cross from a remote peer into a guest subnet.
@@ -116,13 +117,15 @@ function parseFlow(packet: Uint8Array): Flow | null {
   };
   if (parsed.nextHeader === ICMPV6) {
     if (parsed.payload.length < 8) return null;
-    const type = parsed.payload[0];
+    const type = checkedInvariant(parsed.payload[0], "required parsed.payload[0]");
     if (type !== ECHO_REQUEST && type !== ECHO_REPLY) return null;
     return {
       ...base,
       protocol: ICMPV6,
       icmpType: type,
-      identifier: (parsed.payload[4] << 8) | parsed.payload[5],
+      identifier:
+        (checkedInvariant(parsed.payload[4], "required parsed.payload[4]") << 8) |
+        checkedInvariant(parsed.payload[5], "required parsed.payload[5]"),
     };
   }
   if (parsed.nextHeader === UDP) {
@@ -141,7 +144,7 @@ function parseFlow(packet: Uint8Array): Flow | null {
       protocol: TCP,
       srcPort: read16(parsed.payload, 0),
       destPort: read16(parsed.payload, 2),
-      tcpFlags: parsed.payload[13],
+      tcpFlags: checkedInvariant(parsed.payload[13], "required parsed.payload[13]"),
     };
   }
   return null;
@@ -164,7 +167,10 @@ function reverseKey(flow: Flow): string | null {
 }
 
 function read16(bytes: Uint8Array, offset: number): number {
-  return (bytes[offset] << 8) | bytes[offset + 1];
+  return (
+    (checkedInvariant(bytes[offset], "required bytes[offset]") << 8) |
+    checkedInvariant(bytes[offset + 1], "required bytes[offset + 1]")
+  );
 }
 
 function hex(bytes: Uint8Array): string {

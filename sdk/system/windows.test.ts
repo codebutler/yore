@@ -1,5 +1,7 @@
 import { required as requireFixture } from "../std/testing/required.ts";
 import { fixturePromise } from "../std/testing/promise.ts";
+import { registerWindowSystemAdapter } from "../gui/internal/window-system-adapters.ts";
+import { windowSystemDouble } from "../gui/internal/testing/window-system-double.ts";
 import { registerWindowEffects, windowEffects } from "../platform/renderer/window-effects.ts";
 import { windowAnimationState } from "./windows/internal/window-state.ts";
 import { afterAll, afterEach, beforeAll, expect, test } from "bun:test";
@@ -42,6 +44,7 @@ const scheduler = new ManualUiScheduler();
 const windowSystem = createDesktopWindowSystem(scheduler);
 let unbindWindowSystem = () => {};
 const live = new Set<Window>();
+const adapterReleases: Array<() => void> = [];
 
 beforeAll(() => {
   unbindWindowSystem = bindDesktopWindowSystem(windowSystem);
@@ -52,6 +55,7 @@ beforeAll(() => {
 afterEach(() => {
   for (const win of live) win.dispose();
   live.clear();
+  for (const release of adapterReleases.splice(0).reverse()) release();
 });
 
 afterAll(() => {
@@ -95,7 +99,7 @@ function semanticWindow(options: DoubleOptions = {}): {
     pinned: false,
     unsaved: false,
   };
-  const semantic = {
+  const facade = {
     frameId: () => 1,
     frameState: () => state,
     captureFrameTransition: () => {
@@ -137,7 +141,9 @@ function semanticWindow(options: DoubleOptions = {}): {
     get lifecycle() {
       return lifecycle;
     },
-  } as unknown as Window;
+  };
+  const semantic: Window = facade as unknown as Window;
+  adapterReleases.push(registerWindowSystemAdapter(semantic, windowSystemDouble(facade)));
   const registration = windowSystem.register(semantic);
   semantic.own(() => {
     clearWindowPolicyState(semantic);

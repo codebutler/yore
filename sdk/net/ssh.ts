@@ -32,6 +32,7 @@ export function parseSshArgv(argv: string[]): {
   const rest: string[] = [];
   for (let i = 1; i < argv.length; i++) {
     const a = argv[i];
+    if (a === undefined) return null;
     if (a === "-p" || a === "-P") {
       port = parseInt(argv[++i] || "", 10);
       if (!Number.isFinite(port) || port <= 0) return null;
@@ -45,6 +46,7 @@ export function parseSshArgv(argv: string[]): {
   }
   if (rest.length !== 1) return null;
   const target = rest[0];
+  if (target === undefined) return null;
   const at = target.lastIndexOf("@");
   const user = at >= 0 ? target.slice(0, at) : "user";
   const host = at >= 0 ? target.slice(at + 1) : target;

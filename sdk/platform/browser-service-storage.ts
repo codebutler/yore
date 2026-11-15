@@ -1,3 +1,4 @@
+import { requiredValue as checkedInvariant } from "./required-value.ts";
 import {
   STORES,
   orderedKey,
@@ -167,7 +168,7 @@ async function migrateLegacy(database: IDBDatabase, legacy: LegacyDatabase): Pro
           source.objectStoreNames.contains(store),
         );
         for (const store of names) {
-          const spec = legacy.stores[store];
+          const spec = checkedInvariant(legacy.stores[store], "required legacy.stores[store]");
           const read = await new Promise<Array<[IDBValidKey, unknown]>>((resolve, reject) => {
             const out: Array<[IDBValidKey, unknown]> = [];
             const cursor = source.transaction(store, "readonly").objectStore(store).openCursor();

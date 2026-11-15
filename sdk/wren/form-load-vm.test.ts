@@ -7,10 +7,13 @@ import { required as requireFixture } from "../std/testing/required.ts";
 // waits for a Wren Unload block, and always closes.
 
 import { afterAll, afterEach, describe, expect, test } from "bun:test";
-import { createTestVM } from "./test-vm.ts";
+import { createTestVM, until } from "./test-vm.ts";
 import { createVM } from "./index.ts";
 import { Form } from "../gui/form.ts";
+import { createSandboxEnvironment } from "../gui/internal/sandbox-environment.ts";
 import type { HostBindings } from "./bindings/dispatch.ts";
+import { defineService, implement, method, t, type WrenCallback } from "./bindings/index.ts";
+import { emitWren, reachable } from "./bindings/emit-wren.ts";
 import { recordingEnvironment } from "../gui/test-environment.ts";
 import { installDesktopEnvironment } from "../system/environment/internal/ui-environment.ts";
 
@@ -20,6 +23,34 @@ afterAll(release);
 afterEach(() => void (desk.windows.presented.length = 0));
 
 const THREADS = ["main", "worker"] as const;
+
+/** A block the program hands over through its generated binding (`LoadProbe.nested`), fired by the host the
+ *  moment the program's first `Time.sleep` starts waiting: run while the
+ *  Load that sleeps is parked, as a timer that came due then would be,
+ *  but on the VM's own signal instead of a timer racing the sleep. */
+const LoadProbe = defineService("LoadProbe", {
+  description: "Keeps a callback to fire inside a sleeping Load.",
+  methods: {
+    nested: method({ fn: t.fn({}) }, t.void, "Keep the registered callback."),
+  },
+});
+
+function sleepingLoadBlock() {
+  let block: WrenCallback<Record<string, never>> | null = null;
+  let fired = false;
+  const options = {
+    library: emitWren(reachable([LoadProbe])),
+    hosts: {
+      bindings: [implement(LoadProbe, { nested: ({ fn }) => void (block = fn) })],
+      onWait: (wire: string) => {
+        if (fired || wire !== "std/time.Time.sleep" || block === null) return;
+        fired = true;
+        block({});
+      },
+    },
+  };
+  return { options, fired: () => fired };
+}
 
 describe("Form waits for its Load", () => {
   for (const thread of THREADS)
@@ -140,7 +171,10 @@ form.show()
 `);
       expect(rc).not.toBe(0);
       // The run that never ended failed the load: the form is done.
-      for (let i = 0; i < 50; i++) await new Promise((resolve) => setTimeout(resolve, 10));
+      await until(async () => {
+        await vm.interpret("System.print(form.isClosed())");
+        return out.endsWith("true\n");
+      }, "the ended Load closes the form");
       await vm.interpret("System.print([form.isClosed(), form.isLoaded()])");
       expect(out).toContain("[true, false]");
       expect(desk.windows.presented).toHaveLength(0);
@@ -198,19 +232,23 @@ System.print("after")
       }
     });
 
+  // The nested block is fired the moment the Load starts sleeping (the
+  // bindings' onWait), not by a timer: a 5 ms timer raced the worker VM
+  // reaching its sleep, and when it fired first the block ran after the
+  // Load instead of inside it.
   for (const thread of THREADS)
     test(`a block that runs nested in a sleeping Load is inside it: its show() does not deadlock (${thread})`, async () => {
-      const vm = await createTestVM({ thread, stdlib: true });
+      const nested = sleepingLoadBlock();
+      const vm = await createTestVM({ thread, stdlib: true, ...nested.options });
       try {
         const rc = await Promise.race([
           vm.interpret(`import "gui/form" for Form
 import "std/time" for Time
-import "std/timers" for Timers
 var form = Form.new().title("Nested")
 form.onLoad {|e|
-  Timers.after(5) {
+  LoadProbe.nested {
     form.show()
-    System.print("timer showed")
+    System.print("nested showed")
   }
   Time.sleep(60)
   System.print("load ends")
@@ -226,7 +264,8 @@ System.print("shown")
         ]);
         expect(rc).toBe(0);
         expect(vm.errors()).toEqual([]);
-        expect(vm.output()).toBe("timer showed\nload ends\nshown\n");
+        expect(nested.fired()).toBe(true);
+        expect(vm.output()).toBe("nested showed\nload ends\nshown\n");
       } finally {
         await vm.dispose();
       }
@@ -271,18 +310,18 @@ System.print("shown")
 
   for (const thread of THREADS)
     test(`a Load nested in another form's sleeping Load may show the sleeping one (${thread})`, async () => {
-      const vm = await createTestVM({ thread, stdlib: true });
+      const nested = sleepingLoadBlock();
+      const vm = await createTestVM({ thread, stdlib: true, ...nested.options });
       try {
         const rc = await Promise.race([
           vm.interpret(`import "gui/form" for Form
 import "std/time" for Time
-import "std/timers" for Timers
 var a = Form.new().title("A")
 var b = Form.new().title("B")
 a.onLoad {|e|
-  Timers.after(5) {
+  LoadProbe.nested {
     b.show()
-    System.print("timer showed b")
+    System.print("nested showed b")
   }
   Time.sleep(60)
   System.print("a load ends")
@@ -302,7 +341,8 @@ System.print("shown")
         ]);
         expect(rc).toBe(0);
         expect(vm.errors()).toEqual([]);
-        expect(vm.output()).toBe("b load\ntimer showed b\na load ends\nshown\n");
+        expect(nested.fired()).toBe(true);
+        expect(vm.output()).toBe("b load\nnested showed b\na load ends\nshown\n");
         expect(desk.windows.presented.map((p) => p.window.getTitle())).toEqual(["A", "B"]);
       } finally {
         await vm.dispose();
@@ -311,26 +351,76 @@ System.print("shown")
 
   for (const thread of THREADS)
     test(`close() runs an async Unload to its end before the form goes (${thread})`, async () => {
-      const vm = await createTestVM({ thread, stdlib: true });
+      const sandbox = createSandboxEnvironment();
+      const entered = Promise.withResolvers<undefined>();
+      const gate = Promise.withResolvers<undefined>();
+      const trace: string[] = [];
+      let bindings!: HostBindings;
+      const vm = await createTestVM({
+        thread,
+        stdlib: true,
+        hosts: {
+          bindings: [],
+          caller: () => ({ environment: sandbox.environment }),
+          onBindings: (made) => void (bindings = made),
+          onWait: (wire) => void trace.push(`wait ${wire}`),
+          onBlockSettled: ({ kind, id, failed }) =>
+            void trace.push(`${kind} ${String(id)} failed=${String(failed)}`),
+        },
+        methods: {
+          "probe.unloading": () =>
+            bindings.park(() => {
+              trace.push("unload parked");
+              entered.resolve(undefined);
+              return gate.promise.then(() => "null");
+            }),
+        },
+      });
       try {
-        const rc = await vm.interpret(`import "gui/form" for Form
-import "std/time" for Time
+        const closing = vm.interpret(`import "gui/form" for Form
 var form = Form.new().title("Closing")
 form.onUnload {|e|
   System.print("unload begins")
-  Time.sleep(20)
+  Host.callJSON("probe.unloading", null)
   System.print("unload ends, closed %(form.isClosed())")
 }
 form.show()
 form.close()
 System.print("closed %(form.isClosed())")
 `);
-        expect(vm.errors()).toEqual([]);
-        expect(rc).toBe(0);
-        // Closed from close() on, while its Unload still runs.
-        expect(vm.output()).toBe("unload begins\nunload ends, closed true\nclosed true\n");
+        // Synchronize with the parked Unload itself. A timer cannot tell us
+        // whether the VM reached it on a loaded worker. Keep the wait/block
+        // trace in assertion failures so an ordering regression is actionable.
+        await Promise.race([
+          entered.promise,
+          closing.then(() => {
+            throw new Error(
+              `close answered before Unload parked: ${trace.join("; ")}; ${JSON.stringify(vm.errors())}`,
+            );
+          }),
+        ]);
+        const form = requireFixture(sandbox.windows[0], "expected sandbox.windows[0]")
+          .window as Form;
+        expect([form.isClosed(), form.isLoaded(), form.isVisible()], trace.join("\n")).toEqual([
+          true,
+          true,
+          true,
+        ]);
+        expect(form.lifecycle).toBe("mounted");
+        expect(vm.output()).toBe("unload begins\n");
+        gate.resolve(undefined);
+        const rc = await closing;
+        expect(vm.errors(), trace.join("\n")).toEqual([]);
+        expect(rc, trace.join("\n")).toBe(0);
+        expect(vm.output(), trace.join("\n")).toBe(
+          "unload begins\nunload ends, closed true\nclosed true\n",
+        );
+        expect([form.isClosed(), form.isLoaded(), form.isVisible()]).toEqual([true, false, false]);
+        expect(form.lifecycle).toBe("disposed");
       } finally {
+        gate.resolve(undefined);
         await vm.dispose();
+        await sandbox.environment.dispose();
       }
     });
 

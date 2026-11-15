@@ -38,7 +38,8 @@ function parseArgs(argv) {
   const args = {};
   for (let i = 0; i < argv.length; i += 2) {
     const key = argv[i]?.replace(/^--/, "");
-    if (!key || argv.at(i + 1) === undefined) throw new Error(`bad argument near ${argv[i]}`);
+    if (!key || argv.at(i + 1) === undefined)
+      throw new Error(`bad argument near ${String(argv[i])}`);
     args[key] = argv[i + 1];
   }
   if (!args.url || !args.out || !["dom", "skia"].includes(args.renderer))
@@ -99,7 +100,7 @@ function makeRunner(session) {
       if (typeof page === "string")
         return failure(page.replace(/^Evaluation error: /, ""), optional);
     } catch {}
-    return failure(`agent-browser ${args[0]} failed: ${detail.slice(0, 2000)}`, optional);
+    return failure(`agent-browser ${String(args[0])} failed: ${detail.slice(0, 2000)}`, optional);
   };
   /** @param {string} expression @param {{optional?:boolean,timeout?:number}} [options] @returns {unknown} */
   const evaluate = (expression, options) => {
@@ -291,7 +292,7 @@ async function main() {
       console.log(
         record.status === "ok"
           ? `${String(record.windows.length)} window(s)`
-          : `${record.status}${record.error ? `: ${record.error.split("\n")[0]}` : ""}`,
+          : `${record.status}${record.error ? `: ${String(record.error.split("\n")[0])}` : ""}`,
       );
       writeFileSync(join(out, "manifest.json"), JSON.stringify(manifest, null, 2) + "\n");
     }

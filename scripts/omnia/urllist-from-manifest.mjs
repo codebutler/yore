@@ -21,7 +21,7 @@ const OUT_DIR = "data/omnia-images";
 /** @param {string} canonicalUnderscored */
 function originalUrl(canonicalUnderscored) {
   const md5 = createHash("md5").update(canonicalUnderscored).digest("hex");
-  return `https://upload.wikimedia.org/wikipedia/commons/${md5[0]}/${md5[0]}${md5[1]}/${encodeURIComponent(canonicalUnderscored)}`;
+  return `https://upload.wikimedia.org/wikipedia/commons/${String(md5[0])}/${String(md5[0])}${String(md5[1])}/${encodeURIComponent(canonicalUnderscored)}`;
 }
 
 /** @param {string} path */

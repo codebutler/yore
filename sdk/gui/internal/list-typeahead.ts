@@ -1,4 +1,5 @@
 import { now } from "../../std/time.ts";
+import { requiredItem } from "../../std/array.ts";
 
 /** One collection's prefix search, shared by grid and column navigation. */
 export class ListTypeAhead {
@@ -19,7 +20,7 @@ export class ListTypeAhead {
     this.#at = time;
     for (let step = 1; step <= items.length; step++) {
       const index = (current + step) % items.length;
-      const item = items[index];
+      const item = requiredItem(items, index);
       if (selectable(item) && label(item).toLowerCase().startsWith(this.#prefix)) return index;
     }
     return -1;

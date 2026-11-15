@@ -1,3 +1,6 @@
+import { bindCompressionHost } from "../../../platform/compression.ts";
+import { streamCompressionHost } from "../../../platform/stream-compression.ts";
+
 // The chunk worker: FastCDC + SHA-256 + deflate-raw for version snapshots
 // (chunk-codec.ts), off the main thread per .claude/rules/workers.md — a
 // multi-megabyte file is hundreds of hashes and compressions.
@@ -8,6 +11,7 @@
 import { encodeStream, type EncodedChunk } from "./chunk-codec.ts";
 
 import type { ChunkRequest, ChunkReply } from "./chunk-protocol.ts";
+bindCompressionHost(streamCompressionHost);
 const scope = self as unknown as {
   onmessage: ((e: MessageEvent<ChunkRequest>) => unknown) | null;
   postMessage(message: ChunkReply, transfer?: Transferable[]): void;

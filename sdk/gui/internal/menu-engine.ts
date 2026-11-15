@@ -22,7 +22,6 @@
 // sdk/gui stays decoupled from js/: keyboard handling is a value-only platform
 // capability. Surface style adoption is renderer-owned.
 
-import { requiredValue } from "./invariant.ts";
 import { Color } from "../../std/color.ts";
 import { Box } from "./widgets/box.ts";
 import { Icon } from "./widgets/icon.ts";
@@ -31,6 +30,9 @@ import { accentColor, em, foregroundColor, px, type Widget } from "./widgets/wid
 import type { WidgetId } from "../../platform/renderer/types.ts";
 import { MenuIndicator } from "./widgets/menu-indicator.ts";
 import { captionContent, captionText, parseMnemonic } from "./mnemonic.ts";
+import { requiredItem } from "../../std/array.ts";
+import { requiredValue } from "./invariant.ts";
+import { observeActionFailure } from "./action-completion.ts";
 
 /** A row label shown as written: its `&`s are not access keys (a file's
  *  name in a Recents menu). */
@@ -50,7 +52,6 @@ import {
 } from "./floating-layer.ts";
 import type { UiEnvironment, UiScheduler } from "../../platform/ui-environment.ts";
 import { widgetKernel } from "./widget-kernel-access.ts";
-import { itemAt } from "../../std/array.ts";
 // ── Public types ──
 
 export interface MenuItem {
@@ -368,7 +369,8 @@ export class MenuStack<T = unknown> {
    *  see a still-registered, mid-close entry. */
   closeFrom(depth: number): void {
     while (this.entries.length > depth) {
-      const ctrl = requiredValue(this.entries.pop(), "menu-engine.ts: expected this.entries.pop()");
+      const ctrl = requiredItem(this.entries, this.entries.length - 1);
+      this.entries.pop();
       ctrl.teardown();
       ctrl.onClose?.();
     }
@@ -508,7 +510,7 @@ function wireMenuKeyboard(
       return true;
     }
     if (e.key === "ArrowRight") {
-      const it = itemAt(items, active);
+      const it = items[active];
       if (it?.expand) {
         it.expand();
         return true;
@@ -523,7 +525,9 @@ function wireMenuKeyboard(
       return false;
     }
     if (e.key === "Enter" || e.key === " ") {
-      const ret = items[active].activate();
+      const item = items[active];
+      if (!item) return false;
+      const ret = item.activate();
       // A selected leaf dismisses the whole menu stack, just like the
       // pointer path in buildRow. Escape/ArrowLeft still close only the
       // current submenu level so keyboard users can walk back up.
@@ -541,15 +545,19 @@ function wireMenuKeyboard(
         .map((it, i) => (it.accessKey === e.key.toLowerCase() ? i : -1))
         .filter((i) => i >= 0);
       if (marked.length === 1) {
-        const it = items[marked[0]];
-        active = requiredValue(marked[0], "menu-engine.ts: expected marked[0]");
+        const index = marked[0];
+        const it = index === undefined ? undefined : items[index];
+        if (index === undefined || !it) return false;
+        active = index;
         applyHighlight(items, active);
         const ret = it.activate();
         if (ret !== false) (opts.onActivateClose ?? onClose)();
         return true;
       }
       if (marked.length > 1) {
-        active = marked.find((i) => i > active) ?? marked[0];
+        const next = marked.find((i) => i > active) ?? marked[0];
+        if (next === undefined) return false;
+        active = next;
         applyHighlight(items, active);
         return true;
       }
@@ -575,7 +583,7 @@ function applyHighlight(items: KbRow[], idx: number): void {
   for (let i = 0; i < items.length; i++) {
     const item = items[i];
     const highlighted = i === idx;
-    item.setHighlighted(highlighted);
+    item?.setHighlighted(highlighted);
   }
   items[idx]?.row.scrollIntoView();
 }
@@ -616,23 +624,20 @@ function teardownLevel(ctrl: LevelCtrl): void {
   ctrl.keyboard?.dispose();
   ctrl.parentRow?.setOpen(false);
   const from = ctrl.from ?? { x: 0, y: 0 };
-  void ctrl.surface
-    .exit({ opacity: 0, translateX: px(from.x), translateY: px(from.y) }, SLIDE_MS)
-    .then(() => {
-      ctrl.surface.close();
-    });
+  observeActionFailure(
+    ctrl.surface
+      .exit({ opacity: 0, translateX: px(from.x), translateY: px(from.y) }, SLIDE_MS)
+      .then(() => {
+        ctrl.surface.close();
+      }),
+    "[menu] close rejected:",
+  );
   menuContext(ctrl.environment).safeZone.end();
 }
 
-interface RootAnchor {
-  mode: "point" | "rect";
-  x?: number;
-  y?: number;
-  bounds?: Bounds;
-  placement?: Placement;
-  matchWidth?: boolean;
-  cursorGap?: number;
-}
+type RootAnchor =
+  | { mode: "point"; x: number; y: number; cursorGap?: number }
+  | { mode: "rect"; bounds: Bounds; placement?: Placement; matchWidth?: boolean };
 
 interface MountOpts {
   environment: UiEnvironment;
@@ -792,9 +797,10 @@ function layoutLevel(ctrl: LevelCtrl, opts: MountOpts): void {
   let anchor: Bounds | null = null;
 
   if (opts.attachTo) {
-    const parentRect = opts.attachTo.parentCtrl.surface.measureLayout();
+    const attachment = opts.attachTo;
+    const parentRect = attachment.parentCtrl.surface.measureLayout();
     anchor = parentRect;
-    const rowRect = opts.attachTo.parentRow.measureLayout();
+    const rowRect = attachment.parentRow.measureLayout();
     const { left, top, side } = placeFlyoutMenu(parentRect, rowRect, menuW, menuH, vp);
     ctrl.surface.position(left, top);
     opts.attachTo.parentRow.setOpen(true);
@@ -805,10 +811,7 @@ function layoutLevel(ctrl: LevelCtrl, opts: MountOpts): void {
         cursorY: opts.cursor.y,
         side,
         onActive: (active) => {
-          for (const { row } of requiredValue(
-            opts.attachTo,
-            "menu-engine.ts: expected opts.attachTo",
-          ).parentCtrl.rows) {
+          for (const { row } of attachment.parentCtrl.rows) {
             row.setHoverSuppressed(active);
           }
         },
@@ -816,26 +819,15 @@ function layoutLevel(ctrl: LevelCtrl, opts: MountOpts): void {
     }
   } else if (opts.root?.mode === "point") {
     const gap = opts.root.cursorGap ?? 0;
-    const y = requiredValue(opts.root.y, "menu-engine.ts: expected opts.root.y") - gap;
-    anchor = {
-      left: requiredValue(opts.root.x, "menu-engine.ts: expected opts.root.x"),
-      right: requiredValue(opts.root.x, "menu-engine.ts: expected opts.root.x"),
-      top: y,
-      bottom: y,
-    };
-    const { left, top, maxHeight } = placeRootMenu(
-      requiredValue(opts.root.x, "menu-engine.ts: expected opts.root.x"),
-      y,
-      menuW,
-      menuH,
-      vp,
-    );
+    const y = opts.root.y - gap;
+    anchor = { left: opts.root.x, right: opts.root.x, top: y, bottom: y };
+    const { left, top, maxHeight } = placeRootMenu(opts.root.x, y, menuW, menuH, vp);
     ctrl.surface.position(left, top);
     if (maxHeight != null) {
       ctrl.surface.maxH(maxHeight).scrollY();
     }
   } else if (opts.root?.mode === "rect") {
-    const bounds = requiredValue(opts.root.bounds, "menu-engine.ts: expected opts.root.bounds");
+    const bounds = opts.root.bounds;
     anchor = bounds;
     const { left, top } = computePlacement(
       bounds,
@@ -886,7 +878,7 @@ function layoutLevel(ctrl: LevelCtrl, opts: MountOpts): void {
 }
 
 function openChildren(it: MenuItem, row: MenuRow, ctrl: LevelCtrl, cursor: Point | null): void {
-  const itemsRaw = requiredValue(it.items, "menu-engine.ts: expected it.items");
+  const itemsRaw = requiredValue(it.items, "menu-engine.ts: expected submenu items");
   void resolveItems(itemsRaw).then((items) => {
     // Re-check: this level might have been torn down while items resolved.
     if (ctrl.closed || ctrl.surface.lifecycle !== "mounted") return;
@@ -1025,9 +1017,9 @@ function buildRow(
     });
     activate = () => {
       try {
-        const owner = ctrl.environment.retirement;
-        const completion = it.action ? it.action() : it.run?.();
-        if (completion) owner.own(completion);
+        if (it.action)
+          observeActionFailure(Promise.resolve(it.action()), "[menu] action rejected:");
+        else if (it.run) observeActionFailure(Promise.resolve(it.run()), "[menu] action rejected:");
       } catch (err) {
         console.error("[menu] action threw:", err);
       }
@@ -1073,6 +1065,7 @@ function buildRow(
           }
         : () => {
             activate?.();
+            return undefined;
           },
     expand: hasSub
       ? () => {

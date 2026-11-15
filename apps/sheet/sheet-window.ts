@@ -181,7 +181,7 @@ export function createSheetDriver(sheet: Sheet, formula: Input, entry: SheetEntr
     const ids = new Set<string>();
     if (cell.bold) ids.add("bold");
     if (cell.italic) ids.add("italic");
-    if (cell.align) ids.add("align" + cell.align[0].toUpperCase() + cell.align.slice(1));
+    if (cell.align) ids.add("align" + cell.align.charAt(0).toUpperCase() + cell.align.slice(1));
     if (cell.fmt) ids.add("fmt:" + cell.fmt);
     entry.view.setCellRef(cellRef(entry.active.col, entry.active.row));
     entry.view.setActiveButtons(ids);
@@ -342,7 +342,8 @@ export function createSheetDriver(sheet: Sheet, formula: Input, entry: SheetEntr
         cell.align = cell.align === "right" ? undefined : "right";
       },
     };
-    if (propertyAt(mutators, cmd)) applyCellMutation(STYLE_LABELS[cmd] ?? cmd, mutators[cmd]);
+    const mutate = propertyAt(mutators, cmd);
+    if (mutate) applyCellMutation(STYLE_LABELS[cmd] ?? cmd, mutate);
   }
 
   function applyFmt(fmt: string): void {
@@ -421,6 +422,7 @@ export function createSheetDriver(sheet: Sheet, formula: Input, entry: SheetEntr
     if (index < 0) return;
     entry.history?.record(IMAGE_ACTION_LABELS[action.type]);
     const image = entry.state.images[index];
+    if (!image) throw new RangeError(`Sheet image index ${index} is out of range`);
     if (action.type === "delete") {
       entry.state.images.splice(index, 1);
       entry.selectedImageId = null;

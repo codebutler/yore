@@ -38,6 +38,7 @@
 
 import { promiseFrom } from "../std/promise.ts";
 import type { Widget } from "../gui/toolkit.ts";
+import type { Command } from "../gui/commands.ts";
 import type { JsonValue } from "../std/json-value.ts";
 import { YoreError } from "../std/errors.ts";
 import {
@@ -257,6 +258,22 @@ export class TestForm {
    */
   lookup(name: string): Widget {
     return this.driver.lookup(name);
+  }
+
+  /**
+   * The form's command `name`: whether it is enabled or checked, and its label and icon, as the form has them now.
+   *
+   * @example
+   * ```wren
+   * import "system/testing" for TestRun
+   * if (false) {
+   *   var form = TestRun.start()
+   *   System.print(form.command("save").isEnabled())
+   * }
+   * ```
+   */
+  command(name: string): Command {
+    return this.driver.command(name);
   }
 
   /**
@@ -1160,7 +1177,67 @@ export class FakeFiles {
   list(folder: string): string[] {
     return [...this.files.list(folder)];
   }
+
+  /**
+   * Takes the file at path away, as another program deleting it would (no watch hears it).
+   *
+   * @example
+   * ```wren
+   * import "system/testing" for Fake
+   * Fake.files.write("/Home/a.txt", "milk")
+   * Fake.files.remove("/Home/a.txt")
+   * System.print(Fake.files.exists("/Home/a.txt")) //> false
+   * ```
+   */
+  remove(path: string): void {
+    this.files.remove(path);
+  }
+
+  /**
+   * Runs `fn` while the program's next file call of this kind is in flight: what another program does meanwhile.
+   *
+   * The kinds are "read" (readText), "write" (write, writeText, writeById),
+   * "remove" (remove, removeById), "uniqueName" and "list". The block runs
+   * before that call answers, so it tests what the program does when
+   * something changes during a file wait. Each `onNext` is used once.
+   *
+   * @example
+   * ```wren
+   * import "system/testing" for Fake
+   * import "system/files" for Files
+   * if (false) {
+   *   Fake.files.write("/Home/a.txt", "milk")
+   *   Fake.files.onNext("read") { Fake.files.write("/Home/a.txt", "eggs") }
+   *   System.print(Files.readText("/Home/a.txt")) // eggs: the block ran first
+   * }
+   * ```
+   * @wren-callback fn once
+   */
+  onNext(operation: FakeFileOperation, fn: () => void): void {
+    this.files.onNext(operation, fn);
+  }
+
+  /**
+   * Makes the program's next file call of this kind fail with `message`, as a full disk or a vanished file would.
+   *
+   * @example
+   * ```wren
+   * import "system/testing" for Fake
+   * import "system/files" for Files
+   * if (false) {
+   *   Fake.files.write("/Home/a.txt", "milk")
+   *   Fake.files.failNext("read", "disk on fire")
+   *   System.print(Fiber.new { Files.readText("/Home/a.txt") }.try()) // disk on fire
+   * }
+   * ```
+   */
+  failNext(operation: FakeFileOperation, message: string): void {
+    this.files.failNext(operation, message);
+  }
 }
+
+/** A kind of file call (`Fake.files.onNext`): "read", "write", "remove", "uniqueName" or "list". */
+export type FakeFileOperation = "read" | "write" | "remove" | "uniqueName" | "list";
 
 /**
  * The web of a test: what each URL answers, and which URLs the program asked for.

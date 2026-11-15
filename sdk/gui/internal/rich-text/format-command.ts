@@ -1,7 +1,13 @@
-import { itemAt } from "../../../std/array.ts";
 import type { RichTextFormatCommand } from "../../../platform/renderer/rich-text-contract.ts";
 import type { RichEditingInput } from "../../../platform/renderer/rich-editing-contract.ts";
 import type { RichParagraphTag } from "../../../platform/renderer/rich-editing-contract.ts";
+
+const isRichParagraphTag = (value: string): value is RichParagraphTag =>
+  value === "P" ||
+  value === "DIV" ||
+  value === "PRE" ||
+  value === "BLOCKQUOTE" ||
+  /^H[1-6]$/.test(value);
 
 /** Translate the existing retained toolbar vocabulary once in the shared owner.
  * Clipboard and color have dedicated typed operations with host/lifetime rules. */
@@ -37,10 +43,13 @@ export function richFormatInput(command: RichTextFormatCommand, value?: string):
       const match = /^(?:<(P|DIV|PRE|BLOCKQUOTE|H[1-6])>|(P|DIV|PRE|BLOCKQUOTE|H[1-6]))$/i.exec(
         value?.trim() ?? "",
       );
-      if (!match) throw new Error("Invalid rich paragraph format");
+      const tag = match?.[1] ?? match?.[2];
+      const normalizedTag = tag?.toUpperCase();
+      if (!normalizedTag || !isRichParagraphTag(normalizedTag))
+        throw new Error("Invalid rich paragraph format");
       return {
         type: "format-block",
-        tag: (itemAt(match, 1) ?? match[2]).toUpperCase() as RichParagraphTag,
+        tag: normalizedTag,
       };
     }
     case "fontName": {

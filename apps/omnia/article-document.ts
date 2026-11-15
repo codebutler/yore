@@ -41,7 +41,20 @@ export function xrefHref(title: string): string {
 /** The cross-referenced title an `omnia:` address names, or null. */
 export function xrefTitle(href: string): string | null {
   const match = /^omnia:xref\?title=(.*)$/.exec(href);
-  return match ? decodeURIComponent(match[1]) : null;
+  const title = match?.[1];
+  return title === undefined ? null : decodeURIComponent(title);
+}
+
+function requiredAt<T>(values: readonly T[], index: number, label: string): T {
+  const value = values[index];
+  if (value === undefined) throw new RangeError(`${label} index ${index} is out of range`);
+  return value;
+}
+
+function requiredCapture(match: RegExpExecArray, index: number, label: string): string {
+  const value = match[index];
+  if (value === undefined) throw new Error(`Missing ${label} capture`);
+  return value;
 }
 
 const ENTITIES: Record<string, string> = {
@@ -71,7 +84,10 @@ function decode(text: string): string {
 function attributes(source: string): Map<string, string> {
   const out = new Map<string, string>();
   for (const match of source.matchAll(/([a-z-]+)\s*=\s*(["'])(.*?)\2/gi))
-    out.set(match[1].toLowerCase(), decode(match[3]));
+    out.set(
+      requiredCapture(match, 1, "attribute name").toLowerCase(),
+      decode(requiredCapture(match, 3, "attribute value")),
+    );
   return out;
 }
 
@@ -90,9 +106,9 @@ function tokenize(html: string): Token[] {
   for (const match of html.matchAll(pattern)) {
     if (match.index > at) out.push({ type: "text", text: decode(html.slice(at, match.index)) });
     out.push({
-      type: match[1] ? "close" : "open",
-      tag: match[2].toLowerCase(),
-      attrs: attributes(match[3]),
+      type: requiredCapture(match, 1, "tag slash") ? "close" : "open",
+      tag: requiredCapture(match, 2, "tag name").toLowerCase(),
+      attrs: attributes(requiredCapture(match, 3, "tag attributes")),
     });
     at = match.index + match[0].length;
   }
@@ -143,7 +159,7 @@ export function articleDocument(title: string, html: string): OmniaArticle {
   let nationMedia = false;
   let heading = false;
 
-  const root = (): Frame => frames[0];
+  const root = (): Frame => requiredAt(frames, 0, "Article root frame");
   const startText = () => {
     frames = [{ tag: "", attrs: new Map(), parts: [] }];
   };
@@ -153,7 +169,8 @@ export function articleDocument(title: string, html: string): OmniaArticle {
     return value;
   };
   const closeFrames = (): Run => {
-    while (frames.length > 1) closeInline(frames[frames.length - 1].tag);
+    while (frames.length > 1)
+      closeInline(requiredAt(frames, frames.length - 1, "Article frame").tag);
     return run(...root().parts);
   };
   const wrap = (frame: Frame): Run => {
@@ -179,12 +196,13 @@ export function articleDocument(title: string, html: string): OmniaArticle {
   };
   const closeInline = (tag: string) => {
     let index = frames.length - 1;
-    while (index > 0 && frames[index].tag !== tag) index--;
+    while (index > 0 && requiredAt(frames, index, "Article frame").tag !== tag) index--;
     if (index <= 0) return;
     while (frames.length > index) {
       const frame = frames.pop();
-      if (!frame) throw new TypeError("Article inline parser lost an open frame");
-      frames[frames.length - 1].parts.push(wrap(frame));
+      const parent = frames[frames.length - 1];
+      if (!frame || !parent) throw new Error("Inline article frame stack is malformed");
+      parent.parts.push(wrap(frame));
     }
   };
   const loose = (text: string) => {
@@ -195,7 +213,8 @@ export function articleDocument(title: string, html: string): OmniaArticle {
       startText();
       paragraphClass = "";
     }
-    frames[frames.length - 1].parts.push(text);
+    const frame = requiredAt(frames, frames.length - 1, "Article text frame");
+    frame.parts.push(text);
   };
   const flushParagraph = () => {
     if (!frames.length) return;

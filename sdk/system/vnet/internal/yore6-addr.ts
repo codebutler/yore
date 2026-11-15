@@ -1,3 +1,4 @@
+import { requiredValue as checkedInvariant } from "../../../platform/required-value.ts";
 import { propertyAt } from "../../../std/record.ts";
 // yore6-addr.ts — identity-namespaced pubkey ↔ IPv6 under the yore6 sink prefix.
 // Pure leaf: no DOM/network. Golden vectors in yore6-addr.test.ts freeze the
@@ -138,11 +139,18 @@ export interface Yore6Decoded {
 export function fromIpv6(addr: string | Uint8Array): Yore6Decoded | null {
   const bytes = typeof addr === "string" ? tryParseIp6(addr) : new Uint8Array(addr);
   if (!bytes || !isYore6Address(bytes)) return null;
-  const code = (bytes[6] << 8) | bytes[7];
+  const codeByte = bytes[6];
+  const identityByte = bytes[7];
+  if (codeByte === undefined || identityByte === undefined) return null;
+  const code = (codeByte << 8) | identityByte;
   const identity = CODE_TO_IDENTITY[code];
   if (!identity) return null;
   let hint = "";
-  for (let i = 8; i < 16; i++) hint += bytes[i].toString(16).padStart(2, "0");
+  for (let i = 8; i < 16; i++) {
+    const byte = bytes[i];
+    if (byte === undefined) return null;
+    hint += byte.toString(16).padStart(2, "0");
+  }
   return { identity, pubkeyHint: hint, bytes };
 }
 
@@ -180,9 +188,9 @@ function bytesEqual(a: Uint8Array, b: Uint8Array): boolean {
 export function pubkeyFromDnsLabel(label: string): string | null {
   const s = (label || "").trim().toLowerCase();
   const m64 = /(?:^|-)([0-9a-f]{64})$/.exec(s);
-  if (m64) return m64[1];
+  if (m64) return checkedInvariant(m64[1], "required m64[1]");
   const m32 = /(?:^|-)([0-9a-f]{32})$/.exec(s);
-  if (m32) return m32[1];
+  if (m32) return checkedInvariant(m32[1], "required m32[1]");
   if (/^[0-9a-f]{64}$/.test(s) || /^[0-9a-f]{32}$/.test(s)) return s;
   return null;
 }
@@ -197,10 +205,10 @@ export function pubkeyFromSplitDnsRest(rest: string): string | null {
   const parts = r.split(".");
   if (parts.length !== 2) return null;
   const [left, right] = parts;
-  if (!right || !/^[0-9a-f]{32}$/.test(right)) return null;
+  if (!left || !right || !/^[0-9a-f]{32}$/.test(right)) return null;
   if (/^[0-9a-f]{32}$/.test(left)) return left + right;
   const m = /-([0-9a-f]{32})$/.exec(left);
-  if (m) return m[1] + right;
+  if (m?.[1]) return m[1] + right;
   return null;
 }
 
@@ -279,7 +287,11 @@ export function hostLanAddress(identity: string, pubkeyHex: string): string {
 export function isKeyedLanAddress(addr: string | Uint8Array): boolean {
   const bytes = typeof addr === "string" ? tryParseIp6(addr) : addr;
   if (!bytes || bytes.length !== 16) return false;
-  return bytes[0] === 0xfd && bytes[1] === 0xcb && (bytes[2] & 0xf0) === 0xa0;
+  return (
+    bytes[0] === 0xfd &&
+    bytes[1] === 0xcb &&
+    (checkedInvariant(bytes[2], "required bytes[2]") & 0xf0) === 0xa0
+  );
 }
 
 /**
@@ -290,10 +302,11 @@ export function isKeyedLanAddress(addr: string | Uint8Array): boolean {
 export function fromLanAddress(addr: string | Uint8Array): Yore6LanDecoded | null {
   const bytes = typeof addr === "string" ? tryParseIp6(addr) : new Uint8Array(addr);
   if (!bytes || !isKeyedLanAddress(bytes)) return null;
-  const identity = CODE_TO_IDENTITY[bytes[2] & 0x0f];
+  const identity = CODE_TO_IDENTITY[checkedInvariant(bytes[2], "required bytes[2]") & 0x0f];
   if (!identity) return null;
   let hint = "";
-  for (let i = 3; i < 8; i++) hint += bytes[i].toString(16).padStart(2, "0");
+  for (let i = 3; i < 8; i++)
+    hint += checkedInvariant(bytes[i], "required bytes[i]").toString(16).padStart(2, "0");
   return { identity, keyHint40: hint, iid: bytes.slice(8, 16) };
 }
 

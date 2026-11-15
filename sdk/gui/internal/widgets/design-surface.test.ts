@@ -455,6 +455,33 @@ describe("nested items", () => {
     s.mounted.dispose();
   });
 
+  test("a held tool shows its container and its landing box, kept inside; createAt lands there", () => {
+    const s = setup([frame, child, loose]);
+    const chrome = s.surface.childNodes[2];
+    const px = (w: (typeof chrome.childNodes)[number], key: "left" | "top" | "width" | "height") =>
+      (w.state.layout[key] as { value: number }).value;
+    // Over the frame at (95, 63): snapped to (80, 40) in its frame, then
+    // kept inside it — a 60 × 50 box in a 100 × 80 frame starts at 40, 30.
+    s.surface.dropPreview({ x: 95, y: 63, width: 60, height: 50 });
+    expect(chrome.childNodes).toHaveLength(2);
+    const [container, box] = chrome.childNodes;
+    expect([px(container!, "left"), px(container!, "top"), px(container!, "width")]).toEqual([
+      20, 20, 100,
+    ]);
+    expect([px(box!, "left"), px(box!, "top"), px(box!, "width"), px(box!, "height")]).toEqual([
+      60, 50, 60, 50,
+    ]);
+    expect(s.surface.createAt("thing", 95, 63)).toBe(true);
+    expect(s.surface.getDropPreview()).toBeNull();
+    expect(chrome.childNodes).toHaveLength(0);
+    expect(s.changes.at(-1)).toMatchObject({ type: "create", parent: "frame", x: 80, y: 40 });
+    // Outside the surface: nothing shows, nothing is made.
+    s.surface.dropPreview({ x: 400, y: 10, width: 60, height: 50 });
+    expect(chrome.childNodes).toHaveLength(0);
+    expect(s.surface.createAt("thing", 400, 10)).toBe(false);
+    s.mounted.dispose();
+  });
+
   test("a child moves within its container, clamped to it", () => {
     const s = setup([frame, child, loose]);
     s.pointer("down", 35, 35);
@@ -638,6 +665,19 @@ describe("flow containers", () => {
       });
     return { items, selection, tool, changes, surface, layer, wa, wb, pointer, mounted, renderer };
   }
+
+  test("a held tool over a row shows the insertion line; createAt lands at that index", () => {
+    const s = flowSetup();
+    // Between a (25–65) and b (75–175).
+    s.surface.dropPreview({ x: 70, y: 40, width: 40, height: 30 });
+    const chrome = s.surface.childNodes[2];
+    // The row's highlight, then the line (no box: the row places it).
+    expect(chrome.childNodes).toHaveLength(2);
+    expect(chrome.childNodes[1]!.state.paint.background).toBeTruthy();
+    s.surface.createAt("thing", 70, 40);
+    expect(s.changes.at(-1)).toMatchObject({ type: "create", parent: "row", index: 1 });
+    s.mounted.dispose();
+  });
 
   test("children sit in a row box: Fixed along the flow, or Fill grown and stretched", () => {
     const s = flowSetup();

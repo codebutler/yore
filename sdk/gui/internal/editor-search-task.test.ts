@@ -1,3 +1,5 @@
+import { controlledEditorWorker } from "./editor-worker-host.fixture.ts";
+import type { EditorSearchInput, EditorSearchResult } from "./editor-worker-contract.ts";
 import { expect, test } from "bun:test";
 import { EditorSearchTask } from "./editor-search-task.ts";
 import type { EditorSearchQuery } from "./editor-search.ts";
@@ -67,4 +69,29 @@ test("cancellation preserves the exact reason and disposal is awaited and idempo
   await disposal;
   expect(task.run("x", query)).rejects.toThrow("disposed");
   await Promise.resolve();
+});
+
+test("search preserves transport failure identity and waits for failed retirement", async () => {
+  const failure = { worker: "failed" },
+    retirement = { exit: "failed" };
+  const host = controlledEditorWorker<EditorSearchInput, EditorSearchResult>(() =>
+    Promise.reject(retirement),
+  );
+  const task = new EditorSearchTask(1000, host.spawn);
+  const pending = task.run("text", query).catch((error: unknown) => error);
+  host.fail(failure);
+  expect(await pending).toBe(failure);
+  expect(host.listeners()).toBe(0);
+  expect(await task.dispose().catch((error: unknown) => error)).toBe(retirement);
+});
+
+test("an already retired search host rejects without sending work", async () => {
+  const host = controlledEditorWorker<EditorSearchInput, EditorSearchResult>();
+  const owned = host.spawn();
+  await owned.dispose();
+  const task = new EditorSearchTask(1000, () => owned);
+  expect(await task.run("text", query).catch((error: unknown) => error)).toBe(owned.signal.reason);
+  expect(host.sent).toEqual([]);
+  expect(host.listeners()).toBe(0);
+  await task.dispose();
 });

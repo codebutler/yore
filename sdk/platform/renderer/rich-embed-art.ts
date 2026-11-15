@@ -1,5 +1,4 @@
 import { propertyAt } from "../../std/record.ts";
-import { itemAt } from "../../std/array.ts";
 import { RICH_PICTURE_SOURCE } from "./rich-text-embeds.ts";
 // A document's embedded art — a FancyText `svg` and a Clipart `img` — as a
 // host without a browser draws it: SVG source for Skia's SVG module, written
@@ -121,7 +120,9 @@ export function richClipartSource(node: RichTextTreeNode): RichEmbedSource {
   const src = propertyAt(node.attributes, "src") ?? "";
   const data = /^data:image\/svg\+xml;base64,([A-Za-z0-9+/=]+)$/.exec(src);
   if (data) {
-    const binary = atob(data[1]);
+    const payload = data[1];
+    if (payload === undefined) throw new Error("Clipart data URL has no payload");
+    const binary = atob(payload);
     const bytes = Uint8Array.from(binary, (char) => char.charCodeAt(0));
     return { kind: "svg", source: new TextDecoder().decode(bytes) };
   }
@@ -246,11 +247,16 @@ export function richEmbedPlacement(node: RichTextTreeNode): RichEmbedPlacement {
     throw new Error("Native object margin is not resolved");
   if (typeof shorthand === "string") {
     const parts = shorthand.split(/\s+/).map(length);
-    if (parts.length > 4) throw new Error("Invalid object margin");
-    margin.top = parts[0];
-    margin.right = parts[1] ?? parts[0];
-    margin.bottom = parts[2] ?? parts[0];
-    margin.left = itemAt(parts, 3) ?? itemAt(parts, 1) ?? parts[0];
+    if (parts.length < 1 || parts.length > 4) throw new Error("Invalid object margin");
+    const top = parts[0];
+    if (top === undefined) throw new Error("Invalid object margin");
+    const right = parts[1] ?? top;
+    const bottom = parts[2] ?? top;
+    const left = parts[3] ?? right;
+    margin.top = top;
+    margin.right = right;
+    margin.bottom = bottom;
+    margin.left = left;
   }
   for (const side of ["top", "right", "bottom", "left"] as const) {
     const specified = richSpecifiedValue(declarations, `margin-${side}`);

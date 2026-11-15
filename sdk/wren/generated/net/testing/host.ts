@@ -15,6 +15,44 @@ import type { ChatMember as U_ChatMember } from "../../../../net/chat.ts";
 import { wrapChatRoom } from "../chat/host.ts";
 import { wrapSession } from "../yorelink/host.ts";
 
+export const membersFakeSockets = (o: M.FakeSockets): ClassImpl<typeof D.FakeSockets> => {
+  return {
+    props: {},
+    methods: {
+      listen: (a, _c) => {
+        const r = o.listen(a.port);
+        return wrapFakeSocketServer.wrap(r);
+      },
+    },
+    events: {},
+  };
+};
+export const wrapFakeSockets = handleClass(D.FakeSockets, M.FakeSockets, membersFakeSockets);
+export const membersFakeSocketServer = (
+  o: M.FakeSocketServer,
+): ClassImpl<typeof D.FakeSocketServer> => {
+  return {
+    props: { port: { get: () => o.port }, connections: { get: () => o.connections } },
+    methods: {
+      received: (_a, _c) => o.received(),
+      send: async (a, _c) => {
+        await o.send(a.text);
+      },
+      sendBytes: async (a, _c) => {
+        await o.sendBytes([...a.values]);
+      },
+      close: async (_a, _c) => {
+        await o.close();
+      },
+    },
+    events: {},
+  };
+};
+export const wrapFakeSocketServer = handleClass(
+  D.FakeSocketServer,
+  M.FakeSocketServer,
+  membersFakeSocketServer,
+);
 export const membersFakeRooms = (o: M.FakeRooms): ClassImpl<typeof D.FakeRooms> => {
   return {
     props: { sent: { get: () => o.sent.map((x) => x) } },
@@ -157,8 +195,14 @@ export const bindings: readonly ServiceBinding[] = [
         const r = M.FakeNet.sessions;
         return wrapFakeSessions.wrap(r);
       },
+      sockets: () => {
+        const r = M.FakeNet.sockets;
+        return wrapFakeSockets.wrap(r);
+      },
     },
   }),
+  constructorsOf(D.FakeSockets, {}),
+  constructorsOf(D.FakeSocketServer, {}),
   constructorsOf(D.FakeRooms, {}),
   constructorsOf(D.FakeRoomPeer, {}),
   constructorsOf(D.FakeChat, {}),

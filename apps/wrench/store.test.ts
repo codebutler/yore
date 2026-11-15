@@ -139,7 +139,13 @@ describe("createWrenchStore", () => {
       height: 50,
       dragged: true,
     });
-    expect(store.doc.get().controls[0]).toMatchObject({ x: 10, y: 20, width: 150, height: 50 });
+    expect(store.doc.get().controls[0]).toMatchObject({
+      x: 10,
+      y: 20,
+      width: 150,
+      height: 50,
+      props: { widthSizing: "fixed", heightSizing: "fixed" },
+    });
   });
 
   test("an item's span is its Column Span, and only for a grid's child", () => {

@@ -1,3 +1,4 @@
+import { defined as checkedInvariant } from "../invariants.ts";
 // A project's Records (F16 § 3): project-level types edited in Wrench. Each
 // generates, into the prelude, an annotated Wren class whose fields are
 // std/signal cells (`todo.done` is a `Signal(of Bool)`), a `<Name>Data` T9
@@ -75,8 +76,8 @@ export function parseFields(text: string): RecordField[] | string {
     .filter(Boolean)) {
     const m = /^([A-Za-z_][A-Za-z0-9_]*)\s+as\s+(.+)$/.exec(line);
     if (!m) return `"${line}" is not name as Type (like text as String, or done as Bool = false).`;
-    const name = m[1];
-    let rest = m[2].trim();
+    const name = checkedInvariant(m[1], "required m[1]");
+    let rest = checkedInvariant(m[2], "required m[2]").trim();
     let dflt: string | undefined;
     const eq = rest.indexOf("=");
     if (eq >= 0) {

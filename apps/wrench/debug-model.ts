@@ -137,13 +137,19 @@ export function globalKey(index: number): string {
 /** The value a Locals node id names, or null for anything else. */
 export function refOfKey(key: string): WrenValueRef | null {
   const [head, ...rest] = key.split("/");
+  if (head === undefined) return null;
   const path = rest.map(Number);
   if (path.some((n) => !Number.isInteger(n) || n < 0)) return null;
   const frame = /^f(\d+)\.(\d+)$/.exec(head);
-  if (frame)
-    return { root: { kind: "frame", frame: Number(frame[1]), index: Number(frame[2]) }, path };
+  if (frame) {
+    const frameId = frame[1];
+    const index = frame[2];
+    if (frameId === undefined || index === undefined) return null;
+    return { root: { kind: "frame", frame: Number(frameId), index: Number(index) }, path };
+  }
   const global = /^g\.(\d+)$/.exec(head);
-  if (global) return { root: { kind: "global", index: Number(global[1]) }, path };
+  const index = global?.[1];
+  if (index !== undefined) return { root: { kind: "global", index: Number(index) }, path };
   return null;
 }
 

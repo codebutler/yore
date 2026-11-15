@@ -24,7 +24,7 @@ export function parseFollowTarget(raw: unknown) {
   if (/^[0-9a-fA-F]{64}$/.test(s)) return s.toLowerCase();
   // beacon:follow?k=<hex> (optionally wrapped as a web #link=).
   const m = /[?&]k=([0-9a-fA-F]{64})/.exec(s);
-  if (m) return m[1].toLowerCase();
+  if (m?.[1]) return m[1].toLowerCase();
   return null;
 }
 

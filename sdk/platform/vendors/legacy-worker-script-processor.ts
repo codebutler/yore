@@ -1,3 +1,4 @@
+import { requiredValue as checkedInvariant } from "../required-value.ts";
 /** ScriptProcessor compatibility clock for vendored SDL worker bundles.
  * The worker owns sample production; the host adapter owns PCM transport. */
 export interface LegacyScriptProcessorOptions {
@@ -43,7 +44,8 @@ export function createLegacyScriptProcessor(options: LegacyScriptProcessorOption
           numberOfChannels: channels,
           length: bufferSize,
           sampleRate,
-          getChannelData: (channel) => planar[channel],
+          getChannelData: (channel) =>
+            checkedInvariant(planar[channel], "required planar[channel]"),
         },
         playbackTime: 0,
       });

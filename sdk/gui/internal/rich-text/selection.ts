@@ -1,4 +1,3 @@
-import { requiredValue } from "../invariant.ts";
 import { resolveRichTreePoint } from "../../../platform/renderer/rich-text-selection.ts";
 import {
   buildOffsetMap,
@@ -14,6 +13,12 @@ import type {
 } from "../../../platform/renderer/rich-text-contract.ts";
 import { validEditingBidi, type EditingSelection } from "../editing-session-contract.ts";
 
+function requiredAt<T>(items: ArrayLike<T>, index: number, label: string): T {
+  const item = items[index];
+  if (item === undefined) throw new RangeError(`${label} ${index} is missing`);
+  return item;
+}
+
 /** Explicit following-side affinity must also reach atomic leaves. The legacy
  * offset map prefers text at shared boundaries, including preceding text when
  * the following leaf is a BR. Keep that compatibility default unchanged. */
@@ -27,10 +32,9 @@ export function richCaretPoint(
   if (association !== 1) return map.pointAt(at, "end");
   const stack = root.childNodes.map((node, index) => ({ node, parent: root, index })).reverse();
   while (stack.length) {
-    const { node, parent, index } = requiredValue(
-      stack.pop(),
-      "selection.ts: expected stack.pop()",
-    );
+    const entry = stack.pop();
+    if (!entry) break;
+    const { node, parent, index } = entry;
     const atomic = node.tagName === "BR" || !!options.isEmbed?.(node);
     const span = map.spanOf(node);
     if (span && span.start === at && span.end > at) {
@@ -39,7 +43,11 @@ export function richCaretPoint(
     }
     if (!atomic)
       for (let i = node.childNodes.length - 1; i >= 0; i--)
-        stack.push({ node: node.childNodes[i], parent: node, index: i });
+        stack.push({
+          node: requiredAt(node.childNodes, i, "Rich tree child"),
+          parent: node,
+          index: i,
+        });
   }
   return map.pointAt(at, "start");
 }
@@ -78,13 +86,15 @@ export function richSelectionPoints(
   let foundAnchor = false,
     foundFocus = false;
   while (stack.length && (!foundAnchor || !foundFocus)) {
-    const node = requiredValue(stack.pop(), "selection.ts: expected stack.pop()");
+    const node = stack.pop();
+    if (!node) break;
     foundAnchor ||= node === anchor.node;
     foundFocus ||= node === focus.node;
     if (foundAnchor && foundFocus) break;
     if (node.nodeType === 1 && options.isEmbed?.(node)) continue;
-    for (let index = (node.childNodes?.length ?? 0) - 1; index >= 0; index--) {
-      const child = requiredValue(node.childNodes, "selection.ts: expected node.childNodes")[index];
+    const children = node.childNodes ?? [];
+    for (let index = children.length - 1; index >= 0; index--) {
+      const child = requiredAt(children, index, "Rich tree child");
       parents.set(child, { parent: node, index });
       stack.push(child);
     }
@@ -125,17 +135,20 @@ export function richSelectionOffsets(
     if (!startsHere && anchor.nodeType !== 3 && anchor.nodeType !== 8) {
       const descendants = anchor.childNodes.slice(selection.anchor.offset);
       while (descendants.length && !startsHere) {
-        const node = requiredValue(descendants.pop(), "selection.ts: expected descendants.pop()");
+        const node = descendants.pop();
+        if (!node) break;
         startsHere = node === start.node;
         if (!options.isEmbed?.(node)) descendants.push(...node.childNodes);
       }
     }
-    if (startsHere && (start.node !== end.node || start.offset !== end.offset))
+    if (startsHere && (start.node !== end.node || start.offset !== end.offset)) {
+      const bidi: NonNullable<EditingSelection["bidi"]> = { level: 0, association: 1 };
       return Object.freeze({
         anchor: a,
         focus: f,
-        bidi: Object.freeze({ level: 0, association: 1 as const }),
+        bidi: Object.freeze(bidi),
       });
+    }
   }
   return Object.freeze({ anchor: a, focus: f });
 }
@@ -150,7 +163,8 @@ export function richTreePoint(
   const stack = [root];
   let found = false;
   while (stack.length) {
-    const node = requiredValue(stack.pop(), "selection.ts: expected stack.pop()");
+    const node = stack.pop();
+    if (!node) break;
     if (node === target) {
       found = true;
       break;
@@ -164,7 +178,8 @@ export function richTreePoint(
   const path: number[] = [];
   let node = target;
   while (node !== root) {
-    const entry = requiredValue(parents.get(node), "selection.ts: expected parents.get(node)");
+    const entry = parents.get(node);
+    if (!entry) throw new Error("Rich boundary path is incomplete");
     path.push(entry.index);
     node = entry.parent;
   }
@@ -178,12 +193,11 @@ export function sameRichTreeSelection(
   b: RichTextTreeSelection | undefined,
 ): boolean {
   if (!a || !b) return a === b;
-  return (["anchor", "focus"] as const).every(
-    (key) =>
-      a[key].offset === b[key].offset &&
-      a[key].path.length === b[key].path.length &&
-      a[key].path.every((index, depth) => index === b[key].path[depth]),
-  );
+  const samePoint = (left: RichTextTreePoint, right: RichTextTreePoint) =>
+    left.offset === right.offset &&
+    left.path.length === right.path.length &&
+    left.path.every((index, depth) => index === right.path[depth]);
+  return samePoint(a.anchor, b.anchor) && samePoint(a.focus, b.focus);
 }
 
 /** Empty containers share flat offset zero with later content. Preserve the
@@ -223,7 +237,9 @@ export function initialRichCaret(
   const map = buildOffsetMap(root, options);
   const ordinary = map.pointAt(0, "end");
   while (stack.length) {
-    const { node, path } = requiredValue(stack.pop(), "selection.ts: expected stack.pop()");
+    const entry = stack.pop();
+    if (!entry) break;
+    const { node, path } = entry;
     if (node.nodeType === 8) continue;
     if (node.tagName === "BR" || options.isEmbed?.(node)) return undefined;
     if (node.attributes.contenteditable === "false" || node.tagName === "TEMPLATE") continue;
@@ -236,7 +252,10 @@ export function initialRichCaret(
       return Object.freeze({ path: Object.freeze(path), offset: 0 });
     }
     for (let index = node.childNodes.length - 1; index >= 0; index--)
-      stack.push({ node: node.childNodes[index], path: [...path, index] });
+      stack.push({
+        node: requiredAt(node.childNodes, index, "Rich tree child"),
+        path: [...path, index],
+      });
   }
   return undefined;
 }

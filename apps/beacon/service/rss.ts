@@ -51,6 +51,10 @@ export interface RssFeed {
   items: RssItem[];
 }
 
+function captureAt(match: RegExpExecArray, index: number): string {
+  return match[index] ?? "";
+}
+
 /** True when a "Follow Feed" input looks like a feed URL, not a pubkey. */
 export function looksLikeFeedUrl(raw: unknown): boolean {
   const feedTarget: unknown = raw || "";
@@ -74,7 +78,7 @@ function decodeEntities(s: string): string {
 
 function attr(attrs: string, name: string): string {
   const m = new RegExp(`(?:^|\\s)${name}\\s*=\\s*"([^"]*)"`, "i").exec(attrs);
-  return m ? decodeEntities(m[1]) : "";
+  return m ? decodeEntities(captureAt(m, 1)) : "";
 }
 
 // Extract the text of the FIRST <tag>…</tag> in `xml`, handling CDATA and
@@ -84,13 +88,13 @@ function tagText(xml: string, tag: string): string {
   const re = new RegExp(`<${tag}(?:\\s[^>]*)?>([\\s\\S]*?)</${tag}\\s*>`, "i");
   const m = re.exec(xml);
   if (!m) return "";
-  const inner = m[1].trim();
+  const inner = captureAt(m, 1).trim();
   if (inner.includes("<![CDATA[")) {
     // Concatenate every CDATA section (a split "]]>" arrives as several).
     let out = "";
     const cdataRe = /<!\[CDATA\[([\s\S]*?)]]>/g;
     let c: RegExpExecArray | null;
-    while ((c = cdataRe.exec(inner))) out += c[1];
+    while ((c = cdataRe.exec(inner))) out += captureAt(c, 1);
     return out.trim();
   }
   return decodeEntities(inner).trim();
@@ -101,13 +105,13 @@ function parseLinks(xml: string): { rel: string; href: string; title: string; ty
   const re = /<link\b([^>]*)\/?>/gi;
   let m: RegExpExecArray | null;
   while ((m = re.exec(xml))) {
-    const href = attr(m[1], "href");
+    const href = attr(captureAt(m, 1), "href");
     if (!href) continue;
     out.push({
-      rel: (attr(m[1], "rel") || "alternate").toLowerCase(),
+      rel: (attr(captureAt(m, 1), "rel") || "alternate").toLowerCase(),
       href,
-      title: attr(m[1], "title"),
-      type: attr(m[1], "type"),
+      title: attr(captureAt(m, 1), "title"),
+      type: attr(captureAt(m, 1), "type"),
     });
   }
   return out;
@@ -118,8 +122,8 @@ function parseCategories(xml: string): string[] {
   const re = /<category\b([^>]*)(?:\/>|>([\s\S]*?)<\/category\s*>)/gi;
   let m: RegExpExecArray | null;
   while ((m = re.exec(xml))) {
-    const term = attr(m[1] || "", "term");
-    const text = decodeEntities((m[2] || "").trim());
+    const term = attr(captureAt(m, 1) || "", "term");
+    const text = decodeEntities((captureAt(m, 2) || "").trim());
     const val = term || text;
     if (val) out.push(val);
   }
@@ -130,7 +134,12 @@ function parseAuthorName(xml: string): string {
   const block = /<author\b[^>]*>([\s\S]*?)<\/author\s*>/i.exec(xml);
   if (block) {
     const name =
-      tagText(block[1], "name") || decodeEntities(block[1].replace(/<[^>]+>/g, "").trim());
+      tagText(captureAt(block, 1), "name") ||
+      decodeEntities(
+        captureAt(block, 1)
+          .replace(/<[^>]+>/g, "")
+          .trim(),
+      );
     if (name) return name;
   }
   return tagText(xml, "dc:creator");
@@ -139,15 +148,15 @@ function parseAuthorName(xml: string): string {
 function parseContentSrc(xml: string): { src: string; type: string } | null {
   const m = /<content\b([^>]*)/i.exec(xml);
   if (!m) return null;
-  const src = attr(m[1], "src");
+  const src = attr(captureAt(m, 1), "src");
   if (!src) return null;
-  return { src, type: attr(m[1], "type") };
+  return { src, type: attr(captureAt(m, 1), "type") };
 }
 
 /** Calendar day for the in-article meta line (`YYYY-MM-DD`). */
 function dateLabel(ts: number, guid?: string): string {
   const fromSlug = guid && /^(\d{4}-\d{2}-\d{2})/.exec(guid);
-  if (fromSlug) return fromSlug[1];
+  if (fromSlug) return captureAt(fromSlug, 1);
   if (!ts) return "";
   const d = new Date(ts);
   if (!Number.isFinite(d.getTime())) return "";
@@ -161,7 +170,7 @@ export function entryMetaMarkdown(item: RssItem): string {
   const literal = (text: string) => escapeHtml(text).replace(/[\\`*_[\]]/g, "\\$&");
   const meta = [dateLabel(item.ts, item.guid), item.creator]
     .filter((text): text is string => Boolean(text))
-    .map((text) => literal(text));
+    .map(literal);
   for (const link of item.related || []) {
     if (link.href)
       meta.push(`[${literal(link.title || link.href)}](<${link.href.replace(/>/g, "%3E")}>)`);
@@ -189,7 +198,7 @@ export function parseRssFeed(xml: unknown, feedUrl: string): RssFeed {
   const itemRe = /<(item|entry)(?:\s[^>]*)?>([\s\S]*?)<\/\1\s*>/gi;
   let m: RegExpExecArray | null;
   while ((m = itemRe.exec(src))) {
-    const it = m[2];
+    const it = captureAt(m, 2);
     const title = tagText(it, "title");
     const guid = tagText(it, "guid") || tagText(it, "id");
     const links = parseLinks(it);

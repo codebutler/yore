@@ -29,3 +29,32 @@ class InertFinalizationRegistry {
 }
 
 globalThis.FinalizationRegistry = InertFinalizationRegistry;
+
+// Every `bun test` realm is a Bun host: wasm compiles with Bun's own
+// WebAssembly (sdk/platform/wasm.ts is the seam each realm binds).
+import { bindWasmHost } from "../sdk/platform/wasm.ts";
+import { engineWasmHost } from "../sdk/platform/engine-wasm.ts";
+
+bindWasmHost(engineWasmHost);
+
+// Compression, like wasm, is supplied by the host of each test realm.
+import { bindCompressionHost } from "../sdk/platform/compression.ts";
+import { streamCompressionHost } from "../sdk/platform/stream-compression.ts";
+bindCompressionHost(streamCompressionHost);
+
+import { bindPdfExportHost } from "../sdk/platform/pdf-export.ts";
+import { jsPdfExportHost } from "../sdk/platform/vendors/jspdf-export-host.ts";
+bindPdfExportHost(jsPdfExportHost);
+
+import { bindProgramDiscInstaller } from "../sdk/system/program/internal/disc-installer.ts";
+import { packageDiscInstaller } from "../sdk/system/packages/internal/program-disc-installer.ts";
+bindProgramDiscInstaller(packageDiscInstaller);
+
+// Worker-backed services receive the Bun host explicitly in each test realm.
+import { bindDesktopWorkerFactories } from "../shell/desktop-worker-factories.ts";
+import { nativeWorkerFactories } from "./native/worker-factories.ts";
+bindDesktopWorkerFactories(nativeWorkerFactories);
+
+import { bindGeneratedBindingsSource } from "../sdk/wren/generated-bindings-source.ts";
+import { fullGeneratedBindings } from "../sdk/wren/full-generated-bindings.ts";
+bindGeneratedBindingsSource(fullGeneratedBindings);

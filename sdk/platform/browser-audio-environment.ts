@@ -1,4 +1,4 @@
-import type { AudioEnvironmentHost } from "./audio.ts";
+import type { AudioEnvironmentHost } from "./web-audio.ts";
 import type { LegacyAudioWindow } from "./types/browser.ts";
 
 export const browserAudioEnvironment: AudioEnvironmentHost = {

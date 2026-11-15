@@ -37,7 +37,12 @@ import {
   presenceTarget,
   type Presence,
 } from "../window-presence.ts";
-import { snapToCell, windowDragStarted, windowDragPosition } from "../window-frame-math.ts";
+import {
+  windowDragPosition,
+  windowDragEndPosition,
+  type WindowDragEnd,
+  windowDragStarted,
+} from "../window-frame-math.ts";
 import { WINDOW_FRAME_MOTION, WINDOW_MORPH_CURVE, WINDOW_MOVE_CURVE } from "../window-motion.ts";
 import { windowHandle, type WindowHandle } from "./window.ts";
 import { windowHostOf } from "./compositor.ts";
@@ -818,13 +823,14 @@ export class DomWindowFrameAttachment {
               gesture: { pointer: { x: gesture.x, y: gesture.y }, frame: gesture.frame },
             });
           }
+          const scale = this.devicePixelRatio();
           const next = windowDragPosition(
             gesture.frame,
             dx,
             dy,
             !!this.snapSource?.(),
             this.dragClamp,
-            this.devicePixelRatio(),
+            scale,
           );
           setGeometry(this.element, next);
           this.eventSink({
@@ -832,6 +838,7 @@ export class DomWindowFrameAttachment {
             gesture: {
               frame: layoutFrameOf(this.element),
               delta: { x: next.left - gesture.frame.left, y: next.top - gesture.frame.top },
+              scale,
             },
           });
         } else {
@@ -864,6 +871,8 @@ export class DomWindowFrameAttachment {
       }
       this.remoteGesture = null;
       if (gesture.kind === "drag" && gesture.started) {
+        // As a pointer drag settles: a release snaps, a cancel does not.
+        this.settleDrag(sample.type === "up" ? "release" : "cancel");
         const frame = layoutFrameOf(this.element);
         this.eventSink({ type: "drag-end", gesture: { frame } });
         this.eventSink({ type: "geometry-settled", frame });
@@ -906,7 +915,7 @@ export class DomWindowFrameAttachment {
     for (const dispose of this.partListeners.splice(0)) dispose();
     this.paintResponsiveness(false);
     const oldBody = this.bodyHost;
-    const nextBody = directBodies.length === 1 ? directBodies[0] : null;
+    const nextBody = directBodies.length === 1 ? (directBodies[0] ?? null) : null;
     if (oldBody !== nextBody) {
       this.collapseGeneration++;
       this.collapseDispose?.();
@@ -1077,20 +1086,15 @@ export class DomWindowFrameAttachment {
       const shouldSnap = !!this.snapSource?.();
       const dx = pointer.clientX - this.drag.x;
       const dy = pointer.clientY - this.drag.y;
-      const next = windowDragPosition(
-        this.drag.frame,
-        dx,
-        dy,
-        shouldSnap,
-        this.dragClamp,
-        this.devicePixelRatio(),
-      );
+      const scale = this.devicePixelRatio();
+      const next = windowDragPosition(this.drag.frame, dx, dy, shouldSnap, this.dragClamp, scale);
       setGeometry(this.element, next);
       this.eventSink({
         type: "drag-move",
         gesture: {
           frame: layoutFrameOf(this.element),
           delta: { x: next.left - this.drag.frame.left, y: next.top - this.drag.frame.top },
+          scale,
         },
       });
       event.preventDefault();
@@ -1148,6 +1152,16 @@ export class DomWindowFrameAttachment {
     });
   }
 
+  /** Where every drag of this frame ends, pointer or remote
+   *  (`windowDragEndPosition`): never the device-pixel fraction a drag step
+   *  sits at. */
+  private settleDrag(end: WindowDragEnd): void {
+    const current = layoutFrameOf(this.element);
+    const settled = windowDragEndPosition(current, end, !!this.snapSource?.(), this.dragClamp);
+    if (settled.left !== current.left || settled.top !== current.top)
+      setGeometry(this.element, settled);
+  }
+
   private finishPointerDrag(pointer: PointerEvent, options: { snap: boolean }): void {
     const pending = this.pendingDrag;
     const capture = pending?.capture ?? this.drag?.capture ?? this.element;
@@ -1165,12 +1179,7 @@ export class DomWindowFrameAttachment {
       : null;
     this.pendingDrag = null;
     if (dragging) {
-      const current = layoutFrameOf(this.element);
-      if (options.snap && this.snapSource?.())
-        setGeometry(this.element, {
-          left: snapToCell(current.left, 10),
-          top: snapToCell(current.top, 10),
-        });
+      this.settleDrag(options.snap ? "release" : "cancel");
       this.drag = null;
       this.element.classList.remove("dragging");
       if (options.snap) this.element.classList.add("settling");
@@ -1246,8 +1255,10 @@ export class DomWindowFrameAttachment {
       }
       let aspect: { ratio: number; chromeWidth: number; chromeHeight: number } | null = null;
       if (this.options.aspectBody && !this.options.resizeY) {
-        const [width, height] = this.options.aspectBody.split("/").map(Number);
-        if (width > 0 && height > 0)
+        const parts = this.options.aspectBody.split("/");
+        const width = Number(parts[0]);
+        const height = Number(parts[1]);
+        if (Number.isFinite(width) && Number.isFinite(height) && width > 0 && height > 0)
           aspect = {
             ratio: height / width,
             chromeWidth: this.resize.frame.width - (this.bodyHost?.offsetWidth ?? 0),

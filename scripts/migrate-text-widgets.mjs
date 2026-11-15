@@ -59,7 +59,7 @@ export const migration = createMigration({
             if (!args.length) return { args: "", chain: `.style("heading2")` };
             const literal = ctx.literal(0) ?? /^[1-6]$/.test(args[0]);
             if (!literal || !/^[1-6]$/.test(args[0])) return null;
-            return { args: args.slice(1).join(", "), chain: `.style("heading${args[0]}")` };
+            return { args: args.slice(1).join(", "), chain: `.style("heading${String(args[0])}")` };
           },
       },
     ],

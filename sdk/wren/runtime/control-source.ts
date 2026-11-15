@@ -1,3 +1,4 @@
+import { defined as checkedInvariant } from "../invariants.ts";
 // A form's designed controls as Wren — pure source generation, no DOM/VFS
 // at load (it reads the generated designer metadata and the layout rules).
 //
@@ -113,7 +114,11 @@ export interface ControlScope {
 
 /** The value of one state look's field as a Style call, or null when it
  *  does not lower (lowerStateLook skips it). */
-function styleCall(key: string, value: PropValue): string | null {
+function styleCall(
+  key: string,
+  value: PropValue,
+  fields: Readonly<Record<string, PropValue>>,
+): string | null {
   const field = stateField(key);
   if (!field || value === null) return null;
   if (Object.keys(lowerStateLook({ [key]: value })).length === 0) return null;
@@ -124,6 +129,11 @@ function styleCall(key: string, value: PropValue): string | null {
       return `${key}(${color()})`;
     case "border":
       return `border(${color()}, 1, "solid")`;
+    case "outline": {
+      // Its pattern is Outline Style's (lowerStateLook's rule).
+      const pattern = lowerStateLook(fields).outline?.pattern ?? "solid";
+      return `outline(${color()}, 1, 0, ${wrenString(pattern)})`;
+    }
     case "shadow":
       return `shadow(${color()}, 0, 2, 8, 0)`;
     case "opacity":
@@ -152,7 +162,7 @@ function stateCalls(spec: ControlSpec): string[] {
     const fields = looks[state];
     if (!fields) continue;
     const calls = Object.entries(fields).flatMap(([k, v]) => {
-      const call = styleCall(k, v);
+      const call = styleCall(k, v, fields);
       return call ? [call] : [];
     });
     if (calls.length) out.push(`.${member[state]}(${STYLE_CLASS}.new().${calls.join(".")})`);
@@ -211,7 +221,9 @@ export function scopeSource(scope: ControlScope): string[] {
     if (!design) return spec.slot ?? null;
     const names = slotNames(container);
     if (!names.length) return null;
-    return spec.slot !== undefined && names.includes(spec.slot) ? spec.slot : names[0];
+    return spec.slot !== undefined && names.includes(spec.slot)
+      ? spec.slot
+      : checkedInvariant(names[0], "required names[0]");
   };
   const parentFlow = (spec: ControlSpec): FlowProps | null => {
     const up = parents.get(spec.id) ?? null;
@@ -315,7 +327,9 @@ export function scopeSource(scope: ControlScope): string[] {
       ...stateCalls(spec),
       ...placement,
       ...(own && !shape.ownFlow ? [flowCalls(own)] : []),
-      ...(shape.container ? ['.overflow("hidden")'] : []),
+      // A container clips what is placed in it; a Repeater places nothing
+      // (its template is its rows' pattern) and scrolls its own rows.
+      ...(shape.container && spec.type !== REPEATER_TYPE ? ['.overflow("hidden")'] : []),
       `.controlId(${scope.controlId(spec.id)})`,
     ];
     lines.push(
@@ -532,14 +546,24 @@ export function buildClassSource(unit: BuildUnit): string {
   for (const repeater of unit.controls.filter((c) => c.type === REPEATER_TYPE)) {
     const row = rowControls(unit.controls, repeater);
     const { width, height } = row.size;
+    const across = repeater.props.direction === "row";
+    // A list whose rows may be picked shows the pick and the pointer the
+    // way every list does (ListViewRow's washes): the Repeater marks the
+    // picked row selected, and this row box draws it.
+    const picking =
+      repeater.props.rowsSelectable === true || repeater.binds?.rowsSelectable !== undefined
+        ? `.hover(${STYLE_CLASS}.new().background(${COLOR_CLASS}.parse("accent@0.1"))).selectedStyle(${STYLE_CLASS}.new().background(${COLOR_CLASS}.parse("accent@0.2")))`
+        : "";
     lines.push(
       `  static ${rowBuilderName(repeater.id)}(${self}, item, index) {`,
       "    var key = WrenchRepeat_.next_()",
       "    var made = WrenchPlace_.made_()",
-      // The row is one box its size, painting the form's background, that
-      // its controls sit on as on a form (a host call per setting, so the
-      // fewer the better: a long list makes a row per item).
-      `    var root = ${BOX_CLASS}.new().relative().flexNone().width(${String(width)}).height(${String(height)}).minW(0).minH(0).clip().z(0).background(${backgroundOf(unit.backColor)}).foreground(${COLOR_CLASS}.foreground)`,
+      // The row is one box its controls sit on as on a form (a host call per
+      // setting, so the fewer the better: a long list makes a row per item).
+      // It spans the list across (a column's rows are as wide as the list,
+      // so the pick's wash is too) and paints nothing of its own: the list
+      // shows through, whatever it sits on.
+      `    var root = ${BOX_CLASS}.new().relative().flexNone()${across ? `.width(${String(width)})` : `.widthSizing("fill")`}.height(${String(height)}).minW(0).minH(0).clip().z(0).foreground(${COLOR_CLASS}.foreground)${picking}`,
       ...scopeSource({
         controls: row.controls,
         frame: row.size,

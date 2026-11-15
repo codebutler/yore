@@ -255,15 +255,26 @@ export class SkiaTextRaster {
           : new EditingCapacity("Rich paragraph geometry exceeds the 8192-item response budget");
       return items;
     };
+    const argument = (index: number): number => {
+      const value = args[index];
+      if (value === undefined)
+        throw new RangeError(`Editing query argument ${String(index)} is missing`);
+      return value;
+    };
     switch (method) {
-      case "caret":
-        return shape.caret(args[0], args[1] as -1 | 0 | 1, !!args[2]);
+      case "caret": {
+        const offset = argument(0);
+        const direction = argument(1);
+        if (direction !== -1 && direction !== 0 && direction !== 1)
+          throw new RangeError("Caret direction must be -1, 0, or 1");
+        return shape.caret(offset, direction, !!argument(2));
+      }
       case "ranges":
-        return bounded(shape.ranges(args[0], args[1], !!args[2]), true);
+        return bounded(shape.ranges(argument(0), argument(1), !!argument(2)), true);
       case "hit":
-        return shape.hit(args[0], args[1]);
+        return shape.hit(argument(0), argument(1));
       case "hitRange":
-        return shape.hitRange(args[0], args[1]);
+        return shape.hitRange(argument(0), argument(1));
       case "getLineMetrics":
         return bounded(shape.getLineMetrics());
       case "intrinsic":

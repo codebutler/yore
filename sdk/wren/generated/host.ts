@@ -4,6 +4,7 @@
 // Every generated module's host bindings. Imports the TypeScript modules
 // themselves (the DOM, the VFS): load it lazily, on the page thread.
 import type { ServiceBinding } from "../bindings/define.ts";
+import { bindings as m_gui_address_field } from "./gui/address-field/host.ts";
 import { bindings as m_gui_bars } from "./gui/bars/host.ts";
 import { bindings as m_gui_commands } from "./gui/commands/host.ts";
 import { bindings as m_gui_content } from "./gui/content/host.ts";
@@ -28,6 +29,7 @@ import { bindings as m_gui_values } from "./gui/values/host.ts";
 import { bindings as m_gui_vector } from "./gui/vector/host.ts";
 import { bindings as m_gui_widget_kernel } from "./gui/widget-kernel/host.ts";
 import { bindings as m_lib_archive } from "./lib/archive/host.ts";
+import { bindings as m_lib_documents } from "./lib/documents/host.ts";
 import { bindings as m_lib_markdown } from "./lib/markdown/host.ts";
 import { bindings as m_net_chat } from "./net/chat/host.ts";
 import { bindings as m_net_http } from "./net/http/host.ts";
@@ -65,9 +67,11 @@ import { bindings as m_system_sync } from "./system/sync/host.ts";
 import { bindings as m_system_terminal } from "./system/terminal/host.ts";
 import { bindings as m_system_testing } from "./system/testing/host.ts";
 import { bindings as m_system_tray } from "./system/tray/host.ts";
+import { bindings as m_system_wallpaper } from "./system/wallpaper/host.ts";
 import { bindings as m_system_yorenet } from "./system/yorenet/host.ts";
 
 export const GENERATED_BINDINGS: readonly ServiceBinding[] = [
+  ...m_gui_address_field,
   ...m_gui_bars,
   ...m_gui_commands,
   ...m_gui_content,
@@ -92,6 +96,7 @@ export const GENERATED_BINDINGS: readonly ServiceBinding[] = [
   ...m_gui_vector,
   ...m_gui_widget_kernel,
   ...m_lib_archive,
+  ...m_lib_documents,
   ...m_lib_markdown,
   ...m_net_chat,
   ...m_net_http,
@@ -129,5 +134,6 @@ export const GENERATED_BINDINGS: readonly ServiceBinding[] = [
   ...m_system_terminal,
   ...m_system_testing,
   ...m_system_tray,
+  ...m_system_wallpaper,
   ...m_system_yorenet,
 ];

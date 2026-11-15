@@ -1,3 +1,4 @@
+import { requiredValue as checkedInvariant } from "../../../platform/required-value.ts";
 import { isUnknownArray } from "../../../std/array.ts";
 import type { UserFsInventory } from "./user-fs-inventory.ts";
 
@@ -223,7 +224,7 @@ export async function* exportUserFsTransfer(
       const encoded = encodeValue(value, blobs, new Set());
       yield await line([kind, encoded]);
       for (let id = 0; id < blobs.length; id++) {
-        const blob = blobs[id];
+        const blob = checkedInvariant(blobs[id], "required blobs[id]");
         for (let offset = 0, index = 0; offset < blob.size; offset += CHUNK_SIZE, index++) {
           const bytes = new Uint8Array(await blob.slice(offset, offset + CHUNK_SIZE).arrayBuffer());
           yield await line(["chunk", id, index, base64(bytes)]);
@@ -314,6 +315,7 @@ export async function* parseUserFsTransfer(
     if (!current) return null;
     const blobs = current.defs.map((definition, id) => {
       const parts = current.parts[id];
+      if (!parts) throw new TypeError("VFS transfer Blob parts are missing");
       const size = parts.reduce((total, bytes) => total + bytes.length, 0);
       if (size !== definition.size) throw new TypeError("VFS transfer Blob size mismatch");
       return new Blob(
@@ -370,15 +372,28 @@ export async function* parseUserFsTransfer(
       const bytes = unbase64(line[3]);
       if (
         bytes.length > CHUNK_SIZE ||
-        (pending.index < pending.defs[pending.blob].chunks - 1 && bytes.length !== CHUNK_SIZE)
+        (pending.index <
+          checkedInvariant(pending.defs[pending.blob], "required pending.defs[pending.blob]")
+            .chunks -
+            1 &&
+          bytes.length !== CHUNK_SIZE)
       )
         throw new TypeError("Invalid VFS transfer Blob chunk length");
-      pending.parts[pending.blob].push(bytes);
+      checkedInvariant(pending.parts[pending.blob], "required pending.parts[pending.blob]").push(
+        bytes,
+      );
       pending.index++;
-      if (pending.index === pending.defs[pending.blob].chunks) {
+      if (
+        pending.index ===
+        checkedInvariant(pending.defs[pending.blob], "required pending.defs[pending.blob]").chunks
+      ) {
         pending.blob++;
         pending.index = 0;
-        while (pending.blob < pending.defs.length && pending.defs[pending.blob].chunks === 0)
+        while (
+          pending.blob < pending.defs.length &&
+          checkedInvariant(pending.defs[pending.blob], "required pending.defs[pending.blob]")
+            .chunks === 0
+        )
           pending.blob++;
       }
       continue;
@@ -401,7 +416,11 @@ export async function* parseUserFsTransfer(
       blob: 0,
       index: 0,
     };
-    while (pending.blob < defs.length && defs[pending.blob].chunks === 0) pending.blob++;
+    while (
+      pending.blob < defs.length &&
+      checkedInvariant(defs[pending.blob], "required defs[pending.blob]").chunks === 0
+    )
+      pending.blob++;
   }
   if (!ended) throw new TypeError("VFS transfer is incomplete");
 }

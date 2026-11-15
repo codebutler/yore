@@ -223,7 +223,7 @@ function main() {
       continue;
     }
     if (args[i] !== "--build" && args[i] !== "--fetch")
-      throw new Error(`Unknown or incomplete option: ${args[i]}`);
+      throw new Error(`Unknown or incomplete option: ${String(args[i])}`);
   }
   const index = args.indexOf("--cache");
   if (index === -1 || !args[index + 1])

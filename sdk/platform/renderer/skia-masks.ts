@@ -1,3 +1,4 @@
+import { requiredValue as checkedInvariant } from "../required-value.ts";
 import { promiseFrom } from "../../std/promise.ts";
 import { SkiaMaskJobs } from "./skia-mask-jobs.ts";
 import type { CanvasPixels } from "./canvas-values-contract.ts";
@@ -45,13 +46,13 @@ function parsePlainSvg(bytes: Uint8Array): ParsedSvg | null {
       );
     if (!clip || clip[1] !== group[1] || clip[2] !== `M0 0h${String(width)}v${String(height)}H0z`)
       return null;
-    body = group[2];
+    body = checkedInvariant(group[2], "required group[2]");
   }
   if (/<(?:mask|use|rect|circle|ellipse|line|polyline|polygon|text|image)\b/i.test(body))
     return null;
   const paths: ParsedPath[] = [];
   for (const match of body.matchAll(/<path\b([^>]*)\/?\s*>/g)) {
-    const attrs = match[1];
+    const attrs = checkedInvariant(match[1], "required match[1]");
     const d = /\bd=["']([^"']+)["']/.exec(attrs)?.[1];
     if (!d || /\b(?:stroke|transform|clip-path|style|filter)\s*=/.test(attrs)) return null;
     const fill = /\bfill=["']([^"']+)["']/.exec(attrs)?.[1];
@@ -246,7 +247,7 @@ class SharedMasks {
   /** A retained window picture must not mix atlas generations. */
   atlasRevision = 0;
   readonly atlasVersions = new Map<string, number>();
-  #atlasCollector: Set<string> | null = null;
+  #atlasCollector: Map<string, number> | null = null;
   #atlasPageCollector: Set<PictureOwner> | null = null;
   #maskCollector: Set<PictureOwner> | null = null;
   #atlasSnapshotFreeze = 0;
@@ -340,7 +341,12 @@ class SharedMasks {
   atlasVersion(variant: string): number {
     return this.atlasVersions.get(variant) ?? 0;
   }
-  collectAtlasVariants<T>(collector: Set<string>, draw: () => T): T {
+  /** Run `draw`, collecting each atlas variant it draws with the atlas
+   *  version as of its first draw: what that draw sampled, a sprite the draw
+   *  itself snapshotted included. A version read after the whole draw would
+   *  credit an icon drawn from its mask with a snapshot a later icon's draw
+   *  took, and a retained picture would then miss that icon changing. */
+  collectAtlasVariants<T>(collector: Map<string, number>, draw: () => T): T {
     const previous = this.#atlasCollector;
     this.#atlasCollector = collector;
     try {
@@ -350,7 +356,8 @@ class SharedMasks {
     }
   }
   noteAtlasVariant(variant: string): void {
-    this.#atlasCollector?.add(variant);
+    const collector = this.#atlasCollector;
+    if (collector && !collector.has(variant)) collector.set(variant, this.atlasVersion(variant));
   }
   /** Native picture replay bypasses draw(), so retain the pages actually
    * sampled while recording and refresh their LRU position on replay. This
@@ -967,7 +974,6 @@ export class SkiaMasks<TKey = WidgetId> {
       pixelHeight <= 128
         ? cache.atlasVariant(source, pixelWidth, pixelHeight, dpr)
         : null;
-    if (atlasVariant) cache.noteAtlasVariant(atlasVariant);
     const paint = (this.#paint ??= new this.kit.Paint());
     const [r, g, b] = color.rgb;
     if (
@@ -1038,6 +1044,8 @@ export class SkiaMasks<TKey = WidgetId> {
       }
       painted = true;
     } finally {
+      // After the draw: a sprite it snapshotted is what it sampled.
+      if (atlasVariant) cache.noteAtlasVariant(atlasVariant);
       if (painted) {
         cache.stats.drawHits++;
         cache.stats.drawCalls++;

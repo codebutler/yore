@@ -288,6 +288,9 @@ binding · 4 toolkit/system gap first.
        window is the form's own lifetime; where its dialog sheets is the
        asker's window. The alternative is a second lifetime on `Caller`
        ("what keeps the windows it shows"), a bindings change.
+       **Superseded by R9/R12:** adoption now establishes an independent Window
+       lifetime once; caller signals stay fixed, and native callback context
+       replaces the temporary entered-fid scope.
      - **Fid namespaces.** VM serials are `docId~<n>` (form-copies.ts' separator), host document tokens
        `docId~d<n>`, the default copy `docId`. Default copies are still made
        at boot (today's behaviour): the boot claims `docId` through
@@ -388,8 +391,414 @@ binding · 4 toolkit/system gap first.
        before); the document claim (`next_`/`claim_`/`unclaim_`) and the
        desktop layer stay seams for steps 9 and 10.
 9. R8.
-10. R9.
 
-The headless test host (`testing/program-host.ts`) is NOT to be unified with
-the runtime's current protocol: after steps 1–8 most of it disappears, and
-what is left runs in the sandbox environment like any program.
+   Design (2026-11-04). What the runtime carried for a document app — a
+   DocumentCfg built from the project, opening a file (read, decode,
+   debounced save, history, revert, rename-follow), YoreLink host/peer
+   binding, the dedup-by-inode raise, the launch policy (launched files,
+   else drafts, else a new draft), the window's document chrome (cfg +
+   inode, history, revert, YoreLink…), the dirty mark, the draft's
+   disposition on a user close, Export ▸ over `Program.onExport` — is not
+   Wrench's: any program that shows one value per file needs exactly it.
+   It moves into a public service a program declares and the system runs.
+   - **Where: `sdk/lib/documents.ts`, not `sdk/system/documents.ts`.** The
+     tier ladder forbids `sdk/system → sdk/lib, sdk/net`, and the per-file
+     object needs `lib/history` (its Undo) and `net/yorelink` (sharing);
+     nothing is ledgered for it. `sdk/lib` is also the right tier by its
+     definition — an object a program creates and disposes (a document kind
+     lives as long as the program that declared it). It is built ON
+     `sdk/system/documents.ts`, which stays the desktop's chrome (drafts,
+     recents, the document dialog, close prompt, rename) and which
+     TypeScript editors keep using directly with their own content models.
+     `system/documents.ts` is not a Wren service: its `DocumentCfg` is a
+     record of synchronous callbacks, which is the point of the value
+     document — the system answers those hooks without asking a worker.
+   - **The API, the same in both languages** (`import "lib/documents" for
+     Documents, DocumentKind, DocumentOpen`):
+     - `Documents.kind(spec)` → `DocumentKind`: the program's kind of
+       document. `spec` is a closed record — `type`, `label` (its folders:
+       `/Home/Library/<label>/Drafts`, `/Home/Documents/<label>`), `icon`,
+       `content` (`"text"` | `"json"`), `exports`, `share`, `scheme`. It
+       lives as long as the caller (its signal). It claims the program's
+       open intents and, when shared, its `<scheme>:join?…` URLs.
+     - `kind.onOpen {|e| … }` (awaited): the system needs a window for
+       `e.document` (a `gui/document` `Document`: a file, or a peer's copy).
+       The handler makes one with `{"document": e.document}` in its options
+       and shows it. A handler that fails, or shows nothing, closes the
+       document.
+     - `kind.open(path)`: show a file — raise the window showing it, else
+       open it and ask `onOpen`. `kind.join(invite)`: a peer's copy.
+       `kind.start()` / `start({"drafts": false})`: the launch — the files
+       it was launched with, else (drafts) the drafts it left, else a new
+       draft.
+     - The window side is generic toolkit: `WindowOptions.document`. A
+       window made with a document shows it from construction —
+       `window.document`, its frame's document icon and label (a peer's copy
+       has no file and no document chrome) — and the document's host hears
+       that it is attached, so the system mounts it with the document chrome
+       and installs history, revert and YoreLink… before it presents.
+     - `Program.openFile(path)` delivers an open intent; the kind claims it.
+       Program intents gain claimers (a listener that takes the intents it
+       answers, the rest stay pending for `Program.onOpen`/`onUrl`), and
+       `ProgramSpec.ask` lets an embedder track an ask (Export ▸ through
+       the runtime's ask ledger, so a failing `onExport` block fails its
+       own export).
+   - **What the runtime keeps:** emitting the kind for the project's
+     `app.document` block (the spec as a literal, `onOpen` making the
+     document form's copy), calling `start()` as the startup step, and the
+     Wrench policy that reads a form's document (no hide-to-tray, no form
+     Store history, Remember Position by the file's path, YoreLink… in the
+     title list) — emitted Wren reading the `Document` handle. The claim
+     shrinks to the VM: `next_(docId, document)` is taken by the next copy
+     its run class constructs (no host-minted run id, no `~d<n>`, no
+     `unclaim_`: the claim is the object's own field).
+   - **Deleted:** runtime.ts's document region (`docCfg`, `documentFiles`,
+     `shareHooks`, `openDocumentNow`/`Path`, `joinDocumentNow`,
+     `startDocuments`/`openLaunched`, `newDocumentCopy`/`constructCopy`,
+     `pendingDocuments`, `addShareCommand`, `closeDocument`, `adoptForm`'s
+     document block, RunForm's `document`/`inode`/`userClose`, the
+     `deliver` interception, `ProgramSpec.openFile`), `document-copy.ts`,
+     `document-runtime.ts` (moved), `WrenchForms_.unclaim_`, `CopyDocument`.
+   - `wrench.*` handlers: documents add none (they rode `wrench.form` and
+     generated source), so the count stays 6.
+
+   Status (2026-11-04): done as designed. `runtime.ts` 2532 → 2144 lines;
+   handlers 6 → 6. The kind is `sdk/lib/documents/internal/kind.ts` (the
+   value document beside it, moved from `document-runtime.ts`), its public
+   face `sdk/lib/documents.ts` (generated `lib/documents`, 1 service + 2
+   classes). Tests: `kind.test.ts` (headless, injected desktop: open, the
+   chrome, raise, dirty only on the desktop, a failed handler, rename and
+   gone, a user-closed draft, the launch, Export ▸, a YoreLink host and
+   peer), `program.test.ts` (claimers), and `run-documents.test.ts` on the
+   real run host with a real file system — written first and passing on
+   origin/main too, so the move keeps the behaviour (new draft with the
+   chrome, edit marks and saves, Undo, launched file over drafts, raise,
+   recents, rename-follow, the draft question's Cancel/Delete → Trash, a
+   program close keeps the draft, revert, a peer's copy with no chrome).
+   Browser pass against origin/main (Notes): run, type with real key
+   events, the title palette (YoreLink…, File, Edit, Window), the close
+   box's "Delete this draft?" Cancel then Delete → Trash: the same.
+   - Changed on purpose: a document that could not be opened, a bad
+     invite, a failed YoreLink… or a final save that failed are told to the
+     user in an alert — a plain sentence naming the file, the error itself
+     on the console (`[documents]`), the alert ending with the program (its
+     signal) — since the kind is a system service with no IDE Output pane; a
+     launched invite of a shared document app no longer trips the tray
+     Share's "invite arrived after the form loaded" note (the kind took it).
+   - Review round (2026-11-05):
+     - One document, one window: a window made with a document already
+       shown in a window that has not closed, or with one whose window has
+       closed, is refused (`DOCUMENT_SHOWN` / `DOCUMENT_CLOSED`) — by its
+       frame, before the window is built — so the window that shows a
+       document is the one its chrome, its close and its draft follow.
+     - Intents: a kind takes nothing until `start()` (a kind that never
+       starts swallows no Filer open, and `Program.openFile` says there is
+       no started kind), and then only its own files — the kind's type as
+       the extension, or a file with none in its folders — and its own
+       scheme's invites; the rest of an open go on to the next claimer or
+       wait for `Program.onOpen`. Two kinds in one program each get theirs.
+     - `start()` with no `onOpen` handler fails at once (`NO_HANDLER`) and
+       makes no draft. `open()`/`join()` fail with the handler's error (a
+       TypeScript caller hears it); the system's own opens — intents, the
+       launch, the Open dialog — log it, the program reporting its own
+       handler's failure (a Wren block's is the run's).
+     - `run-documents.test.ts` ends each run with its documents saved and
+       closes the native file system before removing its folder.
+   - Guide follow-up: #2335 updates `.claude/rules/document-windows.md` and
+     CLAUDE.md's `sdk/lib` row to name `lib/documents` (merged 2026-11-05).
+
+10. R9 — implemented (2026-11-05), validation and review below.
+
+   - `sdk/system/wallpaper.ts` has a generated Wren face. `DesktopLayer`
+     owns ordinary widget content or a Window's content without its frame;
+     show/hide/dispose and obstacle rectangles are generated bindings.
+     Native painter-worker launch stays in `system/wallpaper/worker.ts`:
+     a Wren VM already owns its drawing worker and uses Canvas.
+   - The prelude mounts the first made-visual form through
+     `Wallpaper.mountDesktopLayer`, keeps its handle, and releases it after
+     Unload. Deleted `wrench.desktop`, `RunForm.layer`, `showOnDesktop`, and
+     the runtime's key policy. Wallpaper command routing and deferred-key
+     replay live with the service. Text input is excluded; opted-in content
+     hears keys with another window active, but its commands do not.
+     Saver layers never register a key route.
+   - Window ownership is established once at adoption by
+     `establishWindowLifetime`. It is independent of the calling window used
+     as a dialog parent. Ordinary windows keep their caller-signal behavior.
+     Window's internal presentation claim refuses an empty frame via show()
+     while a layer owns its content. Disposing a layer or its environment
+     disposes the original Window too, using Form's existing forced-Unload
+     semantics; ordinary close() still awaits Unload before the layer goes.
+     Duplicate layer mounts are refused, even after disposal; a new form
+     instance can reopen. Failed mount/key registration restores the original
+     children and removes the partial layer. An aborted owner fails before
+     reparenting content.
+   - Evidence: `window-lifetime.test.ts` and `desktop-layer.test.ts` cover
+     caller/owner independence, hide/re-show, dialog ownership, aborted
+     pre-show owners, async Unload, command-only/opted-in/saver routing,
+     dynamic shortcuts, held-key prevent/replay/disposal, duplicate mounts
+     and transactional mount failure. Real agent-browser comparisons against
+     main `c70f6c003d6277a428792d79e8594f94c070fb52` match wallpaper/saver
+     placement, Ctrl+S exactly once on the bare desktop, content-only keys
+     with an activated window, text input exclusion, Main close with Detail
+     still usable, layer reopen, form sheets and Unload prompts.
+   - Review regressions: six ownership tests cover the admission / teardown
+     corrections; three were demonstrated failing before the fix. Three new
+     `run-desktop.test.ts` cases run the real host and generated bindings:
+     wallpaper/saver handle
+     retention, hide (observed false before show/raise), disposal/Unload,
+     mounted Detail survival, and a fresh layer after forced disposal. They caught
+     a missing explicit return in the multiline mounting block, then a
+     default-copy flag that only changed on Wren close(); toolkit Unload
+     now marks the copy closed before its handlers run.
+   - Final four gates and generated-binding `--check` pass after review:
+     14,577 tests passed, 135 platform skips, zero failures. An earlier run
+     hit a transient ANGLE fixture cleanup failure; its isolated rerun and
+     the complete final suite pass. The relay test needs local socket access.
+   - At the R9 boundary, R12 remained open: `enter/leave` and `asSelf_`
+     were retained to preserve synchronous UserControl raises. An owned-callback prototype using Fiber.try preserved
+     results and catchability but rethrowing lost the original error trace.
+     It is not in this change; do not use reportErrors to report caught errors.
+     A generic VM context/trace solution must precede removing these paths.
+   - Additional R12 browser regression: Main calls Detail.showDialog();
+     Detail's button handler aborts at line 5. After the event block unwinds,
+     the error sheet must parent Detail, above its modal surface, and output
+     must contain one error at Detail's unit/line. Removing `asSelf_` put that
+     sheet behind Detail on Main. Restoring it matches main. A breakpoint
+     stops at `failButton_Click()`, unit `f_2`, line 5 on both revisions.
+     R12 now covers this in `run-context.test.ts` before removing the scope.
+
+## Final ownership audit — implemented, pending integration (2026-11-05)
+
+The integration candidate is based on main `80a8b2408` and the reviewed
+shutdown head `789055204`. R1–R20 are implemented in this candidate. R12 and
+the shared-runner follow-ups below remain pending integration into main;
+this status does not claim their PRs have merged or that integration CI passed.
+R1–R11, R13–R20, the real sandbox Form migration (#2339), and isolated
+Documents dependencies (#2344) are already on this main. R9 (#2340) and
+R19 (#2343) retain their existing behavior and evidence.
+
+| Pending reviewed phase | PR | Owning source |
+| --- | --- | --- |
+| Pure source preparation and diagnostic mapping | #2346 | `program-source.ts`, `program-units.ts` |
+| R12 captured native callback ownership | #2347 | `bindings/`, VM bridge/backends, generated callbacks |
+| Program, VM, Form and caller lifetime | #2349 | `program-session.ts` |
+| Nested host-call resume gaps | #2354 | `bindings/dispatch.ts` |
+| Shared execution/startup and invocation-specific reports/asks | #2355 | `program-session.ts`, `ask-ledger.ts`, binding settlement |
+| Real generated document-copy drivers | #2360 | `testing/program-host.ts`, `form-driver.ts`, `document-host.ts` |
+| Service-originated request admission and tracking | #2363 | `ProgramSession.ask`, ProgramSpec admission adapter |
+| Automatic sandbox End and real close-box driving | #2365 | session activity, test-host idle policy and drivers |
+
+The production run host retains three messages: form adoption,
+`bindingPushed` and `bindingFailed`. Adoption gives the shared session its Form
+identity. The binding messages are intentional IDE instrumentation: pulses
+are emitted only when requested, and failures identify an isolated bound row
+for the amber cord/design-preview diagnostic. They are not widget setters,
+application services, or an alternate binding path.
+
+`ProgramSession` exclusively owns the program VM, Program and adopted Form
+lifetimes, captured caller context, request ledger, execution queue, report
+collection, and bootstrap/start stages. It owns Program.end and service asks;
+adapters cannot substitute caller ownership or another interpreter. Prepared
+source retains user line/module attribution and has no environment imports.
+
+The necessary adapters remain distinct. `runtime.ts` presents desktop windows,
+formats diagnostics, admits requests behind startup, and drives IDE debugging,
+Edit and Continue, and terminal I/O. Its busy guard also covers error-sheet
+finalization, debugger evaluation and hot swaps; it delegates application
+interpretation to the session. `testing/program-host.ts` supplies an isolated UI
+environment, service fakes, recordings, modal/input drivers and fake-time
+settlement. It observes actual adopted Forms, including generated document
+copies, and invokes shared-session disposal when its explicit `endWhenClosed`
+policy applies. Closed-driver identity and recorded results remain inspectable
+without retaining a VM or subscriptions. `endWhenClosed: false` intentionally
+permits lower-level windowless execution.
+
+`testing/document-host.ts` injects isolated file, session and invite dependencies
+into the real Documents Kind. It observes already-started claimed work so driver
+settlement waits for adoption and drains newly started work; the Kind retains
+execution, errors and document lifetimes. The Tests runner's script VM and the
+restricted designer Canvas-preview VM execute different programs. Neither is a
+duplicate application runtime. No further extraction is required merely to
+reduce these adapters' line counts.
+
+Regression coverage retained in the candidate:
+
+- `run-documents.test.ts`: peer frames without file chrome; untouched draft
+  removal; initial Load remaining clean; edited Cancel and Delete-to-Trash
+  preserving identity and content.
+- `form-load-vm.test.ts`: async Unload synchronized by an actual held host call
+  on both threads. `run-lifecycle.test.ts` and `run-context.test.ts`: independent
+  Form lifetimes, closing identity, nested dialog failure parent, original
+  source trace, and IDE error-stop context.
+- `program-source.test.ts`, `program-session.test.ts`, and
+  `program-session-activity.test.ts`: source/phase parity, two-host isolation,
+  one-host abort, late acquisition, queued execution, nested reports and asks,
+  caught versus uncaught errors, and authoritative activity through startup.
+- `document-driver.test.ts`: explicit preview/named startup, a document Form
+  other than the first design, concurrent copies with identical control names,
+  stale drivers after id reuse, startup aliases, nested placement, held file
+  reads, errors/End, modal Load, quiescence and isolated draft/Trash semantics.
+- `service-export.test.ts`: real service exports with success, delayed answer,
+  missing answer, handler failure and End on both VM threads. Session admission
+  tests cover held admission, rejection, End and late gate resolution.
+- `program-end.test.ts`: cancellation, async Unload, hidden kept windows,
+  successor Forms, queued work, refused post-close delivery, independent hosts,
+  autonomous attached-terminal completion/error and observable disposal failure.
+  `runner.test.ts` retains first-read terminal startup, fresh TestRun boot,
+  deterministic startup cancellation, debugger and Edit-and-Continue coverage.
+
+The source refresh's obsolete constructor-map comment removal is already
+subsumed by session extraction. The R12 remote-root fixture's deterministic
+clock correction is included, as is current main's held-clock watchdog fixture.
+The R12 and resume-gap evidence below is retained. Generated bindings and the
+pinned native artifact must be verified on the final integration tree; prior
+phase gates remain phase evidence, not a substitute for the integration gate.
+
+Inherited limitations remain explicit. `WrenchPlace_.watchSlot_` still applies
+initial slot anchors one VM round after layout, and code-added children in a
+flowing container remain anchored rather than flowed (the historical note
+above). JavaScript has no implicit async Load context: calling a Form's own
+load/show after the handler's first await joins its pending Load; awaiting that
+call inside the handler creates a cycle. Call before awaiting or outside Load.
+`gui/internal/load-context.ts` documents the contract and `gui/form.test.ts`
+characterizes both methods deterministically. Earlier browser document typing
+produced an empty body on both reference and candidate; this extraction does
+not claim to fix it. Driver regressions still verify edited content in Trash.
+These are inherited documented boundaries, not unfinished ownership work in
+this extraction. Publication, integration validation and merge status remain
+separate from implementation completion.
+
+## R19 — generated design-preview Paint (2026-11-05)
+
+`control-preview.ts` now interns its existing Canvas through `wrapCanvas` and
+subscribes through generated `Canvas.onPaint`. The private
+`wrench.previewFrame` handler, frame map and manual `Painter.fromMap_` are gone.
+Only that subscription is allowed during trusted bootstrap; before user source
+runs, all host members are refused. The generic `VMHosts.refuseMember` policy
+is checked per call and composes with existing refusals. No new binding,
+descriptor, app-aware shared code, or C change was needed.
+
+Literal defaults/placement values, fresh data on each paint, updates during
+startup, color changes, worker disposal, the watchdog and error overlay remain.
+Generated block settlement handles uncaught event errors and failed posts;
+errors now include their user-source location. Fifty-one focused tests pass, with
+generic security checks on both backends and real worker preview coverage.
+All four gates pass. Clock was compared against main in the browser, including
+property repaint, color changes and errors; its existing clipping is recorded
+rather than hidden. Exact sources, commands and limitations:
+[design-preview evidence](../../wren-control-preview.md).
+
+
+## R12 — native callback ownership (2026-11-05)
+
+The merged generic fork API (#18, hardened by #19, pinned at
+`c9c0560f5fb7538b2939a53525deb7a2c88f2f2c`) attaches opaque data to individual
+closures and reads the nearest active association through the existing frame
+and fiber chain. It neither wraps errors nor replaces fibers. The checked setter
+rejects nonclosures structurally, including a user class named `Fn`; both pc
+backends demonstrated the unsafe class-name check failing before the fix.
+The fork's complete native suite passes 912 tests / 4,161 expectations.
+
+Generated event invocations carry their callback id on a fresh invocation
+closure. Synchronous owned callbacks capture only an id and resolve the live
+function at invocation; release removes the function and its captured owner.
+The generic binding dispatcher validates/adopts an explicit owner before the
+wrapper can run. An unknown released context yields an aborted caller, never
+an outer form's ownership. Host calls, buffered posts, binary calls, debugger
+stops and pre-unwind error reports carry that native context on both threads.
+
+The runtime and sandbox host derive form ownership from subscribed objects or
+the explicit owned callback's object. Form lifetimes stay independent of their
+calling form. Removed `wrench.enter`, `wrench.leave`, `asSelf_`, and the unused
+`current-form` stack. UserControl lifecycle/custom raises use owned synchronous
+callbacks and release them when their part goes; normal callbacks still use
+the generated event subscription and settlement path. Binding pulse/failure
+messages remain intentional IDE diagnostics, as explained above.
+
+Final evidence:
+
+- `owned-callback.test.ts` covers both threads, nested/reentrant callbacks,
+  synchronous results, caught error identity versus one uncaught original
+  trace, explicit release/owner abort, suspended release without stale fallback,
+  early host blocks during an await, buffered positional/JSON posts and binary
+  calls, invalid owners/ids and spoofed function classes. Worker debugger
+  evaluation has an independent context and restores the original context after
+  success/error; stop-on-error retains it after nested evaluation. Watchdog End
+  preserves the failing owner and restores the next invocation.
+- `run-context.test.ts` uses actual mounted Forms and transient windows.
+  Detail's nested-dialog event error retains its own sheet and `f_2:5` trace.
+  A custom event raised by Detail runs synchronously on subscribing Main:
+  its dialog parents Main and its timer stops with Main while Detail survives.
+  Caught errors produce no sheet/report; uncaught errors preserve `f_1:9` and
+  Main as parent in both app and IDE modes. The IDE case failed before adding
+  captured context to DebugPause; using the outer running block selected Detail.
+- The sandbox host's main/worker regressions cover nested Load and cross-form
+  custom-event timer ownership/lifetime. The latter failed before adaptation
+  (timer owner f_2) and passes with the subscribing f_1 owner. The old mutable
+  entered-form stack is gone from both hosts.
+
+- Agent-browser comparison against fresh main
+  `83d2340789d99143eca6f3eebe50b5975b9f581f` matches wallpaper and made-saver
+  rendering, one desktop command per Ctrl+S, content-only key routing with
+  Detail explicitly activated, text-field exclusion, and no saver key route.
+  Both revisions stop in `Form2.failButton_Click()` at `f_2:5`; debugger
+  evaluation works. Main's Unload prompt remains parented to visible Main;
+  active Detail can cover that prompt on both revisions until Main is
+  activated. After dismissal Main closes and Detail remains usable.
+- The first full suite found four low-level Form Load fixture failures: raw
+  `Callbacks_.add` ids bypassed adoption and therefore correctly received an
+  aborted unknown caller. The fixture now passes its block through a generated
+  Probe callback, retaining the deterministic onWait trigger and nested Load
+  output/window assertions (25 focused tests pass). No generic ownership
+  fallback or compatibility adoption API was added.
+
+- Final lint, formatting, typecheck, generated-binding check and complete suite
+  pass: **14,653 tests passed, 135 platform skips, zero failures** across all
+  four shards (3,242 / 3,769 / 4,493 / 3,149). Retired enter/leave fixture stubs
+  are removed; their 15 focused tests also pass. R9's separate CI run hit two
+  runner-test failures at that checkpoint. The later diagnostic/cancellation
+  fixture correction landed with #2340; its original named-open failure was not
+  reproduced and is not attributed to the cancellation race.
+
+R12 was replayed as only its six implementation/adapter/fixture/evidence commits
+onto merged main `9f539f32b`. Current document isolation, generated Form
+construction, R19 refusal policy, and R9 startup-cancellation corrections remain.
+The native WASM bytes are unchanged from the reviewed reproducible artifact.
+Fresh browser comparison against that main preserves the nested Detail error
+sheet and `f_2` line 5. The replay also stops at that original breakpoint,
+retains the frame after failed nested evaluation, and evaluates the correct
+Form2 receiver at the subsequent error stop.
+
+The first replay gate stopped on an unchanged remote-window fixture: its initial
+hold assertion read the real clock after acquiring a 12 ms hold. An isolated
+clock advance reproduced the failure; the original inter-read delay was not
+captured. That fixture now freezes the acquisition/read instant and explicitly
+checks the unchanged deadline, restoring the clock and disposing the harness in
+`finally`. Its complete 42-test suite passes. The required four gates are rerun
+after this fixture correction rather than treating the failed run as green.
+
+### Nested host-call resume gaps (2026-11-05 follow-up)
+
+The shared-runner audit exposed a generic dispatcher bug independent of R12:
+completing a nested early-answered host call erased the enclosing call's resume
+gap. A callback fired between that completion and the outer `RESUME` was queued
+behind the still-suspended interpret. The dispatcher now retains enclosing gaps
+and removes only the resumed ticket. Interpret end clears all dead gaps before
+requeueing their undelivered callbacks in original fire order.
+
+Six regressions in `bindings/parked-callback.test.ts` fail before and pass after:
+nested success/rejection, outer answer first, stale-ticket rejection, ended
+interpret cleanup/order, and real callback delivery on both VM threads. The
+shared-session execution tests also pass the actual same-handler request
+sequence both before and after the preceding handler finishes, including delayed
+answers. Invocation run-token accounting is integrated by #2355, separately
+from the stable native callback ownership id.
+
+Real browser comparison through repository `agent-browser`, against fresh main
+`9f539f32b`, reproduced the blocked callback on both threads. With the patch,
+both deliver it before the enclosing wait ends; the nested error is still
+reported once. The separate original worker-only timeout was reproduced with a
+standalone Worker on Bun 1.4.2 (`744846f84`): pending `.rejects.toThrow` stalls
+message delivery. Awaiting the rejection before synchronous assertions makes the
+original unsynchronized sequence pass five consecutive times on both threads.
+No production transport workaround was added for that test-runner issue.

@@ -426,3 +426,78 @@ test("a renderer whose platform focuses on press (the DOM) is not asked again", 
   expect(renderer.focusRequests).toEqual([]);
   mounted.dispose();
 });
+
+test("an unclaimed content press releases editing focus while input presses retain it", () => {
+  const renderer = new RecordingRenderer();
+  const field = new Input();
+  const content = new Box().onClick(() => {});
+  const root = new Box().children([field, content]);
+  const mounted = root.mount(renderer, "content-focus");
+  mounted.selectInputLead(true);
+  const inputs = renderer.mounts[0]!.inputs;
+  try {
+    inputs.observeFocus({ id: field.id, focused: true });
+    press(inputs, field.id);
+    expect(renderer.focusRequests).toEqual([]);
+    press(inputs, content.id);
+    expect(renderer.focusRequests.map((request) => request.id)).toEqual([null]);
+    inputs.observeFocus({ id: field.id, focused: true });
+    renderer.focusRequests.length = 0;
+    press(inputs, field.id);
+    expect(renderer.focusRequests).toEqual([]);
+  } finally {
+    mounted.dispose();
+  }
+});
+
+test("native press focus delegates unclaimed content blur to its platform", () => {
+  const renderer = new RecordingRenderer({
+    ...new RecordingRenderer().inputConfig,
+    pressFocusExecutor: "native-peer",
+  });
+  const field = new Input();
+  const content = new Box().onClick(() => {});
+  const mounted = new Box().children([field, content]).mount(renderer, "native-content-focus");
+  const inputs = renderer.mounts[0]!.inputs;
+  try {
+    inputs.observeFocus({ id: field.id, focused: true });
+    press(inputs, content.id);
+    expect(renderer.focusRequests).toEqual([]);
+  } finally {
+    mounted.dispose();
+  }
+});
+
+test("unclaimed content preserves an ordinary keyboard focus owner", () => {
+  const renderer = new RecordingRenderer();
+  const owner = new Box().tabIndex(0);
+  const content = new Box();
+  const mounted = new Box().children([owner, content]).mount(renderer, "container-focus");
+  mounted.selectInputLead(true);
+  try {
+    const inputs = renderer.mounts[0]!.inputs;
+    inputs.observeFocus({ id: owner.id, focused: true });
+    press(inputs, content.id);
+    expect(renderer.focusRequests).toEqual([]);
+  } finally {
+    mounted.dispose();
+  }
+});
+
+test("unclaimed content releases shared text-area and code-editor editing owners", () => {
+  for (const kind of ["text-area", "code-editor"] as const) {
+    const renderer = new RecordingRenderer();
+    const owner = new WidgetNode(kind).control({ focusStop: true });
+    const content = new Box();
+    const mounted = new Box().children([owner, content]).mount(renderer, "editing-focus");
+    mounted.selectInputLead(true);
+    try {
+      const inputs = renderer.mounts[0]!.inputs;
+      inputs.observeFocus({ id: owner.id, focused: true });
+      press(inputs, content.id);
+      expect(renderer.focusRequests.map((request) => request.id)).toEqual([null]);
+    } finally {
+      mounted.dispose();
+    }
+  }
+});

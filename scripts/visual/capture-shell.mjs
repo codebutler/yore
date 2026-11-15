@@ -131,7 +131,7 @@ function parseArgs(argv) {
   const args = {};
   for (let i = 0; i < argv.length; i++) {
     const token = argv[i];
-    if (!token.startsWith("--")) usage(`Unexpected argument: ${token}`);
+    if (!token.startsWith("--")) usage(`Unexpected argument: ${String(token)}`);
     const key = token.slice(2);
     if (key === "help") {
       console.log(

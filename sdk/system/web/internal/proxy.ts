@@ -79,7 +79,8 @@ async function routablePeerKey(
   try {
     const nw = await loadNetWeb();
     const keys = new Set(
-      (nw.getServers() as DirectoryServer[])
+      nw
+        .getServers()
         .filter(
           (server) => server.hostname.toLowerCase() === host && matchesDestination(server.pubkey),
         )
@@ -172,7 +173,7 @@ async function handleAppLink(
 
 /** The subset of the net-web façade the proxy uses (mockable in tests). */
 interface NetWebFacade {
-  ensureNetworkForBrowse(): void;
+  ensureNetworkForBrowse(): void | Promise<void>;
   fetchPage(
     pubkey: string,
     path: string,
@@ -185,7 +186,7 @@ interface NetWebFacade {
     query?: Record<string, string>,
   ): Promise<{ body?: string }>;
   fetchHead(pubkey: string, path: string): Promise<{ body?: string }>;
-  getServers(): unknown[];
+  getServers(): DirectoryServer[];
 }
 
 // Test seam: bun test can't import the live façade (index → bootstrap →
@@ -220,7 +221,7 @@ function serversToDnsNames(servers: DirectoryServer[]) {
       }
       return [
         {
-          name: `${String(s.hostname).toLowerCase()}-${labels.a}.${labels.b}`,
+          name: `${s.hostname.toLowerCase()}-${labels.a}.${labels.b}`,
           pubkey: s.pubkey,
         },
       ];
@@ -232,7 +233,7 @@ async function directoryHtml(): Promise<string> {
   let servers: DirectoryServer[] = [];
   try {
     const nw = await loadNetWeb();
-    servers = nw.getServers() as DirectoryServer[];
+    servers = nw.getServers();
     dnsNamesCache = serversToDnsNames(servers);
   } catch {
     servers = [];
@@ -344,9 +345,9 @@ export async function handleConnection(conn: ProxyConn): Promise<void> {
       if (target.protocol !== "yore:") throw new Error("Unsupported scheme");
       await nw.ensureNetworkForBrowse();
       const authority = decodeURIComponent(target.hostname);
-      const servers = nw.getServers() as DirectoryServer[];
+      const servers = nw.getServers();
       const peer = servers.find(
-        (s) => s.pubkey === authority || s.hostname?.toLowerCase() === authority.toLowerCase(),
+        (s) => s.pubkey === authority || s.hostname.toLowerCase() === authority.toLowerCase(),
       );
       const pubkey = peer?.pubkey || (/^[a-f0-9]{64}$/i.test(authority) ? authority : null);
       if (!pubkey) {
@@ -404,8 +405,8 @@ export async function handleConnection(conn: ProxyConn): Promise<void> {
       req.method === "HEAD"
         ? ""
         : documentRendererOverride
-          ? documentRendererOverride(page?.body ?? "")
-          : await webDocumentHost().prepare(page?.body ?? "");
+          ? documentRendererOverride(page.body ?? "")
+          : await webDocumentHost().prepare(page.body ?? "");
     await writeHttpResponse(conn.socket.writable, {
       status: 200,
       headers: {
@@ -416,7 +417,8 @@ export async function handleConnection(conn: ProxyConn): Promise<void> {
     });
   } catch (err) {
     const code =
-      (err as { code?: string })?.code || (err instanceof Error ? err.message : String(err));
+      (err as { code?: string } | null | undefined)?.code ||
+      (err instanceof Error ? err.message : String(err));
     const status = code === "ETIMEDOUT" ? 504 : code === "ENOENT" ? 404 : 503;
     await writeHttpResponse(conn.socket.writable, {
       status,

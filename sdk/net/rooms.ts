@@ -83,7 +83,7 @@ interface TrysteroRoom {
   makeAction(name: string): [Send, Receive];
   onPeerJoin(fn: (peerId: string) => void): void;
   onPeerLeave(fn: (peerId: string) => void): void;
-  getPeers(): Record<string, unknown>;
+  getPeers(): Record<string, unknown> | null | undefined;
   leave(): void;
 }
 
@@ -518,7 +518,7 @@ export async function join(name: string, options: JoinOptions = {}): Promise<Roo
     },
     name,
   ) as unknown as TrysteroRoom;
-  const room = makeRoom(name, native, String(trystero.selfId));
+  const room = makeRoom(name, native, trystero.selfId);
   const signal = options.signal;
   if (signal?.aborted) room.leave();
   else

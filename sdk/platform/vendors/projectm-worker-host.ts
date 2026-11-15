@@ -107,7 +107,9 @@ export async function installProjectMWorkerHost(
   surface: WorkerSurfaceValue,
   options: ProjectMHostOptions,
 ): Promise<ProjectMWorkerHost> {
-  const log = options.log ?? (() => {});
+  const log = (text: string) => {
+    if (options.log) options.log(text);
+  };
   const openWebGL = options.openWebGL ?? openPlatformWorkerWebGL;
   const createModule = options.createModule ?? loadProjectM;
   const [openedResult, moduleResult] = await Promise.allSettled([
@@ -168,8 +170,11 @@ export async function installProjectMWorkerHost(
     if (failed) throw new Error(`projectM failed to start (${String(failed)})`);
     pm._pm_set_soft_cut(SOFT_CUT_SECONDS);
   };
-  const pointTextures = () =>
-    withString(TEXTURE_DIR, (pointer) => pm._pm_set_texture_path(pointer));
+  const pointTextures = () => {
+    withString(TEXTURE_DIR, (pointer) => {
+      pm._pm_set_texture_path(pointer);
+    });
+  };
 
   sizeSurface();
   bind();
@@ -298,13 +303,16 @@ async function loadProjectM(
   const failed = new Promise<never>((_, reject) => (rejectInstance = reject));
   return Promise.race([
     glue.default({
-      print: (text) => log(text),
-      printErr: (text) => log(text),
+      print: (text) => {
+        log(text);
+      },
+      printErr: (text) => {
+        log(text);
+      },
       instantiateWasm(imports, done) {
-        WebAssembly.instantiate(bytes, imports).then(
-          (result) => done(result.instance),
-          rejectInstance,
-        );
+        WebAssembly.instantiate(bytes, imports).then((result) => {
+          done(result.instance);
+        }, rejectInstance);
         return {};
       },
     }),

@@ -24,12 +24,15 @@ function onTelnetConnection(conn: TcpConn): void {
   if (!getServingEnabledSync() || !active) {
     // Serving flipped off mid-flight — refuse.
     try {
-      conn.readable.cancel();
+      void conn.readable.cancel().catch(() => {});
     } catch {
       /* */
     }
     try {
-      conn.writable.getWriter().close();
+      void conn.writable
+        .getWriter()
+        .close()
+        .catch(() => {});
     } catch {
       /* */
     }

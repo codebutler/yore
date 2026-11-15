@@ -71,10 +71,10 @@ async function currentPath(win: DocWin): Promise<string | null> {
 }
 
 function formatIds(documentCfg: DocumentCfg, win: DocWin): string[] {
-  const ex = documentCfg?.exporter;
+  const ex = documentCfg.exporter;
   if (!ex) return [];
   const ids = typeof ex.formats === "function" ? ex.formats(win) : ex.formats;
-  return (ids || []).filter((id) => FORMAT_META[id]);
+  return ids.filter((id) => propertyAt(FORMAT_META, id));
 }
 
 // Build the title-menu entry for this window: a single "Export to X…"
@@ -100,7 +100,7 @@ export async function runExport(win: DocWin, documentCfg: DocumentCfg, formatId:
   // Exporting is an operation on THIS document window — overwrite confirm and
   // failure notices sheet onto it.
   const meta = propertyAt(FORMAT_META, formatId);
-  const ex = documentCfg?.exporter;
+  const ex = documentCfg.exporter;
   if (!meta || !ex || typeof ex.build !== "function") return;
 
   const srcPath = await currentPath(win);

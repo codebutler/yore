@@ -171,8 +171,10 @@ export function encodeSong(song: Song): Uint8Array {
       endTick = Math.max(endTick, event.tick);
       if (event.status === 0xff && event.meta === 0x2f) continue;
       out.push(...variable(event.tick - previous), event.status);
-      if (event.status === 0xff) out.push(event.meta!, ...variable(event.data.length));
-      else if (event.status === 0xf0 || event.status === 0xf7)
+      if (event.status === 0xff) {
+        if (event.meta === undefined) throw new Error("MIDI meta event has no type");
+        out.push(event.meta, ...variable(event.data.length));
+      } else if (event.status === 0xf0 || event.status === 0xf7)
         out.push(...variable(event.data.length));
       for (const byte of event.data) out.push(byte);
       previous = event.tick;

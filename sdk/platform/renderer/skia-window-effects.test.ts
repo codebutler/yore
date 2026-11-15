@@ -1,3 +1,4 @@
+import { fixturePromise } from "../../std/testing/promise.ts";
 import { required as requireFixture } from "../../std/testing/required.ts";
 import { expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
@@ -481,16 +482,19 @@ function recordingBackend() {
       return resource;
     },
     draw(_canvas, _program, buffer) {
-      const data = vertices.get(buffer)!;
+      const data = requireFixture(
+        vertices.get(buffer),
+        "Expected benchmark fixture: vertices.get(buffer)",
+      );
       let left = Infinity,
         top = Infinity,
         right = -Infinity,
         bottom = -Infinity;
       for (let i = 0; i < data.length; i += 6) {
-        left = Math.min(left, data[i]!);
-        right = Math.max(right, data[i]!);
-        top = Math.min(top, data[i + 1]!);
-        bottom = Math.max(bottom, data[i + 1]!);
+        left = Math.min(left, data[i]);
+        right = Math.max(right, data[i]);
+        top = Math.min(top, data[i + 1]);
+        bottom = Math.max(bottom, data[i + 1]);
       }
       draws.push({ left, top, right, bottom, width: right - left, height: bottom - top });
     },
@@ -498,77 +502,78 @@ function recordingBackend() {
   return { backend, draws };
 }
 
-test("genie frame damage covers this and the previous mesh", async () => {
-  const view = mountTree(400, 300);
-  view.tree.effectGeometry = { left: 100, top: 60, width: 120, height: 100 };
-  view.tree.flush();
-  const clock = { now: 0 };
-  const { backend, draws } = recordingBackend();
-  const effects = new SkiaWindowEffects(
-    kit,
-    backend,
-    () => [view.tree],
-    () => {},
-    () => clock.now,
-    () => false,
-  );
-  const frame = () => {
-    effects.advance([view.tree]);
-    const damage = effects.outputDamage();
-    draws.length = 0;
-    effects.paint(view.surface.getCanvas(), [view.tree], 1, 400, 300, (tree, canvas) =>
-      tree.paintCached(canvas),
+test("genie frame damage covers this and the previous mesh", () =>
+  fixturePromise(() => {
+    const view = mountTree(400, 300);
+    view.tree.effectGeometry = { left: 100, top: 60, width: 120, height: 100 };
+    view.tree.flush();
+    const clock = { now: 0 };
+    const { backend, draws } = recordingBackend();
+    const effects = new SkiaWindowEffects(
+      kit,
+      backend,
+      () => [view.tree],
+      () => {},
+      () => clock.now,
+      () => false,
     );
-    return { damage, mesh: draws.slice() };
-  };
-  const target = { left: 300, top: 280, width: 60, height: 20 };
-  try {
-    frame();
-    void effects.genieMinimize(view.root.id, target, [view.root.id]);
-    // The first frame captures the window: full.
-    let last = frame();
-    expect(last.damage).toBe(FULL_DAMAGE);
-    expect(last.mesh.length).toBe(1);
-    const capture = snapshotRect(view.tree);
-    let bounded = 0;
-    for (let t = 40; t < 480; t += 40) {
-      clock.now = t;
-      const next = frame();
-      expect(next.mesh.length).toBe(1);
-      if (next.damage.kind === "full") continue; // Its last frame settles inside paint.
-      bounded++;
-      expect(holds(next.damage, next.mesh[0]!)).toBe(true); // This frame's mesh.
-      expect(holds(next.damage, last.mesh[0]!)).toBe(true); // The last frame's.
-      expect(holds(next.damage, capture)).toBe(true);
-      expect(
-        holds(next.damage, {
-          ...target,
-          right: target.left + target.width,
-          bottom: target.top + target.height,
-        }),
-      ).toBe(true);
-      // Bounded, not the whole output.
-      const covered = next.damage.rects.reduce(
-        (box, r) => ({
-          left: Math.min(box.left, r.left),
-          top: Math.min(box.top, r.top),
-          right: Math.max(box.right, r.right),
-          bottom: Math.max(box.bottom, r.bottom),
-        }),
-        { left: Infinity, top: Infinity, right: -Infinity, bottom: -Infinity },
-      );
-      expect(covered.left).toBeGreaterThan(60);
-      expect(covered.top).toBeGreaterThan(30);
-      expect(covered.right).toBeLessThan(370);
-      last = next;
+    const frame = () => {
+      effects.advance([view.tree]);
+      const damage = effects.outputDamage();
+      draws.length = 0;
+      effects.paint(view.surface.getCanvas(), [view.tree], 1, 400, 300, (tree, canvas) => {
+        tree.paintCached(canvas);
+      });
+      return { damage, mesh: draws.slice() };
+    };
+    const target = { left: 300, top: 280, width: 60, height: 20 };
+    try {
+      frame();
+      void effects.genieMinimize(view.root.id, target, [view.root.id]);
+      // The first frame captures the window: full.
+      let last = frame();
+      expect(last.damage).toBe(FULL_DAMAGE);
+      expect(last.mesh.length).toBe(1);
+      const capture = snapshotRect(view.tree);
+      let bounded = 0;
+      for (let t = 40; t < 480; t += 40) {
+        clock.now = t;
+        const next = frame();
+        expect(next.mesh.length).toBe(1);
+        if (next.damage.kind === "full") continue; // Its last frame settles inside paint.
+        bounded++;
+        expect(holds(next.damage, next.mesh[0])).toBe(true); // This frame's mesh.
+        expect(holds(next.damage, last.mesh[0])).toBe(true); // The last frame's.
+        expect(holds(next.damage, capture)).toBe(true);
+        expect(
+          holds(next.damage, {
+            ...target,
+            right: target.left + target.width,
+            bottom: target.top + target.height,
+          }),
+        ).toBe(true);
+        // Bounded, not the whole output.
+        const covered = next.damage.rects.reduce(
+          (box, r) => ({
+            left: Math.min(box.left, r.left),
+            top: Math.min(box.top, r.top),
+            right: Math.max(box.right, r.right),
+            bottom: Math.max(box.bottom, r.bottom),
+          }),
+          { left: Infinity, top: Infinity, right: -Infinity, bottom: -Infinity },
+        );
+        expect(covered.left).toBeGreaterThan(60);
+        expect(covered.top).toBeGreaterThan(30);
+        expect(covered.right).toBeLessThan(370);
+        last = next;
+      }
+      expect(bounded).toBeGreaterThan(5);
+      expect(effects.takeOverflow()).toBe(false);
+    } finally {
+      effects.dispose();
+      view.dispose();
     }
-    expect(bounded).toBeGreaterThan(5);
-    expect(effects.takeOverflow()).toBe(false);
-  } finally {
-    effects.dispose();
-    view.dispose();
-  }
-});
+  }));
 
 test("wobble damage covers displaced vertices", () => {
   const view = mountTree(400, 300);
@@ -588,19 +593,22 @@ test("wobble damage covers displaced vertices", () => {
     effects.advance([view.tree]);
     const damage = effects.outputDamage();
     draws.length = 0;
-    effects.paint(view.surface.getCanvas(), [view.tree], 1, 400, 300, (tree, canvas) =>
-      tree.paintCached(canvas),
-    );
+    effects.paint(view.surface.getCanvas(), [view.tree], 1, 400, 300, (tree, canvas) => {
+      tree.paintCached(canvas);
+    });
     return { damage, mesh: draws.slice() };
   };
   try {
     frame();
     const live = snapshotRect(view.tree);
-    const gesture = effects.wobble([view.root.id], { x: 110, y: 85 })!;
+    const gesture = requireFixture(
+      effects.wobble([view.root.id], { x: 110, y: 85 }),
+      "Expected benchmark fixture: effects.wobble([view.root.id], { x: 110, y: 85 })",
+    );
     let last = frame();
     // A new wobble replaces the live window: its place is repainted.
     expect(holds(last.damage, live)).toBe(true);
-    expect(holds(last.damage, last.mesh[0]!)).toBe(true);
+    expect(holds(last.damage, last.mesh[0])).toBe(true);
     let displaced = false;
     for (let step = 1; step <= 12; step++) {
       // Drag: the window moves, its springs lag behind.
@@ -615,11 +623,11 @@ test("wobble damage covers displaced vertices", () => {
       const next = frame();
       expect(next.damage.kind).toBe("rects");
       expect(next.mesh.length).toBe(1);
-      expect(holds(next.damage, next.mesh[0]!)).toBe(true);
-      expect(holds(next.damage, last.mesh[0]!)).toBe(true);
+      expect(holds(next.damage, next.mesh[0])).toBe(true);
+      expect(holds(next.damage, last.mesh[0])).toBe(true);
       // The mesh is not the rigid window: the vertices moved off it.
       const rigid = snapshotRect(view.tree);
-      const mesh = next.mesh[0]!;
+      const mesh = next.mesh[0];
       if (Math.abs(mesh.left - rigid.left) > 2 || Math.abs(mesh.bottom - rigid.bottom) > 2)
         displaced = true;
       last = next;

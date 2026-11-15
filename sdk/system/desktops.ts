@@ -156,10 +156,12 @@ export async function switchToDesktop(target: number) {
 }
 
 export function nextDesktop() {
-  switchToDesktop(current + 1);
+  const retirement = desktopEnvironment().retirement;
+  retirement.own(switchToDesktop(current + 1));
 }
 export function prevDesktop() {
-  switchToDesktop(current - 1);
+  const retirement = desktopEnvironment().retirement;
+  retirement.own(switchToDesktop(current - 1));
 }
 
 // ── Taskbar pager ────────────────────────────────────────────────────
@@ -185,10 +187,11 @@ export function initVirtualDesktops() {
   // Activating a window that's parked on another desktop (app re-launch,
   // taskbar, etc.) spins the cube back to that desktop instead of doing
   // nothing. Returns true when a switch was kicked off.
+  const retirement = desktopEnvironment().retirement;
   const stopReveal = setWindowRevealHook((win) => {
     const ws = workspaceOf(win);
     if (ws === current) return false;
-    switchToDesktop(ws);
+    retirement.own(switchToDesktop(ws));
     return true;
   });
 
@@ -264,7 +267,7 @@ export function createDesktopPager(): Box {
         })
         .onClick((event) => {
           event.consume();
-          switchToDesktop(i);
+          return switchToDesktop(i);
         }),
     ).onKeyEvent((event) => {
       if (event.kind !== "down" || (event.key !== " " && event.key !== "Enter")) return;

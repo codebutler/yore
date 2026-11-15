@@ -43,7 +43,15 @@ test("wrong passphrase and changed authenticated bytes never return an identity"
     expect(openIdentityTransfer(sealed, "a different long passphrase")).rejects.toThrow();
     await Promise.resolve();
   }
-  const changed = JSON.parse(sealed);
+  const changed: unknown = JSON.parse(sealed);
+  if (
+    changed === null ||
+    typeof changed !== "object" ||
+    !("ciphertext" in changed) ||
+    typeof changed.ciphertext !== "string"
+  ) {
+    throw new Error("Identity transfer fixture is missing ciphertext");
+  }
   changed.ciphertext = (changed.ciphertext[0] === "A" ? "B" : "A") + changed.ciphertext.slice(1);
   {
     expect(openIdentityTransfer(JSON.stringify(changed), passphrase)).rejects.toThrow();
@@ -89,12 +97,15 @@ test("transfer refuses mismatched keys, unsupported preferences and unbounded KD
     ).rejects.toThrow("passphrase");
     await Promise.resolve();
   }
-  const sealed = JSON.parse(
+  const sealed: unknown = JSON.parse(
     await sealIdentityTransfer(
       { identity: { ...keys, screenName: null }, neighbors: null },
       passphrase,
     ),
   );
+  if (sealed === null || typeof sealed !== "object" || !("iterations" in sealed)) {
+    throw new Error("Identity transfer fixture is missing KDF parameters");
+  }
   sealed.iterations = 1;
   {
     expect(openIdentityTransfer(JSON.stringify(sealed), passphrase)).rejects.toThrow(

@@ -55,19 +55,17 @@ async function desktop() {
   const width = 800;
   const height = 600;
   const assetRoot = resolve(import.meta.dir, "../../../..");
-  const faces = Object.fromEntries(
-    await Promise.all(
-      Object.values(CORE_FONT_FACES).map(async (asset) => [
-        asset.id,
-        new Uint8Array(await readFile(resolve(assetRoot, asset.path))).buffer,
-      ]),
-    ),
-  );
+  const faces: Record<string, ArrayBuffer> = {};
+  for (const asset of Object.values(CORE_FONT_FACES)) {
+    faces[asset.id] = new Uint8Array(await readFile(resolve(assetRoot, asset.path))).buffer;
+  }
+  const stacks: Record<string, string[]> = {};
+  for (const [role, stack] of Object.entries(CORE_FONT_ASSETS)) {
+    stacks[role] = stack.map(({ id }) => id);
+  }
   const fonts = {
     faces,
-    stacks: Object.fromEntries(
-      Object.entries(CORE_FONT_ASSETS).map(([role, stack]) => [role, stack.map(({ id }) => id)]),
-    ),
+    stacks,
   };
   const surface = requireFixture(
     kit.MakeSurface(width, height),

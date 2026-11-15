@@ -67,7 +67,8 @@ const FLAKE_SIZE = 7; // px — slightly smaller than CELL
 const SPAWN_FALL_VY = 35; // initial downward velocity (px/sec)
 const SPAWN_DRIFT_VX = 10; // initial random horizontal range (px/sec)
 
-const Matter: MatterApi = MatterModule;
+// Structural ABI of the pinned, locally bundled Matter.js module.
+const Matter = MatterModule as MatterApi;
 
 function makeWindowBody(Matter: MatterApi, cx: number, cy: number, w: number, h: number) {
   return Matter.Bodies.rectangle(cx, cy, w, h, {

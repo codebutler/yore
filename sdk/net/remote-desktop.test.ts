@@ -1,6 +1,11 @@
 import { fixturePromise } from "../std/testing/promise.ts";
 import { required as requireFixture } from "../std/testing/required.ts";
 import { expect, spyOn, test } from "bun:test";
+import { isUnknownArray } from "../std/array.ts";
+
+function isVoidCallback(value: unknown): value is () => void {
+  return typeof value === "function";
+}
 import type { Room, ByteMessage } from "./rooms.ts";
 import { RemoteDesktopConnection, type RemoteFrame } from "./remote-desktop.ts";
 import { bindDesktopImageDecoder } from "../platform/desktop-image.ts";
@@ -251,9 +256,18 @@ test("a partial frame times out into view-only resync and ignores late parts", a
     if (typeof ping === "function") for (let probe = 0; probe < 12; probe++) ping();
     expect(closed).toBe("");
     expect(connection.control).toBe(false);
-    const timeoutCallback = timer.mock.calls.findLast((call) => call[1] === 20_000)?.[0];
-    expect(typeof timeoutCallback).toBe("function");
-    if (typeof timeoutCallback === "function") timeoutCallback();
+    const timerCalls: unknown = timer.mock.calls;
+    if (!isUnknownArray(timerCalls)) throw new Error("Expected timeout spy call list");
+    let timeoutCallback: unknown;
+    for (let index = timerCalls.length - 1; index >= 0; index--) {
+      const call = timerCalls[index];
+      if (isUnknownArray(call) && call[1] === 20_000) {
+        timeoutCallback = call[0];
+        break;
+      }
+    }
+    expect(isVoidCallback(timeoutCallback)).toBe(true);
+    if (isVoidCallback(timeoutCallback)) timeoutCallback();
     expect(closed).toBe("");
     expect(connection.control).toBe(false);
     expect(grants[0]).toBe(true);

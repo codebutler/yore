@@ -238,9 +238,13 @@ export async function bootEngine({
           break;
         case "exit":
           // ScummVM quit itself (GMM "Quit") — close the yore-window.
-          setTimeout(async () => {
-            const { quitApp } = await import("../../sdk/system/apps.ts");
-            quitApp("scummvm");
+          setTimeout(() => {
+            (async () => {
+              const { quitApp } = await import("../../sdk/system/apps.ts");
+              return quitApp("scummvm");
+            })().catch((error: unknown) => {
+              console.warn("[scummvm] quit failed:", error);
+            });
           }, 0);
           break;
         case "log":
@@ -346,8 +350,15 @@ export async function shutdownEngine(): Promise<void> {
       worker.removeEventListener("message", onMessage);
       resolve();
     }
-    function onMessage(event: MessageEvent) {
-      if (event.data?.type === "quit-done") finish();
+    function onMessage(event: MessageEvent<unknown>) {
+      const message = event.data;
+      if (
+        message &&
+        typeof message === "object" &&
+        "type" in message &&
+        message.type === "quit-done"
+      )
+        finish();
     }
     worker.addEventListener("message", onMessage);
     try {

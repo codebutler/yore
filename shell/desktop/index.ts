@@ -399,7 +399,9 @@ function createDesktop() {
           const msg =
             e?.code === "EROFS"
               ? `Can't trash "${name}" — it's owned by an app.`
-              : `Couldn't trash "${name}": ${e?.message || err}`;
+              : // Preserve interpolation (including its Symbol refusal) for legacy thrown values.
+                // oxlint-disable-next-line typescript/restrict-template-expressions
+                `Couldn't trash "${name}": ${e?.message || err}`;
           notify(msg);
           console.error("[desktop] moveToTrash failed:", err);
         }),

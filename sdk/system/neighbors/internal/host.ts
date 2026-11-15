@@ -48,7 +48,7 @@ type SharedPaths = string[];
 // field-by-field below, hence the `unknown`s.
 interface ReqPayload {
   reqId?: unknown;
-  v?: number;
+  v?: unknown;
   path?: unknown;
   kind?: unknown;
   payload?: unknown;
@@ -82,6 +82,8 @@ interface SanitizedEntry {
 let started = false;
 const watches = new WatchTable();
 const coalescer = new EventCoalescer(EVT_DEBOUNCE_MS, (peerId, dir, kind) => {
+  // Fabric's wrappedSend catches native send rejection; coalescing stays synchronous.
+  // oxlint-disable-next-line typescript/no-floating-promises
   getActions()?.sendEvt({ v: PROTOCOL_VERSION, t: "chg", dir, kind }, peerTarget(peerId));
 });
 let unsubVfs: FileWatch | null = null;
@@ -119,22 +121,26 @@ export function stop() {
   // down the room invalidates the handlers, so we just flip the flag.
 }
 
-async function handleRequest(payload: ReqPayload, peerId: string | typeof SELF) {
+async function handleRequest(input: unknown, peerId: string | typeof SELF) {
   const actions = getActions();
   if (!actions) return;
-  const reqId = payload && payload.reqId;
+  if (!input || typeof input !== "object") return;
+  const payload: ReqPayload = input;
+  const reqId = payload.reqId;
   if (!reqId) return;
   const respond = (resp: HostResp) => {
     try {
       // peerId is a string for real peers; SELF for loopback (browsing
       // our own machine under /Neighbors/<me>).
+      // Fabric's wrappedSend catches native send rejection; response timing stays synchronous.
+      // oxlint-disable-next-line typescript/no-floating-promises
       actions.sendResp({ ...resp, v: PROTOCOL_VERSION, reqId }, peerId);
     } catch (e) {
       console.warn("[net-fs/host] resp send failed:", e);
     }
   };
   try {
-    if (!payload || payload.v !== PROTOCOL_VERSION) {
+    if (payload.v !== PROTOCOL_VERSION) {
       {
         respond({ ok: false, error: "EPROTO" });
         return;

@@ -23,9 +23,8 @@ export class FetchXmlHttpRequest extends EventTarget {
   #headers = new Headers();
   #responseHeaders: Headers | null = null;
   #controller = new AbortController();
-
-  constructor() {
-    super();
+  #aborted(): boolean {
+    return this.#controller.signal.aborted;
   }
 
   open(method: string, url: string): void {
@@ -59,13 +58,13 @@ export class FetchXmlHttpRequest extends EventTarget {
       referrerPolicy: "no-referrer",
     }).then(
       async (response) => {
-        if (this.#controller.signal.aborted) return;
+        if (this.#aborted()) return;
         this.status = response.status;
         this.#responseHeaders = response.headers;
         if (this.responseType === "json") this.response = await response.json();
         else if (this.responseType === "arraybuffer") this.response = await response.arrayBuffer();
         else this.response = await response.text();
-        if (this.#controller.signal.aborted) return;
+        if (this.#aborted()) return;
         this.readyState = 4;
         const loaded = this.response instanceof ArrayBuffer ? this.response.byteLength : 0;
         const total = Number(response.headers.get("Content-Length")) || loaded;

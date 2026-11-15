@@ -15,7 +15,10 @@ const owned = new WeakMap<Program, Map<string, TrayIcon>>();
 /** `program` put `icon` in the tray as `trayId`. */
 export function noteProgramIcon(program: Program, trayId: string, icon: TrayIcon): void {
   let ids = owned.get(program);
-  if (!ids) owned.set(program, (ids = new Map()));
+  if (!ids) {
+    ids = new Map<string, TrayIcon>();
+    owned.set(program, ids);
+  }
   ids.set(trayId, icon);
 }
 

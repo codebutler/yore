@@ -113,18 +113,18 @@ class FakeInputRoots implements DesktopInputRoots {
         };
         return frame;
       },
-      pointer: (sample) => {
+      pointer: (sample: DesktopPointerSample) => {
         if (root.state !== "live") return false;
         root.pointers.push(sample);
         root.onPointer?.(sample);
         return true;
       },
-      pointerLeave: (pointerId) => {
+      pointerLeave: (pointerId: number) => {
         if (root.state !== "live") return false;
         root.leaves.push(pointerId);
         return true;
       },
-      wheel: (sample) => {
+      wheel: (sample: DesktopWheelSample) => {
         if (root.state !== "live") return false;
         root.wheels.push(sample);
         return true;

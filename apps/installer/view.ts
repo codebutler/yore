@@ -261,7 +261,10 @@ function installerView(cx: ViewCx): { root: Window } & Omit<InstallerView, "disp
           .child(check)
           .child(new Text().grow().minW(0).text(c.title))
           .child(new Text().flexNone().foreground(fg(0.6)).tabularNums().text(note));
-        if (!c.locked) row.onClick(() => c.checked.set(!c.checked.get()));
+        if (!c.locked)
+          row.onClick(() => {
+            c.checked.set(!c.checked.get());
+          });
       })
       .rows(rows.map((c, index) => ({ id: index, label: c.title })));
     list.child(components);

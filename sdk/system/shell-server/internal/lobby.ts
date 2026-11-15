@@ -182,9 +182,7 @@ export async function start() {
 }
 
 export function broadcastHello() {
-  return promiseFrom(() => {
-    presence?.announce();
-  });
+  return promiseFrom(() => presence?.announce());
 }
 
 export function stop() {
@@ -229,7 +227,7 @@ async function handleHello(payload: HelloPayload, peerId: string) {
     payload.serving ? "serving" : "not serving",
   );
 
-  if (payload.serving === false) {
+  if (!payload.serving) {
     const rec = roster.get(peerId);
     if (rec) {
       roster.delete(peerId);

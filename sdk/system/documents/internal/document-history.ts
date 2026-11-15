@@ -130,7 +130,7 @@ function wirePanel(win: Window): HistoryPanel {
 
   const refreshRestore = () => {
     const revert = getWindowRevert(win);
-    canRestore.set(!!revert && (revert.enabled ? !!revert.enabled() : true));
+    canRestore.set(!!revert && (revert.enabled ? revert.enabled() : true));
   };
   dbg(serial, "build", windowSystem(win).instanceKey());
 

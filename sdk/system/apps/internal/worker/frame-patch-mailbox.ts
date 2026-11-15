@@ -57,7 +57,7 @@ function jsonSafe(value: unknown, seen: Set<object>, depth: number): boolean {
         if (!Object.hasOwn(value, i) || !jsonSafe(value[i], seen, depth + 1)) return false;
       return Reflect.ownKeys(value).length === value.length + 1;
     }
-    const prototype = Object.getPrototypeOf(value);
+    const prototype: unknown = Object.getPrototypeOf(value);
     if (prototype !== Object.prototype && prototype !== null) return false;
     const keys = Object.keys(value);
     if (Reflect.ownKeys(value).length !== keys.length) return false;
@@ -172,7 +172,7 @@ export function takeFramePatch(
       Array.isArray(messages) &&
       messages.length > 0 &&
       messages.every(
-        (message, index) =>
+        (message: unknown, index) =>
           message &&
           typeof message === "object" &&
           "seq" in message &&

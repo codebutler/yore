@@ -101,7 +101,9 @@ export function on(
 ): Subscription {
   if (!isPublicTopic(topic)) throw new YoreError(`no public topic "${topic}"`, "UNKNOWN_TOPIC");
   return subscription(
-    busOn(topic, (payload: unknown) => handler(payloadOf(payload))),
+    busOn(topic, (payload: unknown) => {
+      handler(payloadOf(payload));
+    }),
     options.signal,
   );
 }
@@ -123,7 +125,9 @@ export function onAny(
   options: SubscribeOptions = {},
 ): Subscription {
   const offs = Object.keys(PUBLIC_TOPICS).map((topic) =>
-    busOn(topic, (payload: unknown) => handler(topic, payloadOf(payload))),
+    busOn(topic, (payload: unknown) => {
+      handler(topic, payloadOf(payload));
+    }),
   );
   return subscription(() => {
     for (const off of offs) off();

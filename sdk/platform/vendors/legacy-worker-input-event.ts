@@ -41,7 +41,7 @@ export function createLegacyWorkerInputEvent(
   const event = new Event(type, { bubbles: true, cancelable: true });
   const x = data.x || 0;
   const y = data.y || 0;
-  const modifiers: Record<string, boolean> = {
+  const modifiers: Partial<Record<string, boolean>> = {
     Shift: !!data.shift,
     Control: !!data.ctrl,
     Alt: !!data.alt,

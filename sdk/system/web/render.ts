@@ -235,7 +235,7 @@ async function renderScripted(body: string, ctx: RenderCtx): Promise<string> {
       },
     },
     onError: (type, mod, line, message) => {
-      console.warn("[net-web/wren]", (mod || "main") + ":" + line, message);
+      console.warn("[net-web/wren]", `${mod || "main"}:${String(line)}`, message);
       // Map the block-local line back to the page line for the caller (e.g.
       // Spin's error console). Prelude errors (base 0) report as-is.
       if (ctx.onError) {
@@ -259,7 +259,9 @@ async function renderScripted(body: string, ctx: RenderCtx): Promise<string> {
   } catch (e) {
     console.warn("[net-web] page script failed:", e);
   } finally {
-    vm.dispose();
+    void vm.dispose().catch((error: unknown) => {
+      console.warn("[net-web] page script disposal failed:", error);
+    });
   }
 
   // Store.set rides out through the RS/US sentinel; strip those from each

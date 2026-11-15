@@ -114,7 +114,9 @@ export function createAudioOutput(driver: AudioDriver, now = () => performance.n
           try {
             driver.gain(handle, gain);
           } catch (error) {
-            failAfterCleanup(error, () => driver.close(handle));
+            failAfterCleanup(error, () => {
+              driver.close(handle);
+            });
           }
           owner.handle = handle;
           owner.rate = rate;

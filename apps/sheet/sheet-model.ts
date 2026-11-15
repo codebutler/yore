@@ -7,6 +7,8 @@
 // exercised headless by sheet-model.test.ts. Keep it dependency-free so it loads
 // clean under `bun test` (the bun-test leaf rule).
 
+import { propertyAt } from "../../sdk/std/record.ts";
+
 export interface SheetCell {
   f?: string;
   v?: string | number | boolean | null;
@@ -78,6 +80,8 @@ export function cellRef(col: number, row: number): string {
 }
 
 export function parseRef(ref: unknown): { col: number; row: number } | null {
+  // Spreadsheet addressing deliberately accepts JavaScript string-coercible values.
+  // oxlint-disable-next-line typescript/no-base-to-string
   const m = /^\$?([A-Z]+)\$?(\d+)$/.exec(String(ref || "").toUpperCase());
   if (!m) return null;
   const col = letterCol(m[1]);
@@ -149,6 +153,8 @@ export function usedBounds(state: SheetState): { maxCol: number; maxRow: number 
 export function csvField(v: unknown): string {
   if (v == null) return "";
   if (typeof v === "number" || typeof v === "boolean") return String(v);
+  // CSV preserves the existing string coercion of non-scalar cell values.
+  // oxlint-disable-next-line typescript/no-base-to-string
   const s = String(v);
   if (/[",\n\r]/.test(s)) return '"' + s.replace(/"/g, '""') + '"';
   return s;
@@ -164,7 +170,7 @@ export function toCsv(state: SheetState): string {
   for (let r = 1; r <= maxRow; r++) {
     const row: string[] = [];
     for (let c = 1; c <= maxCol; c++) {
-      const cell = state.cells[cellRef(c, r)];
+      const cell = propertyAt(state.cells, cellRef(c, r));
       row.push(cell == null ? "" : csvField(cell.v));
     }
     rows.push(row.join(","));

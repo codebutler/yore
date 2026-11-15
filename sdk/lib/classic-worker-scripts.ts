@@ -11,7 +11,7 @@ export async function loadClassicWorkerScripts(urls: readonly string[]): Promise
     throw new Error("Classic script loading requires a worker runtime");
   const nativeVm = "node:vm";
   const { runInThisContext } = (await import(nativeVm)) as {
-    runInThisContext(code: string, options: { filename: string }): void;
+    runInThisContext(this: void, code: string, options: { filename: string }): void;
   };
   for (const url of urls) {
     const response = await fetch(url);

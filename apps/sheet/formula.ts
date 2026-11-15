@@ -392,8 +392,8 @@ function evalNode(n: AstNode, ctx: EvalCtx): EvalResult {
   return "#VALUE";
 }
 
-function isRangeValue(v: EvalResult): v is RangeValue {
-  return v != null && typeof v === "object" && v.__range === true;
+function isRangeValue(v: unknown): v is RangeValue {
+  return v !== null && typeof v === "object" && "__range" in v && v.__range === true;
 }
 
 // Range values flatten to single values when used in scalar context.

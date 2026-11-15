@@ -39,9 +39,10 @@ export async function closeDiskJournalDatabases(): Promise<void> {
       (await db).close();
     }),
   );
-  const failures = results.flatMap((result) =>
-    result.status === "rejected" ? [result.reason] : [],
-  );
+  const failures: unknown[] = [];
+  for (const result of results) {
+    if (result.status === "rejected") failures.push(result.reason);
+  }
   if (failures.length === 1) throw failures[0];
   if (failures.length) throw new AggregateError(failures, "Disk journal cleanup failed");
 }
@@ -153,7 +154,8 @@ export async function writeLinuxDiskChunks(
 export async function readLinuxDiskChunk(mode: string, path: string): Promise<Blob | undefined> {
   const host = hostStore();
   if (host) return host.read(mode, path);
-  return transaction<Blob | undefined>(mode, "readonly", (store) => store.get(path));
+  const value: unknown = await transaction<unknown>(mode, "readonly", (store) => store.get(path));
+  return value instanceof Blob ? value : undefined;
 }
 
 /** Delete one mode's complete disk store so Chromium drops its Blob backend. */

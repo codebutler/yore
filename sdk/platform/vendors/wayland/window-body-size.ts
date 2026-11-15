@@ -19,7 +19,8 @@ export function applyWaylandBodySize<WindowIdentity extends object>(
   host: WaylandBodySizeHost<WindowIdentity>,
 ): void {
   const win = record.win;
-  if (!win || record.destroying || host.isMaximized(win) || host.isResizing(win)) return;
+  const isDestroying = () => record.destroying;
+  if (!win || isDestroying() || host.isMaximized(win) || host.isResizing(win)) return;
 
   const framed = `${String(width)}x${String(height)}`;
   if (
@@ -47,7 +48,7 @@ export function applyWaylandBodySize<WindowIdentity extends object>(
   // newer buffer before setBodySize returns. Only the unchanged call owns this
   // dedup value.
   const stale =
-    record.destroying ||
+    isDestroying() ||
     record.win !== win ||
     record._bodySizeRequest !== request ||
     host.isMaximized(win) ||

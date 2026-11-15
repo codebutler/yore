@@ -17,7 +17,10 @@ let handle: ((command: GreenfieldCommand) => void) | null = null;
 const queued: GreenfieldCommand[] = [];
 
 scope.onmessage = ({ data }) => {
-  if (handle) return handle(data);
+  if (handle) {
+    handle(data);
+    return;
+  }
   if (data.type !== "boot") return void queued.push(data);
   startGreenfieldSession(data, post).then(
     (run) => {

@@ -105,20 +105,24 @@ test(
     await vnet.enable({ persist: false });
     const port = 17923;
     const banner = new TextEncoder().encode("hello-from-service");
+    const writes: Promise<void>[] = [];
     const handle = sockets.registerService({
       port,
       label: "hostConnect self-connect probe",
       onConnection(conn) {
         const w = conn.writable.getWriter();
-        w.write(banner).finally(() => {
-          w.releaseLock();
-        });
+        writes.push(
+          w.write(banner).finally(() => {
+            w.releaseLock();
+          }),
+        );
       },
     });
     try {
       // Give the accept loop a tick after registerService's startListener.
       await new Promise((r) => setTimeout(r, 50));
       await expectServiceBanner("10.0.2.1", port, banner);
+      await Promise.all(writes);
     } finally {
       handle.unregister();
     }
@@ -199,13 +203,13 @@ test(
         });
         await Promise.resolve();
       }
-      {
-        expect(sockets.hostConnect("fe80::2", port)).rejects.toMatchObject({
-          code: "EINVAL",
-          message: expect.stringMatching(/link-local.*requires a scope/),
-        });
-        await Promise.resolve();
-      }
+      const linkLocalError = await sockets.hostConnect("fe80::2", port).then(
+        () => undefined,
+        (reason: unknown) => reason,
+      );
+      expect(linkLocalError).toMatchObject({ code: "EINVAL" });
+      if (!(linkLocalError instanceof Error)) throw new Error("Expected an Error rejection");
+      expect(linkLocalError.message).toMatch(/link-local.*requires a scope/);
     } finally {
       handle.unregister();
     }
@@ -289,14 +293,17 @@ test(
     await vnet.enable({ persist: false });
     const port = 17924;
     const banner = new TextEncoder().encode("hello-via-loopback");
+    const writes: Promise<void>[] = [];
     const handle = sockets.registerService({
       port,
       label: "hostConnect loopback probe",
       onConnection(conn) {
         const w = conn.writable.getWriter();
-        w.write(banner).finally(() => {
-          w.releaseLock();
-        });
+        writes.push(
+          w.write(banner).finally(() => {
+            w.releaseLock();
+          }),
+        );
       },
     });
     try {
@@ -304,6 +311,7 @@ test(
       await expectServiceBanner("127.0.0.1", port, banner);
       await expectServiceBanner("localhost", port, banner);
       await expectServiceBanner("::1", port, banner);
+      await Promise.all(writes);
     } finally {
       handle.unregister();
     }
@@ -414,10 +422,10 @@ test(
     try {
       await new Promise((resolve) => setTimeout(resolve, 50));
       expect(await Promise.all(Array.from({ length: 4 }, read))).toEqual(
-        Array(4).fill(body.length),
+        Array.from({ length: 4 }, () => body.length),
       );
       expect(await read()).toBe(body.length);
-      expect(acceptedAddresses).toEqual(Array(5).fill("::1"));
+      expect(acceptedAddresses).toEqual(Array.from({ length: 5 }, () => "::1"));
     } finally {
       for (const socket of opened) socket.close();
       handle.unregister();

@@ -48,9 +48,9 @@ export function createPermissionGate({
   ask,
   denied = (appId, verb) => `scripts are not allowed to control ${appId} ("${verb}" denied)`,
 }: {
-  load(): PermissionsMap | undefined | Promise<PermissionsMap | undefined>;
-  save(map: PermissionsMap): unknown;
-  ask(appId: string, label: unknown): unknown;
+  load(this: void): PermissionsMap | undefined | Promise<PermissionsMap | undefined>;
+  save(this: void, map: PermissionsMap): unknown;
+  ask(this: void, appId: string, label: unknown): unknown;
   /** The refusal's message (default: the app-control wording). */
   denied?: (key: string, verb: string) => string;
 }) {

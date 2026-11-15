@@ -320,7 +320,7 @@ export type InviteEnvelope = Signed<InvitePayload>;
 // Plaintext fields of an invite, before ECDH encryption.
 export interface InviteInner {
   roomSlug: string;
-  fromName: string;
+  fromName: string | null;
   password: string | null;
   ts: number;
 }

@@ -1021,7 +1021,7 @@ function busChangeFn(fn: FunctionIR, cx: HostCx): string {
   return `(a, c) => {
     let live = false;
     const off = M.${String(fn.busChange)}.on((next, prev) => {
-      if (live) a.fn({ e: { value: ${conv("next", value.type)}, previous: nul(${conv("prev", { ...previous.type, optional: false })}) } });
+      if (live) a.fn({ e: { value: ${conv("next", value.type)}, previous: ${conv("prev", previous.type)} } });
     });
     live = true;
     c.signal.addEventListener("abort", () => { off(); a.fn.release(); }, { once: true });

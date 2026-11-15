@@ -26,6 +26,7 @@
 // the app to push updates here — followById on the app side keeps the
 // label fresh, and pathFor keeps menu actions correct.
 
+import { environmentOf } from "../gui/environment.ts";
 import { appFolderIcon } from "./files.ts";
 import { boundFileSystem } from "./files/internal/files-binding.ts";
 import type { AppVfs } from "./files/internal/vfs-instance.ts";
@@ -185,7 +186,7 @@ interface DocumentCommandSet {
  *  Text turns it off while a share is active). */
 function revertAllowed(win: DocWin): boolean {
   const policy = getWindowRevert(win);
-  return !!policy && (policy.enabled ? !!policy.enabled() : true);
+  return !!policy && (policy.enabled ? policy.enabled() : true);
 }
 
 function createDocumentCommands(win: DocWin, documentCfg: DocumentCfg): DocumentCommandSet {
@@ -338,6 +339,7 @@ function createDocumentCommands(win: DocWin, documentCfg: DocumentCfg): Document
  * a content rebuild keeps them, those added as the document settles included.
  */
 export function installDocumentCommands(win: DocWin, documentCfg: DocumentCfg): () => void {
+  const retirement = environmentOf(win).retirement;
   const set = createDocumentCommands(win, documentCfg);
   let active = true;
   const registered: Command[] = [];
@@ -414,7 +416,9 @@ export function installDocumentCommands(win: DocWin, documentCfg: DocumentCfg): 
       return refresh();
     }),
     onWindowHistoryChange(win, watchHistory),
-    onWindowRevertChange(win, refresh),
+    onWindowRevertChange(win, () => {
+      retirement.own(refresh());
+    }),
     id
       ? followById(documentVfs(documentCfg), String(id), {
           onPath: refresh,
@@ -631,7 +635,7 @@ function errorText(error: unknown): string {
  * one opens it through its `file:` URL (`dispatchUrl`, which Filer claims):
  * the nearest shows the file selected in it, the others open as folders.
  */
-export function documentPathMenu(path: string, open: (url: string) => void = openFileUrl): Menu {
+export function documentPathMenu(path: string, open: (url: string) => unknown = openFileUrl): Menu {
   const rows: Menu[] = [];
   let item = path;
   while (item !== "/" && item !== "/Home") {
@@ -995,9 +999,8 @@ async function doDuplicate(win: DocWin, documentCfg: DocumentCfg) {
   try {
     const s = await vfs.stat(target);
     const appId = win.app() ?? "";
-    // s is never null here (the duplicate was just written); the assertion
-    // keeps the pre-conversion throw-into-catch behavior for the impossible case.
-    const newWin = getInstanceWindow(appId, s!.id);
+    if (!s) throw new Error("Duplicated document is missing");
+    const newWin = getInstanceWindow(appId, s.id);
     if (newWin) markDocumentEdited(newWin);
   } catch (e) {
     console.warn("[document] mark duplicate edited failed:", e);
@@ -1007,7 +1010,7 @@ async function doDuplicate(win: DocWin, documentCfg: DocumentCfg) {
 // True when `path` lives inside the drafts dir for `documentCfg.appLabel`.
 // A file Moved out of the drafts folder (e.g. into /Home/Documents) is no
 // longer a draft — close goes through the default hide flow.
-export function isDraftPath(documentCfg: DocumentCfg, path: string | null): path is string {
+export function isDraftPath(documentCfg: DocumentCfg, path: string | null): boolean {
   return policyIsDraftPath(documentCfg, path);
 }
 
@@ -1048,12 +1051,12 @@ export function installDocumentClose(
       draft: isDraftPath(documentCfg, path),
       edited: isWindowDocumentEdited(win),
       confirmDelete: async () =>
-        !!(await confirmDialog("Delete this draft?", {
+        await confirmDialog("Delete this draft?", {
           parent: win,
           title: "Close Draft",
           okLabel: "Delete",
           cancelLabel: "Cancel",
-        })),
+        }),
       beforeClose: () => documentCfg.beforeClose?.(win),
     });
   });
@@ -1250,6 +1253,7 @@ export function installDocumentRename(
 
 function beginRename(win: DocWin, documentCfg: DocumentCfg) {
   const vfs = documentVfs(documentCfg);
+  const retirement = environmentOf(win).retirement;
   const originalText = win.getTitle();
   // Strip the leading dirty marker ("• ") so the user edits the bare
   // filename. The app's own updateTitle re-adds the marker if needed
@@ -1258,29 +1262,32 @@ function beginRename(win: DocWin, documentCfg: DocumentCfg) {
   windowSystem(win).beginTitleEdit({
     initial: editingFrom,
     onCancel: () => {},
-    onCommit: async (next) => {
-      if (!next || next === editingFrom || next.includes("/")) {
-        win.title(originalText);
-        return;
-      }
-      const path = await currentPath(win, vfs);
-      if (!path) {
-        win.title(originalText);
-        return;
-      }
-      try {
-        if (isDraftPath(documentCfg, path)) {
-          await promoteDraftToDocuments(documentCfg, path, next);
-        } else {
-          const parent = dirname(path);
-          await vfs.move(path, `${parent === "/" ? "" : parent}/${next}`);
+    onCommit: (next) => {
+      const completion = (async () => {
+        if (!next || next === editingFrom || next.includes("/")) {
+          win.title(originalText);
+          return;
         }
-        // followById in the app fires updateTitle, which rewrites the
-        // label. No manual textContent set needed here.
-      } catch (e) {
-        console.warn("[document] rename failed:", e);
-        win.title(originalText);
-      }
+        const path = await currentPath(win, vfs);
+        if (!path) {
+          win.title(originalText);
+          return;
+        }
+        try {
+          if (isDraftPath(documentCfg, path)) {
+            await promoteDraftToDocuments(documentCfg, path, next);
+          } else {
+            const parent = dirname(path);
+            await vfs.move(path, `${parent === "/" ? "" : parent}/${next}`);
+          }
+          // followById in the app fires updateTitle, which rewrites the
+          // label. No manual textContent set needed here.
+        } catch (e) {
+          console.warn("[document] rename failed:", e);
+          win.title(originalText);
+        }
+      })();
+      retirement.own(completion);
     },
   });
 }

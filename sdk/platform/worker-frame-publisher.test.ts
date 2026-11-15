@@ -72,7 +72,9 @@ test("native canvas descriptors are cloned while their frame ports transfer", ()
 });
 
 test("worker snapshots coalesce behind an acknowledgement and stop releases a late bitmap", async () => {
-  class FakeCanvas {}
+  class FakeCanvas {
+    readonly testMarker = "fake offscreen canvas";
+  }
   const previousCanvas = Object.getOwnPropertyDescriptor(globalThis, "OffscreenCanvas");
   const previousSnapshot = Object.getOwnPropertyDescriptor(globalThis, "createImageBitmap");
   const snapshots: Array<ReturnType<typeof deferred<ImageBitmap>>> = [];

@@ -60,8 +60,10 @@ export function create(context: AppFactoryContext) {
      *  moment — the retired-worker-kills-replacement case (P1). */
     onQuit: async () => {
       if (!lateKill) return;
-      await new Promise((resolve) => setTimeout(resolve, 150));
-      await killApp(context.appId);
+      await new Promise<void>((resolve) => {
+        setTimeout(resolve, 150);
+      });
+      killApp(context.appId);
     },
     armLateKill: () => {
       lateKill = true;

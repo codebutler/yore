@@ -107,7 +107,9 @@ async function bindCode(
         timeline: () => history.timeline(),
         jumpTo: (position) => void history.jumpTo(position),
         subscribe: (fn) => history.subscribe(fn),
-        record: (label) => history.record(label),
+        record: (label) => {
+          history.record(label);
+        },
       },
     },
     release() {

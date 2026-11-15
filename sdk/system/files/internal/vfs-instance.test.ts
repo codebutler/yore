@@ -579,7 +579,10 @@ test("a notification may dispose reentrantly without losing an accepted mount ow
     instance.mount("/Fixture", backend);
     expect(reentrantDisposal).not.toBeNull();
     expect(instance.dispose()).toBe(reentrantDisposal);
-    await reentrantDisposal;
+    await requireFixture<Promise<void>>(
+      reentrantDisposal,
+      "vfs-instance.test.ts:582: expected reentrant disposal completion",
+    );
     expect(backendDisposals).toBe(1);
   } finally {
     await instance.dispose().catch(() => {});

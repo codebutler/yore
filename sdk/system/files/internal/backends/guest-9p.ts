@@ -65,7 +65,7 @@ function errCode(e: unknown): string | undefined {
 /** Split a sub-path into segments, resolving "." / ".." (clamped at root). */
 function segmentsOf(path: string) {
   const out: string[] = [];
-  for (const s of String(path || "").split("/")) {
+  for (const s of (path || "").split("/")) {
     if (!s || s === ".") continue;
     if (s === "..") out.pop();
     else out.push(s);
@@ -104,6 +104,8 @@ interface NinePMessage {
  * that contract isn't expressed in its untyped JS, so callers assert it here
  * — one place, instead of an `as unknown as X` at every rpc() call site.
  */
+// Each call supplies the schema-selected return shape of the decoded RPC reply.
+// oxlint-disable-next-line typescript/no-unnecessary-type-parameters
 function asReply<T>(m: NinePMessage): T {
   return m as unknown as T;
 }
@@ -160,6 +162,8 @@ export function createNinePClient(
     try {
       msg = decode(frame) as NinePMessage;
     } catch (e) {
+      // Keep native interpolation semantics for arbitrary decoder failures.
+      // oxlint-disable-next-line typescript/restrict-template-expressions
       die(new YoreError(`Undecodable 9p reply: ${e}`, "EIO"));
       return;
     }
@@ -202,6 +206,8 @@ export function createNinePClient(
         conn.write(encode({ ...msg, tag }));
       } catch (e) {
         pending.delete(tag);
+        // Keep native interpolation semantics for arbitrary transport failures.
+        // oxlint-disable-next-line typescript/restrict-template-expressions
         reject(new YoreError(`Guest 9p write failed: ${e}`, "EIO"));
       }
     });
@@ -339,7 +345,7 @@ export function createNinePClient(
       } finally {
         await clunk(lw.fid);
       }
-      const target = String(rl.target || "");
+      const target = rl.target || "";
       const rest = segs.slice(linkIdx + 1);
       const spliced = target.startsWith("/")
         ? [...target.split("/"), ...rest]

@@ -1,4 +1,4 @@
-import type { createVfsFs } from "../../lib/emscripten-vfs-fs.ts";
+import type { EmscriptenFs } from "../emscripten-fs.ts";
 import { workerStack, workerConcat } from "./worker-host-values.ts";
 // DOSBox's worker-only Emscripten/js-dos host. The DOM-shaped compatibility
 // surface is intentionally confined below the platform boundary; the app
@@ -227,7 +227,7 @@ export interface DosboxMountDriver {
 export type DosboxMountOptions = Readonly<Record<string, string | number | boolean | null>>;
 
 export interface DosboxFileSystem {
-  readonly fs: Parameters<typeof createVfsFs>[0] & {
+  readonly fs: EmscriptenFs & {
     mkdir(path: string): void;
     mount(driver: DosboxMountDriver, options: DosboxMountOptions, path: string): void;
   };

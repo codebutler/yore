@@ -271,7 +271,9 @@ function pageView(cx: ViewCx, opts: PageViewOpts): Omit<PageViewHandle, "dispose
     .w(30)
     .h(22)
     .tooltip("Color")
-    .onOpen(() => opts.onColorOpen())
+    .onOpen(() => {
+      opts.onColorOpen();
+    })
     .onChange((change) => {
       if (change.phase === "commit") opts.onColor(change.value);
     });
@@ -305,7 +307,11 @@ function pageView(cx: ViewCx, opts: PageViewOpts): Omit<PageViewHandle, "dispose
   // Row 2 stays in the content: paragraph, lists and indent, insert, find.
   // Undo/Redo, History and Print are not buttons (gui-apps.md's toolbar rule):
   // they live in the title palette and on their keys.
-  const button = (id: string) => win.command(id)!.toolButton();
+  const button = (id: string) => {
+    const command = win.command(id);
+    if (!command) throw new Error(`Missing Page toolbar command: ${id}`);
+    return command.toolButton();
+  };
   const toolbar2 = new Toolbar()
     .flexWrap("wrap")
     .children(PARA_CMDS.map(([, id]) => button(id)))

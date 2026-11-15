@@ -182,9 +182,33 @@ function vmView(window: Window, opts: VmViewOpts): VmViewHandle {
   // (QEMU always does); it flips the console panel open/closed. None of the
   // VM window's commands has a chord: the focused guest screen keeps every key.
   const vmCommands: Array<[string, string, string, string, () => void]> = [
-    ["machines.vm-pause", "Pause", "pause", "Pause", () => opts.onPause()],
-    ["machines.vm-reset", "Reset", "reload", "Reset", () => opts.onReset()],
-    ["machines.vm-power-off", "Power Off", "power", "Power Off", () => opts.onPowerOff()],
+    [
+      "machines.vm-pause",
+      "Pause",
+      "pause",
+      "Pause",
+      () => {
+        opts.onPause();
+      },
+    ],
+    [
+      "machines.vm-reset",
+      "Reset",
+      "reload",
+      "Reset",
+      () => {
+        opts.onReset();
+      },
+    ],
+    [
+      "machines.vm-power-off",
+      "Power Off",
+      "power",
+      "Power Off",
+      () => {
+        opts.onPowerOff();
+      },
+    ],
   ];
   for (const [id, label, icon, tip, run] of vmCommands)
     window.addCommand(

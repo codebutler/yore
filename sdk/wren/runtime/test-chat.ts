@@ -196,6 +196,7 @@ export function createTestChatHub(): TestChatHub {
         },
         setTopic: ({ text }) => {
           if (!isOp(user.me.pubkey)) return false;
+          if (text == null) throw new Error("Invalid system signature field");
           topicAs(room, user, text);
           return true;
         },

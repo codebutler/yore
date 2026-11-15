@@ -75,7 +75,7 @@ export function spawnPainterWorker(url: URL | string): PainterWorkerHost {
         break;
     }
   };
-  worker.onerror = (event) => {
+  worker.onerror = (event: { message: string; preventDefault?(): void }) => {
     event.preventDefault?.();
     dead = true;
     fail(event.message || "the painter worker stopped");
@@ -149,7 +149,9 @@ export function spawnPainterWorker(url: URL | string): PainterWorkerHost {
       for (const read of reads.values())
         read.reject(new Error("Canvas: the drawing thread stopped"));
       reads.clear();
-      worker.terminate();
+      Promise.resolve(worker.terminate()).catch((error: unknown) => {
+        console.error("[painter-worker] termination failed", error);
+      });
     },
   };
 }

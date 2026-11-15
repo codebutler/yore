@@ -286,7 +286,8 @@ export function createSlideItemsOf(): (
     const card = document.cards[cardIndex] ?? document.cards[0];
     const background = document.backgrounds.find(
       (background) => background.id === card.backgroundId,
-    )!;
+    );
+    if (!background) throw new Error(`Slide background not found: ${card.backgroundId}`);
     const next = new Map<string, { key: string; item: SlideDesignItem }>();
     const retain = (item: SlideDesignItem): SlideDesignItem => {
       // The bitmap is content. Including it in the key minted a new object
@@ -303,10 +304,12 @@ export function createSlideItemsOf(): (
       next.set(item.id, entry);
       return entry.item;
     };
-    const modelCard = stack.cards[cardIndex] ?? stack.cards[0];
-    const modelBackground =
-      stack.backgrounds.find((candidate) => candidate.id === modelCard?.bgId) ??
-      stack.backgrounds[0];
+    const modelCard: ModelCard | undefined =
+      stack.cards.length > 0 ? (stack.cards[cardIndex] ?? stack.cards[0]) : undefined;
+    const modelBackground: ModelBackground | undefined =
+      (modelCard
+        ? stack.backgrounds.find((candidate) => candidate.id === modelCard.bgId)
+        : undefined) ?? stack.backgrounds[0];
     const items: SlideDesignItem[] = [];
     for (const [model, source, itemLayer] of [
       [modelBackground, background, "background"],

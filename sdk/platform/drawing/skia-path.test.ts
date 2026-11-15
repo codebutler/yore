@@ -12,6 +12,19 @@ const kit = await init({
     fileURLToPath(new URL(`../../../vendor/canvaskit/${name}`, import.meta.url)),
 });
 
+function isCallable(value: unknown): value is (...args: never[]) => unknown {
+  return typeof value === "function";
+}
+
+function svgString(path: ReturnType<typeof buildKitPath>): string {
+  if (!("toSVGString" in path) || !isCallable(path.toSVGString)) {
+    throw new Error("CanvasKit path does not provide its SVG serializer");
+  }
+  const svg: unknown = Reflect.apply(path.toSVGString, path, []);
+  if (typeof svg !== "string") throw new Error("CanvasKit SVG serializer returned non-text");
+  return svg;
+}
+
 /** The plain lowering: one builder call per verb. */
 function reference(verbs: readonly number[]): string {
   const b = new kit.PathBuilder();
@@ -34,14 +47,14 @@ function reference(verbs: readonly number[]): string {
     else if (op === V.arc) b.addArc(kit.XYWHRect(p, q, r, s), t, u);
   }
   const path = b.detachAndDelete();
-  const svg = path.toSVGString();
+  const svg = svgString(path);
   path.delete();
   return svg;
 }
 
 function built(verbs: readonly number[]): string {
   const path = buildKitPath(kit, { kind: "verbs", verbs } satisfies PathSpec);
-  const svg = path.toSVGString();
+  const svg = svgString(path);
   path.delete();
   return svg;
 }

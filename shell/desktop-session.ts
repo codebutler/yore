@@ -95,9 +95,13 @@ export function createDesktopSession({ environment, runtime, services }: Desktop
     const tray = createTrayInstance(services.tray);
     cleanups.push(tray.dispose);
     const background = createDesktopBackground(environment);
-    cleanups.push(() => background.dispose());
+    cleanups.push(() => {
+      background.dispose();
+    });
     const vignette = createVignette(environment);
-    cleanups.push(() => vignette.dispose());
+    cleanups.push(() => {
+      vignette.dispose();
+    });
     const bar: Surface = createTaskbar({
       ...services.taskbar,
       ...menu,

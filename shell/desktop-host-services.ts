@@ -66,7 +66,13 @@ const desktopWindows: WindowHost = {
             ? { modal: true }
             : {}),
         ...(position ? { position } : center ? { center: true } : {}),
-        ...(closeRequest ? { onClose: () => closeRequest() } : {}),
+        ...(closeRequest
+          ? {
+              onClose: () => {
+                closeRequest();
+              },
+            }
+          : {}),
         ...documentWindowConfig(win),
       },
       win,
@@ -146,7 +152,7 @@ export function desktopHostServices(): UiHostServices {
     // The bound file system; a reader treats a rejection (none bound, a file
     // that is gone) as nothing.
     files: {
-      fileUrl: async (path) => (await readURL(path)) ?? null,
+      fileUrl: async (path) => await readURL(path),
       listFolder: async (path) =>
         (await list(path)).map((entry) => ({ name: entry.name ?? "", type: entry.type })),
     },

@@ -176,9 +176,15 @@ function flushExtfs(): void {
   postToHost({ type: "extfs-flush", files }, transfer);
 }
 
-self.onmessage = (e) => {
+function reportBootFailure(error: unknown): void {
+  queueMicrotask(() => {
+    throw error;
+  });
+}
+
+self.onmessage = (e: MessageEvent<Parameters<typeof boot>[0] & { type: string }>) => {
   const m = e.data;
-  if (m.type === "init") void boot(m);
+  if (m.type === "init") boot(m).catch(reportBootFailure);
 };
 
 async function boot({
@@ -466,13 +472,16 @@ async function boot({
     },
 
     getClipboardText: () => (clipboardSAB ? readClipboardText(clipboardSAB) : ""),
-    setClipboardText: (t: string) => {
+    setClipboardText: (t: string | null | undefined) => {
       postToHost({ type: "clip-out", text: t ?? "" });
     },
   };
 
-  const { default: emulator } = await import(engineUrl);
+  // The selected pinned BasiliskII modularized Emscripten entry is an async factory.
+  const { default: emulator } = (await import(engineUrl)) as {
+    default: (config: typeof module) => Promise<unknown>;
+  };
   // Do NOT await — emulator(module) starts the blocking main loop.
   module.wasmBinary = await prepareEmscriptenWorker(engineUrl, "BasiliskII.wasm");
-  emulator(module);
+  emulator(module).catch(reportBootFailure);
 }

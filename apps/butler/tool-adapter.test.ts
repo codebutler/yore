@@ -118,7 +118,7 @@ test("executor throws and rejected native results retain their original error", 
   const failure = new Error("original tool failure");
   const schema = z.object({});
   try {
-    executeButlerTool(
+    const unexpected = executeButlerTool(
       {
         inputSchema: schema,
         execute() {
@@ -127,6 +127,7 @@ test("executor throws and rejected native results retain their original error", 
       },
       {},
     );
+    await unexpected.catch(() => undefined);
     throw new Error("the synchronous executor failure must escape");
   } catch (error) {
     expect(error).toBe(failure);

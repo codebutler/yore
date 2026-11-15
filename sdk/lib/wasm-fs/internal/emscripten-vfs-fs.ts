@@ -18,6 +18,10 @@
 // synchronous MemVfs (see emscripten-vfs-fs.test.ts). Real-engine fidelity
 // (errno table, stream contract) is proven in-browser by its first consumer.
 
+import type {
+  EmscriptenFs as EmFs,
+  EmscriptenFsNode as EmFsNode,
+} from "../../../platform/emscripten-fs.ts";
 import { type SyncVfs, VfsError, ERRNO } from "../../../system/kernel/internal/wasi/sync-vfs.ts";
 
 /** The synchronous FS the backend drives — SyncVfs plus `move` (a guest
@@ -39,26 +43,10 @@ const EPOCH = new Date(0);
 
 /** The slice of emscripten's `FS` the backend needs. `createNode` returns an
  * FSNode we decorate; the rest are the standard helpers/ctor. */
-interface EmFsNode {
-  id?: number;
-  name: string;
-  mode: number;
-  parent: EmFsNode | null;
-  node_ops?: unknown;
-  stream_ops?: unknown;
-  vfsRel?: string;
-  [k: string]: unknown;
-}
 interface EmFsStream {
   node: EmFsNode;
   position: number;
   [k: string]: unknown;
-}
-interface EmFs {
-  createNode(parent: EmFsNode | null, name: string, mode: number, dev: number): EmFsNode;
-  isDir(mode: number): boolean;
-  isFile(mode: number): boolean;
-  ErrnoError: new (errno: number) => Error;
 }
 
 /** Whence constants for llseek (SEEK_SET/CUR/END). */

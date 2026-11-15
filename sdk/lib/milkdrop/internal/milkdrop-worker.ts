@@ -27,6 +27,7 @@ let pack: PresetPack | undefined;
 let displayPaced = true;
 let size = { width: 1, height: 1 };
 let stopped = false;
+const isStopped = (): boolean => stopped;
 // Nobody can see the canvas: a self-paced clock stops (the session sends no
 // audio either). Display-paced, it changes nothing: the page's frame
 // messages stop by themselves, and one that comes is drawn.
@@ -109,7 +110,10 @@ async function boot(message: BootWithSurface): Promise<void> {
     },
     onFatal: fatal,
   });
-  if (stopped) return installed.dispose();
+  if (isStopped()) {
+    installed.dispose();
+    return;
+  }
   host = installed;
   log(`engine ready in ${String(Math.round(performance.now() - started))} ms`);
   // The engine is a step of its own: it keeps the page's stall timer alive.
@@ -117,7 +121,7 @@ async function boot(message: BootWithSurface): Promise<void> {
   if (size.width !== message.width || size.height !== message.height)
     host.resize(size.width, size.height);
   pack = await packing;
-  if (stopped) return;
+  if (isStopped()) return;
   host.setTextures(pack.textures);
   log(`ready in ${String(Math.round(performance.now() - started))} ms`);
   post({ type: "ready", presets: pack.presets });
@@ -201,7 +205,7 @@ self.onmessage = ({ data }: MessageEvent<MilkdropInMessage>) => {
       if (displayPaced) host?.render();
     } else if (data.type === "suspend") suspend(data.on);
     else if (data.type === "load") load(data.index, data.smooth);
-    else if (data.type === "resize") {
+    else {
       size = { width: data.width, height: data.height };
       host?.resize(data.width, data.height);
     }

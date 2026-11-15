@@ -5,6 +5,10 @@ export interface SpeechSamples {
   lowpass?: number;
   energy: Float32Array<ArrayBuffer>;
 }
+export type SpeechReply =
+  | { readonly id: number; readonly error: Error; readonly result?: never }
+  | { readonly id: number; readonly result: SpeechSamples | null; readonly error?: never };
+
 export function createSynthesis() {
   let worker: Worker | null = null;
   let engine = "";
@@ -72,9 +76,9 @@ export function createSynthesis() {
             current.onmessageerror = () => {
               fail(new Error("Invalid speech worker message"));
             };
-            current.onmessage = (event) => {
-              if (worker !== current || event.data.id !== pending?.id) return;
-              const request = pending!;
+            current.onmessage = (event: MessageEvent<SpeechReply>) => {
+              const request = pending;
+              if (worker !== current || !request || event.data.id !== request.id) return;
               pending = null;
               if (event.data.error) {
                 retire();

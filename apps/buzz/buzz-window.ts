@@ -91,7 +91,9 @@ function buildSmileyGrid(onPick: (code: string) => void): Widget {
       // state) intact.
       .hover(new Style().background(accent(0.12)).border(accent(0.4)));
     choice.child(new Image().lazy().fill().pixelated().alt(item.code).source(item.src).w(16).h(16));
-    choice.onClick(() => onPick(item.code));
+    choice.onClick(() => {
+      onPick(item.code);
+    });
     grid.child(choice);
   }
   return grid;

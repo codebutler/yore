@@ -28,6 +28,10 @@ export type FlashCommand =
 
 export type FlashEvent =
   | { readonly type: "event"; readonly event: RuffleEvent }
-  | { readonly type: "pcm"; readonly sampleRate: number; readonly channels: Float32Array<ArrayBuffer>[] }
+  | {
+      readonly type: "pcm";
+      readonly sampleRate: number;
+      readonly channels: Float32Array<ArrayBuffer>[];
+    }
   | { readonly type: "frame" | "quit-done" }
   | { readonly type: "log" | "fatal"; readonly text: string };

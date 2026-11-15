@@ -82,9 +82,9 @@ export function create(context: AppFactoryContext) {
     // engine (and the emulator slot) would leak, blocking the next launch.
     // ClassiCube is a singleton with one engine, so an unconditional teardown
     // is correct.
-    onQuit(): void {
+    onQuit() {
       teardown();
-      app.onQuit();
+      return app.onQuit();
     },
   };
 }

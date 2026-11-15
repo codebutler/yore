@@ -109,6 +109,44 @@ beforeEach(() => {
   });
 });
 
+test("page fetching awaits an injected asynchronous network hook", async () => {
+  const entered = Promise.withResolvers<undefined>();
+  const gate = Promise.withResolvers<undefined>();
+  setNetWebForTests({
+    ensureNetworkForBrowse() {
+      entered.resolve(undefined);
+      return gate.promise;
+    },
+    fetchPage(pubkey, path) {
+      return fixturePromise(() => {
+        fetched.push({ pubkey, path });
+        return { body: "network ready" };
+      });
+    },
+    fetchPost() {
+      return fixturePromise(() => ({ body: "" }));
+    },
+    fetchHead() {
+      return fixturePromise(() => ({ body: "" }));
+    },
+    getServers() {
+      return servers;
+    },
+  });
+  const { conn, out } = connFor(`GET /index HTTP/1.1\r\nHost: ${MY_HOST}\r\n\r\n`, MY_V6);
+  const completion = handleConnection(conn);
+  try {
+    await entered.promise;
+    expect(fetched).toEqual([]);
+    expect(out()).toBe("");
+  } finally {
+    gate.resolve(undefined);
+    await completion;
+  }
+  expect(fetched).toEqual([{ pubkey: MY_KEY, path: "/index" }]);
+  expect(out()).toContain("network ready");
+});
+
 test("app-scheme links dispatch without replacing the peer page", async () => {
   const opened: string[] = [];
   setAppLinkHandlerForTests((url) => {

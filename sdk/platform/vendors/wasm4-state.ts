@@ -5,8 +5,8 @@ function readUnsigned(bytes: Uint8Array, offset: number): [number, number] {
   let value = 0;
   let shift = 0;
   for (;;) {
+    if (offset >= bytes.length || shift > 28) throw new Error("Invalid WASM section length");
     const byte = bytes[offset++];
-    if (byte === undefined || shift > 28) throw new Error("Invalid WASM section length");
     value |= (byte & 127) << shift;
     if ((byte & 128) === 0) return [value >>> 0, offset];
     shift += 7;

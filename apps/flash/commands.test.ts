@@ -16,9 +16,15 @@ function memory(): KeyValueStorage {
   const map = new Map<string, string>();
   return {
     get: (key) => map.get(key) ?? null,
-    set: (key, value) => void map.set(key, value),
-    delete: (key) => void map.delete(key),
-    clear: () => map.clear(),
+    set: (key, value) => {
+      map.set(key, value);
+    },
+    delete: (key) => {
+      map.delete(key);
+    },
+    clear: () => {
+      map.clear();
+    },
     entries: (prefix = "") => [...map].filter(([key]) => key.startsWith(prefix)),
   };
 }
@@ -42,7 +48,14 @@ function build() {
   const view = buildFlashView(root);
   const driver = createFlashDriver(
     view.console,
-    { setStatus: (text) => view.setStatus(text), backToCatalog: view.backToCatalog },
+    {
+      setStatus: (text) => {
+        view.setStatus(text);
+      },
+      backToCatalog: () => {
+        view.backToCatalog();
+      },
+    },
     root,
     view.commands,
     view.recentsMenu,
@@ -50,7 +63,10 @@ function build() {
   return {
     win: root,
     view,
-    done: () => (driver.teardown(), view.dispose()),
+    done: () => {
+      driver.teardown();
+      view.dispose();
+    },
   };
 }
 

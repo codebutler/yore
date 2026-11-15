@@ -135,7 +135,8 @@ test("validateWispUrl normalizes what people actually paste", () => {
   // Failures explain themselves.
   const empty = validateWispUrl("   ");
   expect(empty.ok).toBe(false);
-  expect(empty.ok === false && empty.error).toMatch(/ws:\/\//);
+  if (empty.ok) throw new Error("Expected the empty URL to be rejected");
+  expect(empty.error).toMatch(/ws:\/\//);
   expect(validateWispUrl("relay.example.com").ok).toBe(false); // no scheme → not a URL
   expect(validateWispUrl("ftp://relay.example.com/").ok).toBe(false);
 });
@@ -164,7 +165,8 @@ test("resolvePuter mints a v1 token-in-path URL from the relay-token response", 
   const calls: { url: string; init?: RequestInit }[] = [];
   const fakeFetch = ((url: string | URL | Request, init?: RequestInit) => {
     return fixturePromise(() => {
-      calls.push({ url: String(url), init });
+      const requestUrl = url instanceof Request ? url.url : url instanceof URL ? url.href : url;
+      calls.push({ url: requestUrl, init });
       return fakeResponse(200, { token: "JWT123", server: "wss://relay.puter.com/" });
     });
   }) as typeof fetch;

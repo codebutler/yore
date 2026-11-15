@@ -203,7 +203,7 @@ scope.onmessage = (event) => {
     );
     return;
   }
-  if (message.type === "boot") {
+  {
     stopped = false;
     debug = message.debug === true;
     savedState = null;

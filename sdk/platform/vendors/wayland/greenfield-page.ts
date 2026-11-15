@@ -132,7 +132,7 @@ export async function installGreenfieldPage(root: string): Promise<GreenfieldPag
   let nextPicture = 0;
   let cursorListener: ((cursor: GreenfieldPageCursor) => void) | null = null;
   const setCursorStyle = (value: string) => {
-    const style = String(value).trim();
+    const style = value.trim();
     const picture = /^url\(['"]?([^'")]+)['"]?\)\s*(-?\d+(?:\.\d+)?)?\s*(-?\d+(?:\.\d+)?)?/.exec(
       style,
     );
@@ -142,8 +142,8 @@ export async function installGreenfieldPage(root: string): Promise<GreenfieldPag
       cursorListener?.({
         ...pixels,
         data: new Uint8ClampedArray(pixels.data),
-        hotspotX: Number(picture[2] ?? 0),
-        hotspotY: Number(picture[3] ?? 0),
+        hotspotX: Number(picture.at(2) ?? 0),
+        hotspotY: Number(picture.at(3) ?? 0),
       });
       return;
     }
@@ -209,7 +209,9 @@ export async function installGreenfieldPage(root: string): Promise<GreenfieldPag
   };
   if (typeof scope.requestAnimationFrame !== "function") {
     scope.requestAnimationFrame = (callback: (time: number) => void) =>
-      setTimeout(() => callback(performance.now()), 16);
+      setTimeout(() => {
+        callback(performance.now());
+      }, 16);
     scope.cancelAnimationFrame = (handle: ReturnType<typeof setTimeout>) => {
       clearTimeout(handle);
     };

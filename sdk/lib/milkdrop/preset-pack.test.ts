@@ -61,3 +61,23 @@ test("index past end throws", () => {
   const cut = encodePresetPack(entries).slice(0, -2);
   expect(() => decodePresetPack(cut)).toThrow();
 });
+
+test("rejects malformed decoded index rows before slicing payload bytes", () => {
+  for (const index of [
+    null,
+    {},
+    [null],
+    [{ path: "x", kind: "preset", offset: -1, length: 1 }],
+    [{ path: "x", kind: "preset", offset: 0.5, length: 1 }],
+    [{ path: 3, kind: "texture", offset: 0, length: 0 }],
+  ]) {
+    const text = enc.encode(JSON.stringify(index));
+    const bytes = new Uint8Array(12 + text.length);
+    bytes.set([0x59, 0x4d, 0x44, 0x50]);
+    const header = new DataView(bytes.buffer);
+    header.setUint32(4, 1, true);
+    header.setUint32(8, text.length, true);
+    bytes.set(text, 12);
+    expect(() => decodePresetPack(bytes)).toThrow("invalid preset pack index");
+  }
+});

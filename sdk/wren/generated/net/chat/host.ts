@@ -47,7 +47,7 @@ export const membersChatRoom = (o: M.ChatRoom): ClassImpl<typeof D.ChatRoom> => 
       echo: async (a, _c) => {
         await o.echo(a.text);
       },
-      setTopic: async (a, _c) => await o.setTopic(a.text),
+      setTopic: async (a, _c) => await o.setTopic(opt(a.text)),
       kick: async (a, _c) => await o.kick(a.pubkey, opt(a.reason)),
       leave: async (_a, _c) => {
         await o.leave();

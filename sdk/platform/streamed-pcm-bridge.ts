@@ -4,9 +4,9 @@ import { createPcmPlayer } from "./audio.ts";
 
 interface OpenMessage {
   readonly type: "open";
-  readonly freq?: number;
-  readonly format?: 8 | 16;
-  readonly channels?: number;
+  readonly freq?: unknown;
+  readonly format?: unknown;
+  readonly channels?: unknown;
 }
 
 interface PcmMessage {
@@ -21,10 +21,10 @@ export interface StreamedPcmBridge {
   stop(): void;
 }
 
-function isMessage(value: MessageEvent["data"]): value is StreamedPcmMessage {
-  if (value === null || typeof value !== "object") return false;
+function isMessage(value: unknown): value is StreamedPcmMessage {
+  if (value === null || typeof value !== "object" || !("type" in value)) return false;
   if (value.type === "open") return true;
-  return value.type === "pcm" && value.bytes instanceof Uint8Array;
+  return value.type === "pcm" && "bytes" in value && value.bytes instanceof Uint8Array;
 }
 
 /** Decode interleaved unsigned 8-bit or signed little-endian 16-bit PCM. */
@@ -64,10 +64,20 @@ export function createStreamedPcmBridge(): StreamedPcmBridge {
     if (closed || !isMessage(event.data)) return;
     const message = event.data;
     if (message.type === "open") {
-      if (message.freq && Number.isSafeInteger(message.freq) && message.freq > 0)
+      if (
+        typeof message.freq === "number" &&
+        message.freq &&
+        Number.isSafeInteger(message.freq) &&
+        message.freq > 0
+      )
         sampleRate = message.freq;
       if (message.format === 16 || message.format === 8) sampleBits = message.format;
-      if (message.channels && Number.isSafeInteger(message.channels) && message.channels <= 8)
+      if (
+        typeof message.channels === "number" &&
+        message.channels &&
+        Number.isSafeInteger(message.channels) &&
+        message.channels <= 8
+      )
         channels = message.channels;
       return;
     }

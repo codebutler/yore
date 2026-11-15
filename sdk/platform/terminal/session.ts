@@ -26,7 +26,7 @@ export class TerminalSession {
   /** A console's own size, or the system monospace face's terminal size,
    *  which follows a change of face. */
   get fontSize(): number {
-    return isInteractiveTerminal(this.options) ? terminalFontSize() : (this.options.fontSize ?? 15);
+    return isInteractiveTerminal(this.options) ? terminalFontSize() : this.options.fontSize;
   }
   readonly worker: Worker;
   readonly #owned: OwnedWorker;

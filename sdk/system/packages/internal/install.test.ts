@@ -51,8 +51,12 @@ test("downloadStream concatenates chunks into a Blob and reports progress", asyn
 test("downloadStream throws on a non-ok response", async () => {
   const fetchImpl = () => fixturePromise(() => fakeResponse([], { ok: false, status: 404 }));
   {
-    expect(downloadStream(fetchImpl, "x")).rejects.toThrow("HTTP 404");
-    await Promise.resolve();
+    const error = await downloadStream(fetchImpl, "x").then(
+      () => undefined,
+      (reason: unknown) => reason,
+    );
+    expect(error).toBeInstanceOf(Error);
+    if (error instanceof Error) expect(error.message).toContain("HTTP 404");
   }
 });
 
@@ -129,22 +133,22 @@ function fakeUi() {
   };
 }
 
-// No explicit InstallDeps return annotation — tests read deps.ui.events, a
-// fakeUi()-only field not on the InstallerUI interface, so this stays
-// inferred (still assignable to InstallDeps at every installCore/
-// installAppCore call site below).
-function baseDeps(over: Partial<InstallDeps> = {}) {
+// Preserve the fake UI's event log in the test-only dependency return type;
+// production installation code receives the same InstallDeps contract.
+function baseDeps(
+  over: Partial<InstallDeps> = {},
+): InstallDeps & { ui: InstallDeps["ui"] & { events: unknown[][] } } {
   return {
     stat: () => fixturePromise(() => null),
-    mkdirp: async () => {},
+    mkdirp: () => fixturePromise(() => {}),
     write: (path: string, rec: DiscWriteRecord): Promise<DiscRecord> =>
       fixturePromise(() => ({
         ...rec,
         id: "id1",
         path,
       })),
-    mountIso: async (rec: DiscRecord, { base }: { base: string }) =>
-      `${base}/${String(ENTRY.volumeName)}`,
+    mountIso: (_rec: DiscRecord, { base }: { base: string }) =>
+      Promise.resolve(`${base}/${String(ENTRY.volumeName)}`),
     verify: () => fixturePromise(() => true),
     fetchImpl: () => fixturePromise(() => bytesResponse([1, 2, 3])),
     ui: fakeUi(),
@@ -195,8 +199,11 @@ test("checksum mismatch then cancel: rejects with CancelError, nothing written",
     },
   });
   {
-    expect(installCore(ENTRY, deps)).rejects.toBeInstanceOf(CancelError);
-    await Promise.resolve();
+    const error = await installCore(ENTRY, deps).then(
+      () => undefined,
+      (reason: unknown) => reason,
+    );
+    expect(error).toBeInstanceOf(CancelError);
   }
   expect(wrote).toBe(false);
 });
@@ -259,8 +266,11 @@ test("cancel on the Choose Components page rejects with CancelError, nothing fet
     },
   });
   {
-    expect(installCore(ENTRY, deps)).rejects.toBeInstanceOf(CancelError);
-    await Promise.resolve();
+    const error = await installCore(ENTRY, deps).then(
+      () => undefined,
+      (reason: unknown) => reason,
+    );
+    expect(error).toBeInstanceOf(CancelError);
   }
   expect(fetched).toBe(false);
   expect(ui.events.map((e) => e[0])).toEqual(["chooseComponents"]);
@@ -412,10 +422,14 @@ test("installAppCore: cancel on the components page rejects with CancelError", a
     fixturePromise(() => null),
   );
   {
-    expect(
-      installAppCore({ appTitle: "App", appId: "app", components }, baseDeps({ ui })),
-    ).rejects.toBeInstanceOf(CancelError);
-    await Promise.resolve();
+    const error = await installAppCore(
+      { appTitle: "App", appId: "app", components },
+      baseDeps({ ui }),
+    ).then(
+      () => undefined,
+      (reason: unknown) => reason,
+    );
+    expect(error).toBeInstanceOf(CancelError);
   }
 });
 
@@ -433,10 +447,14 @@ test("installCore: a throwing preflight blocks the install before wizard/fetch",
   });
   const boom = new Error("engine too old");
   {
-    expect(
-      installCore({ ...ENTRY, preflight: async () => Promise.reject(boom) }, deps),
-    ).rejects.toBe(boom);
-    await Promise.resolve();
+    const error = await installCore(
+      { ...ENTRY, preflight: async () => Promise.reject(boom) },
+      deps,
+    ).then(
+      () => undefined,
+      (reason: unknown) => reason,
+    );
+    expect(error).toBe(boom);
   }
   expect(fetched).toBe(false);
   expect(deps.ui.events).toEqual([]);
@@ -478,17 +496,18 @@ test("installAppCore: a picked component's throwing preflight vetoes before ANY 
     existing: null,
   });
   {
-    expect(
-      installAppCore(
-        {
-          appTitle: "App",
-          appId: "app",
-          components: [mk("a"), mk("b", async () => Promise.reject(boom))],
-        },
-        deps,
-      ),
-    ).rejects.toBe(boom);
-    await Promise.resolve();
+    const error = await installAppCore(
+      {
+        appTitle: "App",
+        appId: "app",
+        components: [mk("a"), mk("b", async () => Promise.reject(boom))],
+      },
+      deps,
+    ).then(
+      () => undefined,
+      (reason: unknown) => reason,
+    );
+    expect(error).toBe(boom);
   }
   expect(fetched).toBe(false);
 });

@@ -218,7 +218,9 @@ export function buildServerTab(cx: ViewCx, opts: ServerTabOpts): ServerTabHandle
   const agoTimer = setInterval(() => {
     if (opts.isActive() && sub.get() === "overview") refreshStats();
   }, 5000);
-  onCleanup(() => clearInterval(agoTimer));
+  onCleanup(() => {
+    clearInterval(agoTimer);
+  });
 
   // ── Shared bits ─────────────────────────────────────────────────────
   const codeChip = (text: string) => new Text(text).style("code").chip();
@@ -483,7 +485,7 @@ export function buildServerTab(cx: ViewCx, opts: ServerTabOpts): ServerTabHandle
       td(shortPeer(e.peer))
         .codeFont()
         .foreground(e.ok ? fg(0.7) : danger());
-      td(KIND_LABEL[e.kind] || String(e.kind));
+      td(KIND_LABEL[e.kind] || e.kind);
       td(e.path || "—")
         .codeFont()
         .clip()

@@ -12,6 +12,9 @@ export async function readAudioAsset(
 ): Promise<ArrayBuffer> {
   if (reader) return (await reader(url, signal)).slice().buffer;
   const response = await fetch(url, { signal });
-  if (!response.ok) throw new Error(`Audio asset: HTTP ${String(response.status)}: ${url}`);
+  if (!response.ok) {
+    const address = typeof url === "string" ? url : "href" in url ? url.href : url.url;
+    throw new Error(`Audio asset: HTTP ${String(response.status)}: ${address}`);
+  }
   return response.arrayBuffer();
 }

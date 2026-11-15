@@ -71,7 +71,9 @@ test("Bun graph renders bounded PCM, pauses exactly, resumes and disposes", asyn
     task.setRunning(true);
     await until(
       () => f.bytes >= 4800 * 8,
-      () => f.host.pump(),
+      () => {
+        f.host.pump();
+      },
     );
     expect(f.bytes).toBeLessThanOrEqual((4800 + 2048) * 8);
     expect(f.peak).toBeGreaterThan(0.2);
@@ -91,7 +93,9 @@ test("Bun graph renders bounded PCM, pauses exactly, resumes and disposes", asyn
     task.setRunning(true);
     await until(
       () => f.bytes > 0,
-      () => f.host.pump(),
+      () => {
+        f.host.pump();
+      },
     );
     await task.dispose();
     expect(f.host.resources).toBe(0);
@@ -114,7 +118,8 @@ test("disposing during initialization awaits owned worker cleanup", async () => 
 test("initialization failure is visible and worker can be retired", async () => {
   const f = fixture(),
     task = f.create({ fail: true });
-  const error = await task.call("gain", [1]).catch((e: unknown) => e);
+  const error: unknown = await task.call("gain", [1]).catch((reason: unknown) => reason);
+  if (!(error instanceof Error)) throw error;
   expect(error.message).toContain("fixture initialization failed");
   await task.dispose();
   expect(f.host.resources).toBe(0);
@@ -125,9 +130,11 @@ test("task command rejection preserves failure and permits later commands", asyn
   const f = fixture(),
     task = f.create();
   try {
-    const error = await task.call("fail").catch((e: unknown) => e);
+    const error: unknown = await task.call("fail").catch((reason: unknown) => reason);
+    if (!(error instanceof Error)) throw error;
     expect(error.message).toBe("fixture command failed");
-    expect(await task.call("gain", [0])).toBe(0);
+    const gainResult: unknown = await task.call("gain", [0]);
+    expect(gainResult).toBe(0);
   } finally {
     await task.dispose();
     await f.tasks.dispose();

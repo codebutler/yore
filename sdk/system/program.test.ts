@@ -42,7 +42,8 @@ test("a verb or export is asked of its handler and answered once; unanswered ask
     },
   );
   onExport(program, "txt", (req) => {
-    req.answer(`${String(req.value)}!`);
+    if (typeof req.value !== "string") throw new TypeError("Expected exported text");
+    req.answer(`${req.value}!`);
     req.answer("ignored");
   });
   expect(await ask(program, "verb", "count", { n: 41 }).answer).toBe(42);

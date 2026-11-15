@@ -158,7 +158,7 @@ test("audio acquisition preserves original and cleanup errors, and disposal atte
   const { host, driver, streams } = fixture();
   const original = new Error("gain unavailable"),
     cleanup = new Error("close failed");
-  const release = driver.close;
+  const release = driver.close.bind(driver);
   driver.gain = () => {
     throw original;
   };

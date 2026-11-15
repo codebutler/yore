@@ -23,6 +23,7 @@ interface Value {
 
 async function bounded<T>(promise: Promise<T>): Promise<T> {
   let timer: ReturnType<typeof setTimeout> | null = null;
+  const currentTimer = () => timer;
   try {
     return await Promise.race([
       promise,
@@ -33,7 +34,8 @@ async function bounded<T>(promise: Promise<T>): Promise<T> {
       }),
     ]);
   } finally {
-    if (timer) clearTimeout(timer);
+    const pendingTimer = currentTimer();
+    if (pendingTimer !== null) clearTimeout(pendingTimer);
   }
 }
 

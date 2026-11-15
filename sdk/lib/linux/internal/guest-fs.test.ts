@@ -3,11 +3,18 @@
 // stop → unlisten + unmount. Headless with a fake vsock device looped to the
 // vendored 9P server.
 
-import { describe, expect, test } from "bun:test";
+import { afterEach, describe, expect, test } from "bun:test";
 import { createNinePServer } from "../../../../vendor/linux-wasm/runtime/ninep/server.ts";
 import { MemVfs } from "../../../../vendor/linux-wasm/runtime/ninep/mem-vfs.ts";
 import type { createGuest9pFs } from "../../../system/files/internal/backends/guest-9p.ts";
 import { serveGuestFs, GUEST_FS_PORT, type GuestFsConn, type GuestFsDevice } from "./guest-fs.ts";
+
+const pendingReplies: Promise<void>[] = [];
+const replyFailures: unknown[] = [];
+afterEach(async () => {
+  while (pendingReplies.length > 0) await Promise.all(pendingReplies.splice(0));
+  if (replyFailures.length > 0) throw replyFailures.shift();
+});
 
 function fakeWorld() {
   const guestFs = MemVfs.from({ etc: { "os-release": "ID=nix-wasm\n" } });
@@ -35,9 +42,17 @@ function fakeWorld() {
         onClose = fn;
       },
       write: (bytes: Uint8Array) => {
-        server.handle(bytes).then((reply) => {
-          onData(reply);
-        });
+        pendingReplies.push(
+          server.handle(bytes).then(
+            (reply) => {
+              onData(reply);
+            },
+            (error: unknown) => {
+              replyFailures.push(error);
+              onClose();
+            },
+          ),
+        );
       },
       close: () => {},
     };

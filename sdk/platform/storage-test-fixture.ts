@@ -6,7 +6,7 @@ function memoryStore(values: Map<string, string>): KeyValueStorage {
     entries: (prefix = "") => [...values].filter(([key]) => key.startsWith(prefix)),
     get: (key) => values.get(key) ?? null,
     set: (key, value) => {
-      values.set(key, String(value));
+      values.set(key, value);
     },
     delete: (key) => {
       values.delete(key);

@@ -35,7 +35,7 @@ test("adapter disconnect simulation settles once after the Recording mount is di
 
   Object.defineProperty(globalThis, "HTMLCanvasElement", {
     configurable: true,
-    value: class FakeCanvasElement {},
+    value: function FakeCanvasElement() {},
   });
 
   const elementState = {

@@ -49,24 +49,27 @@ async function expectServiceBanner(port: number, banner: Uint8Array) {
 
 function bannerService(port: number, text: string) {
   const banner = new TextEncoder().encode(text);
+  const writes: Promise<void>[] = [];
   const handle = sockets.registerService({
     port,
     label: `reentry probe ${String(port)}`,
     onConnection(conn) {
       const w = conn.writable.getWriter();
-      w.write(banner).finally(() => {
-        w.releaseLock();
-      });
+      writes.push(
+        w.write(banner).finally(() => {
+          w.releaseLock();
+        }),
+      );
     },
   });
-  return { banner, handle };
+  return { banner, handle, flushWrites: () => Promise.all(writes) };
 }
 
 test(
   "disable()+enable() while an earlier enable() is still finishing keeps services listening",
   async () => {
     const port = 17931;
-    const { banner, handle } = bannerService(port, "after-recycle");
+    const { banner, handle, flushWrites } = bannerService(port, "after-recycle");
     try {
       // The boot restore: started, not awaited.
       const boot = vnet.enable({ persist: false });
@@ -79,6 +82,7 @@ test(
       await expectServiceBanner(port, banner);
     } finally {
       handle.unregister();
+      await flushWrites();
     }
   },
   { timeout: 30000 },
@@ -88,13 +92,14 @@ test(
   "two concurrent enable() calls bring up one working stack",
   async () => {
     const port = 17932;
-    const { banner, handle } = bannerService(port, "after-concurrent-enable");
+    const { banner, handle, flushWrites } = bannerService(port, "after-concurrent-enable");
     try {
       await Promise.all([vnet.enable({ persist: false }), vnet.enable({ persist: false })]);
       expect(vnet.isEnabled()).toBe(true);
       await expectServiceBanner(port, banner);
     } finally {
       handle.unregister();
+      await flushWrites();
     }
   },
   { timeout: 30000 },

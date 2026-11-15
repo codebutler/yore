@@ -612,7 +612,7 @@ function buildEffectParams(sink: PropsSink, fx: BurstEffect, i: number): void {
       min: 0,
       step: 1,
     });
-  } else if (fx.type === "adjust") {
+  } else {
     sink.num(
       key("brightness"),
       "Brightness",

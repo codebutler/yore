@@ -24,7 +24,7 @@ describe("staticFs hideIfEmpty", () => {
   });
 
   test("shows the folder again once its subtree has entries", async () => {
-    const entries = [];
+    const entries: { type: "app"; name: string; path: string }[] = [];
     const fs = staticFs({
       mountPath: "/Apps",
       subtree: { "/": () => [], "/Empty": () => entries },

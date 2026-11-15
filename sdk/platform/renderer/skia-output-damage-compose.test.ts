@@ -1078,22 +1078,25 @@ function drawingBackend(): SkiaEffectMeshBackend {
       try {
         let rect;
         if (programs.get(program)) {
-          const data = buffers.get(buffer)!;
+          const data = requireFixture(
+            buffers.get(buffer),
+            "Expected benchmark fixture: buffers.get(buffer)",
+          );
           let left = Infinity,
             top = Infinity,
             right = -Infinity,
             bottom = -Infinity;
           for (let i = 0; i < data.length; i += 6) {
-            left = Math.min(left, data[i]!);
-            right = Math.max(right, data[i]!);
-            top = Math.min(top, data[i + 1]!);
-            bottom = Math.max(bottom, data[i + 1]!);
+            left = Math.min(left, data[i]);
+            right = Math.max(right, data[i]);
+            top = Math.min(top, data[i + 1]);
+            bottom = Math.max(bottom, data[i + 1]);
           }
           rect = kit.LTRBRect(left, top, right, bottom);
           paint.setColor(kit.Color(200, 40, 160, 1));
         } else {
-          rect = kit.XYWHRect(params[4]!, params[5]!, params[6]!, params[7]!);
-          paint.setColor(kit.Color(40, 160, 200, 1 - params[0]!));
+          rect = kit.XYWHRect(params[4], params[5], params[6], params[7]);
+          paint.setColor(kit.Color(40, 160, 200, 1 - params[0]));
         }
         canvas.drawRect(rect, paint);
       } finally {
@@ -1143,13 +1146,15 @@ function drawnEffects(d: ReturnType<typeof desk>, now: () => number) {
     now,
     () => false,
   );
-  disposers.push(() => effects.dispose());
+  disposers.push(() => {
+    effects.dispose();
+  });
   d.useEffects(effects);
   return effects;
 }
 
 for (const scale of [1, 2]) {
-  test(`genie minimize and restore compose bounded frames that match a full compose (scale ${scale})`, async () => {
+  test(`genie minimize and restore compose bounded frames that match a full compose (scale ${String(scale)})`, async () => {
     const d = desk(1024, 640, scale);
     const a = d.window(30, 20, "A");
     d.window(700, 300, "B");
@@ -1252,7 +1257,10 @@ test("a wobble drag composes bounded frames that match", async () => {
   const effects = drawnEffects(d, () => now);
   d.full();
   const box = a.tree.rect(a.tree.scene.rootId);
-  const gesture = effects.wobble([a.tree.scene.rootId], { x: box.left + 20, y: box.top + 10 })!;
+  const gesture = requireFixture(
+    effects.wobble([a.tree.scene.rootId], { x: box.left + 20, y: box.top + 10 }),
+    "Expected benchmark fixture: effects.wobble([a.tree.scene.rootId], { x: box.left + 20, y: box.top + 10 })",
+  );
   const drag = verifiedFrames(d, 14, (frame) => {
     now += 16;
     a.root.setGeometry({ left: 30 + frame * 11, top: 20 + frame * 5 });
@@ -1274,7 +1282,10 @@ test("a wobble cancelled mid-drag draws the window where it went", async () => {
   const effects = drawnEffects(d, () => now);
   d.full();
   const box = a.tree.rect(a.tree.scene.rootId);
-  const gesture = effects.wobble([a.tree.scene.rootId], { x: box.left + 20, y: box.top + 10 })!;
+  const gesture = requireFixture(
+    effects.wobble([a.tree.scene.rootId], { x: box.left + 20, y: box.top + 10 }),
+    "Expected benchmark fixture: effects.wobble([a.tree.scene.rootId], { x: box.left + 20, y: box.top + 10 })",
+  );
   // A fast drag: the springs trail the window, then it rests a frame
   // before the gesture is cancelled.
   const drag = verifiedFrames(d, 6, (frame) => {
@@ -1355,17 +1366,20 @@ function workerHost(frames: SkiaImage[]): SkiaWorkerSurfaces {
 }
 
 function grey(width: number, height: number, level: number): SkiaImage {
-  return kit.MakeImage(
-    {
-      width,
-      height,
-      alphaType: kit.AlphaType.Unpremul,
-      colorType: kit.ColorType.RGBA_8888,
-      colorSpace: kit.ColorSpace.SRGB,
-    },
-    new Uint8Array(width * height * 4).map((_, i) => (i % 4 === 3 ? 255 : level)),
-    width * 4,
-  )!;
+  return requireFixture(
+    kit.MakeImage(
+      {
+        width,
+        height,
+        alphaType: kit.AlphaType.Unpremul,
+        colorType: kit.ColorType.RGBA_8888,
+        colorSpace: kit.ColorSpace.SRGB,
+      },
+      new Uint8Array(width * height * 4).map((_, i) => (i % 4 === 3 ? 255 : level)),
+      width * 4,
+    ),
+    "Expected benchmark fixture: kit.MakeImage(\n    {\n      width,\n      height,\n      alphaType: kit.AlphaType.Unpremul,\n      colorType: kit.ColorType.RGBA_8888,\n      colorSpace: kit.ColorSpace.SRGB,\n    },\n    new Uint8Array(width * height * 4).map((_, i) => (i % 4 === 3 ? 255 : level)),\n    width * 4,\n  )",
+  );
 }
 
 /** The paint trace's outcomes for one root in the frame `run` draws. */
@@ -1373,11 +1387,11 @@ function outcomesOf(tree: SkiaTree, run: () => void): string[] {
   setPaintTraceEnabled(true);
   try {
     run();
-    const frames = (
-      globalThis as { yoreSkiaPaint?: { frames(): PaintTraceFrame[] } }
-    ).yoreSkiaPaint!.frames();
-    return frames
-      .at(-1)!
+    const frames = requireFixture(
+      (globalThis as { yoreSkiaPaint?: { frames(): PaintTraceFrame[] } }).yoreSkiaPaint,
+      "Expected benchmark fixture: (\n      globalThis as { yoreSkiaPaint?: { frames(): PaintTraceFrame[] } }\n    ).yoreSkiaPaint",
+    ).frames();
+    return requireFixture(frames.at(-1), "Expected benchmark fixture: frames\n      .at(-1)")
       .paints.filter((paint) => paint.root === tree.scene.rootId)
       .map((paint) => paint.outcome);
   } finally {
@@ -1406,7 +1420,10 @@ for (const verify of [false, true])
     await Promise.resolve();
     d.age1();
     // The upper window is active (opacity 1) and plain: its frame is opaque.
-    const opaque = upper.tree.presentation([0, 0]).opaque!;
+    const opaque = requireFixture(
+      upper.tree.presentation([0, 0]).opaque,
+      "Expected benchmark fixture: upper.tree.presentation([0, 0]).opaque",
+    );
     expect(opaque).not.toBeNull();
     expect(opaque.left).toBeGreaterThanOrEqual(20);
     expect(opaque.right).toBeLessThanOrEqual(320);
@@ -1436,7 +1453,7 @@ for (const verify of [false, true])
     expect(d.invalidations()).toBe(invalidations);
     // A change of the upper window in the damage: the lower window under it
     // is occluded in that pass, not just outside the damage.
-    upper.buttons[0]!.text("Uno");
+    upper.buttons[0].text("Uno");
     upper.mounted.flush();
     const covered = outcomesOf(lower.tree, () => {
       result = d.age1();
@@ -1450,10 +1467,14 @@ for (const verify of [false, true])
     d.full();
     expect(maxDelta(covering, pixels(d.surface))).toBe(0);
     if (verify) {
-      const frames = (
-        globalThis as { yoreOutputDamage?: { frames(): { verified?: string }[] } }
-      ).yoreOutputDamage!.frames();
-      expect(frames.at(-2)!.verified).toBe("match");
+      const frames = requireFixture(
+        (globalThis as { yoreOutputDamage?: { frames(): { verified?: string }[] } })
+          .yoreOutputDamage,
+        "Expected benchmark fixture: (\n        globalThis as { yoreOutputDamage?: { frames(): { verified?: string }[] } }\n      ).yoreOutputDamage",
+      ).frames();
+      expect(
+        requireFixture(frames.at(-2), "Expected benchmark fixture: frames.at(-2)").verified,
+      ).toBe("match");
     }
     // Uncovered: the upper window closes; the lower one is presented with its
     // latest frame, and its worker gets the callback.
@@ -1662,7 +1683,10 @@ test("a partly covered root that paints live is painted once per pass, pixels eq
   const blit = lower.tree.blit.bind(lower.tree);
   lower.tree.blit = (canvas, full) => {
     paints++;
-    return blit(canvas, full);
+    {
+      blit(canvas, full);
+      return;
+    }
   };
   let result!: ReturnType<typeof d.age1>;
   try {
@@ -1680,14 +1704,17 @@ test("a partly covered root that paints live is painted once per pass, pixels eq
   // The oracle composed the same state whole, in the same frame and with the
   // same live paint: a later full compose would draw the settled window from
   // its picture instead, which differs by rounding.
-  const frames = (
-    globalThis as { yoreOutputDamage?: { frames(): { verified?: string }[] } }
-  ).yoreOutputDamage!.frames();
-  expect(frames.at(-1)!.verified).toBe("match");
+  const frames = requireFixture(
+    (globalThis as { yoreOutputDamage?: { frames(): { verified?: string }[] } }).yoreOutputDamage,
+    "Expected benchmark fixture: (\n    globalThis as { yoreOutputDamage?: { frames(): { verified?: string }[] } }\n  ).yoreOutputDamage",
+  ).frames();
+  expect(requireFixture(frames.at(-1), "Expected benchmark fixture: frames.at(-1)").verified).toBe(
+    "match",
+  );
 });
 
 for (const scale of [1, 1.5])
-  test(`partially covered root paints only its visible part; pixels equal full compose (scale ${scale})`, async () => {
+  test(`partially covered root paints only its visible part; pixels equal full compose (scale ${String(scale)})`, async () => {
     const d = desk(640, 420, scale);
     const stripe = new Box()
       .w(180)
@@ -1707,7 +1734,10 @@ for (const scale of [1, 1.5])
     project(d.renderer, upper.tree, frameState(true));
     await d.settle();
     d.age1();
-    const opaque = upper.tree.presentation([0, 0]).opaque!;
+    const opaque = requireFixture(
+      upper.tree.presentation([0, 0]).opaque,
+      "Expected benchmark fixture: upper.tree.presentation([0, 0]).opaque",
+    );
     expect(opaque).not.toBeNull();
     const edge = Math.round(opaque.left * scale);
     // A display-list root drawn above both windows changes. A display list
@@ -1725,8 +1755,18 @@ for (const scale of [1, 1.5])
     const clips: number[][] = [];
     const blit = lower.tree.blit.bind(lower.tree);
     lower.tree.blit = (canvas, full) => {
-      clips.push(Array.from(canvas.getDeviceClipBounds!()));
-      return blit(canvas, full);
+      clips.push(
+        Array.from(
+          requireFixture(
+            canvas.getDeviceClipBounds?.bind(canvas),
+            "Expected benchmark fixture: canvas.getDeviceClipBounds",
+          )(),
+        ),
+      );
+      {
+        blit(canvas, full);
+        return;
+      }
     };
     let result!: ReturnType<typeof d.age1>;
     try {
@@ -1753,15 +1793,25 @@ for (const scale of [1, 1.5])
       over.mounted.flush();
       clips.length = 0;
       lower.tree.blit = (canvas, full) => {
-        clips.push(Array.from(canvas.getDeviceClipBounds!()));
-        return blit(canvas, full);
+        clips.push(
+          Array.from(
+            requireFixture(
+              canvas.getDeviceClipBounds?.bind(canvas),
+              "Expected benchmark fixture: canvas.getDeviceClipBounds",
+            )(),
+          ),
+        );
+        {
+          blit(canvas, full);
+          return;
+        }
       };
       try {
         result = d.age1();
       } finally {
         lower.tree.blit = blit;
       }
-      expect(Math.max(...clips.map(([, , right]) => right!))).toBeGreaterThan(edge + 10);
+      expect(Math.max(...clips.map(([, , right]) => right))).toBeGreaterThan(edge + 10);
       const plain = pixels(d.surface);
       d.full();
       expect(maxDelta(plain, pixels(d.surface))).toBe(0);
@@ -1813,16 +1863,16 @@ test("a display list whose only change is hover composes just the two buttons", 
     const rect = tree.rect(button.id);
     return { x: (rect.left + rect.right) / 2, y: (rect.top + rect.bottom) / 2 };
   };
-  d.renderer.pointer(tree, { type: "move", ...centre(bar.buttons[0]!) });
+  d.renderer.pointer(tree, { type: "move", ...centre(bar.buttons[0]) });
   const first = tree.hover;
   d.check();
-  d.renderer.pointer(tree, { type: "move", ...centre(bar.buttons[1]!) });
+  d.renderer.pointer(tree, { type: "move", ...centre(bar.buttons[1]) });
   expect(tree.hover).not.toBe(first);
   const result = d.check();
   const rects = rectsOf(result.damage);
   expect(rects.length).toBeGreaterThan(0);
   // Not the bar: the third button and the caption are untouched.
-  const third = tree.rect(bar.buttons[2]!.id);
+  const third = tree.rect(bar.buttons[2].id);
   const caption = tree.rect(bar.caption.id);
   for (const rect of rects) {
     expect(rect.left < third.right && third.left < rect.right).toBe(false);
@@ -1836,14 +1886,14 @@ test("a display list whose only change is focus composes just the focused button
   const bar = buttonBar();
   const { tree } = d.box(bar.root, 10, 30);
   await d.settle();
-  bar.buttons[0]!.focus();
+  bar.buttons[0].focus();
   d.check();
   d.renderer.key(tree, "Tab");
-  expect(tree.focus).toBe(bar.buttons[1]!.id);
+  expect(tree.focus).toBe(bar.buttons[1].id);
   const result = d.check();
   const rects = rectsOf(result.damage);
   const caption = tree.rect(bar.caption.id);
-  const third = tree.rect(bar.buttons[2]!.id);
+  const third = tree.rect(bar.buttons[2].id);
   for (const rect of rects) {
     expect(rect.left < third.right && third.left < rect.right).toBe(false);
     expect(rect.left < caption.right && caption.left < rect.right).toBe(false);
@@ -1871,7 +1921,7 @@ test("a display list that re-records while a node animates joins the animating r
   const result = d.check();
   const rects = rectsOf(result.damage);
   const caption = tree.rect(bar.caption.id);
-  const spinner = tree.rect(bar.root.childNodes[4]!.id);
+  const spinner = tree.rect(bar.root.childNodes[4].id);
   const covered = (inner: Rect) =>
     rects.some(
       (r) =>
@@ -1884,7 +1934,7 @@ test("a display list that re-records while a node animates joins the animating r
   expect(covered(spinner)).toBe(true);
   expect(area(rects)).toBeLessThan(380 * 40);
   // A hover change in the same record joins in too.
-  const one = tree.rect(bar.buttons[0]!.id);
+  const one = tree.rect(bar.buttons[0].id);
   d.renderer.pointer(tree, { type: "move", x: one.left + 10, y: one.top + 10 });
   clock.t += 125;
   d.check();

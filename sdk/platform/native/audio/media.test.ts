@@ -44,7 +44,8 @@ test.skipIf(process.platform !== "darwin" || !process.env.YORE_SKIA_FFI_LIBRARY)
     try {
       await media.play();
       const deadline = performance.now() + 2000;
-      while (!written && performance.now() < deadline) {
+      const hasWritten = () => written;
+      while (!hasWritten() && performance.now() < deadline) {
         await Bun.sleep(5);
         host.pump();
       }

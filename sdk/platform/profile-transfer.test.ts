@@ -64,7 +64,9 @@ test("portable storage round-trips preferences, every service database, bytes an
   expect((await exportProfileStorage(restoredSettings, restoredServices)).sha256).toBe(
     snapshot.sha256,
   );
-  expect(restoredSettings.local.entries().sort()).toEqual(originalSettings.local.entries().sort());
+  expect(restoredSettings.local.entries().sort(([a], [b]) => a.localeCompare(b))).toEqual(
+    originalSettings.local.entries().sort(([a], [b]) => a.localeCompare(b)),
+  );
   const row = (await restoredServices.transaction("chat", ["messages"], "readonly", (tx) =>
     tx.get("messages", "chat:messages"),
   )) as { bytes: Uint8Array; nested: unknown[] };
@@ -75,27 +77,46 @@ test("portable storage round-trips preferences, every service database, bytes an
 
 test("validation rejects changed bytes, missing stores, duplicate settings and an unknown schema", async () => {
   const snapshot = await exportProfileStorage(settings([["a", "1"]]), createTestServiceStorage());
-  const changed = structuredClone(snapshot);
+  const changed = {
+    ...snapshot,
+    settings: snapshot.settings.map(([key, value]): [string, string] => [key, value]),
+  };
   changed.settings[0][1] = "2";
   {
-    expect(validateProfileStorage(changed)).rejects.toThrow("manifest");
-    await Promise.resolve();
+    const error = await validateProfileStorage(changed).then(
+      () => undefined,
+      (reason: unknown) => reason,
+    );
+    expect(error).toBeInstanceOf(Error);
+    if (error instanceof Error) expect(error.message).toContain("manifest");
   }
-  const duplicate = structuredClone(snapshot);
+  const duplicate = { ...snapshot, settings: [...snapshot.settings] };
   duplicate.settings.push(["a", "1"]);
   {
-    expect(validateProfileStorage(duplicate)).rejects.toThrow("duplicate");
-    await Promise.resolve();
+    const error = await validateProfileStorage(duplicate).then(
+      () => undefined,
+      (reason: unknown) => reason,
+    );
+    expect(error).toBeInstanceOf(Error);
+    if (error instanceof Error) expect(error.message).toContain("duplicate");
   }
-  const missing = structuredClone(snapshot);
+  const missing = { ...snapshot, databases: [...snapshot.databases] };
   missing.databases.pop();
   {
-    expect(validateProfileStorage(missing)).rejects.toThrow("Missing profile database");
-    await Promise.resolve();
+    const error = await validateProfileStorage(missing).then(
+      () => undefined,
+      (reason: unknown) => reason,
+    );
+    expect(error).toBeInstanceOf(Error);
+    if (error instanceof Error) expect(error.message).toContain("Missing profile database");
   }
   {
-    expect(validateProfileStorage({ ...snapshot, schema: 2 })).rejects.toThrow("schema");
-    await Promise.resolve();
+    const error = await validateProfileStorage({ ...snapshot, schema: 2 }).then(
+      () => undefined,
+      (reason: unknown) => reason,
+    );
+    expect(error).toBeInstanceOf(Error);
+    if (error instanceof Error) expect(error.message).toContain("schema");
   }
 });
 
@@ -112,8 +133,12 @@ test("a changed service row is rejected before any destination write", async () 
   Object.assign(wire.stores[0].rows[0], { value: ["string", "changed"] });
   const destination = createTestServiceStorage();
   {
-    expect(importProfileStorage(snapshot, settings(), destination)).rejects.toThrow("corrupt");
-    await Promise.resolve();
+    const error = await importProfileStorage(snapshot, settings(), destination).then(
+      () => undefined,
+      (reason: unknown) => reason,
+    );
+    expect(error).toBeInstanceOf(Error);
+    if (error instanceof Error) expect(error.message).toContain("corrupt");
   }
   expect(
     await destination.transaction("wire", ["partials"], "readonly", (tx) => tx.entries("partials")),
@@ -128,10 +153,12 @@ test("an occupied destination is refused before any settings or service rows cha
   const targetSettings = settings([["old", "kept"]]);
   const targetServices = createTestServiceStorage();
   {
-    expect(importProfileStorage(source, targetSettings, targetServices)).rejects.toThrow(
-      "settings",
+    const error = await importProfileStorage(source, targetSettings, targetServices).then(
+      () => undefined,
+      (reason: unknown) => reason,
     );
-    await Promise.resolve();
+    expect(error).toBeInstanceOf(Error);
+    if (error instanceof Error) expect(error.message).toContain("settings");
   }
   expect(targetSettings.local.entries()).toEqual([["old", "kept"]]);
 });
@@ -142,10 +169,12 @@ test("unsupported row shapes fail export instead of dropping fields", async () =
     tx.put("kv", "date", { created: new Date() }),
   );
   {
-    expect(exportProfileStorage(settings(), services)).rejects.toThrow(
-      "Unsupported profile object type",
+    const error = await exportProfileStorage(settings(), services).then(
+      () => undefined,
+      (reason: unknown) => reason,
     );
-    await Promise.resolve();
+    expect(error).toBeInstanceOf(Error);
+    if (error instanceof Error) expect(error.message).toContain("Unsupported profile object type");
   }
 });
 
@@ -158,7 +187,11 @@ test("export refuses a service host that reports an incomplete legacy copy", asy
     },
   });
   {
-    expect(exportProfileStorage(settings(), services)).rejects.toThrow("legacy database copy");
-    await Promise.resolve();
+    const error = await exportProfileStorage(settings(), services).then(
+      () => undefined,
+      (reason: unknown) => reason,
+    );
+    expect(error).toBeInstanceOf(Error);
+    if (error instanceof Error) expect(error.message).toContain("legacy database copy");
   }
 });

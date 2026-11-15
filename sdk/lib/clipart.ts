@@ -37,7 +37,7 @@ interface ClipartItem {
   id: string;
   file: string;
   title: string;
-  tags: string[];
+  tags?: string[] | null;
 }
 interface ClipartManifest {
   version: number;

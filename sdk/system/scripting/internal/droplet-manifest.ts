@@ -20,6 +20,8 @@ export type DropletKind = "wren" | "wrench";
 // "AutoOrganize.wren" → "AutoOrganize", "Stopwatch.wrench" → "Stopwatch".
 // Other names pass through unchanged (callers filter with dropletKind).
 export function dropletStem(name: unknown) {
+  // Script metadata accepts foreign values using its original native string conversion.
+  // oxlint-disable-next-line typescript/no-base-to-string
   const base = String(name || "");
   const lower = base.toLowerCase();
   if (lower.endsWith(".wrench")) return base.slice(0, -7);
@@ -69,7 +71,7 @@ export function isDropletEntry(entry: DropletEntry) {
 }
 
 // The droplet id an entry routes to, or null.
-export function dropletIdForEntry(entry: DropletEntry) {
+export function dropletIdForEntry(entry: DropletEntry | null | undefined) {
   if (!entry) return null;
   if (entry.appId && isDropletId(entry.appId)) return entry.appId;
   if (
@@ -362,6 +364,8 @@ const HANDLER_RE = {
 };
 
 export function detectHandlers(source: unknown) {
+  // Script metadata accepts foreign values using its original native string conversion.
+  // oxlint-disable-next-line typescript/no-base-to-string
   const src = String(source || "");
   const hasMain = /^\s*class\s+Main\b/m.test(src);
   return {
@@ -379,10 +383,12 @@ export function detectHandlers(source: unknown) {
  *  top to bottom. The message names the line and gives it back fixed, so
  *  the fix is one line. */
 export function dropletProblem(source: unknown): string | null {
+  // Script metadata accepts foreign values using its original native string conversion.
+  // oxlint-disable-next-line typescript/no-base-to-string
   const src = String(source || "");
   const found = /^([ \t]*)class\s+Main\b([^{\n]*)/m.exec(src);
   if (!found) return null;
-  if (/^\s*is\s+Droplet\b/.test(found[2] ?? "")) return null;
+  if (/^\s*is\s+Droplet\b/.test(found[2])) return null;
   const line = src.slice(0, found.index).split("\n").length;
   const text = src.slice(found.index).split("\n")[0] ?? "";
   const fixed = text.replace(

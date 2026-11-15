@@ -11,6 +11,7 @@
 // `entry.applyCollab()` callback that re-renders the current card after a
 // remote change (it lives in the app closure, next to renderCard).
 
+import { isRecord } from "../../sdk/std/record.ts";
 import { createYoreLink } from "../../sdk/net/yorelink/internal/yorelink-doc.ts";
 import {
   snapshotUnits,
@@ -20,7 +21,24 @@ import {
 } from "../../sdk/net/yorelink/internal/model-diff.ts";
 import { type Y } from "../../vendor/yjs/yjs.mjs";
 
-const cloneJson = <T>(v: T): T => JSON.parse(JSON.stringify(v));
+function cloneUnits(value: unknown): Record<string, unknown> {
+  const cloned: unknown = JSON.parse(JSON.stringify(value));
+  if (!isRecord(cloned)) throw new TypeError("Slide collaboration requires a unit map");
+  return cloned;
+}
+
+function isShareUnitMap(value: unknown): value is Record<string, ShareUnit> {
+  return (
+    isRecord(value) &&
+    Object.values(value).every((unit) => isRecord(unit) && typeof unit.id === "string")
+  );
+}
+
+function cloneShareUnits(value: unknown): Record<string, ShareUnit> {
+  const cloned = cloneUnits(value);
+  if (!isShareUnitMap(cloned)) throw new TypeError("Slide collaboration requires units with ids");
+  return cloned;
+}
 
 // A card/background unit as it round-trips through the Y.Maps: genuinely
 // dynamic plain-JSON content (the app's real SlideCard/SlideBackground shape
@@ -79,9 +97,9 @@ const collab = createYoreLink<SlideShareEntry>({
         cards: entry.stack.cards.length,
         backgrounds: entry.stack.backgrounds.length,
       });
-      cardsSnap = pushUnits(yCards, cardsSnap, cloneJson(byId(entry.stack.cards)));
-      bgsSnap = pushUnits(yBgs, bgsSnap, cloneJson(byId(entry.stack.backgrounds)));
-      metaSnap = pushUnits(yMeta, metaSnap, cloneJson(metaOf(entry.stack)));
+      cardsSnap = pushUnits(yCards, cardsSnap, cloneShareUnits(byId(entry.stack.cards)));
+      bgsSnap = pushUnits(yBgs, bgsSnap, cloneShareUnits(byId(entry.stack.backgrounds)));
+      metaSnap = pushUnits(yMeta, metaSnap, cloneUnits(metaOf(entry.stack)));
     }
 
     async function applyRemote() {
@@ -99,8 +117,8 @@ const collab = createYoreLink<SlideShareEntry>({
         // is still suppressed, so the draft cannot land on the incoming
         // transaction.
         const stack = entry.stack;
-        const cards = cloneJson(readUnits(yCards)) as Record<string, ShareUnit>; // { id: card }
-        const bgs = cloneJson(readUnits(yBgs)) as Record<string, ShareUnit>; // { id: bg }
+        const cards = cloneShareUnits(readUnits(yCards)); // { id: card }
+        const bgs = cloneShareUnits(readUnits(yBgs)); // { id: bg }
         const meta = readUnits(yMeta) as {
           order?: (string | number)[];
           width?: number;
@@ -138,21 +156,25 @@ const collab = createYoreLink<SlideShareEntry>({
     function queueApply() {
       if (applyQueued) return;
       applyQueued = true;
-      Promise.resolve().then(() => {
-        applyQueued = false;
-        applyRemote();
-      });
+      Promise.resolve()
+        .then(() => {
+          applyQueued = false;
+          return applyRemote();
+        })
+        .catch((error: unknown) => {
+          console.error("[slide/share] remote update failed:", error);
+        });
     }
     const onRemote = (_event: Y.YMapEvent<ModelUnit>, transaction: { origin: string }) => {
-      if (transaction?.origin === "local") return; // ignore our own writes
+      if (transaction.origin === "local") return; // ignore our own writes
       queueApply();
     };
 
     return {
       seed() {
-        cardsSnap = pushUnits(yCards, {}, cloneJson(byId(entry.stack.cards)));
-        bgsSnap = pushUnits(yBgs, {}, cloneJson(byId(entry.stack.backgrounds)));
-        metaSnap = pushUnits(yMeta, {}, cloneJson(metaOf(entry.stack)));
+        cardsSnap = pushUnits(yCards, {}, cloneShareUnits(byId(entry.stack.cards)));
+        bgsSnap = pushUnits(yBgs, {}, cloneShareUnits(byId(entry.stack.backgrounds)));
+        metaSnap = pushUnits(yMeta, {}, cloneUnits(metaOf(entry.stack)));
       },
       push() {
         publish();

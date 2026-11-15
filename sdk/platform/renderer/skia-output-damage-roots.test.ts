@@ -806,7 +806,9 @@ function taskbarLike(clockWidth: number | null = 60) {
   const target = targetFor(560, 80);
   const renderer = new SkiaWidgetRenderer();
   const mounted = root.mount(renderer, { ...target, left: 20, top: 30 });
-  disposers.push(() => mounted.dispose());
+  disposers.push(() => {
+    mounted.dispose();
+  });
   const tree = renderer.tree(root.id);
   tree.visible = true;
   const draw = () => {
@@ -822,7 +824,10 @@ function taskbarLike(clockWidth: number | null = 60) {
 test("taskbar-like root changing one text node reports only that node's extent", () => {
   const t = taskbarLike();
   expect(t.tree.prepare(1)).toEqual(NO_DAMAGE);
-  const bounds = t.tree.presentation([0, 0]).bounds!;
+  const bounds = requireFixture(
+    t.tree.presentation([0, 0]).bounds,
+    "Expected benchmark fixture: t.tree.presentation([0, 0]).bounds",
+  );
   const clockBox = t.tree.rect(t.clock.id);
   const startBox = t.tree.rect(t.start.id);
   const taskBox = t.tree.rect(t.task.id);
@@ -861,7 +866,10 @@ test("a clock that widens damages the sibling it pushes, old and new", () => {
 test("a display list whose paint input changed reports old ∪ new bounds", () => {
   const t = taskbarLike();
   t.tree.prepare(1);
-  const bounds = t.tree.presentation([0, 0]).bounds!;
+  const bounds = requireFixture(
+    t.tree.presentation([0, 0]).bounds,
+    "Expected benchmark fixture: t.tree.presentation([0, 0]).bounds",
+  );
   t.clock.text("12:35");
   t.mounted.flush();
   t.tree.flush();
@@ -874,19 +882,25 @@ test("a display list whose paint input changed reports old ∪ new bounds", () =
 test("a display list moved and re-recorded reports old ∪ new bounds", () => {
   const t = taskbarLike();
   t.tree.prepare(1);
-  const old = t.tree.presentation([0, 0]).bounds!;
+  const old = requireFixture(
+    t.tree.presentation([0, 0]).bounds,
+    "Expected benchmark fixture: t.tree.presentation([0, 0]).bounds",
+  );
   t.clock.text("12:35");
   t.mounted.flush();
   t.tree.flush();
   t.tree.left += 13;
   const union = unionOf(rectsOf(t.tree.prepare(1)));
-  const next = t.tree.presentation([0, 0]).bounds!;
+  const next = requireFixture(
+    t.tree.presentation([0, 0]).bounds,
+    "Expected benchmark fixture: t.tree.presentation([0, 0]).bounds",
+  );
   expect(contains(union, old)).toBe(true);
   expect(contains(union, next)).toBe(true);
 });
 
 for (const scale of [1, 2])
-  test(`a ticking clock composes at age 1 what a full compose does (scale ${scale})`, () => {
+  test(`a ticking clock composes at age 1 what a full compose does (scale ${String(scale)})`, () => {
     const start = new Text("Start");
     const clock = new Text("12:34").w(60);
     const root = new Box()
@@ -898,12 +912,19 @@ for (const scale of [1, 2])
       .items("center")
       .background(Color.rgb(230, 230, 236))
       .children([start, new Button("Notes").w(100).h(24), clock]);
-    const surface = kit.MakeSurface(360 * scale, 80 * scale)!;
+    const surface = requireFixture(
+      kit.MakeSurface(360 * scale, 80 * scale),
+      "Expected benchmark fixture: kit.MakeSurface(360 * scale, 80 * scale)",
+    );
     const target = { ...targetFor(360, 80), surface, scale };
-    disposers.push(() => surface.dispose());
+    disposers.push(() => {
+      surface.dispose();
+    });
     const renderer = new SkiaWidgetRenderer();
     const mounted = root.mount(renderer, { ...target, left: 10, top: 20 });
-    disposers.push(() => mounted.dispose());
+    disposers.push(() => {
+      mounted.dispose();
+    });
     const tree = renderer.tree(root.id);
     tree.visible = true;
     const frame = (age?: number) => {

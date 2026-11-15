@@ -407,7 +407,9 @@ export function stopSaver() {
       screensaverActive.set(false);
     });
   }
-  if (!run.active) {
+  // Earlier teardown callbacks can synchronously start another saver.
+  const isActive = () => run.active;
+  if (!isActive()) {
     attempt(() => {
       restoreFocus(restoreTarget);
     });

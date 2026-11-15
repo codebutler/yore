@@ -475,7 +475,7 @@ function fakeDesktop() {
     show: ({ opts }) => opts?.buttons?.[0] ?? "OK",
     prompt: ({ opts }) => opts?.defaultValue ?? "Ada",
     promptDate: ({ opts }) => opts?.defaultValue ?? "2003-06-30",
-    pickColor: ({ color }) => color ?? { ...Color.hex("#4a90d9") },
+    pickColor: ({ color }) => color ?? Color.hex("#4a90d9"),
     progress: () =>
       implement(ProgressDialog, {
         methods: { setMessage: () => {}, setProgress: () => {}, close: () => {} },
@@ -738,7 +738,7 @@ function fakeDesktop() {
         header: ({ name }) => headers[name.toLowerCase()] ?? null,
         headerNames: () => Object.keys(headers).sort(),
         text: () => new TextDecoder().decode(bytes),
-        json: () => JSON.parse(new TextDecoder().decode(bytes)),
+        json: (): unknown => JSON.parse(new TextDecoder().decode(bytes)),
         bytes: () => bytes,
       },
     });

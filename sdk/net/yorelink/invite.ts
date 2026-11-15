@@ -53,7 +53,7 @@ export function buildJoinUrl({
 }
 
 // `url` is the URL object url-schemes hands to openUrl(url, parsed).
-export function parseJoinParams(url: URL) {
+export function parseJoinParams(url: URL | null | undefined) {
   if (!url || url.pathname !== "join") return null;
   const secret = url.searchParams.get("s");
   const hostPubkey = url.searchParams.get("k");

@@ -151,7 +151,7 @@ export type LinuxBootProgress =
  */
 export function createKernelService(
   opts: {
-    vfs?: typeof vfs & { mount: Function; unmount: Function };
+    vfs?: typeof vfs & { mount: typeof mountBackend };
     ctl?: CtlSeams;
     mode?: () => LinuxMode;
     onBootProgress?: (progress: LinuxBootProgress) => void;
@@ -655,7 +655,9 @@ export function createKernelService(
       // wl_buffer.release, and server→client fds (the keymap) — goes over the IN
       // vring + IRQ via the boot handle's `pushIn`, which wakes the parked guest.
       const wire = (c: WaylandCompositor) => {
-        c.setPushIn((clientId, bytes, fds) => h.pushIn(Number(clientId) >>> 0, bytes, fds));
+        c.setPushIn((clientId, bytes, fds) => {
+          h.pushIn(Number(clientId) >>> 0, bytes, fds);
+        });
         // A paste into the guest: the compositor writes the guest's pipe.
         c.setGuestPipes({
           write: (pipe, bytes) => h.pipeWrite?.(pipe, bytes),
@@ -784,7 +786,7 @@ export function createKernelService(
         current.systemPath === manifest.system;
       if (
         currentMatches &&
-        !current?.pendingProfileSwitch &&
+        !current.pendingProfileSwitch &&
         (await guestBootCommitMatches(manifest))
       )
         return;

@@ -72,7 +72,6 @@ export class TextCollaboration {
 
   get document(): string {
     // Y.Text implements text serialization in its own toString(), not Object coercion.
-    // oxlint-disable-next-line typescript/no-base-to-string
     return this.#options.text.toString();
   }
   get canUndo(): boolean {

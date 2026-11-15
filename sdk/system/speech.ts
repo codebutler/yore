@@ -170,7 +170,7 @@ export const RATE_MAX = 2;
  * ```
  */
 export function clampRate(rate: number): number {
-  const n = Number(rate);
+  const n = rate;
   if (!Number.isFinite(n)) return 1;
   return Math.min(RATE_MAX, Math.max(RATE_MIN, n));
 }

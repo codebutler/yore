@@ -100,7 +100,7 @@ export interface DesktopWindowComposition {
     install(
       appWindow: Window,
       config: DocumentCfg,
-      options: { readonly ownerClose?: () => void },
+      options: { readonly ownerClose?: () => void | Promise<void> },
     ): Dispose;
   };
 }
@@ -304,6 +304,7 @@ export function createSemanticWindowMounts(
     reportLateError,
   );
   let disposed = false;
+  const isDisposed = (): boolean => disposed;
 
   const mountWindow = async (
     manifest: WindowManifest,
@@ -399,7 +400,7 @@ export function createSemanticWindowMounts(
         rawBody && typeof (rawBody as Promise<BodyNode>).then === "function"
           ? await (rawBody as Promise<BodyNode>)
           : (rawBody as BodyNode);
-      if (disposed || (processScope && !processScope.current()))
+      if (isDisposed() || (processScope && !processScope.current()))
         throw new Error("Window mount ownership became stale");
       if (Array.isArray(body)) {
         for (const part of body) if (part) appWindow.child(part);
@@ -407,7 +408,7 @@ export function createSemanticWindowMounts(
 
       if (manifest.sheet) frameSystem(appWindow).prepareSheet();
       uiMount = await composition.host.mountWindow(appWindow, manifest);
-      if (disposed || (processScope && !processScope.current()))
+      if (isDisposed() || (processScope && !processScope.current()))
         throw new Error("Window mount ownership became stale");
       mounted.add(appWindow);
       frameSystem(appWindow).configure({
@@ -460,7 +461,9 @@ export function createSemanticWindowMounts(
       });
       if (manifest.document) {
         const ownerClose = manifest.onClose;
-        const disposeDocumentPolicy = composition.documents!.install(
+        const documents = composition.documents;
+        if (!documents) throw new Error("Document policy is unavailable");
+        const disposeDocumentPolicy = documents.install(
           appWindow,
           manifest.document,
           ownerClose ? { ownerClose: () => ownerClose(appWindow) } : {},
@@ -473,14 +476,14 @@ export function createSemanticWindowMounts(
       if (manifest.sheet && !frameSystem(manifest.sheet).onDesktop())
         throw new SheetOwnerRetired(manifest.sheet);
       if (
-        disposed ||
+        isDisposed() ||
         !registration.current() ||
         (processScope && !processScope.ownsWindow(appWindow))
       )
         throw new Error("Window mount ownership became stale");
       await manifest.setup?.(appWindow);
       if (
-        disposed ||
+        isDisposed() ||
         !registration.current() ||
         (processScope && !processScope.ownsWindow(appWindow))
       )

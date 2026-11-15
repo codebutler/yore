@@ -193,7 +193,7 @@ export function forwardBody(env: MailEnvelope, whenText: string): string {
  * ```
  */
 export function isMailPubkey(s: string | undefined | null): boolean {
-  return /^[0-9a-f]{64}$/.test(String(s || ""));
+  return /^[0-9a-f]{64}$/.test(s || "");
 }
 
 /** An Inbox deduplication key scoped to one sender. */

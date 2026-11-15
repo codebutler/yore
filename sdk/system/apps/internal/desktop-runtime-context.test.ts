@@ -126,7 +126,12 @@ async function contextHarness(options: {
       showHideMilliseconds: 0,
       close: async (window: Window) => windowSystem.close(window),
     },
-    appContext: { assets: { read: options.read }, openHttp: options.openHttp },
+    appContext: {
+      assets: {
+        read: (path, signal) => options.read(path, signal),
+      },
+      openHttp: (url) => options.openHttp(url),
+    },
     appWindows: {
       mounts,
       windowSystem,
@@ -311,9 +316,10 @@ describe("process-owned desktop application context", () => {
             }),
           })),
       });
-      expect(owned.context.catalog.list().find(({ id }) => id === "dynamic:probe")).toEqual(
-        expect.objectContaining({ label: "Dynamic Probe", dynamic: true }),
-      );
+      expect(owned.context.catalog.list().find(({ id }) => id === "dynamic:probe")).toMatchObject({
+        label: "Dynamic Probe",
+        dynamic: true,
+      });
       owned.runtime.unregisterDynamicApp("dynamic:probe");
       expect(owned.context.catalog.list().some(({ id }) => id === "dynamic:probe")).toBe(false);
 

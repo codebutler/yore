@@ -75,6 +75,8 @@ export const TOOLS = {
         await openApp(app);
         return `Opened ${app}.`;
       } catch (e) {
+        // Retain native template coercion (including Symbol failure) for foreign errors.
+        // oxlint-disable-next-line typescript/restrict-template-expressions
         return `Error opening ${app}: ${e instanceof Error ? e.message : e}`;
       }
     },
@@ -121,7 +123,7 @@ export const TOOLS = {
               {
                 description: decl.description,
                 args: Object.fromEntries(
-                  Object.entries(decl.args || {}).map(([n, s]) => {
+                  Object.entries(decl.args).map(([n, s]) => {
                     const spec = s as { type: string; optional?: boolean };
                     return [n, spec.optional ? `${spec.type}?` : spec.type];
                   }),
@@ -183,7 +185,7 @@ export const TOOLS = {
         if (result == null) return `OK: ${app}.${verb} succeeded.`;
         return JSON.stringify(result);
       } catch (e) {
-        const code = (e as { code?: string })?.code || "UNKNOWN";
+        const code = (e as { code?: string } | null | undefined)?.code || "UNKNOWN";
         const message = e instanceof Error ? e.message : String(e);
         return `Error: ${code}: ${message || String(e)}`;
       }

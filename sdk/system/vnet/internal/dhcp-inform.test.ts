@@ -90,7 +90,7 @@ class TestUdpSocket {
         }, timeoutMs),
       ),
     ]);
-    if (!result || result.done || !result.value) {
+    if (!result || result.done) {
       throw new Error("expected dhcp udp reply");
     }
     return result.value;

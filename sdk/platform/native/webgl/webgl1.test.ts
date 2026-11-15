@@ -12,7 +12,7 @@ import {
   type GlesSymbols,
 } from "./webgl1.ts";
 
-type Handler = (...args: GlPointer[]) => number | void;
+type Handler = (...args: GlPointer[]) => number | undefined;
 interface Call {
   readonly name: string;
   readonly args: readonly GlPointer[];
@@ -126,7 +126,11 @@ describe("WebGL 1 context shape", () => {
     expect(gl.CONTEXT_LOST_WEBGL).toBe(0x9242);
     expect(gl.UNPACK_FLIP_Y_WEBGL).toBe(0x9240);
     expect(gl.COLOR_BUFFER_BIT).toBe(0x4000);
-    const names = Object.keys(Object.getPrototypeOf(gl));
+    const prototype: unknown = Object.getPrototypeOf(gl);
+    if (prototype === null || typeof prototype !== "object") {
+      throw new Error("WebGL context has no object prototype");
+    }
+    const names = Object.keys(prototype);
     expect(names.filter((name) => /^[A-Z][A-Z0-9_]*$/.test(name)).length).toBe(297);
     expect(gl.canvas).toBeNull();
     expect(gl.drawingBufferWidth).toBe(64);
@@ -374,7 +378,8 @@ describe("object ownership", () => {
     const h = harness();
     const program = h.gl.createProgram();
     const shader = h.gl.createShader(h.gl.VERTEX_SHADER);
-    if (!program || !shader) throw new Error("WebGL objects unavailable");
+    expect(program).toBeTruthy();
+    expect(shader).toBeTruthy();
     const programHandle = (program as { glName: number }).glName;
     const shaderHandle = (shader as { glName: number }).glName;
     Object.assign(program, { name: 77 });
@@ -511,8 +516,13 @@ describe("getError", () => {
     const { gl } = h;
     h.glErrors.push(gl.OUT_OF_MEMORY);
     gl.enable(0x8d69 /* not a WebGL 1 capability */);
-    gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
-    gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, gl.getParameter(gl.ARRAY_BUFFER_BINDING));
+    const arrayBuffer = gl.createBuffer();
+    expect(arrayBuffer).not.toBeNull();
+    gl.bindBuffer(gl.ARRAY_BUFFER, arrayBuffer);
+    const arrayBinding: unknown = gl.getParameter(gl.ARRAY_BUFFER_BINDING);
+    expect(arrayBinding).toBe(arrayBuffer);
+    if (arrayBinding !== arrayBuffer) throw new Error("WebGL array buffer binding changed");
+    gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, arrayBinding);
     gl.enable(0x8d69);
     gl.bufferData(gl.ARRAY_BUFFER, -1, gl.STATIC_DRAW);
     expect(gl.getError()).toBe(gl.INVALID_ENUM);
@@ -561,9 +571,10 @@ describe("getParameter", () => {
         [gl.BLEND, [0]],
       ]),
     );
-    const viewport = gl.getParameter(gl.VIEWPORT);
+    const viewport: unknown = gl.getParameter(gl.VIEWPORT);
     expect(viewport).toBeInstanceOf(Int32Array);
-    expect([...viewport]).toEqual([0, 0, 64, 32]);
+    if (!(viewport instanceof Int32Array)) throw new Error("Expected an integer viewport");
+    expect(Array.from(viewport)).toEqual([0, 0, 64, 32]);
     expect(gl.getParameter(gl.SCISSOR_BOX)).toEqual(new Int32Array([1, 2, 3, 4]));
     expect(gl.getParameter(gl.MAX_VIEWPORT_DIMS)).toEqual(new Int32Array([8192, 8192]));
     expect(gl.getParameter(gl.ALIASED_POINT_SIZE_RANGE)).toEqual(new Float32Array([1, 1024]));
@@ -882,17 +893,20 @@ describe("extensions", () => {
   test("the supported list, identity, case-insensitivity and one GL request", () => {
     const h = harness();
     const { gl } = h;
-    expect(gl.getSupportedExtensions()).toEqual(
-      expect.arrayContaining([
-        "ANGLE_instanced_arrays",
-        "OES_element_index_uint",
-        "OES_standard_derivatives",
-        "OES_texture_float",
-        "OES_vertex_array_object",
-        "WEBGL_lose_context",
-        "EXT_blend_minmax",
-      ]),
-    );
+    const supportedExtensions = gl.getSupportedExtensions();
+    expect(supportedExtensions).not.toBeNull();
+    if (supportedExtensions === null) throw new Error("WebGL extensions unavailable");
+    for (const extension of [
+      "ANGLE_instanced_arrays",
+      "OES_element_index_uint",
+      "OES_standard_derivatives",
+      "OES_texture_float",
+      "OES_vertex_array_object",
+      "WEBGL_lose_context",
+      "EXT_blend_minmax",
+    ]) {
+      expect(supportedExtensions).toContain(extension);
+    }
     h.clear();
     const minmax = gl.getExtension("EXT_blend_minmax");
     expect(minmax?.MAX_EXT).toBe(0x8008);

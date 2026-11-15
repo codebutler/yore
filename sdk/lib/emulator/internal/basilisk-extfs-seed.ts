@@ -20,7 +20,7 @@ export interface ExtfsSeedOpts {
 
 export interface ExtfsSeedEntry {
   path: string;
-  type: "folder" | "file";
+  type: string;
   /** Present for files when the walker could read them. */
   bytes?: Uint8Array;
   name?: string;

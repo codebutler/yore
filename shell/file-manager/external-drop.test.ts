@@ -51,12 +51,8 @@ test("shared import preserves folders, collisions and exact bytes; batch export 
     const exported = await prepareFileDragSnapshot([paths[0] + "/é.bin", paths[0] + "/empty"]);
     assert(exported && "files" in exported, "the valid file selection produces an export snapshot");
     expect(exported.files.map((file) => file.name)).toEqual(["é.bin", "empty"]);
-    expect(exported && "bytes" in exported.files[0] ? exported.files[0].bytes : null).toEqual(
-      bytes,
-    );
-    expect(exported && "bytes" in exported.files[1] ? exported.files[1].bytes.length : null).toBe(
-      0,
-    );
+    expect("bytes" in exported.files[0] ? exported.files[0].bytes : null).toEqual(bytes);
+    expect("bytes" in exported.files[1] ? exported.files[1].bytes.length : null).toBe(0);
     expect(exported.download.mime).toBe("application/zip");
     // An alias anywhere in the selection, or inside a selected folder,
     // refuses the whole export instead of shipping part of it.

@@ -278,7 +278,7 @@ export class Wasm4Runtime {
     this.#data.setUint8(31, 0);
     this.framebuffer.clear();
     const start = this.#instance?.exports.start;
-    if (typeof start === "function") start();
+    if (typeof start === "function") Reflect.apply(start, undefined, []);
   }
 
   async load(bytes: Uint8Array): Promise<void> {
@@ -391,9 +391,9 @@ export class Wasm4Runtime {
     const result = await WebAssembly.instantiate(compiled as Uint8Array<ArrayBuffer>, { env });
     this.#instance = result.instance;
     const start = result.instance.exports._start;
-    if (typeof start === "function") start();
+    if (typeof start === "function") Reflect.apply(start, undefined, []);
     const initialize = result.instance.exports._initialize;
-    if (typeof initialize === "function") initialize();
+    if (typeof initialize === "function") Reflect.apply(initialize, undefined, []);
     this.reset();
   }
 
@@ -455,7 +455,7 @@ export class Wasm4Runtime {
     if (!this.#instance) throw new Error("WASM-4 cartridge has not loaded");
     if ((this.#data.getUint8(31) & 1) === 0) this.framebuffer.clear();
     const update = this.#instance.exports.update;
-    if (typeof update === "function") update();
+    if (typeof update === "function") Reflect.apply(update, undefined, []);
     return this.framebuffer.rgba(this.memory);
   }
 

@@ -35,6 +35,15 @@ test("NIP-44 peer invite round-trips", async () => {
   expect(out.password).toBeNull();
 });
 
+test("peer invite preserves an unset screen name through encryption", async () => {
+  const a = generateKeypair();
+  const b = generateKeypair();
+  const inner: InviteInner = { roomSlug: "unnamed", fromName: null, password: null, ts: 2 };
+  const envelope = await encryptForPeer(inner, a.nostrPrivKey, b.nostrPubkey);
+  const out: unknown = await decryptFromPeer(envelope, b.nostrPrivKey, a.nostrPubkey);
+  expect(out).toEqual(inner);
+});
+
 test("NIP-44 decrypt fails with wrong peer key", async () => {
   const a = generateKeypair();
   const b = generateKeypair();

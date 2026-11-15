@@ -1,3 +1,4 @@
+import { environmentOf } from "../../../gui/environment.ts";
 import { mountWindow } from "../../../system/windows/mount.ts";
 import { Canvas, Surface, type Window } from "../../../gui/toolkit.ts";
 import {
@@ -167,9 +168,13 @@ function waylandWindowFor(appWindow: Window): WaylandWindow {
     activate: () => void appWindow.activate(),
     setClientDecorated: (on) => void appWindow.appearance({ clientDecorated: on }),
     setContentSizeLimits: (limits) => void appWindow.appearance({ contentSizeLimits: limits }),
-    onActiveChange: (fn) => void appWindow.onActiveChange(fn),
+    onActiveChange: (fn) => {
+      appWindow.onActiveChange(fn);
+    },
     onGeometrySettled: (fn) => {
-      appWindow.onGeometryChange(() => fn());
+      appWindow.onGeometryChange(() => {
+        fn();
+      });
     },
     onContentResize: (fn) =>
       void appWindow.onResize((sample) => {
@@ -201,15 +206,15 @@ function popupView(stack: number): WaylandPopupView {
       (blit ??= canvasBlitTarget(canvas)).blitPixels(pixels, 0, 0);
     },
     onPointer(handler) {
-      canvas.onPointer((event) =>
+      canvas.onPointer((event) => {
         handler({
           phase: event.phase,
           pointerId: event.pointerId,
           button: event.button,
           clientX: event.clientX,
           clientY: event.clientY,
-        }),
-      );
+        });
+      });
     },
     capturePointer: (pointerId) => void canvas.capturePointer(pointerId),
     releasePointer: (pointerId) => void canvas.releasePointer(pointerId),
@@ -235,6 +240,7 @@ export const waylandWindowHost: WaylandWindowHost = {
     if (options.clientDecorated) canvas.noDrag();
     const surface = surfaceFor(canvas);
     let mounted: WaylandMountedWindow | null = null;
+    const currentMount = (): WaylandMountedWindow | null => mounted;
     const mountedWindow = await mountWindow({
       app: "linux",
       instanceKey: options.instanceKey,
@@ -250,7 +256,7 @@ export const waylandWindowHost: WaylandWindowHost = {
         mounted = { window: waylandWindowFor(appWindow), surface };
       },
     });
-    return mounted ?? { window: waylandWindowFor(mountedWindow), surface };
+    return currentMount() ?? { window: waylandWindowFor(mountedWindow), surface };
   },
   mountPopup: ({ stack }) => popupView(stack),
   maximize: (frame) => {
@@ -262,9 +268,20 @@ export const waylandWindowHost: WaylandWindowHost = {
   minimize: (frame) => {
     minimizeWindow(windowOf(frame));
   },
-  close: (frame) => closeWindow(windowOf(frame)),
+  close: (frame) => {
+    const win = windowOf(frame);
+    const retirement = environmentOf(win).retirement;
+    retirement.own(closeWindow(win));
+  },
   setCloseAction: (frame, action) => {
-    setWindowCloseAction(windowOf(frame), action ? () => action() : null);
+    setWindowCloseAction(
+      windowOf(frame),
+      action
+        ? () => {
+            action();
+          }
+        : null,
+    );
   },
   setBodySize: (frame, width, height) => setWaylandWindowBodySize(windowOf(frame), width, height),
   setTaskButtonHidden: (frame, hidden) => {

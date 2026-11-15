@@ -74,7 +74,14 @@ function untilStopped(work: Promise<void>, signal: AbortSignal | undefined): Pro
     work,
     new Promise<void>((resolve) => {
       if (signal.aborted) resolve();
-      else signal.addEventListener("abort", () => resolve(), { once: true });
+      else
+        signal.addEventListener(
+          "abort",
+          () => {
+            resolve();
+          },
+          { once: true },
+        );
     }),
   ]);
 }

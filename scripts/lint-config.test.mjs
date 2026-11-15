@@ -6,7 +6,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const oxlint = fileURLToPath(new URL("../node_modules/oxlint/bin/oxlint", import.meta.url));
-const config = fileURLToPath(new URL("../.oxlintrc.strict.json", import.meta.url));
+const config = fileURLToPath(new URL("../.oxlintrc.json", import.meta.url));
 const root = fileURLToPath(new URL("../", import.meta.url));
 
 /** @param {string} source */

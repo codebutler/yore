@@ -40,7 +40,10 @@ function setup(calls: string[]) {
     view,
     done: () => {
       remove();
-      view.dispose();
+      const disposer: unknown = Reflect.get(view, "dispose");
+      expect(typeof disposer).toBe("function");
+      if (typeof disposer !== "function") throw new Error("Slide view disposer is unavailable");
+      Reflect.apply(disposer, view, []);
       host.environment.dispose();
     },
   };
@@ -61,7 +64,10 @@ test("the card's context menu rows are the window's commands, in order", () => {
     const items = slideContextMenu(win).items();
     expect(items.length).toBe(ROWS.length);
     ROWS.forEach((id, index) => {
-      if (id === null) return expect(items[index].isSeparator()).toBe(true);
+      if (id === null) {
+        expect(items[index].isSeparator()).toBe(true);
+        return;
+      }
       const command = requiredFixtureValue(
         win.command(id),
         "the card's context menu rows are the window's commands, in order requires win.command(id)",
@@ -91,7 +97,10 @@ test("the text box context menu exposes the same edit commands as the palette", 
     const items = slideTextContextMenu(win).items();
     expect(items).toHaveLength(ids.length);
     ids.forEach((id, index) => {
-      if (id === null) return expect(items[index].isSeparator()).toBe(true);
+      if (id === null) {
+        expect(items[index].isSeparator()).toBe(true);
+        return;
+      }
       const command = requiredFixtureValue(
         win.command(id),
         "the text box context menu exposes the same edit commands as the palette requires win.command(id)",

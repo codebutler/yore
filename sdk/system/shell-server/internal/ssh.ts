@@ -50,12 +50,15 @@ export function startSshTcp(opts: { port?: number } = {}): void {
     onConnection(conn: TcpConn) {
       if (!getServingEnabledSync()) {
         try {
-          conn.readable.cancel();
+          conn.readable.cancel().catch(() => {});
         } catch {
           /* */
         }
         try {
-          conn.writable.getWriter().close();
+          conn.writable
+            .getWriter()
+            .close()
+            .catch(() => {});
         } catch {
           /* */
         }
@@ -64,8 +67,11 @@ export function startSshTcp(opts: { port?: number } = {}): void {
       void handleSshConn(conn).catch((err: unknown) => {
         console.warn("[shell-server] ssh accept failed:", err);
         try {
-          conn.readable.cancel();
-          conn.writable.getWriter().close();
+          conn.readable.cancel().catch(() => {});
+          conn.writable
+            .getWriter()
+            .close()
+            .catch(() => {});
         } catch {
           /* */
         }
@@ -107,6 +113,8 @@ async function handleSshConn(conn: TcpConn): Promise<void> {
     } else if (b) inbound.push(b);
   };
 
+  // The reader owns stream failures in its catch below and runs alongside serve().
+  // oxlint-disable-next-line typescript/no-floating-promises
   (async () => {
     try {
       for (;;) {
@@ -116,7 +124,7 @@ async function handleSshConn(conn: TcpConn): Promise<void> {
           pushInbound(null);
           break;
         }
-        if (value?.length) pushInbound(value instanceof Uint8Array ? value : new Uint8Array(value));
+        if (value.length) pushInbound(value instanceof Uint8Array ? value : new Uint8Array(value));
       }
     } catch {
       eof = true;
@@ -170,7 +178,9 @@ async function handleSshConn(conn: TcpConn): Promise<void> {
         rows: session.rows || 24,
         wrapSurface: (surf, ash) => {
           return promiseFrom(() => {
-            session.onResize((cols: number, rows: number) => ash.resize(cols, rows));
+            session.onResize((cols: number, rows: number) => {
+              ash.resize(cols, rows);
+            });
             return surf;
           });
         },

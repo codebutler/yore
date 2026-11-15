@@ -5968,6 +5968,7 @@ A room this program is in: its members, topic and history; send lines and hear t
 - `send(_)` → `net/chat.ChatRoom.send` — `send(text as String)`. Says `text` in the room, signed as the user (nothing once it is left).
 - `send(_,_)` → `net/chat.ChatRoom.send` — `send(text as String, options as ChatSendOptions)`. Says `text` in the room, signed as the user (nothing once it is left).
 - `echo(_)` → `net/chat.ChatRoom.echo` — `echo(text as String)`. Shows `text` in the room on this desktop only (Buzz's /echo): remembered, never sent.
+- `setTopic()` → `net/chat.ChatRoom.setTopic` — `setTopic() as Bool`. Sets the room's topic; false when the user is not its founder or an op.
 - `setTopic(_)` → `net/chat.ChatRoom.setTopic` — `setTopic(text as String) as Bool`. Sets the room's topic; false when the user is not its founder or an op.
 - `kick(_)` → `net/chat.ChatRoom.kick` — `kick(pubkey as String) as Bool`. Kicks `pubkey` from the room (its lines are ignored from now on); false when the user is not an op.
 - `kick(_,_)` → `net/chat.ChatRoom.kick` — `kick(pubkey as String, reason as String) as Bool`. Kicks `pubkey` from the room (its lines are ignored from now on); false when the user is not an op.

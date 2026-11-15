@@ -9,7 +9,7 @@ import { MemVfs } from "./sync-vfs.ts";
 
 const dec = new TextDecoder();
 
-async function loadModule(rel) {
+async function loadModule(rel: string) {
   const bytes = await Bun.file(new URL(rel, import.meta.url).pathname).arrayBuffer();
   return WebAssembly.compile(bytes);
 }

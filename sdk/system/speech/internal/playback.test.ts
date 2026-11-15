@@ -46,7 +46,9 @@ function fixture() {
   });
   return {
     voice,
-    finish: () => requireFixture(complete, "playback.test.ts:49: expected complete")(),
+    finish: () => {
+      requireFixture(complete, "playback.test.ts:49: expected complete")();
+    },
     completion: () => requireFixture(complete, "playback.test.ts:49: expected complete"),
     samples() {
       requireFixture(

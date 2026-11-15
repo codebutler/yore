@@ -1,3 +1,4 @@
+import { isRecord } from "../../../std/record.ts";
 import {
   USER_FS_ROOT_ID,
   type UserFsStorage,
@@ -36,7 +37,7 @@ export async function inventoryUserFs(storage: UserFsStorage): Promise<UserFsInv
   const byId = new Map<string, RecordHeader>();
   const siblingNames = new Set<string>();
   for (const record of headers) {
-    if (!record || typeof record.id !== "string" || !record.id || byId.has(record.id))
+    if (!isRecord(record) || typeof record.id !== "string" || !record.id || byId.has(record.id))
       throw new Error("VFS has a missing or duplicate inode ID");
     byId.set(record.id, record);
   }
@@ -77,7 +78,7 @@ export async function inventoryUserFs(storage: UserFsStorage): Promise<UserFsInv
   const seenSessions = new Set<string>();
   for (const session of sessions) {
     if (
-      !session ||
+      !isRecord(session) ||
       typeof session.sid !== "string" ||
       !session.sid ||
       seenSessions.has(session.sid) ||
@@ -89,7 +90,7 @@ export async function inventoryUserFs(storage: UserFsStorage): Promise<UserFsInv
   const seenStates = new Set<string>();
   for (const state of states) {
     if (
-      !state ||
+      !isRecord(state) ||
       typeof state.recordId !== "string" ||
       seenStates.has(state.recordId) ||
       !byId.has(state.recordId)
@@ -164,7 +165,8 @@ export async function inventoryUserFs(storage: UserFsStorage): Promise<UserFsInv
           !version ||
           version.vid !== vid ||
           !byId.has(version.recordId) ||
-          version.snapshot?.id !== version.recordId ||
+          !isRecord(version.snapshot) ||
+          version.snapshot.id !== version.recordId ||
           (versionOwners.has(vid) && versionOwners.get(vid) !== version.recordId) ||
           typeof version.snapshot.type !== "string" ||
           !Number.isFinite(version.ts) ||

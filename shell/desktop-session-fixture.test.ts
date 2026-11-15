@@ -33,7 +33,9 @@ export function desktopSessionFixture(
   const isNarrowViewport = () => environment.services.geometry.read().width <= 640;
   const scheduleFrame = (callback: () => void) => environment.services.scheduler.frame(callback);
   const onNarrowViewportChange = (callback: (matches: boolean) => void) =>
-    environment.services.geometry.subscribe(() => callback(isNarrowViewport()));
+    environment.services.geometry.subscribe(() => {
+      callback(isNarrowViewport());
+    });
   const onError = (_id: string, error: unknown) => {
     errors.push(error);
   };
@@ -85,7 +87,10 @@ export function desktopSessionFixture(
       isSharedPath: vfs.isSharedPath,
       appContextItems: (id) => (id ? (runtime.APPS[id]?.contextItems?.() ?? []) : []),
       glyphForEntry: (entry) => resolveEntryGlyph(entry, runtime.iconForType(entry.type)),
-      openEntry: (entry) => (entry.appId ? openApp(entry.appId) : unsupported()),
+      openEntry: (entry) => {
+        if (entry.appId) return openApp(entry.appId);
+        unsupported();
+      },
       lockScreen: unsupported,
       showLogOffDialog: unsupported,
       openRunDialog: unsupported,

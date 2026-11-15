@@ -47,7 +47,7 @@ function fileLine(filename: string, line: number, column: number): string {
 
 function format(error: Error, source: string) {
   const name = error.name || "Error";
-  const message = error.message || String(error ?? "Unknown error");
+  const message = error.message || String(error);
   const stack = error.stack || "";
   const cleanStack = stack.startsWith(name) ? stack.split("\n").slice(1).join("\n") : stack;
   return { name, message, stack: cleanStack, source };
@@ -177,7 +177,10 @@ function reportCapabilityGap(error: unknown): boolean {
     issue?: { widget?: { kind?: unknown }; required?: unknown };
   } | null;
   if (refusal?.code !== "ERR_SKIA_CAPABILITY_UNSUPPORTED") return false;
+  // Capability diagnostics accept legacy structured values and their original String formatting.
+  // oxlint-disable-next-line typescript/no-base-to-string
   const kind = String(refusal.issue?.widget?.kind ?? "widget");
+  // oxlint-disable-next-line typescript/no-base-to-string -- Same legacy diagnostic formatting as kind.
   const required = String(refusal.issue?.required ?? "an unsupported capability");
   console.warn("[renderer] a window was refused:", refusal.message);
   if (capabilityNotices.has(required)) return true;

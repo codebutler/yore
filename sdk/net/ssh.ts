@@ -136,7 +136,9 @@ export async function runSsh(ctx: SshCtx): Promise<number> {
       close: () => {
         sock.close();
       },
-      onData: (u8: Uint8Array) => ctx.stdout.write(u8),
+      onData: (u8: Uint8Array) => {
+        ctx.stdout.write(u8);
+      },
       onClose: () => {},
       stdinRead: () => ctx.stdin.read(),
     });

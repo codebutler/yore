@@ -23,10 +23,12 @@ test("actual shared desktop renders, selects and repositions through retained in
   const fonts = {
     faces: Object.fromEntries(
       await Promise.all(
-        Object.values(CORE_FONT_FACES).map(async (asset) => [
-          asset.id,
-          new Uint8Array(await readFile(new URL(`../../${asset.path}`, import.meta.url))).buffer,
-        ]),
+        Object.values(CORE_FONT_FACES).map(
+          async (asset): Promise<[string, ArrayBuffer]> => [
+            asset.id,
+            new Uint8Array(await readFile(new URL(`../../${asset.path}`, import.meta.url))).buffer,
+          ],
+        ),
       ),
     ),
     stacks: Object.fromEntries(
@@ -42,7 +44,13 @@ test("actual shared desktop renders, selects and repositions through retained in
   const host = await createSkiaDesktopEnvironment({
     kit,
     frame: {
-      surface: { ownership: "owned", value: canvas, dispose: () => canvas.dispose() },
+      surface: {
+        ownership: "owned",
+        value: canvas,
+        dispose: () => {
+          canvas.dispose();
+        },
+      },
       surfacePixels: { width: 800, height: 500 },
       geometry: { width: 800, height: 500, scale: 1 },
     },

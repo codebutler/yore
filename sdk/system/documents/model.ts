@@ -219,7 +219,7 @@ export async function currentPath(
 export function isDraftPath(
   documentCfg: Pick<DocumentCfg, "appLabel">,
   path: string | null,
-): path is string {
+): boolean {
   if (!path || !documentCfg.appLabel) return false;
   return path.startsWith(`${draftsDir(documentCfg.appLabel)}/`);
 }
@@ -298,7 +298,7 @@ export async function removeDocumentDraft(
   const vfs = requiredVfs(documentCfg);
   const path = await currentPath(windowSystem(win), vfs);
   if (!current()) return false;
-  if (!isDraftPath(documentCfg, path)) return false;
+  if (!path || !isDraftPath(documentCfg, path)) return false;
   if (isWindowDocumentEdited(win)) await vfs.moveToTrash(path);
   else await vfs.remove(path);
   return true;

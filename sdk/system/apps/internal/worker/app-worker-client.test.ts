@@ -24,6 +24,10 @@ import { spawnAppWorker, type AppWorkerHandle } from "./app-worker-client.ts";
 import { setShortcutPlatform } from "../../../../gui/shortcuts.ts";
 import { bindTestStorage } from "../../../../platform/storage-test-fixture.ts";
 
+function isCallable(value: unknown): value is (...args: never[]) => unknown {
+  return typeof value === "function";
+}
+
 const TIPS_ENTRY = new URL("../../../../../apps/tips/index.ts", import.meta.url).href;
 const FIXTURE_ENTRY = new URL("./app-worker.fixture.ts", import.meta.url).href;
 
@@ -50,13 +54,16 @@ test("a worker receives the browser-tab shortcut hint policy", async () => {
       "create",
       "Missing test capability: create",
     ).create(desktop.context);
-    expect(
-      await requiredFixtureProperty(
-        instance,
-        "reservedShortcutHint",
-        "Missing test capability: reservedShortcutHint",
-      ).reservedShortcutHint(),
-    ).toEqual({
+    const shortcutInstance = requiredFixtureProperty(
+      instance,
+      "reservedShortcutHint",
+      "Missing test capability: reservedShortcutHint",
+    );
+    const reservedShortcutHint: unknown = shortcutInstance.reservedShortcutHint;
+    if (!isCallable(reservedShortcutHint)) {
+      throw new Error("Test capability reservedShortcutHint is not callable");
+    }
+    expect(await Reflect.apply(reservedShortcutHint, shortcutInstance, [])).toEqual({
       chords: ["mod+n"],
       hint: "⌥⌘N",
     });
@@ -343,10 +350,11 @@ test("a slow await is not a stall; a spinning timer after its ack is, and the wo
     await until(() => stalls.includes("not-responding"));
     expect(handle.stats.notResponding).toBe(true);
     // Wait keeps its Quit App: the prompt is offered again a budget later.
-    requireFixture(control, "app-worker-client.test.ts:295: expected control").wait();
+    const currentControl = () => control;
+    requireFixture(currentControl(), "app-worker-client.test.ts:295: expected control").wait();
     await until(() => stalls.filter((s) => s === "not-responding").length >= 2);
     expect(handle.stats.stalls).toBe(1);
-    requireFixture(control, "app-worker-client.test.ts:298: expected control").quit();
+    requireFixture(currentControl(), "app-worker-client.test.ts:298: expected control").quit();
     expect(stalls).toEqual(["not-responding", "not-responding", "killed"]);
     const ended = Promise.race([
       handle.terminate().then(() => "ended"),
@@ -402,7 +410,10 @@ test("the instance is ready with its published methods; its reads keep their typ
     const refusal = (run: Promise<unknown>) =>
       run.then(
         () => "resolved",
-        (e: Error) => e.message,
+        (error: unknown) => {
+          if (!(error instanceof Error)) throw error;
+          return error.message;
+        },
       );
     expect(await refusal(instance.unsupportedRuntime())).toContain(
       "apps.listRunningProcesses is not available in an app worker",
@@ -473,7 +484,10 @@ test("a failing entry rejects the handshake", async () => {
   try {
     const outcome = await handle.ready.then(
       () => "ready",
-      (e: Error) => `failed: ${e.message}`,
+      (error: unknown) => {
+        if (!(error instanceof Error)) throw error;
+        return `failed: ${error.message}`;
+      },
     );
     expect(outcome).toStartWith("failed:");
   } finally {

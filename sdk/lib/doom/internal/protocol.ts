@@ -21,7 +21,11 @@ export type DoomCommand =
   | { readonly type: "quit" };
 
 export type DoomEvent =
-  | { readonly type: "audio"; readonly sampleRate: number; readonly channels: Float32Array<ArrayBuffer>[] }
+  | {
+      readonly type: "audio";
+      readonly sampleRate: number;
+      readonly channels: Float32Array<ArrayBuffer>[];
+    }
   | { readonly type: "exit"; readonly code: number }
   | { readonly type: "frame" | "ready" | "go" | "quit-done" }
   | { readonly type: "log" | "err" | "fatal"; readonly text: string };

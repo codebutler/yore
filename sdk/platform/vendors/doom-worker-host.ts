@@ -30,7 +30,10 @@ export async function loadDoomModule<FS>(
   let factory: Factory;
   if (url.protocol === "file:") {
     const moduleName = "node:module";
-    const { createRequire } = await import(moduleName);
+    // Native-only Node core ABI; this browser project has no ambient Node types.
+    const { createRequire } = (await import(moduleName)) as {
+      createRequire: (this: void, filename: string) => (filename: string) => unknown;
+    };
     factory = createRequire(import.meta.url)(decodeURIComponent(url.pathname)) as Factory;
   } else {
     (globalThis as unknown as { importScripts(url: string): void }).importScripts(url.href);

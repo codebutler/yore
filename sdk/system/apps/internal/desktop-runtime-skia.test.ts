@@ -113,14 +113,10 @@ test("the full catalog drives two Calculator roots through the CPU desktop lifec
   const width = 700;
   const height = 500;
   const assetRoot = resolve(import.meta.dir, "../../../..");
-  const fontFaces = Object.fromEntries(
-    await Promise.all(
-      Object.values(CORE_FONT_FACES).map(async (asset) => [
-        asset.id,
-        new Uint8Array(await readFile(resolve(assetRoot, asset.path))).buffer,
-      ]),
-    ),
-  );
+  const fontFaces: Record<string, ArrayBuffer> = {};
+  for (const asset of Object.values(CORE_FONT_FACES)) {
+    fontFaces[asset.id] = new Uint8Array(await readFile(resolve(assetRoot, asset.path))).buffer;
+  }
   const fonts = {
     faces: fontFaces,
     stacks: Object.fromEntries(
@@ -247,8 +243,8 @@ test("the full catalog drives two Calculator roots through the CPU desktop lifec
         if (!callbacks) beforeClose.set(window, (callbacks = new Set()));
         callbacks.add(callback);
         return () => {
-          callbacks?.delete(callback);
-          if (callbacks?.size === 0) beforeClose.delete(window);
+          callbacks.delete(callback);
+          if (callbacks.size === 0) beforeClose.delete(window);
         };
       },
     },
@@ -312,9 +308,8 @@ test("the full catalog drives two Calculator roots through the CPU desktop lifec
       expect(countCurrentKind(window, "button")).toBe(19);
       expect(buttonCount(window)).toBe(19);
     }
-    expect(runtime.listRunningProcesses()).toContainEqual(
-      expect.objectContaining({ id: "calc", windowCount: 2 }),
-    );
+    const calcProcess = runtime.listRunningProcesses().find(({ id }) => id === "calc");
+    expect(calcProcess).toMatchObject({ id: "calc", windowCount: 2 });
 
     windows[0].setGeometry({ left: 30, top: 30 });
     windows[1].setGeometry({ left: 350, top: 30 });

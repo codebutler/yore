@@ -73,6 +73,7 @@ export function createTcpTransport(connect: ConnectFn) {
     };
     let sock: GeckoHostSocket | null = null;
     let closed = false;
+    const isClosed = (): boolean => closed;
     let callbacks: TcpTransportHandlers | null = handlers;
     const pending: Uint8Array[] = [];
 
@@ -81,9 +82,9 @@ export function createTcpTransport(connect: ConnectFn) {
     void (
       scopeIsValid
         ? connect(host, port, scopeId === 0 ? undefined : scopeId)
-        // The transport consumes this errno envelope; preserve its existing code and shape.
-        // oxlint-disable-next-line typescript/prefer-promise-reject-errors
-        : Promise.reject({ code: "EINVAL" })
+        : // The transport consumes this errno envelope; preserve its existing code and shape.
+          // oxlint-disable-next-line typescript/prefer-promise-reject-errors
+          Promise.reject({ code: "EINVAL" })
     )
       .then((s) => {
         trace("connected", { closed });
@@ -97,7 +98,7 @@ export function createTcpTransport(connect: ConnectFn) {
         }
         sock = s;
         s.onData = (bytes) => {
-          if (closed) return;
+          if (isClosed()) return;
           trace("receive", bytes.byteLength);
           try {
             callbacks?.onData(bytes);
@@ -108,7 +109,7 @@ export function createTcpTransport(connect: ConnectFn) {
           }
         };
         s.onClose = (error) => {
-          if (closed) return;
+          if (isClosed()) return;
           trace("remote close", { error });
           closed = true;
           sock = null;
@@ -120,7 +121,7 @@ export function createTcpTransport(connect: ConnectFn) {
           else terminal?.onEof();
         };
         callbacks?.onConnected();
-        if (closed) return;
+        if (isClosed()) return;
         trace("ready delivered");
         // Flush anything the engine sent before the connect settled.
         for (const chunk of pending) {
@@ -135,7 +136,7 @@ export function createTcpTransport(connect: ConnectFn) {
       })
       .catch((error: unknown) => {
         trace("connect error", String(error));
-        if (closed) return;
+        if (isClosed()) return;
         closed = true;
         pending.length = 0;
         const terminal = callbacks;
@@ -156,7 +157,7 @@ export function createTcpTransport(connect: ConnectFn) {
     return {
       send(chunk: Uint8Array) {
         trace("send", { bytes: chunk.byteLength, closed, pending: !sock });
-        if (closed) return;
+        if (isClosed()) return;
         if (!sock) {
           pending.push(chunk);
           return;
@@ -168,7 +169,7 @@ export function createTcpTransport(connect: ConnectFn) {
         }
       },
       close() {
-        if (closed) return;
+        if (isClosed()) return;
         trace("local close");
         closed = true;
         pending.length = 0;

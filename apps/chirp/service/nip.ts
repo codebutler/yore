@@ -126,19 +126,28 @@ export function noteToChirpEvent(note: NostrNote): ChirpEvent | null {
 
 export function noteToProfile(note: NostrNote): ProfileEvent | null {
   if (note.kind !== NIP.METADATA) return null;
-  let raw: Record<string, unknown> = {};
+  let raw: unknown;
   try {
     raw = JSON.parse(note.content || "{}");
   } catch {
     return null;
   }
+  if (!raw || typeof raw !== "object") return null;
+  const metadata: {
+    name?: unknown;
+    display_name?: unknown;
+    about?: unknown;
+    website?: unknown;
+    picture?: unknown;
+    nip05?: unknown;
+  } = raw;
   const sanitized = sanitizeProfile({
-    name: typeof raw.name === "string" ? raw.name : raw.display_name,
-    bio: typeof raw.about === "string" ? raw.about : "",
-    links: typeof raw.website === "string" ? [raw.website] : [],
+    name: typeof metadata.name === "string" ? metadata.name : metadata.display_name,
+    bio: typeof metadata.about === "string" ? metadata.about : "",
+    links: typeof metadata.website === "string" ? [metadata.website] : [],
   });
-  const picture = typeof raw.picture === "string" ? raw.picture : undefined;
-  const nip05 = typeof raw.nip05 === "string" ? raw.nip05 : undefined;
+  const picture = typeof metadata.picture === "string" ? metadata.picture : undefined;
+  const nip05 = typeof metadata.nip05 === "string" ? metadata.nip05 : undefined;
   return {
     author: note.pubkey,
     ts: note.createdAt * 1000,

@@ -71,7 +71,7 @@ const OPENERS: Record<string, (opts: OpenerOpts) => Promise<ShellSession>> = {
 async function openTerminalLink(url: string): Promise<void> {
   if (!url) return;
   if (isInternalUrl(url)) {
-    dispatchUrl(url);
+    await dispatchUrl(url);
     return;
   }
   if (/^https?:\/\//i.test(url)) {
@@ -375,7 +375,9 @@ export function createTerminalDriver(
     size: TerminalSurfaceReady,
     options: NewTabOpts,
   ): Promise<void> {
-    if (rec.closed) return;
+    // Closing the tab can mutate this flag while its session is opening.
+    const isClosed = (): boolean => rec.closed === true;
+    if (isClosed()) return;
     if (rec.session) {
       rec.session.resize(size.cols, size.rows);
       if (rec.isActive() && !rec.find.isOpen()) rec.terminal.focusTerminal();
@@ -395,7 +397,7 @@ export function createTerminalDriver(
         cwd: provider?.cwd ? options.cwd : undefined,
         peer: options.peer,
       });
-      if (rec.closed) {
+      if (isClosed()) {
         session.kill();
         return;
       }
@@ -405,6 +407,8 @@ export function createTerminalDriver(
       if (rec.isActive() && !rec.find.isOpen()) rec.terminal.focusTerminal();
     } catch (error) {
       const message = (error as { message?: unknown } | null)?.message ?? error;
+      // Preserve native template coercion, including throwing for Symbol values.
+      // oxlint-disable-next-line typescript/restrict-template-expressions
       rec.terminal.write(enc.encode(`\r\n\x1b[31mterminal: ${message}\x1b[0m\r\n`));
     } finally {
       rec.opening = false;

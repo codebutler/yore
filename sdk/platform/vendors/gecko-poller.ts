@@ -43,7 +43,9 @@ export function noteLoadSettled(state: PollState): void {
  * Classify a freshly polled href against prior state.
  * Updates state.href when the href is new.
  */
-export function classifyLocationChange(state: PollState, href: string): LocationChangeKind {
+export function classifyLocationChange(state: PollState, href: unknown): LocationChangeKind {
+  // Public polling helpers retain native foreign-value coercion and its errors.
+  // oxlint-disable-next-line typescript/no-base-to-string
   const next = String(href || "");
   if (!next) return "same";
   if (state.href === next) return "same";
@@ -59,14 +61,16 @@ export function classifyLocationChange(state: PollState, href: string): Location
 /** A delayed poll is valid only if no location change/load began since it started. */
 export function classifyLocationSample(
   state: PollState,
-  href: string,
+  href: unknown,
   revision: number,
 ): LocationChangeKind | null {
   return revision === state.revision ? classifyLocationChange(state, href) : null;
 }
 
 /** Update title; returns true when it changed. */
-export function noteTitle(state: PollState, title: string): boolean {
+export function noteTitle(state: PollState, title: unknown): boolean {
+  // Keep nullish defaulting distinct from the location helper's falsy default.
+  // oxlint-disable-next-line typescript/no-base-to-string
   const next = String(title ?? "");
   if (state.title === next) return false;
   state.title = next;

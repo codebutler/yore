@@ -95,7 +95,7 @@ export async function start() {
   // React to network up / down. property.on fires immediately with the
   // current value, so guard the bootstrap path against that initial call
   // (prev is undefined on the first fire).
-  _unsubNetwork = networkState.on((next: string, prev: string) => {
+  _unsubNetwork = networkState.on((next: string, prev: string | undefined) => {
     if (prev === undefined) return;
     if (next !== prev) syncReason("overlay", next === "online");
   });

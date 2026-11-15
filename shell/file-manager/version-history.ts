@@ -149,7 +149,7 @@ async function buildPreview(tk: Toolkit, panel: BoxWidget, entryId: string, vid:
     let currentBody = "";
     try {
       const cur = await readById(entryId);
-      currentBody = typeof cur?.body === "string" ? cur.body : "";
+      currentBody = typeof cur.body === "string" ? cur.body : "";
     } catch {}
     if (snapshot.type === "page") {
       const pair = documentVersionPair("page", snapshot.body, currentBody);
@@ -405,7 +405,7 @@ export async function openVersionHistory(
   await refresh();
   await customDialog({
     parent,
-    title: "Version History — " + (entry.label || entry.name),
+    title: "Version History — " + String(entry.label || entry.name),
     body,
     okLabel: "Close",
     cancel: false,

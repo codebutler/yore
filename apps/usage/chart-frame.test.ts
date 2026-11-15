@@ -47,7 +47,7 @@ describe("chartFrame", () => {
 
   test("a frame survives the trip as JSON", () => {
     const frame = chartFrame(arcs, tree, null, null, false, 5);
-    const back = JSON.parse(JSON.stringify(frame));
+    const back: unknown = JSON.parse(JSON.stringify(frame));
     expect(isChartFrame(back)).toBe(true);
     expect(back).toEqual(frame);
     expect(isChartFrame([1, 2])).toBe(false);

@@ -205,7 +205,9 @@ test("a retained picture (a Shape's figure and line) replays through the backend
     ...linePicture({ direction: "horizontal", color: "foreground", width: 2 }, 20, 10),
   ];
   expect(picture.map((c) => c.op)).toEqual(["rect", "line"]);
-  expect(picture[1].paint.color).toBe("foreground");
+  const line = picture[1];
+  if (line.op !== "line") throw new Error("Expected the second picture command to be a line");
+  expect(line.paint.color).toBe("foreground");
   // drawPicture needs a surface attached through the thread; replay directly.
   const s = surface();
   const { replayPicture } = await import("./surfaces.ts");

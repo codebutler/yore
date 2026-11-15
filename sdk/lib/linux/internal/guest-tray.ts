@@ -243,7 +243,9 @@ export function serveGuestTray(
               row.onClick(() => {
                 sendMenuAction(opaqueId, rowId, revision);
               });
-            (parentId ? byRow.get(parentId)! : root).add(row);
+            const parent = parentId ? byRow.get(parentId) : root;
+            if (!parent) return;
+            parent.add(row);
             byRow.set(rowId, row);
           }
           if (offset !== bytes.length) return;

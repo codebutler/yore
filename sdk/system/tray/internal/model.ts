@@ -147,7 +147,7 @@ function drop(record: TrayRecord): void {
 
 /** Put an icon in the tray, or replace the state of the one with this id
  *  (its handlers stay). Returns the icon. */
-export function putIcon(state: TrayIconState): TrayIcon {
+export function putIcon(state: TrayIconState | null | undefined): TrayIcon {
   if (!state || !state.id) throw new Error("tray.add: id required");
   const existing = records.get(state.id);
   if (existing) {

@@ -367,7 +367,14 @@ export async function play(bytes: Uint8Array, options: PlayOptions = {}): Promis
   const { signal, ...rest } = options;
   const playback = await playEncodedSound(bytes, rest);
   if (signal?.aborted) playback.stop();
-  else signal?.addEventListener("abort", () => playback.stop(), { once: true });
+  else
+    signal?.addEventListener(
+      "abort",
+      () => {
+        playback.stop();
+      },
+      { once: true },
+    );
   return sound(playback);
 }
 
@@ -534,15 +541,16 @@ export class Synth {
   async playSong(song: Uint8Array, options: SongOptions = {}): Promise<void> {
     if (this.#closed) throw new Error("This synthesizer is closed.");
     const request = ++this.#request;
+    const isClosed = () => this.#closed;
     this.#watch?.stop();
     this.#backend.stop();
     await ensureMidiParser();
-    if (request !== this.#request || this.#closed) return;
+    if (request !== this.#request || isClosed()) return;
     const buffer = unwrapRiffMidi(new Uint8Array(song).buffer);
     const midi = parseMidi(buffer);
     this.#song = { duration: midi.duration, skip: firstNoteSec(midi), loop: !!options.loop };
     await this.#backend.loadMidi(midi, buffer);
-    if (request !== this.#request || this.#closed) return;
+    if (request !== this.#request || isClosed()) return;
     const from = options.fromSeconds;
     await this.#start(
       from === undefined || !Number.isFinite(from)
@@ -554,12 +562,13 @@ export class Synth {
   async #start(from?: number): Promise<void> {
     const song = this.#song;
     if (!song) return;
+    const isClosed = () => this.#closed;
     this.#watch?.stop();
     // A context the browser suspended until a click plays once it resumes.
     await resumeAudio().catch(() => {});
-    if (this.#song !== song || this.#closed) return;
+    if (this.#song !== song || isClosed()) return;
     await this.#backend.play(from ?? song.skip);
-    if (this.#song !== song || this.#closed) return;
+    if (this.#song !== song || isClosed()) return;
     this.#watch = startPlaybackLoop({
       backend: this.#backend,
       midi: song,

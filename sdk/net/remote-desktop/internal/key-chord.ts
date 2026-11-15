@@ -96,7 +96,9 @@ export function remoteKeyChord(value: string): DesktopKeySample[] | null {
     held.push(name);
     sequence.push(sample("down", modifierKeys[name]));
   }
-  const key = identity(tokens.at(-1)!, active.shift);
+  const token = tokens.at(-1);
+  if (token === undefined) return null;
+  const key = identity(token, active.shift);
   if (!key) return null;
   sequence.push(sample("down", key), sample("up", key));
   for (const name of held.reverse()) {

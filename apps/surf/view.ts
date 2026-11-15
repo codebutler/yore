@@ -417,7 +417,11 @@ function surfView(cx: ViewCx, opts: SurfViewOpts): Omit<SurfView, "dispose"> & {
         const url = id.slice("bookmark:".length);
         items
           .add(new Menu("Edit Bookmark…").onClick(() => void editBookmark(url)))
-          .add(new Menu("Remove Bookmark").onClick(() => bookmarks.remove(url)))
+          .add(
+            new Menu("Remove Bookmark").onClick(() => {
+              bookmarks.remove(url);
+            }),
+          )
           .add(new Menu().separator());
         items
           .add(new Menu("Bookmark This Page").onClick(bookmarkCurrent))
@@ -467,8 +471,12 @@ function surfView(cx: ViewCx, opts: SurfViewOpts): Omit<SurfView, "dispose"> & {
     .onClose((id) => {
       closeTab(id);
     })
-    .onEmpty(() => opts.onEmpty())
-    .onAdopt((request) => opts.adopt(request))
+    .onEmpty(() => {
+      opts.onEmpty();
+    })
+    .onAdopt((request) => {
+      opts.adopt(request);
+    })
     .onTearOff(opts.windowHost)
     .trailing(newTabBtn);
   layout.onPaneNeeded((id) => {
@@ -481,7 +489,10 @@ function surfView(cx: ViewCx, opts: SurfViewOpts): Omit<SurfView, "dispose"> & {
   effect(() => {
     const shown = new Set(layout.groups().map((group) => group.active));
     const away = cx.window.isSuspended();
-    for (const tab of tabs.tabs.get()) untrack(() => tab.view.setShown(!away && shown.has(tab.id)));
+    for (const tab of tabs.tabs.get())
+      untrack(() => {
+        tab.view.setShown(!away && shown.has(tab.id));
+      });
   });
 
   // ── Commands and the toolbar slot ───────────────────────────────────

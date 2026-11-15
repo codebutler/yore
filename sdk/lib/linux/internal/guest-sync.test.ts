@@ -14,7 +14,9 @@ function fakeConsole(onWrite: (command: string, emit: (text: string) => void) =>
       };
     },
     write(command) {
-      onWrite(command, (text) => sink?.(encoder.encode(text)));
+      onWrite(command, (text) => {
+        sink?.(encoder.encode(text));
+      });
     },
   };
   return { console, unsubscribed: () => unsubscribed };
@@ -28,7 +30,9 @@ describe("syncGuestFilesystems", () => {
       const parts = /'(__YORE_SYNC_%s_%s__)\\n' '([0-9]+)' '([0-9]+)'/.exec(command);
       const marker = parts?.[1].replace("%s", parts[2]).replace("%s", parts[3]);
       expect(command).not.toContain(marker);
-      emitResult = () => emit(`\r\n${String(marker)}\r\n# `);
+      emitResult = () => {
+        emit(`\r\n${String(marker)}\r\n# `);
+      };
     });
 
     let completed = false;

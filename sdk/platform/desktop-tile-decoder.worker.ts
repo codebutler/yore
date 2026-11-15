@@ -19,7 +19,9 @@ const scope = self as unknown as {
 let generation = 0;
 let previous: CanvasPixels | null = null;
 
-scope.onmessage = async ({ data }) => {
+async function receive({
+  data,
+}: Parameters<NonNullable<typeof scope.onmessage>>[0]): Promise<void> {
   if (data.type === "seed") {
     generation = data.generation;
     previous = data.pixels;
@@ -54,4 +56,12 @@ scope.onmessage = async ({ data }) => {
     previous = null;
     scope.postMessage({ generation, id: data.id, error: String(error) });
   }
+}
+scope.onmessage = (event) => {
+  receive(event).catch((error: unknown) => {
+    // A failed error reply/cleanup must reach the worker owner's error event.
+    queueMicrotask(() => {
+      throw error;
+    });
+  });
 };

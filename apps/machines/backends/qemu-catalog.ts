@@ -172,7 +172,7 @@ const MEDIA_ARGS: Record<string, string[]> = {
 // base stays pristine). No snapshot=on: that temp qcow2 was session-only
 // and discarded guest writes.
 // A cdrom is read-only by nature.
-const LAZY_MEDIA_ARGS: Record<string, string[]> = {
+const LAZY_MEDIA_ARGS: Partial<Record<string, string[]>> = {
   hda: ["-drive", "file=/pack/media.img,format=raw,if=ide,media=disk", "-boot", "c"],
   cdrom: ["-drive", "file=/pack/media.img,format=raw,if=ide,media=cdrom", "-boot", "d"],
 };
@@ -277,7 +277,7 @@ export function deriveQemuX86Profiles(v86Profiles: Profile[]): DerivedQemuProfil
           ? { kind, url, size: media.size, lazy: true, chunkSize: media.fixed_chunk_size }
           : { kind, url, size: media.size },
         args: [
-          ...(lazy ? LAZY_MEDIA_ARGS : MEDIA_ARGS)[kind],
+          ...(lazy ? (LAZY_MEDIA_ARGS[kind] ?? []) : MEDIA_ARGS[kind]),
           ...(opticalDrive ? TOOLS_CD_ARGS : []),
           ...(relativePointer ? [...BASE_ARGS_HEAD, ...BASE_ARGS_TAIL] : BASE_ARGS),
         ],

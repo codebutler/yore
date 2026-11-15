@@ -30,7 +30,7 @@ export async function start(): Promise<void> {
 
   syncTray.start();
 
-  _unsubNetwork = networkState.on((next: string, prev: string) => {
+  _unsubNetwork = networkState.on((next: string, prev: string | undefined) => {
     if (prev === undefined) return;
     if (next === "online" && prev !== "online") {
       startAllSessions()

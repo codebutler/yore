@@ -105,6 +105,7 @@ export function serveNinePTcp(
       const queue: Uint8Array[] = [];
       let draining = false;
       let closed = false;
+      const isClosed = () => closed;
       surface.onClose(() => {
         closed = true;
       });
@@ -124,8 +125,8 @@ export function serveNinePTcp(
               surface.close();
               return;
             }
-            if (closed) return;
-            if (reply) surface.write(reply);
+            if (isClosed()) return;
+            surface.write(reply);
           }
         } finally {
           draining = false;
@@ -134,7 +135,10 @@ export function serveNinePTcp(
       const feed = createNinePFramer(
         (frame) => {
           queue.push(frame);
-          drain();
+          void drain().catch((error: unknown) => {
+            console.warn("9p/tcp: drain failed:", error);
+            surface.close();
+          });
         },
         (reason) => {
           console.warn(reason);

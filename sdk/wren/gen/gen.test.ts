@@ -445,7 +445,7 @@ export function where(): Record<string, Place> {
       "sdk/system/bus.ts": `export interface BusProperty<T> {
   get(): T;
   set(next: T): void;
-  on(fn: (next: T, prev: T) => void): () => boolean;
+  on(fn: (next: T, prev: T | undefined) => void): () => boolean;
 }
 export function property<T>(topic: string, initial: T): BusProperty<T> {
   let v = initial;
@@ -454,7 +454,9 @@ export function property<T>(topic: string, initial: T): BusProperty<T> {
 }`,
       "sdk/greeter.ts": service(`import { property } from "./system/bus.ts";
 /** The greeter's mood. */
-export const mood = property<"calm" | "busy">("t.mood", "calm");`),
+export const mood = property<"calm" | "busy">("t.mood", "calm");
+/** The people listening. */
+export const listeners = property<string[]>("t.listeners", []);`),
     });
     const m = requireFixture(
       readProgram(root, findTaggedModules(root)).modules.find((x) => x.file === "sdk/greeter.ts"),
@@ -465,13 +467,20 @@ export const mood = property<"calm" | "busy">("t.mood", "calm");`),
         p.name,
         p.type,
       ]),
-    ).toEqual([["mood", { k: "enum", options: ["calm", "busy"] }]]);
+    ).toEqual([
+      ["mood", { k: "enum", options: ["calm", "busy"] }],
+      ["listeners", { k: "list", of: { k: "string" } }],
+    ]);
     const change = requireFixture(
       requireFixture(m.service, "gen.test.ts:442: expected m.service").functions.find(
         (f) => f.name === "onMoodChange",
       ),
       'gen.test.ts:442: expected m.service!.functions.find((f) => f.name === "onMoodChange")',
     );
+    const emitted = [...emitProgram(readProgram(root, findTaggedModules(root))).values()].join(
+      "\n",
+    );
+    expect(emitted).toContain("previous: (prev == null ? null : [...prev])");
     expect(change.busChange).toBe("mood");
     expect(change.params.map((p) => p.context ?? p.type.k)).toEqual(["fn", "signal"]);
     const sample = requireFixture(

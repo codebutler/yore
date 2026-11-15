@@ -260,7 +260,6 @@ export async function applyDiskOverlayReadableStreamInPlace(
   const reader = stream.getReader();
   let current: Uint8Array = new Uint8Array(0);
   let currentOffset = 0;
-  let ended = false;
 
   async function readExactly(size: number, allowEof = false): Promise<Uint8Array | null> {
     const output = new Uint8Array(size);
@@ -269,7 +268,6 @@ export async function applyDiskOverlayReadableStreamInPlace(
       if (currentOffset >= current.byteLength) {
         const next = await reader.read();
         if (next.done) {
-          ended = true;
           if (allowEof && written === 0) return null;
           throw new Error("disk overlay: truncated body");
         }
@@ -286,7 +284,7 @@ export async function applyDiskOverlayReadableStreamInPlace(
   }
 
   try {
-    while (!ended) {
+    for (;;) {
       const headerBytes = await readExactly(16, true);
       if (!headerBytes) break;
       const frame = readHeader(headerBytes, 0);
@@ -326,7 +324,7 @@ export function packFromV86State(state: unknown): Uint8Array<ArrayBuffer> {
   for (const p of pairs) {
     if (!Array.isArray(p) || p.length < 2) continue;
     const index = Number(p[0]);
-    const data = p[1];
+    const data: unknown = p[1];
     if (!Number.isFinite(index) || !(data instanceof Uint8Array)) continue;
     if (data.byteLength !== V86_BLOCK_SIZE) continue;
     blocks.push({ index, data });
@@ -377,7 +375,7 @@ export function packFromTinyEmuDirties(
 ): Uint8Array<ArrayBuffer> {
   const blocks: DirtyBlock[] = [];
   for (let i = 0; i < count; i++) {
-    const index = Number(indices[i]);
+    const index = indices[i];
     const off = i * TINYEMU_BLOCK_SIZE;
     const slice = data.subarray(off, off + TINYEMU_BLOCK_SIZE);
     if (slice.byteLength !== TINYEMU_BLOCK_SIZE) continue;

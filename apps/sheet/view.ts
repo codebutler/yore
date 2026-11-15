@@ -113,9 +113,33 @@ function sheetView(window: Window, opts: SheetViewOpts): Omit<SheetViewHandle, "
         .onRun(run),
     );
   const commands: Command[] = [
-    ...STYLE_CMDS.map((spec) => toggle(spec, () => opts.onCmd(spec[1]), spec[1])),
-    ...ALIGN_CMDS.map((spec) => toggle(spec, () => opts.onCmd(spec[1]), spec[1])),
-    ...FMT_CMDS.map((spec) => toggle(spec, () => opts.onFmt(spec[1]), "fmt:" + spec[1])),
+    ...STYLE_CMDS.map((spec) =>
+      toggle(
+        spec,
+        () => {
+          opts.onCmd(spec[1]);
+        },
+        spec[1],
+      ),
+    ),
+    ...ALIGN_CMDS.map((spec) =>
+      toggle(
+        spec,
+        () => {
+          opts.onCmd(spec[1]);
+        },
+        spec[1],
+      ),
+    ),
+    ...FMT_CMDS.map((spec) =>
+      toggle(
+        spec,
+        () => {
+          opts.onFmt(spec[1]);
+        },
+        "fmt:" + spec[1],
+      ),
+    ),
     ...STRUCTURE_COMMANDS.map(({ id, label, icon, chord, axis, kind }) =>
       editing(
         new Command(id, label)

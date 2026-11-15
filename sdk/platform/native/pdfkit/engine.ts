@@ -11,11 +11,14 @@ import type {
 import type { CanvasPixels } from "../../renderer/canvas-values-contract.ts";
 import { workerHost } from "../../worker-host.ts";
 
-interface OpenReply {
-  readonly status: "open" | "password" | "invalid";
-  readonly document?: number;
-  readonly pageSizes?: readonly PdfPageSize[];
-}
+type OpenReply =
+  | {
+      readonly status: "open";
+      readonly document: number;
+      readonly pageSizes: readonly PdfPageSize[];
+    }
+  | { readonly status: "password" }
+  | { readonly status: "invalid" };
 
 /** A PDFKit engine whose parsing and drawing run in a native worker. */
 export function createPdfKitEngine(library: string): {
@@ -102,8 +105,8 @@ export function createPdfKitEngine(library: string): {
           retry = true;
           continue;
         }
-        const id = reply.document! as PdfDocumentId;
-        const pageSizes = reply.pageSizes!;
+        const id = reply.document as PdfDocumentId;
+        const pageSizes = reply.pageSizes;
         documents.set(id, pageSizes);
         let outline: Promise<readonly PdfOutlineEntry[]> | null = null;
         return {

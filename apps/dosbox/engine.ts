@@ -191,11 +191,15 @@ export async function bootEngine({
           if (m.text && onTitle) onTitle(m.text);
           break;
         case "exit":
-          setTimeout(async () => {
-            if (readInstance()?.worker !== worker) return;
-            const { quitApp } = await import("../../sdk/system/apps.ts");
-            if (readInstance()?.worker !== worker) return;
-            quitApp("dosbox");
+          setTimeout(() => {
+            (async () => {
+              if (readInstance()?.worker !== worker) return;
+              const { quitApp } = await import("../../sdk/system/apps.ts");
+              if (readInstance()?.worker !== worker) return;
+              return quitApp("dosbox");
+            })().catch((error: unknown) => {
+              console.warn("[dosbox] quit failed:", error);
+            });
           }, 0);
           break;
         case "err":

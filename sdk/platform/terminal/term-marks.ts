@@ -42,22 +42,22 @@ export function createPromptMarks() {
     /** Buffer reflow/trim observations. A null position means the line left
      * scrollback. IDs belong to this model, never to a vendor object. */
     relocate(positions: readonly { id: number; line: number | null }[]) {
-      let changed = false;
+      const change = { happened: false };
       const byId = new Map(positions.map((p) => [p.id, p.line]));
       marks = marks.filter((m) => {
         const line = byId.get(m.id);
         if (line === undefined) return true;
         if (line === null || line < 0) {
-          changed = true;
+          change.happened = true;
           return false;
         }
         if (line !== m.line) {
           m.line = line;
-          changed = true;
+          change.happened = true;
         }
         return true;
       });
-      if (changed) fire();
+      if (change.happened) fire();
     },
     ids: () => marks.map((m) => m.id),
     list: (): TerminalMark[] => marks.map(({ line, exit, running }) => ({ line, exit, running })),

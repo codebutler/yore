@@ -16,6 +16,10 @@ const create = async () => {
   return term;
 };
 
+function isCellArray(value: unknown): value is unknown[] {
+  return Array.isArray(value);
+}
+
 describe("source-built libghostty-vt", () => {
   test("decodes chunked PNG in WASM, reports placements, replaces and deletes images", async () => {
     const term = await create();
@@ -105,11 +109,22 @@ describe("source-built libghostty-vt", () => {
       term.write(text.subarray(0, 2));
       term.write(text.subarray(2));
       term.update();
-      expect(
-        requireFixture(term.getLine(0), "ghostty.test.ts:75: expected term .getLine(0)")
-          .slice(0, 5)
-          .map((cell) => cell.codepoint),
-      ).toEqual([104, 233, 108, 108, 111]);
+      const rawLine: unknown = term.getLine(0);
+      const line = requireFixture(rawLine, "ghostty.test.ts:75: expected term .getLine(0)");
+      if (!isCellArray(line)) throw new Error("Ghostty line fixture is not an array");
+      const codepoints: number[] = [];
+      for (const value of line.slice(0, 5)) {
+        if (
+          value === null ||
+          typeof value !== "object" ||
+          !("codepoint" in value) ||
+          typeof value.codepoint !== "number"
+        ) {
+          throw new Error("Ghostty cell fixture has no numeric codepoint");
+        }
+        codepoints.push(value.codepoint);
+      }
+      expect(codepoints).toEqual([104, 233, 108, 108, 111]);
       term.write("\x1b[?1006h");
       expect(term.getMode(1006)).toBe(true);
       term.write("\x1b[?1006l");

@@ -196,7 +196,7 @@ function geometry(obj: BurstObj): VectorCanvasNode | null {
         x: obj.x + anchor,
         y: obj.y,
         verticalOrigin: "line-top",
-        value: String(obj.text ?? ""),
+        value: obj.text ?? "",
         fontFamily: obj.font ?? "sans-serif",
         fontSize: obj.size ?? 16,
         ...(obj.weight === undefined ? {} : { fontWeight: obj.weight }),
@@ -340,8 +340,9 @@ export function drawPathEdit(
   const nodes: VectorCanvasNode[] = [];
   const as = 7 / zoom;
   const hr = 4 / zoom;
-  for (let i = 0; i < (path.points ?? []).length; i++) {
-    const p = path.points![i];
+  const points = path.points ?? [];
+  for (let i = 0; i < points.length; i++) {
+    const p = points[i];
     for (const [which, handle] of [
       [1, p.h1],
       [2, p.h2],

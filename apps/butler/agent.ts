@@ -273,7 +273,7 @@ export function createAgent(deps: {
   // how that state is painted (including reduced-motion behavior).
   function playGesture(category: AssistantGesture) {
     return new Promise<void>((resolve) => {
-      const dur = GESTURES[category] ?? 900;
+      const dur = GESTURES[category];
       let done = false;
       let timer: ReturnType<typeof setTimeout> | null = null;
       const finish = () => {
@@ -301,21 +301,29 @@ export function createAgent(deps: {
   // Think — render a silent line of text into the reply area, paired with a
   // brief "Think" pose. No audio (that's what Speak is for).
   function think(text: unknown) {
+    // MS Agent accepts foreign values; keep native coercion and thrown identity.
+    // oxlint-disable-next-line typescript/no-base-to-string
     const msg = String(text ?? "");
     return enqueue(() => {
       renderThought(msg);
-      playGesture("think");
+      playGesture("think").catch((error: unknown) => {
+        console.error("[butler] gesture failed:", error);
+      });
       return Promise.resolve();
     });
   }
 
   function speakText(text: unknown) {
+    // MS Agent accepts foreign values; keep native coercion and thrown identity.
+    // oxlint-disable-next-line typescript/no-base-to-string
     const msg = String(text ?? "");
     if (!msg.trim()) return enqueue(() => Promise.resolve());
     // Play a small "announce" gesture as speech begins, then let Butler's
     // voice pipeline (TTS + mouth waveform) carry the utterance.
     return enqueue(async () => {
-      playGesture("announce");
+      playGesture("announce").catch((error: unknown) => {
+        console.error("[butler] gesture failed:", error);
+      });
       await speak(msg);
     });
   }
@@ -327,7 +335,9 @@ export function createAgent(deps: {
     return enqueue(async () => {
       const cx = rect.left + rect.width / 2;
       const cy = rect.top + rect.height / 2;
-      playGesture(directionFromTo(cx, cy, Number(x), Number(y)));
+      playGesture(directionFromTo(cx, cy, Number(x), Number(y))).catch((error: unknown) => {
+        console.error("[butler] gesture failed:", error);
+      });
       await moveWindow(Math.round(Number(x)), Math.round(Number(y)), dur);
     });
   }

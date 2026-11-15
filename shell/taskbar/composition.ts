@@ -248,11 +248,10 @@ export function createTaskbar(dependencies: TaskbarDependencies) {
           return;
         }
         widgetKernel(root).paint({ cursor: undefined });
-        if (event.phase === "end" || event.phase === "cancel") {
-          if (!dragging) return;
-          dragging = false;
-          applyEdge(getEdge(), { persist: true });
-        }
+        // Start and move returned above; end/cancel both persist the final edge.
+        if (!dragging) return;
+        dragging = false;
+        applyEdge(getEdge(), { persist: true });
       });
     }
 

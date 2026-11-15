@@ -362,7 +362,7 @@ export async function pickPath({
 
   const view = createBrowseView({
     startPath: startPath || "/",
-    multi: !!multi,
+    multi,
     selectableTypes: selectableTypesFor(mode, accept),
     acceptFolders: mode !== "file",
     fileAccept,

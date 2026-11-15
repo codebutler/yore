@@ -237,7 +237,8 @@ test("normal admission rejects unknown and unavailable host semantics before bod
             title: "Renderer styling",
             singleton: true,
             // The runtime boundary must reject this legacy renderer-only field.
-            ...{ classNames: "custom-frame" },
+            // @ts-expect-error Preserve this invalid runtime manifest as a fixture.
+            classNames: "custom-frame",
             body: () => {
               bodies++;
               return new Box();
@@ -412,7 +413,8 @@ test("composition disposal during awaited presentation completion skips setup an
       },
       owner.scope,
     );
-    while (!completionStarted) await Promise.resolve();
+    const isCompletionStarted = () => completionStarted;
+    while (!isCompletionStarted()) await Promise.resolve();
     mounts.dispose();
 
     {
@@ -530,9 +532,10 @@ test("toolkit hide-on-close stays local and retains the hidden instance until qu
     expect(host.system.windows()[0]).toBe(win);
     expect(builds).toBe(1);
     await host.system.close(win);
-    app.onQuit();
-    app.onQuit();
+    const firstQuit = app.onQuit();
+    const secondQuit = app.onQuit();
     expect(quits).toBe(1);
+    await Promise.all([firstQuit, secondQuit]);
   } finally {
     host.mounts.dispose();
     host.system.dispose();
@@ -567,7 +570,12 @@ test("each toolkit show resolves to its own window's value, prepared before it s
       app.show(),
     ]);
     expect(a?.n).not.toBe(b?.n);
-    expect([a?.n, b?.n].sort()).toEqual([1, 2]);
+    expect(
+      [
+        required(a?.n, "first show should return a value"),
+        required(b?.n, "second show should return a value"),
+      ].sort((left, right) => left - right),
+    ).toEqual([1, 2]);
     expect(a?.prepared).toBe(true);
     expect(b?.prepared).toBe(false);
   } finally {
@@ -628,7 +636,8 @@ test("sheet owner retirement cancels mounting without hiding a presentation fail
         () => null,
         (error: unknown) => error,
       );
-      for (let attempt = 0; !started && attempt < 100; attempt++) await Promise.resolve();
+      const isStarted = () => started;
+      for (let attempt = 0; !isStarted() && attempt < 100; attempt++) await Promise.resolve();
       expect(started).toBe(true);
       parent.dispose();
       gate.resolve(undefined);

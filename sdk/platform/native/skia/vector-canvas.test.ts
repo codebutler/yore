@@ -70,16 +70,9 @@ function setup() {
   };
   const raster = (scene: VectorCanvasState) =>
     read(
-      Uint8Array.from(
-        Buffer.from(
-          painter
-            .rasterize(scene, 1, undefined, (error) => {
-              throw error;
-            })
-            .split(",")[1],
-          "base64",
-        ),
-      ),
+      painter.rasterize(scene, 1, undefined, (error) => {
+        throw error;
+      }),
     );
   return {
     painter,

@@ -38,7 +38,7 @@ export function nativeGamepadEvent(
     if (standard === undefined) return;
     if (value) pad.buttons.add(standard);
     else pad.buttons.delete(standard);
-  } else if (kind === "axis") {
+  } else {
     pad.axes.set(index, Math.max(-1, Math.min(1, value / 32767)));
   }
 }

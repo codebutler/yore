@@ -66,7 +66,11 @@ test("a held Enter replays its parent's Default while a sheet covers that form",
     releaseSheet = system.presentTransient(sheet, parent);
     expect(system.inputWindow(parent)).toBe(sheet);
     const answeredAt = performance.now();
-    requireFixture(answer, "desktop-window-binding.test.ts:67: expected answer").answer("default");
+    const deferral = requireFixture<KeyDeferral>(
+      answer,
+      "desktop-window-binding.test.ts:67: expected answer",
+    );
+    deferral.answer("default");
     expect(pressed).toHaveLength(1);
     expect(pressed[0] - answeredAt).toBeLessThan(20);
   } finally {

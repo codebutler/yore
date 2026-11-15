@@ -1,3 +1,4 @@
+import { environmentOf } from "../../sdk/gui/environment.ts";
 import { desktopEnvironment } from "../../sdk/system/environment.ts";
 // wine-worker-shell.ts — the MAIN-THREAD side of Wine's worker runner (issue
 // #594). The whole vendored wine-assembly interpreter stack — wasm run loop,
@@ -225,6 +226,7 @@ export function createWineWorkerDriver(
   group = "wine",
 ): WineDriver {
   const host = hostWidget;
+  const retirement = environmentOf(hostWidget).retirement;
   const native = mode === "native";
   const focusDebug = wineFocusDebug();
 
@@ -537,7 +539,7 @@ export function createWineWorkerDriver(
       // primary onto the same hwnd, which would re-pass a has() check and
       // leave a second Yore window on screen.
       if (tornDown || views.get(hwnd) !== view) {
-        closeWindow(el);
+        retirement.own(closeWindow(el));
         return;
       }
       // Native: strip Yore's own frame so only the guest's Win98 decoration
@@ -643,7 +645,7 @@ export function createWineWorkerDriver(
     if (view.primary) {
       // The primary frame belongs to index.ts's instance window: closing it
       // ends the app session (registry maybeQuit runs teardown).
-      if (view.window && exited) closeWindow(view.window);
+      if (view.window && exited) retirement.own(closeWindow(view.window));
     } else if (view.window) {
       // Guest hwnd is already gone — remove THIS host only. closeWindow would
       // hideSingleWindow (secondaries lack group-lead): ghost panel, no
@@ -652,9 +654,7 @@ export function createWineWorkerDriver(
       // owner regains host focus (and guest NC paint follows via host-focus /
       // front-hwnd invalidate).
       const window = view.window;
-      if (window) {
-        window.detach();
-      }
+      window.detach();
     }
     views.delete(view.hwnd);
     const survivor = [...views.values()].find(
@@ -698,7 +698,8 @@ export function createWineWorkerDriver(
   // modal blocking, and z-raise live worker-side.
 
   function wireViewInput(view: ShellView): () => void {
-    const cv = view.canvas!;
+    const cv = view.canvas;
+    if (!cv) throw new Error("Wine view has no input canvas");
     if (readLocalStorage("yore.wine.inputDebug") === "1")
       console.log("[wine-input] wire", view.hwnd, cv.measure());
     const hwnd = view.hwnd;
@@ -826,7 +827,8 @@ export function createWineWorkerDriver(
 
     const local = (p: GuestPointer): { x: number; y: number } => {
       const rect = canvas.measure();
-      const d = dropdown!;
+      const d = dropdown;
+      if (!d) throw new Error("Wine dropdown has no surface");
       return {
         x: Math.round(((p.clientX - rect.left) * d.w) / Math.max(1, rect.width)),
         y: Math.round(((p.clientY - rect.top) * d.h) / Math.max(1, rect.height)),
@@ -1510,7 +1512,7 @@ export function createWineWorkerDriver(
       stopRestoreWatch(view);
       view.unwire?.();
       view.unwire = null;
-      if (!view.primary && view.window) closeWindow(view.window);
+      if (!view.primary && view.window) retirement.own(closeWindow(view.window));
       views.delete(view.hwnd);
     }
     running = false;

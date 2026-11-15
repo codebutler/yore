@@ -7,7 +7,10 @@ test("optional index reads preserve bracket behavior instead of wrapping", () =>
   expect(itemAt(values, 1)).toBe("last");
   expect(itemAt(values, -1)).toBeUndefined();
   expect(itemAt(values, 2)).toBeUndefined();
-  expect(itemAt(new Array<string>(3), 1)).toBeUndefined();
+  const sparse: string[] = [];
+  sparse.length = 3;
+  expect(1 in sparse).toBe(false);
+  expect(itemAt(sparse, 1)).toBeUndefined();
   expect(itemAt(new Uint8Array([3]), 1)).toBeUndefined();
   expect(itemAt("text", -1)).toBeUndefined();
 });

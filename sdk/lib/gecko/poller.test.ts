@@ -75,3 +75,31 @@ describe("poller heuristics", () => {
     expect(classifyLocationSample(s, "http://a/new", s.revision)).toBe("seed");
   });
 });
+
+test("foreign polling values keep native String receiver, defaults and failure identity", () => {
+  const state = createPollState();
+  const hints: string[] = [];
+  const value = {
+    [Symbol.toPrimitive](hint: string) {
+      expect(this).toBe(value);
+      hints.push(hint);
+      return "foreign";
+    },
+  };
+  expect(classifyLocationChange(state, value)).toBe("seed");
+  expect(noteTitle(state, value)).toBe(true);
+  expect(hints).toEqual(["string", "string"]);
+  expect(classifyLocationChange(state, 0)).toBe("same");
+  expect(noteTitle(state, 0)).toBe(true);
+  expect(state.title).toBe("0");
+  const symbol = Symbol("title");
+  expect(noteTitle(state, symbol)).toBe(true);
+  expect(state.title).toBe(String(symbol));
+  const failure = new Error("original conversion failure");
+  const throwing = {
+    [Symbol.toPrimitive]() {
+      throw failure;
+    },
+  };
+  expect(() => noteTitle(state, throwing)).toThrow(failure);
+});

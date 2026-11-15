@@ -29,7 +29,9 @@ export function createDesktopShell(options: Omit<DesktopSessionOptions, "service
         taskbarEdge,
         isVertical,
         taskbarOwnsFrame: () => taskbarPlacement().ownsFrame(),
-        placeTaskbar: (edge, thickness) => taskbarPlacement().place(edge, thickness),
+        placeTaskbar: (edge, thickness) => {
+          taskbarPlacement().place(edge, thickness);
+        },
         createDesktopPager,
         initEdge,
         initTaskbarContextMenu,

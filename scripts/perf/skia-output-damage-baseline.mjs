@@ -750,6 +750,7 @@ if (loads.has("drag")) {
   await mouse("mouseReleased", gx, gy, { button: "left", clickCount: 1 });
 }
 // Window effects (Task 10): each load loops for --load-ms in the page.
+/** @param {string} body */
 const inPage = (body) =>
   evaluate(`(async () => {
     const apps = await import('/sdk/system/apps.ts');
@@ -762,7 +763,7 @@ const inPage = (body) =>
 if (loads.has("minimize"))
   results.push(
     await record("genie minimize filer", () =>
-      inPage(`while (performance.now() - began < ${loadMs}) {
+      inPage(`while (performance.now() - began < ${String(loadMs)}) {
         windows.minimizeWindow(filer()); await wait(900);
         windows.restoreWindow(filer()); await wait(900);
       }`),
@@ -774,7 +775,7 @@ if (loads.has("cube"))
   results.push(
     await record("desktop cube", () =>
       inPage(`const desktops = await import('/sdk/system/desktops.ts');
-      while (performance.now() - began < ${loadMs}) {
+      while (performance.now() - began < ${String(loadMs)}) {
         desktops.nextDesktop(); await wait(1200);
         desktops.prevDesktop(); await wait(1200);
       }`),
@@ -783,7 +784,7 @@ if (loads.has("cube"))
 if (loads.has("maximize"))
   results.push(
     await record("maximize and restore filer", () =>
-      inPage(`while (performance.now() - began < ${loadMs}) {
+      inPage(`while (performance.now() - began < ${String(loadMs)}) {
         windows.toggleMaximize(filer()); await wait(900);
         windows.toggleMaximize(filer()); await wait(900);
       }`),
@@ -793,7 +794,7 @@ if (loads.has("sheet"))
   results.push(
     await record("sheet on filer", () =>
       inPage(`const { alertDialog } = await import('/sdk/system/dialog.ts');
-      while (performance.now() - began < ${loadMs}) {
+      while (performance.now() - began < ${String(loadMs)}) {
         const control = new AbortController();
         void alertDialog('A sheet', { parent: filer(), signal: control.signal });
         await wait(1200);
@@ -855,6 +856,7 @@ if (loads.has("start"))
   results.push(
     await record("start menu open, hover, close", async () => {
       const start = Date.now();
+      /** @param {number} x @param {number} y */
       const click = async (x, y) => {
         await mouse("mouseMoved", x, y);
         await mouse("mousePressed", x, y, { button: "left", clickCount: 1, buttons: 1 });
@@ -885,7 +887,7 @@ if (loads.has("popover"))
           const { Menu } = await import('/sdk/gui/toolkit.ts');
           const { desktopEnvironment } = await import('/sdk/system/environment/internal/ui-environment.ts');
           const menu = new Menu().replaceItems(['One', 'Two', 'Three', 'Four', 'Five'].map((l) => new Menu(l)));
-          openContextMenu(${x}, ${y}, menu, desktopEnvironment());
+          openContextMenu(${String(x)}, ${String(y)}, menu, desktopEnvironment());
         })()`);
         const began = Date.now();
         while (Date.now() - began < 800) {

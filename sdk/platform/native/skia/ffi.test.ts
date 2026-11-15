@@ -1464,10 +1464,12 @@ gpuTimeTest("metal output texture frames are timed with their copy", async () =>
     const emptyBusy = async (mode: "0" | "1") => {
       const probe = outputWindow(owner, mode, { gpuTime: true });
       try {
-        await timedFrame(probe, (canvas) => canvas.clear(owner.kit.WHITE)); // warm up
+        await timedFrame(probe, (canvas) => {
+          canvas.clear(owner.kit.WHITE);
+        }); // warm up
         const samples: number[] = [];
         for (let i = 0; i < 5; i++) samples.push((await timedFrame(probe, () => {})).timing.busyMs);
-        return samples.sort((a, b) => a - b)[2]!; // the median
+        return requireFixture(samples.at(2), "ffi.test.ts:1470: expected median GPU sample");
       } finally {
         probe.dispose();
       }

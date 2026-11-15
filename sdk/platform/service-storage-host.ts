@@ -75,7 +75,7 @@ export function validateServiceRow(store: ServiceStoreName, key: string, value: 
 }
 
 export interface ServiceStorageTransaction {
-  get(store: ServiceStoreName, key: string): Promise<unknown | null>;
+  get(store: ServiceStoreName, key: string): Promise<unknown>;
   put(store: ServiceStoreName, key: string, value: unknown): Promise<void>;
   delete(store: ServiceStoreName, key: string): Promise<void>;
   clear(store: ServiceStoreName): Promise<void>;

@@ -70,7 +70,9 @@ export function registerWindow(
   // window list through this observer.
   flagDisposers.set(
     frame,
-    frame.onFlagsChange(() => registration.changed()),
+    frame.onFlagsChange(() => {
+      registration.changed();
+    }),
   );
   return registration;
 }

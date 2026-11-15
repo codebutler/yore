@@ -1,3 +1,4 @@
+import { environmentOf } from "../../sdk/gui/environment.ts";
 import { promiseFrom } from "../../sdk/std/promise.ts";
 import { Menu } from "../../sdk/gui/toolkit.ts";
 import { desktopEnvironment } from "../../sdk/system/environment.ts";
@@ -119,9 +120,14 @@ export function create() {
         minHeight: 220,
       },
       (window) => {
+        // Setup runs after the environment mounts this window. Retain that
+        // owner even if a queued last-tab close runs after detachment.
+        const retirement = environmentOf(window).retirement;
         store = createTerminalStore(`w${String(++windowSeq)}`);
         const view = buildTerminalView(window, store, {
-          onCloseTab: (id) => driver.closeTab(id),
+          onCloseTab: (id) => {
+            driver.closeTab(id);
+          },
           onAdoptTab: (request) => {
             adoptTab(driver, request.tab);
           },
@@ -129,27 +135,28 @@ export function create() {
           onNewTab: openNewTabMenu,
           onNewTabDefaults: openDefaultsMenu,
         });
-        driver = createTerminalDriver(view.tabs, store, { onEmpty: () => closeWindow(win) });
+        driver = createTerminalDriver(view.tabs, store, {
+          onEmpty: () => {
+            retirement.own(closeWindow(win));
+          },
+        });
         return { driver, store };
       },
     );
 
-    const inst = value!;
+    if (!value) throw new Error("Terminal window was not initialized");
+    const inst = value;
     drivers.add(inst.driver);
 
-    // Close kills the shells; warn first if more than one is running. Cast
-    // `win` ONCE into the local `TerminalWindow` view here (at the point
-    // it's produced) rather than inline at each use site.
+    // Close kills the shells; warn first if more than one is running.
     setWindowClosePrompt(win, async () => {
       const n = inst.store.count();
       if (n <= 1) return true;
-      return Boolean(
-        await confirmDialog(`Close this terminal? ${String(n)} tabs will be closed.`, {
-          parent: win,
-          title: "Close Terminal",
-          okLabel: "Close",
-        }),
-      );
+      return confirmDialog(`Close this terminal? ${String(n)} tabs will be closed.`, {
+        parent: win,
+        title: "Close Terminal",
+        okLabel: "Close",
+      });
     });
     // TOPIC_BEFORE_CLOSE fires while the window is still in the DOM — SIGHUP
     // every shell + dispose its renderer there.
@@ -167,7 +174,7 @@ export function create() {
       });
       showWindowGroup(win);
       adoptTab(inst.driver, adopt.tab);
-      if (!inst.store.count()) closeWindow(win); // the tab was gone already
+      if (!inst.store.count()) await closeWindow(win); // the tab was gone already
       return win;
     }
     showWindowGroup(win);

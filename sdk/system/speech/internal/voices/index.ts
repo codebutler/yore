@@ -130,8 +130,12 @@ export function engineEntry(id: string) {
 // engine gains `short` — its label minus the redundant "<Group> — " prefix —
 // for rendering under a header that already names the family.
 export function groupedEngines() {
-  const groups = [];
-  const byName = new Map();
+  type EngineGroup = {
+    group: string;
+    engines: ((typeof VOICE_ENGINES)[number] & { short: string })[];
+  };
+  const groups: EngineGroup[] = [];
+  const byName = new Map<string, EngineGroup>();
   for (const e of VOICE_ENGINES) {
     const name = e.group || "Other";
     let g = byName.get(name);

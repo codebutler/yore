@@ -32,6 +32,9 @@ export const browserClipboard: ClipboardHost = {
       return null;
     }
   },
+  writeTextOrThrow(text) {
+    return navigator.clipboard.writeText(text);
+  },
   async writeText(text) {
     try {
       await navigator.clipboard.writeText(text);

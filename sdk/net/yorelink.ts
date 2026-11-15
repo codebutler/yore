@@ -354,13 +354,11 @@ export class SharedText {
 
   /** The text now. Setting it changes only what differs, so others' edits elsewhere survive. */
   get value(): string {
-    // oxlint-disable-next-line typescript/no-base-to-string -- Y.Text implements textual serialization, not Object.toString.
     return this.#text.toString();
   }
 
   set value(text: string) {
     checkWrite(this.#session);
-    // oxlint-disable-next-line typescript/no-base-to-string -- Y.Text implements textual serialization, not Object.toString.
     applyTextDiff(this.#text, this.#text.toString(), text);
   }
 

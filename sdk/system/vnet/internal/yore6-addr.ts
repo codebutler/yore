@@ -64,9 +64,7 @@ export function pubkeyToBytes(pubkeyHex: string): Uint8Array {
  * Pass `len` to require an exact length.
  */
 export function normalizePubkeyHex(pubkeyHex: string, len?: 32 | 64): string {
-  const hex = String(pubkeyHex || "")
-    .trim()
-    .toLowerCase();
+  const hex = (pubkeyHex || "").trim().toLowerCase();
   if (len === 32 || len === 64) {
     if (!new RegExp(`^[0-9a-f]{${String(len)}}$`).test(hex)) {
       throw new Error(
@@ -180,9 +178,7 @@ function bytesEqual(a: Uint8Array, b: Uint8Array): boolean {
  * one DNS label (max 63) — use pubkeyFromSplitDnsRest for buzz.
  */
 export function pubkeyFromDnsLabel(label: string): string | null {
-  const s = String(label || "")
-    .trim()
-    .toLowerCase();
+  const s = (label || "").trim().toLowerCase();
   const m64 = /(?:^|-)([0-9a-f]{64})$/.exec(s);
   if (m64) return m64[1];
   const m32 = /(?:^|-)([0-9a-f]{32})$/.exec(s);
@@ -196,9 +192,7 @@ export function pubkeyFromDnsLabel(label: string): string | null {
  * `<32>.<32>.pk`. Returns full 64-hex pubkey or null.
  */
 export function pubkeyFromSplitDnsRest(rest: string): string | null {
-  let r = String(rest || "")
-    .trim()
-    .toLowerCase();
+  let r = (rest || "").trim().toLowerCase();
   if (r.endsWith(".pk")) r = r.slice(0, -3);
   const parts = r.split(".");
   if (parts.length !== 2) return null;

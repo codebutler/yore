@@ -55,6 +55,12 @@ test("throttle is independent per id within a kind", () => {
 
 test("emitter methods return undefined even when the listener returns a value", () => {
   const activity = createActivityEmitter(0);
-  expect(activity.onActivity(() => ({ type: "consume" }))).toBeUndefined();
-  expect(activity.pulse("network")).toBeUndefined();
+  const onActivity: unknown = Reflect.get(activity, "onActivity");
+  if (typeof onActivity !== "function") throw new Error("Activity registration method missing");
+  const registration: unknown = Reflect.apply(onActivity, activity, [() => ({ type: "consume" })]);
+  expect(registration).toBeUndefined();
+  const pulse: unknown = Reflect.get(activity, "pulse");
+  if (typeof pulse !== "function") throw new Error("Activity pulse method missing");
+  const pulseResult: unknown = Reflect.apply(pulse, activity, ["network"]);
+  expect(pulseResult).toBeUndefined();
 });

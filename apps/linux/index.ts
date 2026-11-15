@@ -237,10 +237,15 @@ export function create() {
       ];
     }
     const files = [];
-    for (const e of entries) {
-      if (!e?.name?.endsWith(".desktop")) continue;
+    for (const entry of entries) {
+      const e: unknown = entry;
+      if (typeof e !== "object" || e === null) continue;
+      const name = "name" in e ? e.name : undefined;
+      const path = "path" in e ? e.path : undefined;
+      if (typeof name !== "string" || !name.endsWith(".desktop")) continue;
       try {
-        files.push({ file: e.name, text: await (await vfs.readBlob(e.path)).text() });
+        if (typeof path !== "string") continue;
+        files.push({ file: name, text: await (await vfs.readBlob(path)).text() });
       } catch {
         /* entry vanished between list and read — skip */
       }

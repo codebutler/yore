@@ -1210,13 +1210,16 @@ export async function localEcho(slug: string, text: string) {
   });
 }
 
-export async function setTopic(slug: string, text: string) {
+export async function setTopic(slug: string, text: string | undefined) {
   const state = rooms.get(slug);
   if (!state) return false;
   const id = requireRoomIdentity();
   if (!isAuthorityOp(state.auth, id.pubkey, curatedFor(state.slug, state.password))) return false;
   const mode = modeFor(state);
   const ts = Date.now();
+  // A delayed caller may revoke its optional suggestion. Keep the old signed
+  // field rejection after room/authority admission, before creating a record.
+  if (text === undefined) throw new Error("Invalid system signature field");
   const record: TopicRecord = {
     rv: 2,
     mode,

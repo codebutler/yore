@@ -234,7 +234,7 @@ async function gatherSnapshot(): Promise<IfconfigSnapshot> {
     // Sync read first; fall back to the (local, IDB-backed) load so ifconfig
     // shows the machine's addresses even before anything else touched net-fs.
     const me = identity.getIdentitySync() ?? (await identity.getIdentity());
-    if (me) snap.identity = { pubkey: me.pubkey, hostname: me.hostname };
+    snap.identity = { pubkey: me.pubkey, hostname: me.hostname };
     const lobby = await import("../../../../system/neighbors/internal/lobby.ts");
     if (lobby.isStarted()) {
       snap.p2p = { started: true, peers: lobby.getRoster().length };

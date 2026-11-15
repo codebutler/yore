@@ -38,7 +38,7 @@ export async function readHttpRequest(
     while (headerEnd < 0) {
       const { value, done } = await reader.read();
       if (done) break;
-      if (!value?.length) continue;
+      if (!value.length) continue;
       chunks.push(value);
       total += value.length;
       if (total > maxHeader) throw new Error("HTTP headers too large");
@@ -75,7 +75,7 @@ export async function readHttpRequest(
     while (bodyLen < contentLength) {
       const { value, done } = await reader.read();
       if (done) break;
-      if (!value?.length) continue;
+      if (!value.length) continue;
       bodyChunks.push(value);
       bodyLen += value.length;
       if (bodyLen > maxBody) throw new Error("HTTP body too large");

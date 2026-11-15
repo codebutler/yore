@@ -1,5 +1,5 @@
 import { engineEntry } from "./voices/index.ts";
-import type { SpeechSamples } from "./synthesis.ts";
+import type { SpeechSamples, SpeechReply } from "./synthesis.ts";
 
 interface Engine {
   configure?(config: Readonly<Record<string, string | number | undefined>>): void;
@@ -10,11 +10,13 @@ interface Engine {
 }
 const scope = self as unknown as {
   onmessage: ((event: MessageEvent<{ id: number; engine: string; text: string }>) => void) | null;
-  postMessage(value: unknown, transfer?: Transferable[]): void;
+  postMessage(value: SpeechReply, transfer?: Transferable[]): void;
 };
 let loaded: Promise<Engine> | null = null;
 // Each client owns one engine configuration and sends only one request at a time.
-scope.onmessage = async ({ data }) => {
+async function synthesize({
+  data,
+}: MessageEvent<{ id: number; engine: string; text: string }>): Promise<void> {
   try {
     loaded ??= (async () => {
       const entry = engineEntry(data.engine);
@@ -51,4 +53,13 @@ scope.onmessage = async ({ data }) => {
       error: error instanceof Error ? error : new Error(String(error)),
     });
   }
+}
+scope.onmessage = (event) => {
+  synthesize(event).catch((error: unknown) => {
+    // If even the error reply cannot be posted, fail the worker so its owner
+    // rejects the pending request through onerror instead of losing it.
+    queueMicrotask(() => {
+      throw error;
+    });
+  });
 };

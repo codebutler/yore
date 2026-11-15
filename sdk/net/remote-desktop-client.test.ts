@@ -49,7 +49,7 @@ test("RemoteDesktopViewer reports the first frame and a later control grant", as
       } as RemoteDesktopConnection);
     },
   } as unknown as RemoteDesktopDirectory;
-  mock.module("./remote-desktop-directory.ts", () => ({
+  await mock.module("./remote-desktop-directory.ts", () => ({
     acquireRemoteDesktopDirectory: () => fixturePromise(() => ({ directory, release: () => {} })),
   }));
   const { RemoteDesktopViewer } = await import("./remote-desktop-client.ts");

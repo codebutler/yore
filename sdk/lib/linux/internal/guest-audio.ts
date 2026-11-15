@@ -43,7 +43,7 @@ export function createGuestAudioSink(): {
   return {
     sink: {
       onPcm(_streamId, bytes, params) {
-        const channels = params && params.channels === 1 ? 1 : 2;
+        const channels = params.channels === 1 ? 1 : 2;
         sink.push(bytes, channels);
       },
       onStop(_streamId) {

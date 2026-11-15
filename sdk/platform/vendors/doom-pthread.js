@@ -8,13 +8,19 @@ self.requestAnimationFrame = (callback) =>
 self.cancelAnimationFrame = (handle) => {
   clearTimeout(handle);
 };
-/** @type {any} */ (self).importScripts(
-  new URL("../../../vendor/doom/doom.js", self.location.href).href,
-);
+/** @type {{ importScripts(...urls: string[]): void }} */ (
+  /** @type {unknown} */ (self)
+).importScripts(new URL("../../../vendor/doom/doom.js", self.location.href).href);
 self.addEventListener("error", (event) => {
+  /** @type {unknown} */
+  const failure = event.error;
+  const stack =
+    failure !== null && typeof failure === "object" && "stack" in failure
+      ? failure.stack
+      : undefined;
   self.postMessage({
     cmd: "callHandler",
     handler: "printErr",
-    args: [event.error?.stack || event.message],
+    args: [stack || event.message],
   });
 });

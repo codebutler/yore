@@ -80,7 +80,7 @@ export function stop() {
 // Core request logic — returns a response object. Shared by the wire
 // handler (handleRequest) and the in-process loopback (handleLocal), so a
 // peer's request and your own self-request run the exact same path.
-async function serve(payload: WebReqPayload): Promise<WebResp> {
+async function serve(payload: WebReqPayload | null | undefined): Promise<WebResp> {
   if (!payload || payload.v !== PROTOCOL_VERSION) return { ok: false, error: "EPROTO" };
   if (!getServingEnabledSync()) return { ok: false, error: "EDISABLED" };
   await ensurePublicReady();
@@ -137,7 +137,10 @@ async function serveProof(signature: string): Promise<WebResp> {
   };
 }
 
-async function handleRequest(payload: WebReqPayload, peerId: string | typeof SELF) {
+async function handleRequest(
+  payload: WebReqPayload | null | undefined,
+  peerId: string | typeof SELF,
+) {
   const actions = getActions();
   if (!actions) return;
   const reqId = payload && payload.reqId;
@@ -155,15 +158,17 @@ async function handleRequest(payload: WebReqPayload, peerId: string | typeof SEL
     console.warn("[net-web/host] handler threw:", e);
     resp = { ok: false, error: "EINTERNAL" };
   }
+  // Wire input can omit kind even though authored requests require it.
+  const requestLogFields: { kind?: string } = payload;
   logRequest({
     time: Date.now(),
     // peerId is a string for real peers, but the network layer's loopback
     // delivery uses a Symbol (SELF) — normalize so the log's contract stays
     // "peer is a string". Symbol → "self"; anything else non-string → "self".
     peer: typeof peerId === "string" ? peerId : "self",
-    kind: payload?.kind ?? "?",
-    path: payload?.path || "",
-    ok: !!resp.ok,
+    kind: requestLogFields.kind ?? "?",
+    path: payload.path || "",
+    ok: resp.ok,
     error: resp.error,
     ms: Math.round(performance.now() - t0),
   });
@@ -231,7 +236,7 @@ async function folderIndex(fullDir: string): Promise<string | null> {
     if (hit) return hit.path;
   }
   const anyIndex = pages.find((e) => INDEX_RE.test(e.name));
-  return (anyIndex || pages[0])?.path ?? null;
+  return (anyIndex || pages.at(0))?.path ?? null;
 }
 
 async function doInfo(): Promise<WebResp> {

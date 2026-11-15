@@ -48,7 +48,7 @@ export async function start() {
   });
 
   unsubscribe = [
-    networkState.on((next: string, prev: string) => {
+    networkState.on((next: string, prev: string | undefined) => {
       if (prev === undefined) return;
       if (next === "online" && prev !== "online") {
         startAll().catch((e: unknown) => {
@@ -61,7 +61,10 @@ export async function start() {
     servingEnabledProp.on((_v: boolean, prev: boolean | undefined) => {
       if (prev === undefined) return;
       notifyServicesChanged();
-      if (lobby.isStarted()) lobby.broadcastHello();
+      if (lobby.isStarted())
+        lobby.broadcastHello().catch((error: unknown) => {
+          console.warn("[net-web] re-announce failed:", error);
+        });
     }),
   ];
 

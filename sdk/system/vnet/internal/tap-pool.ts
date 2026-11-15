@@ -1,4 +1,7 @@
-type FrameStream = { readable: ReadableStream; writable: WritableStream };
+type FrameStream = {
+  readable: ReadableStream<Uint8Array>;
+  writable: WritableStream<Uint8Array>;
+};
 
 // Opt-in tracing (shares cb.vnet.wanDebug) of frames the bridge delivers DOWN to
 // a leased guest. Paired with wan.ts's `wan tun tx`, it brackets lwIP's forward:
@@ -67,12 +70,13 @@ export function makeSlot<T extends FrameStream>(
 } {
   const tapWriter = tap.writable.getWriter();
   type Lease = {
-    guestWriter: WritableStreamDefaultWriter;
-    guestReader: ReadableStreamDefaultReader;
+    guestWriter: WritableStreamDefaultWriter<Uint8Array>;
+    guestReader: ReadableStreamDefaultReader<Uint8Array>;
   };
   /** @type {Lease | null} current lease */
   let current: Lease | null = null;
   let gen = 0;
+  const currentLease = (): Lease | null => current;
 
   // The tap's outbound pump: runs for the tap's whole life, forwarding frames
   // to whichever guest holds the lease (dropped when unleased).
@@ -81,12 +85,9 @@ export function makeSlot<T extends FrameStream>(
     for (;;) {
       const { value, done } = await reader.read();
       if (done) break;
-      // Cast, not annotation: TS flow-analyzes this IIFE inline (where
-      // `current` is still null — the lease assignment happens later at
-      // runtime), and const-initializer narrowing re-narrows an annotated
-      // binding right back to null. The cast is the CFA escape hatch.
-      const c = current as Lease | null;
-      if (c && value) {
+      // Read through an accessor because this pump outlives individual leases.
+      const c = currentLease();
+      if (c) {
         if (poolDbgOn()) {
           const s = frameSummary(value);
           if (s) console.log("[vnet-wan] pool→guest", s);
@@ -94,7 +95,9 @@ export function makeSlot<T extends FrameStream>(
         c.guestWriter.write(value).catch(() => {});
       }
     }
-  })();
+  })().catch((error: unknown) => {
+    console.error("[vnet-wan] tap outbound pump failed", error);
+  });
 
   return {
     tap,
@@ -129,13 +132,15 @@ export function makeSlot<T extends FrameStream>(
           for (;;) {
             const { value, done } = await guestReader.read();
             if (done || gen !== myGen) break;
-            if (value) await tapWriter.write(value);
+            await tapWriter.write(value);
           }
         } catch {
           // guest stream torn down, or the reader lock was released by release()
           // (its pending read rejects) — either way, stop pumping.
         }
-      })();
+      })().catch((error: unknown) => {
+        console.error("[vnet-wan] guest-to-tap pump failed", error);
+      });
       return function release() {
         if (gen === myGen) gen++;
         if (current === lease) current = null;

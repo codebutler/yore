@@ -14,7 +14,7 @@ const dependencies: NonNullable<Parameters<typeof create>[1]> = {
     _context: unknown,
     _options: unknown,
     build: (chrome: unknown) => unknown,
-    hooks: { onShow?: (value: unknown) => void },
+    hooks: { onShow?: (value: unknown) => void | Promise<void> },
   ) => {
     const instance = build({});
     return {

@@ -76,7 +76,12 @@ interface VtTile {
 //   • terrain disc (detailed water/land): land + water (polygons) + rivers (lines)
 // Any layer the tile lacks just yields an empty bucket, so one decoder serves
 // both archive types.
-function decodeTile(buf: Uint8Array<ArrayBuffer>, z: number, x: number, y: number): DecodedTile {
+function decodeTile(
+  buf: Uint8Array<ArrayBuffer> | ArrayBuffer,
+  z: number,
+  x: number,
+  y: number,
+): DecodedTile {
   const tile = new VectorTile(new Pbf(buf)) as VtTile;
   const roads: RoadFeature[] = [];
   const places: CityFeature[] = [];
@@ -153,7 +158,11 @@ const EMPTY_TILE = (): DecodedTile => ({ roads: [], places: [], land: [], water:
 // Structural view of the vendored PMTiles instance this module reads.
 type PmTilesHandle = {
   getHeader: () => Promise<{ minZoom: number; maxZoom: number }>;
-  getZxy: (z: number, x: number, y: number) => Promise<{ data: Uint8Array<ArrayBuffer> } | null>;
+  getZxy: (
+    z: number,
+    x: number,
+    y: number,
+  ) => Promise<{ data: Uint8Array<ArrayBuffer> | ArrayBuffer } | undefined>;
 };
 type TileCacheEntry = {
   state: "loading" | "done" | "error";
@@ -230,7 +239,9 @@ export class TiledSource {
         if (!e) {
           e = { state: "loading", data: null };
           this.cache.set(key, e);
-          this._load(z, x, y, key);
+          this._load(z, x, y, key).catch((error: unknown) => {
+            console.warn("[atlas] tile update failed:", error);
+          });
         }
         if (e.state === "done" && e.data) {
           for (const r of e.data.roads) roads.push(r);

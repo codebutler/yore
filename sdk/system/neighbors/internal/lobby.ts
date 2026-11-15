@@ -39,15 +39,15 @@ export type PeerTarget = string | typeof SELF | undefined;
 // the (narrower-typed) real Trystero senders/receivers assign cleanly.
 // recv* peerId is string | SELF because loopback delivery uses the sentinel.
 export interface LobbyActions {
-  sendReq(payload: unknown, target?: PeerTarget): unknown;
-  recvReq<T = unknown>(fn: (payload: T, peerId: string | typeof SELF) => void): void;
-  sendResp(payload: unknown, target?: PeerTarget): unknown;
-  recvResp<T = unknown>(fn: (payload: T, peerId: string | typeof SELF) => void): void;
-  sendEvt(payload: unknown, target?: PeerTarget): unknown;
-  recvEvt<T = unknown>(fn: (payload: T, peerId: string | typeof SELF) => void): void;
+  sendReq(payload: unknown, target?: PeerTarget): Promise<void>;
+  recvReq(fn: (payload: unknown, peerId: string | typeof SELF) => unknown): void;
+  sendResp(payload: unknown, target?: PeerTarget): Promise<void>;
+  recvResp(fn: (payload: unknown, peerId: string | typeof SELF) => unknown): void;
+  sendEvt(payload: unknown, target?: PeerTarget): Promise<void>;
+  recvEvt(fn: (payload: unknown, peerId: string | typeof SELF) => unknown): void;
   /** Raw IPv6 overlay packets; payload is an ArrayBuffer/Uint8Array. */
-  sendIp6(payload: Uint8Array | ArrayBuffer, target?: PeerTarget): void | Promise<void>;
-  recvIp6<T = unknown>(fn: (payload: T, peerId: string | typeof SELF) => void): void;
+  sendIp6(payload: Uint8Array | ArrayBuffer, target?: PeerTarget): Promise<void>;
+  recvIp6(fn: (payload: unknown, peerId: string | typeof SELF) => unknown): void;
 }
 
 interface RosterEntry {
@@ -103,7 +103,7 @@ export async function start() {
   const id = await getIdentity();
   _identity = id;
   const trystero = getTrystero();
-  const selfPeerId = String(trystero.selfId);
+  const selfPeerId = trystero.selfId;
   const joined = trystero.joinRoom({ appId: APP_ID }, ROOM);
   room = joined;
 
@@ -111,17 +111,15 @@ export async function start() {
   const [sendResp, recvResp] = joined.makeAction(ACT_RESP);
   const [sendEvt, recvEvt] = joined.makeAction(ACT_EVT);
   const [sendIp6, recvIp6] = joined.makeAction(ACT_IP6);
-  // Cast: Trystero's TargetPeers is string-only; our wrapped senders also
-  // accept SELF (handled by the network layer's makeAction proxy).
   actions = {
-    sendReq: wrapSend(sendReq) as LobbyActions["sendReq"],
-    recvReq: recvReq as unknown as LobbyActions["recvReq"],
-    sendResp: wrapSend(sendResp) as LobbyActions["sendResp"],
-    recvResp: recvResp as unknown as LobbyActions["recvResp"],
-    sendEvt: wrapSend(sendEvt) as LobbyActions["sendEvt"],
-    recvEvt: recvEvt as unknown as LobbyActions["recvEvt"],
-    sendIp6: wrapSend(sendIp6) as LobbyActions["sendIp6"],
-    recvIp6: recvIp6 as unknown as LobbyActions["recvIp6"],
+    sendReq: wrapSend(sendReq),
+    recvReq: recvReq,
+    sendResp: wrapSend(sendResp),
+    recvResp: recvResp,
+    sendEvt: wrapSend(sendEvt),
+    recvEvt: recvEvt,
+    sendIp6: wrapSend(sendIp6),
+    recvIp6: recvIp6,
   };
 
   // Hello broadcast + heartbeat + on-join retries are all handled by
@@ -166,7 +164,7 @@ export async function start() {
 // identity holds right now.
 export async function broadcastHello() {
   _identity = await getIdentity(); // refresh in case hostname changed
-  presence?.announce();
+  return presence?.announce();
 }
 
 export function stop() {
@@ -180,6 +178,8 @@ export function stop() {
   }
   if (room) {
     try {
+      // Fabric retains this exact completion in leavingRooms; stop stays synchronous.
+      // oxlint-disable-next-line typescript/no-floating-promises
       room.leave();
     } catch {}
   }
@@ -236,7 +236,7 @@ function sweepStale() {
   if (changed) notify();
 }
 
-function wrapSend<A extends unknown[]>(fn: (...args: A) => unknown) {
+function wrapSend<A extends unknown[], R>(fn: (...args: A) => R) {
   return function tracedSend(...args: A) {
     noteActivity("tx");
     return fn(...args);

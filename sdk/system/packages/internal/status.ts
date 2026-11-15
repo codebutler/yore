@@ -6,14 +6,15 @@
 // VFS/registry reads, so it's headless-importable per the bun-test rule.
 
 import { listPackages } from "./registry.ts";
-import { resolvePackageEntry } from "./channel.ts";
-import { filesStatus, removeFiles, readReceipt } from "./files-install.ts";
+import { resolvePackageEntry, type ResolvedPackageEntry } from "./channel.ts";
+import { filesStatus, readReceipt, removeFiles } from "./files-install.ts";
 import { NO_FILE_STORE, packageFileStore } from "./file-store.ts";
 import { stat } from "../../files.ts";
 
 const DISCS_DIR = "/Home/Library/Discs";
 
-// Registry/VFS are inferred-typed .js modules — widen once at the boundary.
+// The row contract stays partial for display consumers, while preflight keeps
+// the resolved channel entry it receives at install time.
 export interface Pkg {
   pkgId: string;
   title: string;
@@ -23,15 +24,11 @@ export interface Pkg {
   channel?: boolean;
   icon?: string;
   kind?: "files";
-  manifest?: () => Promise<{ default: FilesManifest }>;
+  manifest?: () => Promise<{ default: Parameters<typeof removeFiles>[1] }>;
   minEngine?: number;
-  preflight?: (entry: Pkg) => Promise<void>;
+  preflight?: (entry: ResolvedPackageEntry) => Promise<void>;
   removeAlso?: string[];
 }
-type FilesManifest = Parameters<typeof removeFiles>[1];
-// files-install's PackageEntry param is the registry's jsdoc type; Pkg is
-// its structural subset, so widen through it at the two call boundaries.
-export type PkgEntry = Parameters<typeof filesStatus>[0];
 export interface DiscRec {
   id?: string;
   pkgVersion?: number | string;
@@ -52,7 +49,7 @@ export async function pkgStatus(
     const store = packageFileStore();
     if (!store) return { state: "unavailable", rec: null, reason: NO_FILE_STORE };
     const manifest = (await pkg.manifest()).default;
-    const st = await filesStatus(pkg as PkgEntry, manifest, store);
+    const st = await filesStatus(pkg, manifest, store);
     // Surface the installed version like an iso's recorded pkgVersion.
     const receipt = st.state === "missing" ? null : await readReceipt(store, pkg.pkgId);
     return { state: st.state, rec: receipt ? { pkgVersion: receipt.version } : null };
@@ -67,9 +64,9 @@ export async function pkgStatus(
  * "Update available" + size are accurate (#297); offline falls back to the
  * installed/seed row. Then each row's install state is resolved. */
 export async function loadPackageRows(): Promise<Row[]> {
-  const pkgs = (await Promise.all(
-    (listPackages() as Pkg[]).map((p) => (p.channel ? resolvePackageEntry(p.pkgId, { stat }) : p)),
-  )) as Pkg[];
+  const pkgs = await Promise.all(
+    listPackages().map(async (p) => (p.channel ? resolvePackageEntry(p.pkgId, { stat }) : p)),
+  );
   const statuses = await Promise.all(pkgs.map(pkgStatus));
   return pkgs.map((pkg, i) => ({ pkg, ...statuses[i] }));
 }

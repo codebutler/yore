@@ -87,7 +87,9 @@ export function createButlerDriver(
   const voice = createVoice();
   // The utterance now being revealed hears its voice start (revealAndSpeak).
   let onUtteranceStart: (() => void) | null = null;
-  voice.onPrepare(() => store.synth.set(true));
+  voice.onPrepare(() => {
+    store.synth.set(true);
+  });
   voice.onStart(() => onUtteranceStart?.());
   let cancelMouth: (() => void) | null = null;
   let speaking = false;
@@ -164,7 +166,9 @@ export function createButlerDriver(
           .align("left")
           .hover(new Style().foreground(accent(0.85)))
           .children([bullet, new Text(c.label).style("inline")])
-          .onClick(() => opts.onChoice(c.id, againBox.isChecked())),
+          .onClick(() => {
+            opts.onChoice(c.id, againBox.isChecked());
+          }),
       );
     }
     root.children([list, againBox]);
@@ -185,12 +189,7 @@ export function createButlerDriver(
 
   function renderThought(text: string): void {
     stopSpeaking();
-    replaceReply(
-      new Box()
-        .italic()
-        .foreground(fg(0.6))
-        .text(String(text ?? "")),
-    );
+    replaceReply(new Box().italic().foreground(fg(0.6)).text(text));
     scrollReplyToBottom();
   }
 
@@ -233,7 +232,7 @@ export function createButlerDriver(
   // when speaking finishes (end / stop / failure).
   function revealAndSpeak(text: string): Promise<void> {
     const generation = ++speechGeneration;
-    return new Promise<void>((resolve) => {
+    return new Promise<void>((resolve, reject) => {
       const segments = renderSegments(text);
       scrollReplyToBottom();
 
@@ -251,7 +250,10 @@ export function createButlerDriver(
         scrollReplyToBottom();
       };
 
-      if (!store.voiceOn()) return resolve();
+      if (!store.voiceOn()) {
+        resolve();
+        return;
+      }
 
       // Re-assert the speech graph. Enter-to-send unlocks in the same turn
       // as the key (onSendClicked); a poke unlocks in onCharacterClick.
@@ -297,7 +299,8 @@ export function createButlerDriver(
           store.speaking.set(false);
           drawMouthIdle();
           resolve();
-        });
+        })
+        .catch(reject);
     });
   }
 
@@ -314,7 +317,9 @@ export function createButlerDriver(
   });
 
   // ── wiring ────────────────────────────────────────────────────────────────
-  character.onClick(() => opts.onCharacterClick());
+  character.onClick(() => {
+    opts.onCharacterClick();
+  });
   character.onRightClick((event) => {
     opts.onSettingsMenu(event.x, event.y);
   });

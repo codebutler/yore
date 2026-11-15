@@ -188,7 +188,14 @@ export class SkiaDrawingSurface implements DrawingSurface, DrawingBackend {
     const hex =
       halves.length === 2 && this.#appearance.colorScheme === "dark" ? halves[1] : halves[0];
     const body = hex.replace(/^#/, "");
-    const n = Number.parseInt(body.length === 3 ? [...body].map((d) => d + d).join("") : body, 16);
+    const n = Number.parseInt(
+      body.length === 3
+        ? Array.from(body)
+            .map((d) => d + d)
+            .join("")
+        : body,
+      16,
+    );
     if (!Number.isFinite(n)) return palette["foreground"]?.rgb ?? [0, 0, 0];
     return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
   }
@@ -693,7 +700,7 @@ const OPS = {
 } as const;
 
 /** How many numbers follow each verb code in a PathSpec's `verbs`. */
-const VERB_ARGS: Record<number, number> = {
+const VERB_ARGS: Partial<Record<number, number>> = {
   [PATH_VERBS.moveTo]: 2,
   [PATH_VERBS.lineTo]: 2,
   [PATH_VERBS.quadTo]: 4,
@@ -847,7 +854,8 @@ function addRun(kit: CanvasKit, b: SkiaPathBuilder, v: readonly number[], start:
       pointList[pi++] = v[i + 1];
       pointList[pi++] = v[i + 2];
       pointList[pi++] = v[i + 3];
-      weightList![wi++] = v[i + 4];
+      if (!weightList) throw new Error("Path conic weight storage is missing");
+      weightList[wi++] = v[i + 4];
     } else for (let k = 0; k < count; k++) pointList[pi++] = v[i + k];
     i += count;
   }

@@ -44,7 +44,7 @@ export type PeerTarget = string | typeof SELF | undefined;
 type SendFn<T> = (payload: T, target?: PeerTarget) => unknown;
 // The network layer's SELF loopback delivers with peerId === SELF (see
 // network/index.js's wrappedSend); a real peer delivers its string peerId.
-type RecvFn<T> = (handler: (payload: T, peerId: string | typeof SELF) => void) => void;
+type RecvFn<T> = (handler: (payload: T, peerId: string | typeof SELF) => unknown) => void;
 
 interface NetWebRoom {
   makeAction<T>(name: string): [SendFn<T>, RecvFn<T>];
@@ -148,9 +148,7 @@ export function start() {
 // docroot / the serving toggle so peers see it without waiting for the
 // next heartbeat. The presence protocol re-runs build() each time.
 export function broadcastHello() {
-  return promiseFrom(() => {
-    presence?.announce();
-  });
+  return promiseFrom(() => presence?.announce());
 }
 
 export function stop() {
@@ -174,10 +172,23 @@ export function stop() {
   notify();
 }
 
-function handleHello(payload: HelloPayload, peerId: string) {
-  if (!payload || typeof payload !== "object") return;
-  if (payload.v !== PROTOCOL_VERSION) return;
-  if (typeof payload.hostname !== "string" || typeof payload.pubkey !== "string") return;
+function isRosterHello(
+  value: unknown,
+): value is { v: number; hostname: string; pubkey: string; serving?: unknown } {
+  return (
+    typeof value === "object" &&
+    value !== null &&
+    "v" in value &&
+    value.v === PROTOCOL_VERSION &&
+    "hostname" in value &&
+    typeof value.hostname === "string" &&
+    "pubkey" in value &&
+    typeof value.pubkey === "string"
+  );
+}
+
+function handleHello(payload: unknown, peerId: string) {
+  if (!isRosterHello(payload)) return;
 
   // Stopped (or never) serving → ensure they're not listed.
   if (payload.serving === false) {

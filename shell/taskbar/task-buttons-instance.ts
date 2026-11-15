@@ -131,8 +131,9 @@ export function createTaskButtons(dependencies: TaskButtonsDependencies): Box {
   }
 
   function openContextMenu(x: number, y: number, menu: Menu) {
-    import("../../sdk/gui/menu.ts").then((m) =>
-      m.openContextMenu(x, y, menu, desktopEnvironment()),
+    const environment = desktopEnvironment();
+    environment.retirement.own(
+      import("../../sdk/gui/menu.ts").then((m) => m.openContextMenu(x, y, menu, environment)),
     );
   }
 
@@ -140,7 +141,7 @@ export function createTaskButtons(dependencies: TaskButtonsDependencies): Box {
     const win = model.win;
     const state = windowSystem(win).frameState();
     const minimized = state.minimized;
-    const maximized = state.maximized ?? false;
+    const maximized = state.maximized;
     const active = state.active;
     const appId = win.app();
     const pinTarget = appId ? appPath(appId) : null;
@@ -159,20 +160,18 @@ export function createTaskButtons(dependencies: TaskButtonsDependencies): Box {
     if (pinTarget) {
       menu.add(new Menu().separator());
       menu.add(
-        new Menu(pinned ? "Unpin from Taskbar" : "Pin to Taskbar").onClick(() => {
-          void (async () => {
-            if (pinned) {
-              const pinPath = await findPinByTarget(pinTarget);
-              if (pinPath) unpinFromQuickLaunch(pinPath);
-            } else if (appId) {
-              const entry = appsById[appId];
-              pinToQuickLaunch({
-                name: entry?.label || appId,
-                target: pinTarget,
-                icon: entry?.icon ? glyphFromName(entry.icon) : null,
-              });
-            }
-          })();
+        new Menu(pinned ? "Unpin from Taskbar" : "Pin to Taskbar").onClick(async () => {
+          if (pinned) {
+            const pinPath = await findPinByTarget(pinTarget);
+            if (pinPath) await unpinFromQuickLaunch(pinPath);
+          } else if (appId) {
+            const entry = appsById[appId];
+            await pinToQuickLaunch({
+              name: entry?.label || appId,
+              target: pinTarget,
+              icon: entry?.icon ? glyphFromName(entry.icon) : null,
+            });
+          }
         }),
       );
     }

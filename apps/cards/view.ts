@@ -30,6 +30,7 @@ import {
   ListView,
   Badge,
 } from "../../sdk/gui/toolkit.ts";
+import { mountedEnvironmentOf } from "../../sdk/gui/environment.ts";
 import { mountView, onCleanup, type ViewCx } from "../../sdk/gui/view.ts";
 
 import {
@@ -71,6 +72,14 @@ function cardsView(cx: ViewCx): {
   focusTitle: () => void;
   selectCard: (id: string) => void;
 } {
+  const retirement = mountedEnvironmentOf(cx.window)?.retirement;
+  const ownCompletion = (completion: Promise<unknown>): void => {
+    if (retirement) retirement.own(completion);
+    else
+      completion.catch((error: unknown) => {
+        console.error("[cards] loading failed:", error);
+      });
+  };
   const deck = signal<Card[]>([]);
   const activeId = signal<string | null>(null);
   const refresh = (): void => {
@@ -477,11 +486,13 @@ function cardsView(cx: ViewCx): {
       syncEditor();
     }),
   );
-  loadAll().then(() => {
-    refresh();
-    syncEditor();
-    refreshOnlineRoster();
-  });
+  ownCompletion(
+    loadAll().then(() => {
+      refresh();
+      syncEditor();
+      ownCompletion(refreshOnlineRoster());
+    }),
+  );
 
   return {
     root: win,

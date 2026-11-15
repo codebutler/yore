@@ -548,7 +548,7 @@ async function handleMessage(m: WorkerMessage, v86Host: V86WorkerHost): Promise<
           }
           // Same normalization for any additional pc-VFS 9p devices (#643).
           for (const dev of emulator?.v86?.cpu?.devices?.virtio_9p_extra || []) {
-            if (dev?.handle_fn && !(dev.tag_bufchain instanceof Map)) dev.tag_bufchain = new Map();
+            if (dev.handle_fn && !(dev.tag_bufchain instanceof Map)) dev.tag_bufchain = new Map();
           }
           // Apply the durable HDA dirty-block overlay (host-unpacked CBHD →
           // libv86 buffer.set_state shape) before the guest runs.

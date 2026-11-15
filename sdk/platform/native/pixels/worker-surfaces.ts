@@ -4,7 +4,7 @@
 import { registerNativeWorkerSurface } from "../canvas-worker-transfer.ts";
 import type { SkiaApi } from "../../renderer/skia-api.ts";
 import type { SkiaWorkerSurfaces } from "../../renderer/skia-renderer.ts";
-import type { WorkerFrameMessage } from "../../../std/worker-frame-protocol.ts";
+import { isRecord } from "../../../std/record.ts";
 
 const MAX_PIXELS = 16_777_216;
 
@@ -42,13 +42,15 @@ export function createNativePixelWorkerSurfaces(kit: SkiaApi): NativePixelWorker
       );
       let open = true;
       let pending: { width: number; height: number; pixels: Uint8ClampedArray } | null = null;
-      channel.port1.onmessage = (event: MessageEvent<WorkerFrameMessage>) => {
+      channel.port1.onmessage = (event: MessageEvent<unknown>) => {
         const message = event.data;
-        if (message?.type !== "frame" || !("pixels" in message)) return;
+        if (!isRecord(message) || message.type !== "frame") return;
         const { width: frameWidth, height: frameHeight, pixels } = message;
         if (
           open &&
+          typeof frameWidth === "number" &&
           Number.isSafeInteger(frameWidth) &&
+          typeof frameHeight === "number" &&
           Number.isSafeInteger(frameHeight) &&
           frameWidth > 0 &&
           frameHeight > 0 &&

@@ -194,7 +194,8 @@ export async function verifyBytes(
   sig: Uint8Array,
 ): Promise<boolean> {
   try {
-    return await schnorr.verifyAsync(sig, message, hexToBytes(pubkeyHex));
+    const verified: unknown = await schnorr.verifyAsync(sig, message, hexToBytes(pubkeyHex));
+    return verified === true;
   } catch {
     return false;
   }

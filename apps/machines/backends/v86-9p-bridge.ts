@@ -15,7 +15,7 @@
 
 /**
  * @param {{
- *   server: { handle: (bytes: Uint8Array, cid: number) => Promise<Uint8Array> | Uint8Array },
+ *   server: { handle: (bytes: Uint8Array, cid: number) => Promise<Uint8Array | null> | Uint8Array | null },
  *   cid: number,
  *   postReply: (id: number, bytes: Uint8Array) => void,
  *   onError?: (...args: unknown[]) => void,
@@ -27,12 +27,15 @@ export function createNinePBridge({
   postReply,
   onError = console.warn,
 }: {
-  server: { handle: (bytes: Uint8Array, cid: number) => Promise<Uint8Array> | Uint8Array };
+  server: {
+    handle: (bytes: Uint8Array, cid: number) => Promise<Uint8Array | null> | Uint8Array | null;
+  };
   cid: number;
   postReply: (id: number, bytes: Uint8Array) => void;
   onError?: (...args: unknown[]) => void;
 }) {
   let closed = false;
+  const isClosed = () => closed;
   return {
     cid,
     /** @param {number} id @param {Uint8Array} bytes */
@@ -48,7 +51,7 @@ export function createNinePBridge({
         onError("9p/virtio: handle threw:", err);
         return;
       }
-      if (!closed && reply) postReply(id, reply);
+      if (!isClosed() && reply) postReply(id, reply);
     },
     /** Stop forwarding (VM shutdown) — late server replies are dropped. */
     close() {

@@ -94,7 +94,9 @@ test("reentrant event replacement does not notify remaining listeners for the ol
   const media = createAudioMedia();
   try {
     let called = 0;
-    media.onEnded(() => media.source("replacement"));
+    media.onEnded(() => {
+      media.source("replacement");
+    });
     media.onEnded(() => called++);
     media.source("first");
     emissions[0]("ended");
@@ -131,7 +133,12 @@ test("cleanup preserves throw undefined and attempts independent owners", async 
     const failure = await end().catch((error: unknown) => error);
     expect(releases).toBe(2);
     expect(failure).toBeInstanceOf(AggregateError);
-    expect(failure.errors.map((e: AggregateError) => e.errors)).toEqual([[undefined], [undefined]]);
+    if (!(failure instanceof AggregateError)) throw new Error("Expected aggregate cleanup failure");
+    expect(
+      failure.errors.map((error: unknown) =>
+        error instanceof AggregateError ? error.errors : error,
+      ),
+    ).toEqual([[undefined], [undefined]]);
   } finally {
     unbind();
   }

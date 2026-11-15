@@ -115,7 +115,9 @@ export function createYoreLink<TEntry extends object>({
     flagLog(
       "yore.yorelink.debug",
       `${scheme}-collab`,
-      ...values.map((value) => (typeof value === "function" ? value() : value)),
+      ...values.map((value): unknown =>
+        typeof value === "function" ? Reflect.apply(value, undefined, []) : value,
+      ),
     );
   };
 
@@ -187,7 +189,7 @@ export function createYoreLink<TEntry extends object>({
       binding,
       hooks,
     );
-    const link = buildJoinUrl({ scheme, secret, hostPubkey: id?.signingPubkey });
+    const link = buildJoinUrl({ scheme, secret, hostPubkey: id.signingPubkey });
     if (typeof hooks.onStart === "function") {
       try {
         hooks.onStart(link);
@@ -314,13 +316,18 @@ export function createYoreLink<TEntry extends object>({
         onTeardown: () => {
           if (!session || session.leaving) return;
           if (sharedEntry) {
-            leaveSession().then(() => {
-              if (typeof hooks.onStop === "function") {
-                try {
-                  hooks.onStop();
-                } catch {}
-              }
-            });
+            // Returning this chain would make transport teardown await itself.
+            leaveSession()
+              .then(() => {
+                if (typeof hooks.onStop === "function") {
+                  try {
+                    hooks.onStop();
+                  } catch {}
+                }
+              })
+              .catch((error: unknown) => {
+                console.error(`[${scheme}/collab] teardown failed:`, error);
+              });
           }
         },
       },
@@ -356,9 +363,13 @@ export function createYoreLink<TEntry extends object>({
   // A network drop tears the room down; y-session fires onTeardown which
   // lands at leaveSession. This handles the symmetric "was already offline"
   // case — no auto-rejoin in v1.
-  networkState.on((next: string, prev: string) => {
+  networkState.on((next: string, prev: string | undefined) => {
     if (prev === undefined) return;
-    if (prev === "online" && next !== "online" && sharedEntry) leaveSession();
+    if (prev === "online" && next !== "online" && sharedEntry) {
+      leaveSession().catch((error: unknown) => {
+        console.error(`[${scheme}/collab] teardown failed:`, error);
+      });
+    }
   });
 
   return { isSharing, startHost, startPeer, stopSharing, stopActive, pushLocal };

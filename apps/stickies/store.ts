@@ -54,7 +54,7 @@ export async function migrateLegacyNotes(dirIcon: FileIcon): Promise<void> {
   try {
     await vfsMkdir(STICKIES_DIR, { icon: dirIcon });
   } catch (err) {
-    const code = (err as { code?: string })?.code;
+    const code = typeof err === "object" && err !== null && "code" in err ? err.code : undefined;
     if (code !== "EEXIST" && code !== "EISDIR") {
       console.warn("[stickies] mkdir failed:", err);
     }

@@ -373,7 +373,9 @@ export const floatDockPanel: Pick<DockFloatHost, "open" | "close"> = {
         height: rect.height,
         minWidth: 120,
         minHeight: 80,
-        onClose: () => request.onClose(),
+        onClose: () => {
+          request.onClose();
+        },
       },
       (tool) => tool,
     );
@@ -547,7 +549,11 @@ export function editorWindowTearOff<T extends DocumentLayoutTab>(
     });
     const built = layout as DocumentLayout<T> | null;
     built?.onEmpty(() => {
-      if (win.lifecycle === "mounted") closeWindow(win);
+      if (win.lifecycle === "mounted") {
+        void closeWindow(win).catch((error: unknown) => {
+          console.error("[toolkit-app] closing an empty dock window failed:", error);
+        });
+      }
     });
     const restore = request.restore;
     if (restore) {

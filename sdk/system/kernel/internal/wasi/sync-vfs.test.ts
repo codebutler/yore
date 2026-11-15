@@ -9,10 +9,10 @@ import {
   toAsyncVfs,
 } from "./sync-vfs.ts";
 
-const dec = (b) => new TextDecoder().decode(b);
-const enc = (s) => new TextEncoder().encode(s);
-function expectCode(fn, code) {
-  let error;
+const dec = (b: Uint8Array) => new TextDecoder().decode(b);
+const enc = (s: string) => new TextEncoder().encode(s);
+function expectCode(fn: () => unknown, code: string): void {
+  let error: unknown;
   try {
     fn();
   } catch (caught) {

@@ -858,7 +858,7 @@ export function create() {
       } else if (room.isOp(me)) {
         settle();
         void room
-          .setTopic(opts.topic!)
+          .setTopic(opts.topic)
           .then((applied) => {
             report(applied ? "applied" : "skipped", applied ? undefined : "not op");
           })
@@ -918,7 +918,7 @@ export function create() {
     }
     const id = currentIdentity();
     if (!id) throw new TypeError("Cannot send a chat invitation without a current identity");
-    const inner = { roomSlug: slug, fromName: id.screenName!, password, ts: Date.now() };
+    const inner = { roomSlug: slug, fromName: id.screenName, password, ts: Date.now() };
     const envelope = await encryptForPeerAsMe(inner, rec.ecdhPubkey);
     const sig = await signAsMe(envelope);
     const actions = getLobbyActions();

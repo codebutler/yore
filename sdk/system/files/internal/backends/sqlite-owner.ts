@@ -48,7 +48,11 @@ export function createSqliteOwner(databasePath: string) {
             probe.exec("BEGIN EXCLUSIVE");
             probe.exec("ROLLBACK");
           } catch (error) {
-            if ((error as { code?: string })?.code !== "SQLITE_BUSY") throw error;
+            const code =
+              typeof error === "object" && error !== null && "code" in error
+                ? error.code
+                : undefined;
+            if (code !== "SQLITE_BUSY") throw error;
             alive.add(owner);
           }
         } finally {

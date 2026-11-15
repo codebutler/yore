@@ -303,7 +303,7 @@ async function boot(host: WaylandWindowHost): Promise<WaylandCompositor> {
   };
 
   const ready = new Promise<void>((resolve, reject) => {
-    worker.onerror = (event) => {
+    worker.onerror = (event: { message: string; preventDefault?(): void }) => {
       event.preventDefault?.();
       reject(new Error(`Wayland compositor worker failed: ${event.message}`));
     };
@@ -350,7 +350,8 @@ async function boot(host: WaylandWindowHost): Promise<WaylandCompositor> {
           }
           if (wlDebug)
             console.debug(`[wayland] pushIn client=${data.clientId} ${String(data.bytes.length)}B`);
-          return pushIn(data.clientId, data.bytes, data.fds);
+          pushIn(data.clientId, data.bytes, data.fds);
+          return;
         case "guest-pipe-write":
           return guestPipes?.write(data.pipe, data.bytes);
         case "guest-pipe-close":
@@ -709,7 +710,12 @@ async function boot(host: WaylandWindowHost): Promise<WaylandCompositor> {
   // on the final configure. It's part of the dedup key so the resize-end configure
   // (resizing flips true→false, often at an unchanged size) is always sent — without it
   // the guest stays in its resize state and the resize cursor sticks.
-  function configureGuestSize(record: SurfaceRecord, w: number, h: number, resizing: boolean) {
+  function configureGuestSize(
+    record: SurfaceRecord | null | undefined,
+    w: number,
+    h: number,
+    resizing: boolean,
+  ) {
     if (!record?.ref) return;
     w = Math.round(w);
     h = Math.round(h);
@@ -743,7 +749,7 @@ async function boot(host: WaylandWindowHost): Promise<WaylandCompositor> {
   // interactive-resize state (so a compositor-driven resize the guest was tracking
   // is cleared). The canvas fills the body at this point (the inset is re-applied on
   // the next idle paint), so its rect is the true content size.
-  function configureGuestToBody(record: SurfaceRecord) {
+  function configureGuestToBody(record: SurfaceRecord | null | undefined) {
     if (!record?.surface) return;
     const rect = record.surface.clientRect();
     sizeTrace("geometry settled; body", rect.width, rect.height);
@@ -961,8 +967,8 @@ async function boot(host: WaylandWindowHost): Promise<WaylandCompositor> {
     if (!anchor || !record.popup) return;
     const r = anchor.clientRect();
     const backing = anchor.backingSize();
-    const bw = parentRec?._bufW ?? backing.width;
-    const bh = parentRec?._bufH ?? backing.height;
+    const bw = parentRec._bufW ?? backing.width;
+    const bh = parentRec._bufH ?? backing.height;
     const sx = r.width / (bw || 1); // desktop px per buffer px
     const sy = r.height / (bh || 1);
     const rect = {

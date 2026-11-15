@@ -28,7 +28,7 @@ export async function issueWarn(targetPubkey: string) {
   const payload = { targetPubkey, signerPubkey: id.pubkey, ts: Date.now() };
   const sig = await signAsMe(payload);
   const actions = getLobbyActions();
-  if (!actions || !actions.sendWarn) return false;
+  if (!actions) return false;
   await actions.sendWarn({ ...payload, sig }, undefined);
   // Record locally too — we should see our own warn in our own tally.
   await recordWarning(targetPubkey, id.pubkey, payload.ts);

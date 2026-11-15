@@ -124,6 +124,7 @@ export async function startMilkdrop(
   let presets: readonly MilkdropPreset[] = [];
   let started = false;
   let disposed = false;
+  const isDisposed = (): boolean => disposed;
   let suspended = false;
   let stallTimer: ReturnType<typeof setTimeout> | undefined;
 
@@ -188,6 +189,7 @@ export async function startMilkdrop(
   signal.addEventListener("abort", abort, { once: true });
 
   let fatalText: string | null = null;
+  const lastFatalText = (): string | null => fatalText;
   const fail = (text: string) => {
     fatalText ??= text;
     if (!started) {
@@ -264,8 +266,8 @@ export async function startMilkdrop(
     await ready;
     signal.throwIfAborted();
     // It failed between "ready" and here: nobody could hear onError yet.
-    if (disposed)
-      throw new MilkdropUnavailableError(fatalText ?? "MilkDrop stopped while starting");
+    if (isDisposed())
+      throw new MilkdropUnavailableError(lastFatalText() ?? "MilkDrop stopped while starting");
   } catch (error) {
     await dispose();
     throw error;

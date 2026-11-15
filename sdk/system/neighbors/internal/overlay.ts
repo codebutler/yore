@@ -22,7 +22,7 @@ const transport = createOverlayTransport({
   peers: () =>
     getRoster()
       .filter((peer) => findPeerByPubkey(peer.pubkey) === peer.peerId)
-      .map((peer) => ({ peerId: String(peer.peerId), pubkey: peer.pubkey })),
+      .map((peer) => ({ peerId: peer.peerId, pubkey: peer.pubkey })),
   send(packet, peerId) {
     return getActions()?.sendIp6(packet, peerId);
   },

@@ -120,5 +120,7 @@ export async function dropOnFolder(
 function describe(err: unknown) {
   if (!err) return "unknown error";
   const e = err as { message?: string; code?: string };
+  // Preserve diagnostic coercion for legacy thrown values, including custom toString.
+  // oxlint-disable-next-line typescript/no-base-to-string
   return e.message || e.code || String(err);
 }

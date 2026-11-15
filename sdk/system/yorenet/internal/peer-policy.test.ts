@@ -4,7 +4,7 @@ import { parsePeerPolicy, peerPolicy } from "./peer-policy.ts";
 
 const asked: string[] = [];
 let answer: string | null = null;
-mock.module("../../dialog.ts", () => ({
+await mock.module("../../dialog.ts", () => ({
   messageDialog: (message: string) => {
     return fixturePromise(() => {
       asked.push(message);
@@ -13,7 +13,7 @@ mock.module("../../dialog.ts", () => ({
   },
 }));
 const notified: string[] = [];
-mock.module("../../notify.ts", () => ({
+await mock.module("../../notify.ts", () => ({
   notify: (text: string) => {
     notified.push(text);
   },

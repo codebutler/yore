@@ -32,7 +32,7 @@ export function serveWorkerWebSockets(
             extensions: socket.extensions,
           });
         });
-        socket.addEventListener("message", (event) => {
+        socket.addEventListener("message", (event: MessageEvent<string | ArrayBuffer>) => {
           send({ type: "message", id: request.id, data: event.data });
         });
         socket.addEventListener("error", () => {

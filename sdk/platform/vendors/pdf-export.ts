@@ -47,7 +47,7 @@ const RASTER_SCALE = 2; // html2canvas oversample for legible text
 // ── Plain text (Text) ────────────────────────────────────────────────
 // Lays out the text as real PDF text (Courier) with word-wrap +
 // pagination. Output is selectable + tiny, unlike a rasterized capture.
-export function pdfFromText(text: string, _opts = {}) {
+export function pdfFromText(text: unknown, _opts = {}) {
   const doc = new JsPdf({ unit: "pt", format: "letter", orientation: "portrait" });
   doc.setFont("courier", "normal");
   doc.setFontSize(11);
@@ -55,6 +55,8 @@ export function pdfFromText(text: string, _opts = {}) {
   const maxW = PAGE.w - MARGIN * 2;
   const bottom = PAGE.h - MARGIN;
   // splitTextToSize honours existing newlines AND wraps long lines.
+  // Public text exports retain JavaScript coercion of foreign values.
+  // oxlint-disable-next-line typescript/no-base-to-string
   const lines = doc.splitTextToSize(String(text ?? ""), maxW);
   let y = MARGIN + lineH;
   for (const line of lines) {
@@ -120,7 +122,8 @@ export async function pdfFromTallElement(el: HTMLElement, opts: RasterOpts = {})
     const slice = document.createElement("canvas");
     slice.width = canvas.width;
     slice.height = sliceH;
-    const ctx = slice.getContext("2d")!;
+    const ctx = slice.getContext("2d");
+    if (!ctx) throw new Error("No 2D context for PDF export");
     ctx.fillStyle = "#ffffff";
     ctx.fillRect(0, 0, slice.width, slice.height);
     ctx.drawImage(canvas, 0, y, canvas.width, sliceH, 0, 0, canvas.width, sliceH);
@@ -381,7 +384,7 @@ function awaitImages(el: HTMLElement) {
   return Promise.all(
     imgs.map((img) =>
       img.complete
-        ? null
+        ? Promise.resolve(null)
         : new Promise((res) => {
             img.addEventListener("load", res, { once: true });
             img.addEventListener("error", res, { once: true });

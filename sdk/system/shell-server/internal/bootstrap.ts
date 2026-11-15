@@ -37,7 +37,10 @@ function applyServing(on: boolean) {
     stopListeners();
     kickAll();
   }
-  if (lobby.isStarted()) lobby.broadcastHello();
+  if (lobby.isStarted())
+    lobby.broadcastHello().catch((error: unknown) => {
+      console.warn("[shell-server] re-announce failed:", error);
+    });
   notifyServicesChanged();
 }
 
@@ -75,7 +78,7 @@ export function start() {
     });
 
     unsubscribe = [
-      networkState.on((next: string, prev: string) => {
+      networkState.on((next: string, prev: string | undefined) => {
         if (prev === undefined) return;
         if (next === "online" && prev !== "online") {
           startLobbyIfOnline().catch((e: unknown) => {

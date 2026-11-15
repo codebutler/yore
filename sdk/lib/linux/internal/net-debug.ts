@@ -130,5 +130,11 @@ export function wrapNetForDebug(net: NetDevice): NetDevice {
       return netWriter.abort(reason);
     },
   });
-  return { readable, writable, setLinkUp: (up: boolean) => net.setLinkUp(up) };
+  return {
+    readable,
+    writable,
+    setLinkUp: (up: boolean) => {
+      net.setLinkUp(up);
+    },
+  };
 }

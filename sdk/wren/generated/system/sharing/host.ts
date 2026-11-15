@@ -43,7 +43,7 @@ export const bindings: readonly ServiceBinding[] = [
     onSharedFoldersChange: (a, c) => {
       let live = false;
       const off = M.sharedFolders.on((next, prev) => {
-        if (live) a.fn({ e: { value: [...next], previous: nul([...prev]) } });
+        if (live) a.fn({ e: { value: [...next], previous: prev == null ? null : [...prev] } });
       });
       live = true;
       c.signal.addEventListener(

@@ -252,7 +252,9 @@ function viewerView(window: Window, h: ViewerViewHandlers): ViewerViewHandle {
       .expanded([...outlineExpanded.get()])
       .value(outlineValue.get());
   });
-  outlineTree.onSelect((id) => h.onOutlineSelect(id));
+  outlineTree.onSelect((id) => {
+    h.onOutlineSelect(id);
+  });
   const outlineEmpty = new EmptyState("No contents in this document", {
     variant: "padded-overlay",
   });
@@ -319,7 +321,9 @@ function viewerView(window: Window, h: ViewerViewHandlers): ViewerViewHandle {
         .selectedStyle(new Style().background(accent(0.18)))
         .child(pageTag)
         .child(snippet)
-        .onClick(() => h.onMatchClick(item.k));
+        .onClick(() => {
+          h.onMatchClick(item.k);
+        });
       return row;
     },
     new Box().flexCol(),

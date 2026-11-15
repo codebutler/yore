@@ -166,7 +166,9 @@ export function buildResourceFork(
       putU16(ro, r.id & 0xffff);
       putU16(ro + 2, 0xffff); // no name
       out[ro + 4] = 0; // attrs
-      putU24(ro + 5, dataOffsets.get(r)!);
+      const offset = dataOffsets.get(r);
+      if (offset === undefined) throw new Error("Resource has no data offset");
+      putU24(ro + 5, offset);
       putU32(ro + 8, 0);
       ro += 12;
       refOff += 12;

@@ -24,9 +24,7 @@ export interface Nip05Address {
  * ```
  */
 export function parseNip05(fullname: string): Nip05Address | null {
-  const m = String(fullname || "")
-    .trim()
-    .match(NIP05_RE);
+  const m = (fullname || "").trim().match(NIP05_RE);
   if (!m) return null;
   return { name: m[1] || "_", domain: m[2] };
 }
@@ -73,7 +71,7 @@ export async function verifyNip05(pubkey: string, nip05: string): Promise<Nip05S
       return "failed";
     }
     const json = (await res.json()) as { names?: Record<string, string> };
-    const resolved = json?.names?.[parsed.name];
+    const resolved = json.names?.[parsed.name];
     const status: Nip05Status =
       typeof resolved === "string" && resolved.toLowerCase() === pubkey.toLowerCase()
         ? "verified"

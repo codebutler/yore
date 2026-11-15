@@ -179,6 +179,23 @@ A program reads what another module owns through that owner's API (`appWindows(i
 - **Before pushing, run all four CI gates — not just tsc + tests.** PR CI (`.github/workflows`) runs `bun run typecheck`, `bun run lint` (oxlint, **zero warnings tolerated**), `bun run format:check` (oxfmt), and `bun run test` in one job; any one red blocks the merge. `bunx tsc` + raw `bun test` passing is **not** enough — lint and format are separate gates, and `bun run test` uses the CI wrapper's worker limit, timeout, and retry policy. Run `bun run lint && bun run format:check && bun run typecheck && bun run test` locally first; `bun run format` (no `:check`) auto-fixes formatting, `bun run lint:fix` auto-fixes lint. These gates run for PRs and again after merging to `main`. **Do not commit `blog/feed.xml` or `apps/help/sdk-index.json`** — `rebuild-catalogs.yml` regenerates them on `main` (and `wrench-integration`) after merge.
 - **Authoring/editing a workflow: pin Node 22 for any ambient-node step.** Any `.github/workflows` `run:` step that calls `node`/`npx`/`bunx <node-CLI>` (notably `wrangler`) inherits the runner's ambient Node v20 and breaks when the tool needs newer (wrangler now requires ≥22). Add `actions/setup-node@v4` with `node-version: "22"` before `setup-bun`. JS `uses:` actions and pure-bun/rclone steps don't need it. Full rule + per-workflow audit: `.claude/rules/ci-workflows.md`.
 
+## Type-aware lint
+
+`bun run lint` and `bun run lint:fix` use the strict type-aware Oxlint rules in
+`.oxlintrc.json`; `lint:strict` is an alias configuration for the same rules.
+The gate covers `apps`, `sdk`, `shell`, and `scripts`, including tests, with zero
+warnings and no existing-debt baseline. `oxlint-tsgolint` supplies the type-aware
+backend; keep it installed alongside Oxlint.
+
+Fix the producer contract when an erased or inaccurate type causes a finding.
+Decode external data as `unknown` and validate the fields that are consumed.
+Keep receiver binding, asynchronous ordering, and teardown checks intact. An
+async callback needs an explicit Promise contract or a real owner for rejection
+handling. A local rule exception must explain a specific intentional operation
+(such as protocol string coercion), never stand in for migration debt. Unused
+disable directives fail the gate. `scripts/lint-config.test.mjs` checks that the
+actual default configuration rejects unsafe assignments and floating promises.
+
 ## TypeScript (on-the-fly transpile, no build step)
 
 - **TypeScript 7 checks the project; TypeScript 6 powers AST scripts.** `@typescript/native` aliases TypeScript 7 and owns the `tsc` binary. TypeScript 7 has no programmatic compiler API, so `typescript-api` aliases 6.0.2 for the repository's AST-based checks. Do not use `typescript-api` for project typechecking.

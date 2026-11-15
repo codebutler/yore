@@ -52,7 +52,9 @@ export async function loadKitTextRaster(root: string): Promise<SoftwareTextRaste
     if (!font) {
       const parsed = parseCssFont(css);
       const file = parsed.bold ? FACES[parsed.family].bold : FACES[parsed.family].regular;
-      font = new kit.Font(typefaces.get(file)!, parsed.size);
+      const typeface = typefaces.get(file);
+      if (!typeface) throw new Error(`text raster: missing loaded face ${file}`);
+      font = new kit.Font(typeface, parsed.size);
       font.setEdging(kit.FontEdging.AntiAlias);
       fonts.set(css, font);
     }

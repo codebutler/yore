@@ -92,6 +92,9 @@ export function startPlaybackLoop({
   let cancelFrame: (() => void) | null = null;
   let stopped = false;
   let ended = false;
+  // Observers below can reentrantly stop playback or complete the song.
+  const isStopped = () => stopped;
+  const hasEnded = () => ended;
   function tickClock() {
     if (stopped) return;
     // Backend stopped externally (pause/stop/seek-then-pause): bail out
@@ -114,13 +117,13 @@ export function startPlaybackLoop({
       return;
     }
     onClock?.(pos);
-    if (!stopped) cancelClock = scheduler.delay(100, tickClock);
+    if (!isStopped()) cancelClock = scheduler.delay(100, tickClock);
   }
   function tickFrame() {
     if (stopped || ended || !backend.playing) return;
     const pos = backend.getPositionSec();
     if (pos < midi.duration) onTick?.(pos);
-    if (!stopped && !ended) cancelFrame = scheduler.frame(tickFrame);
+    if (!isStopped() && !hasEnded()) cancelFrame = scheduler.frame(tickFrame);
   }
   cancelClock = scheduler.delay(100, tickClock);
   cancelFrame = scheduler.frame(tickFrame);

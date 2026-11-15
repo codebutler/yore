@@ -254,12 +254,16 @@ export async function hostMatch(matchId: string) {
   // matches map stays empty even though the match room exists.
   await joinLobby();
   startAnnouncingMatch(matchId);
+  // syncBuzzRoom catches the entire best-effort presence operation internally.
+  // oxlint-disable-next-line typescript/no-floating-promises
   syncBuzzRoom("in-match");
   return match;
 }
 
 export async function joinMatch(matchId: string, routerPubkey?: string | null) {
   await beginMatch(matchId, /* asRouter */ false, routerPubkey);
+  // syncBuzzRoom catches the entire best-effort presence operation internally.
+  // oxlint-disable-next-line typescript/no-floating-promises
   syncBuzzRoom("in-match");
   return match;
 }
@@ -417,6 +421,8 @@ export async function joinLobby() {
     return session.peers.delete(id);
   });
 
+  // syncBuzzRoom catches the entire best-effort presence operation internally.
+  // oxlint-disable-next-line typescript/no-floating-promises
   syncBuzzRoom("in-lobby");
   return lobby;
 }
@@ -442,6 +448,8 @@ export function leaveLobby() {
     }
     lobby.room.leave();
     lobby = null;
+    // syncBuzzRoom catches the entire best-effort presence operation internally.
+    // oxlint-disable-next-line typescript/no-floating-promises
     syncBuzzRoom("idle");
   });
 }

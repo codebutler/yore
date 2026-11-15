@@ -366,7 +366,7 @@ describe("DesktopWindowSystem", () => {
       expect(recording.renderer.focusRequests.map((request) => request.id)).toEqual([field.id]);
     } finally {
       system.dispose();
-      recording.environment.dispose?.();
+      recording.environment.dispose();
     }
   });
 

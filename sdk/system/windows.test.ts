@@ -462,7 +462,7 @@ test("workspace changes during flip minimize release animation state without sta
     complete = undefined;
     minimizeWindow(win);
     expect(complete).toBeDefined();
-    requireFixture(complete, "windows.test.ts:458: expected complete")();
+    complete();
     expect(win.frameState().minimized).toBe(true);
     expect(windowAnimationState(win).animating).toBe(false);
   } finally {

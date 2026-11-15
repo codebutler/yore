@@ -207,8 +207,8 @@ test("the full catalog opens, hides, quits, and recreates Calculator in Recordin
         if (!callbacks) beforeClose.set(window, (callbacks = new Set()));
         callbacks.add(callback);
         return () => {
-          callbacks?.delete(callback);
-          if (callbacks?.size === 0) beforeClose.delete(window);
+          callbacks.delete(callback);
+          if (callbacks.size === 0) beforeClose.delete(window);
         };
       },
     },
@@ -241,9 +241,10 @@ test("the full catalog opens, hides, quits, and recreates Calculator in Recordin
       "desktop-runtime-composition.test.ts:226: expected host.renderer.mounts.at(-1)",
     ).root.id,
   ).toBe(firstWindow.frameId());
-  expect(runtime.listRunningProcesses()).toContainEqual(
-    expect.objectContaining({ id: "calc", windowCount: 1 }),
-  );
+  expect(runtime.listRunningProcesses().find(({ id }) => id === "calc")).toMatchObject({
+    id: "calc",
+    windowCount: 1,
+  });
 
   first.hide?.();
   expect(firstWindow.frameState()).toMatchObject({ closed: true, visible: false });

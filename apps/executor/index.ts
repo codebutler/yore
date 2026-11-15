@@ -60,7 +60,7 @@ import { readLocalStorageResult, writeLocalStorage } from "../../sdk/platform/st
 // opens it from the Browser.
 
 function isDiskImage(entry: { origName?: string; name?: string }): boolean {
-  return /\.(img|dsk|hfv)$/i.test(String(entry.origName || entry.name || ""));
+  return /\.(img|dsk|hfv)$/i.test(entry.origName || entry.name || "");
 }
 
 interface PlaceResult {
@@ -90,14 +90,19 @@ async function foldRawMacBinary(vfs: typeof VfsModule, path: string) {
   }
 }
 
-async function bringFileToMac(entry: {
-  path?: string;
-  name?: string;
-  label?: string;
-  origName?: string;
-}): Promise<PlaceResult> {
-  const path = entry?.path;
-  if (!path) return { placed: true, startupApp: null }; // nothing to place — just boot
+async function bringFileToMac(
+  entry:
+    | {
+        path?: string;
+        name?: string;
+        label?: string;
+        origName?: string;
+      }
+    | null
+    | undefined,
+): Promise<PlaceResult> {
+  if (!entry?.path) return { placed: true, startupApp: null }; // nothing to place — just boot
+  const path = entry.path;
 
   const vfs = await import("../../sdk/system/files.ts");
   const diskImage = isDiskImage(entry);
@@ -190,7 +195,7 @@ async function switchDecorations(
   // quitApp resolves before the deferred teardown drops the record (it
   // waits out the window fade) — relaunching against the dying record
   // would just poke the old instance. Wait for the record to clear.
-  for (let i = 0; i < 50 && getProc("executor"); i++) {
+  for (let i = 0; i < 50 && Boolean(getProc("executor")); i++) {
     await new Promise((r) => setTimeout(r, 100));
   }
   void openApp("executor");
@@ -619,7 +624,7 @@ function createManager() {
     // images still take the organize-into-Mac path below, and "Move to Mac"
     // stays available as an explicit choice.)
     const e = entry as { path?: string; name?: string };
-    const path = e?.path;
+    const path = e.path;
     const inside = !path || path === MAC_DIR || path.startsWith(MAC_DIR + "/");
     if (path && !inside) {
       const vfs = await import("../../sdk/system/files.ts");

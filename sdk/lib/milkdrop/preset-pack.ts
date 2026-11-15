@@ -42,6 +42,25 @@ interface IndexRow {
   readonly length: number;
 }
 
+function isIndexRow(value: unknown): value is IndexRow {
+  return (
+    typeof value === "object" &&
+    value !== null &&
+    "path" in value &&
+    typeof value.path === "string" &&
+    "kind" in value &&
+    (value.kind === "preset" || value.kind === "texture") &&
+    "offset" in value &&
+    typeof value.offset === "number" &&
+    Number.isSafeInteger(value.offset) &&
+    value.offset >= 0 &&
+    "length" in value &&
+    typeof value.length === "number" &&
+    Number.isSafeInteger(value.length) &&
+    value.length >= 0
+  );
+}
+
 /** Code-point order, so a pack is byte-identical on every machine and locale. */
 function byPath(a: PackEntry, b: PackEntry): number {
   return a.path < b.path ? -1 : a.path > b.path ? 1 : 0;
@@ -84,7 +103,8 @@ export function decodePresetPack(bytes: Uint8Array): PresetPack {
   const indexLength = view.getUint32(8, true);
   const base = HEADER + indexLength;
   if (base > bytes.length) throw new Error("preset pack index runs past the end");
-  const rows: IndexRow[] = JSON.parse(new TextDecoder().decode(bytes.subarray(HEADER, base)));
+  const rows: unknown = JSON.parse(new TextDecoder().decode(bytes.subarray(HEADER, base)));
+  if (!Array.isArray(rows) || !rows.every(isIndexRow)) throw new Error("invalid preset pack index");
   const slice = (row: IndexRow): Uint8Array => {
     const start = base + row.offset;
     if (start + row.length > bytes.length) {

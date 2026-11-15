@@ -12,7 +12,7 @@ test("a task button's control id is keyed on the window's frame identity", () =>
   expect(String(windowSystem(win).frameId())).not.toBe(taskButtonIdentity(win));
 });
 
-function mountWin(frame: ConstructorParameters<typeof Window>[0]["frame"]) {
+function mountWin(frame: NonNullable<ConstructorParameters<typeof Window>[0]>["frame"]) {
   const win = new Window({ frame });
   const mounted = win.mount(new RecordingRenderer(), "desktop");
   return {

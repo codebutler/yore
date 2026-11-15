@@ -1029,3 +1029,29 @@ describe("linux-store", () => {
     );
   });
 });
+
+it.each([
+  { raw: null, expected: null },
+  { raw: 42, expected: null },
+  { raw: { generation: "2" }, expected: null },
+  { raw: { mode: "invalid" }, expected: null },
+  {
+    raw: { generation: 2, mode: "mmu", extra: { retained: true } },
+    expected: { generation: 2, mode: "mmu", extra: { retained: true } },
+  },
+])(
+  "legacy boot mirror admits checked manifest fields without stripping metadata %j",
+  async ({ raw, expected }) => {
+    const v = memVfs();
+    const dir = linuxBootCurrentDir();
+    await v.write(`${dir}/vmlinux.wasm`, { type: "file", blob: new Blob([new Uint8Array([1])]) });
+    await v.write(`${dir}/initramfs.cpio.gz`, {
+      type: "file",
+      blob: new Blob([new Uint8Array([2])]),
+    });
+    await v.write(`${dir}/manifest.json`, { type: "file", body: JSON.stringify(raw) });
+    const mirror = await loadBootMirror(v);
+    expect(mirror).not.toBeNull();
+    expect(mirror?.manifest).toEqual(expected);
+  },
+);

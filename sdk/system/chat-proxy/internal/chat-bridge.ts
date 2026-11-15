@@ -108,6 +108,10 @@ export interface BridgeHandlers {
   onPeerOffline?: (pubkey: string) => void;
 }
 
+function hasGuestIdentity(handlers: BridgeHandlers): boolean {
+  return Boolean(handlers.identity);
+}
+
 const roomHandlers = new Map<string, Set<BridgeHandlers>>();
 let lobbyWired = false;
 const proxySessions = new Set<BridgeHandlers>();
@@ -258,7 +262,7 @@ function wireLobbyOnce(): Promise<void> {
 }
 
 export async function acquireBridge(handlers: BridgeHandlers): Promise<() => void> {
-  if (!handlers.identity) throw new Error("acquireBridge: missing guest identity");
+  if (!hasGuestIdentity(handlers)) throw new Error("acquireBridge: missing guest identity");
   await ensureBuzzService("proxy");
   await wireLobbyOnce();
   proxySessions.add(handlers);
@@ -453,11 +457,11 @@ export async function joinBridgeRoom(slug: string, handlers: BridgeHandlers): Pr
         // Skip password-room envelopes for the proxy MVP.
         if (p.ciphertext && !p.fromPubkey) return;
         const checked = await checkRoomLine(payload, s);
-        if (!checked.ok || !p.body) return;
+        if (!checked.ok || !p.body || !p.fromPubkey) return;
         const text = p.body.text || "";
         const action = !!p.body.action;
         for (const h of roomHandlers.get(s) || []) {
-          h.onChat?.(s, p.fromPubkey!, p.screenName || "?", text, action);
+          h.onChat?.(s, p.fromPubkey, p.screenName || "?", text, action);
         }
       });
     }

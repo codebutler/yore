@@ -289,6 +289,7 @@ export function createRootlessCompositor(
   const views = new Map<number, GuestView>();
   let raf = 0;
   let disposed = false;
+  const isDisposed = (): boolean => disposed;
   type GuestCursor =
     | { readonly type: "named"; readonly value: "default" | "none" }
     | {
@@ -709,7 +710,7 @@ export function createRootlessCompositor(
       }
       // Keep the rAF pump alive too — headless Chromium can pause rAF while
       // timers still fire (blog/2026-07-22-run-from-nowhere.md).
-      if (!raf && !disposed) raf = requestFrame(tick);
+      if (!raf && !isDisposed()) raf = requestFrame(tick);
       if (performance.now() < mountCatchupUntil) {
         mountCatchupTimer = setTimeout(pulse, 32);
       }
@@ -1189,7 +1190,7 @@ export function createRootlessCompositor(
       }
 
       // Shell strip: same focus gate as the menubar (see chromeShown).
-      if (view.shell && view.window) {
+      if (view.shell) {
         view.window.setVisibility(chromeShown);
         if (!chromeShown) continue; // skip blits while hidden
       }
@@ -1203,7 +1204,7 @@ export function createRootlessCompositor(
         view.image = makeCanvasPixels(w, h);
         view.lastDirtySeq = 0; // force full reblit
         fitView(view);
-      } else if (view.window) {
+      } else {
         // Self-heal: async mount's first fitView can race a later guest
         // shrink, or run while offsetWidth is still 0 and skip — leave the
         // frame at the stale mount size. Also re-assert position: cluster
@@ -1240,7 +1241,7 @@ export function createRootlessCompositor(
         );
         const t = decodeTitle(titleBytes) || "Mac";
         view.setTitle(t);
-        view.window?.title(t);
+        view.window.title(t);
       }
 
       blit(view, slotW);

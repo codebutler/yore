@@ -42,7 +42,8 @@ function loadVoicesJson(): Promise<MacinTalkVoicesJson> {
 
 async function fetchInto(m: MacinTalkModule, url: URL | RequestInfo, memfsPath: string) {
   const r = await fetch(url);
-  if (!r.ok) throw new Error(`${url} ${String(r.status)}`);
+  // oxlint-disable-next-line typescript/no-base-to-string -- Request, URL, and string inputs keep native String conversion in the error message.
+  if (!r.ok) throw new Error(`${String(url)} ${String(r.status)}`);
   m.FS.writeFile(memfsPath, new Uint8Array(await r.arrayBuffer()));
 }
 

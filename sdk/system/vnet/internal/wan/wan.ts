@@ -221,9 +221,15 @@ export function enableWan(tun: WanTun, cfg: WanConfig, deps: WanDeps = {}): WanH
       dbg("tcp connect", dest, "connected?", client.connected);
       const stream = client.open("tcp", host, destPort);
       // Guest → internet.
-      conn.onData = (data) => stream.send(data);
-      conn.onShutdown = () => stream.close();
-      conn.onClose = () => stream.close();
+      conn.onData = (data) => {
+        stream.send(data);
+      };
+      conn.onShutdown = () => {
+        stream.close();
+      };
+      conn.onClose = () => {
+        stream.close();
+      };
       // Internet → guest.
       stream.onData = (data) => {
         if (wanDebugEnabled()) dbg("wisp→guest", dest, `${String(data.length)}B`);
@@ -261,10 +267,8 @@ export function enableWan(tun: WanTun, cfg: WanConfig, deps: WanDeps = {}): WanH
       for (;;) {
         const { value, done } = await reader.read();
         if (done) break;
-        if (value) {
-          if (wanDebugEnabled()) dbg("wan tun rx", wanRxSummary(value));
-          slirp.handleFrame(wrapIp(cfg.routerMac, value));
-        }
+        if (wanDebugEnabled()) dbg("wan tun rx", wanRxSummary(value));
+        slirp.handleFrame(wrapIp(cfg.routerMac, value));
       }
     } catch {
       // reader cancelled on disable, or the tap errored — either way, stop.

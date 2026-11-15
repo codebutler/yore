@@ -46,7 +46,7 @@ function memberName(node: ts.Node, sf: ts.SourceFile): string {
   };
   const name = own(node) ?? "(module)";
   const parent = node.parent;
-  if (parent && (ts.isClassDeclaration(parent) || ts.isInterfaceDeclaration(parent)))
+  if (ts.isClassDeclaration(parent) || ts.isInterfaceDeclaration(parent))
     return `${own(parent) ?? "(class)"}.${name}`;
   return name;
 }

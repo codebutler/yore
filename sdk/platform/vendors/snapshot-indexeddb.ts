@@ -24,6 +24,8 @@ export interface SnapshotIndexedDBOptions {
 
 type Handler = ((event: { target: unknown }) => void) | null;
 
+// The result type models IDBRequest.result even before asynchronous delivery.
+// oxlint-disable-next-line typescript/no-unnecessary-type-parameters
 class Request<T> {
   result: T | undefined;
   error: Error | null = null;
@@ -114,11 +116,14 @@ export function createSnapshotIndexedDB(options: SnapshotIndexedDBOptions) {
           let at = 0;
           const step = () => {
             const key = itemAt(keys, at++);
+            const record = key === undefined ? undefined : records.get(key);
+            if (key !== undefined && !record)
+              throw new Error("IndexedDB snapshot cursor record is missing");
             tx.deliver(
               request,
-              key === undefined
+              key === undefined || !record
                 ? null
-                : { primaryKey: key, key: records.get(key)!.timestamp, continue: step },
+                : { primaryKey: key, key: record.timestamp, continue: step },
             );
           };
           step();

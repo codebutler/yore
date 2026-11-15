@@ -56,7 +56,6 @@ export async function prepareFileDragExport(
   const entry = await files.stat(path);
   if (!entry || entry.type === "folder" || entry.type === "alias") return null;
   const blob = await files.readBlob(path);
-  if (!blob) throw new Error(`Cannot read export bytes: ${path}`);
   const mime = blob.type || "application/octet-stream";
   return { name: downloadName(path, mime), mime, bytes: new Uint8Array(await blob.arrayBuffer()) };
 }
@@ -155,9 +154,10 @@ function createExportSession() {
     dispose(): Promise<void> {
       return (closing ??= Promise.resolve().then(async () => {
         const settled = await Promise.allSettled(pending);
-        const errors = settled.flatMap((result) =>
-          result.status === "rejected" ? [result.reason] : [],
-        );
+        const errors: unknown[] = [];
+        for (const result of settled) {
+          if (result.status === "rejected") errors.push(result.reason);
+        }
         if (errors.length === 1) throw errors[0];
         if (errors.length) throw new AggregateError(errors, "File export cleanup failed");
       }));

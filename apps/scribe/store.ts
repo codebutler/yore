@@ -1,3 +1,4 @@
+import { mountedEnvironmentOf } from "../../sdk/gui/environment.ts";
 import { promiseFrom } from "../../sdk/std/promise.ts";
 // Scribe's path helpers and Wren error presentation.
 // Dictionary groups and completions live in sdk/system/scripting/internal/dictionary-model.ts.
@@ -465,6 +466,17 @@ function finishedStatus(entry: ScribeRuntimeState, result: number, failed: strin
   entry.watchdogEnded = false;
 }
 
+function disposeRuntimeVM(entry: ScribeRuntimeState, vm: WrenVM): void {
+  const caller = entry.callerWindow;
+  const retirement = caller ? mountedEnvironmentOf(caller)?.retirement : undefined;
+  const completion = vm.dispose();
+  if (retirement) retirement.own(completion);
+  else
+    completion.catch((error: unknown) => {
+      console.error("[scribe] VM disposal failed:", error);
+    });
+}
+
 async function ensureVM(entry: ScribeRuntimeState, epoch: number): Promise<WrenVM> {
   entry.vm = dropDeadVM(entry.vm);
   if (entry.vm) return entry.vm;
@@ -526,7 +538,7 @@ async function ensureVM(entry: ScribeRuntimeState, epoch: number): Promise<WrenV
   // Stop/close can happen during async startup. Dispose that late result
   // and never let it run source or replace a newer VM.
   if (entry.vmEpoch !== epoch) {
-    vm.dispose();
+    disposeRuntimeVM(entry, vm);
     throw new Error("wren: VM disposed");
   }
   entry.vm = vm;
@@ -557,7 +569,8 @@ export async function runEditor(entry: ScribeRuntimeState): Promise<void> {
     finishedStatus(entry, result, "Run finished with errors");
   } catch (e) {
     if (entry.vmEpoch !== epoch) return;
-    entry.vm?.dispose();
+    const failedVM = entry.vm;
+    if (failedVM) disposeRuntimeVM(entry, failedVM);
     entry.vm = null;
     entry.view.appendOutput(String((e as { message?: string } | undefined)?.message ?? e), "error");
     entry.view.setVmStatus("VM error", "error");
@@ -584,7 +597,8 @@ export async function runEditor(entry: ScribeRuntimeState): Promise<void> {
 /** End this window's VM lifetime: terminate it and drop its user state. */
 export function releaseVM(entry: ScribeRuntimeState): void {
   entry.vmEpoch++;
-  entry.vm?.dispose();
+  const previousVM = entry.vm;
+  if (previousVM) disposeRuntimeVM(entry, previousVM);
   entry.vm = null;
   entry.vmBusy = false;
   entry.foregroundBusy = false;
@@ -652,7 +666,8 @@ export async function submitReplLine(entry: ScribeRuntimeState, line: string): P
     finishedStatus(entry, result, "Last statement failed");
   } catch (e) {
     if (entry.vmEpoch !== epoch) return;
-    entry.vm?.dispose();
+    const failedVM = entry.vm;
+    if (failedVM) disposeRuntimeVM(entry, failedVM);
     entry.vm = null;
     entry.view.appendOutput(String((e as { message?: string } | undefined)?.message ?? e), "error");
     entry.view.setVmStatus("VM error", "error");

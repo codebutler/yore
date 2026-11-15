@@ -67,7 +67,9 @@ export async function bootstrapCanvasUi() {
     });
     cleanups.push(() => owner.dispose());
     const bootPresentation = createRetainedBootPresentation(host.environment);
-    cleanups.push(() => bootPresentation.dispose());
+    cleanups.push(() => {
+      bootPresentation.dispose();
+    });
     cleanups.push(bindBootPresentation(bootPresentation));
     const router = new DesktopInputRouter(
       host.inputRoots,
@@ -157,7 +159,9 @@ export async function bootstrapCanvasUi() {
         blur: () => {
           router.blur();
         },
-        resize: (publish) => router.recoverGeometry(publish),
+        resize: (publish) => {
+          router.recoverGeometry(publish);
+        },
       }),
     );
     let disposal: Promise<void> | null = null;

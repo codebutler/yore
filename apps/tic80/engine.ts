@@ -211,7 +211,9 @@ export async function bootEngine({ host }: BootEngineOptions): Promise<EngineIns
           break;
       }
     };
-    worker.onerror = (e: ErrorEvent) => console.warn("[tic80 worker]", e.message);
+    worker.onerror = (e: ErrorEvent) => {
+      console.warn("[tic80 worker]", e.message);
+    };
 
     // The SAB is SHARED (not transferred); the OffscreenCanvas is transferred.
     postCanvasToWorker(worker, transfer, {
@@ -272,7 +274,7 @@ export function shutdownEngine(): void {
   instance = null;
   bootPromise = null;
   if (!inst) return;
-  for (const fn of inst._cleanups || []) {
+  for (const fn of inst._cleanups) {
     try {
       fn();
     } catch {

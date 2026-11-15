@@ -78,11 +78,17 @@ export type LinuxStoreVfs = {
   remove(path: string): Promise<unknown>;
   list(path: string): Promise<Array<{ path?: string; name?: string }>>;
   /** Optional production hooks for mode-isolated large-Blob storage. */
-  writeLinuxDiskChunk?(mode: LinuxMode, path: string, blob: Blob): Promise<void>;
-  writeLinuxDiskChunks?(
+  writeLinuxDiskChunk?: (
+    this: LinuxStoreVfs,
+    mode: LinuxMode,
+    path: string,
+    blob: Blob,
+  ) => Promise<void>;
+  writeLinuxDiskChunks?: (
+    this: LinuxStoreVfs,
     mode: LinuxMode,
     chunks: Array<{ path: string; blob: Blob }>,
-  ): Promise<void>;
+  ) => Promise<void>;
   readLinuxDiskChunk?(mode: LinuxMode, path: string): Promise<Blob | undefined>;
   deleteLinuxDiskChunks?(mode: LinuxMode): Promise<void>;
 };
@@ -228,7 +234,7 @@ export async function saveLinuxState(
 }
 
 export async function saveStateDiskOverlay(
-  blob: Blob,
+  blob: Blob | null | undefined,
   v?: LinuxStoreVfs,
   mode: LinuxMode = "mmu",
 ): Promise<void> {
@@ -310,7 +316,7 @@ async function streamToBlob(stream: ReadableStream<Uint8Array>, type: string): P
     for (;;) {
       const { done, value } = await reader.read();
       if (done) break;
-      if (value?.byteLength) parts.push(value.slice());
+      if (value.byteLength) parts.push(value.slice());
     }
   } finally {
     reader.releaseLock();
@@ -358,16 +364,26 @@ async function stateDiskJournalFrames(
     }
 
     try {
-      const manifest = JSON.parse(
+      const value: unknown = JSON.parse(
         await (await vfs.readBlob(`${entry.path}/manifest.json`)).text(),
-      ) as StateDiskJournalManifest;
+      );
+      if (!value || typeof value !== "object") continue;
+      const manifest: {
+        version?: unknown;
+        size?: unknown;
+        chunks?: unknown;
+        encoding?: unknown;
+        storage?: unknown;
+      } = value;
       if (
         (manifest.version !== 1 &&
           manifest.version !== 2 &&
           manifest.version !== 3 &&
           manifest.version !== 4) ||
+        typeof manifest.size !== "number" ||
         !Number.isSafeInteger(manifest.size) ||
         manifest.size <= 0 ||
+        typeof manifest.chunks !== "number" ||
         !Number.isSafeInteger(manifest.chunks) ||
         manifest.chunks <= 0 ||
         (manifest.version === 2 && manifest.encoding !== "gzip") ||
@@ -410,14 +426,15 @@ async function writeStateDiskJournalFrame(
     await vfs.remove(frameDir);
   }
   await mkdirp(vfs, frameDir);
-  const externalChunks =
-    typeof vfs.writeLinuxDiskChunks === "function" || typeof vfs.writeLinuxDiskChunk === "function";
+  const writeChunks = vfs.writeLinuxDiskChunks;
+  const writeChunk = vfs.writeLinuxDiskChunk;
+  const externalChunks = typeof writeChunks === "function" || typeof writeChunk === "function";
 
   const bytes = overlay instanceof Blob ? new Uint8Array(await overlay.arrayBuffer()) : overlay;
   const chunks = splitDiskOverlayStream(bytes, JOURNAL_CHUNK_BYTES);
   let written = 0;
   onProgress?.(written, bytes.byteLength);
-  if (typeof vfs.writeLinuxDiskChunks === "function") {
+  if (typeof writeChunks === "function") {
     for (let start = 0; start < chunks.length; start += EXTERNAL_CHUNK_BATCH) {
       const batch = chunks.slice(start, start + EXTERNAL_CHUNK_BATCH);
       const records = await Promise.all(
@@ -429,7 +446,7 @@ async function writeStateDiskJournalFrame(
           };
         }),
       );
-      await vfs.writeLinuxDiskChunks(mode, records);
+      await writeChunks.call(vfs, mode, records);
       // Independent CBHD chunks each carry their own small stream header, so
       // their encoded byte lengths can slightly exceed the source overlay.
       written = Math.min(
@@ -444,8 +461,8 @@ async function writeStateDiskJournalFrame(
       const blob = await gzipStateDiskChunk(frame);
       const chunkName = `chunk-${String(index).padStart(8, "0")}`;
       const chunkPath = `${frameDir}/${chunkName}`;
-      if (externalChunks) {
-        await vfs.writeLinuxDiskChunk!(mode, chunkPath, blob);
+      if (typeof writeChunk === "function") {
+        await writeChunk.call(vfs, mode, chunkPath, blob);
       } else {
         await vfs.write(chunkPath, {
           type: "file",
@@ -712,6 +729,24 @@ export type BootMirrorManifest = {
   mode?: "mmu" | "nommu";
 };
 
+function isBootMirrorManifest(value: unknown): value is BootMirrorManifest {
+  if (!value || typeof value !== "object") return false;
+  const fields: {
+    system?: unknown;
+    kernelAbi?: unknown;
+    generation?: unknown;
+    nixosVersion?: unknown;
+    mode?: unknown;
+  } = value;
+  return (
+    (fields.system === undefined || typeof fields.system === "string") &&
+    (fields.kernelAbi === undefined || typeof fields.kernelAbi === "number") &&
+    (fields.generation === undefined || typeof fields.generation === "number") &&
+    (fields.nixosVersion === undefined || typeof fields.nixosVersion === "string") &&
+    (fields.mode === undefined || fields.mode === "mmu" || fields.mode === "nommu")
+  );
+}
+
 export type BootMirror = {
   vmlinux: ArrayBuffer;
   initramfs: ArrayBuffer;
@@ -973,7 +1008,8 @@ async function loadBootMirrorDir(
   const vfs = await vfsOf(v);
   let manifest: BootMirrorManifest | null = null;
   try {
-    manifest = JSON.parse(await (await vfs.readBlob(`${dir}/manifest.json`)).text());
+    const parsed: unknown = JSON.parse(await (await vfs.readBlob(`${dir}/manifest.json`)).text());
+    if (isBootMirrorManifest(parsed)) manifest = parsed;
   } catch {
     /* optional for legacy current mirrors */
   }

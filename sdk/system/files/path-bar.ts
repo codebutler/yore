@@ -185,7 +185,10 @@ function initializePathBar(
       .child(new Icon(icon).w(16).h(16));
     if (!first) button.borderLeft(accent(0.35));
     if (disabled) button.enabled(false).opacity(0.4).cursor("default");
-    else if (activate) button.onClick(() => activate());
+    else if (activate)
+      button.onClick(() => {
+        activate();
+      });
     return button;
   }
 
@@ -339,7 +342,8 @@ function initializePathBar(
     const raw = fieldWidget.getValue().trim();
     const target = raw === "/" ? "/" : raw.replace(/\/+$/, "") || "/";
     if (target !== "/" && !(await folders.isFolder(target).catch(() => false))) {
-      fieldWidget?.selectAll();
+      const currentField = () => fieldWidget;
+      currentField()?.selectAll();
       return;
     }
     closeCompletions();
@@ -373,7 +377,10 @@ function initializePathBar(
       .ariaLabel(label)
       .tooltip(label)
       .onPointer((event) => (event.phase === "down" ? { type: "prevent-default" } : undefined))
-      .onClick(() => (editMode ? exitEdit() : enterEdit()))
+      .onClick(() => {
+        if (editMode) exitEdit();
+        else enterEdit();
+      })
       .child(new Icon("text-box").w(15).h(15));
     if (!editMode) button.parentHover(new Style().opacity(1));
     return button;
@@ -462,7 +469,10 @@ function initializePathBar(
       .foreground(accent(0.95))
       .hover(new Style().underline());
     if (segments.length === 0) rootButton.enabled(false).foreground(fg(0.95)).cursor("default");
-    else rootButton.onClick(() => onNavigate("/"));
+    else
+      rootButton.onClick(() => {
+        onNavigate("/");
+      });
     scroll.child(rootButton);
     crumbWidgets.push(rootButton);
 
@@ -490,7 +500,9 @@ function initializePathBar(
         button.enabled(false).foreground(fg(0.95)).cursor("default");
       } else {
         const target = accumulated;
-        button.onClick(() => onNavigate(target));
+        button.onClick(() => {
+          onNavigate(target);
+        });
       }
       scroll.child(button);
       crumbWidgets.push(button);

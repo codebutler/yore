@@ -177,9 +177,13 @@ export async function createDesktopRuntime(options: DesktopRuntimeOptions) {
       },
       scheduling: {
         setTimeout: (callback, milliseconds) => globalThis.setTimeout(callback, milliseconds),
-        clearTimeout: (timer) => globalThis.clearTimeout(timer),
+        clearTimeout: (timer) => {
+          globalThis.clearTimeout(timer);
+        },
         setInterval: (callback, milliseconds) => globalThis.setInterval(callback, milliseconds),
-        clearInterval: (timer) => globalThis.clearInterval(timer),
+        clearInterval: (timer) => {
+          globalThis.clearInterval(timer);
+        },
         scheduleFrame: (callback) => options.environment.services.scheduler.frame(callback),
       },
       windows: {

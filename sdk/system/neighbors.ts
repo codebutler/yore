@@ -231,7 +231,10 @@ export const netFS = {
     return r;
   },
 
-  async write(sub: string, record: { type?: string; body?: unknown; creator?: unknown }) {
+  async write(
+    sub: string,
+    record: { type?: string; body?: unknown; creator?: unknown } | null | undefined,
+  ) {
     const { hostname, remote } = splitPeerPath(sub);
     if (!hostname) throwErofs(sub);
     if (!this.isWritablePath(sub)) throwErofs(sub);

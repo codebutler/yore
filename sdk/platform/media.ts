@@ -60,6 +60,7 @@ export function createAudioMedia(): AudioMedia {
   let revision = 0,
     playRevision = 0;
   let disposed = false;
+  const isDisposed = () => disposed;
   let failure: { error: unknown } | null = null;
   let disposal: Promise<void> | null = null;
   let volume = 1,
@@ -140,27 +141,27 @@ export function createAudioMedia(): AudioMedia {
         value,
         (event) => {
           dispatch(() => {
-            if (disposed || generation !== revision) return;
+            if (isDisposed() || generation !== revision) return;
             for (const callback of Array.from(listeners.get(event) ?? [])) {
-              if (disposed || generation !== revision) return;
+              if (isDisposed() || generation !== revision) return;
               callback();
             }
           });
         },
         (error) => {
           dispatch(() => {
-            if (disposed || generation !== revision) return;
+            if (isDisposed() || generation !== revision) return;
             failure = { error };
             playRevision++;
             for (const callback of Array.from(errorListeners)) {
-              if (disposed || generation !== revision) return;
+              if (isDisposed() || generation !== revision) return;
               callback(error);
             }
           });
         },
       );
       installing = false;
-      if (disposed || generation !== revision) retire(acquired);
+      if (isDisposed() || generation !== revision) retire(acquired);
       else {
         peer = acquired;
         if (volume !== 1) acquired.setVolume(volume);

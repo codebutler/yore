@@ -57,11 +57,11 @@ export interface SaverInfo {
 
 /** Every screen saver the desktop has, by name, and whether each is in the pool. */
 export function savers(): SaverInfo[] {
-  const { enabled } = getConfig();
+  const { enabled }: { enabled: Partial<Record<string, boolean>> } = getConfig();
   return eligibleSaverIds()
     .map((id) => ({
       id,
-      title: String((APPS as Record<string, { label?: string }>)[id]?.label ?? id),
+      title: (APPS as Record<string, { label?: string }>)[id]?.label ?? id,
       enabled: enabled[id] !== false,
     }))
     .sort((a, b) => a.title.localeCompare(b.title));

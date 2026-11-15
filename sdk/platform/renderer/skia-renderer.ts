@@ -2652,7 +2652,7 @@ export class SkiaTree {
       paint.saturation !== undefined
     )
       return null;
-    if (this.painter.themeColor(background)[3]! < 1) return null;
+    if (this.painter.themeColor(background)[3] < 1) return null;
     const scale = this.target.scale;
     const device = toDeviceInner(offsetRect(rect, this.left, this.top), scale, {
       width: Infinity,
@@ -6763,7 +6763,7 @@ export class SkiaWidgetRenderer
         const covered = new Set<SkiaTree>();
         const all: Rect[] = [];
         for (let i = trees.length - 1; i >= 0; i--) {
-          const tree = trees[i]!;
+          const tree = trees[i];
           if (!tree.visible || !current(tree)) continue;
           const presentation = tree.isPrepared() ? tree.presentation([0, 0]) : null;
           if (all.length > 0) {
@@ -6780,18 +6780,26 @@ export class SkiaWidgetRenderer
       /** Draw `draw` under each of `region`'s cheap clips, or unclipped when
        *  `region` is just `whole` (nothing was subtracted from it). */
       const underEach = (region: OutputDamage, whole: Rect, draw: () => void) => {
-        if (region.kind !== "rects") return draw();
-        const only = region.rects.length === 1 ? region.rects[0]! : null;
+        if (region.kind !== "rects") {
+          draw();
+          return;
+        }
+        const only = region.rects.length === 1 ? region.rects[0] : null;
         if (
           only &&
           only.left === whole.left &&
           only.top === whole.top &&
           only.right === whole.right &&
           only.bottom === whole.bottom
-        )
-          return draw();
+        ) {
+          draw();
+          return;
+        }
         const clips = clipRegion(region);
-        if (clips.kind !== "rects") return draw();
+        if (clips.kind !== "rects") {
+          draw();
+          return;
+        }
         for (const r of clips.rects) {
           canvas.save();
           try {
@@ -6891,9 +6899,9 @@ export class SkiaWidgetRenderer
             // bounding box of what shows rather than one per sub-clip.
             const box =
               tree.isPrepared() && tree.blitPlanKind() === "direct" ? damageBounds(showing) : null;
-            underEach(box ? { kind: "rects", rects: [box] } : showing, whole, () =>
-              paint(tree, into),
-            );
+            underEach(box ? { kind: "rects", rects: [box] } : showing, whole, () => {
+              paint(tree, into);
+            });
             return;
           }
           if (into === canvas) blitted.add(tree);
@@ -6916,7 +6924,10 @@ export class SkiaWidgetRenderer
               // Under an opaque root the background is painted over whole.
               if (occluding?.all.length) {
                 const bare = subtractOpaque({ kind: "rects", rects: [rect] }, occluding.all);
-                if (!damageIsEmpty(bare)) underEach(bare, rect, () => canvas.drawPaint(background));
+                if (!damageIsEmpty(bare))
+                  underEach(bare, rect, () => {
+                    canvas.drawPaint(background);
+                  });
               } else canvas.drawPaint(background);
             }
             if (effects)

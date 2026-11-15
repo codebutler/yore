@@ -104,7 +104,9 @@ export function fillObstacleMask(
  *  cluster by dx, dy, kept on screen. Anything else is not punchable. */
 export function punchObstacle(id: string, dx: number, dy: number): void {
   if (!id.startsWith("window:")) return;
-  const hit = obstacleWindows().find((win) => `window:${String(frameSystem(win).frameId())}` === id);
+  const hit = obstacleWindows().find(
+    (win) => `window:${String(frameSystem(win).frameId())}` === id,
+  );
   if (!hit) return;
   frameSystem(hit).toggleCollapse();
   const { width, height } = viewport();

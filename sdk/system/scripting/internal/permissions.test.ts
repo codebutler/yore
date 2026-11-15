@@ -7,9 +7,15 @@ import {
   programActionKey,
 } from "./permissions.ts";
 
-function makeGate({ saved = {}, answer } = {}) {
+type PermissionAnswer = "always" | "once" | "never" | false;
+interface GateFixtureOptions {
+  saved?: Record<string, PermissionAnswer>;
+  answer?: PermissionAnswer | ((appId: string) => PermissionAnswer);
+}
+
+function makeGate({ saved = {}, answer }: GateFixtureOptions = {}) {
   let store = { ...saved };
-  const asks = [];
+  const asks: string[] = [];
   const gate = createPermissionGate({
     load: () => fixturePromise(() => store),
     save: (map) => {

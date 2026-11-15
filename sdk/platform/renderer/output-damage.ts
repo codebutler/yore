@@ -351,14 +351,14 @@ export function occludeContent(roots: readonly RootPresentation[]): RootPresenta
   const order = roots
     .map((_, i) => i)
     .sort((a, b) => {
-      const sa = roots[a]!.stack,
-        sb = roots[b]!.stack;
+      const sa = roots[a].stack,
+        sb = roots[b].stack;
       return stackBefore(sa, sb) ? -1 : stackBefore(sb, sa) ? 1 : 0;
     });
   const above: Rect[] = [];
   for (let k = order.length - 1; k >= 0; k--) {
-    const i = order[k]!;
-    const root = roots[i]!;
+    const i = order[k];
+    const root = roots[i];
     if (!root.visible) continue;
     if (above.length > 0) {
       let content = root.content;

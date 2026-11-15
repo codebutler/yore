@@ -662,7 +662,9 @@ export function handleOscarConnection(socket: TcpConn): Promise<void> {
       })();
     });
 
-    surface.onData((chunk) => parser.push(chunk));
+    surface.onData((chunk) => {
+      parser.push(chunk);
+    });
     surface.onClose(() => {
       closed = true;
       dbg("closed", screenName);

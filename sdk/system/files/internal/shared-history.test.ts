@@ -68,7 +68,18 @@ test("a killed Bun process releases its SQLite owner lock for exact crash recove
       line += new TextDecoder().decode(chunk.value);
     }
     reader.releaseLock();
-    const { id, sid } = JSON.parse(line);
+    const parsed: unknown = JSON.parse(line);
+    if (
+      parsed === null ||
+      typeof parsed !== "object" ||
+      !("id" in parsed) ||
+      typeof parsed.id !== "string" ||
+      !("sid" in parsed) ||
+      typeof parsed.sid !== "string"
+    ) {
+      throw new Error("Owner child emitted an invalid ready record");
+    }
+    const { id, sid } = parsed;
     await fs.init();
     expect((await fs.getSession(sid))?.endedAt).toBeNull();
     child.kill("SIGKILL");

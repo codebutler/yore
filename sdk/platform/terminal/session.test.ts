@@ -94,7 +94,7 @@ test("renderer adoption retains the VT and retires only the final subscription",
 test("host shutdown retires the terminal worker and reports its loss once", async () => {
   const failures: string[] = [];
   const callbacks = events([]);
-  callbacks.onError = (message) => failures.push(message);
+  callbacks.onError = (message: string) => failures.push(message);
   const lease = acquireTerminalSession(
     Symbol(),
     { mode: "interactive" },
@@ -155,8 +155,16 @@ test("local key encoding cannot overtake queued committed text or paste", async 
     // path would stay disabled indefinitely in a terminal with echo disabled.
     lease.session.send({ type: "focus", focused: true });
     await new Promise<void>((resolve) => {
-      const processed = ({ data: event }: MessageEvent) => {
-        if (event.type !== "processed") return;
+      const processed = (message: MessageEvent<unknown>) => {
+        const event = message.data;
+        if (
+          event === null ||
+          typeof event !== "object" ||
+          !("type" in event) ||
+          event.type !== "processed"
+        ) {
+          return;
+        }
         lease.session.worker.removeEventListener("message", processed);
         resolve();
       };

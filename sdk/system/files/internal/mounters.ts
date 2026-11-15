@@ -51,7 +51,7 @@ const MOUNTERS: Mounter[] = [
     summary: "mount a disc image as a volume",
     available: () => true,
     matchesEntry: (entry: VfsFileLike) =>
-      entry?.type === "file" && /\.iso$/i.test(entry.origName || entry.name || ""),
+      entry.type === "file" && /\.iso$/i.test(entry.origName || entry.name || ""),
     mountEntry: async (entry: VfsFileLike) => (await import("./iso-mount.ts")).mountIso(entry),
     eject: async (path: string) => (await import("./iso-mount.ts")).ejectIso(path),
   },

@@ -75,7 +75,7 @@ export function createTransport(editor: Editor, makePlayer: () => Promise<SongPl
       }, 80);
     } catch (error) {
       pending = null;
-      if (token === generation && !disposed) {
+      if (token === generation && !readDisposed()) {
         stop();
         message.set(error instanceof Error ? error.message : String(error));
       }

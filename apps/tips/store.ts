@@ -33,7 +33,8 @@ export async function setStartupEnabled(on: boolean): Promise<void> {
     try {
       await remove(STARTUP_PATH);
     } catch (err) {
-      if ((err as { code?: string })?.code !== "ENOENT") throw err;
+      const code = typeof err === "object" && err !== null && "code" in err ? err.code : undefined;
+      if (code !== "ENOENT") throw err;
     }
   }
 }

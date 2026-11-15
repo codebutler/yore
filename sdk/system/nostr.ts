@@ -460,7 +460,9 @@ export async function watchDms(
 ): Promise<NostrSubscription> {
   await checkProgramMay(options.program, "nostr-dms");
   return makeSubscription(
-    onDm((m) => fn(dm(m))),
+    onDm((m) => {
+      fn(dm(m));
+    }),
     options.signal,
   );
 }

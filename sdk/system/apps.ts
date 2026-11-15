@@ -2,7 +2,7 @@
 import type { AppRuntime } from "./apps/internal/app-runtime.ts";
 import type { AppManifest } from "./apps/internal/app-registry-types.ts";
 let runtime: AppRuntime | null = null;
-export let APPS: Record<string, AppManifest> = Object.create(null);
+export let APPS: Record<string, AppManifest> = Object.create(null) as Record<string, AppManifest>;
 /** Bind the one public desktop runtime. Release only after its application
  * cleanup has finished: tray/window teardown still calls this public service. */
 export function bindAppRuntime(value: AppRuntime): () => void {
@@ -15,7 +15,7 @@ export function bindAppRuntime(value: AppRuntime): () => void {
     active = false;
     if (runtime !== value) return;
     runtime = null;
-    APPS = Object.create(null);
+    APPS = Object.create(null) as Record<string, AppManifest>;
   };
 }
 function currentRuntime(): AppRuntime {
@@ -169,7 +169,11 @@ export interface AppProvider {
   /** Populate the filesystem before any provider registers app records. */
   prepare?(): Promise<void> | void;
   /** Read the prepared filesystem, register apps, and watch for changes. */
-  start?(): Promise<void | (() => void | Promise<void>)> | void | (() => void | Promise<void>);
+  start?():
+    | Promise<(() => void | Promise<void>) | undefined>
+    | Promise<void>
+    | (() => void | Promise<void>)
+    | undefined;
 }
 const providers: AppProvider[] = [];
 let providerSessionActive = false;

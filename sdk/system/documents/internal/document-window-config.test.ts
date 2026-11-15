@@ -10,7 +10,7 @@ import { expect, mock, test } from "bun:test";
 
 const asked: string[] = [];
 const dialog = { ...(await import("../../dialog.ts")) };
-mock.module("../../dialog.ts", () => ({
+await mock.module("../../dialog.ts", () => ({
   ...dialog,
   confirmDialog: (message: string) => {
     return fixturePromise(() => {

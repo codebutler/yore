@@ -35,13 +35,14 @@ export class ScreensaverKeyboardShield {
       return this.#receipt(record);
     }
 
+    const currentRecord = () => this.#record;
     if (previous) previous.dispose();
-    if (this.#operation !== operation || this.#record) return this.#staleReceipt();
+    if (this.#operation !== operation || currentRecord()) return this.#staleReceipt();
 
     const dispose = broker("screensaver", () => {
       return onInput();
     });
-    if (this.#operation !== operation || this.#record) {
+    if (this.#operation !== operation || currentRecord()) {
       dispose();
       return this.#staleReceipt();
     }

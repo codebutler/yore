@@ -19,7 +19,7 @@ import { bindAppRuntime } from "../../apps.ts";
 import type { AppRuntime } from "../../apps/internal/app-runtime.ts";
 import { bindWindowMounts } from "../mount.ts";
 import { customizeToolbar } from "../toolbar.ts";
-import { createDesktopWindowMounts, type DesktopWindowMounts } from "./browser-window-mounts.ts";
+import { createDesktopWindowMounts, type BrowserWindowMounts } from "./browser-window-mounts.ts";
 import { bindDesktopWindowSystem } from "./desktop-window-binding.ts";
 import { DesktopWindowSystem } from "./desktop-window-system.ts";
 import { environmentRootHost } from "./semantic-window-mounts.ts";
@@ -84,7 +84,7 @@ async function desktop() {
     APPS: {},
     captureProcessScope: () => null,
   } as unknown as AppRuntime);
-  const mounts: DesktopWindowMounts = createDesktopWindowMounts({
+  const mounts: BrowserWindowMounts = createDesktopWindowMounts({
     environment: host.environment,
     windowSystem: system,
     geometry: { load: () => null, save() {} },

@@ -1,3 +1,4 @@
+import { writeSystemClipboardOrThrow } from "../../sdk/system/clipboard/writer.ts";
 // store.ts — Wire's reactive domain model. DOM-free (no-DOM gate): it bridges
 // the sibling `apps/wire/*.js` services (net, transfer, library, lobby,
 // wishlist, peer-state, settings) to Solid signals the toolkit view renders,
@@ -574,9 +575,7 @@ export function createWireStore(opts: WireStoreOpts = {}): WireStore {
     if (!isLive()) return;
     const owner = retirement;
     try {
-      if (typeof navigator !== "undefined" && "clipboard" in navigator) {
-        owner.own(navigator.clipboard.writeText(formatWireLink(pubkey, path)));
-      }
+      owner.own(writeSystemClipboardOrThrow(formatWireLink(pubkey, path)));
     } catch {}
   }
 

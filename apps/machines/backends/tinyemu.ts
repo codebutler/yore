@@ -150,7 +150,11 @@ export const tinyemuBackend: Backend = {
     // worker, so guest→host frames arrive as "net-send" and host→guest frames
     // go back as "net-recv" — the exact v86/qemu shape, so the shared bridge +
     // tcpip stream helper are reused unchanged. Both directions pulse the LED.
-    const postToWorker = { postMessage: (msg: unknown) => worker.postMessage(msg) };
+    const postToWorker = {
+      postMessage: (msg: unknown) => {
+        worker.postMessage(msg);
+      },
+    };
     const netBridge = config.net
       ? createNetBridge(postToWorker, () => {
           activity.pulse("network");
@@ -158,9 +162,9 @@ export const tinyemuBackend: Backend = {
       : null;
     // The 9P reply path: R-message frames go back to the worker, which
     // heap-copies them into the engine and completes the virtio desc.
-    makeNinepBridge?.((id, bytes) =>
-      worker.postMessage({ type: "9p-reply", id, bytes }, [bytes.buffer]),
-    );
+    makeNinepBridge?.((id, bytes) => {
+      worker.postMessage({ type: "9p-reply", id, bytes }, [bytes.buffer]);
+    });
 
     let bootResolve!: () => void;
     let bootReject!: (err: Error) => void;
@@ -192,7 +196,9 @@ export const tinyemuBackend: Backend = {
           // to the shared server; the bridge posts the R-message back. Pulse
           // the yorevfs LED (independent of rootfs via device id).
           activity.pulse("hdd", "yorevfs");
-          ninepBridge?.handleRequest(m.id, m.bytes);
+          ninepBridge?.handleRequest(m.id, m.bytes).catch((error: unknown) => {
+            console.warn("[tinyemu worker] 9p reply failed:", error);
+          });
           break;
         case "save-disk-result": {
           const resolve = pendingDiskSaves.get(m.id);
@@ -210,7 +216,9 @@ export const tinyemuBackend: Backend = {
           break;
       }
     };
-    worker.onerror = (ev) => bootReject(new Error(ev.message || "tinyemu worker crashed"));
+    worker.onerror = (ev) => {
+      bootReject(new Error(ev.message || "tinyemu worker crashed"));
+    };
 
     // Keystrokes → the guest tty.
     terminal.onData((bytes) => {

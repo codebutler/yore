@@ -31,6 +31,15 @@
 import { CancelError, downloadStream } from "./install.ts";
 import type { PackageEntry } from "./registry.ts";
 
+function isReceipt(value: unknown): value is { version: number | string } {
+  return (
+    typeof value === "object" &&
+    value !== null &&
+    "version" in value &&
+    (typeof value.version === "number" || typeof value.version === "string")
+  );
+}
+
 /**
  * @typedef {{ key: string, url: string, scope: string, bytes: number, sha256: string }} FileSpec
  * @typedef {{ pkgId: string, modelId?: string, revision?: string, totalBytes: number, files: FileSpec[] }} FilesManifest
@@ -117,7 +126,8 @@ export async function readReceipt(
   const blob = await store.read(RECEIPT_SCOPE, receiptKey(pkgId));
   if (!blob) return null;
   try {
-    return JSON.parse(await blob.text());
+    const receipt: unknown = JSON.parse(await blob.text());
+    return isReceipt(receipt) ? receipt : null;
   } catch {
     return null;
   }
@@ -162,7 +172,7 @@ async function allKeysPresent(manifest: FilesManifest, store: FileStore) {
  * @returns {Promise<{ state: 'missing'|'current'|'stale', receipt: { version: number|string }|null }>}
  */
 export async function filesStatus(
-  entry: PackageEntry,
+  entry: Pick<PackageEntry, "pkgId"> & Partial<Pick<PackageEntry, "version">>,
   manifest: FilesManifest,
   store: FileStore,
 ): Promise<{
@@ -269,7 +279,11 @@ export async function installFilesCore(
  * @param {FilesManifest} manifest
  * @param {FileStore} store
  */
-export async function removeFiles(entry: PackageEntry, manifest: FilesManifest, store: FileStore) {
+export async function removeFiles(
+  entry: Pick<PackageEntry, "pkgId">,
+  manifest: FilesManifest,
+  store: FileStore,
+) {
   for (const f of manifest.files) {
     await store.delete(f.scope, f.key);
   }

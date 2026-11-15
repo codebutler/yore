@@ -181,6 +181,11 @@ export interface ExtractResult {
   cancelled: boolean; // true when the user cancelled mid-extraction
 }
 
+function errorMessage(error: unknown): string | undefined {
+  if (typeof error !== "object" || error === null || !("message" in error)) return undefined;
+  return typeof error.message === "string" ? error.message : undefined;
+}
+
 // Smart "Extract" for the shell context menu: open the archive at `path`
 // and extract it into the archive's own folder.
 //   • more than one top-level item → create a fresh folder named after the
@@ -205,7 +210,7 @@ export async function extractArchiveInPlace(path: string): Promise<ExtractResult
   try {
     blob = await readBlob(path);
   } catch (err) {
-    await alertDialog(`Can't read "${name}" — ${(err as Error)?.message || "read failed"}.`, {
+    await alertDialog(`Can't read "${name}" — ${errorMessage(err) || "read failed"}.`, {
       title: "Extract",
     });
     return null;
@@ -248,7 +253,7 @@ export async function extractArchiveInPlace(path: string): Promise<ExtractResult
         await mkdir(root);
       } catch (err) {
         await alertDialog(
-          `Can't create "${folderName}" — ${(err as Error)?.message || "write failed"}.`,
+          `Can't create "${folderName}" — ${errorMessage(err) || "write failed"}.`,
           { title: "Extract" },
         );
         return null;
@@ -296,7 +301,9 @@ export async function extractArchiveInPlace(path: string): Promise<ExtractResult
       prog.close();
     }
 
-    if (!cancelled && failed && !done) {
+    const hasNoSuccessfulFiles = () => done === 0;
+    const hasFailures = () => failed > 0;
+    if (!readCancelled() && hasFailures() && hasNoSuccessfulFiles()) {
       await alertDialog(`Couldn't extract "${name}".`, { title: "Extract" });
     }
     return { destPath: root, wrapped, extracted: done, failed, cancelled };

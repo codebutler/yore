@@ -526,12 +526,13 @@ export class SkiaWindowEffects implements WindowEffectsHost {
     this.#planned = this.#published = null;
     this.#overflow = false;
     if (this.#disposed) return;
+    const isDisposed = () => this.#disposed;
     const now = (this.#frameNow = this.now());
     this.#advanceMorphs(trees, now);
     this.#stepWobbles(trees, now);
     for (const run of Array.from(this.#runs))
       if (this.#runs.has(run) && run.start !== null) this.#stepRun(run, now);
-    if (this.#disposed) return;
+    if (isDisposed()) return;
     this.#planned = this.#published = this.#plan(trees, now);
   }
   #timing(run: Run, now: number): { elapsed: number; progress: number } {
@@ -700,10 +701,15 @@ export class SkiaWindowEffects implements WindowEffectsHost {
         return FULL_DAMAGE;
       // Last frame's draw already holds its capture and target rects; only
       // a moved one (a sheet's target, a morph's geometry) is new.
-      const last = new Set(run.drawn.map((r) => `${r.left},${r.top},${r.right},${r.bottom}`));
+      const last = new Set(
+        run.drawn.map(
+          (r) => `${String(r.left)},${String(r.top)},${String(r.right)},${String(r.bottom)}`,
+        ),
+      );
       rects.push(...run.drawn);
       for (const r of this.#runExtras(run))
-        if (!last.has(`${r.left},${r.top},${r.right},${r.bottom}`)) rects.push(r);
+        if (!last.has(`${String(r.left)},${String(r.top)},${String(r.right)},${String(r.bottom)}`))
+          rects.push(r);
       if (!viewport) return FULL_DAMAGE;
       for (const draw of this.#runDraws(run, progress, viewport.width, viewport.height)) {
         if (!draw.bounds) return FULL_DAMAGE;

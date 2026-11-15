@@ -12,6 +12,9 @@ test("entryFilename prefers origName, then name, then label, lowercased", () => 
   expect(entryFilename({ label: "Untitled" })).toBe("untitled");
   expect(entryFilename({})).toBe("");
   expect(entryFilename(null)).toBe("");
+  expect(entryFilename(undefined)).toBe("");
+  expect(entryFilename({ label: { toString: () => "Legacy.ZIP" } })).toBe("legacy.zip");
+  expect(entryFilename({ label: {} })).toBe("[object object]");
 });
 
 test("string matcher is a type-code match", () => {

@@ -13,8 +13,8 @@ test("the tray model keeps one icon per id, in insertion order", () => {
     add({ id: "model-a", label: "A" });
     add({ id: "model-b", label: "B" });
     const [a, b] = trayIcons.get();
-    expect(a?.id).toBe("model-a");
-    expect(b?.id).toBe("model-b");
+    expect(a.id).toBe("model-a");
+    expect(b.id).toBe("model-b");
     expect(has("model-a")).toBe(true);
 
     // Re-adding and updating change the spec in place: the icon keeps its

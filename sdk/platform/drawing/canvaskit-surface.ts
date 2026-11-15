@@ -83,7 +83,14 @@ export function loadDrawingKit(assets: DrawingAssets): Promise<CanvasKit> {
     // is fetched below, the same way on every host.
     const source = await (await fetch(`${base}canvaskit.cjs`)).text();
     const mod: { exports: unknown } = { exports: {} };
-    new Function("module", "exports", "process", source)(mod, mod.exports, undefined);
+    // Evaluate only the pinned UMD loader with its explicit CommonJS scope.
+    // oxlint-disable-next-line typescript/no-implied-eval
+    const evaluate = new Function("module", "exports", "process", source) as (
+      module: { exports: unknown },
+      exports: unknown,
+      process: undefined,
+    ) => void;
+    evaluate(mod, mod.exports, undefined);
     const init = mod.exports as CanvasKitInit;
     const shared = assets.kitModule;
     // Emscripten never settles init when instantiateWasm fails, so a failure

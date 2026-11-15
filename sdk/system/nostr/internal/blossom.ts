@@ -17,7 +17,7 @@ export function blossomServers(): string[] {
   try {
     const raw = readLocalStorage("yore.nostr.blossomServers");
     if (raw) {
-      const parsed = JSON.parse(raw);
+      const parsed: unknown = JSON.parse(raw);
       if (Array.isArray(parsed) && parsed.every((x) => typeof x === "string")) return parsed;
     }
   } catch {
@@ -133,8 +133,9 @@ export async function blossomUpload(
       }
       let url = origin + "/" + sha256;
       try {
-        const j = (await res.json()) as { url?: string };
-        if (j?.url) url = j.url;
+        const j: unknown = await res.json();
+        if (j && typeof j === "object" && "url" in j && typeof j.url === "string" && j.url)
+          url = j.url;
       } catch {
         /* use hash URL */
       }

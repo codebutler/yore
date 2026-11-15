@@ -1,3 +1,5 @@
+import { bindClipboardHost } from "../../sdk/platform/clipboard.ts";
+import { browserClipboard } from "../../sdk/platform/browser-clipboard.ts";
 import { expect, spyOn, test } from "bun:test";
 import * as files from "../../sdk/system/files.ts";
 import type { FileEntry } from "../../sdk/system/files.ts";
@@ -21,6 +23,7 @@ test("Wire store retires the actual clipboard completion and keeps its original 
     },
   };
   Object.defineProperty(globalThis, "navigator", { value: { clipboard }, configurable: true });
+  const unbindClipboard = bindClipboardHost(browserClipboard);
   const store = createWireStore();
   try {
     store.copyWireLink("peer", "/Shared/file");
@@ -47,6 +50,7 @@ test("Wire store retires the actual clipboard completion and keeps its original 
     expect(calls).toHaveLength(1);
   } finally {
     pending.resolve(undefined);
+    unbindClipboard();
     if (descriptor) Object.defineProperty(globalThis, "navigator", descriptor);
     else Reflect.deleteProperty(globalThis, "navigator");
   }

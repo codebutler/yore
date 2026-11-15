@@ -133,7 +133,7 @@ export class ScrollbackSearch {
       return;
     }
     this.#publish(true);
-    this.#timer = setTimeout(async () => {
+    const search = async () => {
       const previous = itemAt(this.#matches, this.#index);
       const matches = await findMatches(
         this.host.buffer(),
@@ -156,6 +156,11 @@ export class ScrollbackSearch {
               );
       }
       this.#show(reveal);
+    };
+    this.#timer = setTimeout(() => {
+      search().catch((error: unknown) => {
+        console.error("[terminal/search] search failed", error);
+      });
     }, 80);
   }
 

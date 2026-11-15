@@ -67,14 +67,11 @@ test("production Linux installs use the off-thread Blob verifier", () => {
 });
 
 test("removing Linux also drops every preseeded image and sidecar", () => {
-  expect(getPackage("linux").removeAlso).toEqual(
-    expect.arrayContaining([
-      "/Home/Library/Discs/linux-installed.iso",
-      "/Home/Library/Discs/linux-installed.channel.json",
-      "/Home/Library/Discs/linux-installed-nommu.iso",
-      "/Home/Library/Discs/linux-installed-nommu.channel.json",
-    ]),
-  );
+  const removeAlso = getPackage("linux").removeAlso;
+  expect(removeAlso).toContain("/Home/Library/Discs/linux-installed.iso");
+  expect(removeAlso).toContain("/Home/Library/Discs/linux-installed.channel.json");
+  expect(removeAlso).toContain("/Home/Library/Discs/linux-installed-nommu.iso");
+  expect(removeAlso).toContain("/Home/Library/Discs/linux-installed-nommu.channel.json");
 });
 
 function jsonResp(obj: unknown) {
@@ -133,10 +130,16 @@ test("resolveLinuxChannel keeps legacy pointers usable for MMU but rejects absen
     () => fixturePromise(() => jsonResp(LATEST))
   ) as typeof fetch;
   {
-    expect(
-      resolveLinuxChannel({ mode: "nommu", fetchImpl, stat: () => fixturePromise(() => null) }),
-    ).rejects.toThrow("has not been published");
-    await Promise.resolve();
+    const error = await resolveLinuxChannel({
+      mode: "nommu",
+      fetchImpl,
+      stat: () => fixturePromise(() => null),
+    }).then(
+      () => undefined,
+      (reason: unknown) => reason,
+    );
+    expect(error).toBeInstanceOf(Error);
+    if (error instanceof Error) expect(error.message).toContain("has not been published");
   }
   const mmu = await resolveLinuxChannel({
     mode: "mmu",
@@ -196,10 +199,15 @@ test("resolveLinuxChannel (offline, nothing installed) rethrows", async () => {
       }
     ) as typeof fetch;
   {
-    expect(
-      resolveLinuxChannel({ fetchImpl, stat: () => fixturePromise(() => null) }),
-    ).rejects.toThrow("offline");
-    await Promise.resolve();
+    const error = await resolveLinuxChannel({
+      fetchImpl,
+      stat: () => fixturePromise(() => null),
+    }).then(
+      () => undefined,
+      (reason: unknown) => reason,
+    );
+    expect(error).toBeInstanceOf(Error);
+    if (error instanceof Error) expect(error.message).toContain("offline");
   }
 });
 
@@ -223,25 +231,33 @@ const resolveWith =
 
 test("ensureLinuxImage throws EngineTooOldError when image ABI > ENGINE_ABI (YoreOS behind)", async () => {
   {
-    expect(
-      ensureLinuxImage({ _resolve: resolveWith(ENGINE_ABI + 1), vfs: minimalVfs() }),
-    ).rejects.toBeInstanceOf(EngineTooOldError);
-    await Promise.resolve();
+    const error = await ensureLinuxImage({
+      _resolve: resolveWith(ENGINE_ABI + 1),
+      vfs: minimalVfs(),
+    }).then(
+      () => undefined,
+      (reason: unknown) => reason,
+    );
+    expect(error).toBeInstanceOf(EngineTooOldError);
   }
 });
 
 test("ensureLinuxImage throws ImageTooOldError when image ABI < ENGINE_ABI (image behind)", async () => {
   // The pr-426 scenario: a newer engine paired with the old published image.
   {
-    expect(
-      ensureLinuxImage({ _resolve: resolveWith(ENGINE_ABI - 1), vfs: minimalVfs() }),
-    ).rejects.toBeInstanceOf(ImageTooOldError);
-    await Promise.resolve();
+    const error = await ensureLinuxImage({
+      _resolve: resolveWith(ENGINE_ABI - 1),
+      vfs: minimalVfs(),
+    }).then(
+      () => undefined,
+      (reason: unknown) => reason,
+    );
+    expect(error).toBeInstanceOf(ImageTooOldError);
   }
 });
 
 test("ensureLinuxImage: exact ABI match boots and persists the image ABI to the sidecar", async () => {
-  const written: Record<string, unknown> = {};
+  const written: Partial<Record<string, { type: string; blob: Blob }>> = {};
   const fakeVfs = {
     // Existing install whose pkgVersion matches entry.version (9) → installCore
     // takes the instant-remount path (no download), so no fetch is needed.
@@ -254,7 +270,7 @@ test("ensureLinuxImage: exact ABI match boots and persists the image ABI to the 
       });
     },
     readBlob: (p: string) => fixturePromise(() => legacyImageMember(p)),
-    write: (p: string | number, rec: Record<string, unknown>) => {
+    write: (p: string, rec: { type: string; blob: Blob }) => {
       return fixturePromise(() => {
         written[p] = rec;
       });
@@ -288,8 +304,9 @@ test("ensureLinuxImage: exact ABI match boots and persists the image ABI to the 
   });
   expect(typeof result.squashfs?.byteLength).toBe("number");
   // The sidecar records the image's ABI so an offline reboot can re-check it.
-  const sidecar = JSON.parse(await written["/Home/Library/Discs/linux.channel.json"].blob.text());
-  expect(sidecar.minEngine).toBe(ENGINE_ABI);
+  const sidecar = written["/Home/Library/Discs/linux.channel.json"];
+  if (sidecar === undefined) throw new Error("Linux ABI sidecar was not written");
+  expect(JSON.parse(await sidecar.blob.text())).toMatchObject({ minEngine: ENGINE_ABI });
 });
 
 test("ensureLinuxImage persists NOMMU metadata beside the NOMMU image", async () => {
@@ -421,7 +438,13 @@ test("ensureLinuxImage resolves an installed journal's exact pinned preseeded ba
 // so resolveLinuxChannel's offline branch always rethrew the network error.
 // This test FAILS against the buggy code (deps.stat=undefined path) and
 // PASSES after the fix (vfs loaded first, vfs.stat passed to resolve).
-test("ensureLinuxImage (offline, iso installed) boots without hitting fetch", async () => {
+test.each([
+  { sidecar: { nixCacheBaseUrl: "https://h/nc" }, cache: "https://h/nc" },
+  { sidecar: null, cache: null },
+  { sidecar: 42, cache: null },
+  { sidecar: { minEngine: "invalid", nixCacheBaseUrl: "https://h/nc" }, cache: null },
+  { sidecar: { source: { id: "incomplete" }, nixCacheBaseUrl: "https://h/nc" }, cache: null },
+])("ensureLinuxImage offline sidecar admission %j", async ({ sidecar, cache }) => {
   const INSTALLED = { id: "x", pkgVersion: 3, size: 10 };
 
   const fakeVfs = {
@@ -440,7 +463,7 @@ test("ensureLinuxImage (offline, iso installed) boots without hitting fetch", as
     readBlob: (p: string) => {
       return fixturePromise(() => {
         if (p.endsWith("linux.channel.json")) {
-          return new Blob([JSON.stringify({ nixCacheBaseUrl: "https://h/nc" })], {
+          return new Blob([JSON.stringify(sidecar)], {
             type: "application/json",
           });
         }
@@ -486,7 +509,7 @@ test("ensureLinuxImage (offline, iso installed) boots without hitting fetch", as
   });
 
   expect(typeof result.squashfs?.byteLength).toBe("number");
-  expect(result.nixCacheBaseUrl).toBe("https://h/nc");
+  expect(result.nixCacheBaseUrl).toBe(cache);
 });
 
 // checkImageAbi — the shared exact-match guard (#401): the boot path and the
@@ -509,24 +532,26 @@ test("the linux registry row's preflight runs the ABI guard on entry.minEngine (
   const row = getPackage("linux");
   // No minEngine (offline resolve) → best-effort skip.
   {
-    expect(row.preflight({ ...row })).resolves.toBeUndefined();
-    await Promise.resolve();
+    const completed = await row.preflight({ ...row }).then(() => true);
+    expect(completed).toBe(true);
   }
   // Matching ABI → passes; mismatch → the guard's error surfaces pre-download.
   {
-    expect(row.preflight({ ...row, minEngine: ENGINE_ABI })).resolves.toBeUndefined();
-    await Promise.resolve();
+    const completed = await row.preflight({ ...row, minEngine: ENGINE_ABI }).then(() => true);
+    expect(completed).toBe(true);
   }
   {
-    expect(row.preflight({ ...row, minEngine: ENGINE_ABI + 1 })).rejects.toBeInstanceOf(
-      EngineTooOldError,
+    const error = await row.preflight({ ...row, minEngine: ENGINE_ABI + 1 }).then(
+      () => undefined,
+      (reason: unknown) => reason,
     );
-    await Promise.resolve();
+    expect(error).toBeInstanceOf(EngineTooOldError);
   }
   {
-    expect(row.preflight({ ...row, minEngine: ENGINE_ABI - 1 })).rejects.toBeInstanceOf(
-      ImageTooOldError,
+    const error = await row.preflight({ ...row, minEngine: ENGINE_ABI - 1 }).then(
+      () => undefined,
+      (reason: unknown) => reason,
     );
-    await Promise.resolve();
+    expect(error).toBeInstanceOf(ImageTooOldError);
   }
 });

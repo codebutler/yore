@@ -44,7 +44,7 @@ export class DesktopTileEncoder {
           return;
         }
         if (pending.kind === "png") {
-          pending.resolve(data.png!);
+          pending.resolve(data.png ?? null);
           return;
         }
         this.#compressed =

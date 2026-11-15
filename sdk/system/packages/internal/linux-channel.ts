@@ -83,6 +83,42 @@ interface LinuxLatestPointer extends LinuxVariantPointer {
   installedVariants?: Partial<Record<LinuxMode, LinuxVariantPointer>>;
 }
 
+interface LinuxChannelSidecar {
+  minEngine?: number;
+  nixCacheBaseUrl?: string | null;
+  source?: LinuxStateBaseSource;
+}
+
+function isStateBaseSource(value: unknown): value is LinuxStateBaseSource {
+  if (!value || typeof value !== "object") return false;
+  const source: Partial<Record<keyof LinuxStateBaseSource, unknown>> = value;
+  return (
+    typeof source.id === "string" &&
+    typeof source.pkgId === "string" &&
+    typeof source.isoName === "string" &&
+    (typeof source.version === "string" || typeof source.version === "number") &&
+    typeof source.url === "string" &&
+    typeof source.bytes === "number" &&
+    typeof source.sha256 === "string" &&
+    typeof source.minEngine === "number" &&
+    (source.nixCacheBaseUrl === null || typeof source.nixCacheBaseUrl === "string")
+  );
+}
+
+function isChannelSidecar(value: unknown): value is LinuxChannelSidecar {
+  if (!value || typeof value !== "object") return false;
+  const fields: { minEngine?: unknown; nixCacheBaseUrl?: unknown; source?: unknown } = value;
+  if (
+    (fields.minEngine !== undefined && typeof fields.minEngine !== "number") ||
+    (fields.nixCacheBaseUrl !== undefined &&
+      fields.nixCacheBaseUrl !== null &&
+      typeof fields.nixCacheBaseUrl !== "string") ||
+    (fields.source !== undefined && !isStateBaseSource(fields.source))
+  )
+    return false;
+  return true;
+}
+
 type ResolvedLinuxChannel = {
   entry: PackageEntry;
   minEngine: number;
@@ -321,14 +357,11 @@ export async function ensureLinuxImage(
   // returns the sentinel 0, so read the ABI persisted in the sidecar at install;
   // a legacy sidecar predates it → unknown → skip the check (best-effort, boots).
   let imageAbi: number | null = ch.minEngine;
-  let sidecar: {
-    minEngine?: number;
-    nixCacheBaseUrl?: string | null;
-    source?: LinuxStateBaseSource;
-  } | null = null;
+  let sidecar: LinuxChannelSidecar | null = null;
   if (ch.offline) {
     try {
-      sidecar = JSON.parse(await (await vfs.readBlob(files.sidecar)).text());
+      const parsed: unknown = JSON.parse(await (await vfs.readBlob(files.sidecar)).text());
+      sidecar = isChannelSidecar(parsed) ? parsed : null;
       imageAbi = sidecar?.minEngine ?? null;
     } catch {
       imageAbi = null;
@@ -380,6 +413,8 @@ export async function ensureLinuxImage(
 
   // Persist / read the channel sidecar for offline boots.
   let nixCacheBaseUrl = ch.nixCacheBaseUrl;
+  // Retain the legacy fallback for sparse injected/older channel descriptors.
+  const sourceEntry: { bytes?: number } = ch.entry;
   if (!ch.offline) {
     const source: LinuxStateBaseSource = {
       id: String(ch.entry.version),
@@ -387,7 +422,7 @@ export async function ensureLinuxImage(
       isoName: files.isoName,
       version: ch.entry.version,
       url: ch.entry.url ?? "",
-      bytes: ch.entry.bytes ?? 0,
+      bytes: sourceEntry.bytes ?? 0,
       sha256: ch.entry.sha256 ?? "",
       minEngine: ch.minEngine,
       nixCacheBaseUrl,
@@ -410,7 +445,10 @@ export async function ensureLinuxImage(
     });
   } else {
     try {
-      sidecar ??= JSON.parse(await (await vfs.readBlob(files.sidecar)).text());
+      if (sidecar === null) {
+        const parsed: unknown = JSON.parse(await (await vfs.readBlob(files.sidecar)).text());
+        sidecar = isChannelSidecar(parsed) ? parsed : null;
+      }
       nixCacheBaseUrl = sidecar?.nixCacheBaseUrl ?? null;
     } catch {
       nixCacheBaseUrl = null;
@@ -420,11 +458,15 @@ export async function ensureLinuxImage(
   const read = async (name: string) => vfs.readBlob(`${mountPath}/${name}`);
   const vmlinux = await read("vmlinux.wasm");
   const initramfs = await read("initramfs.cpio.gz");
-  const manifest = JSON.parse(await (await read("manifest.json")).text()) as {
-    minEngine?: number;
-    [key: string]: unknown;
-  };
-  if (manifest.minEngine != null) checkImageAbi(manifest.minEngine);
+  const manifest: unknown = JSON.parse(await (await read("manifest.json")).text());
+  if (!manifest || typeof manifest !== "object")
+    throw new Error("Linux image manifest is invalid.");
+  const imageFields: { minEngine?: unknown } = manifest;
+  const manifestAbi = imageFields.minEngine;
+  if (manifestAbi != null) {
+    if (typeof manifestAbi !== "number") throw new Error("Linux image ABI is invalid.");
+    checkImageAbi(manifestAbi);
+  }
   const baselineManifest = parseStateBaselineManifest(manifest, mode);
   if (!baselineManifest) {
     const squashfs = await (await read("base.squashfs")).arrayBuffer();
@@ -437,9 +479,9 @@ export async function ensureLinuxImage(
       isoName: files.isoName,
       version: ch.entry.version,
       url: ch.entry.url ?? "",
-      bytes: ch.entry.bytes ?? 0,
+      bytes: sourceEntry.bytes ?? 0,
       sha256: ch.entry.sha256 ?? "",
-      minEngine: manifest.minEngine ?? ch.minEngine,
+      minEngine: manifestAbi ?? ch.minEngine,
       nixCacheBaseUrl,
     };
   return {

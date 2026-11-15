@@ -68,7 +68,7 @@ export function adjustCaretAcrossDelta(selStart: number, selEnd: number, delta: 
       if (pos <= newStart) newStart += insLen;
       if (pos <= newEnd) newEnd += insLen;
       pos += insLen;
-    } else if (op.delete != null) {
+    } else if ("delete" in op && typeof op.delete === "number") {
       const delLen = op.delete;
       if (newStart > pos) newStart = Math.max(pos, newStart - delLen);
       if (newEnd > pos) newEnd = Math.max(pos, newEnd - delLen);

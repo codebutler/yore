@@ -69,11 +69,13 @@ export function createBrowserIdentityPersistence(): IdentityPersistence & {
     async getIdentity() {
       const db = await openIdentity();
       assertLive();
-      return (
-        (await reqP<IdentityRecord | undefined>(
-          db.transaction("identity").objectStore("identity").get("me"),
-        )) ?? null
-      );
+      // This store has one schema-owned key, written by setIdentity below.
+      // identity-storage.ts still rejects stale key material after this read;
+      // do not discard a valid private key because optional profile data aged.
+      const request = db.transaction("identity").objectStore("identity").get("me") as IDBRequest<
+        IdentityRecord | undefined
+      >;
+      return (await reqP(request)) ?? null;
     },
     async setIdentity(record) {
       const db = await openIdentity();
@@ -87,7 +89,11 @@ export function createBrowserIdentityPersistence(): IdentityPersistence & {
       assertLive();
       return new Promise<NetFsIdentity | null>((resolve, reject) => {
         const transaction = db.transaction("identity", "readonly");
-        const request = transaction.objectStore("identity").get("me");
+        // neighbors/identity.ts owns legacy defaults and pubkey migration.
+        // The IDB DOM signature erases this schema-owned key's result type.
+        const request = transaction.objectStore("identity").get("me") as IDBRequest<
+          NetFsIdentity | undefined
+        >;
         request.onsuccess = () => {
           resolve(request.result || null);
         };
@@ -121,9 +127,11 @@ export function createBrowserIdentityPersistence(): IdentityPersistence & {
         const results = await Promise.allSettled(
           [identityDb, neighborDb].map(async (pending) => (await pending)?.close()),
         );
-        const failures = results.flatMap((result) =>
-          result.status === "rejected" ? [result.reason] : [],
-        );
+        const failures = results.flatMap((result) => {
+          if (result.status !== "rejected") return [];
+          const reason: unknown = result.reason;
+          return [reason];
+        });
         if (failures.length === 1) throw failures[0];
         if (failures.length)
           throw new AggregateError(failures, "Identity persistence cleanup failed");

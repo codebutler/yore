@@ -74,7 +74,7 @@ const arg = (name: string, fallback?: string) => {
 /** Every value of a repeatable option (`--local a=1 --local b=2`). */
 const args = (name: string) =>
   process.argv.flatMap((value, i) =>
-    value === name && i + 1 < process.argv.length ? [process.argv[i + 1]!] : [],
+    value === name && i + 1 < process.argv.length ? [process.argv[i + 1]] : [],
   );
 const library = arg("--library");
 if (!library) throw new Error("usage: --library <libyore-skia.dylib> [--skip a,b] [--out f]");
@@ -423,6 +423,8 @@ try {
   {
     const { SkiaWindowEffects } =
       await import("../../sdk/platform/renderer/skia-window-effects.ts");
+    // This benchmark hook forwards the exact original receiver for its process lifetime.
+    // oxlint-disable-next-line typescript/unbound-method
     const read = SkiaWindowEffects.prototype.outputDamage;
     SkiaWindowEffects.prototype.outputDamage = function (
       this: InstanceType<typeof SkiaWindowEffects>,
@@ -638,9 +640,19 @@ try {
       await record("maximize and restore filer", async () => {
         const began = performance.now();
         while (performance.now() - began < loadMs) {
-          windowsApi.toggleMaximize(apps.appWindows("filer").at(-1)!);
+          windowsApi.toggleMaximize(
+            requiredFixtureValue(
+              apps.appWindows("filer").at(-1),
+              'Expected benchmark fixture: apps.appWindows("filer").at(-1)',
+            ),
+          );
           await sleep(900);
-          windowsApi.toggleMaximize(apps.appWindows("filer").at(-1)!);
+          windowsApi.toggleMaximize(
+            requiredFixtureValue(
+              apps.appWindows("filer").at(-1),
+              'Expected benchmark fixture: apps.appWindows("filer").at(-1)',
+            ),
+          );
           await sleep(900);
         }
       }),
@@ -653,7 +665,10 @@ try {
         while (performance.now() - began < loadMs) {
           const control = new AbortController();
           void alertDialog("A sheet", {
-            parent: apps.appWindows("filer").at(-1)!,
+            parent: requiredFixtureValue(
+              apps.appWindows("filer").at(-1),
+              'Expected benchmark fixture: apps.appWindows("filer").at(-1)',
+            ),
             signal: control.signal,
           });
           await sleep(1200);
@@ -733,7 +748,10 @@ try {
       await record("occlude: focus, maximize over the clock, close the top", async () => {
         const mail = apps.appWindows("mail").at(-1);
         const clock = apps.appWindows("clock").at(-1);
-        const f = apps.appWindows("filer").at(-1)!;
+        const f = requiredFixtureValue(
+          apps.appWindows("filer").at(-1),
+          'Expected benchmark fixture: apps.appWindows("filer").at(-1)',
+        );
         for (let i = 0; i < 3; i++) {
           mail?.activate();
           await sleep(700);
@@ -751,17 +769,30 @@ try {
         const calc = apps.appWindows("calc").at(-1);
         calc?.activate();
         await sleep(600);
-        if (calc) windowsApi.closeWindow(calc);
-        await sleep(1500);
+        if (calc) await Promise.all([windowsApi.closeWindow(calc), sleep(1500)]);
+        else await sleep(1500);
       }),
     );
   if (loads.has("covered")) {
-    apps.appWindows("filer").at(-1)!.activate();
+    requiredFixtureValue(
+      apps.appWindows("filer").at(-1),
+      'Expected benchmark fixture: apps.appWindows("filer").at(-1)',
+    ).activate();
     await sleep(600);
-    windowsApi.toggleMaximize(apps.appWindows("filer").at(-1)!);
+    windowsApi.toggleMaximize(
+      requiredFixtureValue(
+        apps.appWindows("filer").at(-1),
+        'Expected benchmark fixture: apps.appWindows("filer").at(-1)',
+      ),
+    );
     await sleep(2000);
     results.push(await record("filer maximized over the rest", () => sleep(loadMs)));
-    windowsApi.toggleMaximize(apps.appWindows("filer").at(-1)!);
+    windowsApi.toggleMaximize(
+      requiredFixtureValue(
+        apps.appWindows("filer").at(-1),
+        'Expected benchmark fixture: apps.appWindows("filer").at(-1)',
+      ),
+    );
     await sleep(1500);
   }
   if (loads.has("close"))

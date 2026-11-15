@@ -273,7 +273,7 @@ export async function send(letter: MailDraft, options: SendOptions = {}): Promis
     .catch((e: unknown) => {
       console.error("[mail] deliver after send:", e);
     });
-  return { id, msgId: envelope.msgId! };
+  return { id, msgId };
 }
 
 /**
@@ -348,14 +348,14 @@ export class MailWatch {
       if (this.#active) fn(change);
     };
     this.#offs = [
-      busOn(TOPIC_RECEIVED, (p: { id?: string; envelope?: StoredEnvelope }) => {
+      busOn(TOPIC_RECEIVED, (p: { id?: string; envelope?: StoredEnvelope } | null | undefined) => {
         tell({
           kind: "received",
           item: p?.id && p.envelope ? item(p.id, p.envelope) : null,
           msgId: null,
         });
       }),
-      busOn(TOPIC_SENT, (p: { msgId?: string }) => {
+      busOn(TOPIC_SENT, (p: { msgId?: string } | null | undefined) => {
         tell({ kind: "sent", item: null, msgId: p?.msgId ?? null });
       }),
       busOn(TOPIC_OUTBOX, () => {

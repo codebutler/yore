@@ -86,7 +86,9 @@ describe("Session", () => {
     const { host, peer, connect } = pair();
     connect();
     const seen: string[] = [];
-    host.map("m").onChange((c) => seen.push(`${c.key}:${c.value}:${String(c.local)}`));
+    host
+      .map("m")
+      .onChange((c) => seen.push(`${c.key}:${JSON.stringify(c.value)}:${String(c.local)}`));
     host.map("m").set("a", 1);
     peer.map("m").set("b", 2);
     await tick();

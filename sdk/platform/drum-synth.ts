@@ -29,8 +29,14 @@ export interface Stoppable {
   stop(when?: number): void;
 }
 
+function requireAudioContext(): AudioContext {
+  const context = getAudioCtx();
+  if (!context) throw new Error("Drum synthesis requires a bound audio context");
+  return context;
+}
+
 function playKick(dest: AudioNode, when: number, v: number): Stoppable[] {
-  const audioCtx = getAudioCtx()!;
+  const audioCtx = requireAudioContext();
   const osc = audioCtx.createOscillator();
   const g = audioCtx.createGain();
   osc.frequency.setValueAtTime(150, when);
@@ -46,7 +52,7 @@ function playKick(dest: AudioNode, when: number, v: number): Stoppable[] {
 }
 
 function playSnare(dest: AudioNode, when: number, v: number): Stoppable[] {
-  const audioCtx = getAudioCtx()!;
+  const audioCtx = requireAudioContext();
   const osc = audioCtx.createOscillator();
   osc.type = "triangle";
   osc.frequency.value = 210;
@@ -80,7 +86,7 @@ function playSnare(dest: AudioNode, when: number, v: number): Stoppable[] {
 }
 
 function playHat(dest: AudioNode, when: number, v: number, decay: number): Stoppable[] {
-  const audioCtx = getAudioCtx()!;
+  const audioCtx = requireAudioContext();
   const bufLen = Math.floor(audioCtx.sampleRate * decay);
   const buf = audioCtx.createBuffer(1, bufLen, audioCtx.sampleRate);
   const d = buf.getChannelData(0);
@@ -102,7 +108,7 @@ function playHat(dest: AudioNode, when: number, v: number, decay: number): Stopp
 }
 
 function playCymbal(dest: AudioNode, when: number, v: number): Stoppable[] {
-  const audioCtx = getAudioCtx()!;
+  const audioCtx = requireAudioContext();
   const bufLen = Math.floor(audioCtx.sampleRate * 0.6);
   const buf = audioCtx.createBuffer(1, bufLen, audioCtx.sampleRate);
   const d = buf.getChannelData(0);
@@ -123,7 +129,7 @@ function playCymbal(dest: AudioNode, when: number, v: number): Stoppable[] {
 }
 
 function playTom(dest: AudioNode, when: number, v: number, noteNum: number): Stoppable[] {
-  const audioCtx = getAudioCtx()!;
+  const audioCtx = requireAudioContext();
   const baseFreq = 90 + (noteNum - 41) * 18;
   const osc = audioCtx.createOscillator();
   osc.frequency.setValueAtTime(baseFreq, when);

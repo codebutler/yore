@@ -134,9 +134,8 @@ export async function start(h: NetHooks): Promise<void> {
   started = true;
   hooks = h;
   const run = ++lifecycle;
-  await loadOrCreate();
+  const me = await loadOrCreate();
   if (run !== lifecycle) return;
-  const me = current()!;
   const follows = await getFollows();
   if (run !== lifecycle) return;
   const followPks = follows.map((f) => f.pubkey).filter(Boolean);
@@ -250,7 +249,8 @@ export async function post(
     mediaH,
   });
   const note = await publish(partial);
-  const ev = noteToChirpEvent(note)!;
+  const ev = noteToChirpEvent(note);
+  if (!ev) throw new Error("Published note cannot be represented as a Chirp event");
   await putMyEvent(ev);
   await putSeen(ev);
   hooks?.onEvent(ev);
@@ -266,7 +266,8 @@ export async function reply(
   // Look up root from known parent if we have it in seen — fall back to parentId.
   const partial = buildTextNote({ text, replyTo: parentId, rootId: parentId });
   const note = await publish(partial);
-  const ev = noteToChirpEvent(note)!;
+  const ev = noteToChirpEvent(note);
+  if (!ev) throw new Error("Published note cannot be represented as a Chirp event");
   await putMyEvent(ev);
   await putSeen(ev);
   hooks?.onEvent(ev);
@@ -284,7 +285,8 @@ export async function react(
   content = "+",
 ): Promise<ChirpEvent> {
   const note = await publish(buildReaction(targetId, targetAuthor, content));
-  const ev = noteToChirpEvent(note)!;
+  const ev = noteToChirpEvent(note);
+  if (!ev) throw new Error("Published note cannot be represented as a Chirp event");
   await putMyEvent(ev);
   await putSeen(ev);
   hooks?.onEvent(ev);
@@ -297,7 +299,8 @@ export async function repost(
   comment = "",
 ): Promise<ChirpEvent> {
   const note = await publish(buildRepost(targetId, targetAuthor, comment));
-  const ev = noteToChirpEvent(note)!;
+  const ev = noteToChirpEvent(note);
+  if (!ev) throw new Error("Published note cannot be represented as a Chirp event");
   await putMyEvent(ev);
   await putSeen(ev);
   hooks?.onEvent(ev);
@@ -306,9 +309,7 @@ export async function repost(
 
 /** Resolve @handle → pubkey from follows/roster (best-effort local). */
 export function resolveMention(word: string): string | null {
-  const w = String(word || "")
-    .replace(/^@/, "")
-    .toLowerCase();
+  const w = (word || "").replace(/^@/, "").toLowerCase();
   if (!w) return null;
   if (/^[0-9a-f]{64}$/i.test(w)) return w.toLowerCase();
   return null;
@@ -367,7 +368,8 @@ export async function publishProfile(raw: {
       website: sanitized.links?.[0],
     }),
   );
-  const profile = noteToProfile(note)!;
+  const profile = noteToProfile(note);
+  if (!profile) throw new Error("Published metadata cannot be represented as a Chirp profile");
   await putProfile(profile);
   hooks?.onProfile(profile);
   return profile;

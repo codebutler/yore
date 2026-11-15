@@ -130,9 +130,13 @@ export async function openEditProfile(deps: EditProfileDeps): Promise<void> {
     .flexNone();
   let hasCustomAvatar = false;
   const showIdenticon = () => {
-    identiconSvg(myPk, 64).then((svg: string) => {
-      if (!hasCustomAvatar) preview.source("data:image/svg+xml;utf8," + encodeURIComponent(svg));
-    });
+    identiconSvg(myPk, 64)
+      .then((svg: string) => {
+        if (!hasCustomAvatar) preview.source("data:image/svg+xml;utf8," + encodeURIComponent(svg));
+      })
+      .catch((error: unknown) => {
+        console.warn("[chirp] profile identicon failed:", error);
+      });
   };
   showIdenticon();
   if (prof && prof.avatar && prof.avatar.hash) {
@@ -144,7 +148,9 @@ export async function openEditProfile(deps: EditProfileDeps): Promise<void> {
         hasCustomAvatar = true;
         preview.source(URL.createObjectURL(rec.blob));
       }
-    })();
+    })().catch((error: unknown) => {
+      console.warn("[chirp] profile avatar failed:", error);
+    });
   }
 
   let stagedAvatar: AvatarRef | null | undefined; // undefined = unchanged, null = reset, object = new ref
@@ -153,34 +159,43 @@ export async function openEditProfile(deps: EditProfileDeps): Promise<void> {
   const changeBtn = new Button("Change…").minW(0);
   const clearBtn = new Button("Use identicon").minW(0);
   changeBtn.onClick(() => {
-    pickLocalFile("image/*", async (file) => {
-      try {
-        const media = (await prepareMedia(file)) as {
-          blob: Blob;
-          mime: string;
-          w?: number;
-          h?: number;
-          hash: string;
-        };
-        await putMedia(media.hash, { blob: media.blob, mime: media.mime, w: media.w, h: media.h });
-        stagedAvatar = { hash: media.hash, mime: media.mime, w: media.w, h: media.h };
-        if (stagedUrl) URL.revokeObjectURL(stagedUrl);
-        stagedUrl = URL.createObjectURL(media.blob);
-        hasCustomAvatar = true;
-        preview.source(stagedUrl);
-      } catch (err) {
-        // Deliberately a screen modal, NOT a sheet on the Chirp window: this
-        // fires from inside the Edit Profile SHEET, and openDialog cancels the
-        // existing sheet when a second one opens on the same parent — which
-        // would destroy the half-filled profile form to show an error about it.
-        if (err instanceof MediaTooLargeError) {
-          await alertDialog(
-            `That image is too large. The limit is ${String(Math.round(MAX_MEDIA_BYTES / (1024 * 1024)))} MB.`,
-          );
-        } else {
-          await alertDialog("That file isn't a supported image.");
+    pickLocalFile("image/*", (file) => {
+      (async () => {
+        try {
+          const media = (await prepareMedia(file)) as {
+            blob: Blob;
+            mime: string;
+            w?: number;
+            h?: number;
+            hash: string;
+          };
+          await putMedia(media.hash, {
+            blob: media.blob,
+            mime: media.mime,
+            w: media.w,
+            h: media.h,
+          });
+          stagedAvatar = { hash: media.hash, mime: media.mime, w: media.w, h: media.h };
+          if (stagedUrl) URL.revokeObjectURL(stagedUrl);
+          stagedUrl = URL.createObjectURL(media.blob);
+          hasCustomAvatar = true;
+          preview.source(stagedUrl);
+        } catch (err) {
+          // Deliberately a screen modal, NOT a sheet on the Chirp window: this
+          // fires from inside the Edit Profile SHEET, and openDialog cancels the
+          // existing sheet when a second one opens on the same parent — which
+          // would destroy the half-filled profile form to show an error about it.
+          if (err instanceof MediaTooLargeError) {
+            await alertDialog(
+              `That image is too large. The limit is ${String(Math.round(MAX_MEDIA_BYTES / (1024 * 1024)))} MB.`,
+            );
+          } else {
+            await alertDialog("That file isn't a supported image.");
+          }
         }
-      }
+      })().catch((error: unknown) => {
+        console.warn("[chirp] avatar selection failed:", error);
+      });
     });
   });
   clearBtn.onClick(() => {

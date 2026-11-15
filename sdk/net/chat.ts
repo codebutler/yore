@@ -274,7 +274,7 @@ export class ChatRoom {
   }
 
   /** Sets the room's topic; false when the user is not its founder or an op. */
-  async setTopic(text: string): Promise<boolean> {
+  async setTopic(text: string | undefined): Promise<boolean> {
     return this.#joined ? setTopic(this.#slug, text) : false;
   }
 

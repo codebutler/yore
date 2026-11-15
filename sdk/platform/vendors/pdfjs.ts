@@ -254,10 +254,11 @@ async function resolveDest(doc: PdfDoc, dest: unknown): Promise<number | null> {
 }
 
 async function open(bytes: Uint8Array, options: PdfOpenOptions): Promise<PdfDocument> {
-  const { getDocument } = await pdfjs();
+  const module = await pdfjs();
   // pdf.js transfers what it is given to its worker; the caller keeps its bytes.
-  const task = getDocument({ data: bytes.slice(), ...ASSET_URLS });
+  const task = module.getDocument({ data: bytes.slice(), ...ASSET_URLS });
   let refused = false;
+  const wasRefused = () => refused;
   let given: string | null = null;
   task.onPassword = (update, reason) => {
     void options.password(reason === 2).then((password) => {
@@ -274,7 +275,7 @@ async function open(bytes: Uint8Array, options: PdfOpenOptions): Promise<PdfDocu
   try {
     doc = await task.promise;
   } catch (err) {
-    if (refused) throw new PdfOpenError("password", "");
+    if (wasRefused()) throw new PdfOpenError("password", "");
     throw new PdfOpenError("invalid", (err as { message?: string } | null)?.message ?? "");
   }
   const pageSizes: PdfPageSize[] = [];
@@ -657,7 +658,8 @@ export function createPdfPageSurface(
 
   function clearMarks(target: HTMLElement): void {
     for (const m of target.querySelectorAll("mark.viewer-hit")) {
-      const p = m.parentNode!;
+      const p = m.parentNode;
+      if (!p) throw new Error("PDF text highlight lost its parent");
       while (m.firstChild) p.insertBefore(m.firstChild, m);
       p.removeChild(m);
     }
@@ -670,8 +672,9 @@ export function createPdfPageSurface(
     let at = 0;
     let n: Node | null;
     while ((n = walker.nextNode())) {
+      if (n.nodeValue === null) throw new Error("PDF text node has no value");
       nodes.push({ node: n as Text, start: at });
-      at += n.nodeValue!.length;
+      at += n.nodeValue.length;
     }
     return nodes;
   }
@@ -681,11 +684,15 @@ export function createPdfPageSurface(
     pos: number,
   ): { node: Text; offset: number } | null {
     for (const it of nodes) {
-      if (pos <= it.start + it.node.nodeValue!.length)
-        return { node: it.node, offset: pos - it.start };
+      const value = it.node.nodeValue;
+      if (value === null) throw new Error("PDF text node has no value");
+      if (pos <= it.start + value.length) return { node: it.node, offset: pos - it.start };
     }
     const last = itemAt(nodes, nodes.length - 1);
-    return last ? { node: last.node, offset: last.node.nodeValue!.length } : null;
+    if (!last) return null;
+    const value = last.node.nodeValue;
+    if (value === null) throw new Error("PDF text node has no value");
+    return { node: last.node, offset: value.length };
   }
 
   function wrapRange(

@@ -328,7 +328,9 @@ export function handleIrcConnection(socket: TcpConn): Promise<void> {
       }
     }
 
-    surface.onData((chunk) => lineBuf.push(chunk));
+    surface.onData((chunk) => {
+      lineBuf.push(chunk);
+    });
     surface.onClose(() => {
       closed = true;
       dbg("closed", nick);

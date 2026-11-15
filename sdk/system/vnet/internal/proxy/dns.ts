@@ -23,7 +23,7 @@ const ZONE_SERVICE_LABELS = new Set(["irc", "aim", "oscar", "local"]);
  * name registry (sdk/system/vnet/internal/vm-names.ts).
  */
 export function sanitizeDnsLabel(name: string): string {
-  return String(name || "")
+  return (name || "")
     .trim()
     .toLowerCase()
     .replace(/[^a-z0-9-]+/g, "-")
@@ -45,10 +45,7 @@ export function formatProxyNodeUrl(opts: {
   pubkey: string;
   zone: string;
 }): string {
-  const zone = String(opts.zone || "")
-    .trim()
-    .toLowerCase()
-    .replace(/\.$/, "");
+  const zone = (opts.zone || "").trim().toLowerCase().replace(/\.$/, "");
   if (!zone) throw new Error("formatProxyNodeUrl: zone required");
 
   const key = normalizePubkeyHex(opts.pubkey, 64);
@@ -121,8 +118,7 @@ export function answerProxyDns(
   // Zone apex → directory / gateway on both stacks.
   if (n === zone) {
     if (type === "A") return { type: "A", ip: gatewayIp, ttl: 60 };
-    if (type === "AAAA") return { type: "AAAA", ip: gatewayIp6, ttl: 60 };
-    return undefined;
+    return { type: "AAAA", ip: gatewayIp6, ttl: 60 };
   }
 
   const rest = n.slice(0, n.length - zone.length - 1);
@@ -130,8 +126,7 @@ export function answerProxyDns(
   // Service labels: irc.buzz.internal / aim.buzz.internal → gateway.
   if (!rest.includes(".") && ZONE_SERVICE_LABELS.has(rest)) {
     if (type === "A") return { type: "A", ip: gatewayIp, ttl: 60 };
-    if (type === "AAAA") return { type: "AAAA", ip: gatewayIp6, ttl: 60 };
-    return undefined;
+    return { type: "AAAA", ip: gatewayIp6, ttl: 60 };
   }
 
   const parsed = parseProxyDnsName(name);

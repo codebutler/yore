@@ -73,10 +73,10 @@ test("wrong recipient, plaintext, and recipient mismatch are rejected", async ()
   expect(await openLetter(outer, opener(carol.nostrPrivKey), carol.nostrPubkey)).toEqual({
     reject: "not for me",
   });
-  expect(await openLetter(outer, opener(carol.nostrPrivKey), bob.nostrPubkey)).toMatchObject({
-    reject: "open failed",
-    detail: expect.stringContaining("OperationError"),
-  });
+  const openFailure = await openLetter(outer, opener(carol.nostrPrivKey), bob.nostrPubkey);
+  expect(openFailure).toMatchObject({ reject: "open failed" });
+  if (openFailure.reject !== "open failed") throw new Error("Expected a rejected sealed letter");
+  expect(openFailure.detail).toContain("OperationError");
   expect(
     await openLetter({ ...outer, ct: outer.ct + "=" }, opener(bob.nostrPrivKey), bob.nostrPubkey),
   ).toEqual({ reject: "malformed" });

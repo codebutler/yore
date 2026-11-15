@@ -75,7 +75,7 @@ export function flatten(obj: BurstObj): Ring[] | null {
   return null;
 }
 
-const OPS: Record<string, typeof union> = {
+const OPS: Record<string, typeof union | undefined> = {
   union,
   subtract: difference,
   intersect: intersection,
@@ -100,11 +100,10 @@ export function booleanOp(doc: BurstDoc, objs: BurstObj[], op: string) {
   const fn = OPS[op];
   if (!fn || objs.length < 2) return null;
   const geoms = objs.map(flatten);
-  if (geoms.some((g) => !g)) return null;
-  const nonNullGeoms = geoms as Ring[][];
+  if (!geoms.every((g) => g !== null)) return null;
   let result;
   try {
-    result = fn(nonNullGeoms[0], ...nonNullGeoms.slice(1));
+    result = fn(geoms[0], ...geoms.slice(1));
   } catch {
     return null;
   }
@@ -113,7 +112,7 @@ export function booleanOp(doc: BurstDoc, objs: BurstObj[], op: string) {
   for (const poly of result) {
     for (const ring of poly) {
       // Drop the duplicate closing vertex; need ≥3 distinct points.
-      const pts = ring.slice(0, -1).map(([x, y]: [number, number]) => ({ x, y }));
+      const pts = ring.slice(0, -1).map(([x, y]) => ({ x, y }));
       if (pts.length >= 3) subpaths.push(pts);
     }
   }

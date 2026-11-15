@@ -9,7 +9,7 @@ import { makeProgram } from "../program/internal/program.ts";
 
 const ID = "droplet:Bus Test";
 afterEach(() => {
-  delete APPS[ID];
+  delete APPS["droplet:Bus Test"];
 });
 
 test("an app's program sends its declared events; others' are refused", () => {

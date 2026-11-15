@@ -44,7 +44,7 @@ function splitLongSentence(sentence: string, maxLen: number, out: string[]) {
  */
 export function splitIntoChunks(text: string, maxLen: number = DEFAULT_MAX): string[] {
   const out = [];
-  const paragraphs = String(text)
+  const paragraphs = text
     .split(/\n\s*\n/)
     .map((p) => p.replace(/\s+/g, " ").trim())
     .filter(Boolean);

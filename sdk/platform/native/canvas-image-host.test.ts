@@ -33,7 +33,7 @@ async function checkImageDimensions(kit: SkiaApi, supportsSvg: boolean): Promise
   const requests: string[] = [];
   const request: typeof fetch = (input) => {
     return fixturePromise(() => {
-      const url = String(input);
+      const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
       requests.push(url);
       if (url.endsWith("/missing.png")) return new Response(null, { status: 404 });
       if (url.endsWith("/image.svg"))

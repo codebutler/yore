@@ -142,7 +142,7 @@ describe("fetchRssFeed", () => {
     const origFetch = globalThis.fetch;
     globalThis.fetch = ((input: RequestInfo | URL) => {
       return fixturePromise(() => {
-        const u = String(input);
+        const u = input instanceof Request ? input.url : String(input);
         if (u.includes("feed.xml")) return new Response(ATOM, { status: 200 });
         if (u.includes("2026-08-01-example.md")) {
           return new Response("---\ntitle: Example\n---\n\nHello **world**\n", { status: 200 });

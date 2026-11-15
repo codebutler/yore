@@ -47,12 +47,13 @@ test("browser effects schedule one complete buffer at the requested time, with n
             at,
             data: requireFixture(this.buffer, "audio-playback.test.ts:44: expected this.buffer")
               .data,
-            end: () =>
+            end: () => {
               requiredFixtureProperty(
                 this,
                 "onended",
                 "Missing test capability: onended",
-              ).onended(),
+              ).onended();
+            },
           });
         },
       };

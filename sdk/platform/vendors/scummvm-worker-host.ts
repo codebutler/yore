@@ -1,4 +1,4 @@
-import type { createVfsFs } from "../../lib/emscripten-vfs-fs.ts";
+import type { EmscriptenFs } from "../emscripten-fs.ts";
 import {
   installWorkerGlobal,
   workerGlobal,
@@ -141,7 +141,7 @@ export type ScummMountPoint = object;
 export interface ScummMountDriver {
   mount(point: ScummMountPoint): ScummMountNode;
 }
-type ScummMountFs = Parameters<typeof createVfsFs>[0];
+type ScummMountFs = EmscriptenFs;
 export interface ScummFileSystem extends ScummMountFs {
   mkdir(path: string): void;
   createDataFile(
